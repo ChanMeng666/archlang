@@ -66,7 +66,7 @@ import { hookGaps, pluginShapeGaps, pluginShapeMessage, type ShapeGap } from "./
 import type { World } from "./world.js";
 import { NULL_WORLD } from "./world.js";
 import { idToken } from "./identity.js";
-import { wallCorners } from "./geometry/corners.js";
+import { wallEndFaces } from "./geometry/free-ends.js";
 import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
@@ -383,6 +383,17 @@ interface ResolveExtras {
    * again. The lowest storey (and a single-storey resolution) decides from its own check.
    */
   terrainSound?: boolean;
+  /**
+   * The walls of the storey right below, resolved: an end that stands on one of its exterior walls keeps
+   * its cap (`geometry/free-ends.ts`). Absent on the lowest storey and a single-storey plan.
+   */
+  wallsBelow?: readonly RWall[];
+}
+
+/** {@link ResolveExtras.wallsBelow} of the storey under one, its demolished walls included, when it has a wall. */
+function wallsBelowOf(under: ResolvedPlan | undefined): Pick<ResolveExtras, "wallsBelow"> {
+  const walls = under && drawnView(under).walls;
+  return walls && walls.length > 0 ? { wallsBelow: walls } : {};
 }
 
 /** A value-based key for {@link ResolveExtras}, so the memo hits across calls (an
@@ -405,10 +416,12 @@ export function extrasKey(extras: ResolveExtras | undefined): string {
   // The sized tag frames a storey adopts (`schedule openings sizes`): absent on every other plan,
   // so its keys are what they were.
   const o = extras.openingTags ? "|O" : "";
+  // The storey below is memoised itself, so its wall list is the same array on the next call.
+  const b = extras.wallsBelow ? `|B${idToken(extras.wallsBelow)}` : "";
   // The site keeps' reader is no part of this: `memoisedBySiteKeeps` adds it for a result that read
   // one. The lowest storey under a root site keep is told apart here (`lotReader`).
   const r = extras.lotReader === undefined ? "" : `|y${extras.lotReader}`;
-  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.adviceBefore ? `|H${extras.adviceBefore}` : ""}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}${o}${r}`;
+  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.adviceBefore ? `|H${extras.adviceBefore}` : ""}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}${o}${b}${r}`;
 }
 
 export function resolveWith(
@@ -629,6 +642,7 @@ export function resolveLevelsImpl(
         adviceBefore: probeAdvice,
         probe: true,
         ...keepsBeforeOf(probeKeeps),
+        ...wallsBelowOf(probes[probes.length - 1]?.ir),
       });
       probeKeeps = keepStateOfIr.get(probe.ir) ?? probeKeeps;
       probes.push({ b, ...probe });
@@ -718,6 +732,7 @@ export function resolveLevelsImpl(
   let advice = 0;
   let stopped = false;
   let keeps: KeepState | undefined;
+  let under: ResolvedPlan | undefined;
   // Whether the lowest storey found the site's terrain sound and read its walls' ground off it
   // (BW15.3): the storeys above then read theirs without a second check.
   let terrainSound = false;
@@ -739,10 +754,12 @@ export function resolveLevelsImpl(
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
       ...(i === 0 && siteBlock(ast)?.terrain ? { terrain: true } : {}),
       ...(i > 0 && terrainSound ? { terrainSound: true } : {}),
+      ...wallsBelowOf(under),
       ...(i === 0 && rootStacked.some(isSiteKeep) ? { lotReader: idToken(site) } : {}),
     };
     const { ir, diagnostics } = resolveStorey(storeyPlan(ast, b, false, registry), registry, world, extras);
     if (i === 0) terrainSound = groundOfIr.has(ir);
+    under = ir;
     const read = stampReads[i] ?? stampPlan?.register(ir.elements, ir.walls);
     if (read) stampAreasOf.set(ir, read);
     const spent = stepsOf(ir);
@@ -2623,18 +2640,25 @@ function resolveBody(
   }
   const elements = outside.size > 0 ? resolvedElements.filter((e) => !outside.has(e)) : resolvedElements;
 
-  // 3b'. Where two straight wall ends meet, the face each stops on (`geometry/corners.ts`): as soon as
-  //     the walls are final, and before anything below measures one (the sheet reads the net areas a
+  // 3b'. Where two straight wall ends meet, the face each stops on (`geometry/corners.ts`), and the end
+  //     point a free end stops on (`geometry/free-ends.ts`, which reads the exterior walls below too):
+  //     as soon as the walls are final, and before anything below measures one (the sheet reads the net areas a
   //     pinned stamp prints), so every reader of a wall's band has the same corner. The range check
   //     above reads square caps, since it decides which walls there are; nothing keeps what it read,
-  //     and `wallCorners` makes no corner that would leave the range. The standing walls and the demolished ones are
-  //     two sets: neither is part of the other's solid. A crossing of the step budget names a wall.
+  //     and neither makes a face that would leave the range. The standing walls and the demolished ones are
+  //     two sets: neither is part of the other's solid. The standing ones come first, since a demolished end
+  //     may meet one as it is drawn. A crossing of the step budget names a wall.
   const siteBeforeCorners = currentStepSite();
   for (const demolished of [false, true]) {
     const set = walls.filter((w) => (w.status === "demolish") === demolished);
     if (set.length > 0) elementSite(set[0]!);
-    const corners = wallCorners(set);
-    for (const [i, w] of set.entries()) wallEndsOfPoints.set(w.points, corners?.[i] ?? null);
+    // A wall taken down stood on what is there now, or on what goes with it.
+    const below = (extras.wallsBelow ?? []).filter(
+      (w) => w.category === "exterior" && !w._derived?.open && (demolished || w.status !== "demolish"),
+    );
+    const beside = demolished ? walls.filter((w) => w.status !== "demolish") : [];
+    const faces = wallEndFaces(set, { below, beside });
+    for (const [i, w] of set.entries()) wallEndsOfPoints.set(w.points, faces?.[i] ?? null);
   }
   stepSite(siteBeforeCorners?.span, siteBeforeCorners?.file, siteBeforeCorners?.frame);
 

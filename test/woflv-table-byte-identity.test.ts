@@ -76,9 +76,9 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/classroom-block.arch",
     // RM9.536: no line across a doorway; extents and view (was 3f4240d6) — DXF
-    "68631ad3211f42cdcae001e6bf779fd19abfd46294ba20b91590183a0dff4aa4", // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 711a467c)
+    "677bee6f49196d53a0e8bb9f267ff66ff34a4c9315d8d76352a16d6c51d8e644", // RM9.510: a free wall end stops on its last point (was 68631ad3). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 711a467c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was d14627e5) — PDF
-    "41d644f0d0b81fad28e090608c3d97a9ff009a39f839a7a6d67411c0fe22b5b3", // RM9.542: its first pupil pan stands 25 mm along its wall (was d0171c4a) — PDF
+    "bde7296aad68c09ca768028c25d685190b74cf31df67d1dd4823bc7e81da5424", // RM9.510: a free wall end stops on its last point (was 41d644f0) — PDF. RM9.542: its first pupil pan stands 25 mm along its wall (was d0171c4a) — PDF
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was de258ee2)
   [
@@ -163,9 +163,9 @@ const BASELINE: [string, string, string][] = [
     "examples/hexagon-pavilion.arch",
     // RM9.536: no line across a doorway; extents and view (was 62e33d1d) — DXF
     // RM9.520 moves the block of a cased opening on an arc 1.7 mm onto it (was 2c06b5cf) — DXF
-    "9f4aa5a8ceb9fd7b5d073adc6fbbec9a2daf1fd5fd467fb52c567150d4851a17", // RM9.367: remove duplicate φ6000 (was 114a888c)
+    "5329f64103e020a2845acdc0fa15283e13e14753643061158da1a560d50daa9c", // RM9.510: a free wall end stops on its last point (was 9f4aa5a8). RM9.367: remove duplicate φ6000 (was 114a888c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was eb81ceac) — PDF
-    "c93804d64fffbd6b17883a447555f26cff9d6675b6a53a7def2edb00caebe441", // RM9.367: remove duplicate φ6000 (was f04f6e01)
+    "e2b80d27c6e7c3679390ef2650c4c9252c3134e52fa5a0ca22c001f9ac010870", // RM9.510: a free wall end stops on its last point (was c93804d6) — PDF. RM9.367: remove duplicate φ6000 (was f04f6e01)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was d46dd867)
   [
@@ -498,8 +498,8 @@ const BASELINE: [string, string, string][] = [
   [
     "inline:attic-partition-void",
     // RM9.536: extents and view (was 99393791) — DXF
-    "b6b4b62e94ed605b565ab93266f0722d93ec60a0226321ce412ca95a7095bcc9",
-    "be0d8beb505667811373c23538667e25b07b658a53e405b354badf25838c9c34",
+    "96ecbf60298b45b8bfb0ffcb40598ec043cffc793c918a309a1326d768978bb0", // RM9.510: a free wall end stops on its last point (was b6b4b62e).
+    "7dec04d89373ff8fb16bfd4c723181fda98c8d560d6e9d692205e9a47f04bc95", // RM9.510: a free wall end stops on its last point (was be0d8beb) — PDF
   ],
   [
     "inline:attic-partly-covered",
@@ -675,7 +675,7 @@ const worldOf = (name: string) => {
  * Every row's PDF pages without their compression (`pdfContent`), in table order: one digest for all, so a row
  * above that moves for its content moves this one too. Measured on the tree whose rows are above (RM9.384).
  */
-const PDF_CONTENT = "5be12b85fea1d718d95044e1e8728622269b991a8f5a8eef386dad4e45491ff0"; // RM9.542: classroom-block alone (was c09a6b3c)
+const PDF_CONTENT = "e0b5cc807116290cc9cb66c96fc79cd8b35980b494e7d0f580a9fa98689445f0"; // RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {

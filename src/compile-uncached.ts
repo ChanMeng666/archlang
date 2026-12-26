@@ -17,7 +17,11 @@ import { compileUncachedWithoutErrorCard, type StoreyLayer } from "./pipeline.js
 import type { CompileOptions, CompileResult } from "./types.js";
 import { siteKeepReader } from "./keep-site.js";
 import { toIso } from "./view/iso.js";
+import { captionsIn } from "./describe/caption.js";
 import { SPOKEN } from "./describe/spoken.js";
+
+/** The captions `compile()` writes: in words (card RM7.1). */
+const IN_WORDS = captionsIn(SPOKEN);
 
 /**
  * One compile, uncached; `work`, when given, counts the drawing's work (see `compileWork`,
@@ -27,7 +31,7 @@ import { SPOKEN } from "./describe/spoken.js";
  * drawn nowhere else either, and never over the deprecated `view`), and `overlays: ["woflv"]`'s table
  * after them (RM9.75, `src/overlays/woflv-table.ts`; likewise, and not with `drawingOnly`, which draws
  * no table). The deprecated `view`'s drawer is handed in from here too (RM9.447), and so are
- * the `circulation` overlay's and the words an accessible drawing is read aloud in (card RM7.1,
+ * the `circulation` overlay's and the captions of an accessible drawing, in words (card RM7.1,
  * `src/describe/spoken.ts`), and the reader of the site keeps (ADR 0038), so the compiler chunk carries none of them.
  */
 export function compileUncached(source: string, opts: CompileOptions, work?: CompileWork): CompileResult {
@@ -46,7 +50,7 @@ export function compileUncached(source: string, opts: CompileOptions, work?: Com
     layer,
     toIso,
     circulationWalks,
-    SPOKEN,
+    IN_WORDS,
     siteKeepReader,
   );
   if (result.errors.length > 0 && opts.onError === "svg") {

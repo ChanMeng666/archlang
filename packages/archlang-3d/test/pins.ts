@@ -109,7 +109,7 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "aquarium.arch": "f103f1d7d81c56ca18e4ed10857be27feb251f3bd464fe7cc63244c700f06b4b",
   "attached.arch": "532b189b51b5f3c579a764918ada54a68a5f92114cb6a34d3f41a08b634d894d",
   "bungalow.arch": "826f83457593a69f1e4480eb9eca46c7b9963f85891ae4bf247d761c40af7c2f",
-  "classroom-block.arch": "1d24902789969169bd1582d509914c862a8145348a01fd59bb39233d546ab31f", // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 2dc8654e)
+  "classroom-block.arch": "1fadc91d41efe3e3abd97f1567c1ab6a1ba9821abae6f97a97ab3ef98ef8c94f", // RM9.510: a free wall end stops on its last point (was 1d249027). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 2dc8654e)
   "clinic.arch": "a1a61eda7454e74c416b859e334c5ff1e78e52d05a5012357edd48ee9d0ca108",
   "corner-cafe.arch": "91e81f0e8f0a5b890e64a53988e9f007e776b8146d899d1e0e877174e1fa5a42",
   "courtyard-family.arch": "61ea6b60a1b821268e45a6a4ea98c8e5f5b42781dff835eccd97f6cc1bd3f915",
@@ -118,7 +118,7 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "gallery-l.arch": "1e2dd5fb5c4decdf00cb876d91ca8baabc3ead09f0af5622f465e5634bd5c388",
   "garden-house.arch": "c3177cf21a11a71d27c895a552e0678f27d213d61df2b82a18ae0c97d36e86d6",
   "garden-loft.arch": "f6b17aa0c5a8ba04df80051749060ef73f1620e1024c9e9326136df566d087e9", // RM9.438: example source edited (was 35df1af3)
-  "hexagon-pavilion.arch": "20ae57d761cfda0ddf6aa6e9e5ed0a79198c2f5748f09a334a9192e29819c064",
+  "hexagon-pavilion.arch": "e9cb58d9d7a5a29025abaafb660bce44edef5ad295a851907266862df08d75a0", // RM9.510: a free wall end stops on its last point (was 20ae57d7).
   "hillside-villa.arch": "c85de94ae192f1ac1fbb6b7e1b6e6edbae246d1b59512fe34eec327b4a4fe8c7",
   "imports.arch": "302dd35e4b6f071c1472946eff0272bf2dbe1dba541bb7774f92d0a1b075c7e8",
   "knob-flat.arch": "f8855f0e7088d2e1bc895cfb9ef6094faa8da1f87f0f4dbea970f772c641c2a0",
@@ -144,15 +144,15 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "two-bed.arch": "2ada28ed627f99864f9c068e94e731e5460f5a5df27f9c85e2c65fbea1e61dd8", // RM8.6c: a passage has its lining and casing (was cee1fb23)
   "two-storey.arch": "ec981e16f64c866360a43f074c668df83f66d14486ef4b178031a7a1f31090f3", // RM9.438: example source edited (was 93340a48)
   "s1-t-junction": "9e7b6fa9b9dfe6020719fa53137f4af7aa1242e41f725c35f4eb2d92e39a784b",
-  "s10-angled-door": "4e7e3b954ec425d08df3256a27ac724c70d048ea23d4f7096d686e798d1bbfac",
-  "s11-mixed-thick-low": "8b9b2f4da49bc2faab3fe6242e83f52f202a084673f18eab6ebc47185dfdee99",
-  "s2-cross": "53c8042168de13260e2f0a08086cc61ec4c83cec39b0dad308eeafaa41d749d4",
-  "s3-y-60deg": "49d836ed6ee7bd2f5cb08db19bfeb17f864e91004e30916cd1709cc46a520c37",
+  "s10-angled-door": "9696edcc9b9347707b9efa4c83eeab4b255f67ba09ca0a31753804ba8dfa029d", // RM9.510: a free wall end stops on its last point (was 4e7e3b95).
+  "s11-mixed-thick-low": "c94a990cc85dc2109e3f31072f7fffa34803cbb9fa17d0108a3cc0d6c9d2907e", // RM9.510: a free wall end stops on its last point (was 8b9b2f4d).
+  "s2-cross": "69a45d89d0fea16ed9ef86df67419312583c32c338fbf5efd8d1907c04831389", // RM9.510: a free wall end stops on its last point (was 53c80421).
+  "s3-y-60deg": "727a27a08f0a2ee1e55aab81cd47118dc2ab84d212bcffe199069e2d0344a9e9", // RM9.510: a free wall end stops on its last point (was 49d836ed).
   "s4-mixed-height": "e89966048224de4570b946583e8a11ff0f834b497256782ac892a70b3f0f2f1a",
   "s5-door-on-arc": "0378e085cb1d29bbcdbd722639817259bf7eb494a0185845304ad3bb153f83bf",
-  "s6-acute-20deg": "0ead6b0924938d71c1c0cc97e1543583fce0a35f083e298370157cc9b437e176",
-  "s7-collinear-diff-thickness": "7618b17b645a99d16d6f36e5a29ec20c5f473afdc2a7c16dc9df3e9cbbe94906",
-  "s8-duplicate-overlap": "1a0d2cab9f86fcf70f917c66bbd31c87bdf6bd08239caac45835e26a47d6ea66",
+  "s6-acute-20deg": "d24b30e03b4c44e325475110da02ce2d8bb1842478bd6b83306c918ac26bef45", // RM9.510: a free wall end stops on its last point (was 0ead6b09).
+  "s7-collinear-diff-thickness": "cb683583ebcf0899425f0bd151d46f760199f6d667b8ad37afddd287ca1ee5a2", // RM9.510: a free wall end stops on its last point (was 7618b17b).
+  "s8-duplicate-overlap": "c60e256e3cf2baf192703d5465b338ba731723b660ed489463197eec2ca25b22", // RM9.510: a free wall end stops on its last point (was 1a0d2cab).
   "s9-sliver-parallel": "b08aad24f42bd639fe03be44032537105e0b9e176bb712bbc14833ae2f56629e",
 };
 
@@ -177,7 +177,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "aquarium.arch": "b6cf5b6ae356d3919bc4c048142803c97af3ea86c8f77c92c35b425366535640",
   "attached.arch": "dfc566ae8baf876afd41f765f51707fbd9f199aa4707e453a50fd23693488e44",
   "bungalow.arch": "e2519e944c27868f458e35f43f9a216f24ca1b4d8b18e96f49803777ad5e2307",
-  "classroom-block.arch": "aebc1f61566655e204aed33d7474337f7abedf82f91bcaca371d3c6fdafe0cb7", // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3b0f7446)
+  "classroom-block.arch": "89316767cd8f5425c847349786c262b38f813973f8aab3954b29bb65f743b6fd", // RM9.510: a free wall end stops on its last point (was aebc1f61). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3b0f7446)
   "clinic.arch": "a7e56a353857e4d4d6ec1a19140f6b08d4464396d5eeae92d1b3587614191571",
   "corner-cafe.arch": "ca4533310c2282e53f31606663943dceb3779fbf7e9c979b74da5388b07738a1",
   "courtyard-family.arch": "fbe0063545d017ddf19bf71958b3e632ba223be4175de1c26d7470654065c83f",
@@ -186,7 +186,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "gallery-l.arch": "cbbee7b11b6c962918aa35d0d76cfe0a0d386c895930ffc1da4f9ac3b5ad71fa",
   "garden-house.arch": "32123cb0e70131adc76de3927d40fdc0db94512d81cfec7c09019bc5c1913148",
   "garden-loft.arch": "84dbab25285d05d779fec2dd8d17f25906a8398a2c6d3367faf30a19d9f79bba",
-  "hexagon-pavilion.arch": "dd7885d4ebcf570269b3547a6b35cac56a9330ed6bfce94262ab21eb36f24fcd",
+  "hexagon-pavilion.arch": "3a16b4e4abae6723796588b26dda5356f4ab5d13f4e590482cfd297a0e84122a", // RM9.510: a free wall end stops on its last point (was dd7885d4).
   "hillside-villa.arch": "215e4a914fb2b6d4d1ee8a5955e0adc198309def38ae4a5ad4a883806757f4bc",
   "imports.arch": "4f2190f700290bda98d5227f95ee358eb96fb6d3b26ac4126daaabf8ba13dbca",
   "knob-flat.arch": "8e83d3debd16e4a4df16d077033352ac94998077c19e72158940ae9cc955c8bf", // RM8.6c: a ledger row alone (was b7392222)
@@ -212,14 +212,14 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "two-bed.arch": "1f1265d2fb7f71a4d1c25484e408a458caaa5645dc7343396f1ae60d4aa70ba1", // RM8.6c: a passage has its lining and casing (was 00738913)
   "two-storey.arch": "0f9a1048108ef3b6ddb70adb3b81371026d123bb97f8c51126f687a4499cb1d7",
   "s1-t-junction": "50d06dc0ba8c41c7c612f268b3bd85dc617a7fcd0d696b3384c18c39a5f6a436",
-  "s10-angled-door": "0d938f76e9040acb86d9b0014cf7a1cc72e18fd7cd95f12ee606cac33a95e4f4",
-  "s11-mixed-thick-low": "18b13fc47cdf3c8505708e4bad826866feee97a78fbeb403b33630b1c2055a0e",
-  "s2-cross": "485d6460663d328566733a41de62cbf19f2faa0b1628ccf1f4162f1c3f86e14a",
-  "s3-y-60deg": "52e92a75c51f230e4166d3c011ef0fdb9d0db60aad93e842a4f217589ee85de0",
+  "s10-angled-door": "97c5612ab4e42484512df264e0a7c4b73980aafd62ed779e529af33e4dc70356", // RM9.510: a free wall end stops on its last point (was 0d938f76).
+  "s11-mixed-thick-low": "f6f04cf1be8175cb1f0bd28b640004f6e24fd943bcdd716009f4df3974e7ad91", // RM9.510: a free wall end stops on its last point (was 18b13fc4).
+  "s2-cross": "accda73ff66820e2909ab69294eae158934cc568f68bfc9a633d1e3f666a5c2b", // RM9.510: a free wall end stops on its last point (was 485d6460).
+  "s3-y-60deg": "788596269dff109d8ed0181b2a6341fd95e90b47121ee78e85444ee4d4827c74", // RM9.510: a free wall end stops on its last point (was 52e92a75).
   "s4-mixed-height": "efd90e8fd24cbeea245bda6403208d2c1dd3e1116c9765e58036e3101cbe8c71",
   "s5-door-on-arc": "e9478a2721c0f806898ae61720773c76942f553a85876269d851ce1fa9f0d96f",
-  "s6-acute-20deg": "d5d235e597701a193c247f95ea04699fef26105074a6e11b69f8c68d0fde0fc8",
-  "s7-collinear-diff-thickness": "3f991914f2fc55c45a0549feb1a7b6dcc47effe400725ff19dd0b02e85e37cf6",
-  "s8-duplicate-overlap": "ebac214b5713400c15500bdfa9607d3c5c9b4ce67f8446e387f96ffeeef07d91",
+  "s6-acute-20deg": "574a7c647a9502ad52c1397e0f3ff7605cb021b34511e19b14bf417cd5beeeb9", // RM9.510: a free wall end stops on its last point (was d5d235e5).
+  "s7-collinear-diff-thickness": "36512bc6b814fa8f2e3614e9e16fefb2f7de220073b916f386602f4082314703", // RM9.510: a free wall end stops on its last point (was 3f991914).
+  "s8-duplicate-overlap": "b8931bd5c0827316da6be891d72ff475104726c24e31c3e0a7a2714b68bf545d", // RM9.510: a free wall end stops on its last point (was ebac214b).
   "s9-sliver-parallel": "661d52aae644709c9d27c266dea767286fcaea3b7b9e618f8f2c1c4990b9acd7",
 };

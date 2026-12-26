@@ -20,6 +20,7 @@ import {
   runCompileJob,
   sceneFor,
 } from "../src/compile-worker.js";
+import { xmlText } from "../../src/text-safe.js";
 import { extractKnobs } from "../src/knobs.js";
 
 /**
@@ -100,6 +101,23 @@ suite("the first drawing does not wait for describe()", () => {
     (globalThis as { Worker?: unknown }).Worker = undefined;
     const got: [number, PlanFacts | null][] = [];
     const client = createCompileClient(undefined, { onFacts: (seq, facts) => got.push([seq, facts]) });
+    // An accessible drawing's caption is in that chunk (RM9.510): it alone waits, and without it has no sentence.
+    const aloud = req(src, { accessible: true, describeUrl: DESCRIBE_URL });
+    const desc = () => /<desc id="arch-desc">([^<]*)<\/desc>/.exec(runCompileJob(aloud).svg)?.[1];
+    expect([jobReady({ ...aloud, accessible: false }), jobReady(aloud), desc()]).toEqual([true, false, ""]);
+    // It waits so long and no longer, and a chunk that is late holds back one drawing, not each: they are drawn
+    // without the sentence, and say that their facts, and so it, are owed.
+    const late = `data:text/javascript,await new Promise((r) => setTimeout(r, 1500))`;
+    const slow = createCompileClient();
+    const took = async (seq: number, describeWaitMs: number) => {
+      const from = performance.now();
+      const got = await slow.run(req(src, { ...aloud, seq, describeUrl: late, describeWaitMs }));
+      expect([got?.whole, /<desc id="arch-desc"><\/desc>/.test(got?.svg ?? "")]).toEqual([null, true]);
+      return performance.now() - from;
+    };
+    expect(await took(1, 200)).toBeGreaterThanOrEqual(190);
+    expect(await took(2, 200)).toBeLessThan(1000);
+    await expect(loadDescribe(late)).rejects.toThrow(/published no describe/);
     // The chunk never comes (nobody has said where it is): the drawing is there all the same.
     const first = await client.run(req(src, { paths: true }));
     expect(first?.svg).toBe(compile(src, compileOptionsFor(req(src))).svg);
@@ -135,6 +153,9 @@ suite("the first drawing does not wait for describe()", () => {
     const walks = compile(newer, { ...compileOptionsFor(req(newer)), overlays: ["circulation"] });
     expect(facts.paths?.svg).toBe(walks.svg);
     expect(facts.paths?.svg).not.toBe(third?.svg);
+
+    expect(jobReady(aloud)).toBe(true);
+    expect(desc()).toBe(xmlText(describe(src, { noCache: true, captionAreaBasis: true } as never).caption));
 
     // Loaded now: one answer, whole, and nothing follows it.
     got.length = 0;

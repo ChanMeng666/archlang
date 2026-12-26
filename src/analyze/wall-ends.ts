@@ -22,7 +22,9 @@ export type DrawnEnds = ReadonlyMap<string, readonly Point[]>;
 
 const endKey = (s: { wallId: string; index: number }): string => `${s.index}|${s.wallId}`;
 
-/** The outline of each end segment that stops on a corner's face instead of a square cap (ADR 0027 §1). */
+/** The outline of each end segment that stops on a corner's face instead of a square cap (ADR 0027 §1).
+ *  A free end, which stops on its own end point, is read out to where its cap would stand: nothing else
+ *  stands there, and a slit is measured from cap to cap (RM-D430). */
 export function drawnEnds(walls: readonly RWall[]): DrawnEnds {
   const out = new Map<string, readonly Point[]>();
   for (const w of walls) {
@@ -30,8 +32,8 @@ export function drawnEnds(walls: readonly RWall[]): DrawnEnds {
     if (!ends) continue;
     const last = w.points.length - 2;
     for (const index of new Set([0, last])) {
-      const start = index === 0 ? ends.start : undefined;
-      const end = index === last ? ends.end : undefined;
+      const start = index === 0 && !ends.start?.free ? ends.start : undefined;
+      const end = index === last && !ends.end?.free ? ends.end : undefined;
       if (w.arcs?.[index] || !(start || end)) continue;
       const alone = { thickness: w.thickness, closed: false, points: w.points.slice(index, index + 2) };
       const [loop] = wallBand(alone, new PointInterner(), undefined, { start, end });
@@ -107,8 +109,9 @@ function endMeetsWall(
   own: WallSegment,
   drawn: DrawnEnds,
 ): boolean {
-  // An end with a corner's face is one of two walls that meet.
-  if (wallEndsOf(w)?.[end.which === 0 ? "start" : "end"]) return true;
+  // An end with a corner's face is one of two walls that meet; one with its own is free.
+  const face = wallEndsOf(w)?.[end.which === 0 ? "start" : "end"];
+  if (face) return !face.free;
   const tangent = segmentDirAt(own, end.e);
   const d = end.which === 0 ? { x: -tangent.x, y: -tangent.y } : tangent;
   const h = w.thickness / 2;

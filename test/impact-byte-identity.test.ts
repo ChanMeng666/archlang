@@ -10,7 +10,7 @@ const BASELINE: [string, string][] = [
   ["examples/aquarium.arch", "be728a802baa42e641f69c9b0931bae2fc13dd9a5d00c2c474daeeace182fccb"],
   ["examples/attached.arch", "8319cfb4b9ef0413bcf1ce6959cf08baa7b856fcb04d50ee30da45c29e124750"],
   ["examples/bungalow.arch", "4698ce79f1609feb126cd7252bd6523c4a026509089b0da34a54458f83973afc"],
-  ["examples/classroom-block.arch", "5906b859f31d512b6429998b1d837464c00cb046bec36cb0daefed0d0222fd27"],
+  ["examples/classroom-block.arch", "52a0fa5a2acab86e9d6ff0b145c815b433449794e3a3f6000ed22245e99983f3"], // RM9.510: a free wall end stops on its last point (was 5906b859).
   ["examples/clinic.arch", "4c7772042f276e43498608c48b4ad89db30b7117be81bdce2203eb3f4df5e5ee"],
   ["examples/corner-cafe.arch", "8336ad725b43cc41a2e188cee01a728c9faa1159020944fc8bce5597d6dae640"],
   ["examples/courtyard-family.arch", "2f58be9d3a52d32ba9d7f101f2312c3210d33c87d56cbfe641c83522bec38e32"],
@@ -19,7 +19,7 @@ const BASELINE: [string, string][] = [
   ["examples/gallery-l.arch", "bf64cf6075daeeb2fe445756d344151fb8ec5576a4f6cbc214074e9841876c6f"],
   ["examples/garden-house.arch", "3b4d50cb5ed668e18535543288bd697b1b56d95ec959a5596d5099d175416079"],
   ["examples/garden-loft.arch", "199d39d69d10110383d61291a0cb14298272ce88652c558fad5cd5b2d6d7afe9"],
-  ["examples/hexagon-pavilion.arch", "74bf3266b4afd64e80d68a2ec867432daf618837593050f3725a653cf69746e4"],
+  ["examples/hexagon-pavilion.arch", "8c10fc2260b8d252c78f98210e9567d0a075f52158b7c0b61396912adfe425de"], // RM9.510: a free wall end stops on its last point (was 74bf3266).
   ["examples/hillside-villa.arch", "954cc4472964776a0033d075eaaa78a16d251cdfb93ee73b3584f1ae10261a8a"],
   ["examples/imports.arch", "b27dcf11554b8365b27e9637cce4a34bcb44179c411516a023c989e3108198ce"],
   ["examples/knob-flat.arch", "88460bb3d9ceb3cd63d15feb8febd528de532bda468cfbc822faeba81c50bc06"],
@@ -99,15 +99,15 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/slab-clear/single.arch", "e19368e82963c17a948b4f033491946d0929babf8d7e1c0031a7a604c9bf55bd"],
   ["test/fixtures/star30.arch", "d156e0ff53eab7c8e46515efea1328493bcf8592eb336593bf18a05182069fee"],
   ["test/fixtures/storeys-eaves-overflow.arch", "7370a615b4c2c0397a3c6e985a349aae2d5edceb7d0e85f3c534e1bf44ebc522"], // RM9.438: lint gains W_FURN_CLEARANCE (was 6562ff9b)
-  ["test/fixtures/wall-closure/annex-garage.arch", "a335871958c83de2f6f8dca51a26d95104b9512590b772820df60ccd0aa1bc71"],
-  ["test/fixtures/wall-closure/annex-porch.arch", "59b8ac2273a48bcf2abbcb48b7c83b4f2cab0d6542b0552ea851225c3e63bf59"],
+  ["test/fixtures/wall-closure/annex-garage.arch", "bc4e1bee085213f0a611a22dc60b257fcc445c4f027b647b45597bc75a87e04b"], // RM9.510: a free wall end stops on its last point (was a3358719).
+  ["test/fixtures/wall-closure/annex-porch.arch", "2eb2bee054bc3f7294b4b8e2d8a5d3cc4b31e730f23efef982e7645e4cf2f80b"], // RM9.510: a free wall end stops on its last point (was 59b8ac22).
   ["test/fixtures/wall-closure/not-boundary-wall.arch", "680e2dec09af4987b908afd24f751f7a518a7ebfc7a350d2808ce9f943cbc3a7"],
   ["test/fixtures/wall-closure/not-fence.arch", "680e2dec09af4987b908afd24f751f7a518a7ebfc7a350d2808ce9f943cbc3a7"],
-  ["test/fixtures/wall-closure/not-free-standing.arch", "81d116c0fae60a36d818022c16fdaf136e6cfb8c225bb4a2d5f5a64dd2c2aa7a"],
+  ["test/fixtures/wall-closure/not-free-standing.arch", "4888283c48a14ea952e64d2093b511d70447fe0f33766fa1f8c329c7c5aac12f"], // RM9.510: a free wall end stops on its last point (was 81d116c0).
   ["test/fixtures/wall-closure/not-garden-wall.arch", "680e2dec09af4987b908afd24f751f7a518a7ebfc7a350d2808ce9f943cbc3a7"],
   ["test/fixtures/wall-closure/not-parapet.arch", "bec515548514a852925d54e9cc1bd1a559a8e471bca2c375032090da2ca0013e"],
   ["test/fixtures/wall-closure/not-roof-terrace.arch", "bec515548514a852925d54e9cc1bd1a559a8e471bca2c375032090da2ca0013e"],
-  ["test/fixtures/wall-closure/open-ring.arch", "9866df259ea09f738667cde44a52f1aff61606b4fcd7f98f25b4705dcebae205"],
+  ["test/fixtures/wall-closure/open-ring.arch", "d0f3769da0a5c98db37ad041bfdd6d93797c98e24777d89749e65cddce0acf13"], // RM9.510: a free wall end stops on its last point (was 9866df25).
   ["test/fixtures/window-kinds/window-kinds.arch", "32dd79fba6fb4c9a96a3d09227414a360e673cc9a0930559c5cdf37b3f2a79b0"],
   ["test/fixtures/zones-levels.arch", "dcb1493e5dc515bd7b14a4b041528f5f3abc7c8839a98c7ef2892f0e3d3eb076"],
   ["test/fixtures/zones-wings.arch", "8d0817ad25c7e2f682517e5a57d04fee0ae14577b17ab3b20790f29b14bc22ac"],

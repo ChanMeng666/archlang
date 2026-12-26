@@ -226,7 +226,7 @@ suite("the reader loads only for a source that writes `keep site`", () => {
   it("a job waits for the reader its request names, by the door lint and describe load through", async () => {
     const published = globalThis as Record<string, unknown>;
     const loaded = published[SITE_KEEPS_KEY];
-    const view = { lintProfile: null };
+    const view = { lintProfile: null, accessible: false };
     try {
       delete published[SITE_KEEPS_KEY];
       // A render in view mode waits for the reader, and never for lint or describe().
@@ -272,7 +272,9 @@ suite("the reader loads only for a source that writes `keep site`", () => {
           const line = src.slice(src.lastIndexOf("\n", m.index) + 1, m.index);
           if (/^\s*(?:\*|\/\*)|\/\/|[`"']/.test(line)) continue;
           seen.push(f);
-          expect(call, `${f}: ${call}`).toMatch(/,\s*(?:siteKeepsNow\(\)|site),?\s*\)$/);
+          expect(call, `${f}: ${call}`).toMatch(
+            /,\s*(?:siteKeepsNow\(\)|site)(?:,\s*describeDoor\.value\?\.captions)?,?\s*\)$/,
+          );
         }
       }
     }

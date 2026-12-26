@@ -12,7 +12,8 @@
  */
 
 import type { Point } from "../ast.js";
-import { outdoorsOf, pointInRoomBox } from "../analyze.js";
+import { pointInRoomBox } from "../analyze.js";
+import { outdoorsOf } from "../analyze/access-graph.js";
 import { oppositeSide, type Side } from "../algebra/d4.js";
 import { groundWalkable, outdoorRing } from "../elements/outdoor.js";
 import { normal, rectCorners, sub, unit, type WallSegment } from "../geometry.js";

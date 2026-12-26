@@ -36,7 +36,7 @@ const BASELINE: [string, string][] = [
   ["db426e6de225b6e3f598dd143a298ae6c849f9f2170f48bc49912097ac2de144", "examples/attached.arch"],
   // RM9.299: fridge redrawn (was 46d1fc31)
   ["a80277a9c61433dd558fb37531d8490082f7cb703fde6b3cdb606b1081c10ee7", "examples/bungalow.arch"],
-  ["f6ff45f474fc6e9938dff2e23c1da6170e8c94e186dba12e83da82b6817849f7", "examples/classroom-block.arch"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 4dd6f6f6)
+  ["526a2bb576908f431279d8685b788b3fc37b5cd0dd11007c43f6864f1a9ccb2c", "examples/classroom-block.arch"], // RM9.510: a free wall end stops on its last point (was f6ff45f4). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 4dd6f6f6)
   ["06d99f2d9c022d1e3eceb8f6c5e47ed2c1e6e8b73fd68f6b1fa9130af9c1b49f", "examples/clinic.arch"],
   // RM9.299: fridge redrawn (was 168679f2)
   ["e9fcd4861108e82cd0054ae817e4e670d0ce0398b3a3209393dc9d6b6a2c23e3", "examples/corner-cafe.arch"],
@@ -48,7 +48,7 @@ const BASELINE: [string, string][] = [
   ["90b0d8f83d924a2104e4a18827b96d5e61ee1af58edb8c845b100a09275cc8f4", "examples/garden-house.arch"], // RM9.299: dryer, fridge redrawn (was 95ea8100). RM9.299: the bicycle redrawn (was abca859e)
   // RM9.299: fridge redrawn (was 98c317c3)
   ["af4ed8fc0aabfab5e12139624303d818ee18a6e85c80ce8f2d0e6b0f73c2e484", "examples/garden-loft.arch"], // RM9.438: example source edited (was 89b9b1a3)
-  ["61e4530fa4a75300b7aadc0e79180c71a60b67af40b9fa2818d8dfebc69ad61f", "examples/hexagon-pavilion.arch"], // RM9.367: remove duplicate φ6000 (was 43607b69)
+  ["6b8272b9d28b806be55ee1378021d45223d6d2d80681d01ec6c37a7780558972", "examples/hexagon-pavilion.arch"], // RM9.510: a free wall end stops on its last point (was 61e4530f). RM9.367: remove duplicate φ6000 (was 43607b69)
   // RM9.299: dishwasher, dryer, fridge redrawn (was e1f15f29)
   ["93cf6747a45e3c4bf90821f0428480491baf9df6b32e5350ac91c0470fa5efb6", "examples/hillside-villa.arch"],
   ["0fec015f7527bfe4366243eb66712399c6253f90f258689dfe24e85fbaf04ceb", "examples/imports.arch"],

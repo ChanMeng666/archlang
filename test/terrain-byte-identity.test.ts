@@ -387,7 +387,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-refusals]",
   "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-parse-refusal]",
   ["inline:terrain-words-as-names", "490b885875854e785782306ee67b018557186a2707326120e608a24bd898012d"],
-  ["inline:terrain-site-without-street", "abcbb2b56509bc6b15420dc394352638fe16ea187393e1b2d91709e0738096f6"],
+  ["inline:terrain-site-without-street", "648648555485fe8ffa273d9752527435a5e8ec1466d531da4263f2df46eab723"], // RM9.510: a free wall end stops on its last point (was abcbb2b5).
 ]);
 
 suite("`site { … terrain { … } }` — the byte-identity law", () => {

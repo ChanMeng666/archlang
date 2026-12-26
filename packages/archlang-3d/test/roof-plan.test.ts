@@ -1611,8 +1611,8 @@ describe("an outside wall that touches nothing (#1734)", () => {
   });
   it("a wall that does not close, and an oblique one, are drawn all round", () => {
     const strip = planOf(sceneOf(withShed("(14000,1000) (17000,1000)")));
-    // A free end runs on by half the wall's thickness.
-    expect(open(strip)).toEqual(rect(13_900_000, 900_000, 17_100_000, 1_100_000));
+    // A free end stops on its last point.
+    expect(open(strip)).toEqual(rect(14_000_000, 900_000, 17_000_000, 1_100_000));
     const slant = planOf(sceneOf(withShed("(14000,1000) (16000,4000)")));
     expect(open(slant)).toHaveLength(4);
   });

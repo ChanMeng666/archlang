@@ -15,7 +15,11 @@ import { type FreeDimsReport, renderFreeDims, reviewFreeDims } from "../scripts/
 import { lint, makeVirtualWorld, resolvePlan } from "../src/index.js";
 
 const plan = (...body: string[]) => `plan "Witness" {\n  units mm\n  grid 1\n  ${body.join("\n  ")}\n}\n`;
-const wall = (x: number, id = "w") => `wall id=${id} exterior thickness 200 { (0,0) (${x},0) }`;
+const wall = (x: number, id = "w") => `wall id=${id} exterior thickness 200 { (-100,0) (${x + 100},0) }`;
+/** The same wall where another one meets its right end: that end keeps its square cap, so its last point is 100 mm back. */
+const met = (x: number) => `wall id=w exterior thickness 200 { (-100,0) (${x},0) }`;
+/** The same wall as a partition: an end over an exterior wall of the storey below keeps its cap, over a partition it stops. */
+const inner = (x: number) => wall(x).replace("exterior", "partition");
 const DIM = "dim (4100,-100)->(-100,-100) offset 500";
 
 const compared = (before: string, after: string): FreeDimsReport => {
@@ -27,7 +31,10 @@ const compared = (before: string, after: string): FreeDimsReport => {
 /** One entry per endpoint that is not judged: `reason: about`. */
 const reasons = (r: FreeDimsReport) => r.notJudged.map((n) => [n.reason, ...n.about].join(" "));
 /** Shorten `w` beside `extra`, which stands in both drafts, and leave the dimension alone. */
-const shortened = (...extra: string[]) => compared(plan(wall(4000), ...extra, DIM), plan(wall(3400), ...extra, DIM));
+const shortened = (extra: string) => {
+  const w = extra.startsWith("wall ") ? met : wall;
+  return compared(plan(w(4000), extra, DIM), plan(w(3400), extra, DIM));
+};
 
 describe("the three drafts of the wall probe", () => {
   const T1 = plan(wall(4000), DIM);
@@ -128,20 +135,20 @@ describe("evidence that must survive", () => {
   });
 
   it("follows the same end when the wall's two points are written the other way round", () => {
-    const r = compared(before, plan("wall id=w exterior thickness 200 { (3400,0) (0,0) }", DIM));
+    const r = compared(before, plan("wall id=w exterior thickness 200 { (3500,0) (-100,0) }", DIM));
     expect(r.suggestions.map((s) => [s.endpoint, s.delta.dx])).toEqual([["from", -600]]);
     expect(r.held).toBe(1);
-    const whole = compared(before, plan("wall id=w exterior thickness 200 { (4000,0) (0,0) }", DIM));
+    const whole = compared(before, plan("wall id=w exterior thickness 200 { (4100,0) (-100,0) }", DIM));
     expect(whole).toMatchObject({ suggestions: [], notJudged: [], held: 2 });
   });
 
   it("reads the last leg of a bent wall, and an oblique one", () => {
-    const bent = (y: number) => `wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,${y}) }`;
+    const bent = (y: number) => `wall id=w exterior thickness 200 { (-100,0) (4000,0) (4000,${y + 100}) }`;
     const tall = "dim (4100,3100)->(4100,-100) offset 500";
     const r = compared(plan(bent(3000), tall), plan(bent(2500), tall));
     expect(r.suggestions.map((s) => s.delta)).toEqual([{ dx: 0, dy: -500, distance: 500 }]);
-    // 3-4-5: the cap of (0,0)-(4000,3000), 200 thick, is centred 100 mm on, at (4080,3060).
-    const slant = (x: number, y: number) => `wall id=w exterior thickness 200 { (0,0) (${x},${y}) }`;
+    // 3-4-5: a point (x,y) written 100 mm on, as (4000,3000) at (4080,3060).
+    const slant = (x: number, y: number) => `wall id=w exterior thickness 200 { (-80,-60) (${x + 80},${y + 60}) }`;
     const d = "dim (4080,3060)->(-80,-60) offset 500";
     const o = compared(plan(slant(4000, 3000), d), plan(slant(3600, 2700), d));
     expect(o.suggestions.map((s) => s.delta)).toEqual([{ dx: -400, dy: -300, distance: 500 }]);
@@ -295,10 +302,10 @@ describe("what is not judged, and why", () => {
 describe("storeys and instances", () => {
   it("the same id on another storey is another wall", () => {
     const src = (one: number, two: number) =>
-      plan(`level 1 { ${wall(one)}\n ${DIM} }`, `level 2 { ${wall(two)}\n ${DIM} }`);
+      plan(`level 1 { ${inner(one)}\n ${DIM} }`, `level 2 { ${inner(two)}\n ${DIM} }`);
     expect(compared(src(4000, 4000), src(4000, 3400)).suggestions.map((s) => s.level)).toEqual([2]);
     expect(compared(src(4000, 4000), src(3400, 4000)).suggestions.map((s) => s.level)).toEqual([1]);
-    const gone = compared(src(4000, 4000), plan(`level 1 { ${wall(4000)}\n ${DIM} }`));
+    const gone = compared(src(4000, 4000), plan(`level 1 { ${inner(4000)}\n ${DIM} }`));
     expect(gone.suggestions).toEqual([]);
     expect(gone.notJudged.map((n) => [n.level, n.reason])).toEqual([
       [2, "wall-gone"],
@@ -336,8 +343,8 @@ describe("storeys and instances", () => {
   it("a mirrored and turned column competes only on its own storey", () => {
     const src = (x: number) =>
       plan(
-        `component A() { ${wall(x)}\n column id=c at (3950,-300) size 300x400\n ${DIM} }`,
-        `component B() { ${wall(x)}\n ${DIM} }`,
+        `component A() { ${inner(x)}\n column id=c at (3950,-300) size 300x400\n ${DIM} }`,
+        `component B() { ${inner(x)}\n ${DIM} }`,
         "level 1 { place A() as a at (1000,2000) rotate 90 mirror x }",
         "level 2 { place B() as b at (1000,2000) rotate 90 mirror x }",
       );

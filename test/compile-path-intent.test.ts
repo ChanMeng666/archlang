@@ -70,7 +70,7 @@ describe("The opt-in fact readers stay off the compiler path", () => {
   });
 });
 
-describe("RM9.285: compile() reaches the caption, never describe()", () => {
+describe("RM9.285, RM9.510: compile() reaches the caption, never describe(); the compile path reaches neither", () => {
   // What only `describe()` runs: its assembly, and the analyses nothing else on the path reads.
   // The embed page draws and never describes, so its chunk, built from this path, holds none.
   const DESCRIBE_ONLY = [
@@ -82,14 +82,15 @@ describe("RM9.285: compile() reaches the caption, never describe()", () => {
 
   it("neither the compile path nor compile() itself reaches them; the describe path reaches each (the walk is live)", () => {
     const describes = reach("src/describe-path.ts");
-    for (const f of DESCRIBE_ONLY) expect(describes, f).toContain(f);
+    for (const f of [...DESCRIBE_ONLY, "src/describe/caption.ts"]) expect(describes, f).toContain(f);
     for (const entry of ["src/compile-path.ts", "src/compile.ts"]) {
       const files = reach(entry);
-      expect(files, "the accessible drawing's <desc> is written here").toContain("src/describe/caption.ts");
-      // Card RM7.1: the words a drawing is read aloud in (`the door to Hall`, `Dimension 3400
-      // millimetres`) are handed to compile() from outside the path, so the embed page, which never
-      // compiles with `accessible`, does not load them. `compile()` reaches them; the path may not.
-      expect(files.includes("src/describe/spoken.ts"), entry).toBe(entry === "src/compile.ts");
+      // What writes an accessible drawing's <desc> (RM9.510), the words it is read aloud in (card RM7.1:
+      // `the door to Hall`, `Dimension 3400 millimetres`) and the access graph it reads are handed to a
+      // compile from outside the path, so the embed page, which never compiles with `accessible`, does not
+      // load them. `compile()` reaches them; the path may not.
+      for (const f of ["src/describe/caption.ts", "src/describe/spoken.ts", "src/analyze/access-graph.ts"])
+        expect(files.includes(f), `${entry}: ${f}`).toBe(entry === "src/compile.ts");
       expect(
         files.filter((f) => DESCRIBE_ONLY.includes(f)),
         entry,

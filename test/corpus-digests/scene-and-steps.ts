@@ -23,8 +23,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   // RM9.299: fridge redrawn (was f2d243d3). net room stamps and basis note (was 9271623f); H10: +6 ring scan, +0 overlap; CV13 (was 25a7e576): example source edited (chairs added); CV11-examples (was 3edc3813): example source edited (hob landings added)
   ["a48ad8ecf5e345a35e613c2d8797be75e41b6394082798971e430c652a340d55", "examples/bungalow.arch"],
 
-  // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 54be1951). net room stamps and basis note (was 987a3e54); SR7.37 (was df2be918; tag fill)
-  ["252cea3ce7e00c9462bafd2bda90cd20e2a4c49c67f96645cbb9d8d7a35686bf", "examples/classroom-block.arch"],
+  // RM9.510: a free wall end stops on its last point (was 252cea3c); RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 54be1951). net room stamps and basis note (was 987a3e54); SR7.37 (was df2be918; tag fill)
+  ["3eaeddd9b33e0d834a3a259c30e89eee235917c570b54d98aa2425482324f7a9", "examples/classroom-block.arch"],
 
   // single rounding of room stamps (was 3db2dea6); net room stamps and basis note (was 04d0d80e); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 3db6eb8d); RM9.45 round 4: half-up net rounding (was e7749557)
   ["3db2dea65bda86bc6ad51751fa9ad1fc5b0f973e9e4dc1587b546521daa12a25", "examples/clinic.arch"],
@@ -47,8 +47,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   // RM9.438: example source edited (was b1d1a2ee); RM9.299: fridge redrawn (was f8342fbf). net room stamps and basis note (was dd719e08); CV13 (was 401f1c0c): example source edited (chairs added); CV11-examples (was 08e9c543): example source edited (hob landings added)
   ["3357d9101f989a1c0b7fb1a4c1cf3662d8ed0fe5fdbfc9942111a59b6f0ec7e4", "examples/garden-loft.arch"],
 
-  // RM9.520: four windows on arcs move 1.7 mm onto them (was f792d9c4); RM9.367: remove duplicate φ6000 (was 1316a304). net room stamps and basis note (was 6c5edff7); H10: +36 ring scan, +92 overlap; CV13 (was d9a3b8c6): example source edited (chairs added)
-  ["c2b47af3afd6ec5b7bd63b797d1267341ff6a5a6835e36590b2420589d37775f", "examples/hexagon-pavilion.arch"],
+  // RM9.510: a free wall end stops on its last point (was c2b47af3); RM9.520: four windows on arcs move 1.7 mm onto them (was f792d9c4); RM9.367: remove duplicate φ6000 (was 1316a304). net room stamps and basis note (was 6c5edff7); H10: +36 ring scan, +92 overlap; CV13 (was d9a3b8c6): example source edited (chairs added)
+  ["47bb9293ae0116016333eeeb225cfb2edb389492615d55d12a54133159d2ece6", "examples/hexagon-pavilion.arch"],
 
   // RM9.520: window_10 moves 28.3 mm onto its arc (was 62c24c44); RM9.299: dishwasher, dryer, fridge redrawn (was 976c30d8). net room stamps and basis note (was 806c5aa4); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was d6162020); SR7.73: lounger drawn along its length (was 1970f822); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 03c7cfac); SR7.1 (was a15ad11d; chains stand off the building, not the ground); SR7.37 (was e9cdb539; label mask); H10: +32 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header of test/rectilinear-rooms-byte-identity.test.ts (was c0385530); RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 5522225a); CV11-examples (was 7dce772e): example source edited (hob landings added)
   ["76523b52067042da5ac9820781ee2491076a41168333b22e023d24a9a8191d83", "examples/hillside-villa.arch"],
@@ -89,8 +89,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   // RM9.299: fridge redrawn (was 63359362). net room stamps and basis note (was 3a427d10); `centreline_at`, see test/byte-identity-baseline.ts; CV11-examples (was 678707d4): example source edited (hob landings added)
   ["396ec7f7f10ba901d0067f7f384c4c0fd2bc24d2fdf64a16540efe6f4d3d2a56", "examples/relational.arch"],
 
-  // RM9.299: fridge redrawn (was dda93710). net room stamps and basis note (was 4f6001d0); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was b8e85371); SR7.32 (was 566a19e7); SR.15 (was a00d49a4); `centreline_at`, see test/byte-identity-baseline.ts; CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header of test/rectilinear-rooms-byte-identity.test.ts (was facbd0d5); CV13 (was 5cbb6abf): example source edited (chairs added); CV11-examples (was 7812c747): example source edited (hob landings added)
-  ["1fc2287ec1bfb1d1e14c0bba5dce7eb1d5ed5f03c190b55c29faf2779a9567f4", "examples/remodel.arch"],
+  // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1fc2287e); RM9.299: fridge redrawn (was dda93710). net room stamps and basis note (was 4f6001d0); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was b8e85371); SR7.32 (was 566a19e7); SR.15 (was a00d49a4); `centreline_at`, see test/byte-identity-baseline.ts; CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header of test/rectilinear-rooms-byte-identity.test.ts (was facbd0d5); CV13 (was 5cbb6abf): example source edited (chairs added); CV11-examples (was 7812c747): example source edited (hob landings added)
+  ["3c68ab518bfbd495a250d25e23b32adbcffe5b98b6f0a2b826f273eda9e05ff1", "examples/remodel.arch"],
 
   // issued sheet note (was 1b86a233); net room stamps and basis note (was c7943850); SR7.37 (was 8e4e97e3; tag fill)
   ["8af64c4400fc586513cb8babde8b91c16685a86fa770f533c80f35d818427081", "examples/sheet-notes.arch"],

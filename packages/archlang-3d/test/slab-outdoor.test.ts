@@ -237,7 +237,7 @@ describe("a wall below that goes on up past the terrace", () => {
   });
 
   it("an open wall is one too; one that ends at the floor or under it is covered", () => {
-    const wall = (h: number) => `wall id=fw partition thickness 100 height ${h} { (7000,1000) (9000,1000) }`;
+    const wall = (h: number) => `wall id=fw partition thickness 100 height ${h} { (6950,1000) (9050,1000) }`;
     whole(
       built(house(DECK, { below: wall(4500) })).mesh,
       "fw",

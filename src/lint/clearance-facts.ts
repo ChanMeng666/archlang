@@ -16,7 +16,8 @@
  * as the messages round them ({@link mm}). Reads only; `lint()` never sees it.
  */
 
-import { connectorClearWidth, DEFAULT_CLEAR_ALLOWANCE_MM } from "../analyze.js";
+import { DEFAULT_CLEAR_ALLOWANCE_MM } from "../analyze.js";
+import { connectorClearWidth } from "../analyze/access-graph.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { frontClearanceMm, isTallUnit } from "../fixtures-catalog-facts.js";
 import type { DeclaredObstacle } from "../furniture-relation.js";

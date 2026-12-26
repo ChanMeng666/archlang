@@ -11,8 +11,8 @@
  *
  * Two ends within `SNAP_MM` of each other, both of open walls and both straight, with nothing else on
  * the point: no third end, no wall running through it, no bend of either wall. Everything else keeps
- * its square cap: a free end, a T, two walls in line (a thickness change) or folded back on each other,
- * a curved end, a junction of three or more. So does a run voided by an `open between` clause, whose
+ * its square cap here (a free end loses it in `./free-ends.ts`): a T, two walls in line (a thickness change) or
+ * folded back on each other, a curved end, a junction of three or more. So does a run voided by an `open between` clause, whose
  * junction `freeCrossingCuts` (`../wall-lowering.ts`) settles.
  *
  * ## The corner

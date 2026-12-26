@@ -192,18 +192,18 @@ suite("load_bearing: the core band (acceptance 2)", () => {
     expect([casing!.layer, core!.layer]).toEqual(["wallFace", "wallFace"]);
     expect(casing!.paint.fill).toBe(scene!.theme.bg);
     expect(core!.paint.fill).toBe(scene!.theme.wallStroke);
-    // The wall's own band, narrower: a free end is capped square half the band's width past the
-    // point, as the wall's is half its thickness past it.
+    // The wall's own band, narrower: a free end stops on the wall's own last point, as
+    // the wall does.
     const face = scene!.nodes.find((n) => n.layer === "wallFace" && n.layerName === undefined)!;
-    expect(box(loopsOfPrim(face.prim)[0]!)).toEqual({ minX: 850, maxX: 7150, minY: 1850, maxY: 2150 });
+    expect(box(loopsOfPrim(face.prim)[0]!)).toEqual({ minX: 1000, maxX: 7000, minY: 1850, maxY: 2150 });
     for (const [node, ratio] of [
       [core!, CORE_RATIO],
       [casing!, CASING_RATIO],
     ] as const) {
       const half = 150 * ratio;
       const b = box(loopsOfPrim(node.prim)[0]!);
-      expect(b.minX).toBeCloseTo(1000 - half, 6);
-      expect(b.maxX).toBeCloseTo(7000 + half, 6);
+      expect(b.minX).toBeCloseTo(1000, 6);
+      expect(b.maxX).toBeCloseTo(7000, 6);
       expect(b.minY).toBeCloseTo(2000 - half, 6);
       expect(b.maxY).toBeCloseTo(2000 + half, 6);
     }
@@ -724,10 +724,10 @@ suite("load_bearing: the legend row (acceptance 3, 5)", () => {
     expect(texts(out(marked).scene!).filter((t) => t !== row)).toEqual(texts(out(bare).scene!));
   });
 
-  it("the row is there when a band is drawn: an opening as wide as its wall leaves the end caps, a demolished wall its core", () => {
+  it("the row is there when a band is drawn: an opening narrower than its wall leaves the two ends, a demolished wall its core", () => {
     const row = "load-bearing (annotation only)";
     for (const lines of [
-      ["wall id=w partition thickness 200 load_bearing { (0,0) (2000,0) }", "opening at (1000,0) width 2000 wall w"],
+      ["wall id=w partition thickness 200 load_bearing { (-100,0) (2100,0) }", "opening at (1000,0) width 2000 wall w"],
       ["wall id=w partition thickness 200 status demolish load_bearing { (0,0) (2000,0) }"],
     ]) {
       const { scene, diagnostics } = out(plan(...lines, "legend"));
@@ -736,10 +736,10 @@ suite("load_bearing: the legend row (acceptance 3, 5)", () => {
       expect(bandNodes(scene!).length).toBeGreaterThan(0);
       expect(texts(scene!)).toContain(row);
     }
-    // The caps are the wall's own, narrower: the face draws them too, and nothing between them.
+    // The ends are the wall's own, narrower: the face draws them too, and nothing between them.
     const { scene } = out(
       plan(
-        "wall id=w partition thickness 200 load_bearing { (0,0) (2000,0) }",
+        "wall id=w partition thickness 200 load_bearing { (-100,0) (2100,0) }",
         "opening at (1000,0) width 2000 wall w",
       ),
     );

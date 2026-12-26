@@ -82,16 +82,16 @@ const BASELINE: [string, string][] = WHOLE.rows([
   ["test/keep-corpus/instance.arch", "6b3a4174134cf83a18cad621a0917018725bf81419a16f9e2c3b644b8f74e676"],
   ["test/keep-corpus/loops.arch", "f58ef7e7272693575529d3598cf57bd424557a315ed10cc23e043e61f31bca6b"],
   // RM1.5b: a printed negative half rounds away from zero (was 312d45db)
-  ["test/keep-corpus/min-clear-arcbbox.arch", "2ca87291057bd6f32d67e719eb82e4eeea4b09ed1b311510988c63f973cd4f2d"],
+  ["test/keep-corpus/min-clear-arcbbox.arch", "fd9354e0dffd72b93bee3c0b8b3c091b32220e7084598cbbb47bfd35905a7bbc"], // RM9.510: a free wall end stops on its last point (was 2ca87291).
   ["test/keep-corpus/min-clear-derived.arch", "9d01238394adb6ce67d83e97a6a6034be5655576b764eb0916c4b7515f1548f3"],
   ["test/keep-corpus/min-clear-joins.arch", "ed6e80ab2e0d7cef6a077b5b85f0419e9a687e626f7f27be1d72b9518a0e5d0b"],
   ["test/keep-corpus/min-clear-lining300.arch", "f39fadcdcc8407889e231de3bf62ce2195be899b0d1c5c5c91fdf29ee2f4faff"],
   ["test/keep-corpus/min-clear-nib100.arch", "7db3972392a201cc83f5135f99d6c0511fb02a8f22bc8a482782fbacdc18e70a"],
-  ["test/keep-corpus/min-clear-t45.arch", "74e56c505f924b5c5e46bba0ef993ac86d9ebded96f09453006fa700d9261ea6"],
+  ["test/keep-corpus/min-clear-t45.arch", "500c2f254d9b90f78c5a4cd70f7193d07777c160b1352e9fbc890b1159313704"], // RM9.510: a free wall end stops on its last point (was 74e56c50).
   ["test/keep-corpus/min-clear-thick2face.arch", "79b48950842007d093ab50db6c96e353e95c08b82fdfeee2ae5618a1bc3c5a2b"],
   ["test/keep-corpus/min-clear-thick2full.arch", "e37aa0d0f983af9d00a888c3badd06c77f95e6aca8caa485f1874aa1ff1b075e"],
   ["test/keep-corpus/min-clear-thick4b.arch", "684d16b8d8979e34e1a5d9e6c011dc6c761e018dcb4dd29607bb0cfd41210cc0"],
-  ["test/keep-corpus/min-clear.arch", "ef5800a86596f5284fa8e41b4d1997ee088cfafa5fc75febcb6c6c519aaf4d39"],
+  ["test/keep-corpus/min-clear.arch", "e27d14cc6a3b7b20995ab9a8e55b841fa81f1ed1e941e24f0125c6c1246d3e93"], // RM9.510: a free wall end stops on its last point (was ef5800a8).
   ["test/keep-corpus/offset-fixed.arch", "480441f13c7dbed1096464406beae79a81f8eee8a5e38ddeb3f809072db78097"],
   ["test/keep-corpus/on-axis.arch", "a454fa870efa8822ac96e9b7ccfe95f4c43a12e5fefc849a125e23f4e876ee0f"],
   // RM9.528: a stair brings people to a room; RM9.9 pinned the row before it (was 8dead2d8)

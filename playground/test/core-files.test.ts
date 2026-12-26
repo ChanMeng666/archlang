@@ -192,7 +192,11 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     const text = (rel: string) => readFileSync(join(SRC, rel), "utf8");
     const door = reexported(text("describe-core.ts"), "imported");
     expect(door).toContain("describeWithoutClearHeights");
-    expect(reexported(readFileSync(join(REPO, "src/describe-path.ts"), "utf8")).sort()).toEqual([...door].sort());
+    // `captionsIn` is called here and published as `captions` (RM9.510), not re-exported.
+    expect(text("describe-core.ts")).toMatch(/^export const captions = captionsIn\(\);$/m);
+    expect(reexported(readFileSync(join(REPO, "src/describe-path.ts"), "utf8")).sort()).toEqual(
+      ["captionsIn", ...door].sort(),
+    );
     expect(text("describe-core.ts")).toMatch(/^export\s*\{[^}]*\}\s*from\s*"archlang\/describe-path";$/m);
     /** The playground modules `entry` imports or re-exports statically, transitively. */
     const reached = (entry: string) => {
@@ -306,7 +310,9 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     );
     expect(from(readFileSync(join(SRC, "describe-core.ts"), "utf8"))).toEqual(["archlang/describe-path"]);
     // …and the one it publishes for the job is the one it re-exports.
-    expect(readFileSync(join(SRC, "describe-core.ts"), "utf8")).toContain("describe: describeWithoutClearHeights }");
+    expect(readFileSync(join(SRC, "describe-core.ts"), "utf8")).toMatch(
+      /\bdescribe: describeWithoutClearHeights,?\s*\}/,
+    );
     // The probe is live.
     expect(from('import { describe, diagnosticToJson } from "archlang";')).toEqual(["archlang"]);
   });

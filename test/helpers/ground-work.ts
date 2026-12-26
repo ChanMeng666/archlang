@@ -1,6 +1,6 @@
 /** The counted work `src/analyze/ground-walk.ts` spends on one source, and what it says of the door `back`. */
 
-import { storeyGroundOf } from "../../src/analyze.js";
+import { storeyGroundOf } from "../../src/analyze/ground-walk.js";
 import { takeGroundWork } from "../../src/analyze/ground-walk.js";
 import { resolvePlan } from "../../src/index.js";
 

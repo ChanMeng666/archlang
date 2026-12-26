@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { describe as describePlan, lint, resolvePlan, suggestTopology } from "../src/index.js";
-import { storeyGroundOf } from "../src/analyze.js";
+import { storeyGroundOf } from "../src/analyze/ground-walk.js";
 import { openGround } from "../src/lint/ground-hint.js";
 import { closedGroundWork } from "./helpers/ground-work.js";
 import { DEFAULT_BODY_RADIUS_MM } from "../src/analyze/nav-grid.js";

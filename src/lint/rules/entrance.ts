@@ -23,7 +23,8 @@
  * about the plan, which is true of them.
  */
 
-import { type AccessEdge, EXTERIOR_NODE, groundName, storeyGroundOf, type StoreyGround } from "../../analyze.js";
+import { type AccessEdge, EXTERIOR_NODE, type StoreyGround } from "../../analyze.js";
+import { groundName, storeyGroundOf } from "../../analyze/ground-walk.js";
 import { edgeNames } from "../edge-names.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { capFirst } from "../../naming.js";

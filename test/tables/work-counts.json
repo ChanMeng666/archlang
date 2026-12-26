@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.123 (c) fix round 1, merged with main 81bff6e03: adds the openingTagTests column beside main's inLineRunTests; no other count moves",
+  "_reason": "RM9.510 (PR #2435): a free wall end stops on its last point. It moves three counts: bench:BALANCED steps 15880 to 18903, bench:OPENING_HEAVY steps 13872 to 19629 (a storey with more than 64 wall segments pays for the search) and bench:ROOM_HEAVY joinerySplitTests 18 to 34. The other rows that differ had moved on main before it, inside the tolerance",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,
@@ -66,7 +66,7 @@
     },
     "examples/bungalow.arch": {
       "steps": 947,
-      "drawUnits": 966,
+      "drawUnits": 971,
       "elements": 50,
       "leafDoorPairs": 0,
       "boundaryRunTests": 91,
@@ -126,7 +126,7 @@
     },
     "examples/corner-cafe.arch": {
       "steps": 1408,
-      "drawUnits": 1012,
+      "drawUnits": 1017,
       "elements": 66,
       "leafDoorPairs": 0,
       "boundaryRunTests": 54,
@@ -146,7 +146,7 @@
     },
     "examples/courtyard-family.arch": {
       "steps": 9450,
-      "drawUnits": 1737,
+      "drawUnits": 1747,
       "elements": 91,
       "leafDoorPairs": 0,
       "boundaryRunTests": 141,
@@ -166,7 +166,7 @@
     },
     "examples/courtyard-house.arch": {
       "steps": 1701,
-      "drawUnits": 1563,
+      "drawUnits": 1568,
       "elements": 79,
       "leafDoorPairs": 0,
       "boundaryRunTests": 112,
@@ -186,7 +186,7 @@
     },
     "examples/furnished-flat.arch": {
       "steps": 997,
-      "drawUnits": 933,
+      "drawUnits": 946,
       "elements": 71,
       "leafDoorPairs": 0,
       "boundaryRunTests": 70,
@@ -226,7 +226,7 @@
     },
     "examples/garden-house.arch": {
       "steps": 3948,
-      "drawUnits": 1731,
+      "drawUnits": 1711,
       "elements": 117,
       "leafDoorPairs": 0,
       "boundaryRunTests": 68,
@@ -241,12 +241,12 @@
       "joineryWindingReads": 5107,
       "openingTagTests": 0,
       "labelRelocations": 577,
-      "labelChainReads": 604,
+      "labelChainReads": 608,
       "labelLeaders": 0
     },
     "examples/garden-loft.arch": {
       "steps": 580,
-      "drawUnits": 457,
+      "drawUnits": 462,
       "elements": 30,
       "leafDoorPairs": 0,
       "boundaryRunTests": 17,
@@ -265,8 +265,8 @@
       "labelLeaders": 0
     },
     "examples/hexagon-pavilion.arch": {
-      "steps": 1009,
-      "drawUnits": 371,
+      "steps": 1010,
+      "drawUnits": 363,
       "elements": 40,
       "leafDoorPairs": 0,
       "boundaryRunTests": 25,
@@ -286,7 +286,7 @@
     },
     "examples/hillside-villa.arch": {
       "steps": 5404,
-      "drawUnits": 3135,
+      "drawUnits": 3146,
       "elements": 155,
       "leafDoorPairs": 0,
       "boundaryRunTests": 238,
@@ -346,7 +346,7 @@
     },
     "examples/laneway-house.arch": {
       "steps": 675,
-      "drawUnits": 550,
+      "drawUnits": 555,
       "elements": 32,
       "leafDoorPairs": 0,
       "boundaryRunTests": 17,
@@ -365,8 +365,8 @@
       "labelLeaders": 0
     },
     "examples/library.arch": {
-      "steps": 2719,
-      "drawUnits": 2773,
+      "steps": 2777,
+      "drawUnits": 2762,
       "elements": 135,
       "leafDoorPairs": 0,
       "boundaryRunTests": 142,
@@ -397,8 +397,8 @@
       "hobLandingTests": 0,
       "inLineRunTests": 71,
       "joinerySplitTests": 260,
-      "joineryClassifyReads": 953,
-      "joineryWindingReads": 1932,
+      "joineryClassifyReads": 929,
+      "joineryWindingReads": 1892,
       "openingTagTests": 0,
       "labelRelocations": 100,
       "labelChainReads": 0,
@@ -506,7 +506,7 @@
     },
     "examples/practice-office.arch": {
       "steps": 1013,
-      "drawUnits": 1360,
+      "drawUnits": 1365,
       "elements": 56,
       "leafDoorPairs": 0,
       "boundaryRunTests": 78,
@@ -519,14 +519,14 @@
       "joinerySplitTests": 405,
       "joineryClassifyReads": 1187,
       "joineryWindingReads": 3554,
-      "openingTagTests": 1728,
+      "openingTagTests": 1733,
       "labelRelocations": 116,
       "labelChainReads": 0,
       "labelLeaders": 0
     },
     "examples/relational.arch": {
       "steps": 1056,
-      "drawUnits": 305,
+      "drawUnits": 310,
       "elements": 28,
       "leafDoorPairs": 0,
       "boundaryRunTests": 42,
@@ -546,7 +546,7 @@
     },
     "examples/remodel.arch": {
       "steps": 1456,
-      "drawUnits": 519,
+      "drawUnits": 524,
       "elements": 40,
       "leafDoorPairs": 1,
       "boundaryRunTests": 50,
@@ -586,7 +586,7 @@
     },
     "examples/studio.arch": {
       "steps": 498,
-      "drawUnits": 254,
+      "drawUnits": 259,
       "elements": 29,
       "leafDoorPairs": 0,
       "boundaryRunTests": 28,
@@ -606,7 +606,7 @@
     },
     "examples/terrace-row.arch": {
       "steps": 5482,
-      "drawUnits": 1032,
+      "drawUnits": 1052,
       "elements": 118,
       "leafDoorPairs": 0,
       "boundaryRunTests": 456,
@@ -646,7 +646,7 @@
     },
     "examples/tiny-house.arch": {
       "steps": 519,
-      "drawUnits": 290,
+      "drawUnits": 295,
       "elements": 31,
       "leafDoorPairs": 0,
       "boundaryRunTests": 7,
@@ -666,7 +666,7 @@
     },
     "examples/townhouse.arch": {
       "steps": 4226,
-      "drawUnits": 1282,
+      "drawUnits": 1287,
       "elements": 78,
       "leafDoorPairs": 0,
       "boundaryRunTests": 69,
@@ -726,7 +726,7 @@
     },
     "examples/two-bed.arch": {
       "steps": 1458,
-      "drawUnits": 369,
+      "drawUnits": 374,
       "elements": 35,
       "leafDoorPairs": 0,
       "boundaryRunTests": 59,
@@ -746,7 +746,7 @@
     },
     "examples/two-storey.arch": {
       "steps": 1858,
-      "drawUnits": 775,
+      "drawUnits": 780,
       "elements": 40,
       "leafDoorPairs": 0,
       "boundaryRunTests": 30,
@@ -765,7 +765,7 @@
       "labelLeaders": 0
     },
     "bench:BALANCED": {
-      "steps": 15880,
+      "steps": 18903,
       "drawUnits": 7500,
       "elements": 1000,
       "leafDoorPairs": 0,
@@ -785,7 +785,7 @@
       "labelLeaders": 0
     },
     "bench:OPENING_HEAVY": {
-      "steps": 13872,
+      "steps": 19629,
       "drawUnits": 7336,
       "elements": 1004,
       "leafDoorPairs": 0,
@@ -816,7 +816,7 @@
       "seatWallTests": 0,
       "hobLandingTests": 0,
       "inLineRunTests": 0,
-      "joinerySplitTests": 18,
+      "joinerySplitTests": 34,
       "joineryClassifyReads": 40,
       "joineryWindingReads": 160,
       "openingTagTests": 0,

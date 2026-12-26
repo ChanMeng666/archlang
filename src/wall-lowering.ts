@@ -39,7 +39,7 @@ import { hatchKey, hatchOf, isNewWork, NEW_WORK_FILL, patternId } from "./hatche
 import { PointInterner, SNAP_MM, blockCut, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
 import { costedOverlapIndex, overlapIndex } from "./geometry/grid-index.js";
 import type { EdgeLoop, WallEndFace, WallEnds } from "./geometry/band.js";
-import { wallCorners } from "./geometry/corners.js";
+import { wallEndFaces } from "./geometry/free-ends.js";
 import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
 import type { JoineryCut, JoineryResult, JoineryWall } from "./geometry/joinery.js";
@@ -51,11 +51,12 @@ import { maxOf } from "./many.js";
 export type JoinableWall = Pick<
   RWall,
   "thickness" | "points" | "arcs" | "closed" | "material" | "hatchScale" | "hatchAngle" | "openings" | "_derived"
-> & { id?: string };
+> & { id?: string; _capped?: SceneWall["_capped"] };
 
 /** A resolved wall as {@link Scene.walls} carries it: the joinery's inputs plus `category`;
  *  an opening is only the `at`/`width` it cuts (and its `seg`, where it has one). Arrays are shared with the wall, not copied. */
 function sceneWall(w: RWall): SceneWall {
+  const capped = wallEndsOf(w)?.kept;
   return {
     category: w.category,
     ...(w.status !== undefined ? { status: w.status } : {}),
@@ -69,6 +70,8 @@ function sceneWall(w: RWall): SceneWall {
           },
         }
       : {}),
+    // The ends capped for a wall no re-join of this list can see (`geometry/free-ends.ts`).
+    ...(capped ? { _capped: { ...capped } } : {}),
     thickness: w.thickness,
     points: w.points,
     ...(w.arcs ? { arcs: w.arcs } : {}),
@@ -536,7 +539,7 @@ export function joinCounted<W extends JoinableWall>(
 ): JoinedWallSet | null {
   if (walls.length === 0) return null;
   const intern = new PointInterner();
-  const corners = walls.some((w) => wallEndsOf(w) !== undefined) ? null : wallCorners(walls);
+  const faces = walls.some((w) => wallEndsOf(w) !== undefined) ? null : wallEndFaces(walls);
   const jwalls: JoineryWall[] = [];
   const cuts: JoineryCut[] = [];
   const joined: JoinedCut[] = [];
@@ -547,7 +550,7 @@ export function joinCounted<W extends JoinableWall>(
   let turns = false;
   for (let i = 0; i < walls.length; i++) {
     const w = walls[i]!;
-    const face = corners ? corners[i] : wallEndsOf(w);
+    const face = faces ? faces[i] : wallEndsOf(w);
     ends[i] = face;
     const loops = wallBand(w, intern, undefined, face);
     if (loops.length > 0) {

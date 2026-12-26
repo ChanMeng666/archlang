@@ -60,7 +60,7 @@ const BASELINE: [string, string][] = [
   ["examples/aquarium.arch", "2ad1bf705cfe43a7042591e27bc676cb8c3612c6d378e6e5a4f22f4c6393d590"],
   ["examples/attached.arch", "80e743735f2cfcb2ef2e2e00b237f0843afb987c82459d830cddad1f67296fac"],
   ["examples/bungalow.arch", "decdffcbd431009c52ea92795f0aba4acdf9668fdd0479ff83f58ad1b2a34d81"],
-  ["examples/classroom-block.arch", "f457e50a30cc613b1bc78b4c45f358fc12621f0e6cd6c9067023105f0f16edee"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was cd519559)
+  ["examples/classroom-block.arch", "344493fb8fe0a119fbba564f018d84772fa48a728b7c09ef790745ff50485191"], // RM9.510: a free wall end stops on its last point (was f457e50a). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was cd519559)
   ["examples/clinic.arch", "24aa1e5657fffd3a646f734bf91a919cc7a520d5c45db608f715965268079f6b"],
   ["examples/corner-cafe.arch", "b4a0a0bb538f7b4935e22becb42018e66f98c0e6e5bdde531960ae952ace802f"],
   ["examples/courtyard-family.arch", "9e5c2e8070ce471d1aee76a90093dafae63214d750d9b9356d4722fa6d76dde3"],
@@ -69,7 +69,7 @@ const BASELINE: [string, string][] = [
   ["examples/gallery-l.arch", "aa8445999bd0cbfba387f9f9bf675efcf50669d709244d4c01da992547355cdf"],
   ["examples/garden-house.arch", "5948c56449908133af41a3f3f82dc70dccc5804c6454922b6b17cb2488ed10ca"], // RM1.5b: a printed negative half rounds away from zero (was 4f274d93)
   ["examples/garden-loft.arch", "19dbd5f08e074c6c27707e9b0640abad88c00a666258226c03728d6b7a008bd0"],
-  ["examples/hexagon-pavilion.arch", "5567895998b29b518965dcc01ea48bdbd39b90febb9db2d07f5e2aa27faea57c"],
+  ["examples/hexagon-pavilion.arch", "2906b26dc0d222bd96227c66c0b7e4e1de40119ddabd534da9ee43684b174f5a"], // RM9.510: a free wall end stops on its last point (was 55678959).
   ["examples/hillside-villa.arch", "96124579674c8c1f17ba7692ea902cdbb2e5c24a2aabc877e4201ff5c2f9d09d"],
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
   ["examples/knob-flat.arch", "6067e76cd3eef0a030030a72a8a0a1cb58dc05a8247c0d40c8110d67880ecbb0"],
@@ -86,7 +86,7 @@ const BASELINE: [string, string][] = [
   ["examples/parametric.arch", "15f78ae8ce8568f84d71628dc20b8c40a12f037453363fe899d5564d71902530"],
   ["examples/practice-office.arch", "4f8344679c94335dff78910e6ee07ea224c801c888a049f1934189ce9f897937"],
   ["examples/relational.arch", "941f05ce48a2be7594f537c93cbe23b562d516cbeeaaeb02c3f9d1a83a7da80d"],
-  ["examples/remodel.arch", "f8d5d277bfcba66193b14f34f0c1886db2739685ae2321c8be29e98ee0b48822"],
+  ["examples/remodel.arch", "5f666e4239158c7daf36786c1f4fe4017396b1caae93265502b656a0a59789bb"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was f8d5d277).
   ["examples/sheet-notes.arch", "5486a9691ab821961f08b269073d8e5f3bf131ca2fb7793a70558e8d5cd1e10e"],
   ["examples/showcase/cafe-bakery.arch", "7b9bb02fac1488321e9c6d18e469dcd10dad9f3b2ae83f89753cc6712b706718"], // RM9.516: a default sill is marked `sill_default` (was 15b7e1b5)
   ["examples/showcase/city-apartment.arch", "279b10fcee6ab68657e2ee37104679b5834c2f063ac84762ddfe3487b4783a4e"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 291d151f)
@@ -129,7 +129,7 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/lib/furniture-sets.arch", "1256f68fe55ae6907786ffa379fe8081c719d17bea5322e0d2880d02fcc550e9"],
   ["examples/showcase/lib/kitchens.arch", "e151ccbbe1b53fad18d20cf67f787c7ea1d8e5d5581555cce800617a30b1a10b"],
   ["examples/showcase/library-pavilion.arch", "592392155e9bd817a6d4efa7ea46e0a994e8e78cab41bedf3e042925808c3a8e"], // RM9.516: a default sill is marked `sill_default` (was 06277223)
-  ["examples/showcase/renovation.arch", "1c88ff29c3bcab6cde896c6ee3c6f4c15d01d3ed86991288bbdc14fff8081b52"], // RM9.516: a default sill is marked `sill_default` (was 9d1ababe)
+  ["examples/showcase/renovation.arch", "2df7495e939d1d7d51600aa9ce1eda653b5c017a9177e9cff223daf599799ce9"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1c88ff29). RM9.516: a default sill is marked `sill_default` (was 9d1ababe)
   ["examples/showcase/riverside-house.arch", "45c0cf1c2f359812409cd5dd5c74f328205e6964bc4c104f2b42b18118252a76"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was f1fc41f4)
   ["examples/showcase/row-houses.arch", "6caf14b67f5f6f891f3740058bf8eb94f19f1c460c09d22005ca2c3a0f745026"], // RM9.516: a default sill is marked `sill_default` (was 50db4aeb). RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).
   ["examples/showcase/studio-office.arch", "dc70e2df28ac119bd9260e48683c874e00a964f11d076c7a3dd91759752d4288"], // RM9.516: a default sill is marked `sill_default` (was 213a1358)
@@ -173,36 +173,36 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/slab-clear/single.arch", "f70d244f69c11db789e70fc06547430f173f8a5dbe64f04fc74d9fb17789dfd8"],
   ["test/fixtures/star30.arch", "88fecbd9b21a3a62713bcf91a15cb736be1f28f259d2cd69efb81aa9167ab33d"],
   ["test/fixtures/storeys-eaves-overflow.arch", "56e36c712f69d975433e7c88468e7ffc98521f2d3ff426b2a8f73216bf5a170f"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default`; RM9.551: lint hints name a change that was tried (was fc0be8ba)
-  ["test/fixtures/wall-closure/annex-garage.arch", "9906d40d3df23f50546a57ecab4a972c152bb72191ca4658f874838a57f10c0f"], // RM1.5b: a printed negative half rounds away from zero (was 34d69cad)
-  ["test/fixtures/wall-closure/annex-porch.arch", "a82f472687fc3197fdbb9fb9b67ce6b48fca5c4001597ab0aad19f472126ddaf"],
+  ["test/fixtures/wall-closure/annex-garage.arch", "b9a594bca55374cc910ca27082ec5d386bda6ffdc2ace74f9354891b2ed3ad64"], // RM9.510: a free wall end stops on its last point (was 9906d40d). RM1.5b: a printed negative half rounds away from zero (was 34d69cad)
+  ["test/fixtures/wall-closure/annex-porch.arch", "56df68a56907bbacd02f126387465035be30391e366db28135131a1f44010ebb"], // RM9.510: a free wall end stops on its last point (was a82f4726).
   [
     "test/fixtures/wall-closure/not-boundary-wall.arch",
-    "8a38c9b3352bb1e659fe74bdde169b63087be996de981cc49b8015ca7853a7d5",
+    "412bee4daa3665a242198954ab9c211a10e81b27e16a007ef61280af34d1035d", // RM9.510: a free wall end stops on its last point (was 8a38c9b3).
   ],
   ["test/fixtures/wall-closure/not-fence.arch", "0cada21c7788c7975ba294b38c701538d507b8e742b47ec1b5e8e4d382c1c3a8"],
   [
     "test/fixtures/wall-closure/not-free-standing.arch",
-    "1dece8faaf5956352c88f6f5cc976bee00b588e6748bdc12929e79ebdc3d5e6a",
+    "02cffd975f48a739af2ddb98977cf9cae4c923644d2d073ebc0327cbf313b94a", // RM9.510: a free wall end stops on its last point (was 1dece8fa).
   ],
   [
     "test/fixtures/wall-closure/not-garden-wall.arch",
-    "e70c53cc9cbb7730c77774eb750efe2c015cf2ec4e0c4d9fceb71509b64f8b68",
+    "8719b87d7af9e4c75343ff6bb6ca24eb2f2e1a448647e86bb30efb0c785bbdd4", // RM9.510: a free wall end stops on its last point (was e70c53cc).
   ],
-  ["test/fixtures/wall-closure/not-parapet.arch", "427c8c8c19f91b938459bf9734fcf3d0531cba7c7f1486f81ad958fc1c7a9b22"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was ff7b4a37)
+  ["test/fixtures/wall-closure/not-parapet.arch", "5aca05c7852974cd9038f9058049e8d1453307b675f6794a14a1bc887cee44f6"], // RM9.510: a free wall end stops on its last point (was 427c8c8c). RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was ff7b4a37)
   [
     "test/fixtures/wall-closure/not-roof-terrace.arch",
-    "6fdaf22421071a5a5bed8e68d54d549684f7aff15e50bbd7951735c1af17105c", // RM1.5b: a printed negative half rounds away from zero (was 2e0d7264)
+    "e5555ea414a152efc5c63815ad9965dd49127728dbbc2a749aeeec5c0c56c247", // RM9.510: a free wall end stops on its last point (was 6fdaf224). RM1.5b: a printed negative half rounds away from zero (was 2e0d7264)
   ],
-  ["test/fixtures/wall-closure/open-ring.arch", "fc40b1fcfc01c21128cffe7a5644046b0e93765b2e1fde91564f5efed0600594"],
+  ["test/fixtures/wall-closure/open-ring.arch", "175c37a94f6572e0ec595f804f0342c56c8761eaa14074e9ddef2fa32e930e58"], // RM9.510: a free wall end stops on its last point (was fc40b1fc).
   ["test/fixtures/window-kinds/window-kinds.arch", "889385bf32b989d6c689cc013e03c936ffa0632c84a27ec0e75f72b760dab620"], // RM9.516: a default sill is marked `sill_default` (was 1fe86358)
   ["test/fixtures/zones-levels.arch", "5965da4d4b0477608a3ef88a7d445f67d336038f520c240da90181046a7a5c97"],
   ["test/fixtures/zones-wings.arch", "e4c1fdaf43adac40909cc5c42dc654542d4f48ac591ff4f035165457c2549330"],
   ["test/stair-facts-fixtures/haus_winders.arch", "6c8bba84d72688c440207579963a3f2a35e90e659938c5909efaaed0eeae70ab"], // RM9.516: a default sill is marked `sill_default` (was 71eaf509)
   ["inline:load-bearing-words-as-names", "6ce68c5d54d952af9c63bc0a338ebcdc652fc6fa72734594ab86eb6816ef7bbb"],
-  ["inline:load-bearing-other-head-clauses", "5d7019742667d7897a872175200628ec7a47d999410457b00798edcacf45f8b4"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was c067d0b8)
-  ["inline:load-bearing-remodel-legend-all", "a5c432a4bee4fe82d8aeb8c20173f6aef991ad075152ac5901a06737de2afd79"], // RM9.551: lint hints name a change that was tried (was b613c966)
+  ["inline:load-bearing-other-head-clauses", "a3b1216ab4f272a034927d0b007c0314a2b7f356b24df4ee2e20769a42c2c0ca"], // RM9.510: a free wall end stops on its last point (was 5d701974). RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was c067d0b8)
+  ["inline:load-bearing-remodel-legend-all", "97f11e08201a38f051b4d542ff9037a3ab1ad1e62b05a446a284354d1124de1b"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was a5c432a4). RM9.551: lint hints name a change that was tried (was b613c966)
   ["inline:load-bearing-pairwise-and-derived", "b9457f489cf975ab8472c28fe337c1e2587e8012afe92985597f8c55910b51fa"],
-  ["inline:load-bearing-mirrored-component-levels", "c12d88f17d76753e3dec713a3425e3a5c2d5c201e24f43a07c44a1fd11a8565a"], // RM1.5b: a printed negative half rounds away from zero (was 5233b127)
+  ["inline:load-bearing-mirrored-component-levels", "7026dc5aed499a23dee0a702e01d866cf79277abce32bee548363a550383bc1b"], // RM9.510: a free wall end stops on its last point, and the Scene marks one that keeps its cap (was c12d88f1). RM1.5b: a printed negative half rounds away from zero (was 5233b127)
 ];
 
 suite("`wall … load_bearing`: the byte-identity law", () => {

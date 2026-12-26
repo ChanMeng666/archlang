@@ -598,6 +598,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `access-graph.ts` | The door access graph of a storey: which rooms its doors, cased openings and open stretches of demolished wall join, how wide, and which of them lead outdoors. Read by `describe()`, lint, the walks and the caption of an accessible… | none |
 | `arrival-ways.ts` | The ways a person arrives on a storey by, and the access graph walked from them (backlog U.1). Apart from `entrance.ts` (card RM9.500), which names the main entrance: the circulation overlay, which every compile loads, walks from these… | none |
 | `building-arrivals.ts` | The runs a person arrives by on each storey of a building: what `compile()` hands the circulation overlay of each page. Apart from `src/describe/verticals.ts` (card RM9.500), the building report only `describe()` writes. | none |
 | `building-outlines.ts` | The building's outlines, for `lint()`. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |
@@ -833,10 +834,12 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `arc.ts` | Circular-arc math for **curved geometry** — arc wall edges and circular rooms. | none |
 | `backend.ts` | Optional polygon-geometry backend seam. | none |
 | `band.ts` | The **band** of a wall: its two faces, its corners and its caps, as exact edge loops. | none |
+| `box-tree.ts` | A packed tree of boxes, for small queries over long thin boxes that stand close together, such as the walls of a storey asked what touches a wall end. A uniform grid (`./grid-index.ts`) sets one cell for every box, so thousands of long… | none |
 | `clipper.ts` | Optional {@link GeometryBackend} adapter over `clipper2-wasm`. | none |
 | `corners.ts` | **Two-end corners**: where exactly two straight wall ends meet, each end's face is the one a bent wall would have there, so two separate walls draw, and measure, the corner of one (ADR 0027 §1). | charges the step meter |
 | `dim-side.ts` | Which side of the building a dimension line reads on, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `door-rects.ts` | The floor a door or doorway needs, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
+| `free-ends.ts` | **Free ends**: a wall end that nothing meets stops flush on its end point, square across the wall (on the radius, for a curve), so a wall is as long as it is written (ADR 0027 §1). | charges the step meter |
 | `grid-index.ts` | Uniform-grid bucket spatial index over axis-aligned boxes. | none |
 | `host-wall.ts` | The two halves of `hostInfoForWalls` (`src/geometry.ts`), each asked alone. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads these. | none |
 | `intersect.ts` | Closed-form intersection and ray-crossing primitives for **wall joinery**. | none |

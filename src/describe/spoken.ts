@@ -7,8 +7,10 @@
  * is (`compileUncached`, `src/compile-uncached.ts`; the public `toScene`, `src/to-scene.ts`):
  * esbuild splits shared code by the files each build entry reaches, and the playground's embed
  * page, which never compiles with `accessible`, loads everything `src/compile-path.ts` reaches.
- * So nothing that entry reaches may import this file (`test/compile-path-intent.test.ts`), and a
- * compile that is handed no {@link Spoken} writes the caption with its ids and names no figure.
+ * So nothing that entry reaches may import this file (`test/compile-path-intent.test.ts`), nor the
+ * caption's own (`./caption.ts`, RM9.510; `test/compile-path-off.test.ts`). `captionsIn(SPOKEN)` is what
+ * `compile()` is handed; `captionsIn()`, the playground's, writes the caption with its ids and names no
+ * figure; and a compile that is handed neither leaves the `<desc>` empty.
  */
 import { type AccessGraph, EXTERIOR_NODE } from "../analyze.js";
 import { doorFacesBalcony } from "../analyze/storey-walk.js";

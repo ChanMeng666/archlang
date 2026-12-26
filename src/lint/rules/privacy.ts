@@ -37,9 +37,8 @@ import {
   pointInRoomBox,
   type RoomBox,
   roomRing,
-  storeyGroundOf,
-  groundName,
 } from "../../analyze.js";
+import { storeyGroundOf, groundName } from "../../analyze/ground-walk.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isOutsideNode } from "../../analyze/outside-node.js";
 import { isPrivateBedroom, roomUses } from "../../analyze/room-uses.js";

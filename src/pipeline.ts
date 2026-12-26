@@ -20,7 +20,7 @@ import { drawnView, lineWeightOutOfRange, resolveAllWith } from "./ir.js";
 import type { SiteKeepReader } from "./keep.js";
 import type { PlanResolution, ResolvedPlan } from "./ir.js";
 import { drawScene, planTheme } from "./scene-build.js";
-import { levelCaptions, type Spoken } from "./describe/caption.js";
+import type { Captions } from "./describe/caption.js";
 import type { CirculationWalks } from "./overlays/circulation.js";
 import { DEFAULT_TOL } from "./analyze/rooms.js";
 import { type CompileWork, newCompileWork } from "./compile-work.js";
@@ -147,7 +147,9 @@ export type StoreyLayer = (
  * One compile, uncached, without the error card; `work`, when given, counts the drawing's work
  * (see `compileWork`); `layer`, when given, draws over every storey ({@link StoreyLayer}); `iso`, when
  * given, draws `opts.view`'s axonometric, and without it `opts.view` is ignored (RM9.447); `walks`, when given,
- * draws the `circulation` overlay, and without it that overlay is not drawn; `spoken`, when given, is the words an accessible drawing is read aloud in, and without it the `<desc>` keeps `describe()`'s ids and no `dims auto` figure is named (card RM7.1, `src/describe/spoken.ts`); `site`, when
+ * draws the `circulation` overlay, and without it that overlay is not drawn; `words`, when
+ * given, writes the caption of an accessible drawing and names its `dims auto` figures, and without it an accessible drawing has an
+ * empty `<desc>` (`src/describe/caption.ts`); `site`, when
  * given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`), and without it each is
  * reported as not checked, never as holding (`evaluateSiteKeeps`, `src/keep.ts`). `opts.onError` is not read here: a plan with an error has
  * `svg === ""`, as it has when `onError` is unset. `compileUncached` (`compile-uncached.ts`) is
@@ -162,7 +164,7 @@ export function compileUncachedWithoutErrorCard(
   layer?: StoreyLayer,
   iso?: typeof toIso,
   walks?: CirculationWalks,
-  spoken?: Spoken,
+  words?: Captions,
   site?: SiteKeepReader,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
@@ -256,23 +258,20 @@ export function compileUncachedWithoutErrorCard(
       // An accessible page's `<desc>` states the building's figures (RM9.2), so it reads every
       // storey: one storey summary each, as each page's own caption ran. Such a Scene is not a
       // function of its storey alone, so it is never offered to the Scene memo.
-      const captions =
-        opts.accessible && resolved.ir.accDescr === undefined && resolved.levels.length > 1
-          ? levelCaptions(
-              resolved.levels.map((l) => ({ level: l.level, name: l.name, ir: l.ir })),
-              spoken,
-            )
-          : undefined;
+      const whole = opts.accessible && resolved.ir.accDescr === undefined && resolved.levels.length > 1;
+      const captions = whole
+        ? words?.storeys(resolved.levels.map((l) => ({ level: l.level, name: l.name, ir: l.ir })))
+        : undefined;
       pages = resolved.levels.map((l, i) => {
         drawStorey(l.level);
-        const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level), captions?.[i], walks, spoken);
-        if (!captions) offerScene(l.ir, opts, runtime, s);
+        const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level), captions?.[i], walks, words);
+        if (!whole) offerScene(l.ir, opts, runtime, s);
         return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderPage(i, s), scene: s };
       });
       scene = pages[0]!.scene;
       svg = pages[0]!.svg;
     } else {
-      scene = drawScene(resolved.ir, opts, runtime, work, undefined, undefined, walks, spoken);
+      scene = drawScene(resolved.ir, opts, runtime, work, undefined, undefined, walks, words);
       // `lint()` reads this storey's annotated Scene; it keeps a copy when it has asked for one.
       offerScene(resolved.ir, opts, runtime, scene);
       svg = renderPage(0, scene);

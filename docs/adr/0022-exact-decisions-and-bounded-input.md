@@ -425,7 +425,7 @@ decisions above.
      its sums read is paid before it is done.
 
    Each storey counts afresh, in the plan view and in the `--view` drawing. Each count is also summed
-   over every storey a compile draws and held to a whole-compile cap, at most 34,913,000 units of
+   over every storey a compile draws and held to a whole-compile cap, at most 34,942,000 units of
    joinery classification, 3,374,000 of the split phase and 2,960,000 tag tests per plan and 742,112,000 reads of label relocation per run, charged
    before the work like the storey's. A storey or plan past any cap but the label relocation's is reported with the existing
    `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, for a
@@ -444,7 +444,7 @@ decisions above.
    with 200 bedrooms under it, reads 14,700,184; its largest whole plan, the 24-storey tower,
    74,211,188). That largest storey counts 2,458,404 units of joinery and 295,996
    tag tests, and 337,396 units of the split phase. The whole-compile caps follow the same rule over
-   the whole plan: the largest counts 3,491,280 units of joinery (a 24-storey tower of 200 flats a
+   the whole plan: the largest counts 3,494,160 units of joinery (a 24-storey tower of 200 flats a
    floor); no plan's storeys sum past the corpus's largest single storey of tag tests or of the split
    phase, so those two whole-compile caps are set equal to the storey caps (a whole-compile cap is
    never lower than its storey cap). The one input left out of the joinery maximum is a hostile plan

@@ -223,23 +223,23 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   "inline:stair-refusals",
   "inline:stair-parse-refusals",
   // Net stamp precision (was a035f3f3). net room stamps and basis note (was b4c47f57). RM9.45 round 4: half-up net rounding (was e38937f5)
-  ["inline:grid-the-word-as-a-name", "a035f3f3ba2e0127f67cf9dfe3b5aed0071f1be0e0932f85c87b471d864afe7d"],
+  ["inline:grid-the-word-as-a-name", "f627b62f3a30c4a9b8b10e0f419af721a916700b3b27569d64aa419483a1f066"], // RM9.510: a free wall end stops on its last point (was a035f3f3).
   // Net stamp precision (was 75b168c5). net room stamps and basis note (was db589121). RM9.45 round 4: half-up net rounding (was 929a633a)
-  ["inline:grid-a-room-named-axis", "75b168c5a44028dbdeeab5c9f7579d98c7eb33a4a4f51cd170d5bacd78d90d5a"],
-  ["inline:grid-at-axis-the-binding", "66f1a0191a85f145e79df5545d2f1f8de004f6f41a5615d6fbaeb5301187a908"],
-  ["inline:grid-at-axis-the-datum", "c06c80cb319f610b374af4cf1ee340e2b63944f8f8cfe9952cfb0bf118f6dc7d"],
+  ["inline:grid-a-room-named-axis", "8648d1f512075c4f4bbfbe691e8db7348b08e90e69ae48f3215b36db30fbc861"], // RM9.510: a free wall end stops on its last point (was 75b168c5).
+  ["inline:grid-at-axis-the-binding", "2394bdbf1712875fade93437f18086e6951e7fb1aaf5a8e4e3103f6d966dc829"], // RM9.510: a free wall end stops on its last point (was 66f1a019).
+  ["inline:grid-at-axis-the-datum", "0cb4dbe4873e2aa654ae9a55d8442305362aed281a3b6c848eb9bb561d272813"], // RM9.510: a free wall end stops on its last point (was c06c80cb).
   ["inline:grid-at-axis-unknown", "8361e005a8553219462eae1a6a60a0cd92ce5176239a09aeeaf4b4b025627f96"],
   // AF7 (RM-D69): only added related notes (was e08f3bc0, AF7_MAIN)
-  ["inline:grid-keep-on-a-wall", "ab57eb4025d85feef54d6eb856bb619711ca5f10ac5fd626190c49545a31d8af"],
+  ["inline:grid-keep-on-a-wall", "1da40b96c96d098774eb132b6034a4b13c3aa0f72a0289ae1a54d24258a4a54e"], // RM9.510: a free wall end stops on its last point (was ab57eb40).
   ["inline:grid-keep-a-column-aligned", "ac4f2e05e3dc56b667b48d9c186bdb6ce3f545e74dd0bb256a079cf104c630e9"],
   ["inline:grid-keep-a-column-fixed", "4fe84962b3516be8567ead2ebfc660ce0ab2e557f3a9cda5b28eccb5abdcf9a1"],
   ["inline:grid-keep-a-room", "6325c4f4289cfda123811182522813a128973d53e1633f086a92884a4d9da7bc"],
   ["inline:grid-keep-unknown-label", "7af7a431b01736f8e2002ef969fd27eb0d1452c9d2a8dd144ba373fc5c702f19"],
   // RM9.2, see ./byte-identity-baseline.ts
-  ["inline:grid-two-storeys", "4f7b4231381f5ef4d429b300996e79e2ab0a9f7cf7d43d36f802aded6338f4d7"],
+  ["inline:grid-two-storeys", "c989d0a85c431cc7ef6505493848069a54c6fdfb059b119d5addcc5b242324e5"], // RM9.510: a free wall end stops on its last point (was 4f7b4231).
   // RM9.2, see ./byte-identity-baseline.ts
-  ["inline:grid-two-storeys-one-value", "7a95da44125b14fab002b7170269212951e5dd25654d1966816a8a80688f3ea0"],
-  ["inline:grid-a-placed-wall", "b6860b36fcef66bcb40e68a6e697d8c55fc498fb6b3a44428a28e32ec3e79b53"],
+  ["inline:grid-two-storeys-one-value", "933221711fbe8e5127c2e55c608f06f8e42b8f9cd9e9093e9bf883fe349a0abf"], // RM9.510: a free wall end stops on its last point (was 7a95da44).
+  ["inline:grid-a-placed-wall", "6c460896618591e9f4f08fa9b43ff79481762b335ce6e50fca08578d93115967"], // RM9.510: a free wall end stops on its last point (was b6860b36).
   // AF3 (was 473e30db): `room b at (a.right, 0)` reads a datum in the room pass, which is refused and
   // now reads as the error value, so `b` is dropped and the `W_ROOM_OVERLAP` its garbage 0 made with
   // `a` goes; `E_DATUM_BEFORE_ROOMS` is its one report. Only compile().diagnostics and describe()'s
@@ -258,7 +258,7 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
  *  related notes taken out of `compile().diagnostics` and `describe()`, gives it back. */
 const AF7_MAIN: [string, string][] = [
   ["plans:refused", STAIR_WITHOUT_NOTES.of("plans:refused")],
-  ["inline:grid-keep-on-a-wall", "e08f3bc04f8a91ddab84c053cdf530ee43a8a2fdc7a4c51a1674a4cac0391c1b"],
+  ["inline:grid-keep-on-a-wall", "6298dd85d1e7da9fcc438146cf43b5a8345fe366c9ee7c1f5c4a9a0c6abf1950"], // RM9.510: a free wall end stops on its last point (was e08f3bc0).
 ];
 
 suite("the shared grid: the byte-identity law", () => {

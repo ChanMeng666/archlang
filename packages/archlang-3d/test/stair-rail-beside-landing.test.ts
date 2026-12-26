@@ -231,7 +231,8 @@ describe("a flight beside a lower landing of its own stair (card RM9.577)", () =
 
   it("a wall between the flight and the landing closes the stretch, and a doorway in it opens its treads", () => {
     const pieces = CASES["a third flight past the first landing"] as readonly string[];
-    const wall = "wall id=sp interior thickness 100 { (2000,500) (2000,1500) }";
+    // Both ends stand free, so the wall is as long as it is written (RM9.510): y 450 to 1550.
+    const wall = "wall id=sp interior thickness 100 { (2000,450) (2000,1550) }";
     const walled = buildMesh(sceneOf(plan(`${wall}\n${stair(pieces)}`)));
     expect(row(walled, OVER).filter(([f]) => String(f).includes("flight 3"))).toEqual([
       ["balustrade_over_flight_mm(flight 3, left)", [[285.714, 857.143]]],

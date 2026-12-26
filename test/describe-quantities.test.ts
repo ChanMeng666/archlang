@@ -3,7 +3,7 @@
  * quantities, held to figures computed BY HAND from the source coordinates, not copied from a run.
  *
  * The rule each figure follows is `docs/analysis.md` § Quantities. In short: a wall's band is its
- * centreline ± half its thickness, square-capped at a free end and mitred at a joint of one run;
+ * centreline ± half its thickness, stopped on its last point at a free end and mitred at a joint of one run;
  * `length_face_mm` is the outline of the union of every band on the storey (both sides, exposed
  * caps, nothing inside another wall's solid), credited to the wall whose band edge it lies on;
  * `perimeter_net_mm` is the outline of the room less every band.
@@ -523,7 +523,7 @@ suite("net floor rings (RM9.192)", () => {
 
   it("a free wall makes a negative hole, a covering wall leaves the empty set", () => {
     const hole = measured(plan(`${rect}\n wall partition thickness 100 { (1000,1000) (3000,1000) }`))[0]!;
-    expect(hole.map(loopArea).sort((a, b) => a - b)).toEqual([-210_000, 24_000_000]);
+    expect(hole.map(loopArea).sort((a, b) => a - b)).toEqual([-200_000, 24_000_000]);
     expect(
       measured(plan("room id=r at (0,0) size 1000x100\n wall partition thickness 200 { (0,50) (1000,50) }")),
     ).toEqual([[]]);
@@ -597,11 +597,11 @@ suite("net floor rings (RM9.192)", () => {
     expect(longer[0]!.find((e) => e.t === "arc")).toMatchObject({ arc: { r: 10, b: { x: 0.016, y: 0 } } });
   });
 
-  it("walks the hole back to the point where its square cap touches the outer ring", () => {
-    // A 45° wall starts 50√2 mm below the edge. Only one corner touches it.
+  it("walks the hole back to the point where its square end touches the outer ring", () => {
+    // A 45° wall is drawn from 25√2 mm below the edge. Only one corner touches it.
     const rings = measured(
       plan(`${rect}
-      wall partition thickness 100 { (3000,50*sqrt(2)) (4000,1000+50*sqrt(2)) }`),
+      wall partition thickness 100 { (3000-25*sqrt(2),25*sqrt(2)) (4000+25*sqrt(2),1000+75*sqrt(2)) }`),
     )[0]!;
     expect(rings).toHaveLength(1);
     const ring = rings[0]!;
@@ -627,7 +627,7 @@ suite("net floor rings (RM9.192)", () => {
       read(
         plan(`room id=big at (0,0) size 20000x1000
       for i in 0..${count} {
-        wall partition thickness 10 { (i * 30 + 10, 100) (i * 30 + 10, 200) }
+        wall partition thickness 10 { (i * 30 + 10, 95) (i * 30 + 10, 205) }
       }`),
       );
     expect(holes(430).quantities!.rooms[0]!.net_floor_rings).toHaveLength(431);

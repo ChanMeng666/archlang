@@ -661,9 +661,9 @@ describe("the balustrade (card RM8.6)", () => {
     // Past the shorter second flight (y 2500), and past a wall that ends there.
     const dog = newels(buildMesh(adapted(dogleg(1000)).scene), "L1/stair:s:rail");
     expect(dog.filter(([x0, , y0, x1]) => y0 === 2_500_000 && x0 >= 1_400_000 && x1 <= 1_600_000).length).toBe(1);
-    // The card's own plan: the wall on the left ends at y 2500, so the rail there runs over the first three treads
+    // The card's own plan: the wall on the left ends at y 2550, so the rail there runs over the first three treads
     // of eleven, y 3500 down to 2681.818, its newel inside the flight's band (x 2050 on).
-    const card = (mirror: string, wall = "thickness 100 { (2000,0) (2000,2500) }") =>
+    const card = (mirror: string, wall = "thickness 100 { (2000,0) (2000,2550) }") =>
       buildMesh(
         adapted(`plan "m" { units mm component k() {
           wall id=p interior ${wall}
@@ -687,12 +687,12 @@ describe("the balustrade (card RM8.6)", () => {
       const x = Math.min(...xs.map(([v]) => v));
       return xs.map(([v, y]) => `${v - x},${y}`).sort();
     };
-    const thick = "thickness 200 { (1950,0) (1950,2500) }";
+    const thick = "thickness 200 { (1950,0) (1950,2600) }";
     expect(spots(card("", thick), false)).toEqual(spots(m, false));
     expect(spots(card(" mirror x", thick), true)).toEqual(spots(m, false));
-    // The other end of a flight: a wall that starts at y 1400 leaves the last three treads bare. Their first line,
+    // The other end of a flight: a wall that starts at y 1350 leaves the last three treads bare. Their first line,
     // 2181.8182 mm up the flight, is rounded down: the newel stands on the ninth tread all the same.
-    const high = newels(card("", "thickness 100 { (2000,1400) (2000,3500) }"), "L1/stair:a.s:rail").filter(
+    const high = newels(card("", "thickness 100 { (2000,1350) (2000,3550) }"), "L1/stair:a.s:rail").filter(
       ([x0, , y0]) => x0 < 2_500_000 && y0 > 1_000_000,
     );
     expect(high.map(([, z0, , , z1]) => [z0, (z1 as number) > 3_255_000])).toEqual([[9 * 250_000 + 5000, true]]);

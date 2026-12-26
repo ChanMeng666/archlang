@@ -6,10 +6,13 @@
  * @internal Not part of the package surface (`src/index.ts` does not export it).
  */
 import { chunkOptions, memoised, unspoken } from "./compile-memo.js";
+import { captionsIn } from "./describe/caption.js";
 import type { SiteKeepReader } from "./keep.js";
 import { circulationWalks } from "./overlays/circulation.js";
 import { compileUncachedWithoutErrorCard } from "./pipeline.js";
 import type { CompileOptions, CompileResult } from "./types.js";
+
+const WITH_IDS = captionsIn();
 
 /** `compileWithoutErrorCard`, with a `"circulation"` overlay drawn when asked for. Shares `compile()`'s memo, under
  *  a key of its own where the spoken words it is not handed would tell ({@link unspoken}).
@@ -19,8 +22,8 @@ export function compileWithWalks(source: string, opts: CompileOptions = {}, site
     source,
     chunkOptions(opts, ["headroom", "woflv"]),
     (src, o) =>
-      compileUncachedWithoutErrorCard(src, o, undefined, undefined, undefined, circulationWalks, undefined, site),
-    unspoken(opts),
+      compileUncachedWithoutErrorCard(src, o, undefined, undefined, undefined, circulationWalks, WITH_IDS, site),
+    unspoken(opts, WITH_IDS),
     site,
   );
 }

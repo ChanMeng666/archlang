@@ -64,15 +64,9 @@ import { grossInternalArea } from "./analyze/gross-area.js";
 import { openShells } from "./analyze/open-shell.js";
 import { WALL_STATUSES, type WallStatus } from "./grammar/tokens.js";
 import type { Diagnostic } from "./diagnostics.js";
-import {
-  roomBox,
-  accessGraphOf,
-  buildDoorAccessGraph,
-  storeyGroundOf,
-  DEFAULT_TOL,
-  type AnalyzeOptions,
-  type RoomBox,
-} from "./analyze.js";
+import { roomBox, DEFAULT_TOL, type AnalyzeOptions, type RoomBox } from "./analyze.js";
+import { accessGraphOf, buildDoorAccessGraph } from "./analyze/access-graph.js";
+import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { rectOf } from "./analyze/size-rect.js";
 import { resolvePlanWith } from "./resolve-plan.js";
 import { roomHoldingMost } from "./analyze/room-holding-most.js";

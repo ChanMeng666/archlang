@@ -30,7 +30,8 @@
  */
 
 import type { Point } from "../ast.js";
-import { accessDigraph, EXTERIOR_NODE } from "../analyze.js";
+import { EXTERIOR_NODE } from "../analyze.js";
+import { accessDigraph } from "./access-graph.js";
 import type { AccessConnector, AccessEdge, AccessGraph } from "../analyze.js";
 import { bestPaths } from "../algebra/paths.js";
 import { MAX_MIN } from "../algebra/semiring.js";

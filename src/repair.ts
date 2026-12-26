@@ -83,8 +83,6 @@ import {
   ANCHOR_BACK_EDGES,
   backCandidateEdges,
   backEdgeForRotate,
-  buildDoorAccessGraph,
-  storeyGroundOf,
   type AnalyzeOptions,
   DEFAULT_TOL,
   FIXTURE_WALL_TOL_MM,
@@ -97,6 +95,8 @@ import {
   roomBox,
   type BBox,
 } from "./analyze.js";
+import { buildDoorAccessGraph } from "./analyze/access-graph.js";
+import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { buildingGround } from "./analyze/storey-walk.js";
 import { backedEdgeList, wallBackedEdges } from "./fixture-backing.js";
 import { rectInRoomBox } from "./analyze/room-kind-checks.js";
@@ -138,7 +138,7 @@ import type {
 } from "./ast.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
-import { openRunsOf } from "./analyze.js";
+import { openRunsOf } from "./analyze/access-graph.js";
 import { voidPieces } from "./elements/void.js";
 import { maxOf, pushAll } from "./many.js";
 

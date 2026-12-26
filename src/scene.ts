@@ -545,7 +545,9 @@ export function cadTurnOf(dir: Point): CadTurn {
  * which the joinery reads to clear a crossing. Its underscore means what it means on the IR: no
  * public promise (ADR 0031).
  * `status` is present only when the plan wrote one, and `loadBearing` only on a wall annotated
- * `load_bearing` (RM9.63).
+ * `load_bearing` (RM9.63). `_capped`, no promise either, names the ends that keep their square cap for a
+ * wall that is not in this list or not joined with this one (the storey below, or a standing wall beside a
+ * demolished one), and is present only on a wall with such an end: a copy of the Scene then joins as it was drawn.
  */
 export type SceneWall = Pick<
   import("./ir.js").RWall,
@@ -561,4 +563,4 @@ export type SceneWall = Pick<
   | "hatchScale"
   | "hatchAngle"
   | "openings"
->;
+> & { _capped?: { start?: true; end?: true } };

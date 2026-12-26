@@ -569,6 +569,29 @@ suite("the order of the places", () => {
       expect("prim" in alone && alone.leader).toBeTruthy();
   });
 
+  it("a slanted wall in the label's place moves it, a corner of the wall written twice or not (RM9.510)", () => {
+    const [x, y] = [RUN / 2, -T];
+    const ring = [
+      { x: x - T, y: y - T },
+      { x: x + T, y: y + 0.6 * T },
+      { x: x + 0.8 * T, y: y + 0.8 * T },
+      { x: x - 1.2 * T, y: y - 0.8 * T },
+    ];
+    const at = (more: LabelPage["boxes"]) =>
+      placeHeadroomLabels([{ ...line(0, RUN), up: -1 }], page([ROOM], more), PLENTY).answers[0]!;
+    const wall = (r: typeof ring) => [
+      { box: box(x - 1.2 * T, y - T, 2.2 * T, 1.8 * T), kind: "wall" as const, ring: r },
+    ];
+    const free = at([]);
+    if (!("prim" in free)) throw new Error(JSON.stringify(free));
+    expect(share(inkRect(free.prim), ring)).toBe(true);
+    const got = at(wall(ring));
+    if (!("prim" in got)) throw new Error(JSON.stringify(got));
+    expect(share(inkRect(got.prim), ring)).toBe(false);
+    for (const k of ring.keys())
+      expect(at(wall([...ring.slice(0, k + 1), ...ring.slice(k)])), `corner ${k}`).toEqual(got);
+  });
+
   it("its own room's floor across a symbol before the next room's, on a straight leader or a bent one", () => {
     const rings = [rect(0, -10 * T, RUN, 12 * T), rect(0, 2 * T, RUN, 8 * T)];
     const boxes: LabelPage["boxes"] = [

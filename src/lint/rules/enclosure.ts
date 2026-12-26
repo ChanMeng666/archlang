@@ -1666,12 +1666,14 @@ function scanShortEnds(
     const len = Math.hypot(e.x - from.x, e.y - from.y);
     if (len < EPS) return;
     const d = { x: (e.x - from.x) / len, y: (e.y - from.y) / len };
-    // The drawn end: the square cap's face, half a thickness past the last point, or the middle of
-    // the face a corner gives it.
+    // Where the slit is measured from: the square cap's face, half a thickness past the last point, or the
+    // middle of the face a corner gives it. A free end is drawn on its last point and still measured
+    // from where its cap would stand (RM-D430), so the figure does not depend on the end being free.
     const face = wallEndsOf(w)?.[which === 0 ? "start" : "end"];
-    const tip = face
-      ? { x: (face.plus.x + face.minus.x) / 2, y: (face.plus.y + face.minus.y) / 2 }
-      : { x: e.x + (d.x * w.thickness) / 2, y: e.y + (d.y * w.thickness) / 2 };
+    const tip =
+      face && !face.free
+        ? { x: (face.plus.x + face.minus.x) / 2, y: (face.plus.y + face.minus.y) / 2 }
+        : { x: e.x + (d.x * w.thickness) / 2, y: e.y + (d.y * w.thickness) / 2 };
     const near = ahead(pointsBox([tip, { x: tip.x + d.x * limit, y: tip.y + d.y * limit }])).filter(
       (i) => segs[i]!.wallId !== w.id,
     );
@@ -1712,11 +1714,12 @@ function scanShortEnds(
 
 /**
  * `W_WALL_END_SHORT`: a wall whose free end stops a sliver short of another wall it runs toward,
- * measured on the DRAWING. The renderer caps every free end square, half the wall's thickness
- * beyond its last point, so the drawn end is that cap's face; the rule starts there and walks the
- * wall's own line on, one millimetre at a time (at most {@link MAX_WALL_GAP_SCAN_MM}), to the
- * first point inside another wall's drawn outline ({@link inDrawnWall}). The step count is the
- * drawn slit, in whole millimetres, reported only when it is above 0 and at most `wallGapMm`: a
+ * measured from the face of a square cap, half the wall's thickness beyond its last point: a wall that
+ * comes nearer is closed by that cap. A free end is drawn without one and measured the same way
+ * (RM-D430). The rule walks the wall's own line on from there, one millimetre at a time (at most
+ * {@link MAX_WALL_GAP_SCAN_MM}), to the first point inside another wall's outline, its free ends read
+ * with their caps too ({@link inDrawnWall}). The step count is the
+ * slit, in whole millimetres, reported only when it is above 0 and at most `wallGapMm`: a
  * cap already in or against another wall's outline is a join, not a slit. A wall that ends in the
  * open further off is a stub, a peninsula or a doorway's jamb, never judged.
  *
@@ -1753,7 +1756,7 @@ export const wallEndShort: LintRule = {
           severity: "warning",
           code: "W_WALL_END_SHORT",
           ...ctx.at(w),
-          message: `${capFirst(aKind(w.category))} ${wallLineWords(mine)} ends ${mm(gap)} mm short of ${aKind(other.category)} ${wallLineWords(target)}${level}, as drawn. The two do not meet, so the plan shows a slit of ${mm(gap)} mm between them and the walls do not close.`,
+          message: `${capFirst(aKind(w.category))} ${wallLineWords(mine)} ends ${mm(gap)} mm short of ${aKind(other.category)} ${wallLineWords(target)}${level}, counting each loose wall end as running on half its own thickness past its last point. The two do not meet, so the walls do not close.`,
           hints: [
             `Extend the end of the ${wallKindWords(w.category)} to the face of the ${wallKindWords(other.category)}, or into it so they join; if the slit is a real opening, draw a door or an \`opening\` there instead.`,
             ...(ids.length > 0 ? [`The walls are ${ids.join(" and ")}.`] : []),

@@ -907,7 +907,7 @@ while i < COUNT {
   of the separate list and the checks a listed arc makes. An arc walking its own cells pays that
   rate for every bucket entry it reads, including repeats. A straight edge pays no extra for those
   visits. The splitter charges before each operation. Each count is also summed over every storey, at most
-  34,913,000 units, 2,960,000 tests and 3,374,000 units a plan. Each cap is at least ten times the largest storey, or
+  34,942,000 units, 2,960,000 tests and 3,374,000 units a plan. Each cap is at least ten times the largest storey, or
   the largest whole plan, of the shipped examples and the tests' plans; past one, the plan is
   `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, past the
   plan's total, what the storeys before it counted), and nothing is drawn. Only constructed inputs reach them: walls stacked
@@ -1090,8 +1090,12 @@ Where two walls of different thickness share a centreline, the thicker one owns 
 overlap — a thin partition drawn along a thick shell disappears into it rather than
 drawing its own faces inside the poché. Where exactly two straight wall ends meet, the
 corner is the one a single bent wall has, whatever the two thicknesses: outer face to outer
-face and inner to inner, bevelled where the corner is very sharp. Any other wall end is
-square, half the wall's thickness past its last point.
+face and inner to inner, bevelled where the corner is very sharp. A wall end that nothing
+meets stops at its last point, square across the wall (on the radius, for a curve), so a wall is
+as long as it is written. Any other end is square, half the wall's thickness past its last point:
+that is what closes a wall on the face or the centreline of the one it meets. An end that stands over an
+exterior wall of the storey right below, such as an attic's gable, meets that wall and stays square too, and
+so does a demolished wall's end that reaches a standing wall.
 
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.

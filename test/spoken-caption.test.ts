@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compileWithoutErrorCard } from "../src/compile-memo.js";
+import { captionsIn } from "../src/describe/caption.js";
 import { compile, describe as describePlan, resolve, toScene } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { toScene as drawnUnspoken } from "../src/scene-plain.js";
@@ -191,15 +192,20 @@ ${balcony}}`;
   });
 
   it("the words are handed in: compile() and the public toScene have them, the compile path does not", () => {
-    // `compileWithoutErrorCard` is the playground's compile (`src/compile-path.ts`). It is handed no
-    // words, so that the embed page does not load them: its <desc> is describe()'s caption.
+    // `compileWithoutErrorCard` is the playground's compile (`src/compile-path.ts`). It is handed the
+    // caption without the words, describe()'s, by the playground's a11y switch, and nothing by the embed page.
+    const plain = (opts: { accessible?: boolean } = {}) =>
+      compileWithoutErrorCard(UNNAMED, opts, undefined, captionsIn());
     const caption = describePlan(UNNAMED, { captionAreaBasis: true }).caption;
     const spoken = descOf(compile(UNNAMED, { accessible: true }).svg);
     expect(spoken).not.toBe(caption);
     // The two share one memo; an accessible result of one is never served as the other's.
-    expect(descOf(compileWithoutErrorCard(UNNAMED, { accessible: true }).svg)).toBe(caption);
-    expect(descOf(compile(UNNAMED, { accessible: true }).svg)).toBe(spoken);
-    expect(descOf(compileWithoutErrorCard(UNNAMED, { accessible: true }).svg)).toBe(caption);
+    const bare = () => descOf(compileWithoutErrorCard(UNNAMED, { accessible: true }).svg);
+    for (let i = 0; i < 2; i++) {
+      expect(descOf(plain({ accessible: true }).svg)).toBe(caption);
+      expect(descOf(compile(UNNAMED, { accessible: true }).svg)).toBe(spoken);
+      expect(bare()).toBe("");
+    }
     // Without either option the two are one result, as before.
     expect(compileWithoutErrorCard(UNNAMED).svg).toBe(compile(UNNAMED).svg);
     // The public toScene is compile()'s Scene; the builder the internals call draws without words.

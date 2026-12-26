@@ -117,7 +117,7 @@ import {
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
 import type { StoreyArrivals } from "./analyze/building-arrivals.js";
 import type { CirculationWalks } from "./overlays/circulation.js";
-import { captionForPlan, type Spoken } from "./describe/caption.js";
+import type { Captions } from "./describe/caption.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
 import { stampNeedsBasis } from "./room-stamp.js";
@@ -1281,10 +1281,9 @@ export function drawScene(
   caption?: string,
   /** What draws the circulation overlay; without it `overlays: ["circulation"]` draws nothing. */
   walks?: CirculationWalks,
-  /** The words an accessible drawing is read aloud in (`src/describe/spoken.ts`), handed in by
-   *  `compile()` and the public `toScene`; absent, the caption keeps its ids and no `dims auto`
-   *  figure is named. */
-  spoken?: Spoken,
+  /** What writes an accessible drawing's caption (`src/describe/caption.ts`), handed in by whoever
+   *  compiles with `accessible`; absent, the drawing has none and no `dims auto` figure is named. */
+  captions?: Captions,
 ): Scene {
   // The storey as drawn (B3a): every wall, a `status demolish` one included, which is lowered in
   // a call of its own and drawn dashed (B3b). What the sheet MEASURES (the room schedule's net
@@ -1859,7 +1858,7 @@ export function drawScene(
   // A.1). It belongs to no element, so nothing above named it. Read after every pass that moves
   // or redraws those nodes, on the ranges `attachSceneParts` reads; a node is replaced, never
   // written to, and each is visited once, so this adds no more work than the nodes it reads.
-  if (opts.annotate) spoken?.dims(nodes, autoDims);
+  if (opts.annotate) captions?.dims?.(nodes, autoDims);
 
   const scene: Scene = {
     width: sheet ? sheet.page.w : content.w,
@@ -1887,7 +1886,7 @@ export function drawScene(
     // derived pair — the plan name for the title, and for the desc describe()'s caption with
     // its ids said in words (`captionForPlan`). Off by default → the Scene is byte-identical. Never read by geometry.
     ...(opts.accessible
-      ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(plan, spoken) }
+      ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captions?.storey(plan) }
       : {}),
   };
   // Export metadata for the DXF wall-layer split (`Scene.walls`): the walls each lowering call

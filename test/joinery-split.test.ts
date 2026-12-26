@@ -351,9 +351,9 @@ describe("joinery: a wall offset by less than the snap distance keeps every piec
     return `plan "N" {
   units mm
   height 3000
-  wall id=a exterior thickness 200 { (0,${y}) (3000,${y}) }
-  wall id=b exterior thickness 200 { (${bx},${yb}) (${bx + 3000},${yb}) }
-${windows ? "  window id=wa on a at center width 800 sill 900 head 2100\n  window id=wb on b at 2000 width 800 sill 600 head 1800\n" : ""}}
+  wall id=a exterior thickness 200 { (-100,${y}) (3000,${y}) }
+  wall id=b exterior thickness 200 { (${bx},${yb}) (${bx + 3100},${yb}) }
+${windows ? "  window id=wa on a at 1600 width 800 sill 900 head 2100\n  window id=wb on b at 2000 width 800 sill 600 head 1800\n" : ""}}
 `;
   };
   /** b's own share: its 3200 x 200 band, less what a (the earlier wall of the same thickness) owns
@@ -434,10 +434,10 @@ ${windows ? "  window id=wa on a at center width 800 sill 900 head 2100\n  windo
       "in line, non-integer coordinates (0.01115 mm)",
       wall("b", [
         [6970.9425, 2737.53482],
-        [9970.9425, 2737.53482],
+        [10070.9425, 2737.53482],
       ]) +
         wall("a", [
-          [3970.9425, 2737.54597],
+          [3870.9425, 2737.54597],
           [6970.9425, 2737.54597],
         ]),
       [640000, 600000],
@@ -446,11 +446,11 @@ ${windows ? "  window id=wa on a at center width 800 sill 900 head 2100\n  windo
       // The stem's cap ends at y = 900.0049, the bar's face is at 900.0198.
       "a T: the stem stops 0.0149 mm short of the bar's face",
       wall("bar", [
-        [0, 1000.0198],
-        [4000, 1000.0198],
+        [-100, 1000.0198],
+        [4100, 1000.0198],
       ]) +
         wall("stem", [
-          [2000, 0],
+          [2000, -100],
           [2000, 800.0049],
         ]),
       [4200 * 200, 1000 * 200],
@@ -460,12 +460,12 @@ ${windows ? "  window id=wa on a at center width 800 sill 900 head 2100\n  windo
       // a's face: the corners are 0.01485 mm apart, inside SNAP_MM.
       "an L: the second leg 0.0105 mm off the first's end in x and in y",
       wall("a", [
-        [0.0049, 0],
+        [-99.9951, 0],
         [3000.0049, 0],
       ]) +
         wall("b", [
           [3000.0154, 0.0105],
-          [3000.0154, 3000],
+          [3000.0154, 3100],
         ]),
       [640000, 600000],
     ],
@@ -473,19 +473,19 @@ ${windows ? "  window id=wa on a at center width 800 sill 900 head 2100\n  windo
       // a's face at y = 100.0049, b's at 100.0198.
       "parallel faces 0.0149 mm apart",
       wall("a", [
-        [0, 0.0049],
+        [-100, 0.0049],
         [3000, 0.0049],
       ]) +
         wall("b", [
           [1000, 200.0198],
-          [4000, 200.0198],
+          [4100, 200.0198],
         ]),
       [640000, 640000],
     ],
     [
       "three in a chain, each 0.0149 mm off the last",
       wall("a", [
-        [0, 0],
+        [-100, 0],
         [3000, 0],
       ]) +
         wall("b", [
@@ -494,7 +494,7 @@ ${windows ? "  window id=wa on a at center width 800 sill 900 head 2100\n  windo
         ]) +
         wall("c", [
           [6000, 0.0298],
-          [9000, 0.0298],
+          [9100, 0.0298],
         ]),
       [640000, 600000, 600000],
     ],

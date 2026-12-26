@@ -20,7 +20,7 @@ export const wideCuts = (wide: number, width = 36000): string =>
   ].join("\n");
 
 /**
- * `n` walls `length` long drawn over one another, 50 mm thick, and one 50 mm stub that makes the
+ * `n` walls `length` long drawn over one another, 50 mm thick, and one 100 mm stub, its ends free, that makes the
  * median edge an end cap: every long face then fills `length / 50` cells of the split's index and
  * shares each of them with every other.
  */
@@ -28,8 +28,8 @@ export const longPile = (n: number, length: number): string =>
   [
     'plan "P" {',
     "  units mm",
-    `  for i in 0..${n} { wall exterior thickness 50 { (0,0) (${length},0) } }`,
-    "  wall exterior thickness 50 { (0,5000) (50,5000) }",
+    `  for i in 0..${n} { wall exterior thickness 50 { (-25,0) (${length + 25},0) } }`,
+    "  wall exterior thickness 50 { (-25,5000) (75,5000) }",
     "}",
   ].join("\n");
 

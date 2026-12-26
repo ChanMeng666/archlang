@@ -233,7 +233,7 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   // net room stamps and basis note (was edfac66f); H10: +6 ring scan, +0 overlap; CV-F1 (was 4c78ce0c): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["plans:courtyard", "e3b1677ee605ab7d3b693f53f46030c1d053e6a8df6bcae29418a8949a74855a"],
   // RM1.5b: a printed negative half rounds away from zero (was 7ace2991). net room stamps and basis note (was c4953137); CV-F1 (was 0a0cde0f): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["plans:void-hole", "02685fd442495cbb811b417646c916fccd6dbe87aab2c93171b613dd90ae65fe"],
+  ["plans:void-hole", "e230a329c796ca0d3d924a413cf8e33255f03cb813a7f3c6d788f16fb44b1abc"], // RM9.510: a free wall end stops on its last point (was 02685fd4).
   // net room stamps and basis note (was e5860f56)
   ["plans:instances", "535d81097635a01d63ab1f1689244ce7417ab2ce7c5f38255bb4130298d36647"],
   // net room stamps and basis note (was 36fca535)

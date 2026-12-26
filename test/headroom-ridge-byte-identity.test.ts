@@ -60,14 +60,14 @@ const ON: [string, string][] = CLEAR_HEIGHT.rows([
 /** `[plan, digest of that surface less every page's ridge strokes]`, measured on `c9de843dc`, before RM9.344. */
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
 const WITHOUT_RIDGES: [string, string][] = [
-  ["inline:gable-attic", "cf012f75ac759114ddbebc1cdc9c947d97c8d9d54f1627bda9ddcc79a9a217f1"],
+  ["inline:gable-attic", "4ebca88f2d105ef0740239511f3cfc8ec83535abd593572cdca0de72fecb4992"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was cf012f75).
   // RM9.314: the lower storey's page and facts, as above; the attic's own do not move (was 9c3dd931)
   // RM9.475 (owner decision on #2270): the attic reads the wing's roof too, so 0.44 m² of it goes to the 1 m band (19.97 to 20.42 m²) and its 1 m line turns at the wing; nothing else moves (was 3b732252)
-  ["inline:wing-attic", "90e634e8b10b7e17ad943be3c336e3b5b9da1b4eb16a7d209da3337974ac9297"],
-  ["inline:section-attic", "a104e4eeffac47dae638bff794b35d7bd09d1a70a02ab805d330b5f86d4d2b92"],
-  ["inline:low-attic", "afc65f25cb69761d1f5f2b6a66f57961dda6f034a9d8f693d457c77c6eb3d2ea"],
+  ["inline:wing-attic", "a18ee5f21bb246f3ba8eb123beb549cfd9c47527e8a4af25eb4ac441b53f8f2b"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 90e634e8).
+  ["inline:section-attic", "bf4af65482b6a8da88512b0579de0bb2ab7fbcbc5548ec834f8b0685e711abd2"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was a104e4ee).
+  ["inline:low-attic", "995bbf9031ed648848da73261bd318c9c1645c57405d99e7c3094f9f1ea57a3a"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was afc65f25).
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was af0af36d)
-  ["inline:stairs-attic", "767959b94c0d1062847b1b11556d74571f9db11e465e0bbd793f993ad820567a"],
+  ["inline:stairs-attic", "2a6b7ee58ed16ce07091f0785815377251bc4f5e5d8470ac3d5ae98ea59bdf29"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 767959b9).
 ];
 
 suite("the ridge carried onto an attic page — the byte-identity law", () => {

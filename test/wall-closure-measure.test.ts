@@ -49,10 +49,11 @@ suite("wall closure, measured (G5, issue #346)", () => {
     expect(codes(src)).toEqual(["W_WALL_END_SHORT"]);
     const [d] = lint(src);
     expect(d?.message).toBe(
-      "A partition on the line x 4000 ends 80 mm short of an exterior wall on the line y 0, as drawn. The two do not meet, so the plan shows a slit of 80 mm between them and the walls do not close.",
+      "A partition on the line x 4000 ends 80 mm short of an exterior wall on the line y 0, counting each loose wall end as running on half its own thickness past its last point. The two do not meet, so the walls do not close.",
     );
-    // The sheet: the partition's drawn end is y 180, the shell's inner face y 100.
-    expect(svgOf(src)).toContain("M 3950,180 L 4050,180 L 4050,2100 L 3950,2100 Z");
+    // The sheet: the partition is drawn to its last point, y 230 (its cap would stand at y 180, 80 mm from the
+    // shell's inner face at y 100, which is what the message gives).
+    expect(svgOf(src)).toContain("M 3950,2100 L 3950,230 L 4050,230 L 4050,2100 Z");
     expect(svgOf(src)).toContain("L 6750,100 L 6750,-100");
     // The clean twin is drawn flush on the face (4050,100 .. 3950,100 in one outline).
     expect(codes(read(`${SHORT}.clean.arch`))).toEqual([]);
@@ -66,8 +67,8 @@ suite("wall closure, measured (G5, issue #346)", () => {
     expect(d?.message).toContain("80 mm short");
     expect(d?.message).toContain("on the line y 2500");
     expect(d?.message).not.toContain("cross");
-    // The sheet: the cross wall's drawn end is x 4130, the derived partition's face x 4050.
-    expect(svgOf(src)).toContain("L 4130,2550 L 4130,2450");
+    // The sheet: the cross wall is drawn to x 4180 (its cap would stand at x 4130), the derived partition's face x 4050.
+    expect(svgOf(src)).toContain("L 4180,2550 L 4180,2450");
     expect(codes(read(`${DERIVED}.clean.arch`))).toEqual([]);
   });
 
@@ -88,12 +89,13 @@ suite("wall closure, measured (G5, issue #346)", () => {
     expect(codes(collinear(3960, 4040))).toEqual([]);
   });
 
-  it("the reported millimetres are the drawn slit, from cap to cap", () => {
-    // Centrelines 200 apart, caps 50 each: 100 mm drawn. One finding for the pair, not two.
+  it("the reported millimetres are from cap to cap, where the caps would stand", () => {
+    // Centrelines 200 apart, caps 50 each: 100 mm. The walls are drawn to their last points, 200 apart. One finding for the pair, not two.
     const found = lint(collinear(3900, 4100)).filter((d) => d.code === "W_WALL_END_SHORT");
     expect(found).toHaveLength(1);
     expect(found[0]?.message).toContain("ends 100 mm short");
-    expect(svgOf(collinear(3900, 4100))).toContain("4050,");
+    expect(svgOf(collinear(3900, 4100))).toContain("4100,");
+    expect(svgOf(collinear(3900, 4100))).not.toContain("4050,");
     // One millimetre over the default reach is a stub.
     expect(codes(collinear(3890, 4100))).toEqual([]);
   });

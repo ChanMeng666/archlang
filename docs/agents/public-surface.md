@@ -34,10 +34,15 @@ Totals: 810 exports (264 values, 546 types), 494 flagged (68 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
+| `AnalyzeOptions` | type | none |
+
+## `src/analyze/access-graph.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
 | `AccessEdge` | type | none |
 | `AccessGraph` | type | none |
 | `AccessRoomNode` | type | none |
-| `AnalyzeOptions` | type | none |
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
 
