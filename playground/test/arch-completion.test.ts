@@ -93,6 +93,23 @@ describe("archCompletionSource", () => {
     expect(compile(accepted).diagnostics).toEqual([]);
   });
 
+  it("replaces just the right operand inside a label expression", () => {
+    const doc = `plan "家" {
+      let width = 4000
+      let inset = 150
+      room at (0,0) size width x 3000 label "净宽 {width-ins}"
+      let later = 200
+    }`;
+    const pos = doc.indexOf("ins}") + 3;
+    const result = archCompletionSource(stubContext({ doc, pos }))!;
+    expect(doc.slice(result.from, pos)).toBe("ins");
+    const labels = result.options.map((o) => o.label);
+    expect(labels).toContain("inset");
+    expect(labels).not.toContain("later");
+    const accepted = doc.slice(0, result.from) + "inset" + doc.slice(result.to ?? pos);
+    expect(compile(accepted).diagnostics).toEqual([]);
+  });
+
   it.each([
     ["w-", ""],
     ["-wi", "wi"],
