@@ -2808,7 +2808,10 @@ function levelNodes(
     return made;
   };
   let behindOf: ReadonlyMap<string, BehindBoard[]> | undefined;
-  /** The walls that end behind a board under a wing's eaves (card RM9.558), asked for once a wall follows the roof. */
+  /**
+   * The walls that end behind a board under a wing's eaves (card RM9.558) or at a dormer's side (RM9.584), asked for
+   * once a wall follows the roof.
+   */
   const behind = (): ReadonlyMap<string, BehindBoard[]> => {
     if (behindOf || !field) return behindOf ?? new Map();
     const cheeks = lv.roofs.some((r) => r.planes?.some((p) => !p.dormer && p.edges.includes("cheek")));
@@ -2828,7 +2831,7 @@ function levelNodes(
           id: roof.id,
           field: `cheek_walls(L${lv.level})`,
           value:
-            "the walls that end in the boards under a wing's eaves are left as they are: past the limit on the work",
+            "the walls that end in the boards under a wing's eaves or at a dormer's sides are left as they are: past the limit on the work",
           provenance: "default",
           rule: "roof-cheek-walls-unresolved",
         }),
@@ -3090,7 +3093,12 @@ function levelNodes(
     const to = following.get(o.host);
     // The lining is inside the cut. Legs, bars and sill pieces each have their own footprint.
     const top = (hostTop(o) ?? builtTop(host)) - down;
-    const kept = to && cutOf(o).every((x) => x.free) ? { ...to, cap: undefined } : to;
+    // It hangs on the wall's face, where a board at a dormer's side is no end of it (card RM9.584).
+    const kept = to && {
+      ...to,
+      behind: to.behind?.filter((s) => !s.dormer),
+      ...(cutOf(o).every((x) => x.free) ? { cap: undefined } : {}),
+    };
     const fallback = () => {
       if (!unreadTrim.has(o.id))
         ledger.push({

@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 810 exports (264 values, 546 types), 494 flagged (68 values).
+Totals: 810 exports (264 values, 546 types), 491 flagged (67 values).
 
 ## `src/algebra/d4.ts`
 
@@ -90,11 +90,11 @@ Totals: 810 exports (264 values, 546 types), 494 flagged (68 values).
 | `EgressExit` | type | none |
 | `EgressFacts` | type | `test` |
 | `EgressLinkKind` | type | none |
-| `EgressNode` | type | none |
+| `EgressNode` | type | `test` |
 | `EgressNotWalked` | type | none |
 | `EgressPlaceKind` | type | none |
 | `EgressRoom` | type | `test` |
-| `EgressStep` | type | none |
+| `EgressStep` | type | `test` |
 
 ## `src/analyze/gross-area.ts`
 
@@ -223,7 +223,7 @@ Totals: 810 exports (264 values, 546 types), 494 flagged (68 values).
 | `EscalatorNode` | type | none |
 | `ExprPoint` | type | `tools` |
 | `FENCE_STYLES` | value | none |
-| `FURNITURE_ANCHORS` | value | none |
+| `FURNITURE_ANCHORS` | value | `playground` |
 | `FenceNode` | type | none |
 | `FenceStyle` | type | none |
 | `FloorBoards` | type | none |
@@ -269,7 +269,7 @@ Totals: 810 exports (264 values, 546 types), 494 flagged (68 values).
 | `RAIL_SIDES` | value | none |
 | `REL_ALIGNS` | value | none |
 | `REL_ALIGN_CENTERS` | value | none |
-| `REL_DIRS` | value | `docs-site`, `test` |
+| `REL_DIRS` | value | `docs-site`, `playground`, `test` |
 | `REL_DIR_AXIS` | value | none |
 | `ROOM_EDGES` | value | none |
 | `ROOM_FACE_CLASSES` | value | none |
@@ -764,7 +764,7 @@ Totals: 810 exports (264 values, 546 types), 494 flagged (68 values).
 | `ImpactKeeps` | type | none |
 | `ImpactLet` | type | none |
 | `ImpactOptions` | type | `test` |
-| `ImpactReport` | type | `src/cli`, `test` |
+| `ImpactReport` | type | `packages/mcp`, `src/cli`, `test` |
 | `ImpactStep` | type | none |
 | `ImpactTotals` | type | none |
 | `ImpactUnknown` | type | `test` |

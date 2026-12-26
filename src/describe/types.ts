@@ -1185,8 +1185,8 @@ export interface SceneSummary {
    */
   syntax?: SyntaxFacts;
   /**
-   * The building's egress graph: per room, what every route outside passes and whether a second
-   * route shares no door with the first. A whole-building fact, so it stands on the top-level
+   * The building's egress graph. Follow each room's `next_must_pass` in `nodes` and its
+   * `shortest_route` and `routes` in `steps`. A whole-building fact, so it stands on the top-level
    * summary only, never on a `levels[]` entry. Present **only when requested**
    * (`facts: ["egress"]`). See {@link EgressFacts}.
    */

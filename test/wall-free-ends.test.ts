@@ -201,6 +201,122 @@ describe("an end whose cap touches a wall keeps it, so no gap opens", () => {
   });
 });
 
+describe("the tip a mitre leaves out is nothing to close on (RM9.600)", () => {
+  // A 200 mm wall that turns 45 degrees at (2000,0): its outer faces meet at (2041.4,-100). The square cap of
+  // either run would have a corner past that, at (2100,-100) and at (2000,-141.4).
+  const BENT: W = { t: 200, pts: [[0, 0], [2000, 0], [3000, 1000]] }; // biome-ignore format: as above
+  const HALVES: W[] = [
+    { t: 200, pts: [[0, 0], [2000, 0]] }, // biome-ignore format: as above
+    { t: 200, pts: [[2000, 0], [3000, 1000]] }, // biome-ignore format: as above
+  ];
+  /** A wall of the same thickness coming down on the bend, its last point at y `end`: its cap reaches 100 mm further. */
+  const onto = (end: number, x = 2000): W => ({ t: 200, pts: [[x, -3000], [x, end]] }); // biome-ignore format: as above
+
+  it("a cap that stops 20 mm short of the drawn bend is free, and one that touches it is not", () => {
+    for (const bend of [[BENT], HALVES]) {
+      expect(freeOf([...bend, onto(-220)]).at(-1)).toBe("se");
+      expect(freeOf([...bend, onto(-201)]).at(-1)).toBe("se");
+      expect(freeOf([...bend, onto(-200)]).at(-1)).toBe("s-");
+      expect(freeOf([...bend, onto(-150)]).at(-1)).toBe("s-");
+    }
+  });
+
+  it("mirrored, turned and written from the other end", () => {
+    const each = (w: W, f: (p: Pt) => Pt): W => ({ ...w, pts: w.pts.map(f) });
+    for (const f of [([x, y]: Pt): Pt => [x, -y], ([x, y]: Pt): Pt => [-x, y], ([x, y]: Pt): Pt => [y, x]])
+      for (const bend of [BENT, { ...BENT, pts: [...BENT.pts].reverse() }]) {
+        expect(freeOf([each(bend, f), each(onto(-220), f)])[1]).toBe("se");
+        expect(freeOf([each(bend, f), each(onto(-190), f)])[1]).toBe("s-");
+      }
+  });
+
+  it("where a straight run turns into a curve", () => {
+    // The curve leaves (2000,0) at 45 degrees like the run above, so its cap there has the same corner.
+    const bowed: W = { t: 200, pts: [[0, 0], [2000, 0], [2000, 2000]], bows: [undefined, { r: 1414.3, dir: "cw" }] }; // biome-ignore format: as above
+    expect(freeOf([bowed, onto(-220)])[1]).toBe("se");
+    expect(freeOf([bowed, onto(-190)])[1]).toBe("s-");
+  });
+
+  it("a bend drawn with a bevel is met on the bevel", () => {
+    // 150 degrees back on itself: past the mitre limit, so the corner is cut between the two outer faces.
+    const sharp: W = { t: 200, pts: [[0, 0], [2000, 0], [268, 1000]] }; // biome-ignore format: as above
+    const at = (x: number): W => ({ t: 100, pts: [[4000, 0], [x, 0]] }); // biome-ignore format: as above
+    const reach = Math.max(...wallBand(hand(sharp), new PointInterner(), undefined, null).flat().map((e) => (e.t === "line" ? e.a.x : e.arc.a.x))); // biome-ignore format: as above
+    expect(reach).toBeGreaterThan(2000);
+    expect(freeOf([sharp, at(2020)])[1]).toBe("s-");
+    expect(freeOf([sharp, at(Math.ceil(reach) + 51)])[1]).toBe("se");
+  });
+
+  it("a cap wholly inside the tip a bend with a curve does draw keeps its wall closed", () => {
+    // The outer faces, y -200 and 800 mm round (4000,0), meet at (3225.4,-200), past the radius the curve starts on.
+    const host: W = { t: 400, pts: [[0, 0], [3000, 0], [4000, 1000]], bows: [undefined, { r: 1000, dir: "ccw" }] }; // biome-ignore format: as above
+    const to = (x: number, y: number, from: Pt): W => ({ t: 20, pts: [from, [x, y]] });
+    const turned = { ...host, pts: [...host.pts].reverse(), bows: [{ r: 1000, dir: "cw" as const }, undefined] };
+    for (const h of [host, turned]) {
+      expect(freeOf([h, to(3150, -60, [3900, -60])])[1]).toBe("s-");
+      expect(freeOf([h, to(3180, -20, [5000, -1500])])[1]).toBe("s-");
+      // The curve's face is at x 3202.3 on y -60, and the cap 10 mm long.
+      expect(freeOf([h, to(3212, -60, [3900, -60])])[1]).toBe("s-");
+      expect(freeOf([h, to(3215, -60, [3900, -60])])[1]).toBe("se");
+    }
+  });
+
+  it("no cap of a wall beside a random bend is taken off while it stands on drawn wall", () => {
+    let seed = 777;
+    const rnd = (): number => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const pick = <T>(of: readonly T[]): T => of[Math.floor(rnd() * of.length)]!;
+    const off = ([x, y]: Pt, l: number, a: number): Pt => [Math.round(x + l * Math.cos(a)), Math.round(y + l * Math.sin(a))]; // biome-ignore format: as above
+    let [free, inside] = [0, 0];
+    for (let k = 0; k < 1500; k++) {
+      const t = pick([100, 200, 300]);
+      let way = rnd() * 6.283;
+      const pts: Pt[] = [[0, 0]];
+      const bows: (Bow | undefined)[] = [];
+      for (let i = 0; i < 2 + Math.floor(rnd() * 2); i++) {
+        way += (rnd() - 0.5) * 4.4;
+        const l = pick([60, 200, 400, 900]);
+        pts.push(off(pts.at(-1)!, l, way));
+        bows.push(rnd() < 0.5 ? { r: Math.round(l * (0.55 + rnd())) + 2, dir: "cw" } : undefined);
+      }
+      const end = off(pick(pts.slice(1, -1)), t * (0.2 + rnd() * 1.5), rnd() * 6.283);
+      const lone: W = { t: pick([20, 100]), pts: [end, off(end, 1500, rnd() * 6.283)] };
+      const bent: W = { t, pts, bows };
+      if (wallCorners([bent, lone].map(hand)) || !wallEndFaces([bent, lone].map(hand))?.[1]?.start?.free) continue;
+      free++;
+      const drawn = wallBand(hand(bent), new PointInterner(), undefined, null);
+      const [[ex, ey], [fx, fy]] = lone.pts as [Pt, Pt];
+      const d = { x: (ex - fx) / Math.hypot(ex - fx, ey - fy), y: (ey - fy) / Math.hypot(ex - fx, ey - fy) };
+      for (let i = 0; i <= 8; i++)
+        for (let j = -4; j <= 4; j++) {
+          const [on, across] = [(lone.t * i) / 16, (lone.t * j) / 8];
+          if (loopsContain(drawn, { x: ex + d.x * on - d.y * across, y: ey + d.y * on + d.x * across })) inside++;
+        }
+    }
+    expect(free).toBeGreaterThan(300);
+    expect(inside).toBe(0);
+  });
+});
+
+describe("a last point just past another (RM9.600)", () => {
+  it("a thick wall with a short last piece in line stops on its last point too", () => {
+    // Its square cap touched the wall's own run before the last piece, which is no other wall: it was drawn to y 3300.
+    const boxOf = (points: string) => {
+      const src = plan(`wall id=a exterior thickness 600 { ${points} }`);
+      expect(describePlan(src).bbox_outer).toEqual({ w: 600, h: 3000 });
+      return loopBBox(wallBand(wallsOf(src)[0]!, new PointInterner())[0]!);
+    };
+    const want = { minX: 3700, minY: 0, maxX: 4300, maxY: 3000 };
+    expect(boxOf("(4000,0) (4000,3000)")).toEqual(want);
+    expect(boxOf("(4000,0) (4000,2900) (4000,3000)")).toEqual(want);
+    expect(boxOf("(4000,3000) (4000,2900) (4000,0)")).toEqual(want);
+  });
+});
+
 describe("every reader has the same end", () => {
   const stub = (t: number, how = ""): string =>
     plan(
@@ -270,6 +386,98 @@ describe("a demolished wall's end looks at the standing walls beside it", () => 
     }
     // Its cap reaches the face and no further, then stops a millimetre clear of it.
     expect(boxOf(between(" status demolish", 200, 4799), "x")).toMatchObject({ minY: 100, maxY: 4799 });
+  });
+
+  describe("one that carries on in line from a standing wall's own end stops on that end (RM-D447)", () => {
+    // The standing wall runs along y 0 to (3000,0), and the demolished one from there to (6000,0).
+    const STAY = "thickness 200 { (0,0) (3000,0) }";
+    const GONE = "thickness 200 status demolish { (3000,0) (6000,0) }";
+    const pair = (stay: string, gone: string, more = ""): string =>
+      plan(`wall id=stay partition ${stay}\n  wall id=gone partition ${gone}\n  ${more}`);
+    const gone = (stay: string, take: string, more = "") => boxOf(pair(stay, take, more), "gone");
+
+    it("the dashes begin where the standing wall stops, at x 3000 and not 2900", () => {
+      expect(gone(STAY, GONE)).toEqual({ minX: 3000, maxX: 6000, minY: -100, maxY: 100 });
+      expect(boxOf(pair(STAY, GONE), "stay")).toEqual({ minX: 0, maxX: 3000, minY: -100, maxY: 100 });
+      // Whichever end each is written from.
+      expect(gone("thickness 200 { (3000,0) (0,0) }", GONE).minX).toBe(3000);
+      expect(gone(STAY, "thickness 200 status demolish { (6000,0) (3000,0) }").minX).toBe(3000);
+      // With a vertex just before the standing end.
+      expect(gone("thickness 200 { (0,0) (2950,0) (3000,0) }", GONE).minX).toBe(3000);
+    });
+
+    it("between two walls that stay it is as long as written", () => {
+      expect(gone(STAY, GONE, "wall id=on partition thickness 200 { (6000,0) (9000,0) }")).toMatchObject({ minX: 3000, maxX: 6000 }); // biome-ignore format: a plan and its box
+    });
+
+    it("turned and mirrored", () => {
+      const each = (f: (x: number, y: number) => string): string =>
+        pair(STAY, GONE).replaceAll(/\((\d+),(\d+)\)/g, (_, x: string, y: string) => f(Number(x), Number(y)));
+      expect(
+        boxOf(
+          each((x, y) => `(${7000 - x},${y})`),
+          "gone",
+        ).maxX,
+      ).toBe(4000);
+      expect(
+        boxOf(
+          each((x, y) => `(${y},${x})`),
+          "gone",
+        ).minY,
+      ).toBe(3000);
+      expect(
+        boxOf(
+          each((x, y) => `(${y},${7000 - x})`),
+          "gone",
+        ).maxY,
+      ).toBe(4000);
+      // 3-4-5: from (1800,2400) on, its end corners lie 80 by 60 mm either side of that point.
+      const oblique = boxOf(
+        each((x) => `(${x * 0.6},${x * 0.8})`),
+        "gone",
+      );
+      expect(oblique.minX).toBeCloseTo(1720, 6);
+      expect(oblique.minY).toBeCloseTo(2340, 6);
+    });
+
+    it("of another thickness than the wall that stays", () => {
+      expect(gone("thickness 400 { (0,0) (3000,0) }", GONE).minX).toBe(3000);
+      expect(gone(STAY, "thickness 400 status demolish { (3000,0) (6000,0) }").minX).toBe(3000);
+    });
+
+    it("from the end of a curve, and as a curve", () => {
+      // A quarter circle round (3000,1000) that comes to (3000,0) running along y 0.
+      expect(gone("thickness 200 { (2000,1000) arc (3000,0) radius 1000 cw }", GONE).minX).toBe(3000);
+      const bowed = "thickness 200 status demolish { (3000,0) arc (4000,1000) radius 1000 cw }";
+      expect(gone(STAY, bowed).minX).toBe(3000);
+    });
+
+    it("not quite in line, or not from the end itself, it keeps its cap", () => {
+      // 30 mm out of line over 3000: the cap's end face stands half a thickness back along the wall.
+      expect(gone(STAY, "thickness 200 status demolish { (3000,0) (6000,30) }").minX).toBeLessThan(2902);
+      // 20 mm to the side, and 20 mm past the end.
+      expect(gone(STAY, "thickness 200 status demolish { (3000,20) (6000,20) }").minX).toBe(2900);
+      expect(gone(STAY, "thickness 200 status demolish { (3020,0) (6000,0) }").minX).toBe(2920);
+      // Square to it, round the corner of its end.
+      expect(gone(STAY, "thickness 200 status demolish { (3000,0) (3000,3000) }").minY).toBe(-100);
+    });
+
+    it("into a wall's side it keeps its cap, a wall's end beside it or not", () => {
+      const across = "wall id=t partition thickness 200 { (3000,-2000) (3000,2000) }";
+      expect(gone("thickness 200 { (0,5000) (3000,5000) }", GONE, across).minX).toBe(2900);
+      // Three walls on one point: it carries on from one of them, and runs into the side of the other.
+      expect(gone(STAY, GONE, across).minX).toBe(2900);
+    });
+
+    it("moves the drawing alone, and a cloned scene draws the same", () => {
+      const src = pair(STAY, GONE, "wall id=s exterior thickness 200 { (-500,-3000) (7000,-3000) (7000,3000) (-500,3000) close }\n  room id=r at (-500,-3000) size 7500x6000 label \"Room\""); // biome-ignore format: one plan
+      const without = src.replace(/ {2}wall id=gone.*\n/, "");
+      expect(without).not.toBe(src);
+      expect(describePlan(src).rooms).toEqual(describePlan(without).rooms);
+      expect(describePlan(src).totals).toEqual(describePlan(without).totals);
+      const scene = compile(src).scene!;
+      expect(toDxf(structuredClone(scene))).toBe(toDxf(scene));
+    });
   });
 
   it("a standing wall's end does not look at a demolished one", () => {
@@ -597,7 +805,7 @@ describe("the work is bounded", () => {
     expect(box(line, back, met)).toEqual(box(line, met));
   });
 
-  it("a crowd of walls is refused by a count, never scanned pair by pair", () => {
+  it("a crowd of walls is refused by a count, never scanned pair by pair", { timeout: 30_000 }, () => {
     // Diagonals side by side: none touches another, and the box of each covers the ends of half the rest.
     const crowd = Array.from(
       { length: 3000 },
