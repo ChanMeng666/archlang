@@ -1976,10 +1976,10 @@ What it does not read:
   no room (a stair on a deck, or down a bank) is joined to nothing there: not to the deck, the
   balcony or the ground it stands on. So an outside stair is no route in this fact, and its stop
   is listed (`stop-in-no-room`);
-- distance. `hops` counts the doors, openings and flights on a route, not its length;
+- distance. `hops` counts the doors, openings and flights on the shortest route outside;
 - windows. A window is never a way out;
-- how far apart two routes are. `second_route` can be two doors side by side into the same hall;
-  `must_pass` then points to that hall.
+- how far apart two routes are. Two doors side by side into the same hall can give
+  `second_route: true` with `next_must_pass` pointing to that hall.
 
 The graph has a place for each room of each storey, for each `outdoor balcony`, roof deck and
 enclosed courtyard, and one for the outside. Its links are the connectors `access.edges` reports
@@ -2076,9 +2076,8 @@ actual steps and can include optional crossings.
 
 In `examples/two-storey.arch`, bedroom `bed2` on level 2 has `next_must_pass: 12`,
 `shortest_route: 6` and `routes: [6]`. The chain visits nodes 12, 7, 6, 1 and 0 in order,
-giving door `d_bed2`,
-room `landing`, the flight of `stair` between levels 1 and 2, room `hall` and door `front`.
-The route visits steps 6, 3 and 0. Both bedrooms reuse the steps from the landing.
+giving door `d_bed2`, room `landing`, the flight of `stair` between levels 1 and 2, room `hall`
+and door `front`. The route visits steps 6, 3 and 0. Both bedrooms reuse the steps from the landing.
 
 Save this as `read-egress.mjs` to recover the full lists for one room from the CLI's JSON.
 
