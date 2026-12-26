@@ -1756,6 +1756,7 @@ export function drawScene(
     legend: legendData,
     ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
     ...(furnished && ir.outdoorSchedule ? { outdoor: outdoorSchedule(ir.elements, ir.zones) } : {}),
+    ...(furnished && ir.fixtureTable ? { fixtures: ir.fixtureTable } : {}),
     ...(furnished && ir.notes ? { notes: ir.notes } : {}),
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
     ...(ir.hide ? { hide: ir.hide } : {}),

@@ -74,6 +74,9 @@ export function describeRooms(s: SceneSummary, ids: readonly string[]): SceneSum
     windows,
     openings,
     furniture,
+    ...(s.schedule_fixtures
+      ? { schedule_fixtures: s.schedule_fixtures.filter((r) => r.room !== undefined && keep.has(r.room)) }
+      : {}),
     access: {
       ...s.access,
       entrances: s.access.entrances.filter((id) => connectorIds.has(id)),

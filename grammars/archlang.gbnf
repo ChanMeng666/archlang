@@ -14,9 +14,9 @@
 # Deterministic bytes (no version / date).
 
 root ::= ws "plan" rws string ws "{" ws ( plan-stmt ws )* "}" ws
-plan-stmt ::= setting | title-stmt | axes-stmt | acc-stmt | theme-stmt | style-stmt | component-stmt | import-stmt | strip-stmt | level-stmt | section-stmt | block-stmt
+plan-stmt ::= setting | show-route-stmt | title-stmt | axes-stmt | acc-stmt | theme-stmt | style-stmt | component-stmt | import-stmt | strip-stmt | level-stmt | section-stmt | block-stmt
 block-stmt ::= element | let-stmt | for-stmt | if-stmt | while-stmt | set-stmt | keep-stmt | zone-stmt | place-stmt | instance-stmt | assign-stmt
-element ::= wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | walls-stmt
+element ::= wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | route-stmt | walls-stmt
 setting ::= units-stmt | grid-stmt | paper-stmt | scale-stmt | height-stmt | datum-stmt | north-stmt | site-stmt | dims-stmt | schedule-stmt | legend-stmt | notes-stmt | sheet-text-stmt
 units-stmt ::= "units" rws "mm"
 grid-stmt ::= "grid" rws number
@@ -38,7 +38,7 @@ hemisphere ::= "north" | "south"
 dims-stmt ::= "dims" rws "auto" ( rws dims-mode )?
 dims-mode ::= "overall" | "rooms" ( blank "clear" )? | "walls" | "all"
 schedule-stmt ::= "schedule" rws schedule-subject
-schedule-subject ::= "rooms" ( rws "net" )? | "openings" ( rws "sizes" )? | "outdoor"
+schedule-subject ::= "rooms" ( rws "net" )? | "openings" ( rws "sizes" )? | "outdoor" | "fixtures"
 legend-stmt ::= "legend" ( rws "all" )?
 notes-stmt ::= "notes" ( rws string )+
 sheet-text-stmt ::= "sheet" rws "text" ws "{" ws ( ident rws string ws )+ "}"
@@ -193,6 +193,9 @@ outdoor-steps ::= "steps" blank ( "down" | "up" ) blank ( "top" | "bottom" | "le
 rail-edge ::= "top" | "bottom" | "left" | "right" | "all" | "none"
 fence-stmt ::= "fence" rws id-opt ( fence-style rws )? "{" ws point ws ( point ws )+ ( "close" ws )? "}"
 fence-style ::= "picket" | "panel" | "post"
+route-stmt ::= "route" rws id-opt route-kind ws point ( ws point )+ ( ws "label" ws string )?
+route-kind ::= "ped" | "veh" | "fire" | "service"
+show-route-stmt ::= "show" blank "route" rws route-kind
 section-stmt ::= "section" rws ( ident | [1-9] [0-9]* ) ws point ws "->" ws point ws "look" rws compass-dir
 walls-stmt ::= "walls" rws "from" rws "rooms" rws "exterior" rws expr rws "partition" rws expr ( ws wall-status )? ( ws "{" ws ( walls-clause ws )* "}" )?
 walls-clause ::= "except" rws ident ( rws ident )* | "open" rws id-opt "between" rws ident rws "and" rws ident ( rws "width" rws expr )? | "between" rws ident rws "and" rws ident rws "thickness" rws expr

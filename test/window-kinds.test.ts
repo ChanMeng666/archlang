@@ -814,14 +814,19 @@ ${stmtAt(4500, b)}
     );
   });
 
-  it("`measures()` reaches what it draws, and a plainer door's stay three numbers", () => {
+  it("`measures()` reaches both the glass and the hinged leaf", () => {
     const els = elementsOf(TERRACE("glazed_sliding"));
     const glazed = els.find((e): e is RDoor => e.kind === "door" && e.doorKind === "glazed_sliding")!;
     const plain = els.find((e): e is RDoor => e.kind === "door" && e.doorKind === undefined)!;
-    expect(door.measures!(plain)).toHaveLength(3);
-    const m = door.measures!(glazed);
-    expect(Math.max(...m)).toBe(glazed.at.x + glazed.width / 2 + 150);
-    expect(Math.min(...m)).toBeLessThanOrEqual(glazed.at.x - glazed.width / 2 - 150);
+    // Left wall, opening inward. The two jambs are 500 mm above and below the centre.
+    expect(door.measures!(plain)).toEqual([0, 2000, 1000, 0, 2500, 1000, 2500, 0, 1500]);
+    expect(door.measures!({ ...plain, host: null })).toEqual([0, 2000, 1000]);
+    // Two 1320 × 75 panels, 52.5 mm either side of y=4000. Half open,
+    // the moving panel's outer edge is 540 mm in from the left jamb.
+    expect(door.measures!(glazed)).toEqual([
+      5000, 4000, 2400, 6200, 4090, 4880, 4090, 4880, 4015, 6200, 4015, 5660, 3985, 4340, 3985, 4340, 3910, 5660, 3910,
+      4670, 3947.5, 5330, 3947.5, 5330, 3947.5, 5180, 3985, 5180, 3910,
+    ]);
   });
 });
 

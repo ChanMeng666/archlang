@@ -295,6 +295,7 @@ export function resolveSheet(
   siteBoundary: readonly Point[] | undefined,
   registry: Registry,
   axes: readonly RAxis[] | undefined,
+  fixtureTable: ResolvedPlan["fixtureTable"],
 ) {
   if (!ast.paper) return undefined;
   const stampAreas = ast.schedule ? undefined : new StampAreaPlan().register(elements, walls);
@@ -317,7 +318,7 @@ export function resolveSheet(
   // The page's margin-table row is as wide as its tables side by side, which the paper's width has
   // to hold too (`tableRowOverrun`); measured once, in sheet mm, as `toScene()` lays it out.
   // The exterior doors' ROOM(S) cells under the allowance of a building of one storey.
-  const row = tableRowOf({ ...ast, elements, walls, zones }, 1);
+  const row = tableRowOf({ ...ast, elements, walls, zones, ...(fixtureTable ? { fixtureTable } : {}) }, 1);
   const at = withTableRows([drawn], [row.width]);
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
   // row count is scale-independent — pass a placeholder so the band reserved for the
@@ -356,6 +357,7 @@ export function tableRowOf(
     | "legendAll"
     | "openingSchedule"
     | "outdoorSchedule"
+    | "fixtureTable"
     | "notes"
     | "sheetText"
     | "elements"

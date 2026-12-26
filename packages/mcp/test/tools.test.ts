@@ -1360,6 +1360,25 @@ describe("validate tool", () => {
     });
   });
 
+  it("rejects a shared label on one storey and accepts the ids documented in tools/list", async () => {
+    const client = await connect();
+    const help = (await client.listTools()).tools.find((t) => t.name === "validate")?.description;
+    expect(help).toContain("graph.ambiguous_rooms[].write");
+    const source = TWO_ROOMS.replace('label "Bedroom"', 'label "LIVING"');
+    const out = await call(client, "validate", { source, graph: { Living: ["b"] } });
+    expect(out.ok).toBe(false);
+    expect(out.graph).toEqual({
+      ok: false,
+      missing_rooms: [],
+      ambiguous_rooms: [{ name: "Living", write: ["a", "b"] }],
+      missing_connections: [],
+      extra_connections: [["a", "b"]],
+    });
+    const fixed = await call(client, "validate", { source, graph: { a: ["b"] } });
+    expect(fixed.ok).toBe(true);
+    expect(fixed.graph).toEqual({ ok: true, missing_rooms: [], missing_connections: [], extra_connections: [] });
+  });
+
   it("gives the spellings of a room id two storeys use, and reads them back (RM9.549)", async () => {
     const client = await connect();
     const room = "{ room id=a at (0,0) size 3000x3000 }";

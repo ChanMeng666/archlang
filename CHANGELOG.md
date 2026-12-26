@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `dims auto rooms clear` keeps the room axis chain and prints the clear width and depth in millimetres below each rectangular room's area. `W_DIM_ROOM_CLEAR` reports rooms without four usable wall faces.
-
+- `schedule fixtures` draws a table of furniture and sanitary fittings by room, family and author label. The table counts aliases together and leaves out floor lamps. `describe --select schedule_fixtures` returns the rows with full labels, and Plan JSON preserves the switch (RM4.2).
 - `describe --facts depends`: the `constrains` of a keep in a component called without `place` names what the call's arguments and the conditions round it read, and no longer the component's parameters. Components that each place the next one twice are followed only where an instance stands: in a branch never taken, every further level doubled the time (RM2.3).
 - A document whose repeated id renames a wall (`W_JSON_RENAMED_ID`) carries the new name into the `keeps` that named that wall (RM2.3).
 - `impact` says when it could not read what bound the names of a plan whole (`coverage.elements` `not_compared`, reason `budget`) and then lists no `lets`, `changed` or `held` (RM2.3).
@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `impact` distinguishes bindings in two imported files even when their source text is identical. When a partition splits an unassigned floor in two, one warning carries over and only the extra warning is new (RM9.612).
 - The playground walk map includes terraces at floor level. Walking through a door onto a terrace could take the visitor beyond the edge of the map (RM9.612).
 - Plan JSON export notes distinguish plugin elements on different storeys by level, including when the same id occurs on both (RM9.612).
+- Doors now report `E_OUT_OF_RANGE` when a hinged or double leaf or its swing, a folding panel or its pivot, a pocket cavity, a sliding track or panel, or a garage projection crosses the modelling limit. The check uses the position on the wall and the actual glass panels of a glazed slider. A wall outside the limit no longer causes another error per door drawing (RM9.611).
+- A room graph that passed by matching the first room with a shared label on one storey can now fail (`validate --graph` exits 2). The CLI and MCP `validate` list the ids to use in `graph.ambiguous_rooms[].write`. `checkGraph` returns that same graph result. An empty label names no room (RM9.611).
+- The GBNF accepts `route` and `show route` (RM9.611).
 - `preview --review` rings, and `impact` names, the very copy of a repeated statement a finding is on: each room or piece of a `for` body or a component placed twice, where it rang none and listed the copies. A room overlap rings both rooms, whatever their labels (RM2.3).
 - `impact` compares bindings by value and by scope (PS4.7): a component's `let` in one placed instance no longer holds the other's elements, a block's `let W` no longer holds what reads the plan's `W`, and `0 * W` or a loop's first `i * W` holds nothing. An argument written differently at a `place` is the `why` of what it moved, where the chain read `unexplained` (RM2.3).
 - `impact` knows the floor of a `W_FLOOR_UNASSIGNED` by its shape: one finding when another room comes to stand beside the same floor first, where it read one broken and one healed, and two when the floors are different ones, though they sit on one wall (RM2.3).
@@ -57,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The counters `W_HOB_NO_LANDING` quotes are searched near the hob, and the search is counted in steps. A room of 2,400 hobs took about 11 seconds to lint and takes about 1. On a storey of many hundreds of hobs and walls the count can run out: every hob is still named, the later hints say how much counter is missing without a statement to paste, and the coverage report files `hint-budget`.
   - A `roof_window` over a roof whose planes were refused no longer reports `E_ROOF_WINDOW_HOST` as well, and while a roof's outline itself is refused, no `roof_window` of that storey does that finds no other roof. The roof's own error is the one to fix.
   - `taste(src, { profile: "constructor" })`, or any other name every object inherits, is the `RangeError` an unknown profile is, not a `TypeError`.
+- A walk is no longer stopped past the free end of a curved wall whose radius is less than half its thickness (card RM9.609). The line of the end face was read as wall beyond the curve's centre too, where nothing is drawn, so `walkDistanceMm` and `detourRatio` can fall there. On a storey of more than 64 wall segments the test of a free wall end is also counted at its full cost. A very large storey that compiled can now stop with `E_STEP_LIMIT`: with every wall end in the box of about half of the other walls, from about 1,090 walls, where it was about 1,250. A storey whose walls stand apart takes a few more steps and no more.
 
 ## [1.79.0] - 2026-12-26
 

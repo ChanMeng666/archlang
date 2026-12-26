@@ -82,6 +82,7 @@ import {
   RAIL_SIDES,
   ROOM_EDGES,
   ROOM_FACE_CLASSES,
+  ROUTE_KINDS,
 } from "../src/ast.js";
 import { BOARDS_CLAUSE_WORDS, FLOOR_MATERIALS } from "../src/hatches.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../src/sheet.js";
@@ -365,7 +366,7 @@ function rules(): [string, string][] {
     ["root", `ws "plan" rws string ws "{" ws ( plan-stmt ws )* "}" ws`],
     [
       "plan-stmt",
-      `setting | title-stmt | axes-stmt | acc-stmt | theme-stmt | style-stmt | component-stmt | import-stmt | strip-stmt | level-stmt | section-stmt | block-stmt`,
+      `setting | show-route-stmt | title-stmt | axes-stmt | acc-stmt | theme-stmt | style-stmt | component-stmt | import-stmt | strip-stmt | level-stmt | section-stmt | block-stmt`,
     ],
     [
       "block-stmt",
@@ -375,7 +376,7 @@ function rules(): [string, string][] {
     ],
     [
       "element",
-      `wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | walls-stmt`,
+      `wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | route-stmt | walls-stmt`,
     ],
 
     // ---- plan settings ---------------------------------------------------
@@ -842,6 +843,11 @@ function rules(): [string, string][] {
     // whole file exists to prevent.
     ["fence-stmt", `"fence" rws id-opt ( fence-style rws )? "{" ws point ws ( point ws )+ ( "close" ws )? "}"`],
     ["fence-style", litAlt(FENCE_STYLES)],
+
+    // A route belongs in a block. Only the plan can switch on a kind.
+    ["route-stmt", `"route" rws id-opt route-kind ws point ( ws point )+ ( ws "label" ws string )?`],
+    ["route-kind", litAlt(ROUTE_KINDS)],
+    ["show-route-stmt", `"show" blank "route" rws route-kind`],
     // `section <name|int> (x,y)->(x,y) look <compass>` (RM6.1): a PLAN statement, never a block one
     // (`E_SECTION_SCOPE` inside any block), so it is no `element` alternative.
     // The name is an identifier or a positive whole number, as the parser takes it (no sign, no

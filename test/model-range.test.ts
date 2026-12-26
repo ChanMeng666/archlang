@@ -176,6 +176,164 @@ suite("the boundary itself", () => {
     }
   }, 60_000);
 
+  suite("door geometry at the modelling limit (RM9.611)", () => {
+    const across = (y: number, kind: string, clause: string, offset = 0, width = 900) =>
+      plan(
+        `wall id=w exterior thickness 200 { (0,${y}) (9000,${y}) }\n` +
+          `door id=d ${kind} at (4500,${y + offset}) width ${width} ${clause}`,
+      );
+    const along = (x: number, slide: string) =>
+      plan(
+        "wall id=w exterior thickness 200 { (33545232,0) (33554232,0) }\n" +
+          `door id=d pocket at (${x},0) width 900 slide ${slide} open 0`,
+      );
+    const check = (src: string, past?: string, id = "d") => {
+      const { diagnostics, svg } = compile(src, { noCache: true });
+      expect(
+        diagnostics.map((d) => d.code),
+        src,
+      ).toEqual(past ? ["E_OUT_OF_RANGE"] : []);
+      if (past) {
+        expect(diagnostics[0]!.message).toContain(`door "${id}" reaches ${past} mm`);
+        expect(svg).toBe("");
+      } else expect(svg.length).toBeGreaterThan(0);
+    };
+
+    // Wall centreline plus 900, 450, 450 + 50 (the fold's radius), or 100 + 450.
+    // Write the door on either side of the wall to catch measuring before it settles.
+    for (const [kind, clause, inside, outside] of [
+      ["hinged", "hinge right", 33553532, 33553533],
+      ["double", "", 33553982, 33553983],
+      ["bifold", "open 1", 33553932, 33553933],
+      ["garage", "", 33553882, 33553883],
+    ] as const) {
+      it(`holds the ${kind} drawing to the millimetre`, () => {
+        for (const offset of [0, -100, 100]) {
+          check(across(inside, kind, clause, offset));
+          check(across(outside, kind, clause, offset), "33554433");
+        }
+      });
+    }
+
+    it("measures the closed pocket's cavity, one leaf past each sliding jamb", () => {
+      // 450 + 900, or 450 + 450 for two leaves.
+      check(along(33553082, "right"));
+      check(along(33553083, "right"), "33554433");
+      check(along(33553083, "left"));
+      check(along(33553532, "both"));
+      check(along(33553533, "both"), "33554433");
+    });
+
+    it("checks both tracks or the actual glass panels, at the wall line", () => {
+      const slider = (kind: string, x: number, clause: string) =>
+        plan(
+          "wall id=w exterior thickness 200 { (33545232,0) (33554232,0) }\n" +
+            `door id=d ${kind} at (${x},0) width 900 ${clause}`,
+        );
+      for (const kind of ["sliding", "glazed_sliding"]) {
+        check(slider(kind, 33553982, "slide right open 0.5"));
+        check(slider(kind, 33553983, "slide right open 0.5"), "33554433");
+        // The glass reaches 60 mm across the wall. The written centre is 100 mm off it.
+        check(across(33554332, kind, "slide right", 100, 1800));
+      }
+      // Fully open to the left, only the opaque door draws a guide at the right jamb.
+      check(slider("sliding", 33554032, "slide left open 1"), "33554482");
+      check(slider("glazed_sliding", 33554032, "slide left open 1"));
+      check(slider("glazed_sliding", 33554032, "slide left open 0"), "33554482");
+      check(across(33554000, "glazed_sliding", "", 0, 1800));
+    });
+
+    it("checks the whole overhead panel for a written lift, from the inner face", () => {
+      // 100 + 2100 mm for standard, 100 + (2100 - 400) mm for high.
+      check(across(33552232, "garage", "head 2100 lift standard", 100));
+      check(across(33552233, "garage", "head 2100 lift standard", -100), "33554433");
+      check(across(33552632, "garage", "head 2100 lift high 400", 100));
+      check(across(33552633, "garage", "head 2100 lift high 400", -100), "33554433");
+    });
+
+    it("reports a dropped host once, even after its doors, and keeps independent errors", () => {
+      const wall = "wall id=w exterior thickness 200 { (0,33554400) (30000,33554400) }";
+      const ten = "for i in 0..10 { door on w at (1500+i*3000) width 900 }";
+      const oneWall = (body: string, name: string) => {
+        const r = compile(plan(body), { noCache: true });
+        expect(
+          r.diagnostics.map((d) => d.code),
+          body,
+        ).toEqual(["E_OUT_OF_RANGE"]);
+        expect(r.diagnostics[0]!.message).toContain(name);
+        expect(resolve(r.ast!).ir.elements.some((el) => el.kind === "door")).toBe(false);
+      };
+      oneWall(`${wall}\n${ten}`, 'wall "w"');
+      oneWall(`door barn on w at 1500 width 900 swing in\n${wall}`, 'wall "w"');
+      oneWall(`${wall}\ndoor garage on w at 1500 width 900 head 2100 lift standard`, 'wall "w"');
+      oneWall(
+        "room id=r at (0,33551400) size 9000x3000\nwalls from rooms exterior 200 partition 100\n" +
+          "door on r.bottom at center width 900 swing outward",
+        'walls "walls_1"',
+      );
+      const other = "wall id=v exterior thickness 200 { (40000,33553533) (49000,33553533) }";
+      for (const independent of ["door id=b on v at 4500 width 900", "door id=b on w at 6000 width 33554433"]) {
+        const r = compile(plan(`${wall}\ndoor id=a on w at 1500 width 900\n${other}\n${independent}`));
+        expect(r.diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE", "E_OUT_OF_RANGE"]);
+        expect(r.diagnostics[0]!.message).toContain('wall "w"');
+        expect(r.diagnostics[1]!.message).toContain('door "b" reaches 33554433 mm');
+      }
+    });
+
+    it("keeps an overrun on a surviving wall even if a dropped wall shares its id", () => {
+      const src = plan(
+        "wall id=w exterior thickness 200 { (0,33554400) (30000,33554400) }\n" +
+          "wall id=w exterior thickness 200 { (40000,33553533) (49000,33553533) }\n" +
+          "door id=b at (44500,33553533) width 900",
+      );
+      const r = compile(src);
+      expect(r.diagnostics.map((d) => d.code)).toEqual(["E_DUP_ID", "E_OUT_OF_RANGE", "E_OUT_OF_RANGE"]);
+      expect(r.diagnostics[2]!.message).toContain('door "b" reaches 33554433 mm');
+      expect(resolve(r.ast!).ir.elements.map((el) => el.id)).toEqual(["w"]);
+    });
+
+    it("checks only the side swept or projected, and respects the garage depth ceiling", () => {
+      check(across(33553533, "", "swing out"));
+      check(across(33553983, "double", "swing out"));
+      check(across(33553933, "bifold", "open 0"));
+      check(across(33553933, "bifold", "open 1 swing out"));
+      check(across(33553132, "garage", "", 0, 5000));
+      check(across(33553133, "garage", "", 0, 5000), "33554433");
+      check(across(33553883, "garage", "lift vertical"));
+    });
+
+    it("checks the middle of the swing on a slope and the chord on a curved host", () => {
+      // A 3:4 slope. Hinge at (3600,y), open tip and far jamb only 720 and 540 mm
+      // beyond y. The arc between them reaches y + 900.
+      const slope = (y: number) =>
+        plan(
+          `wall id=w exterior thickness 200 { (0,${y - 2700}) (4560,${y + 720}) }\ndoor id=d on w at 4950 width 900`,
+        );
+      check(slope(33553532));
+      check(slope(33553533), "33554433");
+      // The hinge sits at y + 3000*cos(0.15) and the chord spans
+      // 6000*sin(0.15). Together 3862.942, where a tangent leaf would give 3900.
+      const curve = (y: number) =>
+        plan(
+          `wall id=w exterior thickness 200 { (-3000,${y}) arc (3000,${y}) radius 3000 }\ndoor id=d on w at 50% width 900`,
+        );
+      check(curve(33550569));
+      check(curve(33550570), "33554432.942");
+    });
+
+    it("reports only the copy crossing the negative bound after a turn or reflection", () => {
+      const placed = (frame: string) =>
+        plan(
+          "component wing() { wall id=w exterior thickness 200 { (0,0) (9000,0) }\n" +
+            `door id=d on w at 4500 width 900 }\nplace wing() as p at ${frame}`,
+        );
+      check(placed("(-33553532,0) rotate 90"));
+      check(placed("(-33553533,0) rotate 90"), "-33554433", "p.d");
+      check(placed("(0,-33553532) mirror y"));
+      check(placed("(0,-33553533) mirror y"), "-33554433", "p.d");
+    });
+  });
+
   // Card RM9.585: a `barn` door hangs outside its wall and parks past the jamb, where only the opening
   // was read, so a panel past the range was drawn with no word said.
   suite("a barn door is held by the panel and the track it draws", () => {

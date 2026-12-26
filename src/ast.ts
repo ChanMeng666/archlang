@@ -1807,13 +1807,14 @@ export interface AxesNode {
 
 /**
  * What a `schedule <subject>` statement tabulates: `rooms` (the ROOM SCHEDULE),
- * `openings` (door and window tags plus the DOOR & WINDOW SCHEDULE) or `outdoor` (the
- * OUTDOOR SCHEDULE of the named ground surfaces). The keyword takes an
+ * `openings` (door and window tags plus the DOOR & WINDOW SCHEDULE), `fixtures`
+ * (the FIXTURE SCHEDULE) or `outdoor` (the OUTDOOR SCHEDULE of the named ground
+ * surfaces). The keyword takes an
  * explicit subject so the surface grows without a second keyword or a respelling. An
  * unrecognised subject is a parse error with a did-you-mean over this list, never a
  * silently ignored word. The subjects are independent opt-ins: a plan may write any of them.
  */
-export const SCHEDULE_SUBJECTS = Object.freeze(["rooms", "openings", "outdoor"] as const);
+export const SCHEDULE_SUBJECTS = Object.freeze(["rooms", "openings", "outdoor", "fixtures"] as const);
 export type ScheduleSubject = (typeof SCHEDULE_SUBJECTS)[number];
 
 /**
@@ -2080,6 +2081,8 @@ export interface PlanNode {
    * drawing is byte-identical.
    */
   outdoorSchedule?: boolean;
+  /** Draw the per-room FIXTURE SCHEDULE. */
+  fixtureSchedule?: boolean;
   /**
    * `legend` — draw the LEGEND table, derived closed-form from the plan: the conventions the
    * drawing needs explained (its hatches, the `status` walls, the window kinds and a
