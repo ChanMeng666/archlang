@@ -45,6 +45,7 @@ import type { Point } from "./ast.js";
 import { facetsOf } from "./elements/facets.js";
 import { boardsFieldsUsed, boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
+import { type KeptJoin, keepFor } from "./geometry/joinery-keep.js";
 import { coreBandNodes } from "./elements/wall-core-band.js";
 import { soilBandNodes } from "./elements/wall-soil-band.js";
 import { openBoundaryIds } from "./opening-junctions.js";
@@ -1284,6 +1285,9 @@ export function drawScene(
   /** What writes an accessible drawing's caption (`src/describe/caption.ts`), handed in by whoever
    *  compiles with `accessible`; absent, the drawing has none and no `dims auto` figure is named. */
   captions?: Captions,
+  /** Whether the walls' joins are kept for a DXF of this Scene (`src/geometry/joinery-keep.ts`), as
+   *  `compile()` asks; `lint()`'s own drawing is never exported. */
+  keepJoins = false,
 ): Scene {
   // The storey as drawn (B3a): every wall, a `status demolish` one included, which is lowered in
   // a call of its own and drawn dashed (B3b). What the sheet MEASURES (the room schedule's net
@@ -1547,10 +1551,13 @@ export function drawScene(
   // order of first appearance: after the outline it would be one group painted over all the walls.
   const demolishedBand = coreBandNodes(demolished, ctxFor("wall"), work, true);
   for (const pushed of demolishedBand) nodes.push(pushed);
-  for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work)) {
+  // Both calls' joins, for an export (`Scene.walls`).
+  const keptJoins: KeptJoin[] | undefined = keepJoins ? [] : undefined;
+  for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work, keptJoins)) {
     nodes.push({ ...pushed, layer: "wallFill" });
   }
-  for (const pushed of lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work)) nodes.push(pushed);
+  for (const pushed of lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work, keptJoins))
+    nodes.push(pushed);
   // A `retaining` wall's soil band (BW15.5), every marked wall in source order but a demolished one,
   // which holds no soil (RM-D210). Its pattern is in the scene's list, so the SVG defines it, but not
   // in the legend's: the band has no legend row (RM-D205).
@@ -1893,6 +1900,7 @@ export function drawScene(
   // above was handed, in its order (the standing walls, then the demolished ones), projected
   // lazily. No backend draws it.
   attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
+  if (keptJoins) keepFor(scene, keptJoins);
   if (rooms.length) AREA_ROOMS.set(scene, rooms);
   attachSceneParts(scene, drawnElements, autoDims, registry);
   DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });

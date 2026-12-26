@@ -5,16 +5,24 @@
 import type { SceneWall } from "./scene.js";
 import type { HatchSpec } from "./hatches.js";
 import { hatchedWalls, hatchesUsed, hatchKey, hatchOf, isNewWork, NEW_WORK_FILL } from "./hatches.js";
+import type { KeptJoin } from "./geometry/joinery-keep.js";
+import { recalling } from "./geometry/joinery-recall.js";
 import type { JoineryResult } from "./geometry/joinery.js";
 import { emitLoops, loopsToPolygons, toPathLoop } from "./geometry/joinery.js";
 import { NEW_WORK_GROUP, drawnGroupOf, remodelJoints, joinCounted } from "./wall-lowering.js";
 import type { ClassedWallSet } from "./wall-lowering.js";
 
+/**
+ * {@link ClassedWallSet} of `walls`. `kept` is what the drawing kept of its joins
+ * (`src/geometry/joinery-keep.ts`): where one was made of these walls, they are not joined again.
+ */
 export function classifyWallSet(
   walls: readonly SceneWall[],
   classOf: (w: SceneWall) => string,
   classes: readonly string[],
+  kept: readonly KeptJoin[] = [],
 ): ClassedWallSet | null {
+  const around = recalling(kept, classes);
   // A class `classes` does not list would have nowhere to go: its faces and fills would
   // vanish from the split. That is a caller's bug, not a plan's, so it is thrown.
   for (const w of walls) {
@@ -36,6 +44,8 @@ export function classifyWallSet(
     faces,
     undefined,
     drawnGroupOf,
+    undefined,
+    around,
   );
   const split = joined?.result.split;
   if (!joined || !split) return null;
@@ -57,6 +67,8 @@ export function classifyWallSet(
       faces,
       undefined,
       (w) => (isNewWork(w) ? newKey(hatchOf(w)) : hatchKey(hatchOf(w))),
+      undefined,
+      around,
     )?.result.split;
     if (byMaterial) materials = newHatches.map((hatch) => ({ hatch, byClass: byClassOf(byMaterial, newKey(hatch)) }));
   }
