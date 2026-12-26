@@ -280,6 +280,7 @@ import { drawAs, type DrawnAs, type PlanePiece, type TopPiece } from "./sloped-p
 import { type LeftOut, type RoofStop, type Solid, SolidSink, type Standing } from "./solids.js";
 import { type Mesh3D, type MeshNode, type NodeKind, nameOf, type Shell, type Stage } from "./types.js";
 import { maxOf, minOf, pushAll } from "../many.js";
+import { roundUm } from "../units.js";
 
 const MM = 1000;
 
@@ -358,7 +359,7 @@ const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 /** Point `t` along a→b by `d` µm. */
 function along(a: Pt, b: Pt, d: number): Pt {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-  return [Math.round(a[0] + ((b[0] - a[0]) / len) * d), Math.round(a[1] + ((b[1] - a[1]) / len) * d)];
+  return [roundUm(a[0] + ((b[0] - a[0]) / len) * d), roundUm(a[1] + ((b[1] - a[1]) / len) * d)];
 }
 
 /** How the doors stand: `closed` (the default, Q11) or swung as the plan draws them (`plan`). */
@@ -392,7 +393,7 @@ export function openLeaf(h: Pt, f: Pt, end: Pt, t: number): Polygon {
   const ax = (f[0] - h[0]) / c;
   const ay = (f[1] - h[1]) / c;
   const reach = Math.sqrt(r * r - tt * tt) - 1;
-  const p = (x: number, y: number): Pt => [Math.round(x), Math.round(y)];
+  const p = (x: number, y: number): Pt => [roundUm(x), roundUm(y)];
   return {
     outer: [h, end, p(h[0] + ox * reach + ax * tt, h[1] + oy * reach + ay * tt), p(h[0] + ax * tt, h[1] + ay * tt)],
   };
@@ -3354,7 +3355,7 @@ function levelNodes(
       }
       // A `slide both` pair (card RM9.431) closes as two leaves of half the width that meet at the
       // doorway's middle, the one at its first jamb first, as `slidLeaves` orders them.
-      const mid: Pt = [Math.round((j0[0] + j1[0]) / 2), Math.round((j0[1] + j1[1]) / 2)];
+      const mid: Pt = [roundUm((j0[0] + j1[0]) / 2), roundUm((j0[1] + j1[1]) / 2)];
       const panels: Array<[Pt, Pt]> =
         o.slide === "both"
           ? [
@@ -3375,7 +3376,7 @@ function levelNodes(
         const z1 = e + head;
         const fw = GLAZED_FRAME_MM * MM;
         const depth = LEAF_MM * MM;
-        const mid = (h: Pt, f: Pt): Pt => [Math.round((h[0] + f[0]) / 2), Math.round((h[1] + f[1]) / 2)];
+        const mid = (h: Pt, f: Pt): Pt => [roundUm((h[0] + f[0]) / 2), roundUm((h[1] + f[1]) / 2)];
         node(
           "door",
           o.id,

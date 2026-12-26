@@ -35,7 +35,16 @@ import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLine
 import { SlabCuts } from "../mesh/slab-cuts.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
-import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
+import {
+  type Beside,
+  type GoneWall,
+  inRing,
+  measureJoints,
+  type MixedHeightJoint,
+  ownershipBeside,
+  type Point,
+  wallOwnership,
+} from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
 import { DormerAllowance, dormersOmitted, NO_PLANES } from "./dormers.js";
 import { freeWalls } from "./free-walls.js";
@@ -46,7 +55,7 @@ import { planesUnder, roofOf, withoutDormers } from "./roof.js";
 import type { Dormered, RoofValleys } from "./roof-valleys.js";
 import { fits } from "./validate.js";
 import { fitLandingDoors, openLandingDoors } from "./landing-doors.js";
-import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
+import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea, overlapWith } from "./overlap.js";
 import type {
   Assumption,
   Axis,
@@ -500,9 +509,20 @@ function wallsAndOpenings(
   tol: number,
   authored: (w: RWall) => { heightAuthored?: true },
   mirroredDoors: ReadonlySet<string> | null,
-  sample?: (p: Point) => void,
-): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } {
-  const own = wallOwnership(ir.walls, (loops) => tessellateLoops(loops, tol, sample));
+  sample: ((p: Point) => void) | undefined,
+  most: number | undefined,
+): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } & Pick<Beside, "gone" | "outlineOf"> {
+  const {
+    standing: own,
+    gone,
+    outlineOf,
+  } = ownershipBeside(
+    ir.walls,
+    (ir.drawn?.walls ?? []).filter((w) => w.status === "demolish"),
+    (loops) => tessellateLoops(loops, tol, sample),
+    (loops) => tessellateLoops(loops, tol),
+    most,
+  );
   const cutsOf = new Map<number, string[]>();
   const openings: Opening[] = [];
   for (const cut of own.cuts) {
@@ -562,7 +582,7 @@ function wallsAndOpenings(
     thickness: um(o.wall.thickness),
     cuts: cutsOf.get(o.index) ?? [],
   }));
-  return { walls, openings, footprint: own.outline.map(ring) };
+  return { walls, openings, footprint: own.outline.map(ring), gone, outlineOf };
 }
 
 /**
@@ -571,27 +591,24 @@ function wallsAndOpenings(
  * standing walls, standing walls listed first, so at a junction the joinery's own rule gives the
  * corner to the thicker wall and a thickness tie to the standing one, and a ghost butting a standing
  * wall stops at its face instead of standing in its openings. The standing walls' own ownership (H1)
- * is computed apart (`wallsAndOpenings`) and stays the plan after the demolition: a demolished wall
- * never takes a share of a standing one. A ghost THICKER than a standing wall it meets would keep
+ * is computed apart (`ownershipBeside`) and stays the plan after the demolition: a demolished wall
+ * never takes a share of a standing one, and only cuts a round one's curve where it ends in it. A ghost THICKER than a standing wall it meets would keep
  * that corner; what it then overlaps of any standing wall is measured and ledgered
  * (`wall-demolish-overlap`), never guessed away.
  */
 function demolishedOf(
-  ir: ResolvedPlan,
+  gone: readonly GoneWall[],
   standing: readonly Wall[],
   ledger: Assumption[],
-  tol: number,
   authored: (w: RWall) => { heightAuthored?: true },
 ): Wall[] {
-  const gone = (ir.drawn?.walls ?? []).filter((w) => w.status === "demolish");
-  if (gone.length === 0) return [];
-  const own = wallOwnership([...ir.walls, ...gone], (loops) => tessellateLoops(loops, tol));
-  return own.owned.slice(ir.walls.length).flatMap((o) => {
+  const shared = overlapWith();
+  return gone.flatMap((o) => {
     const pieces = o.pieces.map((p) => polygon(p.outer, p.holes));
     // Wholly inside thicker standing walls: nothing of it is left to show.
     if (pieces.length === 0) return [];
     const overlap = pieces.reduce(
-      (s, p) => s + standing.reduce((t, w) => t + w.footprint.reduce((u, q) => u + overlapArea(p, q), 0), 0),
+      (s, p) => s + standing.reduce((t, w) => t + w.footprint.reduce((u, q) => u + shared(p, q), 0), 0),
       0,
     );
     if (overlap > FLOOR_OVERLAP_MIN_UM2) {
@@ -611,7 +628,7 @@ function demolishedOf(
         category: o.wall.category,
         material: o.wall.material,
         footprint: pieces,
-        body: pieces,
+        body: o.body.map((p) => polygon(p.outer, p.holes)),
         height: um(o.wall.height),
         ...authored(o.wall),
         thickness: um(o.wall.thickness),
@@ -709,6 +726,8 @@ function levelOf(
   steps: ReadonlyMap<string, StepsFact> | undefined,
   hasAbove: boolean,
   roofed: boolean,
+  outlines: Beside["outlineOf"][],
+  most: number | undefined,
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
@@ -732,8 +751,17 @@ function levelOf(
           samples.push(q);
         }
       : undefined;
-  const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol, authored, mirroredDoors, sample);
-  const demolished = demolishedOf(ir, walls, ledger, tol, authored);
+  const { walls, openings, footprint, gone, outlineOf } = wallsAndOpenings(
+    ir,
+    byId,
+    tol,
+    authored,
+    mirroredDoors,
+    sample,
+    most,
+  );
+  outlines.push(outlineOf);
+  const demolished = demolishedOf(gone, walls, ledger, authored);
   for (const w of demolished) {
     ledger.push({
       kind: "wall",
@@ -910,6 +938,9 @@ export function assembleScene(
   ];
   const standing = storeys.map((s) => standingRoofs(s, ledger));
   const allowance = opts.dormered && new DormerAllowance(opts.dormered);
+  const written = (first.ir.site ?? first.ir.siteWithoutStreet)?.terrain !== undefined;
+  /** Each storey's outline of some of its walls, for `house`. */
+  const outlines: Beside["outlineOf"][] = [];
   const levels = storeys.map((s, i) =>
     levelOf(
       s,
@@ -926,6 +957,8 @@ export function assembleScene(
       opts.steps?.[i],
       i + 1 < storeys.length,
       standing.some((roofs) => roofs.length > 0),
+      outlines,
+      written ? 0 : undefined,
     ),
   );
   // How far each stair climbs is the core's reading (card RM9.576), by the first stair of an id on a storey. Written
@@ -1069,7 +1102,6 @@ export function assembleScene(
   });
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   const groundLevels = groundLevelsOf(first.ir, levels, opts.datumLevel, groundZ);
-  const written = (first.ir.site ?? first.ir.siteWithoutStreet)?.terrain !== undefined;
   const apart = new SlabCuts(tol);
   const offFloor = (lv: Level): boolean => !!groundLevels?.includes(lv.level) && groundZ !== lv.elevation;
   levels.forEach((lv, i) => {
@@ -1078,7 +1110,8 @@ export function assembleScene(
     // A storey's walls are in the plan's order, one for one.
     if (free.size === 0) return;
     const kept = (storeys[i] as Storey).ir.walls.filter((_, k) => !free.has(lv.walls[k] as Wall));
-    lv.house = wallOwnership(kept, (loops) => tessellateLoops(loops, tol)).outline.map(ring);
+    // Cut where the walls themselves are, so the slab stays flush with a round wall that a garden wall ends in.
+    lv.house = (outlines[i] as Beside["outlineOf"])(kept).map(ring);
   });
   const heights = { zero: zeroOf(levels, opts.datumLevel), ground: groundZ, written: groundLevels !== undefined };
   const terrain = terrainOf(first.ir.site ?? first.ir.siteWithoutStreet, levels, opts.datumLevel, heights, ledger);

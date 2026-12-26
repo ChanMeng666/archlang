@@ -19,6 +19,7 @@
  */
 import type { Opening, Polygon, Pt } from "../scene3d/types.js";
 import { slab2d } from "./extrude.js";
+import { roundUm } from "../units.js";
 import { OPENING_DETAIL } from "./openings.js";
 
 const MM = 1000;
@@ -47,7 +48,7 @@ export function slidLeaves(o: Opening, thickness: number): SlidLeaf[] | null {
   if (open === undefined || !(w > 0)) return null;
   const [ux, uy] = [(j1[0] - j0[0]) / w, (j1[1] - j0[1]) / w];
   // `u` along the wall from its first jamb, `v` across it toward the core's `+normal` (`openings.ts`).
-  const at = (u: number, v: number): Pt => [Math.round(j0[0] + u * ux - v * uy), Math.round(j0[1] + u * uy + v * ux)];
+  const at = (u: number, v: number): Pt => [roundUm(j0[0] + u * ux - v * uy), roundUm(j0[1] + u * uy + v * ux)];
   const leaf = (u: number, half: number, v: number, depth: number): SlidLeaf => ({
     a: at(u - half, v),
     b: at(u + half, v),
@@ -99,10 +100,7 @@ export function glazedPanel(
 ): { frame: SlidPiece[]; glass: SlidPiece[] } {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   const m = Math.min(member, len / 4, (z1 - z0) / 4);
-  const on = (d: number): Pt => [
-    Math.round(a[0] + ((b[0] - a[0]) / len) * d),
-    Math.round(a[1] + ((b[1] - a[1]) / len) * d),
-  ];
+  const on = (d: number): Pt => [roundUm(a[0] + ((b[0] - a[0]) / len) * d), roundUm(a[1] + ((b[1] - a[1]) / len) * d)];
   const [p, q] = [on(m), on(len - m)];
   const [lo, hi] = [Math.round(z0 + m), Math.round(z1 - m)];
   return {
