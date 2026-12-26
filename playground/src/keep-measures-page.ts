@@ -21,7 +21,7 @@ export const keepMeasuresNow = (): KeepMeasures | undefined => loaded;
 /**
  * A promise of the measures for a source that writes a keep, until they have loaded; undefined for any other
  * source, and from then on. A failed load is forgotten, so the next call asks again: the caller compiles without
- * them meanwhile, and the core reports each keep written `hard` as not checked, never as holding.
+ * them meanwhile, and the core reports each `hard` keep as not checked, never as holding.
  */
 export function keepMeasuresFor(source: string): Promise<KeepMeasures> | undefined {
   if (loaded || !writesKeep(source)) return undefined;

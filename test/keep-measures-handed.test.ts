@@ -3,7 +3,7 @@
  * the playground's compiler chunk carries none of it and the embed page loads it only for a source that writes a keep.
  *
  * Held here: handed it, `compileDrawing` is `compile()`, byte for byte; handed none, the drawing is the same and no
- * keep is ever said to hold or to be broken, one written `hard` is reported as not checked; the two never share a
+ * keep is ever said to hold or to be broken, a `hard` one is reported as not checked; the two never share a
  * memo entry; and every entry of the package hands it in, at every call.
  */
 import { readFileSync } from "node:fs";
@@ -26,9 +26,9 @@ const ROOMS = [
   '  room id=c at (0,3000) size 3000x3000 label "卧室"',
 ];
 const PLANS: readonly (readonly [name: string, source: string])[] = [
-  ["holds", plan(...ROOMS, "  keep fixed a.left at 0 hard", "  keep align a.top b.top")],
+  ["holds", plan(...ROOMS, "  keep fixed a.left at 0 hard", "  keep align a.top b.top advisory")],
   ["broken, hard", plan(...ROOMS, "  keep fixed a.left at 50 hard", "  keep min clear b 9000 hard")],
-  ["broken, advisory", plan(...ROOMS, "  keep fixed a.left at 50")],
+  ["broken, advisory", plan(...ROOMS, "  keep fixed a.left at 50 advisory")],
   ["in a loop", plan(...ROOMS, "  for i in 0..2 {\n    keep fixed a.left at i * 10 hard\n  }")],
   [
     "in a component placed twice",
@@ -41,7 +41,7 @@ const PLANS: readonly (readonly [name: string, source: string])[] = [
   [
     "on two storeys, with a stacked one",
     plan(
-      "  keep stacked s levels 1..2 hard",
+      "  keep stacked s on levels 1 2 hard",
       '  level 1 "G" {\n    room id=a at (0,0) size 6000x5000 label "Hall"\n    stair id=s at (0,0) size 1000x3000 dir up\n    keep fixed a.left at 7 hard\n  }',
       '  level 2 "F" {\n    room id=a at (0,0) size 6000x5000 label "Hall"\n    stair id=s at (500,0) size 1000x3000 dir down\n  }',
     ),
@@ -84,7 +84,9 @@ suite("the measures of a plan's keeps, handed in", () => {
   });
 
   it("an error only the measure finds is raised with it, and the plan is drawn without it", () => {
-    expect(compile(NO_SUCH, { noCache: true }).errors.map((d) => d.code)).toEqual(["E_KEEP_TARGET"]);
+    expect(compile(NO_SUCH, { noCache: true }).diagnostics.map((d) => [d.severity, d.code])).toEqual([
+      ["error", "E_KEEP_TARGET"],
+    ]);
     expect(full(NO_SUCH, { noCache: true }).svg).toBe("");
     const bare = compileDrawing(NO_SUCH, { noCache: true });
     expect(bare.errors).toEqual([]);
@@ -109,10 +111,10 @@ suite("the measures of a plan's keeps, handed in", () => {
     );
   });
 
-  it("over every example, the drawing is compile()'s, and all else for a plan with no keep", {
+  it("over the examples and the keep corpus, the drawing is compile()'s, and all else for a plan with no keep", {
     timeout: 120_000,
   }, async () => {
-    const files = examples();
+    const files = [...examples(), ...walkFiles("examples/showcase"), ...walkFiles("test/keep-corpus")];
     let kept = 0;
     for (const file of files) {
       const src = readFileSync(file, "utf8");
@@ -120,13 +122,16 @@ suite("the measures of a plan's keeps, handed in", () => {
       const whole = compile(src, opts);
       const bare = compileDrawing(src, opts);
       const writes = /^\s*keep\b/m.test(src);
-      if (writes) kept++;
-      expect(drawn(bare), file).toBe(drawn(whole));
+      // A plan only a keep's error refuses is drawn without the measures (the test above).
+      if (!whole.diagnostics.some((d) => /^E_KEEP_(?:TARGET|MEASURE)$/.test(d.code ?? ""))) {
+        if (writes && whole.svg !== "") kept++;
+        expect(drawn(bare), file).toBe(drawn(whole));
+      }
       if (!writes) expect(compiled(bare), file).toBe(compiled(whole));
       await yieldToEventLoop();
     }
     expect(files.length).toBeGreaterThan(20);
-    expect(kept).toBeGreaterThan(0);
+    expect(kept).toBeGreaterThan(15);
   });
 
   it("every entry of the package hands them in, before the checks of a plugin's results", () => {

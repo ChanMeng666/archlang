@@ -1,7 +1,7 @@
 /**
  * What measures a plan's `keep` statements once it is resolved (all but `keep site …`, `src/keep-site.ts`):
  * a keep moves nothing, so no drawing reads this. The resolver (`src/ir.ts`) is handed it as
- * {@link KEEP_MEASURES} and never imports it.
+ * {@link KEEP_MEASURES} and never imports it. Each measure charges the step meter before it runs (`src/keep.ts`, "Budget").
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`): the embed page,
  * which shows a drawing and no keep's verdict, loads this with a source that writes one (card RM9.627).
  */

@@ -19,7 +19,7 @@ const CACHE_MAX = 64;
 /**
  * `compileWithoutErrorCard` (`src/compile-memo.ts`, which says what each argument does), but for `keeps`
  * (`KEEP_MEASURES`, `src/keep-measure.ts`): with none, the plan's keeps are not measured. The drawing is the
- * same, a keep moves nothing; but each keep written `hard` is reported as not checked, and an error only the
+ * same, a keep moves nothing; but each `hard` keep is reported as not checked, and an error only the
  * measure finds (a keep naming no element, `E_KEEP_TARGET`; one that cannot be measured, `E_KEEP_MEASURE`) is
  * not raised. So a page compiles a source that writes a keep with `compileWithoutErrorCard`, once it has it.
  * A result with no measures has a memo key of its own.
