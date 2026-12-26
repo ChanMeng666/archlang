@@ -17,7 +17,7 @@ import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import { intoColumn } from "../../analyze/column-inside.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { chargeSteps, elementSite } from "../../expr.js";
+import { chargeSteps, elementSite, MAX_EVAL_STEPS } from "../../expr.js";
 import { isTallUnit } from "../../fixtures-catalog-facts.js";
 import type { DeclaredObstacle, DeclaredWorld, Obstacle } from "../../furniture-relation.js";
 import { measureStrip, measureStripToColumns } from "../../furniture-strips.js";
@@ -61,6 +61,7 @@ import {
 } from "../fixture-paste.js";
 import { deficitMm, mm } from "../measure.js";
 import { offsetSearch } from "./furniture.js";
+import { drawStorey, MAX_LINT_PLAN_STEPS } from "../plan-steps.js";
 import { floorColumns } from "../standing-columns.js";
 import { pairReads } from "../pair-steps.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
@@ -709,6 +710,43 @@ function longLandingBeside(
   return room(here, greater) && room(there, lesser) ? greater : null;
 }
 
+/** What the storey's landing quotes have left to spend, by its walls, which every copy of its context shares: a
+ *  quoted kitchen set is checked by running the rule again on such a copy. */
+const LANDING_STEPS = new WeakMap<LintContext["wallSegs"], { left: number }>();
+
+/**
+ * Runs one hob's search for counters to quote under the storey's share of the plan's lint steps (card RM9.581).
+ *
+ * One search reads the pieces near two counters, and every wall, door and opening of the storey, so all of them
+ * together grow as the hobs times the walls. The share is `MAX_LINT_PLAN_STEPS` over the storeys, at most one
+ * storey's meter, as the demolished runs have theirs (`src/analyze/demolished-runs.ts`): the storeys together stay
+ * under that total, and no other rule is left short by it. A search the share is short for quotes nothing and
+ * files `hint-budget`, and none is tried after it.
+ */
+function landingQuotes(
+  ctx: LintContext,
+): (search: (clear: ReturnType<typeof offsetSearch>["clear"]) => string[] | null) => string[] | null {
+  let share = LANDING_STEPS.get(ctx.wallSegs);
+  if (!share) {
+    share = { left: Math.min(MAX_EVAL_STEPS, Math.floor(MAX_LINT_PLAN_STEPS / (ctx.ir._storeyCount ?? 1))) };
+    LANDING_STEPS.set(ctx.wallSegs, share);
+  }
+  const steps = share;
+  let near: ReturnType<typeof offsetSearch> | undefined;
+  return (search) => {
+    if (steps.left > 0) {
+      const run = drawStorey(steps, 0, () => {
+        near ??= offsetSearch(ctx);
+        return search(near.clear);
+      });
+      if (!run.stop) return run.value;
+      steps.left = 0;
+    }
+    ctx.skip("hint-budget");
+    return null;
+  };
+}
+
 /**
  * A cooking surface without the worktop a cook lands a pan on, either side of it (product roadmap
  * RM9.6, coverage class CV11). Source: the NKBA Kitchen Planning Guidelines with Access Standards,
@@ -735,7 +773,8 @@ function longLandingBeside(
  * against the hob's wall abutting each short side's run, re-measured with them standing before it
  * is quoted), and otherwise says what to stand where. Its work is charged to
  * `ctx.work.hobLandingTests` before it runs: per hob judged, one test per counter on each side;
- * per quoted fix tried, its two placement checks and the re-measure.
+ * per quoted fix tried, its two placement checks and the re-measure. The quoting is also held to a count of steps
+ * ({@link landingQuotes}): past it every hob still warns, and the hint says what to stand where.
  */
 export const hobNoLanding: LintRule = {
   name: "hob-no-landing",
@@ -766,6 +805,7 @@ export const hobNoLanding: LintRule = {
     const one = lesser ?? 0;
     const other = greater ?? 0;
     const out: Diagnostic[] = [];
+    const quoted = landingQuotes(ctx);
     for (const f of hobs) {
       ctx.work.hobLandingTests = (ctx.work.hobLandingTests ?? 0) + 2 * counters.length;
       const short = shortLanding(ctx, f, counters);
@@ -797,19 +837,29 @@ export const hobNoLanding: LintRule = {
       // run, the hint's way first, then the other. Kept only when the hob, re-measured with them
       // standing, lands the pair. Each try is charged before it runs: two placement checks, then
       // one test per counter on each side.
-      const home = roomOf(f, ctx);
-      let paste: string[] | null = null;
-      for (const w of [way, ...ways.filter((q) => q !== way)]) {
-        if (home === null || paste !== null) break;
-        ctx.work.hobLandingTests = (ctx.work.hobLandingTests ?? 0) + 2 + 2 * (counters.length + 2);
-        const got = pasteLandingCounters(ctx, home, f, [
-          { ...w.lo, need: one },
-          { ...w.hi, need: other },
-        ]);
-        if (got === null) continue;
-        const [p, q] = hobLandings(ctx, f, [...counters, ...got.pieces], Math.max(one, other));
-        if (Math.min(p.landing, q.landing) >= one && Math.max(p.landing, q.landing) >= other) paste = got.stmts;
-      }
+      const paste = quoted((clear) => {
+        chargeSteps(1 + pairReads(ctx.rooms.length));
+        const home = roomOf(f, ctx);
+        if (home === null) return null;
+        for (const w of [way, ...ways.filter((q) => q !== way)]) {
+          ctx.work.hobLandingTests = (ctx.work.hobLandingTests ?? 0) + 2 + 2 * (counters.length + 2);
+          const got = pasteLandingCounters(
+            ctx,
+            home,
+            f,
+            [
+              { ...w.lo, need: one },
+              { ...w.hi, need: other },
+            ],
+            clear,
+          );
+          if (got === null) continue;
+          chargeSteps(1 + pairReads(2 * counters.length) + 2 * ctx.wallSegs.length);
+          const [p, q] = hobLandings(ctx, f, [...counters, ...got.pieces], Math.max(one, other));
+          if (Math.min(p.landing, q.landing) >= one && Math.max(p.landing, q.landing) >= other) return got.stmts;
+        }
+        return null;
+      });
       const lesserMm = lesser === null ? "" : deficitMm(lesser, 0).required;
       const greaterMm = greater === null ? "" : deficitMm(greater, 0).required;
       const needs =

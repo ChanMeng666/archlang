@@ -28,7 +28,7 @@ import {
 import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
 import { fixesFrom, offWallFix, openingWidthFix, windowKindClauseFix } from "../fix-producers.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
-import { noteSquare } from "../ir/silent-accepts.js";
+import { noteSnap, noteSquare } from "../ir/silent-accepts.js";
 import {
   heightsInOrder,
   type OpeningHeightClauses,
@@ -699,7 +699,9 @@ export const windowEl: ElementDef = {
         ...(written && !corner ? { _cornerRefused: written } : {}),
       };
     }
-    const at = ctx.snapPt(ctx.evalPt(n.at!));
+    const at0 = ctx.evalPt(n.at!);
+    const at = ctx.snapPt(at0);
+    noteSnap(ctx, `Window "${id}"`, "at", [at0.x, at0.y], [at.x, at.y], n.span, true);
     if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
       const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
       ctx.diag({
