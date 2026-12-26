@@ -3,7 +3,8 @@ import { type Group, type Object3D, Vector3 } from "three";
 import { clearLanding, landingStoreys } from "../scene3d/slab-height.js";
 import type { Storey } from "../scene3d/build.js";
 import type { Level, Opening, Pt } from "../scene3d/types.js";
-import type { Mesh3D } from "../mesh/types.js";
+import { intoRoom, liftPoses, liftSections } from "../mesh/door-lift.js";
+import type { Mesh3D, MeshNode } from "../mesh/types.js";
 import type { WalkPose } from "./walk.js";
 
 const point = ([x, z]: Pt) => new Vector3(x / 1000, 0, z / 1000);
@@ -45,6 +46,56 @@ export function leafMotion(o: Opening, index: number, sash?: Sash) {
   });
 }
 
+/**
+ * A section of the panel of a door that writes `lift` (card RM9.340), along the path `mesh/door-lift.ts` gives.
+ * Heights are over the panel's foot, where the node's group stands. `thickness` is the host wall's, µm.
+ */
+export function sectionMotion(
+  o: Opening,
+  index: number,
+  thickness: number,
+): (t: number) => ReturnType<ReturnType<typeof leafMotion>> & { share?: number } {
+  const sections = liftSections(o) ?? [];
+  const foot = sections[index]?.[0] ?? 0;
+  const [nx, nz] = intoRoom(o);
+  const into = new Vector3(nx, 0, nz);
+  // Turning by a positive angle about this axis brings the top into the room.
+  const hinge = new Vector3().crossVectors(axis, into);
+  const closed = liftPoses(o, sections, thickness, 0)[index]?.into ?? 0;
+  const pivot = point(o.jambs[0]).addScaledVector(into, closed / 1000);
+  pivot.y = foot / 1000;
+  return (t) => {
+    const pose = liftPoses(o, sections, thickness, t)[index] ?? { into: closed, up: foot, tilt: 0, share: 1 };
+    const slide = into.clone().multiplyScalar((pose.into - closed) / 1000);
+    slide.y = (pose.up - foot) / 1000;
+    return { pivot, axis: hinge, angle: pose.tilt, slide, share: pose.share };
+  };
+}
+
+/**
+ * How many indices each leaf of a door has, where it is drawn as an object a leaf: a pair, whose two leave past their
+ * own jambs, and the sections of a `lift` door's panel. `undefined`: the node is one object.
+ */
+export function leafRuns(n: Pick<MeshNode, "kind" | "part" | "shells">): number[] | undefined {
+  return n.kind === "door" && !n.part && n.shells.length > 1 ? n.shells.map((s) => s.indices.length) : undefined;
+}
+
+/** Draw a node's leaves in `g`, one after the other as `runs` counts them: `add` draws a run, and what it adds is that leaf's. */
+export function addLeaves(
+  g: Group,
+  indices: readonly number[],
+  runs: readonly number[],
+  add: (run: number[]) => void,
+): void {
+  let from = 0;
+  for (const [leaf, count] of runs.entries()) {
+    const start = g.children.length;
+    add(indices.slice(from, from + count));
+    for (const part of g.children.slice(start)) part.userData.leaf = leaf;
+    from += count;
+  }
+}
+
 // Jambs are in micrometres. Cache the segment in the walker's millimetres.
 function doorDistance(o: Opening) {
   const a = point(o.jambs[0]);
@@ -75,7 +126,7 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
       level: number;
       o: Opening;
       distance: ReturnType<typeof doorDistance>;
-      parts: { obj: Object3D; at: ReturnType<typeof leafMotion> }[];
+      parts: { obj: Object3D; at: ReturnType<typeof sectionMotion> }[];
       manual?: boolean;
       near: boolean;
       value: number;
@@ -83,6 +134,7 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
     }
   >();
   const ids = new Map<string, string>();
+  const thickness = new Map(levels.flatMap((l) => l.walls.map((w) => [l.level + "/" + w.id, w.thickness] as const)));
   const blocked = new Set<Opening>();
   const openings = new Map(
     levels.flatMap((l, i) =>
@@ -106,7 +158,11 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
     if (!panels.has(id))
       panels.set(id, { o, distance: doorDistance(o), level: n.level, parts: [], near: false, value: 0, open: false });
     for (const obj of group.children) {
-      panels.get(id)!.parts.push({ obj, at: leafMotion(o, obj.userData.leaf ?? 0, sashes.get(id)) });
+      const leaf = obj.userData.leaf ?? 0;
+      const at = o.lift
+        ? sectionMotion(o, leaf, thickness.get(n.level + "/" + o.host) ?? 0)
+        : leafMotion(o, leaf, sashes.get(id));
+      panels.get(id)!.parts.push({ obj, at });
     }
   }
   let walking = false;
@@ -140,9 +196,14 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
       moving ||= p.value !== end;
       const t = p.value * p.value * (3 - 2 * p.value);
       for (const { obj, at } of p.parts) {
-        const { pivot, angle, slide, axis } = at(t);
+        const { pivot, angle, slide, axis, share } = at(t);
         obj.setRotationFromAxisAngle(axis, angle);
-        obj.position.copy(pivot).applyAxisAngle(axis, angle).negate().add(pivot).add(slide);
+        obj.position.copy(pivot);
+        if (share !== undefined) {
+          obj.scale.y = share;
+          obj.position.y *= share;
+        }
+        obj.position.applyAxisAngle(axis, angle).negate().add(pivot).add(slide);
       }
     }
     return { moving, changed };

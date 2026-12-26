@@ -43,6 +43,7 @@ import type { Assumption, Level, Opening, Polygon, Pt } from "../scene3d/types.j
 import { overlapArea } from "../scene3d/overlap.js";
 import { type CutSector, cutSector, sectorBand, where } from "./extrude.js";
 import { BoxTree } from "./box-tree.js";
+import { LEAF_MM } from "./door-leaf.js";
 import type { Shell } from "./types.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 
@@ -54,7 +55,7 @@ const share = (k: number, t: number, lo: number, hi: number): number => clamp(Ma
 /** The trim's sizes (mm) for a host `t` mm thick (design §2.1, §2.2). */
 export const OPENING_DETAIL = {
   /** The slot a door's lining leaves for its leaf: the leaf's own thickness (`LEAF_MM`). */
-  slot: 40,
+  slot: LEAF_MM,
   lining: (t: number): number => share(0.1, t, 12, 25),
   casingWidth: (t: number): number => share(0.35, t, 50, 90),
   casingProud: (t: number): number => share(0.1, t, 10, 20),
