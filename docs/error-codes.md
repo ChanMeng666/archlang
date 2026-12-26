@@ -4381,9 +4381,9 @@ dim (0,-100)->(4000,-100) offset -300 text "4000"   # fixed: one tier each
 
 *warning* — A clear room size is unavailable.
 
-**Cause.** `dims auto rooms clear` prints a width and depth for a rectangular room bounded by four straight wall faces. It leaves out the size if an edge is open, a wall divides the room or a wall meeting it cannot be read as a spanning straight run. A storey without rectangles has no such size.
+**Cause.** `dims auto rooms clear` prints a width and depth for a rectangular room bounded by four straight wall faces. A wall must reach inside the outline. Merely touching it does not count. A stepped face, a wall dividing the floor or openings covering an entire side leave no single size to print. A plan without rectangles warns once.
 
-**Fix.** Check the four walls or use `dims auto rooms` for axes alone.
+**Fix.** Use wall centrelines or `dims auto rooms` for axes alone.
 
 ```arch static
 dims auto rooms clear
