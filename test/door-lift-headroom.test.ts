@@ -266,8 +266,8 @@ suite("a placed hall, mirrored and turned", () => {
     // From (0,0) the door is centred 5000 along; its lower jamb on the inner face is x = (5000 - 1000 - 100) / √2 = 2757.716.
     // The roof is 3000 + 9000 + x there.
     expect(headrooms(at("(0,0)", "(8000,8000)", ring))).toEqual([roof(12757.716)]);
-    // From the other end it is centred at 8000√2 - 5000 = 6313.708: x = (6313.708 - 1100) / √2 = 3686.648.
-    expect(headrooms(at("(8000,8000)", "(0,0)", ring))).toEqual([roof(13686.648)]);
+    // From the other end the low jamb is 5000 + 1000 + 100 short of (8000,8000): x = 8000 - 6100 / √2 = 8000 - 4313.351.
+    expect(headrooms(at("(8000,8000)", "(0,0)", ring))).toEqual([roof(13686.649)]);
   });
 });
 
