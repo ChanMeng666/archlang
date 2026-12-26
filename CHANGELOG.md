@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Joining walls for SVG output reuses shared endpoints (card RM7.1). On four plans the median speedup for the join alone was 1.02–1.18×, within the variation between runs. One plan with 705 coincident window cuts compiled in 545 ms, down from 1,188 ms. The SVG bytes are unchanged.
+- `W_GRID_SNAPPED` names a window written `at (x,y)` off the `grid`, as it does a door, each window of a row a `for` loop draws included (card RM9.581). The plan draws as before; `--strict` can fail where it passed.
 
 ### Fixed
 
@@ -38,6 +39,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A name longer than 200 characters is cut, with `…`, where these quote it: `lint` warnings, `W_ROOM_OVERLAP`, which `compile` raises, the notes of `repair`, and the headroom overlay's messages. A 60,000-character name used to be repeated in full in each. `W_KEEP_VIOLATED` and the other `keep` messages still quote a name whole, as do names in data (`describe`, `diff`, the schedules).
 - A PNG of more than 1,000,000,000 pixels is refused before it is drawn, and the message gives its size and a `--width` that fits (exit 3, `error_kind: "arguments"`). It used to end the process. A PNG takes about 8 bytes of memory a pixel, so a large one under the limit can still run out: a square plan 23 m across with no `paper` is about 950,000,000 pixels. Set `--width` for those. No picture changes size.
 - `toIso([])` returns an empty scene, and `takeoffCsv()` returns the header row for a summary with no quantities, such as that of a source with an error. Both threw a `TypeError`. `preview --ascii` reports why a drawing failed.
+- Card RM9.581, small faults of the checks and the reports:
+  - `W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY` and `W_LEAF_TOO_WIDE` offer only changes that go together. Two doors could each be told to hang on the other jamb where the two leaves would then meet, and `archlang fix` made both changes. The second door is now offered what goes with the first; a change left out because of another door names that door where it is the only way left, a narrower door or a pair of leaves. The check takes steps, so on one storey with more than about 800 obstructed doors fewer get a fix: 903 of 1,200, where all did.
+  - The counters `W_HOB_NO_LANDING` quotes are searched near the hob, and the search is counted in steps. A room of 2,400 hobs took about 11 seconds to lint and takes about 1. On a storey of many hundreds of hobs and walls the count can run out: every hob is still named, the later hints say how much counter is missing without a statement to paste, and the coverage report files `hint-budget`.
+  - A `roof_window` over a roof whose planes were refused no longer reports `E_ROOF_WINDOW_HOST` as well, and while a roof's outline itself is refused, no `roof_window` of that storey does that finds no other roof. The roof's own error is the one to fix.
+  - `taste(src, { profile: "constructor" })`, or any other name every object inherits, is the `RangeError` an unknown profile is, not a `TypeError`.
 
 ## [1.79.0] - 2026-12-26
 
