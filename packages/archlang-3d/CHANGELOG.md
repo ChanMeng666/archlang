@@ -43,9 +43,13 @@
   `aquarium`, `hexagon-pavilion` and `library-pavilion`.
 - The same now holds for a wall with `status demolish` that ends in a round standing wall, and for a doorway in a round
   wall where another wall ends (card RM9.617). The round wall, the doorway's own piece and the wall that ends there are
-  cut at the same points. Of the shipped plans the mesh and the GLB of `aquarium` change, and in the Scene3D of `library`
+  cut at the same points. Doorways laid over each other keep the chords they had, and so does a round wall where more than
+  200 walls of a storey are taken down on curves. Of the shipped plans the mesh and the GLB of `aquarium` change, and in the Scene3D of `library`
   the outlines of three openings; a plan without such a joint keeps its bytes.
-- The lining and the casing of an opening, a door's leaf and the room test beside a chimney round half a micrometre away
+- On lower ground the slab of a house stays flush with a round wall that a garden wall ends in (card RM9.617). The wall
+  was cut at the garden wall's corners and the slab was not, so their edges were up to 2 mm apart.
+- The lining and the casing of an opening, a door's leaf, the parts of fences and railings, the stringers of a stair and
+  the room test beside a chimney round half a micrometre away
   from zero, as the Scene3D does (card RM9.617). In a wall 100.001 mm thick they stood 1 µm off its face on one side of
   the axis only, so a plan and its mirror image about x = 0 differed, and a room drawn to the middle of such a wall could
   pass for a chimney. Only a length or a coordinate that falls on half a micrometre changes.

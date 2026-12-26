@@ -36,6 +36,7 @@ import { SlabCuts } from "../mesh/slab-cuts.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import {
+  type Beside,
   type GoneWall,
   inRing,
   measureJoints,
@@ -509,8 +510,12 @@ function wallsAndOpenings(
   authored: (w: RWall) => { heightAuthored?: true },
   mirroredDoors: ReadonlySet<string> | null,
   sample?: (p: Point) => void,
-): { walls: Wall[]; openings: Opening[]; footprint: Ring3[]; gone: GoneWall[] } {
-  const { standing: own, gone } = ownershipBeside(
+): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } & Pick<Beside, "gone" | "outlineOf"> {
+  const {
+    standing: own,
+    gone,
+    outlineOf,
+  } = ownershipBeside(
     ir.walls,
     (ir.drawn?.walls ?? []).filter((w) => w.status === "demolish"),
     (loops) => tessellateLoops(loops, tol, sample),
@@ -575,7 +580,7 @@ function wallsAndOpenings(
     thickness: um(o.wall.thickness),
     cuts: cutsOf.get(o.index) ?? [],
   }));
-  return { walls, openings, footprint: own.outline.map(ring), gone };
+  return { walls, openings, footprint: own.outline.map(ring), gone, outlineOf };
 }
 
 /**
@@ -719,6 +724,7 @@ function levelOf(
   steps: ReadonlyMap<string, StepsFact> | undefined,
   hasAbove: boolean,
   roofed: boolean,
+  outlines: Beside["outlineOf"][],
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
@@ -742,7 +748,15 @@ function levelOf(
           samples.push(q);
         }
       : undefined;
-  const { walls, openings, footprint, gone } = wallsAndOpenings(ir, byId, tol, authored, mirroredDoors, sample);
+  const { walls, openings, footprint, gone, outlineOf } = wallsAndOpenings(
+    ir,
+    byId,
+    tol,
+    authored,
+    mirroredDoors,
+    sample,
+  );
+  outlines.push(outlineOf);
   const demolished = demolishedOf(gone, walls, ledger, authored);
   for (const w of demolished) {
     ledger.push({
@@ -920,6 +934,8 @@ export function assembleScene(
   ];
   const standing = storeys.map((s) => standingRoofs(s, ledger));
   const allowance = opts.dormered && new DormerAllowance(opts.dormered);
+  /** Each storey's outline of some of its walls, for `house`. */
+  const outlines: Beside["outlineOf"][] = [];
   const levels = storeys.map((s, i) =>
     levelOf(
       s,
@@ -936,6 +952,7 @@ export function assembleScene(
       opts.steps?.[i],
       i + 1 < storeys.length,
       standing.some((roofs) => roofs.length > 0),
+      outlines,
     ),
   );
   // How far each stair climbs is the core's reading (card RM9.576), by the first stair of an id on a storey. Written
@@ -1088,7 +1105,8 @@ export function assembleScene(
     // A storey's walls are in the plan's order, one for one.
     if (free.size === 0) return;
     const kept = (storeys[i] as Storey).ir.walls.filter((_, k) => !free.has(lv.walls[k] as Wall));
-    lv.house = wallOwnership(kept, (loops) => tessellateLoops(loops, tol)).outline.map(ring);
+    // Cut where the walls themselves are, so the slab and a round wall that a garden wall ends in stay flush.
+    lv.house = (outlines[i] as Beside["outlineOf"])(kept).map(ring);
   });
   const heights = { zero: zeroOf(levels, opts.datumLevel), ground: groundZ, written: groundLevels !== undefined };
   const terrain = terrainOf(first.ir.site ?? first.ir.siteWithoutStreet, levels, opts.datumLevel, heights, ledger);
