@@ -4,7 +4,13 @@
  * by the floor it is about. The same edit on two storeys, in two instances, and with an element gone.
  */
 import { describe as suite, expect, it } from "vitest";
-import { impact, lint, makeVirtualWorld, resolvePlan } from "../src/index.js";
+import type { RoomNode } from "../src/ast.js";
+import { timesZero } from "../src/impact-bindings.js";
+import { impact, lint, makeVirtualWorld, NULL_WORLD, parse, resolvePlan } from "../src/index.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { resolveAllUnmemoised } from "../src/resolve-full.js";
+import { traceScopes } from "../src/scope-trace.js";
 
 const plan = (body: string): string => `plan "P" {\n  units mm\n${body}\n}\n`;
 type Report = ReturnType<typeof impact>;
@@ -18,7 +24,7 @@ const edit = (src: string, from: string, to: string, world?: ReturnType<typeof m
 const why = (steps: Report["held"][number]["because"]): string => steps.map((s) => `${s.name} ${s.change}`).join(" < ");
 const changed = (r: Report): string[] => r.changed.map((c) => `${c.name}: ${why(c.why)}`);
 const held = (r: Report): string[] => r.held.map((h) => `${h.name}: ${why(h.because)}`);
-const lets = (r: Report): string[] => r.lets.map((l) => (l.reads ? `${l.name} reads ${l.reads}` : l.name));
+const letsOf = (r: Report): string[] => r.lets.map((l) => (l.reads ? `${l.name} reads ${l.reads}` : l.name));
 
 suite("a binding is one variable of one scope", () => {
   const TWO = plan(`  let A = 3000
@@ -110,6 +116,31 @@ suite("a binding is one variable of one scope", () => {
     expect(held(r)).toEqual([]);
   });
 
+  it("two components of one name, one of them imported, are two: the changed one's `let` is listed", () => {
+    const cell = (d: number, name: string) =>
+      `  component ${name}(w) { let D = ${d}\n    room id=r at (0,0) size w x D }\n`;
+    const world = (d: number) =>
+      makeVirtualWorld({
+        "u.arch": `plan "U" {\n${cell(d, "cell")}  place cell(3000) as in at (0,0)\n}\n`,
+      });
+    const src = plan(`  import "u.arch" as unit\n${cell(2000, "cell")}  place unit() as p at (0,0)
+  place cell(4000) as q at (9000,0)`);
+    const imported = impact(src, src, { beforeWorld: world(2500), world: world(2600) });
+    expect(changed(imported)).toEqual(["p.in.r: D changed"]);
+    expect(letsOf(imported)).toEqual(["D"]);
+    const own = edit(src, "D = 2000", "D = 2100", world(2500));
+    expect(changed(own)).toEqual(["q.r: D 2000 → 2100"]);
+    expect(own.lets).toEqual([{ name: "D", before: "2000", after: "2100" }]);
+  });
+
+  it("a component moved to an import, unchanged, is no change of its `let`", () => {
+    const body = "component c(w) { let D = 2000\n    room id=r at (0,0) size w x D }";
+    const place = "  place c(3000) as p at (0,0)";
+    const world = makeVirtualWorld({ "c.arch": `plan "C" {\n  ${body}\n}\n` });
+    const r = impact(plan(`  ${body}\n${place}`), plan(`  import "c.arch": c\n${place}`), { world });
+    expect([r.ok, letsOf(r), changed(r), held(r)]).toEqual([true, [], [], []]);
+  });
+
   it("an element taken away leaves the others' bindings as they were", () => {
     const src = plan(`  let D = 1000
   room id=h at (0,0) size 9000x4000
@@ -130,10 +161,19 @@ suite("a value, not a name", () => {
   furniture bed id=c at (0, y - 3000) size 1000x2000
   for i in 0..3 { furniture chair at (i*W, 4000) size 500x500 }`);
     const r = edit(src, "W = 3000", "W = 3500");
-    expect(lets(r)).toEqual(["W"]);
+    expect(letsOf(r)).toEqual(["W"]);
     expect(changed(r)).toEqual(["chair_4: W 3000 → 3500", "chair_5: W 3000 → 3500"]);
     // The loop's first chair stands at 0*W: nothing it reads could have moved it.
     expect(held(r)).toEqual([]);
+  });
+
+  it("0 and -0 are one value", () => {
+    const src = plan(`  let W = 3000
+  let x = 0 * W
+  room id=r at (0,0) size 9000x9000
+  furniture bed id=b at (x, 0) size 1000x2000`);
+    const r = edit(src, "W = 3000", "W = 0 - 3000");
+    expect([letsOf(r), changed(r), held(r)]).toEqual([["W"], [], []]);
   });
 
   it("an element that did not follow a value it reads is still held", () => {
@@ -148,7 +188,7 @@ suite("a value, not a name", () => {
   it("a `let` written another way for the same value is listed, and reaches nothing", () => {
     const src = plan(`  let W = 3000\n  room id=r at (0,0) size W x 3000`);
     const r = edit(src, "W = 3000", "W = 2 * 1500");
-    expect(lets(r)).toEqual(["W"]);
+    expect(letsOf(r)).toEqual(["W"]);
     expect([changed(r), held(r)]).toEqual([[], []]);
   });
 
@@ -198,6 +238,41 @@ suite("a warning about a piece of floor (PS4.6)", () => {
     expect(floors(impact(after, src))).toEqual([0, 0]);
   });
 
+  it("is two when the box of one floor holds the other: a cell, and the L round it", () => {
+    const CELL = '  room id=closet at (5000,0) size 3000x3000 label "Closet"\n';
+    const L = "(0,0) (5000,0) (5000,3000) (8000,3000) (8000,6000) (0,6000)";
+    const shell = (rooms: string, x = 5000) =>
+      plan(`  wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  wall id=c partition thickness 100 { (${x},0) (${x},3000) (8000,3000) }
+  door id=d at (6500,3000) width 800 wall c
+${rooms}`);
+    const hall = '  room id=hall at (0,3000) size 2000x3000 label "Hall"';
+    const before = shell(CELL + hall);
+    const after = shell(`  room id=hall polygon ${L} label "Hall"`);
+    for (const s of [before, after]) site(s);
+    expect(floors(impact(before, after))).toEqual([1, 1]);
+    expect(floors(impact(after, before))).toEqual([1, 1]);
+    // The same L with the cell's wall 400 mm further in is one floor still.
+    expect(
+      floors(impact(before, shell(CELL.replace("5000", "5400").replace("size 3000", "size 2600") + hall, 5400))),
+    ).toEqual([0, 0]);
+  });
+
+  it("two separate floors on one wall are two, though both are raised on that wall", () => {
+    const cells = (first: string, second: string) =>
+      plan(`  wall id=w exterior thickness 200 { (0,0) (12000,0) }
+  wall exterior thickness 200 { (0,0) (0,4000) (4000,4000) (4000,0) }
+  wall exterior thickness 200 { (8000,0) (8000,4000) (12000,4000) (12000,0) }
+  room id=far at (20000,0) size 3000x3000 label "Far"
+  door id=d1 at (2000,0) width 900 wall w
+  door id=d2 at (10000,0) width 900 wall w
+${first}${second}`);
+    const room = (id: string, x: number) => `  room id=${id} at (${x},0) size 4000x4000 label "${id}"\n`;
+    const [a, b] = [cells(room("one", 0), ""), cells("", room("two", 8000))];
+    expect([site(a).slice(0, 9), site(b).slice(0, 9)]).toEqual(["wall id=w", "wall id=w"]);
+    expect(floors(impact(a, b))).toEqual([1, 1]);
+  });
+
   it("is two when the floor is another one", () => {
     // The same rooms, and the empty floor is in another shell.
     const two = (first: number, second: number) =>
@@ -223,7 +298,9 @@ suite("beside the rows (RM2.3)", () => {
     // One that moved while another went cannot be told from them all: said, not guessed in silence.
     const both = impact(a, plan(room + paving([3400, 6400])));
     expect(both.changed.length).toBeGreaterThan(0);
-    for (const c of both.changed.filter((x) => x.change === "moved")) expect(c.by_number).toBe(true);
+    const moved = both.changed.filter((x) => x.change === "moved");
+    expect(moved.length).toBeGreaterThan(0);
+    for (const c of moved) expect(c.by_number).toBe(true);
   });
 
   it("a storey's own figures are named in `not_read`, and an edit of one has no row", () => {
@@ -262,9 +339,101 @@ suite("beside the rows (RM2.3)", () => {
   });
 });
 
-it("asking for the bindings changes nothing of the resolution everyone else reads", () => {
-  const src = plan("  let W = 3000\n  room id=r at (0,0) size W x 3000");
-  const before = resolvePlan(src).ir;
-  impact(src, src.replace("3000\n", "3500\n"));
-  expect(resolvePlan(src).ir).toEqual(before);
+const lets = (n: number): string => Array.from({ length: n }, (_, i) => `  let a${i} = ${i}`).join("\n");
+const names = (n: number, by: string): string => Array.from({ length: n }, (_, i) => `a${i}`).join(by);
+/** One plan resolved without the trace and with it, outside every memo. */
+const both = (src: string) => {
+  const ast = parse(src).plan!;
+  const run = () => resolveAllUnmemoised(ast, BUILTIN_REGISTRY, NULL_WORLD);
+  return { plain: run(), traced: traceScopes(run) };
+};
+
+suite("the trace beside the resolution", () => {
+  /** What the review of this card found: many places, each with a thousand bindings in sight. */
+  const PLACES = plan(
+    `${lets(1000)}
+  component c() { room id=r at (0,0) size 3000x3000 }
+${Array.from({ length: 1400 }, (_, i) => `  place c() as u${i} at (${i * 4000},0)`).join("\n")}`,
+  );
+
+  it("costs the plan no step and changes no diagnostic, however much is in sight of a `place`", () => {
+    const { plain, traced } = both(PLACES);
+    expect(evaluationSteps(plain)).toBeGreaterThan(4_500_000);
+    expect(evaluationSteps(traced.value)).toBe(evaluationSteps(plain));
+    expect(traced.value.diagnostics).toEqual(plain.diagnostics);
+    expect(plain.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(traced.trace.exhausted).toBe(false);
+  }, 60_000);
+
+  it("and resolves to the same plan, function values and frames aside", () => {
+    const src = plan(`  let W = 3000
+  let f(a) = a + W
+  component c(w) { let H = f(w) - w
+    room id=r at (0,0) size w x H
+    furniture chair at (H/2, 200) size 500x500 }
+  for i in 0..3 { room at (i*W, 9000) size W x 3000 }
+  place c(W) as p at (20000,0) rotate 90
+  W = W + 1
+  place c(W) as q at (30000 + W,0) mirror x`);
+    const { plain, traced } = both(src);
+    expect(traced.value.ir!.elements).toHaveLength(7);
+    expect(traced.value.ir).toEqual(plain.ir);
+    expect(traced.value.diagnostics).toEqual(plain.diagnostics);
+    expect(evaluationSteps(traced.value)).toBe(evaluationSteps(plain));
+  });
+
+  it("asking `impact` for the bindings leaves the plan everyone else reads as it was", () => {
+    const src = plan("  let W = 3000\n  room id=r at (0,0) size W x 3000");
+    const snapshot = structuredClone(resolvePlan(src).ir!.elements);
+    impact(src, src.replace("3000\n", "3500\n"));
+    expect(resolvePlan(src).ir!.elements).toEqual(snapshot);
+  });
+
+  it("work count: a name is looked up in no more than the bindings in sight, whatever the depth", () => {
+    // 6,000 turns of a sum of 200 names, 120 blocks deep: a walk of every block for every name reads 144 M.
+    const inner = `for i in 0..6000 { let t = ${names(200, " + ")} }`;
+    const src = plan(`${lets(200)}\n${"  if true {".repeat(120)} ${inner}${" }".repeat(120)}`);
+    const { plain, traced } = both(src);
+    expect(plain.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(traced.trace.work).toBeGreaterThan(6000 * 200);
+    expect(traced.trace.work).toBeLessThan(6000 * 210);
+    // Blocks that bind something of their own are read too, each once for all the names.
+    const own = Array.from({ length: 100 }, (_, i) => `  if true { let b${i} = 1`).join("\n");
+    const deep = both(plan(`${lets(200)}\n${own} ${inner.replace("6000", "4000")}${" }".repeat(100)}`));
+    expect(deep.traced.trace.work).toBeLessThan(evaluationSteps(deep.plain));
+  }, 60_000);
+
+  it("a trace past its own count is said as not compared, and nothing is guessed", () => {
+    // 2,000 names of a module, in a branch that is never taken: the resolution never reads them.
+    const world = makeVirtualWorld({
+      "m.arch": `plan "M" {
+${lets(2000)}
+  component c(n) {
+    let z = a0
+    room id=r at (0,0) size n x 3000
+    for i in 0..6000 { let t = false && max(${names(2000, ", ")}) > 0 }
+  }
+}
+`,
+    });
+    const src = plan('  import "m.arch": c\n  let N = 3000\n  place c(N) as p at (0,0)');
+    const r = edit(src, "N = 3000", "N = 3500", world);
+    expect([r.lets, r.changed, r.held]).toEqual([[], [], []]);
+    expect(r.coverage!.elements).toMatchObject({ status: "not_compared", reason: "budget" });
+    expect(r.summary.some((l) => l.startsWith("Lets and elements not compared"))).toBe(true);
+  }, 60_000);
+
+  it("work count: a product of factors is asked once for each whether it is zero", () => {
+    const count = (n: number): number => {
+      const e = (parse(plan(`  room id=r at (${names(n, " * ")}, 0) size 3000x3000`)).plan!.body.at(-1) as RoomNode)
+        .at!;
+      let work = 0;
+      const left = timesZero((k) => (work += k) > 0, { node: e, env: new Map([["a0", { t: "num", v: 0 }]]) });
+      expect(left.size).toBe(n - 1);
+      return work;
+    };
+    const [half, whole] = [count(128), count(256)];
+    expect(whole).toBeGreaterThan(256);
+    expect(whole).toBeLessThan(2.1 * half);
+  });
 });

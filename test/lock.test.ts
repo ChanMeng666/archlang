@@ -360,6 +360,8 @@ suite("B1 — `arch impact --lock`", () => {
     ]);
     expect(bad.status).toBe(2);
     const j = JSON.parse(bad.stdout);
+    expect(j).toMatchObject({ ok: false, lock: { ok: false, checked: true } });
+    expect(j).not.toHaveProperty("error_kind");
     expect(j.lock.violations).toEqual(lockOf(BEFORE, read(`${FX}/lock-window-moved.arch`)).violations);
     expect(j.lock.violations[0].before.span).toHaveLength(2);
     expect(j.lock.violations[0].after.span).toHaveLength(2);
@@ -370,6 +372,18 @@ suite("B1 — `arch impact --lock`", () => {
     expect(r.status).toBe(2);
     expect(r.stdout).toContain('E_LOCKED_ELEMENT_CHANGED: Locked window "w2" moved 100 mm right.');
     expect(r.stdout).toContain(`w2: ${FX}/lock-before.arch:11:3 → ${FX}/lock-window-moved.arch:11:3`);
+  });
+
+  it.each([
+    ["entry", true, 0],
+    ["missing", false, 2],
+  ] as const)("reports the verdict on an unchanged plan locked on %s", async (id, ok, status) => {
+    const f = `${FX}/lock-before.arch`;
+    const r = await run(["impact", f, "--against", f, "--lock", id, "--json"]);
+    expect(r.status).toBe(status);
+    const out = JSON.parse(r.stdout);
+    expect(out).toMatchObject({ ok, lock: { ok, locked: [id] }, changed: [] });
+    expect(out).not.toHaveProperty("error_kind");
   });
 
   it("a refused lock exits 2; an empty --lock is a usage error (exit 3)", async () => {

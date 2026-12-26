@@ -156,7 +156,13 @@
  * user source.
  */
 
-import { type BindingSide, BindingChanges, bindingSide, definitionsOf, type StoreyBindings } from "./impact-bindings.js";
+import {
+  type BindingSide,
+  BindingChanges,
+  bindingSide,
+  definitionsOf,
+  type StoreyBindings,
+} from "./impact-bindings.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { resolveAllUnmemoised, resolvePlan } from "./resolve-full.js";
 import { type TracedStorey, traceScopes } from "./scope-trace.js";

@@ -33,7 +33,7 @@ const BASELINE: [string, string][] = [
   ["examples/museum-wings.arch", "35ae34892ee37119fdb5063fe563d3dd2cb5d79d1a2b7b7a6c372c47b5af8134"],
   ["examples/museum.arch", "2433f0c3b6bad0f67c96af9d52f3d21eec38a5f022c5210f7c5e72470c42ce59"],
   ["examples/one-room.arch", "40766c200b2e608462cb7f0c29abe8d2deb98aefb2178096f9ecf47180399b23"],
-  ["examples/parametric.arch", "c23fe4897292bb1a14a87f4f205bad8aac4b49dd89e8302b226d9d59a636b540"],
+  ["examples/parametric.arch", "5d1468f582cb32f2a8547a0c9232ffddac5755db948fe6b4d2fff1612d1dc0df"],
   ["examples/practice-office.arch", "0a58cc74b342a1a9c1725e8573ccbd68378c1f887d0305a8a9f0efe86d7f9aaf"],
   ["examples/relational.arch", "a2fe448d3ea9a409db59640ccac1552c29b798ff3a61e656ede13cdbbcd17218"],
   ["examples/remodel.arch", "57b651e1e89d67da12a82fa3de8d511a18f9f6a25cb49189ba93581599ea7003"],
@@ -128,11 +128,11 @@ const EDITS: [string,string][] = [
   ["delete", "b93f2eff492b8a82fbfb73c3f398f950ec709f1e7e54f59795b5f347d2d6b4d2"],
   ["swap", "1192ee0bc7ab04538f71ff70642b92e7b22e77af41b42300fd3a15a4afcf8d48"],
   ["loop-pitch", "f1aa02cd874bf67cfd3c25f46ea3c58fccc2b2065d29b7086a719165d5762d7e"],
-  ["loop-insert", "333720b050cf11c670341ff88d5883a566248c9da83abd1b9121881c83768dc0"],
+  ["loop-insert", "1bdac1af683dc91f5a835809d5b0a8700311d7ba15f88c8833f9f2d464e1075b"],
   ["loop-delete-move", "4e34584b55b4a68831ca916001ac99f3ef52d5c26f72238bcd295dbad944edc6"],
   ["component-delete", "00f763b395f0c564bfcab0dbfebd31d343c2b1dc4af81a28c23b197f408bab9a"],
-  ["component-swap", "e281812ec0b22aa86a7f6742a4683f281f90e536dda6dc742a9a93c34094d943"],
-  ["placed", "3ef8546f1daf36a0d0564d21dfcb96e3088547be855ac34c78ec842543477849"],
+  ["component-swap", "0020a401cada3e1b3de5c9f0ba3b768dd7c2a809b6347e496376dbbd3aafd156"],
+  ["placed", "7418ffcc9703017ff127183e6c1ba321fdf4bd6ead9dcdbc013caabc7d4f443b"],
   ["resize", "d0ff49740e675acb6f4aac6639f7bc919687ede7a1c11b9683b28aca42468445"],
 ];
 

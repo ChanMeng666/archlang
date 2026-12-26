@@ -867,9 +867,7 @@ function openingPhrase(ix: StoreyIndex, el: { kind: string; at: Point; host: Wal
       if (a && b && a.id !== b.id) return `the ${el.kind} between ${a.phrase} and ${b.phrase}`;
       const one = a ?? b;
       if (one)
-        return el.kind === "window"
-          ? `the window of ${one.phrase}`
-          : `the exterior ${el.kind} into ${one.phrase}`;
+        return el.kind === "window" ? `the window of ${one.phrase}` : `the exterior ${el.kind} into ${one.phrase}`;
     }
   }
   return `the ${el.kind} ${ix.naming.placeAt(el.at)}`;

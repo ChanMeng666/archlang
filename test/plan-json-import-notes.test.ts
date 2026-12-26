@@ -354,10 +354,22 @@ describe("W_JSON_RENAMED_ID: an id declared by two rows", () => {
   });
 
   it("a keep that names the renamed wall follows it; one that may mean the opening that kept the id does not", () => {
-    const wall = (id: string, x: number) => ({ id, category: "partition", thickness: 100, points: [[x, 0], [x, 3000]] });
+    const wall = (id: string, x: number) => ({
+      id,
+      category: "partition",
+      thickness: 100,
+      points: [
+        { x, y: 0 },
+        { x, y: 3000 },
+      ],
+    });
     const read = (rows: Record<string, unknown>) => {
       const r = planJsonToArch(doc(rows));
-      return { keeps: r.source!.match(/keep .*/g), errors: errors(r.source!), say: r.diagnostics.map((d) => d.message) };
+      return {
+        keeps: r.source!.match(/keep .*/g),
+        errors: errors(r.source!),
+        say: r.diagnostics.map((d) => d.message),
+      };
     };
     const byRoom = read({
       rooms: [room("a", 0)],

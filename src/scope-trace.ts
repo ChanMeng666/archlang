@@ -39,10 +39,23 @@ export interface Binding {
   exprs: Set<Expr>;
   /** The values it held, in order. */
   values: Value[];
-  /** The variables those expressions read, by name, in the order met. */
-  reads: Map<string, Set<Binding>>;
+  /** The variables those expressions read, once for each time they were not the last ones
+   *  ({@link readsOfBinding}): plain lists, since a loop of thousands of turns keeps one a turn. */
+  sources: Array<readonly Binding[]>;
   /** When it was made. */
   seq: number;
+}
+
+/** The variables a binding's expressions read, by name, in the order met. */
+export function readsOfBinding(b: Binding): Map<string, Set<Binding>> {
+  const out = new Map<string, Set<Binding>>();
+  for (const found of b.sources)
+    for (const r of found) {
+      const of = out.get(r.name);
+      if (of) of.add(r);
+      else out.set(r.name, new Set([r]));
+    }
+  return out;
 }
 
 /** Where a statement stands: its scope, and when it ran. */
@@ -191,18 +204,16 @@ export class ScopeTrace {
     let b = vars.get(name);
     if (!b) {
       const placed = stmt.kind === "place";
-      b = { name, placed, stmt, exprs: new Set(), values: [], reads: new Map(), seq };
+      b = { name, placed, stmt, exprs: new Set(), values: [], sources: [], seq };
       vars.set(name, b);
       this.open.bindings.push(b);
     }
     b.values.push(value);
     if (expr) b.exprs.add(expr);
-    for (const [n, r] of read ?? []) {
-      if (r === b) continue;
-      const of = b.reads.get(n);
-      if (of) of.add(r);
-      else b.reads.set(n, new Set([r]));
-    }
+    if (!read?.size) return;
+    const found = [...read.values()].filter((r) => r !== b);
+    const last = b.sources.at(-1);
+    if (found.length !== last?.length || found.some((r, i) => r !== last[i])) b.sources.push(found);
   }
 
   /** A component's parameters, bound in `scope` to arguments read in `from`. */
