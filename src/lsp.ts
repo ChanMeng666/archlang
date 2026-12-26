@@ -16,7 +16,7 @@
  */
 
 import { resolvePlan } from "./resolve-full.js";
-import type { PlanNode, Statement } from "./ast.js";
+import { AUTO_DIMS_MODES, type PlanNode, type Statement } from "./ast.js";
 import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
 import { type Expr, exprSpan } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
@@ -58,6 +58,7 @@ const SETTING_KW: Record<string, string> = {
   scale: "Drawing scale, e.g. `scale 1:50`.",
   north: "North orientation: up | down | left | right | <degrees>.",
   title: `Title block (${TITLE_FIELDS.join(" / ")}).`,
+  dims: `Automatic dimensions (\`dims auto ${AUTO_DIMS_MODES.join("|")}\`). Add \`clear\` to rooms for face-to-face sizes.`,
   axes: "Positioning axes (定位轴线): `axes { x at 0, 6000  y at 0, 8000 }`. Labels ①/Ⓐ are derived from position.",
   accTitle: "Accessible title for the `--accessible` SVG `<title>` (overrides the plan name).",
   accDescr: "Accessible description for the `--accessible` SVG `<desc>` (overrides the derived caption).",
@@ -723,6 +724,14 @@ export function completion(
   }
 
   const items: CompletionItem[] = [];
+  const dims = (i: number) => isIdentTok(tokens[i], "dims") && tokens[i - 1]?.type !== "equals";
+  if (!text && dims(anchor)) items.push({ label: "auto", kind: "keyword" });
+  if (!text && dims(anchor - 1) && isIdentTok(tokens[anchor], "auto"))
+    for (const mode of AUTO_DIMS_MODES) items.push({ label: mode, kind: "keyword" });
+  if (
+    !text && dims(anchor - 2) && isIdentTok(tokens[anchor - 1], "auto") &&
+    isIdentTok(tokens[anchor], "rooms") && !source.slice(tokens[anchor]!.end, offset).includes("\n")
+  ) items.push({ label: "clear", kind: "keyword", doc: "Add face-to-face sizes to rectangular room labels." });
   if (isIdentTok(tokens[anchor - 1], "schedule")) {
     for (const [subject, label] of Object.entries(SCHEDULE_MODIFIERS))
       if (isIdentTok(tokens[anchor], subject)) items.push({ label, kind: "keyword" });

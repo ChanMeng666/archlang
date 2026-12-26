@@ -15,7 +15,8 @@ import type { Diagnostic } from "../diagnostics.js";
 import { fmt2, fmt3, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import { type Bounds, extendBounds, outerFaceBounds } from "../geometry.js";
-import { LABEL_AREA_DROP } from "../text-layout.js";
+import { roomLabelAnchor, roomStampPrim } from "../elements/room.js";
+import { LABEL_AREA_DROP, LABEL_LINE_PITCH } from "../text-layout.js";
 import { reachPoints, textInkPoints, titleRows } from "../chrome-layout.js";
 import type { DrawnAt, DrawnBeyond, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
 import {
@@ -157,6 +158,7 @@ export function sheetExtents(
     }
     return cachedTags;
   };
+  const sized = autoDims === "rooms clear" ? rooms.filter((r) => r._clearSize) : undefined;
   const pins = rooms.filter((room) => room.labelAt !== undefined);
   // Only an outlying pin can make sheet fit depend on the note. Reuse this decision at every scale.
   let areaNote: boolean | undefined;
@@ -166,7 +168,8 @@ export function sheetExtents(
     let labelBottom = db.maxY;
     for (const room of pins) {
       const drop = room.label ? sizes.roomFont * LABEL_AREA_DROP : 0;
-      labelBottom = Math.max(labelBottom, room.labelAt!.y + drop + sizes.areaFont / 2);
+      const extra = room._clearSize ? sizes.areaFont * LABEL_LINE_PITCH * (room.label ? 1 : 0.5) : 0;
+      labelBottom = Math.max(labelBottom, room.labelAt!.y + drop + sizes.areaFont / 2 + extra);
     }
     if (labelBottom > db.maxY && areaNote === undefined) {
       if (stampAreas) {
@@ -178,6 +181,9 @@ export function sheetExtents(
       }
     }
     const ext = (x: number, y: number): void => extendBounds(b, x, y);
+    if (sized) {
+      for (const r of sized) textInkPoints(roomStampPrim(r, roomLabelAnchor(r), sizes, wording, ""), ext);
+    }
     for (const dm of dims) {
       const s = dimStrokes(dm, sizes);
       for (const l of [...s.witnesses, s.line, ...s.ticks]) reachPoints({ t: "line", ...l }, ext);

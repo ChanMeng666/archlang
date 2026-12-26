@@ -420,7 +420,7 @@ function rules(): [string, string][] {
     ["compass-dir", litAlt(COMPASS_DIRECTIONS)],
     ["hemisphere", litAlt(HEMISPHERES)],
     ["dims-stmt", `"dims" rws "auto" ( rws dims-mode )?`],
-    ["dims-mode", `"overall" | "rooms" | "walls" | "all"`],
+    ["dims-mode", `"overall" | "rooms" ( rws "clear" )? | "walls" | "all"`],
     // Sheet tables: `schedule <subject>` (subjects injected from SCHEDULE_SUBJECTS, the
     // parser's own closed list) and the `legend` flag, whose `all` adds the fixture symbols.
     ["schedule-stmt", `"schedule" rws schedule-subject`],

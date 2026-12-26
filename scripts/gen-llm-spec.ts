@@ -1052,7 +1052,7 @@ drawn size grows with the building. With it, every annotation is a fixed number 
 millimetres ON THE SHEET × the scale denominator. Write \`paper\` and omit \`scale\` to auto-fit the
 finest of ${SCALE_LADDER.join(" / ")} that fits; declare both and a plan too big for the sheet
 warns \`W_SCALE_OVERFLOW\` (your scale is never silently overridden). \`describe --json\`
-reports the result as \`sheet\`. Big plan? \`paper A1\` + \`dims auto all\` is the professional default.
+reports the result as \`sheet\`. Large plans: \`paper A1\` + \`dims auto all\`.
 
 ## Elements
 

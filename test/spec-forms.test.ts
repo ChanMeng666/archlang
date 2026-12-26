@@ -520,7 +520,7 @@ const POSITIVE: Snippet[] = [
     // Keyed `dims`, not `dim`: the mode set is the plan SETTING's, and printing it on the
     // element line as well is the duplication the third table let us delete.
     keyword: "dims",
-    note: `\`dims auto ${m}\` — one of the four modes the setting line prints`,
+    note: `\`dims auto ${m}\` — one of the modes the setting line prints`,
     src: plan(
       `  dims auto ${m}\n  wall id=w1 exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\n  room id=r1 at (0,0) size 6000x4000`,
     ),

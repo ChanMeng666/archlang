@@ -1540,6 +1540,10 @@ class Parser {
     const startsStatement = this.statementStarts.has(this.peek().value) && this.isKeyword("from", 1);
     if (this.isOneOf(AUTO_DIMS_MODES) && !startsStatement) {
       mode = this.eatIdent().value as AutoDimsMode;
+      if (mode === "rooms" && this.isTrailingWord("clear")) {
+        this.next();
+        mode = "rooms clear";
+      }
     }
     plan.autoDims = mode;
     this.settingWritten("dims auto", this.spanFrom(kw.start));

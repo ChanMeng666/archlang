@@ -1700,7 +1700,7 @@ class RunIndex {
  * Only straight horizontal and vertical walls carry a run: a run ending in an oblique or a curved
  * wall is not carried, and is counted as skipped when it meets a room. Heights are never read.
  */
-export function wallScan(ir: ResolvedPlan): WallScan {
+export function wallScan(ir: Pick<ResolvedPlan, "walls">): WallScan {
   let n = 0;
   for (const w of ir.walls) n += Math.max(0, w.points.length - 1) + (w.closed && w.points.length > 2 ? 1 : 0);
   chargeSteps(ir.walls.length + 2 * n + n * bitsOf(n) + 1);
@@ -1942,8 +1942,9 @@ function measureMinClear(
   return out;
 }
 
-/** Both keep and the independent brief read these same cuts in half-lattice units. */
-export function clearSpan(r: RRoom, sc: WallScan) {
+/** A keep, an independent brief and the clear room stamp read the same wall bands.
+ * The drawing needs opposing faces, whereas a keep measures the widest free interval. */
+export function roomWallCuts(r: RRoom, sc: WallScan) {
   chargeSteps(1 + sc.straight.length + sc.curved.length + sc.oblique.length);
   const X0 = halfOf(r.at.x);
   const X1 = halfOf(r.at.x + r.size.w);
@@ -1984,6 +1985,12 @@ export function clearSpan(r: RRoom, sc: WallScan) {
   const reasons: KeepSkipped = {};
   for (const k of ["not_spanning", "ends_in_curved_or_oblique", "curved", "oblique"] as const)
     if (why[k] > 0) reasons[k] = why[k];
+  return { skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 };
+}
+
+/** A keep's widest spans, in half-lattice units. */
+export function clearSpan(r: RRoom, sc: WallScan) {
+  const { skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 } = roomWallCuts(r, sc);
   const across = widestFree(X0, X1, xCuts);
   const down = widestFree(Y0, Y1, yCuts);
   const clear = Math.min(across, down);

@@ -20,6 +20,7 @@
 
 import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
 import { placeRelational } from "./layout.js";
+import { dimensionRooms } from "./ir/room-sizes.js";
 import { NAMED_EDGE, type WallsToCome } from "./room-clear.js";
 import {
   beforeRoomsReader,
@@ -2835,6 +2836,8 @@ function resolveBody(
   // OUTDOOR SCHEDULE from this storey's elements and zones; that work is charged here, before any runs.
   if (ast.outdoorSchedule)
     chargeOutdoorSchedule(elements, zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined);
+
+  if (ast.autoDims === "rooms clear") dimensionRooms(elements, walls, diagnostics);
 
   // 6. The sheet: resolve `paper` (+ the authored `scale`) into an operative scale
   //    denominator, and report an overflow. Purely arithmetic over the extent already

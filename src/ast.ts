@@ -54,9 +54,9 @@ export type NorthDir = NorthCardinal | { deg: number };
 /**
  * `dims auto [<mode>]` — which chains the automatic dimensioning pass draws. Canonical
  * order; `all` is the default when the mode word is omitted. One source for the
- * parser's accept-list and the spec's grammar line.
+ * parser's accept-list, Plan JSON and the spec. `rooms clear` keeps the rooms chain and adds clear sizes.
  */
-export const AUTO_DIMS_MODES = Object.freeze(["overall", "rooms", "walls", "all"] as const);
+export const AUTO_DIMS_MODES = Object.freeze(["overall", "rooms", "walls", "all", "rooms clear"] as const);
 /** A `dims auto <mode>` selector. */
 export type AutoDimsMode = (typeof AUTO_DIMS_MODES)[number];
 
