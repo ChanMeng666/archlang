@@ -146,6 +146,14 @@ export interface WallsFromRoomsJson {
   between?: Array<{ between: [string, string]; thickness: number }>;
   /** `status <s>` (B3a): the status of every wall the statement derives. Only when written. */
   status?: WallStatus;
+  /**
+   * How many rows of this frame's `openings` the statement is written after (RM9.595): the opening an
+   * `open` clause derives stands among the plan's openings where the statement does, and it has
+   * no row. Emitted only when an `open` clause derives one after a written opening, on a plan that
+   * places no instance at its root; absent, the statement is written before them all. A number past the
+   * last row means after them all.
+   */
+  after_openings?: number;
 }
 
 export interface WallJson extends InstanceMark {

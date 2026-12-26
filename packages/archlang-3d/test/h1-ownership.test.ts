@@ -16,6 +16,7 @@ import {
   signedArea,
   wallOwnership,
 } from "../src/walls/ownership.js";
+import { tessellateLoops } from "../src/curves.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 
 function storeys(source: string) {
@@ -146,6 +147,126 @@ describe("H1 on the synthetic stress plans s1…s11", () => {
     const low = "wall id=low partition thickness 100 material brick height 1200 { (3000,0) (3000,4000) }";
     expect(joints(`${low} ${TALL}`)).toEqual(["low>tall"]);
     expect(joints(`${TALL} ${low}`)).toEqual([]);
+  });
+});
+
+describe("a straight wall that ends inside a round one", () => {
+  // A round wall about (5000,5000) of radius 2000, 600 thick, so its outer face is at 2300. A 200 mm wall runs
+  // into it from 1900 mm along each of the four directions; by Pythagoras its two faces meet the outer face
+  // √(2300² − 100²) = 2297.825 mm out from the centre, 100 mm either side of the wall's own line.
+  const OUT = 2297.825;
+  const TURNS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const; // biome-ignore format: the four quarter turns
+  const plan = ([c, s]: readonly [number, number], way: "cw" | "ccw", door = ""): string => {
+    const at = (x: number, y: number): string => `(${5000 + x * c - y * s},${5000 + x * s + y * c})`;
+    return `plan "p" { units mm
+  wall id=drum exterior thickness 600 { ${at(0, 2000)} arc ${at(0, -2000)} radius 2000 ${way} arc ${at(0, 2000)} radius 2000 ${way} }
+  wall id=in partition thickness 200 { ${at(1900, 0)} ${at(4500, 0)} }
+  ${door}
+}`;
+  };
+  const cuts = { "the core's chords": undefined, "3D chords": (l: Parameters<typeof tessellateLoops>[0]) => tessellateLoops(l) }; // biome-ignore format: a table
+
+  for (const [name, tessellate] of Object.entries(cuts))
+    for (const way of ["cw", "ccw"] as const)
+      it(`both walls cut the joint at the same points, on every quarter turn: ${name}, ${way}`, () => {
+        for (const turn of TURNS) {
+          const o = wallOwnership(storeys(plan(turn, way))[0]?.walls ?? [], tessellate);
+          expect(tileError(o), String(turn)).toBeLessThan(1e-9);
+          const [c, s] = turn;
+          // Along and across the straight wall, from the round one's centre.
+          const own = (ring: readonly Point[]) =>
+            ring.map((p) => ({ u: (p.x - 5000) * c + (p.y - 5000) * s, v: (p.y - 5000) * c - (p.x - 5000) * s }));
+          const joint = (w: OwnedWall | undefined): string[] =>
+            (w?.pieces ?? [])
+              .flatMap((p) => own(p.outer))
+              .filter(({ u, v }) => u > 2200 && u < 2301 && Math.abs(v) < 100.001)
+              .map(({ u, v }) => `${u.toFixed(3)} ${(Math.round(v * 1000) / 1000 + 0).toFixed(3)}`)
+              .sort();
+          const drum = joint(o.owned[0]);
+          expect(drum, String(turn)).toEqual(joint(o.owned[1]));
+          expect(drum, String(turn)).toContain(`${OUT.toFixed(3)} 100.000`);
+          expect(drum, String(turn)).toContain(`${OUT.toFixed(3)} -100.000`);
+        }
+      });
+
+  it("a doorway 100 mm beside the joint leaves the body cut alike too", () => {
+    const door = "opening id=o on drum at 30% width 900";
+    const o = wallOwnership(storeys(plan([1, 0], "ccw", door))[0]?.walls ?? []);
+    const corner = (w: OwnedWall | undefined): number =>
+      (w?.body ?? []).flatMap((p) => p.outer).filter((p) => Math.hypot(p.x - 5000 - OUT, Math.abs(p.y - 5000) - 100) < 0.01).length; // biome-ignore format: one count
+    expect([corner(o.owned[0]), corner(o.owned[1])]).toEqual([2, 2]);
+  });
+
+  // The partition's band takes nothing from a thicker drum, whether it ends in it from inside or outside, and the
+  // drum's chords, which the joint moves by about 803 mm² in all, are no notch (review of #2477).
+  const drumOf = (thickness: number, height: number): string =>
+    `wall id=drum partition thickness ${thickness} height ${height} { (5000,3000) arc (5000,7000) radius 2000 arc (5000,3000) radius 2000 }`;
+  const joints = (walls: string) =>
+    mixedHeightJoints(wallOwnership(storeys(`plan "p" { units mm ${walls} }`)[0]?.walls ?? []));
+
+  it.each(["(5000,5000) (7000,5000)", "(9000,5000) (7000,5000)", "(5000,5000) (6400,6400)", "(8000,8000) (6430,6430)"])(
+    "a lower partition { %s } that ends in a round wall notches nothing",
+    (line) => {
+      expect(joints(`${drumOf(200, 3000)} wall id=in partition thickness 100 height 2100 { ${line} }`)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["inside", "(5000,5000) (7000,5000)"],
+    ["outside", "(9000,5000) (7000,5000)"],
+  ] as const)("a thicker lower wall from the %s notches the round one by the area it takes", (_, line) => {
+    // It ends on the drum's centreline, and its 150 mm cap passes the far face: it takes the whole of the 200 mm drum
+    // between y 4850 and 5150, about 300 × 200 mm². Exactly, from the two faces: F(r) = ∫√(r² − y²) dy over −150..150 = 150·√(r² − 150²) + r²·asin(150 / r); F(2100) − F(1900).
+    const F = (r: number): number => 150 * Math.sqrt(r * r - 150 * 150) + r * r * Math.asin(150 / r);
+    expect(Math.round(F(2100) - F(1900))).toBe(60057);
+    const [j, ...rest] = joints(`${drumOf(200, 3000)} wall id=low partition thickness 300 height 2100 { ${line} }`);
+    expect(rest).toEqual([]);
+    expect([j?.owner.id, j?.notched.id]).toEqual(["low", "drum"]);
+    expect(Math.abs((j?.lostMm2 ?? 0) - 60057)).toBeLessThan(200);
+  });
+
+  it("two arcs whose centres the joinery reads as one are one circle, wherever a cell's border falls", () => {
+    // Two half drums, the west one 0.004 mm to the left, and a partition from inside that ends in one of them. Keyed
+    // by cells of 0.015 mm the two were two circles, and a sliver of about 1,000 mm² (1.27e-4) was nobody's. What is
+    // left is the joinery's own: it draws both halves about one centre, so up to 0.004 mm of a face 4 m across,
+    // about 2e-6 of the solid.
+    const half = (id: string, x: number, from: number, to: number): string =>
+      `wall id=${id} exterior thickness 600 { (${x},${from}) arc (${x},${to}) radius 2000 }`;
+    const west = half("west", 5000.007, 3000, 7000);
+    const east = half("east", 5000.011, 7000, 3000);
+    for (const [first, second] of [
+      [west, east],
+      [east, west],
+    ])
+      for (const end of ["(6900,5000)", "(3100,5000)", "(6400,3600)", "(6400,6400)", "(3600,3600)"]) {
+        const src = `plan "p" { units mm\n${first}\n${second}\nwall id=in partition thickness 200 { (5000,5000) ${end} }\n}`;
+        expect(tileError(wallOwnership(storeys(src)[0]?.walls ?? [])), `${first} ${end}`).toBeLessThan(1e-5);
+      }
+  });
+
+  it("a round wall that many walls run into is cut in one pass, once at each corner", () => {
+    // 300 walls, 30 mm thick, 1.2 degrees apart: each ends the solid's arc at two corners.
+    const spokes = Array.from({ length: 300 }, (_, i) => {
+      const t = (i / 300) * 2 * Math.PI;
+      const at = (r: number): string =>
+        `(${(50000 + r * Math.cos(t)).toFixed(2)},${(50000 + r * Math.sin(t)).toFixed(2)})`;
+      return `wall partition thickness 30 { ${at(20000)} ${at(24000)} }`;
+    });
+    const src = `plan "p" { units mm
+  wall id=drum exterior thickness 600 { (70000,50000) arc (30000,50000) radius 20000 arc (70000,50000) radius 20000 }
+  ${spokes.join("\n  ")}
+}`;
+    let vertices = 0;
+    const o = wallOwnership(storeys(src)[0]?.walls ?? [], (loops) => {
+      const rings = tessellateLoops(loops);
+      vertices += rings.reduce((n, r) => n + r.length, 0);
+      return rings;
+    });
+    expect(tileError(o)).toBeLessThan(1e-9);
+    // Four chords at most for each of the 600 arcs and the two halves' ends, on each of six readings, and the
+    // straight walls' own corners: a count that grows with the walls, not with their square.
+    expect(vertices).toBeGreaterThan(6 * 600);
+    expect(vertices).toBeLessThan(6 * (8 * 604 + 300 * 8));
   });
 });
 

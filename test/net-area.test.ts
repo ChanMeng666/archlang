@@ -96,8 +96,11 @@ suite("net area — examples/hexagon-pavilion.arch: the drum stands on the galle
     // so its band r 3000..3600 lies on the gallery floor. Before this rule the galleries read
     // 15.09 and 11.97 m², the floor under the drum included.
     const net = Object.fromEntries(s.rooms.map((r) => [r.id, r.net_area_m2]));
-    expect(net).toEqual({ rotunda: 18.1, g_ne: 13.56, g_n: 10.52, g_nw: 13.56, g_sw: 13.56, g_s: 10.52, g_se: 13.56 });
-    expect(s.totals.net_floor_area_m2).toBe(93.38);
+    // The east and west partitions run into the drum (RM9.609). While they stopped at x 12250 and 4750 each of the
+    // four side galleries also had the triangle between that end and its own inner edge, ½ × 75 × 100 = 3750 mm²:
+    // 13.55525 m², which reads 13.56, and 13.5515 without it.
+    expect(net).toEqual({ rotunda: 18.1, g_ne: 13.55, g_n: 10.52, g_nw: 13.55, g_sw: 13.55, g_s: 10.52, g_se: 13.55 });
+    expect(s.totals.net_floor_area_m2).toBe(93.34); // 18.1 + 4 × 13.55 + 2 × 10.52
   });
 
   it("the grid oracle agrees with every room, and REJECTS the old inset-only figure", () => {

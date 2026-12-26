@@ -24,6 +24,7 @@ import type {
   OpeningJson,
   FurnitureJson,
   PlanBodyJson,
+  WallsFromRoomsJson,
   PlanJson,
 } from "./types.js";
 import { Validator, validatePlanJson } from "./from-json.js";
@@ -153,23 +154,11 @@ function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}): voi
     parts.push(`{ ${pts}${w.closed ? " close" : ""} }`);
     L.push(parts.join(" "));
   }
-  // The round-trip half of `walls_from_rooms`: the statement, never the walls it derives.
-  if (p.walls_from_rooms) {
-    const s = p.walls_from_rooms;
-    const body = [
-      ...(s.except && s.except.length > 0 ? [`except ${s.except.join(" ")}`] : []),
-      ...(s.open ?? []).map(
-        (c) =>
-          `open ${c.id !== undefined ? `id=${c.id} ` : ""}between ${c.between[0]} and ${c.between[1]}${
-            c.width !== undefined ? ` width ${num(c.width)}` : ""
-          }`,
-      ),
-      ...(s.between ?? []).map((c) => `between ${c.between[0]} and ${c.between[1]} thickness ${num(c.thickness)}`),
-    ];
-    const ex = body.length > 0 ? ` { ${body.join(" ")} }` : "";
-    const status = typeof s.status === "string" ? ` status ${s.status}` : "";
-    L.push(`  walls from rooms exterior ${num(s.exterior)} partition ${num(s.partition)}${status}${ex}`);
-  }
+  // The round-trip half of `walls_from_rooms`: the statement, never the walls it derives. Before
+  // every opening, but where the document counts the openings it is written after (RM9.595).
+  const statement = p.walls_from_rooms && wallsFromRooms(p.walls_from_rooms);
+  const after = p.walls_from_rooms?.after_openings ?? 0;
+  if (statement && after === 0) L.push(statement);
 
   for (const r of (p.rooms ?? []).filter(own)) {
     row();
@@ -213,10 +202,13 @@ function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}): voi
     L.push(line);
   }
 
-  for (const o of (p.openings ?? []).filter(own)) {
+  const openings = (p.openings ?? []).filter(own);
+  for (const [i, o] of openings.entries()) {
     row();
     L.push(emitOpening(o));
+    if (statement && after === i + 1) L.push(statement);
   }
+  if (statement && after > openings.length) L.push(statement);
 
   for (const f of (p.furniture ?? []).filter(own)) {
     row();
@@ -244,6 +236,23 @@ function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}): voi
   }
   // Last: a keep draws nothing and reads the frame it is written in once everything stands.
   for (const k of p.keeps ?? []) L.push(`  ${keepSource(k)}`);
+}
+
+/** The `walls from rooms` statement as one source line. */
+function wallsFromRooms(s: WallsFromRoomsJson): string {
+  const body = [
+    ...(s.except && s.except.length > 0 ? [`except ${s.except.join(" ")}`] : []),
+    ...(s.open ?? []).map(
+      (c) =>
+        `open ${c.id !== undefined ? `id=${c.id} ` : ""}between ${c.between[0]} and ${c.between[1]}${
+          c.width !== undefined ? ` width ${num(c.width)}` : ""
+        }`,
+    ),
+    ...(s.between ?? []).map((c) => `between ${c.between[0]} and ${c.between[1]} thickness ${num(c.thickness)}`),
+  ];
+  const ex = body.length > 0 ? ` { ${body.join(" ")} }` : "";
+  const status = typeof s.status === "string" ? ` status ${s.status}` : "";
+  return `  walls from rooms exterior ${num(s.exterior)} partition ${num(s.partition)}${status}${ex}`;
 }
 
 /** A wall vertex as source: a point, or the `arc` clause of the edge arriving at it. */
