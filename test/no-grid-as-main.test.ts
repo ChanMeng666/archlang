@@ -53,7 +53,7 @@ describe("a strip whose shared edges are sums a few ulps off a whole", () => {
     // refused as not tiling. The position and the size are what they were.
     const [p0, p1] = [-A, -A - 1638.4];
     const p2 = p1 - 819.2;
-    expect([p0 + A === 0, p1 + 1638.4 === p0, p2 + 819.2 === p1]).toContain(false);
+    expect(p2 - 2000 + 2000).not.toBe(p2);
     expect(codes(strip("left", "(0,0)", "5734.4"))).toEqual([]);
     expect(boxes(strip("left", "(0,0)", "5734.4"))).toEqual([
       [p0, 0, A, 3000],

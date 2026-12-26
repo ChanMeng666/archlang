@@ -194,7 +194,8 @@ const derivedOpening = (e: ResolvedElement): boolean =>
  * there the order is still reported (`opening order`). One pass over the elements.
  */
 function openingsBefore(frame: ResolvedPlan, stmt: RWallsFromRooms): number {
-  if ((frame.instances?.length ?? 0) > 0 || !frame.elements.some(derivedOpening)) return 0;
+  // The statement's own list, since a component's body holds the statement and not yet what it derives.
+  if ((frame.instances?.length ?? 0) > 0 || stmt._derivedOpenings.length === 0) return 0;
   let n = 0;
   for (const e of frame.elements) {
     if (e === stmt) return n;
