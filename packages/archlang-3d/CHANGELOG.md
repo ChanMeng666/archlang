@@ -24,6 +24,13 @@
   says how many are other spaces, and of which kinds. For a program that reads the strip: `StripItem.id` has the new
   value `"other-spaces"`, and a plan with other spaces only has no `"rooms"` item.
 
+### Fixed
+
+- A round wall and a straight wall that ends in it share their corners (card RM9.609). Each cut the curve into chords
+  for itself, so a sliver up to 2 mm deep was left between them that no wall owned, about 200 mm² at each joint of the
+  hexagon pavilion. The Scene3D, the mesh and the GLB of a plan with such a joint change; of the shipped plans these are
+  `aquarium`, `hexagon-pavilion` and `library-pavilion`.
+
 ## [0.17.0] - 2026-12-26
 
 Beside core 1.79.0 a wall end that nothing meets stops at its last point, where it ran on by half the wall's thickness,

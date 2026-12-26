@@ -167,7 +167,9 @@ function cutAlike(sets: readonly (readonly EdgeLoop[])[]): (loops: readonly Edge
     });
   };
   return (loops) =>
-    loops.map((loop) => loop.flatMap((e) => (e.t === "arc" ? cut(e.arc).map((arc) => ({ ...e, arc })) : [e])));
+    loops.map((loop) =>
+      loop.flatMap((e): EdgeLoop => (e.t === "arc" ? cut(e.arc).map((arc) => ({ ...e, arc })) : [e])),
+    );
 }
 
 /**

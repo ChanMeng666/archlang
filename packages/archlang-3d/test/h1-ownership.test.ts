@@ -180,7 +180,7 @@ describe("a straight wall that ends inside a round one", () => {
             (w?.pieces ?? [])
               .flatMap((p) => own(p.outer))
               .filter(({ u, v }) => u > 2200 && u < 2301 && Math.abs(v) < 100.001)
-              .map(({ u, v }) => `${u.toFixed(3)} ${(v + 0).toFixed(3)}`)
+              .map(({ u, v }) => `${u.toFixed(3)} ${(Math.round(v * 1000) / 1000 + 0).toFixed(3)}`)
               .sort();
           const drum = joint(o.owned[0]);
           expect(drum, String(turn)).toEqual(joint(o.owned[1]));
@@ -189,8 +189,8 @@ describe("a straight wall that ends inside a round one", () => {
         }
       });
 
-  it("a doorway beside the joint leaves the body cut alike too", () => {
-    const door = "opening id=o on drum at 25% width 900";
+  it("a doorway 100 mm beside the joint leaves the body cut alike too", () => {
+    const door = "opening id=o on drum at 30% width 900";
     const o = wallOwnership(storeys(plan([1, 0], "ccw", door))[0]?.walls ?? []);
     const corner = (w: OwnedWall | undefined): number =>
       (w?.body ?? []).flatMap((p) => p.outer).filter((p) => Math.hypot(p.x - 5000 - OUT, Math.abs(p.y - 5000) - 100) < 0.01).length; // biome-ignore format: one count
