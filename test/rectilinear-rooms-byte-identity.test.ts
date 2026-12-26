@@ -257,7 +257,7 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   ["plans:widen-4500", "fa9c2460121fa4439d7031e8bf7a290ec412666075233a666dec2b889edd2c6f"],
 
   // net room stamps and basis note (was edfac66f); H10: +6 ring scan, +0 overlap; CV-F1 (was 4c78ce0c): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["plans:courtyard", "e3b1677ee605ab7d3b693f53f46030c1d053e6a8df6bcae29418a8949a74855a"],
+  ["plans:courtyard", "1fbfb7a428dde09d0c4bb6357d9435ba8f1c6550ddfc28ba41c0bfd42f877f3c"], // RM9.613: a door onto a walled-in court is no entrance (was e3b1677e)
 
   // RM1.5b: a printed negative half rounds away from zero (was 7ace2991). net room stamps and basis note (was c4953137); CV-F1 (was 0a0cde0f): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["plans:void-hole", "e230a329c796ca0d3d924a413cf8e33255f03cb813a7f3c6d788f16fb44b1abc"], // RM9.510: a free wall end stops on its last point (was 02685fd4).

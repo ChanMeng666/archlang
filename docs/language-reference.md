@@ -3820,7 +3820,13 @@ it. What closes nothing:
 - **A `stair`, `elevator` or `escalator`** standing on the ground, in no room: it leads out, as the
   stair of a basement's sunken yard does.
 
-A storey that draws no street or path is read as if every lawn led to one.
+A storey that draws no street or path is read as if every lawn led to one, with one exception: a **court**,
+open air that the storey's own walls close in on every side, drawn as a surface or not, is no way in either.
+There a fence or water closes nothing, and any gap in the walls opens the court, however narrow. So does a door or
+`opening` in a garden wall that leads outside, or a stair, elevator or escalator standing in it. What lies over a
+storey below is a roof, not a court. Where a room runs into the court with no wall between, or a room its doors
+lead to lies open to the outside, the court keeps its doors as ways in: people may come through where no door is
+drawn. So does a storey with too many walls or rooms to read its courts.
 Each closed ground is its own: two gardens a dividing fence parts do not join the rooms behind them, even
 where one `outdoor` is drawn under both. `describe().access.edges[]` names the ground such a door opens
 onto, as [`closedGround`](analysis.md#the-access-graph).

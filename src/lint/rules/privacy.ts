@@ -215,7 +215,7 @@ function exteriorRun(ctx: LintContext, id: string, tol: number): { mm: number; c
     roomRing(box),
     ext.map((s) => [s.a, s.b] as const),
     tol,
-    ground.outdoors.length > 0 ? useless : undefined,
+    ground.mayClose() ? useless : undefined,
   );
   return { mm, closed };
 }
@@ -659,7 +659,7 @@ function viaPrivateHints(
   else if (cands.length === 0 && !outside)
     hints.push(
       `No room reached without a bedroom, bathroom or WC shares a door-wide edge with ${hq(ctx, d)} (${d.id}), ` +
-        `${f.priv.has(d.id) || upstairs ? "so no new door between rooms" : `and it has no exterior wall ${shut.size > 0 ? "the street or path reaches " : ""}for a door, so no single new door`} can fix this: move partitions so a hall or corridor at least ${CORRIDOR_MM} mm clear runs ` +
+        `${f.priv.has(d.id) || upstairs ? "so no new door between rooms" : `and it has no exterior wall ${shut.size === 0 ? "" : storeyGroundOf(ctx.ir).courts ? "that faces the outside " : "the street or path reaches "}for a door, so no single new door`} can fix this: move partitions so a hall or corridor at least ${CORRIDOR_MM} mm clear runs ` +
         "to it, keeping every room at least the size its use needs (do not shrink or delete a room to silence this).",
     );
   hints.push(

@@ -184,6 +184,8 @@ export function planWords(source: string): PlanWords {
 export interface Leaf {
   key: string;
   value: string;
+  /** The nearest object the string stands in. */
+  holder?: object | undefined;
 }
 
 /**
@@ -191,17 +193,17 @@ export interface Leaf {
  * array's field. Under a field named in `maps`, the object's own keys are values of that field
  * too (an adjacency map keyed by room id).
  */
-export function leaves(v: unknown, maps: ReadonlySet<string>, key = "$", out: Leaf[] = []): Leaf[] {
-  if (typeof v === "string") out.push({ key, value: v });
-  else if (Array.isArray(v)) for (const x of v) leaves(x, maps, key, out);
+export function leaves(v: unknown, maps: ReadonlySet<string>, key = "$", out: Leaf[] = [], holder?: object): Leaf[] {
+  if (typeof v === "string") out.push({ key, value: v, holder });
+  else if (Array.isArray(v)) for (const x of v) leaves(x, maps, key, out, holder);
   else if (v && typeof v === "object") {
     const own = key.slice(key.lastIndexOf(".") + 1);
     for (const [k, x] of Object.entries(v)) {
       if (WRITTEN_TREES.has(k)) continue;
       if (maps.has(own)) {
         out.push({ key, value: k });
-        leaves(x, maps, key, out);
-      } else leaves(x, maps, `${own}.${k}`, out);
+        leaves(x, maps, key, out, v);
+      } else leaves(x, maps, `${own}.${k}`, out, v);
     }
   }
   return out;
@@ -219,7 +221,7 @@ export interface KeyRule {
   /** Why the field holds something that is not an id. */
   readonly why: string;
   /** Does this value belong, given the plan's ids and its other names ({@link PlanWords})? */
-  readonly allows: (value: string, ids: ReadonlySet<string>, words: PlanWords) => boolean;
+  readonly allows: (value: string, ids: ReadonlySet<string>, words: PlanWords, holder: object | undefined) => boolean;
 }
 
 export interface IdSample {
@@ -248,7 +250,12 @@ export function unknownIds(
     for (const l of leaves(s.value, maps)) {
       if (s.ids.has(l.value)) hits.set(l.key, (hits.get(l.key) ?? 0) + 1);
       else if (
-        !(rules[l.key] ?? rules[l.key.slice(l.key.lastIndexOf(".") + 1)])?.allows(l.value, s.ids, s.words ?? NO_WORDS)
+        !(rules[l.key] ?? rules[l.key.slice(l.key.lastIndexOf(".") + 1)])?.allows(
+          l.value,
+          s.ids,
+          s.words ?? NO_WORDS,
+          l.holder,
+        )
       ) {
         const list = misses.get(l.key) ?? [];
         if (list.length < 5) list.push(`${s.from}: ${l.key} = ${JSON.stringify(l.value.slice(0, 80))}`);

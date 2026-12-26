@@ -64,7 +64,7 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   "examples/classroom-block.arch",
   "examples/clinic.arch",
   "examples/corner-cafe.arch",
-  ["examples/courtyard-family.arch", "4491d9019a06e9ffcf42022543a7edfaf44350da122c4661932a0bd42ec151a7"],
+  ["examples/courtyard-family.arch", "143ac7b54820b69d89f8789c485b8c88d9e81fa4cb8194ba4b7369f55f37d512"], // RM9.613: a door onto a walled-in court is no entrance (was 4491d901)
   "examples/courtyard-house.arch",
   "examples/furnished-flat.arch",
   "examples/gallery-l.arch",
