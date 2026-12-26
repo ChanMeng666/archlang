@@ -639,11 +639,6 @@ suite("vertical circulation — a balcony door is not an arrival point", () => {
 // ---------------------------------------------------------------------------
 
 /**
- * `verticalReach` exactly as it stood before the room-aware `roomReach` parameter existed
- * (verbatim body, renamed). It is the oracle for the law that the two-argument call is
- * unchanged, and that the room-aware fixpoint with every room live reproduces it.
- */
-/**
  * Per pair of adjacent stops of shaft `c`, which way it carries, restated from the escalator's
  * definition (RM1.3b, M.4): an escalator whose two stops both write `dir up` carries up only, both
  * `dir down` down only; anything else (a stair, a lift, the stair-style `up` below and `down`
@@ -669,9 +664,17 @@ function oneWayPairs(levels: readonly VerticalLevelInput[], c: { id: string; sto
 const steppedInto = (s: VerticalStop): string[] =>
   (s.steps_off ? [s.steps_off.below, s.steps_off.above] : [s.room]).filter((r) => typeof r === "string");
 
+/**
+ * `verticalReach` as it stood before the room-aware `roomReach` parameter existed. It is the oracle
+ * for the law that the two-argument call is unchanged, and that the room-aware fixpoint with every
+ * room live reproduces it. That fixpoint walks a shaft whose two ends part (`steps_off`) one pair of
+ * stops at a time, each flight into the room it reaches, so with `byPair` this does too and adds the
+ * storeys in that order (RM9.594); every other shaft is walked as it always was.
+ */
 function oracleVerticalReach(
   levels: readonly VerticalLevelInput[],
   grounded: (level: number) => boolean,
+  byPair = false,
 ): VerticalReach {
   const connections = verticalConnections(levels);
   const reachable = new Set<number>();
@@ -682,22 +685,26 @@ function oracleVerticalReach(
     let grew = false;
     for (const c of connections) {
       const oneWay = oneWayPairs(levels, c);
-      if (oneWay) {
-        const arrive = (stop: (typeof c.stops)[number]): void => {
+      const parts = byPair && c.stops.some((s) => s.steps_off);
+      if (oneWay || parts) {
+        const arrive = (stop: VerticalStop, side: "below" | "above"): void => {
           if (!reachable.has(stop.level)) {
             reachable.add(stop.level);
             grew = true;
           }
           if (grounded(stop.level)) return;
-          for (const room of steppedInto(stop)) {
+          const off = stop.steps_off?.[side];
+          const into = parts ? [off === undefined ? stop.room : off] : steppedInto(stop);
+          for (const room of into) {
+            if (room === null) continue;
             const list = arrivalRooms.get(stop.level) ?? [];
             if (!list.includes(room)) list.push(room);
             arrivalRooms.set(stop.level, list);
           }
         };
         for (let i = 0; i + 1 < c.stops.length; i++) {
-          if (oneWay[i] !== "down" && reachable.has(c.stops[i]!.level)) arrive(c.stops[i + 1]!);
-          if (oneWay[i] !== "up" && reachable.has(c.stops[i + 1]!.level)) arrive(c.stops[i]!);
+          if (oneWay?.[i] !== "down" && reachable.has(c.stops[i]!.level)) arrive(c.stops[i + 1]!, "below");
+          if (oneWay?.[i] !== "up" && reachable.has(c.stops[i + 1]!.level)) arrive(c.stops[i]!, "above");
         }
         continue;
       }
@@ -770,6 +777,27 @@ const arbBuilding: fc.Arbitrary<[Spec[], number]> = fc.tuple(
   ),
   fc.integer({ min: -1, max: 1 }),
 );
+
+/** What a random run found (RM9.594): one shaft on three storeys, reached from the top, whose middle stop is an
+ *  escalator with its ends in two rooms. Walked by pairs it adds storey 1 before storey 0. */
+const PARTED_MIDDLE_STOP: [Spec[], number] = (() => {
+  const shut = [false, false, false];
+  const storey = (grounded: boolean, rooms: boolean[], kind: string, cell: number, length: number): Spec => ({
+    grounded,
+    rooms,
+    runs: [{ id: "a", kind, cell, dir: "up", length }],
+    fromExterior: shut,
+    fromRoom: [shut, shut, shut],
+  });
+  return [
+    [
+      storey(false, shut, "stair", 0, 400),
+      storey(false, [false, true, true], "escalator", 1, 1400),
+      storey(true, shut, "stair", 0, 400),
+    ],
+    0,
+  ];
+})();
 
 function synth(specs: Spec[], base: number) {
   const levels: VerticalLevelInput[] = specs.map((s, i) => {
@@ -892,11 +920,18 @@ suite("verticalReach — the room-aware fixpoint refines the storey-level one", 
       fc.property(arbBuilding, ([specs, base]) => {
         const { levels, grounded } = synth(specs, base);
         expect(shape(verticalReach(levels, grounded, allRoomsLive(levels)))).toEqual(
-          shape(oracleVerticalReach(levels, grounded)),
+          shape(oracleVerticalReach(levels, grounded, true)),
         );
       }),
-      { numRuns: runs(400) },
+      { numRuns: runs(400), examples: [[PARTED_MIDDLE_STOP]] },
     );
+  });
+
+  it("a shaft walked by pairs reaches the same storeys and rooms, added in another order", () => {
+    const { levels, grounded } = synth(...PARTED_MIDDLE_STOP);
+    const got = verticalReach(levels, grounded, allRoomsLive(levels));
+    expect([...got.reachable]).toEqual([2, 1, 0]);
+    expect([...verticalReach(levels, grounded).reachable]).toEqual([2, 0, 1]);
   });
 
   it("with any monotone `roomReach` it is the naive least fixpoint, and never reaches more than the old one", () => {
