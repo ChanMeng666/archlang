@@ -1204,10 +1204,12 @@ describe("the most a view may take", () => {
  * drawn: stairs (1).", the drawn one where a stair shows), which moves the drawing on the sheet by half a line.
  * The pitched roof drawn (card RM9.452, owner ruling RM-D411) moved gable-cottage and veranda: their roofs and the
  * walls and posts up to them; what they were is `FALLBACK_PINS`.
+ * RM9.609 (coordinator's approval on #2477): aquarium moves. Its round wall and the walls that end in it are cut at the
+ * same points (`wallOwnership`).
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   // RM9.297 (#2346): only the south sheet loses three seams at 3000 mm between chords of one arc.
-  ["aquarium", "043c6a1f49f6337332976f9ed75394eb8979313618cdc5d9e1efe4e781202e37"],
+  ["aquarium", "b3eb885f669677e452546fb51cc90070ce49b0dc0cb722caf05b1456ec1171b6"],
   ["gable-cottage", "b0feaf3d1e3a4cae1f4c2ee73935581767d53be1a448ab2ddc141bfc2ae46bd5"],
   ["garden-house", "b753a8538b00bf3d9842d07a2c26d67fcaa08ca36ca25e76323f4ccd7262fed6"],
   ["haus_winders", "97951d72cedc9b9f0bd6c9d28cdeb7abdce7896254b670fc3e65d3dc3fe4388c"],

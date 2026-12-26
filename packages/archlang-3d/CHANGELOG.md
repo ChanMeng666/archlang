@@ -26,7 +26,7 @@
 
 ### Fixed
 
-- A round wall and a straight wall that ends in it share their corners (card RM9.609). Each cut the curve into chords
+- A round standing wall and a straight standing wall that ends in it share their corners (card RM9.609). Each cut the curve into chords
   for itself, so a sliver up to 2 mm deep was left between them that no wall owned, about 200 mm² at each joint of the
   hexagon pavilion. The Scene3D, the mesh and the GLB of a plan with such a joint change; of the shipped plans these are
   `aquarium`, `hexagon-pavilion` and `library-pavilion`.

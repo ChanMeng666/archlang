@@ -197,6 +197,53 @@ describe("a straight wall that ends inside a round one", () => {
     expect([corner(o.owned[0]), corner(o.owned[1])]).toEqual([2, 2]);
   });
 
+  // The partition's band takes nothing from a thicker drum, whether it ends in it from inside or outside, and the
+  // drum's chords, which the joint moves by about 803 mm² in all, are no notch (review of #2477).
+  const drumOf = (thickness: number, height: number): string =>
+    `wall id=drum partition thickness ${thickness} height ${height} { (5000,3000) arc (5000,7000) radius 2000 arc (5000,3000) radius 2000 }`;
+  const joints = (walls: string) =>
+    mixedHeightJoints(wallOwnership(storeys(`plan "p" { units mm ${walls} }`)[0]?.walls ?? []));
+
+  it.each(["(5000,5000) (7000,5000)", "(9000,5000) (7000,5000)", "(5000,5000) (6400,6400)", "(8000,8000) (6430,6430)"])(
+    "a lower partition { %s } that ends in a round wall notches nothing",
+    (line) => {
+      expect(joints(`${drumOf(200, 3000)} wall id=in partition thickness 100 height 2100 { ${line} }`)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["inside", "(5000,5000) (7000,5000)"],
+    ["outside", "(9000,5000) (7000,5000)"],
+  ] as const)("a thicker lower wall from the %s notches the round one by the area it takes", (_, line) => {
+    // It ends on the drum's centreline, and its 150 mm cap passes the far face: it takes the whole of the 200 mm drum
+    // between y 4850 and 5150, about 300 × 200 mm². Exactly, from the two faces: F(r) = ∫√(r² − y²) dy over −150..150 = 150·√(r² − 150²) + r²·asin(150 / r); F(2100) − F(1900).
+    const F = (r: number): number => 150 * Math.sqrt(r * r - 150 * 150) + r * r * Math.asin(150 / r);
+    expect(Math.round(F(2100) - F(1900))).toBe(60057);
+    const [j, ...rest] = joints(`${drumOf(200, 3000)} wall id=low partition thickness 300 height 2100 { ${line} }`);
+    expect(rest).toEqual([]);
+    expect([j?.owner.id, j?.notched.id]).toEqual(["low", "drum"]);
+    expect(Math.abs((j?.lostMm2 ?? 0) - 60057)).toBeLessThan(200);
+  });
+
+  it("two arcs whose centres the joinery reads as one are one circle, wherever a cell's border falls", () => {
+    // Two half drums, the west one 0.004 mm to the left, and a partition from inside that ends in one of them. Keyed
+    // by cells of 0.015 mm the two were two circles, and a sliver of about 1,000 mm² (1.27e-4) was nobody's. What is
+    // left is the joinery's own: it draws both halves about one centre, so up to 0.004 mm of a face 4 m across,
+    // about 2e-6 of the solid.
+    const half = (id: string, x: number, from: number, to: number): string =>
+      `wall id=${id} exterior thickness 600 { (${x},${from}) arc (${x},${to}) radius 2000 }`;
+    const west = half("west", 5000.007, 3000, 7000);
+    const east = half("east", 5000.011, 7000, 3000);
+    for (const [first, second] of [
+      [west, east],
+      [east, west],
+    ])
+      for (const end of ["(6900,5000)", "(3100,5000)", "(6400,3600)", "(6400,6400)", "(3600,3600)"]) {
+        const src = `plan "p" { units mm\n${first}\n${second}\nwall id=in partition thickness 200 { (5000,5000) ${end} }\n}`;
+        expect(tileError(wallOwnership(storeys(src)[0]?.walls ?? [])), `${first} ${end}`).toBeLessThan(1e-5);
+      }
+  });
+
   it("a round wall that many walls run into is cut in one pass, once at each corner", () => {
     // 300 walls, 30 mm thick, 1.2 degrees apart: each ends the solid's arc at two corners.
     const spokes = Array.from({ length: 300 }, (_, i) => {
