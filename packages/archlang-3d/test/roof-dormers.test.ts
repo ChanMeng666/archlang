@@ -329,6 +329,49 @@ describe("beside a dormer's side", () => {
     }
   });
 
+  it.each([
+    ["deep eaves", 5350, 500, false],
+    ["eaves of 400 mm", 5450, 400, false],
+    ["eaves of 10 mm", 5840, 10, false],
+    ["a wing at either side", 5350, 500, true],
+  ])("no wall shows in the board on that line, whichever way it is turned: %s (card RM9.608)", (_, to, eaves, both) => {
+    const from = both ? 9000 - to : 1000;
+    const other = `wall id=wh exterior thickness 300 { (0,7000) (3000,7000) (3000,10000) (0,10000) close }
+    roof overhang ${eaves} wall wh ridge y pitch 40 eaves 2600`;
+    const src = attic(`wall id=wg exterior thickness 300 { (6000,7000) (9000,7000) (9000,10000) (6000,10000) close }
+    ${GABLE.replace(" ceiling 1500", "")} dormer down ${from} ${to} eaves 3400 pitch 10
+    roof overhang ${eaves} wall wg ridge y pitch 40 eaves 2600
+    ${both ? other : ""}`);
+    for (const [name, turn] of TURNS) {
+      const along = (v: number): number => turn(v, 0)[0] + turn(v, 0)[1] + 0;
+      const turned = turnedPlan(src, turn).replace(/dormer (\w+) (\d+) (\d+)/, (_all, side, u, v) => {
+        const [a, b] = [along(Number(u)), along(Number(v))].sort((m, n) => m - n);
+        return `dormer ${side} ${a} (${b})`;
+      });
+      const mesh = buildMesh(sceneOf(turned));
+      expect(checkShells(mesh).ok).toBe(true);
+      const seen = (x: number, y: number, z: number): string => {
+        const [px, py] = turn(x, y);
+        const has = (n: MeshNode): boolean => n.shells.some((s) => inside(s, [px * 1000, z * 1000, py * 1000]));
+        const wall = mesh.nodes.some((n) => n.kind === "wall" && has(n));
+        return `${mesh.nodes.some((n) => n.part === "cheek" && has(n)) ? "board" : ""}${wall ? "wall" : ""}`;
+      };
+      // Over the wing's underside (2030 to 2442) and under the dormer's (3250 or more), through the main wall's 300 mm.
+      for (const y of [6860, 7000, 7140])
+        for (const z of [2500, 2800, 3200])
+          for (const [side, k] of both
+            ? ([
+                [to, -1],
+                [from, 1],
+              ] as const)
+            : ([[to, -1]] as const))
+            expect(
+              [-2, 2, 13, 23, 27, 60].map((d) => seen(side + k * d, y, z)),
+              `${name}, ${y}, ${z}`,
+            ).toEqual(["", "board", "board", "board", "wall", "wall"]);
+    }
+  });
+
   it("no board stands in a chimney's flue, and over a chimney that ends below the roof it goes on", () => {
     // Card RM9.440. The stack stands across the dormer's side at x 2000; the flue is what its walls leave.
     for (const side of ["up", "down"] as const)

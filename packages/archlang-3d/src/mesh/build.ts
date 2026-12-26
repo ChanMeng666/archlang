@@ -2816,7 +2816,7 @@ function levelNodes(
    */
   const behind = (): ReadonlyMap<string, BehindBoard[]> => {
     if (behindOf || !field) return behindOf ?? new Map();
-    const cheeks = lv.roofs.some((r) => r.planes?.some((p) => !p.dormer && p.edges.includes("cheek")));
+    const cheeks = lv.roofs.some((r) => r.planes?.some((p) => p.dormer || p.edges.includes("cheek")));
     const plans = (cheeks ? lv.walls : []).map((w) => {
       const cuts = cutsIn(w).map((o) => o.cut);
       return { w, cuts, plan: [...w.body, ...cuts.map((outer) => ({ outer }))] };
