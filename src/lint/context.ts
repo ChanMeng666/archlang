@@ -141,8 +141,9 @@ export interface BuildingContext {
    */
   shaftNeighbours?: ReadonlyMap<string, ShaftNeighbours>;
   /** Every climb of the plan past a storey that does not draw its stair, and what is left of the work of reading them
-   *  (`MAX_PASSING_WORK`, `./work.ts`): one count, shared by every storey. Absent where there is none. */
-  passing?: { climbs: readonly PassingClimb[]; left: number };
+   *  (`MAX_PASSING_WORK`, `./work.ts`): one count, shared by every storey; and the plan's storeys, lowest first.
+   *  Absent where there is none. */
+  passing?: { climbs: readonly PassingClimb[]; left: number; levels: readonly number[] };
   /** What is left of the grids that say which furniture pinches a walk (`MAX_PINCH_MEASURES`, `./work.ts`), where
    *  it is not the run's own count: a verification pass is given none (`ownBudget`, `./defining.ts`). */
   pinchMeasures?: { left: number };

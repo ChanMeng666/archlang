@@ -247,6 +247,8 @@ export interface RawBand {
   pieces: Piece[];
   /** Where a sloping foot moves the band (card DS15): the same pieces at `z1`, their faces as they are there. */
   top?: Piece[];
+  /** Where a slit was closed in the band (`closeSlits`): what each cell's start passed over, at its foot and its top. */
+  shut?: { foot: Array<[Um, Um]>; top: Array<[Um, Um]> };
 }
 export interface RawEnvelope {
   solids: ReadonlyArray<{ s: Solid; cls: SolidClass }>;
