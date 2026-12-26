@@ -133,7 +133,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `checks-panel.ts` / `checks-overlay.ts` | the Checks layer (lazy): the review rings over the drawing and their findings list, over the drawing in view mode, docked in the Checks tab in edit mode |
 | `level-switcher.ts` / `levels.ts` | the one storey switcher, on the stage under Plan \| 3D |
 | `compiler.ts` / `describe-core.ts` | separate chunks for drawing and describing a plan. The main page loads the drawing code on first use or when idle, and the describing code once a plan is drawn (the facts follow the drawing). The embed loads only the drawing code. |
-| `keep-measures-core.ts` / `keep-measures-page.ts` | what checks a plan's `keep` statements, in a chunk of its own. The main page loads it with the drawing code; the embed loads it for a plan that writes a `keep`. |
+| `keep-measures-core.ts` / `keep-measures-page.ts` | what checks a plan's `keep` statements, in a chunk of its own. The main page loads it with the drawing code; the embed loads it for a plan that writes a `keep`, and says the keeps were not checked while it is absent. |
 | `compile-worker.ts` | the compile job (`runCompileJob`: compile, describe, lint for one render request) and its client (`createCompileClient`): a module Web Worker, one request in flight and one waiting, an 8 s watchdog, and the page as fallback (card MP6) |
 | `facts-line.js` | the facts line's words, plain JavaScript so `scripts/gen-static.mjs` writes the same line into the served page from Node |
 | `edit-mode.ts` | edit mode, loaded on first entry: the editor, diagnostics, Describe (the Facts tab), Lint (Repair, Suggest) and Intent (the Checks tab) |

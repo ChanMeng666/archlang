@@ -7,12 +7,12 @@
 
 /**
  * Whether `source` may hold a site keep: the words `keep` and `site`, anywhere. Every such
- * statement has both, whatever stands between them (a comment and a line break may), and neither
+ * statement has both (the first may have a number written against it), whatever stands between them (a comment and a line break may), and neither
  * an `import` nor a component can bring one in (a keep in a component is refused where it is
  * written). So a source without both compiles the same with or without the reader; one that has
  * them elsewhere (any keep beside a `site` block) loads the chunk for nothing and draws the same.
  */
-export const writesSiteKeep = (source: string): boolean => /\bkeep\b/.test(source) && /\bsite\b/.test(source);
+export const writesSiteKeep = (source: string): boolean => /(?:\b|\d)keep\b/.test(source) && /\bsite\b/.test(source);
 
 let url: string | undefined;
 let loading: Promise<string> | undefined;

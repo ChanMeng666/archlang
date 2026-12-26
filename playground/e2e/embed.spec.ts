@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { expectReadableAtBothWidths } from "../../e2e/control-contrast.js";
 import { SAMPLES } from "../src/samples.js";
 import {
@@ -218,6 +218,99 @@ test.describe("embed page", () => {
     await page.goto(`/embed.html${await embedHash(SIMPLE_PLAN, "theme=mono", "editable=1")}`);
     await waitForPlan(page);
     await expect(page.locator(".embed-editor")).toBeVisible();
+  });
+
+  // Card RM9.627: what checks a plan's keeps is a chunk of its own, loaded for a plan that writes one.
+  const keepPlan = (keep: string, width = 6000) =>
+    SIMPLE_PLAN.replace(/6000/g, `${width}`).replace(/\}\s*$/, `  ${keep}\n}`);
+  const GOOD_KEEP = "keep fixed main.left at 0";
+  const BAD_KEEP = "keep fixed nobody.left at 0";
+  const NOT_CHECKED = "This plan's keeps were not checked.";
+  const KEEP_CHUNK = /\/assets\/keep-measures-[\w-]+\.js/;
+  /** Holds the chunk until the returned function is called. */
+  const holdKeepChunk = async (page: Page): Promise<() => void> => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(KEEP_CHUNK, async (route) => {
+      await held;
+      await route.continue();
+    });
+    return release;
+  };
+
+  test("a keep whose check cannot load is said to be unchecked, a bad one included", async ({ page }) => {
+    await page.route(KEEP_CHUNK, (route) => route.abort());
+    await page.goto(`/embed.html${await embedHash(keepPlan(BAD_KEEP))}`);
+    await waitForPlan(page);
+    await expect(page.locator("#embedErr")).toHaveText(NOT_CHECKED);
+    await expect(page.locator(".pz-stage svg")).toContainText("Main");
+  });
+
+  test("a bad keep whose check comes late ends on the error card", async ({ page }) => {
+    const release = await holdKeepChunk(page);
+    await page.goto(`/embed.html${await embedHash(keepPlan(BAD_KEEP))}`);
+    await expect(page.locator("#embedErr")).toHaveText(NOT_CHECKED);
+    await expect(page.locator(".pz-stage svg")).toContainText("Main");
+    release();
+    await expect(page.locator("#embedErr")).toHaveText(/^1 error: This keep names something/);
+    await expect(page.locator("#embedErr")).not.toContainText("Showing the previous plan");
+    await expect(page.locator(".pz-stage svg")).toContainText("could not render");
+  });
+
+  test("a good keep whose check comes late loses the notice and keeps the drawing and the view", async ({ page }) => {
+    const release = await holdKeepChunk(page);
+    await page.goto(`/embed.html${await embedHash(keepPlan(GOOD_KEEP))}`);
+    await expect(page.locator("#embedErr")).toHaveText(NOT_CHECKED);
+    const stage = page.locator(".pz-stage");
+    const fitted = await stage.evaluate((el) => el.style.transform);
+    await page.locator("button[data-pz='in']").click();
+    await expect.poll(() => stage.evaluate((el) => el.style.transform)).not.toBe(fitted);
+    // The glide has ended once two reads agree.
+    let view = "";
+    await expect
+      .poll(async () => {
+        const was = view;
+        view = await stage.evaluate((el) => el.style.transform);
+        return view === was;
+      })
+      .toBe(true);
+    const drawing = await stage.innerHTML();
+    release();
+    await expect(page.locator("#embedErr")).toBeHidden();
+    expect(await stage.innerHTML()).toBe(drawing);
+    expect(await stage.evaluate((el) => el.style.transform)).toBe(view);
+  });
+
+  test("a source typed while a keep's check is awaited is the one that stays", async ({ page }) => {
+    const release = await holdKeepChunk(page);
+    const asked = page.waitForRequest(KEEP_CHUNK);
+    await page.goto(`/embed.html${await embedHash(keepPlan(BAD_KEEP), "editable=1")}`);
+    await asked;
+    await page.locator("#embedSrc").fill(SIMPLE_PLAN.replace(/6000/g, "9000"));
+    await waitForPlan(page);
+    const drawing = await page.locator(".pz-stage").innerHTML();
+    const loaded = page.waitForResponse(KEEP_CHUNK);
+    release();
+    await (await loaded).finished();
+    // Past the wait of the first source too, whose render must not come back.
+    await page.waitForTimeout(4_500);
+    expect(await page.locator(".pz-stage").innerHTML()).toBe(drawing);
+    await expect(page.locator("#embedErr")).toBeHidden();
+  });
+
+  test("a bad keep typed over a checked plan gives that plan back once it is checked", async ({ page }) => {
+    const release = await holdKeepChunk(page);
+    await page.goto(`/embed.html${await embedHash(SIMPLE_PLAN, "editable=1")}`);
+    await waitForPlan(page);
+    const good = await page.locator(".pz-stage").innerHTML();
+    await page.locator("#embedSrc").fill(keepPlan(BAD_KEEP, 9000));
+    await expect(page.locator("#embedErr")).toHaveText(NOT_CHECKED);
+    expect(await page.locator(".pz-stage").innerHTML()).not.toBe(good);
+    release();
+    await expect(page.locator("#embedErr")).toHaveText(/^1 error: .+Showing the previous plan\.$/s);
+    expect(await page.locator(".pz-stage").innerHTML()).toBe(good);
   });
 
   test("the zoom toolbar drives the stage transform", async ({ page }) => {

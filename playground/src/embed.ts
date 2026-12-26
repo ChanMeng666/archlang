@@ -16,7 +16,7 @@ import { embedCompileOptions, embedRenders, hashParam, isEditable, renderDecisio
 import { createPanZoom } from "./pan-zoom.js";
 import { worldFor } from "./lib-world.js";
 import { libFilesFor, libFilesNow } from "./libs.js";
-import { keepMeasuresFor, keepMeasuresNow } from "./keep-measures-page.js";
+import { KEEPS_NOT_CHECKED, keepMeasuresFor, keepMeasuresNow, keepsUnchecked } from "./keep-measures-page.js";
 import { siteKeepsNow, soon } from "./site-keeps.js";
 import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { LINK_TOO_LARGE_NOTICE, readShared, shareIdFromHash } from "./share.js";
@@ -51,6 +51,11 @@ const opts = embedCompileOptions(hashParam(location.hash, "theme"));
  *  the error card. */
 let hasGoodRender = false;
 
+/** The last good drawing, and whether it is what the stage shows. A plan whose keeps were not checked is drawn
+ *  over it without becoming it, so a later error puts this one back: "the previous plan" the strip names. */
+let good = "";
+let goodShown = false;
+
 /**
  * The renders' bookkeeping (embed-params.ts `embedRenders`): the newest render, whether anything is
  * on the stage yet, and the error card's renderer (error-card.ts, card 3.19), loaded by the first
@@ -64,8 +69,8 @@ function render(source: string, refit: boolean): void {
   const at = renders.begin();
   // A plan that imports reads the playground's bundled library modules (libs.ts, card SR8.2).
   // A plan that writes `keep site` is compiled with the reader of it, once that has loaded
-  // (site-keeps-page.ts); without it the core reports each such keep as not checked. So is one that writes
-  // any keep, with what measures it (keep-measures-page.ts).
+  // (site-keeps-page.ts). So is one that writes any other keep, with what measures it (keep-measures-page.ts).
+  // Without them the plan is drawn, and the strip says that its keeps were not checked.
   const { svg, errors, diagnostics } = compile(
     source,
     { ...opts, ...worldFor(source) },
@@ -73,7 +78,7 @@ function render(source: string, refit: boolean): void {
     undefined,
     keepMeasuresNow(),
   );
-  const decision = renderDecision(hasGoodRender, errors);
+  const decision = renderDecision(hasGoodRender, errors, keepsUnchecked(source) ? KEEPS_NOT_CHECKED : null);
   hasGoodRender = decision.hasGoodRender;
   if (decision.error !== null) {
     errEl.hidden = false;
@@ -81,8 +86,14 @@ function render(source: string, refit: boolean): void {
   } else {
     errEl.hidden = true;
   }
-  if (!decision.showSvg) return;
+  if (!decision.showSvg) {
+    if (!goodShown) showSvgInStage(stage, pz, good, renders.shown(false));
+    goodShown = true;
+    return;
+  }
   if (errors.length === 0) {
+    goodShown = decision.error === null;
+    if (goodShown) good = svg;
     showSvgInStage(stage, pz, svg, renders.shown(refit));
     return;
   }
@@ -104,7 +115,7 @@ let asked = 0;
  * card SR8.2), what measures the keeps of a source that writes one (keep-measures-page.ts), and the reader
  * of `keep site …` (site-keeps-page.ts);
  * at once for any other source, or once they are in. A load that fails renders without them (each
- * import is then the core's `E_IMPORT_NOT_FOUND`, each keep reported as not checked).
+ * import is then the core's `E_IMPORT_NOT_FOUND`, and the strip says that the keeps were not checked).
  */
 function renderWhenReady(source: string, refit: boolean): void {
   const mine = ++asked;

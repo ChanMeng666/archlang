@@ -24,6 +24,7 @@
  */
 export {
   compileDrawing as compile,
+  lex,
   makeVirtualWorld,
   THEMES,
 } from "archlang/compile-path";

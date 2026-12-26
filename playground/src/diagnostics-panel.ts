@@ -15,7 +15,7 @@
  * (card RM9.212); `renderFailure` is the drawer for a compile that ended with no diagnostics at all.
  *
  * Only this rendering is the person's: the diagnostics, their JSON, `describe()`, `lint()` and the
- * LLM prompt (llm-prompt.ts) are what they were.
+ * LLM prompt (llm-prompt-text.ts) are what they were.
  */
 import { escapeHtml } from "./escape.js";
 import { proseHtml, prosePlain } from "./prose.js";

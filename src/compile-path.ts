@@ -1,6 +1,6 @@
 /**
  * A build entry, not a package export (card RM0.7f): the values the playground's compiler chunk
- * serves, `compileDrawing` and `THEMES`
+ * serves, `compileDrawing`, `lex`, `makeVirtualWorld` and `THEMES`
  * (`playground/src/compiler.ts`, the compile worker's and the page's door, and the embed page's
  * compile and `THEMES`), each imported from its declaring module and never through `index.ts`.
  *
@@ -32,10 +32,14 @@
  * Nor is what measures a plan's keeps (card RM9.627, `src/keep-measure.ts`): `compileDrawing` takes it as an
  * argument, and it is `src/keep-measures-path.ts`'s. Nothing this entry reaches may import it.
  *
+ * `lex` reads a keep off the words of a source, for the embed's notice that it was not checked
+ * (`playground/src/keep-measures-page.ts`). A compile runs it, so it adds no code either.
+ *
  * `makeVirtualWorld` (card SR8.2) is the public World seam's in-memory World, already exported by
  * `index.ts`: the playground builds one over the library modules it bundles, so a plan that
  * `import`s one of them compiles there (`playground/src/libs.ts`). It adds no code to `compile()`.
  */
 export { compileDrawing } from "./compile-drawing.js";
+export { lex } from "./lexer.js";
 export { THEMES } from "./theme.js";
 export { makeVirtualWorld } from "./world.js";

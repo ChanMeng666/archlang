@@ -228,13 +228,13 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
   it("src/compile-path.ts names exactly what the playground's compiler door re-exports", () => {
     // A name the door adds without the entry would land in a lazy-only core chunk, which the
     // compiler chunk would then import statically: the startup gate's walk would count it.
-    // The door's own names, before any `as` (card 3.19: it serves `compileWithoutErrorCard` as `compile`).
+    // The door's own names, before any `as` (card 3.19: it serves `compileDrawing` as `compile`).
     const doorText = readFileSync(join(REPO, "playground/src/compiler.ts"), "utf8");
     const door = reexported(doorText, "imported");
     const entry = reexported(readFileSync(join(REPO, "src/compile-path.ts"), "utf8"));
     expect(door.length).toBeGreaterThan(0);
     expect([...entry].sort()).toEqual([...door].sort());
-    // …read from the entry itself, the one file that exports `compileWithoutErrorCard`.
+    // …read from the entry itself, the one file that exports `compileDrawing`.
     expect(doorText).toMatch(/^export\s*\{[^}]*\}\s*from\s*"archlang\/compile-path";$/m);
   });
 
@@ -288,7 +288,7 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
   it("no playground module imports compile() itself, so no path carries its error card (card 3.19)", () => {
     // `compile` from `archlang` is the one that draws `onError: "svg"`'s card, and with it the
     // card's renderer and the catalogue's fix column; the door's `compile` is
-    // `compileWithoutErrorCard`. A module that took the other would put them back on whichever path
+    // `compileDrawing`. A module that took the other would put them back on whichever path
     // loads it (the header actions are on the first use's). The embed draws the card itself, on a
     // broken plan, through its lazy door (error-card.ts).
     const SRC = join(REPO, "playground/src");

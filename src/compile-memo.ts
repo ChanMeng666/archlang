@@ -1,7 +1,7 @@
 /**
- * `compile()`'s result memo, and `compileWithoutErrorCard`, the compile the playground's compiler
- * chunk serves. Split out of `compile.ts` (card 3.19) so that `src/compile-path.ts` reaches the memo
- * and the pipeline without the `onError: "svg"` error card: `compile()` itself (`compile.ts`) draws
+ * `compileWithoutErrorCard`, `compile()` without the `onError: "svg"` error card: what the playground's
+ * compiler chunk serves (`compileDrawing`, `src/compile-drawing.ts`) once it is handed what measures a
+ * plan's keeps. Split out of `compile.ts` (card 3.19) so that no file `src/compile-path.ts` reaches holds the card: `compile()` itself (`compile.ts`) draws
  * the card through `compileUncached` (`compile-uncached.ts`), and esbuild splits shared code by the
  * files each build entry reaches, so a file the entry imports must not import the card. The memo's
  * body is the one `compile()` held, byte for byte, with the pipeline run handed in; it is in
@@ -29,7 +29,7 @@ export { chunkOptions, clearCompileCache, memoised, unspoken } from "./compile-d
  * with its ids (`captionsIn()`), and with `annotate` too no `dims auto` figure is named, as before that card.
  * Only `describe()`'s chunk holds `captions` (RM9.510): the playground hands them in for its a11y switch, and
  * without them an accessible drawing's `<desc>` is empty. Every other field, and every result of a plan without an error, that overlay or `view`, is `compile()`'s. Not part of the package surface (`src/index.ts` does not export it): the
- * playground's compiler chunk serves it (`src/compile-path.ts`) so that chunk does not carry the
+ * playground's compiler chunk serves `compileDrawing`, which it wraps, so that chunk does not carry the
  * card's renderer and the catalogue's fix column, and the playground's embed, the one caller that
  * shows the card, draws it with `renderErrorSvg`, which a broken plan loads (`playground/src/embed.ts`).
  * `site`, when given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038):

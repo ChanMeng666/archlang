@@ -9,7 +9,9 @@ import { BUNDLED_LIBS } from "../src/bundled-libs.js";
 import { compile } from "../src/compiler.js";
 import { type CompileRequest, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
-import { keepMeasuresFor, keepMeasuresNow, writesKeep } from "../src/keep-measures-page.js";
+import { keepMeasuresFor, keepMeasuresNow, keepsUnchecked, writesKeep } from "../src/keep-measures-page.js";
+import { siteKeepsNow } from "../src/site-keeps.js";
+import { siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
 const SRC = new URL("../src/", import.meta.url);
 /** A module's text without its comment lines. */
@@ -63,6 +65,35 @@ suite("the measures of a plan's keeps, in the playground", () => {
     expect(JSON.stringify(diagnostics)).toBe(JSON.stringify(core.compile(PLAN, { annotate: true }).diagnostics));
   });
 
+  // First of the two that read what has loaded: nothing has.
+  it("a plan's keeps are said to be unchecked while what checks them is absent, and only a plan that writes one", async () => {
+    const room = '  room id=a at (0,0) size 4000x3000 label "A"\n';
+    const plan = (body: string) => `plan "K" {\n  units mm\n${room}${body}}\n`;
+    const site = plan("  site { street south }\n  keep site far max 1\n");
+    const glued = plan("  let q = 50keep fixed a.left at 0\n");
+    const component =
+      'plan "K" { component c() { keep fixed r.left at 0 room id=r at (0,0) size 2000x2000 } place c() as k at (0,0) }';
+    const measured = [PLAN, plan("  keep fixed a.left at 50 advisory\n"), glued, component];
+    for (const src of [...measured, plan("  keep # why\n  fixed a.left at 0\n")]) {
+      expect(core.describe(src).keeps, src).toHaveLength(1);
+      expect(writesKeep(src), src).toBe(true);
+      expect(keepsUnchecked(src), src).toBe(true);
+    }
+    expect(keepsUnchecked(site)).toBe(true);
+    expect(writesSiteKeep(site.replace("  keep site", "  let q = 50keep site"))).toBe(true);
+    // The word in a label, a string that looks like a statement, a comment, or part of a name.
+    const none = ["A keep", "keep fixed a.left"].map((l) => plan("").replace('"A"', `"${l}"`));
+    for (const src of [...none, plan("  # keep fixed a.left at 0\n"), plan("").replaceAll("id=a", "id=keeper")]) {
+      expect(core.compile(src).errors, src).toEqual([]);
+      expect(keepsUnchecked(src), src).toBe(false);
+    }
+    // Each kind waits for its own.
+    await siteKeepsUrlFor(site);
+    expect(siteKeepsNow()).toBeDefined();
+    expect(keepsUnchecked(site)).toBe(false);
+    expect(keepsUnchecked(PLAN)).toBe(true);
+  });
+
   it("the embed asks for them for a source that writes a keep, and for no other", async () => {
     expect(keepMeasuresFor('plan "P" {\n  room at (0,0) size 3000x3000 label "Keeper"\n}\n')).toBeUndefined();
     expect(keepMeasuresNow()).toBeUndefined();
@@ -77,6 +108,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
     expect(await load).toBe(KEEP_MEASURES);
     expect(keepMeasuresNow()).toBe(KEEP_MEASURES);
     expect(keepMeasuresFor(PLAN)).toBeUndefined();
+    expect(keepsUnchecked(PLAN)).toBe(false);
     expect(JSON.stringify(compile(PLAN, {}, undefined, undefined, keepMeasuresNow()).diagnostics)).toBe(
       JSON.stringify(core.compile(PLAN).diagnostics),
     );
@@ -91,6 +123,16 @@ suite("the measures of a plan's keeps, in the playground", () => {
   it("no bundled library module writes a keep, which the source that imports it would not show", () => {
     const libs = Object.entries(BUNDLED_LIBS);
     expect(libs.length).toBeGreaterThan(0);
-    for (const [path, text] of libs) expect(text, path).not.toMatch(/^\s*keep\b/m);
+    // The parser's own reading: a keep may stand anywhere on a line, and in a component's body.
+    // (A plan's components are a Map, which JSON leaves out.)
+    const keeps = (text: string) =>
+      JSON.stringify(core.parse(text).plan, (_, v: unknown) => (v instanceof Map ? [...v] : v)).includes(
+        '"kind":"keep"',
+      );
+    expect(keeps('plan "L" { component c() { room id=r at (0,0) size 1x1 keep fixed r.left at 0 } }')).toBe(true);
+    for (const [path, text] of libs) {
+      expect(core.parse(text).plan, path).toBeTruthy();
+      expect(keeps(text), path).toBe(false);
+    }
   });
 });

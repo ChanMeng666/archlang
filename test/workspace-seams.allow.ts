@@ -102,7 +102,7 @@ export const ALLOW: readonly Seam[] = [
   {
     file: "playground/vite.config.js",
     specifier: "alias archlang/compile-path",
-    why: "the compiler door reads compileWithoutErrorCard from its build entry (dist/compile-path.js), which dist/index.js does not export, so the compiler chunk carries no error card (card 3.19); listed before the bare name (prefix match)",
+    why: "the compiler door reads compileDrawing from its build entry (dist/compile-path.js), which dist/index.js does not export, so the compiler chunk carries no error card (card 3.19); listed before the bare name (prefix match)",
   },
   {
     file: "playground/vite.config.js",

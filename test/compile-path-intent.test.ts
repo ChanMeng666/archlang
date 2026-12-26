@@ -4,7 +4,7 @@
  * those rows out and `compile()`'s error card reads only it (`renderCompileErrorSvg`). Walked from
  * the source: every module `compile()` reaches (`src/compile.ts`, the card and its fix column
  * included) and every module `src/compile-path.ts` reaches (the playground's compiler chunk is built
- * from exactly that entry, which since card 3.19 serves `compileWithoutErrorCard` and reaches neither
+ * from exactly that entry, which since card 3.19 serves the cardless compile (`compileDrawing`) and reaches neither
  * the card nor the column), through value imports and re-exports, none of which may write an
  * `E_INTENT_` code in a string. A module that starts raising one, or that either starts importing
  * (`src/intent.ts`), fails here; the built chunk is held to the same by the startup-chunks spec
