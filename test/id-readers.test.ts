@@ -69,16 +69,16 @@ describe("RM9.53: every place the compiler reads a room's name with its id as th
   for (const file of walkFiles("src", (n) => n.endsWith(".ts")).map((p) => p.replace(/\\/g, "/"))) {
     const source = readFileSync(file, "utf8");
     const destructured = TAKES_LABEL.test(source);
-    source.split("\n")
-      .forEach((line, i) => {
-        if (/^\s*(\*|\/\/)/.test(line)) return;
-        if (RAW.test(line)) raw.push(`${file}:${i + 1}`);
-        if ((HAS.test(line) || (destructured && BARE_HAS.test(line))) && !COPIES.test(line)) has[file] = (has[file] ?? 0) + 1;
-        if (!READ.test(line)) return;
-        const callee = CALL.exec(line)?.[1];
-        if (callee) direct.set(callee, [...(direct.get(callee) ?? []), `${file}:${i + 1}`]);
-        else indirect[file] = (indirect[file] ?? 0) + 1;
-      });
+    source.split("\n").forEach((line, i) => {
+      if (/^\s*(\*|\/\/)/.test(line)) return;
+      if (RAW.test(line)) raw.push(`${file}:${i + 1}`);
+      if ((HAS.test(line) || (destructured && BARE_HAS.test(line))) && !COPIES.test(line))
+        has[file] = (has[file] ?? 0) + 1;
+      if (!READ.test(line)) return;
+      const callee = CALL.exec(line)?.[1];
+      if (callee) direct.set(callee, [...(direct.get(callee) ?? []), `${file}:${i + 1}`]);
+      else indirect[file] = (indirect[file] ?? 0) + 1;
+    });
   }
 
   it('no other place writes the fallback out: `label ""` has one reading', () => {

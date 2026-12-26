@@ -75,7 +75,9 @@ it("names only listed rooms, falls back to IDs and leaves custom categories alon
     { room: "r_bath", family: "wc", count: 2 },
     { room: "c", family: "table_lamp", count: 1 },
   ]);
-  expect(compile(src.replace("schedule fixtures\n    schedule rooms", "schedule rooms\n    schedule fixtures")).svg).toBe(compile(src).svg);
+  expect(
+    compile(src.replace("schedule fixtures\n    schedule rooms", "schedule rooms\n    schedule fixtures")).svg,
+  ).toBe(compile(src).svg);
 });
 
 it("keeps the ID visible when a shared room label is clipped", () => {
@@ -118,7 +120,9 @@ it("completes the subject mid-word and keeps it available as a name", () => {
   const named = 'plan "P" { room id=fixtures at (0,0) size 4000x3000 furniture wc in fixtures centered }';
   expect(parse(named.replace("id=fixtures", "id fixtures")).diagnostics[0]?.message).toContain("id=fixtures");
   expect(compile(named).errors).toEqual([]);
-  expect(compile('plan "P" { component fixtures() { furniture wc at (0,0) } place fixtures() as a at (0,0) }').errors).toEqual([]);
+  expect(
+    compile('plan "P" { component fixtures() { furniture wc at (0,0) } place fixtures() as a at (0,0) }').errors,
+  ).toEqual([]);
   expect(compile('plan "P" { for fixtures in 0..2 { furniture wc at (fixtures*1500,0) } }').errors).toEqual([]);
 });
 

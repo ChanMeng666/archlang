@@ -89,6 +89,8 @@ for (const { name, src, dir } of examples) {
     const { levels: originals, diagnostics: _off, ...base } = without;
     checkPage(page, base);
     expect(levels?.length).toBe(originals?.length);
-    levels?.forEach((level, i) => checkPage(level, originals![i]!));
+    levels?.forEach((level, i) => {
+      checkPage(level, originals![i]!);
+    });
   }, 30_000);
 }
