@@ -211,3 +211,128 @@ describe("the replay HTML carries the strip as a DOM layer", () => {
     expect(replayPayload(viewMesh(mesh, 1), { title: "L", svg }).events).toEqual(a.events);
   }, 60_000);
 });
+
+describe("rooms and other spaces (#2458)", () => {
+  /** One storey of 3 x 3 m cells in a row, each `label "X" uses …` as given. */
+  const storey = (n: number, cells: readonly string[]) => `level ${n} {
+    wall id=s${n} exterior thickness 200 { (0,0) (${cells.length * 3000},0) (${cells.length * 3000},3000) (0,3000) close }
+    ${cells.map((c, i) => `room id=r${n}_${i} at (${i * 3000},0) size 3000x3000 ${c}`).join("\n    ")}
+  }`;
+  const plan = (...levels: (readonly string[])[]) => `plan "spaces" {
+  units mm
+  ${levels.map((c, i) => storey(i + 1, c)).join("\n  ")}
+}`;
+  const line = (src: string, view?: number) => {
+    const r = adaptPlan(src, { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.code);
+    const mesh = buildMesh(r.scene);
+    const facts = replayFacts(src, {
+      world: WORLD,
+      storeys: storeysOf(mesh),
+      ...(view ? { view } : {}),
+    }) as ReplayFacts;
+    return { facts, texts: stripAt(facts, timeline(mesh), 1).map((i) => i.text) };
+  };
+  const about = (texts: readonly string[]) => texts.filter((t) => /room|space/.test(t));
+  const uses = (u: string, n: number) => Array.from({ length: n }, () => `label "${u}" uses ${u}`);
+
+  it("splits the house of the issue: 25 room elements are 10 rooms and 15 other spaces", () => {
+    const src = plan(
+      [...uses("circulation", 1), ...uses("storage", 2), ...uses("utility", 2)],
+      [
+        ...uses("bedroom", 1),
+        ...uses("circulation", 1),
+        ...uses("bath", 2),
+        ...uses("kitchen", 1),
+        ...uses("storage", 3),
+      ],
+      [...uses("bedroom", 3), ...uses("circulation", 2), ...uses("kitchen", 1), ...uses("storage", 3)],
+      [...uses("bedroom", 2), ...uses("circulation", 1)],
+    );
+    const { facts, texts } = line(src);
+    expect(facts.rooms).toBe(25);
+    expect(facts.otherSpaces).toEqual({ count: 15, kinds: { hall: 5, storage: 8, utility: 2 } });
+    expect(texts.slice(0, 5)).toEqual([
+      "4 storeys",
+      "10 rooms",
+      "15 other spaces (halls, storage, utility)",
+      expect.stringMatching(/^floor area [\d.]+ m² \(net, all spaces\)$/),
+      "floor area 225 m² (to wall centre lines, all spaces)",
+    ]);
+  });
+
+  it("a storey view counts that storey's spaces only", () => {
+    const src = plan(
+      [...uses("living", 2), ...uses("garage", 1)],
+      [...uses("bedroom", 2), ...uses("hall", 1)],
+      uses("bedroom", 1),
+    );
+    expect(about(line(src).texts).slice(0, 2)).toEqual(["5 rooms", "2 other spaces (hall, garage)"]);
+    expect(about(line(src, 1).texts).slice(0, 2)).toEqual(["2 rooms", "1 other space (garage)"]);
+    expect(about(line(src, 2).texts).slice(0, 2)).toEqual(["2 rooms", "1 other space (hall)"]);
+    expect(about(line(src, 3).texts)).toEqual(["1 room"]);
+  });
+
+  it("a plan without `level` blocks is split too, and the brackets keep one order", () => {
+    const src = `plan "flat" {
+  units mm
+  wall id=s exterior thickness 200 { (0,0) (18000,0) (18000,3000) (0,3000) close }
+  ${["garage", "utility", "storage", "entry", "hall", "living"].map((u, i) => `room id=r${i} at (${i * 3000},0) size 3000x3000 label "R${i}" uses ${u}`).join("\n  ")}
+}`;
+    expect(about(line(src).texts).slice(0, 2)).toEqual([
+      "1 room",
+      "5 other spaces (hall, entry, storage, utility, garage)",
+    ]);
+  });
+
+  it("a room with several uses is an other space only when all of them are", () => {
+    const src = plan([
+      'label "A" uses kitchen storage',
+      'label "B" uses storage utility',
+      'label "C" uses hall circulation',
+    ]);
+    const { facts, texts } = line(src);
+    expect(facts.otherSpaces).toEqual({ count: 2, kinds: { hall: 1, storage: 1, utility: 1 } });
+    expect(about(texts).slice(0, 2)).toEqual(["1 room", "2 other spaces (hall, storage, utility)"]);
+  });
+
+  it("reads the use off the label where none is written, and a room with no use at all stays a room", () => {
+    const src = plan(['label "Hall"', 'label "Entry"', 'label "Xyzzy"']);
+    expect(describePlan(src).levels?.[0]?.rooms.map((r) => r.uses)).toEqual([["hall"], ["entry"], []]);
+    expect(about(line(src).texts).slice(0, 2)).toEqual(["1 room", "2 other spaces (hall, entry)"]);
+  });
+
+  it("a plan of other spaces only never says 0 rooms", () => {
+    expect(about(line(plan(uses("garage", 1))).texts).slice(0, 1)).toEqual(["1 space (garage)"]);
+    const two = line(plan([...uses("garage", 2), ...uses("storage", 1)])).texts;
+    expect(about(two)[0]).toBe("3 spaces (storage, garages)");
+    expect(two.join(" ")).not.toMatch(/\brooms?\b/);
+    expect(two.join(" ")).toMatch(/\(net, all spaces\).*\(to wall centre lines, all spaces\)/);
+  });
+
+  it("a plan with no other space keeps its facts and its line", () => {
+    const { facts, texts } = line(plan([...uses("living", 1), ...uses("bath", 1)]));
+    expect(facts).not.toHaveProperty("otherSpaces");
+    expect(texts.slice(0, 3)).toEqual([
+      "2 rooms",
+      `floor area ${facts.areaNet} m² (net)`,
+      "floor area 18 m² (to wall centre lines)",
+    ]);
+  });
+
+  it("other spaces show with the rooms, not before", () => {
+    const src = plan([...uses("living", 1), ...uses("hall", 1)]);
+    const r = adaptPlan(src, { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.code);
+    const events = timeline(buildMesh(r.scene));
+    const { facts } = line(src);
+    const shown = Math.min(...events.filter((e) => e.stage === "rooms" && !e.hidden).map((e) => e.appear));
+    expect(stripAt(facts, events, shown - 1e-6).map((i) => i.id)).toEqual([]);
+    expect(stripAt(facts, events, shown).map((i) => i.id)).toEqual([
+      "rooms",
+      "other-spaces",
+      "area-net",
+      "area-centre",
+    ]);
+  });
+});

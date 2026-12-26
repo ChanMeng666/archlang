@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The facts line under the 3D view counts halls, entries, storage, utility rooms and garages apart from the rooms
+  ([#2458](https://github.com/ChanMeng666/archlang/issues/2458)): "10 rooms", then "15 other spaces (halls, storage,
+  utility)", where it said "25 rooms". The uses are `describe()`'s, and a room counts as an other space only when all of
+  its uses are such; one with no use stays a room. Both floor areas then say "all spaces". A plan with no such space
+  keeps its line. `ReplayFacts.rooms` is still every room; the new optional `otherSpaces` says how many are other
+  spaces, and of which kinds.
+
 ### Fixed
 
 - A flight that runs beside a lower landing of its own stair carries a balustrade along it (card RM9.577). Where three
