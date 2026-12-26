@@ -9,6 +9,8 @@ import {
   ENTRY,
   FIRST_USE_ENTRY,
   firstUseFiles,
+  KEEP_MEASURES_ENTRY,
+  keepMeasuresFiles,
   LINT_ENTRY,
   lintFiles,
 } from "../scripts/core-files.mjs";
@@ -52,9 +54,9 @@ describe("the embed page's own modules (RM9.598)", () => {
 
   it("hold what reads a link and shows a drawing, not what writes a link, words a notice or frames a sheet", () => {
     const embed = reachSrc("embed.ts");
-    const page = reachSrc("main.ts");
+    const page = new Set([...reachSrc("main.ts"), ...reachSrc("actions.ts")]);
     for (const f of ["share.ts", "stage-size.js", "error-status.ts"]) expect(embed, f).toContain(f);
-    for (const f of ["share-write.ts", "stage-frame.js", "notice-core.ts"]) {
+    for (const f of ["share-write.ts", "stage-frame.js", "notice-core.ts", "keep-measures-core.ts", "llm-prompt.ts"]) {
       expect(page, `${f}: the page reads it, so the name is not stale`).toContain(f);
       expect(embed.has(f), `embed.ts statically reaches ${f}`).toBe(false);
     }
@@ -125,6 +127,27 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     expect([...over(files)]).toEqual([DESCRIBE_ENTRY, "chunk-D.js", "chunk-M.js"]);
     const { [DESCRIBE_ENTRY]: _entry, ...without } = files;
     expect(() => over(without)).toThrow(/describe-path\.js is missing/);
+    expect([...over({})]).toEqual([]);
+  });
+
+  it("keepMeasuresFiles is keep-measures-path.js and its imports, transitively, stopping at the compiler chunk's files", () => {
+    // Card RM9.627: what measures a keep is the `keep-measures` chunk's, never the compiler's.
+    const files: Record<string, string> = {
+      "index.js":
+        'import { compile } from "./chunk-A.js";\nimport { k } from "./chunk-K.js";\nexport { compile, k };\n',
+      [ENTRY]: 'import { compile } from "./chunk-A.js";\nexport { compile };\n',
+      [KEEP_MEASURES_ENTRY]: 'import { k } from "./chunk-K.js";\nexport { k };\n',
+      "chunk-A.js": "var compile = 1;\nexport { compile };\n",
+      "chunk-K.js": 'import { compile } from "./chunk-A.js";\nvar k = 2;\nexport { k };\n',
+    };
+    const over = (f: Record<string, string>) => {
+      const read = (rel: string) => f[rel]!;
+      const exists = (rel: string) => rel in f;
+      return keepMeasuresFiles(read, exists, coreFiles(read, exists));
+    };
+    expect([...over(files)]).toEqual([KEEP_MEASURES_ENTRY, "chunk-K.js"]);
+    const { [KEEP_MEASURES_ENTRY]: _entry, ...without } = files;
+    expect(() => over(without)).toThrow(/keep-measures-path\.js is missing/);
     expect([...over({})]).toEqual([]);
   });
 

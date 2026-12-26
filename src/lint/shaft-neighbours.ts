@@ -7,7 +7,7 @@
  */
 
 import { atMicron } from "../datum.js";
-import type { ResolvedPlan, RStair } from "../ir.js";
+import type { ResolvedPlan } from "../ir.js";
 import { type RVertical, verticalsOf } from "../vertical.js";
 
 /** One neighbouring stop of a shaft: the storey and the run as drawn there. */
@@ -89,32 +89,6 @@ export function shaftNeighbours(levels: readonly NeighbourStorey[]): Array<Map<s
 /** The stop above that the `dir up` stair `v` climbs to, or undefined: none, or one that is no stair. */
 export const climbsTo = (v: RVertical, near: ShaftNeighbours | undefined): ShaftStopAbove | undefined =>
   v.kind === "stair" && v.dir === "up" && near?.above?.run.kind === "stair" ? near.above : undefined;
-
-/** A stair's climb past storeys that do not draw it (card RM9.608). */
-export interface PassingClimb {
-  /** The run on the storey the climb starts from, and that storey. */
-  run: RStair;
-  from: number;
-  /** That storey's elevation, mm: how high the climb is at a storey it passes is read from it. */
-  elevation: number;
-  to: ShaftStopAbove & { skips: { first: number; last: number } };
-}
-
-/** The climbs of a plan that pass a storey, from the lowest storey up: one pass over the runs with a neighbour. */
-export function passingClimbs(
-  levels: readonly NeighbourStorey[],
-  near: ReadonlyArray<ReadonlyMap<string, ShaftNeighbours>>,
-): PassingClimb[] {
-  return levels.flatMap(({ level, ir }, i) =>
-    [...near[i]!.values()].flatMap((n): PassingClimb[] => {
-      const run = n.above?.skips && n.here;
-      const to = run && climbsTo(run, n);
-      return run?.kind === "stair" && to?.skips
-        ? [{ run, from: level, elevation: ir.elevation, to: { ...to, skips: to.skips } }]
-        : [];
-    }),
-  );
-}
 
 /** How far up `v` climbs from the storey `ir`, mm: to its next stop, else the storey height. */
 export const climbRise = (v: RVertical, ir: ResolvedPlan, near: ShaftNeighbours | undefined): number =>

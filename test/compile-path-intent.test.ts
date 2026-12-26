@@ -123,9 +123,9 @@ describe("NR.10: the compile path raises no intent violation", () => {
   });
 
   it("the compile path reaches the pipeline without compile()'s error card (card 3.19)", () => {
-    // The playground's compiler chunk serves `compileWithoutErrorCard` (`src/compile-memo.ts`);
+    // The playground's compiler chunk serves `compileDrawing` (`src/compile-drawing.ts`);
     // `compile()` draws the card through `src/compile-uncached.ts`, which no file on the path imports.
-    for (const f of ["src/compile-memo.ts", "src/parser.ts", "src/pipeline.ts"]) expect(compilePath, f).toContain(f);
+    for (const f of ["src/compile-drawing.ts", "src/parser.ts", "src/pipeline.ts"]) expect(compilePath, f).toContain(f);
     for (const f of [
       "src/compile.ts",
       "src/compile-uncached.ts",
