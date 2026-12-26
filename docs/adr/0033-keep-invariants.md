@@ -152,6 +152,14 @@ number.
    A keep defines no value, so keeps cannot form a cycle. Two keeps that contradict each other are
    both legal: both are measured, at least one reports, nothing moves.
 
+   *Amended 2026-12-26 (keeps in components):* a `keep` inside a `component` is no longer refused. It is
+   read in the component's own frame and measured once in each placed copy, where the plan draws that
+   copy's elements, and its diagnostic names the copy. A keep of a component called without `place` is
+   checked in the plan that calls it, on that plan's coordinates and axes. Still refused, as
+   `E_KEEP_PLACEMENT`: in a placed component, a keep that names a positioning axis (`on axis`, or an
+   `axis` target of any form), and in any component, `stacked` and every `keep site`. A placed copy
+   carries no axis, and a component no storey and no lot.
+
 6. **Static facts, reported, never acted on.** `describe --facts depends` lists per keep its
    targets, the bound names it constrains, its equation count, which of its equations the source
    already implies (a relational placement, a wall written on a datum) or another keep implies, and
@@ -176,7 +184,9 @@ number.
    removed; with every keep holding, the diagnostics are the same with nothing removed. The D4
    equivariance law is checked through a source-level transformer of keeps (datum words, measure
    words and axes mapped by the turn or mirror), comparing residual sets unordered; the component
-   route of the D4 oracle does not apply, since keeps are refused inside components. As built, the law is stated over single-storey plans whose keeps name no axis and whose datums include no half-grid centre: a placed frame carries no positioning axis and no storey, so axis keeps and `stacked` keeps have no image under the instance route (a whole-plan transform would carry them), and the language's `snap` rounds a half toward +∞ (`Math.round`), so a mirrored half-grid centre snaps one grid away from its image: the fault is in snapping, not in the transformer.
+   route of the D4 oracle does not apply: the law here is of keeps written at plan level. *(Amended 2026-12-26: the
+   reason given was that keeps are refused inside components. They are not, decision 5; a component's own keeps are
+   checked against a plan-level oracle in `test/keep-component.test.ts`.)* As built, the law is stated over single-storey plans whose keeps name no axis and whose datums include no half-grid centre: a placed frame carries no positioning axis and no storey, so axis keeps and `stacked` keeps have no image under the instance route (a whole-plan transform would carry them), and the language's `snap` rounds a half toward +∞ (`Math.round`), so a mirrored half-grid centre snaps one grid away from its image: the fault is in snapping, not in the transformer.
 
    *Note, 2026-12-25 (a fact, the decision is unchanged):* the snap now sends a half away from zero,
    so that a plan and its mirror image snap to mirror images, and the law covers a half-grid centre (`test/keep-corpus/grid50-cx.arch`),

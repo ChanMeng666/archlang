@@ -18,8 +18,9 @@ import { resolvePlan } from "../resolve-full.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { instanceBodiesOf } from "../ir/side-table-reads.js";
 import type { ResolvedElement } from "../ir.js";
+import { splitDatum } from "../room-datums.js";
 import { ROW_ORDER } from "./place-order.js";
-import type { InstanceMark, PlanBodyJson, PlanJson } from "./types.js";
+import type { InstanceMark, KeepJson, PlanBodyJson, PlanJson } from "./types.js";
 
 type IdRow = InstanceMark & { id?: string };
 /** The rows that declare an id, in the order the source reads them; a dimension has none. */
@@ -45,7 +46,7 @@ const AUTO: Record<(typeof ID_ROWS)[number] | "dims", (row: Record<string, unkno
 /**
  * One frame (the root, or a component body) with every id declared once; `renames` grows, and
  * `rewrites` with the path of each wall reference that was moved to a renamed wall. `into` takes
- * the walls that were moved (old id to new), for a reference from outside the frame.
+ * the walls that were moved, for a reference from outside the frame.
  */
 function uniqueIds<T extends PlanBodyJson>(
   frame: T,
@@ -134,10 +135,12 @@ function uniqueIds<T extends PlanBodyJson>(
 }
 
 /**
- * `frame` with each reference that can only name a wall (`wall`, `on.wall`, `against_wall`) moved
- * to the wall's new name; `rewrites` grows by the path of each. With no wall left under the id the
- * reference would name nothing (`E_ATTACH_WALL_REF`). A category word still names its walls, and
- * is left.
+ * `frame` with each reference that can only name a wall (`wall`, `on.wall`, `against_wall`, and a
+ * target of an `align`, `offset` or `fixed` keep) moved to the wall's new name; `rewrites` grows by the
+ * path of each. With no wall left under the id the reference would name nothing (`E_ATTACH_WALL_REF`).
+ * A category word still names its walls, and is left. So is a target a keep reads as a room's datum:
+ * `a.left` is the left edge of `a`, also where the instance `a` has a wall `left`. No opening or piece can
+ * have kept the id: walls are read first, and only a room is preferred to them.
  */
 function followWalls<T extends PlanBodyJson>(
   frame: T,
@@ -176,6 +179,24 @@ function followWalls<T extends PlanBodyJson>(
     put("furniture", i, { ...row, against_wall: moved.get(row.against_wall)! } as IdRow);
     rewrites.push(`${base}/furniture/${i}/against_wall`);
   });
+  ((Array.isArray(frame.keeps) ? frame.keeps : []) as unknown as Array<Record<string, unknown> | null>).forEach(
+    (k, i) => {
+      if (k === null || typeof k !== "object" || !Array.isArray(k.targets)) return;
+      if (k.form !== "align" && k.form !== "offset" && k.form !== "fixed") return;
+      const targets = (k.targets as unknown[]).map((t, n) => {
+        if (typeof t !== "string") return t;
+        const at = t.indexOf(" segment ");
+        const wall = moved.get(at < 0 ? t : t.slice(0, at));
+        if (!wall || (at < 0 && splitDatum(t))) return t;
+        rewrites.push(`${base}/keeps/${i}/targets/${n}`);
+        return at < 0 ? wall : wall + t.slice(at);
+      });
+      if (targets.every((t, n) => t === (k.targets as unknown[])[n])) return;
+      copy ??= { ...frame };
+      if (copy.keeps === frame.keeps) copy.keeps = [...(frame.keeps ?? [])];
+      copy.keeps![i] = { ...k, targets } as unknown as KeepJson;
+    },
+  );
   return copy ?? frame;
 }
 
@@ -215,7 +236,7 @@ export function renameRepeatedIds(model: PlanJson): { model: PlanJson; note?: Di
   const refs =
     rewrites.length === 0
       ? "A reference to such an id (a door's `relation`, a fixture's `room`) still means the row that keeps it: the first room that declares it, else the first row."
-      : `A reference that names a room (a door's \`relation\`, a fixture's \`room\`) still means the room that keeps the id. One that names a wall (\`wall\`, \`on.wall\`, \`against_wall\`) was rewritten to follow a renamed wall: ${rewrites
+      : `A reference that names a room (a door's \`relation\`, a fixture's \`room\`) still means the room that keeps the id. One that names a wall (\`wall\`, \`on.wall\`, \`against_wall\`${rewrites.some((p) => p.includes("/keeps/")) ? ", a keep's target" : ""}) was rewritten to follow a renamed wall: ${rewrites
           .slice(0, LISTED)
           .join(", ")}${rest(rewrites.length)}.`;
   return {

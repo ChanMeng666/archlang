@@ -17,6 +17,7 @@ export function keepSummary(r: KeepResult): KeepSummary {
     form: r.form,
     grade: r.grade,
     ...(r.level !== undefined ? { level: r.level } : {}),
+    ...(r.instance !== undefined ? { instance: r.instance } : {}),
     targets: r.targets,
     holds: r.holds,
     residual_mm: r.ratio ? 0 : mmNumber(r.h),

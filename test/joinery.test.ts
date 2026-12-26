@@ -13,7 +13,7 @@
  * two faces down inside its poché.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import type { Point } from "../src/ast.js";
 import { arcAngleOffset, arcFromChord, arcPointAt, distPointToArc } from "../src/geometry/arc.js";
@@ -182,6 +182,51 @@ const fromOtherEnd = (w: WallSpec): WallSpec => ({
 });
 
 const RAD = Math.PI / 180;
+
+describe("endpoint reuse in the split (RM7.1)", () => {
+  // Only count the join's own interner. Building the bands and cuts uses a separate one.
+  function counted(specs: WallSpec[]) {
+    const { walls, cuts, groups } = build(specs);
+    const spy = vi.spyOn(PointInterner.prototype, "get");
+    try {
+      const { outline } = joinWalls(walls, cuts, groups);
+      return { outline, calls: spy.mock.calls.length };
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  const wall = { points: [P(0, 0), P(4000, 0)], thickness: 200 };
+
+  it("looks up each of the twelve corners once, including the two cuts on coincident faces", () => {
+    const { outline, calls } = counted([
+      {
+        ...wall,
+        openings: [
+          { at: P(1000, 0), width: 500 },
+          { at: P(2000, 0), width: 600 },
+        ],
+      },
+    ]);
+    expect(calls).toBe(12);
+    expect(outline.map((loop) => bandBBox([loop])).sort((a, b) => a.minX - b.minX)).toEqual([
+      { minX: -100, minY: -100, maxX: 750, maxY: 100 },
+      { minX: 1250, minY: -100, maxX: 1700, maxY: 100 },
+      { minX: 2300, minY: -100, maxX: 4100, maxY: 100 },
+    ]);
+  });
+
+  it("still looks up all four crossings when two miss an endpoint by just 0.01 mm", () => {
+    const { outline, calls } = counted([wall, { points: [P(0.01, -1000), P(0.01, 1000)], thickness: 200 }]);
+    expect(calls).toBe(8 + 4);
+    const vertices = allVerts(outline);
+    for (const y of [-100, 100]) {
+      expect(vertices).toContainEqual(P(-100, y));
+      expect(vertices).not.toContainEqual(P(-99.99, y));
+      expect(vertices).toContainEqual(P(100.01, y));
+    }
+  });
+});
 
 /* ------------------------------------------------------------------ junctions */
 

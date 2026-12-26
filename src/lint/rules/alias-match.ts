@@ -19,6 +19,7 @@ import type { Diagnostic } from "../../diagnostics.js";
 import type { UseKind } from "../../ast.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
+import { nameOrId, writtenLabel } from "../../element-name.js";
 
 /** Human phrasing for a use kind in the advisory message. */
 const USE_PHRASE: Record<UseKind, string> = {
@@ -52,8 +53,8 @@ export const aliasMatch: LintRule = {
       // Authored `uses` is explicit intent — nothing to advise.
       if (r.uses && r.uses.length > 0) continue;
 
-      const text = r.label ?? r.id;
-      const { uses, aliases } = classifyLabelUses(text);
+      const { uses, aliases } = classifyLabelUses(nameOrId(r));
+      const named = writtenLabel(r) !== undefined;
       if (aliases.length === 0) continue;
 
       const label = labelOf(r);
@@ -67,13 +68,12 @@ export const aliasMatch: LintRule = {
         ...at(r),
         // A room with no label is classified from its id, so its message names the room by where it
         // stands and leaves the id (and the word taken from it) to the hint (PS2.22).
-        message:
-          r.label !== undefined
-            ? `Room "${label}" reads as ${inferred} only from the indirect term ${aliasWords} — its classification is a guess.`
-            : `${capFirst(placeOf(r))} reads as ${inferred} only from an indirect term in its id — its classification is a guess.`,
+        message: named
+          ? `Room "${label}" reads as ${inferred} only from the indirect term ${aliasWords} — its classification is a guess.`
+          : `${capFirst(placeOf(r))} reads as ${inferred} only from an indirect term in its id — its classification is a guess.`,
         hints: [
           `Add \`uses ${usesText}\` to state the room's function explicitly.`,
-          ...(r.label !== undefined ? [] : [`The term is ${aliasWords}, taken from the room's id \`${r.id}\`.`]),
+          ...(named ? [] : [`The term is ${aliasWords}, taken from the room's id \`${r.id}\`.`]),
         ],
         ...(r.span
           ? {

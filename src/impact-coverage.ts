@@ -21,7 +21,8 @@ export interface ImpactCoveragePart {
   /** `compared`: the storeys in `before` and `after` were; one with no row there is unchanged as
    *  that part reads it (`not_read`). `not_compared`: none were (`reason`). `unresolved`: a side does not resolve. */
   status: "compared" | "not_compared" | "unresolved";
-  /** `budget`: the comparison exceeded its steps or found a cyclic or too deeply nested plugin value.
+  /** `budget`: the comparison exceeded its steps or found a cyclic or too deeply nested plugin value,
+   *  or what bound the names of a side was not read whole.
    *  `no_common_storey`: it pairs storeys by their number, and no number is on both sides. */
   reason?: "budget" | "no_common_storey";
   before: ImpactStorey[];
@@ -68,6 +69,9 @@ const WALLS_NOT_READ = [
   "status",
   "within_tolerance",
 ].map((k) => `wall.${k}`);
+/** A storey's own figures, which are no element's: an edit of one that moves an element shows as that
+ *  element's row, and `describe().heights` has the figures themselves (RM2.3). */
+const STOREY_NOT_READ = ["height", "clear", "slab"].map((k) => `level.${k}`);
 /** What the storeys above the lowest leave to `elements`: a mark of the whole plan, all of it. */
 const MARKS_NOT_READ = ["section"];
 /** What the roof comparison leaves out (`src/diff-roofs.ts`, "What is compared"), of a roof window
@@ -111,7 +115,7 @@ export function coverageOf(
   const lowest = (): ImpactCoveragePart => part(a ? [a.lowest] : [], b ? [b.lowest] : []);
   const every = (budget = false): ImpactCoveragePart => part([...sa], [...sb], budget);
   const elements = exhausted.elements ? part([], [], true) : lowest();
-  if (elements.status === "compared") elements.not_read = [...WALLS_NOT_READ];
+  if (elements.status === "compared") elements.not_read = [...WALLS_NOT_READ, ...STOREY_NOT_READ];
   const roofs = every(exhausted.roofs);
   if (roofs.status === "compared") {
     const lowestOnly = !exhausted.elements && sa.length === 1 && sb.length === 1 && a!.lowest === b!.lowest;
@@ -131,7 +135,7 @@ export function coverageOf(
       else delete others.not_compared;
     }
     if (others.status === "compared")
-      others.not_read = [...(a?.marked || b?.marked ? MARKS_NOT_READ : []), ...WALLS_NOT_READ];
+      others.not_read = [...(a?.marked || b?.marked ? MARKS_NOT_READ : []), ...WALLS_NOT_READ, ...STOREY_NOT_READ];
   }
   return {
     storeys: { before: a ? [...sa] : null, after: b ? [...sb] : null },

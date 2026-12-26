@@ -36,6 +36,7 @@ import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
 import { VERTICAL_KINDS } from "../vertical.js";
 import { ROOM_TYPES } from "./room-type-uses.js";
 import { OPENING_KIND_ENUM } from "./from-json.js";
+import { KEEP_JSON_FORMS, KEEP_JSON_GRADES, KEEP_JSON_MEASURES } from "./keep-json.js";
 import { pure } from "../pure.js";
 
 const POINT_SCHEMA = {
@@ -102,6 +103,7 @@ const BODY_SCHEMA = {
     columns: { $ref: "#/properties/columns" },
     outdoor: { $ref: "#/properties/outdoor" },
     fences: { $ref: "#/properties/fences" },
+    keeps: { $ref: "#/properties/keeps" },
   },
 } as const;
 
@@ -659,6 +661,33 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             items: POINT_SCHEMA,
           },
           closed: { type: "boolean", description: "Whether the run closes back to its first vertex." },
+        },
+      },
+    },
+    keeps: {
+      type: "array",
+      description:
+        "Invariants the plan declares (`keep`): checked when it is compiled, never solved, and drawn as nothing. A broken `hard` one is reported (W_KEEP_VIOLATED). Omitted when the plan has none. A keep that reads an axis, another storey or the lot is not representable.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["form", "targets"],
+        properties: {
+          form: {
+            enum: [...KEEP_JSON_FORMS],
+            description:
+              "`align`: the targets stand on one line. `equal`: they have one `measure`. `offset`: the first stands `mm` right of or below the second (negative: left or above). `min clear`: the room has `mm` free between wall faces. `fixed`: the target stands at `mm`.",
+          },
+          measure: { enum: [...KEEP_JSON_MEASURES], description: "What `equal` compares. Required there only." },
+          targets: {
+            type: "array",
+            minItems: 1,
+            items: { type: "string" },
+            description:
+              "What it names, in order: a rectangular room's edge or centre line (`liv.right`, `liv.cx`), a wall id (`p`, or `p segment 1` of a wall with several), or a room, opening or furniture id where the form reads one.",
+          },
+          mm: { type: "number", description: "The length of `offset`, `min clear` and `fixed`. Required there only." },
+          grade: { enum: [...KEEP_JSON_GRADES], description: "How strictly it is meant. Defaults to `hard`." },
         },
       },
     },

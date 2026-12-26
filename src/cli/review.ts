@@ -12,8 +12,8 @@
  * randomness), so the same source always yields the same SVG bytes.
  *
  * One mark per diagnostic, never merged: two warnings from one statement (a `for` body, a
- * component placed twice) are two marks. A diagnostic carries a span, not an element id, so when
- * several elements share the span it is laid at the one its instance or a quoted id tells
+ * component placed twice) are two marks. When several elements share the span, the mark is laid at the
+ * one recorded as the diagnostic was raised, else the one its instance or a quoted id tells
  * (`src/diagnostic-element.ts`, shared with `impact`); when nothing tells, the sheet rings none of
  * them and says so in the legend.
  */
@@ -27,7 +27,9 @@ import { roomLabelAnchor } from "../elements/room.js";
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RRoom, RWall, ResolvedElement } from "../ir.js";
 import { diagnosticLocator } from "../diagnostic-element.js";
+import { ownerOfSpan } from "../diagnostic-owner.js";
 import { roomRing } from "../geometry/room-ring.js";
+import { echoLabel, isCut } from "../element-name.js";
 import { fmt2 } from "../num-format.js";
 import { textWidth } from "../text-metrics.js";
 import { xmlText } from "../text-safe.js";
@@ -459,17 +461,28 @@ export function reviewSheetAndWarnings(
       if (!ringFor(a.element, mark)) mark.unringed = { reason: "not-drawn" };
     } else mark.unringed = a.unringed;
     // A room overlap names TWO rooms and its span holds one: ring the other too when its
-    // label names exactly one room on this storey; otherwise say it is not ringed. Both found by
-    // their labels (two copies of a loop's one statement, say): nothing is left to explain.
-    if (d.code === "W_ROOM_OVERLAP") {
+    // check recorded it, else when its label names exactly one room on this storey; otherwise say it
+    // is not ringed. Both found by their labels: nothing is left to explain.
+    const other = ownerOfSpan(d.span)?.other;
+    const partner = other === undefined ? undefined : rooms.filter((r) => r.id === other);
+    if (partner?.length === 1 && "element" in a) ringFor(partner[0]!, mark);
+    else if (d.code === "W_ROOM_OVERLAP") {
       const m = /^Rooms "(.*)" and "(.*)" overlap$/.exec(d.message);
       const held = "element" in a ? a.element.id : undefined;
       for (const name of m ? [m[1]!, m[2]!] : []) {
-        const named = rooms.filter((r) => r.label === name);
+        // The message quotes a long label cut, so it is compared as quoted.
+        const named = rooms.filter((r) => echoLabel(r) === name);
         if (named.length === 1) {
           if (named[0]!.id !== held) ringFor(named[0]!, mark);
         } else if (!named.some((r) => r.id === held) && mark.unringed === undefined)
           mark.unringed = named.length > 1 ? { reason: "repeated", copies: named.length } : { reason: "not-drawn" };
+      }
+      // Two long names alike as far as they are quoted are told apart by place, in words: the other room
+      // is then the one the warning's note points at.
+      const near = d.relatedSpans?.[0]?.span;
+      if (!m && near && "element" in a && isCut(a.element as RRoom)) {
+        const noted = rooms.filter((r) => r.span?.start === near.start && r.span.end === near.end && r.id !== held);
+        if (noted.length === 1) ringFor(noted[0]!, mark);
       }
       if (mark.ringed.length > 1) delete mark.unringed;
     }

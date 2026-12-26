@@ -149,7 +149,8 @@ solving. The owner ruled that these numbers go there, under the existing `W_KEEP
 - A corner lot has one `street`, so its second frontage reads as a side; a floor below ground
   counts in the ratio like any other storey. An author who needs otherwise writes the numbers that
   hold for the reading given here.
-- Plan JSON drops these keeps as it drops every keep.
+- Plan JSON drops these keeps. *(Amended 2026-12-26: it now carries the other keeps in `keeps`; a site keep
+  is still dropped and named among the dropped clauses, as are `stacked` and a keep that names a positioning axis.)*
 
 ## Alternatives considered
 

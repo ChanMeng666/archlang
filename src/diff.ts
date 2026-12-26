@@ -48,6 +48,7 @@ import {
 import { keepHalfOf } from "./keep-summary.js";
 import { pushAll } from "./many.js";
 import { numberedNote, placedOpenings } from "./pair-openings.js";
+import { nameOrId } from "./element-name.js";
 
 /** A room's area may drift by this much (m²) before it counts as resized. */
 const AREA_EPS_M2 = 0.05;
@@ -913,7 +914,7 @@ function diffStorey(
   const geometricRooms = new Set<string>();
   for (const r of base.rooms) {
     if (r.change === "relabeled") continue;
-    changedRooms.set(r.id, r.label ?? r.id);
+    changedRooms.set(r.id, nameOrId(r));
     if (r.change === "moved" || r.change === "resized" || r.change === "reshaped") geometricRooms.add(r.id);
   }
   base.walls = diffWalls(fabricBefore.walls, fabricAfter.walls, changedRooms, geometricRooms, renames, areas?.wallRows);
@@ -1003,7 +1004,7 @@ export function diffSides(
   if (roofs.omitted) base.roofsOmitted = roofs.omitted;
   if (areas) areas.roofs = roofs;
 
-  const name = (id: string, label?: string) => label ?? id;
+  const name = (id: string, label?: string) => nameOrId({ id, label });
   const mm = (v: number) => `${roundAway(v)} mm`;
   const m2 = (v: number) => `${v.toFixed(1)} m²`;
 

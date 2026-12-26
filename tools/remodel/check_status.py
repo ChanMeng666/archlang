@@ -15,8 +15,8 @@ from reconcile import CLI, ROOT, require
 SCRIPT = Path(__file__).with_name("derive_status.py")
 CASES = []
 # What the comparison says it does not read, of any storey it compared, and of roofs with one storey and with several.
-WALL_WORDS = {"wall.category", "wall.demolished", "wall.height", "wall.load_bearing", "wall.material", "wall.retaining",
-              "wall.status", "wall.within_tolerance"}
+WALL_WORDS = {"level.clear", "level.height", "level.slab", "wall.category", "wall.demolished", "wall.height",
+              "wall.load_bearing", "wall.material", "wall.retaining", "wall.status", "wall.within_tolerance"}
 ONE_STOREY = {"roof.demolished_one_side"}
 STOREYS = {"roof.ceiling", "roof.demolished", "roof.edges", "roof.overhang", "roof.status", "roof.within_tolerance"}
 ROOF_STATUS = "the written status of a roof"
@@ -157,10 +157,10 @@ FLAT = """component flat() {
     walls from rooms exterior 200 partition 100
   }"""
 X, Y = "place flat() as x at (0,0)", "place flat() as y at (9000,0)"
-case("30 the walls of two placed flats share a name, and one flat moves", plan(FLAT, X, Y),
+case("30 the exterior walls of two placed flats are told apart, and one flat moves", plan(FLAT, X, Y),
      plan(FLAT, X, Y.replace("9000", "9030")),
-     [(None, EXTERIOR, KEPT), (None, 'the partition between "x.a" and "x.b"', KEPT),
-      (None, 'the partition between "y.a" and "y.b"', moved(30))], undecided=[f"wall {EXTERIOR}"])
+     [(None, f"{EXTERIOR} in x", KEPT), (None, f"{EXTERIOR} in y", moved(30)),
+      (None, 'the partition between "x.a" and "x.b"', KEPT), (None, 'the partition between "y.a" and "y.b"', moved(30))])
 case("31 a wall is drawn from its other end, and the shell with a point more", plan(SHELL, P),
      plan(SHELL.replace("(8000,0)", "(4000,0) (8000,0)"), P.replace("(4000,0) (4000,5000)", "(4024,5000) (4024,0)")),
      [(None, "shell", KEPT), (None, "p", moved(24))])
@@ -314,9 +314,10 @@ case("69 a wall marked new stands on the upper storey", storeys(0, SHELL, SHELL 
      storeys(0, SHELL, SHELL + "\n" + P.replace(" {", " status new {")),
      [(0, "shell", KEPT), (1, "shell", KEPT), (1, "p", KEPT)], contradictions=[(1, "p", "new", KEPT)])
 LONG = wall("z", "(0,0) (12000,0)")
-case("70 two placed flats of one wall name lie on one planned wall", plan(FLAT, X, Y), plan(LONG),
+case("70 the exterior walls of two placed flats lie on one planned wall", plan(FLAT, X, Y), plan(LONG),
      [(None, 'the partition between "x.a" and "x.b"', GONE), (None, 'the partition between "y.a" and "y.b"', GONE)],
-     undecided=[(f"wall {EXTERIOR}", {"z": 9000}), (f"wall {EXTERIOR}", {"z": 9000}), ("wall z", {EXTERIOR: 9000})])
+     undecided=[(f"wall {EXTERIOR} in x", {"z": 6000}), (f"wall {EXTERIOR} in y", {"z": 3000}),
+                ("wall z", {f"{EXTERIOR} in x": 6000, f"{EXTERIOR} in y": 3000})])
 
 
 def stand_in(folder, edit):

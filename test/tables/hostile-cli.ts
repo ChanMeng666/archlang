@@ -136,7 +136,7 @@ export const WITH: Readonly<Record<string, (c: Ctx) => string[]>> = {
 /**
  * What a choice needs beside it, by `command flag=choice`. A PNG is drawn 400 pixels wide: at the
  * default of one pixel a millimetre a ring of 258 rooms, 70 m across, asked for a raster of 20 GB
- * and the process was aborted (card RM9.590). The largest ring of the table is 34 rooms, 27 × 30 m;
+ * which is refused (card RM9.590). The largest ring of the table is 34 rooms, 27 × 30 m;
  * its longest row is the chain of 64 rooms, 192 m.
  */
 export const WITH_CHOICE: Readonly<Record<string, readonly string[]>> = {
@@ -292,8 +292,8 @@ const draws = (source: string): boolean => {
  * (`renderArtifact`, `src/cli/serialize.ts`) and reports it as a failed run. So three things are a
  * crash here. Exit 1, the CLI's internal-error status, which no row of the table may earn. A JSON
  * reply whose `error_kind` is `internal`. And exit 2, "your plan is wrong", on a plan that draws,
- * with no diagnostic code anywhere in the output: `preview` reports a renderer's exception that
- * way, having dropped its message (`src/cli/commands-render.ts`, card RM9.590). The commands of
+ * with no diagnostic code anywhere in the output: `preview --ascii` reported a renderer's exception
+ * that way, having dropped its message, until card RM9.590. The commands of
  * {@link ANSWERS_IN_WORDS} are the exception to the third.
  * `--quiet` prints nothing by design, so there the status is all there is: 0 or 2.
  */

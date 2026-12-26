@@ -70,7 +70,7 @@ export const NOTES = Object.freeze({
   "rules-differ":
     "the drafts' checks carry different rule labels (or a label other than the one impact() compares with), so a code that came or went may be the rules, not the edit; no difference is shown as new or fixed",
   unpairable:
-    "this diagnostic cannot be tied to one object, so impact() may pair the wrong copies, and a move from one copy to another reads as unchanged",
+    "this diagnostic cannot be tied to one object by what it says (its code, span and storey), so this list shows no difference as new or fixed; where impact() can tell the copy a finding was raised on, new-diagnostics names one that moved",
   "coverage-changed":
     "the two drafts' checks skipped different things, so a finding that came or went may be a rule that stopped or started judging, not the edit; no difference is shown as new or fixed",
   "finding-changed":
@@ -238,9 +238,9 @@ function statementsOf(source) {
 
 /**
  * Diagnostics whose innermost statement makes more than one element (a `for` loop's body, the
- * walls of `walls from rooms`): `impact()` names the copy only where the diagnostic tells which (its
- * instance, an id it quotes); otherwise it lists the copies under `among` and pairs by the statement,
- * so a warning that moves from one copy to another can read as unchanged.
+ * walls of `walls from rooms`): the span both copies share does not tell them apart, so this list
+ * refuses. `impact()` knows the copy a finding was raised on (RM2.3), but not one of `walls from rooms`
+ * or one read back from JSON.
  */
 function sharedStatement(draft, statements, diagnostics) {
   const notes = [];

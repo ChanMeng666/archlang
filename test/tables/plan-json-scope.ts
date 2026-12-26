@@ -69,7 +69,12 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     note: "each storey is its own document in `pages`; the `level` header is not carried",
   },
   { form: "zone", status: "dropped", dropped: ["zone"], note: "its rooms travel" },
-  { form: "keep", status: "dropped", dropped: ["keep"], note: "ADR 0033; plan-soundness PS4.10 would carry them" },
+  {
+    form: "keep",
+    status: "partial",
+    dropped: ["keep"],
+    note: "`keeps[]` (PS4.10): each keep of the storey with its length evaluated; one that reads an axis, another storey, the lot or an instance exported flattened is dropped",
+  },
   { form: "let, for, if … else, while, set, assignment", status: "by-result", note: "the elements they make" },
   { form: "strip", status: "by-result", note: "the rooms it expands to" },
   {

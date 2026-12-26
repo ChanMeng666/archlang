@@ -73,6 +73,7 @@ export const READERS: Readonly<Record<string, Reader>> = {
   taste: (s) => core.taste(s),
   takeoffSummary: (s) => core.takeoffSummary(s),
   planToJson: (s) => core.planToJson(s),
+  measuredKeeps: (s) => core.measuredKeeps(s),
   suggestTopology: (s) => core.suggestTopology(s),
   format: (s) => core.format(s),
   formatChecked: (s) => core.formatChecked(s),
@@ -404,4 +405,6 @@ export function factReaders(): Record<string, Reader> {
 export const BARREN: Readonly<Record<string, string>> = {
   codeActions:
     "offers the fixes of compile errors, and every row of the table compiles; `test/hostile-inputs-facts.test.ts` asserts it offers the fix of the `bad-door-width` source",
+  measuredKeeps:
+    "answers nothing for a plan that writes no `keep`, and no row of the table writes one; `test/plan-json-keeps.test.ts` reads its answers",
 };

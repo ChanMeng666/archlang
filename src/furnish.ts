@@ -107,6 +107,7 @@ import { type EdgeLine, extremeRuns, rectilinear, rectInRing, ringParts, runRect
 import { piecesOf, verticalsOf } from "./vertical.js";
 import { kindsWith } from "./elements/facets.js";
 import { maxOf, pushAll } from "./many.js";
+import { nameOrId } from "./element-name.js";
 
 // ---------------------------------------------------------------------------
 // the table
@@ -379,7 +380,7 @@ export function furnishStage(
   /** How a note names a room: its authored id, or its label when it has none. */
   const nameOf = (room: RRoom): string => {
     const level = levelOf.get(room);
-    const name = room._idAuthored === true ? `"${room.id}"` : `the room "${room.label ?? room.id}"`;
+    const name = room._idAuthored === true ? `"${room.id}"` : `the room "${nameOrId(room)}"`;
     return level === undefined ? name : `${name} (level ${level})`;
   };
 
@@ -560,7 +561,7 @@ export function furnishStage(
           room,
           room._instance !== undefined
             ? `${said(room)} was not furnished — ${instanceAdvice(room, bodyOf(room))}`
-            : `the room "${room.label ?? room.id}"${levelOf.has(room) ? ` (level ${levelOf.get(room)})` : ""} has no \`id=\` of its own to place furniture \`in\` — give it one`,
+            : `the room "${nameOrId(room)}"${levelOf.has(room) ? ` (level ${levelOf.get(room)})` : ""} has no \`id=\` of its own to place furniture \`in\` — give it one`,
         );
         return;
       }

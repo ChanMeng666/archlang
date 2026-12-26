@@ -12,6 +12,7 @@
  */
 
 import type { Diagnostic } from "./diagnostics.js";
+import { ownerOfSpan } from "./diagnostic-owner.js";
 import { distToPolygonEdge, pointInPolygon } from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
 import type { RDoor, ROpening, RRoom, RWindow, ResolvedElement } from "./ir.js";
@@ -99,7 +100,8 @@ export function* quotedWords(text: string): Generator<string> {
 
 /**
  * A reader over the elements of one storey. For a diagnostic of a statement that made several
- * elements it names, in this order: the one in the diagnostic's own instance; the one whose id a
+ * elements it names, in this order: the one in the diagnostic's own instance; the one it was raised on
+ * (`src/diagnostic-owner.ts`; a diagnostic read back from JSON has no such record); the one whose id a
  * hint quotes, or, for a diagnostic of `compile()` (`quotesIds`), the message (a `lint` message quotes
  * labels, and a label can be spelled like another copy's id); the one tied room nearest the one door,
  * window or opening a hint quotes. Otherwise none: `among` lists what is left. A diagnostic that
@@ -179,6 +181,10 @@ export function diagnosticLocator(
       for (const e of pool) pushTo(ids, e.id, e);
       idsOf.set(pool, ids);
     }
+    // The element it was raised on, where that was recorded and is one of these.
+    const owner = ownerOfSpan(d.span)?.id;
+    const raisedOn = owner === undefined ? undefined : ids.get(owner);
+    if (raisedOn?.length === 1) return { ...whole, element: raisedOn[0] };
     const hints = (d.hints ?? []).join("\n");
     for (const text of quotesIds ? [hints, d.message] : [hints]) {
       const named = new Set<ResolvedElement>();
