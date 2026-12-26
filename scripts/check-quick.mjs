@@ -44,7 +44,7 @@
  *      inputs (`textGuards`; no cap beyond the three files): `lint-fix-texts` by the error catalogue,
  *      `src/fix-producers.ts` or a `src/` module whose own text composes fix text (`composesFixText`), `opaque-literal-guard` by `.gitleaksignore`,
  *      a path it names, the IndexNow key or the catalogue, `docs-flags` by a page that test reads (deleted
- *      or renamed away too), both by a module they import; and, for a change under `src/`, the cheapest reachable tests
+ *      or renamed away too), both by a module they import; and, for a change under `src/`, the reachable tests, distinct surfaces first,
  *      that pin their output over the examples corpus (`corpusPins`; within `--pins` recorded seconds); and the
  *      tests whose expectations are written by hand, the snapshots and those named after a changed module that the
  *      rules above left out (`handTests`; within 60 recorded seconds, and besides them each changed module's nearest

@@ -142,6 +142,7 @@ function budgetCheck(root, table, written) {
     files,
     durations: table,
     related: nearestTests(root, [BUDGET_PICKS.pinsFrom]),
+    report: (line) => console.log(`budget cost: ${line}`),
   });
   if (misses.length === 0) {
     console.log("budget check: every BUDGET_PICKS pick fits, at the table and 1.3 times it");
