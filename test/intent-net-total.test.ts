@@ -3,7 +3,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe as suite, expect, it } from "vitest";
-import { describe, type Intent, intentScope, validateIntent } from "../src/index.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { checkPredicates, compileIntent, describe, type Intent, intentScope, validateIntent } from "../src/index.js";
+import { boxPairs, storeyNetRange } from "../src/intent.js";
+import { resolvePlan } from "../src/resolve-full.js";
 import { runArch } from "./helpers/cli.js";
 
 /** A rectangle by its corners, in whole mm. */
@@ -278,6 +281,26 @@ suite("floor shared by too little for W_ROOM_OVERLAP is still counted once", () 
     [4999, 0, 9999, 10_000],
   ];
 
+  it("slanted rooms overlap by 1 mm along the whole 3000 mm run", () => {
+    const src = cover(
+      "room polygon (0,0) (3000,0) (4000,3000) (1000,3000)\n" +
+        "room polygon (2999,0) (5999,0) (6999,3000) (3999,3000)",
+    );
+    expect(read(src, { min: 18 }).result.diagnostics.map((d) => d.code)).not.toContain("W_ROOM_OVERLAP");
+    expect(around(src, 5999 * 3000)).toEqual(EXACT);
+  });
+
+  it("a slanted room covers the last 1 mm of a half-disc", () => {
+    const src = cover(
+      "room polygon (-2000,0) arc (2000,0) radius 2000 cw (0,0)\n" +
+        "room polygon (-2000,-1) (2000,-1) (3000,2999) (-3000,2999)",
+    );
+    // Above the trapezoid only a circular segment remains, cut 1 mm from the centre.
+    const segment = 2000 ** 2 * Math.acos(1 / 2000) - Math.sqrt(2000 ** 2 - 1);
+    expect(read(src, { min: 21 }).result.diagnostics.map((d) => d.code)).not.toContain("W_ROOM_OVERLAP");
+    expect(around(src, 5000 * 3000 + Math.round(segment))).toEqual(EXACT);
+  });
+
   it("two rooms 1 mm into each other cover 99.99 m², not the 100 printed", () => {
     const { net, scope, result } = read(plan({ rooms: thin }), { min: 100 });
     expect(result.diagnostics.map((d) => d.code)).not.toContain("W_ROOM_OVERLAP");
@@ -315,6 +338,119 @@ suite("floor shared by too little for W_ROOM_OVERLAP is still counted once", () 
     const s: Storey = { rooms: [...pair, [9000, 0, 12_000, 5003], [11_999, 1, 15_000, 5003]] };
     expect(netMm2(s)).toBe(11_999 * 5003 + 3001 * 5002 + 1);
     expect(around(plan(s), netMm2(s))).toEqual(EXACT);
+  });
+});
+
+suite("the centreline band on a plan with an overlap (RM9.607)", () => {
+  const pair = (width: number): Storey => ({
+    rooms: [
+      [0, 0, 3000, 1000],
+      [2000, 0, width, 1000],
+    ],
+  });
+
+  it("checks both edges on the covered width, even after a JSON round trip", () => {
+    for (const width of [3999, 4000, 4001]) {
+      const src = plan(pair(width));
+      const s = describe(src);
+      expect(s.ok).toBe(true);
+      expect(s.diagnostics.map((d) => d.code)).toContain("W_ROOM_OVERLAP");
+      expect(s.totals).toMatchObject({ floor_area_m2: 4, net_floor_area_m2: 4 });
+      for (const band of [{ min: 4 }, { max: 4 }]) {
+        const intent = { totalAreaM2: { ...band, source: "brief" } };
+        const pass = band.min ? width >= 4000 : width <= 4000;
+        expect(validateIntent(src, intent).ok).toBe(pass);
+        expect(checkPredicates(compileIntent(intent), JSON.parse(JSON.stringify(s)))[0]!.pass).toBe(pass);
+      }
+    }
+    expect(read(plan(pair(4001)), { max: 4 }).result.violations[0]?.message).toBe(
+      "intent /totalAreaM2: total 4.001 m² outside [0, 4] (the brief's words)",
+    );
+  });
+
+  it("a union and the row sum may print the same hundredth", () => {
+    const src = cover("room at (0,0) size 2000x1000\nroom at (1998,0) size 2000x1000");
+    expect(describe(src).totals.floor_area_m2).toBe(4);
+    expect(read(src, { min: 4 }).result.ok).toBe(false);
+    expect(read(src, { min: 3.998, max: 3.998 }).result.ok).toBe(true);
+  });
+
+  it("adds each union once, then the other rooms, across storeys with reused ids", () => {
+    const one = pair(4001);
+    const two: Storey = { rooms: [...one.rooms, [6000, 0, 9000, 1000], [8000, 0, 10_001, 1000]] };
+    const three: Storey = { rooms: [[0, 0, 1001, 1000]] };
+    const src = plan(two, one, three);
+    const mm2 = netMm2(two) + netMm2(one) + netMm2(three);
+    expect(mm2).toBe(13_004_000);
+    const s = describe(src);
+    expect(s.totals.floor_area_all_levels_m2).toBe(13);
+    expect(read(src, { min: m2(mm2), max: m2(mm2) }).result.ok).toBe(true);
+    expect(read(src, { max: m2(mm2 - 1) }).result.ok).toBe(false);
+    s.levels![0]!.totals.floor_area_m2 = 9;
+    const preds = compileIntent({ totalAreaM2: { min: 14, max: 14, source: "brief" } });
+    expect(checkPredicates(preds, s)[0]?.pass).toBe(true);
+  });
+
+  it("uses the true curve of a circle or half-disc and ignores standing walls", () => {
+    const half = "room at (0,-2000) size 2000x4000";
+    const wall = "wall partition thickness 100 { (0,-2000) (0,2000) }";
+    for (const [room, extra] of [
+      ["room circle at (0,0) radius 2000", 2 * Math.PI],
+      ["room polygon (-2000,0) arc (2000,0) radius 2000 cw (0,0)", Math.PI],
+    ] as const) {
+      const src = cover([room, half, wall].join("\n"));
+      const mm2 = 8_000_000 + Math.round(extra * 1_000_000);
+      expect(describe(src).totals.floor_area_m2).toBe(extra > 4 ? 14.28 : 11.14);
+      const { result, verdict } = read(src, { min: m2(mm2), max: m2(mm2) });
+      expect([result.ok, verdict]).toEqual([true, "outside"]);
+    }
+  });
+});
+
+suite("room pair charges and conservative bounds (RM9.607)", () => {
+  // Run the same storey with the allowance left by earlier levels. No large filler plan is needed.
+  const range = (src: string, left: number) => {
+    const { ir, diagnostics } = resolvePlan(src);
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const used = MAX_EVAL_STEPS - left;
+    const result = withStepMeter(used, () => storeyNetRange(ir!));
+    expect(result).toHaveProperty("value");
+    return { ...("value" in result ? result.value : undefined), spent: result.used - used };
+  };
+
+  it("charges even the pairs that miss on the other axis, before visiting the first match", () => {
+    const { ir } = resolvePlan(
+      cover(
+        "room at (0,0) size 3000x3000\nroom at (1000,1000) size 3000x3000\nroom at (3000,2000) size 3000x3000\nroom at (4000,0) size 3000x1000",
+      ),
+    );
+    const rooms = ir!.elements.filter((r) => r.kind === "room");
+    const boxes: number[] = [];
+    // x admits (0,1), (1,2), (2,3). The last misses on y. Four rooms cost 4 × 4 × 4.
+    const visit = () => boxPairs(rooms, (_a, _b, area) => boxes.push(area));
+    expect(withStepMeter(MAX_EVAL_STEPS - 66, visit)).toEqual({ used: MAX_EVAL_STEPS - 2, value: false });
+    expect(boxes).toEqual([]);
+    expect(withStepMeter(MAX_EVAL_STEPS - 67, visit)).toEqual({ used: MAX_EVAL_STEPS, value: true });
+    expect(boxes).toEqual([4_000_000, 2_000_000]);
+  });
+
+  it("takes every shared strip off the sum if the group sweep is refused", () => {
+    const src = cover("for i in 0..3 { room at (i * 999,0) size 1000x1000 }");
+    // 36 steps for the axes and two pairs. The middle room meets both neighbours.
+    expect(range(src, 38)).toEqual({ lo: 2_998_000, hi: 3_000_000, spent: 38 });
+    expect(range(src, 37)).toEqual({ lo: 1_000_000, hi: 3_000_000, spent: 36 });
+    expect(range(src, 35)).toEqual({ lo: 1_000_000, hi: 3_000_000, spent: 0 });
+  });
+
+  it("a refused two-shape sweep deducts the box intersection, never zero", () => {
+    const src = cover(
+      "room polygon (0,0) (3000,0) (4000,3000) (1000,3000)\n" +
+        "room polygon (2999,0) (5999,0) (6999,3000) (3999,3000)",
+    );
+    // Only 1 mm is shared, but the boxes overlap by 1001 mm. At 25 steps only the boxes fit.
+    expect(range(src, 25)).toEqual({ lo: 18_000_000 - 1001 * 3000, hi: 18_000_000, spent: 25 });
+    expect(range(src, 220)).toMatchObject({ lo: 5999 * 3000, hi: 18_000_000 });
+    expect(range(src, 1000)).toEqual({ lo: 5999 * 3000, hi: 5999 * 3000, spent: 401 });
   });
 });
 
