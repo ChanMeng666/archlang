@@ -133,6 +133,52 @@ ${both ? box(2700, 300, 40, 900) : ""}
     expect(said).not.toContain("was found");
   });
 
+  it("a finding the two doors have already takes no remedy away, in either order", () => {
+    // ha's leaf parks across hb's doorway today, and still does once narrowed. That is nothing hb's flip brings.
+    const shell = corner((p) => p, false)
+      .split("\n")
+      .filter((l) => !/^ {2}(door|furniture)/.test(l) && l !== "}");
+    const ha = "  door id=ha at (2150,1300) width 800 wall east hinge right swing in";
+    const hb = "  door id=hb at (1500,1850) width 800 wall south hinge left swing in";
+    for (const doors of [
+      [ha, hb],
+      [hb, ha],
+    ]) {
+      const boxes = ["  furniture box at (1290,840) size 300x300", "  furniture box at (1150,2550) size 40x40"];
+      const src = [...shell, ...doors, ...boxes, "}"].join("\n");
+      expect(errors(src)).toEqual([]);
+      const found = obstructed(src);
+      expect([...found.keys()].sort()).toEqual(["ha", "hb"]);
+      expect(found.get("ha")!.hints!.join("\n")).toContain("Narrow the door to 787 mm or less");
+      expect(found.get("hb")!.hints![0]).toBe("Hang the leaf on the other jamb — `hinge right` (this clears it).");
+      const fixed = applyFixes(src, found.get("hb")!.fixes!).output;
+      expect(about(fixed)).toEqual([SWING, LEAF]);
+      expect([...obstructed(fixed).keys()]).toEqual(["ha"]);
+      expect(about(swap(fixed, "(2150,1300) width 800", "(2150,1300) width 787"))).toEqual([LEAF]);
+    }
+  });
+
+  it("W_LEAF_TOO_WIDE says which door a pair of leaves does not go with", () => {
+    const src = (post: string) => `plan "T" {
+  units mm
+  room id=hall at (0,0) size 3400x1500 uses hall
+  room id=up at (0,-3000) size 3400x3000 uses living
+  room id=down at (0,1500) size 3400x3000 uses bedroom
+  walls from rooms exterior 200 partition 100
+  door id=b at (1150,1500) width 800 hinge left swing out
+  door id=t at (2150,0) width 1250 hinge right swing in
+  ${post}
+}`;
+    const wide = (s: string) => only(s, "W_LEAF_TOO_WIDE").hints!;
+    const said = wide(src("furniture box at (750,850) size 40x40"));
+    expect(said[0]).toMatch(/^Narrow door "t" to 1219 mm or less/);
+    expect(said[1]).toBe(
+      'A pair of leaves would do for door "t" alone, but not together with the change offered for the door between the hall and the bedroom: change one of the two, then check the plan again.',
+    );
+    // With nothing offered for the other door, the pair is.
+    expect(wide(src(""))).toEqual([expect.stringMatching(/^Make door "t" a pair of leaves/)]);
+  });
+
   it("alone, either door is offered its other jamb", () => {
     const src = corner((p) => p, false);
     for (const [gone, kept] of [

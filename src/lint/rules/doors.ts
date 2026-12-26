@@ -213,7 +213,8 @@ export const swingObstructed: LintRule = {
       const leafless = bare.change;
       // A `double` door's narrowing is not the single leaf's bisection.
       const narrowTo = double ? null : widestClearingWidth(d, ir.grid, clears);
-      const narrowed = narrowTo !== null && narrowTo >= min && changes.narrowed(d, narrowTo);
+      const narrowing = narrowTo !== null && narrowTo >= min ? changes.narrowed(d, narrowTo) : undefined;
+      const narrowed = narrowing?.on ?? false;
       // A derived host has no id to write (ADR 0028 §3): a relational door keeps its own words.
       const derived = d.host !== null && isDerivedWall(ir.walls, d.host);
       const place = d._relation ? relationText(d._relation) : derived ? "at (x,y)" : "on <wall> at <pos>";
@@ -262,6 +263,9 @@ export const swingObstructed: LintRule = {
                   ? `Narrow the door to ${mm(narrowTo)} mm or less${narrowed === "here" ? HERE_ONLY : ""}, which still clears the ${mm(min)} mm minimum.`
                   : `Narrowing the door is not a fix here — the leaf would have to drop to ${mm(narrowTo)} mm, under the ${mm(min)} mm minimum passable width.`,
               ]),
+          ...(narrowing?.clash && narrowTo !== null
+            ? [`Narrowing the door to ${mm(narrowTo)} mm clears this too, but ${notTogether(narrowing.clash)}`]
+            : []),
           ...(hung ? noLeaf : []),
           "If no leaf is wanted here, make it a leafless `opening` instead.",
           // The other door is named in the message by the rooms it joins; two doors between the
@@ -322,6 +326,10 @@ export const swingObstructed: LintRule = {
 /** What is said of a change that ends the finding on this storey and leaves another storey its own. */
 const HERE_ONLY = " (this clears it on this storey only)";
 
+/** What is said of a change that is clean alone and does not go with one offered before it. */
+const notTogether = (door: string): string =>
+  `not together with the change offered for ${door}: change one of the two, then check the plan again.`;
+
 /** What a hint says when no other hinge or swing side came out clean: that none was found, only where each was
  *  tried, or why they were not. */
 function noHangingFound(door: string, double: boolean, hang: HangingRemedies, bare: LeaflessRemedy): string {
@@ -338,7 +346,7 @@ function noHangingFound(door: string, double: boolean, hang: HangingRemedies, ba
   if (clash) {
     // Clean alone: never "none was found".
     const what = hang.clash ? `Another ${sides}` : "A `pocket` or `sliding` door";
-    return `${what} clears this for ${door}, but not together with the change offered for ${clash}: change one of the two, then check the plan again.`;
+    return `${what} clears this for ${door}, but ${notTogether(clash)}`;
   }
   if (bare.unchecked)
     return `No other ${sides} for ${door} was found that clears this without a new warning${where}. A \`pocket\` or \`sliding\` door was not checked: ${short}.`;
@@ -458,9 +466,9 @@ interface DoorChanges {
   /** `pocket` where the wall has room for the panel, else `sliding`, else none. */
   leafless(d: RDoor, doorway?: RDoor): LeaflessRemedy;
   /** Is the door clean at this width, on every storey its statement draws a door on or only `here`? */
-  narrowed(d: RDoor, width: number): "every" | "here" | false;
+  narrowed(d: RDoor, width: number): { on: "every" | "here" | false; clash?: string };
   /** Does a pair of leaves `width` wide bring none of the doors `d`'s statement draws a new finding? Not offered yet. */
-  paired(d: RDoor, width: number): boolean;
+  paired(d: RDoor, width: number): { clean: boolean; clash?: string };
   /** `change` is named in a hint about `d`. */
   offer(d: RDoor, change: DoorChange): void;
   /** Every door `d`'s statement draws, by storey. */
@@ -492,7 +500,7 @@ interface StoreyDoors {
   /** The doors of every other statement near enough to one of `key`'s for a changed leaf of either to matter. */
   near(key: string | RDoor, allowance: StoreyAllowance): ReadonlyMap<string | RDoor, readonly RDoor[]> | "budget";
   /** Once `key`'s doors have `change` and `others` theirs, does a leaf of one meet a leaf of the other or park across
-   *  its doorway? The first door of `others` that does, or null. */
+   *  its doorway, where it does not with one of the two changes made alone? The first door of `others` that does, or null. */
   meeting(
     key: string | RDoor,
     change: DoorChange,
@@ -806,17 +814,20 @@ function doorChanges(ctx: LintContext, purse: "hang" | "pair" = "hang"): DoorCha
       return { change };
     },
     narrowed(d, width) {
-      const { on } = asking(d).ends({ width });
+      const { seen, ends } = asking(d);
+      const { on } = ends({ width });
       if (on) offer(d, { width });
-      return on;
+      return { on, ...(seen.clash ? { clash: seen.clash } : {}) };
     },
     paired(d, width) {
       const change: DoorChange = { kind: "double", width };
       const left = leftEverywhere(d, change);
-      if (left === false || "reasons" in left) return false;
+      if (left === false || "reasons" in left) return { clean: false };
       const clash = clashOf(d, change);
-      if (clash !== null && "reasons" in clash) fileShort(ctx, clash);
-      return clash === null;
+      if (clash === null) return { clean: true };
+      if (!("reasons" in clash)) return { clean: false, clash: openingName(ctx, clash) };
+      fileShort(ctx, clash);
+      return { clean: false };
     },
     offer,
     groups(d) {
@@ -1063,6 +1074,13 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
     known.set(nameOf(change), next);
     return next;
   };
+  type Hung = { alt: RDoor; leaves: readonly DoorSwing[] };
+  /** What two doors so hung raise about each other: their leaves meet, and either's parks across the other. */
+  const between = (a: Hung, b: Hung): boolean[] => [
+    sameStanding(a.alt, b.alt) && collide(a.leaves, b.leaves),
+    across(a.alt, a.leaves, b.alt, b.leaves),
+    across(b.alt, b.leaves, a.alt, a.leaves),
+  ];
   const meeting: StoreyDoors["meeting"] = (k, change, others, theirs, allowance) => {
     const group = groups.get(k) ?? [];
     if (!allowance.take(pairReads(8 * group.length * others.length))) return "budget";
@@ -1076,12 +1094,15 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
         const [mine, other] = [a.leaves.length, b.leaves.length];
         if (mine + other === 0) continue;
         if (!allowance.take(NEAR_STEPS * (mine * other + mine + other))) return "budget";
-        if (
-          (sameStanding(a.alt, b.alt) && collide(a.leaves, b.leaves)) ||
-          across(a.alt, a.leaves, b.alt, b.leaves) ||
-          across(b.alt, b.leaves, a.alt, a.leaves)
-        )
-          return o;
+        const both = between(a, b);
+        if (!both.includes(true)) continue;
+        // One that is there with either change made alone is the plan's own already, and neither change was
+        // offered to end it. One that either change ends, and that is back with both made, is a clash.
+        const [d0, o0] = [d, o].map((e) => ({ alt: e, leaves: leaves.get(e)! }));
+        if (!allowance.take(NEAR_STEPS * (mine + 1) * (o0!.leaves.length + 1))) return "budget";
+        if (!allowance.take(NEAR_STEPS * (d0!.leaves.length + 1) * (other + 1))) return "budget";
+        const [one, two] = [between(a, o0!), between(d0!, b)];
+        if (both.some((met, i) => met && !(one[i] && two[i]))) return o;
       }
     return null;
   };
@@ -1708,7 +1729,7 @@ function clipToBox(
  * and where it must grow, every door the statement draws has to fit its wall ({@link keepouts}) and keep its
  * approach clear, on each storey it draws one on.
  */
-function pairWidths(ctx: LintContext): (d: RDoor) => number | null {
+function pairWidths(ctx: LintContext): (d: RDoor) => { width?: number; clash?: string } {
   const least = leastPair(ctx);
   let changes: DoorChanges | undefined;
   const run = runOf(ctx);
@@ -1756,13 +1777,17 @@ function pairWidths(ctx: LintContext): (d: RDoor) => number | null {
   return (d) => {
     changes ??= doorChanges(ctx, "pair");
     const width = Math.max(d.width, least);
-    if (!changes.paired(d, width)) return null;
+    const { clean, clash } = changes.paired(d, width);
+    if (!clean && clash === undefined) return {};
     const known = entryOf(run.fits, keyOf(d));
     const fit = known.get(width) ?? fitsEverywhere(d, width, changes);
     known.set(width, fit);
     if (typeof fit === "object") fileShort(ctx, fit);
-    if (fit === true) changes.offer(d, { kind: "double", width });
-    return fit === true ? width : null;
+    if (fit !== true) return {};
+    // Room for it on every wall, so the other door is the one thing in its way.
+    if (clash !== undefined) return { clash };
+    changes.offer(d, { kind: "double", width });
+    return { width };
   };
 }
 
@@ -1801,7 +1826,7 @@ export const leafTooWide: LintRule = {
       if (leaf <= max) continue;
       const name = openingName(ctx, d);
       const ref = d._idAuthored === true ? `door "${d.id}"` : name;
-      const pair = kind === "double" ? null : pairWidth(d);
+      const { width: pair = null, clash } = kind === "double" ? {} : pairWidth(d);
       const what =
         kind === "double"
           ? `a double door whose leaves are each ${mm(leaf)} mm wide`
@@ -1816,6 +1841,7 @@ export const leafTooWide: LintRule = {
             kind === "double"
               ? `Narrow ${ref} to ${mm(atMost(2 * max))} mm or less (\`width ${mm(atMost(2 * max))}\`), or keep the width and make it a \`sliding\` or \`bifold\` door, or a cased \`opening\` if it needs no door.`
               : `${pair === null ? `Narrow ${ref} to` : `Make ${ref} a pair of leaves, \`door double … width ${mm(pair)}\` (each leaf ${mm(pair / 2)} mm${pair / 2 > max ? `, still over ${mm(max)}: narrow it to ${mm(atMost(2 * max))} mm or less too` : pair > d.width ? ", the least that passes a person" : ""}) with no \`hinge\`, or narrow it to`} ${mm(atMost(max))} mm or less, or make it a \`sliding\` or \`bifold\` door, or a cased \`opening\` if it needs no door.`,
+            ...(clash ? [`A pair of leaves would do for ${ref} alone, but ${notTogether(clash)}`] : []),
           ],
         }),
       );

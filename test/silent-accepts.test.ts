@@ -350,6 +350,28 @@ suite("W_GRID_SNAPPED (PS0.25, 6.10)", () => {
     expect(svg(row("1230 + i * 2000"))).toBe(svg(row("1200 + i * 2000")));
   });
 
+  it("a window in a placed component is judged in the component's own frame, and one `on` a wall not at all", () => {
+    const placed = (x: number, more: string): string =>
+      plan(`  grid 100
+  component Bay() {
+    wall id=w exterior thickness 200 { (0,0) (9000,0) }
+    window at (${x},0) width 900 wall w
+  }
+  place Bay() as a at (0,0)${more}`);
+    const at = (src: string): string[] => {
+      expect(compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      return messages(src, "W_GRID_SNAPPED");
+    };
+    for (const more of ["", " rotate 90", " rotate 180", " mirror x", " rotate 90 mirror y"]) {
+      expect(at(placed(1200, more)), more).toEqual([]);
+      expect(at(placed(1230, more)), more).toHaveLength(1);
+      expect(at(placed(1230, more))[0], more).toMatch(/^Window ".*" at \(1230, 0\) was snapped to \(1200, 0\) by/);
+    }
+    // A distance along a wall is not a point the author wrote (card RM1.4c).
+    const on = "  grid 100\n  wall id=w exterior thickness 200 { (0,0) (9000,0) }\n  window on w at 1230 width 900";
+    expect(at(plan(on))).toEqual([]);
+  });
+
   it("points at the value as written, a `let` name included, not at the whole statement", () => {
     const lines = [
       "  wall id=w exterior thickness 250 { (0,0) (30000,0) }",
