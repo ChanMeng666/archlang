@@ -1051,7 +1051,6 @@
   "test/slide-both-byte-identity.test.ts": 8.1,
   "test/slide-both.test.ts": 1,
   "test/slow-tests-reporter.test.ts": 15.8,
-  "test/small-readings.test.ts": 4.7,
   "test/snap-symmetry.test.ts": 2.2,
   "test/snapshot.test.ts": 2.2,
   "test/span-units.test.ts": 1.2,
