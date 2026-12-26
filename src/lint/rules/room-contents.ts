@@ -34,6 +34,7 @@ import { capFirst } from "../../naming.js";
 import { canonicalFixture } from "../../elements/fixture-families.js";
 import { SEATS } from "./furniture-relations.js";
 import { areaM2, lacksZoneFixture, noFixturePaste, pasteFailureWhy, roomHasWindow } from "./per-room.js";
+import { pieceName } from "../../element-name.js";
 
 // ---------------------------------------------------------------------------
 // W_HABITABLE_NO_WINDOW
@@ -789,10 +790,10 @@ export const tableNoSeat: LintRule = {
           }
         continue;
       }
-      const theTable = t.label ? `the ${spoken(t.category)} "${t.label}"` : `a ${spoken(t.category)}`;
+      const theTable = t.label ? `the ${spoken(t.category)} "${pieceName(t)}"` : `a ${spoken(t.category)}`;
       // An auto id is never quoted: naming the table renumbers nothing, quoting `table_6` would
       // break the moment an earlier piece is named (ADR 0029 §6).
-      const which = t._idAuthored === true ? `"${t.id}"` : `the ${spoken(t.category)}${t.label ? ` "${t.label}"` : ""}`;
+      const which = t._idAuthored === true ? `"${t.id}"` : `the ${spoken(t.category)}${t.label ? ` "${pieceName(t)}"` : ""}`;
       const inRoom = r._idAuthored === true ? ` in ${r.id}` : "";
       out.push({
         severity: "warning",

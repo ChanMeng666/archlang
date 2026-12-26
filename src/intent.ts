@@ -54,6 +54,7 @@ import type { RDoor, ResolvedPlan, RFurniture, RRoofWindow, RRoom, RWindow } fro
 import type { CompassLetter, SiteFacts, SymbolicFacing } from "./site.js";
 import { SYMBOLIC_FACINGS } from "./symbolic-facing.js";
 import { maxOf, minOf, pushAll } from "./many.js";
+import { writtenLabel } from "./element-name.js";
 
 /** Bump when predicate kinds or their *corpus judgments* change (pinned by a test).
  *  Re-exported by the eval's `assertions.ts`; the byte-equivalence criterion is that
@@ -1311,7 +1312,7 @@ function roomNames(rooms: readonly StoreyRoom[]): Map<RoomSummary, string> {
     const naming = makeNaming(list, level);
     const where = level !== undefined ? ` on level ${level}` : "";
     for (const [i, { room: r }] of group.entries())
-      out.set(r, r.label !== undefined ? `"${r.label}"${where}` : naming.phrase(list[i]!));
+      out.set(r, writtenLabel(r) !== undefined ? `"${r.label}"${where}` : naming.phrase(list[i]!));
   }
   return out;
 }

@@ -1,7 +1,7 @@
 /**
  * RM9.53: a room with no `label` is read by its id, and a rename of that id is refused when any
  * reader would read the new id differently (`ID_TEXT_READERS`, `src/lsp-ids.ts`). This guard holds
- * every `label ?? id` of `src/` against that list: a new one, or a new function applied to one,
+ * every `nameOrId` of `src/` against that list: a new one, or a new function applied to one,
  * fails here until the rename compares it too (or the site is recorded as one that only prints).
  */
 
@@ -10,10 +10,12 @@ import { describe, expect, it } from "vitest";
 import { ID_TEXT_READERS } from "../src/lsp-ids.js";
 import { walkFiles } from "./helpers/corpus.js";
 
-/** `<x>.label ?? <x>.id`, `label ?? id`, or with `||` (an empty label read as none): a room's (or an opening's) name with its id as the fallback. */
-const READ = /\blabel (?:\?\?|\|\|) (?:[\w.]+\.)?id\b/;
-/** The same, as the whole argument of a call: the function that reads the name. */
-const CALL = /(?<![.\w])(\w+)\(\s*(?:[\w.]+\.)?label (?:\?\?|\|\|) (?:[\w.]+\.)?id\s*[,)]/;
+/** A room's (or an opening's) name with its id as the fallback: `nameOrId` (`src/element-name.ts`), which reads `label ""` as no label. */
+const READ = /\bnameOrId\(/;
+/** The same, as the whole argument of a call: the function that reads the name. `echoName` only shortens it for a message. */
+const CALL = /(?<![.\w])(?!echoName\b)(\w+)\(\s*nameOrId\(\w+\)\s*[,)]/;
+/** The fallback written out, `??` or `||`: each site that did so chose for itself how to read `label ""` (card RM9.590). */
+const RAW = /\blabel (?:\?\?|\|\|) (?:[\w.]+\.)?(?:id|path|category)\b/;
 
 /**
  * The sites that take the name without calling a reader on that line, and what each does with it.
@@ -27,10 +29,8 @@ const INDIRECT: Record<string, string[]> = {
   "src/lint.ts": ["prints"],
   "src/lint/context.ts": ["prints"],
   "src/lint/coverage.ts": ["prints"],
-  "src/lint/rules/alias-match.ts": ["classifyLabelUses"],
   "src/opening-schedule.ts": ["prints"],
   "src/overlays/woflv-table.ts": ["prints"],
-  "src/repair.ts": ["prints"],
   "src/sheet-tables.ts": ["prints", "prints", "prints"],
   "src/suggest.ts": ["prints", "prints", "prints"],
 };
@@ -38,16 +38,25 @@ const INDIRECT: Record<string, string[]> = {
 describe("RM9.53: every place the compiler reads a room's name with its id as the fallback", () => {
   const direct = new Map<string, string[]>();
   const indirect: Record<string, number> = {};
+  const raw: string[] = [];
   for (const file of walkFiles("src", (n) => n.endsWith(".ts")).map((p) => p.replace(/\\/g, "/"))) {
     readFileSync(file, "utf8")
       .split("\n")
       .forEach((line, i) => {
-        if (!READ.test(line) || /^\s*(\*|\/\/)/.test(line)) return;
+        if (/^\s*(\*|\/\/)/.test(line)) return;
+        if (RAW.test(line)) raw.push(`${file}:${i + 1}`);
+        if (!READ.test(line)) return;
         const callee = CALL.exec(line)?.[1];
         if (callee) direct.set(callee, [...(direct.get(callee) ?? []), `${file}:${i + 1}`]);
         else indirect[file] = (indirect[file] ?? 0) + 1;
       });
   }
+
+  it("no other place writes the fallback out: `label \"\"` has one reading", () => {
+    expect(raw).toEqual([]);
+    expect(RAW.test("const name = r.label ?? r.id;")).toBe(true);
+    expect(RAW.test("f.label || f.category")).toBe(true);
+  });
 
   it("each function called on one is a reader a rename compares", () => {
     expect([...direct.keys()].sort()).toEqual(Object.keys(ID_TEXT_READERS).sort());

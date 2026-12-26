@@ -56,6 +56,7 @@ import { droppedForErrorValue } from "./ir/side-tables.js";
 import { kindsWith } from "./elements/facets.js";
 import { hasColumnBox } from "./plugin-shape.js";
 import { maxOf, minOf } from "./many.js";
+import { nameOrId } from "./element-name.js";
 
 /** Most keeps one plan may declare: 12 × the 80 that would pin every edge of the largest example. */
 export const MAX_KEEPS = 1_000;
@@ -680,14 +681,14 @@ function indexOf(ctx: KeepStoreyCtx): StoreyIndex {
   const nameable = new Map(
     rooms.map(
       (r) =>
-        [r.id, nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(r.label ?? r.id).uses)] as const,
+        [r.id, nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(nameOrId(r)).uses)] as const,
     ),
   );
   return { byId, demolished, naming: makeNaming([...nameable.values()], ctx.namingLevel), nameable, rooms };
 }
 
 function roomPhrase(ix: StoreyIndex, r: RRoom): string {
-  if (r.label !== undefined) return `"${r.label}"`;
+  if (r.label) return `"${r.label}"`;
   const n = ix.nameable.get(r.id);
   return n ? ix.naming.phrase(n) : "an unlabelled room";
 }
@@ -2013,7 +2014,7 @@ export function evaluateStacked(
           (r) =>
             [
               r.id,
-              nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(r.label ?? r.id).uses),
+              nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(nameOrId(r)).uses),
             ] as const,
         ),
       );
@@ -2023,7 +2024,7 @@ export function evaluateStacked(
     const { naming, byId } = cached;
     if (el.kind === "room") {
       const r = el as RRoom;
-      if (r.label !== undefined) return `"${r.label}"`;
+      if (r.label) return `"${r.label}"`;
       const n = byId.get(r.id);
       return n ? naming.phrase(n) : "the room";
     }

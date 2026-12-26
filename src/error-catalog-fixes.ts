@@ -114,6 +114,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_PLACE_REF: "Reference an existing room, and fix the placement error of the room it names.",
   E_PLUGIN_SHAPE: "Return the built-in kind's whole resolved shape from the plugin's `resolve` (calling the built-in `resolve` and adding to its result is the simplest way), or give the element a kind of the plugin's own.",
   E_PNG_DEPENDENCY: "Install the optional dependency (`npm install @resvg/resvg-js`), or re-run with `--install` to fetch it automatically, or render to SVG/DXF (zero-dependency).",
+  E_PNG_TOO_LARGE: "Set a width in pixels (`--width 4000`) or a smaller `--scale`, or render to SVG, which has no pixels.",
   E_RANGE_LIMIT: "Use a smaller range, or restructure to avoid materializing it.",
   E_RATE_LIMITED: "Wait a minute and retry, or compile locally, where there is no limit: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`.",
   E_RECURSION: "Add a base case so the recursion terminates.",

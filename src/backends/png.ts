@@ -45,6 +45,33 @@ export function isOptionalDepError(e: unknown): boolean {
   return /resvg|pdfkit|optional dependency/i.test((e as Error).message ?? "");
 }
 
+/**
+ * The most pixels a PNG may hold. The renderer keeps the picture and a copy of it, 4 bytes a pixel
+ * each, so this is about 8 GB; a larger one used to end the process with no message (card RM9.590).
+ * A drawing with no `paper` is one pixel per millimetre until a width or a scale says otherwise.
+ */
+const PNG_MAX_PIXELS = 1_000_000_000;
+
+/** What {@link renderPngFromSvg} throws, before drawing, for a picture over {@link PNG_MAX_PIXELS}. */
+class PngTooLargeError extends Error {
+  readonly code = "E_PNG_TOO_LARGE";
+}
+
+/** Refuse a picture of `w` × `h` drawing units at `scale` pixels a unit when it is too large, naming a width that fits. */
+function checkPngSize(w: number, h: number, scale: number): void {
+  const [pw, ph] = [Math.ceil(w * scale), Math.ceil(h * scale)];
+  if (!(pw * ph > PNG_MAX_PIXELS)) return;
+  // A width whose height fits as well, however tall the page.
+  const fits = Math.max(1, Math.min(4000, Math.floor(Math.sqrt((PNG_MAX_PIXELS / 2) * (w / h)))));
+  const n = (v: number): string => String(v).replace(/\B(?=(\d{3})+$)/g, " ");
+  throw new PngTooLargeError(
+    `this PNG would be ${n(pw)} × ${n(ph)} pixels, and a PNG may hold ${n(PNG_MAX_PIXELS)}: set a smaller width or scale, for example \`--width ${fits}${scale === 1 ? "" : " --scale 1"}\``,
+  );
+}
+
+/** Was the picture refused for its size ({@link PNG_MAX_PIXELS})? */
+export const isPngTooLarge = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === "E_PNG_TOO_LARGE";
+
 /** The four entities {@link import("../text-safe.js").xmlText} writes, plus numeric ones. */
 function unescapeXml(s: string): string {
   return s.replace(/&(amp|lt|gt|quot|apos|#x[0-9a-fA-F]+|#[0-9]+);/g, (_, e: string) => {
@@ -69,7 +96,8 @@ export function svgTexts(svg: string): string[] {
 /**
  * Rasterize an already-rendered SVG string to a deterministic PNG
  * (`Uint8Array`) — the shared raster core. Requires the optional
- * `@resvg/resvg-js`; throws a clear, actionable error when it is absent. Used
+ * `@resvg/resvg-js`; throws a clear, actionable error when it is absent, and one with the code
+ * `E_PNG_TOO_LARGE` for a picture of more than a billion pixels. Used
  * both by {@link renderPng} (the Scene path) and to rasterize the opt-in error
  * card for `arch preview`/`md --error-svg`.
  */
@@ -101,6 +129,7 @@ export async function renderPngFromSvg(svg: string, opts: PngOptions = {}): Prom
     },
     ...(scale !== 1 ? { fitTo: { mode: "zoom" as const, value: scale } } : {}),
   });
+  checkPngSize(resvg.width, resvg.height, scale);
   return resvg.render().asPng();
 }
 

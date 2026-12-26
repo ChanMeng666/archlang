@@ -81,6 +81,7 @@ import { sheetText } from "../sheet-text.js";
 import { makeNaming, nameableOf, type Naming } from "../naming.js";
 import { classifyLabelUses } from "../vocabulary.js";
 import type { StoreyLayer } from "../pipeline.js";
+import { echoLabel, nameOrId } from "../element-name.js";
 
 /** The CAD layer of the lines and their labels: ceiling (`CLNG`), heights (`HGHT`). */
 export const HEADROOM_LAYER = "A-CLNG-HGHT";
@@ -410,10 +411,10 @@ const LEADER_DOT = 0.15;
 function roomNamer(rooms: readonly RRoom[], level: number | undefined): (r: RRoom) => string {
   let naming: Naming | undefined;
   const usesOf = (r: RRoom): readonly string[] =>
-    r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(r.label ?? r.id).uses;
+    r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(nameOrId(r)).uses;
   return (r) => {
     // `label ""` draws no name, so it names nothing here either (as `lint()` reads it).
-    if (r.label) return `room "${r.label}"${level !== undefined ? ` on level ${level}` : ""}`;
+    if (r.label) return `room "${echoLabel(r)}"${level !== undefined ? ` on level ${level}` : ""}`;
     naming ??= makeNaming(
       rooms.map((x) => nameableOf(x, usesOf(x))),
       level,

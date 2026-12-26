@@ -48,6 +48,7 @@ import { adviceOf } from "./advice.js";
 import { MAX_EVIDENCE, type TasteEvidence, type TasteSkip, type TasteSkipReason } from "./report.js";
 import { pure } from "../pure.js";
 import { fmtMessage } from "../num-format.js";
+import { writtenLabel } from "../element-name.js";
 
 /** One storey as taste reads it: its `describe()` summary and its resolved IR. */
 export interface TasteStorey {
@@ -139,7 +140,7 @@ function namesOf(s: TasteStorey, work: Work, multi: boolean): Map<string, string
   const out = new Map<string, string>();
   for (const [i, r] of rooms.entries()) {
     work.n++;
-    out.set(r.id, r.label !== undefined ? `"${r.label}"` : naming.phrase(list[i]!));
+    out.set(r.id, r.label ? `"${r.label}"` : naming.phrase(list[i]!));
   }
   return out;
 }
@@ -1941,7 +1942,7 @@ const R20: TasteCriterionDef = {
     if (first) {
       const { w, room, k } = first;
       // A labelled room is named by its label alone; an unlabelled one's phrase names its storey.
-      const where = room.label !== undefined && w.s.level !== undefined ? ` on level ${w.s.level}` : "";
+      const where = writtenLabel(room) !== undefined && w.s.level !== undefined ? ` on level ${w.s.level}` : "";
       message =
         `${capFirst(namesOf(w.s, work, true).get(room.id)!)}${where} stands over or under no bath or WC on ` +
         `${neighbourLevels(wet, k)}: ${stacked} of ${total} ${total === 1 ? "bath or WC is" : "baths and WCs are"} stacked.`;

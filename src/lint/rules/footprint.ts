@@ -28,6 +28,7 @@ import { DEFAULT_RULESET } from "../ruleset.js";
 import { mm } from "../measure.js";
 import { cite } from "../rule-ref.js";
 import { inRoomPhrase } from "./furniture-relations.js";
+import { pieceName } from "../../element-name.js";
 
 /**
  * How oblong the written frame must be for its long axis to mean anything: the long side at
@@ -107,7 +108,7 @@ export const footprintTransposed: LintRule = {
       const wide = fp.along > fp.depth; // the catalogue's long side runs along the back
       const transposed = wide ? oblong(s.h, s.w) : oblong(s.w, s.h);
       if (!transposed) continue;
-      const name = f.label ?? f.category;
+      const name = pieceName(f);
       const where = inRoomPhrase(f, ctx);
       const exact = s.w === fp.depth && s.h === fp.along;
       const swap = exact ? f._sizeSwap : undefined;
@@ -205,7 +206,7 @@ export const bedUndersized: LintRule = {
         short.push(`${mm(width)} mm wide, under the ${mm(minWidth)} mm of ${of}: ${mm(minWidth - width)} mm short`);
       }
       if (short.length === 0) continue;
-      const name = f.label ?? f.category;
+      const name = pieceName(f);
       const want = [
         minLength !== null ? `${mm(minLength)} mm long` : "",
         minWidth !== null ? `${mm(minWidth)} mm wide` : "",

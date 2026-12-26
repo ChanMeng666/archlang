@@ -46,6 +46,7 @@ import { type LintWork, newLintWork } from "./lint/work.js";
 import { OPEN_RUN_CODES } from "./lint/open-run-codes.js";
 import { pure } from "./pure.js";
 import { pushAll } from "./many.js";
+import { nameOrId } from "./element-name.js";
 
 export {
   ADVISORY_CODE_PROFILES,
@@ -274,7 +275,7 @@ export function lintCoverage(source: string, opts: LintOptions = {}): LintCovera
 function unclassifiedRooms(ir: ResolvedPlan, level?: number): LintUnclassifiedRoom[] {
   return ir.elements
     .filter((e): e is RRoom => e.kind === "room" && roomUses(e).size === 0)
-    .map((r) => ({ name: r.label ?? r.id, id: r.id, ...(level !== undefined ? { level } : {}) }));
+    .map((r) => ({ name: nameOrId(r), id: r.id, ...(level !== undefined ? { level } : {}) }));
 }
 
 /** One resolved storey a {@link reconcileSharedFixes} census reads (`level` absent for a

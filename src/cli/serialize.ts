@@ -36,6 +36,7 @@ import type {
 import { fmt3 } from "../num-format.js";
 import { COMBINE_MAX_LEVELS, type CombinedLayout, combineLevels } from "./combine-levels.js";
 import {
+  emitJson,
   type Args,
   type CliIo,
   type ErrorKind,
@@ -52,6 +53,7 @@ import {
   readInput,
   writeOutput,
 } from "./io.js";
+import { isPngTooLarge } from "../backends/png.js";
 
 /** Pick the package manager from what runs this process (its `npm_config_user_agent`), then the lockfile in `dir`. */
 export function detectPackageManager(userAgent: string, dir: string): "npm" | "pnpm" | "yarn" {
@@ -550,12 +552,7 @@ export async function renderArtifact(
             : svg;
         return { bytes, diagnostics, levels };
       } catch (e) {
-        const message = (e as Error).message;
-        if (isOptionalDepError(e)) {
-          const dep: Diagnostic = { severity: "error", code: "E_PNG_DEPENDENCY", message };
-          return { diagnostics: [...diagnostics, dep], levels, error: message, errorCode: "E_PNG_DEPENDENCY" };
-        }
-        return { diagnostics, levels, error: message };
+        return { diagnostics, levels, ...drawFailure(e, diagnostics) };
       }
     }
     return { diagnostics, levels };
@@ -597,15 +594,23 @@ export async function renderArtifact(
     const bytes = await serialize(io, scene, svg, format, args, warnings);
     return { bytes, caption: scene.caption, levels, diagnostics: withWarnings() };
   } catch (e) {
-    const message = (e as Error).message;
-    if (isOptionalDepError(e)) {
-      // A missing optional render dependency — surface it as the catalogued,
-      // self-correcting code (with `fix`) rather than an opaque thrown error.
-      const dep: Diagnostic = { severity: "error", code: "E_PNG_DEPENDENCY", message };
-      return { diagnostics: [...diagnostics, dep], levels, error: message, errorCode: "E_PNG_DEPENDENCY" };
-    }
-    return { diagnostics, levels, error: message };
+    return { diagnostics, levels, ...drawFailure(e, diagnostics) };
   }
+}
+
+/** The catalogued code of what a renderer threw, or `undefined` for a failure of its own. */
+export const drawFailureCode = (e: unknown): "E_PNG_DEPENDENCY" | "E_PNG_TOO_LARGE" | undefined =>
+  isPngTooLarge(e) ? "E_PNG_TOO_LARGE" : isOptionalDepError(e) ? "E_PNG_DEPENDENCY" : undefined;
+
+/**
+ * A renderer's exception as {@link Rendered} reports it: a missing optional dependency and a PNG too
+ * large to draw as their catalogued, self-correcting codes, anything else as its message.
+ */
+function drawFailure(e: unknown, diagnostics: Diagnostic[]): Partial<Rendered> {
+  const error = (e as Error).message;
+  const errorCode = drawFailureCode(e);
+  if (errorCode === undefined) return { error };
+  return { diagnostics: [...diagnostics, { severity: "error", code: errorCode, message: error }], error, errorCode };
 }
 
 /** One file's result in a multi-file command (batch/md). */
@@ -690,9 +695,27 @@ export function perFileJson(r: PerFile): Record<string, unknown> {
   return o;
 }
 
-/** Missing renderer, unexpected renderer failure, or ordinary source diagnostics. */
-export function renderFailure(r: Rendered): ErrorKind {
-  return !r.error ? "source" : r.errorCode === "E_PNG_DEPENDENCY" ? "environment" : "internal";
+/** Missing renderer, a picture size that is the request's to change, unexpected renderer failure, or ordinary source diagnostics. */
+export function renderFailure(r: Pick<Rendered, "error" | "errorCode">): ErrorKind {
+  if (!r.error) return "source";
+  if (r.errorCode === "E_PNG_TOO_LARGE") return "arguments";
+  return r.errorCode === "E_PNG_DEPENDENCY" ? "environment" : "internal";
+}
+
+/** Report a drawing the renderer did not make ({@link Rendered.error}), on stderr or as the `--json` reply, and give the exit code. */
+export function reportDrawFailure(
+  io: CliIo,
+  r: Pick<Rendered, "error" | "errorCode">,
+  json: boolean | undefined,
+  fields: Record<string, unknown>,
+): number {
+  const kind = renderFailure(r);
+  if (json) {
+    const fix = r.errorCode ? ERROR_CATALOG[r.errorCode]?.fix : undefined;
+    const code = r.errorCode ? { code: r.errorCode, ...(fix ? { fix } : {}) } : {};
+    emitJson(io, { ok: false, ...fields, error: r.error, ...code }, kind);
+  } else io.stderr.write(`error: ${r.error}\n`);
+  return kind === "arguments" ? EXIT.USAGE : EXIT.INTERNAL;
 }
 
 const fileFailure = (r: PerFile): ErrorKind => r.renderFailure ?? (r.error ? "environment" : "source");
@@ -701,13 +724,15 @@ const fileFailure = (r: PerFile): ErrorKind => r.renderFailure ?? (r.error ? "en
 export function aggregateKind(results: PerFile[], exit: number): ErrorKind | undefined {
   if (exit === EXIT.OK) return undefined;
   if (exit === EXIT.USER) return "source";
-  return results.find((r) => !r.ok && r.error)?.renderFailure ?? "environment";
+  if (exit === EXIT.USAGE) return "arguments";
+  return results.find((r) => !r.ok && r.error && r.renderFailure !== "arguments")?.renderFailure ?? "environment";
 }
 
-/** Aggregate exit code for a multi-file run: user error > IO error > ok. */
+/** Aggregate exit code for a multi-file run: user error > IO error > a request to correct > ok. */
 export function aggregateExit(results: PerFile[]): number {
   if (results.some((r) => !r.ok && !r.error)) return EXIT.USER; // a compile (user-source) error
-  if (results.some((r) => !r.ok)) return EXIT.INTERNAL; // an IO/dependency error
+  if (results.some((r) => !r.ok && r.renderFailure !== "arguments")) return EXIT.INTERNAL; // an IO/dependency error
+  if (results.some((r) => !r.ok)) return EXIT.USAGE; // only pictures too large to draw
   return EXIT.OK;
 }
 

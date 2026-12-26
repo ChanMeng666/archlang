@@ -4,6 +4,7 @@
  */
 import type { UseKind } from "../ast.js";
 import { classifyLabelUses } from "../vocabulary.js";
+import { nameOrId } from "../element-name.js";
 
 /**
  * The function(s) a room is classified as. Explicit `uses …` are authored intent
@@ -18,7 +19,7 @@ import { classifyLabelUses } from "../vocabulary.js";
  */
 export function roomUses(room: { label?: string; id: string; uses?: UseKind[] }): Set<UseKind> {
   if (room.uses && room.uses.length > 0) return new Set(room.uses);
-  return new Set(classifyLabelUses(room.label ?? room.id).uses);
+  return new Set(classifyLabelUses(nameOrId(room)).uses);
 }
 
 /** Does the room read as a bedroom? */

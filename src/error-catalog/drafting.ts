@@ -22,6 +22,13 @@ export const DRAFTING_ENTRIES = defineEntries({
     "Install the optional dependency (`npm install @resvg/resvg-js`), or re-run with `--install` to fetch it automatically, or render to SVG/DXF (zero-dependency).",
     "archlang preview plan.arch --install   # fetches @resvg/resvg-js, then renders the PNG",
   ),
+  E_PNG_TOO_LARGE: e(
+    "The PNG asked for has more pixels than one may hold.",
+    "A PNG may hold 1,000,000,000 pixels, which takes about 8 GB of memory to draw. A plan with no `paper` is drawn at one pixel per millimetre unless a width or a scale is set, so a plan 70 m across asks for about five times that. Nothing is drawn, and the size is never changed for you.",
+    "Set a width in pixels (`--width 4000`) or a smaller `--scale`, or render to SVG, which has no pixels.",
+    "archlang compile plan.arch -f png                # error: a plan 70 m across, at 1 pixel per mm",
+    "archlang compile plan.arch -f png --width 4000   # fixed: 4000 pixels wide",
+  ),
   E_SECTION_AXIS: e(
     "A section mark's cut line is slanted or has no length.",
     "`section <name> (x,y)->(x,y) look <compass>` marks where a section cuts the plan. The cut line runs horizontally or vertically: its two ends share a `y` or an `x`. A slanted line, or one whose two ends are the same point, is refused rather than straightened, because which end the author meant to move is not something the compiler can know.",
