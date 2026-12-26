@@ -60,7 +60,7 @@
  */
 
 import type { Point } from "../ast.js";
-import type { Arc } from "./arc.js";
+import type { Arc, ArcOpeningSpan } from "./arc.js";
 import { wallEndsOf } from "../ir/side-tables.js";
 import {
   arcAngleOffset,
@@ -70,6 +70,7 @@ import {
   arcPointAt,
   arcTangentAt,
   arcTessellate,
+  polarPoint,
   spanArc,
 } from "./arc.js";
 import type { WallLike, WallSegment } from "../geometry.js";
@@ -1119,6 +1120,8 @@ function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: numb
   if (!(arc.r > h)) return null; // a hole through the centre is not a doorway
   // The span every drawing of the opening reads too (`arcOpeningSpan`), so its jambs stand here.
   const span = arcOpeningSpan(arc, op.at, op.width);
+  const over = acrossArcs(segs, segs.indexOf(host), span, h);
+  if (over) return positive(internLoop(over, intern));
   const outer: Arc = spanArc(span, arc.r + h);
   const inner: Arc = spanArc(span, arc.r - h, true);
   return positive(
@@ -1132,6 +1135,122 @@ function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: numb
       intern,
     ),
   );
+}
+
+/** One face of a cut on a curve, from the opening's centre out to a jamb: `turn` radians round the host's
+ *  own circle, then along the faces of the arcs after it. */
+interface CutFace {
+  turn: number;
+  tail: Edge[];
+}
+
+/** Two arcs of one circle: the host's own faces run on over the second, and no wall is left across the hole. */
+const sameCircle = (a: Arc, b: Arc): boolean =>
+  Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) + Math.abs(a.r - b.r) <= ON_LINE_MM;
+
+/**
+ * The cut of an opening that runs past its arc's end onto an arc of another circle, or `null` where it does
+ * not. The jambs stay on the host's own radial lines. Between them the cut follows the faces the wall has
+ * there, so none of the wall stays across the hole (card RM9.628).
+ */
+function acrossArcs(segs: readonly WallSegment[], i: number, span: ArcOpeningSpan, h: number): Edge[] | null {
+  const ahead = pastEnd(segs, i, 1, span, h);
+  const behind = pastEnd(segs, i, -1, span, h);
+  if (!ahead && !behind) return null;
+  const own: CutFace = { turn: span.half, tail: [] };
+  const [o1, i1] = ahead ?? [own, own];
+  const [o0, i0] = behind ?? [own, own];
+  const face = (r: number, from: CutFace, to: CutFace): Edge[] => {
+    const start = span.thc - span.dir * from.turn;
+    const end = span.thc + span.dir * to.turn;
+    const [a, b] = [polarPoint(span.center, start, r), polarPoint(span.center, end, r)];
+    const arc: Arc = { center: span.center, r, a, b, sweep: span.dir * (from.turn + to.turn), start };
+    return [...reverseLoop(from.tail), { t: "arc", arc }, ...to.tail];
+  };
+  const out = face(span.r + h, o0, o1);
+  const back = reverseLoop(face(span.r - h, i0, i1));
+  const jamb = (a: Edge, b: Edge): Edge => ({ t: "line", a: edgeEnd(a), b: edgeStart(b) });
+  return [...out, jamb(out[out.length - 1]!, back[0]!), ...back, jamb(back[back.length - 1]!, out[0]!)];
+}
+
+/**
+ * The two faces, outer and inner, of a cut past the end of its host arc `segs[i]` (`step` −1: past its start).
+ * `null` where the jamb stands on the host's own circle, or its line does not cross both faces of the arcs
+ * after it: they turn away too sharply for a straight jamb, and the cut stays the host's own sector.
+ */
+function pastEnd(
+  segs: readonly WallSegment[],
+  i: number,
+  step: 1 | -1,
+  span: ArcOpeningSpan,
+  h: number,
+): [CutFace, CutFace] | null {
+  const n = segs.length;
+  const ring = pointKey(segs[n - 1]!.b) === pointKey(segs[0]!.a);
+  const way = (arc: Arc): Arc => (step === 1 ? arc : reverseArc(arc));
+  const arcs = [way(segs[i]!.arc!)];
+  const dir = span.dir * step;
+  /** How far round the host's circle `p` is past the opening's centre, taken nearest to `about`. */
+  const past = (p: Point, about: number): number => {
+    const d = (Math.atan2(p.y - span.center.y, p.x - span.center.x) - span.thc) * dir - about;
+    return about + d - FULL_TURN * Math.round(d / FULL_TURN);
+  };
+  const { sweep } = arcs[0]!;
+  const gone = arcAngleOffset(arcs[0]!, polarPoint(span.center, span.thc, span.r)) - Math.abs(sweep);
+  // Round the turn's far half the centre stands a rounding before the arc's start, not past its end.
+  const end = gone > Math.PI - Math.abs(sweep) / 2 ? FULL_TURN - gone : -gone;
+  // What is left of the opening past the host's end; the arcs it runs over, and the one after them.
+  let left = (span.half - end) * span.r;
+  if (!(left > ON_LINE_MM)) return null;
+  for (let k = i + step; left > 0; k += step) {
+    if (ring) k = (k + n) % n;
+    const s = segs[k];
+    if (!s || k === i) break;
+    if (!s.arc) {
+      if (pointKey(s.a) === pointKey(s.b)) continue; // the closing segment of a ring drawn back to its start
+      break;
+    }
+    arcs.push(way(s.arc));
+    left -= s.arc.r * Math.abs(s.arc.sweep);
+  }
+  if (arcs.every((a) => sameCircle(a, arcs[0]!))) return null;
+
+  const band: BandFaces = {};
+  const points = [arcs[0]!.a, ...arcs.map((a) => a.b)];
+  wallBand({ thickness: 2 * h, points, arcs, closed: false }, new PointInterner(), band, null);
+  const line = { x: Math.cos(span.thc + dir * span.half), y: Math.sin(span.thc + dir * span.half) };
+  const follow = (faces: readonly Face[]): CutFace | null => {
+    const first = faces[0]!;
+    const turn = past(faceEnd(first), end);
+    if (turn >= span.half) return { turn: span.half, tail: [] };
+    const tail: Edge[] = [];
+    let at = faceEnd(first);
+    for (const f of faces.slice(1)) {
+      if (f.t !== "arc") return null;
+      tail.push({ t: "line", a: at, b: f.arc.a });
+      const last = f === faces[faces.length - 1];
+      const reach = last ? Math.max(Math.PI, Math.abs(f.arc.sweep)) : Math.abs(f.arc.sweep);
+      const met = lineCircleParams(span.center, line, f.arc.center, f.arc.r)
+        .filter((d) => d > 0)
+        .map((d) => ({ x: span.center.x + d * line.x, y: span.center.y + d * line.y }))
+        .map((p) => ({ p, off: arcAngleOffset(f.arc, p) }))
+        // A crossing at the face's own start may read as a whole turn on.
+        .map((m) => (m.off > FULL_TURN - 1e-9 ? { ...m, off: 0 } : m))
+        .filter((m) => m.off <= reach)
+        .sort((a, b) => a.off - b.off)[0];
+      if (met) {
+        tail.push({ t: "arc", arc: { ...f.arc, b: met.p, sweep: Math.sign(f.arc.sweep) * met.off } });
+        return { turn, tail };
+      }
+      tail.push(faceToEdge(f));
+      at = f.arc.b;
+    }
+    return null;
+  };
+  const [plus, minus] = [follow(band.plus!), follow(band.minus!)];
+  if (!plus || !minus) return null;
+  const head = band.plus![0]!;
+  return head.t === "arc" && head.arc.r > span.r ? [plus, minus] : [minus, plus];
 }
 
 /**
