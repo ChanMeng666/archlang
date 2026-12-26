@@ -283,7 +283,7 @@ export const SETTING_GRAMMAR: Record<string, string> = {
   // `overhang` and `rail` on the other side of the line.
   height: `height ${STOREY_HEIGHT}   # storey floor-to-floor; DRAWS NOTHING. Overridden per storey then per wall; E_HEIGHT_RANGE outside 0–${MAX_HEIGHT}, an opening \`head\` above its wall: E_OPENING_ABOVE_WALL. Defaults: ${STOREY_HEIGHT} storey, ${DOOR_HEAD} door head, ${WINDOW_SILL}/${WINDOW_HEAD} window sill/head. \`height <mm> clear <mm>\`: a single-storey clear height (levels: E_CLEAR_SCOPE). \`describe --json\` reports \`heights\` (storey_height/elevation/per-wall) + \`head\`/\`sill\` on the openings, ONLY once a height clause is written`,
   north: `north up   # ${NORTH_DIRS.join("|")}|<deg ≥0, clockwise> (arrow exact; facings only snap to nearest side); \`north|scale … hidden\`, \`title hidden\`: no arrow, bar, box; facts stay, a freed band may fit a finer auto scale`,
-  dims: `dims auto all   # ${AUTO_DIMS_MODES.join("|")}`,
+  dims: `dims auto all   # ${AUTO_DIMS_MODES.join("|")} (inside W×D in mm)`,
   accTitle: `accTitle "…"   # a11y name → SVG <title> under \`compile --accessible\``,
   accDescr: `accDescr "…"   # …and description → <desc>, replacing the derived caption. Both plan-level only (E_ACC_PLACEMENT)`,
   sheet: `sheet text { decimal "," total "SUMME" }   # drawn words (keys: reference); not describe/lint`,
@@ -1052,7 +1052,7 @@ drawn size grows with the building. With it, every annotation is a fixed number 
 millimetres ON THE SHEET × the scale denominator. Write \`paper\` and omit \`scale\` to auto-fit the
 finest of ${SCALE_LADDER.join(" / ")} that fits; declare both and a plan too big for the sheet
 warns \`W_SCALE_OVERFLOW\` (your scale is never silently overridden). \`describe --json\`
-reports the result as \`sheet\`. Large plans: \`paper A1\` + \`dims auto all\`.
+reports \`sheet\`. Large plans: \`paper A1\` + \`dims auto all\`.
 
 ## Elements
 

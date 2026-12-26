@@ -6,7 +6,8 @@
  *
  * Invariant: arithmetic over the resolved extent, never a rendering, so `describe()` and
  * `toScene()` read one answer; the sheet changes annotation sizes, never geometry.
- * The sized opening-tag reservation charges the resolver on a placement cache miss.
+ * The step meter covers opening-tag placement on a cache miss and clear room
+ * sizes when collecting the rooms and measuring each candidate scale.
  */
 
 import { yieldedWalls } from "./side-tables.js";

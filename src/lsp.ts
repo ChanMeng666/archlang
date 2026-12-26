@@ -729,9 +729,13 @@ export function completion(
   if (!text && dims(anchor - 1) && isIdentTok(tokens[anchor], "auto"))
     for (const mode of AUTO_DIMS_MODES) items.push({ label: mode, kind: "keyword" });
   if (
-    !text && dims(anchor - 2) && isIdentTok(tokens[anchor - 1], "auto") &&
-    isIdentTok(tokens[anchor], "rooms") && !source.slice(tokens[anchor]!.end, offset).includes("\n")
-  ) items.push({ label: "clear", kind: "keyword", doc: "Add face-to-face sizes to rectangular room labels." });
+    !text &&
+    dims(anchor - 2) &&
+    isIdentTok(tokens[anchor - 1], "auto") &&
+    isIdentTok(tokens[anchor], "rooms") &&
+    !source.slice(tokens[anchor]!.end, offset).includes("\n")
+  )
+    items.push({ label: "clear", kind: "keyword", doc: "Add face-to-face sizes to rectangular room labels." });
   if (isIdentTok(tokens[anchor - 1], "schedule")) {
     for (const [subject, label] of Object.entries(SCHEDULE_MODIFIERS))
       if (isIdentTok(tokens[anchor], subject)) items.push({ label, kind: "keyword" });

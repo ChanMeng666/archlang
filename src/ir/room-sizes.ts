@@ -1,7 +1,7 @@
 /**
  * The second line of a rectangular room's stamp (`dims auto rooms clear`).
- * The resolver prepays the element and wall scans, each stamp and both lists of
- * cuts before reading them. wallScan and roomWallCuts meter their own searches.
+ * The resolver charges the step meter for the element and wall scans, each stamp
+ * and both lists of cuts. wallScan and roomWallCuts meter their own searches.
  */
 import type { Diagnostic } from "../diagnostics.js";
 import { chargeSteps, DIAGNOSTIC_STEPS } from "../expr.js";

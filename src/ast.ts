@@ -2051,7 +2051,7 @@ export interface PlanNode {
    * lowest floor.
    */
   datum?: { level: number; span: Span };
-  /** `dims auto [overall|rooms|walls|all]` — synthesize dimension strings at render. */
+  /** `dims auto [overall|rooms [clear]|walls|all]` — synthesize dimension strings at render. */
   autoDims?: AutoDimsMode;
   /** `axes { x at … y at … }` — author-declared positioning axes (定位轴线). */
   axes?: AxesNode;
