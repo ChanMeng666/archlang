@@ -73,6 +73,7 @@ export const READERS: Readonly<Record<string, Reader>> = {
   taste: (s) => core.taste(s),
   takeoffSummary: (s) => core.takeoffSummary(s),
   planToJson: (s) => core.planToJson(s),
+  measuredKeeps: (s) => core.measuredKeeps(s),
   suggestTopology: (s) => core.suggestTopology(s),
   format: (s) => core.format(s),
   formatChecked: (s) => core.formatChecked(s),

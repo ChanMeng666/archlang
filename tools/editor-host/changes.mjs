@@ -238,9 +238,9 @@ function statementsOf(source) {
 
 /**
  * Diagnostics whose innermost statement makes more than one element (a `for` loop's body, the
- * walls of `walls from rooms`): `impact()` names the copy only where the diagnostic tells which (its
- * instance, an id it quotes); otherwise it lists the copies under `among` and pairs by the statement,
- * so a warning that moves from one copy to another can read as unchanged.
+ * walls of `walls from rooms`): the span both copies share does not tell them apart, so this list
+ * refuses. `impact()` knows the copy a finding was raised on (RM2.3), but not one of `walls from rooms`
+ * or one read back from JSON.
  */
 function sharedStatement(draft, statements, diagnostics) {
   const notes = [];

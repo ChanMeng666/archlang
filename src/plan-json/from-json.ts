@@ -43,7 +43,7 @@ import { type KindsWith, kindsWith } from "../elements/facets.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
 import { ROOM_TYPES } from "./room-type-uses.js";
 import type { PointJson, PlanJson } from "./types.js";
-import { validateKeep } from "./keep-json.js";
+import { validateKeep } from "./keep-json-read.js";
 import { pure } from "../pure.js";
 
 /**

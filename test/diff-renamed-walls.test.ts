@@ -111,9 +111,9 @@ suite("a derived wall in a renamed instance of a component", () => {
       unit(`place unit(200) as west at (0,0) ${east(200)}`),
       unit(`place unit(200) as w2 at (0,0) ${east(300)}`),
     ];
-    expect(rows(p, q)).toEqual([[ring, "rethickened"]]);
+    expect(rows(p, q)).toEqual([[`${ring} in east`, "rethickened"]]);
     const shown = wallRows(p, q);
-    expect(shown.map((c) => [c.name, c.change])).toEqual([[ring, "rethickened"]]);
+    expect(shown.map((c) => [c.name, c.change])).toEqual([[`${ring} in east`, "rethickened"]]);
     expect(JSON.stringify(shown)).not.toMatch(/w2|west/);
   });
   it.each(["(6000,0) mirror x", "(0,3000) mirror y", "(6000,3000) rotate 180"])(
