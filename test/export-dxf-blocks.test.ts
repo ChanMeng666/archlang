@@ -562,6 +562,55 @@ suite("a dimension", () => {
     expect(dims(dxf).map((d) => str(d, 1))).toEqual(["R2000", "\\U+03C62000"]);
   });
 
+  it("measures the arc and the circle in each placed frame, even with identical readings", () => {
+    const dxf = dxfOf(
+      plan(`component bay() {
+    wall id=w partition thickness 200 { (0,0) arc (4000,0) radius 2000 }
+    room id=c circle at (8000,0) radius 1000 label ""
+    dim radius w
+    dim diameter c
+  }
+  place bay() as a at (12000,3000) mirror x
+  place bay() as b at (20000,1000) rotate 90
+  dim (1000,1000)->(3000,1000) offset 0 text "R2000"`),
+    );
+    // In local plan coordinates the radius runs from (2000,0) to (2000,2000)
+    // and the diameter from (7000,0) to (9000,0). DXF y points up.
+    const readings = dims(dxf).map((d) => [str(d, 1), num(d, 13), num(d, 23), num(d, 14), num(d, 24), num(d, 50)]);
+    expect(readings).toEqual([
+      ["R2000", 10000, -3000, 10000, -5000, 270],
+      ["\\U+03C62000", 5000, -3000, 3000, -3000, 180],
+      ["R2000", 20000, -3000, 18000, -3000, 180],
+      ["\\U+03C62000", 20000, -8000, 20000, -10000, 270],
+      ["R2000", 1000, -1000, 3000, -1000, 0],
+    ]);
+  });
+
+  it("keeps the townhouse thickness text clear of the stair in both the dimension and its block", () => {
+    const src = readFileSync("examples/townhouse.arch", "utf8");
+    // The blind east wall reads outside. Give it a window and its chain takes that
+    // side, so the inside reading must move along the wall, above the stair at y=2600.
+    const windowed = src.replaceAll("stair id=st", "window at (5200,9500) width 1000 wall shell\n    stair id=st");
+    const cases = [
+      [src, 5528.75, -3550],
+      [windowed, 4871.25, -1375],
+    ] as const;
+    for (const [source, x, y] of cases) {
+      const { errors, pages } = compile(source);
+      expect(errors).toEqual([]);
+      expect(pages).toHaveLength(3);
+      for (const { scene } of pages!) {
+        const dxf = toDxf(scene);
+        const figures = dims(dxf).filter((d) => str(d, 1) === "300");
+        expect(figures).toHaveLength(1);
+        const dim = figures[0]!;
+        expect([num(dim, 11), num(dim, 21)]).toEqual([x, y]);
+        const text = blocks(dxf).get(str(dim, 2)!)!.ents.filter((e) => e.type === "TEXT");
+        expect(text.map((e) => [str(e, 1), num(e, 11), num(e, 21)])).toEqual([["300", x, y]]);
+      }
+    }
+  });
+
   it("`dims auto` chains are dimensions too, and a stepped facade measures along the baseline", () => {
     const src = plan(`room id=a at (0,0) size 4000x3000
   room id=b at (4000,500) size 3000x2500
