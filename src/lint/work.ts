@@ -49,7 +49,8 @@ export interface LintWork {
   tableSeatTests: number;
   /**
    * `W_STAIR_NO_VOID`: per flight arriving on a storey, one test per void piece, and one per element
-   * and wall for each point of its head band read for floor (product roadmap RM9.6).
+   * and wall for each point of its head band read for floor (product roadmap RM9.6). A climb past the storey is
+   * counted the same, where it crosses the floor (card RM9.608).
    */
   stairVoidTests: number;
   /**
@@ -86,6 +87,14 @@ export interface LintWork {
    */
   inLineRunTests?: number;
 }
+
+/**
+ * What reading the climbs past storeys that do not draw them may cost `W_STAIR_NO_VOID` over a whole plan, in the units
+ * of {@link LintWork.stairVoidTests} and one for each climb a storey is asked about (card RM9.608). A storey may be passed
+ * by every stair of the plan, so a count per storey would be no bound on the run. Twenty stairs past twenty storeys of
+ * 1,000 elements, none with a void, spend a fifth of it.
+ */
+export const MAX_PASSING_WORK = 2_000_000;
 
 /** A fresh set of counters, all 0 (`hobLandingTests` absent until charged). */
 export function newLintWork(): LintWork {

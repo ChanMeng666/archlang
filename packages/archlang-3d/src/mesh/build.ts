@@ -154,7 +154,7 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
-import { openAir, outerRings, voidsToSky } from "./open-air.js";
+import { type OpenAir, openAir, outerRings, voidsToSky } from "./open-air.js";
 import {
   besidePlanes,
   carriedUp,
@@ -540,6 +540,20 @@ function flatRoofPlan(
   return coverFootprint || gaps.length ? { gaps, coverFootprint, ...under } : undefined;
 }
 
+/** Whether a wall of `of` is a chimney, as {@link openAir} asks; `undefined` past the allowance of `cuts`. */
+const chimneyOf =
+  (of: Level, cuts: SlabCuts) =>
+  (w: Level["walls"][number]): ChimneyKind | undefined => {
+    const refused = cuts.refused;
+    const stack = flue(w, of, cuts);
+    if (cuts.refused > refused) return;
+    return stack ? "free" : "none";
+  };
+
+/** What of a storey the assumed roof leaves open to the sky ({@link openAir}): one reading for the roof and the walk. */
+export const openToSky = (lv: Level, cuts = new SlabCuts()): OpenAir | undefined =>
+  openAir(lv, chimneyOf(lv, cuts), cuts);
+
 /**
  * The storey's outline without its courtyards, gardens and the walls out there, and without what of its voids ends on
  * such a face of a storey `below` (`open-air.ts`), said in the ledger.
@@ -550,15 +564,7 @@ function outlineUnderRoof(
   below: readonly Level[] = [],
 ): Pick<FlatRoofPlan, "footprint" | "out"> {
   const cuts = new SlabCuts();
-  const chimneyOf =
-    (of: Level, cuts: SlabCuts) =>
-    (w: Level["walls"][number]): ChimneyKind | undefined => {
-      const refused = cuts.refused;
-      const stack = flue(w, of, cuts);
-      if (cuts.refused > refused) return;
-      return stack ? "free" : "none";
-    };
-  const open = openAir(lv, chimneyOf(lv, cuts), cuts);
+  const open = openToSky(lv, cuts);
   const row = (field: string, value: Assumption["value"], rule: string): void => {
     ledger.push({ kind: "roof", id: `L${lv.level}`, field, value, provenance: "derived", rule });
   };
@@ -2816,7 +2822,7 @@ function levelNodes(
    */
   const behind = (): ReadonlyMap<string, BehindBoard[]> => {
     if (behindOf || !field) return behindOf ?? new Map();
-    const cheeks = lv.roofs.some((r) => r.planes?.some((p) => !p.dormer && p.edges.includes("cheek")));
+    const cheeks = lv.roofs.some((r) => r.planes?.some((p) => p.dormer || p.edges.includes("cheek")));
     const plans = (cheeks ? lv.walls : []).map((w) => {
       const cuts = cutsIn(w).map((o) => o.cut);
       return { w, cuts, plan: [...w.body, ...cuts.map((outer) => ({ outer }))] };
