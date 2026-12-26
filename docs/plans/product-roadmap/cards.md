@@ -6500,6 +6500,7 @@ place body() as g at (-400,0)
 - 演练场的漫游小地图只画房间，走到露台上就出了地图（#2448）。
 - `idList`（`src/cli/serialize.ts`）里插件构件的 id 会跨层重复（#2450）。
 - 刷新 `test/.durations.json`，七个分片相差 40 秒以内；改正 `scripts/check-quick.mjs:75-76` 的退出码说明（RM9.603 余下）。
+- `test/stair-under-roof-byte-identity.test.ts` 的私有表加上空行规则的注释与空行，`test/corpus-digests.test.ts` 的下限从 8 提到 9（RM9.601 余下，等 #2452 合并）。
 
 **不在内。** 翼楼屋面下没有房间时不画屋脊（RM9.305 第 5 项前半）：画了会动净高叠加图，要先有裁定。
 
