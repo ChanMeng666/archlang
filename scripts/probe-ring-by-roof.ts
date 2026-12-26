@@ -447,8 +447,15 @@ function run(generate: (dice: Dice) => Trial, seed: number, count: number) {
       throw Error(`${seed}/${i} ${tags.join(", ")} ${why}\n${src}`);
     };
     if (compile(src, { noCache: true }).errors.length) fail("did not compile");
-    const bare = lint(src.replace("height 2570 slab", "slab")).filter((d) => d.code === code).length;
+    const bareSaid = lint(src.replace("height 2570 slab", "slab")).filter((d) => d.code === code);
+    const bare = bareSaid.length;
     const got = lint(src).filter((d) => d.code === code).length;
+    // An end that stands at a gap alone on the eaves, with nothing but eaves to the wall it faces: the roof closes
+    // that stretch whatever else is open (card RM9.615). Only so many may go.
+    const onEaves = bareSaid.filter((d) => {
+      const at = /a run stops at \((-?\d+), (-?\d+)\)/.exec(d.message);
+      return at && trial.lines.some((l) => l.up * (Number(at[1 + l.axis]) - l.at) <= 300);
+    }).length;
     const outside = flood(trial);
     const open = outside >= 0.1;
     if (generate === terrace && (!bare || open !== tags.includes("missing cheek") || got > 0 !== open))
@@ -465,7 +472,7 @@ function run(generate: (dice: Dice) => Trial, seed: number, count: number) {
       if (moved.length !== got) fail("frame difference");
     }
     if (open) {
-      if (got < bare) fail(`lost warning with ${outside} m² outside`);
+      if (got === 0 || got < bare - onEaves) fail(`lost warning with ${outside} m² outside`);
       stats.openWarns++;
     } else if (got) stats.staysThoughClosed++;
     else stats.closedQuiet++;

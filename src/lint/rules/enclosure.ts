@@ -87,7 +87,7 @@ import {
 import { faceCover, roomInFace } from "../../analyze/face-cover.js";
 import { boxesMeet } from "../../analyze/net-area.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { chargeSteps } from "../../expr.js";
+import { chargeSteps, MAX_EVAL_STEPS } from "../../expr.js";
 import {
   distPointToSegment,
   distPointToWallSegment,
@@ -107,13 +107,15 @@ import { fmt2 } from "../../num-format.js";
 import { piecesOf } from "../../vertical.js";
 import { ownedSpan } from "../../diagnostic-owner.js";
 import type { LintContext, LintRule } from "../context.js";
-import type { StepStop } from "../plan-steps.js";
+import { type GapEnds, type OrderedEnd, type PlacedGaps, placeGaps } from "../gap-places.js";
+import { drawStorey, MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "../plan-steps.js";
 import { FREE_PAIR_STEPS, pairAllowance, storeyAllowance } from "../storey-allowance.js";
 import { meterStorey, payReads } from "../storey-steps.js";
+import { DOOR_HEAD } from "../../datum.js";
 import { capFirst } from "../../naming.js";
 import type { EnclosureBudgetCap } from "../coverage.js";
 import { mm } from "../measure.js";
-import { endKey, MEETS_ROOF_MM, type RingByRoof, ringByRoof } from "../ring-by-roof.js";
+import { airRings, endKey, groundOnWay, MEETS_ROOF_MM, onEaves, type RingByRoof, ringByRoof } from "../ring-by-roof.js";
 import { cite } from "../rule-ref.js";
 import { maxOf, minOf } from "../../many.js";
 
@@ -1788,7 +1790,7 @@ function squaredGap(p: Point, q: Point): number {
 }
 
 /** One gap: the two shell ends either side of it. */
-type RingGap = [ShellEnd & { order: number }, ShellEnd & { order: number }];
+type RingGap = [OrderedEnd, OrderedEnd];
 
 /**
  * The allowed pairs of ends: the nearest two first, then the next nearest of those left. Squared
@@ -1818,7 +1820,7 @@ const gapsLength = (gaps: readonly RingGap[]): number =>
   gaps.reduce((n, [p, q]) => n + Math.sqrt(squaredGap(p.at, q.at)), 0);
 
 /**
- * The gaps the free ends leave. Two ends of one straight run are its length, never a gap, so
+ * The gaps the free ends leave by nearness alone, for ends {@link placedGaps} finds at no gap. Two ends of one straight run are its length, never a gap, so
  * straight runs alone pair across runs. Otherwise each shell closes on its own ends, unless pairing
  * across shells comes to less in all: a shell in two pieces, or a wall standing in a shell's mouth,
  * has its gaps between the pieces, but a straight wall standing past the mouth has none to the shell.
@@ -1829,6 +1831,38 @@ function gapsBetween(ends: readonly RingGap[0][], straightShells: readonly boole
   const own = pairEnds(ends, (p, q) => p.shell === q.shell && !straightShells[p.shell]);
   return gapsLength(across) < gapsLength(own) - EPS ? across : own;
 }
+
+/**
+ * {@link placeGaps} over the storey's open shells: `undefined` where nearness alone pairs the ends
+ * ({@link gapsBetween}). That is where no end stands at a gap of a room's outline, and past `steps`, which the
+ * coverage report says ({@link gapSteps}).
+ */
+function placedGaps(
+  ctx: LintContext,
+  steps: PlanSteps,
+  ends: readonly RingGap[0][],
+  straight: readonly boolean[],
+  open: readonly RRoom[],
+): PlacedGaps | undefined {
+  const tall = new Set(ctx.ir.walls.filter((w) => w.category === "exterior" && w.height >= DOOR_HEAD).map((w) => w.id));
+  const run = drawStorey(steps, 0, () => {
+    const rings = open.map((r) => roomRing(ctx.roomRects.get(r.id)!));
+    const segs = ctx.wallSegs.filter((s) => tall.has(s.wallId) && s.thickness > 0);
+    const gaps = placeGaps(ends, straight, rings, segs, airRings(ctx));
+    return gaps.found ? gaps : undefined;
+  });
+  if (!run.stop) return run.value;
+  skipPlaced(ctx);
+}
+
+/** What placing a storey's gaps may take: its share of the plan's lint steps, at most one storey's meter, so that the
+ *  storeys together stay under that total and no other rule is left short by it (as `landingQuotes` in `./clearances.ts`). */
+const gapSteps = (ctx: LintContext): PlanSteps => ({
+  left: Math.min(MAX_EVAL_STEPS, Math.floor(MAX_LINT_PLAN_STEPS / (ctx.ir._storeyCount ?? 1))),
+});
+
+/** The gaps were not placed whole: the coverage report says which count ran out. */
+const skipPlaced = (ctx: LintContext): void => ctx.skip("enclosure-budget", undefined, "point-tests");
 
 /** The last clause of every {@link exteriorRingOpen} message. */
 const NO_SHELL = "so the shell encloses no floor and counts in no gross internal area";
@@ -1876,7 +1910,7 @@ function roofWords(
   const level = listOf([...new Set(named.map((r) => roofs.levelOf(r.roof)))].sort((a, b) => a - b).map(String));
   if (short.length === 0) {
     // Only a gap along one line is one the roof stands in: between two lines a wall is missing, a gable.
-    if (ends.length < 2 || at.length < ends.length || lines.length > 1 || roof.closed) return none;
+    if (at.length < ends.length || lines.length > 1 || roof.closed) return none;
     const rooms = listOf(roof.left.map((r) => `"${ctx.labelOf(r)}"`));
     return {
       said: "",
@@ -1918,8 +1952,8 @@ function roofWords(
  * or the second reading of the walls pass the storey's budget nothing is dropped; where the plan's total stopped them
  * no gap of the storey is reported. The coverage report says so.
  *
- * One warning per gap, in source order, on the wall the gap's earlier end belongs to (one end with
- * no other end to pair it is named alone). The gap is quoted between centreline ends, the points
+ * One warning per gap ({@link placeGaps}), in source order, on the wall the gap's earlier end belongs to (an end
+ * whose gap runs to a wall's face is named alone). The gap is quoted between centreline ends, the points
  * the source writes; the drawing shows it narrower by the walls' caps and bodies. Work is counted
  * before it runs (`openShells`, `MAX_GROSS_AREA_TESTS`); past the count the storey is filed as an
  * `enclosure-budget` skip. The slit scan is not in that count: it is `W_WALL_END_SHORT`'s own
@@ -1966,9 +2000,14 @@ export const exteriorRingOpen: LintRule = {
 
     const straight = shells.map(isStraightRun);
     const level = levelWords(ctx);
-    const gaps = gapsBetween(ends, straight);
-    const alone = gaps.length === 0 ? ends.filter((end) => !straight[end.shell]) : [];
-    if (gaps.length + alone.length === 0) return [];
+    const steps = gapSteps(ctx);
+    const placed = placedGaps(ctx, steps, ends, straight, read.rooms);
+    const byNearness = () => {
+      const gaps = gapsBetween(ends, straight);
+      return { gaps, alone: gaps.length === 0 ? ends.filter((end) => !straight[end.shell]) : [] };
+    };
+    const near = placed ? undefined : byNearness();
+    if (near && near.gaps.length + near.alone.length === 0) return [];
 
     const met = ringByRoof(ctx, read);
     // The storeys below spent the plan's total, on whatever they hold: which gaps the roof closes is not known, so
@@ -1982,41 +2021,66 @@ export const exteriorRingOpen: LintRule = {
     const roof = typeof met === "string" || (met && "refused" in met) ? undefined : met;
     const open = (...es: ShellEnd[]): boolean =>
       !roof?.closed || es.some((e) => !roof.ends.get(endKey(e))?.reaches && !roof.interior.has(endKey(e)));
-    if (gaps.length === 0) {
-      return alone
-        .filter((end) => open(end))
-        .map((end) => {
-          const { said, hints } = roofWords(ctx, [end], roof);
-          return {
+    const reaches = (e: ShellEnd): boolean => roof?.ends.get(endKey(e))?.reaches === true;
+    const along = (e: ShellEnd, points: readonly Point[]): boolean => {
+      const met = roof?.ends.get(endKey(e));
+      return met?.reaches === true && points.every((p) => onEaves(met, p, e.wall.thickness / 2 + MEETS_ROOF_MM));
+    };
+    const indoors = (e: ShellEnd, to: Point): boolean => roof?.closed === true && !groundOnWay(roof.air, e, to);
+    const settled = placed
+      ? drawStorey(steps, 0, () =>
+          placed.settle({
+            open,
+            reaches,
+            along,
+            indoors,
+            left: (i) => !roof || roof.closed || roof.left.includes(read.rooms[i]!),
+          }),
+        )
+      : undefined;
+    if (settled?.stop) skipPlaced(ctx);
+    const { gaps, alone } = settled && !settled.stop ? settled.value : (near ?? byNearness());
+    const singles = alone
+      .filter((end) => open(end))
+      .map((end) => {
+        const { said, hints } = roofWords(ctx, [end], roof);
+        return {
+          order: end.order,
+          found: {
             severity: "warning" as const,
-            code: "W_EXTERIOR_RING_OPEN",
+            code: "W_EXTERIOR_RING_OPEN" as const,
             ...ctx.at(end.wall),
             message: `The exterior walls do not close: a run stops at (${mm(end.at.x)}, ${mm(end.at.y)})${level} with no wall to meet there, ${NO_SHELL}.${said}`,
             hints: [...hints, "Carry the wall on until it meets another wall.", ...ringHints([end.wall])],
-          };
-        });
-    }
-    const left = gaps.filter((gap) => open(...gap));
-    return left.map(([a, b]) => {
+          },
+        };
+      });
+    // The outermost two ends of each gap first, then those between them on its line.
+    const left = (gaps as readonly GapEnds[]).filter((gap) => open(...gap));
+    const between = left.map(([a, b, ...more]) => {
       // West or north end first, so the quoted wall reads the way a person writes one.
       const [p, q] = [a.at, b.at].sort((m, k) => Math.round(m.x) - Math.round(k.x) || m.y - k.y) as [Point, Point];
       const span = Math.sqrt(squaredGap(p, q));
       const stmt = `wall exterior thickness ${mm(a.wall.thickness)} { (${mm(p.x)},${mm(p.y)}) (${mm(q.x)},${mm(q.y)}) }`;
       const axial = Math.abs(p.x - q.x) < EPS || Math.abs(p.y - q.y) < EPS;
-      const { said, hints } = roofWords(ctx, [a, b], roof);
+      const { said, hints } = roofWords(ctx, [a, b, ...more], roof);
       return {
-        severity: "warning" as const,
-        code: "W_EXTERIOR_RING_OPEN",
-        ...ctx.at(a.wall),
-        message: `The exterior walls do not close: their ends stop ${mm(span)} mm apart ${runWords(p, q)}, centreline to centreline${level}. No wall joins them, ${NO_SHELL}.${said}`,
-        hints: [
-          ...hints,
-          axial
-            ? `Draw the missing run, e.g. \`${stmt}\`, or carry one wall on to meet the other.`
-            : "Carry the walls on until their ends meet.",
-          ...ringHints([a.wall, b.wall]),
-        ],
+        order: a.order,
+        found: {
+          severity: "warning" as const,
+          code: "W_EXTERIOR_RING_OPEN",
+          ...ctx.at(a.wall),
+          message: `The exterior walls do not close: their ends stop ${mm(span)} mm apart ${runWords(p, q)}, centreline to centreline${level}. No wall joins them, ${NO_SHELL}.${said}`,
+          hints: [
+            ...hints,
+            axial
+              ? `Draw the missing run, e.g. \`${stmt}\`, or carry one wall on to meet the other.`
+              : "Carry the walls on until their ends meet.",
+            ...ringHints([a.wall, b.wall]),
+          ],
+        },
       };
     });
+    return [...between, ...singles].sort((p, q) => p.order - q.order).map(({ found }) => found);
   },
 };
