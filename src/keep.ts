@@ -35,10 +35,11 @@ import { noteIdUse, notingIds } from "./id-spans.js";
 import { idToken } from "./identity.js";
 import type { CompassWord, KeepGrade, KeepNode, KeepRef, NorthDir, Point } from "./ast.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
-import type { Frame } from "./frame.js";
+import { type Frame, tp } from "./frame.js";
 import { chargeSteps, closest, stepSite } from "./expr.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import { arcExtremes } from "./geometry/arc.js";
+import { cellsFilled, type GridBox, GridIndex } from "./geometry/grid-index.js";
 import { pointInPolygon } from "./geometry/polygon.js";
 import type { RColumn, RRoom, RVoid, ResolvedElement, ResolvedPlan, RWall } from "./ir.js";
 import {
@@ -629,9 +630,16 @@ type Refusal = { code: string; message: string; hint: string };
 export interface StoreyRooms {
   naming: Pick<Naming, "phrase" | "placeAt">;
   nameable: ReadonlyMap<string, NameableRoom>;
-  rooms: RRoom[];
+  /** The room whose floor holds `p`, if any (its own shape, never its bbox, for a polygon). */
+  roomAt(p: Point): RRoom | undefined;
   roomById: ReadonlyMap<string, RRoom>;
 }
+
+const holdsPoint = (r: RRoom, p: Point): boolean => {
+  if (r._unplaced) return false;
+  if (r.poly && r.poly.length >= 3) return pointInPolygon(p.x, p.y, r.poly);
+  return p.x > r.at.x && p.x < r.at.x + r.size.w && p.y > r.at.y && p.y < r.at.y + r.size.h;
+};
 
 /** Read off every element of the storey: charged by the caller. */
 export function storeyRooms(elements: readonly ResolvedElement[], level: number | undefined): StoreyRooms {
@@ -645,8 +653,48 @@ export function storeyRooms(elements: readonly ResolvedElement[], level: number 
   return {
     naming: makeNaming([...nameable.values()], level),
     nameable,
-    rooms,
+    roomAt: (p) => rooms.find((r) => holdsPoint(r, p)),
     roomById: new Map(rooms.map((r) => [r.id, r])),
+  };
+}
+
+/** The same answers for many instances of one storey: each asks about its own few points, so the rooms are
+ *  indexed once, and every room a query reads is charged. */
+export function indexedRooms(s: StoreyRooms): StoreyRooms {
+  const rooms = [...s.roomById.values()].filter((r) => !r._unplaced);
+  const boxOf = (r: RRoom): GridBox => ({
+    minX: r.at.x,
+    minY: r.at.y,
+    maxX: r.at.x + r.size.w,
+    maxY: r.at.y + r.size.h,
+  });
+  chargeSteps(rooms.length + 1);
+  const boxes = rooms.map(boxOf);
+  const extent = boxes.reduce((n, b) => n + (b.maxX - b.minX) + (b.maxY - b.minY), 0);
+  const grid = new GridIndex<number>(extent / Math.max(1, 2 * boxes.length));
+  for (const [i, b] of boxes.entries()) {
+    chargeSteps(cellsFilled(b, grid.cellSize));
+    grid.insert(b, i);
+  }
+  return {
+    ...s,
+    roomAt: (p) => {
+      let first = rooms.length;
+      const at = { minX: p.x, minY: p.y, maxX: p.x, maxY: p.y };
+      chargeSteps(1);
+      grid.forEachBucket(
+        at,
+        (bucket) => {
+          for (const i of bucket) {
+            if (i >= first) continue;
+            chargeSteps(1 + (rooms[i]!.poly?.length ?? 0));
+            if (holdsPoint(rooms[i]!, p)) first = i;
+          }
+        },
+        chargeSteps,
+      );
+      return rooms[first];
+    },
   };
 }
 
@@ -654,14 +702,15 @@ export function storeyRooms(elements: readonly ResolvedElement[], level: number 
 function namesInPlan({
   frame: f,
   storey,
-}: NonNullable<KeepStoreyCtx["instance"]>): Pick<StoreyIndex, "naming" | "nameable"> {
-  const { naming, nameable } = storey();
+}: NonNullable<KeepStoreyCtx["instance"]>): Pick<StoreyIndex, "naming" | "nameable" | "roomAt" | "nameOf"> {
+  const { naming, nameable, roomAt } = storey();
+  const names = nameable.get.bind(nameable);
   return {
-    nameable: { get: (id) => nameable.get(`${f.prefix}.${id}`) },
-    naming: {
-      phrase: (r) => naming.phrase(r),
-      placeAt: (p) => naming.placeAt({ x: f.a * p.x + f.b * p.y + f.tx, y: f.c * p.x + f.d * p.y + f.ty }),
-    },
+    nameable: { get: (id) => names(`${f.prefix}.${id}`) },
+    naming: { phrase: (r) => naming.phrase(r), placeAt: (p) => naming.placeAt(tp(f, p)) },
+    // A door of the component can open into a room of the plan, or of another instance.
+    roomAt: (p) => roomAt(tp(f, p)),
+    nameOf: names,
   };
 }
 
@@ -673,7 +722,9 @@ interface StoreyIndex {
   demolished: Set<string>;
   naming: StoreyRooms["naming"];
   nameable: Pick<StoreyRooms["nameable"], "get">;
-  rooms: RRoom[];
+  /** The storey's room under a point of this frame, and how `nameOf` names that room by its own id. */
+  roomAt(p: Point): RRoom | undefined;
+  nameOf(id: string): NameableRoom | undefined;
 }
 
 const EDGE_ORDER = ["left", "top", "right", "bottom"] as const;
@@ -759,12 +810,8 @@ function indexOf(ctx: KeepStoreyCtx): StoreyIndex {
   for (const e of ir.elements) if (!byId.has(e.id)) byId.set(e.id, e);
   for (const w of ir.walls) if (!byId.has(w.id)) byId.set(w.id, w);
   const demolished = new Set(ctx.demolished.map((w) => w.id));
-  return {
-    byId,
-    demolished,
-    ...storeyRooms(ir.elements, ctx.namingLevel),
-    ...(ctx.instance && namesInPlan(ctx.instance)),
-  };
+  const named = ctx.instance ? namesInPlan(ctx.instance) : storeyRooms(ir.elements, ctx.namingLevel);
+  return { byId, demolished, nameOf: (id) => named.nameable.get(id), ...named };
 }
 
 function roomPhrase(ix: StoreyIndex, r: RRoom): string {
@@ -773,20 +820,16 @@ function roomPhrase(ix: StoreyIndex, r: RRoom): string {
   return n ? ix.naming.phrase(n) : "an unlabelled room";
 }
 
-/** The room whose floor holds `p`, if any (its own shape, never its bbox, for a polygon). */
-function roomAtPoint(ix: StoreyIndex, p: Point): RRoom | undefined {
-  return ix.rooms.find((r) => {
-    if (r._unplaced) return false;
-    if (r.poly && r.poly.length >= 3) return pointInPolygon(p.x, p.y, r.poly);
-    return p.x > r.at.x && p.x < r.at.x + r.size.w && p.y > r.at.y && p.y < r.at.y + r.size.h;
-  });
+/** The room under a point of this frame, as the plan names it. */
+function roomUnder(ix: StoreyIndex, p: Point): { id: string; phrase: string } | undefined {
+  const r = ix.roomAt(p);
+  if (!r) return undefined;
+  const n = ix.nameOf(r.id);
+  return { id: r.id, phrase: r.label !== undefined ? `"${r.label}"` : n ? ix.naming.phrase(n) : "an unlabelled room" };
 }
 
 function wallPhrase(ix: StoreyIndex, s: WallSegment): string {
-  const roomAt = (p: Point): { id: string; phrase: string } | undefined => {
-    const r = roomAtPoint(ix, p);
-    return r ? { id: r.id, phrase: roomPhrase(ix, r) } : undefined;
-  };
+  const roomAt = (p: Point) => roomUnder(ix, p);
   const place = (p: Point): string => ix.naming.placeAt(p);
   // Read at the run's midpoint; where neither face probe lands in a room there (two rooms meet
   // at the middle of the run), at its quarter points, each as a short run of the same wall.
@@ -819,14 +862,14 @@ function openingPhrase(ix: StoreyIndex, el: { kind: string; at: Point; host: Wal
     const len = Math.hypot(dx, dy);
     if (len > 0) {
       const off = s.thickness / 2 + 50;
-      const a = roomAtPoint(ix, { x: el.at.x - (dy / len) * off, y: el.at.y + (dx / len) * off });
-      const b = roomAtPoint(ix, { x: el.at.x + (dy / len) * off, y: el.at.y - (dx / len) * off });
-      if (a && b && a !== b) return `the ${el.kind} between ${roomPhrase(ix, a)} and ${roomPhrase(ix, b)}`;
+      const a = roomUnder(ix, { x: el.at.x - (dy / len) * off, y: el.at.y + (dx / len) * off });
+      const b = roomUnder(ix, { x: el.at.x + (dy / len) * off, y: el.at.y - (dx / len) * off });
+      if (a && b && a.id !== b.id) return `the ${el.kind} between ${a.phrase} and ${b.phrase}`;
       const one = a ?? b;
       if (one)
         return el.kind === "window"
-          ? `the window of ${roomPhrase(ix, one)}`
-          : `the exterior ${el.kind} into ${roomPhrase(ix, one)}`;
+          ? `the window of ${one.phrase}`
+          : `the exterior ${el.kind} into ${one.phrase}`;
     }
   }
   return `the ${el.kind} ${ix.naming.placeAt(el.at)}`;
@@ -1251,7 +1294,7 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
       continue;
     }
     if (!r.holds && frame) {
-      const turned = frameHint(node, r, frame);
+      const turned = frameHint(r, frame);
       if (turned) r.hints = [...r.hints!, turned];
     }
     // An instance's broken keep points at its own `place` (the provenance stamp), so it notes no
@@ -1283,9 +1326,9 @@ export function noteKeepIds(node: KeepNode): void {
 }
 
 /** For an instance that is turned or mirrored: that the words are the component's own, and which way
- *  the difference runs on the page. A clear span is read in the plan and needs neither. */
-function frameHint(node: KeepNode, r: Measured, f: Frame): string | undefined {
-  if (node.form === "min-clear" || (f.a === 1 && f.d === 1)) return undefined;
+ *  the difference runs on the page (a clear span has no one way to run). */
+function frameHint(r: Measured, f: Frame): string | undefined {
+  if (f.a === 1 && f.d === 1) return undefined;
   const own = `Directions and lengths are in component "${f.component}"'s own frame`;
   if (r.axis !== "x" && r.axis !== "y") return `${own}, which \`${f.prefix}\` turns or mirrors on the page.`;
   const s = Math.sign(r.h);
@@ -1869,6 +1912,8 @@ function measureMinClear(
     ctx.instance ? (roomInPlan(ctx.instance, ref.id) ?? r) : r,
     scan(),
   );
+  // The room was read on the page; a copy turned a quarter has its own x running down it.
+  const [alongX, alongY] = ctx.instance && ctx.instance.frame.a === 0 ? [down, across] : [across, down];
   const want = halfOf(mm);
   const h = clear - want;
   const out: Measured = {
@@ -1887,7 +1932,7 @@ function measureMinClear(
     if (why.oblique) said.push(`${fmt3(why.oblique)} oblique`);
     out.message = `This keep holds a clear span of at least ${mmText(want)} mm in ${roomPhrase(ix, r)}; its clear span is ${mmText(clear)} mm, ${mmText(-h)} mm short.${MESSAGE_TAIL}`;
     out.hints = [
-      `The keep names \`${ref.id}\`; residual ${mmText(h)} mm (+ is margin): clear ${mmText(across)} mm across x and ${mmText(down)} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
+      `The keep names \`${ref.id}\`; residual ${mmText(h)} mm (+ is margin): clear ${mmText(alongX)} mm across x and ${mmText(alongY)} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
       `Nothing was moved: the walls and \`${ref.id}\` stand where their own statements put them.`,
     ];
   }

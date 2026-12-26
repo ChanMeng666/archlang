@@ -352,6 +352,42 @@ describe("W_JSON_RENAMED_ID: an id declared by two rows", () => {
     expect(conv.notes.map((d) => d.code)).toEqual(["W_JSON_RENAMED_ID"]);
     expect(planFromJson(TWO_MASTERS).ast).toBeDefined();
   });
+
+  it("a keep that names the renamed wall follows it; one that may mean the opening that kept the id does not", () => {
+    const wall = (id: string, x: number) => ({ id, category: "partition", thickness: 100, points: [[x, 0], [x, 3000]] });
+    const read = (rows: Record<string, unknown>) => {
+      const r = planJsonToArch(doc(rows));
+      return { keeps: r.source!.match(/keep .*/g), errors: errors(r.source!), say: r.diagnostics.map((d) => d.message) };
+    };
+    const byRoom = read({
+      rooms: [room("a", 0)],
+      walls: [wall("a", 4000), wall("b", 5000)],
+      keeps: [
+        { form: "fixed", targets: ["a"], mm: 4000 },
+        { form: "align", targets: ["a.right", "a segment 0"] },
+        { form: "offset", targets: ["b", "a"], mm: 1000 },
+        { form: "min clear", targets: ["a"], mm: 100 },
+        { form: "equal", measure: "width", targets: ["a", "a"] },
+      ].slice(0, 4),
+    });
+    expect(byRoom.keeps).toEqual([
+      "keep fixed a_2 at 4000",
+      "keep align a.right a_2 segment 0",
+      "keep offset b from a_2 1000",
+      "keep min clear a 100",
+    ]);
+    expect(byRoom.errors).toEqual([]);
+    expect(byRoom.say[0]).toContain("/keeps/0/targets/0, /keeps/1/targets/1, /keeps/2/targets/1.");
+    const kept = { id: "a", category: "chair", x: 100, y: 100, width: 500, height: 500 };
+    expect(
+      read({
+        rooms: [room("r", 0)],
+        walls: [wall("b", 5000), wall("c", 6000)],
+        furniture: [kept],
+        keeps: [{ form: "offset", targets: ["a", "b"], mm: 1 }],
+      }).keeps,
+    ).toEqual(["keep offset a from b 1"]);
+  });
 });
 
 describe("W_JSON_SWING_CONFLICT: `swing` beside a `swing_building` that resolves the other way", () => {

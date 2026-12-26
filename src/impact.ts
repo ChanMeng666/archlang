@@ -156,7 +156,7 @@
  * user source.
  */
 
-import { type BindingSide, BindingChanges, bindingSide, type StoreyBindings } from "./impact-bindings.js";
+import { type BindingSide, BindingChanges, bindingSide, definitionsOf, type StoreyBindings } from "./impact-bindings.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { resolveAllUnmemoised, resolvePlan } from "./resolve-full.js";
 import { type TracedStorey, traceScopes } from "./scope-trace.js";
@@ -186,7 +186,7 @@ export interface ImpactUnknown extends Omit<DependsUnknown, "reason"> {
 import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { diagnosticLocator, quotedWords } from "./diagnostic-element.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
-import type { GridBox } from "./geometry/grid-index.js";
+import { type FloorShape, floorKey, sharedFloor } from "./analyze/shared-floor.js";
 import type { Diagnostic, Severity } from "./diagnostics.js";
 import {
   type AreaFact,
@@ -516,7 +516,8 @@ export interface ImpactReport {
     healed: ImpactDiagnostic[];
     unchanged_count: number;
     /** The errors both sides have (RM2.3, appended), as the after side raises them: they are among
-     *  `unchanged_count`. Absent when there is none, so on every plan that resolves on both sides. */
+     *  `unchanged_count`. Absent when there is none, so on most plans that resolve on both sides
+     *  (`E_DRAWING_LIMIT` is raised after a plan resolved). */
     unchanged_errors?: ImpactDiagnostic[];
   };
   /** The keeps, matched across the sides; present only when both sides resolve and either
@@ -706,17 +707,34 @@ function emptyIndexes(): Omit<Side, "depends" | "plan" | "ok" | "ir" | "allEleme
   };
 }
 
-/** The bindings of one side, read off a resolution of its own (`src/impact-bindings.ts`). */
-function traceSide(source: string, side: Side, opts: ImpactOptions): BindingSide {
+/** The bindings of both sides, each read off a resolution of its own (`src/impact-bindings.ts`); undefined
+ *  when either was not read whole: a part of the bindings would say that an element did not follow one. */
+function bindingsOf(
+  before: { source: string; side: Side; opts: ImpactOptions },
+  after: { source: string; side: Side; opts: ImpactOptions },
+): BindingChanges | undefined {
+  const defs = definitionsOf(before.side.plan!, after.side.plan!);
+  const a = traceSide(before.source, before.side, defs[0]!, before.opts);
+  const b = a && traceSide(after.source, after.side, defs[1]!, after.opts);
+  return b && new BindingChanges(a, b);
+}
+
+function traceSide(
+  source: string,
+  side: Side,
+  defs: Parameters<typeof bindingSide>[2],
+  opts: ImpactOptions,
+): BindingSide | undefined {
   const plan = side.plan!;
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
   const { value, trace } = traceScopes(() => resolveAllUnmemoised(plan, registry, opts.world ?? NULL_WORLD));
+  if (trace.exhausted || value.diagnostics.some((d) => d.severity === "error")) return undefined;
   const storeys = new Map<number | undefined, TracedStorey>();
   for (const l of value.levels.length > 0 ? value.levels : [{ ir: value.ir, level: undefined }]) {
     const storey = trace.storeys.get(l.ir);
     if (storey) storeys.set(l.level, storey);
   }
-  return bindingSide(source, plan, trace, storeys);
+  return bindingSide(source, plan, defs, trace, storeys);
 }
 
 /** One storey's facts from the side's one budget. The storeys below it are charged first, once each,
@@ -969,11 +987,16 @@ export function impactOf(
     indexElements(A, beforeOpts);
     indexElements(B, opts);
   });
-  const compared = ok && "value" in elements;
+  const lets =
+    ok && "value" in elements
+      ? bindingsOf({ source: before, side: A, opts: beforeOpts }, { source: after, side: B, opts })
+      : undefined;
+  const compared = lets !== undefined;
   const match = compared ? alignFurniture(A, B) : undefined;
   // Asked before the pairing below moves a private key.
   const sentTo = match && sameElements(A, B) ? furnitureSentTo(match.pairs) : undefined;
   const why: WhyBudget = { left: MAX_WHY_STEPS, chars: MAX_EVAL_STEPS, unlisted: new Set() };
+  if (ok && "value" in elements && !lets) why.untraced = true;
   const keeps = ok && (A.keeps || B.keeps) ? withStepMeter(0, () => keepDelta(A, B, why)) : undefined;
   const keepsOmitted = !!keeps && "signal" in keeps;
   const report: Omit<ImpactReport, "coverage"> = {
@@ -1014,7 +1037,6 @@ export function impactOf(
     if (compared) {
       const rows = alignRoofs(A, B, areas.roofs, displayIds);
       if (areas.renames) alignRenames(A, areas.renames, displayIds);
-      const lets = new BindingChanges(traceSide(before, A, beforeOpts), traceSide(after, B, opts));
       report.lets = lets.lets;
       const [low, high] = [lowestOf(A), lowestOf(B)];
       openings = low === high ? alignOpenings(A, B, ids?.(low ?? null), displayIds) : undefined;
@@ -1540,6 +1562,8 @@ interface WhyBudget {
   chars: number;
   /** The rows whose chain stops at an element with no list of its own, for the summary. */
   unlisted: Set<ImpactChange>;
+  /** The bindings of a side could not be read whole, so no element was compared, for the summary. */
+  untraced?: true;
 }
 
 /** Whether `copies` of an author's text of `chars` characters fit in what is left; spent when they do.
@@ -2059,7 +2083,7 @@ interface Finding {
   /** On a storey whose elements are the same: the one that says the same is the same finding (RM9.575). */
   spoken: boolean;
   /** The floor it is about, when it is about a piece of floor and only sits on an element beside it. */
-  floor?: GridBox;
+  floor?: FloorShape;
   /** The labels its text quotes that both sides have on its storey, in order: two findings that do not
    *  say their element and quote other such labels are not one finding. */
   labels: string;
@@ -2108,39 +2132,43 @@ function pairFindings(
   return { a: as, b: bs, n };
 }
 
-/** The most findings about floor of one side that are held against the other's by where the floor is. */
-const FLOORS_MAX = 256;
-
 /**
- * Pair the findings about a piece of floor (`W_FLOOR_UNASSIGNED`) by where that floor is: the warning sits
- * on a room beside it, and another room can come to stand there first while the floor stays. The same box
- * first, then the largest overlap that is at least half of the smaller box. A side's floors do not
- * overlap, so a floor has few candidates; at most {@link FLOORS_MAX} of a side are compared, so at most
- * their square, and the rest pair by element as any other finding.
+ * Pair the findings about a piece of floor (`W_FLOOR_UNASSIGNED`) by that floor's shape: the warning sits
+ * on a room beside it, and another room can come to stand there first while the floor stays. The same shape
+ * in the same place first; then the floors that share the most, when that is at least half of the larger.
+ * One that finds no such partner is another floor, whatever it sits on, and is paired with nothing.
+ *
+ * Bound: every pair of one storey's floors (at most `MAX_ENCLOSURE_FACES` a side) costs one step, and
+ * measuring a pair whose boxes meet what `sharedFloor` counts, off one `MAX_EVAL_STEPS` for the report.
+ * Past it a floor is paired by the same shape alone, so one that changed is said as one of each.
  */
 function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[]; n: number } {
-  const [fa, fb] = [as, bs].map((xs) => xs.filter((x) => x.floor).slice(0, FLOORS_MAX)) as [Finding[], Finding[]];
-  if (fa.length === 0 || fb.length === 0) return { a: as, b: bs, n: 0 };
-  const area = (b: GridBox): number => Math.max(0, b.maxX - b.minX) * Math.max(0, b.maxY - b.minY);
-  const shared = (p: GridBox, q: GridBox): number =>
-    area({
-      minX: Math.max(p.minX, q.minX),
-      minY: Math.max(p.minY, q.minY),
-      maxX: Math.min(p.maxX, q.maxX),
-      maxY: Math.min(p.maxY, q.maxY),
-    });
+  const same = pairFindings(as, bs, (x) => (x.floor ? `${x.head}\u0000${floorKey(x.floor)}` : undefined), false);
+  const heads = new Map<string, Finding[]>();
+  for (const y of same.b) if (y.floor) getOrPut(heads, y.head, () => []).push(y);
+  let left = MAX_EVAL_STEPS;
+  const admit = (n: number): boolean => {
+    left -= n;
+    return left > 0;
+  };
   const near: Array<{ x: Finding; y: Finding; by: number }> = [];
-  for (const x of fa)
-    for (const y of fb) {
-      if (x.head !== y.head) continue;
-      const [p, q] = [x.floor!, y.floor!];
-      const s = shared(p, q);
-      if (s > 0 && 2 * s >= Math.min(area(p), area(q))) near.push({ x, y, by: s / (area(p) + area(q) - s) });
+  for (const x of same.a) {
+    if (!x.floor) continue;
+    for (const y of heads.get(x.head) ?? []) {
+      if (!admit(1)) break;
+      const s = sharedFloor(x.floor, y.floor!, admit);
+      const [p, q] = [x.floor.area, y.floor!.area];
+      if (s !== undefined && 2 * s >= Math.max(p, q)) near.push({ x, y, by: s / (p + q - s) });
     }
+  }
   near.sort((m, n) => n.by - m.by);
   const taken = new Set<Finding>();
   for (const { x, y } of near) if (!taken.has(x) && !taken.has(y)) taken.add(x).add(y);
-  return { a: as.filter((x) => !taken.has(x)), b: bs.filter((y) => !taken.has(y)), n: taken.size / 2 };
+  return {
+    a: same.a.filter((x) => !taken.has(x)),
+    b: same.b.filter((y) => !taken.has(y)),
+    n: same.n + taken.size / 2,
+  };
 }
 
 /**
@@ -2195,7 +2223,7 @@ function pairUntold(untold: Finding[], told: Finding[]): { untold: Finding[]; to
 
 /**
  * What the edit broke and healed (RM2.3, the locating part of PS4.6; RM9.271). First the findings about a
- * piece of floor pair by that floor ({@link pairFloors}); then three passes, each over what the one before left:
+ * piece of floor pair by that floor and by nothing else ({@link pairFloors}); then three passes, each over what the one before left:
  *  1. findings that say their element pair by channel, code, storey and that element (through the pairings
  *     of `keys`, so one follows its piece through a renumbering);
  *  2. on one statement, a finding that does not say which of the statement's elements it is about pairs
@@ -2344,9 +2372,10 @@ function diagnosticDelta(
   // The findings with the fewest statements to go to are matched first. The sort is stable.
   const all = { a: project(A).sort((p, q) => p.to.length - q.to.length), b: project(B) };
   const zero = pairFloors(all.a, all.b);
+  const isFloor = (x: Finding): boolean => x.floor !== undefined;
   const one = pairFindings(
-    zero.a,
-    zero.b,
+    zero.a.filter((x) => !isFloor(x)),
+    zero.b.filter((x) => !isFloor(x)),
     (x) => (x.piece === undefined ? undefined : `${x.head}\u0000${x.piece}`),
     false,
   );
@@ -2418,11 +2447,12 @@ function diagnosticDelta(
         return pays(budget, chars, 2) ? d : { ...d, among: [], among_omitted: "budget" as const };
       });
   // What is left of the after side is new; the errors among the rest are why neither side resolves.
+  const [gone, came] = [zero.a.filter(isFloor), zero.b.filter(isFloor)];
   const fresh = new Set(broke);
   const kept = sorted(all.b.filter((x) => x.out.severity === "error" && (!fresh.has(x) || matched.has(x))));
   return {
-    broke: sorted(broke.filter((x) => !matched.has(x))),
-    healed: sorted(healed),
+    broke: sorted([...broke.filter((x) => !matched.has(x)), ...came]),
+    healed: sorted([...healed, ...gone]),
     unchanged_count: unchanged,
     ...(kept.length > 0 ? { unchanged_errors: kept } : {}),
   };
@@ -2738,7 +2768,12 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
     for (const l of r.lets) out.push(`  ${l.name}: ${letChangePhrase(l)}`);
   }
   const omitted = r.coverage.elements.reason === "budget";
-  if (omitted) out.push("Elements not compared (plugin value exceeds comparison budget)");
+  if (omitted)
+    out.push(
+      budget.untraced
+        ? "Lets and elements not compared (what bound their names was not read whole: comparison budget exhausted)"
+        : "Elements not compared (plugin value exceeds comparison budget)",
+    );
   else head("Changed", r.changed.length);
   const changed = (c: ImpactChange): void => {
     out.push(`  ${who(c, own(c.name))} ${c.detail}`);

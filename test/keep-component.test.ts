@@ -27,6 +27,10 @@ const BODY = `    wall id=s exterior thickness 200 { (0,0) (5000,0) (5000,3000) 
     room id=q at (3000,0) size 2000x2400 label "Nook"
     door id=d at (3000,1000) width 800 wall partition hinge left swing in
     window id=n at (1000,0) width 1200 wall exterior
+    wall id=sl partition thickness 100 { (0,6000) (3000,7000) }
+    wall id=cu partition thickness 100 { (6000,0) arc (9000,3000) radius 3000 }
+    door id=ds at (1000,6300) width 800 wall sl
+    door id=dc at (8100,900) width 800 wall cu
     furniture sofa id=f at (300,300) size 1800x800
     keep align r.right q.left p
     keep align r.bottom q.bottom
@@ -34,6 +38,9 @@ const BODY = `    wall id=s exterior thickness 200 { (0,0) (5000,0) (5000,3000) 
     keep fixed q.bottom at 2400
     keep offset d from r.top 900
     keep offset q.right from r.left 5250 soft
+    keep offset ds from r.left 990
+    keep offset ds from sl 0
+    keep offset dc from r.left 8100
     keep offset f from r.left 1200
     keep offset o2 from o 500
     keep equal width r q
@@ -55,9 +62,13 @@ suite("a component's keeps, against the body compiled as a plan", () => {
   const alone = `plan "P" {\n${BODY}}\n`;
   const want = keeps(alone);
 
-  it("the oracle has thirteen keeps, of both verdicts", () => {
+  it("the oracle has sixteen keeps, of both verdicts, and two openings the plan moves onto their wall", () => {
     expect(errors(alone)).toEqual([]);
-    expect(want).toHaveLength(13);
+    expect(want).toHaveLength(16);
+    const doors = describe(alone).doors.filter((d) => d.id === "ds" || d.id === "dc");
+    expect(doors.map((d) => d.at)).not.toContainEqual({ x: 1000, y: 6300 });
+    expect(doors.map((d) => d.at)).not.toContainEqual({ x: 8100, y: 900 });
+    expect(want.find((k) => k.keep === "offset ds from r.left 990")).toMatchObject({ holds: true, residual_mm: 0 });
     expect(want.filter((k) => !k.holds).length).toBeGreaterThanOrEqual(6);
     expect(want.filter((k) => k.holds).length).toBeGreaterThanOrEqual(4);
   });
@@ -169,6 +180,96 @@ suite("which instance", () => {
       [2, "u", 200],
     ]);
     expect(broken(src).map((d) => [d.level, d.instance])).toEqual([[2, "u"]]);
+  });
+});
+
+suite("read as the plan shows it", () => {
+  const door = (keep: string, place: string) =>
+    placed(
+      `  place bay() as u ${place}`,
+      `    room id=r at (0,0) size 3000x3000 label "Den"
+    wall id=w partition thickness 100 { (0,0) (3000,1000) }
+    door id=d at (1000,300) width 800 wall w
+    keep ${keep}
+`,
+      "  keep offset u.d from u.r.left 990\n",
+    );
+
+  it("an opening beside a slanted wall is measured where it is drawn, as at plan level", () => {
+    const src = door("offset d from r.left 990", "at (0,0)");
+    expect(describe(src).doors[0]!.at).toEqual({ x: 990, y: 330 });
+    expect(keeps(src).map((k) => [k.instance, k.residual_mm])).toEqual([
+      ["u", 0],
+      [undefined, 0],
+    ]);
+    expect(broken(src)).toEqual([]);
+    expect(broken(door("offset d from r.left 1000", "at (0,0)")).map((d) => d.instance)).toEqual(["u"]);
+  });
+
+  it("so is one in an instance inside the instance", () => {
+    const src = `plan "P" {
+  component leaf() {
+    wall id=w partition thickness 100 { (0,0) (3000,1000) }
+    door id=d at (1000,300) width 800 wall w
+  }
+  component pair() {
+    room id=r at (0,0) size 3000x3000
+    place leaf() as b at (100,0)
+    keep offset b.d from r.left 1090
+  }
+  place pair() as u at (7000,50) rotate 90 mirror y
+}
+`;
+    expect(errors(src)).toEqual([]);
+    expect(keeps(src)).toMatchObject([{ instance: "u", holds: true, residual_mm: 0 }]);
+  });
+
+  it("one a demolished wall gives to a standing wall is measured on that wall", () => {
+    const body = `    room id=r at (0,0) size 3000x3000
+    wall id=old partition thickness 100 status demolish { (0,3000) (3000,3000) }
+    wall id=new partition thickness 100 status new { (0,3040) (3000,3040) }
+    door id=d at (1500,3000) width 800
+    keep offset d from r.top 3000
+`;
+    const src = placed("  place bay() as u at (100,200) rotate 90", body);
+    const alone = `plan "P" {\n${body}}\n`;
+    expect(errors(alone)).toEqual([]);
+    expect(keeps(src).map((k) => k.residual_mm)).toEqual(keeps(alone).map((k) => k.residual_mm));
+    expect(describe(alone).doors[0]!.at.y).toBe(3040);
+    expect(keeps(src)[0]!.residual_mm).toBe(40);
+  });
+
+  it("a door or a partition between a room of the component and one of the plan names both", () => {
+    const src = placed(
+      "  place bay() as u at (0,0) rotate 90",
+      `    room id=r at (0,0) size 3000x3000 label "Den"
+    wall id=w partition thickness 100 { (3000,0) (3000,3000) }
+    door id=d at (3000,1500) width 800 wall w
+    keep offset d from r.left 1
+    keep align r.left w
+`,
+      '  room at (-3000,3000) size 3000x3000 label "Hall"\n',
+    );
+    const [d, w] = broken(src);
+    expect(d!.message).toMatch(/the door between "(Den" and "Hall|Hall" and "Den)"/);
+    expect(w!.message).toMatch(/the partition between "(Den" and "Hall|Hall" and "Den)"/);
+  });
+
+  it("a clear span is told on the component's own axes, whichever way the copy is turned", () => {
+    const hint = (frame: string) =>
+      broken(
+        placed(
+          `  place bay() as u at (0,0)${frame}`,
+          `    room id=r at (0,0) size 3000x2000
+    wall exterior thickness 200 { (0,0) (0,2000) }
+    keep min clear r 9000
+`,
+        ),
+      )[0]!.hints!;
+    for (const f of FRAMES.map((x) => x.replace(/( mirror .)( rotate 90)/, "$2$1"))) {
+      expect(hint(f)[0]).toContain("clear 2900 mm across x and 2000 mm down y");
+      expect(hint(f).at(-1)!.includes("component \"bay\"'s own frame")).toBe(f !== "");
+    }
   });
 });
 
@@ -304,12 +405,15 @@ suite("refusals", () => {
     ]);
   });
 
-  it("every instance counts toward the limit of keeps", () => {
-    const src = placed(
-      "  for i in 0..2 { place bay() as u at (0,0) }",
-      "    room id=r at (0,0) size 3000x3000\n    for i in 0..1001 { keep fixed r.left at 0 }\n",
-    );
-    expect(errors(src).map((d) => d.code)).toContain("E_KEEP_LIMIT");
+  it("every instance counts toward the one limit of keeps", () => {
+    const each = (n: number) =>
+      placed(
+        "  place bay() as u at (0,0)\n  place bay() as v at (9000,0)",
+        `    room id=r at (0,0) size 3000x3000\n    for i in 0..${n} { keep fixed r.left at 0 }\n`,
+      );
+    expect(errors(each(500))).toEqual([]);
+    expect(keeps(each(500))).toHaveLength(1000);
+    expect(errors(each(501)).map((d) => d.code)).toEqual(["E_KEEP_LIMIT"]);
   });
 });
 
@@ -319,7 +423,7 @@ suite("what reads a plan's keeps", () => {
     const p = planToJson(src);
     expect("droppedKeeps" in p).toBe(false);
     expect("keeps" in p.json!).toBe(false);
-    expect(p.json!.components!.map((c) => [c.body.keeps!.length, c.variants])).toEqual([[13, undefined]]);
+    expect(p.json!.components!.map((c) => [c.body.keeps!.length, c.variants])).toEqual([[16, undefined]]);
     const back = planFromJson(p.json);
     expect(back.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     expect(keeps(back.source!)).toEqual(keeps(src));
@@ -359,6 +463,31 @@ suite("what reads a plan's keeps", () => {
       ["u", ["W"], ["keep fixed r.left at 0 (in u)"], undefined],
       [undefined, ["W"], undefined, undefined],
     ]);
+  });
+
+  it("`constrains` names the plan's names: a parameter is not the plan's `let` of its spelling", () => {
+    const names = (at: string, args: string, w = "3000 x 3000") =>
+      describe(
+        `plan "P" {
+  let Q = 3000
+  let k = Q
+  component bay(k) {
+    let j = k + 0
+    room id=r at (0,0) size ${w}
+    keep fixed r.right at ${at}
+  }
+  place bay(${args}) as u at (0,0)
+}
+`,
+        { facts: ["depends"] },
+      ).depends!.keeps![0]!;
+    expect(names("k", "3000")).toMatchObject({ constrains: [], locked: true });
+    expect(names("k", "3000", "k x 3000").constrains).toEqual([]);
+    expect(names("k", "Q").constrains).toEqual(["Q"]);
+    expect(names("k", "k").constrains).toEqual(["Q", "k"]);
+    // The body's own `let` is a name it reads, and what that reads is the parameter.
+    expect(names("j", "3000").constrains).toEqual(["j"]);
+    expect(names("Q", "3000").constrains).toEqual(["Q"]);
   });
 
   it("renaming a component's room renames its keep, and the plan's room of that name leaves it", () => {

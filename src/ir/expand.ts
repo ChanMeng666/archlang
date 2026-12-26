@@ -379,8 +379,9 @@ export class Scope {
   }
 
   /** Flatten all visible bindings into a Map (child overrides parent). This is
-   *  the per-element env snapshot `resolve` evaluates expressions against. */
-  flatten(): Env {
+   *  the per-element env snapshot `resolve` evaluates expressions against. `charge` is false only for the
+   *  scope trace, which copies again what the resolution has just copied and charged. */
+  flatten(charge = true): Env {
     const m: Env = new Map();
     const chain: Scope[] = [];
     let copied = 0;
@@ -391,7 +392,7 @@ export class Scope {
       fallback ??= s.fallback;
     }
     // A binding copied is an evaluation step (`MAX_EVAL_STEPS`, `src/expr.ts`).
-    chargeSteps(copied);
+    if (charge) chargeSteps(copied);
     for (let i = chain.length - 1; i >= 0; i--) for (const [k, v] of chain[i]!.vars) m.set(k, v);
     if (fallback) setEnvFallback(m, fallback);
     return m;
@@ -631,7 +632,7 @@ function expandScopeFrame(
         };
         const child = placeFrame(stmt, evalAt, diag, components, ectx, depth);
         if (!child) break;
-        trace?.place(child.prefix, stmt.at.x, stmt.at.y, scope, scope.flatten());
+        trace?.place(child.prefix, stmt.at.x, stmt.at.y, scope, () => scope.flatten(false));
         const first = out.length;
         const comp = components.get(stmt.name)!;
         const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);

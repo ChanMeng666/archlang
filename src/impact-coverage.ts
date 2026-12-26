@@ -21,7 +21,8 @@ export interface ImpactCoveragePart {
   /** `compared`: the storeys in `before` and `after` were; one with no row there is unchanged as
    *  that part reads it (`not_read`). `not_compared`: none were (`reason`). `unresolved`: a side does not resolve. */
   status: "compared" | "not_compared" | "unresolved";
-  /** `budget`: the comparison exceeded its steps or found a cyclic or too deeply nested plugin value.
+  /** `budget`: the comparison exceeded its steps or found a cyclic or too deeply nested plugin value,
+   *  or what bound the names of a side was not read whole.
    *  `no_common_storey`: it pairs storeys by their number, and no number is on both sides. */
   reason?: "budget" | "no_common_storey";
   before: ImpactStorey[];

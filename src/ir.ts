@@ -104,6 +104,7 @@ import {
   type KeepSink,
   noteKeepIds,
   type StoreyRooms,
+  indexedRooms,
   storeyRooms,
   type WallScan,
   wallScan,
@@ -3031,11 +3032,22 @@ function resolveBody(
       const nesting = new Set<Frame>();
       for (const g of groups)
         for (let f = g.frame?.parent; f !== undefined && !nesting.has(f); f = f.parent) nesting.add(f);
+      let openings: Map<string, ResolvedElement> | undefined;
+      const inPlan = (id: string): ResolvedElement | undefined => {
+        if (!openings) {
+          chargeSteps(ir.elements.length + 1);
+          openings = new Map();
+          for (const e of ir.elements)
+            if ((e.kind === "door" || e.kind === "window" || e.kind === "opening") && !openings.has(e.id))
+              openings.set(e.id, e);
+        }
+        return openings.get(id);
+      };
       let rooms: StoreyRooms | undefined;
       const storey = (): StoreyRooms => {
         if (!rooms) {
           chargeSteps(ir.elements.length + 1);
-          rooms = storeyRooms(ir.elements, common.namingLevel);
+          rooms = indexedRooms(storeyRooms(ir.elements, common.namingLevel));
         }
         return rooms;
       };
@@ -3043,7 +3055,7 @@ function resolveBody(
         // An instance that drew nothing has no group: its keeps then name nothing that is there.
         const grp = groupOf.get(frame) ?? { frame, entries: [] };
         const { prefix, component } = frame!;
-        const own = instanceKeepPlan(grp, groups, placed, dropped, carry, records, nesting.has(frame!));
+        const own = instanceKeepPlan(grp, groups, placed, dropped, carry, records, nesting.has(frame!), inPlan);
         chargeSteps(gone.length);
         for (const r of evaluateKeeps(records, {
           ...common,

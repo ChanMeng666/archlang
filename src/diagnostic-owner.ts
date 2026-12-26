@@ -8,7 +8,7 @@
  * One raised again from JSON has none, and is read by its text as before.
  */
 import type { Span } from "./diagnostics.js";
-import type { GridBox } from "./geometry/grid-index.js";
+import type { FloorShape } from "./analyze/shared-floor.js";
 
 /** What was recorded of a diagnostic as it was raised. */
 export interface DiagnosticOwner {
@@ -16,8 +16,8 @@ export interface DiagnosticOwner {
   id?: string;
   /** The id of the other element it names, for one about two (`W_ROOM_OVERLAP`). */
   other?: string;
-  /** For a finding about a piece of floor, which only sits on an element beside it: where that floor is. */
-  floor?: GridBox;
+  /** For a finding about a piece of floor, which only sits on an element beside it: that floor. */
+  floor?: FloorShape;
 }
 
 const OWNERS = new WeakMap<Span, DiagnosticOwner>();
