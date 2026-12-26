@@ -8,6 +8,7 @@
 import { chunkOptions, memoised, unspoken } from "./compile-memo.js";
 import { captionsIn } from "./describe/caption.js";
 import type { SiteKeepReader } from "./keep.js";
+import { KEEP_MEASURES } from "./keep-measure.js";
 import { circulationWalks } from "./overlays/circulation.js";
 import { compileUncachedWithoutErrorCard } from "./pipeline.js";
 import type { CompileOptions, CompileResult } from "./types.js";
@@ -22,7 +23,17 @@ export function compileWithWalks(source: string, opts: CompileOptions = {}, site
     source,
     chunkOptions(opts, ["headroom", "woflv"]),
     (src, o) =>
-      compileUncachedWithoutErrorCard(src, o, undefined, undefined, undefined, circulationWalks, WITH_IDS, site),
+      compileUncachedWithoutErrorCard(
+        src,
+        o,
+        undefined,
+        undefined,
+        undefined,
+        circulationWalks,
+        WITH_IDS,
+        site,
+        KEEP_MEASURES,
+      ),
     unspoken(opts, WITH_IDS),
     site,
   );

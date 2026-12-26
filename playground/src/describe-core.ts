@@ -22,11 +22,15 @@
  * since `dist/index.js` does not export it.
  */
 import { captionsIn, compileWithWalks, describeWithoutClearHeights } from "archlang/describe-path";
+import { buildLlmPrompt } from "./llm-prompt-text.js";
 
 export { compileWithWalks, describeLevel, describeWithoutClearHeights as describe } from "archlang/describe-path";
 
 /** What writes an accessible drawing's caption, for `compiler.ts`'s `compile`. */
 export const captions = captionsIn();
+
+/** The paste-ready prompt, which prints `describe()`'s facts (llm-prompt-text.ts), for the header actions. */
+export const llmPromptText = buildLlmPrompt;
 
 /** Where this module publishes what the compile job runs, for a module that loads it by URL. */
 export const DESCRIBE_KEY = "__archlangDescribe";

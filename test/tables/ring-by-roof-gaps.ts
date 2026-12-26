@@ -58,7 +58,7 @@ export const RING_GAPS: Readonly<Record<string, { open: readonly string[]; bare:
     bare: ["0,1552 0,5448", "9000,1552 9000,5448"],
   },
   "a hole in one gable": {
-    open: ["0,1552 9000,1552", "0,3000 0,3900", "0,5448 9000,5448"],
+    open: ["0,3000 0,3900"],
     bare: ["0,1552 9000,1552", "0,3000 0,3900", "0,5448 9000,5448"],
   },
   "a mono-pitch roof with its high side open": {
@@ -173,7 +173,7 @@ export const RING_GAPS: Readonly<Record<string, { open: readonly string[]; bare:
     bare: ["0,1552 4500,1852", "0,5448 4500,5148"],
   },
   "a return past each line with a hole in the opposite gable": {
-    open: ["600,0 9000,1552", "600,7000 9000,5448", "9000,3000 9000,3900"],
+    open: ["9000,3000 9000,3900"],
     bare: ["600,0 9000,1552", "600,7000 9000,5448", "9000,3000 9000,3900"],
   },
   "an interior cross wall with a gable missing": {
@@ -239,7 +239,7 @@ export const RING_GAPS: Readonly<Record<string, { open: readonly string[]; bare:
   },
   "both gables": { open: [], bare: ["0,6200 11500,6200", "0,10140 11500,10140"] },
   "a 900 mm hole in the east gable": {
-    open: ["0,6200 11500,6200", "0,10140 11500,10140", "11500,7700 11500,8600"],
+    open: ["11500,7700 11500,8600"],
     bare: ["0,6200 11500,6200", "0,10140 11500,10140", "11500,7700 11500,8600"],
   },
   "the east gable 1000 mm shorter at one end": {

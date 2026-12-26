@@ -49,7 +49,7 @@ export function embedCompileOptions(themeKey: string | null): CompileOptions {
 
 /** What one embed render should do with the compile result. */
 export interface RenderDecision {
-  /** Error-strip text, or null to hide the strip. */
+  /** The strip's text, an error or the `unchecked` notice; null hides the strip. */
   error: string | null;
   /** Inject the compiled SVG into the stage? (false = keep the last good preview.) */
   showSvg: boolean;
@@ -65,8 +65,15 @@ export interface RenderDecision {
  * error card — which is what makes typing in an `editable=1` embed bearable. Before
  * that first success there is nothing to keep, so the error card IS the render.
  * The latch never clears: a plan that once compiled is never replaced by a card.
+ *
+ * `unchecked` is the notice for a plan whose keeps were not checked (keep-measures-page.ts), or null. Such a
+ * plan is drawn under the notice, and does not set the latch: the check, once it runs, may still refuse it.
  */
-export function renderDecision(hasGoodRender: boolean, errors: readonly { message: string }[]): RenderDecision {
+export function renderDecision(
+  hasGoodRender: boolean,
+  errors: readonly { message: string }[],
+  unchecked: string | null = null,
+): RenderDecision {
   if (errors.length) {
     return {
       error: compileErrorStatus(errors.length, hasGoodRender, errors[0].message),
@@ -74,7 +81,7 @@ export function renderDecision(hasGoodRender: boolean, errors: readonly { messag
       hasGoodRender,
     };
   }
-  return { error: null, showSvg: true, hasGoodRender: true };
+  return { error: unchecked, showSvg: true, hasGoodRender: hasGoodRender || unchecked === null };
 }
 
 /** The embed's renders over time: which one is newest, whether anything is on the stage, the card. */

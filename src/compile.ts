@@ -1,6 +1,6 @@
 /**
  * `compile()`, the public entry point. Moved out of `src/index.ts` (card RM0.7f); its memo moved on
- * to `compile-memo.ts` (card 3.19), beside `compileWithoutErrorCard`, the compile the playground's
+ * to `compile-drawing.ts` (cards 3.19, RM9.627), beside `compileDrawing`, the compile the playground's
  * compiler chunk serves (`src/compile-path.ts` reaches that file, not this one, and so not the
  * `onError: "svg"` error card `compileUncached` draws). `clearCache()` stays in `index.ts` and
  * empties the memo through `clearCompileCache()`.

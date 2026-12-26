@@ -39,8 +39,7 @@
 
 import type { ResolvedPlan } from "./ir.js";
 import type { Registry, Runtime } from "./registry.js";
-import { AREA_BASIS_NOTE, type Scene } from "./scene.js";
-import { carryDrawnAutoDims, carryDrawnLeaders } from "./scene-build.js";
+import type { Scene } from "./scene.js";
 import type { CompileOptions } from "./types.js";
 import { labelsStopped, storeyDrawn } from "./draw-meter.js";
 
@@ -72,8 +71,9 @@ interface Entry extends DrawKey {
 const entries: Entry[] = [];
 /** `scene.nodes.length` summed over {@link entries}, and the draws answered from them. */
 export const tally = { nodes: 0, hits: 0 };
-/** The draw keys {@link memoScene} has been asked for, so an offer copies only what may be read. */
-export const asked: DrawKey[] = [];
+/** The draw keys {@link memoScene} has been asked for, so an offer copies only what may be read, each with what
+ *  copies it (`copyScene`, `src/scene-copy.ts`): only the asker, never the pipeline, loads that. */
+export const asked: (DrawKey & { copy: (scene: Scene) => SharedScene })[] = [];
 
 /** The draw key, or `undefined` for options the memo does not keep (an API `theme`). */
 export function drawKey(opts: CompileOptions, runtime: Runtime): DrawKey | undefined {
@@ -111,38 +111,12 @@ export function keep(ir: ResolvedPlan, key: DrawKey, scene: SharedScene, used?: 
  */
 export function offerScene(ir: ResolvedPlan, opts: CompileOptions, runtime: Runtime, scene: Scene): void {
   const key = drawKey(opts, runtime);
-  if (key === undefined || tooHeavy(scene) || !asked.some((k) => sameKey(k, key)) || find(ir, key)) return;
+  if (key === undefined || tooHeavy(scene)) return;
+  const reader = asked.find((k) => sameKey(k, key));
+  if (!reader || find(ir, key)) return;
   if (labelsStopped()) return;
   // What the storey counted on the drawing's meter, which `compile()` is drawing it under.
-  keep(ir, key, copyScene(scene), storeyDrawn());
-}
-
-/**
- * A deep copy of the Scene's data without `walls`, whose enumerable getter projects every wall on
- * first read: copying it would run that projection on the caller's Scene, which no lint reads. The
- * `dims auto` layout kept beside the Scene (`drawnAutoDims`, card AL5) is copied over too, deeply.
- */
-function copyScene(scene: Scene): SharedScene {
-  const data = scene as unknown as Record<string, unknown>;
-  const out: Record<PropertyKey, unknown> = {};
-  for (const k of Object.keys(data)) if (k !== "walls") out[k] = copyData(data[k]);
-  if (scene[AREA_BASIS_NOTE] !== undefined) out[AREA_BASIS_NOTE] = scene[AREA_BASIS_NOTE];
-  carryDrawnAutoDims(scene, out, copyData);
-  carryDrawnLeaders(scene, out, copyData);
-  return out as unknown as SharedScene;
-}
-
-/** A deep copy of plain data (objects, arrays, primitives: all a Scene holds). */
-function copyData<T>(v: T): T {
-  if (v === null || typeof v !== "object") return v;
-  if (Array.isArray(v)) {
-    const out: unknown[] = new Array(v.length);
-    for (let i = 0; i < v.length; i++) out[i] = copyData(v[i]);
-    return out as T;
-  }
-  const out: Record<string, unknown> = {};
-  for (const k of Object.keys(v)) out[k] = copyData((v as Record<string, unknown>)[k]);
-  return out as T;
+  keep(ir, key, reader.copy(scene), storeyDrawn());
 }
 
 /** Empty the memo and its record of asked keys (`clearCache()`). */

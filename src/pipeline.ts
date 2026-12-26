@@ -18,6 +18,7 @@
 import { parse } from "./parser.js";
 import { drawnView, lineWeightOutOfRange, resolveAllWith } from "./ir.js";
 import type { SiteKeepReader } from "./keep.js";
+import type { KeepMeasures } from "./keep-measure.js";
 import type { PluginChecks } from "./plugin-shape-check.js";
 import type { PlanResolution, ResolvedPlan } from "./ir.js";
 import { drawScene, planTheme } from "./scene-build.js";
@@ -152,9 +153,10 @@ export type StoreyLayer = (
  * given, writes the caption of an accessible drawing and names its `dims auto` figures, and without it an accessible drawing has an
  * empty `<desc>` (`src/describe/caption.ts`); `site`, when
  * given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`), and without it each is
- * reported as not checked, never as holding (`evaluateSiteKeeps`, `src/keep.ts`); `checks`
+ * reported as not checked, never as holding (`evaluateSiteKeeps`, `src/keep.ts`); `keeps`
+ * (`KEEP_MEASURES`, `src/keep-measure.ts`) does the same for every other keep; `checks`
  * (`PLUGIN_CHECKS`, `src/plugin-shape-check.ts`) holds a plugin's results to their shape, and a caller that
- * hands none drops `opts.plugins` first (`chunkOptions`, `src/compile-memo.ts`). `opts.onError` is not read here: a plan with an error has
+ * hands none drops `opts.plugins` first (`chunkOptions`, `src/compile-drawing.ts`). `opts.onError` is not read here: a plan with an error has
  * `svg === ""`, as it has when `onError` is unset. `compileUncached` (`compile-uncached.ts`) is
  * this result with `onError: "svg"`'s card drawn into `svg` (card 3.19: in a module of its own, so
  * a bundle which never asks for the card, the playground's compiler chunk, `src/compile-path.ts`,
@@ -169,6 +171,7 @@ export function compileUncachedWithoutErrorCard(
   walks?: CirculationWalks,
   words?: Captions,
   site?: SiteKeepReader,
+  keeps?: KeepMeasures,
   checks?: PluginChecks,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
@@ -185,7 +188,7 @@ export function compileUncachedWithoutErrorCard(
   // resolve (AST→IR, the single place semantics live) → render. `resolveAll` is the
   // level-aware resolve: one ResolvedPlan per `level` block (none → one plan, as before).
   const linked = plan ? link(plan, world, registry) : null;
-  const resolved = linked ? resolveAllWith(site, linked.plan, registry, world, checks) : null;
+  const resolved = linked ? resolveAllWith(site, linked.plan, registry, world, keeps, checks) : null;
   // A terrain no wall stands on yields to an error the stages report (parse, import, resolve; RM9.112,
   // RM9.124 (1)): any of them may have dropped the wall that stands on it, and they are the errors
   // `resolvePlan()` sees too. The errors only `compile()` adds below, from its options and budgets (a
