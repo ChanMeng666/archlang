@@ -21,6 +21,7 @@ import { scaleDenominator } from "../src/sheet.js";
 import { FLOOR_PATTERNS, GROUND_MATERIALS, hatchTileMm, KNOWN_MATERIALS } from "../src/hatches.js";
 import { MAX_RUN_TREADS, TREAD_GOING_MM } from "../src/elements/vertical-glyphs.js";
 import { readFileSync } from "node:fs";
+import { door } from "../src/elements/door.js";
 import { floorAt, runs } from "./setup/fast-check.js";
 
 const digits = (e: number, lead = "1"): string => lead + "0".repeat(e);
@@ -174,6 +175,94 @@ suite("the boundary itself", () => {
       expect(svg.length).toBeGreaterThan(0);
     }
   }, 60_000);
+
+  // Card RM9.585: a `barn` door hangs outside its wall and parks past the jamb, where only the opening
+  // was read, so a panel past the range was drawn with no word said.
+  suite("a barn door is held by the panel and the track it draws", () => {
+    /** The walls and room stand 3000 mm inside the bound: `at` is the door's centre, back from the wall's end. */
+    const wallEnd = MODEL_RANGE_MM - 200;
+    const along = (back: number, clause: string): string =>
+      plan(
+        `wall id=w exterior thickness 200 { (${wallEnd - 9000},0) (${wallEnd},0) }\n` +
+          `door barn on w at ${9000 - back} width 900 ${clause}`,
+      );
+    const codes = (src: string): string[] => surfaces(src).codes;
+
+    it("by the track's end, to the millimetre: 1.5 widths from the centre", () => {
+      // The centre is `back` mm short of the wall's end, itself 200 mm inside the bound: 1350 reaches it.
+      expect(codes(along(1150, "slide right"))).toEqual([]);
+      expect(codes(along(1149, "slide right"))).toEqual(["E_OUT_OF_RANGE"]);
+      // It parks the other way, or stands shut: the panel is inside, and the track's far end still is not.
+      expect(codes(along(1149, "slide left"))).toEqual([]);
+      expect(codes(along(1149, "slide right open 0"))).toEqual(["E_OUT_OF_RANGE"]);
+      // No other kind of door is refused there: each draws within the opening and its wall.
+      expect(codes(along(1149, "slide right").replace("barn", "sliding"))).toEqual([]);
+    }, 30_000);
+
+    it("by the panel's end where it stands wide open: 1.55 widths", () => {
+      expect(codes(along(1195, "slide right open 1"))).toEqual([]);
+      expect(codes(along(1194, "slide right open 1"))).toEqual(["E_OUT_OF_RANGE"]);
+    }, 30_000);
+
+    it("by each leaf of a pair: 1.05 widths", () => {
+      expect(codes(along(745, "slide both open 1"))).toEqual([]);
+      expect(codes(along(744, "slide both open 1"))).toEqual(["E_OUT_OF_RANGE"]);
+    }, 30_000);
+
+    it("by the face it hangs on: 0.95 of the wall's thickness", () => {
+      const across = (gap: number, swing: string): string =>
+        plan(
+          `wall id=w exterior thickness 200 { (0,${MODEL_RANGE_MM - gap}) (9000,${MODEL_RANGE_MM - gap}) }\n` +
+            `door barn on w at 4500 width 900 swing ${swing}`,
+        );
+      const past = ["in", "out"].filter((s) => codes(across(189, s)).length > 0);
+      expect(past).toHaveLength(1); // the one face that looks past the bound
+      expect(codes(across(190, past[0]!))).toEqual([]);
+    }, 30_000);
+
+    it("turned or mirrored in a `place`, and told once with the door's name", () => {
+      const placed = (frame: string): string =>
+        plan(
+          "component c() { wall id=w exterior thickness 200 { (0,0) (9000,0) }\n" +
+            `door id=d barn on w at 7851 width 900 slide right }\nplace c() as p at ${frame}`,
+        );
+      const far = `(${wallEnd - 9000},0)`;
+      const r = compile(placed(far), { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+      expect(r.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+      expect(r[0]!.message).toContain('door "p.d" reaches 33554433 mm');
+      expect(codes(placed(`(0,${wallEnd - 9000}) rotate 90`))).toEqual(["E_OUT_OF_RANGE"]);
+      expect(codes(placed("(0,0) mirror x"))).toEqual([]);
+    }, 30_000);
+
+    it("every point it draws lies within what it is measured by, on a level, a sloped and a curved wall", () => {
+      const walls = {
+        level: "{ (0,0) (9000,0) }",
+        sloped: "{ (0,0) (7000,5000) }",
+        curved: "{ (0,0) arc (8000,0) radius 6000 }",
+      };
+      let doors = 0;
+      for (const body of Object.values(walls))
+        for (const slide of ["left", "right", "both"])
+          for (const swing of ["in", "out"])
+            for (const open of [0, 0.35, 1]) {
+              const src = plan(
+                `wall id=w exterior thickness 200 ${body}\ndoor barn on w at 50% width 900 slide ${slide} swing ${swing} open ${open}`,
+              );
+              const { scene, ast } = compile(src, { noCache: true });
+              const el = resolve(ast!).ir.elements.find((e) => e.kind === "door")!;
+              const measured = door.measures!(el);
+              // Its opening's cover (the first node) stands inside its wall, which the wall's own check holds.
+              const [, ...drawn] = scene!.nodes.filter((n) => n.layer === "doors");
+              const pts = drawn.flatMap(({ prim }) =>
+                prim.t === "polygon" ? prim.pts : prim.t === "line" ? [prim.a, prim.b] : [],
+              );
+              expect(pts).toHaveLength(slide === "both" ? 12 : 6);
+              for (const p of pts) for (const v of [p.x, p.y]) expect(measured).toContain(v);
+              doors++;
+            }
+      expect(doors).toBe(54);
+    }, 30_000);
+  });
 
   it("one millimetre past it is refused", () => {
     expect(surfaces(plan(`room id=a at (0,0) size ${L1}x3000`)).codes).toEqual(["E_OUT_OF_RANGE"]);

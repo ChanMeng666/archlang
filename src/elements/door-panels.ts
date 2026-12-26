@@ -115,6 +115,44 @@ export function doorSwatch(
  */
 export const BARN_LAP = 0.05;
 
+/** The two leaves of a `slide both` pair, each as a one-leaf door: half the width, sliding off the centre. */
+const slidingPair = (dr: RDoor, d: Point): RDoor[] =>
+  ([-1, 1] as const).map((s) => ({
+    ...dr,
+    at: add(dr.at, mul(d, (s * dr.width) / 4)),
+    width: dr.width / 2,
+    slide: s < 0 ? "left" : "right",
+  }));
+
+/** Which face a hung or folded panel sits on. `swing in` is the wall's +normal side, matching
+ *  `doorSwing`'s own leaf direction, so the two words never disagree. */
+const panelFace = (dr: RDoor, d: Point): Point => (dr.swing === "in" ? normal(d) : mul(normal(d), -1));
+
+/** The fraction a panel stands open when the door does not say. */
+const openOf = (dr: RDoor): number => dr.open ?? 0.5;
+
+/** One `barn` leaf: the two ends of its track, then the panel's corners. */
+function barnLeaf(dr: RDoor, d: Point, t: number, lap: number): { track: [Point, Point]; panel: Point[] } {
+  const w = dr.width;
+  const sd = dr.slide === "right" ? 1 : -1;
+  const pt = 0.35 * t;
+  const hung = mul(panelFace(dr, d), t / 2 + 0.1 * t + pt / 2);
+  const panelC = add(add(dr.at, hung), mul(d, sd * (w * openOf(dr) + lap)));
+  return {
+    track: [add(add(dr.at, mul(d, (-sd * w) / 2)), hung), add(add(dr.at, mul(d, sd * (w / 2 + w))), hung)],
+    panel: orientedRect(panelC, d, (1.1 * w) / 2, pt / 2),
+  };
+}
+
+/** Every point a `barn` door draws past its opening: what the modelling-range check reads (`door.measures`). */
+export function barnReach(dr: RDoor, d: Point, t: number): Point[] {
+  const pair = dr.slide === "both";
+  return (pair ? slidingPair(dr, d) : [dr]).flatMap((leaf) => {
+    const { track, panel } = barnLeaf(leaf, d, t, pair ? BARN_LAP * leaf.width : 0);
+    return [...track, ...panel];
+  });
+}
+
 /**
  * Draw the panel(s), track(s) and cavity of one non-hinged door.
  *
@@ -131,7 +169,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
   const n = normal(d);
   const w = dr.width;
   const hw = w / 2;
-  const open = dr.open ?? 0.5;
+  const open = openOf(dr);
   // Which way the panel travels to open: `slide left` parks it toward the wall's
   // start, `slide right` toward its end — the same convention `hinge left|right` uses,
   // which is why neither needs a flip under a mirrored `place`.
@@ -142,17 +180,8 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
   // A barn panel is 10 % longer than its leaf: the pair keeps that overlap at the jambs (`lap`), so the
   // closed panels meet at the centre. Were they to overlap there, the one painted last would hide the
   // other's end and the pair would have a hand.
-  if (dr.slide === "both")
-    return ([-1, 1] as const).flatMap((s) =>
-      renderDoorPanels(
-        { ...dr, at: add(dr.at, mul(d, (s * w) / 4)), width: hw, slide: s < 0 ? "left" : "right" },
-        ctx,
-        BARN_LAP * hw,
-      ),
-    );
-  // Which face a hung/folded panel sits on. `swing in` is the wall's +normal side,
-  // matching `doorSwing`'s own leaf direction, so the two words never disagree.
-  const face = dr.swing === "in" ? n : mul(n, -1);
+  if (dr.slide === "both") return slidingPair(dr, d).flatMap((one) => renderDoorPanels(one, ctx, BARN_LAP * hw));
+  const face = panelFace(dr, d);
 
   // A panel is a leaf, so it takes the hinged leaf's pen (`door.render`'s slab).
   const leaf = (pts: Point[]): SceneNode => ({
@@ -246,16 +275,8 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     // doorway, and a dashed head line across it (this kind once drew one at each face)
     // re-closed the gap — the reason a cased `opening` dropped its own.
     case "barn": {
-      const pt = 0.35 * t;
-      const off = t / 2 + 0.1 * t + pt / 2;
-      const panelC = add(add(dr.at, mul(face, off)), mul(d, sd * (w * open + lap)));
-      return [
-        unseen(
-          add(add(dr.at, mul(d, -sd * hw)), mul(face, off)),
-          add(add(dr.at, mul(d, sd * (hw + w))), mul(face, off)),
-        ),
-        leaf(orientedRect(panelC, d, (1.1 * w) / 2, pt / 2)),
-      ];
+      const { track, panel } = barnLeaf(dr, d, t, lap);
+      return [unseen(...track), leaf(panel)];
     }
     // Two folding leaves pivoting off the jamb on the slide side. Exact kinematics:
     // panel 1 turns `open × 90°` off the wall about the fixed pivot A, the fold point

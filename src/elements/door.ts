@@ -61,7 +61,7 @@ import {
   openingWidthFix,
   ownStatement,
 } from "../fix-producers.js";
-import { renderDoorPanels } from "./door-panels.js";
+import { barnReach, renderDoorPanels } from "./door-panels.js";
 import { openingCover } from "./glyph-lib.js";
 import {
   DOOR_HEAD,
@@ -789,10 +789,15 @@ export const door: ElementDef = {
   /**
    * Its centre and width: a door adds nothing to the bounds, but it is still geometry. A
    * `glazed_sliding` door draws jamb to jamb inside the wall's thickness, so it adds how far that
-   * reaches, as `window.measures` does.
+   * reaches, as `window.measures` does. A `barn` door hangs outside the wall and parks past the
+   * jamb, so it adds every point of its tracks and panels.
    */
   measures(resolved): number[] {
     const d = resolved as RDoor;
+    if (d.doorKind === "barn" && d.host) {
+      const drawn = barnReach(d, segmentDirAt(d.host, d.at), d.host.thickness);
+      return [d.at.x, d.at.y, d.width, ...drawn.flatMap((p) => [p.x, p.y])];
+    }
     if (d.doorKind !== "glazed_sliding") return [d.at.x, d.at.y, d.width];
     const across = (d.host?.thickness ?? 0) / 2;
     const r = d.width / 2 + across;

@@ -23,7 +23,8 @@ import { buildInputGraph } from "./input-graph.js";
 export interface AmbiguousRoom {
   /** The name as the intent writes it. */
   name: string;
-  /** What to write instead, one spelling per storey that has such a room: `L<level>/<id>`. */
+  /** What to write instead, one spelling per storey that has such a room: its id, or `L<level>/<id>`
+   *  where another storey uses that id too. */
   write: string[];
 }
 
@@ -64,8 +65,9 @@ export interface GraphCheck {
  * gets it back in `ambiguous_rooms`, and `L<level>/<id>` (`L1/hall`, `L-1/store`) is how to write and
  * how the output pairs name such a room. That spelling reads any room of a multi-storey plan, takes an id
  * only (never a label) and is case-sensitive; a room whose id does not repeat is printed by the bare id.
- * Labels and types are looked up on every storey, the first room of each. One that fits several storeys
- * is ambiguous too when any of those rooms has an id that repeats; otherwise the lowest storey's is meant.
+ * Labels and types are looked up on every storey, the first room of each. A label on several storeys is
+ * ambiguous too, whatever the ids are. A type names no one room even on one storey: one that fits several
+ * storeys means the lowest storey's, unless any of those rooms has an id that repeats.
  *
  * Nodes stay rooms: a `stair`/`elevator`/
  * `escalator` drawn with the same id on two storeys contributes ONE extra undirected edge
@@ -123,7 +125,7 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
   // Resolve an intent name → a room's index, or null with the name noted as missing or ambiguous.
   const resolveName = (name: string): number | null => {
     const unclear = (fits: number[]): null => {
-      if (!ambiguous.has(name)) ambiguous.set(name, { name, write: fits.map(onLevel) });
+      if (!ambiguous.has(name)) ambiguous.set(name, { name, write: fits.map(shown) });
       return null;
     };
     const ids = byId.get(name);
@@ -133,10 +135,11 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
     // The spelling `ambiguous_rooms` gives must read back as that room, so it goes before a label;
     // one that no repeated id needs goes last, where it can take no name from another room.
     if (levelled !== undefined && repeats(levelled)) return levelled;
-    const fits = byLabel.get(lower) ?? byType.get(lower) ?? (levelled === undefined ? [] : [levelled]);
+    const labelled = byLabel.get(lower);
+    const fits = labelled ?? byType.get(lower) ?? (levelled === undefined ? [] : [levelled]);
     if (fits.length === 0) missingRooms.add(name);
-    // Taking the lowest storey's here would pass a plan whose upper storey lacks the door (RM9.549).
-    if (fits.length > 1 && fits.some(repeats)) return unclear(fits);
+    // Taking the lowest storey's here would pass a plan whose upper storey lacks the door (RM9.549, RM9.585).
+    if (fits.length > 1 && (labelled || fits.some(repeats))) return unclear(fits);
     return fits[0] ?? null;
   };
 

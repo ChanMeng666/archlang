@@ -1,0 +1,94 @@
+/**
+ * How many cells of a terminal a character takes, for the text plan (`ascii.ts`), whose grid only
+ * lines up when each name takes the cells it was given.
+ *
+ * The table is Unicode 17.0's `EastAsianWidth.txt`: the ranges marked `W` (wide) or `F` (full-width),
+ * two cells each. It is written out, not asked of `\p{…}`, whose answer moves with the engine's Unicode
+ * version and would make the same plan print differently on two hosts. Its limits:
+ *
+ * - `A` (ambiguous: `·`, `—`, `…`, and the box-drawing glyphs the walls are made of) is one cell. A
+ *   terminal set to draw those wide doubles the walls too; `--charset ascii` is the way round that.
+ * - Only the marks {@link joins} names take no cell. Another script's marks (Thai, Devanagari, Arabic)
+ *   count one each, as every character did before.
+ * - An emoji joined from several (a family, a flag) counts its parts, as `wcwidth` does.
+ * - It says nothing of a proportional font, where no text plan lines up.
+ */
+
+import { JOINS } from "../text-metrics.js";
+
+/** The wide and full-width ranges, first and last code point in turn, ascending. */
+const WIDE_RANGES: readonly number[] = [
+  0x1100, 0x115f, 0x231a, 0x231b, 0x2329, 0x232a, 0x23e9, 0x23ec, 0x23f0, 0x23f0, 0x23f3, 0x23f3, 0x25fd, 0x25fe,
+  0x2614, 0x2615, 0x2630, 0x2637, 0x2648, 0x2653, 0x267f, 0x267f, 0x268a, 0x268f, 0x2693, 0x2693, 0x26a1, 0x26a1,
+  0x26aa, 0x26ab, 0x26bd, 0x26be, 0x26c4, 0x26c5, 0x26ce, 0x26ce, 0x26d4, 0x26d4, 0x26ea, 0x26ea, 0x26f2, 0x26f3,
+  0x26f5, 0x26f5, 0x26fa, 0x26fa, 0x26fd, 0x26fd, 0x2705, 0x2705, 0x270a, 0x270b, 0x2728, 0x2728, 0x274c, 0x274c,
+  0x274e, 0x274e, 0x2753, 0x2755, 0x2757, 0x2757, 0x2795, 0x2797, 0x27b0, 0x27b0, 0x27bf, 0x27bf, 0x2b1b, 0x2b1c,
+  0x2b50, 0x2b50, 0x2b55, 0x2b55, 0x2e80, 0x2e99, 0x2e9b, 0x2ef3, 0x2f00, 0x2fd5, 0x2ff0, 0x303e, 0x3041, 0x3096,
+  0x3099, 0x30ff, 0x3105, 0x312f, 0x3131, 0x318e, 0x3190, 0x31e5, 0x31ef, 0x321e, 0x3220, 0x3247, 0x3250, 0xa48c,
+  0xa490, 0xa4c6, 0xa960, 0xa97c, 0xac00, 0xd7a3, 0xf900, 0xfaff, 0xfe10, 0xfe19, 0xfe30, 0xfe52, 0xfe54, 0xfe66,
+  0xfe68, 0xfe6b, 0xff01, 0xff60, 0xffe0, 0xffe6, 0x16fe0, 0x16fe4, 0x16ff0, 0x16ff6, 0x17000, 0x18cda, 0x18cff,
+  0x18d20, 0x18d80, 0x18df2, 0x18e00, 0x19191, 0x191a0, 0x191d2, 0x1aff0, 0x1aff3, 0x1aff5, 0x1affb, 0x1affd, 0x1affe,
+  0x1b000, 0x1b128, 0x1b132, 0x1b132, 0x1b150, 0x1b152, 0x1b155, 0x1b155, 0x1b164, 0x1b168, 0x1b170, 0x1b2fb, 0x1d300,
+  0x1d356, 0x1d360, 0x1d376, 0x1f004, 0x1f004, 0x1f0cf, 0x1f0cf, 0x1f18e, 0x1f18e, 0x1f191, 0x1f19a, 0x1f1ae, 0x1f1ae,
+  0x1f200, 0x1f202, 0x1f210, 0x1f23b, 0x1f240, 0x1f248, 0x1f250, 0x1f251, 0x1f260, 0x1f265, 0x1f300, 0x1f320, 0x1f32d,
+  0x1f335, 0x1f337, 0x1f37c, 0x1f37e, 0x1f393, 0x1f3a0, 0x1f3ca, 0x1f3cf, 0x1f3d3, 0x1f3e0, 0x1f3f0, 0x1f3f4, 0x1f3f4,
+  0x1f3f8, 0x1f43e, 0x1f440, 0x1f440, 0x1f442, 0x1f4fc, 0x1f4ff, 0x1f53d, 0x1f54b, 0x1f54e, 0x1f550, 0x1f567, 0x1f57a,
+  0x1f57a, 0x1f595, 0x1f596, 0x1f5a4, 0x1f5a4, 0x1f5fb, 0x1f64f, 0x1f680, 0x1f6c5, 0x1f6cc, 0x1f6cc, 0x1f6d0, 0x1f6d2,
+  0x1f6d5, 0x1f6d9, 0x1f6dc, 0x1f6df, 0x1f6eb, 0x1f6ec, 0x1f6f4, 0x1f6fc, 0x1f7da, 0x1f7da, 0x1f7e0, 0x1f7eb, 0x1f7f0,
+  0x1f7f0, 0x1f90c, 0x1f93a, 0x1f93c, 0x1f945, 0x1f947, 0x1f9ff, 0x1fa70, 0x1fa7c, 0x1fa80, 0x1fac6, 0x1fac8, 0x1fac8,
+  0x1facc, 0x1fadd, 0x1fadf, 0x1faeb, 0x1faef, 0x1fafa, 0x20000, 0x2fffd, 0x30000, 0x3fffd,
+];
+
+/** Does the code point take two cells? */
+export function isWideCell(cp: number): boolean {
+  if (cp < WIDE_RANGES[0]!) return false;
+  let lo = 0;
+  let hi = WIDE_RANGES.length / 2 - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (cp < WIDE_RANGES[2 * mid]!) hi = mid - 1;
+    else if (cp > WIDE_RANGES[2 * mid + 1]!) lo = mid + 1;
+    else return true;
+  }
+  return false;
+}
+
+/** Is it drawn on the character before it: a Latin accent written apart (macOS file names), a Hangul vowel
+ *  or final, a kana voicing mark, the emoji joiner or a variation selector? */
+const joins = (ch: string, cp: number): boolean =>
+  (cp >= 0x300 && cp <= 0x36f) || cp === 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f) || JOINS.test(ch);
+
+/** One character with the marks drawn on it, and the cells it takes. */
+export interface CellChar {
+  text: string;
+  cells: 1 | 2;
+}
+
+/**
+ * `text` as the characters a terminal draws, up to the first that passes `limit` cells: a name longer than
+ * the whole grid is cut anyway, so its tail is never read. A character takes two marks at most (a Hangul
+ * syllable has no more); a third stands in a cell of its own, so an endless run of them is cut too.
+ */
+export function cellChars(text: string, limit: number): CellChar[] {
+  const out: CellChar[] = [];
+  let used = 0;
+  let marks = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0)!;
+    const last = out[out.length - 1];
+    if (last && marks < 2 && joins(ch, cp)) {
+      last.text += ch;
+      marks++;
+      continue;
+    }
+    if (used > limit) break;
+    const cells = isWideCell(cp) ? 2 : 1;
+    out.push({ text: ch, cells });
+    used += cells;
+    marks = 0;
+  }
+  return out;
+}
+
+/** The cells a run of characters takes. */
+export const cellsOf = (chars: readonly CellChar[]): number => chars.reduce((n, c) => n + c.cells, 0);

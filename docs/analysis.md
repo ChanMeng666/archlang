@@ -831,10 +831,10 @@ rooms pooled in that order. A room id is unique in its storey only, so an id tha
 names no single room: written bare in the graph it fails the check and comes back in
 `graph.ambiguous_rooms` as `{ name, write }`, `write` listing the spellings to choose from. That spelling
 is `L<level>/<id>` (`L1/hall`, `L-1/store`): it is case-sensitive and takes an id, never a label. The report's
-connections name such a room the same way; an id only one storey uses stays bare. A label or a room type is
-looked up on every storey, and the first room of each that has it counts. When that is several storeys and any
-of those rooms has a repeated id, the name is ambiguous too and comes back the same way; otherwise the lowest
-storey's room is the one meant. Nodes stay
+connections name such a room the same way; an id only one storey uses stays bare, in `write` too. A label or a
+room type is looked up on every storey, and the first room of each that has it counts. A label that several
+storeys have is ambiguous and comes back the same way, whatever the ids are. A room type is ambiguous only
+when any of those rooms has a repeated id; otherwise the lowest storey's room is the one meant. Nodes stay
 rooms; a shaft contributes **one undirected edge per adjacent pair of its storeys**, between
 the rooms it lands in on each — a lift serving levels 1/2/3 links 1–2 and 2–3, never 1–3, and one
 that serves only 1 and 3 links those two. A

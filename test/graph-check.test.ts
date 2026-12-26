@@ -209,10 +209,53 @@ describe("checkGraph — a room id on two storeys", () => {
     expect(checkGraph(src, followed)).toEqual(PASS);
   });
 
-  it("a label on two storeys whose ids do not repeat is still the lowest storey's", () => {
+  it("a label on two storeys is no answer where their ids do not repeat either (RM9.585)", () => {
     const door = "    door between landing and bath2 at 2000 from start width 800 swing into bath2";
-    const src = HALLS(door, 1, ["landing", "bath2"]).replace('"Landing"', '"Hall"');
-    expect(checkGraph(src, { Hall: ["Bath", "landing"], landing: ["bath2"] })).toEqual(PASS);
+    const shared = (up: string): string =>
+      HALLS(up, 1, ["landing", "bath2"]).replace('"Landing"', '"HALL"').replace('"Bath 2"', '"Bath"');
+    const both = [
+      { name: "Hall", write: ["hall", "landing"] },
+      { name: "Bath", write: ["bath", "bath2"] },
+    ];
+    // The lowest storey's was taken: without the upper door the labels passed.
+    const res = checkGraph(shared(""), { Hall: ["Bath"], hall: ["landing"] });
+    expect(res).toEqual({
+      ...PASS,
+      ok: false,
+      ambiguous_rooms: both,
+      extra_connections: [["hall", "bath"]],
+    });
+    expect(nextDiagnostic({ diagnostics: [], lint: [], graph: res })?.message).toBe(
+      'graph: room "Hall" is on 2 storeys; write hall or landing',
+    );
+    // What it says to write is read back.
+    const written = { hall: ["bath", "landing"], landing: ["bath2"] };
+    expect(checkGraph(shared(door), written)).toEqual(PASS);
+    expect(checkGraph(shared(""), written).missing_connections).toEqual([["landing", "bath2"]]);
+    // Even where another room is labelled with the levelled spelling, which is why the bare id is given.
+    const taken = shared(door).replace('label "Bath" uses bath', 'label "L1/landing" uses bath');
+    expect(checkGraph(taken, { Hall: [] }).ambiguous_rooms).toEqual(both.slice(0, 1));
+    expect(checkGraph(taken, written)).toEqual(PASS);
+  });
+
+  it("one id of two that repeats is levelled, the other stays bare; a type still means the lowest storey's", () => {
+    const three = (label: string): string => `plan "P" { units mm
+  level 0 { room id=a at (0,0) size 3000x3000 label "Store" uses storage }
+  level 1 { room id=a at (0,0) size 3000x3000 label "${label}" uses office }
+  level 2 { room id=b at (0,0) size 3000x3000 label "Store" uses storage }
+}`;
+    expect(checkGraph(three("Den"), { store: [] }).ambiguous_rooms).toEqual([{ name: "store", write: ["L0/a", "b"] }]);
+    // Two rooms of one storey may share a label: the first is meant, as on a plan of one storey.
+    const same = `plan "P" { units mm
+  level 0 { room id=a at (0,0) size 3000x3000 label "Den" room id=b at (3000,0) size 3000x3000 label "Den" }
+  level 1 { room id=c at (0,0) size 3000x3000 label "Loft" }
+}`;
+    expect(checkGraph(same, { Den: ["Loft"] }).missing_connections).toEqual([["a", "c"]]);
+    const types = `plan "P" { units mm
+  level 0 { room id=a at (0,0) size 3000x3000 uses bedroom }
+  level 1 { room id=b at (0,0) size 3000x3000 uses bedroom }
+}`;
+    expect(checkGraph(types, { bedroom: [] })).toEqual(PASS);
   });
 
   it("the levelled spelling: before a label where the id repeats, after one where not, case-sensitive, ids only", () => {
