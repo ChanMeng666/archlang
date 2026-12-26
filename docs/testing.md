@@ -316,7 +316,9 @@ table literal. Record the measured tree and the patch in the baseline's header.
   default 5 s was passed there first on `main`. Read each plan once when several laws walk them. No guard reads the
   source for this, since a walk that only reads names is fast and would be named too: `check:quick` measures instead, and
   fails a changed test file whose test takes over 1.5 s with no limit of its own (write `{ timeout: 60_000 }`), or
-  half or more of the limit it was given: make that test do less before raising its limit (a Windows runner can take twice Linux's time). The nightly's
+  half or more of the limit it was given: make that test do less before raising its limit (a Windows runner can take twice Linux's time).
+  Property tests run at a quarter of CI's count in the gate (`FC_SCALE` 0.25), so one that takes a quarter of its limit
+  here can still reach it in CI. The nightly's
   Windows summary lists tests at 70 % or more of their own limit and those on the default limit past 2.5 s.
   Each coverage shard lists test bodies and `beforeAll`, `afterAll`, `beforeEach` and `afterEach` callbacks
   at 50 % or more of their own limit, timed separately. Both summaries are advisory.

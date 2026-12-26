@@ -207,6 +207,40 @@ const gitIn =
       stdio: "pipe",
     });
 
+type SlowRow = { file: string; test: string; ms: number; limit?: number };
+/**
+ * Stand-ins for `npx` and `npm` in the repository `dir`: each logs its call and exits as `fails` says, 0 by default. A
+ * gate run in a temporary repository that gets as far as a step needs them: with no `node_modules` there, the real
+ * `npx` installs whatever package has the tool's name from the registry.
+ */
+function standIns(dir: string, fails: Record<string, number> = {}, slow: SlowRow[] | null = []) {
+  const bin = join(dir, ".git", "bin");
+  mkdirSync(bin);
+  const log = join(dir, ".git", "calls.log");
+  writeFileSync(
+    join(bin, "tool.mjs"),
+    `import { appendFileSync, writeFileSync } from "node:fs";\nconst args = process.argv.slice(2).join(" ");\n` +
+      `appendFileSync(${JSON.stringify(log)}, args + "\\n");\n` +
+      // vitest's own report, as `--only` reads it back.
+      `const at = (k) => process.argv.filter((a) => a.startsWith(k)).map((a) => a.slice(k.length).replaceAll('"', ""));\n` +
+      `const [report] = at("--outputFile.json=");\n` +
+      `if (report) writeFileSync(report, JSON.stringify({ testResults: at("test/").map((f) => ({ name: process.cwd() + "/test/" + f })) }));\n` +
+      // What the gate's own reporter leaves (scripts/slow-tests-reporter.mjs).
+      `const slowOut = process.env.SLOW_TESTS_OUT;\n` +
+      `if (slowOut && ${slow !== null}) writeFileSync(slowOut, ${JSON.stringify(JSON.stringify(slow))});\n` +
+      `for (const [k, v] of Object.entries(${JSON.stringify(fails)})) if (args.includes(k)) process.exit(v);\n`,
+  );
+  for (const t of ["npx", "npm"]) {
+    writeFileSync(join(bin, t), `#!/bin/sh\nexec "${process.execPath}" "${join(bin, "tool.mjs")}" ${t} "$@"\n`, {
+      mode: 0o755,
+    });
+    writeFileSync(join(bin, `${t}.cmd`), `@"${process.execPath}" "${join(bin, "tool.mjs")}" ${t} %*\r\n`);
+  }
+  const path = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  const env: NodeJS.ProcessEnv = { ...process.env, [path]: `${bin}${delimiter}${process.env[path]}` };
+  return { env, calls: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []) };
+}
+
 describe("check-quick.mjs refuses to run inside an uncommitted merge", () => {
   it.each(["merge", "squash", "missing guards"])(
     "protects the branch's test plan during %s",
@@ -356,12 +390,14 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     git("add", "-A");
     git("commit", "-q", "-m", "base");
     git("switch", "-q", "-c", "mine");
+    const { env, calls } = standIns(dir);
     const run = (...args: string[]) =>
       spawnSync(process.execPath, [join(dir, "scripts", "check-quick.mjs"), ...args, "--base", "main"], {
         cwd: dir,
         encoding: "utf8",
+        env,
       });
-    return { dir, git, write, run };
+    return { dir, git, write, run, calls };
   };
 
   it("refuses a staged page over its cap and names the separate untracked file in the same run", () => {
@@ -561,40 +597,71 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
   }, 30_000);
 
   it("a dist/ built from another src/: refuses before any step and names the one command (RM9.629)", () => {
-    const { dir, git, write, run } = repo();
-    const at = (f: string, secs: number) => utimesSync(join(dir, f), secs, secs);
-    try {
-      write("package.json", JSON.stringify({ exports: { ".": { types: "./dist/index.d.ts" } } }));
-      write("src/a.ts", "export const a = 1;\n");
-      write("dist/index.d.ts", "export {};\n");
-      write(".gitignore", "dist\n");
-      git("add", "-A");
-      git("commit", "-q", "-m", "a core");
-      const flags = ["--base", "HEAD", "--no-drift", "--no-tests"];
-      // A change no typecheck reads the build for goes on, whatever dist/ holds.
-      at("dist/index.d.ts", 1000);
-      write("docs/a.md", "a\n");
-      git("add", "-A");
-      const page = run(...flags);
-      expect(page.status, page.stderr).toBe(0);
-
-      write("test/x.txt", "");
-      write("scripts/x.mjs", "export const x = 1;\n");
-      git("add", "-A");
+    const { dir, git, write, run, calls } = repo();
+    const flags = ["--base", "HEAD", "--no-drift", "--no-tests"];
+    /** The calls the run made, after checking that it was let through and passed. */
+    const passes = (first: string) => {
+      const before = calls().length;
+      const r = run(...flags);
+      expect(r.status, r.stdout + r.stderr).toBe(0);
+      expect(r.stdout.slice(r.stdout.indexOf("▶")).split("\n")[0]).toBe(`▶ ${first}`);
+      expect(r.stderr).not.toContain("dist/");
+      return calls().slice(before);
+    };
+    const refuses = () => {
+      const before = calls().length;
       const r = run(...flags);
       expect(r.status, r.stdout).toBe(2);
       expect(r.stderr).toContain("dist/ was built from another src/");
       expect(r.stderr).toContain("Run `npm run build` first");
       expect(r.stdout).not.toContain("▶");
+      expect(calls().slice(before)).toEqual([]);
       expect(run(...flags, "--list").status).toBe(0);
+    };
+    const dev = "npx tsc -p tsconfig.dev.json --noEmit";
+    try {
+      write("package.json", JSON.stringify({ workspaces: ["pkg"], exports: { ".": { types: "./dist/index.d.ts" } } }));
+      write("pkg/package.json", "{}\n");
+      write("src/a.ts", "export const a = 1;\n");
+      write("dist/index.d.ts", "export {};\n");
+      write(".gitignore", "dist\n");
+      git("add", "-A");
+      git("commit", "-q", "-m", "a core");
+      // No record yet: a source newer than the build says "behind".
+      utimesSync(join(dir, "dist/index.d.ts"), 1000, 1000);
 
-      // What `npm run build` leaves: the record of this source.
-      noteReading(dir);
-      stamp(dir);
-      expect(run(...flags).stderr).not.toContain("built from another src/");
-      // An edit after it is another source again.
+      // Changes whose typecheck reads no build go on whatever dist/ holds: a page (no step), then src/ alone.
+      write("docs/a.md", "a\n");
+      git("add", "-A");
+      const page = run(...flags);
+      expect(page.status, page.stderr).toBe(0);
+      expect(page.stdout).toContain("check:quick passed");
       write("src/a.ts", "export const a = 2;\n");
-      expect(run(...flags).stderr).toContain("dist/ was built from another src/");
+      expect(passes("biome (1 files)")).toContain("npx tsc --noEmit");
+
+      // A script, then a workspace: each typecheck reads the core through dist/.
+      write("scripts/x.mjs", "export const x = 1;\n");
+      git("add", "-A");
+      refuses();
+      // What `npm run build` leaves: the record of this source.
+      const build = () => {
+        noteReading(dir);
+        stamp(dir);
+      };
+      build();
+      expect(passes("biome (2 files)")).toContain(dev);
+      git("commit", "-qam", "a script");
+      write("src/a.ts", "export const a = 3;\n");
+      write("pkg/b.ts", "export const b = 1;\n");
+      git("add", "-A");
+      refuses();
+      build();
+      expect(passes("biome (2 files)")).toContain("npm -w pkg run typecheck");
+      // An edit after the build is another source again, and undoing it is not.
+      write("src/a.ts", "export const a = 4;\n");
+      refuses();
+      write("src/a.ts", "export const a = 3;\n");
+      passes("biome (2 files)");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -628,10 +695,7 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
 
 describe("check-quick.mjs runs every step and reports the failures together (RM9.573)", () => {
   /** The gate over a tiny repository with stand-ins for `npx` and `npm`: each logs its call and exits as told. */
-  const rig = (
-    fails: Record<string, number>,
-    slow: { file: string; test: string; ms: number; limit?: number }[] | null = [],
-  ) => {
+  const rig = (fails: Record<string, number>, slow: SlowRow[] | null = []) => {
     const dir = mkdtempSync(join(tmpdir(), "check-quick-all-"));
     copyGate(dir);
     const git = gitIn(dir);
@@ -643,38 +707,14 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
     mkdirSync(join(dir, "test"), { recursive: true });
     writeFileSync(join(dir, "test", "mine.test.ts"), "export {};\n");
     git("add", "-A");
-    const bin = join(dir, ".git", "bin");
-    mkdirSync(bin);
-    const log = join(dir, ".git", "calls.log");
-    writeFileSync(
-      join(bin, "tool.mjs"),
-      `import { appendFileSync, writeFileSync } from "node:fs";\nconst args = process.argv.slice(2).join(" ");\n` +
-        `appendFileSync(${JSON.stringify(log)}, args + "\\n");\n` +
-        // vitest's own report, as `--only` reads it back.
-        `const at = (k) => process.argv.filter((a) => a.startsWith(k)).map((a) => a.slice(k.length).replaceAll('"', ""));\n` +
-        `const [report] = at("--outputFile.json=");\n` +
-        `if (report) writeFileSync(report, JSON.stringify({ testResults: at("test/").map((f) => ({ name: process.cwd() + "/test/" + f })) }));\n` +
-        // What the gate's own reporter leaves (scripts/slow-tests-reporter.mjs).
-        `const slowOut = process.env.SLOW_TESTS_OUT;\n` +
-        `if (slowOut && ${slow !== null}) writeFileSync(slowOut, ${JSON.stringify(JSON.stringify(slow))});\n` +
-        `for (const [k, v] of Object.entries(${JSON.stringify(fails)})) if (args.includes(k)) process.exit(v);\n`,
-    );
-    for (const t of ["npx", "npm"]) {
-      writeFileSync(join(bin, t), `#!/bin/sh\nexec "${process.execPath}" "${join(bin, "tool.mjs")}" ${t} "$@"\n`, {
-        mode: 0o755,
-      });
-      writeFileSync(join(bin, `${t}.cmd`), `@"${process.execPath}" "${join(bin, "tool.mjs")}" ${t} %*\r\n`);
-    }
-    const path = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
-    const env = { ...process.env, [path]: `${bin}${delimiter}${process.env[path]}` };
+    const { env, calls } = standIns(dir, fails, slow);
     const run = (...args: string[]) => {
       const r = spawnSync(process.execPath, [join(dir, "scripts", "check-quick.mjs"), ...args], {
         cwd: dir,
         encoding: "utf8",
         env,
       });
-      const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
-      return { status: r.status, stdout: r.stdout, stderr: r.stderr, calls };
+      return { status: r.status, stdout: r.stdout, stderr: r.stderr, calls: calls() };
     };
     return { dir, run };
   };

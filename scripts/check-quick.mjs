@@ -376,6 +376,8 @@ if (codeChanged.some((f) => DEV_ROOTS.test(f))) {
 } else if (codeChanged.some((f) => f.startsWith("src/"))) {
   typechecks.push({ name: "tsc (src)", cmd: "npx", args: ["tsc", "--noEmit"] });
 }
+// Every workspace's typecheck reads the core's built types, `packages/web-component`'s too: its own imports map to
+// `src/`, but a test of its loads the MCP package's source, which takes `@chanmeng666/archlang/link` from `dist/`.
 for (const ws of WORKSPACES) {
   if (codeChanged.some((f) => f.startsWith(`${ws}/`))) {
     typechecks.push({ name: `typecheck ${ws}`, cmd: "npm", args: ["-w", ws, "run", "typecheck"], needsBuild: true });

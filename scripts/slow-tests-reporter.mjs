@@ -24,8 +24,8 @@ export const SLOW_MS = 1500;
 
 /**
  * The share of the limit it was given from which a test fails the gate. Over the 801 tests of 2 s or more in the two
- * trains of 2026-12-26, Windows took 1.1 times Linux's time at the median, 1.8 at the 95th percentile: from half the
- * limit up, a slow run there goes past it. No test on `main` was at the line in Linux CI (the nearest: 49 %).
+ * trains of 2026-12-26, Windows took 1.1 times Linux's time at the median, 1.8 at the 95th percentile and 2.4 at the
+ * 99th: a test under half its limit passes there but for the rare run past twice Linux's time. No test on `main` was at the line in Linux CI (the nearest: 49 %).
  */
 export const OWN_LIMIT_SHARE = 0.5;
 
@@ -85,7 +85,7 @@ export function slowTestsReport(rows) {
       `${OWN_LIMIT_SHARE * 100} % or more of the test's own limit used here, and a Windows runner can take twice as long:\n` +
         list(own, (r) => ` of its ${r.limit / 1000} s limit, ${Math.floor((100 * r.ms) / r.limit)} %`) +
         "\n    First make each do less: a smaller plan, fewer cases, or one test split into several. Raise a limit only when " +
-        "the work cannot shrink, to 120 s at most (docs/testing.md).",
+        "the work cannot shrink, to 120 s at most (.claude/rules/tests.md).",
     );
   return said.length > 0 ? said.join("\n    Also ") : undefined;
 }

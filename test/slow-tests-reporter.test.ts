@@ -313,7 +313,8 @@ describe("teardown", () => {
         ["the default", undefined],
       ]);
     });
-    // Windows took 1.8 times Linux's time at the 95th percentile: a test under the line still passes there.
+    // Windows took 1.8 times Linux's time at the 95th percentile, so a test under the line passes there up to
+    // that ratio, not always: the 99th percentile was 2.37.
     expect(OWN_LIMIT_SHARE * 1.8).toBeLessThan(1);
   });
 
