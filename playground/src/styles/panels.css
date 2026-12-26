@@ -329,6 +329,41 @@
   text-overflow: ellipsis;
 }
 
+/* A split count and two areas can outgrow the row. Keep both counts in sight on
+   a phone. Focus (tap or keyboard) reveals the whole line above the same row,
+   without taking any height from the drawing or pushing the lede down. */
+.facts:has(.facts-line[tabindex]) {
+  flex: 1 1 26rem;
+  position: relative;
+  container-type: inline-size;
+  height: 34px;
+}
+.facts-line[tabindex] {
+  cursor: help;
+}
+@container (width < 560px) {
+  .facts-line[tabindex]:not(:focus) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .facts-line[tabindex]:not(:focus)::after {
+    content: " …";
+  }
+}
+.facts .facts-line[tabindex]:focus {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  background: var(--paper-panel);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  outline: 2px solid var(--plum-deep);
+  outline-offset: -2px;
+}
+
 /* While the facts are owed (facts-strip.ts `renderFactsOwed`): the line's own room is kept by a hidden
    line of its shape, so nothing moves when it comes; the words over it wait 0.4 s, so a quick load
    shows none. */

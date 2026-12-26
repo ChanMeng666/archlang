@@ -27,6 +27,7 @@ import { join, resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TOL } from "../src/analyze.js";
 import { buildDoorAccessGraph } from "../src/analyze/access-graph.js";
+import { storeyGroundOf } from "../src/analyze/ground-walk.js";
 import { buildingRoomReach, storeyGrounded } from "../src/analyze/storey-walk.js";
 import { type CirculationModel, computeCirculation, walkedFromShafts } from "../src/analyze/circulation.js";
 import { voidPieces } from "../src/elements/void.js";
@@ -466,7 +467,7 @@ function circulationOf(
   const furniture = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
   // A `void … polygon` as its rectangle pieces, as `describe()` hands them (not its box).
   const voids = ir.elements.filter((e): e is RVoid => e.kind === "void").flatMap(voidPieces);
-  const graph = buildDoorAccessGraph(rooms, doors, DEFAULT_TOL, undefined, openings);
+  const graph = buildDoorAccessGraph(rooms, doors, DEFAULT_TOL, undefined, openings, [], storeyGroundOf(ir));
   const access = own && arrivals ? walkedFromShafts(graph, arrivals, rooms) : graph;
   const args = [
     rooms,
@@ -512,6 +513,8 @@ describe("law: a storey no shaft arrives on measures exactly as before", () => {
           DEFAULT_TOL,
           undefined,
           st.ir.elements.filter((e): e is ROpening => e.kind === "opening"),
+          [],
+          storeyGroundOf(st.ir),
         ).hasEntrance;
         if (hasEntrance)
           expect(
