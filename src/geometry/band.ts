@@ -67,6 +67,9 @@ import {
   arcExtremes,
   arcOffset,
   arcOpeningSpan,
+  type JambForm,
+  jambHalf,
+  jambsFit,
   arcPointAt,
   arcTangentAt,
   arcTessellate,
@@ -1023,6 +1026,8 @@ export interface CutOpening {
   width: number;
   /** The wall segment it is hosted on, where that is not left to the nearest one within reach. */
   seg?: number;
+  /** SPIKE (RM9.625). */
+  jambs?: JambForm;
 }
 
 /**
@@ -1118,9 +1123,10 @@ function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: numb
   const arc = host.arc;
   if (!(arc.r > h)) return null; // a hole through the centre is not a doorway
   // The span every drawing of the opening reads too (`arcOpeningSpan`), so its jambs stand here.
-  const span = arcOpeningSpan(arc, op.at, op.width);
-  const outer: Arc = spanArc(span, arc.r + h);
-  const inner: Arc = spanArc(span, arc.r - h, true);
+  if (!jambsFit(arc, op.width, w.thickness, op.jambs)) return null; // SPIKE: a straight-sided hole that never meets the narrow face
+  const spanOn = (rho: number) => arcOpeningSpan(arc, op.at, op.width, jambHalf(arc, op.width, w.thickness, op.jambs, rho));
+  const outer: Arc = spanArc(spanOn(arc.r + h), arc.r + h);
+  const inner: Arc = spanArc(spanOn(arc.r - h), arc.r - h, true);
   return positive(
     internLoop(
       [

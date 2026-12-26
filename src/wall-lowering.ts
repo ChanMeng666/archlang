@@ -80,7 +80,7 @@ function sceneWall(w: RWall): SceneWall {
     material: w.material,
     hatchScale: w.hatchScale,
     hatchAngle: w.hatchAngle,
-    openings: w.openings.map((o) => ({ at: o.at, width: o.width, ...(o.seg !== undefined ? { seg: o.seg } : {}) })),
+    openings: w.openings.map((o) => ({ at: o.at, width: o.width, ...(o.seg !== undefined ? { seg: o.seg } : {}), ...(o.jambs ? { jambs: o.jambs } : {}) })),
   };
 }
 

@@ -581,9 +581,9 @@ const tidy = (r: Rec<IP>): Rec<IP> => (r.form === "ring" ? { ...r, pts: reduceRi
 
 /** The two jambs of an opening of `width` centred on `at` along its host, or `[at]`: on a curved
  *  host the cut's (`arcCutJambs`, where the drawing puts them and a door's leaves hang, card ARC1b). */
-export function jambs(at: Point, width: number, host: RDoor["host"], straight = false): Point[] {
+export function jambs(at: Point, width: number, host: RDoor["host"], straight = false, form?: RDoor["jambs"]): Point[] {
   if (!host) return [at];
-  const cut = straight ? null : arcCutJambs(host, at, width);
+  const cut = straight ? null : arcCutJambs(host, at, width, form);
   if (cut) return cut;
   const d = segmentDirAt(host, at);
   const hw = width / 2;
@@ -632,7 +632,7 @@ function doorRec(d: RDoor): Rec<Point> {
   const s = d.slide === "right" ? 1 : -1;
   // On a curved host (a `double` door; every other non-hinged kind is refused there) the jambs are
   // the cut's, where its leaves hang (`arcCutJambs`, card ARC1b): `p` ahead on the run when `s = 1`.
-  const cut = arcCutJambs(d.host, d.at, d.width);
+  const cut = arcCutJambs(d.host, d.at, d.width, d.jambs);
   const p = cut ? cut[s > 0 ? 1 : 0] : { x: d.at.x + dir.x * hw * s, y: d.at.y + dir.y * hw * s };
   const o = cut ? cut[s > 0 ? 0 : 1] : { x: d.at.x - dir.x * hw * s, y: d.at.y - dir.y * hw * s };
   const face = d.swing === "in" ? n : { x: -n.x, y: -n.y };
@@ -1088,7 +1088,7 @@ export function symmetryFacts(ir: ResolvedPlan): SymmetryFacts {
     ...doors.map(doorRec),
     ...windows.map(windowRec),
     ...openings.map(
-      (o): Rec<Point> => ({ form: "set", label: `opening w=${fmt4(o.width)}`, pts: jambs(o.at, o.width, o.host) }),
+      (o): Rec<Point> => ({ form: "set", label: `opening w=${fmt4(o.width)}`, pts: jambs(o.at, o.width, o.host, false, o.jambs) }),
     ),
     ...furniture.map(furnitureRec),
     ...verticalsOf(ir).flatMap(verticalRecs),

@@ -60,7 +60,7 @@
 
 import type { Point } from "../ast.js";
 import { rectRing } from "../geometry/polygon.js";
-import { type Arc, type ArcOpeningSpan, arcOpeningSpan, arcPieces, spanArc } from "../geometry/arc.js";
+import { type Arc, type ArcOpeningSpan, arcOpeningSpan, arcPieces, type JambForm, jambHalf, jambsFit, spanArc } from "../geometry/arc.js";
 import { offCurve } from "../geometry.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
 import type { LineWeight, PathEdge, PathLoop, RenderSizes, SceneNode, ScenePrim } from "../scene.js";
@@ -607,9 +607,9 @@ export function arcPrims(arc: Arc): Extract<ScenePrim, { t: "arc" }>[] {
  * fills the cut exactly. The ASCII backend reads this shape (arc edges, one line, arc edges, one
  * line) to carve the opening along its centreline.
  */
-export function spanSectorLoop(span: ArcOpeningSpan, r0: number, r1: number): PathLoop {
+export function spanSectorLoop(span: ArcOpeningSpan, r0: number, r1: number, span1 = span): PathLoop {
   const out = spanArc(span, r0);
-  const back = spanArc(span, r1, true);
+  const back = spanArc(span1, r1, true);
   return {
     start: out.a,
     edges: [...arcEdges(out), { t: "line", to: back.a }, ...arcEdges(back), { t: "line", to: out.a }],
@@ -621,11 +621,12 @@ export function spanSectorLoop(span: ArcOpeningSpan, r0: number, r1: number): Pa
  * wall's half-extent ({@link spanSectorLoop}), where a straight wall's is its rectangle. Null on a
  * straight host, and where the joinery makes no annular cut (`openingCut`, `src/geometry/band.ts`).
  */
-export function openingCover(seg: { arc?: Arc; thickness: number }, at: Point, width: number): ScenePrim | null {
+export function openingCover(seg: { arc?: Arc; thickness: number }, at: Point, width: number, jambs?: JambForm): ScenePrim | null {
   const arc = seg.arc;
   const h = seg.thickness / 2;
-  if (!arc || !(arc.r > h) || offCurve(seg, at)) return null;
-  return { t: "path", loops: [spanSectorLoop(arcOpeningSpan(arc, at, width), arc.r + h, arc.r - h)] };
+  if (!arc || !(arc.r > h) || offCurve(seg, at) || !jambsFit(arc, width, seg.thickness, jambs)) return null;
+  const on = (rho: number) => arcOpeningSpan(arc, at, width, jambHalf(arc, width, seg.thickness, jambs, rho));
+  return { t: "path", loops: [spanSectorLoop(on(arc.r + h), arc.r + h, arc.r - h, on(arc.r - h))] };
 }
 
 /**
@@ -915,4 +916,10 @@ export function mapSceneNode(n: SceneNode, pointMap: (p: Point) => Point, revers
     case "hatch":
       return n;
   }
+}
+
+/** SPIKE (RM9.625): the jamb form a measuring script switches on for a whole run; nothing in the language says it. */
+export function spikeJambs(kind: "door" | "opening"): { jambs?: JambForm } {
+  const on = (globalThis as { __ARCH_JAMBS?: { door?: JambForm; opening?: JambForm } }).__ARCH_JAMBS?.[kind];
+  return on ? { jambs: on } : {};
 }

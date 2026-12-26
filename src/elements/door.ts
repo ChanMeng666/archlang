@@ -63,7 +63,7 @@ import {
   ownStatement,
 } from "../fix-producers.js";
 import { overheadPanel, panelReach, renderDoorPanels } from "./door-panels.js";
-import { openingCover } from "./glyph-lib.js";
+import { openingCover, spikeJambs } from "./glyph-lib.js";
 import {
   DOOR_HEAD,
   heightsInOrder,
@@ -412,7 +412,7 @@ function drawDoor(dr: RDoor, ctx: RenderCtx, curved: boolean): SceneNode[] {
   nodes.push({
     layer: "doors",
     // On a curve, the cut's own annular sector (`openingCover`): its jambs are the leaves' hinges.
-    prim: (curved ? openingCover(seg, dr.at, dr.width) : null) ?? { t: "polygon", pts: cover },
+    prim: (curved ? openingCover(seg, dr.at, dr.width, dr.jambs) : null) ?? { t: "polygon", pts: cover },
     paint: { fill: "none" },
   });
   // A NON-HINGED kind draws panels/tracks/cavity in the reveal instead of a leaf and
@@ -496,6 +496,7 @@ export const door: ElementDef = {
     const before = (): void => {
       slideAt = Math.max(slideAt, ctx.peek(-1).end);
     };
+    const jambs: { jambs?: true } = {};
     readClauses(ctx, "door", [
       kindClause(ctx, "door", DOOR_KINDS, kindTok, (k) => (doorKind = k)),
       {
@@ -624,6 +625,16 @@ export const door: ElementDef = {
           lift.liftSpan = { start, end: ctx.peek(-1).end };
         },
       },
+      // SPIKE (RM9.625): `jambs parallel`, the opt-in form.
+      {
+        word: "jambs",
+        rank: 7,
+        read(keep) {
+          ctx.next();
+          eatEnumValue(ctx, ["parallel"], "jambs");
+          if (keep) jambs.jambs = true;
+        },
+      },
       // The vertical datum: `head` only, last in the old order.
       ...openingHeightClauses(ctx, heights, { sill: false }, 7),
     ]);
@@ -639,7 +650,7 @@ export const door: ElementDef = {
       ...(attach ? { attach } : {}),
       ...(between ? { between } : {}),
     };
-    Object.assign(node, wall, landing, hinge, swing);
+    Object.assign(node, wall, landing, hinge, swing, jambs);
     if (slide.slideSpan) Object.assign(node, slide);
     // A `double` door slides nothing, so it records no insertion point for one.
     else if (doorKind !== undefined && doorKind !== "double") node.slideSpan = { start: slideAt, end: slideAt };
@@ -868,6 +879,11 @@ export const door: ElementDef = {
             }
           : {}),
       // A refused placement has said why; the door then stands nowhere.
+      ...(host?.arc && (doorKind === undefined || doorKind === "double")
+        ? n.jambs
+          ? { jambs: "parallel" as const }
+          : spikeJambs("door")
+        : {}),
       ...(n.landing && lead?.host !== null ? { _landing: landingNote(n.landing, host, ctx) } : {}),
     };
     return door;
@@ -913,7 +929,7 @@ export const door: ElementDef = {
    *  what the label, tag and north-arrow passes read (card ARC-W1), frozen there until card ARC1c. */
   annotationFootprint(resolved, ctx: RenderCtx): SceneNode[] | undefined {
     const dr = resolved as RDoor;
-    return dr.host && openingCover(dr.host, dr.at, dr.width) ? drawDoor(dr, ctx, false) : undefined;
+    return dr.host && openingCover(dr.host, dr.at, dr.width, dr.jambs) ? drawDoor(dr, ctx, false) : undefined;
   },
   /** A block at the door's centre, in the frame of its wall. Each kind is a door, `glazed_sliding` too. */
   cadPart(resolved): CadPart | undefined {

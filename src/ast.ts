@@ -499,6 +499,8 @@ export interface OpeningBetween {
 
 export interface DoorNode extends NodeBase {
   kind: "door";
+  /** SPIKE (RM9.625). */
+  jambs?: true;
   /**
    * The leading kind word (`door pocket on w1 …`), when one was written. `hinged`
    * is the default and the resolver drops it, so an omitted word and an explicit

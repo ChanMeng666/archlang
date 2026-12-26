@@ -49,7 +49,7 @@ export function jambRuns(d: Pick<RDoor, "at" | "width">, seg: WallSegment): { to
     // `arcOpeningVoid` is the single existing answer for where an opening lands along a
     // curve — the same one the curved band measurement uses — so the jamb positions here
     // cannot disagree with the ones the drawing cuts.
-    const span = arcOpeningVoid(seg.arc, d.at, d.width, seg.thickness);
+    const span = arcOpeningVoid(seg.arc, d.at, d.width, seg.thickness, (d as RDoor).jambs);
     if (!span) return null;
     return { toA: span[0], toB: arcLength(seg.arc) - span[1] };
   }

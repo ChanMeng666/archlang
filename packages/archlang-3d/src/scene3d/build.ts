@@ -523,7 +523,7 @@ function wallsAndOpenings(
     const door = el?.kind === "door" ? (el as RDoor) : undefined;
     const hosted = el as RDoor | RWindow | ROpening | undefined;
     const at = inCut(op.at, hosted?.host ?? null, cut.loop);
-    const jambs = jambsOf(at, op.width, hosted?.host ?? null);
+    const jambs = jambsOf(at, op.width, hosted?.host ?? null, op.jambs);
     const leaves = door
       ? doorLeaves(at === op.at ? door : { ...door, at }).map(
           (l) => [umPoint(l.hinge), umPoint(l.farJamb), umPoint(l.leafEnd)] as [Pt, Pt, Pt],
@@ -670,8 +670,8 @@ function inCut(at: Point, host: RDoor["host"], loop: EdgeLoop): Point {
  * leaves: core card ARC1b), read through `doorSwing` with a probe door of the opening's width, so the
  * 3D package never re-derives a wall direction.
  */
-function jambsOf(at: Point, width: number, host: RDoor["host"]): [Pt, Pt] {
-  const s = host ? doorSwing({ at, width, hinge: "left", swing: "in", host }) : null;
+function jambsOf(at: Point, width: number, host: RDoor["host"], jambs?: "parallel" | "clear"): [Pt, Pt] {
+  const s = host ? doorSwing({ at, width, hinge: "left", swing: "in", host, jambs }) : null;
   return s ? [umPoint(s.hinge), umPoint(s.farJamb)] : [umPoint(at), umPoint(at)];
 }
 

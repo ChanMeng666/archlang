@@ -328,8 +328,8 @@ function solidOfArc(
   pay(ctx.doors.length + ctx.openings.length);
   const len = arcLength(arc);
   const voids: [number, number][] = [];
-  for (const { at, width } of [...ctx.doors, ...ctx.openings]) {
-    const cut = arcOpeningVoid(arc, at, width, thickness);
+  for (const { at, width, jambs } of [...ctx.doors, ...ctx.openings]) {
+    const cut = arcOpeningVoid(arc, at, width, thickness, jambs);
     if (!cut) continue;
     const [lo, hi] = [cut[0] / len, cut[1] / len];
     voids.push([lo, hi]);

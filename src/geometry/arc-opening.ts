@@ -4,7 +4,7 @@
  * and the resolver's search for a place on a wall (`src/host-spot.ts`) reads this one.
  */
 
-import { type Arc, arcAngleOffset, arcContainsRay } from "./arc.js";
+import { type Arc, arcAngleOffset, arcContainsRay, type JambForm, jambHalf } from "./arc.js";
 
 /**
  * The along-run interval (arc length from the arc's start) an opening centred at `at`
@@ -17,10 +17,12 @@ export function arcOpeningVoid(
   at: { x: number; y: number },
   width: number,
   thickness: number,
+  jambs?: JambForm,
 ): [number, number] | null {
   const d = Math.hypot(at.x - arc.center.x, at.y - arc.center.y);
   if (Math.abs(d - arc.r) > thickness / 2 + 1) return null;
   if (!arcContainsRay(arc, at)) return null;
   const u = arcAngleOffset(arc, at) * arc.r;
-  return [u - width / 2, u + width / 2];
+  const hw = jambs ? jambHalf(arc, width, thickness, jambs) * arc.r : width / 2;
+  return [u - hw, u + hw];
 }

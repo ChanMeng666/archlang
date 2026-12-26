@@ -17,6 +17,9 @@ import {
   arcLength,
   arcOffset,
   arcOpeningSpan,
+  type JambForm,
+  jambHalf,
+  jambsFit,
   arcPointAt,
   arcTangentAt,
   distPointToArc,
@@ -115,6 +118,8 @@ export interface DoorLike {
    * before, and the one new rule below is a two-line early return.
    */
   doorKind?: DoorKind;
+  /** SPIKE (RM9.625). */
+  jambs?: JambForm;
 }
 
 /**
@@ -149,7 +154,7 @@ export function doorSwing(d: DoorLike): DoorSwing | null {
   const seg = d.host;
   if (!seg) return null;
   if (d.doorKind !== undefined && d.doorKind !== "hinged") return null;
-  const cut = arcCutJambs(seg, d.at, d.width);
+  const cut = arcCutJambs(seg, d.at, d.width, d.jambs);
   if (cut) return swingBetween(cut[0], cut[1], d.hinge, d.swing);
   return swingAlong(segmentDirAt(seg, d.at), d.at, d.width, d.hinge, d.swing);
 }
@@ -173,10 +178,11 @@ export function offCurve(seg: { thickness: number; arc?: Arc }, at: Point): bool
  * host, where the joinery makes no annular cut (`r ≤ t/2`, or {@link offCurve}), and where the span closes
  * on itself (`half = π`), so the two jambs would not be apart.
  */
-export function arcCutJambs(seg: { thickness: number; arc?: Arc }, at: Point, width: number): [Point, Point] | null {
+export function arcCutJambs(seg: { thickness: number; arc?: Arc }, at: Point, width: number, jambs?: JambForm): [Point, Point] | null {
   const arc = seg.arc;
   if (!arc || !(arc.r > seg.thickness / 2) || offCurve(seg, at)) return null;
-  const s = arcOpeningSpan(arc, at, width);
+  if (!jambsFit(arc, width, seg.thickness, jambs)) return null;
+  const s = arcOpeningSpan(arc, at, width, jambHalf(arc, width, seg.thickness, jambs));
   if (!(s.half < Math.PI)) return null;
   return [polarPoint(s.center, s.th0, s.r), polarPoint(s.center, s.th1, s.r)];
 }
@@ -232,7 +238,7 @@ export function doorLeaves(d: DoorLike): DoorSwing[] {
   if (d.doorKind === "double") {
     const seg = d.host;
     if (!seg) return [];
-    const cut = arcCutJambs(seg, d.at, d.width);
+    const cut = arcCutJambs(seg, d.at, d.width, d.jambs);
     if (!cut) return tangentDoubleLeaves(seg, d);
     const [a, b] = cut;
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };

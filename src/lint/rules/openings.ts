@@ -151,7 +151,7 @@ const unitOf = (v: Point): Point | null => {
 export function onRun(el: Hosted, order: number, seg = el.host): OnRun | null {
   if (!seg) return null;
   if (seg.arc) {
-    const span = arcOpeningVoid(seg.arc, el.at, el.width, seg.thickness);
+    const span = arcOpeningVoid(seg.arc, el.at, el.width, seg.thickness, (el as { jambs?: "parallel" }).jambs);
     return span ? { el, order, seg, lo: span[0], hi: span[1] } : null;
   }
   const u = unitOf(sub(seg.b, seg.a));

@@ -163,6 +163,8 @@ export interface Opening {
    * window (open between {@link sill} and {@link head}).
    */
   kind?: "door" | "window" | "opening";
+  /** SPIKE (RM9.625): the jamb form of a doorway on a curved wall. */
+  jambs?: import("../geometry/arc.js").JambForm;
   /** The opening element's own id, so a consumer can join this back to `describe()`. */
   ownerId?: string;
   /** Bottom of the opening above this storey's floor, in mm. `0` for a door and a cased
@@ -447,6 +449,8 @@ export interface RRoom extends RBase {
 }
 export interface RDoor extends RBase {
   kind: "door";
+  /** SPIKE (RM9.625): the jamb form of a doorway on a curved wall. */
+  jambs?: import("../geometry/arc.js").JambForm;
   at: Point;
   width: number;
   hinge: DoorHinge;
@@ -624,6 +628,8 @@ export interface RWindow extends RBase {
 }
 export interface ROpening extends RBase {
   kind: "opening";
+  /** SPIKE (RM9.625): the jamb form of a doorway on a curved wall. */
+  jambs?: import("../geometry/arc.js").JambForm;
   at: Point;
   width: number;
   host: WallSegment | null;

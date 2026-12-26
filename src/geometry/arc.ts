@@ -412,11 +412,30 @@ export interface ArcOpeningSpan {
   th1: number;
 }
 
+/**
+ * SPIKE (RM9.625): how a doorway's two jambs stand on a curved wall. Absent: radial, `width` an arc length on the
+ * centreline (ADR 0018). `parallel`: both along the normal at the door's centre, `width` apart. `clear`: radial,
+ * the narrow face's chord `width` long.
+ */
+export type JambForm = "parallel" | "clear";
+
+/** SPIKE: the half-angle from the doorway's centre to its jamb at radius `rho`. */
+export function jambHalf(arc: Arc, width: number, thickness: number, form: JambForm | undefined, rho = arc.r): number {
+  const a = width / 2;
+  const at = form === "parallel" ? rho : form === "clear" ? arc.r - thickness / 2 : 0;
+  if (!form) return Math.min(Math.PI, a / arc.r);
+  return at > 0 && a < at ? Math.asin(a / at) : Math.PI / 2;
+}
+
+/** SPIKE: does a `width` wide straight-sided hole reach both faces? Not where half of it passes the narrow face's radius. */
+export const jambsFit = (arc: Arc, width: number, thickness: number, form: JambForm | undefined): boolean =>
+  !form || width / 2 < arc.r - thickness / 2;
+
 /** {@link ArcOpeningSpan} of an opening `width` wide at `at` on a wall along `arc`. */
-export function arcOpeningSpan(arc: Arc, at: Point, width: number): ArcOpeningSpan {
+export function arcOpeningSpan(arc: Arc, at: Point, width: number, half0?: number): ArcOpeningSpan {
   const dir = arc.sweep >= 0 ? 1 : -1;
   const thc = Math.atan2(at.y - arc.center.y, at.x - arc.center.x);
-  const half = Math.min(Math.PI, width / 2 / arc.r);
+  const half = half0 ?? Math.min(Math.PI, width / 2 / arc.r);
   return { center: arc.center, r: arc.r, dir, thc, half, th0: thc - dir * half, th1: thc + dir * half };
 }
 

@@ -10,6 +10,7 @@
  * (`MAX_ELEMENTS`, `E_ELEMENT_LIMIT`), before anything is derived.
  */
 
+import { spikeJambs } from "../elements/glyph-lib.js";
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeTransformCtx, nsId, type TransformRefusal } from "../frame.js";
@@ -583,6 +584,7 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
         walls[walls.indexOf(wall)] = own;
         wall = own;
       }
+      if (el.kind === "opening" && el.host.arc) Object.assign(el, spikeJambs("opening"));
       wall?.openings.push({
         at: el.at,
         width: el.width,
@@ -591,6 +593,7 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
         sill: el.kind === "opening" ? 0 : (el.sill ?? 0),
         head: el.head,
         ...(wall ? hostedSegment(el, wall) : {}),
+        ...(el.kind !== "window" && el.jambs ? { jambs: el.jambs } : {}),
       });
     }
   }

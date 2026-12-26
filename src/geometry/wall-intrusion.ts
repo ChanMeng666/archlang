@@ -164,7 +164,7 @@ function arcIntrusionDepth(
   pay?.(openings.length);
   const voids: Array<[number, number]> = [];
   for (const o of openings) {
-    const v = arcOpeningVoid(arc, o.at, o.width, thickness);
+    const v = arcOpeningVoid(arc, o.at, o.width, thickness, (o as { jambs?: "parallel" }).jambs);
     if (v) voids.push(v);
   }
   for (const [lo, hi] of hit.runs) {
