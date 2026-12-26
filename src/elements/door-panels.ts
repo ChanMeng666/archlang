@@ -200,6 +200,41 @@ function pocketLeaf(dr: RDoor, d: Point, t: number) {
   };
 }
 
+/** Two overlapping panels. The moving one travels behind the fixed one. Only
+ *  the opaque door draws full tracks. The glass door draws a slide arrow instead. */
+function bypass(dr: RDoor, d: Point, t: number) {
+  const glazed = dr.doorKind === "glazed_sliding";
+  const w = dr.width;
+  const hw = w / 2;
+  const n = normal(d);
+  const sd = dr.slide === "right" ? 1 : -1;
+  const pt = (glazed ? GLAZING_GAP : 0.2) * t;
+  const pl = hw + 0.05 * w; // panel length — the 0.1w overlap when closed
+  const off = pt / 2 + 0.05 * t; // each track's offset from the centreline (0.1t clear between)
+  const travel = w - pl;
+  // A reflection reverses the left normal against the carried traversal but not slide.
+  const track = dr._mirror ? -sd : sd;
+  const fixedC = add(add(dr.at, mul(d, sd * (hw - pl / 2))), mul(n, off * track));
+  const movingRest = add(add(dr.at, mul(d, -sd * (hw - pl / 2))), mul(n, -off * track));
+  const movingC = add(movingRest, mul(d, sd * travel * openOf(dr)));
+  const fixed = orientedRect(fixedC, d, pl / 2, pt / 2);
+  const moving = orientedRect(movingC, d, pl / 2, pt / 2);
+  if (!glazed) {
+    const guide = (offset: number) =>
+      [add(add(dr.at, mul(d, -hw)), mul(n, offset)), add(add(dr.at, mul(d, hw)), mul(n, offset))] as const;
+    return { fixed, moving, tracks: [guide(off), guide(-off)] as const };
+  }
+  const reach = Math.min(SLIDE_MARK_REACH * t, pl / 4);
+  const way = mul(d, sd);
+  const tip = add(movingC, mul(way, reach));
+  const head = Math.min(SLIDE_HEAD_LENGTH * t, reach);
+  return {
+    fixed,
+    moving,
+    arrow: { start: add(movingC, mul(way, -reach)), tip, head: arrowHead(tip, way, head, Math.min(pt / 2, head)) },
+  };
+}
+
 /** The two garage jamb ticks enclose the closed leaf. */
 function garageTicks(dr: RDoor, d: Point, t: number) {
   const offset = mul(normal(d), 0.25 * t);
@@ -210,6 +245,12 @@ function garageTicks(dr: RDoor, d: Point, t: number) {
 /** The points the range check needs, using the drawing's geometry at the settled centre.
  *  At most two leaves. A garage with a lift already reports its open panel through bounds(). */
 export function panelReach(dr: RDoor, d: Point, t: number): Point[] {
+  if (dr.doorKind === "sliding" || dr.doorKind === "glazed_sliding") {
+    const { fixed, moving, tracks, arrow } = bypass(dr, d, t);
+    return tracks
+      ? [...fixed, ...moving, ...tracks[0], ...tracks[1]]
+      : [...fixed, ...moving, arrow.start, arrow.tip, ...arrow.head];
+  }
   if (dr.doorKind === "garage") {
     const [a, b] = garageTicks(dr, d, t);
     return [...a, ...b, ...(dr.lift ? [] : (overheadPanel(dr, d, t) ?? []))];
@@ -249,14 +290,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
   const kind = dr.doorKind;
   if (kind === undefined) return [];
   const { theme, sizes, dir: d, thickness: t } = ctx;
-  const n = normal(d);
-  const w = dr.width;
-  const hw = w / 2;
-  const open = openOf(dr);
-  // Which way the panel travels to open: `slide left` parks it toward the wall's
-  // start, `slide right` toward its end — the same convention `hinge left|right` uses,
-  // which is why neither needs a flip under a mirrored `place`.
-  const sd = dr.slide === "right" ? 1 : -1;
+  const hw = dr.width / 2;
   // `slide both` (card RM9.144) on a `barn` or `pocket` door: each leaf is the kind's one-leaf drawing
   // for a door `w/2` wide centred `w/4` off the centre, sliding away from it. A barn pair's two tracks
   // meet at the centre and run one leaf past each jamb; a pocket pair's cavities run `w/2` past each.
@@ -294,55 +328,27 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     lineType: "dashed",
   });
 
-  // Two bypass panels on two tracks. Each is a little longer than half the opening so they
-  // overlap when closed; the moving one is the panel on the far side from the slide direction,
-  // and it travels toward (and finally behind) the fixed one.
-  const bypass = (pt: number): { pl: number; off: number; fixedC: Point; movingC: Point } => {
-    const pl = hw + 0.05 * w; // panel length — the 0.1w overlap when closed
-    const off = pt / 2 + 0.05 * t; // each track's offset from the centreline (0.1t clear between)
-    const travel = w - pl;
-    // Which track the fixed panel runs on: `slide` times the LEFT normal `n`, a handed
-    // product. A reflection reverses `n` against the carried traversal but not `slide`, so
-    // a mirrored door (`_mirror`) takes the other track, which is its mirror image.
-    const track = dr._mirror ? -sd : sd;
-    const fixedC = add(add(dr.at, mul(d, sd * (hw - pl / 2))), mul(n, off * track));
-    const movingRest = add(add(dr.at, mul(d, -sd * (hw - pl / 2))), mul(n, -off * track));
-    return { pl, off, fixedC, movingC: add(movingRest, mul(d, sd * travel * open)) };
-  };
-
   switch (kind) {
-    case "sliding": {
-      const pt = 0.2 * t; // panel thickness
-      const { pl, off, fixedC, movingC } = bypass(pt);
-      return [
-        guide(add(add(dr.at, mul(d, -hw)), mul(n, off)), add(add(dr.at, mul(d, hw)), mul(n, off))),
-        guide(add(add(dr.at, mul(d, -hw)), mul(n, -off)), add(add(dr.at, mul(d, hw)), mul(n, -off))),
-        leaf(orientedRect(fixedC, d, pl / 2, pt / 2)),
-        leaf(orientedRect(movingC, d, pl / 2, pt / 2)),
-      ];
-    }
-    // The same two panels, in glass: each as thick as a window's glazing and drawn in its ink,
-    // at a leaf's pen, because a panel is a leaf. An arrow on the moving panel says which way it
-    // goes, so the symbol reads on a sheet with no colour too.
+    case "sliding":
     case "glazed_sliding": {
-      const pt = GLAZING_GAP * t;
-      const { pl, fixedC, movingC } = bypass(pt);
-      const glass = (c: Point): SceneNode => ({
+      const { fixed, moving, tracks, arrow } = bypass(dr, d, t);
+      if (tracks) {
+        const [a, b] = tracks;
+        return [guide(a[0], a[1]), guide(b[0], b[1]), leaf(fixed), leaf(moving)];
+      }
+      // Two glass panels in the pane ink, with an arrow on the moving panel.
+      const glass = (pts: Point[]): SceneNode => ({
         layer: "doors",
-        prim: { t: "polygon", pts: orientedRect(c, d, pl / 2, pt / 2) },
+        prim: { t: "polygon", pts },
         paint: { fill: theme.opening, stroke: theme.windowPane, width: doorLeafPen(sizes) },
       });
-      const reach = Math.min(SLIDE_MARK_REACH * t, pl / 4);
-      const way = mul(d, sd);
-      const tip = add(movingC, mul(way, reach));
-      const head = Math.min(SLIDE_HEAD_LENGTH * t, reach);
       return [
-        glass(fixedC),
-        glass(movingC),
-        rule(add(movingC, mul(way, -reach)), tip),
+        glass(fixed),
+        glass(moving),
+        rule(arrow.start, arrow.tip),
         {
           layer: "doors",
-          prim: { t: "polygon", pts: arrowHead(tip, way, head, Math.min(pt / 2, head)) },
+          prim: { t: "polygon", pts: arrow.head },
           paint: { fill: theme.doorLeaf, stroke: theme.doorLeaf, width: doorLeafPen(sizes) },
         },
       ];

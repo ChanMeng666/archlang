@@ -7,6 +7,7 @@
  * the resolve it calls does.
  */
 
+import { writtenLabel } from "../element-name.js";
 import { resolvePlan } from "../resolve-full.js";
 import type { RRoom, RDoor, ROpening, ResolvedPlan } from "../ir.js";
 import { DEFAULT_TOL, type AnalyzeOptions } from "../analyze.js";
@@ -107,7 +108,8 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
       rooms.push({ id: r.id, level });
       here.set(r.id, i);
       index(byId, r.id, i);
-      if (r.label !== undefined) index(byLabel, r.label.toLowerCase(), i);
+      const label = writtenLabel(r);
+      if (label !== undefined) index(byLabel, label.toLowerCase(), i);
       const type = roomTypeForUses(roomUses(r)).toLowerCase();
       const last = byType.get(type)?.at(-1);
       if (last === undefined || rooms[last]!.level !== level) index(byType, type, i);

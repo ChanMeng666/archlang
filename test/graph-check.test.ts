@@ -115,7 +115,7 @@ describe("checkGraph — shared labels on one storey", () => {
     expect(checkGraph(src.replaceAll("Living", "r_a").replaceAll("LIVING", "r_a"), { r_a: ["r_b"] })).toEqual(PASS);
   });
 
-  it("includes repeated instances, empty labels and every copy of a loop body", () => {
+  it("includes repeated instances and every named copy of a loop body, ignoring empty labels", () => {
     const placed = `plan "P" {
       component unit() { room id=r at (0,0) size 1000x1000 label "书房" }
       place unit() as east at (2000,0)
@@ -124,7 +124,11 @@ describe("checkGraph — shared labels on one storey", () => {
     expect(checkGraph(placed, { 书房: [] }).ambiguous_rooms).toEqual([{ name: "书房", write: ["east.r", "west.r"] }]);
     expect(checkGraph(placed, { "east.r": [], "west.r": [] })).toEqual(PASS);
     const loop = 'plan "P" { for i in 0..2 { room at (i*3000,0) size 3000x3000 label "" } }';
-    expect(checkGraph(loop, { "": [] }).ambiguous_rooms).toEqual([{ name: "", write: ["room_1", "room_2"] }]);
+    expect(checkGraph(loop, { "": [] })).toEqual({ ...PASS, ok: false, missing_rooms: [""] });
+    expect(checkGraph(loop, { room_1: [], room_2: [] })).toEqual(PASS);
+    expect(checkGraph(loop.replace('label ""', 'label "Hall"'), { Hall: [] }).ambiguous_rooms).toEqual([
+      { name: "Hall", write: ["room_1", "room_2"] },
+    ]);
   });
 
   it("lists every matching room in level and source order, qualifying only repeated ids", () => {

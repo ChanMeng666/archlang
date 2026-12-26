@@ -269,6 +269,14 @@ anything is drawn.
 
 ## The access graph
 
+**Room names in `validate --graph`.** An exact room id takes precedence over a label. Labels
+match regardless of case. An empty label names no room. If a label matches several rooms,
+even on one storey, the check fails (exit 2). The CLI and MCP `validate` list the ids to use in
+`graph.ambiguous_rooms[].write`, ordered by storey and then by source. The report lists each
+ambiguous label once, using the first spelling in the graph. For example, if rooms `a` and `b`
+are both labelled `Den`, write `a` or `b` in the graph. Only an id that repeats across
+[storeys](#vertical-circulation--the-building-graph-v121) needs a level prefix.
+
 `describe().access` models the building as a **graph of connectors** (doors and
 openings) and walks it from the exterior. For the studio:
 
@@ -832,9 +840,8 @@ rooms pooled in that order. A room id is unique in its storey only, so an id tha
 names no single room: written bare in the graph it fails the check and comes back in
 `graph.ambiguous_rooms` as `{ name, write }`, `write` listing the spellings to choose from. That spelling
 is `L<level>/<id>` (`L1/hall`, `L-1/store`): it is case-sensitive and takes an id, never a label. The report's
-connections name such a room the same way; an id only one storey uses stays bare, in `write` too. An exact id takes precedence over a label.
-If a label matches several rooms, even on one storey, the graph check returns all their ids in
-`ambiguous_rooms`, ordered by storey and then by source. Labels match regardless of case. The report lists each ambiguous label once, using the first spelling in the graph.
+connections name such a room the same way; an id only one storey uses stays bare, in `write` too.
+[Shared labels](#the-access-graph) fail the check across storeys just as they do on a single storey.
 A room type still selects the first matching room on each storey. If several storeys match and
 one of those rooms has a repeated id, the type is ambiguous. Otherwise it selects the lowest match. Nodes stay
 rooms; a shaft contributes **one undirected edge per adjacent pair of its storeys**, between

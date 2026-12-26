@@ -224,6 +224,74 @@ suite("the boundary itself", () => {
       check(along(33553533, "both"), "33554433");
     });
 
+    it("checks both tracks or the actual glass panels, at the wall line", () => {
+      const slider = (kind: string, x: number, clause: string) =>
+        plan(
+          "wall id=w exterior thickness 200 { (33545232,0) (33554232,0) }\n" +
+            `door id=d ${kind} at (${x},0) width 900 ${clause}`,
+        );
+      for (const kind of ["sliding", "glazed_sliding"]) {
+        check(slider(kind, 33553982, "slide right open 0.5"));
+        check(slider(kind, 33553983, "slide right open 0.5"), "33554433");
+        // The glass reaches 60 mm across the wall. The written centre is 100 mm off it.
+        check(across(33554332, kind, "slide right", 100, 1800));
+      }
+      // Fully open to the left, only the opaque door draws a guide at the right jamb.
+      check(slider("sliding", 33554032, "slide left open 1"), "33554482");
+      check(slider("glazed_sliding", 33554032, "slide left open 1"));
+      check(slider("glazed_sliding", 33554032, "slide left open 0"), "33554482");
+      check(across(33554000, "glazed_sliding", "", 0, 1800));
+    });
+
+    it("checks the whole overhead panel for a written lift, from the inner face", () => {
+      // 100 + 2100 mm for standard, 100 + (2100 - 400) mm for high.
+      check(across(33552232, "garage", "head 2100 lift standard", 100));
+      check(across(33552233, "garage", "head 2100 lift standard", -100), "33554433");
+      check(across(33552632, "garage", "head 2100 lift high 400", 100));
+      check(across(33552633, "garage", "head 2100 lift high 400", -100), "33554433");
+    });
+
+    it("reports a dropped host once, even after its doors, and keeps independent errors", () => {
+      const wall = "wall id=w exterior thickness 200 { (0,33554400) (30000,33554400) }";
+      const ten = "for i in 0..10 { door on w at (1500+i*3000) width 900 }";
+      const oneWall = (body: string, name: string) => {
+        const r = compile(plan(body), { noCache: true });
+        expect(
+          r.diagnostics.map((d) => d.code),
+          body,
+        ).toEqual(["E_OUT_OF_RANGE"]);
+        expect(r.diagnostics[0]!.message).toContain(name);
+        expect(resolve(r.ast!).ir.elements.some((el) => el.kind === "door")).toBe(false);
+      };
+      oneWall(`${wall}\n${ten}`, 'wall "w"');
+      oneWall(`door barn on w at 1500 width 900 swing in\n${wall}`, 'wall "w"');
+      oneWall(`${wall}\ndoor garage on w at 1500 width 900 head 2100 lift standard`, 'wall "w"');
+      oneWall(
+        "room id=r at (0,33551400) size 9000x3000\nwalls from rooms exterior 200 partition 100\n" +
+          "door on r.bottom at center width 900 swing outward",
+        'walls "walls_1"',
+      );
+      const other = "wall id=v exterior thickness 200 { (40000,33553533) (49000,33553533) }";
+      for (const independent of ["door id=b on v at 4500 width 900", "door id=b on w at 6000 width 33554433"]) {
+        const r = compile(plan(`${wall}\ndoor id=a on w at 1500 width 900\n${other}\n${independent}`));
+        expect(r.diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE", "E_OUT_OF_RANGE"]);
+        expect(r.diagnostics[0]!.message).toContain('wall "w"');
+        expect(r.diagnostics[1]!.message).toContain('door "b" reaches 33554433 mm');
+      }
+    });
+
+    it("keeps an overrun on a surviving wall even if a dropped wall shares its id", () => {
+      const src = plan(
+        "wall id=w exterior thickness 200 { (0,33554400) (30000,33554400) }\n" +
+          "wall id=w exterior thickness 200 { (40000,33553533) (49000,33553533) }\n" +
+          "door id=b at (44500,33553533) width 900",
+      );
+      const r = compile(src);
+      expect(r.diagnostics.map((d) => d.code)).toEqual(["E_DUP_ID", "E_OUT_OF_RANGE", "E_OUT_OF_RANGE"]);
+      expect(r.diagnostics[2]!.message).toContain('door "b" reaches 33554433 mm');
+      expect(resolve(r.ast!).ir.elements.map((el) => el.id)).toEqual(["w"]);
+    });
+
     it("checks only the side swept or projected, and respects the garage depth ceiling", () => {
       check(across(33553533, "", "swing out"));
       check(across(33553983, "double", "swing out"));

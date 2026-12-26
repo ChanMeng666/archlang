@@ -27,8 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Doors now report `E_OUT_OF_RANGE` when a hinged or double leaf or its swing, a folding panel or its pivot, a pocket cavity or a garage projection crosses the modelling limit. The check uses the door's position on the wall (RM9.611).
-- `validate --graph` and `checkGraph` report a label shared by rooms on the same storey in `ambiguous_rooms` and list the ids to use. The GBNF accepts `route` and `show route` (RM9.611).
+- Doors now report `E_OUT_OF_RANGE` when a hinged or double leaf or its swing, a folding panel or its pivot, a pocket cavity, a sliding track or panel, or a garage projection crosses the modelling limit. The check uses the position on the wall and the actual glass panels of a glazed slider. A wall outside the limit no longer causes another error per door drawing (RM9.611).
+- A room graph that passed by matching the first room with a shared label on one storey can now fail (`validate --graph` exits 2). The CLI and MCP `validate` list the ids to use in `graph.ambiguous_rooms[].write`. `checkGraph` returns that same graph result. An empty label names no room (RM9.611).
+- The GBNF accepts `route` and `show route` (RM9.611).
 - `preview --review` rings, and `impact` names, the very copy of a repeated statement a finding is on: each room or piece of a `for` body or a component placed twice, where it rang none and listed the copies. A room overlap rings both rooms, whatever their labels (RM2.3).
 - `impact` compares bindings by value and by scope (PS4.7): a component's `let` in one placed instance no longer holds the other's elements, a block's `let W` no longer holds what reads the plan's `W`, and `0 * W` or a loop's first `i * W` holds nothing. An argument written differently at a `place` is the `why` of what it moved, where the chain read `unexplained` (RM2.3).
 - `impact` knows the floor of a `W_FLOOR_UNASSIGNED` by its shape: one finding when another room comes to stand beside the same floor first, where it read one broken and one healed, and two when the floors are different ones, though they sit on one wall (RM2.3).

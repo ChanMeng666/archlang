@@ -889,18 +889,13 @@ export const door: ElementDef = {
     const d = resolved as RDoor;
     const values = [d.at.x, d.at.y, d.width];
     if (d.lift) values.push(d.lift.rises ?? 0, d.lift.depth);
-    if (d.doorKind !== "glazed_sliding") {
-      if (!d.host || d.doorKind === "sliding" || !values.every((v) => Math.abs(v) <= MODEL_RANGE_MM)) return values;
-      const at = standingPoint(d);
-      const placed = { ...d, at };
-      if (d.doorKind === undefined || d.doorKind === "hinged" || d.doorKind === "double")
-        return [...values, ...doorLeaves(placed).flatMap(swingMeasures)];
-      const drawn = panelReach(placed, segmentDirAt(d.host, at), d.host.thickness);
-      return [...values, ...drawn.flatMap((p) => [p.x, p.y])];
-    }
-    const across = (d.host?.thickness ?? 0) / 2;
-    const r = d.width / 2 + across;
-    return [d.at.x, d.at.y, d.width, across, d.at.x - r, d.at.x + r, d.at.y - r, d.at.y + r];
+    if (!d.host || !values.every((v) => Math.abs(v) <= MODEL_RANGE_MM)) return values;
+    const at = standingPoint(d);
+    const placed = { ...d, at };
+    if (d.doorKind === undefined || d.doorKind === "hinged" || d.doorKind === "double")
+      return [...values, ...doorLeaves(placed).flatMap(swingMeasures)];
+    const drawn = panelReach(placed, segmentDirAt(d.host, at), d.host.thickness);
+    return [...values, ...drawn.flatMap((p) => [p.x, p.y])];
   },
 
   /**
