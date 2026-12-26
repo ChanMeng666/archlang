@@ -8,7 +8,7 @@ import { segmentsOfWall, type WallLike, type WallSegment } from "../geometry.js"
 import { mergedLength, overlap1d, type BBox } from "../geometry/rect.js";
 import { polygonEdges } from "../geometry/polygon.js";
 import { arcAngleOffset, fullCircleArc } from "../geometry/arc.js";
-import { edgeWallCover } from "../analyze.js";
+import { edgeWallCover } from "./edge-cover.js";
 
 /**
  * How open a room's perimeter is (mm): the uncovered length of its WORST edge. For

@@ -10,7 +10,8 @@
  *
  * Pure; charges nothing to the step meter.
  */
-import { type AccessGraph, DEFAULT_TOL, largestPerimeterGapEdges, roomAreaMm2 } from "../analyze.js";
+import { type AccessGraph, DEFAULT_TOL, roomAreaMm2 } from "../analyze.js";
+import { largestPerimeterGapEdges } from "../analyze/edge-cover.js";
 import { buildDoorAccessGraph, openRunsOf, outdoorsOf } from "../analyze/access-graph.js";
 import { storeyGroundOf } from "../analyze/ground-walk.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "../analyze/net-area-memo.js";

@@ -13,7 +13,7 @@ import { compile, diagnosticToJson, ERROR_CATALOG, inputTooLarge, rateLimited } 
 import { describe, expect, it } from "vitest";
 import { SOURCE_CAP_BYTES as SHARED_SOURCE_CAP_BYTES } from "archlang/share";
 import { encodePlanHash } from "../../src/cli/share-codec.mjs";
-import { encodeSrc } from "../src/share.js";
+import { encodeSrc } from "../src/share-write.js";
 import { makeShareWorker, PREVIEW_PER_PERIOD } from "../worker/app.js";
 import { EVENT_PER_PERIOD } from "../worker/event-core.js";
 import { LANDING_PER_PERIOD } from "../worker/landing-core.js";

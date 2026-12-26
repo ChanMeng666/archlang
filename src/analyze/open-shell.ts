@@ -45,7 +45,8 @@
  * and walls in source order.
  */
 
-import { edgeWallCover, type RoomBox, roomRing } from "../analyze.js";
+import { type RoomBox, roomRing } from "../analyze.js";
+import { edgeWallCover } from "./edge-cover.js";
 import { isOpenAir } from "./room-kinds.js";
 import type { Point } from "../ast.js";
 import { DOOR_HEAD } from "../datum.js";

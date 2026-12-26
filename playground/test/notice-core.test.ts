@@ -4,7 +4,8 @@
  * and U20 (only Finish said how to undo).
  */
 import { describe, expect, it } from "vitest";
-import { compileErrorStatus, noticeMs, undoChord, withUndo } from "../src/notice-core.js";
+import { noticeMs, undoChord, withUndo } from "../src/notice-core.js";
+import { compileErrorStatus } from "../src/error-status.js";
 
 describe("compileErrorStatus", () => {
   it("shows just the count until there is a drawing to keep", () => {

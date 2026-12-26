@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { compile, describe as describePlan } from "archlang";
 import { levelFromHash, linkLevel, linkLevelNote, selectPage, shortLinkLevel, withLinkLevel } from "../src/levels.js";
 import { describe, expect, it, vi } from "vitest";
+import { b64urlToBytes, srcFromHash } from "../src/share.js";
 import {
-  b64urlToBytes,
   bytesToB64url,
   encodeSrc,
   has3dFlag,
@@ -11,9 +11,8 @@ import {
   set3dFlag,
   setEditFlag,
   shareableHref,
-  srcFromHash,
   updateHash,
-} from "../src/share.js";
+} from "../src/share-write.js";
 import { KEYS } from "../src/storage.js";
 import { supportsDeflateRaw } from "./helpers.js";
 
@@ -94,7 +93,7 @@ describe("the edit-mode flag", () => {
   });
 
   it("index.html's head script reads the flag, and the saved draft, by the same rules", () => {
-    // The head script sets the mode before the first paint, so it cannot import share.ts: it
+    // The head script sets the mode before the first paint, so it cannot import share-write.ts: it
     // carries its own regex and storage key, held here to the module's.
     const html = readFileSync("playground/index.html", "utf8");
     const mode = /root\.dataset\.mode = \/(.+?)\/\.test\(hash\)/.exec(html);

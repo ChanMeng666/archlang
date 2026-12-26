@@ -4,6 +4,7 @@
  * in `helpers/joinery-before-face-buckets.ts`, and is the oracle here over random wall sets, one face a wall as the
  * 3D preview asks. The open passes are counted, so that the way back to the old loop is among what is compared.
  */
+import { isDeepStrictEqual } from "node:util";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { joinWalls } from "../src/geometry/joinery.js";
@@ -42,6 +43,7 @@ describe("a split's fills against the loop that read every edge for every face (
     const all = [...sets, ...sets.map(piled)];
     let open = 0;
     let withFills = 0;
+    const whole = [0, 0];
     for (const [k, specs] of all.entries()) {
       const inp = renderWalls(specs);
       // One face a wall, as `packages/archlang-3d/src/walls/ownership.ts` asks.
@@ -58,8 +60,20 @@ describe("a split's fills against the loop that read every edge for every face (
       expect(now, `set ${k}`).toEqual(before);
       expect({ outline: now.outline, fills: now.fills }, `set ${k}`).toEqual(plain);
       if (now.split?.fills.some((f) => f.loops.length > 0)) withFills++;
+      // One face for every wall, whose fill can be the outline itself and is then not chained again (card
+      // RM9.589), and two faces, whose fills are not.
+      for (const n of [1, 2]) {
+        const filed = inp.walls.map((w) => ({ ...w, face: `f${w.index % n}` }));
+        const few = Array.from({ length: n }, (_, f) => `f${f}`);
+        const got = joinWalls(filed, inp.cuts, inp.groups, few);
+        expect(got, `set ${k}, ${n} face(s)`).toEqual(joinWallsBefore(filed, inp.cuts, inp.groups, few));
+        if (got.split!.fills.some((f) => f.loops.length > 0 && isDeepStrictEqual(f.loops, got.outline)))
+          whole[n - 1]!++;
+      }
     }
     expect(withFills).toBeGreaterThan(all.length / 2);
     expect(open).toBeGreaterThan(0);
+    expect(whole[0]).toBeGreaterThan(all.length / 4);
+    expect(whole[0]).toBeGreaterThan(whole[1]!);
   }, 120_000);
 });

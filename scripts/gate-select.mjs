@@ -809,16 +809,16 @@ function callers(ROOT, modules, tests) {
 /** The recorded seconds assumed for a test file the duration record does not list yet. */
 export const UNKNOWN_SECS = 3;
 /**
- * The default recorded-seconds budget of the corpus pins (`--pins`): the ten the test-time table's 5 s used to
- * pick (`keep-digests` among them), collect included; 35 keeps them on a table 1.3 times costlier (30 would cut
- * `nav-grid-residual` there).
+ * The recorded-seconds budget of the corpus pins (`--pins`), including collection. Keep the distinct
+ * checks this was calibrated for ahead of cheaper tests that merely mention a digest.
  */
 export const PIN_SECS = 35;
 
 /**
  * Of the tests a code change reaches (`related`), the ones that pin their output over the examples corpus
- * (`exampleGuards`, from `scanningGuards(["examples"])`), cheapest first, until `budgetSecs` of recorded
- * duration is spent. They sit far from a changed `src/` file by import distance (every one goes through
+ * (`exampleGuards`, from `scanningGuards(["examples"])`). Take representatives of distinct surfaces
+ * first, then fill the remaining time, cheapest first in each group, within `budgetSecs` of recorded
+ * duration. They sit far from a changed `src/` file by import distance (every one goes through
  * `src/index.ts`), so the nearest-first cut never reaches them, and they are what CI most often fails.
  */
 export function corpusPins(exampleGuards, related, budgetSecs, durations = {}) {
@@ -826,13 +826,19 @@ export function corpusPins(exampleGuards, related, budgetSecs, durations = {}) {
   const pins = exampleGuards
     .filter((g) => g.pins && reach.has(g.file))
     .map((g) => ({ ...g, cost: durations[g.file] ?? UNKNOWN_SECS }))
-    .sort((a, b) => a.cost - b.cost || (a.file < b.file ? -1 : 1));
+    .sort(
+      (a, b) =>
+        Number(PIN_SURFACES.has(b.file)) - Number(PIN_SURFACES.has(a.file)) ||
+        a.cost - b.cost ||
+        (a.file < b.file ? -1 : 1),
+    );
   const out = [];
   let spent = 0;
   for (const g of pins) {
     if (spent + g.cost > budgetSecs) continue;
     spent += g.cost;
-    out.push(g);
+    const surface = PIN_SURFACES.get(g.file);
+    out.push(surface ? { ...g, why: `${g.why} (covers ${surface})` } : g);
   }
   return out;
 }
@@ -882,6 +888,15 @@ export function readDurations(ROOT) {
 // ---- the budget calibration -------------------------------------------------------------------
 /** The table scales the picks must survive: the table itself, and one as costly as the slowest runner (1.3x). */
 export const BUDGET_SCALES = [1, 1.3];
+
+const CALIBRATED_PINS = {
+  "keep-digests": "keep rows across describe, compile and validate",
+  "nav-grid-residual": "navigation versus drawn walls",
+  "block-stair-frames": "stair rotations and reflections",
+  "plan-json-dropped": "losses in Plan JSON",
+  "packages/archlang-3d/test/browser-safety.test.ts": "the 3D browser bundle",
+};
+
 /**
  * The picks the budgets were set for: what the test-time table's 15 / 10 / 5 s picked, the budget-sensitive ones
  * (a cheaper pick of the same rule rides along). `test/gate-select.test.ts` checks them on a frozen copy of the
@@ -938,15 +953,9 @@ export const BUDGET_PICKS = {
     ["src/geometry/joinery.ts", "joinery-pipeline"],
     ["src/lint/rules/room-contents.ts", "lint-room-contents"],
   ],
-  // The costliest corpus pins 5 s picked for a change to `pinsFrom`.
+  // The budget-sensitive representatives of the surfaces the corpus rule covers.
   pinsFrom: "src/lint.ts",
-  pins: [
-    "keep-digests",
-    "nav-grid-residual",
-    "block-stair-frames",
-    "plan-json-dropped",
-    "packages/archlang-3d/test/browser-safety.test.ts",
-  ],
+  pins: Object.keys(CALIBRATED_PINS),
   // The 3D package's pins CI went red on, the dearest that fit 1.3 times the table, for a change to `pins3dFrom`.
   pins3dFrom: "src/geometry/joinery.ts",
   pins3d: ["mesh", "outdoor-steps", "replay", "roof-plan-drawing", "site-ground", "slab-cut"].map(
@@ -956,6 +965,18 @@ export const BUDGET_PICKS = {
 
 /** A pick's test file: a bare name is `test/<name>.test.ts`, a path is itself. */
 export const pickPath = (n) => (n.includes("/") ? n : `test/${n}.test.ts`);
+
+// The other, cheaper representatives from the calibration cover different contracts too.
+// This is a rank only. Reachability, pin detection and the caller's budget still apply to each.
+export const PIN_SURFACES = new Map(
+  Object.entries({
+    ...CALIBRATED_PINS,
+    "lint-rule-order": "lint registration",
+    section: "section marks and readout",
+    "packages/archlang-3d/test/glb.test.ts": "GLB bytes",
+    "packages/archlang-3d/test/supersample.test.ts": "supersampling",
+  }).map(([name, surface]) => [pickPath(name), surface]),
+);
 
 /** `durations` with every row times `k`, to 0.1 s. */
 export const scaleTable = (durations, k) =>
@@ -967,8 +988,9 @@ export const scaleTable = (durations, k) =>
  * all fit. `related` is the import-distance order from `BUDGET_PICKS.pinsFrom` (`nearestTests`), and
  * `exampleGuards` the corpus guards (`scanningGuards` over `examples/` by default). A pick the tree no longer
  * offers (deleted, renamed, no longer a scanner, a named test or a reached pin) is skipped: no budget picks it.
+ * The optional `report` receives each calibrated pick's price, whether it fits or not.
  */
-export function budgetMisses({ ROOT, files, durations, related, exampleGuards }) {
+export function budgetMisses({ ROOT, files, durations, related, exampleGuards, report }) {
   const guards = exampleGuards ?? scanningGuards(ROOT, ["examples"], files, SCANNED_DIRS, durations);
   const reach = new Set(related);
   const pinCandidates = new Set(guards.filter((g) => g.pins && reach.has(g.file)).map((g) => g.file));
@@ -976,6 +998,11 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards })
   const misses = [];
   for (const k of BUDGET_SCALES) {
     const d = scaleTable(durations, k);
+    // Use each selector's actual fallback for an unrecorded file. Report successes too, so a
+    // refresh shows the prices behind a cut without changing the list of failures.
+    const price = (group, file, fallback) =>
+      report?.(`x${k} ${group}: ${file} ${(d[file] ?? fallback).toFixed(1)} s${d[file] == null ? " (estimate)" : ""}`);
+    for (const f of ALWAYS_GUARDS) price("always", f, UNKNOWN_SCAN_SECS);
     const always = ALWAYS_GUARDS.reduce((sum, f) => sum + (d[f] ?? UNKNOWN_SCAN_SECS), 0);
     if (always > ALWAYS_MAX_SECS)
       misses.push(
@@ -984,33 +1011,41 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards })
     for (const [name, changed, want] of BUDGET_PICKS.scanners) {
       const got = fileOf(treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, d));
       const all = fileOf(treeGuards(ROOT, changed, files, Infinity, Infinity, d));
-      for (const f of want.map(pickPath))
-        if (all.includes(f) && !got.includes(f))
+      for (const f of want.map(pickPath)) {
+        if (!all.includes(f)) continue;
+        price(`scanner ${name}`, f, UNKNOWN_SCAN_SECS);
+        if (!got.includes(f))
           misses.push(
             `x${k}: ${f}, a scanner the ${name} change set wakes, no longer fits TREE_MAX_SECS (${TREE_MAX_SECS} s) within TREE_MAX_FILES (${TREE_MAX_FILES})`,
           );
+      }
       const free = fileOf(treeGuards(ROOT, changed, files, Infinity, 0, d));
       if (free.length <= TREE_MAX_FILES)
         for (const f of free)
           if (!got.includes(f)) misses.push(`x${k}: ${f}, a sub-second scanner the ${name} change set wakes, is cut`);
     }
+    const median = medianSecs(d);
     for (const [mod, t] of BUDGET_PICKS.named) {
       const f = pickPath(t);
-      if (
-        fileOf(namedTests([mod], files, d, Infinity, Infinity)).includes(f) &&
-        !fileOf(namedTests([mod], files, d)).includes(f)
-      )
+      if (!fileOf(namedTests([mod], files, d, Infinity, Infinity)).includes(f)) continue;
+      price(`named ${mod}`, f, median);
+      if (!fileOf(namedTests([mod], files, d)).includes(f))
         misses.push(
           `x${k}: ${f}, named after ${mod}, no longer fits NAMED_MAX_SECS (${NAMED_MAX_SECS} s) within NAMED_MAX_FILES (${NAMED_MAX_FILES})`,
         );
     }
     const three = pins3d(ROOT, [BUDGET_PICKS.pins3dFrom], files, d);
-    for (const f of BUDGET_PICKS.pins3d)
-      if (fileOf(three.cut).includes(f))
+    const taken = new Set(fileOf(three.take));
+    const cut = new Set(fileOf(three.cut));
+    for (const f of BUDGET_PICKS.pins3d) {
+      if (taken.has(f) || cut.has(f)) price("3D pin", f, UNKNOWN_SECS);
+      if (cut.has(f))
         misses.push(
           `x${k}: ${f}, a 3D pin a ${BUDGET_PICKS.pins3dFrom} change can move, no longer fits PINS_3D_SECS (${PINS_3D_SECS} s)`,
         );
+    }
     const pins = fileOf(corpusPins(guards, related, PIN_SECS, d));
+    for (const f of PIN_SURFACES.keys()) if (pinCandidates.has(f)) price("corpus pin", f, UNKNOWN_SECS);
     for (const f of BUDGET_PICKS.pins.map(pickPath))
       if (pinCandidates.has(f) && !pins.includes(f))
         misses.push(

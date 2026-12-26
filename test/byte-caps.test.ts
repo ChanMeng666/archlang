@@ -63,11 +63,16 @@ describe("scripts/byte-caps.mjs", () => {
     expect(caps.capsOf(dir, ["AGENTS.md"])).toEqual([]);
   });
 
-  it("check:quick measures them before its plan, and refuses one that is over", () => {
+  it("check:quick measures them before its plan and records the cap refusal in that block", () => {
     const gate = readFileSync(join(ROOT, "scripts/check-quick.mjs"), "utf8");
     const at = gate.indexOf("capsOf(ROOT, changed)");
     expect(at).toBeGreaterThan(0);
     expect(at).toBeLessThan(gate.indexOf("const steps = []"));
-    expect(gate.slice(at, gate.indexOf("const LINTABLE"))).toMatch(/c\.left < 0\)\) \{[\s\S]*process\.exit\(2\)/);
+    // The exit and the two diagnostics together are exercised by the gate-select repo fixture.
+    const start = gate.indexOf("if (!LIST && caps.some((c) => c.left < 0)) {", at);
+    expect(start).toBeGreaterThan(at);
+    const end = gate.indexOf("\n}", start);
+    expect(end).toBeGreaterThan(start);
+    expect(gate.slice(start, end)).toContain("problems.push(");
   });
 });

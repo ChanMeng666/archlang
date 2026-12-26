@@ -188,10 +188,10 @@ export function measureRoomUnions(
       if (!byComponent.has(key)) byComponent.set(key, roomUnion(cluster, bands, admitNet));
       const area = byComponent.get(key);
       if (!area) return total;
-      total ??= { outline: 0, net: 0, covered: new Set() };
+      total ??= { outline: 0, net: 0, covered: new Map() };
       total.outline += area.outline;
       total.net = total.net !== undefined && area.net !== undefined ? total.net + area.net : undefined;
-      for (const r of cluster) total.covered.add(r.id);
+      for (const r of cluster) total.covered.set(r.id, area);
       return total;
     };
     for (const cluster of clusters(rooms)) {
