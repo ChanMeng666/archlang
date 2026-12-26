@@ -269,6 +269,14 @@ anything is drawn.
 
 ## The access graph
 
+**Room names in `validate --graph`.** An exact room id takes precedence over a label. Labels
+match regardless of case. An empty label names no room. If a label matches several rooms,
+even on one storey, the check fails (exit 2). The CLI and MCP `validate` list the ids to use in
+`graph.ambiguous_rooms[].write`, ordered by storey and then by source. The report lists each
+ambiguous label once, using the first spelling in the graph. For example, if rooms `a` and `b`
+are both labelled `Den`, write `a` or `b` in the graph. Only an id that repeats across
+[storeys](#vertical-circulation--the-building-graph-v121) needs a level prefix.
+
 `describe().access` models the building as a **graph of connectors** (doors and
 openings) and walks it from the exterior. For the studio:
 
@@ -544,6 +552,18 @@ exactly once. Each group measures the union of its own rooms. The `TOTAL` counts
 ]
 ```
 
+## The fixture schedule
+
+With [`schedule fixtures`](language-reference.md#sheet-tables--room-schedule--legend),
+`schedule_fixtures` lists the groups drawn on each storey. Each row holds `family`, `count`,
+the declared `room` ID if present, and the full `label` if non-empty. The family groups
+aliases together. The table omits floor lamps and keeps custom furniture categories.
+For example, a `wc` and a `toilet` in room `bath`, both labelled `Guest`, yield one row.
+
+```json
+{ "room": "bath", "family": "wc", "label": "Guest", "count": 2 }
+```
+
 ## The outdoor schedule — named ground, as data
 
 When the plan sets [`schedule outdoor`](language-reference.md#sheet-tables--room-schedule--legend),
@@ -725,7 +745,7 @@ Two fields carry it, and they sit at deliberately different levels:
   side of it. So it is where such a wall stands across the last 280 mm of the flight (one tread), as when
   a stair drawn against a partition pokes out past it; the room is then the one hard by the wall's near face (a `status demolish` wall is no wall; past 4,000,000 wall segments read for one
   storey's stair edges, counted before the first is read, that storey asks no wall). Then, and where there is no room beyond the edge, it is the room 1 mm inside the
-  flight from that edge, then the room over the flight's centre, then `null`. A lift or an escalator is read at its footprint's centre. Absent when a storey draws none. A block stair's `bbox` is the union of its pieces, which holds floor that is no stair,
+  flight from that edge, then the room over the flight's centre, then `null`. A lift or an escalator is read at its footprint's centre (the rooms at an escalator's two ends are in `vertical`, below). Absent when a storey draws none. A block stair's `bbox` is the union of its pieces, which holds floor that is no stair,
   so only that form adds `flights[]` (`bbox`, `run_mm`, `entry`, in climbing order), `landings[]`
   (`bbox`, `turn`) and `turn`, the net of its landings' turns: `left`, `right`, `half` or `none` (three left turns are `left`, four are `none`),
   as the person climbing turns.
@@ -749,11 +769,13 @@ Two fields carry it, and they sit at deliberately different levels:
 }
 ```
 
-A stair's stop adds `steps_off` only when a person steps off it in another room than `room`, the
+A stair's or an escalator's stop adds `steps_off` only when a person steps off it in another room than `room`, the
 room it is boarded in: `{ below?, above? }`, the room reached from the stop on that side, read
 beyond the edge stepped off across as `room` is read beyond the edge stepped onto, `null` where
-that flight ends in no room and absent where there is no such stop. The two ends of a block stair
+that flight ends in no room and absent where there is no such stop, or where an escalator only carries people away to it. The two ends of a block stair
 can stand in two rooms, and so can the head and the foot of one straight flight on a middle storey.
+An escalator's stop is read at its ends as a stair's is, never under its middle. On the last stop of one that carries
+one way (both stops write the same `dir`) nobody boards it, and `room` is the room it is stepped off in.
 
 **Reachability through a shaft.** A storey is *grounded* when it has a way in from the ground
 of its own: an exterior door that does not open onto an `outdoor balcony`. A door opens over a
@@ -832,10 +854,10 @@ rooms pooled in that order. A room id is unique in its storey only, so an id tha
 names no single room: written bare in the graph it fails the check and comes back in
 `graph.ambiguous_rooms` as `{ name, write }`, `write` listing the spellings to choose from. That spelling
 is `L<level>/<id>` (`L1/hall`, `L-1/store`): it is case-sensitive and takes an id, never a label. The report's
-connections name such a room the same way; an id only one storey uses stays bare, in `write` too. A label or a
-room type is looked up on every storey, and the first room of each that has it counts. A label that several
-storeys have is ambiguous and comes back the same way, whatever the ids are. A room type is ambiguous only
-when any of those rooms has a repeated id; otherwise the lowest storey's room is the one meant. Nodes stay
+connections name such a room the same way; an id only one storey uses stays bare, in `write` too.
+[Shared labels](#the-access-graph) fail the check across storeys just as they do on a single storey.
+A room type still selects the first matching room on each storey. If several storeys match and
+one of those rooms has a repeated id, the type is ambiguous. Otherwise it selects the lowest match. Nodes stay
 rooms; a shaft contributes **one undirected edge per adjacent pair of its storeys**, between
 the rooms it lands in on each — a lift serving levels 1/2/3 links 1–2 and 2–3, never 1–3, and one
 that serves only 1 and 3 links those two. A
@@ -2472,7 +2494,9 @@ partial list replacement or several coordinates edited together can stay undecid
   two sides' are paired by the whole region its walls enclose, not by the empty part of it, and by
   nothing else. It is one finding when another room comes to stand there first, or when a room is
   resized and leaves another part of that region empty, and two (`healed` and `broke`) when the regions share
-  less than half of the larger, though both sit on one wall. A side that does not resolve keys its errors by no element; the errors both sides have
+  less than half of the larger, though both sit on one wall. On a split or join, the pieces with warnings
+  that lie wholly inside the original region count together toward half. One warning carries over to the
+  largest matching piece. A side that does not resolve keys its errors by no element. The errors both sides have
   are listed in `diagnostics.unchanged_errors` (`Errors both sides have` in the text) and counted in
   `unchanged_count`.
 

@@ -69,7 +69,7 @@ describe("schedule outdoor parses as a subject of its own", () => {
   it("a mistyped subject names it in the did-you-mean and the list", () => {
     const { diagnostics } = parse(LOT.replace(WORD, "schedule outdor"));
     expect(diagnostics[0]!.message).toMatch(/did you mean "outdoor"\?/);
-    expect(diagnostics[0]!.message).toContain("(available: rooms, openings, outdoor)");
+    expect(diagnostics[0]!.message).toContain("(available: rooms, openings, outdoor, fixtures)");
   });
 
   it("`arch fmt` keeps it, and Plan JSON reports it as a clause it cannot carry", () => {

@@ -36,7 +36,6 @@ import { autoDimCount } from "./scene-build.js";
 import {
   drawnLegend,
   legendEntries,
-  drawsLoadBearing,
   MAX_NOTE_LINES,
   NOTE_LINE_CHARS,
   notesRefused,
@@ -46,6 +45,7 @@ import {
 } from "./sheet-tables.js";
 import { openingCount, TAG_PRIMITIVES } from "./opening-schedule.js";
 import { siteBoundaryNodes } from "./site-boundary.js";
+import { drawsCoreBand } from "./elements/wall-core-band.js";
 import { netAreaWorkUnits } from "./analyze/net-area.js";
 import { boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { PLAIN_SHEET_TEXT } from "./sheet-text.js";
@@ -157,7 +157,7 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
         hatched.length < standing.length,
         all,
         boardsLegendFields(ir.elements.filter((e): e is RRoom => e.kind === "room")),
-        drawsLoadBearing(ir.walls),
+        drawsCoreBand(ir.walls),
       ),
       all,
     );
@@ -170,10 +170,13 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
     n += TAG_PRIMITIVES * openings + 13 + 6 * openings;
   }
   if (ir.outdoorSchedule) {
-    // The OUTDOOR SCHEDULE (`outdoorTableNodes`): 15 + 4 per row + 7 per zone group.
+    // The OUTDOOR SCHEDULE (`blockTableNodes`): 15 + 4 per row + 7 per zone group.
     const s = outdoorSchedule(ir.elements, ir.zones);
     n += 15 + 4 * s.rows.length + 7 * s.groups.length;
   }
+  // Fixture table: 3 caption/frame + 8 headings/rules + 3 body rules + 4 total, then
+  // four cells and at most one separator per row.
+  if (ir.fixtureTable) n += 18 + 5 * ir.fixtureTable.rows.length;
   // The NOTES table: frame, caption and rule, then a number and a text per drawn line.
   if (ir.notes) n += 3 + 2 * notesRowCount(ir.notes);
   return n;

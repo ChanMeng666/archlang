@@ -20,6 +20,9 @@
  * **Standing walls beside a demolished one.** A wall taken down ran into the walls that stay, so its ends look
  * at them too, as they are drawn. A standing wall never looks at a demolished one. But an end that carries on in
  * line from a standing wall's own free end stops on that end ({@link carriesOn}): the dashes begin where it stops.
+ * The standing end has to be FREE for that, which ADR 0027's sentence does not say: one that keeps its cap, such as
+ * for an exterior wall of the storey below that starts under that cap, is drawn half its thickness into the
+ * demolished wall. The demolished end then runs into it as into any other wall, and keeps its own cap.
  *
  * An end that keeps its cap for a wall of another set, below or beside, is marked (`WallEnds.kept`), since the
  * walls it is joined with do not show why: a Scene carries the mark (`SceneWall._capped`) for a later re-join.
@@ -67,9 +70,18 @@ import { convexMeet, polygonBounds, RING_READS_PER_STEP } from "./polygon.js";
 /** The most segments a storey may have for every end to read them all. */
 export const SCAN_SEGMENTS = 64;
 
-/** Edge reads one segment's exact test is charged as: its faces, its bend and its caps against the cap asked about. */
-const TOUCH_READS = 32;
-/** The same for a curve, whose faces can also run on past its ends to the tip of a bend. */
+/**
+ * Edge reads one straight segment's exact test is charged as, at its most. Each ring is read with the cap's own
+ * 4 edges: its faces (4 + 4), the bend's triangle on either side (2 × (3 + 4)), the triangle from the bend's point
+ * to each run's end (2 × (3 + 4)), and an end face with a corner's wedge, 4 points (4 + 4). The first segment of a
+ * bent wall reads them all: 8 + 14 + 14 + 8. One that both starts and ends its wall has no bend: 8 + 8 + 8.
+ */
+const TOUCH_READS = 44;
+/**
+ * The same for a curve, whose faces can also run on past its ends to the tip of a bend. Its two faces, each two
+ * points in the cap and the cap's 4 edges across it (2 × (4 + 4 + 4)), the line of either end (2 × (2 + 4)), the
+ * tips (4 × (3 + 4)), the bend's triangles (14), the next run's (7) and its cap (8): 93.
+ */
 const CURVE_TOUCH_READS = 96;
 
 type Which = "start" | "end";

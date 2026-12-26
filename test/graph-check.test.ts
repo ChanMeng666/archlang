@@ -98,6 +98,52 @@ ${up}
 const UP_DOOR = "    door between hall and bath at 2000 from start width 800 swing into bath";
 const PASS = { ok: true, missing_rooms: [], missing_connections: [], extra_connections: [] };
 
+describe("checkGraph — shared labels on one storey", () => {
+  it("does not pass a real edge by choosing the first room. Either suggested id reads back", () => {
+    const src = PLAN.replace('"Bedroom"', '"LIVING"');
+    const graph = checkGraph(src, { r_b: ["Living", "living"], Living: ["r_b"] });
+    expect(graph).toEqual({
+      ...PASS,
+      ok: false,
+      ambiguous_rooms: [{ name: "Living", write: ["r_a", "r_b"] }],
+      extra_connections: [["r_a", "r_b"]],
+    });
+    expect(nextDiagnostic({ diagnostics: [], lint: [], graph })?.message).toBe(
+      'graph: "Living" matches 2 rooms. Write r_a or r_b',
+    );
+    expect(checkGraph(src, { r_a: ["r_b"] })).toEqual(PASS);
+    expect(checkGraph(src.replaceAll("Living", "r_a").replaceAll("LIVING", "r_a"), { r_a: ["r_b"] })).toEqual(PASS);
+  });
+
+  it("includes repeated instances and every named copy of a loop body, ignoring empty labels", () => {
+    const placed = `plan "P" {
+      component unit() { room id=r at (0,0) size 1000x1000 label "书房" }
+      place unit() as east at (2000,0)
+      place unit() as west at (0,0)
+    }`;
+    expect(checkGraph(placed, { 书房: [] }).ambiguous_rooms).toEqual([{ name: "书房", write: ["east.r", "west.r"] }]);
+    expect(checkGraph(placed, { "east.r": [], "west.r": [] })).toEqual(PASS);
+    const loop = 'plan "P" { for i in 0..2 { room at (i*3000,0) size 3000x3000 label "" } }';
+    expect(checkGraph(loop, { "": [] })).toEqual({ ...PASS, ok: false, missing_rooms: [""] });
+    expect(checkGraph(loop, { room_1: [], room_2: [] })).toEqual(PASS);
+    expect(checkGraph(loop.replace('label ""', 'label "Hall"'), { Hall: [] }).ambiguous_rooms).toEqual([
+      { name: "Hall", write: ["room_1", "room_2"] },
+    ]);
+  });
+
+  it("lists every matching room in level and source order, qualifying only repeated ids", () => {
+    const src = `plan "P" {
+      level 2 {
+        room id=z at (0,0) size 3000x3000 label "Den"
+        room id=a at (3000,0) size 3000x3000 label "den"
+      }
+      level -1 { room id=a at (0,0) size 3000x3000 label "DEN" }
+    }`;
+    expect(checkGraph(src, { Den: [] }).ambiguous_rooms).toEqual([{ name: "Den", write: ["L-1/a", "z", "L2/a"] }]);
+    expect(checkGraph(src, { "L-1/a": [], z: [], "L2/a": [] })).toEqual(PASS);
+  });
+});
+
 describe("checkGraph — a room id on two storeys", () => {
   it("a bare id on both is no answer: it is named with the spellings to choose from", () => {
     // `ok: true` before RM9.549, though the upper bath has no door.
@@ -116,7 +162,7 @@ describe("checkGraph — a room id on two storeys", () => {
       ],
     });
     expect(nextDiagnostic({ diagnostics: [], lint: [], graph: res })?.message).toBe(
-      'graph: room "hall" is on 2 storeys; write L0/hall or L1/hall',
+      'graph: "hall" matches 2 rooms. Write L0/hall or L1/hall',
     );
   });
 
@@ -183,7 +229,7 @@ describe("checkGraph — a room id on two storeys", () => {
     const self = checkGraph(src, { Hall: ["Hall"] });
     expect(self).toMatchObject({ ok: false, ambiguous_rooms: both.slice(0, 1) });
     expect(nextDiagnostic({ diagnostics: [], lint: [], graph: self })?.message).toBe(
-      'graph: room "Hall" is on 2 storeys; write L0/hall or L1/hall',
+      'graph: "Hall" matches 2 rooms. Write L0/hall or L1/hall',
     );
     // A type likewise.
     expect(checkGraph(HALLS(UP_DOOR), { bathroom: [] }).ambiguous_rooms).toEqual([
@@ -226,7 +272,7 @@ describe("checkGraph — a room id on two storeys", () => {
       extra_connections: [["hall", "bath"]],
     });
     expect(nextDiagnostic({ diagnostics: [], lint: [], graph: res })?.message).toBe(
-      'graph: room "Hall" is on 2 storeys; write hall or landing',
+      'graph: "Hall" matches 2 rooms. Write hall or landing',
     );
     // What it says to write is read back.
     const written = { hall: ["bath", "landing"], landing: ["bath2"] };
@@ -245,12 +291,17 @@ describe("checkGraph — a room id on two storeys", () => {
   level 2 { room id=b at (0,0) size 3000x3000 label "Store" uses storage }
 }`;
     expect(checkGraph(three("Den"), { store: [] }).ambiguous_rooms).toEqual([{ name: "store", write: ["L0/a", "b"] }]);
-    // Two rooms of one storey may share a label: the first is meant, as on a plan of one storey.
+    // Explicit ids still check the connection. A shared label cannot substitute for either id.
     const same = `plan "P" { units mm
   level 0 { room id=a at (0,0) size 3000x3000 label "Den" room id=b at (3000,0) size 3000x3000 label "Den" }
   level 1 { room id=c at (0,0) size 3000x3000 label "Loft" }
 }`;
-    expect(checkGraph(same, { Den: ["Loft"] }).missing_connections).toEqual([["a", "c"]]);
+    expect(checkGraph(same, { a: ["Loft"] }).missing_connections).toEqual([["a", "c"]]);
+    expect(checkGraph(same, { Den: ["Loft"] })).toEqual({
+      ...PASS,
+      ok: false,
+      ambiguous_rooms: [{ name: "Den", write: ["a", "b"] }],
+    });
     const types = `plan "P" { units mm
   level 0 { room id=a at (0,0) size 3000x3000 uses bedroom }
   level 1 { room id=b at (0,0) size 3000x3000 uses bedroom }

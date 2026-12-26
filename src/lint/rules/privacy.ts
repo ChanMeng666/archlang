@@ -1079,7 +1079,8 @@ function circulationOnly(uses: ReadonlySet<UseKind>): boolean {
  * Does the room hold a stair, lift or escalator of this storey? A run belongs to the room
  * {@link roomOfVertical} names, the room `describe().verticals[].room` names: for a stair the room at
  * the edge it is boarded across, never the box round a block stair; and to the room a person steps
- * off it into where that is another (`VerticalStop.steps_off`). Such a room is a landing, the
+ * off it into where that is another (`VerticalStop.steps_off`). An escalator that joins two storeys belongs to
+ * the rooms at its ends, not the one under its middle (RM9.594). Such a room is a landing, the
  * storey's way in from another storey, whether or not the other storey is drawn.
  */
 function holdsVertical(ctx: LintContext, room: RRoom): boolean {
@@ -1088,14 +1089,20 @@ function holdsVertical(ctx: LintContext, room: RRoom): boolean {
     // Once a storey, whatever the number of rooms asked about: each stair's room is read once.
     held = new Set<string>();
     const around = barriersOf(ctx.ir);
-    for (const v of ctx.verticals) {
-      const id = roomOfVertical(v, ctx.rooms, around);
-      if (id !== null) held.add(id);
-    }
+    const joined = new Set<string>();
     for (const c of ctx.building.connections ?? []) {
-      const off = c.stops.find((s) => s.level === ctx.ir.level)?.steps_off;
+      const stop = c.stops.find((s) => s.level === ctx.ir.level);
+      if (stop && c.kind === "escalator") {
+        joined.add(c.id);
+        if (stop.room !== null) held.add(stop.room);
+      }
+      const off = stop?.steps_off;
       if (typeof off?.below === "string") held.add(off.below);
       if (typeof off?.above === "string") held.add(off.above);
+    }
+    for (const v of ctx.verticals) {
+      const id = joined.has(v.id) ? null : roomOfVertical(v, ctx.rooms, around);
+      if (id !== null) held.add(id);
     }
     landingRooms.set(ctx.ir, held);
   }

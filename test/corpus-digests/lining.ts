@@ -28,7 +28,7 @@ export const LINING = digestTable("LINING", [
   // RM9.299: fridge redrawn (was dd8e14eb)
   ["7d1937ad56610b42e3b794ee1c494afb2075e42b8f4aee3c6595f82d81572402", "examples/corner-cafe.arch"],
 
-  // RM9.299: fridge redrawn (was 80a67b37); RM9.299: bunk_bed and crib redrawn (was 366eb181)
+  // RM9.299: fridge redrawn (was 80a67b37); RM9.299: bunk_bed and crib redrawn (was 366eb181); RM9.613: a door onto a walled-in court is no entrance (was 63cd654c)
   ["7df21a04886498d572e050d912f35bf94309fff51e00e5e1ce75ee49bde3a4ce", "examples/courtyard-family.arch"],
 
   // RM9.299: fridge redrawn (was 158c2c9e)

@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 813 exports (265 values, 548 types), 492 flagged (67 values).
+Totals: 814 exports (265 values, 549 types), 490 flagged (66 values).
 
 ## `src/algebra/d4.ts`
 
@@ -273,7 +273,7 @@ Totals: 813 exports (265 values, 548 types), 492 flagged (67 values).
 | `REL_DIR_AXIS` | value | none |
 | `ROOM_EDGES` | value | none |
 | `ROOM_FACE_CLASSES` | value | none |
-| `ROUTE_KINDS` | value | none |
+| `ROUTE_KINDS` | value | `test` |
 | `RailEdge` | type | none |
 | `RailSide` | type | none |
 | `RelAlign` | type | none |
@@ -640,6 +640,12 @@ Totals: 813 exports (265 values, 548 types), 492 flagged (67 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `RectEdge` | type | none |
+
+## `src/fixture-schedule.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `FixtureScheduleRow` | type | `test` |
 
 ## `src/format.ts`
 
@@ -1484,7 +1490,7 @@ Totals: 813 exports (265 values, 548 types), 492 flagged (67 values).
 | `VerticalLevelInput` | type | `test` |
 | `VerticalObstacle` | type | none |
 | `VerticalReach` | type | `test` |
-| `VerticalStop` | type | none |
+| `VerticalStop` | type | `test` |
 | `verticalConnections` | value | `test` |
 | `verticalReach` | value | `test` |
 

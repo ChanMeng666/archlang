@@ -52,6 +52,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   { form: "schedule rooms", status: "dropped", dropped: ["schedule rooms"], note: "sheet layer" },
   { form: "schedule openings", status: "dropped", dropped: ["schedule openings"], note: "sheet layer" },
   { form: "schedule outdoor", status: "dropped", dropped: ["schedule outdoor"], note: "sheet layer" },
+  { form: "schedule fixtures", status: "round-trips", note: "`schedule_fixtures`" },
   { form: "legend", status: "dropped", dropped: ["legend"], note: "sheet layer" },
   {
     form: "show route <kind>",

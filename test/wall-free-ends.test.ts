@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { type Arc, arcFromChord, arcPointAt } from "../src/geometry/arc.js";
 import { type EdgeLoop, loopArea, loopBBox, loopsContain, PointInterner, wallBand } from "../src/geometry/band.js";
 import { costedBoxTree } from "../src/geometry/box-tree.js";
+import { withStepMeter } from "../src/expr.js";
 import { wallCorners } from "../src/geometry/corners.js";
 import { wallEndFaces } from "../src/geometry/free-ends.js";
 import { boxesMeet } from "../src/geometry/grid-index.js";
@@ -469,6 +470,24 @@ describe("a demolished wall's end looks at the standing walls beside it", () => 
       expect(gone(STAY, GONE, across).minX).toBe(2900);
     });
 
+    it("where the standing end keeps its cap for a wall below, the demolished end keeps its own (RM9.609)", () => {
+      // The wall below starts at x 3050: under the standing end's cap (3000 to 3100) and not under the demolished
+      // one's (2900 to 3000), which it so has no reason of its own to keep. The standing end is not free, so the
+      // demolished one has no free end to stop on: each runs half its 200 mm past x 3000. Over a partition, which
+      // closes nothing, the standing end is free and both stop at 3000.
+      const over = (below: string): number[] => {
+        const src = plan(
+          `level 0 {\n    wall id=low ${below} thickness 200 { (3050,0) (9000,0) }\n    room id=a at (0,0) size 9000x3000 label "Low"\n  }\n  level 1 {\n    wall id=stay exterior ${STAY}\n    wall id=gone exterior ${GONE}\n    room id=b at (0,0) size 9000x3000 label "Up"\n  }`,
+        );
+        const { levels } = resolveAll(parse(src).plan!);
+        const box = (id: string) =>
+          loopBBox(wallBand(drawnView(levels[1]!.ir).walls.find((w) => w.id === id)!, new PointInterner())[0]!);
+        return [box("stay").maxX, box("gone").minX];
+      };
+      expect(over("exterior")).toEqual([3100, 2900]);
+      expect(over("partition")).toEqual([3000, 3000]);
+    });
+
     it("moves the drawing alone, and a cloned scene draws the same", () => {
       const src = pair(STAY, GONE, "wall id=s exterior thickness 200 { (-500,-3000) (7000,-3000) (7000,3000) (-500,3000) close }\n  room id=r at (-500,-3000) size 7500x6000 label \"Room\""); // biome-ignore format: one plan
       const without = src.replace(/ {2}wall id=gone.*\n/, "");
@@ -769,6 +788,16 @@ describe("the work is bounded", () => {
       );
     expect(steps(20) - steps(10)).toBe(steps(10) - steps(0));
     expect((steps(400) - steps(200)) / 200).toBeGreaterThan((steps(20) - steps(10)) / 10);
+  });
+
+  it("a straight segment's exact test is charged 4 steps, which hold its most edge reads, 44 (RM9.609)", () => {
+    // 72 walls a metre apart: 144 ends, each with its own wall alone near it. At 14 reads a step:
+    //   the index: two sorts, 2 × 72 × (1 + 7) = 1152 reads, 83 steps; 72 boxes grouped, 6; the 9 groups, 1;
+    //   an end: 3 groups looked into, 8 reads and so 1 step each; one segment tested, 44 reads, 4 steps.
+    // Any charge from 43 to 56 reads is 4 steps too; the count itself is worked at `TOUCH_READS`.
+    // 44 is a bent wall's first segment with a corner's wedge at its end: faces 8, bend 14, run ends 14, end face 8.
+    const row = Array.from({ length: 72 }, (_, i): W => ({ t: 100, pts: [[i * 1000, 0], [i * 1000, 3000]] })); // biome-ignore format: as above
+    expect(withStepMeter(0, () => wallEndFaces(row.map(hand))).used).toBe(83 + 6 + 1 + 144 * (3 + 4));
   });
 
   it("a wall written twice over draws as one, straight or curved, and a third wall still closes on it", () => {

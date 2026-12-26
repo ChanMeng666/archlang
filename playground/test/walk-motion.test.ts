@@ -1,5 +1,6 @@
-import { adaptPlan, walkBuilding, type WalkPose, walkRoute } from "@chanmeng666/archlang-3d";
+import { adaptPlan, buildMesh, walkBuilding, type WalkPose, walkRoute } from "@chanmeng666/archlang-3d";
 import riverside from "../../examples/showcase/riverside-house.arch?raw";
+import { mapFloor } from "../src/walk-plan.js";
 import { followRoute } from "../src/walk-follow.js";
 import { describe, expect, it } from "vitest";
 import turning from "../../examples/turning-stair.arch?raw";
@@ -14,6 +15,41 @@ function floors(source: string) {
   if (!plan.ok) throw new Error(plan.refusal.message);
   return walkBuilding(plan.scene.levels);
 }
+
+describe("walk map", () => {
+  function building(outdoor: string, site = "") {
+    const plan = adaptPlan(`plan "Terrace" {
+  units mm
+  height 2600
+  ${site}
+  wall id=w exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  room id=in at (0,0) size 6000x4000
+  door id=d at (3000,4100) width 900 wall w
+  outdoor id=t ${outdoor} at (0,4200) size 6000x3000
+}`);
+    if (!plan.ok) throw new Error(plan.refusal.message);
+    return walkBuilding(plan.scene.levels, 1600, buildMesh(plan.scene))[0]!;
+  }
+
+  it("keeps the visitor on the map through the door to the terrace without extending the route grid", () => {
+    const floor = building("deck");
+    const map = mapFloor(floor);
+    let pose = floor.place(3000, 2000, Math.PI, 0)!;
+    for (let i = 0; i < 80; i++) pose = floor.move(pose, 50, 0);
+    expect(pose.position[2]).toBeCloseTo(6000);
+    expect(floor.extent).toEqual({ x: -200, z: -200, width: 6400, depth: 4400 });
+    expect(map.extent).toEqual({ x: -200, z: -200, width: 6400, depth: 7400 });
+    expect(map.outdoor).toContain("6000,7200");
+    expect(floor.roomAt(pose.position)).toBeNull();
+  });
+
+  it("leaves water and a lower patio outside the map", () => {
+    for (const floor of [building("water"), building("patio", "site { ground -400 }")]) {
+      expect(floor.place(3000, 6000, 0, 0)).toBeUndefined();
+      expect(mapFloor(floor)).toEqual({ outdoor: "", extent: floor.extent });
+    }
+  });
+});
 
 describe("walking controls", () => {
   it("gets from the living room to the upstairs bedroom around furniture at different frame rates", () => {

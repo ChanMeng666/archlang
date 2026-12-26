@@ -59,6 +59,7 @@ plan "My Home" {
 | `axes { x at … y at … }` | The plan's **positioning axes** (定位轴线) — declared structural datum lines, drawn dash-dot with a labelled bubble and used as the ticks of the middle dimension chain. See [Positioning axes](#positioning-axes-定位轴线). | none |
 | `schedule rooms` | Draw the **ROOM SCHEDULE** table in the sheet's bottom band — number, name and area per room, closed by a total. Rows are derived from the rooms, never authored. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `schedule openings` | Tag every door (`D01`…) and window (`W01`…) beside it and draw the **DOOR & WINDOW SCHEDULE** — tag, room(s), width, kind and a hinged door's hand. Derived; composes with `schedule rooms`. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
+| `schedule fixtures` | Draw the **FIXTURE SCHEDULE** of furniture and sanitary fittings by room, family and label. | none |
 | `schedule outdoor` | Draw the **OUTDOOR SCHEDULE** — name, kind and area of every `outdoor` with a written id or a label, grouped by zone with subtotals and a total. Outside the floor area; composes with the other two. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `legend [all]` | Draw the **LEGEND** table beside the schedule — one row per hatch (wall, ground or room `floor`), wall `status` and window kind the drawing actually uses, each with a real swatch. Furniture symbols explain themselves and get no row; `legend all` lists them too. Fully derived. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `notes "…" ["…" …]` | The sheet's general **NOTES**, drawn as a numbered table in the same band. Repeated statements append. See [Sheet tables](#sheet-tables--room-schedule--legend). | none |
@@ -4324,17 +4325,15 @@ plan "Clinic" {
   schedule rooms      # the ROOM SCHEDULE table
   schedule openings   # door/window tags + the DOOR & WINDOW SCHEDULE
   schedule outdoor    # the OUTDOOR SCHEDULE of the named ground surfaces
+  schedule fixtures   # the FIXTURE SCHEDULE for this storey
   legend              # the LEGEND table, derived from the plan (`legend all`: + fixtures)
   notes "Do not scale from this drawing."   # the NOTES table
   # … walls, rooms, fixtures …
 }
 ```
 
-A finished sheet is not only the drawing: it carries tabular blocks in the margin that
-let a reader audit the plan without measuring it. Both are **opt-in**, both draw in a
-second row **below** the scale bar and title block (so they never cross a dimension
-chain or an axis bubble), and the page grows to contain them. A plan that sets neither
-renders exactly as before.
+Each table is optional. The tables share a row beside one another in the sheet margin.
+The page grows to hold the row when it exceeds the available space.
 
 **`schedule rooms`** draws the room schedule (房间明细表):
 
@@ -4348,7 +4347,7 @@ renders exactly as before.
 A final **`TOTAL`** row closes the table with the same numbers as
 `describe().totals.floor_area_m2` and `.net_floor_area_m2`, so the drawn table and the JSON
 can never disagree.
-The keyword takes a subject — `rooms`, `openings` or `outdoor` — and an unknown one is a parse
+The keyword takes a subject — `rooms`, `openings`, `outdoor` or `fixtures` — and an unknown one is a parse
 error with a did-you-mean, never a silently ignored word. The subjects compose: write any of
 them, in any order, as often as you like, and each table you named draws once.
 
@@ -4402,6 +4401,24 @@ If none is, two tags still never overlap: it takes the first place clear of the 
 the outside face of an exterior wall only when that place is clear of the dimension chains
 and everything else. A room's name
 under a tag is moved by the label pass instead, once it is buried far enough.
+
+**`schedule fixtures`** counts furniture and sanitary fittings on each storey. It draws
+one row for each distinct combination of room ID, family and author label, followed by
+a total. Rooms appear in order of first use by a listed piece. Within each room, rows
+follow the first piece in each group.
+
+| Column | Contents |
+|--------|----------|
+| `ROOM` | The room label or, if absent, its ID. If two listed rooms share a name, each shows its ID in parentheses. |
+| `FAMILY` | The catalogue family (`wc` for both `wc` and `toilet`) or the custom category as written. The `floor_lamp` family is excluded. |
+| `LABEL` | The piece's `label`. A missing label and `label ""` count together and print as `-`. |
+| `COUNT` | The number of pieces in that group. |
+
+Write `in <room>` on the furniture to assign it to a room. A piece without a declared
+room goes under `-` even if its coordinates put it inside a room. The table shortens long
+names, IDs and labels with `...` after grouping. `describe().schedule_fixtures` keeps the
+full room ID from `furniture[].room` (including any instance prefix) and any non-empty
+piece label. Plan JSON carries the switch as `"schedule_fixtures": true`. All cells are derived.
 
 **`schedule outdoor`** draws the **OUTDOOR SCHEDULE**: a table of the ground surfaces you
 named, such as parking bays and a driving aisle, kept out of the floor area. One row for each
@@ -4475,12 +4492,13 @@ list draws its caption alone. There is nothing to configure beyond its words
 ([`sheet text`](#sheet-text)) — which is the point: the legend cannot drift from the drawing.
 
 The tables sit side by side in one row — room schedule, door & window schedule, outdoor
-schedule, legend, notes — and the sheet fit reserves the tallest, every row of it. All of them, and the tags, are ordinary
+schedule, fixture schedule, legend, notes — and the sheet fit reserves the tallest, every row of it. All of them, and the tags, are ordinary
 `annotations`-pass primitives on the CAD layer **`A-ANNO`**, so
 SVG, PNG, PDF and DXF all draw them from one implementation; the ASCII plan (`-f txt`)
 has no sheet chrome and still has none. Every size derives from the drawing's size
 system, so the tables scale with the sheet. `describe()` reports the room schedule as
-`schedule[]` and the outdoor schedule as `schedule_outdoor[]` (see [Analysis](analysis.md)),
+`schedule[]`, the outdoor schedule as `schedule_outdoor[]` and the fixture schedule as
+`schedule_fixtures[]` (see [Analysis](analysis.md)),
 each only when the plan asks for it; `legend`, `schedule openings` and `notes` are
 pure rendering and add no field — every fact they show is already in `describe()`
 (`furniture`, `doors`, `windows`) or the source.
@@ -4581,6 +4599,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
 | `woflv_areas` `woflv_from_2` `woflv_1_to_2` `woflv_under_1` `woflv_counted` | `WoFlV AREAS (m²)` `FROM 2 m` `1–2 m` `UNDER 1 m` `COUNTED (WoFlV)` | The caption and area headings of the living-area table drawn with `--overlay woflv`. It shares `name`, `total` and `decimal` with the room schedule. |
 | `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |
+| `fixture_schedule` `fixture_room` `family` `label` `count` | `FIXTURE SCHEDULE` `ROOM` `FAMILY` `LABEL` `COUNT` | The fixture table uses the canonical family key for each known family and `total` for its closing row. |
 | `outdoor_schedule` `kind` `outdoor_area` | `OUTDOOR SCHEDULE` `KIND` `AREA (m²)` | The outdoor schedule's caption and headings. Its `NAME` heading and its closing rows use `name`, `subtotal`, `total` and `no_zone` |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |
 | `legend` `demolished` `new` `load_bearing` `floor` `notes` | `LEGEND` `demolished` `new` `load-bearing (annotation only)` `floor` `NOTES` | The legend's and the notes' captions, the rows of a demolished wall, a new wall and a wall annotated `load_bearing`, and the word after a `tile` or `concrete` floor's row |
@@ -6324,7 +6343,7 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   `archlang compile --accessible --acc-id-prefix plan-7`. **Together with `annotate` it also
   makes each element a control** — see [Keyboard and screen-reader operability](#keyboard-and-screen-reader-operability-annotate--accessible).
 - `drawingOnly` — draw the plan without its sheet furniture: no `paper` sheet, title block,
-  room or opening schedule, legend or notes. What is left is the drawing (walls, rooms,
+  room, opening, outdoor or fixture schedule, legend or notes. What is left is the drawing (walls, rooms,
   openings, fixtures, labels, dimensions, opening tags, the scale bar and the north arrow) on
   the page a plan without `paper` gets; a plan on `paper` keeps its sheet's text and pen sizes.
   For a picture of the plan shown beside something else, such as the 3D preview's plan image.

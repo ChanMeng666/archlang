@@ -21,6 +21,7 @@ import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
 import type { ProvenanceFacts } from "../analyze/placement-written.js";
 import type { OutdoorScheduleRow, ScheduleRow } from "../sheet-tables.js";
+import type { FixtureScheduleRow } from "../fixture-schedule.js";
 import type { SiteFacts, SiteLotFacts } from "../site.js";
 import type { StairTurn, VerticalKind } from "../vertical.js";
 import type { VerticalConnection } from "../vertical-links.js";
@@ -445,7 +446,8 @@ export interface VerticalSummary {
   /** The room the run is boarded in, or `null`: for a stair the room beyond the edge it is stepped
    *  onto (on a block stair, that of the flight boarded on this storey), never the room over the
    *  flight's centre; for a lift or an escalator the room that holds the footprint's centre
-   *  (`roomOfVertical`, `src/vertical.ts`). */
+   *  (`roomOfVertical`, `src/vertical-links.ts`). The rooms at an escalator's ends are its stops' in
+   *  {@link SceneSummary.vertical}. */
   room: string | null;
   /** The footprint; on a block stair the bounding box of its pieces, which holds floor that is no
    *  stair (read {@link flights} and {@link landings}). */
@@ -1177,6 +1179,8 @@ export interface SceneSummary {
    * {@link schedule} or `totals.floor_area_m2`.
    */
   schedule_outdoor?: OutdoorScheduleRow[];
+  /** The fixture schedule's counts by declared room, family and non-empty author label, before clipping. */
+  schedule_fixtures?: FixtureScheduleRow[];
   /**
    * The plan's declared **zones** — wings, departments, phases — in
    * first-declaration order, with the rooms each groups. Present **only** when the plan

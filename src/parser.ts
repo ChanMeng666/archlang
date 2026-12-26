@@ -1547,11 +1547,11 @@ class Parser {
 
   /**
    * `schedule <subject>` — opt into a sheet schedule table. The subject is required and
-   * closed (`SCHEDULE_SUBJECTS`: `rooms`, `openings`, `outdoor`) so the surface can grow without
+   * closed (`SCHEDULE_SUBJECTS`) so the surface can grow without
    * a respelling; an unknown word fails with the available list plus a `closest()`
    * did-you-mean, spanned on the OFFENDING WORD rather than the keyword. Repeating the
    * statement is idempotent (declarative), never a duplicate error, and each subject is
-   * its own flag, so `schedule rooms`, `schedule openings` and `schedule outdoor` compose.
+   * its own flag, so the tables can be combined in any order.
    */
   private parseScheduleSetting(plan: PlanNode): void {
     this.next();
@@ -1569,6 +1569,8 @@ class Parser {
     if ((subject as ScheduleSubject) === "outdoor") {
       // No modifier: the next line's first word always starts the next statement.
       plan.outdoorSchedule = true;
+    } else if ((subject as ScheduleSubject) === "fixtures") {
+      plan.fixtureSchedule = true;
     } else if ((subject as ScheduleSubject) === "openings") {
       plan.openingSchedule = true;
       if (

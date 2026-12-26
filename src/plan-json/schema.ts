@@ -165,6 +165,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         hemisphere: { enum: [...HEMISPHERES], description: "Hemisphere the building sits in. Defaults to north." },
       },
     },
+    schedule_fixtures: { type: "boolean", description: "Draw the per-room fixture schedule from furniture." },
     dims_auto: {
       enum: [...AUTO_DIMS_MODES],
       description:

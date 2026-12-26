@@ -227,6 +227,8 @@ export function validatePlanJson(json: unknown, val: Validator): PlanJson | null
 
   if (json.site !== undefined) validateSite(json.site, "/site", val);
   if (json.paper !== undefined) validatePaper(json.paper, "/paper", val);
+  if (json.schedule_fixtures !== undefined && typeof json.schedule_fixtures !== "boolean")
+    val.err("/schedule_fixtures", "expected a boolean");
 
   // Accept-list DERIVED from the parser's own `AUTO_DIMS_MODES`, never retyped — the same
   // law the `uses` enum learned when a thirteenth use kind made `planToJson` emit a
