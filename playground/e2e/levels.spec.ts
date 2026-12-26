@@ -474,7 +474,7 @@ test.describe("a storey under the same view (RM9.214)", () => {
     [4450, 2830],
   ];
   /** Each sheet's viewBox: the page says which storey is drawn. */
-  const SHEET = { L1: "-7650 -10390 29700 42000", L2: "-7762.5 -12850 29700 42000" };
+  const SHEET = { L1: "-7650 -10127.5 29700 42000", L2: "-7762.5 -12750 29700 42000" };
   const svg = (page: Page) => page.locator(".pz-stage svg");
 
   /** Where the drawing on screen puts the shared points, in CSS px (through its own CTM). */

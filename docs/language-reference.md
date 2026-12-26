@@ -2980,7 +2980,8 @@ the drawing. On a `paper` sheet with no height left for it, it stands at the lef
 overall dimension's row instead, so it never makes the page outgrow its paper and
 never changes the scale. When no place is clear, the call-outs stay beside their
 walls as described above. A call-out outside the rooms always stays. `sheet text`
-words the line with `wall_thickness`, `exterior` and `interior`.
+words the line with `wall_thickness`, `exterior` and `interior`; with `decimal ","` a `;`
+stands between two thicknesses.
 
 A boundary that `open between` opens over its whole clear span is a wall only in
 the data: the drawing shows none there, so it gets no tick on a walls chain and

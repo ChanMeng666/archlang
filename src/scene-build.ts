@@ -69,6 +69,7 @@ import {
   northArrowBox,
   type PageMargins,
   primInkInside,
+  rectsOverlap,
 } from "./chrome-layout.js";
 import { northBearingDeg, sideOfNormal } from "./algebra/d4.js";
 import { axesNodes } from "./axes.js";
@@ -100,6 +101,7 @@ import {
 } from "./label-fit.js";
 import {
   COLLIDE_MIN,
+  labelBox,
   meanExtent,
   placeRouteLabels,
   relocateLabels,
@@ -952,6 +954,22 @@ function thicknessBand(
   return undefined;
 }
 
+/** An edge of the closed `ring` runs through `box`. */
+const ringMeets = (ring: readonly Point[], box: BBox): boolean =>
+  ring.some((a, i) => primInkInside({ t: "line", a, b: ring[(i + 1) % ring.length]! }, box));
+
+/**
+ * What `n` draws meets `box`. On a floor (a room's, a lawn's, a patio's) that is a line or a stroked
+ * edge, never the fill inside it. A text counts at the width it draws ({@link labelBox}).
+ */
+function inkMeets({ layer, prim, paint }: SceneNode, box: BBox): boolean {
+  if (layer === "floor" && prim.t !== "line") {
+    if (!paint.stroke || paint.stroke === "none") return false;
+    if (prim.t === "polygon") return ringMeets(prim.pts, box);
+  }
+  return prim.t === "text" ? rectsOverlap(labelBox(prim)!, box) : primInkInside(prim, box);
+}
+
 /** One thickness figure as drawn before card AL5's re-station: how it was placed, its dimension, its node range. */
 interface DrawnFigure {
   fig: ThicknessFigure;
@@ -1712,13 +1730,9 @@ export function drawScene(
       const line = thicknessBand(plan, sizes, b, dimCtx.theme.dim, (more, box, own) => {
         const drawn = [...nodes, more];
         drawAxes(drawn);
-        // Nothing drawn may touch it but the ground's own fill, which the chains cross too: no axis
-        // line or bubble, where the words leave them, and no edge of the lot.
-        if (
-          drawn.some((n) => n !== more && (n.layer !== "floor" || n.prim.t === "line") && primInkInside(n.prim, box)) ||
-          lotLine?.some((a, i) => primInkInside({ t: "line", a, b: lotLine[(i + 1) % lotLine.length]! }, box))
-        )
-          return false;
+        // Nothing drawn may touch it but a floor's own fill, which the chains cross too: no axis line
+        // or bubble, where the words leave them, and no edge of the lot.
+        if (drawn.some((n) => n !== more && inkMeets(n, box)) || (lotLine && ringMeets(lotLine, box))) return false;
         // A page that would outgrow its paper with the line below the chains does not get it there.
         if (own || !paper) return true;
         const page = contentOf(chromeOf(drawn).margin);

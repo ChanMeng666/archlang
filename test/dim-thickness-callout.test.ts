@@ -479,6 +479,7 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
     const dirs = ["examples", "test/fixtures", "test/callout-fixtures", "test/recovery-corpus", "eval/goldens"];
     const offenders: string[] = [];
     let seen = 0;
+    let onSheet = 0;
     let plans = 0;
     for (const dir of dirs) {
       const abs = join(root, dir);
@@ -501,6 +502,12 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
           for (const hit of readingsInPoche(s)) offenders.push(`${where} in poché: ${hit}`);
           const laid = laidOut(s, ir);
           for (const hit of readingsInPoche(laid)) offenders.push(`${where} laid out in poché: ${hit}`);
+          // The figures the sheet draws, then every figure as laid out, those the line replaced too.
+          for (const co of thicknessCallouts(s, ir)) {
+            onSheet++;
+            const hits = calloutClashes(co, ir);
+            if (hits.length > 0) offenders.push(`${where} drawn "${co.value}": ${hits.join(", ")}`);
+          }
           for (const co of thicknessCallouts(laid, ir)) {
             seen++;
             const hits = calloutClashes(co, ir);
@@ -513,6 +520,7 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
     // Not vacuous: the corpus is walked, and its call-outs really are found by the finder.
     expect(plans).toBeGreaterThan(70);
     expect(seen).toBeGreaterThan(60);
+    expect(onSheet).toBeGreaterThan(5);
   }, 30_000);
 
   it("never trades poché for a clear doorway: walls first, then openings and furniture", () => {

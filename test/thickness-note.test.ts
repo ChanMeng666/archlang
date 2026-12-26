@@ -52,9 +52,9 @@ suite("the wall-thickness line (RM9.621)", () => {
       entry("window", "窗"),
       entry("decimal", ","),
     ]);
-    expect(line([wall("exterior", 300.5), wall("partition", 100), wall("window", 80)], text)).toBe(
-      "墙厚: 外墙 300,5 · 内墙 100 · window 80",
-    );
+    expect(
+      line([wall("exterior", 300.5), wall("exterior", 200), wall("partition", 100), wall("window", 80)], text),
+    ).toBe("墙厚: 外墙 200; 300,5 · 内墙 100 · window 80");
   });
 
   it("fills a row to its last unit, and breaks one short of it", () => {

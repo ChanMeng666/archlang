@@ -6,6 +6,7 @@ import { primInkInside } from "../src/chrome-layout.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { drawnAutoDims } from "../src/scene-drawn.js";
 import { textBox, textLines } from "../src/text-layout.js";
+import { inkWidth } from "../src/text-metrics.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { worldFor } from "./helpers/world.js";
@@ -46,13 +47,14 @@ const chainFoot = (s: Scene): number =>
 
 const boxOf = (s: Scene) => textBox(lineOf(s)!.prim).box;
 
-/** What the line's box touches of everything else the page draws, the ground's fill aside. */
+/** What the line's box touches of everything else the page draws, a floor's own fill aside: its stroked edge counts. */
 function touched(s: Scene): string[] {
   const line = lineOf(s)!;
-  const { box } = textBox(line.prim);
+  const box = boxOf(s);
   const rect = { x: box.minX, y: box.minY, w: box.maxX - box.minX, h: box.maxY - box.minY };
   return s.nodes
-    .filter((n) => n !== line && n.layer !== "floor" && n.layer !== "wallFill" && n.layer !== "wallFace")
+    .filter((n) => n !== line && n.layer !== "wallFill" && n.layer !== "wallFace")
+    .filter((n) => n.layer !== "floor" || (n.paint.stroke !== undefined && n.paint.stroke !== "none"))
     .filter(({ prim, layer }) =>
       prim.t === "polygon" && layer !== "furniture"
         ? prim.pts.some((a, i) => primInkInside({ t: "line", a, b: prim.pts[(i + 1) % prim.pts.length]! }, rect))
@@ -223,6 +225,54 @@ suite("the wall-thickness line of `dims auto` (RM9.621)", () => {
     expect(both).toBeGreaterThan(100);
     expect(over).toEqual([]);
   }, 30_000);
+
+  it("is not run through by the edge of a patio, a driveway or a turned lawn, and may stand on its fill", () => {
+    // Card RM9.621, review round 2: a ground's edge was passed over with its fill.
+    const words = ["Wall thickness: exterior 200 · interior 100"];
+    const on = (ground: string): Scene => page(flat("paper A3 landscape", "scale 1:100", ground));
+    // The control: with nothing outside, the words stand round y 8000.
+    const free = boxOf(on(""));
+    expect([free.minY < 8000, free.maxY > 8000, free.minX < 4000]).toEqual([true, true, true]);
+    for (const [ground, foot] of [
+      ["outdoor patio at (0,6100) size 4000x1900", 8000],
+      ["outdoor driveway at (3000,6100) size 3000x9000", 15100],
+      ["outdoor lawn polygon (0,6100) (4000,6100) (6000,8600)", 8600],
+    ] as const) {
+      const s = on(ground);
+      expect(rows(s), ground).toEqual(words);
+      expect(touched(s), ground).toEqual([]);
+      expect(boxOf(s).minY, ground).toBeGreaterThan(foot);
+    }
+    // Whole within a lawn, its edge clear on every side, the words keep their place.
+    const inside = on("outdoor lawn at (-3000,6100) size 15000x5000");
+    expect(boxOf(inside)).toEqual(free);
+    expect(touched(inside)).toEqual([]);
+  });
+
+  it("keeps a Chinese garden name and Chinese words apart at the width they draw", () => {
+    // Read at the estimate, narrower than the ink, the area figure of the first two stood on the words' end.
+    const words = 'sheet text { wall_thickness "墙体厚度说明一览" exterior "外围护墙体" interior "内部分隔墙体" }';
+    const wide = ({ prim }: { prim: TextPrim }) =>
+      textBox(prim, Math.max(...textLines(prim).map((l) => inkWidth(l.value, prim.size)))).box;
+    for (const [x, w, h, label] of [
+      [2000, 8000, 2500, "花园"],
+      [4000, 3000, 2500, "花园"],
+      [3000, 8000, 3500, "南侧花园草坪活动区"],
+    ] as const) {
+      const lawn = `outdoor lawn at (${x},6100) size ${w}x${h} label "${label}"`;
+      const s = page(flat("paper A3 landscape", "scale 1:100", words, lawn));
+      const a = wide(lineOf(s)!);
+      const over = s.nodes.filter((n): n is SceneNode & { prim: TextPrim } => {
+        if (n === lineOf(s) || n.prim.t !== "text") return false;
+        const b = wide({ prim: n.prim });
+        return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
+      });
+      expect(
+        over.map((n) => n.prim.value),
+        lawn,
+      ).toEqual([]);
+    }
+  });
 
   it("goes under the drawing where the lot line takes its place below the chains", () => {
     const lot = "site { street south boundary (-3000,-3000) (12000,-3000) (12000,7450) (-3000,7450) }";

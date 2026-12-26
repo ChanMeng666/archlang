@@ -12,7 +12,7 @@ import type { SheetText } from "./sheet-text.js";
  * The line's rows: one group per wall category, each `<name> <thickness>, <thickness>`, `exterior`
  * first, then `partition` (worded `interior`), then every other category by the name the plan gives
  * it, in source order. A group that does not fit on the row begun, `room` wide, starts the next one.
- * Thicknesses ascend, and two that print alike are one. The caller hands the walls of the finished
+ * Thicknesses ascend, and two that print alike are one; under a decimal comma `;` stands between them. The caller hands the walls of the finished
  * building, of any shape, so a `status demolish` wall is not among them.
  *
  * One pass over the walls and one sort per category; `wide` measures each group once, never a row grown.
@@ -31,6 +31,8 @@ export function thicknessRows(
     if (!found.has(category)) found.set(category, new Set());
     found.get(category)!.add(thickness);
   }
+  // Beside a decimal comma, `100,5, 200` would read as three numbers.
+  const between = text.num(".") === "," ? "; " : ", ";
   const rows: string[] = [];
   let left = 0;
   for (const [category, list] of found) {
@@ -40,7 +42,7 @@ export function thicknessRows(
     // author's own name, even one spelled like a key (`window`).
     const name =
       category === "exterior" ? text.word(category) : category === "partition" ? text.word("interior") : category;
-    const group = `${name} ${[...printed].join(", ")}`;
+    const group = `${name} ${[...printed].join(between)}`;
     left -= wide(` · ${group}`);
     if (left >= 0) rows[rows.length - 1] += ` · ${group}`;
     else {
