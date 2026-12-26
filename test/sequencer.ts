@@ -5,7 +5,7 @@
  * take. With the three slowest files (`finish`, `net-area`, `finish-furnish`) hashed into one
  * shard, that shard held 19 % of the suite's time against 14-17 % for the others and set CI's
  * wall clock (9.3 min vs 5.5 min). Here the files are assigned longest-processing-time first to
- * the currently lightest shard, using `test/.durations.json` (seconds per file).
+ * the currently lightest shard, using `test/.ci.durations.json` (seconds per file).
  *
  * A file's recorded seconds are its whole cost in its worker, importing and collecting it included
  * (`test/durations-reporter.ts`). The table used to come from vitest's JSON report, whose per-file
@@ -108,6 +108,9 @@ export function readDurations(file: string | URL): Durations {
   }
 }
 
+// Both sharded operations use the same CI data. The quick gate has its own budget estimates.
+const CI_TIMINGS = new URL("./.ci.durations.json", import.meta.url);
+
 type Specs = Awaited<ReturnType<BaseSequencer["shard"]>>;
 
 /** A spec's path relative to the repo root, with `/`: the table's key. */
@@ -118,7 +121,7 @@ export default class DurationSequencer extends BaseSequencer {
     const { root, shard } = this.ctx.config;
     if (!shard) return files;
     const rel = relOf(root);
-    const durations = readDurations(new URL("./.durations.json", import.meta.url));
+    const durations = readDurations(CI_TIMINGS);
     const mine = new Set(assignShards(files.map(rel), durations, shard.count)[shard.index - 1]);
     return files.filter((f) => mine.has(rel(f)));
   }
@@ -127,7 +130,7 @@ export default class DurationSequencer extends BaseSequencer {
     const { root, shard } = this.ctx.config;
     if (!shard) return super.sort(files);
     const rel = relOf(root);
-    const durations = readDurations(new URL("./.durations.json", import.meta.url));
+    const durations = readDurations(CI_TIMINGS);
     const rank = new Map(startOrder(files.map(rel), durations).map((p, i) => [p, i] as const));
     return [...files].sort((a, b) => rank.get(rel(a))! - rank.get(rel(b))!);
   }
