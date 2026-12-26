@@ -457,6 +457,21 @@ describe("completion lists what the block binds (RM9.560)", () => {
     expect(items.map((i) => i.label)).not.toContain("later");
   });
 
+  it.each(["", 'zone z "Z"', "level 1", "component hut()"])(
+    "offers an earlier let on an unfinished size line inside %j",
+    (wrapper) => {
+      const line = "room at (0,0) size ";
+      const body = wrapper ? `${wrapper} {\n    ${line}\n  }` : line;
+      const src = `plan "P" {\n  units mm\n  let W = 4000\n  ${body}\n}`;
+      const at = src.indexOf(line);
+      expect(at).toBeGreaterThan(src.indexOf("let W"));
+      expect(completion(src, at + line.length)).toContainEqual(
+        expect.objectContaining({ label: "W", kind: "variable" }),
+      );
+      expect(completion(src, "plan".length).map((i) => i.label)).not.toContain("W");
+    },
+  );
+
   it("an `if` block's names are not its `else`'s", () => {
     const src =
       'plan "T" {\n  if true { let p = 1 column at (0,0) size p x p } else { let q = 2 column at (0,0) size q x q }\n}';
