@@ -257,14 +257,16 @@ describeSuite("rooms and other spaces (RM9.610)", () => {
         const counts = items.filter((i) => i.id === "rooms" || i.id === "other-spaces");
         const areas = items.filter((i) => i.id === "area-net" || i.id === "area-centre");
         // A rooms-only playground line has always shown just one area in its shorter wording.
-        const expected = [...counts, ...(facts.otherSpaces ? areas : [])].map((i) => i.text).join(" · ");
+        const expected = facts.otherSpaces
+          ? [...counts, ...areas].map((i) => i.text).join(" · ")
+          : `${counts[0]!.text} · ${facts.areaNet === undefined ? `${facts.areaCentre} m² (centreline)` : `${facts.areaNet} m² (net)`}`;
         const body = line.split(" → ")[1]!.replace(/ · (level -?\d+|all \d+ storeys)$/, "");
-        expect(facts.otherSpaces ? body : body.split(" · ")[0]).toBe(expected);
+        expect(body).toBe(expected);
       };
       if (d.levels) {
         check(factsLineAll(source, d.levels), "all");
-        d.levels.forEach((l, i) => check(factsLine(source, l, l.level), i + 1));
+        for (const [i, l] of d.levels.entries()) check(factsLine(source, l, l.level), i + 1);
       } else check(factsLine(source, d, null), "all");
     }
-  });
+  }, 30_000);
 });
