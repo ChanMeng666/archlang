@@ -386,6 +386,8 @@
 }
 @container (34em <= width < 92em) {
   .facts .facts-line[data-areas]:not(:focus) {
+    /* The row already has an outer gutter. Keep the last word at 34em. */
+    padding-inline-end: 4px;
     font-family: var(--font-body);
   }
 }

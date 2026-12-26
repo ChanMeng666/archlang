@@ -69,7 +69,7 @@ test.describe("the first drawing does not wait for describe()", () => {
     await expect(line).toHaveAccessibleName(
       "74 lines of ArchLang → 4 rooms · 1 other space (hall) · floor area 72.48 m² (net, all spaces) · floor area 80 m² (to wall centre lines, all spaces)",
     );
-    for (const width of [768, 1120]) {
+    for (const width of [416, 768, 1120]) {
       await page.setViewportSize({ width, height: 844 });
       const visible = await line.evaluate((el) => ({
         short: getComputedStyle(el, "::after").content,
