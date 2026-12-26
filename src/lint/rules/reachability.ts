@@ -20,7 +20,7 @@
 
 import { EXTERIOR_NODE } from "../../analyze.js";
 import { accessDigraph } from "../../analyze/access-graph.js";
-import { groundName, storeyGroundOf } from "../../analyze/ground-walk.js";
+import { storeyGroundOf } from "../../analyze/ground-walk.js";
 import { isPrivateBedroom, roomUses } from "../../analyze/room-uses.js";
 import { reachFrom } from "../../analyze/reach-from.js";
 import { storeyWalkDigraph } from "../../analyze/storey-walk.js";

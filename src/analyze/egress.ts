@@ -252,7 +252,9 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
     e.closedGround !== undefined && storeyGroundOf(s.ir).courts;
   const fromBelow: boolean[] = [];
   storeys.forEach((_, si) => {
-    fromBelow[si] = below[si]!.some((lo) => fromBelow[lo] || storeys[lo]!.edges.some((e) => e.exterior || inCourt(storeys[lo]!, e)));
+    fromBelow[si] = below[si]!.some(
+      (lo) => fromBelow[lo] || storeys[lo]!.edges.some((e) => e.exterior || inCourt(storeys[lo]!, e)),
+    );
   });
 
   // Links: each storey's connectors, as they are walked toward the outside.
