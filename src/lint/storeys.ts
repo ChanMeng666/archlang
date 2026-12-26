@@ -124,7 +124,8 @@ export function buildingContexts(
   const neighbours = shaftNeighbours(inputs);
   // The climbs past a storey that does not draw them, with one budget for the whole building (RM9.608).
   const climbs = passingClimbs(inputs, neighbours);
-  const passing = climbs.length > 0 ? { climbs, left: MAX_PASSING_WORK } : undefined;
+  const passing =
+    climbs.length > 0 ? { climbs, left: MAX_PASSING_WORK, levels: levels.map((l) => l.level) } : undefined;
   const out = new Map<number, BuildingContext>();
   const roofLit = roofLitRooms(levels.map((l) => l.ir));
   // One re-measure budget for the whole building, not one per storey.

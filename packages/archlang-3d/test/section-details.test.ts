@@ -489,7 +489,55 @@ describe("two solids that share a sloping plane leave no slit between them (card
   });
 });
 
+describe("a slit closed under a very low roof leaves no dot (card RM9.623)", { timeout: 30_000 }, () => {
+  // Along a plane that falls 0.3 degrees 2 µm of height is 382 µm of the view, more than a jog may be long.
+  const variants = [
+    [20, 2850, 0.3],
+    [20, 2900, 0.3],
+    [40, 2800, 0.2],
+  ] as const;
+  it.each(variants)("main roof %i degrees, dormer eaves %i, dormer roof %d degrees", (pitch, eaves, fall) => {
+    const src = D.replace("pitch 40", `pitch ${pitch}`).replace("eaves 2800 pitch 5", `eaves ${eaves} pitch ${fall}`);
+    let level = 0;
+    for (const [name, turn] of TURNS) {
+      const { of } = collected(moved(src, turn));
+      for (const look of ["up", "down", "left", "right"] as const) {
+        const lines = sectionView(of, { kind: "elevation", look }).lines.filter((l) => l.z0 === l.z1);
+        // Under 1 mm in the house: 0.02 mm on the sheet at 1:50.
+        expect(
+          lines.filter((l) => l.u1 - l.u0 < 1000),
+          `${name}, ${look}`,
+        ).toEqual([]);
+        level += lines.length;
+      }
+    }
+    // The eaves, ridges, sills and floors are still there.
+    expect(level).toBeGreaterThan(8 * 20);
+  });
+
+  it("a real line whose ends are a micrometre apart in height stays", () => {
+    // A roof turned 10 degrees: its eaves are nearly 12 m long, and run on a slit's height in a band that moves.
+    const r = adaptPlan(fixture("hip-10"), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.code);
+    const of = withRoofs(collectMesh(r.scene)) as CollectedMesh;
+    for (const look of ["up", "right"] as const) {
+      const { lines } = sectionView(of, { kind: "elevation", look });
+      const level = lines.filter((l) => l.z1 - l.z0 <= 2 && l.u1 - l.u0 > 2_000_000);
+      expect(level.length, look).toBeGreaterThan(1);
+    }
+  });
+});
+
 describe("the slits of one band (card RM9.608)", () => {
+  it("says what each closing passed over, at the foot and at the top (card RM9.623)", () => {
+    const row = (...us: Array<[number, number]>) => us.map(([u0, u1], solid) => ({ u0, u1, solid, face: null }));
+    const { shut } = closeSlits(
+      row([0, 500], [501, 502], [503, 900], [1000, 1100]),
+      row([100, 600], [601, 602], [603, 1000], [1100, 1200]),
+      100,
+    );
+    expect(shut).toEqual({ foot: [[500, 503]], top: [[600, 603]] });
+  });
   // Every side moves 100 µm along the view while it rises 100: a cell is as high as it is wide.
   const cells = (...us: Array<[number, number]>) => {
     const pieces = us.map(([u0, u1], solid) => ({ u0, u1, solid, face: null }));

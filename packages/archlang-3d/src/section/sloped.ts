@@ -1109,10 +1109,11 @@ export function closeSlits(
   pieces: readonly Piece[],
   top: readonly Piece[],
   rise: Um,
-): { pieces: Piece[]; top: Piece[] } {
+): Required<Pick<RawBand, "pieces" | "top" | "shut">> {
   // The height of `[a, b]` at the foot and `[A, B]` at the top is its width by the slope of its left side.
   const thin = (a: Um, b: Um, A: Um, B: Um): boolean => Math.max(b - a, B - A) * rise <= SLIT_UM * Math.abs(A - a);
   const [lo, hi]: [Piece[], Piece[]] = [[], []];
+  const shut: Required<RawBand>["shut"] = { foot: [], top: [] };
   /** Where the last cell ended, kept or not, and where the next one starts if it closes up to it: before those gone. */
   let [end, from]: Array<[Um, Um] | undefined> = [];
   pieces.forEach((q, n) => {
@@ -1127,10 +1128,14 @@ export function closeSlits(
       return;
     }
     from = end;
+    if (closes) {
+      shut.foot.push([u, q.u0]);
+      shut.top.push([U, Q.u0]);
+    }
     lo.push(closes ? { ...q, u0: u } : q);
     hi.push(closes ? { ...Q, u0: U } : Q);
   });
-  return { pieces: lo, top: hi };
+  return { pieces: lo, top: hi, shut };
 }
 
 /** The pieces of a band where nothing moves: `envelope.ts`'s own band, over the view's breakpoints. */

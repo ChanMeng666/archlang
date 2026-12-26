@@ -292,11 +292,13 @@ const JOG_UM = 10;
  */
 const DOT_UM = 100;
 
-/** A level line where two bands meet, and whether it is short enough to be a jog. */
-interface Here {
-  l: ViewLine;
-  jog: boolean;
-}
+/**
+ * How much of `[a, b]` a slit's closing passed over at a height (`RawBand.shut`): the cells of the band start there
+ * where the next band's do not, so that much of a line between the two is the closing. Under about 1.1 degrees it is
+ * more than `DOT_UM` (card RM9.623).
+ */
+const shutIn = (shut: ReadonlyArray<readonly [Um, Um]> = [], a: Um, b: Um): Um =>
+  shut.reduce((n, [u, v]) => n + Math.max(0, Math.min(b, v) - Math.max(a, u)), 0);
 
 /**
  * Every line of a view in which a sloping foot moves some bands (card DS15), in `linesOf`'s order. As `linesOf`,
@@ -338,7 +340,8 @@ export function footedLines(raw: RawEnvelope, sameArc?: SameArc): ViewLine[] {
   const across = (below: RawBand | undefined, above: RawBand | undefined, z: Um): void => {
     const [lo, hi] = [below?.top ?? below?.pieces ?? [], above?.pieces ?? []];
     const us = [...new Set([...lo, ...hi].flatMap((p) => [p.u0, p.u1]))].sort((x, y) => x - y);
-    const here: Here[] = [];
+    const moves = below?.top !== undefined || above?.top !== undefined;
+    const here: ViewLine[] = [];
     let [i, j] = [0, 0];
     for (let k = 0; k + 1 < us.length; k++) {
       const [a, b] = [us[k] as number, us[k + 1] as number];
@@ -355,21 +358,22 @@ export function footedLines(raw: RawEnvelope, sameArc?: SameArc): ViewLine[] {
           ] as const)) {
         const l = footedBetween(raw, p, q, from, to);
         if (l && p?.face && q?.face && sameArc?.(raw, p.face, q.face)) continue;
-        // A jog where a band that moves meets another is where one boundary, read at both, rounds apart: no line.
-        const jog = to - from <= short && (below?.top !== undefined || above?.top !== undefined);
-        if (l) here.push({ l: { ...l, near: Math.min(l.d0, l.d1), u0: from, z0: z, u1: to, z1: z }, jog });
+        if (l) here.push({ ...l, near: Math.min(l.d0, l.d1), u0: from, z0: z, u1: to, z1: z });
       }
     }
-    // A jog is dropped only where it stands alone: one that a line of its kind runs on into, at either end, is a
-    // piece of that line, and taking it out would cut a slice out of the line. Two that touch are one, if as short.
+    // A jog where a band that moves meets another is where one boundary, read at both, rounds apart: no line. What the
+    // closing of a slit moved it by is no part of its length. It is dropped only where it stands alone: one that a line
+    // of its kind runs on into, at either end, is a piece of that line, and taking it out would cut a slice out of the
+    // line. Two that touch are one, if as short.
     const runsOn = (m: ViewLine, l: ViewLine): boolean =>
       m.kind === l.kind && m.cls === l.cls && m.u1 === l.u0 && Math.abs(m.d1 - l.d0) <= FLUSH_UM;
     for (let n = 0; n < here.length; ) {
       let end = n + 1;
-      while (end < here.length && runsOn((here[end - 1] as Here).l, (here[end] as Here).l)) end++;
+      while (end < here.length && runsOn(here[end - 1] as ViewLine, here[end] as ViewLine)) end++;
       const run = here.slice(n, end);
-      const long = (run[run.length - 1] as Here).l.u1 - (run[0] as Here).l.u0;
-      if (long > short || run.some((x) => !x.jog)) for (const x of run) level.push(x.l);
+      const [from, to] = [(run[0] as ViewLine).u0, (run[run.length - 1] as ViewLine).u1];
+      const closed = (): Um => Math.max(shutIn(below?.shut?.top, from, to), shutIn(above?.shut?.foot, from, to));
+      if (!moves || (to - from > short && to - from - closed() > short)) for (const l of run) level.push(l);
       n = end;
     }
   };

@@ -35,6 +35,10 @@
   stream that comes in through a wall. Since 0.17.0 such water stopped the visitor in the corridor, as a courtyard's pool
   does, though the preview roofs it. Water within the walls still stops the visitor in a yard, and wherever the
   preview builds no roof or storey over the place (card RM9.608).
+- No dot stands in a side view where the thin slit under a very low roof is closed (card RM9.623). On a slope of about
+  1° or less, closing a slit two thousandths of a millimetre wide moves the end of an outline by more than a tenth of a
+  millimetre, which left a level line of a fraction of a millimetre there. On the 0.3° dormer roofs measured none is
+  left; at 0.2° and less some remain, where heights rounded to a thousandth of a millimetre make steps of their own.
 - No wall shows in the board that closes a dormer's side on the line of a wing's eaves (card RM9.608). 0.17.0 mended the
   dormer's other sides and left this one. The wall ends behind the board and the board goes on over it.
 - A section or an elevation draws no line in the slit that rounding leaves between two solids on one sloping plane, as a
