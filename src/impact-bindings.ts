@@ -94,6 +94,9 @@ export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<Componen
       }
     return out;
   });
+  // One module body per file on both sides, independent of which alias was declared first.
+  // Its lazy fallback uses the very same statements. Only executed calls split by import path.
+  const modules = new Map<string, number>();
   const many = new Set<string>();
   for (const side of sides) {
     const seen = new Set<string>();
@@ -102,6 +105,11 @@ export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<Componen
   for (const side of sides) {
     const turns = new Map<string, number>();
     for (const d of side.values()) {
+      if (d.def.wholeFile && d.def.file !== undefined) {
+        if (!modules.has(d.def.file)) modules.set(d.def.file, modules.size);
+        d.key = `module:${modules.get(d.def.file)}`;
+        continue;
+      }
       if (!many.has(d.def.name)) continue;
       const at = `${d.def.name}\u0001${d.def.file ?? ""}`;
       const n = turns.get(at) ?? 0;
@@ -179,7 +187,14 @@ export function bindingSide(
     }
   };
   walk(plan.body, "", [""]);
-  for (const d of defs.values()) walk(d.def.body, `component ${d.key}`, [`component ${d.key}`], d);
+  const walked = new Set<string>();
+  for (const d of defs.values()) {
+    if (d.def.wholeFile) {
+      if (walked.has(d.key)) continue;
+      walked.add(d.key);
+    }
+    walk(d.def.body, `component ${d.key}`, [`component ${d.key}`], d);
+  }
   return side;
 }
 
@@ -354,21 +369,54 @@ export class BindingChanges {
     };
   }
 
+  /**
+   * Pair the same number of calls by position, even if one alias took the other's place.
+   * With insertions or removals keep surviving aliases first, then pair leftovers in order.
+   */
+  private align(xs: Binding[], ys: Binding[]): Array<Binding | undefined> {
+    if (xs.length === ys.length) return ys;
+    // Pay before retaining each index, match and used entry, including unmatched calls.
+    if (!this.A.trace.spend(xs.length) || !this.B.trace.spend(2 * ys.length)) return [];
+    const queues = new Map<Binding["alias"], { calls: Binding[]; next: number }>();
+    for (const y of ys) {
+      const q = queues.get(y.alias);
+      if (q) q.calls.push(y);
+      else queues.set(y.alias, { calls: [y], next: 0 });
+    }
+    const used = new Set<Binding>();
+    const matches = xs.map((x) => {
+      const q = queues.get(x.alias);
+      const y = q?.calls[q.next++];
+      if (y) used.add(y);
+      return y;
+    });
+    let next = 0;
+    for (let k = 0; k < matches.length && next < ys.length; k++) {
+      if (matches[k]) continue;
+      while (next < ys.length && used.has(ys[next]!)) next++;
+      matches[k] = ys[next++];
+    }
+    return matches;
+  }
+
   private listLets(): ImpactLet[] {
     const { A, B } = this;
-    /** The bindings each group made, storey by storey. */
-    const made = (side: BindingSide): Map<string, Binding[][]> => {
-      const out = new Map<string, Binding[][]>();
+    // Keep execution order within each group on each storey, even across import names.
+    const made = (side: BindingSide): Map<string, Map<number, Binding[]>> => {
+      const out = new Map<string, Map<number, Binding[]>>();
       let k = 0;
       for (const [, storey] of [...side.storeys].sort(([p], [q]) => (p ?? 0) - (q ?? 0))) {
         for (const x of storey.bindings) {
           const id = side.groupOf.get(x.file)?.get(x.stmt)?.get(x.name);
           if (id === undefined) continue;
-          const of = out.get(id) ?? [];
-          if (of.length === 0) out.set(id, of);
-          const here = of[k];
+          let levels = out.get(id);
+          if (!levels) {
+            levels = new Map();
+            out.set(id, levels);
+          }
+          const here = levels.get(k);
           if (here) here.push(x);
-          else of[k] = [x];
+          else levels.set(k, [x]);
         }
         k++;
       }
@@ -386,21 +434,42 @@ export class BindingChanges {
         ...(before !== undefined ? { before } : {}),
         ...(after !== undefined ? { after } : {}),
       };
-      const reads = new Set<string>();
-      let changed = false;
-      const [of, to] = [as.get(id) ?? [], bs.get(id) ?? []];
-      for (let k = 0; k < Math.min(of.length, to.length); k++) {
-        const [xs, ys] = [of[k] ?? [], to[k] ?? []];
+      const [of, to] = [as.get(id), bs.get(id)];
+      // Each alias pair contributes at most one row across all placements and storeys.
+      const changes = new Map<Binding["alias"], Map<Binding["alias"], Set<string>>>();
+      for (const [k, xs] of of ?? []) {
+        const calls = to?.get(k);
+        if (!calls) continue;
+        const ys = this.align(xs, calls);
         for (let i = 0; i < Math.min(xs.length, ys.length); i++) {
-          const p = this.pair(name, xs[i], ys[i]);
+          const x = xs[i]!;
+          const y = ys[i];
+          if (!y) continue;
+          const p = this.pair(name, x, y);
           if (!this.changed(p)) continue;
-          changed = true;
           if (!this.byName.has(name)) this.byName.set(name, p);
-          for (const q of this.reads(p)) reads.add(q.name);
+          const imported = x.alias !== undefined || y.alias !== undefined;
+          let targets = changes.get(x.alias);
+          if (!targets) {
+            targets = new Map();
+            changes.set(x.alias, targets);
+          }
+          let reads = targets.get(y.alias);
+          if (!reads) {
+            if (imported && !B.trace.spend(name.length)) return [];
+            reads = new Set();
+            targets.set(y.alias, reads);
+          }
+          for (const q of this.reads(p)) {
+            if (imported && !reads.has(q.name) && !B.trace.spend(q.name.length)) return [];
+            reads.add(q.name);
+          }
         }
       }
-      if (a?.key !== b?.key) rows.push(row);
-      else if (changed) rows.push(reads.size > 0 ? { ...row, reads: [...reads].sort(cmp) } : row);
+      for (const targets of changes.values())
+        for (const reads of targets.values())
+          rows.push(a?.key === b?.key && reads.size > 0 ? { ...row, reads: [...reads].sort(cmp) } : row);
+      if (changes.size === 0 && a?.key !== b?.key) rows.push(row);
     }
     return rows.sort((x, y) => cmp(x.name, y.name));
   }

@@ -38,6 +38,8 @@ export interface Binding {
   stmt: Statement;
   /** The file of that statement (the caller for an argument). Equal sources share a parsed statement. */
   file: string | undefined;
+  /** The import name under which the binding ran, including a parameter of that import. */
+  alias: string | undefined;
   /** Every expression that gave it a value. */
   exprs: Set<Expr>;
   /** The values it held, in order. */
@@ -130,10 +132,16 @@ export class ScopeTrace {
   }
 
   /** Whether `n` more units of work may be done; counted either way. */
-  private spend(n: number): boolean {
+  spend(n: number): boolean {
     this.work += n;
     if (this.work > MAX_TRACE_WORK) this.exhausted = true;
     return !this.exhausted;
+  }
+
+  /** Import paths separate two outer aliases even when they call the same nested import. */
+  importPath(parent: string | undefined, name: string): string | undefined {
+    if (parent === undefined) return name;
+    return this.spend(parent.length + 1 + name.length) ? `${parent}\u0000${name}` : undefined;
   }
 
   /** The next scope outward that binds something. Whether one does is settled by then: a statement in a
@@ -202,6 +210,7 @@ export class ScopeTrace {
     stmt: Statement,
     from: ScopeLike,
     file: string | undefined,
+    alias: string | undefined,
   ): void {
     if (this.exhausted) return;
     const seq = this.seq++;
@@ -215,7 +224,9 @@ export class ScopeTrace {
     let b = vars.get(name);
     if (!b) {
       const placed = stmt.kind === "place";
-      b = { name, placed, stmt, file, exprs: new Set(), values: [], sources: [], seq };
+      // One unit for the import-specific list entry the comparison will index this binding under.
+      if (alias !== undefined && !this.spend(1)) return;
+      b = { name, placed, stmt, file, alias, exprs: new Set(), values: [], sources: [], seq };
       vars.set(name, b);
       this.open.bindings.push(b);
     }
@@ -234,8 +245,10 @@ export class ScopeTrace {
     call: Statement & { args: readonly Expr[] },
     from: ScopeLike,
     file: string | undefined,
+    alias: string | undefined,
   ): void {
-    for (const [i, p] of params.entries()) this.bind(scope, p, scope.vars.get(p)!, call.args[i], call, from, file);
+    for (const [i, p] of params.entries())
+      this.bind(scope, p, scope.vars.get(p)!, call.args[i], call, from, file, alias);
   }
 
   /** The scope an imported component's names fall back to, once its module has run. */
