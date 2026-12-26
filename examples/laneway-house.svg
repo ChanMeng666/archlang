@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"  viewBox="-1609.2 -1609.2 10718.4 11166" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"  viewBox="-1609.2 -1609.2 10718.4 11289.2" font-family="Helvetica, Arial, sans-serif">
 <defs><pattern id="poche" patternUnits="userSpaceOnUse" width="100.1" height="100.1" patternTransform="rotate(45)"><rect width="100.1" height="100.1" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="100.1" stroke="#b9b1a4" stroke-width="8.62"/></pattern></defs>
-<rect x="-1609.2" y="-1609.2" width="10718.4" height="11166" fill="#ffffff"/>
+<rect x="-1609.2" y="-1609.2" width="10718.4" height="11289.2" fill="#ffffff"/>
 <g id="A-FLOR" inkscape:groupmode="layer" inkscape:label="A-FLOR">
 <polygon points="0,0 4200,0 4200,6500 0,6500" fill="#fbfaf7"/>
 <polygon points="4200,0 7500,0 7500,2500 4200,2500" fill="#fbfaf7"/>
@@ -356,17 +356,10 @@
 <line x1="8527.74" y1="6534.66" x2="8397.06" y2="6665.34" stroke="#0E5484" stroke-width="12.32"/>
 <line x1="8527.74" y1="-165.34" x2="8397.06" y2="-34.66" stroke="#0E5484" stroke-width="12.32"/>
 <text x="8570.2" y="3250" font-size="154" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 8570.2 3250)">6700</text>
-<line x1="4150" y1="4475" x2="4250" y2="4475" stroke="#0E5484" stroke-width="12.32"/>
-<line x1="4215.34" y1="4540.34" x2="4084.66" y2="4409.66" stroke="#0E5484" stroke-width="12.32"/>
-<line x1="4315.34" y1="4540.34" x2="4184.66" y2="4409.66" stroke="#0E5484" stroke-width="12.32"/>
-<text x="4470.22" y="4475" font-size="154" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 4470.22 4475)">100</text>
-<line x1="5375" y1="100" x2="5375" y2="-100" stroke="#0E5484" stroke-width="12.32"/>
-<line x1="5440.34" y1="34.66" x2="5309.66" y2="165.34" stroke="#0E5484" stroke-width="12.32"/>
-<line x1="5440.34" y1="-165.34" x2="5309.66" y2="-34.66" stroke="#0E5484" stroke-width="12.32"/>
-<text x="5375" y="320.22" font-size="154" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 5375 320.22)">200</text>
+<text x="2045.22" y="7770.4" font-size="154" fill="#0E5484" text-anchor="middle" dominant-baseline="central">Wall thickness: exterior 200 · interior 100</text>
 </g>
 <g><polygon points="8916.7,-1329.69 8743.45,-775.29 8916.7,-896.57 9089.95,-775.29" fill="#333333" transform="rotate(0 8916.7 -983.19)"/><text x="8916.7" y="-1489.85" font-size="200.2" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
-<g><rect x="-100" y="8109.2" width="1000" height="107.8" fill="#333333"/><rect x="900" y="8109.2" width="1000" height="107.8" fill="none" stroke="#333333" stroke-width="12.32"/><text x="-100" y="8371" font-size="154" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="1900" y="8371" font-size="154" fill="#333333" text-anchor="middle" dominant-baseline="central">2 m</text></g>
-<g><rect x="4982" y="8109.2" width="2618" height="1062.6" fill="none" stroke="#333333" stroke-width="12.32"/><text x="5112.9" y="8286.3" font-size="117.04" fill="#888888" dominant-baseline="central">PROJECT</text><text x="7469.1" y="8286.3" font-size="146.3" fill="#333333" text-anchor="end" dominant-baseline="central">Laneway House</text><text x="5112.9" y="8640.5" font-size="117.04" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="7469.1" y="8640.5" font-size="146.3" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="4982" y1="8463.4" x2="7600" y2="8463.4" stroke="#333333" stroke-width="6.16"/><text x="5112.9" y="8994.7" font-size="117.04" fill="#888888" dominant-baseline="central">DATE</text><text x="7469.1" y="8994.7" font-size="146.3" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="4982" y1="8817.6" x2="7600" y2="8817.6" stroke="#333333" stroke-width="6.16"/></g>
-<text x="-1224.2" y="9364.3" font-size="169.4" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
+<g><rect x="-100" y="8232.4" width="1000" height="107.8" fill="#333333"/><rect x="900" y="8232.4" width="1000" height="107.8" fill="none" stroke="#333333" stroke-width="12.32"/><text x="-100" y="8494.2" font-size="154" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="1900" y="8494.2" font-size="154" fill="#333333" text-anchor="middle" dominant-baseline="central">2 m</text></g>
+<g><rect x="4982" y="8232.4" width="2618" height="1062.6" fill="none" stroke="#333333" stroke-width="12.32"/><text x="5112.9" y="8409.5" font-size="117.04" fill="#888888" dominant-baseline="central">PROJECT</text><text x="7469.1" y="8409.5" font-size="146.3" fill="#333333" text-anchor="end" dominant-baseline="central">Laneway House</text><text x="5112.9" y="8763.7" font-size="117.04" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="7469.1" y="8763.7" font-size="146.3" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="4982" y1="8586.6" x2="7600" y2="8586.6" stroke="#333333" stroke-width="6.16"/><text x="5112.9" y="9117.9" font-size="117.04" fill="#888888" dominant-baseline="central">DATE</text><text x="7469.1" y="9117.9" font-size="146.3" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="4982" y1="8940.8" x2="7600" y2="8940.8" stroke="#333333" stroke-width="6.16"/></g>
+<text x="-1224.2" y="9487.5" font-size="169.4" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>
