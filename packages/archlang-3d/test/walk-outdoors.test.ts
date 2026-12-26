@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, walkBuilding, walkRoute } from "../src/index.js";
 import type { WalkFloor, WalkPose } from "../src/replay/walk.js";
 import { WORLD } from "./corpus.js";
+import { TURNS, turnedPlan } from "../../../test/helpers/turned-plan.js";
 
 const EYE = 1600;
 /** A room 6 by 4 m, walls 200 thick: the south wall's outer face is at y 4200. A door 900 wide at x 3000 in it. */
@@ -248,6 +249,33 @@ describe("a yard within the walls, where the slab's outline goes on", () => {
       );
     expect([top("t"), top("p")]).toEqual([500, 1000]);
   });
+  it.each([
+    ["a stream that runs on past both walls", "outdoor id=r water at (-3000,6000) size 16000x1000"],
+    ["a pool that runs out under the south wall", "outdoor id=p water at (2000,6000) size 2000x5000"],
+    ["a lake under all of it", "outdoor id=l water at (-5000,-5000) size 20000x20000"],
+  ])("water of the site is open water in the yard too: %s (card RM9.608)", (name, water) => {
+    // The rooms and surfaces by their corners: a turn moves the points a plan writes, not a `size`.
+    const src = yard(water).replace(/ at \((-?\d+),(-?\d+)\) size (\d+)x(\d+)/g, (_, ...m) => {
+      const [x, y, w, h] = m.slice(0, 4).map(Number) as [number, number, number, number];
+      return ` polygon (${x},${y}) (${x + w},${y}) (${x + w},${y + h}) (${x},${y + h})`;
+    });
+    const shore = name.startsWith("a lake") ? 4200 : 6000;
+    for (const [turned, turn] of TURNS) {
+      const f = floorOf(turnedPlan(src, turn));
+      const map = ([x, y]: P): P => turn(x, y);
+      // How far south the visitor came, read back along the turned plan's own south.
+      const [ox, oy] = map([0, 0]);
+      const [sx, sy] = map([0, 1]);
+      const south = (from: P, to: P): number => {
+        const [x, , z] = walk(f, from, to, map).position;
+        return (x - ox) * (sx - ox) + (z - oy) * (sy - oy);
+      };
+      expect(south(INSIDE, [3000, 9000]), turned).toBeLessThanOrEqual(shore + 1e-6);
+      expect(south(INSIDE, [3000, 9000]), turned).toBeGreaterThan(shore - 300);
+      if (name.startsWith("a stream")) expect(south([3000, 9000], INSIDE), turned).toBeGreaterThanOrEqual(7000 - 1e-6);
+    }
+  });
+
   it("a deck over it is walked", () => {
     const f = floorOf(yard(`${pool}\n  outdoor id=b deck at (2500,5900) size 1000x1200`));
     expect(walk(f, INSIDE, [3000, 9000]).position[2]).toBeCloseTo(9000, 6);
@@ -320,6 +348,20 @@ describe("water of the site, which a house stands over, is no pool in its corrid
     const up = "wall id=o exterior thickness 200 { (-100,-100) (10100,-100) (10100,8100) (-100,8100) close }";
     crossed(floorOf(house(LAKE, `${up}\n  room id=u at (0,0) size 10000x8000`), 1));
     crossed(floorOf(house(LAKE, "", false)));
+  });
+
+  it("the corridor of a house is walked over the lake that stops the visitor in its yard", () => {
+    const src = house(`outdoor id=t patio at (0,8200) size 10000x3800\n  ${LAKE}`)
+      .replace(
+        "(10100,8100) (-100,8100) close }",
+        "(10100,12100) (-100,12100) close }\n  wall id=c exterior thickness 200 { (-100,8100) (10100,8100) }",
+      )
+      .replace("  door id=d2", "  door id=d3 at (3000,8100) width 900 wall c\n  door id=d2");
+    const f = floorOf(src);
+    crossed(f);
+    const end = walk(f, N, [3000, 11000]).position[2];
+    expect(end).toBeLessThanOrEqual(8200);
+    expect(end).toBeGreaterThan(8200 - 300);
   });
 
   it.each([

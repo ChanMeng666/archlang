@@ -28,11 +28,13 @@
 
 - The walk crosses a corridor with no `room` that stands over the site's water: a lake drawn under the whole house, a
   stream that comes in through a wall. Since 0.17.0 such water stopped the visitor in the corridor, as a courtyard's pool
-  does, though the preview roofs it. Water is the site's when more than a tenth of it lies past the walls, or it lies
-  under half of a room or for the most part under rooms: the reading by which the assumed roof stays on. A pool within
-  the walls stops the visitor as before (card RM9.608).
+  does, though the preview roofs it. Water within the walls now stops the visitor only where the storey is open to the
+  sky, by the reading the assumed roof goes by; in a yard it does so wherever else it runs (card RM9.608).
 - No wall shows in the board that closes a dormer's side on the line of a wing's eaves (card RM9.608). 0.17.0 mended the
   dormer's other sides and left this one. The wall ends behind the board and the board goes on over it.
+- A section or an elevation draws no line in the slit that rounding leaves between two solids on one sloping plane, as a
+  dormer's roof and the board under its side are (card RM9.608). A stray line stood there, often twice. A sloping line
+  that was drawn in fragments beside itself is drawn once, and lines under 2 µm on a sheet at 1:50 are left out.
 - The README says how a yard on lower ground is walked: the preview lays a yard within the walls at the storey's floor,
   and the walk follows it there. The entry on terraces under 0.17.0 gave this as the walk's own doing (card RM9.608).
 - A round standing wall and a straight standing wall that ends in it share their corners (card RM9.609). Each cut the curve into chords
