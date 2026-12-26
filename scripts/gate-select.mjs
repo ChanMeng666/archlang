@@ -845,30 +845,36 @@ export function corpusPins(exampleGuards, related, budgetSecs, durations = {}) {
 
 // ---- the 3D package's pins ---------------------------------------------------------------------
 /**
- * The recorded seconds of the 3D package's pins a change to the core's geometry takes (`pins3d`; card RM9.602). It
+ * The recorded seconds of the 3D package's pins a change to the core's geometry, or to the package's own `src/`, takes
+ * (`pins3d`; cards RM9.602, RM9.629). It
  * runs all of them but the dearest, `drawing`, on the table it was set with, about 35 s of the gate's own time.
  */
 export const PINS_3D_SECS = 100;
 const TESTS_3D = "packages/archlang-3d/test/";
+const SRC_3D = "packages/archlang-3d/src/";
 
 /**
  * The 3D package's tests that hold a pinned value (a 64-hex digest or a snapshot, in their own text or in a test
  * helper they import, `pins.ts`), when a changed file decides the core geometry they are built from
  * (`core3dModules`): the import graph ranks them past every cap, and CI went red on five branches for them.
+ * A changed module of the package's own `src/` wakes those of them that import it (`related`, the import-distance
+ * order), which that order cut too (`site-ground`, #2512; RM9.629).
  * Cheapest first while `budgetSecs` lasts. `held` are the files another rule runs already: they cost nothing here.
  * Returns `{ take, cut }`, each a list of `{ file, why, secs }`.
  */
-export function pins3d(ROOT, changed, files, durations, held = new Set(), budgetSecs = PINS_3D_SECS) {
+export function pins3d(ROOT, changed, files, durations, held = new Set(), budgetSecs = PINS_3D_SECS, related = []) {
   const code = changed.filter((f) => f.startsWith("src/") && CODE.test(f));
   const core = code.length === 0 ? new Set() : core3dModules(ROOT, files);
-  const by = code.find((f) => core.has(f));
+  const byCore = code.find((f) => core.has(f));
+  const by = byCore ?? changed.find((f) => f.startsWith(SRC_3D) && CODE.test(f));
   if (by === undefined) return { take: [], cut: [] };
+  const reach = new Set(related);
   const pins = [];
   const tree = files.filter((f) => TEST_DIRS.test(f));
   const holds = (text) => HEX64.test(text) || SNAPSHOT_MATCHER.test(text);
   for (const { t, reached, direct } of scansViaHelpers(ROOT, tree, holds, (f) => f.startsWith(TESTS_3D))) {
     const at = reached.find((f) => direct.get(f));
-    if (at === undefined || held.has(t)) continue;
+    if (at === undefined || held.has(t) || (byCore === undefined && !reach.has(t))) continue;
     const why = `pins 3D geometry${at === t ? "" : ` via ${posix.basename(at)}`} (${by})`;
     pins.push({ file: t, why, secs: durations[t] ?? UNKNOWN_SECS });
   }
@@ -1131,7 +1137,7 @@ export function planTests({
     );
   }
   const held = new Set([...capped, ...extras.map((e) => e.file)]);
-  const threeD = pins3d(ROOT, changed, candidates, durations, held, pins3dSecs);
+  const threeD = pins3d(ROOT, changed, candidates, durations, held, pins3dSecs, nearest);
   addExtras("pins3d", threeD.take);
   for (const g of threeD.take) held.add(g.file);
   const unrun = [];

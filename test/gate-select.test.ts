@@ -18,12 +18,15 @@ import {
   statSync,
   symlinkSync,
   unlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { noteReading, stamp } from "../scripts/dist-fresh.mjs";
 import {
   ALWAYS_GUARDS,
   ALWAYS_MAX_SECS,
@@ -557,6 +560,46 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     }
   }, 30_000);
 
+  it("a dist/ built from another src/: refuses before any step and names the one command (RM9.629)", () => {
+    const { dir, git, write, run } = repo();
+    const at = (f: string, secs: number) => utimesSync(join(dir, f), secs, secs);
+    try {
+      write("package.json", JSON.stringify({ exports: { ".": { types: "./dist/index.d.ts" } } }));
+      write("src/a.ts", "export const a = 1;\n");
+      write("dist/index.d.ts", "export {};\n");
+      write(".gitignore", "dist\n");
+      git("add", "-A");
+      git("commit", "-q", "-m", "a core");
+      const flags = ["--base", "HEAD", "--no-drift", "--no-tests"];
+      // A change no typecheck reads the build for goes on, whatever dist/ holds.
+      at("dist/index.d.ts", 1000);
+      write("docs/a.md", "a\n");
+      git("add", "-A");
+      const page = run(...flags);
+      expect(page.status, page.stderr).toBe(0);
+
+      write("test/x.txt", "");
+      write("scripts/x.mjs", "export const x = 1;\n");
+      git("add", "-A");
+      const r = run(...flags);
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain("dist/ was built from another src/");
+      expect(r.stderr).toContain("Run `npm run build` first");
+      expect(r.stdout).not.toContain("▶");
+      expect(run(...flags, "--list").status).toBe(0);
+
+      // What `npm run build` leaves: the record of this source.
+      noteReading(dir);
+      stamp(dir);
+      expect(run(...flags).stderr).not.toContain("built from another src/");
+      // An edit after it is another source again.
+      write("src/a.ts", "export const a = 2;\n");
+      expect(run(...flags).stderr).toContain("dist/ was built from another src/");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it("a merged train head: the branch's own test stays under --max 1, and the plan names the --base to use", () => {
     const { dir, git, write, run } = repo();
     try {
@@ -585,7 +628,10 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
 
 describe("check-quick.mjs runs every step and reports the failures together (RM9.573)", () => {
   /** The gate over a tiny repository with stand-ins for `npx` and `npm`: each logs its call and exits as told. */
-  const rig = (fails: Record<string, number>, slow: { file: string; test: string; ms: number }[] | null = []) => {
+  const rig = (
+    fails: Record<string, number>,
+    slow: { file: string; test: string; ms: number; limit?: number }[] | null = [],
+  ) => {
     const dir = mkdtempSync(join(tmpdir(), "check-quick-all-"));
     copyGate(dir);
     const git = gitIn(dir);
@@ -808,6 +854,20 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
       expect(end).toContain("{ timeout: 60_000 }");
       expect(r.stderr).not.toContain("slow in test/agent-text-hygiene.test.ts");
       expect(r.stdout).not.toContain("check:quick passed");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("a test of the branch's near the limit it was given fails the gate, another's does not (RM9.629)", () => {
+    const row = (file: string) => ({ file, test: `near in ${file}`, ms: 18_900, limit: 30_000 });
+    const { dir, run } = rig({}, [row("test/mine.test.ts"), row("test/agent-text-hygiene.test.ts")]);
+    try {
+      const r = run("--base", "main", "--no-drift");
+      expect(r.status, r.stderr).toBe(1);
+      const end = r.stderr.slice(r.stderr.indexOf("steps failed"));
+      expect(end).toContain("near in test/mine.test.ts (18.9 s of its 30 s limit, 63 %)");
+      expect(r.stderr).not.toContain("near in test/agent-text-hygiene.test.ts");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1684,6 +1744,37 @@ describe("pins3d: the 3D package's pins, for a change to the core's geometry (RM
     expect(files_(held.take)).toEqual([at("site-ground"), at("mesh")]);
     expect(files_(held.cut)).not.toContain(at("glb"));
   }, 30_000);
+
+  it("a change to the package's own src/ takes the pins that import it, and names the rest (RM9.629)", () => {
+    const plan = (changed: string[], pins3dSecs = PINS_3D_SECS) =>
+      planTests({ ROOT, changed, files, related: nearestTests(ROOT, changed), pins3dSecs }) as {
+        extras: Pick[];
+        picked: string[];
+        unrun3d: Pick[];
+      };
+    const holders = files_(of([JOINERY], {}, new Set(), Infinity).take);
+    // The round walls' cuts #2512 changed, and a module of the mesh.
+    for (const f of ["packages/archlang-3d/src/walls/ownership.ts", "packages/archlang-3d/src/mesh/openings.ts"]) {
+      expect(files, f).toContain(f);
+      const p = plan([f]);
+      expect(p.picked, f).toContain(at("site-ground"));
+      // Each pin holder that imports the module runs or is named, never neither.
+      const reached = nearestTests(ROOT, [f]);
+      const want = holders.filter((h) => reached.includes(h));
+      expect(want.length, f).toBeGreaterThan(5);
+      expect(
+        want.filter((h) => !p.picked.includes(h) && !files_(p.unrun3d).includes(h)),
+        f,
+      ).toEqual([]);
+      const none = plan([f], 0);
+      expect(none.extras.some((e) => e.rule === "pins3d")).toBe(false);
+      for (const g of none.picked) expect(p.picked, g).toContain(g);
+    }
+    // One holder imports the command line's own module; the shape's pins do not.
+    const cli = ["packages/archlang-3d/src/cli/run.ts"];
+    expect(plan(cli).picked).not.toContain(at("site-ground"));
+    expect(plan([at("curves"), "packages/archlang-3d/README.md"]).extras.some((e) => e.rule === "pins3d")).toBe(false);
+  }, 60_000);
 
   it("planTests adds them beyond --max, moves no other pick, and names each one left out once", () => {
     const run = (pins3dSecs: number) =>
