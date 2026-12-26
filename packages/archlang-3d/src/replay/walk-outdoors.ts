@@ -15,6 +15,13 @@ import type { Level, Polygon, Pt, Ring3 } from "../scene3d/types.js";
 
 /** How far (µm) over the floor a surface's top may be: it is lifted half a millimetre over each it lies on. */
 const LEVEL_UM = 10_000;
+/** Water with more than this share of it outside the walls is the site's, not a yard's; so is what a room has half of it in. */
+const OUTSIDE = 0.1;
+const HALF = 0.5;
+/** A share is read at the points of a grid of this many a side: a count, whatever the size of the plan. */
+const SAMPLES = 9;
+/** The most corners read for all of a storey's water. What is left past it stops the visitor, as a yard's does. */
+const MAX_SITE_READS = 10_000_000;
 /** Half the thickness (µm) a fence stops the visitor's body at. */
 const FENCE_HALF_UM = 25_000;
 
@@ -25,6 +32,8 @@ interface Face {
   /** Whether it lies at the storey's floor, at a level the core knows. */
   level: boolean;
   wet: boolean;
+  /** Water of the site that the storey stands over ({@link siteWater}). */
+  site: boolean;
   left: number;
   right: number;
   near: number;
@@ -37,16 +46,71 @@ export interface OutdoorFloor {
   laid: (p: Pt) => boolean;
   /** Whether a visitor can stand there: laid, not water, and no place of steps. */
   under: (p: Pt) => boolean;
-  /** Whether water, at whatever level, or a place of steps is there: it stops the visitor within the walls too. */
+  /**
+   * Whether water, at whatever level, or a place of steps is there: it stops the visitor within the walls too. Not the
+   * site's own water, which a house stands over (card RM9.608): a corridor with no `room` is walked, as its rooms are.
+   */
   shut: (p: Pt) => boolean;
   /** What a visitor out there cannot pass: fences and a balcony's railing. */
   guards: Polygon[];
 }
 
-/** What `mesh` builds of `level`'s surfaces, with the fences, or nothing where the storey has neither. */
-export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefined {
+const within = (p: Pt, poly: Polygon): boolean =>
+  where(p, poly.outer) !== false && !poly.holes?.some((h) => where(p, h) === true);
+
+/** The share of `of` that `there` holds for, read at points of it. */
+function share(of: Polygon, there: (p: Pt) => boolean): number {
+  const [xs, ys] = [of.outer.map((q) => q[0]), of.outer.map((q) => q[1])];
+  const [x0, x1, y0, y1] = [minOf(xs), maxOf(xs), minOf(ys), maxOf(ys)];
+  let [all, held] = [0, 0];
+  for (let i = 0; i < SAMPLES; i++)
+    for (let j = 0; j < SAMPLES; j++) {
+      const p: Pt = [x0 + ((x1 - x0) * (i + 0.5)) / SAMPLES, y0 + ((y1 - y0) * (j + 0.5)) / SAMPLES];
+      if (!within(p, of)) continue;
+      all++;
+      if (there(p)) held++;
+    }
+  return all === 0 ? 0 : held / all;
+}
+
+/**
+ * The water that is the site's, which goes on under the house or past its walls: a lake a house stands in, a stream
+ * under it. By the signs the assumed roof reads (`markedOpen`, `mesh/open-air.ts`): it lies outside the walls for more
+ * than a tenth, under half of a room, or for the most part under rooms. Such a surface marks no yard, and what is
+ * between the walls there is indoors. `slab`: the storey's outline.
+ */
+function siteWater(level: Level, slab: readonly Ring3[]): Set<string> {
+  const site = new Set<string>();
+  const sizeOf = (p: Polygon): number => (p.holes ?? []).reduce((n, h) => n + h.length, p.outer.length);
+  const outline = slab.map((outer): Polygon => ({ outer }));
+  const rooms = level.floors.map((f) => f.polygon);
+  const under = rooms.length ? rooms : outline;
+  let left = MAX_SITE_READS;
+  const pay = (corners: number): boolean => {
+    left -= SAMPLES ** 2 * corners;
+    return left >= 0;
+  };
+  const all = (ps: readonly Polygon[]): number => ps.reduce((n, p) => n + sizeOf(p), 0);
+  const [inOutline, inRooms] = [all(outline), all(rooms)];
+  for (const { id, surface, polygon } of level.outdoor) {
+    if (surface !== "water") continue;
+    const own = sizeOf(polygon);
+    if (!pay(own + inOutline)) break;
+    const past = share(polygon, (p) => !outline.some((r) => within(p, r))) > OUTSIDE;
+    if (past || (pay(own + inRooms) && share(polygon, (p) => rooms.some((r) => within(p, r))) > HALF)) site.add(id);
+    else if (under.some((r) => pay(own + sizeOf(r)) && share(r, (p) => within(p, polygon)) >= HALF)) site.add(id);
+  }
+  return site;
+}
+
+/**
+ * What `mesh` builds of `level`'s surfaces, with the fences, or nothing where the storey has neither. `slab`: the
+ * storey's outline ({@link siteWater}).
+ */
+export function outdoorFloor(level: Level, mesh: Mesh3D, slab: readonly Ring3[]): OutdoorFloor | undefined {
   if (!level.outdoor.length && !level.fences.length) return undefined;
   const surfaces = new Map(level.outdoor.map((o) => [o.id, o]));
+  const site = siteWater(level, slab);
   const faces: Face[] = [];
   for (const n of mesh.nodes) {
     if (n.kind !== "outdoor" || n.level !== level.level || n.part) continue;
@@ -72,6 +136,7 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
           },
           level: !unknown && up.every((y) => y >= level.elevation && y <= level.elevation + LEVEL_UM),
           wet: o.surface === "water",
+          site: site.has(o.id),
           left: Math.min(a[0], b[0], c[0]),
           right: Math.max(a[0], b[0], c[0]),
           near: Math.min(a[1], b[1], c[1]),
@@ -112,7 +177,11 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
       const f = topAt(p);
       return f?.level === true && !f.wet && !onFlight(p);
     },
-    shut: (p) => onFlight(p) || topAt(p)?.wet === true,
+    shut: (p) => {
+      if (onFlight(p)) return true;
+      const f = topAt(p);
+      return f?.wet === true && !f.site;
+    },
     guards: [
       ...level.fences.flatMap((f) => fenceRuns(f).runs.map(([a, b]) => band(a, b))),
       ...level.outdoor.flatMap((o) => (o.rail?.length ? railOf(o.polygon, o.rail) : [])),

@@ -195,7 +195,7 @@ function floorData(level: Level, extra: Stair[], height: number, rise: (s: Stair
 
   // Out on a terrace or a balcony level with the floor, as the displayed mesh builds it (card RM9.584), and in a yard
   // within the walls, which the slab's outline takes in. In a room nothing is added.
-  const out = mesh && outdoorFloor(level, mesh);
+  const out = mesh && outdoorFloor(level, mesh, slab);
   const guards = (out?.guards ?? []).map((poly) => ({ ...bounds(poly.outer), poly }));
   const stands = (p: Pt) =>
     inRoom(p) ||
