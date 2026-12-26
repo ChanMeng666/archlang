@@ -135,6 +135,7 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_UNKNOWN_THEME: "drafting",
   W_ROOM_LABEL_OUTSIDE: "drafting",
   W_DIM_NO_WALL: "drafting",
+  W_DIM_ROOM_CLEAR: "drafting",
   // A route's zero-length segment (RM9.103): a line on the sheet, like a dimension's.
   W_ROUTE_ZERO_LENGTH: "drafting",
   // The opt-in headroom lines (RM9.74, RM-D242): a room drawn without them, about the drawing.

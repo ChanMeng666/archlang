@@ -55,7 +55,7 @@ plan "My Home" {
 | `scale 1:50 [hidden]` | Drawing scale. On its own, the title block reads `NOT TO SCALE`. **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
 | `north up\|down\|left\|right\|<deg> [hidden]` | North direction — where compass north points on the page. Draws the north arrow, and orients the **compass facing** [`describe()` reports for every window](analysis.md#describe--the-semantic-summary) (and therefore what an intent `windows.facing` assertion means): with `north right`, a window on the page's right edge faces `N`. A `<deg>` bearing (clockwise from the top of the page) snaps to the nearest cardinal for that facing — an exact 45° tie rounds clockwise — while the arrow is drawn at the exact bearing. `hidden` draws no arrow and keeps the bearing: see [Hiding the sheet marks](#hiding-the-sheet-marks). | `up` |
 | `site { [street north\|south\|east\|west] [hemisphere north\|south] [boundary …] [ground <mm>] [datum <mm> "<system>"] [terrain { tri … }] }` | Where the building sits relative to its **street**, so a brief can name a direction instead of a letter. Only a `boundary` draws (the lot line); the other fields draw nothing and move nothing. It gives five directions a name (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) that `describe()`, `lint` and an intent's `windows.facing` can all use. Any one field makes a site. Without a `street` it names no direction (no `describe().site`, no intent name); a `hemisphere` alone still orients `W_ROOM_NOT_EQUATOR_FACING` and the taste aspect criterion. See [Site and orientation](#site-and-orientation). | none |
-| `dims auto [overall\|rooms\|walls\|all]` | Auto-draw dimension **chains** without hand-placing each `dim`, in the GB/T 50104 exterior convention — every chain outside the building, measured from the outer wall faces (see [Automatic dimension chains](#automatic-dimension-chains)): `overall` (one outer-face-to-outer-face span per dimensioned facade), `rooms` (the room/partition axis chain), `walls` (a walls chain on each facade, ticking both faces of every wall that meets it, plus a thickness call-out for each distinct wall thickness no walls chain states), or `all` (the openings chain + the axis chain + the overall span, and the default when no scope is given). | off |
+| `dims auto [overall\|rooms [clear]\|walls\|all]` | Auto-draw dimension **chains** without hand-placing each `dim`, in the GB/T 50104 exterior convention — every chain outside the building, measured from the outer wall faces (see [Automatic dimension chains](#automatic-dimension-chains)): `overall` (one outer-face-to-outer-face span per dimensioned facade), `rooms` (the room/partition axis chain, with optional `clear` sizes below the room areas), `walls` (a walls chain on each facade, ticking both faces of every wall that meets it, plus a thickness call-out for each distinct wall thickness no walls chain states), or `all` (the openings chain + the axis chain + the overall span, and the default when no scope is given). | off |
 | `axes { x at … y at … }` | The plan's **positioning axes** (定位轴线) — declared structural datum lines, drawn dash-dot with a labelled bubble and used as the ticks of the middle dimension chain. See [Positioning axes](#positioning-axes-定位轴线). | none |
 | `schedule rooms` | Draw the **ROOM SCHEDULE** table in the sheet's bottom band — number, name and area per room, closed by a total. Rows are derived from the rooms, never authored. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `schedule openings` | Tag every door (`D01`…) and window (`W01`…) beside it and draw the **DOOR & WINDOW SCHEDULE** — tag, room(s), width, kind and a hinged door's hand. Derived; composes with `schedule rooms`. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
@@ -2897,8 +2897,37 @@ span, and `dims auto all` all three (plus the `walls` thickness call-outs). The
 bottom and left facades are always dimensioned; the top and right are added when
 `all` finds openings of their own to chain there. A chain with fewer than two
 distinct ticks is skipped, and no chain is ever drawn inside the building.
-Dimensioning is presentation only: it never changes `describe()` or the resolved
-plan.
+Dimensioning leaves the room geometry and areas unchanged.
+
+Add `clear` on the same line as `dims auto rooms` to keep that chain and print the
+clear width × depth in millimetres below the area. For example, this bedroom
+reads **3450 × 3350 mm** between the inner faces of the four walls.
+
+```arch
+plan "Bedroom" {
+  dims auto rooms clear
+  wall exterior thickness 200 { (0,0) (3650,0) (3650,3550) (0,3550) close }
+  room at (0,0) size 3650x3550 label "Bedroom 1"
+}
+```
+
+Width runs across the page and depth down it, so a quarter turn swaps the two.
+Only rectangular rooms get the extra line. Draw the room on the wall
+centrelines. A wall that only touches the room's outline does not count.
+Each inner face must run straight between the other two faces. A lining
+that thickens part of a wall changes the width along the room, so there
+is no single width to print. An `open between` or one or more `opening`
+statements that remove the whole clear length leave no face to measure.
+A door keeps the face even when the door and an adjacent `opening` fill
+the side together. For both wall runs and openings, measure each gap
+between the ends or at a corner before rounding it once to 0.001 mm.
+A gap that rounds to zero counts as a join.
+
+A missing face, a dividing wall or an unreadable run leaves the area alone.
+`W_DIM_ROOM_CLEAR` counts these rectangles on each storey. A plan with no
+rectangular rooms anywhere gets one warning. A polygon-only storey can
+share the setting with a storey of rectangles. For the chain alone, omit `clear`.
+`dims auto all` also leaves these sizes out.
 
 A chain's extent is the rooms' (the walls' when the plan has no rooms), and its
 band starts at the building's outer wall face. `outdoor` ground, a `site`

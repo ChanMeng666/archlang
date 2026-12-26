@@ -1550,6 +1550,17 @@ interface Body {
   /** The run's own extent, before it is carried on: whether it meets a room is read on this. */
   lo0: number;
   hi0: number;
+  face?: FaceRun;
+}
+
+/** The original millimetres of one straight segment before any lattice rounding
+ * or collinear merge. Only a drawing needs the residual between adjacent ends. */
+export interface FaceRun {
+  vertical: boolean;
+  c: number;
+  half: number;
+  start: number;
+  end: number;
 }
 
 /** A curved segment's body, read by the box around the arc's extreme points (`arcExtremes`, the
@@ -1681,6 +1692,13 @@ class RunIndex {
   }
 }
 
+/** Classify a wall and its hosted openings on exactly the same lattice. */
+export function runAxis(s: WallSegment) {
+  const a = { x: halfOf(s.a.x), y: halfOf(s.a.y) };
+  const b = { x: halfOf(s.b.x), y: halfOf(s.b.y) };
+  return { a, b, vertical: a.x === b.x && a.y !== b.y, horizontal: a.y === b.y && a.x !== b.x };
+}
+
 /**
  * Build the storey's scan once (R13), charged before it allocates: one step per wall, two per
  * segment and `segments × ⌈log₂ segments⌉` for the sorts, then `O(log n)` per join query and one
@@ -1700,10 +1718,11 @@ class RunIndex {
  * Only straight horizontal and vertical walls carry a run: a run ending in an oblique or a curved
  * wall is not carried, and is counted as skipped when it meets a room. Heights are never read.
  */
-export function wallScan(ir: ResolvedPlan): WallScan {
+export function wallScan(ir: Pick<ResolvedPlan, "walls">, mode: "joined" | "faces" = "joined"): WallScan {
   let n = 0;
   for (const w of ir.walls) n += Math.max(0, w.points.length - 1) + (w.closed && w.points.length > 2 ? 1 : 0);
-  chargeSteps(ir.walls.length + 2 * n + n * bitsOf(n) + 1);
+  // A drawing keeps one raw face per segment and does its own coverage sorts.
+  chargeSteps(ir.walls.length + 2 * n + (mode === "faces" ? n : n * bitsOf(n)) + 1);
   const raw: Body[] = [];
   const curved: CurvedBody[] = [];
   const oblique: ObliqueBody[] = [];
@@ -1722,14 +1741,18 @@ export function wallScan(ir: ResolvedPlan): WallScan {
         });
         continue;
       }
-      const a = { x: halfOf(s.a.x), y: halfOf(s.a.y) };
-      const b = { x: halfOf(s.b.x), y: halfOf(s.b.y) };
-      const vertical = a.x === b.x && a.y !== b.y;
-      const horizontal = a.y === b.y && a.x !== b.x;
+      const { a, b, vertical, horizontal } = runAxis(s);
       if (vertical || horizontal) {
         const [p, q] = vertical ? [a.y, b.y] : [a.x, b.x];
         const [lo, hi] = [Math.min(p, q), Math.max(p, q)];
-        raw.push({ vertical, c: vertical ? a.x : a.y, half, lo, hi, lo0: lo, hi0: hi });
+        const body: Body = { vertical, c: vertical ? a.x : a.y, half, lo, hi, lo0: lo, hi0: hi };
+        if (mode === "faces") {
+          const axis = vertical ? "y" : "x";
+          const start = Math.min(s.a[axis], s.b[axis]);
+          const end = Math.max(s.a[axis], s.b[axis]);
+          body.face = { vertical, c: vertical ? s.a.x : s.a.y, half: s.thickness / 2, start, end };
+        }
+        raw.push(body);
       } else if (a.x !== b.x || a.y !== b.y) {
         oblique.push({
           a: { x: BigInt(a.x), y: BigInt(a.y) },
@@ -1739,6 +1762,8 @@ export function wallScan(ir: ResolvedPlan): WallScan {
       }
     }
   }
+  // Joining rounded runs here could hide or invent a gap between two faces.
+  if (mode === "faces") return { straight: raw, curved, oblique };
   const runs = mergeCollinear(raw);
   const index = [new RunIndex(runs.filter((r) => !r.vertical)), new RunIndex(runs.filter((r) => r.vertical))];
   const indexOfRun = new Map(runs.map((r, i) => [r, i] as const));
@@ -1942,8 +1967,9 @@ function measureMinClear(
   return out;
 }
 
-/** Both keep and the independent brief read these same cuts in half-lattice units. */
-export function clearSpan(r: RRoom, sc: WallScan) {
+/** A keep, an independent brief and the clear room stamp read the same wall bands.
+ * The drawing needs opposing faces, whereas a keep measures the widest free interval. */
+export function roomWallCuts(r: RRoom, sc: WallScan, runs?: FaceRun[]) {
   chargeSteps(1 + sc.straight.length + sc.curved.length + sc.oblique.length);
   const X0 = halfOf(r.at.x);
   const X1 = halfOf(r.at.x + r.size.w);
@@ -1969,6 +1995,13 @@ export function clearSpan(r: RRoom, sc: WallScan) {
       ? [b.c - b.half, b.c + b.half, b.lo0, b.hi0]
       : [b.lo0, b.hi0, b.c - b.half, b.c + b.half];
     if (!meets(x0, x1, y0, y1)) continue;
+    // A drawing checks the unrounded reach between the perpendicular faces.
+    // Only a keep or brief needs a joined body spanning the entire room.
+    if (runs && b.face) {
+      chargeSteps(1);
+      runs.push(b.face);
+      continue;
+    }
     const spans = b.vertical ? b.lo <= Y0 && b.hi >= Y1 : b.lo <= X0 && b.hi >= X1;
     if (!spans) {
       if (endsInUnread(b)) why.ends_in_curved_or_oblique++;
@@ -1984,6 +2017,12 @@ export function clearSpan(r: RRoom, sc: WallScan) {
   const reasons: KeepSkipped = {};
   for (const k of ["not_spanning", "ends_in_curved_or_oblique", "curved", "oblique"] as const)
     if (why[k] > 0) reasons[k] = why[k];
+  return { skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 };
+}
+
+/** A keep's widest spans, in half-lattice units. */
+export function clearSpan(r: RRoom, sc: WallScan) {
+  const { skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 } = roomWallCuts(r, sc);
   const across = widestFree(X0, X1, xCuts);
   const down = widestFree(Y0, Y1, yCuts);
   const clear = Math.min(across, down);

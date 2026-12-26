@@ -39,8 +39,8 @@ import type { Expr } from "../expr.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import { failExpected, failNear, missingClause, readClauses, type TailClause } from "../clause-order.js";
-import { PLAIN_SHEET_TEXT } from "../sheet-text.js";
-import type { SceneNode } from "../scene.js";
+import { PLAIN_SHEET_TEXT, type SheetText } from "../sheet-text.js";
+import type { RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import type { RBoards, RelConstraint, RRoom } from "../ir.js";
 import { chargeSteps, closest } from "../expr.js";
 import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
@@ -91,7 +91,7 @@ import {
   MAX_HATCH_SEGMENTS,
   MIN_BOARDS_PITCH_MM,
 } from "../hatches.js";
-import { LABEL_AREA_DROP, LABEL_NAME_RISE } from "../text-layout.js";
+import { LABEL_AREA_DROP, LABEL_LINE_PITCH, LABEL_NAME_RISE } from "../text-layout.js";
 import type { Theme } from "../theme.js";
 import type { FixtureMaterial } from "./fixtures-glyphs.js";
 import { parseHexColor } from "./glyph-lib.js";
@@ -243,6 +243,31 @@ export function roomLabelAnchor(r: RRoom): Point {
         ? polygonLabelPoint(r.poly)
         : { x: r.at.x + r.size.w / 2, y: r.at.y + r.size.h / 2 })
   );
+}
+
+/** The area and optional clear size move as one label. Sheet fit measures the added
+ * line at the same anchor and type size, leaving the existing area out of its width. */
+export function roomStampPrim(
+  r: RRoom,
+  centre: Point,
+  sizes: RenderSizes,
+  text: SheetText,
+  stamp: string,
+): Extract<ScenePrim, { t: "text" }> {
+  const size = sizes.areaFont;
+  const clear = r._clearSize;
+  const pitch = size * LABEL_LINE_PITCH;
+  const line = clear && `${text.num(clear[0])} × ${text.num(clear[1])} mm`;
+  const y = centre.y + (r.label ? sizes.roomFont * LABEL_AREA_DROP : 0);
+  return {
+    t: "text",
+    at: { x: centre.x, y: line && r.label ? y + pitch / 2 : y },
+    value: line ? `${stamp} ${line}` : stamp,
+    size,
+    anchor: "middle",
+    baseline: "central",
+    ...(line ? { block: { lines: [stamp, line], pitch } } : {}),
+  };
 }
 
 /**
@@ -968,7 +993,9 @@ export const room: ElementDef = {
     const r = resolved as RRoom;
     // An arc edge's floor reaches its closed-form extremes, past its chord (card ARC2).
     if (r.edges) return r.edges.flatMap((e) => (e.t === "line" ? [e.a] : arcExtremes(e.arc)));
-    return roomRing(r);
+    // The label anchor is a model point. The scale-dependent ink is measured by
+    // sheetExtents and, after label placement, by dimReach via marginInk.
+    return r._clearSize ? [...roomRing(r), roomLabelAnchor(r)] : roomRing(r);
   },
 
   /** Its authored label anchor, the one coordinate a room carries outside its floor, each arc
@@ -987,7 +1014,7 @@ export const room: ElementDef = {
   },
 
   /**
-   * At most 6 primitives (the drawing budget, `MAX_DRAW_UNITS`): its floor (a polygon or a true
+   * At most 7 units including the optional second line of the stamp: its floor (a polygon or a true
    * circle), its `floor` hatch, its name and its area, and, when its label is led off its floor
    * (card AL3b, `src/label-fit.ts`), the leader's line and dot. Only a named room whose label is not
    * pinned can be led, so only it is charged the two.
@@ -995,7 +1022,7 @@ export const room: ElementDef = {
   drawCost: (resolved) => {
     const r = resolved as RRoom;
     const leader = r.label && r.labelAt === undefined ? 2 : 0;
-    return (r.floor || r.boards ? 4 : 3) + leader;
+    return (r.floor || r.boards ? 4 : 3) + leader + (r._clearSize ? 1 : 0);
   },
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
@@ -1084,14 +1111,8 @@ export const room: ElementDef = {
     }
     nodes.push({
       layer: "labels",
-      prim: {
-        t: "text",
-        at: { x: cx, y: cy + (r.label ? sizes.roomFont * LABEL_AREA_DROP : 0) },
-        value: stamp,
-        size: sizes.areaFont,
-        anchor: "middle",
-        baseline: "central",
-      },
+      prim: roomStampPrim(r, centre, sizes, text, stamp),
+      ...(r._clearSize ? { marginInk: true } : {}),
       paint: { fill: theme.areaLabel },
     });
     return nodes;
