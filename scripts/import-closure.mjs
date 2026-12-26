@@ -10,7 +10,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CODE, resolveSpec } from "./nearest-tests.mjs";
 
-/** A string, kept as it is, or a comment. A quote inside a regular expression pairs up within its own line at worst. */
+/** A string, kept as it is, or a comment. This does not lex regular expressions. A single or double
+ * quote in one can pair within its line, and a backtick can pair across lines like a template. */
 const STRING_OR_COMMENT =
   /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
 /** `text` with its comments blanked, line ends kept. */

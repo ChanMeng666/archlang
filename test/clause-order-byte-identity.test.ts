@@ -80,8 +80,9 @@ import {
   PERMUTED,
   type PermuteApi,
   permuted,
-  surfaceDigest,
 } from "./helpers/clause-order-law.js";
+import { allStoreysDiagnosticsParts } from "./helpers/byte-identity-payload.js";
+import { sha256 } from "./helpers/byte-identity-digest.js";
 import { WHOLE } from "./corpus-digests/whole.js";
 
 /** The fewest statements of each kind one permutation must move over the examples (measured:
@@ -540,6 +541,24 @@ const BASELINE: [string, string, string][] = [
   ],
 ];
 
+// The same original is the oracle for three sweeps. Keep only the bytes they compare, and compute
+// them lazily so a single filtered test still has its oracle. Never cache a rewritten input.
+const messages = (ds: ReturnType<typeof lint>) => ds.map((d) => `${d.code}: ${d.message}`);
+const originals = new Map<string, { surface: string; drawing: string; said: string[] }>();
+function original(file: string, src: string) {
+  const known = originals.get(file);
+  if (known) return known;
+  // The shared surface payload, unjoined: every page, describe, lint, compile diagnostics.
+  const parts = allStoreysDiagnosticsParts(API, src, { world: API.worldAt(dirname(join(ROOT, file))) });
+  const result = {
+    surface: sha256(parts.join(" ")),
+    drawing: parts.slice(0, -2).join(" "),
+    said: messages(JSON.parse(parts.at(-2)!)),
+  };
+  originals.set(file, result);
+  return result;
+}
+
 suite("clause order: the byte-identity law", () => {
   it("has one row for every .arch under examples/", () => {
     expect(BASELINE.map((r) => r[2])).toEqual(archFilesUnder(ROOT, "examples"));
@@ -548,7 +567,7 @@ suite("clause order: the byte-identity law", () => {
     it(`${file} parses, draws, describes and lints as before`, () => {
       const src = readFileSync(join(ROOT, file), "utf8");
       expect(astDigest(API, src)).toBe(ast);
-      expect(surfaceDigest(API, src, join(ROOT, file))).toBe(surface);
+      expect(original(file, src).surface).toBe(surface);
     }, 30_000);
   }
 });
@@ -1209,7 +1228,13 @@ suite("clause order: a clause a statement cannot leave out is refused on that st
 
 // —— The permutation property over the examples ——————————————————————————————————————
 
-const PERMUTE_API: PermuteApi = { lex, parse: (src) => parse(src) };
+// clausesOf asks for the same token stream for every statement in the file. Both orders
+// scan that one immutable input, including the same parse tree.
+function forPermutations(src: string): PermuteApi {
+  const stream = lex(src);
+  const tree = parse(src);
+  return { lex: () => stream, parse: () => tree };
+}
 /** Every storey's SVG, then `describe()`: the drawing and the summary a permutation must not move. */
 const drawnAndDescribed = (src: string, world: World): string => {
   const out = compile(src, { noCache: true, world });
@@ -1226,9 +1251,10 @@ suite("clause order: permuting the clauses of every statement that reads them in
     it(`${file}: every storey's SVG and describe() are unchanged`, () => {
       const src = readFileSync(join(ROOT, file), "utf8");
       const world = makeNodeWorld(dirname(join(ROOT, file)));
-      const before = drawnAndDescribed(src, world);
+      const before = original(file, src).drawing;
+      const api = forPermutations(src);
       for (const [name, order] of ORDERS) {
-        const p = permuted(PERMUTE_API, src, order);
+        const p = permuted(api, src, order);
         if (Object.keys(p.count).length === 0) continue;
         expect(p.src, name).not.toBe(src);
         expect(p.src.length, name).toBe(src.length);
@@ -1242,7 +1268,7 @@ suite("clause order: permuting the clauses of every statement that reads them in
     const total: Record<string, number> = {};
     for (const file of archFilesUnder(ROOT, "examples")) {
       const src = readFileSync(join(ROOT, file), "utf8");
-      for (const [k, n] of Object.entries(permuted(PERMUTE_API, src, (p) => [...p].reverse()).count))
+      for (const [k, n] of Object.entries(permuted(forPermutations(src), src, (p) => [...p].reverse()).count))
         total[k] = (total[k] ?? 0) + n;
     }
     expect(Object.keys(PERMUTED).sort()).toEqual([...ORDER_FREE_STATEMENTS].sort());
@@ -1455,25 +1481,24 @@ const kindsToEnd = (src: string): { src: string; moved: number } => {
 const KIND_MOVE_FLOOR = 45;
 
 suite("clause order: every example's lead kind word moved to the end of its statement", () => {
+  let total = 0;
   for (const file of archFilesUnder(ROOT, "examples")) {
     const src = readFileSync(join(ROOT, file), "utf8");
     const moved = kindsToEnd(src);
+    total += moved.moved;
     if (moved.moved === 0) continue;
     it(`${file}: every storey's SVG, describe() and lint() are unchanged`, () => {
       const world = makeNodeWorld(dirname(join(ROOT, file)));
       expect(moved.src).not.toBe(src);
       expect(parseErrors(moved.src)).toEqual([]);
-      expect(drawnAndDescribed(moved.src, world)).toBe(drawnAndDescribed(src, world));
-      const said = (s: string) => lint(s, { world }).map((d) => `${d.code}: ${d.message}`);
-      expect(said(moved.src)).toEqual(said(src));
+      const before = original(file, src);
+      expect(drawnAndDescribed(moved.src, world)).toBe(before.drawing);
+      expect(messages(lint(moved.src, { world }))).toEqual(before.said);
       expect(format(moved.src)).toBe(format(src));
     }, 30_000);
   }
 
   it("moves a real number of kind words", () => {
-    let total = 0;
-    for (const file of archFilesUnder(ROOT, "examples"))
-      total += kindsToEnd(readFileSync(join(ROOT, file), "utf8")).moved;
     expect(total).toBeGreaterThanOrEqual(KIND_MOVE_FLOOR);
   });
 });
