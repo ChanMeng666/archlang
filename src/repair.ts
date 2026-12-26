@@ -626,21 +626,57 @@ function computeSwingPush(
   return { dx: best.dx, dy: best.dy };
 }
 
+/**
+ * How far (mm) from the middle of a grid step a coordinate still counts as standing on it. Only float
+ * noise is that small: a placed coordinate is a sum of numbers under 2^25 (`MODEL_RANGE_MM`), where a
+ * double is good to 7.5e-9. With the three decimals the formatter keeps, a coordinate off the middle
+ * is off it by 5e-4. A finer one inside the bound still goes to one of the two steps equally near it.
+ */
+const HALF_STEP_TOL_MM = 1e-6;
+
+/** `v` on the grid as {@link snapToGrid} puts it, but a half-step goes in the direction `away`
+ *  (+1/-1) instead of away from the plan's zero; `away` 0 is a statement written on the plan. */
+function nearestStep(v: number, grid: number, away: number): number {
+  const below = Math.floor(v / grid);
+  if (away === 0 || Math.abs(v / grid - below - 0.5) * grid > HALF_STEP_TOL_MM) return snapToGrid(v, grid);
+  return (away > 0 ? below + 1 : below) * grid;
+}
+
+/** Per plan axis, the direction (+1/-1) that leads a piece whose low corner is `at` away from the
+ *  zero its statement's numbers are measured from; 0 when they are measured from the plan's own. */
+function awayFromOwnZero(at: Point, size: { w: number; h: number }, own: OwnFrame | undefined): Point {
+  if (!own) return { x: 0, y: 0 };
+  const written = transformRect(own.toOwn, at, size).at;
+  const [x, y] = [written.x < 0 ? -1 : 1, written.y < 0 ? -1 : 1];
+  const { a, b, c, d } = own.toPlan;
+  return { x: a * x + b * y, y: c * x + d * y };
+}
+
 /** Move a fixture declared `in <room>` whose footprint has drifted out of that room
  *  back inside it — fully inside when it fits, else centred. Closed-form; null when it
  *  already sits in the room, measured by the same {@link rectInRoomBox} predicate the
- *  `W_FIXTURE_WRONG_ROOM` lint uses, so what repair clears is exactly what lint flags. */
-function computeWrongRoomPush(fr: BBox, room: BBox, grid: number): { dx: number; dy: number } | null {
+ *  `W_FIXTURE_WRONG_ROOM` lint uses, so what repair clears is exactly what lint flags.
+ *
+ *  It is the one move that rounds to the NEAREST grid step, and a half-step goes away from zero:
+ *  the zero of the frame the piece's statement is written in ({@link nearestStep}). The moves that
+ *  round outward keep their direction wherever zero is. */
+function computeWrongRoomPush(
+  fr: BBox,
+  room: BBox,
+  grid: number,
+  own: OwnFrame | undefined,
+): { dx: number; dy: number } | null {
   if (rectInRoomBox(fr, room)) return null;
   const fitX = fr.w <= room.w ? Math.min(Math.max(fr.x, room.x), room.x + room.w - fr.w) : room.x + (room.w - fr.w) / 2;
   const fitY = fr.h <= room.h ? Math.min(Math.max(fr.y, room.y), room.y + room.h - fr.h) : room.y + (room.h - fr.h) / 2;
-  const snap = (v: number, lo: number, hi: number): number => {
+  const away = awayFromOwnZero({ x: fitX, y: fitY }, fr, own);
+  const snap = (v: number, lo: number, hi: number, dir: number): number => {
     if (grid <= 0) return v;
-    const r = snapToGrid(v, grid);
+    const r = nearestStep(v, grid, dir);
     return Math.min(Math.max(r, lo), hi); // keep inside after snapping
   };
-  const newX = snap(fitX, room.x, room.x + Math.max(0, room.w - fr.w));
-  const newY = snap(fitY, room.y, room.y + Math.max(0, room.h - fr.h));
+  const newX = snap(fitX, room.x, room.x + Math.max(0, room.w - fr.w), away.x);
+  const newY = snap(fitY, room.y, room.y + Math.max(0, room.h - fr.h), away.y);
   if (newX === fr.x && newY === fr.y) return null;
   return { dx: newX - fr.x, dy: newY - fr.y };
 }
@@ -705,6 +741,8 @@ interface FixCtx {
   /** Take the comparisons of the curves near a piece's back ({@link isAgainstWall}). */
   pay: (reads: number) => boolean;
   room?: BBox;
+  /** The frame the piece's statement is written in, when a `place` carried it. */
+  own?: OwnFrame;
   earlier: Array<{ id: string; rect: BBox }>;
   walls: RWall[];
   landings: BBox[];
@@ -745,7 +783,7 @@ function nextFix(fr: BBox, ctx: FixCtx): NextFix {
     };
 
   if (ctx.room) {
-    const wr = computeWrongRoomPush(fr, ctx.room, ctx.grid);
+    const wr = computeWrongRoomPush(fr, ctx.room, ctx.grid, ctx.own);
     if (wr)
       return {
         dx: wr.dx,
@@ -2701,6 +2739,7 @@ function repairStorey(
         rotate: p.rotate,
         pay: payCurves,
         ...(p.room ? { room: p.room } : {}),
+        ...(p.own ? { own: p.own } : {}),
         earlier: earlierThan(p.ord, p.f.category),
         walls,
         landings: landingsFor(p.f.category, fr),
@@ -2935,6 +2974,8 @@ function repairStorey(
     if (o.piece && changedIds.has(o.id)) continue;
     if (notedIds.has(o.id)) continue;
     const fr = rectOfOccupant(o);
+    const rf = irFurniture[o.ord]!;
+    const own = rf._instance !== undefined ? frames.get(rf._instance) : undefined;
     // A piece repair may not rewrite is reported as "<fault> — <why it was left alone>".
     // A movable one that simply ran out of fixpoint passes keeps the pass's own advice.
     const why = o.blocked;
@@ -2947,6 +2988,7 @@ function repairStorey(
       rotate: o.rotate,
       pay: payCurves,
       ...(o.room ? { room: o.room } : {}),
+      ...(own ? { own } : {}),
       earlier: earlierThan(o.ord, o.category),
       walls,
       landings: landingsFor(o.category, fr),
@@ -2958,8 +3000,6 @@ function repairStorey(
       note(o.id, say(fix), spanOf(o.id, o.span));
       continue;
     }
-    const rf = irFurniture[o.ord]!;
-    const own = rf._instance !== undefined ? frames.get(rf._instance) : undefined;
     const verdict = orientationVerdict(
       fr,
       o.category,
