@@ -473,7 +473,7 @@ suite("no tolerance, and nothing `main` accepts is lost", () => {
 const WFR1 = "walls from rooms exterior 200 partition 100";
 /** `x` along the direction and `y` across it, as the plan writes a point or a size. */
 const pt = (d: Dir, x: string, y: string): string => (d === "left" || d === "right" ? `(${x},${y})` : `(${y},${x})`);
-const sz = (d: Dir, w: number, h: number): string =>
+const sz = (d: Dir, w: number | string, h: number | string): string =>
   d === "left" || d === "right" ? `size ${w}x${h}` : `size ${h}x${w}`;
 const back = (d: Dir): boolean => d === "left" || d === "up";
 /** Four rooms in a row, the first ending or starting on 0. */
@@ -516,16 +516,18 @@ suite("review round 1: the second reading is exact, whole and its own", () => {
     it(`${d}: a room centred half a millionth into another overlaps it`, () => {
       const [near, far] = back(d) ? ["-3000", "-6000"] : ["0", "3000"];
       const cross = d === "left" || d === "right" ? "below" : "right-of";
-      const src = (w: number): string =>
+      // Both sizes as text: 3000.000001 - 2000 in doubles is 1000.0000009999999, which gives the reading up.
+      const src = (w: string, half: string): string =>
         plan(
           `room id=a at ${pt(d, near, "0")} ${sz(d, 3000, w)}`,
-          `room id=b at ${pt(d, far, "0")} ${sz(d, 3000, w - 2000)}`,
+          `room id=b at ${pt(d, far, "0")} ${sz(d, 3000, half)}`,
           `room id=c ${DIRS[d].rel} a align ${d === "left" || d === "right" ? "middle" : "center"} ${sz(d, 3000, 1000)}`,
           `room id=d ${cross} c ${sz(d, 3000, 1000)}`,
           WFR1,
         );
-      expect(errors(src(3000)), src(3000)).toEqual([]);
-      expect(errors(src(3000.000001)), src(3000.000001)).toEqual(["E_ROOMS_OVERLAP"]);
+      const [touch, into] = [src("3000", "1000"), src("3000.000001", "1000.000001")];
+      expect(errors(touch), touch).toEqual([]);
+      expect(errors(into), into).toEqual(["E_ROOMS_OVERLAP"]);
     });
   }
 

@@ -7,8 +7,8 @@
  * has an edge that is no whole millionth, is read again here (`twoReadings`, `src/ir.ts`), and the second
  * reading stands when it is completed. So no plan that compiles is read differently.
  *
- * There is no tolerance in it. Every number in this reading stands for a whole count of millionths and is the
- * double nearest that count over 10⁶, so two are equal exactly when their counts are:
+ * There is no tolerance in it for plan source. Every number in this reading stands for a whole count of
+ * millionths and is the double nearest that count over 10⁶, so two are equal exactly when their counts are:
  *
  * - a literal must be such a number to the bit, or the reading is given up ({@link inDecimals});
  * - `+ - * / %` give the exact result, and a product or a quotient that is no whole count gives the reading up,
@@ -18,6 +18,9 @@
  *   chosen. An odd count has no decimal here: a coordinate that takes one gives the reading up
  *   ({@link onDecimals}), and a room's centre keeps its half until a statement reads it ({@link centreLine});
  * - a position that is no such sum (a share of a wall, a point on an arc) stays the double it is.
+ *
+ * A number a plugin works out itself is not plan source: `3000.000000001` passed to `ctx.snapPt` is read as a sum
+ * with noise, `3000`.
  *
  * The reading belongs to one resolution. Every entry that resolves a plan starts in doubles and puts the reading
  * back after ({@link inDoubles}), so a plugin that compiles a plan of its own gets what it gets anywhere else.
