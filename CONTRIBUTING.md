@@ -250,6 +250,8 @@ values live in the brand token block (byte-identical in `playground/src/styles/t
 - **A CLI flag or command**: `src/manifest.ts` is the single source of truth for the CLI (help, the
   reference page and the parser are all held to it). The full checklist is
   [`.claude/commands/new-cli-flag.md`](.claude/commands/new-cli-flag.md).
+- **A clause or a value on an existing statement** has a [checklist](.claude/commands/new-clause.md)
+  covering the parser, generators, readers, test tables and size limits.
 - **A lint rule, an element, a fixture family or an MCP tool**: each has its checklist in
   [`.claude/commands/`](.claude/commands/) (`new-lint-rule.md`, `new-element.md`,
   `new-fixture-family.md`, `new-mcp-tool.md`), naming every place it must be registered and the

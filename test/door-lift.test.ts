@@ -1,7 +1,7 @@
 /**
  * `door garage … lift standard|high <mm>|vertical` (card RM9.340, design
  * `docs/plans/product-roadmap/design/sectional-door-lift.md`, owner ruling RM-D397): what is read, what is refused,
- * the one rectangle drawn, and the three figures `describe()` reports. Every expected number is worked out by hand
+ * the one rectangle drawn, and the depths `describe()` reports (the headroom has `test/door-lift-headroom.test.ts`). Every expected number is worked out by hand
  * from the plan beside it, never read back from the compiler.
  */
 
@@ -118,7 +118,14 @@ suite("the drawing", () => {
     expect(height(shallow("lift standard head 4400"))).toBeGreaterThan(height(shallow("head 4400")) + 1000);
     // 2880 is the far wall's near face less 240, whatever the panel does.
     expect(lifts(shallow("lift standard head 4400"))).toEqual([
-      { kind: "standard", rises_mm: 0, overhead_depth_mm: 4400, clear_depth_mm: 2640 },
+      {
+        kind: "standard",
+        rises_mm: 0,
+        overhead_depth_mm: 4400,
+        clear_depth_mm: 2640,
+        headroom_mm: 600,
+        headroom_to: "wall",
+      },
     ]);
   });
 
@@ -143,7 +150,14 @@ suite("the drawing", () => {
   ])("placed%s: the panel stays on the room's side and the figures stay", (how, expected) => {
     expect(panel(placed(how))).toEqual(expected);
     expect(lifts(placed(how))).toEqual([
-      { kind: "high", rises_mm: 1000, overhead_depth_mm: 2000, clear_depth_mm: 4800 },
+      {
+        kind: "high",
+        rises_mm: 1000,
+        overhead_depth_mm: 2000,
+        clear_depth_mm: 4800,
+        headroom_mm: 2000,
+        headroom_to: "wall",
+      },
     ]);
   });
 
@@ -369,17 +383,41 @@ suite("clear_depth_mm: to the nearest wall face opposite", () => {
 suite("describe(), fmt and Plan JSON", () => {
   it("reports the clause, and nothing on a door without it", () => {
     expect(lifts(door("head 3500"))).toEqual([undefined]);
+    // The walls are 5000 high: 1500 above the head.
     expect(lifts(door("head 3500 lift standard"))).toEqual([
-      { kind: "standard", rises_mm: 0, overhead_depth_mm: 3500, clear_depth_mm: 8520 },
+      {
+        kind: "standard",
+        rises_mm: 0,
+        overhead_depth_mm: 3500,
+        clear_depth_mm: 8520,
+        headroom_mm: 1500,
+        headroom_to: "wall",
+      },
     ]);
     expect(lifts(door("head 3500 lift high 1200"))).toEqual([
-      { kind: "high", rises_mm: 1200, overhead_depth_mm: 2300, clear_depth_mm: 8520 },
+      {
+        kind: "high",
+        rises_mm: 1200,
+        overhead_depth_mm: 2300,
+        clear_depth_mm: 8520,
+        headroom_mm: 1500,
+        headroom_to: "wall",
+      },
     ]);
     expect(lifts(door("head 3500 lift vertical"))).toEqual([
-      { kind: "vertical", rises_mm: 3500, overhead_depth_mm: 0, clear_depth_mm: 8520 },
+      {
+        kind: "vertical",
+        rises_mm: 3500,
+        overhead_depth_mm: 0,
+        clear_depth_mm: 8520,
+        headroom_mm: 1500,
+        headroom_to: "wall",
+      },
     ]);
     // The default head is an assumption, so it is no figure of the door's.
-    expect(lifts(door("lift vertical"))).toEqual([{ kind: "vertical", overhead_depth_mm: 0, clear_depth_mm: 8520 }]);
+    expect(lifts(door("lift vertical"))).toEqual([
+      { kind: "vertical", overhead_depth_mm: 0, clear_depth_mm: 8520, headroom_omitted: "no-height" },
+    ]);
   });
 
   it("fmt writes the clause before `head`, once, and changes no byte of the drawing", () => {
@@ -407,7 +445,9 @@ suite("describe(), fmt and Plan JSON", () => {
     const bare = planFromJson(payload);
     expect(bare.diagnostics).toEqual([]);
     expect(bare.source).toMatch(/lift vertical\n/);
-    expect(lifts(bare.source!)).toEqual([{ kind: "vertical", overhead_depth_mm: 0, clear_depth_mm: 8520 }]);
+    expect(lifts(bare.source!)).toEqual([
+      { kind: "vertical", overhead_depth_mm: 0, clear_depth_mm: 8520, headroom_omitted: "no-height" },
+    ]);
     expect(planToJson(door("")).json!.openings![0]!.head).toBe(2100);
     const o = planToJson(door("head 3500 lift high 1200")).json!.openings![0]!;
     expect([o.lift, o.lift_high, o.head]).toEqual(["high", 1200, 3500]);

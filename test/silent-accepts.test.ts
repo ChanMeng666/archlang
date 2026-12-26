@@ -328,6 +328,50 @@ suite("W_GRID_SNAPPED (PS0.25, 6.10)", () => {
     ]);
   });
 
+  it("a window's `at (x,y)` is named as a door's is, each one of a row a loop draws (RM9.581)", () => {
+    const row = (at: string, wall = ""): string =>
+      plan(`  grid 100
+  wall id=w exterior thickness 200 { (0,0) (9000,0) }
+  for i in 0..3 { window at (${at},0) width 900${wall} }`);
+    expect(messages(row("1230 + i * 2000", " wall w"), "W_GRID_SNAPPED")).toEqual([
+      'Window "window_1" at (1230, 0) was snapped to (1200, 0) by `grid 100`',
+      'Window "window_2" at (3230, 0) was snapped to (3200, 0) by `grid 100`',
+      'Window "window_3" at (5230, 0) was snapped to (5200, 0) by `grid 100`',
+    ]);
+    // Only the ones that move: 1250, 3200, 5150.
+    expect(messages(row("1250 + i * 1950"), "W_GRID_SNAPPED")).toEqual([
+      'Window "window_1" at (1250, 0) was snapped to (1300, 0) by `grid 100`',
+      'Window "window_3" at (5150, 0) was snapped to (5200, 0) by `grid 100`',
+    ]);
+    expect(messages(row("1200 + i * 2000"), "W_GRID_SNAPPED")).toEqual([]);
+    expect(messages(row("1230 + i * 2000").replace("  grid 100\n", ""), "W_GRID_SNAPPED")).toEqual([]);
+    // On the grid at the place it was moved to, nothing drawn differs.
+    const svg = (src: string): string => compile(src, { noCache: true }).svg;
+    expect(svg(row("1230 + i * 2000"))).toBe(svg(row("1200 + i * 2000")));
+  });
+
+  it("a window in a placed component is judged in the component's own frame, and one `on` a wall not at all", () => {
+    const placed = (x: number, more: string): string =>
+      plan(`  grid 100
+  component Bay() {
+    wall id=w exterior thickness 200 { (0,0) (9000,0) }
+    window at (${x},0) width 900 wall w
+  }
+  place Bay() as a at (0,0)${more}`);
+    const at = (src: string): string[] => {
+      expect(compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      return messages(src, "W_GRID_SNAPPED");
+    };
+    for (const more of ["", " rotate 90", " rotate 180", " mirror x", " rotate 90 mirror y"]) {
+      expect(at(placed(1200, more)), more).toEqual([]);
+      expect(at(placed(1230, more)), more).toHaveLength(1);
+      expect(at(placed(1230, more))[0], more).toMatch(/^Window ".*" at \(1230, 0\) was snapped to \(1200, 0\) by/);
+    }
+    // A distance along a wall is not a point the author wrote (card RM1.4c).
+    const on = "  grid 100\n  wall id=w exterior thickness 200 { (0,0) (9000,0) }\n  window on w at 1230 width 900";
+    expect(at(plan(on))).toEqual([]);
+  });
+
   it("points at the value as written, a `let` name included, not at the whole statement", () => {
     const lines = [
       "  wall id=w exterior thickness 250 { (0,0) (30000,0) }",
