@@ -195,7 +195,7 @@ function dropped(source: string, tokens: Token[], diagnostics: readonly Diagnost
   return out;
 }
 
-function analyze(source: string, registry: Registry, completionAt?: number): Analysis | undefined {
+function analyze(source: string, registry: Registry, cursor?: Span): Analysis | undefined {
   // The parse memo is keyed by registry, and `compile()` uses the core's own built-in one: passing the
   // documented copy would parse every version of the text twice.
   const { plan, diagnostics } = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
@@ -218,7 +218,7 @@ function analyze(source: string, registry: Registry, completionAt?: number): Ana
     if (!ok && sp) opaque.push(sp);
   });
   const exprsOf = (s: Statement): readonly Expr[] => plugged.get(s) ?? statementExprs(s);
-  return { plan, tokens, opaque, ...resolveNames(plan, tokens, exprsOf, isBuiltin, completionAt) };
+  return { plan, tokens, opaque, ...resolveNames(plan, tokens, exprsOf, isBuiltin, cursor) };
 }
 
 /** The name written at `offset` and what it means: an id, a label or a keyword spelt like a
@@ -738,7 +738,10 @@ export function completion(
     });
   for (const [name, sig] of Object.entries(BUILTIN_SIGS)) items.push({ label: name, kind: "function", detail: sig });
 
-  const a = analyze(source, registry, caret);
+  // A recovered statement ends at its last token. Keep the gap to the caret on this line.
+  let start = caret;
+  while (source[start - 1] === " " || source[start - 1] === "\t") start--;
+  const a = analyze(source, registry, { start, end: caret });
   if (a) {
     for (let i = 0; i < a.bindings.length; i++) {
       const b = a.bindings[i]!;

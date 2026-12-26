@@ -59,8 +59,9 @@ Two pairs overlap:
 A refused `--json` request carries `ok: false` and `error_kind`. For `source`, inspect the plan and its
 diagnostics. For `arguments`, correct the request. For `environment`, check files, permissions or optional
 dependencies. For `internal`, report the failure. A failed `batch` or `md` also identifies the kind on each
-failed file or block. A `validate` verdict, a completed score or a working link can return `ok: false`
-without refusing the request. Usage errors that print only to stderr have no JSON envelope.
+failed file or block. A `validate` verdict, a completed score, a working link or a failed `impact` lock
+on two resolved plans can return `ok: false` without `error_kind`. Usage errors that print only to
+stderr have no JSON envelope.
 
 ## Output formats
 
