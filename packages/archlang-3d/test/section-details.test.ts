@@ -489,7 +489,7 @@ describe("two solids that share a sloping plane leave no slit between them (card
   });
 });
 
-describe("a slit closed under a very low roof leaves no dot (card RM9.623)", { timeout: 30_000 }, () => {
+describe("a slit closed under a very low roof leaves no dot (card RM9.623)", () => {
   // Along a plane that falls 0.3 degrees 2 µm of height is 382 µm of the view, more than a jog may be long.
   const variants = [
     [20, 2850, 0.3],
