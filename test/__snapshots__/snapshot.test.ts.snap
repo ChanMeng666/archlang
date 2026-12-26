@@ -12596,9 +12596,9 @@ exports[`golden SVG snapshots > renders tiny-house.arch deterministically 1`] = 
 `;
 
 exports[`golden SVG snapshots > renders townhouse.arch as one page per level > townhouse.arch L1 1`] = `
-"<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="297mm" height="420mm" viewBox="-5031.25 -4450 14850 21000" font-family="Helvetica, Arial, sans-serif">
+"<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="297mm" height="420mm" viewBox="-5031.25 -4400 14850 21000" font-family="Helvetica, Arial, sans-serif">
 <defs><pattern id="poche" patternUnits="userSpaceOnUse" width="60" height="60" patternTransform="rotate(45)"><rect width="60" height="60" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="60" stroke="#b9b1a4" stroke-width="6.3"/></pattern></defs>
-<rect x="-5031.25" y="-4450" width="14850" height="21000" fill="#ffffff"/>
+<rect x="-5031.25" y="-4400" width="14850" height="21000" fill="#ffffff"/>
 <g id="A-FLOR" inkscape:groupmode="layer" inkscape:label="A-FLOR">
 <polygon points="3200,0 5200,0 5200,7000 3200,7000" fill="#fbfaf7"/>
 <polygon points="0,0 3200,0 3200,4600 0,4600" fill="#fbfaf7"/>
@@ -12726,8 +12726,8 @@ exports[`golden SVG snapshots > renders townhouse.arch as one page per level > t
 <polygon points="2260,10850 2260,10910 540,10910 540,10850" fill="none" stroke="#1b1b1b" stroke-width="9"/>
 </g>
 <g id="A-ANNO-TEXT" inkscape:groupmode="layer" inkscape:label="A-ANNO-TEXT">
-<text x="3600" y="2415" font-size="175" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
-<text x="3600" y="2607.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">11.9 m²</text>
+<text x="3600" y="3465" font-size="175" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
+<text x="3600" y="3657.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">11.9 m²</text>
 <text x="1600" y="2265" font-size="175" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Living</text>
 <text x="1600" y="2457.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">13.0 m²</text>
 <text x="1600" y="5765" font-size="175" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Cloakroom</text>
@@ -12856,23 +12856,16 @@ exports[`golden SVG snapshots > renders townhouse.arch as one page per level > t
 <line x1="5307.57" y1="-892.43" x2="5392.43" y2="-807.57" stroke="#0E5484" stroke-width="9"/>
 <line x1="-192.43" y1="-892.43" x2="-107.57" y2="-807.57" stroke="#0E5484" stroke-width="9"/>
 <text x="2600" y="-937.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 2600 -937.5)">5500</text>
-<line x1="1625" y1="7050" x2="1625" y2="6950" stroke="#0E5484" stroke-width="9"/>
-<line x1="1667.43" y1="7007.57" x2="1582.57" y2="7092.43" stroke="#0E5484" stroke-width="9"/>
-<line x1="1667.43" y1="6907.57" x2="1582.57" y2="6992.43" stroke="#0E5484" stroke-width="9"/>
-<text x="1625" y="6771.25" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 1625 6771.25)">100</text>
-<line x1="3100" y1="3650" x2="3300" y2="3650" stroke="#0E5484" stroke-width="9"/>
-<line x1="3142.43" y1="3692.43" x2="3057.57" y2="3607.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="3342.43" y1="3692.43" x2="3257.57" y2="3607.57" stroke="#0E5484" stroke-width="9"/>
-<text x="3478.75" y="3650" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 3478.75 3650)">200</text>
 <line x1="5050" y1="3550" x2="5350" y2="3550" stroke="#0E5484" stroke-width="9"/>
 <line x1="5092.43" y1="3592.43" x2="5007.57" y2="3507.57" stroke="#0E5484" stroke-width="9"/>
 <line x1="5392.43" y1="3592.43" x2="5307.57" y2="3507.57" stroke="#0E5484" stroke-width="9"/>
 <text x="5528.75" y="3550" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 5528.75 3550)">300</text>
+<text x="1785" y="11800" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central">Wall thickness: exterior 300 · interior 100, 200</text>
 </g>
 <g><polygon points="6016.25,-1672.5 5903.75,-1312.5 6016.25,-1391.25 6128.75,-1312.5" fill="#333333" transform="rotate(0 6016.25 -1447.5)"/><text x="6016.25" y="-1776.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
-<g><rect x="-4281.25" y="14650" width="500" height="70" fill="#333333"/><rect x="-3781.25" y="14650" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-4281.25" y="14820" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-3281.25" y="14820" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
-<g><rect x="7368.75" y="14650" width="1700" height="1150" fill="none" stroke="#333333" stroke-width="9"/><text x="7453.75" y="14765" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="8983.75" y="14765" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Three-storey Terrace</text><text x="7453.75" y="14995" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="8983.75" y="14995" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="7368.75" y1="14880" x2="9068.75" y2="14880" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15225" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="8983.75" y="15225" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="7368.75" y1="15110" x2="9068.75" y2="15110" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15455" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="8983.75" y="15455" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="7368.75" y1="15340" x2="9068.75" y2="15340" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15685" font-size="76" fill="#888888" dominant-baseline="central">LEVEL</text><text x="8983.75" y="15685" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1 — Ground floor</text><line x1="7368.75" y1="15570" x2="9068.75" y2="15570" stroke="#333333" stroke-width="4.5"/></g>
-<text x="-4781.25" y="16425" font-size="125" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
+<g><rect x="-4281.25" y="14700" width="500" height="70" fill="#333333"/><rect x="-3781.25" y="14700" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-4281.25" y="14870" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-3281.25" y="14870" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
+<g><rect x="7368.75" y="14700" width="1700" height="1150" fill="none" stroke="#333333" stroke-width="9"/><text x="7453.75" y="14815" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="8983.75" y="14815" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Three-storey Terrace</text><text x="7453.75" y="15045" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="8983.75" y="15045" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="7368.75" y1="14930" x2="9068.75" y2="14930" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15275" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="8983.75" y="15275" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="7368.75" y1="15160" x2="9068.75" y2="15160" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15505" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="8983.75" y="15505" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="7368.75" y1="15390" x2="9068.75" y2="15390" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15735" font-size="76" fill="#888888" dominant-baseline="central">LEVEL</text><text x="8983.75" y="15735" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1 — Ground floor</text><line x1="7368.75" y1="15620" x2="9068.75" y2="15620" stroke="#333333" stroke-width="4.5"/></g>
+<text x="-4781.25" y="16475" font-size="125" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>"
 `;
 
@@ -13417,9 +13410,9 @@ exports[`golden SVG snapshots > renders townhouse.arch as one page per level > t
 `;
 
 exports[`golden SVG snapshots > renders transit-hall.arch deterministically 1`] = `
-"<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="594mm" height="420mm" viewBox="-15200 -10540 118800 84000" font-family="Helvetica, Arial, sans-serif">
+"<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="594mm" height="420mm" viewBox="-15200 -10065 118800 84000" font-family="Helvetica, Arial, sans-serif">
 <defs><pattern id="hatch-concrete" patternUnits="userSpaceOnUse" width="384" height="384"><rect width="384" height="384" fill="#e9e4db"/><circle cx="96" cy="115.2" r="32.4" fill="#b9b1a4"/><circle cx="268.8" cy="238.08" r="21.6" fill="#b9b1a4"/><circle cx="172.8" cy="326.4" r="27" fill="#b9b1a4"/></pattern><pattern id="poche" patternUnits="userSpaceOnUse" width="240" height="240" patternTransform="rotate(45)"><rect width="240" height="240" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="240" stroke="#b9b1a4" stroke-width="25.2"/></pattern></defs>
-<rect x="-15200" y="-10540" width="118800" height="84000" fill="#ffffff"/>
+<rect x="-15200" y="-10065" width="118800" height="84000" fill="#ffffff"/>
 <g id="A-FLOR" inkscape:groupmode="layer" inkscape:label="A-FLOR">
 <polygon points="0,14000 12000,14000 12000,20500 0,20500" fill="#fbfaf7"/>
 <polygon points="0,20500 12000,20500 12000,27000 0,27000" fill="#fbfaf7"/>
@@ -13435,30 +13428,30 @@ exports[`golden SVG snapshots > renders transit-hall.arch deterministically 1`] 
 <polygon points="80000,36000 90000,36000 90000,40000 80000,40000" fill="#fbfaf7"/>
 </g>
 <g id="A-GRID" inkscape:groupmode="layer" inkscape:label="A-GRID">
-<line x1="0" y1="-800" x2="0" y2="44550" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
-<circle cx="0" cy="45000" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
-<text x="0" y="45000" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">1</text>
-<line x1="12000" y1="-800" x2="12000" y2="44550" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
-<circle cx="12000" cy="45000" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
-<text x="12000" y="45000" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">2</text>
-<line x1="24000" y1="-800" x2="24000" y2="44550" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
-<circle cx="24000" cy="45000" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
-<text x="24000" y="45000" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">3</text>
-<line x1="36000" y1="-800" x2="36000" y2="44550" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
-<circle cx="36000" cy="45000" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
-<text x="36000" y="45000" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">4</text>
-<line x1="48000" y1="-800" x2="48000" y2="44550" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
-<circle cx="48000" cy="45000" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
-<text x="48000" y="45000" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">5</text>
-<line x1="60000" y1="-800" x2="60000" y2="44550" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
-<circle cx="60000" cy="45000" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
-<text x="60000" y="45000" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">6</text>
-<line x1="72000" y1="-800" x2="72000" y2="44550" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
-<circle cx="72000" cy="45000" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
-<text x="72000" y="45000" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">7</text>
-<line x1="90000" y1="-800" x2="90000" y2="44550" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
-<circle cx="90000" cy="45000" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
-<text x="90000" y="45000" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">8</text>
+<line x1="0" y1="-800" x2="0" y2="45500" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
+<circle cx="0" cy="45950" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
+<text x="0" y="45950" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">1</text>
+<line x1="12000" y1="-800" x2="12000" y2="45500" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
+<circle cx="12000" cy="45950" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
+<text x="12000" y="45950" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">2</text>
+<line x1="24000" y1="-800" x2="24000" y2="45500" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
+<circle cx="24000" cy="45950" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
+<text x="24000" y="45950" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">3</text>
+<line x1="36000" y1="-800" x2="36000" y2="45500" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
+<circle cx="36000" cy="45950" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
+<text x="36000" y="45950" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">4</text>
+<line x1="48000" y1="-800" x2="48000" y2="45500" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
+<circle cx="48000" cy="45950" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
+<text x="48000" y="45950" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">5</text>
+<line x1="60000" y1="-800" x2="60000" y2="45500" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
+<circle cx="60000" cy="45950" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
+<text x="60000" y="45950" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">6</text>
+<line x1="72000" y1="-800" x2="72000" y2="45500" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
+<circle cx="72000" cy="45950" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
+<text x="72000" y="45950" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">7</text>
+<line x1="90000" y1="-800" x2="90000" y2="45500" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
+<circle cx="90000" cy="45950" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
+<text x="90000" y="45950" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">8</text>
 <line x1="90800" y1="40000" x2="-4550" y2="40000" stroke="#0E5484" stroke-width="36" stroke-dasharray="432 108 108 108"/>
 <circle cx="-5000" cy="40000" r="450" fill="none" stroke="#0E5484" stroke-width="36"/>
 <text x="-5000" y="40000" font-size="450" fill="#0E5484" text-anchor="middle" dominant-baseline="central">A</text>
@@ -14082,8 +14075,8 @@ exports[`golden SVG snapshots > renders transit-hall.arch deterministically 1`] 
 <text x="6000" y="30880" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">73.7 m²</text>
 <text x="6000" y="36610" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Kiosk 4</text>
 <text x="6000" y="37380" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">72.5 m²</text>
-<text x="31500" y="6860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Paid Concourse</text>
-<text x="31500" y="7630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">1223.0 m²</text>
+<text x="45000" y="1260" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Paid Concourse</text>
+<text x="45000" y="2030" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">1223.0 m²</text>
 <text x="44000" y="26860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Unpaid Concourse</text>
 <text x="44000" y="27630" font-size="500" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">1636.5 m²</text>
 <text x="78000" y="26860" font-size="700" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Lobby</text>
@@ -14520,128 +14513,117 @@ exports[`golden SVG snapshots > renders transit-hall.arch deterministically 1`] 
 <line x1="93169.71" y1="40030.29" x2="92830.29" y2="40369.71" stroke="#0E5484" stroke-width="36"/>
 <line x1="93169.71" y1="-369.71" x2="92830.29" y2="-30.29" stroke="#0E5484" stroke-width="36"/>
 <text x="93350" y="20000" font-size="500" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 93350 20000)">40400</text>
-<line x1="11900" y1="19425" x2="12100" y2="19425" stroke="#0E5484" stroke-width="36"/>
-<line x1="12069.71" y1="19594.71" x2="11730.29" y2="19255.29" stroke="#0E5484" stroke-width="36"/>
-<line x1="12269.71" y1="19594.71" x2="11930.29" y2="19255.29" stroke="#0E5484" stroke-width="36"/>
-<text x="12815" y="19425" font-size="500" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 12815 19425)">200</text>
-<line x1="62850" y1="14150" x2="62850" y2="13850" stroke="#0E5484" stroke-width="36"/>
-<line x1="63019.71" y1="13980.29" x2="62680.29" y2="14319.71" stroke="#0E5484" stroke-width="36"/>
-<line x1="63019.71" y1="13680.29" x2="62680.29" y2="14019.71" stroke="#0E5484" stroke-width="36"/>
-<text x="62850" y="13135" font-size="500" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 62850 13135)">300</text>
-<line x1="45000" y1="200" x2="45000" y2="-200" stroke="#0E5484" stroke-width="36"/>
-<line x1="45169.71" y1="30.29" x2="44830.29" y2="369.71" stroke="#0E5484" stroke-width="36"/>
-<line x1="45169.71" y1="-369.71" x2="44830.29" y2="-30.29" stroke="#0E5484" stroke-width="36"/>
-<text x="45000" y="915" font-size="500" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 45000 915)">400</text>
+<text x="4640" y="44300" font-size="500" fill="#0E5484" text-anchor="middle" dominant-baseline="central"><tspan x="4640" y="44000">Wall thickness: exterior 400</tspan><tspan font-size="0" xml:space="preserve"> </tspan><tspan x="4640" y="44600">interior 200, 300</tspan></text>
 </g>
 <g id="A-ANNO" inkscape:groupmode="layer" inkscape:label="A-ANNO">
-<polygon points="-200,51130 12100,51130 12100,66770 -200,66770" fill="none" stroke="#333333" stroke-width="36"/>
-<text x="-56" y="51470" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central" font-weight="600">ROOM SCHEDULE</text>
-<line x1="-200" y1="51810" x2="12100" y2="51810" stroke="#333333" stroke-width="36"/>
-<text x="350" y="52150" font-size="304" fill="#888888" text-anchor="middle" dominant-baseline="central" font-weight="600">NO.</text>
-<text x="1044" y="52150" font-size="304" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">NAME</text>
-<text x="9156" y="52150" font-size="304" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">AREA (CENTRELINE, m²)</text>
-<text x="11956" y="52150" font-size="304" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">NET AREA (m²)</text>
-<line x1="-200" y1="52490" x2="12100" y2="52490" stroke="#333333" stroke-width="36"/>
-<text x="-56" y="52830" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">Paid</text>
-<text x="350" y="53510" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">01</text>
-<text x="1044" y="53510" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Paid Concourse</text>
-<text x="9156" y="53510" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">1260.00</text>
-<text x="11956" y="53510" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">1223.04</text>
-<line x1="900" y1="53170" x2="900" y2="53850" stroke="#333333" stroke-width="26"/>
-<line x1="4900" y1="53170" x2="4900" y2="53850" stroke="#333333" stroke-width="26"/>
-<line x1="9300" y1="53170" x2="9300" y2="53850" stroke="#333333" stroke-width="26"/>
-<line x1="-200" y1="53850" x2="12100" y2="53850" stroke="#333333" stroke-width="26"/>
-<text x="-56" y="54190" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">SUBTOTAL</text>
-<text x="9156" y="54190" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">1260.00</text>
-<text x="11956" y="54190" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">1223.04</text>
-<line x1="-200" y1="54530" x2="12100" y2="54530" stroke="#333333" stroke-width="36"/>
-<text x="-56" y="54870" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">Unpaid</text>
-<text x="350" y="55550" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">02</text>
-<text x="1044" y="55550" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Unpaid Concourse</text>
-<text x="9156" y="55550" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">1664.00</text>
-<text x="11956" y="55550" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">1636.47</text>
-<line x1="-200" y1="55890" x2="12100" y2="55890" stroke="#333333" stroke-width="26"/>
-<text x="350" y="56230" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">03</text>
-<text x="1044" y="56230" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Lobby</text>
-<text x="9156" y="56230" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">104.00</text>
-<text x="11956" y="56230" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">97.47</text>
-<line x1="-200" y1="56570" x2="12100" y2="56570" stroke="#333333" stroke-width="26"/>
-<text x="350" y="56910" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">04</text>
-<text x="1044" y="56910" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">WC Women</text>
-<text x="9156" y="56910" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">70.00</text>
-<text x="11956" y="56910" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">65.47</text>
-<line x1="-200" y1="57250" x2="12100" y2="57250" stroke="#333333" stroke-width="26"/>
-<text x="350" y="57590" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">05</text>
-<text x="1044" y="57590" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">WC Men</text>
-<text x="9156" y="57590" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">70.00</text>
-<text x="11956" y="57590" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">65.96</text>
-<line x1="-200" y1="57930" x2="12100" y2="57930" stroke="#333333" stroke-width="26"/>
-<text x="350" y="58270" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">06</text>
-<text x="1044" y="58270" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Accessible WC</text>
-<text x="9156" y="58270" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">40.00</text>
-<text x="11956" y="58270" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">36.86</text>
-<line x1="900" y1="55210" x2="900" y2="58610" stroke="#333333" stroke-width="26"/>
-<line x1="4900" y1="55210" x2="4900" y2="58610" stroke="#333333" stroke-width="26"/>
-<line x1="9300" y1="55210" x2="9300" y2="58610" stroke="#333333" stroke-width="26"/>
-<line x1="-200" y1="58610" x2="12100" y2="58610" stroke="#333333" stroke-width="26"/>
-<text x="-56" y="58950" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">SUBTOTAL</text>
-<text x="9156" y="58950" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">1948.00</text>
-<text x="11956" y="58950" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">1902.23</text>
-<line x1="-200" y1="59290" x2="12100" y2="59290" stroke="#333333" stroke-width="36"/>
-<text x="-56" y="59630" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">Back of house</text>
-<text x="350" y="60310" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">07</text>
-<text x="1044" y="60310" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Staff Room</text>
-<text x="9156" y="60310" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">40.00</text>
-<text x="11956" y="60310" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">36.86</text>
-<line x1="-200" y1="60650" x2="12100" y2="60650" stroke="#333333" stroke-width="26"/>
-<text x="350" y="60990" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">08</text>
-<text x="1044" y="60990" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Control Room</text>
-<text x="9156" y="60990" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">40.00</text>
-<text x="11956" y="60990" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">35.89</text>
-<line x1="900" y1="59970" x2="900" y2="61330" stroke="#333333" stroke-width="26"/>
-<line x1="4900" y1="59970" x2="4900" y2="61330" stroke="#333333" stroke-width="26"/>
-<line x1="9300" y1="59970" x2="9300" y2="61330" stroke="#333333" stroke-width="26"/>
-<line x1="-200" y1="61330" x2="12100" y2="61330" stroke="#333333" stroke-width="26"/>
-<text x="-56" y="61670" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">SUBTOTAL</text>
-<text x="9156" y="61670" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">80.00</text>
-<text x="11956" y="61670" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">72.75</text>
-<line x1="-200" y1="62010" x2="12100" y2="62010" stroke="#333333" stroke-width="36"/>
-<text x="-56" y="62350" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">(no zone)</text>
-<text x="350" y="63030" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">09</text>
-<text x="1044" y="63030" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Kiosk 1</text>
-<text x="9156" y="63030" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">78.00</text>
-<text x="11956" y="63030" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">73.13</text>
-<line x1="-200" y1="63370" x2="12100" y2="63370" stroke="#333333" stroke-width="26"/>
-<text x="350" y="63710" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">10</text>
-<text x="1044" y="63710" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Kiosk 2</text>
-<text x="9156" y="63710" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">78.00</text>
-<text x="11956" y="63710" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">73.71</text>
-<line x1="-200" y1="64050" x2="12100" y2="64050" stroke="#333333" stroke-width="26"/>
-<text x="350" y="64390" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">11</text>
-<text x="1044" y="64390" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Kiosk 3</text>
-<text x="9156" y="64390" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">78.00</text>
-<text x="11956" y="64390" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">73.71</text>
-<line x1="-200" y1="64730" x2="12100" y2="64730" stroke="#333333" stroke-width="26"/>
-<text x="350" y="65070" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">12</text>
-<text x="1044" y="65070" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Kiosk 4</text>
-<text x="9156" y="65070" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">78.00</text>
-<text x="11956" y="65070" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">72.54</text>
-<line x1="900" y1="62690" x2="900" y2="65410" stroke="#333333" stroke-width="26"/>
-<line x1="4900" y1="62690" x2="4900" y2="65410" stroke="#333333" stroke-width="26"/>
-<line x1="9300" y1="62690" x2="9300" y2="65410" stroke="#333333" stroke-width="26"/>
-<line x1="-200" y1="65410" x2="12100" y2="65410" stroke="#333333" stroke-width="26"/>
-<text x="-56" y="65750" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">SUBTOTAL</text>
-<text x="9156" y="65750" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">312.00</text>
-<text x="11956" y="65750" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">293.09</text>
-<line x1="-200" y1="66090" x2="12100" y2="66090" stroke="#333333" stroke-width="36"/>
-<text x="-56" y="66430" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central" font-weight="600">TOTAL</text>
-<text x="9156" y="66430" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central" font-weight="600">3600.00</text>
-<text x="11956" y="66430" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central" font-weight="600">3491.11</text>
+<polygon points="-200,52080 12100,52080 12100,67720 -200,67720" fill="none" stroke="#333333" stroke-width="36"/>
+<text x="-56" y="52420" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central" font-weight="600">ROOM SCHEDULE</text>
+<line x1="-200" y1="52760" x2="12100" y2="52760" stroke="#333333" stroke-width="36"/>
+<text x="350" y="53100" font-size="304" fill="#888888" text-anchor="middle" dominant-baseline="central" font-weight="600">NO.</text>
+<text x="1044" y="53100" font-size="304" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">NAME</text>
+<text x="9156" y="53100" font-size="304" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">AREA (CENTRELINE, m²)</text>
+<text x="11956" y="53100" font-size="304" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">NET AREA (m²)</text>
+<line x1="-200" y1="53440" x2="12100" y2="53440" stroke="#333333" stroke-width="36"/>
+<text x="-56" y="53780" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">Paid</text>
+<text x="350" y="54460" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">01</text>
+<text x="1044" y="54460" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Paid Concourse</text>
+<text x="9156" y="54460" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">1260.00</text>
+<text x="11956" y="54460" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">1223.04</text>
+<line x1="900" y1="54120" x2="900" y2="54800" stroke="#333333" stroke-width="26"/>
+<line x1="4900" y1="54120" x2="4900" y2="54800" stroke="#333333" stroke-width="26"/>
+<line x1="9300" y1="54120" x2="9300" y2="54800" stroke="#333333" stroke-width="26"/>
+<line x1="-200" y1="54800" x2="12100" y2="54800" stroke="#333333" stroke-width="26"/>
+<text x="-56" y="55140" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">SUBTOTAL</text>
+<text x="9156" y="55140" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">1260.00</text>
+<text x="11956" y="55140" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">1223.04</text>
+<line x1="-200" y1="55480" x2="12100" y2="55480" stroke="#333333" stroke-width="36"/>
+<text x="-56" y="55820" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">Unpaid</text>
+<text x="350" y="56500" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">02</text>
+<text x="1044" y="56500" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Unpaid Concourse</text>
+<text x="9156" y="56500" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">1664.00</text>
+<text x="11956" y="56500" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">1636.47</text>
+<line x1="-200" y1="56840" x2="12100" y2="56840" stroke="#333333" stroke-width="26"/>
+<text x="350" y="57180" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">03</text>
+<text x="1044" y="57180" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Lobby</text>
+<text x="9156" y="57180" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">104.00</text>
+<text x="11956" y="57180" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">97.47</text>
+<line x1="-200" y1="57520" x2="12100" y2="57520" stroke="#333333" stroke-width="26"/>
+<text x="350" y="57860" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">04</text>
+<text x="1044" y="57860" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">WC Women</text>
+<text x="9156" y="57860" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">70.00</text>
+<text x="11956" y="57860" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">65.47</text>
+<line x1="-200" y1="58200" x2="12100" y2="58200" stroke="#333333" stroke-width="26"/>
+<text x="350" y="58540" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">05</text>
+<text x="1044" y="58540" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">WC Men</text>
+<text x="9156" y="58540" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">70.00</text>
+<text x="11956" y="58540" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">65.96</text>
+<line x1="-200" y1="58880" x2="12100" y2="58880" stroke="#333333" stroke-width="26"/>
+<text x="350" y="59220" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">06</text>
+<text x="1044" y="59220" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Accessible WC</text>
+<text x="9156" y="59220" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">40.00</text>
+<text x="11956" y="59220" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">36.86</text>
+<line x1="900" y1="56160" x2="900" y2="59560" stroke="#333333" stroke-width="26"/>
+<line x1="4900" y1="56160" x2="4900" y2="59560" stroke="#333333" stroke-width="26"/>
+<line x1="9300" y1="56160" x2="9300" y2="59560" stroke="#333333" stroke-width="26"/>
+<line x1="-200" y1="59560" x2="12100" y2="59560" stroke="#333333" stroke-width="26"/>
+<text x="-56" y="59900" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">SUBTOTAL</text>
+<text x="9156" y="59900" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">1948.00</text>
+<text x="11956" y="59900" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">1902.23</text>
+<line x1="-200" y1="60240" x2="12100" y2="60240" stroke="#333333" stroke-width="36"/>
+<text x="-56" y="60580" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">Back of house</text>
+<text x="350" y="61260" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">07</text>
+<text x="1044" y="61260" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Staff Room</text>
+<text x="9156" y="61260" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">40.00</text>
+<text x="11956" y="61260" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">36.86</text>
+<line x1="-200" y1="61600" x2="12100" y2="61600" stroke="#333333" stroke-width="26"/>
+<text x="350" y="61940" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">08</text>
+<text x="1044" y="61940" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Control Room</text>
+<text x="9156" y="61940" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">40.00</text>
+<text x="11956" y="61940" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">35.89</text>
+<line x1="900" y1="60920" x2="900" y2="62280" stroke="#333333" stroke-width="26"/>
+<line x1="4900" y1="60920" x2="4900" y2="62280" stroke="#333333" stroke-width="26"/>
+<line x1="9300" y1="60920" x2="9300" y2="62280" stroke="#333333" stroke-width="26"/>
+<line x1="-200" y1="62280" x2="12100" y2="62280" stroke="#333333" stroke-width="26"/>
+<text x="-56" y="62620" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">SUBTOTAL</text>
+<text x="9156" y="62620" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">80.00</text>
+<text x="11956" y="62620" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">72.75</text>
+<line x1="-200" y1="62960" x2="12100" y2="62960" stroke="#333333" stroke-width="36"/>
+<text x="-56" y="63300" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">(no zone)</text>
+<text x="350" y="63980" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">09</text>
+<text x="1044" y="63980" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Kiosk 1</text>
+<text x="9156" y="63980" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">78.00</text>
+<text x="11956" y="63980" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">73.13</text>
+<line x1="-200" y1="64320" x2="12100" y2="64320" stroke="#333333" stroke-width="26"/>
+<text x="350" y="64660" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">10</text>
+<text x="1044" y="64660" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Kiosk 2</text>
+<text x="9156" y="64660" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">78.00</text>
+<text x="11956" y="64660" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">73.71</text>
+<line x1="-200" y1="65000" x2="12100" y2="65000" stroke="#333333" stroke-width="26"/>
+<text x="350" y="65340" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">11</text>
+<text x="1044" y="65340" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Kiosk 3</text>
+<text x="9156" y="65340" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">78.00</text>
+<text x="11956" y="65340" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">73.71</text>
+<line x1="-200" y1="65680" x2="12100" y2="65680" stroke="#333333" stroke-width="26"/>
+<text x="350" y="66020" font-size="380" fill="#333333" text-anchor="middle" dominant-baseline="central">12</text>
+<text x="1044" y="66020" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central">Kiosk 4</text>
+<text x="9156" y="66020" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">78.00</text>
+<text x="11956" y="66020" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">72.54</text>
+<line x1="900" y1="63640" x2="900" y2="66360" stroke="#333333" stroke-width="26"/>
+<line x1="4900" y1="63640" x2="4900" y2="66360" stroke="#333333" stroke-width="26"/>
+<line x1="9300" y1="63640" x2="9300" y2="66360" stroke="#333333" stroke-width="26"/>
+<line x1="-200" y1="66360" x2="12100" y2="66360" stroke="#333333" stroke-width="26"/>
+<text x="-56" y="66700" font-size="380" fill="#888888" text-anchor="start" dominant-baseline="central" font-weight="600">SUBTOTAL</text>
+<text x="9156" y="66700" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">312.00</text>
+<text x="11956" y="66700" font-size="380" fill="#888888" text-anchor="end" dominant-baseline="central" font-weight="600">293.09</text>
+<line x1="-200" y1="67040" x2="12100" y2="67040" stroke="#333333" stroke-width="36"/>
+<text x="-56" y="67380" font-size="380" fill="#333333" text-anchor="start" dominant-baseline="central" font-weight="600">TOTAL</text>
+<text x="9156" y="67380" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central" font-weight="600">3600.00</text>
+<text x="11956" y="67380" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central" font-weight="600">3491.11</text>
 </g>
 <g><polygon points="95300,-6290 94850,-4850 95300,-5165 95750,-4850" fill="#333333" transform="rotate(0 95300 -5390)"/><text x="95300" y="-6706" font-size="520" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
-<g><rect x="-200" y="46450" width="2500" height="280" fill="#333333"/><rect x="2300" y="46450" width="2500" height="280" fill="none" stroke="#333333" stroke-width="36"/><text x="-200" y="47130" font-size="400" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="4800" y="47130" font-size="400" fill="#333333" text-anchor="middle" dominant-baseline="central">5 m</text></g>
-<g><rect x="83400" y="46450" width="6800" height="3680" fill="none" stroke="#333333" stroke-width="36"/><text x="83740" y="46910" font-size="304" fill="#888888" dominant-baseline="central">PROJECT</text><text x="89860" y="46910" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">Interchange concourse</text><text x="83740" y="47830" font-size="304" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="89860" y="47830" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="83400" y1="47370" x2="90200" y2="47370" stroke="#333333" stroke-width="18"/><text x="83740" y="48750" font-size="304" fill="#888888" dominant-baseline="central">DATE</text><text x="89860" y="48750" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="83400" y1="48290" x2="90200" y2="48290" stroke="#333333" stroke-width="18"/><text x="83740" y="49670" font-size="304" fill="#888888" dominant-baseline="central">SCALE</text><text x="89860" y="49670" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">1:200</text><line x1="83400" y1="49210" x2="90200" y2="49210" stroke="#333333" stroke-width="18"/></g>
-<text x="-14200" y="72960" font-size="500" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
+<g><rect x="-200" y="47400" width="2500" height="280" fill="#333333"/><rect x="2300" y="47400" width="2500" height="280" fill="none" stroke="#333333" stroke-width="36"/><text x="-200" y="48080" font-size="400" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="4800" y="48080" font-size="400" fill="#333333" text-anchor="middle" dominant-baseline="central">5 m</text></g>
+<g><rect x="83400" y="47400" width="6800" height="3680" fill="none" stroke="#333333" stroke-width="36"/><text x="83740" y="47860" font-size="304" fill="#888888" dominant-baseline="central">PROJECT</text><text x="89860" y="47860" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">Interchange concourse</text><text x="83740" y="48780" font-size="304" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="89860" y="48780" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="83400" y1="48320" x2="90200" y2="48320" stroke="#333333" stroke-width="18"/><text x="83740" y="49700" font-size="304" fill="#888888" dominant-baseline="central">DATE</text><text x="89860" y="49700" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="83400" y1="49240" x2="90200" y2="49240" stroke="#333333" stroke-width="18"/><text x="83740" y="50620" font-size="304" fill="#888888" dominant-baseline="central">SCALE</text><text x="89860" y="50620" font-size="380" fill="#333333" text-anchor="end" dominant-baseline="central">1:200</text><line x1="83400" y1="50160" x2="90200" y2="50160" stroke="#333333" stroke-width="18"/></g>
+<text x="-14200" y="73435" font-size="500" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>"
 `;
 
