@@ -60,14 +60,14 @@ const ON: [string, string][] = CLEAR_HEIGHT.rows([
 /** `[plan, digest of that surface less every page's ridge strokes]`, measured on `c9de843dc`, before RM9.344. */
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
 const WITHOUT_RIDGES: [string, string][] = [
-  ["inline:gable-attic", "4ebca88f2d105ef0740239511f3cfc8ec83535abd593572cdca0de72fecb4992"], // RM9.510: a free wall end stops on its last point (was cf012f75).
+  ["inline:gable-attic", "4ebca88f2d105ef0740239511f3cfc8ec83535abd593572cdca0de72fecb4992"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was cf012f75).
   // RM9.314: the lower storey's page and facts, as above; the attic's own do not move (was 9c3dd931)
   // RM9.475 (owner decision on #2270): the attic reads the wing's roof too, so 0.44 m² of it goes to the 1 m band (19.97 to 20.42 m²) and its 1 m line turns at the wing; nothing else moves (was 3b732252)
-  ["inline:wing-attic", "a18ee5f21bb246f3ba8eb123beb549cfd9c47527e8a4af25eb4ac441b53f8f2b"], // RM9.510: a free wall end stops on its last point (was 90e634e8).
-  ["inline:section-attic", "bf4af65482b6a8da88512b0579de0bb2ab7fbcbc5548ec834f8b0685e711abd2"], // RM9.510: a free wall end stops on its last point (was a104e4ee).
-  ["inline:low-attic", "995bbf9031ed648848da73261bd318c9c1645c57405d99e7c3094f9f1ea57a3a"], // RM9.510: a free wall end stops on its last point (was afc65f25).
+  ["inline:wing-attic", "a18ee5f21bb246f3ba8eb123beb549cfd9c47527e8a4af25eb4ac441b53f8f2b"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 90e634e8).
+  ["inline:section-attic", "bf4af65482b6a8da88512b0579de0bb2ab7fbcbc5548ec834f8b0685e711abd2"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was a104e4ee).
+  ["inline:low-attic", "995bbf9031ed648848da73261bd318c9c1645c57405d99e7c3094f9f1ea57a3a"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was afc65f25).
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was af0af36d)
-  ["inline:stairs-attic", "2a6b7ee58ed16ce07091f0785815377251bc4f5e5d8470ac3d5ae98ea59bdf29"], // RM9.510: a free wall end stops on its last point (was 767959b9).
+  ["inline:stairs-attic", "2a6b7ee58ed16ce07091f0785815377251bc4f5e5d8470ac3d5ae98ea59bdf29"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 767959b9).
 ];
 
 suite("the ridge carried onto an attic page — the byte-identity law", () => {
