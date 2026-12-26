@@ -307,6 +307,30 @@ describe("RM9.600 — the mask stops at a free wall end, as the drawing does", (
     // The same curve from its other end, and its mirror image.
     expect(cells("partition thickness 600 { (3200,3200) arc (3050,3050) radius 150 ccw }")).toEqual(quarter(1));
     expect(cells("partition thickness 600 { (3050,3050) arc (2900,3200) radius 150 ccw }")).toEqual(quarter(-1));
+    // A half turn, down to (3050,3350): the half disc, so every column twice. Both end faces lie on x 3050.
+    const half = quarter(1).flatMap((c) => {
+      const [x, y] = c.split(",").map(Number) as [number, number];
+      return [c, `${x},${6400 - y}`];
+    });
+    expect(cells("partition thickness 600 { (3050,3050) arc (3050,3350) radius 150 cw }")).toEqual(half.sort());
+    // Turned by a 3-4-5 angle about (3110,3330). From the centre the cell (3050 + 100i, 3250 + 100j) lies at
+    // (100i - 60, 100j - 80), so it is in the quarter where 4i >= 3j and 3i + 4j >= 5, and within 450 mm. That is
+    // these columns i for each row j; (3,4) lies on the end face itself. (0,0) is on its line 100 mm past the centre.
+    const ROWS: [number, number[]][] = [[-1, [3, 4]], [0, [2, 3, 4, 5]], [1, [1, 2, 3, 4, 5]], [2, [2, 3, 4]], [3, [3, 4]], [4, [3]]]; // biome-ignore format: one table
+    const oblique = ROWS.flatMap(([j, is]) => is.map((i) => `${3050 + 100 * i},${3250 + 100 * j}`)).sort();
+    expect(cells("partition thickness 600 { (3230,3240) arc (3200,3450) radius 150 cw }")).toEqual(oblique);
+    // Followed by a straight run down to y 3800. The run is 600 wide, from x 2900 to 3500, so it stands under the
+    // start's cap, as it does after any curve this tight: that end is not free, and the wall keeps its round end
+    // there. So: the quarter disc, the run's band, and half a disc of 300 mm about (3050,3050), left of x 3050,
+    // whose columns at 0, 100, 200 and 300 mm reach 3, 2, 2 and 0 cells either way.
+    const run = [2950, 3050, 3150, 3250, 3350, 3450].flatMap((x) =>
+      [3250, 3350, 3450, 3550, 3650, 3750].map((y) => `${x},${y}`),
+    );
+    const end = [3, 2, 2, 0].flatMap((n, i) =>
+      Array.from({ length: 2 * n + 1 }, (_, j) => `${3050 - 100 * i},${3050 + 100 * (j - n)}`),
+    );
+    const joined = cells("partition thickness 600 { (3050,3050) arc (3200,3200) radius 150 cw (3200,3800) }");
+    expect([...new Set(joined)]).toEqual([...new Set([...quarter(1), ...run, ...end])].sort());
   });
 
   it("free ends are compared in the shipped examples too", () => {

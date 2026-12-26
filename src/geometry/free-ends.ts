@@ -20,9 +20,9 @@
  * **Standing walls beside a demolished one.** A wall taken down ran into the walls that stay, so its ends look
  * at them too, as they are drawn. A standing wall never looks at a demolished one. But an end that carries on in
  * line from a standing wall's own free end stops on that end ({@link carriesOn}): the dashes begin where it stops.
- * The standing end has to be FREE for that, which ADR 0027's sentence does not say: one that keeps its cap for
- * another wall, such as an exterior wall that runs on under both in the storey below, runs half its thickness into
- * the demolished one, and the demolished end keeps its cap too.
+ * The standing end has to be FREE for that, which ADR 0027's sentence does not say: one that keeps its cap, such as
+ * for an exterior wall of the storey below that starts under that cap, is drawn half its thickness into the
+ * demolished wall. The demolished end then runs into it as into any other wall, and keeps its own cap.
  *
  * An end that keeps its cap for a wall of another set, below or beside, is marked (`WallEnds.kept`), since the
  * walls it is joined with do not show why: a Scene carries the mark (`SceneWall._capped`) for a later re-join.
