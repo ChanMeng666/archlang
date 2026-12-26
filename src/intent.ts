@@ -2523,7 +2523,7 @@ const TOUCH_MM2 = 1e-3;
 /** Every pair of `rooms` whose boxes share floor, however little: `W_ROOM_OVERLAP` leaves out an
  *  overlap of 1 mm. Taken along the axis with fewer candidates, which are counted and charged before
  *  any is read; `undefined` when the step budget refuses them. */
-function boxPairs(rooms: readonly RRoom[]): [a: RRoom, b: RRoom, shared: number][] | undefined {
+export function boxPairs(rooms: readonly RRoom[]): [a: RRoom, b: RRoom, shared: number][] | undefined {
   const along = (lo: "minX" | "minY", hi: "maxX" | "maxY") => {
     const items = rooms.map((room) => ({ room, box: roomExtent(room) })).sort((a, b) => a.box[lo] - b.box[lo]);
     let pairs = 0;
@@ -2575,7 +2575,7 @@ function sharedFloor(a: RRoom, b: RRoom, box: number): number {
  * Here those that share floor are measured together. Past the step budget their floor is at least
  * the largest one's, and at least the sum less what each two share, and at most the sum.
  */
-function storeyNetRange(ir: ResolvedPlan): AreaRange | undefined {
+export function storeyNetRange(ir: ResolvedPlan): AreaRange | undefined {
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const union = ir._roomUnions?.all;
   if (union && union.net === undefined) return undefined;

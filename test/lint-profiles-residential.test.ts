@@ -229,6 +229,32 @@ describe("cn-residential-advisory (GB 55038-2025 and GB 50096-2011)", () => {
       `wall id=shell exterior thickness 100 { (0,0) (${width},0) (${width},${depth}) (0,${depth}) close }`,
     );
 
+  it("uses the net floor before printing and clears the warning at the limit", () => {
+    // The 100 mm shell leaves a 2000 mm deep room. All three widths print 5 m².
+    for (const w of [2599, 2600, 2601]) {
+      const src = walledRoom(w, 2100, "bedroom");
+      const s = describePlan(src);
+      expect(s.ok).toBe(true);
+      expect(s.rooms[0]!.net_area_m2).toBe(5);
+      expect(found(src, CN)).toEqual(
+        w === 2599
+          ? ['W_ROOM_TOO_SMALL Room "Room" is only 4.998 m² of net floor (under 5 m², the floor for a bedroom).']
+          : [],
+      );
+    }
+  });
+
+  it("a custom minimum between the printed and measured areas works in both directions", () => {
+    const src = walledRoom(2601, 2100, "bedroom"); // 5.002 m²
+    const small = (bedroom: number) =>
+      lint(src, { ruleset: { roomAreaMeasure: "net", minRoomAreaByUseM2: { bedroom } } })
+        .filter((d) => d.code === "W_ROOM_TOO_SMALL")
+        .map((d) => d.message);
+    expect(small(5.001)).toEqual([]);
+    expect(small(5.002)).toEqual([]);
+    expect(small(5.003)).toEqual(['Room "Room" is only 5 m² of net floor (under 5.003 m², the floor for a bedroom).']);
+  });
+
   it("4.1.1(3) asks for a bedroom short side of 1800 mm between wall faces", () => {
     expect(found(walledRoom(1899, 4000, "bedroom"), CN)).toEqual([
       'W_ROOM_TOO_NARROW Room "Room" is 1799 mm wide between its wall faces, under the 1800 mm the profile asks of a bedroom — 1 mm short.',
