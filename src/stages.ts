@@ -103,8 +103,8 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   // A terrain or datum measured from a basement's floor for want of `datum level` (RM9.125): the
   // storeys and the datum are the brief's.
   W_DATUM_LOWEST_STOREY: "brief",
-  // A written size or door position the brief's `grid` moved: reported from the first element it
-  // can move, a room's `size` (a door's position can only appear later, at `openings`).
+  // A written size, or a door or window position, the brief's `grid` moved: reported from the first element it
+  // can move, a room's `size` (an opening's position can only appear later, at `openings`).
   W_GRID_SNAPPED: "rooms",
   // The diagnostic cap (EH-D8) is about the whole report, not an element: a budget, staged as the
   // budget errors are (`E_STEP_LIMIT` falls to `brief`), so it is shown at every stage and a

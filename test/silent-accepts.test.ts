@@ -328,6 +328,28 @@ suite("W_GRID_SNAPPED (PS0.25, 6.10)", () => {
     ]);
   });
 
+  it("a window's `at (x,y)` is named as a door's is, each one of a row a loop draws (RM9.581)", () => {
+    const row = (at: string, wall = ""): string =>
+      plan(`  grid 100
+  wall id=w exterior thickness 200 { (0,0) (9000,0) }
+  for i in 0..3 { window at (${at},0) width 900${wall} }`);
+    expect(messages(row("1230 + i * 2000", " wall w"), "W_GRID_SNAPPED")).toEqual([
+      'Window "window_1" at (1230, 0) was snapped to (1200, 0) by `grid 100`',
+      'Window "window_2" at (3230, 0) was snapped to (3200, 0) by `grid 100`',
+      'Window "window_3" at (5230, 0) was snapped to (5200, 0) by `grid 100`',
+    ]);
+    // Only the ones that move: 1250, 3200, 5150.
+    expect(messages(row("1250 + i * 1950"), "W_GRID_SNAPPED")).toEqual([
+      'Window "window_1" at (1250, 0) was snapped to (1300, 0) by `grid 100`',
+      'Window "window_3" at (5150, 0) was snapped to (5200, 0) by `grid 100`',
+    ]);
+    expect(messages(row("1200 + i * 2000"), "W_GRID_SNAPPED")).toEqual([]);
+    expect(messages(row("1230 + i * 2000").replace("  grid 100\n", ""), "W_GRID_SNAPPED")).toEqual([]);
+    // On the grid at the place it was moved to, nothing drawn differs.
+    const svg = (src: string): string => compile(src, { noCache: true }).svg;
+    expect(svg(row("1230 + i * 2000"))).toBe(svg(row("1200 + i * 2000")));
+  });
+
   it("points at the value as written, a `let` name included, not at the whole statement", () => {
     const lines = [
       "  wall id=w exterior thickness 250 { (0,0) (30000,0) }",

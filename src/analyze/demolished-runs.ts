@@ -41,10 +41,9 @@ import { charge } from "./ring-charge.js";
 import {
   type AccessConnector,
   connectorFaces,
+  faceConnection,
   type FaceReading,
   JAMB_PROBE_INSET_MM,
-  orderedPair,
-  roomOfFace,
 } from "./connectors.js";
 import { closedStretches, stationOn } from "./open-runs.js";
 import { pointOnRoomEdge, roomBox, type RoomBox, roomRing } from "./rooms.js";
@@ -228,18 +227,17 @@ function facesOf(run: Run, from: number, to: number, rooms: Map<string, RoomBox>
   return { at, faces: connectorFaces({ at, host, width: to - from, openRun: true }, rooms, charge)! };
 }
 
-/** The two rooms a piece joins: one on each face, alone there and by the piece itself. */
+/** The two rooms a piece joins, as any connector's faces are read ({@link faceConnection}), where each is alone on its face. */
 function joined(run: Run, from: number, to: number, { rooms, tol }: Around): [string, string] | null {
   const { at, faces } = facesOf(run, from, to, rooms);
   if (faces.some((f) => f.cover.length > 1)) return null;
-  const [a, b] = [roomOfFace(faces[0]), roomOfFace(faces[1])];
-  if (a === undefined || b === undefined || a === b) return null;
-  for (const id of [a, b]) {
+  // Nothing outdoors is joined: a run in a facade leads to no room on its outer face.
+  const touches = (id: string): boolean => {
     const box = rooms.get(id)!;
     charge(roomRing(box).length);
-    if (!pointOnRoomEdge(at, box, tol)) return null;
-  }
-  return orderedPair(a, b, rooms);
+    return pointOnRoomEdge(at, box, tol);
+  };
+  return faceConnection(faces, "", touches, rooms);
 }
 
 /** Is the gap between two pieces open, and the same way through as they are? */

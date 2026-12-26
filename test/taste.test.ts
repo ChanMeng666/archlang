@@ -229,6 +229,12 @@ describe("the report", () => {
       "us-residential-advisory",
     ]);
     expect(() => taste(read(`${CHAIN}.arch`), { profile: "uk" })).toThrow(/unknown taste profile "uk"/);
+    // A name every object inherits is not a profile, as `lint()` has it.
+    for (const profile of ["constructor", "toString", "hasOwnProperty", "__proto__", ""]) {
+      expect(() => taste(read(`${CHAIN}.arch`), { profile })).toThrow(RangeError);
+      expect(() => taste(read(`${CHAIN}.arch`), { profile })).toThrow(`unknown taste profile "${profile}"`);
+      expect(lint(read(`${CHAIN}.arch`), { profile }).map((d) => d.code)).toContain("E_UNKNOWN_PROFILE");
+    }
   });
 
   it("a budget too small for a criterion skips it as taste-budget, counted, never run", () => {

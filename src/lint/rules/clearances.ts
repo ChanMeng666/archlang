@@ -50,6 +50,7 @@ import {
   type WindowCover,
   windowCover,
 } from "../clearance-measure.js";
+import { isVerifying } from "../defining.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { type HobLandingSide, hobLandings, isLandingCounter } from "../hob-landing.js";
 import {
@@ -710,10 +711,6 @@ function longLandingBeside(
   return room(here, greater) && room(there, lesser) ? greater : null;
 }
 
-/** What the storey's landing quotes have left to spend, by its walls, which every copy of its context shares: a
- *  quoted kitchen set is checked by running the rule again on such a copy. */
-const LANDING_STEPS = new WeakMap<LintContext["wallSegs"], { left: number }>();
-
 /**
  * Runs one hob's search for counters to quote under the storey's share of the plan's lint steps (card RM9.581).
  *
@@ -721,17 +718,14 @@ const LANDING_STEPS = new WeakMap<LintContext["wallSegs"], { left: number }>();
  * together grow as the hobs times the walls. The share is `MAX_LINT_PLAN_STEPS` over the storeys, at most one
  * storey's meter, as the demolished runs have theirs (`src/analyze/demolished-runs.ts`): the storeys together stay
  * under that total, and no other rule is left short by it. A search the share is short for quotes nothing and
- * files `hint-budget`, and none is tried after it.
+ * files `hint-budget`, and none is tried after it. A copy of the storey that checks a quoted set (`isVerifying`)
+ * reads the findings and never a hint, so nothing is searched there.
  */
 function landingQuotes(
   ctx: LintContext,
 ): (search: (clear: ReturnType<typeof offsetSearch>["clear"]) => string[] | null) => string[] | null {
-  let share = LANDING_STEPS.get(ctx.wallSegs);
-  if (!share) {
-    share = { left: Math.min(MAX_EVAL_STEPS, Math.floor(MAX_LINT_PLAN_STEPS / (ctx.ir._storeyCount ?? 1))) };
-    LANDING_STEPS.set(ctx.wallSegs, share);
-  }
-  const steps = share;
+  if (isVerifying(ctx)) return () => null;
+  const steps = { left: Math.min(MAX_EVAL_STEPS, Math.floor(MAX_LINT_PLAN_STEPS / (ctx.ir._storeyCount ?? 1))) };
   let near: ReturnType<typeof offsetSearch> | undefined;
   return (search) => {
     if (steps.left > 0) {

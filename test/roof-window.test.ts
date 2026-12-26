@@ -139,6 +139,37 @@ suite("2. the host, and the one face", () => {
     expect(codes(plan(`${BOX}  roof overhang 600\n${w} roof roof_1`))).toEqual(["E_ROOF_WINDOW_HOST"]);
   });
 
+  it("a refused roof is the one error, found or named (RM9.581)", () => {
+    const w = "  roof_window at (2000, 1200) width 780 length 1180";
+    const refused: [string, string][] = [
+      ["roof overhang 600 ridge x pitch 95", "E_ROOF_PITCH"],
+      ["roof overhang 600 ridge x pitch 26 ceiling 90000", "E_ROOF_CEILING"],
+      ["roof overhang -600 ridge x pitch 26", "E_ROOF_OVERHANG"],
+      ["roof overhang 600 wall nope ridge x pitch 26", "E_ROOF_WALL"],
+      ["roof polygon (0,0) (8000,5000) (8000,0) (0,5000) ridge x pitch 26", "E_ROOF_SELF_INTERSECT"],
+    ];
+    for (const [roof, code] of refused)
+      for (const named of ["", " roof roof_1"]) {
+        const src = plan(`${BOX}  ${roof}\n${w}${named}`);
+        expect(codes(src), src).toEqual([code]);
+        expect(windowsOf(src)).toEqual([]);
+      }
+  });
+
+  it("a refused roof answers for no window it does not lie over, and for no other name", () => {
+    const small = `${BOX}  roof polygon (5000,500) (7000,500) (7000,2500) (5000,2500) ridge x pitch 95\n`;
+    const at = (x: number, y: number, more = "") =>
+      codes(plan(`${small}  roof_window at (${x}, ${y}) width 500 length 600${more}`)).sort();
+    expect(at(6000, 1200)).toEqual(["E_ROOF_PITCH"]);
+    expect(at(2000, 1200)).toEqual(["E_ROOF_PITCH", "E_ROOF_WINDOW_HOST"]);
+    expect(at(6000, 1200, " roof roof_9")).toEqual(["E_ROOF_PITCH", "E_ROOF_WINDOW_HOST"]);
+    // Beside a roof that stands, the window still finds that one.
+    const both = `${small}  roof polygon (1000,500) (3000,500) (3000,2500) (1000,2500) rise up pitch 20\n`;
+    const src = plan(`${both}  roof_window at (2000, 1200) width 500 length 600`);
+    expect(codes(src)).toEqual(["E_ROOF_PITCH"]);
+    expect(windowsOf(src).map((x) => x.roof)).toEqual(["roof_2"]);
+  });
+
   it("two roofs over its centre: E_ROOF_WINDOW_HOST, and naming one resolves it", () => {
     const two =
       `${BOX}  roof polygon (-600,-600) (8600,-600) (8600,5600) (-600,5600) ridge x pitch 26\n` +
