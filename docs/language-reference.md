@@ -2469,8 +2469,9 @@ track or springs, and no figure is printed on the plan. `standard` and `high` ne
 on the door, because a depth drawn from the default head would look measured; a door without one, a
 length of 0 or one that is not below the `head` is [`E_DOOR_LIFT`](error-codes.md#e_door_lift). The panel is
 drawn whole even where the room is shallower, across the wall opposite and past it. `describe --json`
-reports `lift` on such a door, with `overhead_depth_mm` beside the `clear_depth_mm` it has to fit in
-([Analysis](analysis.md)); no lint rule compares the two.
+reports `lift` on such a door, with `overhead_depth_mm` beside the `clear_depth_mm` it has to fit in, and
+`headroom_mm`, how far above the head the lowest point of the ceiling, the roof or the wall's height is over the
+whole panel ([Analysis](analysis.md#the-headroom-over-a-sectional-door)); no lint rule compares them.
 
 ```arch
 plan "Sectional door" {
@@ -3261,7 +3262,8 @@ plan "Garage" {
 }
 ```
 
-- It is data. The plan draws the same outline, and `describe()` and `lint()` read the same. `resolvePlan()`
+- It is data. The plan draws the same outline, and `describe()` and `lint()` read the same, but for the
+  [headroom](analysis.md#the-headroom-over-a-sectional-door) of a door that writes `lift`. `resolvePlan()`
   gives it as `RRoof.eaves`, `diff` and `impact` report a change of it, and the 3D preview, its sections and
   its elevations lay the roof there. Without it a flat roof lies on what carries it, as before.
 - `eaves` says level. For a fall, write a pitch before it: `rise up pitch 1 eaves 3700`. No other roof
@@ -3304,7 +3306,8 @@ under them. They are data for downstream readers (clear height, the 3D preview),
 `resolvePlan()`'s `RRoof.surfaces`. They draw nothing without the opt-in `headroom` overlay. `lint()`
 compares each opening's written `head` with them ([`W_OPENING_ABOVE_LINING`](error-codes.md#w_opening_above_lining),
 [`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)), and `describe()` reads the
-same with or without them, unless it is asked for the opt-in `headroom` fact: each room's
+same with or without them, but for the [headroom](analysis.md#the-headroom-over-a-sectional-door) of a door that
+writes `lift`, unless it is asked for the opt-in `headroom` fact: each room's
 floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those
 bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)),
 which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)), or the

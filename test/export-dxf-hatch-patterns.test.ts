@@ -500,6 +500,33 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
     }
   });
 
+  it("anchors and shrinks the lawn tile only in its legend swatch", () => {
+    const { scene, errors } = compile(`plan "Grass" {
+  paper A3 landscape
+  scale 1:100
+  outdoor lawn at (0,0) size 6000x4000
+  legend
+}`);
+    expect(errors).toEqual([]);
+    const hatches = hatchesOf(toDxf(scene!));
+    expect(hatches.map((h) => [h.layer, h.name])).toEqual([
+      ["L-PLNT", "GRASS"],
+      ["A-ANNO", "GRASS"],
+    ]);
+    // At 1:100 the lawn repeats every 720 mm. The swatch centres a 0.32 × 720
+    // tile on (-16250,14790), so the anchor lies 115.2 mm up and left of it.
+    // GRASS repeats every 25.4 mm at unit scale, with a 4.7625 mm first dash.
+    const [lawn, swatch] = hatches;
+    expect(lawn!.scale).toBe(28.3465);
+    expect(lawn!.lines[0]).toMatchObject({ base: [0, 0], dashes: [135, -883.2338] });
+    expect(swatch!.scale).toBe(9.0709);
+    expect(swatch!.lines[0]).toMatchObject({
+      base: [-16365.2, -14674.8],
+      offset: [-162.9174, 162.9174],
+      dashes: [43.2, -282.6348],
+    });
+  });
+
   it("a hatch inside a block is written in the block's frame: turned, and its origin moved with it", () => {
     const base = compile(`plan "B" { wall w thickness 200 { (0,0) (4000,0) } }`, { noCache: true }).scene!;
     const template = base.nodes.find((n) => n.prim.t === "hatch")!;

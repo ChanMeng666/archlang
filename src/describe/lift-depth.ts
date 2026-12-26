@@ -53,12 +53,17 @@ function cuts(e: Edge, a: Point, levels: readonly number[], n?: Point): number[]
 const pointAt = (e: Edge, t: number): Point =>
   e.t === "arc" ? arcPointAt(e.arc, t) : { x: e.a.x + (e.b.x - e.a.x) * t, y: e.a.y + (e.b.y - e.a.y) * t };
 
+/** Where an open panel goes from its door: `d` along the wall, `n` from the wall into the building. */
+export function panelFrame(door: RDoor): { d: Point; n: Point } {
+  const d = segmentDirAt(door.host!, door.at);
+  const left = normal(d);
+  return { d, n: door.swing === "in" ? left : { x: -left.x, y: -left.y } };
+}
+
 /** The clear depth of one door, or `undefined` when no wall stands opposite. */
 function clearDepth(door: RDoor, bands: readonly NetAreaBand[]): number | undefined {
   const host = door.host!;
-  const d = segmentDirAt(host, door.at);
-  const left = normal(d);
-  const n = door.swing === "in" ? left : { x: -left.x, y: -left.y };
+  const { d, n } = panelFrame(door);
   const at = door.at.x * d.x + door.at.y * d.y;
   const half = door.width / 2;
   const face = door.at.x * n.x + door.at.y * n.y + host.thickness / 2;

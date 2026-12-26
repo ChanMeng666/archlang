@@ -90,7 +90,7 @@ matter — run it yourself for the full object):
 | `rooms[].adjacent_omitted` | **Present only when the room's adjacency list could not be completed.** `"budget"` means the next measurement would exceed the storey's 5,000,000 steps (about 94 overlapping round rooms reach this limit). `"plan-budget"` means it would exceed the 20,000,000 steps shared across all storeys. In either case, `adjacent: []` leaves adjacency unknown. `describe()` measures storeys lowest first and rooms in element order. The top-level summary reuses the lowest storey's lists. `--level` filters the result without resetting either budget. |
 | `doors[].between` / `openings[].between` | the two spaces the connector joins — a room id or the literal `"exterior"`. For a connector on a wall it is the space probed one wall thickness either side of that wall's centreline, half a thickness past each face (on no floor behind an exterior wall: `"exterior"`), not which room edges the connector's centre point touches. A probe that lands on the boundary two rooms share picks the room covering more of the opening on that side. A side counts only for a room the connector's point touches, so behind a thick wall a probe that reaches a room beyond a shallow one decides nothing |
 | `doors[].straddles` / `openings[].straddles` | every room the opening covers on one side of its wall when that is more than one: a wall runs into the opening (measured just inside each jamb). Listed even when those rooms are the `between` pair. **Present only then** |
-| `doors[].lift` | `{ kind, rises_mm, overhead_depth_mm, clear_depth_mm }`: where the open panel of a `garage` door goes. **Present only on a door that writes [`lift`](language-reference.md#door-kinds-v125).** `rises_mm` is how far the panel goes up the wall above the head (absent on `lift vertical` with no `head` written) and `overhead_depth_mm` how far it reaches into the room there: the panel alone, with no allowance for track or springs. `clear_depth_mm` runs from the inner face of the door's wall to the nearest wall face opposite, the least over the door's width: any wall counts, whatever its height and whatever opening is cut in it, a `status demolish` wall and a wall that only touches the line of a jamb do not. It is `0` where a wall meets the door's own wall between the jambs, and absent where no wall stands opposite. Nothing compares the two depths for you. `clear_depth_omitted: "budget"` stands in its place when the plan's `lift` doors times their storey's wall edges come to more than 1,000,000 |
+| `doors[].lift` | `{ kind, rises_mm, overhead_depth_mm, clear_depth_mm, headroom_mm, headroom_to }`: where the open panel of a `garage` door goes. **Present only on a door that writes [`lift`](language-reference.md#door-kinds-v125).** `rises_mm` is how far the panel goes up the wall above the head (absent on `lift vertical` with no `head` written) and `overhead_depth_mm` how far it reaches into the room there: the panel alone, with no allowance for track or springs. `clear_depth_mm` runs from the inner face of the door's wall to the nearest wall face opposite, the least over the door's width: any wall counts, whatever its height and whatever opening is cut in it, a `status demolish` wall and a wall that only touches the line of a jamb do not. It is `0` where a wall meets the door's own wall between the jambs, and absent where no wall stands opposite. Nothing compares the two depths for you. `clear_depth_omitted: "budget"` stands in its place when the plan's `lift` doors times their storey's wall edges come to more than 1,000,000. [`headroom_mm`](#the-headroom-over-a-sectional-door) runs from the head to the lowest point above the panel and `headroom_to` says what that point is on |
 | `doors[].on` | `{ stair, landing }`: the landing of a turning stair the door stands on (`on <stair>.landing [<n>]`), counted from 1 as a person climbs. **Present only on such a door.** Where the plan writes a height, the door also has `sill` (its threshold above this storey's floor) and `level`, which is the landing's `level_mm` in `--facts stairs` value for value, and `head` is measured from the same floor. `between` names the room the stair climbs from (where its first flight stands), not the one drawn under the landing |
 | `doors[].centreline_at` / `openings[].centreline_at` | where an opening placed `between` two rooms landed: `{x, y}`, the centre of its span on its host wall's centreline, in plan mm. Its `from start` counts from the shared run, so the source alone does not show this. **Present only on a `between` door or cased opening** |
 | `windows[].room` | the room the window lights: the first room whose edge the window's centre is on. A window on an `arc` wall edge that no room edge touches is read from the shape instead: the room whose floor lies one wall thickness behind either face, or, for a bay outside a room drawn to the arc's chord, the room the probe enters one wall thickness past the chord along the curve's inward normal, unless a wall stands on or across the chord there. `null` when none of these finds a room |
@@ -1807,6 +1807,58 @@ Pass an optional callback as `carriedRoofs(storeys, onBudget)` to distinguish a 
 one with no carried roof. For each storey that runs out of steps, the function returns no records
 for that storey and calls `onBudget` once with its zero-based index in `storeys`, in ascending order.
 If the callback throws, the walk stops and the exception propagates to the caller.
+
+### The headroom over a sectional door
+
+A `garage` door that writes [`lift`](language-reference.md#door-kinds-v125) reports how much room is above it
+without asking for the `headroom` fact: `doors[].lift.headroom_mm` is from the head of the opening to the lowest
+point of what is above, **over the whole area the open panel takes** (the door's width by `overhead_depth_mm`; for
+`lift vertical`, the line of the inner wall face). Under a roof that falls into the room that point is at the far
+end of the panel, not at the door.
+
+```arch
+plan "Sectional door in a gable" {
+  units mm
+  height 5775
+  wall id=shell exterior thickness 240 { (120,120) (5430,120) (5430,8880) (120,8880) close }
+  room id=hall at (120,120) size 5310x8760 label "Hall"
+  door garage id=gate at (2775,120) width 3500 wall shell lift standard head 3500
+  roof overhang 300 ridge y pitch 45 eaves 3000
+}
+```
+
+The jambs stand 1025 in from the outer wall faces, where the roof is 3000 + 1025 = 4025 high, so
+`headroom_mm` is 525, with `headroom_to: "roof"` and `unlined: true`.
+
+`headroom_to` is what was measured to, the first of these that the plan states:
+
+| `headroom_to` | |
+| --- | --- |
+| `ceiling` | a declared lining (`roof … ceiling`) |
+| `roof` | the outer face of a pitched roof. Rafters and build-up are not in the plan, so `unlined: true` marks the figure as an upper limit. Also a flat roof's written top (`eaves`), where there is no `clear_height` and it is below the wall's written height, or no wall height is written |
+| `clear` | the storey's `clear_height`; also before a roof whose `eaves` nobody wrote |
+| `wall` | the height of the door's wall, where it or its storey's `height` is written |
+
+- Where a lining covers only part of the area and the roof the rest, the lowest point of the two is taken, with
+  `unlined: true`. A second roof that is lower than the lining is read the same way.
+- The eaves of the building next door are not above the panel: past the walls it follows, and those of a wing that
+  runs into it, a `roof overhang` is left out where another building's roof or outline covers the floor. Where none does,
+  as over a garage drawn under the main roof's deep eaves, the eaves are what is above.
+- Where a room of the storey above stands over the area, a roof or lining written on this storey is read no higher
+  than the storey's `clear_height`, or its written `height` without one (`headroom_to: "wall"`). With neither
+  written there is no figure (`no-height`).
+- On an upper storey with no pitched roof of its own over the area, the roof of a storey below is read where it is
+  [carried up over it](#an-attic-under-a-lower-storeys-roof), to the outer faces of its walls. Here the storey's `clear_height` does not wait
+  for the roof to be missing: the lower of the two is read, as the `headroom` fact reads them.
+- The figure is negative where the lowest point is below the head.
+- It is the bare distance. What the panel, its track and its springs need is the maker's; a door with
+  `rises_mm` more than `headroom_mm` cannot open, and no lint rule says so.
+
+`headroom_omitted` stands in place of the figure and says why there is none: `no-height` (the plan writes no height for
+what is above, a roof's left-out `eaves` with no storey `height` among them, or a wing's roof where it runs over the main one with such eaves, or the door writes no `head`: the defaults
+are never measured from), `partly-covered` (only part of the area is under a declared roof, or a storey below's roof over
+it cannot be carried up, or meets another roof there) or `budget` (the doors and
+roofs of the plan are more than one step budget reads; every later `lift` door then says so too).
 
 ### The step meter
 
