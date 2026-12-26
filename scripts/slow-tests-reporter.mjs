@@ -4,8 +4,8 @@
  * than the machine a test is written on and PR CI runs few Windows tests, so such a test passes until it is on `main`.
  *
  * The limit is the one vitest gave the test (`task.timeout`), so one inherited from a `describe` or set for the file
- * by `vi.setConfig` counts, and one written as the default does not. The time is vitest's own for the test, its
- * `beforeEach` and `afterEach` hooks included.
+ * by `vi.setConfig` counts, and one written as the default does not. The gate and Windows use vitest's
+ * duration, including `beforeEach` and `afterEach`. Coverage times the body and hooks separately.
  *
  * With `NEAR_LIMIT_SUMMARY` set to a file (the nightly's Windows and coverage jobs give the job summary) it also
  * appends tests near their limit. Coverage shards include individual hooks, starting at half the
@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
  */
 export const SLOW_MS = 1500;
 
-/** The share of its own limit from which the nightly names a test: a runner a third slower takes it past. */
+/** The share of its own limit from which the nightly Windows run names a test. */
 export const NEAR_LIMIT = 0.7;
 export const COVERAGE_SHARE = 0.5;
 
@@ -117,8 +117,9 @@ export default class SlowTestsReporter {
           // 0 and Infinity are "no limit at all", which is a written one.
           if (task.timeout > 0 && task.timeout <= this.limit && row.ms > SLOW_MS) rows.push(row);
           if (task.timeout === this.limit && row.ms > DEFAULT_LIMIT_MS) byDefault.push(row);
-          if (row.ms >= task.timeout * (this.coverage ? COVERAGE_SHARE : NEAR_LIMIT) && task.timeout > 0)
-            near.push({ ...row, limit: task.timeout });
+          const ms = this.coverage ? (task.meta?.bodyMs ?? row.ms) : row.ms;
+          if (ms >= task.timeout * (this.coverage ? COVERAGE_SHARE : NEAR_LIMIT) && task.timeout > 0)
+            near.push({ ...row, ms, limit: task.timeout });
         }
       };
       visit(f, []);

@@ -4,7 +4,7 @@
  * runs. Keep its timeout, result (including a cleanup callback), errors and cleanup metadata.
  */
 import { performance } from "node:perf_hooks";
-import { getHooks } from "@vitest/runner";
+import { getFn, getHooks, setFn } from "@vitest/runner";
 import { VitestTestRunner } from "vitest/runners";
 import { COVERAGE_SHARE } from "./slow-tests-reporter.mjs";
 
@@ -19,6 +19,22 @@ export default class CoverageHooks extends VitestTestRunner {
 
   get _currentTaskTimeout() {
     return this.currentLimit;
+  }
+
+  async onBeforeRunTask(task) {
+    await super.onBeforeRunTask(task);
+    const body = getFn(task);
+    if (!body) return;
+    // result.duration includes setup, teardown and retries. Only the body spends testTimeout.
+    task.meta.bodyMs = 0;
+    setFn(task, async (...args) => {
+      const start = performance.now();
+      try {
+        return await body(...args);
+      } finally {
+        task.meta.bodyMs = Math.max(task.meta.bodyMs, performance.now() - start);
+      }
+    });
   }
 
   async onBeforeRunSuite(suite) {
@@ -41,7 +57,8 @@ export default class CoverageHooks extends VitestTestRunner {
             if (limit > 0 && ms >= limit * COVERAGE_SHARE) {
               const task = kind.endsWith("Each") ? args[0].task : suite;
               const name = hooks.length > 1 ? `${kind} #${i + 1}` : kind;
-              (task.meta.nearHooks ??= []).push({ name, ms, limit });
+              task.meta.nearHooks ??= [];
+              task.meta.nearHooks.push({ name, ms, limit });
             }
           }
         };

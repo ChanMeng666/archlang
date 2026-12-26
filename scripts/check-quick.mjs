@@ -170,7 +170,7 @@ function toolProblem() {
           ". Then run `npm ci` in this checkout, and the gate again.";
     return (
       `\n✗ check:quick: ${wrong.map((t) => `${t.name} is ${t.installed ?? "not installed"}, package-lock.json pins ${t.locked}`).join("; ")}, ` +
-        `so this run and CI would judge by different tools${wrong[0].at ? ` (read from ${wrong[0].at})` : ""}. ${fix}`
+      `so this run and CI would judge by different tools${wrong[0].at ? ` (read from ${wrong[0].at})` : ""}. ${fix}`
     );
   }
 }

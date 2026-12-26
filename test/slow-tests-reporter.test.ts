@@ -7,7 +7,7 @@ import { copyFileSync, mkdirSync, readFileSync, realpathSync, symlinkSync, unlin
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+// @ts-expect-error — the Vitest runner is an .mjs script with no type declarations.
 import CoverageHooks from "../scripts/coverage-hooks.mjs";
 import SlowTestsReporter, {
   defaultLimitReport,
@@ -143,7 +143,10 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
       try {
         const project = { config: { runner: undefined } };
         const reporter = new SlowTestsReporter();
-        reporter.onInit({ config: { root: dir, testTimeout: 30_000, coverage: { enabled: true } }, projects: [project] });
+        reporter.onInit({
+          config: { root: dir, testTimeout: 30_000, coverage: { enabled: true } },
+          projects: [project],
+        });
         expect(project.config.runner).toMatch(/coverage-hooks\.mjs$/);
         const task = (name: string, duration: number, timeout: number) => ({
           name,
@@ -158,6 +161,7 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
           tasks: [
             task("on the boundary", 15_000, 30_000),
             task("under", 14_999, 30_000),
+            { ...task("under with slow setup", 29_000, 30_000), meta: { bodyMs: 10 } },
             task("own limit", 2000, 4000),
             task("unlimited", 60_000, 0),
           ],
@@ -188,12 +192,15 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
     const cleanup = () => {};
     const key = Symbol("cleanup timeout");
     let tick = 0;
-    const first = Object.assign(() => {
-      runner._currentTaskTimeout = 2000;
-      tick += 1000;
-      runner._currentTaskTimeout = undefined; // Vitest clears the limit before a synchronous return
-      return cleanup;
-    }, { [key]: 2000 });
+    const first = Object.assign(
+      () => {
+        runner._currentTaskTimeout = 2000;
+        tick += 1000;
+        runner._currentTaskTimeout = undefined; // Vitest clears the limit before a synchronous return
+        return cleanup;
+      },
+      { [key]: 2000 },
+    );
     const second = () => {
       tick += 5000; // unlimited, so no write
     };
