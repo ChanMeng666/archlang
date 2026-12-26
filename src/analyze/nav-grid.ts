@@ -494,7 +494,8 @@ function landingProbe(
         const a = w.points[s]!;
         const b = w.points[(s + 1) % w.points.length]!;
         const arc = w.arcs?.[s];
-        if (!inWallBody(p, a, b, arc, half, reaches[wi]!(s))) continue;
+        const d = arc ? distPointToArc(p, arc) : distPointToSeg(p.x, p.y, a.x, a.y, b.x, b.y);
+        if (d > half || runsOnTo(a, b, arc, half, reaches[wi]!(s))?.(p.x, p.y) === false) continue;
         // A wall's band is floor where a door or opening is cut through THIS segment of it:
         // a connector hosted here, within half its width of it along the segment (arc
         // length on a curve). Another wall's door never opens this band.
@@ -1049,30 +1050,40 @@ export function navExtent(rooms: readonly RRoom[]): NavExtent | null {
 }
 
 /**
- * Is `p` in the body of the wall segment `ab`: within half the wall's thickness of the centreline, and past
- * an end of it no further than the wall runs on there (`reach`, {@link capReach})? A free end is drawn
- * flush on its last point, so the floor past it is floor; at any other the body is round.
+ * Whether the wall segment `ab` runs on as far as `(x,y)`, a point within half its thickness of its
+ * centreline, or `null` where it does for every such point. `ends` is how far it runs on past each end
+ * ({@link capReach}): a free end is drawn flush on its last point, so what lies past it is floor. At any
+ * other end the body is round. Its lengths are worked out once here, as the caller asks for many cells.
  */
-function inWallBody(p: Point, a: Point, b: Point, arc: Arc | undefined, half: number, [back, on]: CapReach): boolean {
-  const d = arc ? distPointToArc(p, arc) : distPointToSeg(p.x, p.y, a.x, a.y, b.x, b.y);
-  if (!(d <= half)) return false;
-  if (back === half && on === half) return true;
+function runsOnTo(
+  a: Point,
+  b: Point,
+  arc: Arc | undefined,
+  half: number,
+  [back, on]: CapReach,
+): ((x: number, y: number) => boolean) | null {
+  if (back === half && on === half) return null;
   if (arc) {
-    const at = (end: Point, runsOn: number): boolean => runsOn > 0 && Math.hypot(p.x - end.x, p.y - end.y) <= half;
-    return arcContainsRay(arc, p) || at(a, back) || at(b, on);
+    const at = (end: Point, runsOn: number, x: number, y: number): boolean =>
+      runsOn > 0 && Math.hypot(x - end.x, y - end.y) <= half;
+    return (x, y) => arcContainsRay(arc, { x, y }) || at(a, back, x, y) || at(b, on, x, y);
   }
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   // A repeated end point is all end: it has a body only where the wall runs on there.
-  if (len === 0) return d <= Math.min(back, on);
-  const along = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len;
-  return along >= -back && along <= len + on;
+  if (len === 0) return (x, y) => Math.hypot(x - a.x, y - a.y) <= Math.min(back, on);
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const [lo, hi] = [-back * len, (len + on) * len];
+  return (x, y) => {
+    const along = (x - a.x) * dx + (y - a.y) * dy;
+    return along >= lo && along <= hi;
+  };
 }
 
 /**
  * Rasterise walls as blocked cells so adjacent rooms don't leak into each other
  * across a shared partition: a cell is blocked when its CENTRE lies within half the wall
- * thickness of the centreline and not past a free end ({@link inWallBody}), or when the centreline itself passes through it (touches
- * its closed square). The centre test alone blocked nothing for a partition thinner than
+ * thickness of the centreline and not past a free end ({@link runsOnTo}), or when the
+ * centreline itself passes through it (touches its closed square). The centre test alone blocked nothing for a partition thinner than
  * a cell — an 80 mm wall on a lattice line of 100 mm cells has no cell centre within 40 mm
  * of it — so the walk leaked through a wall the drawing has (backlog C.1).
  *
@@ -1121,7 +1132,7 @@ export function rasteriseWallSegments(ex: NavExtent, walls: readonly RWall[], bl
       const a = pts[i]!;
       const b = pts[(i + 1) % pts.length]!;
       const arc = w.arcs?.[i];
-      const ends = reach(i);
+      const on = runsOnTo(a, b, arc, half, reach(i));
       // The band's extent: a straight run spans its endpoints, a curve its endpoints
       // plus whichever axis extremes its sweep actually reaches (closed form).
       const span = arc ? arcExtremes(arc) : [a, b];
@@ -1137,7 +1148,8 @@ export function rasteriseWallSegments(ex: NavExtent, walls: readonly RWall[], bl
         for (let ix = ix0; ix <= ix1; ix++) {
           const cx = minX + (ix + 0.5) * cell;
           const cy = minY + (iy + 0.5) * cell;
-          if (inWallBody({ x: cx, y: cy }, a, b, arc, half, ends)) block(iy * nx + ix);
+          const d = arc ? distPointToArc({ x: cx, y: cy }, arc) : distPointToSeg(cx, cy, a.x, a.y, b.x, b.y);
+          if (d <= half && (!on || on(cx, cy))) block(iy * nx + ix);
           else if (thin) {
             // The centreline itself passes through this cell (touches its closed square).
             const x0 = minX + ix * cell;
