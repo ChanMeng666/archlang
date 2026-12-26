@@ -929,6 +929,50 @@ function synthWallDims(
   }
 }
 
+/** DRAFT (RM9.621 comparison pictures only, never to merge): `RM9621=cell|note` takes every
+ *  thickness figure standing on a room's floor out of `laid` and letters it in the dimension band. */
+function draftThicknessBand(ir: ResolvedPlan, sizes: RenderSizes, laid: LaidDims, fill: string): SceneNode[] {
+  const form = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.RM9621;
+  const ext = measureExtent(ir);
+  if (!form || !ext) return [];
+  const rooms = ir.elements.filter((el): el is RRoom => el.kind === "room").map(roomBox);
+  const { mm } = sheetText(ir.sheetText?.entries);
+  const first = laid.dims.length - laid.thickness.length;
+  const moved: ThicknessFigure[] = [];
+  const keptDims = laid.dims.slice(0, first);
+  const kept: ThicknessFigure[] = [];
+  laid.thickness.forEach((fig, i) => {
+    const dm = laid.dims[first + i]!;
+    const at = dimTextPrim(dm, sizes, mm).at;
+    if (rooms.some((r) => pointInRoomBox(at, r))) moved.push(fig);
+    else {
+      keptDims.push(dm);
+      kept.push(fig);
+    }
+  });
+  laid.dims = keptDims;
+  laid.thickness = kept;
+  if (moved.length === 0) return [];
+  const g = sideGeoms(ir, ext).bottom;
+  const f = sizes.dimFont;
+  const node = (x: number, y: number, value: string, anchor: "start" | "end", grow: boolean): SceneNode => ({
+    layer: "dims",
+    prim: { t: "text", at: { x, y }, value, size: f, anchor, baseline: "central" },
+    paint: { fill },
+    ...(grow ? { marginInk: true as const } : {}),
+  });
+  if (form === "cell")
+    return moved.map((m, i) => node(g.lo - 0.8 * f, g.outer + (1.2 + 1.4 * i) * f, `Wall ${m.text}`, "end", false));
+  const roles = new Map<string, string[]>();
+  for (const cat of ["exterior", "partition"]) {
+    const list = moved.filter((m) => dimensionedWalls(ir).some((w) => w.category === cat && w.thickness === m.rep.t));
+    if (list.length) roles.set(cat === "partition" ? "interior" : cat, list.map((m) => m.text));
+  }
+  const said = [...roles].map(([role, list]) => `${role} ${list.join(", ")}`).join(" · ");
+  const text = `Wall thickness: ${said || moved.map((m) => m.text).join(", ")}`;
+  return [node(g.lo, g.outer + chainOffset(sizes, 2) + 2 * f, text, "start", true)];
+}
+
 /** One thickness figure as drawn before card AL5's re-station: how it was placed, its dimension, its node range. */
 interface DrawnFigure {
   fig: ThicknessFigure;
@@ -1585,6 +1629,7 @@ export function drawScene(
     if (dimDef) {
       const dimCtx = ctxFor("dim");
       const laid = synthDims(plan, sizes, runtime.registry, true);
+      pushAll(nodes, draftThicknessBand(plan, sizes, laid, theme.dim));
       thicknessLaid = laid.thickness;
       chains = chainLines(laid.dims, sizes, work);
       for (const dm of laid.dims) {
