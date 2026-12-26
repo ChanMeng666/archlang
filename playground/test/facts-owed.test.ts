@@ -86,6 +86,7 @@ suite("the served and live facts line", () => {
       } else {
         expect(line.tabIndex).toBe(0);
         expect(line.getAttribute("role")).toBe("note");
+        expect(line.getAttribute("aria-label")).toBe(expected);
         expect(line.dataset.areas).toBe("all spaces · 9 m² net, 9 m² centreline");
         expect(line.childNodes[1]?.textContent).toBe("1 room · 1 other space");
       }
@@ -111,9 +112,10 @@ suite("the served and live facts line", () => {
     const html = row(prerenderFacts(split, describe(split), null, escapeHtml));
     for (const bad of [
       html.replace(' role="note"', ""),
-      html.replace("1 other space", "0 other spaces"),
-      html.replace("(hall)", "(bedroom)"),
-      html.replace("9 m² (net, all spaces)", "9 m² (net)"),
+      html.replace("1 other space", "2 other spaces"), // plausible label, wrong count
+      html.replaceAll("1 other space", "0 other spaces"),
+      html.replaceAll("(hall)", "(bedroom)"),
+      html.replaceAll("9 m² (net, all spaces)", "9 m² (net)"),
       html.replace("</span><span>", ""),
     ]) {
       expect(() => servedFacts(bad)).toThrow(/malformed/);
