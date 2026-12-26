@@ -18,7 +18,21 @@ import {
   roomRegion,
   splitCurves,
 } from "./net-area.js";
-import type { WallFaces, FaceRoom, FaceCover, FacePiece } from "./wall-faces.js";
+import type { WallFace, WallFaces, FaceRoom, FaceCover, FacePiece } from "./wall-faces.js";
+
+// The actual face, its storey's other faces, and what covered them. Keep references only.
+// A split can then be measured with the other version's cover without another wall join.
+interface FloorMeasurement {
+  wf: WallFaces;
+  fi: number;
+  cover: readonly FaceRoom[];
+}
+
+const measured = new WeakMap<Pick<WallFace, "curves">, FloorMeasurement>();
+
+export function floorMeasurement(face: Pick<WallFace, "curves">): FloorMeasurement | undefined {
+  return measured.get(face);
+}
 
 /** Each cover element's extent, once: every face of a storey is held against every element of its cover. */
 const EXTENTS = new WeakMap<FaceRoom, GridBox>();
@@ -115,6 +129,8 @@ export function faceCover(
   );
   const eps = 1e-9 * f.area + 1e-3;
   if (!Number.isFinite(unassigned) || unassigned < -eps || unassigned > f.area + eps) return null;
+  // A proposed fix or a comparison supplies its own allowance. Neither replaces the original.
+  if (pieces && !admit && unassigned > 0) measured.set(f, { wf, fi, cover: rooms });
   return {
     area: f.area,
     unassigned: Math.min(f.area, Math.max(0, unassigned)),

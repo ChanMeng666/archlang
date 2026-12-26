@@ -4,6 +4,11 @@
 
 ### Added
 
+- When the walk has a mesh, the optional `WalkFloor.outdoorFaces()` gives the locator dry outdoor tops at floor
+  level in plan coordinates (µm). Water cuts a hole in the terrace below it. A deck above the water stays on the map.
+  A face whose cut cannot be resolved is left off the map, as are the remaining faces if the cut budget runs out.
+  The route grid and where the visitor can walk are unchanged (card RM9.619).
+
 - A garage door that writes `lift` (card RM9.340, asked for in #1980) opens in the preview the way it says: the panel
   goes up the wall's inner face and turns level into the room, at the head for `standard`, the written length over it
   for `high`, and not at all for `vertical`. It is built in sections about 500 mm high (24 at most on either side of
