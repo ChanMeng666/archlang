@@ -32,7 +32,9 @@ function betweenFaces(lo: number, hi: number, runs: FaceRun[], vertical: boolean
       end = Math.min(end, b.c - b.half);
     } else return undefined;
   }
-  return left > lo && right < hi && left < right && start < end ? { edges: [start, end], size: right - left } : undefined;
+  return left > lo && right < hi && left < right && start < end
+    ? { edges: [start, end], size: right - left }
+    : undefined;
 }
 
 /** Compare faces, jambs and gaps as residuals (R6, PS4.3b). Subtract
@@ -52,16 +54,22 @@ function covers(runs: FaceRun[], vertical: boolean, edge: number, sign: number, 
   }
   if (spans.length < 2) return false;
   chargeSteps(spans.length + sortSteps(spans.length));
-  spans.sort((p,q)=>p[0]-q[0]);
+  spans.sort((p, q) => p[0] - q[0]);
   let reach = lo;
-  for (const [a,z] of spans) {
+  for (const [a, z] of spans) {
     if (halfOf(a - reach) > 0) return false;
-    reach = Math.max(reach,z);
+    reach = Math.max(reach, z);
   }
   return halfOf(hi - reach) === 0;
 }
 
-function straightPair(runs: FaceRun[], openings: FaceRun[], vertical: boolean, [a, b]: Interval, span: Interval): boolean {
+function straightPair(
+  runs: FaceRun[],
+  openings: FaceRun[],
+  vertical: boolean,
+  [a, b]: Interval,
+  span: Interval,
+): boolean {
   return (
     covers(runs, vertical, a, 1, span) &&
     covers(runs, vertical, b, -1, span) &&

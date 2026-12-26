@@ -110,7 +110,10 @@ const lined = `wall exterior thickness 200 { (0,0) (3650,0) (3650,3550) (0,3550)
 wall partition thickness 600 { (0,0) (0,1000) }
 wall partition thickness 600 { (3650,2550) (3650,3550) }
 room at (0,0) size 3650x3550`;
-const shared = (holes: string, depth = "3550") => `wall exterior thickness 200 { (0,0) (7650,0) (7650,${depth}) (0,${depth}) close }
+const shared = (
+  holes: string,
+  depth = "3550",
+) => `wall exterior thickness 200 { (0,0) (7650,0) (7650,${depth}) (0,${depth}) close }
 wall id=p partition thickness 100 { (3650,0) (3650,${depth}) }
 ${holes}
 room at (0,0) size 3650 x ${depth}
@@ -154,15 +157,25 @@ for (const turn of [0, 90, 180, 270]) {
       };
       // The jambs are at 100 and d-100. Shrink symmetrically to
       // leave 0.0004 (no pier) or 0.0006 mm (one micron) at each end.
-      for (const [d, depth] of [["10000/3", "3133.333"], ["5000/3", "1466.667"]] as const) {
+      for (const [d, depth] of [
+        ["10000/3", "3133.333"],
+        ["5000/3", "1466.667"],
+      ] as const) {
         expect(unavailable(thirds(d), 2)).toContain("Openings");
         unavailable(thirds(d, "-2*0.0004"), 2);
         expectPier(thirds(d, "-2*0.0006"), depth);
       }
-      unavailable(place(shared("opening on p at 100+3350/6 width 3350/3\nopening on p at 100+3350*2/3 width 3350*2/3")), 2);
-      const joint = (a: number, b: number) => place(shared(
-        `opening on p at (100+${a})/2 width ${a}-100
-        opening on p at (${b}+3450)/2 width 3450-${b}`));
+      unavailable(
+        place(shared("opening on p at 100+3350/6 width 3350/3\nopening on p at 100+3350*2/3 width 3350*2/3")),
+        2,
+      );
+      const joint = (a: number, b: number) =>
+        place(
+          shared(
+            `opening on p at (100+${a})/2 width ${a}-100
+        opening on p at (${b}+3450)/2 width 3450-${b}`,
+          ),
+        );
       // Rounding each end first would reverse both answers.
       unavailable(joint(1700.0003, 1700.0007), 2);
       expectPier(joint(1699.9997, 1700.0003), "3350");
@@ -183,7 +196,8 @@ for (const turn of [0, 90, 180, 270]) {
 }
 
 it("applies the same residual rule to a gap between two wall runs", () => {
-  const split = (a: number, b: number) => plan(`wall exterior thickness 200 { (0,0) (3650,0) (3650,3550) (0,3550) }
+  const split = (a: number, b: number) =>
+    plan(`wall exterior thickness 200 { (0,0) (3650,0) (3650,3550) (0,3550) }
     wall partition thickness 200 { (0,0) (0,${a}) }
     wall partition thickness 200 { (0,${b}) (0,3550) }
     room at (0,0) size 3650x3550`);
