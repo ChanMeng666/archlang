@@ -167,6 +167,7 @@ describe("the stage ladder and the per-rule table", () => {
       W_UNKNOWN_THEME: "drafting",
       W_ROOM_LABEL_OUTSIDE: "drafting",
       W_DIM_NO_WALL: "drafting",
+      W_DIM_ROOM_CLEAR: "drafting",
       // RM9.103: a route's zero-length segment, a line on the sheet like a dimension's.
       W_ROUTE_ZERO_LENGTH: "drafting",
       // RM9.74 (RM-D242): a room the opt-in headroom lines leave out; about the drawing.
