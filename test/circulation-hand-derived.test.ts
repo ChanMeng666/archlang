@@ -167,14 +167,14 @@ import { compile, describe as describePlan } from "../src/index.js";
  *
  * The tightest margin the answer depends on is 49.6 mm. The end face lies midway between two
  * columns of cell centres, as far from both as a lattice allows. A radius of 3010 on the same
- * two ends moves the centre 246 mm off x = 8000, so the face leans 246/3010 and its ends move
+ * two ends moves the centre 245 mm off x = 8000, so the face leans 245/3010 and its ends move
  * 8 mm, well inside that. This fixture has no mod-8 argument and leans on the `jitter` cases
  * instead; that asymmetry is the reason the drum is the primary.
  *
  * LOWER BOUND. Extend the barrier by the ray {x = 8000, 0 <= y <= 1000} from N to the north
  * wall: barrier plus ray separates the room into a west part (source) and the pocket east
  * of the arc (target), so the path must cross that ray — between columns 79 and 80, at a
- * row with cy < 1000. Row j=9 is blocked at both columns, so the crossing is at j <= 8.
+ * row with cy < 1000. At row j=9 the cell (79,9) is blocked, so the crossing is at j <= 8.
  * Separately the blocked band runs unbroken from the south wall up the tail, round the arc
  * and back east to the last cells before the end face, (79,9) and (79,10). The crossing itself
  * takes the path to column 80, whichever row it is made at, so it walks from column 1 to
