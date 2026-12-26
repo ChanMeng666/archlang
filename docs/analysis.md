@@ -2177,7 +2177,7 @@ rows above. The main sections are listed below.
 | `status` | What a storey with no row means |
 |---|---|
 | `compared` | on a storey in the part's `before` and `after`: compared, and the same as that part reads it (`not_read` names what it does not). On a storey in its `not_compared`: nothing is known |
-| `not_compared` | nothing is known: the comparison ran out of its step budget (`reason: "budget"`), or it pairs storeys by number and no number is on both sides (`"no_common_storey"`) |
+| `not_compared` | nothing is known: the comparison ran out of its step budget, or could not read whole what bound the names of a side (`reason: "budget"`), or it pairs storeys by number and no number is on both sides (`"no_common_storey"`) |
 | `unresolved` | a side does not resolve, so nothing was compared. `diagnostics` still lists the errors only one side has, under `broke` for the after side and `healed` for the before side; one both share is in `unchanged_errors` |
 
 The parts are `elements` (the report's own `changed`, `held` and `unknown`, and `lock`; the lowest storey of
@@ -2411,8 +2411,9 @@ partial list replacement or several coordinates edited together can stay undecid
   in it changes the door, not the wall.
 - **A diagnostic is keyed by the element it was raised on**, one copy of a loop's or a component's
   statement included. `W_FLOOR_UNASSIGNED` is about a piece of floor and sits on a room beside it: the
-  two sides' are paired by where the floor is, so it stays one finding when another room comes to stand
-  there first. A side that does not resolve keys its errors by no element; the errors both sides have
+  two sides' are paired by the shape of that floor and by nothing else: one finding when another room
+  comes to stand there first, and two (`healed` and `broke`) when the floors share less than half of the
+  larger, though both sit on one wall. A side that does not resolve keys its errors by no element; the errors both sides have
   are listed in `diagnostics.unchanged_errors` (`Errors both sides have` in the text) and counted in
   `unchanged_count`.
 

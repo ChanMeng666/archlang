@@ -1324,7 +1324,7 @@ export function noteKeepIds(node: KeepNode): void {
 }
 
 /** For an instance that is turned or mirrored: that the words are the component's own, and which way
- *  the difference runs on the page (a clear span has no one way to run). */
+ *  the difference runs on the page. A clear span has no one way to run. */
 function frameHint(r: Measured, f: Frame): string | undefined {
   if (f.a === 1 && f.d === 1) return undefined;
   const own = `Directions and lengths are in component "${f.component}"'s own frame`;
