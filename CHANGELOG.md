@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `totalAreaM2` checks a reported room overlap using the unrounded area covered by each measured group. A union of 4.001 m² now fails a 4 m² maximum even though the schedule still prints 4. Net-area rules also compare the measured floor before rounding, so a 4.998 m² bedroom triggers a 5 m² minimum warning. The net total check processes room pairs one at a time (RM9.607).
 - `impact` distinguishes bindings in two imported files even when their source text is identical. When a partition splits an unassigned floor in two, one warning carries over and only the extra warning is new (RM9.612).
 - The playground walk map includes terraces at floor level. Walking through a door onto a terrace could take the visitor beyond the edge of the map (RM9.612).
 - Plan JSON export notes distinguish plugin elements on different storeys by level, including when the same id occurs on both (RM9.612).

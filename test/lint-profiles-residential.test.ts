@@ -252,7 +252,9 @@ describe("cn-residential-advisory (GB 55038-2025 and GB 50096-2011)", () => {
         .map((d) => d.message);
     expect(small(5.001)).toEqual([]);
     expect(small(5.002)).toEqual([]);
-    expect(small(5.003)).toEqual(['Room "Room" is only 5 m² of net floor (under 5.003 m², the floor for a bedroom).']);
+    expect(small(5.003)).toEqual([
+      'Room "Room" is only 5.002 m² of net floor (under 5.003 m², the floor for a bedroom).',
+    ]);
   });
 
   it("4.1.1(3) asks for a bedroom short side of 1800 mm between wall faces", () => {

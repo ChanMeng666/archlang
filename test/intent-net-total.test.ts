@@ -419,7 +419,11 @@ suite("room pair charges and conservative bounds (RM9.607)", () => {
   };
 
   it("charges even the pairs that miss on the other axis, before visiting the first match", () => {
-    const { ir } = resolvePlan(cover("room at (0,0) size 3000x3000\nroom at (1000,1000) size 3000x3000\nroom at (3000,2000) size 3000x3000\nroom at (4000,0) size 3000x1000"));
+    const { ir } = resolvePlan(
+      cover(
+        "room at (0,0) size 3000x3000\nroom at (1000,1000) size 3000x3000\nroom at (3000,2000) size 3000x3000\nroom at (4000,0) size 3000x1000",
+      ),
+    );
     const rooms = ir!.elements.filter((r) => r.kind === "room");
     const boxes: number[] = [];
     // x admits (0,1), (1,2), (2,3). The last misses on y. Four rooms cost 4 × 4 × 4.

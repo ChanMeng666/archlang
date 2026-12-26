@@ -25,7 +25,7 @@ import { litOtherwise, type OtherLight, otherLight } from "../../analyze/dayligh
 import type { WallSegment } from "../../geometry.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
-import { fmt2 } from "../../num-format.js";
+import { fmt2, fmtWritten } from "../../num-format.js";
 import { deficitMm, mm, shortfall } from "../measure.js";
 import { missedDoorHints } from "../missed-doors.js";
 import type { UseKind } from "../../ast.js";
@@ -89,13 +89,12 @@ export const KITCHEN_FIX = zoneFixtureCategories("kitchen");
 export const areaM2 = (r: RRoom): number => Math.round((roomAreaMm2(r) / 1_000_000) * 100) / 100;
 
 /**
- * A room's net floor in m² (ADR 0027: its floor less every part a wall stands on), rounded to 2
- * decimals exactly as `describe().rooms[].net_area_m2` is, from the same memo; `undefined` where
- * describe omits it (past the net-area budgets).
+ * A room's net floor in m² (ADR 0027), from the same memo as `describe().rooms[].net_area_m2`
+ * but before display rounding. Absent where describe omits it (past the net-area budgets).
  */
 export function netAreaM2(ctx: LintContext, r: RRoom): number | undefined {
   const mm2 = memoRoomNetAreaMm2(r, storeyNetAreaBands(ctx.ir.walls));
-  return mm2 === undefined ? undefined : Math.round((mm2 / 1_000_000) * 100) / 100;
+  return mm2 === undefined ? undefined : mm2 / 1_000_000;
 }
 
 /** Why a room's net area is omitted under the storey's meter (`netAreaOmission`), or `null`. */
@@ -594,6 +593,9 @@ export const perRoomRules: LintRule = {
       if (omitted !== null) ctx.skip(omitted === "budget" ? "net-area-budget" : "net-area-cap", r);
       const a = net ?? areaM2(r);
       if (floor !== null && a < floor.m2) {
+        // Keep the printed area unless it would make a real shortfall read as "5 under 5".
+        const shown = net !== undefined && fmt2(a) === fmt2(floor.m2) ? fmtWritten(a) : fmt2(a);
+        const limit = net !== undefined ? fmtWritten(floor.m2) : fmt2(floor.m2);
         const noun = floor.double
           ? "a double bedroom"
           : floor.use === null
@@ -618,7 +620,7 @@ export const perRoomRules: LintRule = {
             message:
               floor.use === null
                 ? `${capFirst(nameOf(r, "room"))} is only ${a} m² (under ${rules.minRoomAreaM2} m²).`
-                : `${capFirst(nameOf(r, "room"))} is only ${a} m²${net !== undefined ? " of net floor" : ""} (under ${fmt2(floor.m2)} m², the floor for ${noun}).`,
+                : `${capFirst(nameOf(r, "room"))} is only ${shown} m²${net !== undefined ? " of net floor" : ""} (under ${limit} m², the floor for ${noun}).`,
             hints:
               floor.use === null
                 ? ["Increase its `size`, or merge it into an adjacent space."]
