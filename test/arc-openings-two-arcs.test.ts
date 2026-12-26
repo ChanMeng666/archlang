@@ -161,20 +161,16 @@ suite("an opening across two arcs of different curvature", () => {
     }
   });
 
-  it("a ring of two arcs is cut through at the seam where it is drawn from, too", () => {
-    // Two arcs over one chord, a lens: at each end the wall turns, and one of the ends is where the ring starts.
-    const lens = (at: XY) => `plan "P" {
+  it("a ring of two arcs is cut through at both its joints, the one it is drawn from too", () => {
+    for (const x of [0, 8000]) {
+      const seen = probe(`plan "P" {
   units mm
   grid 0
-  wall id=w exterior thickness 200 { (0,0) arc (8000,0) radius 5000 cw arc (0,0) radius 4500 cw }
-  opening id=o at (${at[0]},${at[1]}) width 700 wall w
-}`;
-    for (const at of [
-      [0, 0],
-      [8000, 0],
-    ] as const) {
-      const { wall, opening } = read(lens(at));
-      expect(openingCut(wall, opening, new PointInterner())!.length).toBeGreaterThan(4);
+  wall id=w exterior thickness 200 { (0,0) arc (8000,0) radius 4100 cw arc (0,0) radius 4400 cw }
+  opening id=o at (${x},0) width 700 wall w
+}`);
+      expect({ x, skin: seen.skin, lost: seen.lost }).toEqual({ x, skin: 0, lost: 0 });
+      expect(seen.beyond).toBeGreaterThan(100);
     }
   });
 });
