@@ -291,6 +291,12 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           description:
             "`status existing|demolish|new`: the status of every wall the statement derives (as on a wall). Omitted when not written.",
         },
+        after_openings: {
+          type: "integer",
+          minimum: 0,
+          description:
+            "How many rows of `openings` the statement is written after, so an opening an `open` clause derives keeps its place among them. Omitted when it comes before them all.",
+        },
         open: {
           type: "array",
           description:
