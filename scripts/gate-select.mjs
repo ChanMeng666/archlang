@@ -1034,9 +1034,11 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards, r
         );
     }
     const three = pins3d(ROOT, [BUDGET_PICKS.pins3dFrom], files, d);
+    const taken = new Set(fileOf(three.take));
+    const cut = new Set(fileOf(three.cut));
     for (const f of BUDGET_PICKS.pins3d) {
-      if (fileOf(three.take).includes(f) || fileOf(three.cut).includes(f)) price("3D pin", f, UNKNOWN_SECS);
-      if (fileOf(three.cut).includes(f))
+      if (taken.has(f) || cut.has(f)) price("3D pin", f, UNKNOWN_SECS);
+      if (cut.has(f))
         misses.push(
           `x${k}: ${f}, a 3D pin a ${BUDGET_PICKS.pins3dFrom} change can move, no longer fits PINS_3D_SECS (${PINS_3D_SECS} s)`,
         );

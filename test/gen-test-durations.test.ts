@@ -176,6 +176,23 @@ describe("the command", () => {
     refused(/no such row\n/, "--drop", "test/typo.test.ts", "r3.json");
   });
 
+  it("--check prices each pick at both scales, including an unrecorded pin, and leaves the table alone", () => {
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    const clause = "test/clause-order-byte-identity.test.ts";
+    const pin = "test/keep-digests.test.ts";
+    write("src/lint.ts", "");
+    write(clause, "");
+    writeFileSync(join(dir, pin), 'import "../src/lint.js"; readdirSync("examples"); digest();');
+    const table = { [clause]: 32 };
+    write("test/.durations.json", table);
+    const r = run("--check");
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain(`x1 named src/clause-order.ts: ${clause} 32.0 s`);
+    expect(r.out).toContain(`x1.3 named src/clause-order.ts: ${clause} 41.6 s`);
+    expect(r.out).toContain(`x1.3 corpus pin: ${pin} 3.0 s (estimate)`);
+    expect(JSON.parse(readFileSync(join(dir, "test/.durations.json"), "utf8"))).toEqual(table);
+  }, 30_000);
+
   it("--drop forgets a row the runs and the table hold", () => {
     write("t.json", { "test/a.test.ts": 1, "test/c.test.ts": 1 });
     expect(run("-o", "t.json", "--drop", "test/a.test.ts", "r3.json").code).toBe(0);
