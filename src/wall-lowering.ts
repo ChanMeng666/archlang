@@ -43,6 +43,7 @@ import { wallEndFaces } from "./geometry/free-ends.js";
 import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
 import type { JoineryCut, JoineryResult, JoineryWall } from "./geometry/joinery.js";
+import { type Around, type KeptJoin, keeping } from "./geometry/joinery-keep.js";
 import { RETRACE_PRECISION, bandBBox, emitLoops, joinWalls, loopsToPolygons } from "./geometry/joinery.js";
 import { maxOf } from "./many.js";
 
@@ -527,7 +528,7 @@ function retracedRing(walls: readonly JoinableWall[]): boolean {
  *
  * `band`, when given, draws a narrower band in place of each wall's own (RM9.63's core band): the
  * walls it gives a width above 0, joined to each other at that width, cut by every cut of the whole
- * set exactly as the walls themselves are. The result is then one group, `""`.
+ * set exactly as the walls themselves are. The result is then one group, `""`. `around` is `joinWalls`'s.
  */
 export function joinCounted<W extends JoinableWall>(
   walls: readonly W[],
@@ -536,6 +537,7 @@ export function joinCounted<W extends JoinableWall>(
   work: CompileWork | undefined,
   groupOf: (w: W) => string,
   band?: (w: W) => number,
+  around?: Around,
 ): JoinedWallSet | null {
   if (walls.length === 0) return null;
   const intern = new PointInterner();
@@ -622,7 +624,7 @@ export function joinCounted<W extends JoinableWall>(
     if (jwalls.length === 0) return null;
     retraced = thin.length > 1 && retracedRing(thin.filter((w) => !w.arcs && w.points.length >= 2));
   }
-  return { result: joinWalls(jwalls, cuts, groupKeys, split?.faces, work, retraced), cuts: joined };
+  return { result: joinWalls(jwalls, cuts, groupKeys, split?.faces, work, retraced, around), cuts: joined };
 }
 
 /**
@@ -679,7 +681,8 @@ export interface ClassedWallSet {
  *
  * Pure and deterministic: one {@link PointInterner} for the whole call (see `joinWalls`
  * for why that matters), no clock, no randomness, no Map-order dependence. `work`, when given,
- * counts the joinery's work (`src/compile-work.ts`); an out-parameter only.
+ * counts the joinery's work (`src/compile-work.ts`); an out-parameter only. So is `kept`, the join
+ * kept for an export (`src/geometry/joinery-keep.ts`).
  */
 export function lowerWallSet(
   walls: readonly RWall[],
@@ -687,6 +690,7 @@ export function lowerWallSet(
   ctx: RenderCtx,
   lineType?: LineType,
   work?: CompileWork,
+  kept?: KeptJoin[],
 ): SceneNode[] {
   // A `status new` wall's fill is its own group, drawn solid in the wall pen after the hatched
   // walls' fills (card SR7.32): a group of the joinery, so where a new wall meets an existing one
@@ -701,6 +705,8 @@ export function lowerWallSet(
     undefined,
     work,
     drawnGroupOf,
+    undefined,
+    kept && keeping(kept),
   );
   if (!joined) return [];
   const result = joined.result;
