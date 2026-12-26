@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `W_DOORWAY_BLOCKED` no longer takes a piece in the room behind a closet shallower than 300 mm for one in the closet's doorway, and `repair` no longer moves it (card RM9.594).
+- An escalator's stops in `describe().vertical`, and what follows from them (the room an upper storey is walked from, `W_ROOM_UNREACHABLE`, `W_ROOM_VIA_PRIVATE`), are read at its two ends, as a stair's are, not at the middle of the run (card RM9.594). The room can be another one where a wall passes under or over the run.
+- A plan past the element budget reports `E_ELEMENT_LIMIT` alone, no longer an `E_ROOM_CLEAR` for each room written with `clear` as well (card RM9.594).
+- The mark of a `load_bearing` wall runs on through the joint where a `status new` wall meets an existing one and both have it, in line or at a square T. A blank was left across it (card RM9.594).
+- `sheet.drawing_fits` no longer reserves a legend row for a `load_bearing` wall that an opening takes away whole, which draws no row (card RM9.594).
+
 ## [1.79.0] - 2026-12-26
 
 Read these before you upgrade; each has its entry below.

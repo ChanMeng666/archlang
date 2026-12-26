@@ -194,10 +194,11 @@ export interface ResolveCtx {
   /**
    * The thicknesses the group's wall-deriving statement (`walls from rooms`) will give its walls,
    * read before it resolves, for a room written by its clear size (ADR 0039); undefined when the
-   * group holds no such statement. Read silently: the statement reports its own values when it
-   * resolves. Optional (append-only).
+   * group holds no such statement, `"past-element-limit"` when it holds none and the plan passed
+   * its element budget (`E_ELEMENT_LIMIT`), which may be why. Read silently: the statement reports
+   * its own values when it resolves. Optional (append-only).
    */
-  wallsToCome?(): WallsToCome | undefined;
+  wallsToCome?(): WallsToCome | "past-element-limit" | undefined;
   /**
    * Count `n` elements the statement being resolved is about to DERIVE toward the plan's
    * element budget (`MAX_ELEMENTS`), beyond what was charged for it at expansion. Returns false

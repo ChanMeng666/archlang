@@ -417,7 +417,8 @@ export interface VerticalSummary {
   /** The room the run is boarded in, or `null`: for a stair the room beyond the edge it is stepped
    *  onto (on a block stair, that of the flight boarded on this storey), never the room over the
    *  flight's centre; for a lift or an escalator the room that holds the footprint's centre
-   *  (`roomOfVertical`, `src/vertical.ts`). */
+   *  (`roomOfVertical`, `src/vertical-links.ts`). The rooms at an escalator's ends are its stops' in
+   *  {@link SceneSummary.vertical}. */
   room: string | null;
   /** The footprint; on a block stair the bounding box of its pieces, which holds floor that is no
    *  stair (read {@link flights} and {@link landings}). */
