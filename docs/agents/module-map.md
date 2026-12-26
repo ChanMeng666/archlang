@@ -849,6 +849,8 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `host-wall.ts` | The two halves of `hostInfoForWalls` (`src/geometry.ts`), each asked alone. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads these. | none |
 | `intersect.ts` | Closed-form intersection and ray-crossing primitives for **wall joinery**. | none |
 | `joinery-classify.ts` | Wall joinery, phase 2: who owns each side of every edge group (`classify`), for `joinWalls` (`./joinery.ts`, whose header gives the four phases). | none |
+| `joinery-keep.ts` | What `compile()` keeps of a storey's wall joinery for an export (card RM9.589): who owns each side of every edge, so `toDxf` files the walls by layer without splitting and classifying them a second time (`./joinery-recall.ts` reads it). A… | none |
+| `joinery-recall.ts` | Reads back what `compile()` kept of a storey's wall joinery (`./joinery-keep.ts`; card RM9.589), for an export that files the walls by class. Apart from it because only an export reads this. | none |
 | `joinery-settle.ts` | Wall joinery, where the kept edges leave a loop open: the few that were misread are set right, and the edges are chained again. | none |
 | `joinery.ts` | **Wall joinery** — one boundary for a whole set of walls, with no line drawn inside another wall's solid. | none |
 | `min-rect.ts` | The exact minimum-area enclosing rectangle of a point set on the 0.001 mm lattice (plan-soundness PS5.1b; taste criteria R9 and R18). | none |
