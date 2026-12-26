@@ -20,7 +20,8 @@ import { arrivalRuns, roomsArrivedIn, verticalConnections, verticalReach } from 
 import { levelsEnteredFromBelow } from "../vertical-reach.js";
 import { type BuildingContext, NO_BUILDING, type RoofReader } from "./context.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
-import { passingClimbs, shaftNeighbours } from "./shaft-neighbours.js";
+import { passingClimbs } from "./passing-climbs.js";
+import { shaftNeighbours } from "./shaft-neighbours.js";
 import { MAX_ATTRIBUTION_MEASURES, MAX_PASSING_WORK } from "./work.js";
 
 /** One storey `lint()` folds its rules over: its resolved plan, its level (absent for a

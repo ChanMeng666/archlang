@@ -63,6 +63,7 @@ import {
 import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
+import type { KeepMeasures } from "./keep-measure.js";
 import type { PluginChecks, ShapeGap } from "./plugin-shape-check.js";
 import type { World } from "./world.js";
 import { NULL_WORLD } from "./world.js";
@@ -94,14 +95,13 @@ import { scopeTrace } from "./scope-trace.js";
 import { ownedSpan } from "./diagnostic-owner.js";
 import { closeIdScope, idSpanOf, notingIds, openIdScope, openReach } from "./id-spans.js";
 import {
-  evaluateKeeps,
-  evaluateStacked,
   expandKeep,
   evaluateSiteKeeps,
   isSiteKeep,
   memoisedBySiteKeeps,
   type SiteKeepReader,
   type KeepResult,
+  unreadKeeps,
   type KeepRecord,
   type KeepSink,
   noteKeepIds,
@@ -318,6 +318,12 @@ interface ResolveExtras {
   /** The reader of a single-storey plan's site keeps ({@link resolveAllWith}); a storey has none. */
   siteReader?: SiteKeepReader;
   /**
+   * What measures every other keep (`KEEP_MEASURES`, `src/keep-measure.ts`; RM9.627), handed in as the
+   * reader is. Absent only from a compile that shows no keep's verdict (`compileDrawing`,
+   * `src/compile-drawing.ts`): each keep's row then says it was not measured.
+   */
+  keepMeasures?: KeepMeasures;
+  /**
    * What holds a plugin's results to their shape (`PLUGIN_CHECKS`, `src/plugin-shape-check.ts`; RM9.287),
    * handed in as the reader is. Absent only from the playground's compile, which drops `plugins`
    * (`compileWithoutErrorCard`), so no plugin's result is ever read unchecked.
@@ -429,18 +435,32 @@ export function resolveWith(
   ast: PlanNode,
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
+  keeps?: KeepMeasures,
   checks?: PluginChecks,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
   // The single-storey path returns the memoized result OBJECT itself (not a copy) — the
   // stage-memo contract is identity, not just equality (`test/stage-cache.test.ts`).
-  if (levelBlocks(ast).length === 0) return resolveCached(ast, registry, world, siteExtras(site, checks));
-  const { ir, diagnostics } = resolveAllWith(site, ast, registry, world, checks);
+  if (levelBlocks(ast).length === 0) return resolveCached(ast, registry, world, siteExtras(site, keeps, checks));
+  const { ir, diagnostics } = resolveAllWith(site, ast, registry, world, keeps, checks);
   return { ir, diagnostics };
 }
 
-/** The extras of a single-storey plan's one resolution: the site keeps' reader and the plugin checks, where handed in. */
-export const siteExtras = (site: SiteKeepReader | undefined, checks?: PluginChecks): ResolveExtras | undefined =>
-  site || checks ? { ...(site ? { siteReader: site } : {}), ...(checks ? { pluginChecks: checks } : {}) } : undefined;
+/** The extras of a single-storey plan's one resolution: the site keeps' reader, the other keeps' measures and the plugin checks, where handed in. */
+export const siteExtras = (
+  site: SiteKeepReader | undefined,
+  keeps?: KeepMeasures,
+  checks?: PluginChecks,
+): ResolveExtras | undefined =>
+  site || keeps || checks
+    ? {
+        ...(site ? { siteReader: site } : {}),
+        ...(keeps ? { keepMeasures: keeps } : {}),
+        ...(checks ? { pluginChecks: checks } : {}),
+      }
+    : undefined;
+
+/** What a resolution handed no {@link KeepMeasures} adds to its memo key: its keeps are not measured. */
+const unmeasuredKey = (keeps: KeepMeasures | undefined): string => (keeps ? "" : "|k0");
 
 /**
  * Resolve a plan, honouring `level` blocks: one {@link ResolvedPlan} per storey.
@@ -464,6 +484,9 @@ export const siteExtras = (site: SiteKeepReader | undefined, checks?: PluginChec
  * nothing and its row says so (`evaluateSiteKeeps`, `src/keep.ts`). It is part of the memo's key only
  * for a plan whose site keeps were read (`memoisedBySiteKeeps`): any other plan has one resolution, the same object.
  *
+ * `keeps` is `KEEP_MEASURES` (`src/keep-measure.ts`), what measures every other keep, handed in for the same
+ * reason: with none, each keep's row says it was not measured, and the memo's key says so too.
+ *
  * `checks` is `PLUGIN_CHECKS` (`src/plugin-shape-check.ts`), handed in for the same reason. It is no part of
  * the memo's key: every entry that takes plugins passes it, and the built-ins never meet it.
  */
@@ -472,16 +495,17 @@ export function resolveAllWith(
   ast: PlanNode,
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
+  keeps?: KeepMeasures,
   checks?: PluginChecks,
 ): PlanResolution {
   const blocks = levelBlocks(ast);
   if (blocks.length === 0) {
-    const { ir, diagnostics } = resolveCached(ast, registry, world, siteExtras(site, checks));
+    const { ir, diagnostics } = resolveCached(ast, registry, world, siteExtras(site, keeps, checks));
     return { ir, diagnostics, levels: [] };
   }
-  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}`;
+  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}${unmeasuredKey(keeps)}`;
   return memoisedBySiteKeeps(levelsCache, RESOLVE_CACHE_MAX, key, site, () =>
-    resolveLevelsImpl(site, ast, blocks, registry, world, resolveCached, levelPlanFor, checks),
+    resolveLevelsImpl(site, ast, blocks, registry, world, resolveCached, levelPlanFor, keeps, checks),
   );
 }
 
@@ -607,6 +631,7 @@ export function resolveLevelsImpl(
   world: World,
   resolveStorey = resolveCached,
   storeyPlan = levelPlanFor,
+  keepMeasures?: KeepMeasures,
   pluginChecks?: PluginChecks,
 ): PlanResolution {
   const stampOf = (b: LevelNode): LevelStamp => ({ level: b.level, ...(b.name !== undefined ? { name: b.name } : {}) });
@@ -647,6 +672,7 @@ export function resolveLevelsImpl(
         stepsBefore: probeSteps,
         adviceBefore: probeAdvice,
         probe: true,
+        ...(keepMeasures ? { keepMeasures } : {}),
         ...(pluginChecks ? { pluginChecks } : {}),
         ...keepsBeforeOf(probeKeeps),
         ...wallsBelowOf(probes[probes.length - 1]?.ir),
@@ -751,6 +777,7 @@ export function resolveLevelsImpl(
     const extras: ResolveExtras = {
       level: stampOf(b),
       storeyCount: blocks.length,
+      ...(keepMeasures ? { keepMeasures } : {}),
       ...(pluginChecks ? { pluginChecks } : {}),
       ...(sheet ? { sheet, openingTags: extents[i]!.tagsAt(sheet.denom) } : {}),
       elevation: elevationOf(heightsBelow),
@@ -871,7 +898,7 @@ export function resolveLevelsImpl(
         chargeSteps(DIAGNOSTIC_STEPS);
         planKeeps.push(d);
       };
-      const stacked = evaluateStacked(records, storeys, report);
+      const stacked = keepMeasures ? keepMeasures.evaluateStacked(records, storeys, report) : unreadKeeps(records);
       // The keeps that read the lot (ADR 0038), on the same counter; the results in source order.
       if (!records.some((r) => isSiteKeep(r.node))) return stacked;
       const lot = evaluateSiteKeeps(
@@ -1175,9 +1202,9 @@ function resolveCached(
   world: World,
   extras?: ResolveExtras,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
-  // Extras that hold the reader and the plugin checks alone are a plain plan's: its key is the one it has with none.
-  const { siteReader, pluginChecks: _checks, ...rest } = extras ?? {};
-  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${extrasKey(Object.keys(rest).length > 0 ? rest : undefined)}`;
+  // Extras that hold what is handed in alone are a plain plan's: its key is the one it has with none.
+  const { siteReader, keepMeasures, pluginChecks: _checks, ...rest } = extras ?? {};
+  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${extrasKey(Object.keys(rest).length > 0 ? rest : undefined)}${unmeasuredKey(keepMeasures)}`;
   return memoisedBySiteKeeps(resolveCache, RESOLVE_CACHE_MAX, key, siteReader, () =>
     resolveImpl(ast, registry, world, extras),
   );
@@ -3025,7 +3052,8 @@ function resolveBody(
       if (list) list.push(rec);
       else byFrame.set(rec.frame, [rec]);
     }
-    const results = evaluateKeeps(byFrame.get(undefined)!, {
+    const measure = extras.keepMeasures?.evaluateKeeps ?? unreadKeeps;
+    const results = measure(byFrame.get(undefined)!, {
       ...common,
       ir,
       demolished: (ir.drawn?.walls ?? []).filter((w) => w.status === "demolish"),
@@ -3072,7 +3100,7 @@ function resolveBody(
         const { prefix, component } = frame!;
         const own = instanceKeepPlan(grp, groups, placed, dropped, carry, records, nesting.has(frame!), inPlan);
         chargeSteps(gone.length);
-        for (const r of evaluateKeeps(records, {
+        for (const r of measure(records, {
           ...common,
           ir: own,
           demolished: own.demolished,

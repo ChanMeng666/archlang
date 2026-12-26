@@ -1,6 +1,7 @@
 /**
  * The drawing's work counters of one compile, for the pinned work-count table.
  */
+import { KEEP_MEASURES } from "../../src/keep-measure.js";
 import type { SiteKeepReader } from "../../src/keep.js";
 import { type CompileWork, newCompileWork } from "../../src/compile-work.js";
 import type { CompileOptions } from "../../src/types.js";
@@ -20,6 +21,6 @@ export function compileWork(source: string, opts: CompileOptions = {}, site?: Si
   const work = newCompileWork();
   // The card (`onError: "svg"`, compile-uncached.ts) draws after the drawing and counts nothing,
   // and only `work` is returned, so the pipeline without it counts the same.
-  compileUncachedWithoutErrorCard(source, opts, work, undefined, undefined, undefined, undefined, site);
+  compileUncachedWithoutErrorCard(source, opts, work, undefined, undefined, undefined, undefined, site, KEEP_MEASURES);
   return work;
 }

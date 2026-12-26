@@ -6,6 +6,7 @@ import { noteAnalysisSteps } from "./analysis-steps.js";
 import { labelSteps, MAX_LABEL_WORK, meterDraw, CAPS, TOTALS } from "./draw-meter.js";
 import type { ResolvedPlan } from "./ir.js";
 import { type Runtime, BUILTIN_RUNTIME } from "./registry.js";
+import { copyScene } from "./scene-copy.js";
 import { toScene } from "./scene-plain.js";
 import { type SharedScene, type DrawKey, tally, asked, drawKey, sameKey, find, keep } from "./scene-memo.js";
 import type { Scene } from "./scene.js";
@@ -40,7 +41,7 @@ export function memoScene(
 function ask(key: DrawKey): void {
   if (!asked.some((k) => sameKey(k, key))) {
     if (asked.length >= ASKED_MAX) asked.shift();
-    asked.push(key);
+    asked.push({ ...key, copy: copyScene });
   }
 }
 

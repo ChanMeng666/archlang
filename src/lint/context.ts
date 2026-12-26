@@ -45,7 +45,8 @@ import type { EnclosureBudgetCap, LintFamily, LintSkipReason } from "./coverage.
 import type { PlanSteps, StepStop } from "./plan-steps.js";
 import { makeNaming, type NameableRoom, type Naming, nameableOf } from "../naming.js";
 import type { LintRuleset } from "./ruleset.js";
-import type { PassingClimb, ShaftNeighbours } from "./shaft-neighbours.js";
+import type { PassingClimb } from "./passing-climbs.js";
+import type { ShaftNeighbours } from "./shaft-neighbours.js";
 import { voidPieces } from "../elements/void.js";
 import type { AuthoringStage } from "../stages.js";
 import { type LintWork, newLintWork } from "./work.js";

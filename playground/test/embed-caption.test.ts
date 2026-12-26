@@ -5,7 +5,7 @@
  * Card RM7.1 (backlog A.3) made the library's `<desc>` say each element id in words. Those words
  * are handed to `compile()` from outside the compile path (`src/describe/spoken.ts`), so that the
  * embed page, which never compiles with `accessible`, does not load them. The playground's compile
- * (`compileWithoutErrorCard`) is handed captions without them (`describe-core.ts`): its `<desc>` is still `describe()`'s caption, ids
+ * (`compileDrawing`) is handed captions without them (`describe-core.ts`): its `<desc>` is still `describe()`'s caption, ids
  * and all, which is what this test goes on holding. `test/spoken-caption.test.ts` holds the
  * library's.
  */
@@ -20,6 +20,7 @@ import { settleWorkerRpc } from "../../test/helpers/event-loop.js";
 import { worldFor } from "../../test/helpers/world.js";
 import { compile } from "../src/compiler.js";
 import { captions } from "../src/describe-core.js";
+import { KEEP_MEASURES } from "../src/keep-measures-core.js";
 
 it("every accessible corpus drawing carries the area-qualified caption or its authored override", async () => {
   await settleWorkerRpc();
@@ -28,7 +29,13 @@ it("every accessible corpus drawing carries the area-qualified caption or its au
   let authored = 0;
   function check(name: string, source: string, world?: World) {
     const options = world ? { world } : {};
-    const drawing = compile(source, { ...options, accessible: true, noCache: true }, undefined, captions);
+    const drawing = compile(
+      source,
+      { ...options, accessible: true, noCache: true },
+      undefined,
+      captions,
+      KEEP_MEASURES,
+    );
     // The corpus includes broken examples and fragments. Only a plan that draws has a description.
     if (drawing.errors.length) {
       expect(drawing.svg, name).toBe("");
