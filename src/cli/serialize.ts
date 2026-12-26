@@ -269,6 +269,8 @@ const LISTED_ONLY: Partial<Record<PlanJsonDroppedClause, keyof PlanJson>> = {
 const NOTE_IDS = 5;
 
 function idList(rows: PlanJsonDropped[]): string {
+  // A plugin has one row per keyword per storey. Several keywords alone need no level prefix.
+  const acrossLevels = rows.some((r) => r.level !== rows[0]!.level);
   const shown: string[] = [];
   let total = 0;
   for (const row of rows) {
@@ -276,9 +278,7 @@ function idList(rows: PlanJsonDropped[]): string {
     // Each storey already lists distinct ids. The same id on another storey is another element.
     total += row.ids.length;
     if (shown.length === NOTE_IDS) continue;
-    // One row per storey for each built-in clause. Plugin rows group by keyword and keep their raw ids.
-    const prefix =
-      rows.length > 1 && row.level !== undefined && row.clause !== "extension" ? `L${fmt3(row.level)}/` : "";
+    const prefix = acrossLevels && row.level !== undefined ? `L${fmt3(row.level)}/` : "";
     for (let i = 0; i < row.ids.length && shown.length < NOTE_IDS; i++) shown.push(prefix + displayName(row.ids[i]!));
   }
   const more = total - shown.length;

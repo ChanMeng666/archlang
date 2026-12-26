@@ -36,6 +36,8 @@ export interface Binding {
   placed: boolean;
   /** The statement that made it: its `let`, `for`, `place` or call. */
   stmt: Statement;
+  /** The file of that statement (the caller for an argument). Equal sources share a parsed statement. */
+  file: string | undefined;
   /** Every expression that gave it a value. */
   exprs: Set<Expr>;
   /** The values it held, in order. */
@@ -192,7 +194,15 @@ export class ScopeTrace {
   }
 
   /** `scope` holds `name` = `value` now: `expr`, read in `from`, gave it (absent: a missing argument). */
-  bind(scope: ScopeLike, name: string, value: Value, expr: Expr | undefined, stmt: Statement, from: ScopeLike): void {
+  bind(
+    scope: ScopeLike,
+    name: string,
+    value: Value,
+    expr: Expr | undefined,
+    stmt: Statement,
+    from: ScopeLike,
+    file: string | undefined,
+  ): void {
     if (this.exhausted) return;
     const seq = this.seq++;
     // Read before the variable is made: `let W = W + 1` in a block reads the outer one.
@@ -205,7 +215,7 @@ export class ScopeTrace {
     let b = vars.get(name);
     if (!b) {
       const placed = stmt.kind === "place";
-      b = { name, placed, stmt, exprs: new Set(), values: [], sources: [], seq };
+      b = { name, placed, stmt, file, exprs: new Set(), values: [], sources: [], seq };
       vars.set(name, b);
       this.open.bindings.push(b);
     }
@@ -223,8 +233,9 @@ export class ScopeTrace {
     params: readonly string[],
     call: Statement & { args: readonly Expr[] },
     from: ScopeLike,
+    file: string | undefined,
   ): void {
-    for (const [i, p] of params.entries()) this.bind(scope, p, scope.vars.get(p)!, call.args[i], call, from);
+    for (const [i, p] of params.entries()) this.bind(scope, p, scope.vars.get(p)!, call.args[i], call, from, file);
   }
 
   /** The scope an imported component's names fall back to, once its module has run. */

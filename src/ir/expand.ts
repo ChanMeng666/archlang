@@ -539,7 +539,7 @@ function expandScopeFrame(
         // A function may call itself: add it to its own closure for recursion.
         if (v.t === "fn") v.closure.set(stmt.name, v);
         scope.vars.set(stmt.name, v);
-        trace?.bind(scope, stmt.name, v, stmt.value, stmt, scope);
+        trace?.bind(scope, stmt.name, v, stmt.value, stmt, scope, ectx.file);
         break;
       }
       case "assign": {
@@ -557,7 +557,7 @@ function expandScopeFrame(
         }
         const v = evalIn(stmt.value);
         owner.vars.set(stmt.name, v);
-        trace?.bind(owner, stmt.name, v, stmt.value, stmt, scope);
+        trace?.bind(owner, stmt.name, v, stmt.value, stmt, scope, ectx.file);
         break;
       }
       case "instance": {
@@ -611,7 +611,7 @@ function expandScopeFrame(
           });
         }
         const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);
-        trace?.args(childScope, comp.params, stmt, scope);
+        trace?.args(childScope, comp.params, stmt, scope, ectx.file);
         // A LEGACY bare call is TRANSPARENT to zones as it is to coordinates and ids: it
         // splices its body into the caller verbatim, so it pushes no zone segment. Only
         // its statements' spans differ — they belong to the file the component was
@@ -636,7 +636,7 @@ function expandScopeFrame(
         const first = out.length;
         const comp = components.get(stmt.name)!;
         const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);
-        trace?.args(childScope, comp.params, stmt, scope);
+        trace?.args(childScope, comp.params, stmt, scope, ectx.file);
         // **A `place`d instance IS a zone.** `as west` already names an addressable group
         // of elements with its own id namespace, which is exactly what a `zone` block
         // declares — so the instance pushes its own segment onto the zone frame and every
@@ -688,7 +688,7 @@ function expandScopeFrame(
           chargeSteps(1);
           const child = new Scope(scope);
           child.vars.set(stmt.varName, item);
-          trace?.bind(child, stmt.varName, item, stmt.iter, stmt, scope);
+          trace?.bind(child, stmt.varName, item, stmt.iter, stmt, scope, ectx.file);
           pushAll(out, expandScope(stmt.body, child, global, components, diagnostics, depth, ectx, zone));
         }
         break;

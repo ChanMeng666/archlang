@@ -199,6 +199,12 @@ export interface ResolveCtx {
    */
   wallsToCome?(): WallsToCome | undefined;
   /**
+   * Set where the plan passed its element budget (`E_ELEMENT_LIMIT`) as it was expanded: a statement
+   * {@link wallsToCome} does not find may be one the expansion never reached, so that none is here says
+   * nothing about the plan. Optional (append-only).
+   */
+  pastElementLimit?: true;
+  /**
    * Count `n` elements the statement being resolved is about to DERIVE toward the plan's
    * element budget (`MAX_ELEMENTS`), beyond what was charged for it at expansion. Returns false
    * once the budget is crossed: the statement must then derive nothing and report

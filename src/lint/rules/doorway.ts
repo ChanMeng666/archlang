@@ -11,9 +11,14 @@ import { CLI_NAME } from "../../command-name.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/door-rects.js";
-import { rectsOverlap } from "../../geometry/rect.js";
 import type { RColumn, RDoor, RFurniture, ROpening } from "../../ir.js";
-import { type ApproachBlock, blockedApproach, isServiceCounter } from "../clearance-measure.js";
+import {
+  type ApproachBlock,
+  blockedApproach,
+  columnsInApproach,
+  isServiceCounter,
+  piecesInApproach,
+} from "../clearance-measure.js";
 import type { LintContext, LintRule } from "../context.js";
 import { doorwayMoveFix, doorwayMoves } from "../doorway-move.js";
 import { openingName } from "../element-phrases.js";
@@ -75,6 +80,7 @@ export const doorwayBlocked: LintRule = {
         continue;
       }
       const gn = pieceName(blocker);
+      const others = piecesInApproach(d, ctx).slice(1);
       out.push(
         cite(ctx.rules, "doorwayLandingMm", {
           severity: "warning",
@@ -83,20 +89,22 @@ export const doorwayBlocked: LintRule = {
           message: `Doorway is blocked — the approach needs ${mm(depth)} mm clear on each side but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
           hints: [
             `Move "${gn}" ${mm(short)} mm clear of the opening — \`${CLI_NAME} repair\` computes the smallest clearing shift.`,
+            ...othersToo(others),
             ...shrinks(
               ctx,
               d,
               blocker,
+              others,
               short,
               `on the axis facing the door, so it stops ${mm(depth)} mm short of the opening`,
             ),
-            `Or move the door along its wall (\`on <wall> at <pos>\`) so its landing misses "${gn}".`,
+            `Or move the door along its wall (\`on <wall> at <pos>\`) so its landing misses ${others.length > 0 ? "every piece" : `"${gn}"`}.`,
           ],
           ...fixesFrom(
             doorwayMoveFix(
               doorwayMoves(ctx, d, (x) => blockedApproach(x, ctx) !== null),
               "door",
-              `"${gn}"`,
+              others.length > 0 ? "every piece" : `"${gn}"`,
             ),
           ),
         }),
@@ -120,6 +128,7 @@ export const doorwayBlocked: LintRule = {
       const gn = pieceName(blocker);
       const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
       const name = openingName(ctx, o);
+      const others = piecesInApproach(o, ctx, counts).slice(1);
       out.push(
         cite(ctx.rules, "doorwayLandingMm", {
           severity: "warning",
@@ -128,23 +137,24 @@ export const doorwayBlocked: LintRule = {
           message: `${name[0]!.toUpperCase()}${name.slice(1)} is blocked — the approach needs ${mm(depth)} mm clear on each side but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
           hints: [
             `Move ${ref} ${mm(short)} mm clear of the opening — \`${CLI_NAME} repair\` computes the smallest clearing shift.`,
+            ...othersToo(others),
             ...shrinks(
               ctx,
               o,
               blocker,
+              others,
               short,
               `on the axis facing the opening, so it stops ${mm(depth)} mm short of the wall's face`,
-              counts,
             ),
             o._derived
               ? "The opening is derived by `open between` and spans the rooms' shared edge, so the piece is what moves."
-              : `Or move the opening along its wall (\`on <wall> at <pos>\`) so its landing misses ${ref}.`,
+              : `Or move the opening along its wall (\`on <wall> at <pos>\`) so its landing misses ${others.length > 0 ? "every piece" : ref}.`,
           ],
           ...fixesFrom(
             doorwayMoveFix(
               doorwayMoves(ctx, o, (x) => blockedApproach(x, ctx, counts) !== null, counts),
               "opening",
-              `"${gn}"`,
+              others.length > 0 ? "every piece" : `"${gn}"`,
             ),
           ),
         }),
@@ -156,6 +166,36 @@ export const doorwayBlocked: LintRule = {
   },
 };
 
+/** A piece in the approach, and what it leaves the approach short by. */
+type PieceShort = ReturnType<typeof piecesInApproach>[number];
+
+/** How many of the other pieces in an approach a hint names before it counts the rest. */
+const MAX_OTHERS_NAMED = 3;
+
+/** The line that names the pieces in the approach besides the one the warning is about: with that one moved, each of
+ *  them would be the next (RM9.594). None where there is no other. */
+function othersToo(others: readonly PieceShort[]): string[] {
+  if (others.length === 0) return [];
+  const named = others.slice(0, MAX_OTHERS_NAMED).map(({ piece, short }) => `${pieceRef(piece)} ${mm(short)} mm`);
+  const rest = others.length - named.length;
+  const list = [...named, ...(rest > 0 ? [`${rest} other piece${rest > 1 ? "s" : ""}`] : [])];
+  return [
+    `Move ${list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : list[0]} clear of the opening too: ${others.length > 1 ? "they stand" : "it stands"} in the same approach.`,
+  ];
+}
+
+/** The line that names the pieces in an approach a column blocks. */
+function standToo(pieces: readonly PieceShort[]): string[] {
+  const [first, ...rest] = pieces;
+  if (!first) return [];
+  const name = `"${pieceName(first.piece)}"`;
+  if (rest.length === 0) return [`${name} stands in the approach too.`];
+  return [`${name} and ${rest.length} other piece${rest.length > 1 ? "s" : ""} stand in the approach too.`];
+}
+
+/** A piece as a hint names it, by its id where the author wrote one, since two pieces often share a name. */
+const pieceRef = (f: RFurniture): string => `"${f._idAuthored === true ? f.id : pieceName(f)}"`;
+
 /** The line that offers to shrink `f`, which stands `short` mm too near `c`'s wall, where one may
  *  ({@link shrinkWords}). Not at a door from outside: the clear floor inside an exit is deeper than a doorway's
  *  landing, so a piece cut back by `short` would be `W_EXIT_APPROACH_BLOCKED`'s next. Nor where another piece
@@ -164,12 +204,11 @@ function shrinks(
   ctx: LintContext,
   c: RDoor | ROpening,
   f: RFurniture,
+  others: readonly PieceShort[],
   short: number,
   so: string,
-  counts: (f: RFurniture) => boolean = () => true,
 ): string[] {
-  const landing = doorLandingRect(c, ctx.rules.doorwayLandingMm);
-  if (landing && ctx.furniture.some((g) => g !== f && counts(g) && rectsOverlap(landing, rectOf(g)))) return [];
+  if (others.length > 0) return [];
   const { exitApproachMm, doorwayLandingMm } = ctx.rules;
   const outside = (e: AccessEdge): boolean => e.between.includes(EXTERIOR_NODE) && edgeIds(e).includes(c.id);
   if (exitApproachMm !== null && exitApproachMm > doorwayLandingMm && ctx.access().edges.some(outside)) return [];
@@ -184,7 +223,7 @@ function columnBlocks(
   ctx: LintContext,
   c: RDoor | ROpening,
   column: RColumn,
-  { depth, gap, short, piece }: ApproachBlock,
+  { depth, gap, short }: ApproachBlock,
   counts: (f: RFurniture) => boolean,
 ): Diagnostic {
   const what = c.kind === "door" ? "door" : "opening";
@@ -200,7 +239,7 @@ function columnBlocks(
       derived
         ? `The opening is derived by \`open between\` and spans the rooms' shared edge: write \`width\` and \`at\` on it, or a \`door\` in its place, where it misses the column.`
         : `Move the ${what} along its wall (\`on <wall> at <pos>\`)${c.kind === "door" && c.on ? ", within the edge of the landing it stands on," : ""} so its landing misses the column.`,
-      ...(piece ? [`"${pieceName(piece)}" stands in the approach too.`] : []),
+      ...standToo(piecesInApproach(c, ctx, counts)),
     ],
     ...fixesFrom(
       doorwayMoveFix(
@@ -226,7 +265,7 @@ function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
     if (o.host) ctx.skip("unsupported-host-geometry");
     return null;
   }
-  const parts = approachColumns(ctx).inside(landing) ?? [];
+  const parts = columnsInApproach(ctx, o, landing) ?? [];
   const block = openingBlock(o, depth, [...pieces.map(rectOf), ...parts.map((p) => p.rect)])!;
   if (!block.blocked) return null;
   const columns = [...new Set(parts.map((p) => p.column))];
