@@ -45,23 +45,10 @@ const nearest = (v: number): number => roundAway(v * PER_MM) / PER_MM + 0;
 /** Is `v` the double nearest a whole count of millionths? */
 export const isDecimal = (v: number): boolean => Math.abs(v * PER_MM) <= Number.MAX_SAFE_INTEGER && nearest(v) === v;
 
-/** `run` with the plan's numbers read as decimals, or `undefined` when one of them is not a whole count. */
-export function inDecimals<T>(run: () => T): T | undefined {
+/** `run` under the reading `as`, the outer one put back after. */
+function under<T>(as: typeof reading, run: () => T): T {
   const outer = reading;
-  const mine = { off: false };
-  reading = mine;
-  try {
-    const got = run();
-    return mine.off ? undefined : got;
-  } finally {
-    reading = outer;
-  }
-}
-
-/** `run` with the plan's numbers read as doubles, whatever reading it is called in. */
-export function inDoubles<T>(run: () => T): T {
-  const outer = reading;
-  reading = undefined;
+  reading = as;
   try {
     return run();
   } finally {
@@ -69,32 +56,37 @@ export function inDoubles<T>(run: () => T): T {
   }
 }
 
+/** `run` with the plan's numbers read as decimals, or `undefined` when one of them is not a whole count. */
+export function inDecimals<T>(run: () => T): T | undefined {
+  const mine = { off: false };
+  const got = under(mine, run);
+  return mine.off ? undefined : got;
+}
+
+/** `run` with the plan's numbers read as doubles, whatever reading it is called in. */
+export const inDoubles = <T>(run: () => T): T => under(undefined, run);
+
 /** A number as the source gives it: in a reading, one that is no whole count of millionths gives it up. */
 export function writtenDecimal(v: number): number {
   if (reading !== undefined && !isDecimal(v)) reading.off = true;
   return v;
 }
 
-/** The double nearest the whole count of half millionths `v` stands for; `undefined` when it is no such sum. */
-function halfCount(v: number): { v: number; odd: boolean } | undefined {
-  const n = roundAway(v * 2 * PER_MM);
-  const at = n / (2 * PER_MM) + 0;
-  return Math.abs(v - at) > SUM_NOISE_MM ? undefined : { v: at, odd: n % 2 !== 0 };
-}
-
-/** A coordinate or length the compiler worked out: in a reading, the decimal it stands for. Half of an odd count
- *  is none, and gives the reading up. */
-export function onDecimals(v: number): number {
+/** A room's centre line, `v` in doubles: in a reading, the whole count of half millionths it stands for. It is no
+ *  coordinate until a statement reads it, and one that does gives the reading up where the count is odd. */
+export function centreLine(v: number): number {
   if (reading === undefined) return v;
-  const got = halfCount(v);
-  if (got === undefined) return v;
-  if (got.odd) reading.off = true;
-  return got.v;
+  const at = roundAway(v * 2 * PER_MM) / (2 * PER_MM) + 0;
+  return Math.abs(v - at) > SUM_NOISE_MM ? v : at;
 }
 
-/** A room's centre line, `v` in doubles: in a reading, exact to the half millionth. It is no coordinate until a
- *  statement reads it, and one that does gives the reading up where the half is odd. */
-export const centreLine = (v: number): number => (reading === undefined ? v : (halfCount(v)?.v ?? v));
+/** A coordinate or length the compiler worked out: in a reading, the decimal it stands for. An odd count of half
+ *  millionths is none, and gives the reading up. */
+export function onDecimals(v: number): number {
+  const at = centreLine(v);
+  if (reading !== undefined && !isDecimal(at) && isDecimal(at * 2)) reading.off = true;
+  return at;
+}
 
 /** `v`, the double `l op r` gives; in a reading, the exact result. */
 export function decimalOp(op: string, l: number, r: number, v: number): number {
@@ -132,11 +124,8 @@ export const farEdges = (r: Rect): { x: number; y: number } => ({
 });
 
 /** {@link farEdges} of a rectangle of a resolved plan, by the reading that resolved it. */
-export function resolvedFarEdges(r: Rect): { x: number; y: number } {
-  const x = r.at.x + r.size.w;
-  const y = r.at.y + r.size.h;
-  return decimalRects.has(r) ? { x: nearest(x), y: nearest(y) } : { x, y };
-}
+export const resolvedFarEdges = (r: Rect): { x: number; y: number } =>
+  under(decimalRects.has(r) ? { off: false } : undefined, () => farEdges(r));
 
 /** Record that `r` was resolved by a reading that stands. */
 export function markDecimal(r: object): void {

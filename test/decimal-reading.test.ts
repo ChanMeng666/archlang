@@ -20,6 +20,7 @@ import {
   planToJson,
   registerElement,
 } from "../src/index.js";
+import type { ParseCtx, ResolveCtx } from "../src/index.js";
 import { isDecimal } from "../src/decimal-reading.js";
 import { resolveAll } from "../src/resolve-full.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
@@ -537,9 +538,9 @@ suite("review round 1: the second reading is exact, whole and its own", () => {
     const probe = registerElement({
       kind: "probe",
       keyword: "probe",
-      parse: (ctx) => ({ kind: "probe", id: "", line: ctx.eatKeyword("probe").line }) as never,
+      parse: (ctx: ParseCtx) => ({ kind: "probe", id: "", line: ctx.eatKeyword("probe").line }) as never,
       idPrefix: () => "probe",
-      resolve(_node, ctx) {
+      resolve(_node: unknown, ctx: ResolveCtx) {
         // Cold each time, or the second reading would only find what the first left in the memo.
         clearCache();
         compile(inner);
