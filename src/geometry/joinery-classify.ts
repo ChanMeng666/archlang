@@ -78,6 +78,9 @@ export const edgeBBox = (e: Edge): GridBox => loopBBox([e]);
  */
 const GROUP_WORK = 40;
 
+/** How near an edge group's midpoint a band edge of `w` must come for `w` to be asked about its probes. */
+export const reachOf = (w: JoineryWall): number => (w.thickness / 2) * REACH_FACTOR + SNAP_MM * 4;
+
 /** A sub-edge's owner on one side: the thickest wall whose material is there, or `null`. */
 type Owner = JoineryWall | null;
 
@@ -344,7 +347,6 @@ export function classify(
   // the walls actually near the point. Indexing the wall's whole bbox instead is what
   // made this the hot loop: a closed ring's band bbox is the WHOLE BUILDING, so every
   // midpoint wound every wall in the plan.
-  const reachOf = (w: JoineryWall): number => (w.thickness / 2) * REACH_FACTOR;
   const edgeBoxes: GridBox[] = [];
   const entries: Array<{ wall: JoineryWall; edge: Edge; reach: number; slot: number }> = [];
   // One SLOT per distinct wall `index`, so a group can de-duplicate candidate walls by
@@ -352,7 +354,9 @@ export function classify(
   // `Set` was, so two walls that shared an index would still collapse to the first one met.
   const slotOf = new Map<number, number>();
   for (const w of walls) {
-    const reach = reachOf(w);
+    // Grown by the offset ceiling too: a wall that covers the PROBE must be a
+    // candidate, and the probe sits up to `SNAP_MM * 4` off the midpoint queried.
+    const g = reachOf(w);
     let slot = slotOf.get(w.index);
     if (slot === undefined) {
       slot = slotOf.size;
@@ -361,9 +365,6 @@ export function classify(
     for (const l of w.loops) {
       for (const e of l) {
         const b = edgeBBox(e);
-        // Grown by the offset ceiling too: a wall that covers the PROBE must be a
-        // candidate, and the probe sits up to `SNAP_MM * 4` off the midpoint queried.
-        const g = reach + SNAP_MM * 4;
         const box = { minX: b.minX - g, minY: b.minY - g, maxX: b.maxX + g, maxY: b.maxY + g };
         edgeBoxes.push(box);
         entries.push({ wall: w, edge: e, reach: g, slot });
@@ -711,7 +712,7 @@ function faceAt(p: Point, owner: Owner, near: Near, faces: readonly string[]): s
  * so a probe's cell holds only the walls actually near it. The `/ 8` floor keeps a
  * zero-thickness sliver from collapsing the cell to nothing.
  */
-function pointCell(boxes: readonly GridBox[]): number {
+export function pointCell(boxes: readonly GridBox[]): number {
   if (boxes.length === 0) return 1;
   const ext = boxes
     .map((b) => {

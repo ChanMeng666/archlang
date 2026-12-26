@@ -195,7 +195,7 @@ function dropped(source: string, tokens: Token[], diagnostics: readonly Diagnost
   return out;
 }
 
-function analyze(source: string, registry: Registry): Analysis | undefined {
+function analyze(source: string, registry: Registry, cursor?: Span): Analysis | undefined {
   // The parse memo is keyed by registry, and `compile()` uses the core's own built-in one: passing the
   // documented copy would parse every version of the text twice.
   const { plan, diagnostics } = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
@@ -218,7 +218,7 @@ function analyze(source: string, registry: Registry): Analysis | undefined {
     if (!ok && sp) opaque.push(sp);
   });
   const exprsOf = (s: Statement): readonly Expr[] => plugged.get(s) ?? statementExprs(s);
-  return { plan, tokens, opaque, ...resolveNames(plan, tokens, exprsOf, isBuiltin) };
+  return { plan, tokens, opaque, ...resolveNames(plan, tokens, exprsOf, isBuiltin, cursor) };
 }
 
 /** The name written at `offset` and what it means: an id, a label or a keyword spelt like a
@@ -691,17 +691,29 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
  * (see {@link stairBlockPlace}). The full set is returned mid-word too — both shipped clients
  * filter by the typed prefix themselves (VS Code's handler maps items 1:1 with no `filterText`,
  * and the playground's CodeMirror source anchors the popup at the matched word's start with a
- * `validFor` pattern), so narrowing here would only fight them.
+ * `validFor` pattern), so narrowing here would only fight them. An editor can request the
+ * identifier span with `onWord`, reusing this same tokenization for its replacement range.
  */
-export function completion(source: string, offset: number, registry: Registry = BUILTIN_REGISTRY): CompletionItem[] {
+export function completion(
+  source: string,
+  offset: number,
+  registry: Registry = BUILTIN_REGISTRY,
+  onWord?: (start: number, end: number) => void,
+): CompletionItem[] {
   const { tokens, comments } = lex(source);
   if (comments.some((c) => offset > c.span.start && offset <= c.span.end)) return [];
   const text = textAt(tokens, offset);
   if (text === "text") return [];
+  const caret = offset;
   // `s1.` with nothing after its dot is still the word `s1.landing` begins.
   if (source[offset - 1] === "." && tokens.some((t) => t.type === "ident" && t.end === offset - 1)) offset--;
   // Fixture and stair slots replace the general list. A schedule modifier is optional, so it adds one item.
   const anchor = completionAnchor(tokens, offset);
+  if (onWord) {
+    const token = tokens[anchor + 1];
+    const word = text ? wordAt(source, caret) : token?.type === "ident" && inTok(token, offset) ? token : undefined;
+    if (word) onWord(word.start, Math.max(word.end, caret));
+  }
   const place = text ? "clause" : stairBlockPlace(tokens, offset);
   if (!text) {
     if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
@@ -726,9 +738,16 @@ export function completion(source: string, offset: number, registry: Registry = 
     });
   for (const [name, sig] of Object.entries(BUILTIN_SIGS)) items.push({ label: name, kind: "function", detail: sig });
 
-  const a = analyze(source, registry);
+  // A recovered statement ends at its last token. Keep the gap to the caret on this line.
+  let start = caret;
+  while (source[start - 1] === " " || source[start - 1] === "\t") start--;
+  const a = analyze(source, registry, { start, end: caret });
   if (a) {
-    for (const b of a.bindings) {
+    for (let i = 0; i < a.bindings.length; i++) {
+      const b = a.bindings[i]!;
+      // Source order matters within this pass. Earlier passes may be written below the cursor.
+      if (i >= a.orderedFrom && (b.kind === "let" || b.kind === "fn") && b.nameSpan.end >= caret) continue;
+      if (b === a.initializing) continue;
       if (b.scope === undefined || inSpan(b.scope, offset)) {
         const kind: CompletionKind = b.kind === "component" ? "component" : b.kind === "fn" ? "function" : "variable";
         items.push({ label: b.name, kind, detail: b.detail });

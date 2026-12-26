@@ -78,7 +78,7 @@ const house = (
 `;
 
 /** The house of a measured section (walls 0.42 m, 7.12 m between them, eaves 1250), with an attic. */
-export const SECTION_ATTIC = house(420, 7540, 2550, "eaves 1250 ceiling 1340 flat 2240", 1516, 6024);
+export const SECTION_ATTIC = house(420, 7540, 2570, "eaves 1250 ceiling 1340 flat 2240", 1542, 5998);
 /** A lower kneewall under a higher attic floor: the ridge stands under a metre above it. */
 export const LOW_ATTIC = house(400, 7000, 2750, "eaves 900 ceiling 308 flat 2400", 2256, 4744);
 
