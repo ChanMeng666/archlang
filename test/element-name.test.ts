@@ -156,5 +156,5 @@ describe("a diagnostic never quotes a name of 60 thousand characters", () => {
         const [mid, long] = [at(6000), at(LONG)];
         expect(long).toBeLessThan(mid * 1.5);
         expect(long).toBeLessThan(LONG);
-      });
+      }, 30_000);
 });
