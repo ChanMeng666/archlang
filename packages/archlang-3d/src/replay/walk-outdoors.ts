@@ -9,6 +9,8 @@
  */
 import { openToSky } from "../mesh/build.js";
 import { where } from "../mesh/extrude.js";
+import { SlabCuts } from "../mesh/slab-cuts.js";
+import { triangles } from "../scene3d/overlap.js";
 import { balconyRailPieces, fenceRuns } from "../mesh/outdoor.js";
 import { maxOf, minOf } from "../many.js";
 import type { Mesh3D } from "../mesh/types.js";
@@ -20,6 +22,7 @@ const LEVEL_UM = 10_000;
 const FENCE_HALF_UM = 25_000;
 
 interface Face {
+  order: number;
   ring: [Pt, Pt, Pt];
   /** Its height at a point of the plan. */
   height: (p: Pt) => number;
@@ -52,6 +55,28 @@ export interface OutdoorFloor {
 const within = (p: Pt, poly: Polygon): boolean =>
   where(p, poly.outer) !== false && !poly.holes?.some((h) => where(p, h) === true);
 
+/** Where the water is above this particular dry face. The difference of
+ * the two planes is linear on each edge. Ties go to the first face, as in topAt. */
+function above(water: Face, dry: Face): Ring3 {
+  const delta = (p: Pt) => water.height(p) - dry.height(p);
+  const outer: Ring3 = [];
+  let higher = water.order < dry.order;
+  let a = water.ring[2];
+  let h = delta(a);
+  for (const b of water.ring) {
+    const k = delta(b);
+    if ((h < 0 && k > 0) || (h > 0 && k < 0)) {
+      const t = h / (h - k);
+      outer.push([Math.round(a[0] + t * (b[0] - a[0])), Math.round(a[1] + t * (b[1] - a[1]))]);
+    }
+    if (k > 0) higher = true;
+    if (k >= 0) outer.push(b);
+    a = b;
+    h = k;
+  }
+  return higher ? outer : [];
+}
+
 /** What `mesh` builds of `level`'s surfaces, with the fences, or nothing where the storey has neither. */
 export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefined {
   if (!level.outdoor.length && !level.fences.length) return undefined;
@@ -72,6 +97,7 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
         const turn = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
         if (turn <= 0) continue;
         faces.push({
+          order: faces.length,
           ring,
           height: (p) => {
             const [x, y] = [p[0] - a[0], p[1] - a[1]];
@@ -131,7 +157,33 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
   };
   return {
     *faces() {
-      for (const f of faces) if (f.level && !f.wet) yield f.ring;
+      const cuts = new SlabCuts();
+      if (!cuts.charge(faces.length * 2)) return;
+      const water = faces.filter((f) => f.wet);
+      for (const f of faces) {
+        if (!f.level || f.wet) continue;
+        // One allowance per map, including candidates and their three edges.
+        if (!cuts.charge(4 * water.length)) return;
+        const masks: Polygon[] = [];
+        for (const w of water) {
+          if (w.left >= f.right || w.right <= f.left || w.near >= f.far || w.far <= f.near) continue;
+          const outer = above(w, f);
+          if (outer.length >= 3) masks.push({ outer });
+        }
+        if (!masks.length) {
+          yield f.ring;
+          continue;
+        }
+        // Omit unresolved cuts. Never paint the whole terrace over a pool.
+        const split = cuts.cut({ outer: f.ring }, masks, "roof");
+        if (cuts.refused) return;
+        for (const p of split?.clear ?? []) {
+          const corners = (p.holes ?? []).reduce((n, h) => n + h.length, p.outer.length);
+          if (!cuts.charge(corners ** 2)) return;
+          // Earcut's winding is opposite to the mesh tops. Keep overlaps filled.
+          for (const [a, b, c] of triangles(p)) yield [a, c, b];
+        }
+      }
     },
     laid: (p) => topAt(p)?.level === true,
     under: (p) => {
