@@ -10,7 +10,18 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: the head of the last wave 2 integration branch; agreed by the coordinator. 84 rows move, each by the cards it is listed under; no step count does. 6 files that had no row get one.
+ * Taken: RM9.510 (PR #2435): a free wall end stops on its last point; 10 rows move, no step count does.
+ *   examples/classroom-block.arch (was 77cb9bee)
+ *   examples/hexagon-pavilion.arch (was 43cae206)
+ *   test/defect-corpus/space-not-enclosed/bath-open-side.arch (was 7eb5a39b)
+ *   test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch (was 270c9293)
+ *   test/defect-corpus/space-not-enclosed/exterior-ring-open.arch (was 1cf94281)
+ *   test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.arch (was aa6126ed)
+ *   test/defect-corpus/space-not-enclosed/wall-end-short-derived.arch (was aec720ec)
+ *   test/defect-corpus/space-not-enclosed/wall-end-short.arch (was cac9f379)
+ *   test/plans/plan-soundness/repro/family-apartment.arch (was 612a4d81)
+ *   test/plans/plan-soundness/repro/gallery-bench-pinch.arch (was 8defe248)
+ * Before that: the head of the last wave 2 integration branch; agreed by the coordinator. 84 rows move, each by the cards it is listed under; no step count does. 6 files that had no row get one.
  * lint hints and fixes name a change that was tried (RM9.551, RM9.553) — 34:
  *   eval/goldens/compact-studio.arch (was 3ec6ba62)
  *   eval/goldens/core-and-shell.arch (was a8ad3454)
@@ -400,7 +411,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/classroom-block.arch",
-    "77cb9beed3d2a5c1dca7711e4a196c6efa7df1348aeca8882bbc942ba0a8a1dc",
+    "87c67b897d12fa0481eda80e736030b98ffcc84a26cbda985c7862f1db24c5e1",
     2413,
   ],
   [
@@ -445,7 +456,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hexagon-pavilion.arch",
-    "43cae206b2a5ab68a0dd6f73effe51ae4be1aa7818a76d0babdee9861e4989c9",
+    "04a6f432b6bad6da986774f327828b969eb2c46cf5a20c9f7f684d8b5cfe0064",
     1010,
   ],
   [
@@ -1485,7 +1496,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/bath-open-side.arch",
-    "7eb5a39b69e4df60102f8b18306b22e22c154cb8a431efcf04ed9b7e07cdfcec",
+    "0693ce13bcf6351af45f13bfd1c25310e23ac66aa6f091cc14d0f46f880a1e47",
     191,
   ],
   [
@@ -1495,7 +1506,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch",
-    "270c9293df48d9c2ed46894e08df6de582b1e35e48a86c1db70a7fbc0f27fd6d",
+    "6200dc5b6952d69165f833cb19b3707fe35370b0a77658153d4e6ffbaacf8eb4",
     99,
   ],
   [
@@ -1505,7 +1516,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/exterior-ring-open.arch",
-    "1cf942816a9da422c35391a6a1e207389539929b317b6cf8d1b27cd20440800a",
+    "77809ab612451ee9cc621247b57fa09c8849a4d25222cbca3ae1985e55438cce",
     148,
   ],
   [
@@ -1515,7 +1526,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.arch",
-    "aa6126edb7f3ed65aa3b9a0f68247accffdcc54042338627d6868c7cdb151d88",
+    "ecd33239efc32e308bbf87db962fced2002f5ba66900f7aca88c5db63cacf383",
     183,
   ],
   [
@@ -1545,7 +1556,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/wall-end-short-derived.arch",
-    "aec720ec9a2955869e61777387240351891610e3797fa017dc82007ebd377a6f",
+    "04554b69d9213fbb5e75faae12025ace38a90fca87ede455854b0f123587b4ac",
     295,
   ],
   [
@@ -1555,7 +1566,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/wall-end-short.arch",
-    "cac9f37930db4a4b03c5239fc92c4c53e180b533ae8d08807fff07b5a8be88c2",
+    "e0c58b9dd6fdddb15cad9551e2dd4e9c261bfdbcd380386903c2ae2172e34591",
     131,
   ],
   [
@@ -2147,12 +2158,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/family-apartment.arch",
-    "612a4d815fa64944a1c97330c922d9f30dad86439a05eebee637addebc465548",
+    "a75b03d2de52e5bd2cef2780a76b9fa15992595e19ad721fc1dc4054ad3d2893",
     769,
   ],
   [
     "test/plans/plan-soundness/repro/gallery-bench-pinch.arch",
-    "8defe24851de62d7bc20128d941249daf0d2d4262f48fb82f0fcd86a3482af30",
+    "e44af01d68b9591e220c2b689d03f7d11e430b1d032d06f2469afe544189abd5",
     2039,
   ],
   [

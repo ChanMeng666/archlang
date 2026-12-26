@@ -40,7 +40,7 @@ suite("the cut index of the joinery's classification (card RM9.135 (1))", () => 
     // 65,891 before the charge, with the same drawing.
     expect(drawn(wideCuts(WIDE)).used[0]).toBe(65_891 + WIDE * (CELLS - FLOOR));
     expect(sha(compile(wideCuts(WIDE), { noCache: true }).svg)).toBe(
-      "41903b652f42a608912d8e46739d7b02baaaba4b1877aa659215a5966486118e", // RM1.5b: a printed negative half rounds away from zero (was 56ca8e23)
+      "91490946808fa26f4b97ef71ef45e190061a273a83e2f97b4e6fa8c84aafb65c", // RM9.510: a free wall end stops on its last point (was 41903b65). RM1.5b: a printed negative half rounds away from zero (was 56ca8e23)
     );
   });
 

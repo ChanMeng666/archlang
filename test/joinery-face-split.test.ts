@@ -14,6 +14,6 @@ describe("a split with one face a wall (card RM9.570)", () => {
     const rows = faceSplitDigests(resolve(__dirname, ".."));
     // Not an empty sweep: nearly every plan has walls to join.
     expect(rows.filter(([, levels]) => levels > 0).length).toBeGreaterThan(60);
-    expect(sha256(JSON.stringify(rows))).toBe("842cd25da7a2d9068dcaaea4e2db40046fdb602c8a7354ef18dce65457992805");
+    expect(sha256(JSON.stringify(rows))).toBe("3ee8b15e3bcdcf4587ca91808825367b43b721dbebd43088f9ed32b16c5ceba3"); // RM9.510: a free wall end stops on its last point (was 842cd25d).
   }, 60_000);
 });

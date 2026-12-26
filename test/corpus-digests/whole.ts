@@ -27,8 +27,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.299: fridge redrawn (was 53c2ffed). net room stamps and basis note (was 852b984b); PS2.11e, see the header of test/import-module-lets.test.ts; CV13 (was 074d5531): example source edited (chairs added); CV11-examples (was 0dd331e2): example source edited (hob landings added); PS2.11e, see the header of test/while-byte-identity-baseline.ts
   ["c83dd3aea8038ce0123b32b3c8636ca5d793b426e7d944375b810524881d0643", "examples/bungalow.arch"],
 
-  // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 99d88f74). net room stamps and basis note (was aea6fc4e); SR7.37 (was 4d558795; tag fill); SR.15 (was cca7c3df); added with the example, re-measured for net area, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; added with the example, re-measured for net area, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts
-  ["178dfe46f5ccd9d790f07dab549e1a2c9fabd0dd4347117b882d11f6aef2d5ec", "examples/classroom-block.arch"],
+  // RM9.510: a free wall end stops on its last point (was 178dfe46); RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 99d88f74). net room stamps and basis note (was aea6fc4e); SR7.37 (was 4d558795; tag fill); SR.15 (was cca7c3df); added with the example, re-measured for net area, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; added with the example, re-measured for net area, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts
+  ["53334306a7a90bc0873f2a9e3d7151daf5ce12472d0f559247a6f2521ec6eaf7", "examples/classroom-block.arch"],
 
   // single rounding of room stamps (was f1544fcb); net room stamps and basis note (was 2a9eaea4); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6a8b78ce); RM9.45 round 4: half-up net rounding (was 6b6fb44e)
   ["f1544fcb815d57b85c8f9d3152404b636cf60bc0787e703d5b4eb1b2f724496e", "examples/clinic.arch"],
@@ -54,8 +54,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.438: example source edited (was 30e7c6fd); RM9.299: fridge redrawn (was 0e156cc7). net room stamps and basis note (was 3e3be924); PS2.11e, see the header of test/import-module-lets.test.ts; CV13 (was e0ce8a5f): example source edited (chairs added); CV11-examples (was 2814a292): example source edited (hob landings added); PS2.11e, see the header of test/while-byte-identity-baseline.ts
   ["c3ad3303c3e595f613cc868cfb076628a6511b636c2255375db7ce16deb85965", "examples/garden-loft.arch"],
 
-  // RM9.367: remove duplicate φ6000 (was 5e14cae9). net room stamps and basis note (was 710beb6b); CV13 (was 3078765c): example source edited (chairs added)
-  ["4e8e51f9b0f7436a320f7ae8701829c73c886625ab37c942235eda2cdeb9c3c2", "examples/hexagon-pavilion.arch"],
+  // RM9.510: a free wall end stops on its last point (was 4e8e51f9); RM9.367: remove duplicate φ6000 (was 5e14cae9). net room stamps and basis note (was 710beb6b); CV13 (was 3078765c): example source edited (chairs added)
+  ["1fdf74a2451d95d008df27cd6900fe6ca529c98452929c5c6e3670bb4f775f14", "examples/hexagon-pavilion.arch"],
 
   // RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); re-measured, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added); Re-measured for the facade-probe fix (level 2's `dims auto` chains only), and again because the EXAMPLE changed (backlog D.2, its piano turned and moved): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: 17 values on the grid
   ["96602d892eb43b05ede4aae195ed151e02c53d60a301d1f572d64884157ac6c4", "examples/hillside-villa.arch"],
@@ -325,44 +325,44 @@ export const WHOLE = digestTable("WHOLE", [
   // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default`; RM9.551: lint hints name a change that was tried (was 3302ed71); RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b); RM9.299: fridge redrawn (was 770d2088). net room stamps and basis note (was 8aeccb10); new fixture (PS2.77), see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM1.2a, see test/byte-identity-baseline.ts; RM1.2a review, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; SR7.1b/SR7.1e (was 68492d11): the fixture now carries 3000 mm eaves, since eaves out to 2000 mm fit once the sheet fit reserves only what the layout places around the drawing; its source and upper storey moved with them, and its `W_DRAWING_OVERFLOW` now quotes 14200×13200 mm against 20025×12150 mm, 1050 mm down, as much as its upper page grows; with main's fixture (1000 mm eaves) put back, this branch gives 99862f75, in which neither storey warns; SR7.1h (was 6de92a33): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first); its numbers and every other diagnostic unchanged; CV11 (was 81704863): W_HOB_NO_LANDING registered; new fixture (PS2.77), see the header of test/while-byte-identity-baseline.ts; RM1.2a, see the header of test/while-byte-identity-baseline.ts; RM1.2a review, see the header of test/while-byte-identity-baseline.ts
   ["69b622b36dbb5221eaa58ddf67a7cdd39fb96916c75720aa4fcb4ed281bc68c2", "test/fixtures/storeys-eaves-overflow.arch"],
 
-  // RM1.5b: a printed negative half rounds away from zero (was 5654674b). net room stamps and basis note (was 0cc9b782)
-  ["a33e369c4a64942c6b9de8069ae6290b2f4c56dff99ffe53331ea747c9ab1492", "test/fixtures/wall-closure/annex-garage.arch"],
+  // RM9.510: a free wall end stops on its last point (was a33e369c); RM1.5b: a printed negative half rounds away from zero (was 5654674b). net room stamps and basis note (was 0cc9b782)
+  ["4e983071ba0b7ec836b642b87a8defed3bca9f3886f181eb5a53cc8e3b997c32", "test/fixtures/wall-closure/annex-garage.arch"],
 
-  // net room stamps and basis note (was 4ba3a56b)
-  ["667548115b384b2a44b4e1358f175cadb0d34068c90e63de22f5e5bea9add30d", "test/fixtures/wall-closure/annex-porch.arch"],
+  // RM9.510: a free wall end stops on its last point (was 66754811); net room stamps and basis note (was 4ba3a56b)
+  ["cd0f0231c0746124426e53e1bdd50590b0934ac093b2c1a14a9031f6cf937c7b", "test/fixtures/wall-closure/annex-porch.arch"],
 
-  // net room stamps and basis note (was 96be1fd8)
+  // RM9.510: a free wall end stops on its last point (was af70c2f1); net room stamps and basis note (was 96be1fd8)
   [
-    "af70c2f171a8e8f7b8b1f3f3b2cf3ccaafc18c7461a6b839891cdef397a95d53",
+    "d611b26efc2c30ddb1b29f34d566a1228714ec3067e2f2bf9e4c06ff79c6dfe8",
     "test/fixtures/wall-closure/not-boundary-wall.arch",
   ],
 
   // net room stamps and basis note (was fe296e92)
   ["692d41643167f965d0a9a9c755a23e49c12f2565e07a5992c4e0bb6ae686cc90", "test/fixtures/wall-closure/not-fence.arch"],
 
-  // net room stamps and basis note (was 37b6b432)
+  // RM9.510: a free wall end stops on its last point (was b70325de); net room stamps and basis note (was 37b6b432)
   [
-    "b70325de47ac21807e11a59169cc72d5763337e47aa628ee136e2d21f1d85a58",
+    "0cc55f12436c1ff413c90f0923b43217741d890eabae5e735a95569b1994d38b",
     "test/fixtures/wall-closure/not-free-standing.arch",
   ],
 
-  // net room stamps and basis note (was 1bc3a623)
+  // RM9.510: a free wall end stops on its last point (was ca3f8787); net room stamps and basis note (was 1bc3a623)
   [
-    "ca3f8787dce1efca5f6ace3fdaec1b5f39e3194bf7b7d2bbc75b9c9a423436f3",
+    "a6ca3f65350da554c676db1168eb7ccaaea7512c06491b34bdec52161c04fb4f",
     "test/fixtures/wall-closure/not-garden-wall.arch",
   ],
 
-  // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 09a267a1). net room stamps and basis note (was 859c140e)
-  ["6ffdfe76d8f3b348764a6aa6ec44528a54e030f4f7ba1f29e42421c9240ab49a", "test/fixtures/wall-closure/not-parapet.arch"],
+  // RM9.510: a free wall end stops on its last point (was 6ffdfe76); RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 09a267a1). net room stamps and basis note (was 859c140e)
+  ["a68ad28c5237efb8759294fb80b87099875d7ac4fe8ef5096216c02a8d06245a", "test/fixtures/wall-closure/not-parapet.arch"],
 
-  // RM1.5b: a printed negative half rounds away from zero (was 1e494d56); net room stamps and basis note (was 2c2f8ffe)
+  // RM9.510: a free wall end stops on its last point (was 8aee8021); RM1.5b: a printed negative half rounds away from zero (was 1e494d56); net room stamps and basis note (was 2c2f8ffe)
   [
-    "8aee8021dc7a51d673ec2d4a187fab097502300f512bc631709856c7ba8f98b3",
+    "739d6981a04baaefb1c3170c9beb8772888563bee1204b7508a3cedf46261bd8",
     "test/fixtures/wall-closure/not-roof-terrace.arch",
   ],
 
-  // net room stamps and basis note (was ebbd2dcc)
-  ["374e2a82ba103c693877d8a07105888032a228901993004b01709efa65764785", "test/fixtures/wall-closure/open-ring.arch"],
+  // RM9.510: a free wall end stops on its last point (was 374e2a82); net room stamps and basis note (was ebbd2dcc)
+  ["ffa91fb75cd56f030b160cee54a9921b01a06b6bfbde49a30d0517dd85255ac3", "test/fixtures/wall-closure/open-ring.arch"],
 
   // RM9.516: a default sill is marked `sill_default` (was 3aed9e39). net room stamps and basis note (was 966eed64); SR7.37 (was b9512ce7; tag fill)
   ["c94fbf76343d73984f5e64c9719791e59e2fb5d0c09967e4d677569cf9d54e74", "test/fixtures/window-kinds/window-kinds.arch"],
@@ -412,10 +412,11 @@ export const WHOLE = digestTable("WHOLE", [
 
   ["94ca7c5a7baff9ee7ce3ade1a6e19a6abbd1bbec566f2ebadac1198da1c699b0", "inline:legacy-polygon"],
 
-  ["d51ca0acf3bdda76d06bf1f9d638ba1a3ad75bb89b227cabb3197e2d304788fe", "inline:retaining-mirrored-component"],
+  // RM9.510: a free wall end stops on its last point (was d51ca0ac)
+  ["e84573a29ff50c829cf73e0d38fcd6387a96d97dad2fa49b884732dbb0ab70db", "inline:retaining-mirrored-component"],
 
-  // RM1.5b: a printed negative half rounds away from zero (was f75455e2)
-  ["73a7f5352b2b6d6eabc5cb633a8d02577b42fa0c4c89db229b3cd0874a0b0f90", "inline:retaining-other-head-clauses"],
+  // RM9.510: a free wall end stops on its last point (was 73a7f535); RM1.5b: a printed negative half rounds away from zero (was f75455e2)
+  ["db66d3b762c0f678b30e46c15bebc105806e970e0c016289154edafac766c6d8", "inline:retaining-other-head-clauses"],
 
   ["743490bde0ac12c2683b5e691e8628f3d6ec4d3df5b019ab8ba6214edbf3fe1c", "inline:retaining-pairwise-walls"],
 
@@ -1032,8 +1033,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM1.5b: a printed negative half rounds away from zero (was 04f029b7). net room stamps and basis note (was 0700e992); CV-F1 (was cbfd782f): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["9192f25e6b3ab5937355e08ac8f06d7b1d6105145eaceafcdd37a70e67f427ae", "table:open-crossing-plans#UNMOVED[2][1]"],
 
-  // RM1.5b: a printed negative half rounds away from zero (was deed2d88). net room stamps and basis note (was 5705e661); CV-F1 (was 45f54c9e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["6c25dec9adbf580f15a0dc9d573c97538769cf95b8554ab588634b92cfbc8b6e", "table:open-crossing-plans#UNMOVED[3][1]"],
+  // RM9.510: a free wall end stops on its last point (was 6c25dec9); RM1.5b: a printed negative half rounds away from zero (was deed2d88). net room stamps and basis note (was 5705e661); CV-F1 (was 45f54c9e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["07748b9439fc5db018ad0d496762d3c37c2cedbf6c1d928a0a0f711fa58feb34", "table:open-crossing-plans#UNMOVED[3][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 1522a3c6). net room stamps and basis note (was 13ffcf3d); CV-F1 (was b063a68e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["13e05b860f4e241d2c6fdabaff908f92bf75e24da12c5660eff3b1e63e85d385", "table:open-crossing-plans#UNMOVED[4][1]"],
@@ -1188,9 +1189,9 @@ export const WHOLE = digestTable("WHOLE", [
     "table:segment-select-plans#SEGMENT_SELECT_PLANS[0][1]",
   ],
 
-  // net room stamps and basis note (was 1f3887ca); H1: lint() gains W_EXTERIOR_RING_OPEN, true of this plan (an L on two of the room's four sides closes nothing); take that one diagnostic out and the digest is the old b084b3a9…; SVG, describe() and compile().diagnostics did not move. PS2.29: message text only, same code, same span
+  // RM9.510: a free wall end stops on its last point (was 95bc7ec5); net room stamps and basis note (was 1f3887ca); H1: lint() gains W_EXTERIOR_RING_OPEN, true of this plan (an L on two of the room's four sides closes nothing); take that one diagnostic out and the digest is the old b084b3a9…; SVG, describe() and compile().diagnostics did not move. PS2.29: message text only, same code, same span
   [
-    "95bc7ec52d5f6995e860a4b31542a9cd5df5d76a60b89338378d818306d6e4f5",
+    "a7c4f03e63ea4bbac0fe1eae8063f817673a34f95b74978597d010bed05bba09",
     "table:segment-select-plans#SEGMENT_SELECT_PLANS[1][1]",
   ],
 
@@ -1227,23 +1228,27 @@ export const WHOLE = digestTable("WHOLE", [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-a-datum-too-early]",
   ],
 
+  // RM9.510: a free wall end stops on its last point (was c4f48e50)
   [
-    "c4f48e50c9b0273b4ae6eba8dd01359108e022d6e51190456dbfafd293e8b02e",
+    "c7f3aed54d88253f84a2bc04b5f0f4034e9d5e3a014d47c1bfc4fec015c2283b",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-a-placed-wall]",
   ],
 
+  // RM9.510: a free wall end stops on its last point (was 6683b15d)
   [
-    "6683b15ddf327a6b87f756c3cfd78aa956238b5ccd1334fbb6bd2a09ee15aa5d",
+    "6e9db05e6e0430cdc3f7c5fbe45f09a38af95abfe0a8b46a050045f2cb387c44",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-a-room-named-axis]",
   ],
 
+  // RM9.510: a free wall end stops on its last point (was 37a68012)
   [
-    "37a680123c7ea03942d990e10ea8c0ebb339b7a403d8e12193633b58bf725566",
+    "872010a2bbe018e919240a9dc23bac74fdd18cdfc1e69f62b521c7e57cd2e06c",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-at-axis-the-binding]",
   ],
 
+  // RM9.510: a free wall end stops on its last point (was 75cbbbc1)
   [
-    "75cbbbc1436ac3118237fddee426f4e8b6033a79e3c138362860c3d9ac0c4008",
+    "ae5cebc5fac910542e2a314e48aac95bc6756996685d3ecf69f15bb2133a53b7",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-at-axis-the-datum]",
   ],
 
@@ -1267,8 +1272,9 @@ export const WHOLE = digestTable("WHOLE", [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-keep-a-room]",
   ],
 
+  // RM9.510: a free wall end stops on its last point (was 49e43a79)
   [
-    "49e43a79241a523443875421b5c9dd88c2c8b41868a4ae0cb7ec68f75157c0d3",
+    "18c2a606c264d811fb6bbee321a789f5ca8843f798092128441ca8b1c4c0a8d0",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-keep-on-a-wall]",
   ],
 
@@ -1277,18 +1283,21 @@ export const WHOLE = digestTable("WHOLE", [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-keep-unknown-label]",
   ],
 
+  // RM9.510: a free wall end stops on its last point (was e281fe67)
   [
-    "e281fe670e21173f4800e7c2f8305faaa5f22f78fa57d57bc2c0e6634c84ad1d",
+    "1a042c8891a097eb609b4f0a31b8a8ea04adee12eb5229939e95e11ea2de8368",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-the-word-as-a-name]",
   ],
 
+  // RM9.510: a free wall end stops on its last point (was f4fa9953)
   [
-    "f4fa99537518ae6fce12d8a70d1a39002bc34facef432a91207f2628accb48da",
+    "87ff5bb02f624c11108d570998cb97ca3844cb46b666bbfdbda007e472cf2559",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-two-storeys-one-value]",
   ],
 
+  // RM9.510: a free wall end stops on its last point (was 113f7ed9)
   [
-    "113f7ed9d6ab254f925252060ab5586ceca468c032e158149061a8120af5c0c0",
+    "7710d212c9c09de71dc36b18597e20417901736515ba7a4865f4fa71d50af8db",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-two-storeys]",
   ],
 
@@ -1434,8 +1443,9 @@ export const WHOLE = digestTable("WHOLE", [
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:outdoor-polygon-and-rail-refusals]",
   ],
 
+  // RM9.510: a free wall end stops on its last point (was b9c8c691)
   [
-    "b9c8c691cb5e798f03b7f8c387b38e87d33310f1aafcd412384498197a0f3d05",
+    "103d64696366f23e238d8c56d9116c07c1e1473dc9e57f62cd6e28ff9ec3e915",
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-in-tiling]",
   ],
 
@@ -1520,9 +1530,9 @@ export const WHOLE = digestTable("WHOLE", [
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[4][1]",
   ],
 
-  // RM1.5b: a printed negative half rounds away from zero (was 74854dc0). net room stamps and basis note (was a69e9566); PS2.29: message text only, same code, same span; CV-F1 (was 1f2cc21d): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  // RM9.510: a free wall end stops on its last point (was da6c3145); RM1.5b: a printed negative half rounds away from zero (was 74854dc0). net room stamps and basis note (was a69e9566); PS2.29: message text only, same code, same span; CV-F1 (was 1f2cc21d): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   [
-    "da6c3145943064039eba93b0c6a74e2612f7ce28b016eef26229098545e50685",
+    "d6a5256295c06454a7aba6c286909bc313c38d7b4b25c31bdea11ff0d89fe741",
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[5][1]",
   ],
 
@@ -1584,8 +1594,9 @@ export const WHOLE = digestTable("WHOLE", [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-parse-refusal]",
   ],
 
+  // RM9.510: a free wall end stops on its last point (was acfa7f43)
   [
-    "acfa7f432f8cce5fa53dd7dfec7af3fc0ac02da9342cd47fd47b197da3fabce9",
+    "604fac0bc6553ea832ce768aa04ae9b42bdedc7e32b5122e7a82ada48c927041",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-placed-and-curved]",
   ],
 

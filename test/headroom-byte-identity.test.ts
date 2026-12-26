@@ -35,7 +35,7 @@ const BASELINE: [string, string][] = [
   ["4476ab1871ddc63037064bdc3dc355cefafb463d6492433d4a70b1a2aa49d255", "examples/attached.arch"],
   // RM9.299: fridge redrawn (was f921f806)
   ["129354feb6697d99ee60f48f87fb9d5ac6c145f7a4551f39f71eb22e3c194ec8", "examples/bungalow.arch"],
-  ["fa8be9472da5425c60cec76620284459e4f27e473f8c87760e728fbc943edc25", "examples/classroom-block.arch"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was dd094d6b)
+  ["6f5009432527bf72fbf41877b7f590ec638a43fad3b4bc21ebb78820208bcb18", "examples/classroom-block.arch"], // RM9.510: a free wall end stops on its last point (was fa8be947). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was dd094d6b)
   ["598648f948802be6e284e902322cf385c7636fa36451a8bfcb4c6e6bd9970206", "examples/clinic.arch"],
   // RM9.299: fridge redrawn (was 924c0e21)
   ["664d8bbc6c04a13a3946607f892b18d54a7eacfe69e4e7781b76ceafeaa24d85", "examples/corner-cafe.arch"],
@@ -47,7 +47,7 @@ const BASELINE: [string, string][] = [
   ["1173c14cc7bd85d32f9d163cdab6e98a00e9712171fdeebc3e7506744a2b6855", "examples/garden-house.arch"], // RM9.299: dryer, fridge redrawn (was 065a05ff). RM9.299: the bicycle redrawn (was 95168deb)
   // RM9.299: fridge redrawn (was e31bd732)
   ["059c664d3c9bfe75ebf30a3ad458938ee2ab36e8a361a99a3d9c3d293e703c47", "examples/garden-loft.arch"], // RM9.438: example source edited (was 14b30258)
-  ["07ab7d2992d85b56d69b92700363e7fc0146e53761eaa7db595cfe3574ae4be0", "examples/hexagon-pavilion.arch"], // RM9.367: remove duplicate φ6000 (was 9c421fb0)
+  ["9d45efcd6821d4b4b8bb668312e1b9367fb9b636dc99ad42894b3e356bd5d62b", "examples/hexagon-pavilion.arch"], // RM9.510: a free wall end stops on its last point (was 07ab7d29). RM9.367: remove duplicate φ6000 (was 9c421fb0)
   // RM9.299: dishwasher, dryer, fridge redrawn (was 11d02fc0)
   ["87c812dd6fdcdd8d3ecd5f8de3dbb70cabec09b6a8e77ac94e29816101e012c7", "examples/hillside-villa.arch"],
   ["b5f12eb41bdf007abfdcf33bf3348d67d0eb381d8760e5a4adb1553745716572", "examples/imports.arch"],
@@ -109,7 +109,7 @@ const BASELINE: [string, string][] = [
   ["5132b815de854d02e960ea2fb43dc7a72b2b0bfec6a3cc0c40dfd3f95b983007", "inline:collar-edge-snap"],
   ["a59352f5d0e9f71960c0cc0ca42b906d55c94fdced588d04343961f1efb5a6ef", "inline:attic-before"],
   ["a59352f5d0e9f71960c0cc0ca42b906d55c94fdced588d04343961f1efb5a6ef", "inline:attic-flat-2000"],
-  ["06bc5ca1864f490a1372a33ef52b187b64f33563614619fe7da3497c41470d6e", "inline:attic-partition-void"],
+  ["bfc6d407e1ed395b962afb9979678cbc355b79705bb4e7ac6486eebdeebb3c7e", "inline:attic-partition-void"], // RM9.510: a free wall end stops on its last point (was 06bc5ca1).
   ["efc6a7cba3ce25d4d750867eea50cc466bde4c388160195b0b112d630156c0fc", "inline:attic-partly-covered"], // RM1.5b: a printed negative half rounds away from zero (was 5222d822)
 ];
 

@@ -52,7 +52,7 @@ const BASELINE: [string, string][] = [
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5808 to 6693, for the index's columns (was a6b41bef)
   ["examples/bungalow.arch", "91589cd3fbfd148237d8f07d9cdf662a851bdb66c9dbef66d496c4df8e5ea047"],
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5557 to 7225, for the index's columns (was b91177db)
-  ["examples/classroom-block.arch", "3380e1d34372273b48993a4fae3c10d8ca8434fef3ac50e2a8db3ae6e43f9243"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was f3640271)
+  ["examples/classroom-block.arch", "5eae756efa188d6010087f4d41120321602a6bd14f4be39d83f0de7482f6d77f"], // RM9.510: a free wall end stops on its last point (was 3380e1d3). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was f3640271)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 7391 to 9042, for the index's columns (was 4b01d884)
   ["examples/clinic.arch", "0528cdd5cf977733a27171959ef613bcab1382e35ca61eb2ca43f5b21f0cd201"],
   // RM9.299: fridge redrawn (was 83441bd6) — lint work on the new marks 3374 → 3381
@@ -73,7 +73,7 @@ const BASELINE: [string, string][] = [
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 3138 to 3735, for the index's columns (was 94614203)
   ["examples/garden-loft.arch", "88211fa604a4d8c4faa0bd498481cd602a24972f0559441d4d3f39999027e203"], // RM9.438: example source edited (was 75cb61ec)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 577 to 662, for the index's columns (was cacc16da)
-  ["examples/hexagon-pavilion.arch", "d77b9df2b11bf43a3b631b43a02ff237bdd16490b01718a03c19861f48257c93"], // RM9.367: remove duplicate φ6000 (was 848edfc6)
+  ["examples/hexagon-pavilion.arch", "2efefa7a3aa2525633d59cdd21424ef6794e8ae4855b242ad1af73ffa9293747"], // RM9.510: a free wall end stops on its last point (was d77b9df2). RM9.367: remove duplicate φ6000 (was 848edfc6)
   // RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14231 to 17480, for the index's columns (was 742778c4)
   ["examples/hillside-villa.arch", "0eec775aaf5c4314518c4ae9d50a8d0122b70a513184ad9632e76beedb21c2b3"],

@@ -20,8 +20,8 @@ export const LINING = digestTable("LINING", [
   // RM9.299: fridge redrawn (was c326ab08)
   ["0556782d4430247495fa9a526aac076b324a8b03cb16b354cbdc584844145cd5", "examples/bungalow.arch"],
 
-  // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 1711960d)
-  ["7904b7f20c11917d9d72ae7a00aa3715b58cacbf2e34e85b20b44a0dd3960bcd", "examples/classroom-block.arch"],
+  // RM9.510: a free wall end stops on its last point (was 7904b7f2); RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 1711960d)
+  ["d6fe58ce4fb44976a36d9792213d3ee81d57e6130eb3c9a421fe7e92e7a45c2b", "examples/classroom-block.arch"],
 
   ["22b3ccccac4f6774ffbd6a28034bd04a298bc7e5930363213c0632bf53bd8425", "examples/clinic.arch"],
 
@@ -45,8 +45,8 @@ export const LINING = digestTable("LINING", [
   // RM9.438: example source edited (was bbb8682a); RM9.299: fridge redrawn (was a9d0f332)
   ["8952df035fd8928f5d9d0899c97190ad89f0b898c4206a1e5550eeacbd5cf62a", "examples/garden-loft.arch"],
 
-  // RM9.367: remove duplicate φ6000 (was 5ae99dd9)
-  ["b85370754f9c7a9b77d2024c04c39def8b370d530dbdb1b6019992d5963f3a4c", "examples/hexagon-pavilion.arch"],
+  // RM9.510: a free wall end stops on its last point (was b8537075); RM9.367: remove duplicate φ6000 (was 5ae99dd9)
+  ["9f8a9c4ede67ca05bdce71e25c0ded2c782c71e23e3b472510d1074cf239a3fb", "examples/hexagon-pavilion.arch"],
 
   // RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
   ["6a32c0df14b573d53969faf6b260c627a911a5023f0344dcb5b1803dcbf89bb8", "examples/hillside-villa.arch"],

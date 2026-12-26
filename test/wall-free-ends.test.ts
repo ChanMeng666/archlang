@@ -812,7 +812,10 @@ describe("free ends, as reviewed at the merge", () => {
       expect(loops.length, set.join()).toBe(1);
       expect(Math.abs(areaOf(loops) - ring), set.join()).toBeLessThan(set.length > 1 ? 200 : 0.001);
       const { minX, minY, maxY } = loopBBox(loops[0]!);
-      expect([minX, minY, maxY].map((v) => Math.round(v) + 0), set.join()).toEqual([0, -100, 4100]);
+      expect(
+        [minX, minY, maxY].map((v) => Math.round(v) + 0),
+        set.join(),
+      ).toEqual([0, -100, 4100]);
     }
   });
 

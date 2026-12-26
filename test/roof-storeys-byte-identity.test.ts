@@ -227,7 +227,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   ["inline:collar-edge-snap", "279d0bef3c0fff1ef0a561e5cff29f528c69fcecab6683fe40114ae8ff9e5186"],
   ["inline:attic-before", "bfd36afc58af85d4f182540a28ec674956000752ab619d069792c67a447c0a22"],
   ["inline:attic-flat-2000", "bfd36afc58af85d4f182540a28ec674956000752ab619d069792c67a447c0a22"],
-  ["inline:attic-partition-void", "8ec61d2c34d05baf842484c0f4d5a8ceb4852d8100268b93862dc65b9e05a50a"],
+  ["inline:attic-partition-void", "a69b5a80812bda51260cd9d6ccd6f88fdf15be9239095fe62515c1f599db81d7"], // RM9.510: a free wall end stops on its last point (was 8ec61d2c).
   // RM1.5b: a printed negative half rounds away from zero (was 2246d502)
   ["inline:attic-partly-covered", "275b9a38a0bc58ee27d27d1e86478dd3b783d20abbb82f1bf7eedf49a126f54e"],
   ["inline:gable-attic", "33bc7172f9a677b1219c32c8a6678862a28a9a8133fa83b4eae6f22bc01b8e98"],
@@ -274,7 +274,7 @@ const CLEAR_HEIGHT_ROWS: [string, string][] = CLEAR_HEIGHT.rows([
   ["inline:collar-edge-snap", "64e0cf0a06f47710add1dcc33dbc56dd469bfdefff8d4f3911cf8ee4ffede702"],
   ["inline:attic-before", "289376508fbb058bcae479f9dc85cb4b03457249f3810a46d0f299cc32bc1c41"],
   ["inline:attic-flat-2000", "2425329125fbfe2d4fe87e0e59cf7a0c3517a04f60fb6521988b351567ffd137"],
-  ["inline:attic-partition-void", "c4e0911809b60faf4f0d0fc4debe2b327d2e4aa0bcb0414d54d5336689858acd"],
+  ["inline:attic-partition-void", "559c7061a42bb7ab23e7d7928c42e8ff768dda2d5ed5b710f36e0bcb49edecbc"], // RM9.510: a free wall end stops on its last point (was c4e09118).
   // RM1.5b: a printed negative half rounds away from zero (was 0502ea05)
   ["inline:attic-partly-covered", "cd9fd9ae0feda3dd369548d4b29ff66ddbdb5471df4760d079fcb2e330e94e03"],
   "inline:wing-attic",
