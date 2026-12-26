@@ -125,7 +125,7 @@ interface ExpandCtx {
   /** The file the statements being expanded were written in (absent = compiled source). */
   file?: string;
   /** The definition being expanded, for the trace. Whole-file aliases have distinct definitions. */
-  component?: ComponentDef | undefined;
+  component?: ComponentDef | string | undefined;
   /** The name that brought this file in, through calls to its own helpers. */
   alias?: string | undefined;
   /** Grid snap, so a `place` origin lands on the module like every other coordinate. */
@@ -229,7 +229,7 @@ function moduleFallback(body: Statement[], file: string | undefined, diagnostics
           // Binding statements place, draw and keep nothing, so the other sinks are never read.
           ...ectx,
           frame: undefined,
-          component: undefined,
+          component: file,
           alias: undefined,
           file,
           executedWhiles: new Set<string>(),
@@ -295,7 +295,8 @@ function enterComponent(
     }
   } else if (comp.scope) plan = { file, comps: comp.scope, scope, up: plan };
   if (from !== global) scope.setParent = from;
-  const alias = file === undefined ? undefined : file === ectx.file ? ectx.alias : call.name;
+  const alias =
+    file === undefined ? undefined : file === ectx.file ? ectx.alias : scopeTrace()?.importPath(ectx.alias, call.name);
   return { scope, ctx: { ...ectx, file, component: comp, alias, plan, keepPlace: "component" } };
 }
 

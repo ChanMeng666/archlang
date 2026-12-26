@@ -36,8 +36,8 @@ export interface Binding {
   placed: boolean;
   /** The statement that made it: its `let`, `for`, `place` or call. */
   stmt: Statement;
-  /** The definition containing that statement (the caller for an argument), absent at plan level. */
-  component: ComponentDef | undefined;
+  /** The enclosing definition (caller for an argument), module path for a fallback, or neither at plan level. */
+  component: ComponentDef | string | undefined;
   /** The import name under which the binding ran, including a parameter of that import. */
   alias: string | undefined;
   /** Every expression that gave it a value. */
@@ -138,6 +138,12 @@ export class ScopeTrace {
     return !this.exhausted;
   }
 
+  /** Import paths separate two outer aliases even when they call the same nested import. */
+  importPath(parent: string | undefined, name: string): string | undefined {
+    if (parent === undefined) return name;
+    return this.spend(parent.length + 1 + name.length) ? `${parent}\u0000${name}` : undefined;
+  }
+
   /** The next scope outward that binds something. Whether one does is settled by then: a statement in a
    *  scope runs while every scope round it waits, so one that bound nothing before can only bind later,
    *  which the statement does not read. */
@@ -203,7 +209,7 @@ export class ScopeTrace {
     expr: Expr | undefined,
     stmt: Statement,
     from: ScopeLike,
-    component: ComponentDef | undefined,
+    component: ComponentDef | string | undefined,
     alias: string | undefined,
   ): void {
     if (this.exhausted) return;
@@ -238,7 +244,7 @@ export class ScopeTrace {
     params: readonly string[],
     call: Statement & { args: readonly Expr[] },
     from: ScopeLike,
-    component: ComponentDef | undefined,
+    component: ComponentDef | string | undefined,
     alias: string | undefined,
   ): void {
     for (const [i, p] of params.entries())

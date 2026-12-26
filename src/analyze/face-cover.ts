@@ -18,7 +18,21 @@ import {
   roomRegion,
   splitCurves,
 } from "./net-area.js";
-import type { WallFaces, FaceRoom, FaceCover, FacePiece } from "./wall-faces.js";
+import type { WallFace, WallFaces, FaceRoom, FaceCover, FacePiece } from "./wall-faces.js";
+
+// A warning keeps its face. Retain the boundary the rule actually measured, including holes
+// and arcs, and the disjoint faces of that same join. No second wall join or room scan in impact.
+interface FloorMeasurement {
+  faces: readonly WallFace[];
+  pieces: readonly FacePiece[];
+  area: number;
+}
+
+const measured = new WeakMap<Pick<WallFace, "curves">, FloorMeasurement>();
+
+export function floorMeasurement(face: Pick<WallFace, "curves">): FloorMeasurement | undefined {
+  return measured.get(face);
+}
 
 /** Each cover element's extent, once: every face of a storey is held against every element of its cover. */
 const EXTENTS = new WeakMap<FaceRoom, GridBox>();
@@ -115,9 +129,12 @@ export function faceCover(
   );
   const eps = 1e-9 * f.area + 1e-3;
   if (!Number.isFinite(unassigned) || unassigned < -eps || unassigned > f.area + eps) return null;
+  const area = Math.min(f.area, Math.max(0, unassigned));
+  // Only the rule's original reading. A proposed fix asks with its own work allowance.
+  if (pieces && !admit && area > 0) measured.set(f, { faces: wf.faces, pieces, area });
   return {
     area: f.area,
-    unassigned: Math.min(f.area, Math.max(0, unassigned)),
+    unassigned: area,
     bordering: [...bordering].sort((a, b) => a - b),
   };
 }

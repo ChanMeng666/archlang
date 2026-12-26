@@ -48,7 +48,7 @@ interface Group {
 export interface BindingSide {
   groups: Map<string, Group>;
   /** A repeated whole-file import shares both file and statements, but each alias has its own definition. */
-  groupOf: Map<ComponentDef | undefined, Map<Statement, Map<string, string>>>;
+  groupOf: Map<Binding["component"], Map<Statement, Map<string, string>>>;
   texts: Map<Statement, string>;
   trace: ScopeTrace;
   /** The storeys, by number (`undefined`: a plan with no `level`). */
@@ -142,6 +142,10 @@ export function bindingSide(
     if (!statements) {
       statements = new Map();
       side.groupOf.set(component, statements);
+      // A named component may lazily run the module's top-level lets even when its
+      // whole-file import is never placed. That fallback runs once for the file.
+      if (component?.wholeFile && component.file && !side.groupOf.has(component.file))
+        side.groupOf.set(component.file, statements);
     }
     const of = statements.get(s) ?? new Map<string, string>();
     statements.set(s, of.set(name, id));
@@ -354,27 +358,54 @@ export class BindingChanges {
     };
   }
 
+  /**
+   * Match calls on one storey. First keep the calls that still use the same import, in order.
+   * Then pair the rest in execution order: an import may have been renamed, split or combined.
+   * Unchanged alias order (including loops) needs no second index.
+   */
+  private align(xs: Binding[], ys: Binding[]): Array<Binding | undefined> {
+    const n = Math.min(xs.length, ys.length);
+    let i = 0;
+    while (i < n && xs[i]!.alias === ys[i]!.alias) i++;
+    if (i === n) return ys;
+    // Pay before retaining each index, match and used entry, including unmatched calls.
+    if (!this.A.trace.spend(xs.length) || !this.B.trace.spend(2 * ys.length)) return [];
+    const queues = new Map<Binding["alias"], { calls: Binding[]; next: number }>();
+    for (const y of ys) {
+      const q = queues.get(y.alias);
+      if (q) q.calls.push(y);
+      else queues.set(y.alias, { calls: [y], next: 0 });
+    }
+    const used = new Set<Binding>();
+    const matches = xs.map((x) => {
+      const q = queues.get(x.alias);
+      const y = q?.calls[q.next++];
+      if (y) used.add(y);
+      return y;
+    });
+    let next = 0;
+    for (let k = 0; k < matches.length && next < ys.length; k++) {
+      if (matches[k]) continue;
+      while (next < ys.length && used.has(ys[next]!)) next++;
+      matches[k] = ys[next++];
+    }
+    return matches;
+  }
+
   private listLets(): ImpactLet[] {
     const { A, B } = this;
-    // A named import or a private helper can share even its definition. Partition only the
-    // bindings that actually ran, never copy a module's definitions for every alias.
-    type ByImport = Map<string | undefined, Map<number, Binding[]>>;
-    const made = (side: BindingSide): Map<string, ByImport> => {
-      const out = new Map<string, ByImport>();
+    // Keep execution order within each group on each storey, even across import names.
+    const made = (side: BindingSide): Map<string, Map<number, Binding[]>> => {
+      const out = new Map<string, Map<number, Binding[]>>();
       let k = 0;
       for (const [, storey] of [...side.storeys].sort(([p], [q]) => (p ?? 0) - (q ?? 0))) {
         for (const x of storey.bindings) {
           const id = side.groupOf.get(x.component)?.get(x.stmt)?.get(x.name);
           if (id === undefined) continue;
-          let aliases = out.get(id);
-          if (!aliases) {
-            aliases = new Map();
-            out.set(id, aliases);
-          }
-          let levels = aliases.get(x.alias);
+          let levels = out.get(id);
           if (!levels) {
             levels = new Map();
-            aliases.set(x.alias, levels);
+            out.set(id, levels);
           }
           const here = levels.get(k);
           if (here) here.push(x);
@@ -397,34 +428,41 @@ export class BindingChanges {
         ...(after !== undefined ? { after } : {}),
       };
       const [of, to] = [as.get(id), bs.get(id)];
-      // A lone definition can move to an import or change its name in the caller.
-      const only = of?.size === 1 && to?.size === 1 ? to.values().next().value : undefined;
-      const start = rows.length;
-      for (const [alias, levels] of of ?? []) {
-        const next = only ?? to?.get(alias);
-        if (!next) continue;
-        const reads = new Set<string>();
-        let changed = false;
-        for (const [k, xs] of levels) {
-          const ys = next.get(k);
-          if (!ys) continue;
-          for (let i = 0; i < Math.min(xs.length, ys.length); i++) {
-            const p = this.pair(name, xs[i], ys[i]);
-            if (!this.changed(p)) continue;
-            changed = true;
-            if (!this.byName.has(name)) this.byName.set(name, p);
-            for (const q of this.reads(p)) {
-              if (alias !== undefined && !reads.has(q.name) && !B.trace.spend(q.name.length)) return [];
-              reads.add(q.name);
-            }
+      // Each alias pair contributes at most one row across all placements and storeys.
+      const changes = new Map<Binding["alias"], Map<Binding["alias"], Set<string>>>();
+      for (const [k, xs] of of ?? []) {
+        const calls = to?.get(k);
+        if (!calls) continue;
+        const ys = this.align(xs, calls);
+        for (let i = 0; i < Math.min(xs.length, ys.length); i++) {
+          const x = xs[i]!;
+          const y = ys[i];
+          if (!y) continue;
+          const p = this.pair(name, x, y);
+          if (!this.changed(p)) continue;
+          if (!this.byName.has(name)) this.byName.set(name, p);
+          const imported = x.alias !== undefined || y.alias !== undefined;
+          let targets = changes.get(x.alias);
+          if (!targets) {
+            targets = new Map();
+            changes.set(x.alias, targets);
+          }
+          let reads = targets.get(y.alias);
+          if (!reads) {
+            if (imported && !B.trace.spend(name.length)) return [];
+            reads = new Set();
+            targets.set(y.alias, reads);
+          }
+          for (const q of this.reads(p)) {
+            if (imported && !reads.has(q.name) && !B.trace.spend(q.name.length)) return [];
+            reads.add(q.name);
           }
         }
-        if (!changed) continue;
-        // Imports can repeat the same long name under many aliases, even with tiny call sites.
-        if (alias !== undefined && !B.trace.spend(name.length)) return [];
-        rows.push(a?.key === b?.key && reads.size > 0 ? { ...row, reads: [...reads].sort(cmp) } : row);
       }
-      if (rows.length === start && a?.key !== b?.key) rows.push(row);
+      for (const targets of changes.values())
+        for (const reads of targets.values())
+          rows.push(a?.key === b?.key && reads.size > 0 ? { ...row, reads: [...reads].sort(cmp) } : row);
+      if (changes.size === 0 && a?.key !== b?.key) rows.push(row);
     }
     return rows.sort((x, y) => cmp(x.name, y.name));
   }

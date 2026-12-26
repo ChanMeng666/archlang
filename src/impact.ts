@@ -193,7 +193,8 @@ import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { diagnosticLocator, quotedWords } from "./diagnostic-element.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
 import { type FloorShape, floorKey, sharedFloor } from "./analyze/shared-floor.js";
-import { facesOnStorey } from "./analyze/wall-faces.js";
+import { floorMeasurement } from "./analyze/face-cover.js";
+import { unassignedCurves } from "./analyze/unassigned-pieces.js";
 import type { Diagnostic, Severity } from "./diagnostics.js";
 import {
   type AreaFact,
@@ -236,7 +237,7 @@ import { mmNumber } from "./keep-mm.js";
 import { keepResidualNumber } from "./keep-rows.js";
 import { keepHalfOf } from "./keep-summary.js";
 import { keepRefsOf } from "./keep-refs.js";
-import { lint } from "./lint.js";
+import { DEFAULT_RULESET, lint } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
 import { roomAsRewritten } from "./room-rewriting.js";
@@ -2156,22 +2157,36 @@ function pairFindings(
  * in the same place first; then the floors that share the most, when that is at least half of the larger.
  * On a split or join the new wall takes some area, so even the larger piece can miss half. Count
  * disjoint pieces wholly inside the original together, even a piece a room now fills. Only a piece
- * with a warning can take the original warning, and only one of them does.
+ * with a warning can take the original warning, and only one of them does. The two warnings
+ * must still share at least the rule's minimum area of actual empty floor.
  *
  * Bound: every pair of one storey's floors (at most `MAX_ENCLOSURE_FACES` a side) costs one step, and
  * measuring a pair whose boxes meet what `sharedFloor` counts, off one `MAX_EVAL_STEPS` for the report.
  * Only a shortfall needs the other faces, once per original, on the same count. Unmeasured faces
- * contribute nothing. A floor without a measured match can still pair by its exact shape.
+ * contribute nothing. The same count pays for each empty boundary and its intersections.
  */
 function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[]; n: number } {
-  const same = pairFindings(as, bs, (x) => (x.floor ? `${x.head}\u0000${floorKey(x.floor)}` : undefined), false);
-  const heads = new Map<string, Finding[]>();
-  for (const y of same.b) if (y.floor) getOrPut(heads, y.head, () => []).push(y);
   let left = MAX_EVAL_STEPS;
   const admit = (n: number): boolean => {
     left -= n;
     return left > 0;
   };
+  const empty = new Map<FloorShape, FloorShape>();
+  const exact = (x: Finding): string | undefined => {
+    const f = x.floor;
+    if (!f) return undefined;
+    let free = empty.get(f);
+    if (!free) {
+      const m = floorMeasurement(f);
+      if (!m || !admit(m.pieces.length)) return undefined;
+      free = { box: f.box, area: m.area, curves: unassignedCurves(m.pieces) };
+      empty.set(f, free);
+    }
+    return `${x.head}\u0000${floorKey(f)}\u0000${floorKey(free)}`;
+  };
+  const same = pairFindings(as, bs, exact, false);
+  const heads = new Map<string, Finding[]>();
+  for (const y of same.b) if (y.floor) getOrPut(heads, y.head, () => []).push(y);
   // Allow only round-off in the boundary integral (as in net-area.ts).
   const inside = (area: number, shared: number): boolean => area - shared <= 1e-9 * area + 1e-3;
   const contained = new Map<Finding, { area: number; parts: Set<FloorShape>; checked?: boolean }>();
@@ -2207,7 +2222,7 @@ function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[];
         group.checked = true;
         // All pieces are on the opposite side and the same storey. A crossing face contributes
         // nothing, and a piece already counted with its warning must never count twice.
-        for (const face of facesOnStorey((whole === x ? y : x).floor!)) {
+        for (const face of floorMeasurement((whole === x ? y : x).floor!)?.faces ?? []) {
           if (!admit(1)) break;
           if (group.parts.has(face) || !(face.area > 0 && face.area < floor.area)) continue;
           const s = sharedFloor(floor, face, admit);
@@ -2218,6 +2233,12 @@ function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[];
       }
       if (2 * group.area < floor.area) continue;
     }
+    // A newly empty room across the wall is a different place, even inside an unchanged shell.
+    // Use the same square-metre tolerance as emptyFloor in the enclosure rule.
+    const a = empty.get(x.floor!);
+    const b = empty.get(y.floor!);
+    const shared = a && b && sharedFloor(a, b, admit);
+    if (shared === undefined || shared / 1_000_000 < DEFAULT_RULESET.minUnassignedM2 - 1e-6) continue;
     taken.add(x).add(y);
   }
   return {
