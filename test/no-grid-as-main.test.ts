@@ -47,11 +47,15 @@ describe("a strip whose shared edges are sums a few ulps off a whole", () => {
     ]);
   });
 
-  it("left and up are what main gives them: refused, since a difference and its sum do not meet", () => {
-    // Not this card's: `main` refuses these two as well (x − w + w is not x in doubles). Held
-    // here so a change to either direction is seen.
-    expect(codes(strip("left", "(0,0)", "5734.4"))).toEqual(["E_ROOMS_NOT_TILING"]);
-    expect(codes(strip("up", "(0,0)", "5734.4"))).toEqual(["E_ROOMS_NOT_TILING"]);
+  it("left and up tile too, read as decimals: refused in doubles, where x − w + w is not x (RM9.616)", () => {
+    expect(codes(strip("left", "(0,0)", "5734.4"))).toEqual([]);
+    expect(codes(strip("up", "(0,0)", "5734.4"))).toEqual([]);
+    expect(boxes(strip("left", "(0,0)", "5734.4"))).toEqual([
+      [-5734.4, 0, 5734.4, 3000],
+      [-7372.8, 0, 1638.4, 3000],
+      [-8192, 0, 819.2, 3000],
+      [-10192, 0, 2000, 3000],
+    ]);
   });
 
   it("an origin off the lattice and a first room written as a product tile", () => {

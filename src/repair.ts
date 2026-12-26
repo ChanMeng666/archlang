@@ -122,6 +122,7 @@ import { pairReads } from "./lint/pair-steps.js";
 import { lintStoreys } from "./lint/storeys.js";
 import { defaultFootprint, orientationMatters, isUnderlay } from "./fixtures-catalog.js";
 import { backsOntoWall, collidesInPlan, requiresWall } from "./fixtures-catalog-facts.js";
+import { inDoubles } from "./decimal-reading.js";
 import { type Frame, makeFrame, transformDeg, transformRect, tryTransformElement } from "./frame.js";
 import { inverse } from "./frame-inverse.js";
 import { type OriginView, SAME_MM, tidy, viewFrom, viewsOf } from "./repair-origin.js";
@@ -1768,6 +1769,10 @@ type SpanBook = Map<string, Span>;
  * too, including a piece repair may not rewrite at all.
  */
 export function repair(source: string): RepairResult {
+  return inDoubles(() => repaired(source));
+}
+
+function repaired(source: string): RepairResult {
   const book: SpanBook = new Map();
   // Each step is a CHECKED run (see {@link checkedRun}), and the steps are iterated to
   // their own cycle for the same reason the passes are: pinning a piece where the author
