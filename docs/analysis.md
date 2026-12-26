@@ -2479,6 +2479,9 @@ partial list replacement or several coordinates edited together can stay undecid
   component's `let` is one per placed instance, a block's `let W` is not the plan's `W`, and a loop's
   `let x = 0 * W` or `i * W` on its first turn did not change with `W`, so nothing is held for it.
   `lets` lists each place of the source that binds a changed name, so two entries can share a name.
+  Two imports of one file can each contribute a row. Repeated calls through the same alias share
+  that row. On each storey, equal numbers of calls pair in execution order even if an alias changes.
+  With more calls on one side, calls through the same alias pair first and the rest pair in order.
   A `let` written another way for the same value (`3000`, `2 * 1500`) is listed and reaches nothing;
   a function counts as changed when its text did, or something it reads. An element that did not
   follow a changed value it reads (`min(W, 2000)`) is still held.
@@ -2490,13 +2493,17 @@ partial list replacement or several coordinates edited together can stay undecid
 - **A wall changes only in its own geometry** (points, arcs, closure, thickness); a door widened
   in it changes the door, not the wall.
 - **A diagnostic is keyed by the element it was raised on**, one copy of a loop's or a component's
-  statement included. `W_FLOOR_UNASSIGNED` is about a piece of floor and sits on a room beside it: the
-  two sides' are paired by the whole region its walls enclose, not by the empty part of it, and by
-  nothing else. It is one finding when another room comes to stand there first, or when a room is
-  resized and leaves another part of that region empty, and two (`healed` and `broke`) when the regions share
-  less than half of the larger, though both sit on one wall. On a split or join, the pieces with warnings
-  that lie wholly inside the original region count together toward half. One warning carries over to the
-  largest matching piece. A side that does not resolve keys its errors by no element. The errors both sides have
+  statement included. `W_FLOOR_UNASSIGNED` follows the region enclosed by the walls. When those
+  walls enclose the same region, a room moving inside it does not by itself make a new warning.
+  Otherwise, the regions must share at least half the larger region. On a split or join, pieces
+  wholly inside the original region count together toward half, including pieces a room fills.
+  Only one warning carries over, preferring the largest matching piece. That piece must also have
+  enough unassigned floor with the original rooms. It needs at least 0.5 m² outside rooms and other
+  cover. If at least 95% is covered, one connected piece of at least 0.5 m² must fit a circle
+  600 mm across. A thin strip alone can therefore fall short even if its area exceeds 0.5 m².
+  If the comparison runs out of steps, `coverage.diagnostics.not_read` names `W_FLOOR_UNASSIGNED`
+  and the summary says so. No floor warning is then counted as broken, healed or unchanged.
+  A side that does not resolve keys its errors by no element. The errors both sides have
   are listed in `diagnostics.unchanged_errors` (`Errors both sides have` in the text) and counted in
   `unchanged_count`.
 
