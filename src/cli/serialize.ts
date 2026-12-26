@@ -614,8 +614,9 @@ export function drawFailure(e: unknown): Pick<Rendered, "error" | "errorCode" | 
 /** What {@link renderArtifact} returns when the renderer threw: the plan's findings, and the missing dependency's. */
 function undrawn(e: unknown, diagnostics: Diagnostic[], levels: Rendered["levels"]): Rendered {
   const f = drawFailure(e);
-  const dep: Diagnostic[] = f.errorCode ? [{ severity: "error", code: f.errorCode, message: f.error! }] : [];
-  return { diagnostics: [...diagnostics, ...dep], levels, ...f };
+  if (!f.errorCode) return { diagnostics, levels, ...f };
+  const dep: Diagnostic = { severity: "error", code: "E_PNG_DEPENDENCY", message: f.error! };
+  return { diagnostics: [...diagnostics, dep], levels, ...f };
 }
 
 /** One file's result in a multi-file command (batch/md). */
@@ -701,7 +702,7 @@ export function perFileJson(r: PerFile): Record<string, unknown> {
 }
 
 /** Missing renderer, a picture size that is the request's to change, unexpected renderer failure, or ordinary source diagnostics. */
-export function renderFailure(r: Pick<Rendered, "error" | "errorCode" | "tooLarge">): ErrorKind {
+export function renderFailure(r: Partial<Rendered>): ErrorKind {
   if (!r.error) return "source";
   if (r.tooLarge) return "arguments";
   return r.errorCode === "E_PNG_DEPENDENCY" ? "environment" : "internal";
