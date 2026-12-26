@@ -1,7 +1,7 @@
 /**
  * What `check:quick` (`scripts/check-quick.mjs`) selects, as pure functions of the changed paths and
  * the tracked files: the always-run guards, the directory-scanning guards, the source-tree scanners, the tests named after a
- * changed module, the text guards, the tests a rule wakes (`WAKE_RULES`) and the corpus pins, and `planTests`,
+ * changed module, the text guards, the tests a rule wakes (`WAKE_RULES`), the corpus pins and the 3D package's pins, and `planTests`,
  * which orders them under their caps; and `driftWanted`, `missingBuild`, `unseenFiles`, `wrongTools` and `linkedModules` for the
  * checks before any test. No npm dependencies. Besides the files it is
  * handed it reads `test/.durations.json`, the root `package.json` (`missingBuild`), the lockfile (`wrongTools`, `linkedModules`) and the generated-artifact JSON
@@ -11,6 +11,7 @@
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { generatedArtifacts as hookArtifacts } from "../.claude/hooks/local-gate.mjs";
+import { core3dModules } from "./import-closure.mjs";
 import { CODE, isTest, QUOTED, resolveSpec, SPEC, TEST_DIRS } from "./nearest-tests.mjs";
 
 // ---- the always-run guards --------------------------------------------------------------------
@@ -836,6 +837,40 @@ export function corpusPins(exampleGuards, related, budgetSecs, durations = {}) {
   return out;
 }
 
+// ---- the 3D package's pins ---------------------------------------------------------------------
+/**
+ * The recorded seconds of the 3D package's pins a change to the core's geometry takes (`pins3d`; card RM9.602). It
+ * runs all of them but the dearest, `drawing`, on the table it was set with, about 35 s of the gate's own time.
+ */
+export const PINS_3D_SECS = 100;
+const TESTS_3D = "packages/archlang-3d/test/";
+
+/**
+ * The 3D package's tests that hold a pinned value (a 64-hex digest or a snapshot, in their own text or in a test
+ * helper they import, `pins.ts`), when a changed file decides the core geometry they are built from
+ * (`core3dModules`): the import graph ranks them past every cap, and CI went red on five branches for them.
+ * Cheapest first while `budgetSecs` lasts. `held` are the files another rule runs already: they cost nothing here.
+ * Returns `{ take, cut }`, each a list of `{ file, why, secs }`.
+ */
+export function pins3d(ROOT, changed, files, durations, held = new Set(), budgetSecs = PINS_3D_SECS) {
+  const code = changed.filter((f) => f.startsWith("src/") && CODE.test(f));
+  const core = code.length === 0 ? new Set() : core3dModules(ROOT, files);
+  const by = code.find((f) => core.has(f));
+  if (by === undefined) return { take: [], cut: [] };
+  const pins = [];
+  const tree = files.filter((f) => TEST_DIRS.test(f));
+  const holds = (text) => HEX64.test(text) || SNAPSHOT_MATCHER.test(text);
+  for (const { t, reached, direct } of scansViaHelpers(ROOT, tree, holds, (f) => f.startsWith(TESTS_3D))) {
+    const at = reached.find((f) => direct.get(f));
+    if (at === undefined || held.has(t)) continue;
+    const why = `pins 3D geometry${at === t ? "" : ` via ${posix.basename(at)}`} (${by})`;
+    pins.push({ file: t, why, secs: durations[t] ?? UNKNOWN_SECS });
+  }
+  pins.sort((a, b) => a.secs - b.secs || (a.file < b.file ? -1 : 1));
+  const take = capByCost(pins, Infinity, budgetSecs);
+  return { take, cut: pins.slice(take.length) };
+}
+
 export function readDurations(ROOT) {
   try {
     return JSON.parse(readFileSync(join(ROOT, "test", ".durations.json"), "utf8"));
@@ -912,6 +947,11 @@ export const BUDGET_PICKS = {
     "plan-json-dropped",
     "packages/archlang-3d/test/browser-safety.test.ts",
   ],
+  // The 3D package's pins CI went red on, the dearest that fit 1.3 times the table, for a change to `pins3dFrom`.
+  pins3dFrom: "src/geometry/joinery.ts",
+  pins3d: ["mesh", "outdoor-steps", "replay", "roof-plan-drawing", "site-ground", "slab-cut"].map(
+    (n) => `packages/archlang-3d/test/${n}.test.ts`,
+  ),
 };
 
 /** A pick's test file: a bare name is `test/<name>.test.ts`, a path is itself. */
@@ -964,6 +1004,12 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards })
           `x${k}: ${f}, named after ${mod}, no longer fits NAMED_MAX_SECS (${NAMED_MAX_SECS} s) within NAMED_MAX_FILES (${NAMED_MAX_FILES})`,
         );
     }
+    const three = pins3d(ROOT, [BUDGET_PICKS.pins3dFrom], files, d);
+    for (const f of BUDGET_PICKS.pins3d)
+      if (fileOf(three.cut).includes(f))
+        misses.push(
+          `x${k}: ${f}, a 3D pin a ${BUDGET_PICKS.pins3dFrom} change can move, no longer fits PINS_3D_SECS (${PINS_3D_SECS} s)`,
+        );
     const pins = fileOf(corpusPins(guards, related, PIN_SECS, d));
     for (const f of BUDGET_PICKS.pins.map(pickPath))
       if (pinCandidates.has(f) && !pins.includes(f))
@@ -987,11 +1033,12 @@ export const FIRST_SECS = 1.5;
  *     first, the directory-scanning guards an `examples/` or `docs/**\/*.md` change wakes, then the nearest
  *     tests. The branch's own are never cut, however many they are;
  *   - beyond `max`: the always-run and triggered text guards, the tests `WAKE_RULES` wakes, named tests, tree
- *     scanners and corpus pins. Each rule has its own budget so a full scanner list leaves room for corpus pins.
+ *     scanners, corpus pins and the 3D package's pins (`pins3d`). Each rule has its own budget so a full scanner list leaves room for corpus pins.
  * A test `WAKE_RULES` wakes is only ever added: it leaves every other pick in place, and lengthens the gate.
  * Last, the hand-written expectations (`handTests`), which displace nothing either: each changed module's own tests
- * first of all (`OWN_SECS`), the others within `handSecs`. Those that do not fit are `unrun`, for `check:quick` to name.
- * Returns `{ own, authored, woken, guards, guardPick, extras, picked, first, total, unrun }`; each extra is
+ * first of all (`OWN_SECS`), the others within `handSecs`. Those that do not fit are `unrun`, and the 3D pins
+ * that do not fit theirs `unrun3d`, for `check:quick` to name.
+ * Returns `{ own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d }`; each extra is
  * `{ file, why, rule }`; `first` is the cheap whole-tree and text guards, which `check:quick` runs before the rest.
  */
 export function planTests({
@@ -1004,6 +1051,7 @@ export function planTests({
   max = 20,
   pinSecs = PIN_SECS,
   handSecs = HAND_SECS,
+  pins3dSecs = PINS_3D_SECS,
   durations = readDurations(ROOT),
 }) {
   // Charge these once, to their own budget, before any other rule spends a slot on them.
@@ -1048,6 +1096,9 @@ export function planTests({
     );
   }
   const held = new Set([...capped, ...extras.map((e) => e.file)]);
+  const threeD = pins3d(ROOT, changed, candidates, durations, held, pins3dSecs);
+  addExtras("pins3d", threeD.take);
+  for (const g of threeD.take) held.add(g.file);
   const unrun = [];
   let handSpent = 0;
   for (const g of handTests(ROOT, changed, candidates, nearest, durations)) {
@@ -1064,7 +1115,10 @@ export function planTests({
   const first = extras.filter(cheap).map((e) => e.file);
   const total = new Set([...related, ...guards.map((g) => g.file), ...extras.map((e) => e.file)]).size;
   const picked = [...extras.map((e) => e.file), ...capped];
-  return { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun };
+  // The hand-written rule may still run one the 3D budget cut, and never names one the 3D rule names.
+  const unrun3d = threeD.cut.filter((g) => !picked.includes(g.file));
+  const left = unrun.filter((g) => !unrun3d.some((c) => c.file === g.file));
+  return { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun: left, unrun3d };
 }
 
 // ---- which deterministic CI steps a change set needs -----------------------------------------
@@ -1147,6 +1201,33 @@ export function wrongTools(ROOT, names = GATE_TOOLS) {
     if (installed !== want) out.push({ name, locked: want, installed, at: at === null ? null : dirname(at) });
   }
   return out;
+}
+
+/**
+ * Whether Node `version` is in a `package.json` engines `range` of `^a.b.c` and `>=a.b.c` parts joined by `||`. A range
+ * written any other way counts as met: the build itself then says.
+ */
+export function nodeMeets(version, range) {
+  const nums = (v) => v.replace(/^v/, "").split(".").map(Number);
+  const have = nums(version);
+  return range.split("||").some((part) => {
+    const m = /^\s*(\^|>=)\s*(\d+(?:\.\d+){0,2})\s*$/.exec(part);
+    if (m === null) return true;
+    const want = nums(m[2]);
+    if (m[1] === "^" && have[0] !== want[0]) return false;
+    for (const [i, n] of want.entries()) if (have[i] !== n) return have[i] > n;
+    return true;
+  });
+}
+
+/** The Node range the playground's Vite asks for, off the lockfile, when Node `version` is outside it; else undefined. */
+export function playgroundNodeMissing(ROOT, version = process.version) {
+  let range;
+  try {
+    const { packages } = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8"));
+    range = (packages["playground/node_modules/vite"] ?? packages["node_modules/vite"])?.engines?.node;
+  } catch {}
+  return range === undefined || nodeMeets(version, range) ? undefined : range;
 }
 
 /**
