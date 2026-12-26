@@ -2335,6 +2335,12 @@ test.describe("startup chunks", () => {
     // Card RM9.285: the embed draws and never describes, so describe()'s chunk is not on its path.
     expect(embedPath, "describe() is not on the embed path").not.toContain(describes);
     const cardReach = reach([errorCard]);
+    // Card RM9.627: what measures a plan's keeps is on the first use's path, and the embed loads it
+    // through a dynamic import, for a source that writes a keep.
+    const keepMeasures = one(/^keep-measures-[\w-]{8}\.js$/, "one keep-measures chunk");
+    expect(imports(embedChunk, DYNAMIC), "the embed imports the keep measures dynamically").toContain(keepMeasures);
+    expect(embedPath, "the keep measures are not on the embed path").not.toContain(keepMeasures);
+    expect(firstUsePath, "the keep measures are on the first use's path").toContain(keepMeasures);
     const firstUseAndEmbed = [...firstUseOrBooted, ...embedPath];
     // Check each string on the path that uses it too, so removing or renaming a marker fails.
     const sentinels: [string, string, readonly string[], readonly string[]][] = [
@@ -2344,6 +2350,12 @@ test.describe("startup chunks", () => {
         "exterior-ring-subdivided",
         describeReach,
         [...embedPath, ...firstUsePath, ...inWorker],
+      ],
+      [
+        "src/keep-measure.ts",
+        "This keep names a positioning axis, and the plan declares none",
+        [keepMeasures],
+        embedPath,
       ],
       ["src/backends/error-svg.ts", "could not render", cardReach, firstUseAndEmbed],
       ["src/error-catalog-fixes.ts", "alongside `units`/`north`", cardReach, firstUseAndEmbed],

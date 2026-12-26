@@ -4,7 +4,7 @@
  * those rows out and `compile()`'s error card reads only it (`renderCompileErrorSvg`). Walked from
  * the source: every module `compile()` reaches (`src/compile.ts`, the card and its fix column
  * included) and every module `src/compile-path.ts` reaches (the playground's compiler chunk is built
- * from exactly that entry, which since card 3.19 serves `compileWithoutErrorCard` and reaches neither
+ * from exactly that entry, which since card 3.19 serves the cardless compile (`compileDrawing`) and reaches neither
  * the card nor the column), through value imports and re-exports, none of which may write an
  * `E_INTENT_` code in a string. A module that starts raising one, or that either starts importing
  * (`src/intent.ts`), fails here; the built chunk is held to the same by the startup-chunks spec
@@ -123,9 +123,9 @@ describe("NR.10: the compile path raises no intent violation", () => {
   });
 
   it("the compile path reaches the pipeline without compile()'s error card (card 3.19)", () => {
-    // The playground's compiler chunk serves `compileWithoutErrorCard` (`src/compile-memo.ts`);
+    // The playground's compiler chunk serves `compileDrawing` (`src/compile-drawing.ts`);
     // `compile()` draws the card through `src/compile-uncached.ts`, which no file on the path imports.
-    for (const f of ["src/compile-memo.ts", "src/parser.ts", "src/pipeline.ts"]) expect(compilePath, f).toContain(f);
+    for (const f of ["src/compile-drawing.ts", "src/parser.ts", "src/pipeline.ts"]) expect(compilePath, f).toContain(f);
     for (const f of [
       "src/compile.ts",
       "src/compile-uncached.ts",

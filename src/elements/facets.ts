@@ -22,7 +22,7 @@ export interface KindFacets {
   cropped: boolean;
   /** `src/furnish.ts` `SHELL_KINDS`: inserted furniture goes after the last of these. */
   shell: boolean;
-  /** `src/keep.ts` `STACKED_KINDS`: `keep stacked` can name an element of this kind. */
+  /** `src/keep-measure.ts` `STACKED_KINDS`: `keep stacked` can name an element of this kind. */
   stacked: boolean;
   /** Plan JSON can report an unwritten id only for kinds that track its origin in the IR. */
   tracksId: boolean;

@@ -179,8 +179,8 @@ the GitHub proxy): `docs/agents/cloud.md`.
   the tag publishes it). An unattended critical path holds no command that can raise a permission prompt.
 - **`vitest -u` (run only on a decision under the owner's RM-D400) on `test/fixture-byte-identity.test.ts`** is scoped
   `-u -t "re-blessed when redrawn"`; confirm group 1 is untouched in the diff.
-- **`compile()`'s memo is `src/compile-memo.ts`**: move an old branch's edit of it there. Parsed plans
-  are cached by source, `noCache` or not: `clearCache()` before comparing compilers.
+- **`compile()`'s memo is `src/compile-drawing.ts`**: move an old branch's edit there. Parsed
+  plans are cached by source, also under `noCache`: `clearCache()` before comparing compilers.
 
 ## Tooling & process
 
