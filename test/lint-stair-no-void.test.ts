@@ -8,12 +8,14 @@
  */
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
+import type { RStair } from "../src/ir.js";
 import { type Diagnostic, ERROR_CATALOG, lint, resolvePlan } from "../src/index.js";
 import { LINT_RULES, lintWork } from "../src/lint.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { stairNoVoid } from "../src/lint/rules/stairs.js";
 import { storeyStairs } from "../src/lint/stair-facts.js";
+import { redrawReader } from "../src/lint/stair-redraw.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { D4_ELEMENTS, EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
 
@@ -392,6 +394,23 @@ suite("W_STAIR_NO_VOID", () => {
       // Storeys 1 and 2 ask about one climb each, and 2 reads its floor (a room and a wall): what is left stops 3.
       const paid = 2 + resolvePlan(src).levels[1]!.ir.elements.length + resolvePlan(src).levels[1]!.ir.walls.length;
       expect(run(paid)).toEqual({ skips: Array(3).fill("stair-budget"), found: 1 });
+    });
+
+    it("a redrawn stair read for a hint spends none of that count", () => {
+      const other = "    stair id=t at (3000,900) size 900x3600 dir up";
+      const { ir, levels } = resolvePlan(past(straight("up"), straight("down"), [other]));
+      const storey = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm)[1]!;
+      const ctx = buildLintContext(storey.ir, DEFAULT_RULESET, LINT_RULES, storey.building);
+      const { passing } = storey.building!;
+      const left = passing!.left;
+      const v = ctx.verticals.find((x): x is RStair => x.kind === "stair" && x.id === "t")!;
+      const to = { at: v.at, size: { w: v.size.w, h: v.size.h + 100 } };
+      const read = redrawReader(ctx, [{ v, ctx }]).read([[{ from: { at: v.at, size: v.size }, to }]], false);
+      expect(read).not.toBe("unread");
+      expect(passing!.left).toBe(left);
+      // The rule itself does spend it.
+      stairNoVoid.check(ctx);
+      expect(passing!.left).toBeLessThan(left);
     });
   });
 
