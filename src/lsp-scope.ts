@@ -88,17 +88,21 @@ export function resolveNames(
   tokens: Token[],
   exprsOf: (s: Statement) => readonly Expr[],
   isBuiltin: (name: string) => boolean,
-  completionAt?: number,
+  cursor?: Span,
 ): Names {
   const bindings: Binding[] = [];
   const occurrences: Occurrence[] = [];
   let orderedFrom = 0;
   let initializing: Binding | undefined;
-  const atCursor = (span?: Span) =>
-    completionAt !== undefined && span !== undefined && completionAt >= span.start && completionAt <= span.end;
+  let deferredError = false;
+  const atCursor = (span?: Span, includeGap = false) =>
+    cursor !== undefined &&
+    span !== undefined &&
+    cursor.end >= span.start &&
+    (includeGap ? cursor.start : cursor.end) <= span.end;
   // Capture the boundary here, in evaluation order. A header runs even later than its own body.
-  const enter = (span?: Span) => {
-    if (atCursor(span)) orderedFrom = bindings.length;
+  const enter = (span?: Span, includeGap = false) => {
+    if (atCursor(span, includeGap)) orderedFrom = bindings.length;
   };
   const root: Block = { vars: new Map() };
   /** What the storeys bind in the plan's scope, for the reads that come once they have run. */
@@ -158,7 +162,18 @@ export function resolveNames(
   const block = (up: Block, vars: Block["vars"] = new Map()): Block => ({ vars, up });
   const walk = (body: Statement[], from: Block, scope?: Span, storey = false): void => {
     for (const s of body) {
-      // Only a statement that writes a name of its own is looked up among the tokens.
+      // Recovery leaves no setting expression or header to visit later. A zone shares the
+      // plan's scope but its errors are still inside a block, so check the statement list.
+      if (s.kind === "error" && body === plan.body && s.span && atCursor(s.span, true)) {
+        const head = tokens[tokenFrom(tokens, s.span.start)]!;
+        deferredError =
+          head.type === "ident" &&
+          (head.value === "height" ||
+            head.value === "axes" ||
+            head.value === "site" ||
+            head.value === "level" ||
+            (head.value === "keep" && levels.length > 0));
+      }
       const at = s.span && NAMING.has(s.kind) ? tokenFrom(tokens, s.span.start) : 0;
       if (s.kind === "let") {
         const v = s.value;
@@ -181,7 +196,7 @@ export function resolveNames(
       if (s.kind === "level") continue;
       if (s.kind === "keep" && from === root && levels.length > 0) {
         if (!late) continue;
-        enter(s.span);
+        enter(s.span, true); // A stacked keep can take another level after the last complete expression.
       }
       if (s.kind === "assign") read(s.name, tokens[at]!.start, from);
       if (s.kind === "instance" || s.kind === "place") {
@@ -211,14 +226,16 @@ export function resolveNames(
     );
 
   walk(plan.body, root);
+  if (deferredError) orderedFrom = bindings.length;
   for (const l of levels) {
     const storey = block(root);
     enter(l.span);
     walk(l.body, storey, l.span, true);
-    for (const e of exprsOf(l)) {
-      enter(exprSpan(e));
-      expr(e, storey);
-    }
+    // The clause includes the base of an index expression whose own span starts at "[".
+    enter(l.heightSpan);
+    enter(l.slabSpan);
+    enter(l.clearSpan);
+    for (const e of exprsOf(l)) expr(e, storey);
   }
   for (const [name, start, from] of early.splice(0)) read(name, start, from, true);
   late = inComponent = true;
