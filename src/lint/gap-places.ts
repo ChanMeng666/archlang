@@ -536,13 +536,7 @@ export function placeGaps(
     return same && runOf[k] !== INSIDE ? [] : [k];
   });
 
-  const settle = ({
-    open,
-    reaches,
-    along: onRoof,
-    indoors,
-    left,
-  }: RoofSays): SettledGaps => {
+  const settle = ({ open, reaches, along: onRoof, indoors, left }: RoofSays): SettledGaps => {
     const stay = pairs.filter(([a, b]) => open(ends[a]!, ends[b]!));
     const kept = new Set(stay);
     const dropped = new Set(pairs.filter((p) => !kept.has(p)).flat());
@@ -606,7 +600,6 @@ export function placeGaps(
       if (run >= 0) {
         charge(2 * pieces.length);
         const own = pieces.filter((p) => groupOf(p.run) === inGroup[k]);
-        if (!own.some((p) => left(p.room))) continue;
         if (named.has(run)) {
           // The nearest pair can end at a cross wall before the run turns a corner. Name its far
           // end on the same warning. Joining it to the pair by a straight line would cut across floor.
@@ -619,6 +612,7 @@ export function placeGaps(
           }
           continue;
         }
+        if (!own.some((p) => left(p.room))) continue;
         // From a straight wall's end to a wall's face, all along the eaves: the roof closes it.
         const eaves =
           straight[e.shell] &&
