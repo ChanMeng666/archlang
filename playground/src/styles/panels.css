@@ -269,6 +269,8 @@
    window (walk3d.css), and in edit mode on a short phone while a shared plan's notice and 3D warnings
    leave it no room (below). */
 .facts-row {
+  container-type: inline-size;
+  font-size: 12px;
   flex: none;
   display: flex;
   flex-wrap: wrap;
@@ -284,18 +286,28 @@
   display: none;
 }
 .facts-row > .lede {
-  flex: 0 1 auto;
+  /* Two lines fit beside the facts. Give the introduction first claim on
+     spare room until it fits on one. */
+  flex: 4 0 30em;
+  max-width: max-content;
   min-width: 0;
   margin: 0 0 0 auto;
-  padding: 6px 10px;
+  padding: 0 10px;
+  text-wrap: balance;
   font-family: var(--font-body);
   font-size: 11.5px;
   line-height: 1.4;
   color: var(--ink-muted);
   text-align: right;
 }
-/* facts line — always-visible plan totals under the preview (facts-strip.ts). */
+/* A plain line has no focus expansion. Give it its natural width, including
+   a level or a storey total. Keep one line in flow even when focus lifts it. */
 .facts {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: calc(1.5em + 16px);
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
@@ -306,15 +318,26 @@
 .facts:empty {
   display: none;
 }
+/* Reserve the same space for the compact counts while describe() is pending.
+   Below the desktop row width, put the introduction underneath in every state. */
+.facts:has([data-shape], [data-areas]) {
+  flex: 1 0 35em;
+  container-type: inline-size;
+}
+@container (width < 85em) {
+  .facts-row > .facts {
+    flex-basis: 100%;
+  }
+  .facts-row > .lede {
+    flex-basis: 100%;
+    padding-block: 6px;
+  }
+}
 /* The facts line (card P3): one plain sentence, figures in the mono face's tabular digits. */
 /* One row, whatever the plan (ruling PG-D6): a long line (a storey's "· level 1" at a phone's
    width, card SR4c) is cut at its end with an ellipsis instead of wrapping, so the stage's foot,
    and the stage above it, keep their height from plan to plan. The end is the storey, which the
    storey switcher also shows; the whole line is still the element's text. */
-.facts {
-  min-width: 0;
-  max-width: 100%;
-}
 .facts .facts-line {
   min-width: 0;
   max-width: 100%;
@@ -329,27 +352,47 @@
   text-overflow: ellipsis;
 }
 
-/* A split count and two areas can outgrow the row. Keep both counts in sight on
-   a phone. Focus (tap or keyboard) reveals the whole line above the same row,
-   without taking any height from the drawing or pushing the lede down. */
-.facts:has(.facts-line[tabindex]) {
-  flex: 1 1 26rem;
-  position: relative;
-  container-type: inline-size;
-  height: 34px;
-}
 .facts-line[tabindex] {
   cursor: help;
 }
-@container (width < 560px) {
-  .facts-line[tabindex]:not(:focus) > span {
+/* Show the two area conventions in less space than the full sentence. The
+   clipped text stays accessible. Focus reveals it above the row without
+   moving the drawing. The short visual copy has an empty text alternative. */
+@container (width < 92em) {
+  .facts-line[data-areas]:not(:focus) > span:last-child {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .facts-line[tabindex]:not(:focus)::after {
+  .facts-line[data-areas]:not(:focus)::after {
+    content: " · " attr(data-areas) " …";
+  }
+  @supports (content: "…" / "") {
+    .facts-line[data-areas]:not(:focus)::after {
+      content: " · " attr(data-areas) " …" / "";
+    }
+  }
+}
+@container (width < 58em) {
+  .facts-line[data-areas]:not(:focus) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@container (39em <= width < 92em) {
+  .facts .facts-line[data-areas]:not(:focus) {
+    /* Leave room for wider glyphs and fallback fonts at the compact breakpoint. */
+    padding-inline-end: 4px;
+    font-family: var(--font-body);
+  }
+}
+@container (width < 39em) {
+  .facts-line[data-areas]:not(:focus)::after {
     content: " …";
   }
 }
