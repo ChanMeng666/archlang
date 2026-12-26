@@ -118,7 +118,7 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "gallery-l.arch": "1e2dd5fb5c4decdf00cb876d91ca8baabc3ead09f0af5622f465e5634bd5c388",
   "garden-house.arch": "c3177cf21a11a71d27c895a552e0678f27d213d61df2b82a18ae0c97d36e86d6",
   "garden-loft.arch": "f6b17aa0c5a8ba04df80051749060ef73f1620e1024c9e9326136df566d087e9", // RM9.438: example source edited (was 35df1af3)
-  "hexagon-pavilion.arch": "e9cb58d9d7a5a29025abaafb660bce44edef5ad295a851907266862df08d75a0", // RM9.510: a free wall end stops on its last point (was 20ae57d7).
+  "hexagon-pavilion.arch": "822c3402b20e681e745ea29d97cf4f8eb8a0a57ba136a8ed7e4119a79ef55613", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e9cb58d9). RM9.510: a free wall end stops on its last point (was 20ae57d7).
   "hillside-villa.arch": "c85de94ae192f1ac1fbb6b7e1b6e6edbae246d1b59512fe34eec327b4a4fe8c7",
   "imports.arch": "302dd35e4b6f071c1472946eff0272bf2dbe1dba541bb7774f92d0a1b075c7e8",
   "knob-flat.arch": "f8855f0e7088d2e1bc895cfb9ef6094faa8da1f87f0f4dbea970f772c641c2a0",
@@ -186,7 +186,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "gallery-l.arch": "cbbee7b11b6c962918aa35d0d76cfe0a0d386c895930ffc1da4f9ac3b5ad71fa",
   "garden-house.arch": "32123cb0e70131adc76de3927d40fdc0db94512d81cfec7c09019bc5c1913148",
   "garden-loft.arch": "84dbab25285d05d779fec2dd8d17f25906a8398a2c6d3367faf30a19d9f79bba",
-  "hexagon-pavilion.arch": "3a16b4e4abae6723796588b26dda5356f4ab5d13f4e590482cfd297a0e84122a", // RM9.510: a free wall end stops on its last point (was dd7885d4).
+  "hexagon-pavilion.arch": "7506525f4279dee9eb6df883d3c3a2e3da95a259e77586e1c8d3ffa54f9d7c90", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 3a16b4e4). RM9.510: a free wall end stops on its last point (was dd7885d4).
   "hillside-villa.arch": "215e4a914fb2b6d4d1ee8a5955e0adc198309def38ae4a5ad4a883806757f4bc",
   "imports.arch": "4f2190f700290bda98d5227f95ee358eb96fb6d3b26ac4126daaabf8ba13dbca",
   "knob-flat.arch": "8e83d3debd16e4a4df16d077033352ac94998077c19e72158940ae9cc955c8bf", // RM8.6c: a ledger row alone (was b7392222)

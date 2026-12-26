@@ -98,8 +98,8 @@ plan "Hexagon Pavilion" {
   }
 
   # ---- the six spokes -------------------------------------------------------
-  # Each runs from inside the drum out to an outer hexagon vertex, through the inner vertex
-  # between, so the galleries' side edges lie on these six lines.
+  # Each runs from inside the drum out to an outer hexagon vertex, on the line through the
+  # inner vertex behind it, so the galleries' side edges lie on these six lines.
   wall id=spoke_e  partition thickness 200 { (12000,7000) (16000,7000) }
   wall id=spoke_ne partition thickness 200 { (10000,4000) (11500,1000) }
   wall id=spoke_nw partition thickness 200 { (7000,4000)  (5500,1000) }

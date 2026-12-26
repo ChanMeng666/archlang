@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A name longer than 200 characters is cut, with `…`, where these quote it: `lint` warnings, `W_ROOM_OVERLAP`, which `compile` raises, the notes of `repair`, and the headroom overlay's messages. A 60,000-character name used to be repeated in full in each. `W_KEEP_VIOLATED` and the other `keep` messages still quote a name whole, as do names in data (`describe`, `diff`, the schedules).
 - A PNG of more than 1,000,000,000 pixels is refused before it is drawn, and the message gives its size and a `--width` that fits (exit 3, `error_kind: "arguments"`). It used to end the process. A PNG takes about 8 bytes of memory a pixel, so a large one under the limit can still run out: a square plan 23 m across with no `paper` is about 950,000,000 pixels. Set `--width` for those. No picture changes size.
 - `toIso([])` returns an empty scene, and `takeoffCsv()` returns the header row for a summary with no quantities, such as that of a source with an error. Both threw a `TypeError`. `preview --ascii` reports why a drawing failed.
+- In the example `hexagon-pavilion` the east and west partitions run into the round wall, as the other four do (card RM9.609). They stopped 150 mm short of it, with a slit in the drawing. The net area of the four galleries beside them is 13.55 m² each (was 13.56), and of the whole plan 93.34 m² (was 93.38).
 
 ## [1.79.0] - 2026-12-26
 
