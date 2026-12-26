@@ -1,0 +1,11 @@
+{
+  "count": 1,
+  "check": {
+    "before": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+    "removed": 1,
+    "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\"",
+    "sw": 406,
+    "cw": 406
+  },
+  "snapshot": "- note \"74 lines of ArchLang → 4 rooms · 1 other space (hall) · floor area 72.48 m² (net, all spaces) · floor area 80 m² (to wall centre lines, all spaces)\""
+}
