@@ -620,6 +620,8 @@ function validateWallsFromRooms(w: unknown, path: string, val: Validator): void 
     if (!(isNum(w[k]) && (w[k] as number) > 0)) val.err(`${path}/${k}`, "expected a number greater than 0");
   }
   validateWallStatus(w.status, `${path}/status`, val);
+  if (w.after_openings !== undefined && !(Number.isInteger(w.after_openings) && (w.after_openings as number) >= 0))
+    val.err(`${path}/after_openings`, "expected a whole number of `openings` rows, 0 or more");
   if (w.except !== undefined) {
     if (!Array.isArray(w.except)) val.err(`${path}/except`, "expected an array of room ids");
     else

@@ -45,8 +45,8 @@ export const LINING = digestTable("LINING", [
   // RM9.438: example source edited (was bbb8682a); RM9.299: fridge redrawn (was a9d0f332)
   ["8952df035fd8928f5d9d0899c97190ad89f0b898c4206a1e5550eeacbd5cf62a", "examples/garden-loft.arch"],
 
-  // RM9.510: a free wall end stops on its last point (was b8537075); RM9.367: remove duplicate φ6000 (was 5ae99dd9)
-  ["9f8a9c4ede67ca05bdce71e25c0ded2c782c71e23e3b472510d1074cf239a3fb", "examples/hexagon-pavilion.arch"],
+  // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9f8a9c4e). RM9.510: a free wall end stops on its last point (was b8537075); RM9.367: remove duplicate φ6000 (was 5ae99dd9)
+  ["f9914556b016d4a1b39efdddbc2bb11bd861e4fc8aef07ad79119cd31dd90409", "examples/hexagon-pavilion.arch"],
 
   // RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
   ["6a32c0df14b573d53969faf6b260c627a911a5023f0344dcb5b1803dcbf89bb8", "examples/hillside-villa.arch"],

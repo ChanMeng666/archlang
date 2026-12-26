@@ -29,7 +29,18 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   // --- plan-level statements and settings -----------------------------------------------------
   { form: 'plan "<name>"', status: "round-trips", note: "`plan`" },
   { form: "units mm", status: "round-trips", note: '`units: "mm"`; the parser accepts only `mm`' },
-  { form: "grid", status: "round-trips", note: "`grid`" },
+  {
+    form: "grid",
+    status: "partial",
+    dropped: ["snap warnings"],
+    note: "`grid`; a size or position it moves is in the document as the plan draws it, so the way back gives no `W_GRID_SNAPPED` (RM9.595)",
+  },
+  {
+    form: "wall … material, room … floor: a word the language does not know",
+    status: "dropped",
+    dropped: ["unknown materials"],
+    note: "it draws as no material, and the document has none (RM9.595)",
+  },
   { form: "paper", status: "round-trips", note: "`paper`; a fitted scale is `scale_auto` and fits again" },
   { form: "scale", status: "partial", dropped: ["hidden"], note: "`scale`; `scale … hidden` is a sheet mark" },
   { form: "north", status: "partial", dropped: ["hidden"], note: "`north`; `north hidden` is a sheet mark" },
@@ -123,7 +134,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     form: "walls from rooms { open … between A and B }",
     status: "partial",
     dropped: ["opening order"],
-    note: "the clause, in `walls_from_rooms.open`; the way back writes the statement before the openings, so a door, window or opening written before it comes back after the opening it derives",
+    note: "the clause, in `walls_from_rooms.open`, and where it stands among the openings (`after_openings`, RM9.595); beside a `place` the way back writes the statement before the openings, so one written before it comes back after the opening it derives",
   },
   {
     form: "wall … between|around (a relational wall)",

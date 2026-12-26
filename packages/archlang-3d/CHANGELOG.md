@@ -35,6 +35,10 @@
   dormer's other sides and left this one. The wall ends behind the board and the board goes on over it.
 - The README says how a yard on lower ground is walked: the preview lays a yard within the walls at the storey's floor,
   and the walk follows it there. The entry on terraces under 0.17.0 gave this as the walk's own doing (card RM9.608).
+- A round standing wall and a straight standing wall that ends in it share their corners (card RM9.609). Each cut the curve into chords
+  for itself, so a sliver up to 2 mm deep was left between them that no wall owned, about 200 mm² at each joint of the
+  hexagon pavilion. The Scene3D, the mesh and the GLB of a plan with such a joint change; of the shipped plans these are
+  `aquarium`, `hexagon-pavilion` and `library-pavilion`.
 
 ## [0.17.0] - 2026-12-26
 
