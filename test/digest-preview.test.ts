@@ -12,7 +12,7 @@
  * This file holds no 64-hex literal (each is built at run time), so the preview never selects it.
  */
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { sha256 } from "./helpers/digest.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { displayDifference, firstDifference } from "../scripts/digest-preview/difference.js";
+import { displayDifference, explainMoves, firstDifference } from "../scripts/digest-preview/difference.js";
 import {
   aliases,
   digestFiles,
@@ -701,16 +701,19 @@ describe("digest:preview leaves out only what a change cannot move (RM9.573)", (
   it("shows each output's first changed line, even for repeated names and one old hash, and explains a stale pin", () => {
     const old = "plan\nold sentence\nold tail";
     const pin = sha256(old);
-    const law = (reports: string[]) =>
+    // The last payload is reachable only when the worker recognises its own side's stale pin.
+    const law = (reports: string[], stale: string, last: string) =>
       'import { it, expect } from "vitest";\nimport { createHash } from "node:crypto";\n' +
       'const sha = (s: string) => createHash("sha" + "256").update(s).digest("hex");\n' +
       `const reports = ${JSON.stringify(reports)};\n` +
       `it("same", () => expect(reports.map(sha)).toEqual(["${pin}", "${pin}"]));\n` +
-      `it("same", () => expect(sha("unrelated")).toBe("${HEX_A}"));\n`;
+      `it("same", () => { expect(sha("unrelated")).toBe("${stale}");\n` +
+      `  expect(sha("${last}")).toBe("${sha256("before")}"); });\n`;
     const file = "test/output.test.ts";
-    const r = repo({ "package.json": '{"type":"module"}', [file]: law([old, old]) });
+    const r = repo({ "package.json": '{"type":"module"}', [file]: law([old, old], HEX_B, "before") });
     try {
-      r.put(file, law(["plan\nnew sentence\nnew tail", "plan\nold sentence\n大厅"]));
+      r.put("node_modules/marker", "installed");
+      r.put(file, law(["plan\nnew sentence\nnew tail", "plan\nold sentence\n大厅"], HEX_A, "after"));
       const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
       const preview = (...flags: string[]) =>
         spawnSync(
@@ -720,6 +723,7 @@ describe("digest:preview leaves out only what a change cannot move (RM9.573)", (
         );
       const json = preview("--json", "--only", "output", "--jobs", "2");
       expect(json.status, json.stderr).toBe(1);
+      expect(json.stderr).toContain("Replaying moved files");
       const report = JSON.parse(json.stdout);
       expect(report.tests).toBe(2);
       expect(report.failed).toEqual([]);
@@ -727,7 +731,14 @@ describe("digest:preview leaves out only what a change cannot move (RM9.573)", (
         { line: 2, old: "old sentence\n", new: "new sentence\n" },
         { line: 3, old: "old tail", new: "大厅" },
         { unavailable: "old replay did not produce aaaaaaaaaaaa" },
+        { line: 1, old: "before", new: "after" },
       ]);
+      const plain = preview("--json", "--no-replay", "--only", "output", "--jobs", "2");
+      expect(plain.status, plain.stderr).toBe(1);
+      expect(plain.stderr).not.toContain("Replaying");
+      expect(JSON.parse(plain.stdout).moved).toEqual(
+        report.moved.map(({ difference, ...move }: { difference: unknown }) => move),
+      );
       const text = preview("--all");
       expect(text.status, text.stderr).toBe(1);
       expect(text.stdout).toContain(
@@ -736,10 +747,114 @@ describe("digest:preview leaves out only what a change cannot move (RM9.573)", (
       expect(text.stdout).toContain('first difference at line 3\n      old "old tail"\n      new "大厅"');
       expect(text.stdout).toContain("first difference unavailable: old replay did not produce aaaaaaaaaaaa");
       expect(text.stdout).not.toContain("new tail");
+      const positions = [
+        "The lines that hold them",
+        "4 moved rows,",
+        "Replaying moved files",
+        "first difference at line 2",
+      ].map((message) => text.stdout.indexOf(message));
+      expect(positions[0]).toBeGreaterThan(0);
+      expect(positions[1]).toBeGreaterThan(positions[0]!);
+      expect(positions[2]).toBeGreaterThan(positions[1]!);
+      expect(positions[3]).toBeGreaterThan(positions[2]!);
+      expect(readFileSync(join(r.dir, "node_modules/marker"), "utf8")).toBe("installed");
     } finally {
       r.done();
     }
   }, 60_000);
+
+  it("reports a timed out file before continuing and names the side that stalled", async () => {
+    const files = ["test/a.test.ts", "test/b.test.ts"];
+    const r = repo({ "test/a.test.ts": "", "test/b.test.ts": "" });
+    const events: string[] = [];
+    try {
+      const rows = files.map((file) => ({ file, pinned: HEX_A, now: HEX_B }));
+      const result = await explainMoves(rows, r.dir, "main", {
+        jobs: 1,
+        timeoutMs: 25,
+        async replay(root, file, _store, signal) {
+          const side = root === r.dir ? "new" : "old";
+          events.push(`${side} ${file}`);
+          if (side === "old" && file === files[1]) return undefined;
+          return new Promise<never>((_, reject) => {
+            signal.addEventListener("abort", () => reject(new Error("worker stopped")), { once: true });
+          });
+        },
+        onDifference(row) {
+          events.push(`reported ${row.file}`);
+        },
+      });
+      expect(events).toEqual([
+        "old test/a.test.ts",
+        "reported test/a.test.ts",
+        "old test/b.test.ts",
+        "new test/b.test.ts",
+        "reported test/b.test.ts",
+      ]);
+      expect(result.map((row) => row.difference)).toEqual([
+        { unavailable: "old replay timed out after 25 ms" },
+        { unavailable: "new replay timed out after 25 ms" },
+      ]);
+    } finally {
+      r.done();
+    }
+  }, 30_000);
+
+  // Windows child.kill() terminates the process without delivering a catchable signal.
+  for (const [signal, exit] of [
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ] as const) {
+    it.skipIf(process.platform === "win32")(
+      `keeps the verdict and removes the linked replay tree on ${signal}`,
+      async () => {
+        const file = "test/slow.test.ts";
+        const slow = `import { it } from "vitest";
+        import { readFileSync } from "node:fs";
+        it("slow", async () => {
+          console.error("linked " + readFileSync("node_modules/marker", "utf8") + " " + process.cwd());
+          await new Promise(resolve => setTimeout(resolve, 5000));
+        });`;
+        const r = repo({ "package.json": '{"type":"module"}', [file]: slow });
+        try {
+          r.put("node_modules/marker", "installed");
+          r.put(file, `import { it, expect } from "vitest"; it("now", () => expect("b".repeat(64)).toBe("${HEX_A}"));`);
+          const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
+          const child = spawn(
+            process.execPath,
+            ["--import", tsx, join(ROOT, "scripts/digest-preview.ts"), "--all", "--root", r.dir, "--base", "main"],
+            { cwd: ROOT, timeout: 20_000, killSignal: "SIGKILL" },
+          );
+          let stdout = "";
+          let stderr = "";
+          let scratch: string | undefined;
+          child.stdout.setEncoding("utf8").on("data", (part) => {
+            stdout += part;
+          });
+          child.stderr.setEncoding("utf8").on("data", (part) => {
+            stderr += part;
+            const tree = /linked installed (.+)\n/.exec(stderr)?.[1];
+            if (tree && !scratch) {
+              scratch = dirname(tree);
+              child.kill(signal);
+            }
+          });
+          const code = await new Promise<number | null>((resolve, reject) => {
+            child.on("error", reject);
+            child.on("close", resolve);
+          });
+          expect(code, stderr).toBe(exit);
+          expect(stdout).toContain("1 moved rows, 0 other failures");
+          expect(scratch).toBeDefined();
+          expect(existsSync(scratch!)).toBe(false);
+          expect(readFileSync(join(r.dir, "node_modules/marker"), "utf8")).toBe("installed");
+        } finally {
+          r.done();
+        }
+      },
+      30_000,
+    );
+  }
 
   it.each([
     ["a\n", "a\n\n", 2, null, "\n"],

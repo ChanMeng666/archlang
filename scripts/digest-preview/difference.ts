@@ -2,7 +2,16 @@
 import { isUtf8 } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -61,7 +70,12 @@ interface Move {
   now: string;
 }
 
-type Replay = (root: string, files: string[], store: string, failures: Map<string, string>) => Promise<void>;
+interface ReplayOptions<T> {
+  jobs: number;
+  replay: (root: string, file: string, store: string, signal: AbortSignal) => Promise<string | undefined>;
+  onDifference?: (row: T, difference: Difference) => void;
+  timeoutMs?: number;
+}
 
 /** The same merge base as the text-only proof, even for --all and --only. No checkout or index changes. */
 function archive(root: string, base: string, dir: string): string {
@@ -78,9 +92,8 @@ function archive(root: string, base: string, dir: string): string {
   const tree = join(dir, "base");
   mkdirSync(tree);
   git("archive", "--format=tar", `--output=${tar}`, sha);
-  execFileSync("tar", ["-xf", tar, "-C", tree], opts);
-  const modules = join(root, "node_modules");
-  if (existsSync(modules)) symlinkSync(modules, join(tree, "node_modules"), "junction");
+  // GNU tar treats the drive letter of an absolute Windows archive name as a remote host.
+  execFileSync("tar", ["-xf", "base.tar", "-C", "base"], { ...opts, cwd: dir });
   return tree;
 }
 
@@ -88,14 +101,14 @@ function archive(root: string, base: string, dir: string): string {
 const isDigest = (s: string) => /^[0-9a-f]{64}$/.test(s);
 interface Capture {
   store: string;
-  failures: Map<string, string>;
+  failure: string | undefined;
 }
 
-function payload({ store, failures }: Capture, file: string, hex: string, side: string): Buffer {
+function payload({ store, failure }: Capture, hex: string, side: string): Buffer {
   if (!isDigest(hex)) throw new Error(`${side} value is not a SHA-256 digest`);
   const path = join(store, `${hex}.gz`);
   if (!existsSync(path)) {
-    const why = failures.get(file) ?? `did not produce ${hex.slice(0, 12)}`;
+    const why = failure ?? `did not produce ${hex.slice(0, 12)}`;
     throw new Error(`${side} replay ${why}`);
   }
   const bytes = gunzipSync(readFileSync(path));
@@ -107,70 +120,124 @@ function payload({ store, failures }: Capture, file: string, hex: string, side: 
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0]!.slice(0, 180);
 
-/** Re-run each affected file once per side, in fresh workers. Pair by the two actual hashes, never by
- * test order or name. A stale pin, a renamed file or a failed replay cannot hide the original movement. */
+/** Re-run each affected file once per side. Report completed files immediately but keep JSON in
+ * declaration order. Neither a failed replay nor a timeout changes the original verdict. */
 export async function explainMoves<T extends Move>(
   rows: T[],
   root: string,
   base: string,
-  replay: Replay,
+  { jobs, replay, onDifference, timeoutMs = 120_000 }: ReplayOptions<T>,
 ): Promise<(T & { difference: Difference })[]> {
   if (rows.length === 0) return [];
+  const byFile = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = byFile.get(row.file) ?? [];
+    group.push(row);
+    byFile.set(row.file, group);
+  }
+  const differences = new Map<T, Difference>();
+  const report = (row: T, difference: Difference) => {
+    differences.set(row, difference);
+    onDifference?.(row, difference);
+  };
+
+  // Wait for workers to close before unlinking the junction, including on Ctrl+C.
+  const active = new Set<AbortController>();
+  let interrupted = 0;
+  const stop = (signal: NodeJS.Signals) => {
+    interrupted = signal === "SIGINT" ? 130 : 143;
+    for (const worker of active) worker.abort();
+  };
   let dir: string | undefined;
-  let step = "old output";
+  let junction: string | undefined;
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
   try {
     const scratch = mkdtempSync(join(tmpdir(), "digest-preview-"));
     dir = scratch;
     const old = archive(root, base, scratch);
-    const files = [...new Set(rows.map((m) => m.file))];
-    const capture = async (tree: string, side: string, wanted: string[]) => {
-      const store = join(scratch, side);
-      mkdirSync(store);
+    const modules = join(root, "node_modules");
+    if (existsSync(modules)) {
+      const link = join(old, "node_modules");
+      symlinkSync(modules, link, "junction");
+      junction = link;
+    }
+
+    const capture = async (tree: string, file: string, side: string, wanted: string[]): Promise<Capture> => {
+      if (!existsSync(join(tree, file))) throw new Error(`${side} replay has no such test file`);
+      const store = mkdtempSync(join(scratch, side));
       writeFileSync(join(store, "wanted.json"), JSON.stringify([...new Set(wanted.filter(isDigest))]));
-      const failures = new Map<string, string>();
-      const present: string[] = [];
-      for (const file of files) {
-        if (existsSync(join(tree, file))) present.push(file);
-        else failures.set(file, "has no such test file");
+      const worker = new AbortController();
+      active.add(worker);
+      const timer = setTimeout(() => worker.abort(), timeoutMs);
+      let failure: string | undefined;
+      try {
+        failure = await replay(tree, file, store, worker.signal);
+      } catch (e) {
+        if (!worker.signal.aborted) throw new Error(`${side} replay failed: ${reason(e)}`);
+      } finally {
+        clearTimeout(timer);
+        active.delete(worker);
       }
-      if (present.length) await replay(tree, present, store, failures);
-      return { store, failures };
+      if (worker.signal.aborted) throw new Error(`${side} replay timed out after ${timeoutMs} ms`);
+      return { store, failure };
     };
-    step = "old output replay failed";
-    const before = await capture(
-      old,
-      "old",
-      rows.map((m) => m.pinned),
-    );
-    step = "new output replay failed";
-    const after = await capture(
-      root,
-      "new",
-      rows.map((m) => m.now),
-    );
-    const pairs = new Map<string, Difference>();
-    return rows.map((m) => {
-      const key = `${m.pinned} ${m.now}`;
-      let difference = pairs.get(key);
-      if (!difference) {
+
+    // Each job takes the next file as soon as it finishes a pair. A stuck file costs one timeout
+    // on that side and cannot discard the other files' results.
+    const pending = byFile.entries();
+    const run = async () => {
+      for (const [file, group] of pending) {
+        if (interrupted) return;
+        let before: Capture;
+        let after: Capture;
         try {
-          difference = firstDifference(payload(before, m.file, m.pinned, "old"), payload(after, m.file, m.now, "new"));
-          pairs.set(key, difference);
+          before = await capture(
+            old,
+            file,
+            "old",
+            group.map((m) => m.pinned),
+          );
+          after = await capture(
+            root,
+            file,
+            "new",
+            group.map((m) => m.now),
+          );
         } catch (e) {
-          difference = { unavailable: reason(e) };
+          if (interrupted) return;
+          for (const row of group) report(row, { unavailable: reason(e) });
+          continue;
+        }
+        const pairs = new Map<string, Difference>();
+        for (const row of group) {
+          const key = `${row.pinned} ${row.now}`;
+          let difference = pairs.get(key);
+          if (!difference) {
+            try {
+              difference = firstDifference(payload(before, row.pinned, "old"), payload(after, row.now, "new"));
+            } catch (e) {
+              difference = { unavailable: reason(e) };
+            }
+            pairs.set(key, difference);
+          }
+          report(row, difference);
         }
       }
-      return { ...m, difference };
-    });
+    };
+    await Promise.all(Array.from({ length: Math.min(jobs, byFile.size) }, run));
   } catch (e) {
-    return rows.map((m) => ({ ...m, difference: { unavailable: `${step}: ${reason(e)}` } }));
+    for (const row of rows) report(row, { unavailable: `old output: ${reason(e)}` });
   } finally {
-    if (dir) {
-      try {
-        rmSync(dir, { recursive: true, force: true });
-      } catch {
-        console.error(`digest:preview: could not remove the temporary replay directory ${dir}`);
-      }
+    try {
+      if (junction) unlinkSync(junction);
+      if (dir) rmSync(dir, { recursive: true, force: true });
+    } catch {
+      console.error(`digest:preview: could not remove the temporary replay directory ${dir}`);
     }
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
   }
+  if (interrupted) process.exit(interrupted);
+  return rows.map((row) => ({ ...row, difference: differences.get(row)! }));
 }

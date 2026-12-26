@@ -15,7 +15,11 @@ has its own recipe in `.claude/commands/new-element.md`.
 
 1. **Vocabulary and permission.** In `src/grammar/tokens.ts`, put the clause in
    `ATTRIBUTE_KEYWORDS` and its closed values in `KEYWORDS.enum`. Define the values once and
-   derive their type. Single-word door choices use `DOOR_ENUMS`. A choice that takes an
+   derive their type. If a new word is contextual and an existing id should keep that spelling,
+   list it in `UNRESERVED_KEYWORDS`. Check the missing-`=` hint for `room id <name> at …`
+   (`src/parser.ts`) and imported OpenPlan3D ids (`src/import/openplan3d.ts`). A reserved
+   attribute can suppress the hint and cause the importer to rename an id.
+   Single-word door choices use `DOOR_ENUMS`. A choice that takes an
    expression, like `high`, has a separate list (`DOOR_LIFTS`). For a kind-specific clause
    extend `DoorClauseName` and **every** row of `DOOR_KIND_CLAUSES`. Decide what omission means.
    In `test/closed-vocabularies.test.ts` add a separate token list to `SETS` (AST and sheet
@@ -40,12 +44,15 @@ has its own recipe in `.claude/commands/new-element.md`.
    wall named like the clause), `src/cli/transform-check.ts` and `test/cli-transform.test.ts`.
    For Plan JSON check `src/plan-json/types.ts`, `src/plan-json/schema.ts`,
    `src/plan-json/from-json.ts`, `src/plan-json/to-json.ts` and `src/plan-json/emit.ts`.
-   Round-trip explicit and omitted values.
-   Reject an orphan argument in either direction.
+   Check the hints in `src/plan-json/unknown-keys.ts` too. Its `sideOf` reads
+   `DOOR_KIND_CLAUSES` to suggest `hinge` or `slide`. Round-trip explicit and omitted
+   values and reject an orphan argument in either direction.
 5. **Output, where applicable.** Trace `src/describe/types.ts`, `src/describe/openings.ts`,
    `src/describe.ts` and public type exports in `src/index.ts`. Bound derived work across
    storeys (`src/describe/lift-depth.ts`). For a drawn change check `drawCost`, `bounds`
-   and `measures` against the actual shape. The panel example also reaches
+   and `measures` against the actual shape. If the geometry extends past the opening,
+   test the last allowed millimetre and the first refused one in `test/model-range.test.ts`.
+   The panel example also reaches
    `src/elements/door-panels.ts`, `src/analyze/symmetry.ts`, `src/opening-schedule.ts`
    and the settled position shared by `src/geometry/band.ts` and `src/ir/groups.ts`.
    The height exception in ADR 0021 covers that panel alone.
@@ -61,10 +68,12 @@ has its own recipe in `.claude/commands/new-element.md`.
    the same measurement on the pre-change tree (`test/door-lift-byte-identity.test.ts`).
    Include collisions in calls, bindings and loops as in `test/tables/door-lift-plans.ts`.
    Search for old claims in `docs/language-reference.md`, `docs/analysis.md` and
-   `docs-site/examples.md`. Add the user-facing change under Unreleased in `CHANGELOG.md`.
+   `docs-site/examples.md`. If CLI behaviour changes, check flag descriptions in
+   `src/manifest.ts`. Add the user-facing change under Unreleased in `CHANGELOG.md`.
 8. **Regenerate and measure before the gate.** Stage new files, then run `npm run gen:all`.
    Review the generated highlighting, `grammars/archlang.gbnf`, `schemas/plan.schema.json`,
-   `src/spec-signatures.ts`, `src/spec-topics.ts`, error and CLI references, agent bundles
+   `src/spec-signatures.ts`, `src/spec-topics.ts`, `src/error-catalog-fixes.ts` (generated
+   from the error catalogue), error and CLI references, agent bundles
    and indexes (`scripts/generators.ts`). Keep `spec.llm.md` below
    30,000 UTF-16 code units by trimming duplication in the generator. Compare the **handwritten**
    “about N KB in all” and “the catalog alone is about N KB” in `llms.txt` with the generated
