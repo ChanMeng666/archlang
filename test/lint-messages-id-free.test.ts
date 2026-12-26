@@ -1,10 +1,10 @@
 /** no message over the corpus quotes an internal id (PS2.22, PS2.29); makeNaming — what an unlabelled room is called (src/naming.ts); the storey is named only on a… */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, ERROR_CATALOG, lint, taste } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import type { ResolvedPlan } from "../src/ir.js";
 import { makeNaming, type NameableRoom, nameableOf } from "../src/naming.js";
 import { DOOR_HINGE_NEAR, DOOR_KINDS, DOOR_SWING_BUILDING, KEYWORDS } from "../src/grammar/tokens.js";

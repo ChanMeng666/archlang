@@ -61,15 +61,8 @@ import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
 import { clipToConvex, polygonsOverlap, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { clipToBox, meetIntervals, ringArea2, sideCover, type SlabEdge } from "../geometry/slab-area.js";
-import {
-  ceilingOf,
-  type ResolvedPlan,
-  type RRoof,
-  type RRoofSurface,
-  type RRoom,
-  type RVoid,
-  type RWall,
-} from "../ir.js";
+import type { ResolvedPlan, RRoof, RRoofSurface, RRoom, RVoid, RWall } from "../ir.js";
+import { ceilingOf } from "../ir/side-table-reads.js";
 import { atDblDig, fmt2, MODEL_RANGE_MM } from "../num-format.js";
 import { r2 } from "../describe/shared.js";
 import {
@@ -90,7 +83,7 @@ import { area, edges } from "./charged-slabs.js";
 import { charge } from "./ring-charge.js";
 import { dormerSeams, joinRoofs, type RoofMeeting } from "./roof-valleys.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
-import { rectOf } from "./rooms.js";
+import { rectOf } from "./size-rect.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 
 /** The clear heights the bands are cut at, mm, ascending (the design's 1.00 m and 2.00 m). */

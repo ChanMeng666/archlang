@@ -140,6 +140,11 @@ export interface BuildOptions {
    */
   heightAuthored?: (w: RWall, storeyHeight: number) => boolean;
   /**
+   * Per storey (in `storeys` order), by id, how far its `dir up` stair climbs: the core's `stairClimbs`
+   * (card RM9.576). Absent (a core without it, or a bare call): every stair climbs to the next storey.
+   */
+  climbs?: ReadonlyArray<ReadonlyMap<string, { to: number; rise: number }>>;
+  /**
    * The core's roofs carried onto a storey above their own (card RM9.77, `carriedRoofs` over `storeys`):
    * `Level.carried`. Omitted: none is, as on a core too old to say. `adaptPlan` fills it.
    */
@@ -911,6 +916,16 @@ export function assembleScene(
       standing.some((roofs) => roofs.length > 0),
     ),
   );
+  // How far each stair climbs is the core's reading (card RM9.576), by the first stair of an id on a storey. Written
+  // where it passes a storey: one that arrives on the next is what a stair without the fact is taken for, so a
+  // building whose stairs stop on every storey they pass is the Scene3D it was.
+  levels.forEach((lv, i) => {
+    const next = storeys[i + 1]?.level;
+    for (const [id, c] of opts.climbs?.[i] ?? []) {
+      const stair = c.to === next ? undefined : lv.stairs.find((t) => t.id === id);
+      if (stair?.dir === "up") stair.climb = { to: c.to, rise: um(c.rise) };
+    }
+  });
   // The roof allowances must see the additional wall pieces and upper slots too.
   const carriedOnto = (at: number): Polygon[] =>
     (opts.carried ?? [])

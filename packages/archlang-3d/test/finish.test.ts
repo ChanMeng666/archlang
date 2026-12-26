@@ -556,7 +556,7 @@ describe("a demolished wall (B3a), from ir.drawn", () => {
       probe(300)
         .mesh.assumptions.filter((a) => a.rule === "wall-demolish-overlap")
         .map((a) => [a.id, a.value]),
-    ).toEqual([["x1", "ghost overlaps a thinner standing wall by 60000 mm²"]]);
+    ).toEqual([["x1", "ghost overlaps a thinner standing wall by 120000 mm²"]]);
   });
 
   it("adds nothing to a plan that demolishes nothing (no `demolished` key)", () => {

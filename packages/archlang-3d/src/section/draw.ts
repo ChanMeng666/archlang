@@ -725,11 +725,19 @@ function notesOf(
       zh: `坡屋面或上层楼板下截短或未画的门窗洞口：${openings} 个。`,
       en: `Doors, windows and openings cut short or left out under a pitched roof or the slab above: ${openings}.`,
     });
-  const landing = of("landing-door-stops-at-storey-top").length;
+  // A door on a landing over its own storey that could not be opened there is not drawn at all (card RM9.576).
+  const onLanding = of("landing-door-stops-at-storey-top");
+  const unbuilt = onLanding.filter((a) => (a.value as { not_built?: string }).not_built !== undefined).length;
+  const landing = onLanding.length - unbuilt;
   if (landing > 0)
     out.push({
       zh: `楼梯平台上的门画低了，止于上一层之下：${landing} 扇。`,
       en: `Doors on a stair landing drawn too low, stopping under the storey above: ${landing}.`,
+    });
+  if (unbuilt > 0)
+    out.push({
+      zh: `楼梯平台高于门所在楼层、无法在那一层开洞而未画的门：${unbuilt} 扇。`,
+      en: `Doors on a stair landing over their own storey, not drawn because no doorway could be opened there: ${unbuilt}.`,
     });
   // A wall or a post a piece of which breaks a condition of a sloping top (`footFault`) is drawn without that piece.
   const said = new Set<string>();

@@ -117,7 +117,7 @@ describe("a plugin kind is reported, not lost", () => {
     ]);
   });
 
-  it("a component placed twice reports each instance's element once, beside the `place` row", () => {
+  it("a component placed twice reports each instance's element once, and no `place` row: the instances are carried", () => {
     const src = plan(
       "component bay() { tree id=t (0,0) r 300\n    bush (500,0) r 200 }",
       "place bay() as a at (5000,4000)",
@@ -127,7 +127,6 @@ describe("a plugin kind is reported, not lost", () => {
     expect(rows.filter((d) => d.clause === "extension" || d.clause === "place")).toEqual([
       { clause: "extension", count: 2, ids: ["a.t", "b.t"], text: "tree" },
       { clause: "extension", count: 2, ids: ["a.shrub_1", "b.shrub_1"], text: "bush" },
-      { clause: "place", count: 2, ids: ["a", "b"] },
     ]);
   });
 

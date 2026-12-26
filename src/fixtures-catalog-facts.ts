@@ -4,6 +4,7 @@
  */
 import { CATALOG, CATALOG_CATEGORIES } from "./fixtures-catalog.js";
 import type { FixtureZone, CutPlaneLayer } from "./fixtures-catalog.js";
+import { isUnderlay } from "./fixtures-catalog.js";
 
 /** The categories that satisfy `zone` for W_ROOM_NO_FIXTURE — derived from the
  *  catalog so the lint rule and this data can never drift apart. */
@@ -89,4 +90,17 @@ export function collidesInPlan(a: string, b: string): boolean {
   const hungA = isClearOfFloor(a);
   if (hungA === isClearOfFloor(b)) return true;
   return !isLowUnit(hungA ? b : a);
+}
+
+/**
+ * Is this category **overhead** — a piece hanging above the horizontal plane the drawing is
+ * cut at, whose rectangle is a projection rather than a floor obstruction (see
+ * {@link FixtureSpec.overhead})?
+ *
+ * Exported for the same reason {@link isUnderlay} is — a test asserts the catalogue directly —
+ * but no lint rule calls it: the one rule this flag changes reads `cutPlaneLayer`, so
+ * "which side of the cut plane is this on?" is asked in exactly one place.
+ */
+export function isOverhead(category: string): boolean {
+  return CATALOG[category]?.overhead === true;
 }

@@ -5,7 +5,8 @@
  * `W_ROOM_NO_FIXTURE` (whose hint quotes them, so applying it leaves no defining piece missing).
  */
 
-import { rectOf, roomUses } from "../analyze.js";
+import { rectOf } from "../analyze/size-rect.js";
+import { roomUses } from "../analyze/room-uses.js";
 import { navCellSizeMm, navExtent } from "../analyze/circulation.js";
 import type { UseKind } from "../ast.js";
 import { defaultFootprint } from "../fixtures-catalog.js";
@@ -685,9 +686,9 @@ function runOf(ctx: LintContext, room: RRoom, own: boolean): Spent {
 
 /** The building context with an attribution budget of its own, and an empty one: the
  *  verification compares findings, not door attributions, so it never re-measures a door
- *  set, and it spends none of the lint run's shared count. */
+ *  set nor asks which furniture pinches a walk, and it spends none of the lint run's shared counts. */
 function ownBudget(b: LintContext["building"]): LintContext["building"] {
-  return { ...b, attributionMeasures: { left: 0, storeys: 0 } };
+  return { ...b, attributionMeasures: { left: 0, storeys: 0 }, pinchMeasures: { left: 0 } };
 }
 
 /** Marks a context {@link pasteSet} built to re-lint a set with its pieces standing: a hint a

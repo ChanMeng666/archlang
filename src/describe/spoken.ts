@@ -12,7 +12,7 @@
  */
 import { type AccessGraph, EXTERIOR_NODE } from "../analyze.js";
 import { doorFacesBalcony } from "../analyze/storey-walk.js";
-import { edgeConnector } from "../analyze/door-pairs.js";
+import { edgeConnector } from "../analyze/door-pair-spans.js";
 import type { RDoor, ROpening } from "../ir.js";
 import type { Spoken, SpokenInputs } from "./caption.js";
 import { diameterText, radiusText } from "../geometry/arc.js";
@@ -25,7 +25,7 @@ const counted = (n: number): string => COUNT_WORDS[n - 2] ?? String(n);
 /**
  * Each room's spoken name, in room order: its `label`, or for a room the plan never named (no
  * `label`, or an empty one) `Room <n>`, its position among such rooms of the storey. That is the
- * number its control's `aria-label` carries (`toScene`, `src/scene-build.ts`).
+ * number its control's `aria-label` carries (`toScene`, `src/to-scene.ts`).
  */
 function roomNames(rooms: readonly { label?: string }[]): string[] {
   let unnamed = 0;

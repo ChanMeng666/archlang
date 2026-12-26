@@ -18,6 +18,7 @@
  *  - a derived wall is never an element, never authored, and carries `_derived`.
  */
 
+import { resolvePlan, resolve } from "../src/resolve-full.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
@@ -25,8 +26,6 @@ import { compile, describe, lint, planToJson } from "../src/index.js";
 import { wallRef } from "../src/wall-ref.js";
 import { planJsonArtifact } from "../src/cli/serialize.js";
 import { NULL_WORLD } from "../src/world.js";
-import { resolvePlan } from "../src/analyze.js";
-import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { withStepMeter } from "../src/expr.js";
@@ -671,8 +670,8 @@ suite("Plan JSON never drops a placed component's derived walls (red team round 
     const src = `plan "p" {\n  units mm\n  component unit() {\n    room id=a at (0,0) size 4000x3000\n    walls from rooms exterior 200 partition 100\n  }\n  place unit() as west at (0,0)\n}\n`;
     expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     // Refused here once (E_JSON_DERIVED_IN_INSTANCE, PR #223), carried now: the statement is in
-    // the body and its walls are in no `walls[]`. What is still refused (a nested place,
-    // differing bodies, an imported component) is pinned in test/plan-json-instances.test.ts.
+    // the body and its walls are in no `walls[]`. What is still refused (a nested place, an
+    // imported component) is pinned in test/plan-json-instances.test.ts.
     const r = planToJson(src);
     expect(r.diagnostics).toEqual([]);
     expect(r.json!.components).toEqual([

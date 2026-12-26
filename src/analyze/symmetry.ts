@@ -92,7 +92,8 @@ import { D4_ELEMENTS, type D4, toMatrix, toSpelling, backVectorOfDeg, SIDE_NORMA
 import { det } from "../algebra/d4-ops.js";
 import { fmt4 } from "../num-format.js";
 import { arcCutJambs, doorSwing, normal, segmentDirAt, segmentsOfWall } from "../geometry.js";
-import { pointInRoomBox, roomBox, roomUses } from "../analyze.js";
+import { pointInRoomBox, roomBox } from "../analyze.js";
+import { roomUses } from "./room-uses.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 import { fixtureGlyph } from "../elements/fixtures-glyphs.js";
 import { marksEqual, mirrorNode } from "../elements/glyph-chirality.js";

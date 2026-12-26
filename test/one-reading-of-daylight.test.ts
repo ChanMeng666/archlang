@@ -17,7 +17,8 @@ import {
   taste,
   validateIntent,
 } from "../src/index.js";
-import { DEFAULT_TOL, resolvePlan, roomBox } from "../src/analyze.js";
+import { resolvePlan } from "../src/resolve-full.js";
+import { DEFAULT_TOL, roomBox } from "../src/analyze.js";
 import { windowServesRoom } from "../src/analyze/connector-checks.js";
 import { buildingLight } from "../src/analyze/storey-light.js";
 import { segmentsOfWall } from "../src/geometry.js";

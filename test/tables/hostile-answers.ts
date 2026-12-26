@@ -8,7 +8,8 @@
  * listed reader's rows are plans that have nothing for it (`roofValleys` reads the one row with
  * roofs, a `--level` flag the rows with storeys, `lint` finds nothing on two rows) or runs that
  * are refused there (`--strict` on a row with a warning, an `edit` whose number the row does not
- * write). The number is a floor, measured when the entry was written: a reader that starts to
+ * write; `transform` on `counted-while`, whose product no line says which side is the length of, and on
+ * `roofs-meeting-under-an-attic`, whose eaves hang from walls that keep their thickness). The number is a floor, measured when the entry was written: a reader that starts to
  * refuse a row it answered falls under it and fails its suite. Raise a floor when a reader answers
  * more; lower one only with the reason the reader lost a row.
  */
@@ -44,6 +45,7 @@ export const ANSWERS_AT_LEAST: Readonly<Record<string, number>> = {
   isVertical: 2,
   entryEdges: 2,
   verticalConnections: 1,
+  stairClimbs: 1,
   roofValleys: 1,
   carriedRoofs: 1,
   buildInputGraph: 13,
@@ -77,6 +79,13 @@ export const ANSWERS_AT_LEAST: Readonly<Record<string, number>> = {
   "cli edit --lock": 1,
   "cli edit --json": 2,
   "cli edit --quiet": 2,
+  "cli transform --scale": 17,
+  "cli transform --out": 17,
+  "cli transform --dry-run": 17,
+  "cli transform --backup": 17,
+  "cli transform --expected-hash": 17,
+  "cli transform --json": 17,
+  "cli transform --quiet": 17,
   "cli impact --set": 2,
   "cli impact --lock": 15,
   "cli suggest --quiet": 8,

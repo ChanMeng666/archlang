@@ -7,11 +7,11 @@
  * inserted on every wall written by points; the band itself is `test/retaining-band.test.ts`'s.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, ERROR_CATALOG, format, lint } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { doorSwing, segmentsOfWall } from "../src/geometry.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";
 import { KEYWORDS, RETAINING_SIDES, UNRESERVED_KEYWORDS } from "../src/grammar/tokens.js";

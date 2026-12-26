@@ -1,5 +1,6 @@
 /** T4.5 — stage memo: lex; T4.5 — stage memo: parse; T4.5 — stage memo: resolve; T4.5 — memos are transparent (determinism intact). */
 
+import { resolve, resolveAll, resolveAllUnmemoised } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, clearCache, createRegistry, BUILTIN_REGISTRY, registerElement } from "../src/index.js";
 import type { ElementDef } from "../src/index.js";
@@ -7,7 +8,7 @@ import { section } from "../src/elements/section.js";
 import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
 import { repairErrors } from "../src/repair-check.js";
-import { levelPlanMemoSize, resolve, resolveAll, resolveAllUnmemoised } from "../src/ir.js";
+import { levelPlanMemoSize } from "../src/ir.js";
 import { NULL_WORLD } from "../src/world.js";
 
 const SRC = `plan "P" { units mm grid 50 room id=r at (0,0) size 4000x3000 label "R" }`;

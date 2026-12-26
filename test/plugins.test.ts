@@ -1,5 +1,6 @@
 /** T4.1 — cache key reflects plugin identity. */
 
+import { resolvePlan, resolveAll } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import {
   BUILTIN_REGISTRY,
@@ -14,7 +15,6 @@ import {
   registerElement,
   rename,
 } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import type {
   DependsUnknown,
   ElementDef,
@@ -28,7 +28,7 @@ import { BUILTIN_DEFS } from "../src/elements/defs.js";
 import { evaluateIn, evaluatorOf, markNativeEvaluator } from "../src/evaluator.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { link } from "../src/import.js";
-import { droppedForErrorValue, resolveAll } from "../src/ir.js";
+import { droppedForErrorValue } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { NULL_WORLD } from "../src/world.js";
 

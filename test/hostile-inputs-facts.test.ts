@@ -16,7 +16,8 @@ import {
   type SceneSummary,
   utf8ByteLength,
 } from "../src/index.js";
-import { evaluationSteps, stepsOf } from "../src/ir/side-tables.js";
+import { stepsOf } from "../src/ir/side-tables.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { hostileSuite } from "./helpers/hostile-suite.js";
 import { ACROSS, at, BAD, HOSTILE, hostilePlans, MOVE, ORIGIN, SCALED } from "./tables/hostile-inputs.js";

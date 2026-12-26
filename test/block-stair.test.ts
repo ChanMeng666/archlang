@@ -8,8 +8,8 @@
  * lattice of its own: nothing here reads the resolver's own idea of a flight to check itself.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { statementExprs } from "../src/cursor-walk.js";
 import { exprSpan } from "../src/expr.js";
 import {
@@ -32,22 +32,15 @@ import type { RRoom, RStair } from "../src/ir.js";
 import { MAX_ELEMENTS } from "../src/ir.js";
 import { LINT_RULES } from "../src/lint.js";
 import { buildLintContext } from "../src/lint/context.js";
+import { roofsAbove } from "../src/lint/roofs-above.js";
 import { resolveRuleset } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NO_WALLS } from "../src/wall-band.js";
 import type { SceneNode } from "../src/scene.js";
-import {
-  boardedFlight,
-  entryEdges,
-  flightsOf,
-  piecesOf,
-  runAxis,
-  tailEdge,
-  verticalRect,
-  verticalsOf,
-} from "../src/vertical.js";
+import { boardedFlight, flightsOf, piecesOf, runAxis, tailEdge, verticalRect, verticalsOf } from "../src/vertical.js";
+import { entryEdges } from "../src/vertical-entry.js";
 import { roomOfVertical, verticalObstacles } from "../src/vertical-links.js";
 import {
   BLOCK_STAIRS,
@@ -1303,7 +1296,8 @@ ${extra}
     expect(codes(src)).toEqual([]); // so that an empty answer is about the rule, not a broken plan
     const { ir, levels: stops } = resolvePlan(src);
     const rules = resolveRuleset();
-    return lintStoreys(ir!, stops, rules.tolMm).flatMap((st) => {
+    // With the roof reader, as `lint()` builds them: a stair's hint is read under the roof of the storey below too.
+    return lintStoreys(ir!, stops, rules.tolMm, { roofs: roofsAbove }).flatMap((st) => {
       let filed = false;
       const sink = (reason: string): void => {
         if (reason === "block-stair") filed = true;

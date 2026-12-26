@@ -28,6 +28,7 @@ import { cmdAst, cmdComplete, cmdFinish, cmdFix, cmdFmt, cmdRepair, cmdReroll, c
 import { cmdContext, cmdExplain, cmdManifest, cmdNew, cmdSpec } from "./commands-meta.js";
 import { cmdDoctor } from "./commands-doctor.js";
 import { cmdEdit } from "./commands-edit.js";
+import { cmdTransform } from "./commands-transform.js";
 import { cmdLink } from "./commands-share.js";
 import { cmdImport } from "./commands-import.js";
 
@@ -160,6 +161,8 @@ async function dispatch(argv: readonly string[], io: CliIo): Promise<CommandResu
       return cmdReroll(args, io);
     case "edit":
       return cmdEdit(args, io);
+    case "transform":
+      return cmdTransform(args, io);
     case "impact":
       return cmdImpact(args, io);
     case "diff":

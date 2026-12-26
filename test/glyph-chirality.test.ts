@@ -25,6 +25,7 @@
  * node bookkeeping at all. `mirror y` gets the same treatment about `(0,H)`.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describeSource } from "../src/index.js";
 import { fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
@@ -34,8 +35,7 @@ import { defaultFootprint, fixtureSpec } from "../src/fixtures-catalog.js";
 import { DEFAULT_THEME } from "../src/theme.js";
 import { rotateNode } from "../src/elements/furniture.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import type { RenderSizes, SceneNode } from "../src/scene.js";
 import { mapSceneNode } from "../src/elements/glyph-lib.js";
 import { pathExtentPoints } from "./helpers/glyph-extent.js";

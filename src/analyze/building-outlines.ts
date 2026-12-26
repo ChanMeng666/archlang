@@ -4,7 +4,7 @@
  */
 import type { EdgeLoop } from "../geometry/band.js";
 import type { RWall } from "../ir.js";
-import { exteriorTree } from "./gross-area.js";
+import { exteriorTree } from "./exterior-tree.js";
 
 /** Outer faces of closed buildings, including the faces looking into a courtyard.
  * A detached run encloses nothing. A pavilion nested in a court is a building again. */

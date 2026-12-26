@@ -1,6 +1,7 @@
 /** What measuring a walk past demolished walls costs, in counts (card RM9.543; `src/analyze/open-run-widths.ts`). */
 
 import { describe, expect, it, vi } from "vitest";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 /** Calls from outside `nav-grid.ts`: whole-grid searches, and the runs whose cells are read. */
 const count = { searches: 0, bands: 0 };
@@ -83,7 +84,7 @@ describe("rooms that are each behind a narrow gap a demolished wall left", () =>
     // One search for the model and one for the way around: no door is a candidate, so nothing is measured again.
     expect(b.searches).toBe(2);
     expect(counted(many, (t) => describePlan(t)).searches).toBe(2);
-  });
+  }, 60_000);
 
   it("nor do rooms each behind a narrow door of its own, past one such gap", () => {
     // Every room avoids a different set of doors here.
@@ -132,13 +133,16 @@ ${(back ? rooms.reverse() : rooms).join("\n")}
 }`;
   };
 
-  it("key routes past the gaps are all searched or, past the limit, none, and the result says so", () => {
+  it("key routes past the gaps are all searched or, past the limit, none, and the result says so", async () => {
+    // 58 s under coverage on the nightly runner (2026-12-25), so it returns to the event loop between plans.
+    await settleWorkerRpc();
     const some = flats(6);
     expect(errors(some)).toEqual([]);
     // From the entrance, one search and one more; five routes, one and one more each.
     expect(counted(some, (t) => describePlan(t)).searches).toBe(2 + 2 * 5);
     expect(describePlan(some).circulation).not.toHaveProperty("ways_around_omitted");
     for (const many of [flats(70), flats(70, true)]) {
+      await yieldToEventLoop();
       let read: ReturnType<typeof describePlan> | undefined;
       expect(
         counted(many, (t) => {
@@ -150,7 +154,7 @@ ${(back ? rooms.reverse() : rooms).join("\n")}
       expect(circulation?.ways_around_omitted).toBe("budget");
       expect(new Set(circulation?.routes.map((r) => r.bottleneckClearWidthMm))).toEqual(new Set([650]));
     }
-  }, 30_000);
+  }, 120_000);
 });
 
 describe("the cells the gaps stand on", () => {

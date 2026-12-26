@@ -181,6 +181,11 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   ],
   circle: ["circular rooms", "circular room", "circular rooms"],
   "label at": ["room label positions", "`label … at` position", "`label … at` positions"],
+  "opening order": [
+    "order between openings and the opening a `walls from rooms` derives",
+    "opening written before a `walls from rooms` that derives one",
+    "openings written before a `walls from rooms` that derives one",
+  ],
   "column order": [
     "order between columns and furniture",
     "column written before furniture",
@@ -207,6 +212,16 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   route: ["routes", "route", "routes"],
   roof_window: ["roof windows", "roof window", "roof windows"],
   place: ["placed instances", "`place`d instance", "`place`d instances"],
+  "place order": [
+    "order between a `place` and the statements round it",
+    "`place` whose order is not kept",
+    "`place`s whose order is not kept",
+  ],
+  "component arguments": [
+    "parameters of a component placed with different arguments",
+    "instance of a component placed with different arguments",
+    "instances of a component placed with different arguments",
+  ],
   zone: ["zones", "zone", "zones"],
   level: ["level numbers or names", "level", "levels"],
   axes: ["axes", "axis", "axes"],

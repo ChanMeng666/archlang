@@ -28,13 +28,13 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { resolvePlan } from "../src/resolve-full.js";
 import { sha256 as sha } from "./helpers/digest.js";
 import { dxfDeclaredLayers } from "./helpers/dxf.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { compile, describe as describePlan, lint, toDxf } from "../src/index.js";
 import { dxfPatternName } from "../src/export/hatch-facts.js";
 import { drawnView, type RFurniture, type ROutdoor, type RRoom } from "../src/ir.js";
@@ -96,14 +96,14 @@ suite("a demolished wall is drawn dashed, beneath the standing walls", () => {
     expect(dashed[0]!.prim.t).not.toBe("hatch");
     // First among the wall nodes, so the poché painted after it covers it inside a standing wall.
     expect(walls[0]!.lineType).toBe("dashed");
-    // Its outline is the demolished wall's band alone: the partition's four sides, from its
-    // first point to its last.
+    // Its outline is the demolished wall's band alone: the partition's four sides, square-capped
+    // half its thickness past each end.
     const prim = dashed[0]!.prim;
     expect(prim.t).toBe("region");
     if (prim.t !== "region") return;
     expect(prim.loops).toHaveLength(1);
     const key = (p: { x: number; y: number }) => `${p.x},${p.y}`;
-    expect(prim.loops[0]!.map(key).sort()).toEqual(["3950,0", "3950,5000", "4050,0", "4050,5000"]);
+    expect(prim.loops[0]!.map(key).sort()).toEqual(["3950,-50", "3950,5050", "4050,-50", "4050,5050"]);
   });
 
   it("the paint is the wall pen, dashed in the SVG", () => {
@@ -555,9 +555,9 @@ suite("examples/remodel.arch", () => {
 });
 
 const PINS = {
-  svg: "c3816e626fcfa2f4f3dd356472543d5d32a0ff8c24ce29434e57bc0ecdd8da75", // RM9.510: a free wall end stops on its last point (was 2c6efb7b). RM9.299: fridge redrawn (was 9ce20ea9). net room stamps and basis note (was 25c9abd8); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was ccb1cc31); SR7.32 (was 5d334642); SR.15 (was 65b37f01); CV13 (was 70df86ff): example source edited (chairs added); CV11-examples (was 44f515fc): example source edited (hob landings added)
-  dxf: "ef9fcc9742d5dfba6a6324d2aeafd6e780f602cbb8a9e239f251eeaa46fe1d02", // RM9.510: a free wall end stops on its last point (was a3043957). RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 744f06ea); RM9.536: no line across a doorway; extents and view; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 9bc9c03d); RM9.299: fridge redrawn (was cf7d1b1c); RM9.45: net stamps and updated note (was 9916cc73); one DXF room-area note (was 9f2cbeae); RM4.3f: the reserved blocks' BLOCK and ENDBLK moved to layer `0`; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 6270602d); RM4.3b: each pattern HATCH carries its definition lines, its own lineweight (370) and the SVG's scale (41); with each HATCH's 370 removed, 41 set back to 1, 52 to 0 and 78 to 0 without its lines (every hatch here is scale 1, angle 0) it is the previous digest (was 58f597dc); RM4.3d: a complete AutoCAD 2000 file; with its handles, owners, subclass markers and the added tables, rows, sections and `$HANDSEED` removed (table counts recounted) it is the previous digest (was 89d4596e); RM4.3 follow-up: the HEADER gains `$LWDISPLAY` 1; without that pair it is the previous digest (was f433b52e); RM4.3: each of the 21 `LAYER` records gains its lineweight (group 370); with those pairs stripped it is the old digest (was c9e8668b); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 13bfda10); SR7.32 (was 6451c7e8); CV13 (was e2aeaa84): example source edited (chairs added); CV11-examples (was 8971ef03): example source edited (hob landings added)
-  dxfFlat: "f82214587e706f76d17ed4b60702be56ea4c22339c0a10cae116b1373b1d4541", // RM9.510: a free wall end stops on its last point (was c26d82c6). RM9.536: no line across a doorway; extents and view; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was c7871e4e); RM9.299: fridge redrawn (was d334ca9f); RM9.45: net stamps and updated note (was 694adcf0); one DXF room-area note (was 71eb6ba3); RM4.3f: the reserved blocks' BLOCK and ENDBLK moved to layer `0`; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 4cc31ae7); RM4.3b: as `dxf` (was 0f8b26fa); RM4.3d: as `dxf` (was b40df4f2); RM4.3 follow-up: the HEADER gains `$LWDISPLAY` 1; without that pair it is the previous digest (was 62bf0050); RM4.3: each of the 21 `LAYER` records gains its lineweight (group 370); with those pairs stripped it is the old digest (was c0c7a033); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 78bcc65b); SR7.32 (was 2de548e2); CV13 (was 837b1718): example source edited (chairs added); CV11-examples (was be2f52f6): example source edited (hob landings added)
+  svg: "2c6efb7b68d19d7aa1ae6d4d072cd4cc246fbfe3e36d2fe71a04f746804af05e", // RM9.299: fridge redrawn (was 9ce20ea9). net room stamps and basis note (was 25c9abd8); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was ccb1cc31); SR7.32 (was 5d334642); SR.15 (was 65b37f01); CV13 (was 70df86ff): example source edited (chairs added); CV11-examples (was 44f515fc): example source edited (hob landings added)
+  dxf: "a30439574bcdf6c4a2b52deef058e921ad5addd5fbc03246fa62fa2aeadaac79", // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 744f06ea); RM9.536: no line across a doorway; extents and view; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 9bc9c03d); RM9.299: fridge redrawn (was cf7d1b1c); RM9.45: net stamps and updated note (was 9916cc73); one DXF room-area note (was 9f2cbeae); RM4.3f: the reserved blocks' BLOCK and ENDBLK moved to layer `0`; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 6270602d); RM4.3b: each pattern HATCH carries its definition lines, its own lineweight (370) and the SVG's scale (41); with each HATCH's 370 removed, 41 set back to 1, 52 to 0 and 78 to 0 without its lines (every hatch here is scale 1, angle 0) it is the previous digest (was 58f597dc); RM4.3d: a complete AutoCAD 2000 file; with its handles, owners, subclass markers and the added tables, rows, sections and `$HANDSEED` removed (table counts recounted) it is the previous digest (was 89d4596e); RM4.3 follow-up: the HEADER gains `$LWDISPLAY` 1; without that pair it is the previous digest (was f433b52e); RM4.3: each of the 21 `LAYER` records gains its lineweight (group 370); with those pairs stripped it is the old digest (was c9e8668b); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 13bfda10); SR7.32 (was 6451c7e8); CV13 (was e2aeaa84): example source edited (chairs added); CV11-examples (was 8971ef03): example source edited (hob landings added)
+  dxfFlat: "c26d82c60eea631493d0a3b69c5b52569337184ba59e114642df200717ca21f5", // RM9.536: no line across a doorway; extents and view; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was c7871e4e); RM9.299: fridge redrawn (was d334ca9f); RM9.45: net stamps and updated note (was 694adcf0); one DXF room-area note (was 71eb6ba3); RM4.3f: the reserved blocks' BLOCK and ENDBLK moved to layer `0`; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 4cc31ae7); RM4.3b: as `dxf` (was 0f8b26fa); RM4.3d: as `dxf` (was b40df4f2); RM4.3 follow-up: the HEADER gains `$LWDISPLAY` 1; without that pair it is the previous digest (was 62bf0050); RM4.3: each of the 21 `LAYER` records gains its lineweight (group 370); with those pairs stripped it is the old digest (was c0c7a033); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 78bcc65b); SR7.32 (was 2de548e2); CV13 (was 837b1718): example source edited (chairs added); CV11-examples (was be2f52f6): example source edited (hob landings added)
   describe: "3d3ce0a85adcc8e1aa29a120403a40639f7c82e18ad89c0b3b2a624fe61eba86", // CV13 (was d266e4f6): example source edited (chairs added); CV11-examples (was 08560cbb): example source edited (hob landings added)
   lint: "d8a8e94d1a850dc9a838dc8b44e8e411e20149e2543f8d4e12e975eb77f49175", // RM9.41 (was 4f53cda1): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
 };

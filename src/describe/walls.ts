@@ -28,7 +28,7 @@ import type { ResolvedPlan, RWall, RWallsFromRooms } from "../ir.js";
 import { drawnView } from "../ir.js";
 import { arcJson } from "../plan-json/arc-json.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
-import { instanceOf } from "./shared.js";
+import { instanceOf } from "./shared-rows.js";
 import type { WallFact } from "./types.js";
 
 /** A piece split off a derived run is `<run>~<n>` (`src/room-tiling.ts`); the run is its spec. */

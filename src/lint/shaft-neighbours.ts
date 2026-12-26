@@ -1,6 +1,6 @@
 /**
  * Each run's neighbouring stops, storey by storey ({@link shaftNeighbours}), and the climb of a `dir up` stair
- * read from them: how far up it goes ({@link climbRise}) and whether it goes anywhere at all ({@link endsHere}).
+ * read from them: how far up it goes ({@link climbRise}) and whether it goes anywhere at all (`endsHere`, `./shaft-climbs.ts`).
  *
  * One reading for `lint()` (`BuildingContext.shaftNeighbours`) and for `describe --facts stairs`, so the riser
  * the fact gives is the riser the stair rules judge.
@@ -90,11 +90,3 @@ export const climbsTo = (v: RVertical, near: ShaftNeighbours | undefined): Shaft
 /** How far up `v` climbs from the storey `ir`, mm: to its next stop, else the storey height. */
 export const climbRise = (v: RVertical, ir: ResolvedPlan, near: ShaftNeighbours | undefined): number =>
   climbsTo(v, near)?.rise ?? ir.storeyHeight;
-
-/**
- * Is `v` a stair drawn `dir up` on the last stop of its shaft: it comes up from a storey below, and no storey above
- * draws it? Nothing drawn is climbed from here, so no check measures that climb. A stair drawn on one storey alone
- * is not one: it is `W_STAIR_UNMATCHED`, and it climbs its storey.
- */
-export const endsHere = (v: RVertical, near: ShaftNeighbours | undefined): boolean =>
-  v.kind === "stair" && v.dir === "up" && near?.below?.run.kind === "stair" && near.above === undefined;

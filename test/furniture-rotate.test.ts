@@ -1,9 +1,9 @@
 /** furniture rotate; rotateNode — the curved primitives. */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { compile } from "../src/index.js";
 import { format } from "../src/format.js";
 import { rotateNode } from "../src/elements/furniture.js";

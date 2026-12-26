@@ -3,7 +3,9 @@
  * equivariance law: test-only, so it lives here and not in `src/`.
  */
 
-import { actOnSide, applyVec, type D4 } from "../../src/algebra/d4.js";
+import type { D4 } from "../../src/algebra/d4.js";
+import { applyVec } from "../../src/algebra/d4-letters.js";
+import { actOnSide } from "../../src/algebra/d4-letters.js";
 import type { KeepNode, KeepRef, Point } from "../../src/ast.js";
 import type { Expr } from "../../src/expr.js";
 import { COMPASS_DATUM_ALIASES, type DatumWord } from "../../src/room-datums.js";
@@ -71,6 +73,11 @@ export function transformKeep(
       return { ...n, wall: ref(n.wall) };
     case "stacked":
       return { ...n, target: ref(n.target) };
+    case "site-setback":
+    case "site-coverage":
+    case "site-far":
+      // A site keep names no target and reads the plan's root: the instance route has no image of it.
+      throw new Error("transformKeep: a site keep is not placed with an instance");
     case "fixed": {
       const a = along(n.datum);
       return { ...n, datum: ref(n.datum), mm: num(a.s * lit(n.mm) + a.t) };

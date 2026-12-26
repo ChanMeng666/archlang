@@ -24,6 +24,7 @@ import { parse } from "../src/parser.js";
 import type { RenderSizes, SceneNode } from "../src/scene.js";
 import { DEFAULT_THEME } from "../src/theme.js";
 import { D4_ELEMENTS, frameFor } from "./helpers/d4-oracle.js";
+import { flattened } from "./helpers/plan-json-flat.js";
 
 const W = 6000;
 const H = 6000;
@@ -254,8 +255,8 @@ suite("Plan JSON carries the clause", () => {
   });
 
   it("a piece a reflecting `place` flattened stays E_JSON_MIRROR, in the shape of `hillside-villa`", () => {
-    // A component with a handed piece and a door, placed twice, the second mirrored. The document has no
-    // `components`, so the piece comes back as `en_m.sofa`, an id no source can declare.
+    // A component with a handed piece and a door, placed twice, the second mirrored. A document without
+    // `components` holds the piece flattened only, so it comes back as `en_m.sofa`, an id no source can declare.
     const src = `plan "Pair" {
   units mm
   component suite() {
@@ -270,11 +271,15 @@ suite("Plan JSON carries the clause", () => {
     const { json } = planToJson(src);
     const mirrored = json?.furniture?.filter((f) => f.mirror === true) ?? [];
     expect(mirrored.map((f) => f.id)).toEqual(["en_m.sofa"]);
-    const back = planJsonToArch(json);
+    const back = planJsonToArch(flattened(json!));
     expect(back.source).toBeUndefined();
     const codes = back.diagnostics.map((d) => d.code);
     expect(codes).toContain("E_JSON_MIRROR");
     expect(codes).not.toContain("E_DOTTED_DECL");
+    // As exported it carries the `place` (RM3.1), whose reflection turns the piece.
+    const carried = planJsonToArch(json);
+    expect(carried.diagnostics).toEqual([]);
+    expect(compile(carried.source!, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
     // A hand-written payload's plain id is no flattened instance.
     const own = planToJson(plan("furniture id=p desk at (500,500) size 1400x700 mirror")).json;
     expect(planJsonToArch(own).diagnostics.filter((d) => d.severity === "error")).toEqual([]);

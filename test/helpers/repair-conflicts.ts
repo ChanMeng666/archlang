@@ -28,8 +28,8 @@
  * `W_FIXTURE_BACK_TO_ROOM`. repair clears those too, but they are a piece's relation to
  * its own room or wall, not a collision with anything else; see the backlog entry.
  */
+import { resolvePlan } from "../../src/resolve-full.js";
 import { isServiceCounter } from "../../src/lint/clearance-measure.js";
-import { resolvePlan } from "../../src/analyze.js";
 import { isUnderlay } from "../../src/fixtures-catalog.js";
 import { collidesInPlan } from "../../src/fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall } from "../../src/geometry.js";

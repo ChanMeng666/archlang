@@ -9,9 +9,9 @@
  * `perimeter_net_mm` is the outline of the room less every band.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { curvesOfLoop, netAreaBands, netAreaDetail } from "../src/analyze/net-area.js";
 import { MAX_FACE_CURVES } from "../src/analyze/quantities.js";
 import { edgeEnd, edgeStart, loopArea, PointInterner, wallBand } from "../src/geometry/band.js";

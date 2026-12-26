@@ -19,7 +19,7 @@ import {
 import { polygonsOverlapCost } from "../../geometry/polygon-extra.js";
 import { stepsRing } from "../../elements/outdoor-steps.js";
 import type { LintContext, LintRule } from "../context.js";
-import { storeyAllowance } from "../plan-steps.js";
+import { storeyAllowance } from "../storey-allowance.js";
 import { mm } from "../measure.js";
 import { fmtMessage } from "../../num-format.js";
 import { capFirst } from "../../naming.js";

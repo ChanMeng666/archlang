@@ -18,7 +18,8 @@ vi.mock("../src/statement-print-placed.js", async (importOriginal) => {
 });
 
 const { compile, lint, makeVirtualWorld } = await import("../src/index.js");
-const { evaluationSteps, resolveAll } = await import("../src/ir.js");
+const { evaluationSteps } = await import("../src/ir/side-table-reads.js");
+const { resolveAll } = await import("../src/resolve-full.js");
 const { link } = await import("../src/import.js");
 const { parse } = await import("../src/parser.js");
 const { BUILTIN_REGISTRY } = await import("../src/registry.js");

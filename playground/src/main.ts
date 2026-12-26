@@ -61,6 +61,7 @@ import {
   updateHash,
 } from "./share.js";
 import { createSharedNotice, shouldShowSharedNotice } from "./shared-notice.js";
+import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
@@ -1895,6 +1896,8 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
   compiler ??= jobs.createCompileClient(undefined, {
     filesFor: examples.libFilesFor,
+    // A source that writes `keep site` waits for the reader of it too (site-keeps-page.ts).
+    siteKeepsFor: siteKeepsUrlFor,
     onFrames: framePlan,
     onFacts: factsLanded,
   });

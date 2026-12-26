@@ -136,7 +136,8 @@ export function planePieces(
   const foot = top && { ...top, z0: top.z0 - deep, z1: top.z1 - deep, stair: name };
   return polys.flatMap((poly) => {
     const pts = new Points();
-    return joinConvex(cellsOf(poly, pts), pts).map((ring): PlanePiece => {
+    // Past the cap's allowance the solid is not built (and ledgered), so nothing is drawn of it either.
+    return joinConvex(cellsOf(poly, pts) ?? [], pts).map((ring): PlanePiece => {
       const zs = ring.map((q) => e + Math.round(z(q)));
       const [lo, hi] = [minOf(zs), maxOf(zs)];
       return { ring, z0: (head ? lo : hi) - deep, z1: hi, ...(foot && head ? { foot, head } : {}) };

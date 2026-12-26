@@ -34,23 +34,22 @@ import {
   type AccessEdge,
   connectorFaces,
   EXTERIOR_NODE,
-  isOutsideNode,
-  isPrivateBedroom,
   pointInRoomBox,
-  reachFrom,
-  rectOf,
   type RoomBox,
   roomRing,
-  roomUses,
   storeyGroundOf,
   groundName,
 } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
+import { isOutsideNode } from "../../analyze/outside-node.js";
+import { isPrivateBedroom, roomUses } from "../../analyze/room-uses.js";
+import { reachFrom } from "../../analyze/reach-from.js";
 import { storeyWalkDigraph } from "../../analyze/storey-walk.js";
 import { closedAlongEdge } from "../../analyze/egress-walk.js";
 import { connectorFacePath } from "../../analyze/connector-checks.js";
 import { roomsAdjacent } from "../../analyze/room-kinds.js";
 import { wetRoomsOnlyViaBedroom } from "../../analyze/fixture-clearance.js";
-import { edgeConnector } from "../../analyze/door-pairs.js";
+import { edgeConnector } from "../../analyze/door-pair-spans.js";
 import { edgeNames } from "../edge-names.js";
 import { connectorsById } from "./circulation-facts.js";
 import { type EntranceWay, entranceInputs, entranceWays, hinged } from "../../analyze/entrance.js";
@@ -59,10 +58,10 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { canonicalFixture } from "../../elements/fixture-families.js";
 import { collinearOverlapLength, distPointToSegment, polygonEdges, rectRing } from "../../geometry/polygon.js";
 import type { RDoor, RRoom } from "../../ir.js";
-import { fmt0, fmt2 } from "../../num-format.js";
+import { fmt0, fmt2, roundAway } from "../../num-format.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingClauseById } from "../../wall-ref.js";
-import { PUBLIC_USES } from "../../analyze/rooms.js";
+import { PUBLIC_USES } from "../../analyze/room-uses.js";
 import { roomOfVertical } from "../../vertical-links.js";
 import { FALLBACK_USE_VOCABULARY, type VocabEntry } from "../../vocabulary.js";
 import { matchVocabulary } from "../../vocabulary-words.js";
@@ -103,7 +102,7 @@ const CORRIDOR_MM = 900;
 /** The clear width of an entrance lobby an option proposes (GB 50096-2011 5.7.1: 1200 mm). */
 const ENTRY_LOBBY_MM = 1200;
 
-const mm = (n: number): string => fmt2(Math.round(n));
+const mm = (n: number): string => fmt2(roundAway(n));
 
 /** The room's private kind, or `null` when it has no such use or a public use beside it. */
 function privateKind(uses: ReadonlySet<UseKind>): PrivateKind | null {

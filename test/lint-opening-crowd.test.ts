@@ -3,8 +3,8 @@
  * rooms once per opening and per place, never once per pair, and two swings are compared only for a pair
  * `W_LEAF_ACROSS_DOORWAY` would otherwise report. Counts, not times.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it, vi } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import * as connectors from "../src/analyze/connectors.js";
 import * as swings from "../src/geometry/swing-overlap.js";
 import { lint } from "../src/index.js";

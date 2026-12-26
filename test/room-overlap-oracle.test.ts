@@ -15,6 +15,7 @@
  * cannot be a vacuous one.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { AF7_NOTE, withoutAf7Notes } from "./helpers/af7-notes.js";
 import { corpusFiles, walkFiles as walk } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
@@ -28,13 +29,7 @@ import type { GridBox } from "../src/geometry/grid-index.js";
 import { GridIndex } from "../src/geometry/grid-index.js";
 import { polygonsOverlap, rectRing } from "../src/geometry/polygon.js";
 import { type BBox, countOverlappingRectPairs, rectsOverlap } from "../src/geometry/rect.js";
-import {
-  MAX_OVERLAP_PAIRS_LISTED,
-  type RRoom,
-  type ResolvedElement,
-  checkRoomOverlaps,
-  resolveAll,
-} from "../src/ir.js";
+import { MAX_OVERLAP_PAIRS_LISTED, type RRoom, type ResolvedElement, checkRoomOverlaps } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { roomOverlapNamer } from "../src/naming.js";
 import { classifyLabelUses } from "../src/vocabulary.js";

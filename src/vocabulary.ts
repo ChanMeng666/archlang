@@ -498,12 +498,3 @@ export function classifyLabelUses(text: string): LabelClassification {
 
   return { uses, aliases };
 }
-
-/** Whether a label's text reads as a living or dining space: {@link classifyLabelUses}
- *  emits `living` or `dining` for it. Not a second classifier — the same answer, as a
- *  boolean, for a caller that reads the label even when the room authored its `uses`
- *  (circulation). */
-export function matchesLivingDining(text: string): boolean {
-  const { uses } = classifyLabelUses(text);
-  return uses.includes("living") || uses.includes("dining");
-}

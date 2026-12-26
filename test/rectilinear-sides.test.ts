@@ -8,6 +8,7 @@
  * plan here that uses every form is pinned in `test/rectilinear-rooms.test.ts`'s digest table.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import {
   compile,
@@ -21,7 +22,8 @@ import {
 } from "../src/index.js";
 import type { Point } from "../src/ast.js";
 import { anchoredAt, anchorRuns } from "../src/fixture-orientation.js";
-import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
+import { clearResolveCache } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
 import { relationalClause } from "../src/lint/relational-clause.js";
 import { parse } from "../src/parser.js";

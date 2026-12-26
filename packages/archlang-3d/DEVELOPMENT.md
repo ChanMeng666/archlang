@@ -63,7 +63,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
   (body + sill + lintel per opening, meeting vertex to vertex; cut along the edge of the slab above,
   `cutUnder`, so the part under it stops at its underside; `plan-index.ts` spares it the points and edges
-  that cannot matter, and `slab-cuts.ts` limits a build's work on it), demolished walls as translucent
+  that cannot matter, and `slab-cuts.ts` limits a build's work on it; `box-tree.ts` finds what stands near a box where thousands of
+  things stand in one row, and `edge-points.ts` the vertex on a cap triangle's edge, within `MAX_CAP_SPLIT_WORK`, card RM9.570), demolished walls as translucent
   ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
   `door:<id>:glass`/`:frame`; under `--doors plan` a sliding, barn or pocket door's leaves stand at
   its `open`, `door-slide.ts`), window frame and glass kept inside the cut,
@@ -81,8 +82,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   wall past it (`openingCloses`: a window with wall under it is wall) that the plan's `rail` clause
   does not leave out (`Stair.rail`, `stair-rail-omitted-by-plan`) and that stands inside the opening of the slab
   above (`stair-rail-slab.ts`), a post at each step of a winder landing's rail (`railPosts`), a balustrade beside
-  another flight along the treads where that one is `STAIR_DETAIL.drop` risers or more lower, from the Scene3D's
-  `flights` and `landings`, which carry the core's `treadCount`; built once per climb, on the storey it climbs from;
+  another flight, or a landing of the stair, along the treads where that one is `STAIR_DETAIL.drop` risers or more lower, from the Scene3D's
+  `flights` and `landings`, which carry the core's `treadCount`; built once per climb, on the storey it climbs from, up to the storey the core has it arrive on (`Stair.climb` from the core's `stairClimbs`, read in `stair-climb.ts` and never worked out here; `stair-rise-past-storey` where it passes a storey, each tread then asking the storey it stands in);
   `stair-plinth.ts`: the plinth assumed under a foot that hangs over a lower ground, `stair:<id>:plinth`, which a view
   draws as a solid of the stair without a `foot`), a hidden roof (`roof.ts`:
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and

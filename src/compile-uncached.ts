@@ -15,6 +15,7 @@ import { woflvTableLayer } from "./overlays/woflv-table.js";
 import type { CompileWork } from "./compile-work.js";
 import { compileUncachedWithoutErrorCard, type StoreyLayer } from "./pipeline.js";
 import type { CompileOptions, CompileResult } from "./types.js";
+import { siteKeepReader } from "./keep-site.js";
 import { toIso } from "./view/iso.js";
 import { SPOKEN } from "./describe/spoken.js";
 
@@ -27,7 +28,7 @@ import { SPOKEN } from "./describe/spoken.js";
  * after them (RM9.75, `src/overlays/woflv-table.ts`; likewise, and not with `drawingOnly`, which draws
  * no table). The deprecated `view`'s drawer is handed in from here too (RM9.447), and so are
  * the `circulation` overlay's and the words an accessible drawing is read aloud in (card RM7.1,
- * `src/describe/spoken.ts`), so the compiler chunk carries none of them.
+ * `src/describe/spoken.ts`), and the reader of the site keeps (ADR 0038), so the compiler chunk carries none of them.
  */
 export function compileUncached(source: string, opts: CompileOptions, work?: CompileWork): CompileResult {
   const layers = opts.view
@@ -38,7 +39,16 @@ export function compileUncached(source: string, opts: CompileOptions, work?: Com
         ...(opts.overlays?.includes("woflv") && !opts.drawingOnly ? [woflvTableLayer] : []),
       ];
   const layer = layers.length > 1 ? both(layers) : layers[0];
-  const result = compileUncachedWithoutErrorCard(source, opts, work, layer, toIso, circulationWalks, SPOKEN);
+  const result = compileUncachedWithoutErrorCard(
+    source,
+    opts,
+    work,
+    layer,
+    toIso,
+    circulationWalks,
+    SPOKEN,
+    siteKeepReader,
+  );
   if (result.errors.length > 0 && opts.onError === "svg") {
     // Opt-in only: a broken plan yields a self-describing error card instead of
     // a blank. Default (no `onError`) leaves `svg === ""`, byte-identical to the

@@ -619,7 +619,7 @@ describe("one door through both walls", () => {
   it("never commits a partial slab above a threshold when the last strips cannot be cut", () => {
     const scene = sceneOf(house(`${DOOR} head 1200`).replace("thickness 300", "thickness 300 height 2300"));
     const cuts = new RoofCuts();
-    const clear = landingSlots(scene.levels[1]!, scene.levels[0], cuts)!;
+    const clear = landingSlots(scene.levels, 1, cuts)!;
     // Each strip costs at least the squared corners of the split and of the retained rectangle.
     const count = Math.ceil(cuts.left / (8 ** 2 + 4 ** 2));
     const pieces = strips(count);

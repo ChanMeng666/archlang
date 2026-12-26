@@ -9,12 +9,14 @@
  * `./keep-byte-identity.test.ts`.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { codes } from "./helpers/diag.js";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { applyVec, fromSpelling, type D4 } from "../src/algebra/d4.js";
+import { fromSpelling, type D4 } from "../src/algebra/d4.js";
+import { applyVec } from "../src/algebra/d4-letters.js";
 import type { KeepNode, KeepRef } from "../src/ast.js";
 import { cmdFix } from "../src/cli/commands-author.js";
 import { nodeIo, parseArgs } from "../src/cli/io.js";
@@ -22,7 +24,7 @@ import { codesOf } from "../src/finish.js";
 import { gainedCodes } from "../src/furnish.js";
 import { link } from "../src/import.js";
 import { compile, describe, format, lint, planToJson, repair } from "../src/index.js";
-import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { residualSign, transformKeep } from "./helpers/keep-d4.js";
 import { fmtHalfLattice } from "../src/num-format.js";
@@ -572,7 +574,9 @@ function keepTexts(k: KeepNode): string[] {
             ? [k.wall]
             : k.form === "stacked"
               ? [k.target]
-              : [k.datum];
+              : k.form === "fixed"
+                ? [k.datum]
+                : [];
   return refs
     .flatMap((r) => (r.t === "room" ? [`${r.room}.${r.word}`, r.room] : r.t === "el" ? [r.id] : []))
     .filter((t) => t.length > 1);
@@ -581,8 +585,17 @@ function keepTexts(k: KeepNode): string[] {
 // ---- D4 equivariance (R10) ------------------------------------------------------------------
 
 suite("keep · D4 equivariance through the source-level transformer", () => {
-  /** Corpus plans the law is stated over: single-storey, no axes, literal values, no half-grid centre. */
-  const D4_PLANS = ["offset-fixed", "min-clear", "instance", "align-equal"];
+  /** Corpus plans the law is stated over: single-storey, no axes, literal values. */
+  const D4_PLANS = ["offset-fixed", "min-clear", "instance", "align-equal", "grid50-cx"];
+  /**
+   * `grid50-cx` holds a half-grid centre (`a.cx` at 2025 on `grid 50`), which the law left out
+   * while the snap sent a half toward +∞: mirrored, 2025 became −2025 and snapped to −2000, one
+   * step from the image of 2050 (PS0.26, backlog M.9). The snap now sends a half away from zero
+   * (card RM1.5b), so the plan joins the law, turned and mirrored about the origin. About any
+   * other point the half step is not on a line of symmetry of the snap, and no rounding rule
+   * makes it one: 47 975 is not the mirror image of a half step about 50 000.
+   */
+  const ABOUT_ORIGIN = new Set(["grid50-cx"]);
   const FRAMES: [0 | 90 | 180 | 270, "x" | undefined][] = [
     [0, undefined],
     [90, undefined],
@@ -593,20 +606,28 @@ suite("keep · D4 equivariance through the source-level transformer", () => {
     [180, "x"],
     [270, "x"],
   ];
-  const T = { x: 50000, y: 50000 };
+  const FAR = { x: 50000, y: 50000 };
 
-  /** The plan's body as one placed instance `t`, its keeps (those naming no axis) at the root. */
-  function placed(src: string, rotate: 0 | 90 | 180 | 270, mirror: "x" | undefined, keeps: KeepNode[]): string {
+  /** The plan's body as one placed instance `t` at `T`, its keeps (those naming no axis) at the root. */
+  function placed(
+    src: string,
+    rotate: 0 | 90 | 180 | 270,
+    mirror: "x" | undefined,
+    keeps: KeepNode[],
+    T: { x: number; y: number },
+  ): string {
     const { plan: ast } = parse(src);
     const comps = [...ast!.components.values()].map((c) => src.slice(c.span!.start, c.span!.end));
     const body = ast!.body.filter((s) => s.kind !== "keep").map((s) => src.slice(s.span!.start, s.span!.end));
     const north = /\n {2}north up\n/.test(src) ? "  north up\n" : "";
-    return `plan "D4" {\n  units mm\n${north}${comps.map((c) => `  ${c}\n`).join("")}  component body() {\n${body.map((b) => `    ${b}\n`).join("")}  }\n  place body() as t at (${T.x}, ${T.y})${rotate ? ` rotate ${rotate}` : ""}${mirror ? ` mirror ${mirror}` : ""}\n${keeps.map((k) => `  ${statementText(k)}\n`).join("")}}\n`;
+    const grid = /\n {2}(grid \d+)\n/.exec(src)?.[1];
+    return `plan "D4" {\n  units mm\n${grid ? `  ${grid}\n` : ""}${north}${comps.map((c) => `  ${c}\n`).join("")}  component body() {\n${body.map((b) => `    ${b}\n`).join("")}  }\n  place body() as t at (${T.x}, ${T.y})${rotate ? ` rotate ${rotate}` : ""}${mirror ? ` mirror ${mirror}` : ""}\n${keeps.map((k) => `  ${statementText(k)}\n`).join("")}}\n`;
   }
 
   for (const name of D4_PLANS) {
     it(name, () => {
       const src = readFileSync(`${KEEP_CORPUS_DIR}/${name}.arch`, "utf8");
+      const T = ABOUT_ORIGIN.has(name) ? { x: 0, y: 0 } : FAR;
       // Keeps naming no axis (a frame carries none) and holding literal values.
       const literal = (k: KeepNode): boolean => !("mm" in k) || k.mm.t === "num";
       const local = keepNodes(src).filter((k) => !keepFormText(k).includes("axis ") && literal(k));
@@ -629,6 +650,7 @@ suite("keep · D4 equivariance through the source-level transformer", () => {
         0,
         undefined,
         local.map((k) => transformKeep(k, fromSpelling(0), T, "t", vertical, opening)),
+        T,
       );
       const ref = keepsOf(reference);
       expect(ref.map((r) => r.holds)).toEqual(
@@ -641,6 +663,7 @@ suite("keep · D4 equivariance through the source-level transformer", () => {
           rotate,
           mirror,
           local.map((k) => transformKeep(k, g, T, "t", vertical, opening)),
+          T,
         );
         const rows = keepsOf(turned);
         expect(rows.length, `${rotate} ${mirror ?? ""}`).toBe(ref.length);

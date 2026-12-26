@@ -9,6 +9,7 @@
  * landing's top side (y 100) or right side (x 2500).
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import {
   compile,
@@ -19,7 +20,6 @@ import {
   type RStairPiece,
   winderTreads as rootWinderTreads,
 } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import type { BBox } from "../src/geometry/rect.js";
 import type { RStair } from "../src/ir.js";
 import { MAX_WINDERS, verticalsOf, winderTreads } from "../src/vertical.js";

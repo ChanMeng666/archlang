@@ -5,6 +5,7 @@
  * (mechanical; behavior unchanged).
  */
 
+import { resolvePlan } from "../resolve-full.js";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { fmt2, fmtWritten, plainDigits } from "../num-format.js";
@@ -51,7 +52,7 @@ import type {
 } from "../index.js";
 import { DESCRIBE_KEYS } from "../describe/select-keys.js";
 import { diffReport } from "../diff-report.js";
-import { keepResultsOf } from "../ir.js";
+import { keepResultsOf } from "../ir/side-table-reads.js";
 import { withSee } from "../spec-reference.js";
 import { cell, takeoffCsv, takeoffStoreys, takeoffSummary } from "../analyze/takeoff.js";
 import { MAX_WASTE_PCT } from "../describe.js";
@@ -73,7 +74,6 @@ import {
 } from "../stages.js";
 // Internal (not part of the public surface): parse → link → resolve without
 // rendering — validate/lint need only the diagnostics, never the SVG.
-import { resolvePlan } from "../analyze.js";
 import type { PlanNode } from "../ast.js";
 // The one human line of the lint coverage report (internal: only `lint` prints it).
 import { coverageLine } from "../lint/coverage.js";

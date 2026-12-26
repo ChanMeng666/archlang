@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 808 exports (263 values, 545 types), 493 flagged (68 values).
+Totals: 810 exports (264 values, 546 types), 494 flagged (68 values).
 
 ## `src/algebra/d4.ts`
 
@@ -40,7 +40,6 @@ Totals: 808 exports (263 values, 545 types), 493 flagged (68 values).
 | `AnalyzeOptions` | type | none |
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
-| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `test`, `tools` |
 
 ## `src/analyze/carried-roof.ts`
 
@@ -760,7 +759,7 @@ Totals: 808 exports (263 values, 545 types), 493 flagged (68 values).
 | `ImpactKeeps` | type | none |
 | `ImpactLet` | type | none |
 | `ImpactOptions` | type | `test` |
-| `ImpactReport` | type | `test` |
+| `ImpactReport` | type | `src/cli`, `test` |
 | `ImpactStep` | type | none |
 | `ImpactTotals` | type | none |
 | `ImpactUnknown` | type | `test` |
@@ -793,8 +792,8 @@ Totals: 808 exports (263 values, 545 types), 493 flagged (68 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `clearCache` | value | `test` |
-| `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `test`, `tools` |
+| `clearCache` | value | `playground`, `test` |
+| `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/input-limit.ts`
 
@@ -849,8 +848,6 @@ Totals: 808 exports (263 values, 545 types), 493 flagged (68 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `levelBlocks` | value | `packages/archlang-3d`, `test` |
-| `resolve` | value | `test` |
-| `resolveAll` | value | `test` |
 
 ## `src/ir/types.ts`
 
@@ -880,7 +877,7 @@ Totals: 808 exports (263 values, 545 types), 493 flagged (68 values).
 | `RRoom` | type | `packages/archlang-3d`, `test` |
 | `RRoute` | type | none |
 | `RSection` | type | none |
-| `RStair` | type | `packages/archlang-3d` |
+| `RStair` | type | `packages/archlang-3d`, `test` |
 | `RStairPiece` | type | `packages/archlang-3d`, `test` |
 | `RVoid` | type | `packages/archlang-3d` |
 | `RWall` | type | `packages/archlang-3d` |
@@ -980,6 +977,13 @@ Totals: 808 exports (263 values, 545 types), 493 flagged (68 values).
 | `LINT_PROFILE_NAMES` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
 | `LintOptions` | type | `playground` |
 | `LintRuleset` | type | `test` |
+
+## `src/lint/shaft-climbs.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `StairClimb` | type | none |
+| `stairClimbs` | value | `packages/archlang-3d` |
 
 ## `src/lint/stair-step-facts.ts`
 
@@ -1210,6 +1214,14 @@ Totals: 808 exports (263 values, 545 types), 493 flagged (68 values).
 | `RerollSuggestion` | type | `packages/mcp` |
 | `reroll` | value | `editors`, `test` |
 | `rerollChecked` | value | `packages/mcp`, `src/cli`, `test` |
+
+## `src/resolve-full.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `resolve` | value | `test` |
+| `resolveAll` | value | `test` |
+| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test`, `tools` |
 
 ## `src/sanitize-config.ts`
 
@@ -1443,6 +1455,12 @@ Totals: 808 exports (263 values, 545 types), 493 flagged (68 values).
 | --- | --- | --- |
 | `unifiedDiff` | value | `dataset`, `src/cli`, `test`, `tools` |
 
+## `src/vertical-entry.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `entryEdges` | value | `packages/archlang-3d`, `test` |
+
 ## `src/vertical-links.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1465,7 +1483,6 @@ Totals: 808 exports (263 values, 545 types), 493 flagged (68 values).
 | `StairTurn` | type | none |
 | `VERTICAL_KINDS` | value | `test` |
 | `VerticalKind` | type | none |
-| `entryEdges` | value | `packages/archlang-3d`, `test` |
 | `flightAxis` | value | `test` |
 | `isVertical` | value | `test` |
 | `verticalsOf` | value | `test` |

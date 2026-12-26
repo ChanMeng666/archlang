@@ -12,6 +12,7 @@
  * - **Budget.** `facing` charges `1 + |group| + 4` steps before it reads anything.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, planJsonToArch, planToJson } from "../src/index.js";
 import { furniture as furnitureDef } from "../src/elements/furniture.js";
@@ -19,7 +20,8 @@ import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { facingTurn, frontRayHit, type Strip, swingStandoff } from "../src/furniture-relation.js";
 import { type DoorSwing, doorSwing } from "../src/geometry.js";
 import { link } from "../src/import.js";
-import { evaluationSteps, type RDoor, type RFurniture, type ResolvedElement, resolveAll } from "../src/ir.js";
+import type { RDoor, RFurniture, ResolvedElement } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";

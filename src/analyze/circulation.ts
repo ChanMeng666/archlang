@@ -49,15 +49,9 @@
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { RVertical } from "../vertical.js";
 import type { ArrivingRun } from "../vertical-links.js";
-import {
-  accessDigraph,
-  reachFrom,
-  isBedroom,
-  isKitchen,
-  isWetRoom,
-  type AccessConnector,
-  type AccessGraph,
-} from "../analyze.js";
+import { accessDigraph, type AccessConnector, type AccessGraph } from "../analyze.js";
+import { isBedroom, isKitchen, isWetRoom } from "./room-uses.js";
+import { reachFrom } from "./reach-from.js";
 import type { NavCache, Nav, NavStats } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,

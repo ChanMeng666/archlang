@@ -21,6 +21,7 @@
  */
 
 import type { Span } from "./diagnostics.js";
+import type { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "./clause-order-lists.js";
 import type { Token } from "./lexer.js";
 import type { ParseCtx } from "./registry.js";
 
@@ -73,13 +74,6 @@ export function startsStatement(ctx: ParseCtx, word: string): boolean {
   const after = ctx.peek(1).type;
   return ctx.isStatementStart(word) || after === "equals" || after === "lparen";
 }
-
-/**
- * The statements whose clauses after the placement come in any order: each calls
- * {@link readClauses} with its keyword (a `strip`'s room under `room`). The spec's sentence reads
- * this list, and `test/clause-order-byte-identity.test.ts` holds it to the calls in `src/`.
- */
-export const ORDER_FREE_STATEMENTS = ["room", "furniture", "door", "window", "opening", "outdoor"] as const;
 export type OrderFreeStatement = (typeof ORDER_FREE_STATEMENTS)[number];
 
 /** Read the clauses at the cursor, in any order, each once (see the module header). */
@@ -155,13 +149,6 @@ function describeToken(t: { type: string; value: string }): string {
   if (t.type === "string") return `string ${JSON.stringify(t.value)}`;
   return `"${t.value}"`;
 }
-
-/**
- * The statements whose `id=` may also follow the kind word: each calls {@link idAfterKind} with
- * its keyword. The spec's rule 6 reads this list, and `test/clause-order-byte-identity.test.ts`
- * holds it to the calls in `src/`.
- */
-export const ID_AFTER_KIND_STATEMENTS = ["furniture", "door", "window", "outdoor", "wall"] as const;
 export type IdAfterKindStatement = (typeof ID_AFTER_KIND_STATEMENTS)[number];
 
 /**

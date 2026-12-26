@@ -25,10 +25,11 @@
 import { atMicron } from "../datum.js";
 import type { VerticalDir } from "../ast.js";
 import type { ResolvedPlan, RStair } from "../ir.js";
-import { datumElevationOf } from "../ir/side-tables.js";
+import { datumElevationOf } from "../ir/side-table-reads.js";
 import { isBlockStair, verticalsOf } from "../vertical.js";
 import { drawnRisers, drawnTreads, landingRise, landingRisers, risersBelow } from "../stair-rise.js";
-import { climbRise, climbsTo, endsHere, type ShaftNeighbours } from "./shaft-neighbours.js";
+import { climbRise, climbsTo, type ShaftNeighbours } from "./shaft-neighbours.js";
+import { endsHere } from "./shaft-climbs.js";
 import { walkingLineArc } from "./stair-facts.js";
 
 /** One flight of a stair, in climbing order. */

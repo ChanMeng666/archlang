@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**194 errors** · **136 warnings**
+**195 errors** · **138 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -112,6 +112,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`E_LOCKED_ELEMENT_CHANGED`](#e_locked_element_changed) | error | An element `archlang impact --lock` names changed between the two versions. |
 | [`E_LOCK_UNNAMED`](#e_lock_unnamed) | error | `archlang impact --lock` names an element whose id was not written, or no element at all. |
 | [`E_NON_FINITE`](#e_non_finite) | error | A number is too large to be finite. |
+| [`E_NUMBER_EXPONENT`](#e_number_exponent) | error | A number is written with an exponent. |
 | [`E_OPENING_ABOVE_WALL`](#e_opening_above_wall) | error | An opening's head is above the wall it is cut in. |
 | [`E_OPENING_DATUM`](#e_opening_datum) | error | An opening's position names no datum that applies to its run. |
 | [`E_OPENING_HOST_AMBIGUOUS`](#e_opening_host_ambiguous) | error | A relational opening's run carries more than one wall and its position does not land it on one, its position does not pick one of the edges two rooms share, or an `open between` clause names a pair that shares more than one edge. |
@@ -272,6 +273,8 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_IMPORT_DROPPED`](#w_import_dropped) | warning | Part of an imported plan has no ArchLang form and was left out. |
 | [`W_IMPORT_EMPTY_FILE`](#w_import_empty_file) | warning | Whole-file import binds an empty component. |
 | [`W_IMPORT_SECTION`](#w_import_section) | warning | A module imported whole has a section mark that is left out. |
+| [`W_JSON_RENAMED_ID`](#w_json_renamed_id) | warning | Plan JSON declares one id on more than one row; each row but one was renamed. |
+| [`W_JSON_SWING_CONFLICT`](#w_json_swing_conflict) | warning | Plan JSON door has a `swing` that its `swing_building` contradicts; `swing_building` is drawn. |
 | [`W_JSON_UNKNOWN_KEY`](#w_json_unknown_key) | warning | Plan JSON has a key the format does not have; it was ignored. |
 | [`W_KEEP_VIOLATED`](#w_keep_violated) | warning | A hard keep does not hold. |
 | [`W_LABEL_LIMIT`](#w_label_limit) | warning | Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn. |
@@ -1595,9 +1598,9 @@ door on wall_hall_store width 800   # connect the isolated room
 
 *error* — Plan JSON cannot carry a `place`d component that derives its walls in this plan.
 
-**Cause.** Plan JSON carries `walls from rooms` as the statement, never the walls it derives (ADR 0028 §3). A placed component's statement goes in the payload's `components` record, one resolved body per component with one level of `instances`. Three plans do not fit that record, and `planToJson` (`compile -f json`) refuses them, naming the instance, rather than drop the walls: (a) the plan nests a `place`; (b) two instances of one component resolve to different bodies (different arguments); (c) the component comes in through an `import`.
+**Cause.** Plan JSON carries `walls from rooms` as the statement, never the walls it derives (ADR 0028 §3). A placed component's statement goes in the payload's `components` record, the body each instance resolved to, with one level of `instances`. Two plans do not fit that record, and `planToJson` (`compile -f json`) refuses them, naming the instance, rather than drop the walls: (a) the plan nests a `place`; (b) the component comes in through an `import`. A plan of either shape whose components derive no walls is exported flattened instead, and `dropped` reports its `place`s.
 
-**Fix.** Keep the plan in `.arch` source; or flatten the nesting, give each differing instance its own component, or copy the imported component into the file; or write that component's walls by hand.
+**Fix.** Keep the plan in `.arch` source; or flatten the nesting, or copy the imported component into the file; or write that component's walls by hand.
 
 ```arch static
 component inner() { room id=a at (0,0) size 4000x3000
@@ -1717,9 +1720,9 @@ plan "K" {
 
 *error* — A keep where it cannot be checked.
 
-**Cause.** A `keep` sits inside a `component` (a `place`d instance, a bare call or an imported file), where it would be checked once per instance in the instance's own frame; or a `keep stacked` sits inside a `level` block or in a plan with fewer than two storeys (it compares storeys, so it belongs at the plan's root); or another form sits at the root of a multi-storey plan, where it measures no storey (refused once, with no level).
+**Cause.** A `keep` sits inside a `component` (a `place`d instance, a bare call or an imported file), where it would be checked once per instance in the instance's own frame; or a `keep stacked` sits inside a `level` block or in a plan with fewer than two storeys (it compares storeys, so it belongs at the plan's root); or another form sits at the root of a multi-storey plan, where it measures no storey (refused once, with no level); or a `keep site …` sits inside a `level` block (it reads the whole lot and every storey, so it belongs at the plan's root).
 
-**Fix.** Move the keep into the plan (or the `level` block) whose geometry it reads; put a `keep stacked` at the root of a multi-storey plan.
+**Fix.** Move the keep into the plan (or the `level` block) whose geometry it reads; put a `keep stacked` at the root of a multi-storey plan, and a `keep site` at the plan's root, outside every `level`.
 
 ```arch static
 plan "K" {
@@ -1772,9 +1775,9 @@ plan "K" {
 
 *error* — A keep names something that is not there.
 
-**Cause.** A `keep` target is not an authored id on its storey (or, for `stacked`, on every listed level): an unknown name, an auto id (`room_3`, which renumbers when an earlier element is named), an element that could not be placed, an undeclared `axis <label>`, a wall `segment <n>` past the wall's last segment, or a level the plan does not have. A keep is the statement that must survive edits, so it names only what the author named.
+**Cause.** A `keep` target is not an authored id on its storey (or, for `stacked`, on every listed level): an unknown name, an auto id (`room_3`, which renumbers when an earlier element is named), an element that could not be placed, an undeclared `axis <label>`, a wall `segment <n>` past the wall's last segment, or a level the plan does not have; or a `keep site …` in a plan whose `site` declares no `boundary`, so there is no lot to read. A keep is the statement that must survive edits, so it names only what the author named.
 
-**Fix.** Give the element its own `id=` and name that, declare the axis in `axes`, or list only the levels the plan has.
+**Fix.** Give the element its own `id=` and name that, declare the axis in `axes`, or list only the levels the plan has; for a `keep site`, give `site` its `boundary`.
 
 ```arch static
 plan "K" {
@@ -1799,9 +1802,9 @@ plan "K" {
 
 *error* — A keep's value is out of its domain.
 
-**Cause.** A `keep`'s length (`offset … <mm>`, `min clear … <mm>`, `fixed … at <mm>`) is outside the modelling range of ±33,554,432 mm, a `min clear` length is zero or negative, or a level in `keep stacked … on levels` is not a whole number.
+**Cause.** A `keep`'s length (`offset … <mm>`, `min clear … <mm>`, `fixed … at <mm>`) is outside the modelling range of ±33,554,432 mm, a `min clear` length is zero or negative, or a level in `keep stacked … on levels` is not a whole number; or a `keep site` number is no setback (below 0), no percentage (`coverage max` takes above 0 to 100) or no ratio (`far max` takes above 0 to 1,000), or a limit below what it is read to (0.0001%, 0.000001).
 
-**Fix.** Give the keep a length within the range (a positive one for `min clear`) and whole storey numbers.
+**Fix.** Give the keep a length within the range (a positive one for `min clear`) and whole storey numbers; give a `keep site` a setback of 0 or more, a `coverage max` above 0 up to 100%, or a `far max` above 0 up to 1,000.
 
 ```arch static
 plan "K" {
@@ -1906,7 +1909,7 @@ level 2 { room at (0,0) size 3000x3000 }   # fixed: each level once
 
 **Cause.** A plan is either single-storey (no `level` block) or entirely made of them: anything that draws belongs to exactly one storey, so a room/wall/door/`for`/`strip`/component call at plan level next to a `level` block has no storey to belong to.
 
-**Fix.** Move the statement inside the `level` block it belongs to. Only settings (`units`/`grid`/`paper`/`scale`/`height`/`north`/`site`/`dims`/`title`/`axes`/`schedule`/`legend`/`notes`/`accTitle`/`accDescr`/`theme`/`style`/`sheet text`), `component`/`import` declarations, the plan-global `let`/`set`, a `keep stacked` and a plan-level `section` mark stay outside — they apply to every level.
+**Fix.** Move the statement inside the `level` block it belongs to. Only settings (`units`/`grid`/`paper`/`scale`/`height`/`north`/`site`/`dims`/`title`/`axes`/`schedule`/`legend`/`notes`/`accTitle`/`accDescr`/`theme`/`style`/`sheet text`), `component`/`import` declarations, the plan-global `let`/`set`, a `keep stacked` or `keep site`, and a plan-level `section` mark stay outside — they apply to every level.
 
 ```arch static
 plan "H" {
@@ -1987,6 +1990,24 @@ let x = k * k * k * k * k * k   # error: 1e360 overflows
 ```arch static
 let k = 1000000000000000000000000000000000000000000000000000000000000
 let x = k * 2   # fixed: stays finite
+```
+
+## E_NUMBER_EXPONENT
+
+*error* — A number is written with an exponent.
+
+**Cause.** A run of digits followed by `e` or `E`, an optional sign and more digits (`1e30`, `2E-3`, `1.5e3`) is one literal, and the language reads no exponent form: every number is plain decimal digits, with an optional unit. The literal is refused whole and replaced by 0, so the rest of the plan still reads and reports. It was once read as the number before the `e` followed by a stray name, so `at 1e30` meant 1.
+
+**Fix.** Write the digits out (`1000` for `1e3`, `0.002` for `2e-3`), or a product such as `2 * 1000`.
+
+```arch static
+room id=r at (0,0) size 1e3x3000   # error: an exponent
+```
+
+**Fixed.**
+
+```arch static
+room id=r at (0,0) size 1000x3000   # fixed: the digits written out
 ```
 
 ## E_OPENING_ABOVE_WALL
@@ -3115,9 +3136,9 @@ room id=a at (0,0) size W x 3000   # archlang impact plan.arch --set D=4500: err
 
 *error* — A window's sill sits at or above its head.
 
-**Cause.** A `window`'s `sill` is the bottom of the glazing and its `head` is the top, both measured from this storey's floor. When the sill is not below the head there is no opening between them — the statement describes a window with no glass in it. Refused rather than silently swapped: which of the two numbers is wrong is not something the compiler can know.
+**Cause.** A `window`'s `sill` is the bottom of the glazing and its `head` is the top, both measured from this storey's floor. When the sill is not below the head there is no opening between them — the statement describes a window with no glass in it. Refused, and never swapped by the compiler: which of the two is wrong is for the author to say, by an edit or by running the fix.
 
-**Fix.** Lower the `sill` below the `head`, or raise the `head`. Dropping the `sill` clause (the fix, unless the statement draws several openings from computed heights) restores the 900 mm default.
+**Fix.** Lower the `sill` below the `head`, or raise the `head`; a high window writes both, since the default head is 2100 mm. When both are written the wrong way round, `archlang fix` exchanges them. Otherwise the fix drops the `sill` clause for the 900 mm default: `maybe-incorrect`, since it loses a number you wrote, and not offered when the head is no higher than that default. Neither is offered when the statement draws several openings from computed heights.
 
 ```arch static
 window id=w on wall1 at 50% width 1200 sill 2400 head 2100   # error: sill above head
@@ -4084,7 +4105,7 @@ furniture bed at (200,200) size 900x1900   # fixed: a UK single
 
 **Cause.** Two rooms share an edge run, and a stretch of it longer than a doorway (`maxBoundaryGapMm`, 900 mm by default) has no wall, door or cased opening on it. The run is read off the two rooms' own shapes: a pair of parallel edges within `tolMm` of each other, with one room's floor on each side just past them; pieces of one line that meet are one run, so a vertex on a ring cannot split a gap. A straight wall stands on the run when its BODY (its centreline ± half its thickness, plus 50 mm) meets the gap between the two room edges, so a partition a room's depth inside one room is not the boundary, and a thick wall with a face on the line is; a wall body crossing the run splits it; a curved wall's chord backs no straight run. A fixed counter (`counter`, `bar_counter`, `island`) counts only where it straddles the line, and closes an open stretch only when what it leaves open there totals no more than a doorway. Counters and wall stubs are judged differently on purpose: a counter is a declared servery, so a partial one (two counters leaving more than a doorway open in all) still warns, while wall stubs are a real boundary and only the longest stretch they leave is compared with the doorway. Two rooms whose uses (their `uses`, else their labels) are each kitchen, dining or living are an open-plan pair and are never reported. **Why:** without a wall the two rooms are one space that anyone walks through, but the plan does not say how they join, so the access graph, the privacy rules and every enclosure check read them as walled apart. A run with no wall at all reads "have no wall between them"; a partial one "the boundary … is open for N mm", and the message says no door or opening joins them only when none stands on the run. Rooms are named by label; the ids are in the hints.
 
-**Fix.** Draw the missing partition along the run (the hint quotes a `wall partition` statement over the open stretch) and put a `door` in it if the rooms connect. If they are one space by design, draw that wall with a cased `opening` across the gap so the plan says how they join. Accept it only if something the plan does not draw closes the boundary (a fixed screen, a balustrade, a level change). There is no machine fix.
+**Fix.** Where a wall on that line ends at the gap, extend it: the hint names its point to move and where to. A second wall drawn on from it would leave a door placed `between` the two rooms with two walls to stand in (`E_OPENING_HOST_AMBIGUOUS`). Otherwise draw the missing partition (the hint quotes a `wall partition` statement over the open stretch). Put a `door` in it if the rooms connect. If they are one space by design, draw that wall with a cased `opening` across the gap so the plan says how they join. Accept it only if something the plan does not draw closes the boundary (a fixed screen, a balustrade, a level change). There is no machine fix.
 
 ```arch static
 wall exterior thickness 200 { (0,0) (6000,0) (6000,7000) (0,7000) close }
@@ -4391,7 +4412,7 @@ dim (300,-100)->(300,100) offset 0   # fixed: room chains, and the thickness by 
 
 **Cause.** A piece of furniture/fixture or a `column` sits in the clear landing space immediately on either side of a door or a leaf-less (cased) `opening`, so you cannot pass through the doorway even when the leaf is open. The landing runs jamb to jamb and `doorwayLandingMm` deep (300 mm; 450 under `accessibility-advisory`) past each FACE of the wall, where a person standing in the doorway stands (the datum `W_LEAF_ACROSS_DOORWAY` reads too). This is the approach path, distinct from the leaf's swing arc (`W_SWING_OBSTRUCTED`). The warning states the landing depth required, the depth actually left, and the shortfall; a cased opening is named by the rooms it joins. A cased opening up to 1200 mm wide (a doorway's width) is judged as a door is: any piece or `column` in its landing blocks it. A wider one, an open-plan join or the full shared edge an `open between` derives, is blocked only when the pieces and columns in its landing leave no 1200 mm stretch of it clear (along the wall, jamb to jamb); its warning states the approach depth and the stretch left. A counter across a cased opening is a servery hatch and is not read, and a `garage` door is a vehicle door, not a pedestrian doorway: the car in front of it is not read. What stands in a reach-in closet does not block the doorway it is reached through: a rectangular room whose only use is `storage`, with walls at least 2100 mm high on all four sides and at most 700 mm deep between them, whose doors and openings are all in one long side and lead to one room. A `column` in it still counts. A `column` counts only where it stands clear of the walls, and touching the landing is clear; the plan does not say whether it can move, so the warning names it before any piece. A door on a stair landing (`on <stair>.landing`) stands above the furniture on the floor, so only a column is read there, and a move is given only when the doorway stays on the landing. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.
 
-**Fix.** Move the obstruction clear of the opening by the shortfall the warning quotes (`archlang repair` computes the smallest clearing shift), shrink it by that much on the axis facing the doorway, or move the door or opening along its wall so its landing misses it (an opening `open between` derives has the rooms' shared edge as its span, so there the piece moves). A fix, when one is found (maybe-incorrect), moves a door or an opening written at a literal position along its wall until its landing and swing are clear.
+**Fix.** Move the obstruction clear of the opening by the shortfall the warning quotes (`archlang repair` computes the smallest clearing shift), shrink it by that much on the axis facing the doorway (offered only where its `size`, with a new `at` when the hint quotes one, does that, and what is left is still a usable size: never a bed, a fixture its maker sizes, or a piece at a door from outside, whose clear floor is deeper), or move the door or opening along its wall so its landing misses it (an opening `open between` derives has the rooms' shared edge as its span, so there the piece moves). A fix, when one is found (maybe-incorrect), moves a door or an opening written at a literal position along its wall until its landing and swing are clear.
 
 ```arch static
 door at (6000,3000) width 800
@@ -4895,7 +4916,7 @@ furniture sofa at (350,2300) size 2000x900   # lint: crosses the partition at y3
 
 **Cause.** Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin or WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction, unless walls hide it completely. Another sanitary fixture (a WC, basin, bidet, urinal, shower, bath or sink), a worktop or a `column` counts only where nobody could get in front: it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`, ArchLang's own figure for a body's depth), with no wall between (a column, with no walls that hide its whole width). Pieces and columns that touch are read as one. At a WC, a piece whose edge is on the pan's centreline counts; at a sink or basin it must pass the middle. A tighter layout than the catalogue depth that still leaves that much, or that leaves the middle free, is a compact room and is not reported. Where a curved wall crosses that space, a fixed piece behind it is not judged, nor an appliance or a column whose whole width it could hide, and the coverage report files `curved-front-wall`; a column a plugin draws with no size files `unsized-column`. The warning gives the catalogue depth, the space left and the shortfall. For a column the hints offer to turn or move the fixture, or to move a piece that closes the front only together with the column; never to move the column, since a plan does not say whether it can.
 
-**Fix.** Move or shrink the obstructing furniture by the shortfall the warning quotes, turn the fixture so its front faces clear floor (its back must stay on a wall), or move the fixture to a wall run with the clearance free in front of it.
+**Fix.** Move the obstructing furniture by the shortfall the warning quotes, or shrink it where what is left is still a usable size (the hint offers that only then, with the new `at` where the piece must move too, and never for a bed or a fixture its maker sizes; a counter may only be shorter), turn the fixture so its front faces clear floor (its back must stay on a wall), or move the fixture to a wall run with the clearance free in front of it.
 
 ```arch static
 furniture stove at (0,0) size 600x600
@@ -5210,6 +5231,42 @@ import "wing.arch" as wing
 section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its own section A
 ```
 
+## W_JSON_RENAMED_ID
+
+*warning* — Plan JSON declares one id on more than one row; each row but one was renamed.
+
+**Cause.** A plan declares an id once, whatever kind of element holds it, so a document passed to `planFromJson` (`compile --from-json`, the MCP `compile` tool's `plan_json`) whose rows repeat an id would be written as source that does not compile (`E_DUP_ID`). A recogniser that names rooms by their type does this: two bedrooms both come out as `MasterRoom`. The first room that declares the id keeps it, because a room is what a reference names (a door's `relation`, a fixture's `room`); where no room declares it, the first row does, in the order the source is written (walls, rooms, `outdoor`, openings, furniture, columns, fences). Each other row takes the first free name of `<id>_2`, `<id>_3`, …, skipping any the plan itself gives a row that writes no id (`room_2`), and one warning lists every rename with its JSON path. The root and each component body are separate frames. A reference to the id still means the row that keeps it. Where a wall is renamed and no wall keeps the id, a reference that can only name a wall (an opening's `wall` or `on.wall`, a fixture's `against_wall`) is rewritten to the wall's new name, from the root into a component's body too (`x.k`), and the warning lists those paths; a category word such as `exterior` is left as it is. Raised by `planFromJson()`, never by `compile()`.
+
+**Fix.** Give each row its own `id` in the document, and point each reference at the row it means. Or accept the names in the warning.
+
+```arch static
+{ "rooms": [ { "id": "MasterRoom", "x": 0, "y": 0, "width": 4000, "height": 3000 }, { "id": "MasterRoom", "x": 4000, "y": 0, "width": 4000, "height": 3000 } ] }   # warning: /rooms/1/id "MasterRoom" is now "MasterRoom_2"
+```
+
+**Fixed.**
+
+```arch static
+{ "rooms": [ { "id": "MasterRoom", "x": 0, "y": 0, "width": 4000, "height": 3000 }, { "id": "SecondRoom", "x": 4000, "y": 0, "width": 4000, "height": 3000 } ] }
+```
+
+## W_JSON_SWING_CONFLICT
+
+*warning* — Plan JSON door has a `swing` that its `swing_building` contradicts; `swing_building` is drawn.
+
+**Cause.** `planToJson` writes a door's `swing` (`in` or `out`, the side it resolved to) and, where the source said `swing inward|outward`, that word as `swing_building`. On the way back `swing_building` is the one read, because it is what the author wrote, and `swing` beside it is not read at all. So a document whose `swing` was edited while `swing_building` stayed draws the door the old way. The warning names each such door by its JSON path, with both values and the side `swing_building` resolves to on that door's wall. Raised by `planFromJson()`, never by `compile()`.
+
+**Fix.** To set the side by hand, delete `swing_building` and keep `swing`. To keep the building-relative word, delete `swing` or set it to the side the warning names.
+
+```arch static
+{ "walls": [ { "id": "w", "category": "exterior", "thickness": 200, "closed": true, "points": [ { "x": 0, "y": 0 }, { "x": 4000, "y": 0 }, { "x": 4000, "y": 3000 }, { "x": 0, "y": 3000 } ] } ], "rooms": [ { "id": "r", "x": 0, "y": 0, "width": 4000, "height": 3000 } ], "openings": [ { "kind": "door", "x": 2000, "y": 0, "width": 900, "wall": "exterior", "swing": "out", "swing_building": "inward" } ] }   # warning: /openings/0 is `in` on its wall
+```
+
+**Fixed.**
+
+```arch static
+{ "walls": [ { "id": "w", "category": "exterior", "thickness": 200, "closed": true, "points": [ { "x": 0, "y": 0 }, { "x": 4000, "y": 0 }, { "x": 4000, "y": 3000 }, { "x": 0, "y": 3000 } ] } ], "rooms": [ { "id": "r", "x": 0, "y": 0, "width": 4000, "height": 3000 } ], "openings": [ { "kind": "door", "x": 2000, "y": 0, "width": 900, "wall": "exterior", "swing_building": "inward" } ] }
+```
+
 ## W_JSON_UNKNOWN_KEY
 
 *warning* — Plan JSON has a key the format does not have; it was ignored.
@@ -5232,7 +5289,7 @@ section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its ow
 
 *warning* — A hard keep does not hold.
 
-**Cause.** A `keep` (grade `hard`, the default) states an invariant the resolved plan breaks: datums that should lie on one line do not, two extents differ, an offset or a fixed position is off, a room's clear span is short, a wall is off its axis, or an element's footprint moves between storeys. The message names what the keep holds and the signed residual in mm (`+` is right of, below, wider or a margin), and the first hint the ids and the measured values. Compile channel: it fails `validate --strict` and every source-rewriting transform's never-worse law counts it, but it never fails plain `validate`, never caps taste and never reaches `lint()`. A `soft` keep that breaks is named by `validate --json`'s `next` (tier `intent`) instead, and an `advisory` one is only reported (`describe`, `validate --json`). **Why:** a keep is checked, never solved: nothing moves to satisfy it (ADR 0033).
+**Cause.** A `keep` (grade `hard`, the default) states an invariant the resolved plan breaks: datums that should lie on one line do not, two extents differ, an offset or a fixed position is off, a room's clear span is short, a wall is off its axis, or an element's footprint moves between storeys. A `keep site …` (its default grade is `advisory`, so it reaches here only written `hard`) reports the author's own setback, site coverage or floor area ratio exceeded, that part of a building stands outside the lot, or that it could not be checked and why (no `street`, an exterior wall ending free, a storey whose exterior walls do not close). The message names what the keep holds and the signed residual in mm (`+` is right of, below, wider or a margin), and the first hint the ids and the measured values. Compile channel: it fails `validate --strict` and every source-rewriting transform's never-worse law counts it, but it never fails plain `validate`, never caps taste and never reaches `lint()`. A `soft` keep that breaks is named by `validate --json`'s `next` (tier `intent`) instead, and an `advisory` one is only reported (`describe`, `validate --json`). **Why:** a keep is checked, never solved: nothing moves to satisfy it (ADR 0033).
 
 **Fix.** Edit the source so the keep holds (move what it names, or derive it from the rooms so it follows them), or remove the keep if the relation no longer applies. There is no machine fix: which side follows is a design decision.
 
@@ -5326,7 +5383,7 @@ door id=bed_door at (3000,3000) width 800 wall mid swing into bed   # fixed: cle
 
 **Cause.** A hinged `door` (no kind, or `hinged`) is one leaf its full `width` wide, and a `double` door two, each half the width. A leaf wider than `maxHingedLeafMm` (1219 mm by default: the International Building Code's 48 in nominal maximum for a swinging leaf, in its 2018 edition as a door-hardware reference quotes it; the 2021 edition dropped the sentence, and other editions were not read) is heavier and wider than a door is hung and swung. A 2400 mm opening written as one hinged leaf is the usual case: it draws a 2.4 m quarter-circle across the room. A `sliding`, `glazed_sliding`, `barn`, `bifold`, `pocket` or `garage` door has no swinging leaf and is never judged. Set `maxHingedLeafMm: null` to turn it off.
 
-**Fix.** Make it a pair of leaves, `door double … width <mm>` (each leaf half the width; narrow a double door wider than twice the figure too), or narrow it, or make it a `sliding` or `bifold` door, or a cased `opening` if it needs no door. There is no machine-applicable fix: which the doorway becomes is a design decision.
+**Fix.** Make it a pair of leaves, `door double … width <mm>` (each leaf half the width and wide enough for a person, so a 1300 mm door becomes a pair 1520 wide; the hint offers it only where that fits the wall and no leaf meets a piece, a stair or another door or stands across a doorway; narrow a double door wider than twice the figure too), or narrow it, or make it a `sliding` or `bifold` door, or a cased `opening` if it needs no door. There is no machine-applicable fix: which the doorway becomes is a design decision.
 
 ```arch static
 wall id=w exterior thickness 200 { (0,0) (8000,0) }
@@ -5579,7 +5636,7 @@ outdoor paving at (0,4000) size 5000x2000   # fixed: beside the floor
 
 **Cause.** The widest route from the entrance into a room (or between a key pair of rooms, e.g. bedroom→bath) has an unavoidable pinch narrower than the minimum passable clear width — a too-narrow door/opening, or furniture or a `column` crowding the way (a column counts by the part of it that stands clear of the walls; lead the route round it, since whether it can move is not in the plan). Furniture in a reach-in closet (see `W_DOORWAY_BLOCKED`) is not counted in the walk to that closet: nobody walks in, so it is measured as if it were empty. It is counted in the walk to every other room. A door on a stair landing is no wider a way in than the stair's first flight: where the flight is the narrower, the message and the hint name the stair. The limit case is reported too: when no route reaches the room at all, the message gives the MEASURED width of the best way in that does exist (found by asking which smaller body does get there) rather than a fabricated zero, and calls the walk blocked only when there is no gap at all. When the storey names a main entrance (`describe().access.mainEntrance`), the walk starts there: another door from outside is a way in only for a room the main entrance cannot reach from inside, or when it is a `garage` door, so a patio or balcony door does not hide a route blocked from the front door, and a hint names the doors left out. A room with its own door from outside is judged by that door; when the walk from the main entrance does not reach it at all, the warning says so in its own words ("From the main entrance the walk to … is blocked …; the room is reached only through its own door from outside"), naming that door in the hints only. When no main entrance can be named, the walk starts from every exterior door, and the lint coverage report says so (`no-main-entrance`). A coarse fact from the circulation nav grid (ADR 0008); the number is grid-quantised, and it is the width a body passes through, not the room left over after its own clearance. Two hinged `door`s that close onto one shared jamb are read as one `double` door, and the hint writes them as one.
 
-**Fix.** When doors set the limit, the message names the door or opening the walk squeezes through at that width by the rooms it joins (doors in series, or two tied ways in, are all named) and the hints name each by id with a `width` for it; widening every named one was re-measured to clear the minimum before it is quoted (a door loses a leaf-and-stop allowance from its nominal width, from one leaf of a `double` door, half its width; a leafless `opening` keeps all of it). When no door is named, widening doors alone was not enough or the pinch is furniture or a shaft: move the furniture pinching the route, or add a second way in so the pinch is avoidable. On a storey reached only by stairs, elevators or escalators all narrower than the minimum, no door can clear the walk: the message names the run where it alone sets the width, and the hint quotes the `size` that widens it. One bottleneck is reported once: a room or route whose pinch is a door already named is not reported again. There is no machine-applicable fix: widening a door rewrites a number you chose.
+**Fix.** When doors set the limit, the message names the door or opening the walk squeezes through at that width by the rooms it joins (doors in series, or two tied ways in, are all named) and the hints name each by id with a `width` for it; widening every named one was re-measured to clear the minimum before it is quoted (a door loses a leaf-and-stop allowance from its nominal width, from one leaf of a `double` door, half its width; a leafless `opening` keeps all of it). When no door is named, widening doors alone was not enough or the pinch is furniture or a shaft. Where a way there has doors wide enough already, the hint first says to move the furniture. It names the pieces the walk is narrowest between, or that close a doorway, only where the walk was measured clear with all of them gone; one of them may be enough. The door line then stays only where another way there has a door under the minimum. Or add a second way in so the pinch is avoidable. On a storey reached only by stairs, elevators or escalators all narrower than the minimum, no door can clear the walk: the message names the run where it alone sets the width, and the hint quotes the `size` that widens it. One bottleneck is reported once: a room or route whose pinch is a door already named is not reported again. There is no machine-applicable fix: widening a door rewrites a number you chose.
 
 ```arch static
 door at (4000,1500) width 600
@@ -6416,7 +6473,7 @@ level 2 "Attic" {
 
 **Cause.** The plan draws each flight with one tread per 280 mm of its run (rounded, at least two), whatever the storey height, or one fewer than the `risers` it writes, and the stair climbs the storey on those treads: one riser per tread, one at the head of each flight, and one per line drawn across a winder landing. `winders n` draws n − 1 lines, which split the landing into n tapered steps: the riser at the head of the flight before it climbs onto the first, and each line onto the next, so the landing adds n − 1 risers, and one more, onto the floor above, where the stair ends on it. The 3D preview builds the same steps. So the drawing states a riser, the storey's floor-to-floor `height` over those risers (or the heights of several, up to its next stop, where the storeys between do not draw it), and here it is higher than `stairDrawnMaxRiseMm` (default 220 mm, Approved Document K (2013) Table 1.1, a private stair; no profile sets another, because the profiles' own riser figures were read second-hand). `W_STAIR_TOO_STEEP` judges the run against the shortest run that climbs the storey and never counts the treads drawn, so a flight it passes can still draw too few: a 2900 mm flight draws 10 treads, 11 risers of about 245 mm up a 2700 mm storey. On a flight that writes `risers` the hint gives the count to write. A stair `W_STAIR_TOO_STEEP` reports is not reported again here: its hint then quotes one redrawing that answers both, so pasting it never raises this one. Judged only where the plan authors a height (`describe().heights`); otherwise the coverage report says the stair checks skipped it. Judged on the storey the flight climbs from. The `steps` of an `outdoor` surface are held to the same limit where their height is known (a written `drop`, or a site `ground` below the floor): that height over their `risers`, with no storey height needed. The hint names the `risers` to write or, where the height came from the `ground`, offers `drop` (over a basement `datum level` first).
 
-**Fix.** Paste the hint: it quotes each flight statement to redraw, as it is and as it becomes, on every storey the shaft is drawn (a straight stair's `size`; a block stair's flight lengthened away from its landing, its `at` moved where it grows toward its foot). The numbers are the resolved ones: where the source writes an expression, or a value the `grid` moved, find the statement by its value and write the new one whole. A stair inside a `place` is written in its component's own frame, so the hint gives each flight's run (and its `risers`, where written) before and after: change them in the component, away from the landing, moving the flight's `at` where it grows up or left. No flight is lengthened onto another piece of its stair, or into the landing at its foot or head: another flight takes the treads, and where none has the room the hint quotes no statement. Every 280 mm of a flight's run draws one more tread, so one more riser. Or correct the storey `height` if it is wrong. There is no machine-applicable fix: a longer flight moves the rooms around it.
+**Fix.** Paste the hint: it quotes each flight statement to redraw, as it is and as it becomes, on every storey the shaft is drawn (a straight stair's `size`; a block stair's flight lengthened away from its landing, its `at` moved where it grows toward its foot), and the `void` above where that must grow with it. The end that grows is one where the stair rules find nothing new on any storey the stair is drawn on: its landing, the way past it, the doors, the floor above and the roof of a storey below. Where neither end has room the hint says so and quotes no length to paste, where the run had no checks left it says the room was not checked, and where a way beside the new length is left narrower than the walking minimum it says to check that. One statement that draws several stairs (a loop, a component placed twice) lengthens them all, so each must have room, and the hint gives the length and how far the `at` moves, never one `at` for them all. The numbers are the resolved ones: where the source writes an expression, or a value the `grid` moved, find the statement by its value and write the new one whole. A stair inside a `place` is written in its component's own frame, so the hint gives each flight's run (and its `risers`, where written) before and after: change them in the component, away from the landing, moving the flight's `at` where it grows up or left. No flight is lengthened onto another piece of its stair, or into the landing at its foot or head: another flight takes the treads, and where none has the room the hint quotes no statement. Every 280 mm of a flight's run draws one more tread, so one more riser. Or correct the storey `height` if it is wrong. There is no machine-applicable fix: a longer flight moves the rooms around it.
 
 ```arch static
 height 2700
@@ -6462,7 +6519,7 @@ stair id=s at (5200,300) size 1100x2400 dir up   # fixed: clear of the doorway
 
 **Cause.** A `stair` going `up` climbs its storey's floor-to-floor `height`, or the heights of several up to its next stop where the storeys between do not draw it, and its run (a straight flight's long side, or the sum of a block stair's flights) is shorter than the least run that climb needs: the fewest risers no higher than `stairMaxRiseMm`, and one going fewer, each at least `stairMinGoingMm` (and, under a pitch cap, the riser over `stairMaxPitchRatio`). A block stair owes one going fewer again per landing, because a flight ends on its landing as the top flight ends on the floor above, and its flights must hold those goings whole: a flight's remainder is no use to the next, so 1210 + 1210 mm sums to the 2420 mm that 11 goings of 220 mm need and holds 5 + 5. Under a pitch cap each riser count is tried while the going still shrinks. A flight that writes `risers <n>` is also held to them: its run over its n − 1 treads is at least `stairMinGoingMm`, or under a pitch cap the going its riser asks. One that writes none and is too short for two goings of `stairMinGoingMm`, the two treads any flight draws, is reported too. The hint gives the `risers` to write, with any length they need, and, where the written count climbs the storey, the length that keeps it. The default, 220 mm risers and 220 mm goings with no pitch cap, is the most generous of the figures read (Approved Document K (2013) Table 1.1, private stair): a flight that fails it fails every code cited. `uk-residential-advisory` adds AD K's 42° pitch, `us-residential-advisory` IRC R311.7.5's 7¾ in riser and 10 in tread, `cn-residential-advisory` GB 50096-2011 5.7.4's 0.20 m riser and 0.22 m tread. Judged only where the plan authors a height (`describe().heights`); otherwise the coverage report says the stair checks skipped it. Judged on the storey the flight climbs from; one drawn `up` on the last stop of its shaft is `W_STAIR_DIR_MISMATCH` instead.
 
-**Fix.** Lengthen the flight (its `size` along the run, on every storey the shaft is drawn) to the quoted run, correct the storey `height` if it is wrong, or draw one block stair, `stair dir up width 1000 { flight … landing … flight … }`, where a landing replaces one going. A winder landing counts only the whole goings of `stairMinGoingMm` that fit on the quarter arc of radius `width / 2` round its inner corner, never more than it has winders, so adding winders past that does not clear the warning. Splitting the climb into separate stairs does not clear the warning: each is still judged against the whole storey. There is no machine-applicable fix: a longer flight moves the rooms around it.
+**Fix.** Lengthen the flight (its `size` along the run, on every storey the shaft is drawn) to the quoted run, correct the storey `height` if it is wrong, or draw one block stair, `stair dir up width 1000 { flight … landing … flight … }`, where a landing replaces one going. A winder landing counts only the whole goings of `stairMinGoingMm` that fit on the quarter arc of radius `width / 2` round its inner corner, never more than it has winders, so adding winders past that does not clear the warning. Splitting the climb into separate stairs does not clear the warning: each is still judged against the whole storey. The hint names the end to lengthen, and the `void` above to lengthen with it, where the other end has no room, and says so where neither has; on a block stair whose drawn risers are low enough already (`stairDrawnMaxRiseMm`) it gives only the flights' length, and neither end is checked for room. There is no machine-applicable fix: a longer flight moves the rooms around it.
 
 ```arch static
 height 2800
@@ -6526,7 +6583,7 @@ level 1 height 3000 { }
 
 **Cause.** If the leaf hits furniture, a fixture or a `column`, the warning gives the required radius, the distance from the hinge and the shortfall. If the leaf misses a piece or column but comes too close, the warning says the leaf does not touch it and gives the closest gap and the required clearance. A gap equal to the requirement is enough. For example, a 60 mm gap falls short of the 150 mm required by `accessibility-advisory`. The warning names each piece in source order. A column counts only where it stands clear of walls or in a doorway. A slanted or curved wall hides none of it. With no clearance required, a leaf that only touches a column is clear. Two door swings can also obstruct each other. A double door's leaves may meet at their shared closed jamb. A door on a stair landing (`on <stair>.landing`) is checked against columns on its storey and other doors on its landing, but no furniture. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.
 
-**Fix.** Hang the leaf on the other jamb (`hinge left|right`, a machine-applicable fix), open it the other way (`swing in|out`), or use a `pocket` or `sliding` door, which sweeps nothing. The hint names one of these only when the door, so changed, hits no furniture, column, stair or other door, and no leaf then stands across a doorway; it names `pocket` only where the wall has room for the panel. When no other `hinge` or `swing` passes, it says so and there is no fix; it also says when they were not checked, as for a statement that draws doors on two storeys. Otherwise move the door along its wall, move the obstruction (`archlang repair`), narrow the leaf to the width the warning quotes (never below the minimum passable width, which would bring `W_DOOR_CLEARANCE`), or make it a leafless `opening`.
+**Fix.** Hang the leaf on the other jamb (`hinge left|right`, a machine-applicable fix), open it the other way (`swing in|out`), or use a `pocket` or `sliding` door, which sweeps nothing. The hint names one of these only when the door, so changed, hits no furniture, column, stair or other door, and no leaf then stands across a doorway; it names `pocket` only where the wall has room for the panel. When no other `hinge` or `swing` passes, it says so and there is no fix; it also says when the check ran out of steps. Where the statement draws doors on several storeys, each is checked. Otherwise move the door along its wall, move the obstruction (`archlang repair`), narrow the leaf to the width the warning quotes (never below the minimum passable width, which would bring `W_DOOR_CLEARANCE`), or make it a leafless `opening`.
 
 ```arch static
 door at (4000,1500) width 900 swing in   # lint: leaf sweeps onto the bed

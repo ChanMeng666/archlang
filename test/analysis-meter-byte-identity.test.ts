@@ -17,6 +17,7 @@
  * finding to explain, never a row to re-take.
  */
 
+import { resolvePlan, resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -27,7 +28,7 @@ import { boundaryNoWall, boundaryNoWallPairs } from "../src/lint/rules/enclosure
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
-import { DEFAULT_TOL, type RoomBox, resolvePlan, roomBox } from "../src/analyze.js";
+import { DEFAULT_TOL, type RoomBox, roomBox } from "../src/analyze.js";
 import { roomsAdjacent } from "../src/analyze/room-kinds.js";
 import type { RRoom } from "../src/ir.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
@@ -43,7 +44,7 @@ import {
   rerollWithin,
   resetRerollCache,
 } from "../src/reroll.js";
-import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
 import { parse as parseUnmemoised } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
@@ -57,277 +58,176 @@ import {
 } from "./helpers/analysis-meter-law.js";
 import { worldFor } from "./helpers/world.js";
 import type { CompilerApi } from "./helpers/byte-identity-payload.js";
-import { settleWorkerRpc } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
+import { WHOLE } from "./corpus-digests/whole.js";
 
-const PINNED: [string, string][] = [
-  ["examples/accessible.arch", "90db6dadceeb4c8ebda69435201a449aedb02e64e060f3a18b7c80b3b4cd9789"],
-  ["examples/aquarium.arch", "8e8dd80882545c2d777c7dcbc00566e0507fd34142072d75917a60043ee14301"],
-  ["examples/attached.arch", "d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d"],
-  // RM9.299: fridge redrawn (was 53c2ffed)
-  ["examples/bungalow.arch", "c83dd3aea8038ce0123b32b3c8636ca5d793b426e7d944375b810524881d0643"],
-  ["examples/classroom-block.arch", "723a017f52b36dc7133e5cb7ae1ef619d39e219467a038197a67db0d76f12d1b"], // RM9.510: a free wall end stops on its last point (was 99d88f74).
-  ["examples/clinic.arch", "f1544fcb815d57b85c8f9d3152404b636cf60bc0787e703d5b4eb1b2f724496e"],
-  // RM9.299: fridge redrawn (was d740f0f9)
-  ["examples/corner-cafe.arch", "c13be8a595eb01189d90b109d6886256e77087972108b02c8de367f5fe0139ae"],
-  ["examples/courtyard-family.arch", "b296d002716fce1849ff8f73980ae532f79a06d31f877255e5b4a81a5cee63b8"], // RM9.299: fridge redrawn (was 651f25bc). RM9.299: bunk_bed and crib redrawn (was 0710ea72)
-  // RM9.299: fridge redrawn (was 889ec701)
-  ["examples/courtyard-house.arch", "b9ef5206f792cf84fac58334e3cb8ec22309318c809ee5b07bf60e5509671442"],
-  ["examples/furnished-flat.arch", "35fe5e2deee006d09d928ba461ee89ae8d5360b9f2b5c5aabf11b8b7f75be8de"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was a6c9de10). RM9.299: vanity redrawn (was 22ab6bd0); RM9.299: the bidet redrawn (was 18632c5a)
-  ["examples/gallery-l.arch", "18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa"],
-  ["examples/garden-house.arch", "d2e64d738d6b768b9ffe27dd4ae6546ee1753bc4d97cac71137541683c00f68c"], // RM9.299: dryer, fridge redrawn (was 0a246a2e). RM9.299: the bicycle redrawn (was b23e8fb4)
-  // RM9.299: fridge redrawn (was 0e156cc7)
-  ["examples/garden-loft.arch", "c3ad3303c3e595f613cc868cfb076628a6511b636c2255375db7ce16deb85965"], // RM9.438: example source edited (was 30e7c6fd)
-  ["examples/hexagon-pavilion.arch", "1fdf74a2451d95d008df27cd6900fe6ca529c98452929c5c6e3670bb4f775f14"], // RM9.510: a free wall end stops on its last point (was 4e8e51f9). RM9.367: remove duplicate φ6000 (was 5e14cae9)
-  // RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81)
-  ["examples/hillside-villa.arch", "96602d892eb43b05ede4aae195ed151e02c53d60a301d1f572d64884157ac6c4"],
-  ["examples/imports.arch", "949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa"],
-  ["examples/knob-flat.arch", "78121ce7f68f9a8fff844f0c369160855971c9e9dec82f60d8195f6ccac71658"],
-  // RM9.299: fridge redrawn (was 559e9ffd)
-  ["examples/laneway-house.arch", "280a574d745a0740d87b2510e3238504aea87d8ecc750981ceed3d44eca70b44"],
-  ["examples/lib/doors.arch", "f57eaea084d2e6e62b85b8450ef96675e9f1466bea9aff24e2869f2d6f0c9804"],
-  ["examples/lib/fixtures.arch", "57d6c78e2eea8451a9b32a5828f3babb24b0251cc5c3b72675b431be22b3f310"],
-  ["examples/lib/furniture.arch", "adf16d60e17d76d76f092f95fb24dab4b7ba5ebaa977ed32bcc3a8eaddc7e05b"],
-  // RM9.299: fridge redrawn (was 9814b7cb)
-  ["examples/library.arch", "d14896a61e680552837bd3f818930faf57fbe462dd8eef32cb6c68cad0e2e5e4"], // RM9.367: remove duplicate R8000 and φ16000 (was 505c9984)
-  ["examples/materials.arch", "f9fc0baaa40f452daae1f2ea0f1add0b9e227466a3ba1cfddde77bb2be90e195"], // RM9.424: the corner of two walls is mitred (was 576019fb); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 84ed2b03)
-  ["examples/museum-wing.arch", "4533ff6cff3dab15d558c785314f3b72bccc72a9f49e37b5dcaab815ce5ce6b6"],
-  ["examples/museum-wings.arch", "c351a53ad16aae5c3d0031b7e9a559b710494da6f63de63d2e7314a86d14d479"], // RM1.3c: museum-wings' two main leaves are one doorway (was 6ba8e1e8)
-  ["examples/museum.arch", "65efe54e8fc184e91b697802cfcb2e493e8af25f78002ee8449dcc2eb3af16b3"],
-  ["examples/one-room.arch", "3cb63c1c69dace44f28f1ebe13d7e334743be2234ef787cf2e831a1469cd67a5"],
-  ["examples/parametric.arch", "1d1e292f3a2a718c845d8ead56c532293645b6ac5fea15506fba3e5ca8fe1cce"],
-  // RM9.299: fridge redrawn (was 1d151495)
-  ["examples/practice-office.arch", "7af5a92058c6539631c4968a130dcffdb2e868f6ed6b715232d6016729ed4b1f"],
-  // RM9.299: fridge redrawn (was 10e13b28)
-  ["examples/relational.arch", "f6dc90078ef71c8d069b5730bd012e18ea23f5f7ba09e368c7fe5557e28dbf19"],
-  // RM9.299: fridge redrawn (was 793b3090)
-  ["examples/remodel.arch", "2556cbb3f02f0f3a522457e8c6d3fac603c2320d4d28f883ed805758d0049aa2"], // RM9.510: a free wall end stops on its last point (was c040566d).
-  ["examples/sheet-notes.arch", "4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f"],
-  // RM9.299: dishwasher, fridge redrawn (was fa34161f)
-  ["examples/showcase/cafe-bakery.arch", "86c46b0f9a0f6a659dac7e18c7c0e874cedb527107fcfe364f1431d8f7a48c60"], // RM9.438: example source edited (was 15eb6948)
-  ["examples/showcase/city-apartment.arch", "cb47d9a5cb192da53a53b91ee1ac72691bcf3efcf215ab47ed7c1f90929fb67d"], // RM9.438: example source edited (was 34ea0345). RM9.299: condenser, dishwasher, fridge redrawn (was 4eed0e3d). RM9.299: vanity redrawn (was 3cb8c464); RM9.299: the bidet redrawn (was ce3110e0)
-  ["examples/showcase/courtyard-home.arch", "c5ad0b549415000c4389233c3f8cfcc105dc9a34ffb4f3f7a2311e77475d4a4c"], // RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 8c0e12f9). RM9.519: a double door is walked by its free leaf, five `circulation` values; its start door changes, and the kitchen route's extra 100 mm is the room's representative cell moving one along (was 95042c99). RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148)
-  // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 91c3a002)
-  ["examples/showcase/drafting-sheets.arch", "b30109efca34fac918ac34df42c611f005c8ebb42093fc46f2c004d83b57631a"],
-  [
-    "examples/showcase/drafting-sheets.blueprint.arch",
-    // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was cd4f5362)
-    "7f28799e13cc9570adc2571f9d7e87d39bca30ea73140c5dce2b20217cd3c1e7",
-  ],
-  // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was fce3b93f)
-  ["examples/showcase/drafting-sheets.dark.arch", "a29729b72c07ddef7ea42b5e0693d9549d9be28d26064dd947a3d3ec2c647cca"],
-  [
-    "examples/showcase/drafting-sheets.materials.arch",
-    // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 6fa2e562)
-    "54e75c6eb25fc21c04fac104259fada903899f72ee1cfa899cf1969a270d8d07",
-  ],
-  // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 4678d85d)
-  ["examples/showcase/drafting-sheets.mono.arch", "ca8eedb9eb9a3f1553fdd4f7d15eab8129c2700423e00a27e91b2387193dab06"],
-  [
-    "examples/showcase/drafting-sheets.presentation.arch",
-    // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 16efdcc4)
-    "df0907892934263d67ec32a2760ee6ffd41df8074a20debdeb7a8c7e0fabce46",
-  ],
-  [
-    "examples/showcase/drafting-sheets.rendered.arch",
-    // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 6aba76a8)
-    "6be1348e6ff1349d9c4c6bdf8a524bc5afac44e7178011b36f0a4e45311996ed",
-  ],
-  [
-    "examples/showcase/drafting-sheets.theme-from.arch",
-    // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was a749d4c0)
-    "7c4437e99b3b30e951c60a5022381cb32eaf8c41c9148a50e2441a94cf1e98c5",
-  ],
-  [
-    "examples/showcase/drafting-sheets.theme-override.arch",
-    // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was b24128d3)
-    "b87003b5cc23bdadb573cfc9ab9e8b3352d2b719e157c153d1011ac2bdd98429",
-  ],
-  // RM9.299: fridge redrawn (was ae036a3e)
-  ["examples/showcase/ferry-terminal.arch", "7d6609852a31ab5814328cdfdc8dab1af162d50e6e0dd4396695ae6f1c8bb756"],
-  ["examples/showcase/first-room.arch", "bbf1c984ff87b61236077b584152d045d54400aed0187bc237b2159056811613"],
-  // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 835da8c9)
-  ["examples/showcase/garden-cottage.arch", "f071aba65e71973564159434603d87275d9631706a4eaab6a6e906e3e0c42571"],
-  // RM9.299: fridge redrawn (was 8a2d4f86)
-  ["examples/showcase/garden-courtyard.arch", "5845f0d3682e756f0c48a8d9cfb283dbee2e38d79e1c9e9be35c3728323e1b82"],
-  // RM9.299: fridge redrawn (was a334e747)
-  ["examples/showcase/health-centre.arch", "5bcb330a39d05ab62bba24ea05cc6e02bac9e9d7bd3ace97b87ae796e8c4bcd7"],
-  // RM9.299: dishwasher, fridge redrawn (was d3cf8af6)
-  ["examples/showcase/kit-of-parts.arch", "4c4b7093f6ec6d185dec080d2f8f57cde2ef054697814f4cd9f635f09fc87736"],
-  // RM9.299: dishwasher, fridge redrawn (was d3cf8af6)
-  ["examples/showcase/kit-of-parts.inline.arch", "4c4b7093f6ec6d185dec080d2f8f57cde2ef054697814f4cd9f635f09fc87736"],
-  ["examples/showcase/lib/bathrooms.arch", "3a82849517b2be87feaacf26f839adb6cc2a4ce37dc5ce0f48b50fc5be1b2dab"],
-  ["examples/showcase/lib/furniture-sets.arch", "55be5f354a09b0b6515210be793da674401a7937cf007072e502e61516a5e0f6"],
-  ["examples/showcase/lib/kitchens.arch", "5e2a982bff2bf07b886814c479afddd7eca4ad23d2b138b0381a55bf12ca9165"],
-  // RM9.299: fridge redrawn (was ab9bf8a5)
-  ["examples/showcase/library-pavilion.arch", "fea2963c3ded2b7ab068626ecc150591d444a7eec93fd1f2e1b651baf04fcad7"],
-  // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was df63aca9)
-  ["examples/showcase/renovation.arch", "5f3ab43734cfbcd1019c5ce7f77741f983211e21434dfb8948952f28f30653f9"], // RM9.510: a free wall end stops on its last point (was 848a7c7d). RM9.438: example source edited (was bb22ad57)
-  // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 27899b44)
-  ["examples/showcase/riverside-house.arch", "662f32808d4200ddbb586ef41000f848ac6f3cb9bd060b765cd10ba4d70757cd"],
-  ["examples/showcase/row-houses.arch", "6d6e8c88416ff75f146421f2038a756892bc39b0ce6e06ebb8a511a144b6d94e"], // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 16d6229c). RM9.299: fridge redrawn (was 6294fee6). RM9.299: the bicycle redrawn (was 70350e50)
-  // RM9.299: dishwasher, fridge redrawn (was fc7069f8)
-  ["examples/showcase/studio-office.arch", "d1c4d7eb39e30517a6ece17ccc95ee7e1e3b81f117448cd0a29fbd52e20181fc"], // RM9.469: rack, two pods, one WC moved off columns (was 2254dad0)
-  // RM9.299: fridge redrawn (was 596c87df)
-  ["examples/studio.arch", "a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef"],
-  // RM9.299: fridge redrawn (was 84613296)
-  ["examples/terrace-row.arch", "590c3bbdad5bf25c5960f6dd8b17b0bcaa491666b25b0b45c6f9f45a4336777d"],
-  ["examples/themed.arch", "b560bb35c21655923abdad5a3425836533c0341919ed3a1939bc538f9ebb60d1"],
-  // RM9.299: fridge redrawn (was e3b75eb1)
-  ["examples/tiny-house.arch", "cf0acbf812c70f2f540f822a962968d2aeca4aaac4aab3a4ff7c6e98f73f495b"], // RM9.438: example source edited (was 2007cec1)
-  // RM9.299: fridge redrawn (was a8048bf0)
-  ["examples/townhouse.arch", "ce645eaa1baafe8d6b58d8e8c50ac5d2b6ea372462316deb40a731056ab4f453"],
-  ["examples/transit-hall.arch", "c806b489447742f5b23c275f574cb3517bf03f9e19a81cedd53f554e50c786de"],
-  ["examples/turning-stair.arch", "96bc8c1a796d342ba4815ffec3efe494ac9bef300ccfa4f80a2815d994ebe4af"],
-  // RM9.299: fridge redrawn (was faa904f4)
-  ["examples/two-bed.arch", "ba94c20998ccb7d7ffc2218b8b1f718b72aa5651a0a4649c17038feb9bf7d473"],
-  // RM9.299: fridge redrawn (was b021c696)
-  ["examples/two-storey.arch", "e40b0696d564fc6aa1fc48b53487922cd635cabcebdb1fd1e40b6c59edf50644"], // RM9.438: example source edited (was 626ffd42)
-  ["test/fixtures/axes-grid.arch", "a5707603286515132e9d1bdc2fd68d8e371a79cc3886324c4eb08fbb107bd0d3"],
-  ["test/fixtures/chain30.arch", "1fcb35a67ad17035f6b2f02b2fe4508af217fde6dcc08bc04a9d5bfd69bc94f5"],
-  [
-    "test/fixtures/corner-window/corner-window.arch",
-    "134a5edba3bb9b7091a4fcedd9be36279f8d1320cd9ec2a772a15f6ea204a20d",
-  ],
-  ["test/fixtures/dense-bays.arch", "a4a7b007c232ef42667a781ebf313e013320275a4757a757b45c1bc520afa173"],
-  // RM9.299: fridge redrawn (was 25edd3ce)
-  ["test/fixtures/dense-office.arch", "e13a79fe567db37046aeb1459bf6a10d463573e0e4e5e9a903c857c1480765a4"],
-  ["test/fixtures/diff-a.arch", "4fe9279ce5da8a45169e71793bfb6c14068dafca84e41bed7d95321cb2f6f702"],
-  ["test/fixtures/diff-b.arch", "8b352d9814ec1434d329b6d8c5dc1a5882c3bef22180bbca9975c8a44fc049e6"],
-  ["test/fixtures/diff-circ-a.arch", "bc43392433c02b2d05e3b50f423a493071bd0f8c1788bd19ca10d8d897bc2ef3"],
-  ["test/fixtures/diff-circ-b.arch", "18c3cf510f585a3ad7a8187ad0510f3c98b87410b14e98d9d4dd35b04924eeb9"],
-  ["test/fixtures/gaps/gaps.arch", "b42feceb3890f3743475638b1b0a182ba05e2542b722bf158ea7ad165530aa54"],
-  ["test/fixtures/lock-before.arch", "d79c1bbb7cfba5015694247f6792edb60d2482538d410e45f15f17cb1218761f"],
-  ["test/fixtures/lock-partition-moved.arch", "6470c8ca56441c5fe55f7b0bc4fdce4ce2da48d8cffe23ed66b38dc0b2f44930"],
-  ["test/fixtures/lock-window-moved.arch", "4a3b7f0a004e6ab484ee669708f2a64c3f6e07a8bd4928ef472243987684b9a8"],
-  ["test/fixtures/off-path-bypass.arch", "204118fcc797222fefd31695a5aee83a269c5796f43a255704e5b076668b1df1"], // RM9.552: door hints offer only what fits (was f934032f).
-  ["test/fixtures/roof-planes/entry-canopy.arch", "7e02a0b4300c5317c2d5c71cc98f2517190ede7692dba9d206997e8b6504f810"],
-  ["test/fixtures/roof-planes/gable-room.arch", "4bc73e0e392d3bf36fb76d4455a40d9db85197c9af46c30cba60948d29315675"],
-  [
-    "test/fixtures/roof-planes/measured-living-room.arch",
-    "5fda283e4179dae1a69a3d5322bf2f66d73368cb44d3ad70e4386d4476471b9b",
-  ], // RM9.210, taken on the card's branch; no existing row moved
-  ["test/fixtures/schedule-sheet.arch", "821338154783c54020a76c14e5379bf272ea9083ae1c4bdb461421879595a899"],
-  ["test/fixtures/section/marks.arch", "2d8efdce98892518cd26625dc6c68d984d296d126374fe1cf93a3d11b12cfc9f"],
-  ["test/fixtures/shared-grid/shared-grid.arch", "26c58f07943d2a8c94f9bd245d7d6663d7dbd1f419ceeab4830a2c0fac6fc53c"],
-  ["test/fixtures/sheet-text/sheet-text.arch", "31fdd59ab04ca85d828cca8c71577ac843d08fd4696ee55486890d7b75eb9134"],
-  ["test/fixtures/slab-clear/levels.arch", "86961eef77df1f470d139fd310208c676224176e96e25ebda65231677a24a2f8"],
-  ["test/fixtures/slab-clear/single.arch", "065fe3fdf04851b6813c11db93514a2f56c323f96fb8aa9d28487897c69e9ee5"],
-  ["test/fixtures/star30.arch", "e7e9ea55219ba15cfdf493c37e53ad1020ca1cfb24e390be276d7b4b18c39447"],
-  // RM9.299: fridge redrawn (was 770d2088)
-  ["test/fixtures/storeys-eaves-overflow.arch", "3302ed7123b0bd6d87fbc8b4bafe2c75f84bc0a0483dbd7bb9514141fa6d5cac"], // RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b)
-  ["test/fixtures/wall-closure/annex-garage.arch", "ad76e15cc248b47777351bb675d1637b8bd611f5e0802c33935334601ecf4ce0"], // RM9.510: a free wall end stops on its last point (was 5654674b).
-  ["test/fixtures/wall-closure/annex-porch.arch", "cd0f0231c0746124426e53e1bdd50590b0934ac093b2c1a14a9031f6cf937c7b"], // RM9.510: a free wall end stops on its last point (was 66754811).
-  [
-    "test/fixtures/wall-closure/not-boundary-wall.arch",
-    "d611b26efc2c30ddb1b29f34d566a1228714ec3067e2f2bf9e4c06ff79c6dfe8", // RM9.510: a free wall end stops on its last point (was af70c2f1).
-  ],
-  ["test/fixtures/wall-closure/not-fence.arch", "692d41643167f965d0a9a9c755a23e49c12f2565e07a5992c4e0bb6ae686cc90"],
-  [
-    "test/fixtures/wall-closure/not-free-standing.arch",
-    "0cc55f12436c1ff413c90f0923b43217741d890eabae5e735a95569b1994d38b", // RM9.510: a free wall end stops on its last point (was b70325de).
-  ],
-  [
-    "test/fixtures/wall-closure/not-garden-wall.arch",
-    "a6ca3f65350da554c676db1168eb7ccaaea7512c06491b34bdec52161c04fb4f", // RM9.510: a free wall end stops on its last point (was ca3f8787).
-  ],
-  ["test/fixtures/wall-closure/not-parapet.arch", "8a7c38a48110553e9674df9c7f71a7f12cb5ff87aea008887e82d40f85616cf1"], // RM9.510: a free wall end stops on its last point (was 09a267a1).
-  [
-    "test/fixtures/wall-closure/not-roof-terrace.arch",
-    "a9c4902a5d81adc659ed8baebfd5aa9a291fcfa6eb777546c6979a1ff57ecb4b", // RM9.510: a free wall end stops on its last point (was 1e494d56).
-  ],
-  ["test/fixtures/wall-closure/open-ring.arch", "ffa91fb75cd56f030b160cee54a9921b01a06b6bfbde49a30d0517dd85255ac3"], // RM9.510: a free wall end stops on its last point (was 374e2a82).
-  ["test/fixtures/window-kinds/window-kinds.arch", "3aed9e3916d60de103a6f4f9ff67640683ae4538d674b5ee05e84545ab6c8547"],
-  ["test/fixtures/zones-levels.arch", "21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c"],
-  ["test/fixtures/zones-wings.arch", "765e742eb1654f83f553e480944b676eca5a4ca9e758d683bdeb68deb125a2ed"],
-  ["test/recovery-corpus/attached.arch", "d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d"],
-  ["test/recovery-corpus/clinic.arch", "ec668c04ae35258788c0374c32ffe3378cf2688a2d819815c79b5705e0df695e"],
-  ["test/recovery-corpus/materials.arch", "ab47e6b06764b66476b422fb2220c317e21e677df9917bfacfae8274c6f59b39"], // RM9.424: the corner of two walls is mitred (was a87f36ff); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 7faad0c0)
-  ["test/recovery-corpus/parametric.arch", "d79c84a2c4f12e11aa44d7a8be88a11329d9d5f17bb1175b8eb05b98f874baaf"],
-  // RM9.299: fridge redrawn (was f33d2325)
-  ["test/recovery-corpus/studio.arch", "28b186d2978bc25161ddc0e8b09ee3ea526b2cc42b242a5eaed6b7e0086e01a4"], // RM9.438: lint gains W_FURN_CLEARANCE (was 1c832c85); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was cf29579b)
-  // RM9.299: fridge redrawn (was e675c101)
-  ["test/recovery-corpus/terrace-row.arch", "02ae53077a7ee271dbd22c7de26bac5bf8155527670563a9ab9385f35a34912f"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 2ba32fb8)
-  ["test/recovery-corpus/themed.arch", "15fd06ad46fbc80f52c3ecfccbffa784e1cb7862180bb1e4dbc2a59b04d1cd81"],
-  ["test/recovery-corpus/two-storey.arch", "64704cb678fd6193b81215ec080ac8a5c5337f9a1cf1774bfb4fde911be8b7cb"], // RM9.438: the suggested shower stands clear of the basin (was 367887b6)
-  ["eval/goldens/accessible-bath.arch", "c452bc67828c096a39d7bb8402e03f6e464936c9b8eb5eb696fcc860fad284c4"],
-  ["eval/goldens/accessible-flat.arch", "90fe151efd6e436f2acb7c809e3ef408bc81a55f6497e45e9adc0d087ad629b9"],
-  ["eval/goldens/against-wall-bath.arch", "0beb00aa8d53097b094015641cf405ffc51906c0d8e73ffed9ca0d0d53cdb591"],
-  ["eval/goldens/anchor-furniture.arch", "d0cdcc6424ae2919c8b662dbe1e8331ec6326aa218f126df7dffde2d2e51085f"],
-  ["eval/goldens/attach-openings.arch", "617ce2770236f6bb3cb5f7c17985c8fa7e7491266392a2f407fddd466f7d3864"],
-  ["eval/goldens/bungalow.arch", "2dd3b1c94834fe56f913b8d569de45d9c535352989f0be2b1d2ec5c0c7542916"],
-  ["eval/goldens/compact-studio.arch", "a7ccfca0f1d7b647a3504844afa39ad7eef477cbc234da93405395640563ac29"],
-  ["eval/goldens/core-and-shell.arch", "c8a9da404d055a30e123def89980244de52c81aea6a8b2dfc44626414788a13b"],
-  ["eval/goldens/dims-auto-cottage.arch", "fc95c51a41b795eb80ac4c0bf40825b7d0da14b3cace9c95b73fcfe95bed02c2"],
-  // RM9.299: fridge redrawn (was 312847c1)
-  ["eval/goldens/galley-kitchen.arch", "dd437cf1323e197bef04b07bdcf468b6f9cce0856919675bb555b6b569449275"],
-  ["eval/goldens/l-shaped-flat.arch", "a7b3ecdc3e464a43f00a52bd3e0247e0ed6889e121f3a20e98ce18225daca46e"],
-  ["eval/goldens/office.arch", "f394aabe8b4a39dc550664503f87cb696134bb27f429996408675bfbdb922a70"],
-  ["eval/goldens/open-plan-loft.arch", "0f64c0a0516dd18e74f7444d7001d963219213b7d53414b56bf7ffa8d6764fa6"],
-  ["eval/goldens/reception-suite.arch", "6f0bea0ee8fa5a9fc77bba7c1784f4c80112dc408632e9d91f9bc7c329b1bd1c"],
-  ["eval/goldens/relational-studio.arch", "77457febe1ff4821f7899bcbe084b1375699367e66acdb1fea53ff31123dc64a"],
-  ["eval/goldens/scripting-units.arch", "9d273c352fca9afad0b8187f8f09899c7cd36451199bbd2be27f94ba01ba7f0e"],
-  ["eval/goldens/sized-bedrooms.arch", "0d6cb81a6a118b56fdffcad61ecfe06a24a6a8fd8250bf4ff47d528762db1359"],
-  // RM9.299: fridge redrawn (was b9aec50d)
-  ["eval/goldens/sized-kitchen-flat.arch", "eaac3d542d4a09e260e24024b40bbfd1cfce631647360e2261c698ec300f110d"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 701f4a73)
-  // RM9.299: fridge redrawn (was 23e512a1)
-  ["eval/goldens/sized-office-mix.arch", "387742a2399f2bd52a51874546e89ad08d23a2013eb65efc277feb0c03c88503"],
-  // RM9.299: fridge redrawn (was c4a3f22b)
-  ["eval/goldens/sized-wet-room.arch", "57e628bb6a1ffa2462e7612c0e3d9e4a1d19b7e49e4a2ba324708674283d3435"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 6de77e3d)
-  ["eval/goldens/strip-attach-clean.arch", "8c2005bcb8f883157bba82d621c2289f3bd515123406351cab46c4380e2eb003"],
-  ["eval/goldens/strip-corridor.arch", "96e675ed7af30b91846458e7827eea187198ff48c02e318a8571bc1472492088"],
-  // RM9.299: fridge redrawn (was 627e3d8e)
-  ["eval/goldens/three-bed-2bath.arch", "0c979d3ca82b763c47b76ac9e3a989127daf13b7bd281d4c951dd5b5dd7e5829"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was ab24c116)
-  ["eval/goldens/two-bath-flat.arch", "931439dd0c739e954ba79a5723c552119047042b4dcdd794d6a2a1e945147b91"],
-  ["eval/goldens/two-bed-hall.arch", "cd4d436c3d42988f559f77668bb9d5d8062d569c30433d4af9352d1e6de4ea53"],
-  ["eval/faults/blocked-doorway.arch", "b76de27200bb0436593eed69d52d0264144534bbc2de8f1a80b29dadf2b62abf"], // RM9.552: door hints offer only what fits (was 9b28603c).
-  ["eval/faults/combined.arch", "1ac07baa4138776c26854ad018c84fa79badec3591183dc74aa73204475ab79c"], // RM9.552: door hints offer only what fits (was f6a73b0a).
-  ["eval/faults/furniture-through-wall.arch", "967b43f06cf645f2573a64da0c070f139a3e22b034fc9db8d0317c0c3475b572"],
-  ["eval/faults/off-wall-door.arch", "e2f0339fd667c0fb4f48ff0ef6106a9ed7f4093d46d2385645f690777cbcafce"],
-  ["eval/faults/off-wall-opening.arch", "f9bacff6744869c593495aeaf70bbad14fd83120ea1f6ac68b707689c0a93377"],
-  ["eval/faults/off-wall-window.arch", "d7d4661ff74975a2165205c68bc0d9f10d8e7ead04c17322e2674408cd84caae"],
-  [
-    "eval/fidelity-plans/capped-wet-room.laundered.arch",
-    "b480ecc659976def17ccf14804c0450803be412024cbe43efab90f00c19093e6", // RM9.552: door hints offer only what fits (was 7c298139).
-  ],
-  [
-    "eval/fidelity-plans/four-bed-cap.laundered.arch",
-    "7525664fdfbc475e349688370a01847126943c7d26483d31e7a1c29a9e19ded8",
-  ],
-  [
-    "eval/fidelity-plans/min-bedroom-flat.faithful.arch",
-    "6e8ae65bfd5460f13e0b71a9c735ca3055b193bf18ce2b8e6b6f739ac7e790ee",
-  ],
-  [
-    "eval/fidelity-plans/min-bedroom-flat.laundered.arch",
-    "caf68eb87bb0adc1656ebc9fc14291568e9fe4f87385d81cbafa5d1e5526efd7",
-  ],
-  [
-    "eval/fidelity-plans/over-programmed-flat.laundered.arch",
-    "c90343386ad0401fd4dc52357c14783b264e00e5ce8db0a0791c5e1c50cab3da",
-  ],
-  [
-    "eval/fidelity-plans/two-bed-min-area.faithful.arch",
-    "fc39790ad0866896d9ed268fbe8457374d96851b050197467ffffa494363c75d",
-  ],
-  [
-    "eval/fidelity-plans/two-bed-min-area.laundered.arch",
-    "72254b54feb01c6d6db6a523968090e011b30647624b6912476497d1fa019726",
-  ],
-  [
-    "eval/fidelity-plans/wide-doorways.faithful.arch",
-    "c1426b13fafdc78a243d7ab69df80af192ae687450b7ef0289ec2433e01e155e",
-  ],
-  [
-    "eval/fidelity-plans/wide-doorways.laundered.arch",
-    "3402f681ffa3c1539560e5264060501a1b581b3aedb320b17ee02ccbe900f23c",
-  ],
-  ["circles-2", "e953a7890d6786436c1ec4ac0d11c229b8411b3d58e65ceaf9cba1dbe59b45f7"],
-  ["circles-20", "4adea4f55aea77c0eccd975148a8827fac532e9b42b24793f25e47a14343f8f2"],
-  ["circles-60", "d4ee4cd4a8670c95c446cf0b0d44f2e00b0941fd605f9a33f3131798c36e95e2"],
-  ["rows-10", "351b4b3efd227fdd6c4f1ea5377b097e8c781d29bb188ae1b977ceeae5b7be04"],
-  ["rows-60", "ba30937263181a82015b7647b5eef1d16fa37c6d294750ad6b7a709c0e4103b6"],
-  ["rows-150", "981b3e87ded397119a6cf15b057298137ab85ed835e375443130bbd6dfe3282f"],
-];
+const PINNED: [string, string][] = WHOLE.rows([
+  "examples/accessible.arch",
+  "examples/aquarium.arch",
+  "examples/attached.arch",
+  "examples/bungalow.arch",
+  "examples/classroom-block.arch",
+  "examples/clinic.arch",
+  "examples/corner-cafe.arch",
+  "examples/courtyard-family.arch",
+  "examples/courtyard-house.arch",
+  "examples/furnished-flat.arch",
+  "examples/gallery-l.arch",
+  "examples/garden-house.arch",
+  "examples/garden-loft.arch",
+  "examples/hexagon-pavilion.arch",
+  "examples/hillside-villa.arch",
+  "examples/imports.arch",
+  "examples/knob-flat.arch",
+  "examples/laneway-house.arch",
+  "examples/lib/doors.arch",
+  "examples/lib/fixtures.arch",
+  "examples/lib/furniture.arch",
+  "examples/library.arch",
+  "examples/materials.arch",
+  "examples/museum-wing.arch",
+  "examples/museum-wings.arch",
+  "examples/museum.arch",
+  "examples/one-room.arch",
+  "examples/parametric.arch",
+  "examples/practice-office.arch",
+  "examples/relational.arch",
+  "examples/remodel.arch",
+  "examples/sheet-notes.arch",
+  "examples/showcase/cafe-bakery.arch",
+  "examples/showcase/city-apartment.arch",
+  "examples/showcase/courtyard-home.arch",
+  "examples/showcase/drafting-sheets.arch",
+  "examples/showcase/drafting-sheets.blueprint.arch",
+  "examples/showcase/drafting-sheets.dark.arch",
+  "examples/showcase/drafting-sheets.materials.arch",
+  "examples/showcase/drafting-sheets.mono.arch",
+  "examples/showcase/drafting-sheets.presentation.arch",
+  "examples/showcase/drafting-sheets.rendered.arch",
+  "examples/showcase/drafting-sheets.theme-from.arch",
+  "examples/showcase/drafting-sheets.theme-override.arch",
+  "examples/showcase/ferry-terminal.arch",
+  "examples/showcase/first-room.arch",
+  "examples/showcase/garden-cottage.arch",
+  "examples/showcase/garden-courtyard.arch",
+  "examples/showcase/health-centre.arch",
+  "examples/showcase/kit-of-parts.arch",
+  "examples/showcase/kit-of-parts.inline.arch",
+  "examples/showcase/lib/bathrooms.arch",
+  "examples/showcase/lib/furniture-sets.arch",
+  "examples/showcase/lib/kitchens.arch",
+  "examples/showcase/library-pavilion.arch",
+  "examples/showcase/renovation.arch",
+  "examples/showcase/riverside-house.arch",
+  "examples/showcase/row-houses.arch",
+  "examples/showcase/studio-office.arch",
+  "examples/studio.arch",
+  "examples/terrace-row.arch",
+  "examples/themed.arch",
+  "examples/tiny-house.arch",
+  "examples/townhouse.arch",
+  "examples/transit-hall.arch",
+  "examples/turning-stair.arch",
+  "examples/two-bed.arch",
+  "examples/two-storey.arch",
+  "test/fixtures/axes-grid.arch",
+  "test/fixtures/chain30.arch",
+  "test/fixtures/corner-window/corner-window.arch",
+  "test/fixtures/dense-bays.arch",
+  "test/fixtures/dense-office.arch",
+  "test/fixtures/diff-a.arch",
+  "test/fixtures/diff-b.arch",
+  "test/fixtures/diff-circ-a.arch",
+  "test/fixtures/diff-circ-b.arch",
+  "test/fixtures/gaps/gaps.arch",
+  "test/fixtures/lock-before.arch",
+  "test/fixtures/lock-partition-moved.arch",
+  "test/fixtures/lock-window-moved.arch",
+  "test/fixtures/off-path-bypass.arch",
+  "test/fixtures/roof-planes/entry-canopy.arch",
+  "test/fixtures/roof-planes/gable-room.arch",
+  "test/fixtures/roof-planes/measured-living-room.arch",
+  "test/fixtures/schedule-sheet.arch",
+  "test/fixtures/section/marks.arch",
+  "test/fixtures/shared-grid/shared-grid.arch",
+  "test/fixtures/sheet-text/sheet-text.arch",
+  "test/fixtures/slab-clear/levels.arch",
+  "test/fixtures/slab-clear/single.arch",
+  "test/fixtures/star30.arch",
+  "test/fixtures/storeys-eaves-overflow.arch",
+  "test/fixtures/wall-closure/annex-garage.arch",
+  "test/fixtures/wall-closure/annex-porch.arch",
+  "test/fixtures/wall-closure/not-boundary-wall.arch",
+  "test/fixtures/wall-closure/not-fence.arch",
+  "test/fixtures/wall-closure/not-free-standing.arch",
+  "test/fixtures/wall-closure/not-garden-wall.arch",
+  "test/fixtures/wall-closure/not-parapet.arch",
+  "test/fixtures/wall-closure/not-roof-terrace.arch",
+  "test/fixtures/wall-closure/open-ring.arch",
+  "test/fixtures/window-kinds/window-kinds.arch",
+  "test/fixtures/zones-levels.arch",
+  "test/fixtures/zones-wings.arch",
+  "test/recovery-corpus/attached.arch",
+  "test/recovery-corpus/clinic.arch",
+  "test/recovery-corpus/materials.arch",
+  "test/recovery-corpus/parametric.arch",
+  "test/recovery-corpus/studio.arch",
+  "test/recovery-corpus/terrace-row.arch",
+  "test/recovery-corpus/themed.arch",
+  "test/recovery-corpus/two-storey.arch",
+  "eval/goldens/accessible-bath.arch",
+  "eval/goldens/accessible-flat.arch",
+  "eval/goldens/against-wall-bath.arch",
+  "eval/goldens/anchor-furniture.arch",
+  "eval/goldens/attach-openings.arch",
+  "eval/goldens/bungalow.arch",
+  "eval/goldens/compact-studio.arch",
+  "eval/goldens/core-and-shell.arch",
+  "eval/goldens/dims-auto-cottage.arch",
+  "eval/goldens/galley-kitchen.arch",
+  "eval/goldens/l-shaped-flat.arch",
+  "eval/goldens/office.arch",
+  "eval/goldens/open-plan-loft.arch",
+  "eval/goldens/reception-suite.arch",
+  "eval/goldens/relational-studio.arch",
+  "eval/goldens/scripting-units.arch",
+  "eval/goldens/sized-bedrooms.arch",
+  "eval/goldens/sized-kitchen-flat.arch",
+  "eval/goldens/sized-office-mix.arch",
+  "eval/goldens/sized-wet-room.arch",
+  "eval/goldens/strip-attach-clean.arch",
+  "eval/goldens/strip-corridor.arch",
+  "eval/goldens/three-bed-2bath.arch",
+  "eval/goldens/two-bath-flat.arch",
+  "eval/goldens/two-bed-hall.arch",
+  "eval/faults/blocked-doorway.arch",
+  "eval/faults/combined.arch",
+  "eval/faults/furniture-through-wall.arch",
+  "eval/faults/off-wall-door.arch",
+  "eval/faults/off-wall-opening.arch",
+  "eval/faults/off-wall-window.arch",
+  "eval/fidelity-plans/capped-wet-room.laundered.arch",
+  "eval/fidelity-plans/four-bed-cap.laundered.arch",
+  "eval/fidelity-plans/min-bedroom-flat.faithful.arch",
+  "eval/fidelity-plans/min-bedroom-flat.laundered.arch",
+  "eval/fidelity-plans/over-programmed-flat.laundered.arch",
+  "eval/fidelity-plans/two-bed-min-area.faithful.arch",
+  "eval/fidelity-plans/two-bed-min-area.laundered.arch",
+  "eval/fidelity-plans/wide-doorways.faithful.arch",
+  "eval/fidelity-plans/wide-doorways.laundered.arch",
+  // RM1.5b: a printed negative half rounds away from zero (was e953a789)
+  ["circles-2", "22eb114953def796ef185a43abeccad84b975a2aefea895b1b28fb92845dce41"],
+  // RM1.5b: a printed negative half rounds away from zero (was 4adea4f5)
+  ["circles-20", "9421ae0cabfddf3228952b18a4dd902b6cb572fc222547d15d8d5e868cd98423"],
+  // RM1.5b: a printed negative half rounds away from zero (was d4ee4cd4)
+  ["circles-60", "d5ce1ac5e21ca95d25d34afb711ee83919f30ee42fd9ccae335493e06048eeac"],
+  // RM1.5b: a printed negative half rounds away from zero (was 351b4b3e)
+  ["rows-10", "bf13d12a55826552b49ab346d256b5b0cdf99ab6e9a055dfec00aeaef02439d5"],
+  // RM1.5b: a printed negative half rounds away from zero (was ba309372)
+  ["rows-60", "a8e5e7ef8e8c7f6a3c80ed3f03b24b7fbb89753543627ca46f48fa98eda973ed"],
+  // RM1.5b: a printed negative half rounds away from zero (was 981b3e87)
+  ["rows-150", "f08e62e6c34c30c1e7baac6c410e27b1bdf837cf7dc6bcc5e9db719910a4d627"],
+]);
 
 /** The steps `W_BOUNDARY_NO_WALL` alone notes over every storey of `src`, as `lint()` runs it. */
 const enclosureSteps = (src: string, world: World = NULL_WORLD): number => {
@@ -362,11 +262,23 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
         return value;
       }) as typeof describePlan,
     };
-    const rows: [string, string][] = analysisMeterLawFiles().map((f) => [f, analysisMeterDigest(api, f)]);
+    const files = analysisMeterLawFiles();
+    const rows: [string, string][] = [];
+    // The whole corpus is 53 s under coverage: a turn of the event loop between plans.
+    for (const f of files) {
+      await yieldToEventLoop();
+      rows.push([f, analysisMeterDigest(api, f)]);
+    }
     const corpusCostliest = costliest;
     const corpusLintCostliest = lintCostliest;
-    for (const n of [2, 20, 60]) rows.push([`circles-${n}`, analysisMeterSourceDigest(api, overlappingCircles(n))]);
-    for (const n of [10, 60, 150]) rows.push([`rows-${n}`, analysisMeterSourceDigest(api, overlappingRows(n))]);
+    for (const n of [2, 20, 60]) {
+      await yieldToEventLoop();
+      rows.push([`circles-${n}`, analysisMeterSourceDigest(api, overlappingCircles(n))]);
+    }
+    for (const n of [10, 60, 150]) {
+      await yieldToEventLoop();
+      rows.push([`rows-${n}`, analysisMeterSourceDigest(api, overlappingRows(n))]);
+    }
     expect(rows).toEqual(PINNED);
     expect(omitted).toEqual([]);
     // The margin: the costliest corpus plan (`showcase/library-pavilion.arch`) spent 5,310 steps
@@ -378,9 +290,11 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
     // relocation (card RM9.152). `test/fixtures/star30.arch` notes the most, 42,134 when measured.
     expect(corpusLintCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
     // `W_BOUNDARY_NO_WALL` alone: the costliest, `showcase/library-pavilion.arch`, spent 8,667.
-    const enclosureCostliest = Math.max(
-      ...analysisMeterLawFiles().map((f) => enclosureSteps(readFileSync(f, "utf8"), worldFor(dirname(f)))),
-    );
+    let enclosureCostliest = 0;
+    for (const f of files) {
+      await yieldToEventLoop();
+      enclosureCostliest = Math.max(enclosureCostliest, enclosureSteps(readFileSync(f, "utf8"), worldFor(dirname(f))));
+    }
     expect(enclosureCostliest).toBeGreaterThan(0);
     expect(enclosureCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
     // `rows-150` (300 rooms, 22,500 warnings) spends 2,517,523: under the budget, every pair judged

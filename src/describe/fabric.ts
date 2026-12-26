@@ -6,11 +6,11 @@
  * openings. It charges nothing to the step meter.
  */
 
+import type { resolvePlan } from "../resolve-full.js";
 import { keepHalfOf } from "../keep-summary.js";
-import { courtyardsOf, diffWallNameOf } from "../wall-phrase.js";
+import { courtyardsOf, diffWallNameOf } from "../wall-phrase-diff.js";
 import type { RDoor, RWindow, ROpening, RWall as RWallFact } from "../ir.js";
 import type { Point } from "../ast.js";
-import type { resolvePlan } from "../analyze.js";
 
 /**
  * @internal One wall as `diffPlans` compares it, read from the same resolve as the summary

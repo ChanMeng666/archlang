@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
+import { resolvePlan } from "../src/resolve-full.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { compile, type Diagnostic, lint as lintPlan } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";

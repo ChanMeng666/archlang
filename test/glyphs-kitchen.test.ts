@@ -15,14 +15,14 @@
  * into a comb is `run ≥ 2 modules`. That guard is tested at its boundary from both sides.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, DEFAULT_RULESET } from "../src/index.js";
 import { HOB_LANDING_MM } from "../src/fixtures-catalog.js";
-import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { rotateNode } from "../src/elements/furniture.js";
 import { marksEqual, mirrorNode } from "../src/elements/glyph-chirality.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import type { Point } from "../src/ast.js";
 import { type SceneNode, weightWidth } from "../src/scene.js";
 import { arcEdgeSweep, pathExtentPoints } from "./helpers/glyph-extent.js";

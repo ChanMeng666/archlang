@@ -16,7 +16,8 @@
  * as the messages round them ({@link mm}). Reads only; `lint()` never sees it.
  */
 
-import { connectorClearWidth, DEFAULT_CLEAR_ALLOWANCE_MM, rectOf } from "../analyze.js";
+import { connectorClearWidth, DEFAULT_CLEAR_ALLOWANCE_MM } from "../analyze.js";
+import { rectOf } from "../analyze/size-rect.js";
 import { frontClearanceMm, isTallUnit } from "../fixtures-catalog-facts.js";
 import type { DeclaredObstacle } from "../furniture-relation.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/door-rects.js";
@@ -42,7 +43,8 @@ import {
 } from "./clearance-measure.js";
 import { buildLintContext, type LintContext, type LintRule } from "./context.js";
 import { deficitMm, mm } from "./measure.js";
-import { climbRise, endsHere } from "./shaft-neighbours.js";
+import { climbRise } from "./shaft-neighbours.js";
+import { endsHere } from "./shaft-climbs.js";
 import { storedBehind } from "./reach-in-closet.js";
 import { landingGoings, leastRun, minimumRun, runLength, storeyStairs } from "./stair-facts.js";
 import { approachColumns } from "./standing-columns.js";

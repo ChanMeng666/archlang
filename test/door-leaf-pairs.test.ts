@@ -3,10 +3,11 @@
  * access edge, one entrance, one threshold for the walk, read exactly as `door … double` of the same
  * span is. What is drawn, and the rules about one leaf, still see two doors.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { describe as describePlan, lint, planToJson } from "../src/index.js";
-import { EXTERIOR_NODE, resolvePlan } from "../src/analyze.js";
+import { EXTERIOR_NODE } from "../src/analyze.js";
 import { doorSwing } from "../src/geometry.js";
 import { isDoubleDoorPair } from "../src/geometry/swing-overlap.js";
 import type { RDoor } from "../src/ir.js";

@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { hostInfoForWalls, hostSegmentForWalls, isOnSomeWall, WallGrid, type WallLike } from "../src/geometry.js";
+import { hostInfoForWalls, WallGrid, type WallLike } from "../src/geometry.js";
+import { hostSegmentForWalls, isOnSomeWall } from "../src/geometry/host-wall.js";
 import { runs } from "./setup/fast-check.js";
 
 /**

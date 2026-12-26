@@ -1,12 +1,12 @@
 /** dims auto — witness lines terminate on the facade. */
 
+import { resolve } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import { distPointToWallSegment, segmentsOfWall } from "../src/geometry.js";
 import type { Point } from "../src/ast.js";
 import type { Scene } from "../src/scene.js";

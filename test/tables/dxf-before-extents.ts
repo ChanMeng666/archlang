@@ -8,16 +8,16 @@ export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: st
   ["examples/aquarium.arch", "13c2b00514d66592e6abbc715d171b51aee4a3e1287105c75e49a68257df767f"], // RM9.520: two openings on arcs move 21 mm onto them (was d8653a51)
   ["examples/attached.arch", "856a7a69e036bed60e0297f2e48bdb53a8a2bf27a6a790a2fe80d05aafa35324"],
   ["examples/bungalow.arch", "f79a98bcd55d29c332ec9e1479d5d80f9aa872d8b14d38e3019886d3275bbbee"],
-  ["examples/classroom-block.arch", "498760f3f9f7db7cc0ad29e068f1c24d74e6c5f0098c5c9a74dc2837a34daff5"], // RM9.510: a free wall end stops on its last point (was 3f4240d6).
+  ["examples/classroom-block.arch", "605d276f7f25a72fd0915448664c777b8704edf8690856704ff29efe54426aed"], // RM9.542: its first pupil pan stands 25 mm along its wall (was 3f4240d6)
   ["examples/clinic.arch", "bb0307e881c6a16faa2a91394a1ee7cdac093cd9b53a31589c1a2fa52d30dcd0"],
   ["examples/corner-cafe.arch", "8714677badb662380035d883bff4660c28ba487487065494058e47ad7f862b14"],
   ["examples/courtyard-family.arch", "23d176ceb64301d2362f8a0bf20827b1b7ea0aa0fc4f9eaffbf01578ee6721bd"],
   ["examples/courtyard-house.arch", "d2b9ae691a15d65602196a99846a8448fa0ace6cbf55ab67d2958095f1b9967e"],
   ["examples/furnished-flat.arch", "ccdebc3ed03f83d03b18bedd40cf10de7e2d2d5125d405d5011558eee70a5863"],
   ["examples/gallery-l.arch", "26e63719053aff6ba399a5ad88e208cbbf54fafb27ac033e149f001f5a4dbf54"],
-  ["examples/garden-house.arch", "ad9ad0a71d36afbb369adaf0cc00faeab484498070614e6badfec3b8c675a183"],
+  ["examples/garden-house.arch", "983c190e11dc8d67adaecc0d843e4b27596dce4d8ecd4d5b5660778ee9600e5a"], // RM1.5b: -12395.01675 prints -12395.0168, away from zero (was ad9ad0a7)
   ["examples/garden-loft.arch", "3741f49d78dc032ec352fce41c717a437285d6810a25eb738361493c207f2b41"],
-  ["examples/hexagon-pavilion.arch", "0a46c758359ad9971c7416eb58eb6e67c783459614a3f727e0d8cd979c636c64"], // RM9.510: a free wall end stops on its last point (was 62e33d1d).
+  ["examples/hexagon-pavilion.arch", "62e33d1d10f36f768462d1c9c842170a4453ab8914eb3479850668e68d2f136e"],
   ["examples/hillside-villa.arch", "9e3ee8b301ecb1792f9c45ba29b941bfc81147972f30f8356eeae5737c083cb6"], // RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9)
   ["examples/imports.arch", "e37d05c493d28710f71d5ceda0f3ff0415555c310f495461398e787eb081de96"],
   ["examples/knob-flat.arch", "6e320719267586822f1f25c414dd4a6bc0a129703c918a688554deba990571f2"],
@@ -31,7 +31,7 @@ export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: st
   ["examples/parametric.arch", "b85b038419632e5c9b125542bdda486b1cda0eb18ecb3a146fe044dc788896bc"],
   ["examples/practice-office.arch", "d3314251e60198accfec7b6bd446435c0dc197bf73e1cee805eb88ee22838f40"],
   ["examples/relational.arch", "bd380d0bfd98f5699861effed7caadd9bbcfb4f28f182af2c10fd9688be0f20b"],
-  ["examples/remodel.arch", "b2fe44fdf33976e484bb09f11a7dc0b84a21d27f03ba34cba0b7d0dfa98425f9"], // RM9.510: a free wall end stops on its last point (was 9bc9c03d).
+  ["examples/remodel.arch", "9bc9c03d142820cb74d51aab7df91333005facfe3520b3277acc535f8a8704a5"],
   ["examples/sheet-notes.arch", "4369e301f8a230eb43c86f4580ffee4fe17feb157b85e9f391b829d150ec85bb"],
   ["examples/studio.arch", "d65e6bc45cdef1ce8f6f17407a679bfa57ae1f09db33f934348e61a81c2157e9"],
   ["examples/terrace-row.arch", "1beaa0371ac33df7edd07f40b8e3b739dab7bc8515c768405b5baaacf759930f"],
@@ -64,7 +64,7 @@ export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: st
   ["inline:collar-edge-snap", "0d7493886e6db279ad7196bf890bc121c11d73b6edba9f312a41b6ec7f976430"],
   ["inline:attic-before", "193af53032c5f63a97e12689fc8eeadfc0461f240ec899298bc0fb120033455c"],
   ["inline:attic-flat-2000", "193af53032c5f63a97e12689fc8eeadfc0461f240ec899298bc0fb120033455c"],
-  ["inline:attic-partition-void", "c14ce5b2cb4f93436d6a591422e8d1b92b40c6721dcd1de4a6038ccf44077680"], // RM9.510: a free wall end stops on its last point (was 99393791).
+  ["inline:attic-partition-void", "993937916692da958945c5c5e4e8408be17187f599d564d91ba76a89ff4f6ea2"],
   ["inline:attic-partly-covered", "2cb9b7c577b7a60f60532a2430e3a2dbb307b6da33276c50a21b25f5e087c96b"],
   ["inline:woflv-no-use", "a1aae37002393e6c59787599b3b73fb01d5c55d180ae239735488da938c6e530"],
   ["inline:woflv-storage", "b8acfde6ae92e98418b13029501ec095a5266180a1a65144e3f45a6a8e5fa411"],

@@ -210,7 +210,8 @@ function extrudeWalls(st: Storey, out: Face[]): void {
       const base = `L${st.index}:${w.id}#${ci}`;
       // Below the opening: a window's sill wall. A door and a cased opening start at the
       // floor, so `sill` is 0 and nothing is emitted; under a door on a landing, the wall below it.
-      extrudeLoops(ring, elev, elev + sill, "wall", `${base}s`, out);
+      // No higher than the wall: a door on a landing of a stair that climbs past a storey can stand over it.
+      extrudeLoops(ring, elev, elev + Math.min(sill, h), "wall", `${base}s`, out);
       // Above it: the header. Nothing when the opening runs the full height of its wall,
       // which is a cased opening's default.
       extrudeLoops(ring, elev + head, elev + h, "wall", `${base}h`, out);

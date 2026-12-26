@@ -19,14 +19,14 @@
  * either way, fails.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { renderSvg } from "../src/backends/svg.js";
 import { renderAscii } from "../src/backends/ascii.js";
 import { toDxf } from "../src/export/dxf.js";
 import { toPdf } from "../src/export/pdf.js";
-import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import type { PathLoop, Scene, SceneNode } from "../src/scene.js";
 import { rotateNode } from "../src/elements/furniture.js";
 import { dxfEntities } from "./helpers/dxf.js";

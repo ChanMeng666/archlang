@@ -3,7 +3,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { bestPaths, type Digraph } from "../src/algebra/paths.js";
-import { BOOLEAN, MAX_MIN, MIN_PLUS, type OrderedSemiring } from "../src/algebra/semiring.js";
+import { MAX_MIN, MIN_PLUS, type OrderedSemiring } from "../src/algebra/semiring.js";
+import { BOOLEAN } from "../src/algebra/semiring-boolean.js";
 import { lexicographic } from "../src/algebra/lexicographic.js";
 import {
   bfs,

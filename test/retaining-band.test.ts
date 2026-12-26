@@ -9,20 +9,20 @@
  * back from what each backend writes: the SVG's elements, the DXF's entities and the PDF's page ops.
  */
 
+import { resolve, resolveAll, resolvePlan } from "../src/resolve-full.js";
 import { inflateSync } from "node:zlib";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, registerElement } from "../src/index.js";
 import { BUILTIN_DEFS } from "../src/elements/defs.js";
-import { evaluationSteps, resolve, resolveAll } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { link } from "../src/import.js";
 import { NULL_WORLD } from "../src/world.js";
 import { soilBands } from "../src/elements/wall-soil-band.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
-import { resolvePlan } from "../src/analyze.js";
+import { toScene } from "../src/scene-plain.js";
 import { drawUnits } from "../src/draw-budget.js";
-import { compileWork } from "../src/pipeline.js";
+import { compileWork } from "./helpers/compile-work.js";
 import { toDxf } from "../src/export/dxf.js";
 import { toPdf } from "../src/export/pdf.js";
 import { arcContainsRay, arcOffset, arcSteps, arcTessellate, distPointToArc } from "../src/geometry/arc.js";

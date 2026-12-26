@@ -59,7 +59,26 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum"
   // `outdoor` and `fence` travel since RM3.1; what does not is their order against a room, a piece.
   ["outdoor order", "outdoor id=o lawn at (5000,0) size 2000x2000\n  room id=r2 at (9000,0) size 1000x1000"],
   ["fence order", "fence id=f picket { (5000,0) (7000,0) }\n  furniture id=b bed at (5500,0) size 1000x2000"],
-  ["place", "component bay() { column id=k at (0,0) size 300x300 }\n  place bay() as a at (5000,0)"],
+  // RM3.1 second half: a `place` is carried (`components`/`instances`), so what is left to report is
+  // the nested one the record cannot hold, an order no position restates, and the parameters.
+  [
+    "place",
+    "component bay() { column id=k at (0,0) size 300x300 }\n  component row() { place bay() as i at (0,0) }\n  place row() as a at (5000,0)",
+  ],
+  [
+    "place order",
+    "furniture id=b bed at (500,500) size 1000x2000\n  component bay() {\n    room id=x at (0,0) size 1000x1000\n    furniture id=c bed at (100,100) size 400x400\n  }\n  place bay() as a at (5000,0)\n  room id=r2 at (9000,0) size 1000x1000",
+  ],
+  [
+    "component arguments",
+    "component bay(w) { column id=k at (0,0) size w x 300 }\n  place bay(300) as a at (5000,0)\n  place bay(400) as b at (6000,0)",
+  ],
+  // RM3.1, review round 2: the way back writes `walls from rooms` before the openings, so an
+  // opening written before a statement that derives one comes back after the derived one.
+  [
+    "opening order",
+    "room id=p at (4000,0) size 3000x3000\n  room id=q at (7000,0) size 3000x3000\n  opening id=ro on q.bottom at center width 900\n  walls from rooms exterior 200 partition 100 { open id=o between p and q }",
+  ],
   ["auto id", "furniture bed at (5500,0) size 1000x2000"],
   ["zone", 'zone west "West" { room id=z at (5000,0) size 2000x2000 }'],
   ["axes", "axes { x at 0, 4000 y at 0 }"],
@@ -244,11 +263,15 @@ describe("every clause is reported on the plan that has it, and alone", () => {
   place bay() as b at (2000,0)
 }
 `;
-    // And the `place`s themselves (RM3.1): the document holds their rows, flattened, not them.
-    expect(planToJson(source).dropped).toEqual([
-      { clause: "stair", count: 2, ids: ["a.s", "b.s"] },
-      { clause: "place", count: 2, ids: ["a", "b"] },
-    ]);
+    // The `place`s themselves are carried (RM3.1, `components`/`instances`), so they are not reported;
+    // a component's body has no member for a stair, so the stair still is.
+    expect(planToJson(source).dropped).toEqual([{ clause: "stair", count: 2, ids: ["a.s", "b.s"] }]);
+    expect(planToJson(source).json?.instances?.map((p) => p.name)).toEqual(["a", "b"]);
+    // A carried `place` on a plan that drops nothing else has no report at all.
+    expect(
+      planToJson(planWith("component bay() { column id=k at (0,0) size 300x300 }\n  place bay() as a at (5000,0)"))
+        .dropped,
+    ).toBeUndefined();
   });
 });
 

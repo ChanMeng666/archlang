@@ -15,7 +15,9 @@ import { BUILTIN_REGISTRY } from "../src/registry.js";
 import type { RRoom } from "../src/ir.js";
 import { clearInputOf } from "../src/room-clear.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
-import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
+import { resolveAll } from "../src/resolve-full.js";
+import { clearResolveCache } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { NULL_WORLD } from "../src/world.js";
 
 const plan = (body: string): string => `plan "t" {\n${body}\n}\n`;

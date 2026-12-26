@@ -24,6 +24,7 @@
  *  5. **Determinism** with the optional clipper2 backend registered *and* cleared.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { lintCodes as codes } from "./helpers/diag.js";
 import { afterAll, describe as suite, expect, it } from "vitest";
 import {
@@ -46,7 +47,6 @@ import type { SceneNode } from "../src/scene.js";
 import { DOOR_KINDS, DOOR_KIND_CLAUSES } from "../src/grammar/tokens.js";
 import type { RDoor } from "../src/ir.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 
 /** A two-room plan whose middle partition hosts the door under test. */
 const plan = (door: string, extra = ""): string =>

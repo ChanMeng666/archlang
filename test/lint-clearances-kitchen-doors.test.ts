@@ -5,12 +5,14 @@
  * on, its boundaries and its words, and the first-contact audits' rows each one catches.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { type Diagnostic, describe as describePlan, ERROR_CATALOG, lint, repair, type World } from "../src/index.js";
-import { type AccessEdge, rectOf, resolvePlan } from "../src/analyze.js";
+import type { AccessEdge } from "../src/analyze.js";
+import { rectOf } from "../src/analyze/size-rect.js";
 import { doorLandingRect, openingBlock } from "../src/geometry/door-rects.js";
 import type { RFurniture, ROpening } from "../src/ir.js";
 import { clearancesClear, windowBands, windowCover } from "../src/lint/clearance-measure.js";
@@ -359,7 +361,9 @@ suite("W_DOORWAY_BLOCKED on a leaf-less opening (PS2.11e)", () => {
     expect(ds[0]!.message).toBe(
       'The opening between "Study" and "Entry" is blocked — the approach needs 300 mm clear on each side but "desk" leaves 50 mm (250 mm short).',
     );
-    expect(ds[0]!.hints![2]).toContain("Or move the opening along its wall");
+    // RM9.553: a desk cut by 250 mm of its 800 would be no desk, so no line offers to shrink it.
+    expect(ds[0]!.hints![1]).toContain("Or move the opening along its wall");
+    expect(ds[0]!.hints!.join(" ")).not.toContain("shrink");
   });
 
   it("an authored piece id is the hint's handle", () => {

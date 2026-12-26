@@ -683,7 +683,7 @@
       "name": "hillside-villa",
       "source": {
         "path": "examples/hillside-villa.arch",
-        "sha256": "ce24ae173132c8d755564ee7f7643e6355080e104f8b7f916148bf8057d30f75"
+        "sha256": "53fc93426ee3f13d7dd9fa9f47770b91c61924ebfde050c6991d0663420213ad"
       },
       "posters": [
         {
@@ -1581,8 +1581,8 @@
         "level": 4,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "f339f37fe1898491a7537d30552d1462112ea64d7da72eae87233f65d85e65aa",
-        "pixelsSha256": "310ea1298ac712c0fee8e81f67fcdf32b50251762138b6d2a2d707308ab818cd"
+        "sha256": "62259fb3994925b922b84ffd4071e95f65ec91da1a2ef03282ddfc2917afe0ff",
+        "pixelsSha256": "f81c11be0df4614901eb06d8de20c277992be682a4a8b71349d962129824464e"
       },
       "files": [
         {
@@ -1605,9 +1605,9 @@
         },
         {
           "path": "renovation.plan.png",
-          "bytes": 956257,
-          "archlang": "1.78.0",
-          "archlang3d": "0.16.0"
+          "bytes": 956217,
+          "archlang": "1.75.0",
+          "archlang3d": "0.13.0"
         }
       ]
     },

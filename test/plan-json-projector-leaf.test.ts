@@ -1,6 +1,6 @@
 /**
  * **The Plan JSON projector is a leaf.** `to-json.ts` turns a resolved plan into Plan JSON; it
- * must not load the validator (`from-json.ts`), which it reads nothing from. The parser stays only behind `analyze.ts`'s `resolvePlan` and `import.ts`, the projector's source-reading inputs (`src/ir.ts` imports no parser). A
+ * must not load the validator (`from-json.ts`), which it reads nothing from. The parser stays only behind `resolve-full.ts`'s `resolvePlan` and `import.ts`, the projector's source-reading inputs (`src/ir.ts` imports no parser). A
  * stray import of a printer helper from `emit.ts` once pulled both in. Structural, with the
  * walk `describe-overlay-blind.test.ts` uses.
  */
@@ -53,16 +53,16 @@ describe("the Plan JSON projector is a leaf", () => {
     expect(closure(resolve(SRC, "ir.ts"), new Set([imp])).has(parser)).toBe(false);
   }, 30_000);
 
-  it("to-json.ts reaches the parser only through analyze.ts (resolvePlan, its input) and import.ts", () => {
+  it("to-json.ts reaches the parser only through resolve-full.ts (resolvePlan, its input) and import.ts", () => {
     const parser = resolve(SRC, "parser.ts");
-    const analyze = resolve(SRC, "analyze.ts");
+    const full = resolve(SRC, "resolve-full.ts");
     const imp = resolve(SRC, "import.ts");
     const direct = runtimeImports(resolve(SRC, "plan-json/to-json.ts"));
     expect(direct).not.toContain(parser);
     expect(direct).toContain(resolve(SRC, "ir.ts"));
-    expect(mods.has(analyze)).toBe(true);
+    expect(mods.has(full)).toBe(true);
     expect(mods.has(imp)).toBe(true);
-    expect(closure(resolve(SRC, "plan-json/to-json.ts"), new Set([analyze, imp])).has(parser)).toBe(false);
+    expect(closure(resolve(SRC, "plan-json/to-json.ts"), new Set([full, imp])).has(parser)).toBe(false);
   }, 30_000);
 
   it("the walk can see the edge where it exists (emit.ts loads both)", () => {

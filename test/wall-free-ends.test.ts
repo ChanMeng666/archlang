@@ -12,10 +12,11 @@ import { wallCorners } from "../src/geometry/corners.js";
 import { wallEndFaces } from "../src/geometry/free-ends.js";
 import { boxesMeet } from "../src/geometry/grid-index.js";
 import { compile, describe as describePlan, joinWallSet, lint, resolvePlan, toDxf } from "../src/index.js";
-import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { drawnView } from "../src/ir/sheet.js";
 import { wallEndsOf } from "../src/ir/side-tables.js";
 import { parse } from "../src/parser.js";
+import { resolveAll } from "../src/resolve-full.js";
 
 type Pt = readonly [number, number];
 type Bow = { r: number; dir: "cw" | "ccw"; major?: boolean };

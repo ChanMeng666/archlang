@@ -7,10 +7,11 @@
  * pass because the read never ran.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, type Diagnostic, format, impact, lint, planToJson } from "../src/index.js";
-import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { renderGbnf } from "../scripts/gen-gbnf.js";

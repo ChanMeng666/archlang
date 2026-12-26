@@ -29,7 +29,7 @@ const BASELINE: [digest: string, row: string][] = [
   ["ed91550f13f40de3c6edb90d7499f59621ec1350c1fc10a47c05bbc17df25e12", "winders between the flights"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 15f64466).
   ["9a00e58de716108a937222572f8d929e851092369421f8832bddc14837820a43", "winders at the end"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 1bb46139).
   // RM8.8d: the door stands 50 mm off its wall's line and now cuts the wall right through (was f3d3f933; with the cut back at the opening's own point it returns).
-  ["18bfaa63c4cdccd06953a46987c8698e9d4ca7f09e45fbb013f8cdd2207d8d27", "a door on the landing"], // RM9.510: a free wall end stops on its last point (was 13db6337). RM9.528: what lights a room, stair arrivals and slides that fit (was 00bb364e). RM9.520: a door written 50 mm off its wall is drawn in it (was 62e35c75)
+  ["13db6337a6422a942c7db49dd76fd7b61cd6eba55952c7b7b29ff696a3c84aff", "a door on the landing"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 00bb364e). RM9.520: a door written 50 mm off its wall is drawn in it (was 62e35c75)
   ["3e505be830b8045fc8004c270b11fb873fdb5bd45807c7580f893adb8cc5df66", "furniture and a door under the flights"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 078fde7a).
   ["ec418e55367846e3b5181830e2eb157dc72a722d32106d302d577848dc0c3ac5", "`risers` as a name"],
 ];

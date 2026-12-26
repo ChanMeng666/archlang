@@ -31,7 +31,8 @@
  * disagree about which way a window looks.
  */
 
-import { pointOnRoomEdge, roomUses } from "../../analyze.js";
+import { pointOnRoomEdge } from "../../analyze.js";
+import { roomUses } from "../../analyze/room-uses.js";
 import { windowServesRoom } from "../../analyze/connector-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { RRoom } from "../../ir.js";

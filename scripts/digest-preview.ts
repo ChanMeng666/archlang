@@ -25,6 +25,9 @@
  * text-only change (below) that no selected test can read: nothing runs, the report says what was left out and why, and
  * the exit is 0.
  *
+ * After the moved rows it lists the LINES that hold them: several laws read one row of `test/corpus-digests/`,
+ * so one changed plan is many moved rows and one line (card RM9.579).
+ *
  * It is a PREVIEW. A row this lists is a finding to explain (`docs/testing.md` § 3), never a re-pin. The
  * report is in file order and declaration order whatever `--jobs` is, so it is deterministic; only the
  * timings vary.
@@ -51,6 +54,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   aliases,
   digestFiles,
+  pinLines,
   pinsOf,
   readTree,
   setupFiles,
@@ -301,6 +305,8 @@ if (JOBS === 1) {
 const secs = (Date.now() - started) / 1000;
 
 const moved = results.flatMap((r) => r.moved.map((m) => ({ file: r.file, ...m })));
+/** The lines to look at: a digest several laws read (`test/corpus-digests/`) is many moved rows and one line. */
+const lines = pinLines(tree, moved);
 const failed = results.flatMap((r) => r.failed.map((f) => ({ file: r.file, ...f })));
 const unloadable = results.flatMap((r) =>
   r.unloadable === undefined ? [] : [{ file: r.file, message: r.unloadable }],
@@ -317,6 +323,7 @@ if (JSON_OUT) {
       tests,
       skipped,
       moved,
+      lines,
       failed,
       unloadable,
       notRun,
@@ -335,6 +342,15 @@ if (JSON_OUT) {
       console.log(
         `  ${r.file} > ${r.test}${r.where ? ` ${r.where}` : ""}\n    pinned ${r.pinned}\n    now    ${r.now}`,
       );
+    }
+  }
+  if (lines.length > 0) {
+    console.log("\nThe lines that hold them (file:line, row name, pinned, now, moved rows that read it):");
+    for (const l of lines) {
+      if (l.at.length > 1)
+        console.log(`  ${l.at.length} lines hold this value; the moved rows above say which of these names moved:`);
+      for (const a of l.at) console.log(`  ${a.line}${a.row ? ` ${a.row}` : ""}`);
+      console.log(`    pinned ${l.pinned}\n    now    ${l.now}  (${l.rows} rows)`);
     }
   }
   if (failed.length > 0) {

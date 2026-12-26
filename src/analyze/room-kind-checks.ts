@@ -5,7 +5,8 @@
 import type { UseKind } from "../ast.js";
 import type { BBox } from "../geometry/rect.js";
 import { rectInsidePolygon } from "../geometry/polygon.js";
-import { roomRing, ROOM_CONTAINMENT_SLACK_MM, roomUses } from "./rooms.js";
+import { roomRing, ROOM_CONTAINMENT_SLACK_MM } from "./rooms.js";
+import { roomUses } from "./room-uses.js";
 import type { RoomBox } from "./rooms.js";
 import { openAir } from "./room-kinds.js";
 import type { RoomName } from "./room-kinds.js";

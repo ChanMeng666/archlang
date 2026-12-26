@@ -176,6 +176,12 @@ export const ATTRIBUTE_KEYWORDS = [
   "stacked",
   "levels",
   "fixed",
+  // `keep site setback front|side|rear … | coverage max … | far max …` (ADR 0038): contextual as
+  // the words above; `site`, `front`, `side` and `max` are already words of the language.
+  "setback",
+  "coverage",
+  "far",
+  "rear",
   // `wall … status existing|demolish|new` and `walls from rooms … status <s>` (preview-and-remodel
   // B3a), and the last clause of `roof` and `roof_window` (RM9.306): leads the clause; its values (`WALL_STATUSES`) are in `enum`.
   "status",
@@ -793,9 +799,16 @@ export const KEEP_WORDS = {
     "on-axis": ["on", "axis"],
     stacked: ["stacked"],
     fixed: ["fixed"],
+    "site-setback": ["site", "setback"],
+    "site-coverage": ["site", "coverage"],
+    "site-far": ["site", "far"],
   },
   measures: ["width", "depth"],
   levels: ["on", "levels"],
+  /** The sides of the lot a `keep site setback` may name, in the order `arch fmt` prints them. */
+  sides: ["front", "side", "rear"],
+  /** The word before the number `keep site coverage` and `keep site far` declare. */
+  limit: "max",
 } as const;
 
 /** The `keep` grades, weakest last; the first is the default (ADR 0033 decision 3). */

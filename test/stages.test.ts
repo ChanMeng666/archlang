@@ -123,6 +123,8 @@ describe("the stage ladder and the per-rule table", () => {
       W_IMPORT_DROPPED: "brief",
       // RM9.548: a key of a Plan JSON document, raised before there is a plan.
       W_JSON_UNKNOWN_KEY: "brief",
+      W_JSON_RENAMED_ID: "brief",
+      W_JSON_SWING_CONFLICT: "brief",
       W_WHILE_DEPRECATED: "brief",
       W_REASSIGN_DEPRECATED: "brief",
       W_AXES_DIFFER: "brief",

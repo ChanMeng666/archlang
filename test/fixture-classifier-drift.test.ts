@@ -7,10 +7,11 @@
  * must be made here, deliberately — and (b) glyph categories ⊆ catalog keys.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve, type RFurniture } from "../src/ir.js";
+import type { RFurniture } from "../src/ir.js";
 import { FIXTURE_CATEGORIES, hasFixtureGlyph } from "../src/elements/fixtures-glyphs.js";
 import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
 import { canonicalFixture } from "../src/elements/fixture-families.js";

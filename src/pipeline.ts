@@ -11,12 +11,13 @@
  *
  * Pure, synchronous and isomorphic — see `compile()`'s own doc comment in
  * `index.ts` for the full contract; nothing here differs from what it always was.
- * {@link compileWork} runs the same pipeline with the drawing's work counters
+ * `compileWork` (`test/helpers/compile-work.ts`) runs the same pipeline with the drawing's work counters
  * (`src/compile-work.ts`) handed down; the result is the same with or without them.
  */
 
 import { parse } from "./parser.js";
-import { drawnView, lineWeightOutOfRange, resolveAll } from "./ir.js";
+import { drawnView, lineWeightOutOfRange, resolveAllWith } from "./ir.js";
+import type { SiteKeepReader } from "./keep.js";
 import type { PlanResolution, ResolvedPlan } from "./ir.js";
 import { drawScene, planTheme } from "./scene-build.js";
 import { levelCaptions, type Spoken } from "./describe/caption.js";
@@ -117,24 +118,6 @@ function apiLineWeightOutOfRange(
 }
 
 /**
- * The drawing's work counters of one uncached {@link compileUncachedWithoutErrorCard} run over `source`
- * ({@link CompileWork}, summed over every storey drawn): counts of the geometric tests the
- * costliest drawing loops make, never a time. Read by the pinned work-count table
- * (`test/tables/work-counts.json`) only; `compile()` itself never reads them. Pure: a fresh set
- * of counters per call. An error draws nothing and counts nothing; `view` is ignored, as this
- * run is handed no axonometric drawer.
- *
- * @internal Not part of the package surface (`src/index.ts` does not export it).
- */
-export function compileWork(source: string, opts: CompileOptions = {}): CompileWork {
-  const work = newCompileWork();
-  // The card (`onError: "svg"`, compile-uncached.ts) draws after the drawing and counts nothing,
-  // and only `work` is returned, so the pipeline without it counts the same.
-  compileUncachedWithoutErrorCard(source, opts, work);
-  return work;
-}
-
-/**
  * A layer drawn over each storey once it is drawn (RM9.74: the opt-in headroom lines,
  * `src/overlays/headroom.ts`). Handed every storey before any is drawn, it returns the primitives it
  * may draw (`units`, added to the drawing budget's estimate), its own diagnostics, and, unless one is
@@ -162,9 +145,11 @@ export type StoreyLayer = (
 
 /**
  * One compile, uncached, without the error card; `work`, when given, counts the drawing's work
- * (see {@link compileWork}); `layer`, when given, draws over every storey ({@link StoreyLayer}); `iso`, when
+ * (see `compileWork`); `layer`, when given, draws over every storey ({@link StoreyLayer}); `iso`, when
  * given, draws `opts.view`'s axonometric, and without it `opts.view` is ignored (RM9.447); `walks`, when given,
- * draws the `circulation` overlay, and without it that overlay is not drawn; `spoken`, when given, is the words an accessible drawing is read aloud in, and without it the `<desc>` keeps `describe()`'s ids and no `dims auto` figure is named (card RM7.1, `src/describe/spoken.ts`). `opts.onError` is not read here: a plan with an error has
+ * draws the `circulation` overlay, and without it that overlay is not drawn; `spoken`, when given, is the words an accessible drawing is read aloud in, and without it the `<desc>` keeps `describe()`'s ids and no `dims auto` figure is named (card RM7.1, `src/describe/spoken.ts`); `site`, when
+ * given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`), and without it each is
+ * reported as not checked, never as holding (`evaluateSiteKeeps`, `src/keep.ts`). `opts.onError` is not read here: a plan with an error has
  * `svg === ""`, as it has when `onError` is unset. `compileUncached` (`compile-uncached.ts`) is
  * this result with `onError: "svg"`'s card drawn into `svg` (card 3.19: in a module of its own, so
  * a bundle which never asks for the card, the playground's compiler chunk, `src/compile-path.ts`,
@@ -178,6 +163,7 @@ export function compileUncachedWithoutErrorCard(
   iso?: typeof toIso,
   walks?: CirculationWalks,
   spoken?: Spoken,
+  site?: SiteKeepReader,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
   // global mutation. Absent plugins/backend collapse to the built-in behavior.
@@ -193,7 +179,7 @@ export function compileUncachedWithoutErrorCard(
   // resolve (AST→IR, the single place semantics live) → render. `resolveAll` is the
   // level-aware resolve: one ResolvedPlan per `level` block (none → one plan, as before).
   const linked = plan ? link(plan, world, registry) : null;
-  const resolved = linked ? resolveAll(linked.plan, registry, world) : null;
+  const resolved = linked ? resolveAllWith(site, linked.plan, registry, world) : null;
   // A terrain no wall stands on yields to an error the stages report (parse, import, resolve; RM9.112,
   // RM9.124 (1)): any of them may have dropped the wall that stands on it, and they are the errors
   // `resolvePlan()` sees too. The errors only `compile()` adds below, from its options and budgets (a

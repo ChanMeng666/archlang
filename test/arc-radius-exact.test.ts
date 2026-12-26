@@ -1,10 +1,10 @@
 /** arc radius — exact semicircle on a Pythagorean chord; arc radius — the exact tie is built as the exact semicircle, whichever way hypot rounds; arc radius — the… */
 
+import { resolve } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it, vi } from "vitest";
 import { applyFixes, compile } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import { arcFromChord, arcSteps, arcTessellate } from "../src/geometry/arc.js";
 import type { Point } from "../src/ast.js";
 import type { SceneNode } from "../src/scene.js";

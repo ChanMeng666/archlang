@@ -3,13 +3,13 @@
  * wall, the symbol, `describe()` and `lint()` all read it. The hole was put there by card RM8.8d; the
  * rest still read the point as written, which the grid leaves beside a slanted or curved wall.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
 import { doorLeaves } from "../src/geometry.js";
 import { edgeStart } from "../src/geometry/band.js";
 import { compile, describe as describePlan, lint, planToJson } from "../src/index.js";
 import type { RDoor, ROpening, RWindow } from "../src/ir.js";
-import { resolvePlan } from "../src/analyze.js";
 import { joinWallSet } from "../src/wall-join.js";
 
 const KINDS = ["door", "window", "opening"] as const;

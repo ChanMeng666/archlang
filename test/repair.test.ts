@@ -1,8 +1,8 @@
 /** arch repair. */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, format, repair, lint } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import type { RFurniture } from "../src/ir.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 import { newRepairErrors } from "../src/repair-check.js";

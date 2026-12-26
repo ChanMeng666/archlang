@@ -2043,8 +2043,9 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  * "Startup chunks" are the files index.html names AND everything they import statically, walked
  * through the built files (card PG5a): no lazy heavyweight (three.js, CodeMirror, glTF-Transform,
  * pdfkit and the PDF exporter, the takeoff panel) is reachable from them, from the `import()`s a visit
- * makes on its first use (compiler, describe, compile worker, examples, samples and header actions),
- * from the files embed.html names, nor, but for the editor itself, from the editor's chunk.
+ * makes on its first use or just after it (compiler, describe, compile worker, examples, samples and
+ * header actions), from the files embed.html names, nor, but for the editor itself, from the editor's
+ * chunk.
  *
  * Five size gates, all on SUMS of gzip sizes, never per chunk (a per-chunk ±1 % fired on ordinary
  * core growth, a re-bless hazard that teaches re-blessing; a sum is indifferent to the bundler
@@ -2052,8 +2053,9 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  *
  * - `viewBudget` (60,000 B, PS-D5 / PG-D7): the view path — what the entry and every preload
  *   reach, the whole startup set since MP5 — is a hard ceiling, not a growth allowance.
- * - `compilerPathBudget`: the view path and the static imports of both the compiler and describe
- *   chunks, including the chunks themselves. The baseline file records how the ceiling was set.
+ * - `compilerPathBudget`: the view path and the compiler chunk with what it imports statically. The
+ *   describe chunk is not on it: it loads after the first drawing. The baseline file records how the
+ *   ceiling was set.
  * - `embedPathBudget`: what embed.html's script and preloads reach. The embed loads the compiler
  *   without the describe chunk.
  * - `firstUsePathBudget` (card RM0.7f): that compiler path and the header actions with what they
@@ -2242,8 +2244,19 @@ test.describe("startup chunks", () => {
     for (const file of booted)
       expect(imports(file, DYNAMIC), `${file} imports the lint chunk by name`).not.toContain(lintChunk);
     const lintReach = reach([lintChunk]);
-    for (const file of viewPath)
-      expect(lintReach, `the lint chunk (the worker runs it) imports the view path's ${file}`).not.toContain(file);
+    // The site keeps' reader (site-keeps-core.ts) is a chunk of its own, which the worker imports by
+    // its URL for a source that writes `keep site` and which the lint chunk imports. The page loads it
+    // through a dynamic import on its view path (site-keeps-page.ts).
+    const siteKeeps = one(/^site-keeps-core-[\w-]{8}\.js$/, "one site-keeps-core chunk");
+    const viewDynamic = viewPath.flatMap((file) => imports(file, DYNAMIC));
+    expect(viewDynamic, "the view path imports the site keeps' reader dynamically").toContain(siteKeeps);
+    expect(firstUsePath, "the site keeps' reader is not on the first use's path").not.toContain(siteKeeps);
+    expect(booted, "the site keeps' reader is loaded by no boot import").not.toContain(siteKeeps);
+    // Every chunk the worker runs, whether it imports it by name or by URL, reaches none of the view
+    // path's: one that does needs a document, the worker fails and the page compiles in its place.
+    for (const chunk of [compiler, describes, lintChunk, siteKeeps])
+      for (const file of viewPath)
+        expect(reach([chunk]), `${chunk} (the worker runs it) imports the view path's ${file}`).not.toContain(file);
     // Its code, not only its door: a string only a lint rule (and the catalogue and suggest, which
     // edit mode loads) writes, checked in its source first, is in what the lint chunk reaches and
     // in nothing a first use or a boot import loads.
@@ -2283,6 +2296,12 @@ test.describe("startup chunks", () => {
     expect(JSON.stringify(got), "the built lint is the core's").toBe(
       JSON.stringify(core.lint(BEDROOM, { profile: "", noCache: true })),
     );
+    // The site keeps' chunk, run the same way: it publishes the reader under the door's key.
+    const READER = "__archlangSiteKeeps";
+    delete published[READER];
+    // A query, so the module runs again: the lint chunk above has already imported it.
+    await import(`${pathToFileURL(join(DIST, siteKeeps)).href}?again`);
+    expect(typeof published[READER], "the built site-keeps chunk publishes the reader").toBe("function");
     // The built describe chunk, run the same way (describe-core.ts `DESCRIBE_KEY`): the core's facts.
     expect(readFileSync(join(DIST, workerChunk), "utf8"), "the worker reads describe under its key").toContain(
       FACTS_KEY,
@@ -2333,7 +2352,7 @@ test.describe("startup chunks", () => {
       ["src/view/iso.ts", "plan-oblique axonometric", pressReach, firstUseAndEmbed],
       ["src/lint/rules/circulation-facts.ts", "the bottleneck is the", lintReach, firstUseAndEmbed],
       ["src/lint/rules/doors.ts", "Pocket door has nowhere to slide", lintReach, firstUseAndEmbed],
-      ["src/plan-json/to-json.ts", "Plan JSON carries one body per component", reach([lazy3d]), firstUseAndEmbed],
+      ["src/plan-json/to-json.ts", "Plan JSON cannot carry the walls", reach([lazy3d]), firstUseAndEmbed],
       // The opt-in clear-height and net floor ring readers that the door's `describe` leaves out.
       ["src/analyze/headroom.ts", "uncovered_reason", reach([editor]), firstUseAndEmbed],
       ["src/analyze/woflv.ts", "open-air", reach([editor]), firstUseAndEmbed],

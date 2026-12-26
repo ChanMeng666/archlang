@@ -64,13 +64,13 @@
  * codes.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { historicalNorth, layoutChrome } from "../src/chrome-layout.js";
 import { compile } from "../src/index.js";
-import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { toScene } from "../src/to-scene.js";
 import { toPdf } from "../src/export/pdf.js";

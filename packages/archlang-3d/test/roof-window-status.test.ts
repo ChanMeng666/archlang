@@ -206,7 +206,7 @@ describe("a plan that marks no roof window for demolition keeps its bytes", () =
     hip: "2cec7b43e4e02835d124016c66d899ee84cdf5876490d0e23e53350d688ebe8a",
     mono: "ea1cd0699804b77aacb3e7c4f9c12aa2cece5c1ab322ee89b31f9c455b12e921",
     rotated: "a8e79f2f8bf3ac3185275cfb24c917fe04bf21744a25cf4bede44f97b620edc3",
-    wall: "0a71c7de90ffc0b36342945e1c5e5db26da7a150e566cfd48dc02b06f55b1937", // RM9.510: a free wall end stops on its last point (was ba0dbd54).
+    wall: "ba0dbd54789aa3dc8d7c05ef7078360e14e7f4bf830182c903d05e679b1b5706",
   };
   for (const name of ["gable", "hip", "mono", "rotated", "wall"])
     it(name, async () => {

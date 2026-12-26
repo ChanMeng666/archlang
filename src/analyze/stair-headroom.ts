@@ -45,7 +45,8 @@
 import type { Point } from "../ast.js";
 import type { BBox } from "../geometry/rect.js";
 import { standingRoof } from "../elements/standing-roof.js";
-import { ceilingOf, type ResolvedPlan, type RStair, type RVoid } from "../ir.js";
+import type { ResolvedPlan, RStair, RVoid } from "../ir.js";
+import { ceilingOf } from "../ir/side-table-reads.js";
 import { beyond } from "../lint/stair-facts.js";
 import { analysisMeter } from "../describe/analysis-meter.js";
 import { clipToConvex } from "../geometry/polygon.js";
@@ -591,11 +592,13 @@ export function stairsUnderRoof(
   layers: RoofLayers | undefined,
   arrivals: readonly StairArrival[],
   storeys?: readonly ResolvedPlan[],
+  /** The storey's voids, where they are not the ones drawn. */
+  given?: readonly RVoid[],
 ): Map<RStair, StairRoofRead> {
   const out = new Map<RStair, StairRoofRead>();
   if (arrivals.length === 0) return out;
   charge(ir.elements.length);
-  const voids = ir.elements.filter((e): e is RVoid => e.kind === "void");
+  const voids = given ?? ir.elements.filter((e): e is RVoid => e.kind === "void");
   let plain: ReturnType<typeof plainRoofs> | undefined;
   for (const a of arrivals) {
     let r: StairRoofRead | undefined = layers && readStairUnderRoof(layers, a, voids, capOf(ir));

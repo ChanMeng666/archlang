@@ -163,7 +163,8 @@ export function parse(source: string, registry?: Registry): ParseResult {
 // which end a run is entered from, what it does to the nav grid, and (the part that only
 // exists across storeys) which shafts join which `level` blocks, and the lines a winder landing
 // is drawn with (`winderTreads`, which the 3D preview cuts its tapered treads on). Pure, zero-dep.
-export { entryEdges, flightAxis, isVertical, verticalsOf, VERTICAL_KINDS, winderTreads } from "./vertical.js";
+export { flightAxis, isVertical, verticalsOf, VERTICAL_KINDS, winderTreads } from "./vertical.js";
+export { entryEdges } from "./vertical-entry.js";
 export { verticalConnections, verticalReach } from "./vertical-links.js";
 export type { RectEdge } from "./fixture-orientation.js";
 export type { RVertical, StairTurn } from "./vertical.js";
@@ -344,6 +345,11 @@ export type {
 } from "./describe.js";
 // A roof carried up to the storeys above its own, as the surface over them.
 export { carriedRoofs } from "./analyze/carried-roof.js";
+// How far each `dir up` stair climbs, storey by storey (card RM9.576): the figure `lint()` and
+// `describe --facts stairs` read, for the 3D preview to build the same climb.
+export {} from "./lint/shaft-neighbours.js";
+export { stairClimbs } from "./lint/shaft-climbs.js";
+export type { StairClimb } from "./lint/shaft-climbs.js";
 export type { CarriedRoof, DormerBay, FloorLine, PlanBox } from "./analyze/carried-roof.js";
 // The valleys between a wing's roof and the main roof of one storey, and both roofs as they leave them; and a roof as
 // its wall dormers leave it.
@@ -659,12 +665,12 @@ export type { CatalogEntry } from "./error-catalog.js";
 // IR + export backends (for consumers that want resolved geometry or other
 // output formats). `resolve`/`toDxf` are pure & zero-dep; `toPdf` lazily loads
 // optional deps. None of these are part of `compile()`.
-export { resolve } from "./ir.js";
 // Multi-storey resolve: `resolveAll` is the level-aware entry — one
 // `ResolvedPlan` per `level` block (`levels: []` for a single-storey plan, whose `ir` is
 // exactly what `resolve()` returns). `levelBlocks(ast)` is the AST-side helper: the plan's
 // storeys in drawing order (ascending, duplicates dropped).
-export { levelBlocks, resolveAll } from "./ir.js";
+export { levelBlocks } from "./ir.js";
+export { resolve, resolveAll, resolvePlan } from "./resolve-full.js";
 export type { PlanResolution, ResolvedLevel } from "./ir.js";
 export type {
   ResolvedPlan,
@@ -685,7 +691,6 @@ export type {
 // so a consumer reuses the core's one implementation instead of writing a second.
 // Append-only; the types are the frontier closure of these signatures
 // (`test/public-surface.test.ts`) plus the element names `ResolvedElement` carries.
-export { resolvePlan } from "./analyze.js";
 export type { AnalyzeOptions } from "./analyze.js";
 export { joinWallSet } from "./wall-join.js";
 export type { JoinableWall, JoinedCut, JoinedWallSet } from "./wall-lowering.js";

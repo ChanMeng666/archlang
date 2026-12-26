@@ -1,5 +1,6 @@
 /** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents, `cellsSpanned`, `cellsFilled`, `overflows`, `rangeCells` and the fallback's `pay`; overlapIndex ≡ a full scan; costedOverlapIndex pays each walked cell (RM9.147) and prices its fallback (RM9.148). */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { compile } from "../src/index.js";
@@ -16,7 +17,6 @@ import {
   overflows,
   overlapIndex,
 } from "../src/geometry/grid-index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { boundaryNoWall } from "../src/lint/rules/enclosure.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";

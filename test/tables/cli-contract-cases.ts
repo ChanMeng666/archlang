@@ -141,6 +141,14 @@ export const CASES: Record<string, Case> = {
       note: "a plan that does not parse is refused with its diagnostics and no new source",
     },
   },
+  transform: {
+    ok: () => ["transform", STUDIO, "--scale", "0.9", "--dry-run", "--json"],
+    user: {
+      argv: (d) => ["transform", join(d, "bad.arch"), "--scale", "0.9", "--dry-run", "--json"],
+      exit: EXIT.USER,
+      note: "a plan that does not compile is refused with its diagnostics and no new source",
+    },
+  },
   impact: {
     ok: () => ["impact", STUDIO, "--against", STUDIO, "--json"],
     user: {

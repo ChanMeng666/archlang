@@ -468,7 +468,8 @@ it("keeps exact scene vertices and compares a polygon and line at each export's 
     ...marker.element,
     render(e: { at: { x: number } }) {
       const marks = marker.element.render(e);
-      // The top point is also the start of the cross. Both coordinates are exact half ties in DXF.
+      // The top point is also the start of the cross. Both coordinates are exact half ties in DXF, and a
+      // printed half goes away from zero (RM1.5b), y negative in DXF: 300.03125 prints 300.0313.
       const tip = marks[0].prim.pts[0];
       tip.x += 0.15625;
       tip.y += 0.03125;
@@ -487,16 +488,17 @@ it("keeps exact scene vertices and compares a polygon and line at each export's 
     status: "verified",
     actual: ["1000.16,300.03 1200,500 1000,700 800,500", "1000.16,300.03 1000,700", "1200,500 800,500"],
   });
-  expect(get(rows, "DXF").actual).toContain("1000.1563,300.0312>1000,700");
+  expect(get(rows, "DXF").actual).toContain("1000.1563,300.0313>1000,700");
   expect(ok).toBe(true);
   const wrong = (tip: string) =>
     oneCase({ ...sample, points: sample.points.map((s: string) => s.replace("300.03125", tip)) });
-  const hidden = wrong("300.03124");
+  // A half prints with the number above it, so that one is hidden by the precision and the one below is not.
+  const hidden = wrong("300.03126");
   expect(get(hidden.rows, "draw").status).toBe("failed");
   expect(get(hidden.rows, "SVG").status).toBe("verified");
   expect(get(hidden.rows, "DXF").status).toBe("verified");
   expect(hidden.ok).toBe(false);
-  const fine = wrong("300.03126");
+  const fine = wrong("300.03124");
   expect(get(fine.rows, "SVG").status).toBe("verified");
   expect(get(fine.rows, "DXF").status).toBe("failed");
   expect(get(wrong("300.04").rows, "SVG").status).toBe("failed");

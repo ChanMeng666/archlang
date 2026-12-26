@@ -156,7 +156,7 @@ describe("the other compile-stage fixes that write a computed value", () => {
   it.each([
     ["E_DOOR_OPEN_RANGE", "door sliding on w at 1500 + i*3000 width 900 open 1.5", "open 1"],
     ["E_HEIGHT_RANGE", "window on w at 1500 + i*3000 width 900 sill -5", ""],
-    ["E_SILL_ABOVE_HEAD", "window on w at 1500 + i*3000 width 900 sill 2400 head 2300", ""],
+    ["E_SILL_ABOVE_HEAD", "window on w at 1500 + i*3000 width 900 sill 2400", ""],
     ["E_ARC_RADIUS", "wall partition thickness 100 { (1000,1000) arc (5000,1000) radius 1200 }", "radius 2000"],
   ])("%s keeps its fix where every turn asks for the same one: %s", (code, stmt, text) => {
     const got = texts(plan(RING, `for i in 0..3 { ${stmt} }`), code);

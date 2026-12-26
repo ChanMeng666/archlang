@@ -42,7 +42,7 @@ plan "Classroom Block" {
   wall id=w_s3 partition thickness 150 { (12500,10000) (12500,14000) }
   wall id=w_s4 partition thickness 150 { (17000,10000) (17000,14000) }
   wall id=w_s5 partition thickness 150 { (19500,10000) (19500,14000) }
-  # Cubicle partitions between the three pupil pans (pans at x 13000, 14500, 16000).
+  # Cubicle partitions between the three pupil pans (pans at x 13025, 14500, 16000).
   wall id=w_cub1 partition thickness 150 { (13750,12500) (13750,14000) }
   wall id=w_cub2 partition thickness 150 { (15250,12500) (15250,14000) }
 
@@ -98,7 +98,7 @@ plan "Classroom Block" {
   }
   furniture desk in r_prep anchor bottom-right inset 400 size 1600x800 label "Desk"
   furniture shelf in r_store anchor bottom inset 300 size 2000x500 label "Shelving"
-  furniture wc against wall shell segment 2 offset 9500 in r_wcp
+  furniture wc against wall shell segment 2 offset 9475 in r_wcp
   furniture wc against wall shell segment 2 offset 8000 in r_wcp
   furniture wc against wall shell segment 2 offset 6500 in r_wcp
   furniture wc against wall shell segment 2 offset 3550 in r_wca

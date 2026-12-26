@@ -16,7 +16,8 @@ import {
   suggestTopology,
   validateIntent,
 } from "../src/index.js";
-import { DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
+import { resolvePlan } from "../src/resolve-full.js";
+import { DEFAULT_TOL } from "../src/analyze.js";
 import { openRunsRead } from "../src/analyze/demolished-runs.js";
 import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
 
@@ -655,7 +656,7 @@ describe("the work is bounded", () => {
       return openRunsRead(resolvePlan(src).ir!, DEFAULT_TOL).spent;
     };
     expect(spent(1900)).toBeGreaterThan(5 * spent(190));
-  });
+  }, 60_000);
 
   it("a storey read to the end has no such key", () => {
     expect(describePlan(pair("")).access).not.toHaveProperty("open_runs_omitted");

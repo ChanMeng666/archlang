@@ -4,7 +4,8 @@
  */
 import { noteAnalysisSteps } from "../analysis-steps.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
-import { type PlanSteps, type StepStop, drawStorey, type StoreyAllowance } from "./plan-steps.js";
+import { type PlanSteps, type StepStop, drawStorey } from "./plan-steps.js";
+import type { StoreyAllowance } from "./storey-allowance.js";
 
 /** What {@link meterStorey} ran: the value when `fn` finished, else what stopped it, and the steps noted. */
 export type StoreyRun<T> = { value: T; stop?: undefined; spent: number } | { stop: StepStop; spent: number };

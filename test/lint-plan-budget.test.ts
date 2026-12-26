@@ -5,17 +5,18 @@
  * tower. Past it the coverage report names the checks and storeys left unread.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
 import { countAnalysisSteps, countAnalysisWithin } from "../src/analysis-steps.js";
-import { resolvePlan } from "../src/analyze.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../src/expr.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 import { lint, lintWithCoverage } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { coverageLine, SKIP_WHY } from "../src/lint/coverage.js";
-import { MAX_LINT_PLAN_STEPS, storeyAllowance } from "../src/lint/plan-steps.js";
+import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
+import { storeyAllowance } from "../src/lint/storey-allowance.js";
 import { meterStorey } from "../src/lint/storey-steps.js";
 import { roofsAbove } from "../src/lint/roofs-above.js";
 import { faceWork } from "../src/lint/rules/enclosure.js";
@@ -230,15 +231,18 @@ describe("the card's plan: ten storeys of two rows of 300 rooms", () => {
 });
 
 describe("a ten-storey apartment building", () => {
-  it("has every diagnostic main gave it before the total, byte for byte", () => {
+  it("has every diagnostic main gave it before the total, hints and fixes apart byte for byte", () => {
     const { diagnostics, coverage } = lintWithCoverage(flats10());
     // The stair is `dir up` on the tenth storey too, with none above: `W_STAIR_DIR_MISMATCH` since RM9.568.
     const top = diagnostics.filter((d) => d.code === "W_STAIR_DIR_MISMATCH");
     expect(top.map((d) => d.level)).toEqual([9]);
     const before = diagnostics.filter((d) => d.code !== "W_STAIR_DIR_MISMATCH");
     expect(before).toHaveLength(451);
-    // SHA-256 of the others, taken with `main`'s `src/` at b6e28c3 (unpacked with `git archive`).
-    expect(sha256(JSON.stringify(before))).toBe("9fac44e7bd31cec2ac841f313824b3693d1b7f66a9b9b7db141415f5b78c1639");
+    // SHA-256 of the others with their hints and fixes taken out: what `main`'s `src/` gave at b6e28c3, and gives now.
+    const bare = JSON.stringify(before, (key, value) => (/^(hints|fix|fixes)$/.test(key) ? undefined : value));
+    expect(sha256(bare)).toBe("9a44c22190a04ec297b8b34865b86214e9e0163d8fe9a1c3c324bc44ec345790");
+    // And whole.
+    expect(sha256(JSON.stringify(before))).toBe("83661b696fe9ce7960176d05b567b6ee04a08653f3e710b1a60ce442a6f15714"); // RM9.551 (was 9fac44e7)
     expect(JSON.stringify(coverage)).not.toContain("plan-budget");
   }, 30_000);
 });

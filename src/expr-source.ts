@@ -9,30 +9,36 @@
  */
 
 import type { Expr } from "./expr.js";
-import { fmtLiteral, fmtSource } from "./num-format.js";
+import { fmt6, fmtSource } from "./num-format.js";
 
 /**
  * The printer every numeric literal goes through, here and in `statement-print.ts`.
  * `fmtSource` (3 dp on the 0.001 mm lattice) for the fix producers, `repair` and every other
  * tool that prints values it COMPUTED, whose last digits are float noise; `arch fmt` switches it
  * to the lossless `fmtLiteral` for the length of one synchronous `format()` call
- * ({@link withLosslessLiterals}), since every number it prints is one the author wrote (M.8).
+ * (`withLosslessLiterals`, `src/format.ts`), since every number it prints is one the author wrote (M.8).
  * One binding, swapped and restored in a `finally`, so the printers keep their one shape and no
  * caller outside `format()` ever sees the lossless printer.
  */
-let literalPrinter: (n: number) => string = fmtSource;
+export const literalPrinter: { now: (n: number) => string } = { now: fmtSource };
 
 /** A numeric literal as source text, through the printer in force (see {@link literalPrinter}). */
-export const numLiteral = (n: number): string => literalPrinter(n);
+export const numLiteral = (n: number): string => literalPrinter.now(n);
 
-/** Run `f` with every numeric literal printed losslessly (`fmtLiteral`); `arch fmt`'s one entry. */
-export function withLosslessLiterals<T>(f: () => T): T {
-  const prev = literalPrinter;
-  literalPrinter = fmtLiteral;
+/**
+ * Run `f` with every literal that {@link fmtSource} would round printed to six decimals: a ratio's
+ * lattice (`keep site coverage`, `keep site far`). Under the lossless printer nothing changes.
+ */
+export function withRatioLiterals<T>(f: () => T): T {
+  if (literalPrinter.now !== fmtSource) return f();
+  literalPrinter.now = (n) => {
+    const t = fmtSource(n);
+    return Number(t) === n ? t : fmt6(n);
+  };
   try {
     return f();
   } finally {
-    literalPrinter = prev;
+    literalPrinter.now = fmtSource;
   }
 }
 

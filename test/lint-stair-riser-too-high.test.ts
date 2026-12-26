@@ -13,10 +13,10 @@
  * `W_STAIR_TOO_STEEP` reports the stair too, its hint quotes one redrawing that answers both (S4).
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { compile, type Diagnostic, ERROR_CATALOG, lint, lintCoverage } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { DEFAULT_RULESET, LINT_PROFILES } from "../src/lint.js";
 import { RULE_PROVENANCE } from "../src/lint/provenance.js";
 import { resolveRuleset } from "../src/lint/ruleset.js";
@@ -216,6 +216,7 @@ suite("PR #736's review", () => {
       return x / 2147483647;
     };
     let fired = 0;
+    let cramped = 0;
     for (let k = 0; k < 60; k++) {
       const max = Math.round((140 + next() * 120) * 100) / 100;
       // Above 2300 mm, so the template's 2100 mm door and window heads stay inside their walls.
@@ -229,11 +230,28 @@ suite("PR #736's review", () => {
       if (!steep) expect(ds.length, `${h} ${max} ${run}`).toBe(drawnRisers(st) < fewestRisers(h, max) ? 1 : 0);
       for (const d of ds) {
         fired++;
-        expect(d.hints![0], `${h} ${max} ${run}`).toMatch(/^Redraw `st` from `size \d+x900` to `size \d+x900`/);
-        expect(of(pasteHint(src, d.hints![0]!), opts), `${h} ${max} ${run}`).toEqual([]);
+        const at = `${h} ${max} ${run}`;
+        const added = (after: string): (string | undefined)[] => {
+          const before = new Set(lint(src, opts).map((e) => e.code));
+          return lint(after, opts).flatMap((e) => (before.has(e.code) ? [] : [e.code]));
+        };
+        // Where the shaft has no room at either end, the length is named and not offered (RM9.553): drawn
+        // all the same, it takes the landing.
+        const need = /^Make room for `st` first: it needs a (\d+) mm run/.exec(d.hints![0]!)?.[1];
+        if (need !== undefined) {
+          cramped++;
+          expect(added(src.replaceAll(`size ${run}x900`, `size ${need}x900`)), at).toContain("W_STAIR_NO_LANDING");
+          continue;
+        }
+        expect(d.hints![0], at).toMatch(/^Redraw `st` from `size \d+x900` to `size \d+x900`/);
+        const fixed = pasteHint(src, d.hints![0]!);
+        expect(of(fixed, opts), at).toEqual([]);
+        expect(added(fixed), at).toEqual([]);
       }
     }
     expect(fired).toBeGreaterThan(5);
+    expect(cramped).toBeGreaterThan(0);
+    expect(fired).toBeGreaterThan(cramped);
   }, 30_000);
 
   it("S3: L flights of 1400 and 1250 mm at 2750: both lengthened, the west one's `at` moved, and the paste clears it", () => {
@@ -411,18 +429,23 @@ ${pieces.map(([x, y, w, h], i) => `    ${i % 2 === 0 ? "flight" : "landing"} at 
     expect(stairWarnings(fixed)).toEqual([]);
 
     // What a subtraction leaves in the last digits is not quoted: 10.2 less 20.4 is -10.2, and 0.4 less 0.4 is 0.
+    // The room runs on to the left, so that the flight has floor to grow over there (RM9.553).
+    const wider = (src: string): string =>
+      src
+        .replace("(0,0) (9000,0) (9000,9000) (0,9000) close", "(-3000,0) (9000,0) (9000,9000) (-3000,9000) close")
+        .replace("at (0,0) size 9000x9000", "at (-3000,0) size 12000x9000");
     const noisy = plan(`stair id=s dir up width 1000 {
     flight at (1249.8,1000.4) size 1000x1400.3
     landing at (1249.8,0.4) size 1000x1000
     flight at (10.2,0.4) size 1239.6x1000
   }`);
-    expect(of(noisy)[0]!.hints![0]).toContain("to `flight at (-10.2,0.4) size 1260x1000`");
+    expect(of(wider(noisy))[0]!.hints![0]).toContain("to `flight at (-10.2,0.4) size 1260x1000`");
     const zero = plan(`stair id=s dir up width 1000 {
     flight at (1260.3,1000) size 1000x1400
     landing at (1260.3,0) size 1000x1000
     flight at (20.1+0.2,0) size 1240x1000
   }`);
-    expect(of(zero)[0]!.hints![0]).toContain("to `flight at (0.3,0) size 1260x1000`");
+    expect(of(wider(zero))[0]!.hints![0]).toContain("to `flight at (0.3,0) size 1260x1000`");
 
     // The statement is an expression, so it is replaced whole; the landing it meets stays one.
     const [first, last] = ["flight at (1500+r,1100+r) size 1000x1400", "flight at (250+r,100+r) size 1250x1000"];

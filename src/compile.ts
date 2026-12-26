@@ -9,6 +9,7 @@
  * below wraps it, with the card (`compile-uncached.ts`), in the memoization cache; `reroll.ts`'s
  * twin-compile proof calls the SAME function, so the two can never drift apart. See that module's header.
  */
+import { siteKeepReader } from "./keep-site.js";
 import { memoised } from "./compile-memo.js";
 import { compileUncached } from "./compile-uncached.js";
 import type { CompileOptions, CompileResult } from "./types.js";
@@ -39,5 +40,7 @@ import type { CompileOptions, CompileResult } from "./types.js";
  * }`);
  */
 export function compile(source: string, opts: CompileOptions = {}): CompileResult {
-  return memoised(source, opts, compileUncached);
+  // The reader `compileUncached` hands the resolver, named for the memo: a plan whose site keeps
+  // were read is kept apart from the same plan compiled with no reader (`compileWithoutErrorCard`).
+  return memoised(source, opts, compileUncached, "", siteKeepReader);
 }

@@ -10,6 +10,7 @@
 import { type DescribeOptions, describeSource } from "./describe.js";
 import { quantityFactsWithRings } from "./describe/net-floor.js";
 import { optInFacts } from "./describe/opt-in-facts.js";
+import { siteKeepReader } from "./keep-site.js";
 import type { SceneSummary } from "./describe/types.js";
 
 /**
@@ -31,5 +32,6 @@ export function describeForLevel(source: string, opts: DescribeOptions, level?: 
     source,
     opts,
     optInFacts(opts.netFloorRings ? { quantities: quantityFactsWithRings } : {}, level),
+    siteKeepReader,
   );
 }

@@ -8,6 +8,7 @@
  * in the marks of the window itself.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import {
@@ -39,7 +40,6 @@ import { doorLeaves, doorSwing } from "../src/geometry.js";
 import { DOOR_KIND_CLAUSES, DOOR_KINDS, KEYWORDS, WINDOW_KIND_HINGED, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { openingRows } from "../src/opening-schedule.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import type { RDoor, ResolvedElement } from "../src/ir.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import type { SceneNode } from "../src/scene.js";

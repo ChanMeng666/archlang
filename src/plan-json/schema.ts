@@ -79,6 +79,25 @@ const FOOTPRINT_RINGS = {
   items: { type: "array", items: POINT_SCHEMA },
 } as const;
 
+/** A component body: the root row shapes, in the component's LOCAL frame and names. */
+const BODY_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["rooms", "walls", "openings", "furniture"],
+  description: "The component's statements in its LOCAL frame and names; the root row shapes.",
+  properties: {
+    rooms: { $ref: "#/properties/rooms" },
+    walls: { $ref: "#/properties/walls" },
+    walls_from_rooms: { $ref: "#/properties/walls_from_rooms" },
+    openings: { $ref: "#/properties/openings" },
+    furniture: { $ref: "#/properties/furniture" },
+    dims: { $ref: "#/properties/dims" },
+    columns: { $ref: "#/properties/columns" },
+    outdoor: { $ref: "#/properties/outdoor" },
+    fences: { $ref: "#/properties/fences" },
+  },
+} as const;
+
 /**
  * The JSON Schema (2020-12) for {@link PlanJson}, description-rich for LLM consumption.
  * This object is the single source of truth: `scripts/gen-plan-schema.ts` writes it to
@@ -89,7 +108,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
   $id: "https://archlang.uk/plan.schema.json",
   title: "ArchLang Plan",
   description:
-    "A floor plan as structured JSON (RPLAN / DStruct2Design convention). Coordinates are millimetres; the origin is top-left with +x right and +y DOWN. Fields marked output-only are produced by planToJson and ignored on input. Scripting (let/for/if/component) and import are not representable — author those in .arch source; the one exception is a placed component that derives its walls, carried by `components`/`instances`. Vertical circulation (stair/escalator/elevator) and floor voids are listed output-only, with the floor they take (`verticals`, `voids`); they are not written back.",
+    "A floor plan as structured JSON (RPLAN / DStruct2Design convention). Coordinates are millimetres; the origin is top-left with +x right and +y DOWN. Fields marked output-only are produced by planToJson and ignored on input. Scripting (let/for/if/component) and import are not representable — author those in .arch source; the one exception is a placed component, carried by `components`/`instances` as the body each instance resolved to. Vertical circulation (stair/escalator/elevator) and floor voids are listed output-only, with the floor they take (`verticals`, `voids`); they are not written back.",
   type: "object",
   required: ["plan", "rooms", "walls", "openings", "furniture"],
   additionalProperties: false,
@@ -627,29 +646,19 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     components: {
       type: "array",
       description:
-        "The components the plan's placed instances were made from. Present (with `instances`, and with `instance` on every flattened instance row) ONLY on a storey where a placed component derives its walls with `walls from rooms`; every other payload has neither key, and a placed plan without that statement is exported flattened. Each body is what one instance resolved to in the component's own frame and names (`liv`, not `west.liv`), with the same row shapes as the root: the `walls from rooms` statement as written, never the walls it derives. A component that took parameters is carried parameterless, its arguments already applied. planFromJson prints each as `component <name>() { … }`. Not representable (planToJson refuses, E_JSON_DERIVED_IN_INSTANCE): a nested `place`, two instances of one component with different bodies, an imported component.",
+        "The components the plan's placed instances were made from. Present (with `instances`, and with `instance` on every flattened instance row) on a storey that places an instance; a payload with no `place` has neither key. Each body is what one instance resolved to in the component's own frame and names (`liv`, not `west.liv`), with the same row shapes as the root: a `walls from rooms` statement as written, never the walls it derives. A component that took parameters is carried with its arguments already applied; instances that resolved to different bodies are its `variants`. planFromJson prints each as a `component`. Not representable: a nested `place` and an imported component. Such a storey is exported flattened with neither key and its `place`s reported as dropped, or refused (E_JSON_DERIVED_IN_INSTANCE) where an instance derives its walls.",
       items: {
         type: "object",
         additionalProperties: false,
         required: ["name", "body"],
         properties: {
           name: { type: "string", description: "The component name, as `place` names it." },
-          body: {
-            type: "object",
-            additionalProperties: false,
-            required: ["rooms", "walls", "openings", "furniture"],
-            description: "The component's statements in its LOCAL frame and names; the root row shapes.",
-            properties: {
-              rooms: { $ref: "#/properties/rooms" },
-              walls: { $ref: "#/properties/walls" },
-              walls_from_rooms: { $ref: "#/properties/walls_from_rooms" },
-              openings: { $ref: "#/properties/openings" },
-              furniture: { $ref: "#/properties/furniture" },
-              dims: { $ref: "#/properties/dims" },
-              columns: { $ref: "#/properties/columns" },
-              outdoor: { $ref: "#/properties/outdoor" },
-              fences: { $ref: "#/properties/fences" },
-            },
+          body: BODY_SCHEMA,
+          variants: {
+            type: "array",
+            description:
+              "The other bodies this component's instances resolved to (other arguments), in the order first placed; omitted when every instance resolved to `body`. planFromJson then prints the component with one parameter that selects the body.",
+            items: BODY_SCHEMA,
           },
         },
       },
@@ -657,7 +666,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     instances: {
       type: "array",
       description:
-        "The placed instances, in source order, as `describe().instances` lists them; present exactly when `components` is. planFromJson prints each as `place <component>() as <name> at (x,y) [rotate r] [mirror m]`, after the root statements: the round trip is byte-identical for a plan whose `place`s follow its root statements (one that places first comes back in that grouped order).",
+        "The placed instances, in source order, as `describe().instances` lists them; present exactly when `components` is. planFromJson prints each as `place <component>(…) as <name> at (x,y) [rotate r] [mirror m]`, between the root statements its marked rows stand between, so the rows come back in the order the document holds them.",
       items: {
         type: "object",
         additionalProperties: false,
@@ -665,6 +674,11 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         properties: {
           name: { type: "string", description: "The `as <name>` instance name; one level, so never dotted." },
           component: { type: "string", description: "A `components[].name`." },
+          variant: {
+            type: "integer",
+            minimum: 1,
+            description: "Which body it resolved to: `n` is `variants[n - 1]` of its component. Omitted for `body`.",
+          },
           at: { ...POINT_SCHEMA, description: "Where the component's local (0,0) lands, in plan coordinates." },
           rotate: { enum: [0, 90, 180, 270], description: "Quarter-turn of the instance (omitted when 0)." },
           mirror: { enum: ["x", "y"], description: "Axis reflection of the instance, applied before the rotation." },

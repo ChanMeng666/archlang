@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan } from "../src/index.js";
 import type { ResolvedPlan } from "../src/ir.js";
-import { resolve } from "../src/ir.js";
+import { resolve } from "../src/resolve-full.js";
 import { parse } from "../src/parser.js";
 import type { Scene } from "../src/scene.js";
 

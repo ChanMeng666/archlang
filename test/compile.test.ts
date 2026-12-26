@@ -1,12 +1,12 @@
 /** compile — valid studio; compile — determinism; compile — grid snap; compile — string escaping; compile — error cases. */
 
+import { resolve } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, clearCache } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const studio = readFileSync(join(__dirname, "..", "examples", "studio.arch"), "utf8");

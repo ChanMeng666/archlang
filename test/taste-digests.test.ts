@@ -405,7 +405,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was d4a2e590)
   ["6e6656b4270723c9e58244e94febf10e2959888f66b9993b89baf761d3221952", "generic", "examples/garden-loft.arch"], // RM9.41 (was 11e119d3): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was c5be8c8f)
-  ["cad9d8caeb6f47fd6eaf20e3dae67074aac328b14bd9923bf241c6f5d2dcbe00", "generic", "examples/hexagon-pavilion.arch"], // RM9.510: a free wall end stops on its last point (was 11e16cdb). RM9.41 (was 4177b958): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
+  ["11e16cdb7f4d85079013653615f7feb67201ff5157b69fc071735766550b0fa1", "generic", "examples/hexagon-pavilion.arch"], // RM9.41 (was 4177b958): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was bf52c1d6)
   ["fb3170cbf65deb2993e819f2ddf5c8d99188dc08631c650e661c20e4cdc2cea8", "generic", "examples/hillside-villa.arch"],
   // RM9.21 (was c3ef0fdc)
@@ -1424,7 +1424,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 1b49a8ad)
   [
-    "dac88341c46db53d0af7677e582faa5c6b4fe5cf61825435586ac48a349c9887", // RM9.510: a free wall end stops on its last point (was c00b0e68).
+    "c00b0e68ab11fd6db39398a6d3bc4d3b26f8f097a915409b133483dc0800add2",
     "generic",
     "test/defect-corpus/space-not-enclosed/exterior-ring-open.arch",
   ],
@@ -1472,7 +1472,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 9cd1a55c)
   [
-    "6bef1f84936755879ca8bf801343af8e6904d537d52f725642f15d580d152911", // RM9.510: a free wall end stops on its last point (was 143379e4).
+    "143379e48b0499d2b8feb907fe4c52e898c88ceb1bd235f10f03a3e43f483a1e",
     "generic",
     "test/defect-corpus/space-not-enclosed/wall-end-short-derived.arch",
   ],
@@ -1484,7 +1484,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was ffb6de62)
   [
-    "f43f4d45578537294c65ba338d1dae902b15a3c3b7d7c45bce1a32bb2f6bde33", // RM9.510: a free wall end stops on its last point (was fac529b9).
+    "fac529b9f9be03fee622ad97c4e9f307c9741785da865bf85ff7393703d4af99",
     "generic",
     "test/defect-corpus/space-not-enclosed/wall-end-short.arch",
   ],
@@ -1926,7 +1926,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 15bef8cf)
   [
-    "8515dd7ab7d2e9ff974bff8eb4e7418351ab5899db5438c1ffb30aee9ab034ae", // RM9.510: a free wall end stops on its last point (was b98bfd22). RM9.41 (was 780145f6): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
+    "b98bfd2267af1af16d3f103f609cda212d014ddb8a81faf9d5b27abaccb9f194", // RM9.41 (was 780145f6): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "cn-residential-advisory",
     "examples/hexagon-pavilion.arch",
   ],
@@ -3044,7 +3044,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 59dd1b1f)
   [
-    "248d43691672ce107adc8287e0b5dd1821f350f2e1d5030c3c553f1516ae9bd9", // RM9.510: a free wall end stops on its last point (was 004f2d15).
+    "004f2d1524aaa83e85caa901e8a903900f8117c11d65ec90b93f10dec3deae95",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/exterior-ring-open.arch",
   ],
@@ -3092,7 +3092,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 64dfc962)
   [
-    "4d4979f8997f034efab55ee36ecdb121aa80cc8e35eedaa33939be9f3cc4820c", // RM9.510: a free wall end stops on its last point (was 0f506335).
+    "0f50633582592412fc808a36ed6d2de6661803c684cca678130831e7114ec689",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/wall-end-short-derived.arch",
   ],
@@ -3104,7 +3104,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 300411a3)
   [
-    "2fe6806a549f387743c10c34e40a9b988d61973e4fc035a11a7bf1286716091f", // RM9.510: a free wall end stops on its last point (was 63f5f8d0).
+    "63f5f8d0627820dc12e7e7c79786d23d218348bbe018cbea5670c4c4bb5f95de",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/wall-end-short.arch",
   ],
@@ -3546,7 +3546,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 79092026)
   [
-    "027db35de70448517e84bb358f8fda67f690ac541a9ab0675447264f9d86fa7d", // RM9.510: a free wall end stops on its last point (was 941474d2). RM9.41 (was 530a830d): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
+    "941474d242be1c77cf31525ff208e06206eb97b40e071b4c0989c5c8d41ea196", // RM9.41 (was 530a830d): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "us-residential-advisory",
     "examples/hexagon-pavilion.arch",
   ],
@@ -4664,7 +4664,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 38c8390b)
   [
-    "c62868696ce5a91f4e9a4923edd39208910967668e2cf88d8cecedfbc6d744cd", // RM9.510: a free wall end stops on its last point (was 3d9af470).
+    "3d9af4700b6b06318f6f3b286c5383d158214f3e2fbd1a828ce0a4180d48f3cf",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/exterior-ring-open.arch",
   ],
@@ -4712,7 +4712,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was c9934a89)
   [
-    "2cee211c47604e304465ca34a9fd455d9ea4485b4f413e251971728609879642", // RM9.510: a free wall end stops on its last point (was a167c80f).
+    "a167c80fe0ca6a8a0ef3968e24e26eebb36f2ed537c5ad76e5483ae819f975b9",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/wall-end-short-derived.arch",
   ],
@@ -4724,7 +4724,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 5b88cd74)
   [
-    "d61dab24b35f23c4dbd7d7dcd6c222b1cb9270c5526701c3dd5d8bf368ead594", // RM9.510: a free wall end stops on its last point (was d84864c7).
+    "d84864c76e815f1c62bbf0673b23408ab2f05b4fa05be7a81df000323e2ec144",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/wall-end-short.arch",
   ],

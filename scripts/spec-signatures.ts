@@ -19,7 +19,7 @@
  * built from the result, so a form that reads well and is wrong fails too.
  */
 import { RAIL_EDGES, RAIL_SIDES } from "../src/ast.js";
-import { ORDER_FREE_STATEMENTS } from "../src/clause-order.js";
+import { ORDER_FREE_STATEMENTS } from "../src/clause-order-lists.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import {
   type DoorClauseName,

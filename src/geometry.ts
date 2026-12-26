@@ -459,23 +459,6 @@ export function segmentFaceExtremes(s: { a: Point; b: Point; arc?: Arc }, thickn
   return [...arcExtremes(arcOffset(s.arc, half)), ...arcExtremes(arcOffset(s.arc, -half))];
 }
 
-/** The wall segment hosting an opening point (nearest), filtered by ref if given. */
-export function hostSegmentForWalls(walls: WallLike[], at: Point, ref?: string): WallSegment | null {
-  const candidates = ref ? walls.filter((w) => w.id === ref || w.category === ref) : walls;
-  let best: WallSegment | null = null;
-  let bestDist = Infinity;
-  for (const w of candidates) {
-    for (const s of segmentsOfWall(w)) {
-      const dist = distPointToWallSegment(at, s);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = s;
-      }
-    }
-  }
-  return best;
-}
-
 /**
  * The wall nearest to `p` (by closest segment), as a related-span diagnostic
  * note — used to point a "door/window not on any wall" warning at the wall it
@@ -513,8 +496,8 @@ export const onWallReach = (thickness: number): number => thickness / 2 + Math.m
 /**
  * Single-pass host lookup: the nearest wall segment AND whether the point lies
  * on that segment's wall, computed in one scan (distPointToSegment evaluated once per
- * segment). Byte-identical to calling {@link hostSegmentForWalls} and
- * {@link isOnSomeWall} separately — the nearest uses the same first-wins
+ * segment). Byte-identical to calling `hostSegmentForWalls` and
+ * `isOnSomeWall` (`src/geometry/host-wall.ts`) separately — the nearest uses the same first-wins
  * `dist < best` rule; `onWall` holds the winner to its own wall's
  * {@link onWallReach}, never to a thicker wall further off, which is not the one cut. This halves the per-opening scan cost (the benchmark's
  * dominant stage) without changing output.
@@ -782,20 +765,4 @@ export function projectToWallFace(
   const along = (best.a.x - p.x) * u.x + (best.a.y - p.y) * u.y;
   const half = best.thickness / 2;
   return { at: add(p, mul(u, mode === "faces" ? along + half : along - half)), seg: best };
-}
-
-/** Whether a point lies within tolerance of the wall nearest to it (filtered by ref if given). */
-export function isOnSomeWall(walls: WallLike[], at: Point, ref?: string): boolean {
-  const candidates = ref ? walls.filter((w) => w.id === ref || w.category === ref) : walls;
-  let nearest = Infinity;
-  let reach = 0;
-  for (const w of candidates) {
-    for (const s of segmentsOfWall(w)) {
-      const d = distPointToWallSegment(at, s);
-      if (d >= nearest) continue;
-      nearest = d;
-      reach = onWallReach(w.thickness);
-    }
-  }
-  return nearest <= reach;
 }

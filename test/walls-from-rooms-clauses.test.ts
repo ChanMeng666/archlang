@@ -13,9 +13,9 @@
  *  - addressing: no lint message, hint or fix quotes a derived opening's id or edits the clause.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { withStepMeter } from "../src/expr.js";
 import { drawUnits } from "../src/draw-budget.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

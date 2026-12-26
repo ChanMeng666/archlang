@@ -21,7 +21,7 @@
  * Bounded by `clearMove`'s own count: `2 × keep-outs + 4` steps per direction.
  */
 
-import { rectOf } from "../analyze.js";
+import { rectOf } from "../analyze/size-rect.js";
 import type { FixSuggestion } from "../diagnostics.js";
 import { doorLeaves, segmentLength } from "../geometry.js";
 import { sectorIntersectsRect, swingsCollide } from "../geometry/swing-overlap.js";

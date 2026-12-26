@@ -7,8 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls = vi.hoisted(() => ({ balconyPairs: 0, walks: 0 }));
 
-vi.mock("../src/geometry/polygon.js", async (load) => {
-  const real = await load<typeof import("../src/geometry/polygon.js")>();
+vi.mock("../src/geometry/rings-adjacent.js", async (load) => {
+  const real = await load<typeof import("../src/geometry/rings-adjacent.js")>();
   return {
     ...real,
     ringsAdjacent: (...a: Parameters<typeof real.ringsAdjacent>) => {

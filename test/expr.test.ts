@@ -1,9 +1,9 @@
 /** expressions; Value coercions (errors-as-data, never thrown); expression grammar (T2.2). */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import {
   asNum,
   asStr,

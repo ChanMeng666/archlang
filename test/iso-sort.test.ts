@@ -29,9 +29,9 @@
  * the south.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile } from "../src/index.js";
-import { resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { cameraFor, projectedArea2 } from "../src/view/camera.js";
 import type { Face } from "../src/view/extrude.js";

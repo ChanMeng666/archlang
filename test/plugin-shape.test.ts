@@ -11,6 +11,7 @@
  * for the rest of the plan is `test/plugin-refusal.test.ts`.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import ts from "typescript";
@@ -25,7 +26,6 @@ import {
   type ParseCtx,
   type ResolveCtx,
 } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { MEASURED_SHAPES, PLUGIN_SHAPES, pluginShapeGaps } from "../src/plugin-shape.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

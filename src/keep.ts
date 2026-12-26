@@ -30,7 +30,8 @@
  */
 
 import { noteIdUse, notingIds } from "./id-spans.js";
-import type { KeepGrade, KeepNode, KeepRef, Point } from "./ast.js";
+import { idToken } from "./identity.js";
+import type { CompassWord, KeepGrade, KeepNode, KeepRef, NorthDir, Point } from "./ast.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
 import { chargeSteps, closest, stepSite } from "./expr.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
@@ -46,7 +47,7 @@ import {
   type WallRun,
   wallRunPhrase,
 } from "./naming.js";
-import { fmt3, fmtHalfLattice, MODEL_RANGE_MM } from "./num-format.js";
+import { fmt3, fmtHalfLattice, fmtMessage, MODEL_RANGE_MM } from "./num-format.js";
 import { axisRead, COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.js";
 import { keepFormText, keepRefText } from "./statement-print-placed.js";
 import { boardedFlight, isVertical } from "./vertical.js";
@@ -58,6 +59,9 @@ import { maxOf, minOf } from "./many.js";
 
 /** Most keeps one plan may declare: 12 × the 80 that would pin every edge of the largest example. */
 export const MAX_KEEPS = 1_000;
+/** The largest floor area ratio a `keep site far` may declare: above any building's, and small
+ *  enough that the ratio's 0.000001 lattice stays exact. */
+export const MAX_SITE_FAR = 1_000;
 /** Most targets, or levels, one keep may name. */
 export const MAX_KEEP_TARGETS = 64;
 
@@ -86,14 +90,15 @@ function diffH(a: { raw: number; centre: boolean }, b: { raw: number; centre: bo
 }
 /** A half-lattice count in mm, exact. */
 const mmText = (h: number): string => fmtHalfLattice(h);
-/** A half-lattice count as the JSON number of its exact decimal. */
-export const mmNumber = (h: number): number => Number(fmtHalfLattice(h));
 
 // ---- expansion -----------------------------------------------------------------------------
 
 /** A keep as expansion left it: its node and its evaluated values. */
 export interface KeepRecord {
   node: KeepNode;
+  /** The evaluated numbers of a keep that reads the lot: each setback in mm, in the order written,
+   *  or the one limit (`coverage` as a fraction of 1, `far` as written). */
+  site?: { sides?: { side: "front" | "side" | "rear"; mm: number }[]; max?: number };
   /** The evaluated `<mm>` (`offset`, `min clear`, `fixed`). */
   mm?: number;
   /** The evaluated levels (`stacked`). */
@@ -117,7 +122,7 @@ export type KeepPlace =
   | "plan"
   /** a `level` block of a multi-storey plan */
   | "storey"
-  /** the root of a multi-storey plan (only `stacked` reaches here) */
+  /** the root of a multi-storey plan (only `stacked` and the `site` forms reach here) */
   | "root";
 
 const MESSAGE_TAIL = " A keep moves nothing.";
@@ -137,8 +142,20 @@ export function refsOf(n: KeepNode): KeepRef[] {
       return [n.target];
     case "fixed":
       return [n.datum];
+    case "site-setback":
+    case "site-coverage":
+    case "site-far":
+      // The lot is the plan's one `site`, not a target the keep names.
+      return [];
   }
 }
+
+/** Whether a keep reads the lot (ADR 0038): measured once for the plan, after its last storey. */
+export const isSiteKeep = (n: KeepNode): boolean =>
+  n.form === "site-setback" || n.form === "site-coverage" || n.form === "site-far";
+
+/** A keep's grade: as written, else `hard`, or `advisory` for one that reads the lot (ADR 0038). */
+export const keepGradeOf = (n: KeepNode): KeepGrade => n.grade ?? (isSiteKeep(n) ? "advisory" : "hard");
 
 /** One step per target (levels included) — what expansion charges before the record. */
 function targetCount(n: KeepNode): number {
@@ -192,6 +209,14 @@ export function expandKeep(
       "A keep inside a component would be checked once per instance in its own frame; write it in the plan",
       () =>
         `\`${text()}\` sits in a component body (a \`place\`d or called component, or an imported file); move it to the plan or storey that places the component`,
+    );
+    return;
+  }
+  if (isSiteKeep(node) && place === "storey") {
+    refuse(
+      { code: "E_KEEP_PLACEMENT" },
+      "A site keep reads the whole lot and every storey on it, so it sits outside every level",
+      () => `move \`${text()}\` out of the \`level\` block, to the plan's root`,
     );
     return;
   }
@@ -261,6 +286,50 @@ export function expandKeep(
       return;
     }
     rec.mm = mm;
+  }
+  if (node.form === "site-setback") {
+    const sides: { side: "front" | "side" | "rear"; mm: number }[] = [];
+    for (const x of node.sides) {
+      const mm = evalNum(x.mm);
+      if (mm === undefined) return;
+      if (!(mm >= 0 && mm <= MODEL_RANGE_MM)) {
+        refuse(
+          { code: "E_KEEP_VALUE" },
+          `A setback is a distance in mm from 0 to ${fmt3(MODEL_RANGE_MM)} (2^25 mm)`,
+          () => `\`${text()}\` evaluates its \`${x.side}\` setback to ${fmt3(mm)}`,
+        );
+        return;
+      }
+      sides.push({ side: x.side, mm });
+    }
+    rec.site = { sides };
+  }
+  if (node.form === "site-coverage" || node.form === "site-far") {
+    const v = evalNum(node.max);
+    if (v === undefined) return;
+    const coverage = node.form === "site-coverage";
+    if (!(v > 0 && v <= (coverage ? 100 : MAX_SITE_FAR))) {
+      refuse(
+        { code: "E_KEEP_VALUE" },
+        coverage
+          ? "A site coverage is a percentage above 0 and at most 100"
+          : `A floor area ratio is a number above 0 and at most ${fmt3(MAX_SITE_FAR)}`,
+        () => `\`${text()}\` evaluates its limit to ${fmt3(v)}`,
+      );
+      return;
+    }
+    // The limit is compared on a lattice of 0.000001: one that rounds to nothing there is no limit.
+    if (Math.round((coverage ? v / 100 : v) * 1e6) < 1) {
+      refuse(
+        { code: "E_KEEP_VALUE" },
+        coverage
+          ? "A site coverage is read to 0.0001%, and this one is smaller"
+          : "A floor area ratio is read to 0.000001, and this one is smaller",
+        () => `\`${text()}\` evaluates its limit to ${fmtMessage(v)}`,
+      );
+      return;
+    }
+    rec.site = { max: coverage ? v / 100 : v };
   }
   if (node.form === "stacked") {
     const levels: number[] = [];
@@ -333,7 +402,8 @@ export interface KeepResult {
   /** The targets as written. */
   targets: string[];
   holds: boolean;
-  /** The reported residual, half-lattice units. */
+  /** The reported residual, half-lattice units; for a ratio (`site coverage`, `site far`) a count
+   *  of 0.000001, `limit − measured`. */
   h: number;
   at?: KeepAt;
   /** `min clear`: the measured clear span, half-lattice units. */
@@ -344,6 +414,32 @@ export interface KeepResult {
   skippedWalls?: number;
   /** `min clear`: why they were not read, when any were. */
   skipped?: KeepSkipped;
+  /** A keep that reads the lot (ADR 0038), when it could not be checked in full: why, in fixed
+   *  words. Such a keep never `holds`; it is broken only when what was measured already says so. */
+  unknown?: string[];
+  /** `site`: the storeys left out of the measure, and why (`GrossAreaReason`). */
+  omitted?: { level?: number; reason: string }[];
+  /** `site`: the exterior walls with an end that meets no wall (`unknown` then lists
+   *  `open-exterior-wall`): the wall's id, its storey, and the free end in model mm. */
+  open?: { level?: number; wall: string; at: [number, number] }[];
+  /** `site`: the courts taken out of the buildings: a ring standing inside a building in which
+   *  only open-air rooms stand (their ids), its storey and its area. */
+  courts?: { level?: number; rooms: string[]; area_m2: number }[];
+  /** `site`: the rings standing inside a building with no room in them (`unknown` then lists
+   *  `ring-inside-building-unread`): left out of what was measured, and not known to be a court. */
+  unread?: { level?: number; area_m2: number }[];
+  /** Internal: the place of its record among the plan's keeps, for the order of the rows. */
+  seq?: number;
+  /** `site`: part of a building stands outside the lot ring. Such a keep never `holds`. */
+  outsideLot?: true;
+  /** `site`: no figure was measured at all, so `h` is 0 and no residual. */
+  unmeasured?: true;
+  /** `site setback`: each side written, its declared and least measured distance and its residual
+   *  (`+` is margin), half-lattice units; `measuredH` absent when no lot edge is on that side. */
+  sides?: { side: "front" | "side" | "rear"; requiredH: number; measuredH?: number; h?: number; edges: number }[];
+  /** `site coverage` and `site far`: the measured ratio, the declared one and `limit − measured`
+   *  (`+` is margin), each a count of 0.000001. `measured` absent when nothing could be measured. */
+  ratio?: { measured?: number; limit: number; residual?: number };
   /** When broken: the id-free message and its hints (the `W_KEEP_VIOLATED` text for any grade). */
   message?: string;
   hints?: string[];
@@ -371,7 +467,13 @@ const FORM_WORDS: Record<KeepNode["form"], string> = {
   "on-axis": "on axis",
   stacked: "stacked",
   fixed: "fixed",
+  "site-setback": "site setback",
+  "site-coverage": "site coverage",
+  "site-far": "site far",
 };
+
+/** The form word of a keep as `describe()` prints it. */
+export const keepFormWord = (n: KeepNode): string => FORM_WORDS[n.form];
 
 /** The `W_KEEP_VIOLATED` diagnostic of a broken hard keep. */
 export function violationOf(r: KeepResult): Diagnostic {
@@ -1012,7 +1114,7 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
   let ix: StoreyIndex | undefined;
   let scan: WallScan | undefined;
   const gone = droppedForErrorValue(ctx.ir);
-  for (const rec of records) {
+  for (const [seq, rec] of records.entries()) {
     const node = rec.node;
     stepSite(node.span);
     // The language service's reference index (RM9.53): a no-op in every compile.
@@ -1030,7 +1132,7 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
       node,
       keep: text,
       form: FORM_WORDS[node.form],
-      grade: node.grade ?? "hard",
+      grade: keepGradeOf(node),
       ...(ctx.level !== undefined ? { level: ctx.level } : {}),
       targets: refsOf(node).map(keepRefText),
     };
@@ -1056,6 +1158,11 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
       case "stacked":
         // Never reaches a storey: refused at expansion everywhere but the root.
         continue;
+      case "site-setback":
+      case "site-coverage":
+      case "site-far":
+        // The plan's, measured after its last storey (`evaluateSiteKeeps`, `src/keep-site.ts`).
+        continue;
     }
     if (isRefusal(r)) {
       refuseAt(ctx, node, r);
@@ -1067,6 +1174,7 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
       ...r,
       ...(rec.mm !== undefined ? { value: rec.mm, valueH: halfOf(rec.mm) } : {}),
       ...(placed ? { placed } : {}),
+      seq,
     });
   }
   return out;
@@ -1730,6 +1838,143 @@ const KIND_NOUN: Record<string, string> = {
   void: "void",
 };
 
+/** One storey a site keep reads. `level` is absent on a single-storey plan. */
+export interface SiteStorey {
+  level?: number;
+  ir: ResolvedPlan;
+}
+
+/** What the plan says of its lot's orientation. */
+export interface SiteFrame {
+  /** `site { street … }`, absent when the block writes none. */
+  street?: CompassWord;
+  north: NorthDir;
+  /** `site { boundary … }` was written (it may still have been refused, with its own error). */
+  boundaryWritten: boolean;
+}
+
+/**
+ * What measures a plan's site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038): given the
+ * storeys, the frame and the lot once, it returns what measures one keep. Handed in to
+ * {@link evaluateSiteKeeps} and never imported here, so a build entry that draws only
+ * (`src/compile-path.ts`) does not carry the reader; every entry of the package hands it in.
+ */
+export type SiteKeepReader = (
+  storeys: readonly SiteStorey[],
+  frame: SiteFrame,
+  ring: readonly Point[],
+) => (rec: KeepRecord, seq: number, text: string) => KeepResult;
+
+/** Why a site keep read by no reader is unknown ({@link evaluateSiteKeeps}). */
+export const SITE_KEEP_NOT_LOADED = "not-loaded";
+
+/** Whether a site keep was handed to {@link evaluateSiteKeeps}, or a memo answered with a result of one, since the innermost {@link memoisedBySiteKeeps} began. */
+let lotRead = false;
+
+/**
+ * A memo over `cache` whose key holds the site keeps' reader only for a result that read one.
+ *
+ * A plan with no site keep resolves and draws the same whoever reads the lot, so its result is
+ * kept under `key` alone and every entry shares the one object, reader or none. A result under
+ * which a site keep was evaluated is kept under `key` and the reader's identity, so a compile
+ * handed no reader ("not checked") and one handed it never answer for each other. Which it is
+ * is not guessed from the source: it is whether {@link evaluateSiteKeeps} ran, here or in a memo
+ * this one's `compute` read.
+ */
+export function memoisedBySiteKeeps<V extends object>(
+  cache: Map<string, V>,
+  max: number,
+  key: string,
+  site: SiteKeepReader | undefined,
+  compute: () => V,
+): V {
+  const read = `${key}|Y${idToken(site)}`;
+  const plain = cache.get(key);
+  if (plain) return plain;
+  const hit = cache.get(read);
+  if (hit) {
+    lotRead = true;
+    return hit;
+  }
+  const before = lotRead;
+  lotRead = false;
+  let mine = true;
+  try {
+    const out = compute();
+    mine = lotRead;
+    if (cache.size >= max) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(mine ? read : key, out);
+    return out;
+  } finally {
+    lotRead = before || mine;
+  }
+}
+
+/**
+ * Measure the plan's site keeps (ADR 0038), after its last storey. `records` may hold other
+ * keeps, which are skipped. `storeys` are every storey of the plan, lowest first. One step per
+ * keep here, the rest by `reader`, under the caller's step meter.
+ *
+ * Without a `reader` nothing is measured, and nothing is said to hold: each keep's row is
+ * `holds: false` with `unknown: ["not-loaded"]`, and written `hard` it is reported as not checked.
+ * The refusal for a plan with no lot is made here, so it is the same with and without one.
+ */
+export function evaluateSiteKeeps(
+  records: readonly KeepRecord[],
+  storeys: readonly SiteStorey[],
+  frame: SiteFrame,
+  diag: (d: Diagnostic) => void,
+  reader: SiteKeepReader | undefined,
+): KeepResult[] {
+  const out: KeepResult[] = [];
+  const ring = storeys[0]?.ir.siteBoundary;
+  let measure: ReturnType<SiteKeepReader> | undefined;
+  for (const [seq, rec] of records.entries()) {
+    const node = rec.node;
+    if (!isSiteKeep(node)) continue;
+    lotRead = true;
+    stepSite(node.span);
+    chargeSteps(1);
+    const text = keepFormText(node);
+    if (!ring) {
+      // A boundary that was written and refused has its own error: the lot is not "missing".
+      if (frame.boundaryWritten) continue;
+      diag({
+        severity: "error",
+        code: "E_KEEP_TARGET",
+        message: "This keep reads the lot, and the plan declares no site boundary",
+        ...(node.span ? { span: node.span } : {}),
+        hints: [`\`keep ${text}\` needs \`site { boundary (x,y) (x,y) (x,y) … }\`, the lot line it measures against`],
+      });
+      continue;
+    }
+    if (!reader) {
+      out.push({
+        node,
+        keep: text,
+        form: FORM_WORDS[node.form],
+        grade: keepGradeOf(node),
+        targets: ["site"],
+        holds: false,
+        h: 0,
+        seq,
+        unknown: [SITE_KEEP_NOT_LOADED],
+        unmeasured: true,
+        message:
+          "This keep was not checked: what reads the lot is not loaded here, so nothing is known of it. A keep moves nothing.",
+        hints: [`\`keep ${text}\` was not measured.`],
+      });
+      continue;
+    }
+    measure ??= reader(storeys, frame, ring);
+    out.push(measure(rec, seq, text));
+  }
+  return out;
+}
+
 /**
  * Measure the plan's `stacked` keeps after the last storey (R12): each target's resolved `at` +
  * `size` rectangle on every listed storey, its four edges against the first listed storey's.
@@ -1787,7 +2032,7 @@ export function evaluateStacked(
     const c = { x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 };
     return `the ${KIND_NOUN[el.kind] ?? el.kind} ${naming.placeAt(c)}`;
   };
-  for (const rec of records) {
+  for (const [seq, rec] of records.entries()) {
     const node = rec.node;
     if (node.form !== "stacked") continue;
     stepSite(node.span);
@@ -1900,10 +2145,11 @@ export function evaluateStacked(
     const worst = largest(residuals)!;
     const holds = residuals.every((x) => x.h === 0);
     const res: KeepResult = {
+      seq,
       node,
       keep: text,
       form: FORM_WORDS.stacked,
-      grade: node.grade ?? "hard",
+      grade: keepGradeOf(node),
       targets: [keepRefText(target)],
       holds,
       h: worst.h,
@@ -1936,22 +2182,24 @@ export interface KeepSummary {
   level?: number;
   targets: string[];
   holds: boolean;
+  /** 0 on a `site coverage` or `site far` row, whose residual is a ratio and no length: such a row
+   *  says `unit: "ratio"` and carries it as `residual`. */
   residual_mm: number;
   at?: KeepAt;
   measured_mm?: number;
   residuals?: { target: string; level?: number; edge?: KeepAt["edge"]; residual_mm: number }[];
   skipped_walls?: number;
   skipped?: KeepSkipped;
-}
-
-/** One `validate --json` `keeps` row (PS4.3 design §3.3). */
-export interface KeepValidateRow {
-  keep: string;
-  grade: KeepGrade;
-  level?: number;
-  holds: boolean;
-  residual_mm: number;
-  at?: KeepAt;
-  measured_mm?: number;
-  span?: [number, number];
+  /** `site` rows (ADR 0038): see {@link siteRowOf}. */
+  unit?: "ratio";
+  unknown?: string[];
+  omitted?: { level?: number; reason: string }[];
+  open_walls?: { level?: number; wall: string; at: [number, number] }[];
+  courts_left_out?: { level?: number; rooms: string[]; area_m2: number }[];
+  unread_rings?: { level?: number; area_m2: number }[];
+  outside_lot?: true;
+  sides?: { side: string; required_mm: number; measured_mm?: number; residual_mm?: number; edges: number }[];
+  measured?: number;
+  limit?: number;
+  residual?: number;
 }

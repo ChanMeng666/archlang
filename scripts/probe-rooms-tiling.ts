@@ -30,10 +30,10 @@
  * The reviewed exclusion list is `scripts/probe-rooms-tiling.except.json`; figure (b) applies it.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolvePlan } from "../src/analyze.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { chargeSteps, withStepMeter } from "../src/expr.js";
 import type { ResolvedPlan, RRoom, RWall, RVoid, ROutdoor } from "../src/ir.js";

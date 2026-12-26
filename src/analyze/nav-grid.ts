@@ -16,6 +16,7 @@
  * geometry (`landingProbe`), not on cells.
  */
 
+import { roundAway } from "../num-format.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { Point } from "../ast.js";
 import type { Edge } from "../geometry/band.js";
@@ -29,17 +30,10 @@ import {
   type VerticalObstacle,
   verticalObstacles,
 } from "../vertical-links.js";
-import {
-  rectOf,
-  roomBox,
-  roomUses,
-  EXTERIOR_NODE,
-  type AccessEdge,
-  type AccessGraph,
-  type BBox,
-  type RoomBox,
-} from "../analyze.js";
-import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pairs.js";
+import { roomBox, EXTERIOR_NODE, type AccessEdge, type AccessGraph, type BBox, type RoomBox } from "../analyze.js";
+import { rectOf } from "./size-rect.js";
+import { roomUses } from "./room-uses.js";
+import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
 import { pointInRect } from "../geometry/rect.js";
 import { type Arc, arcAngleOffset, arcContainsRay, arcExtremes, distPointToArc } from "../geometry/arc.js";
 import {
@@ -49,8 +43,8 @@ import {
   polygonEdges,
   polygonLabelPoint,
 } from "../geometry/polygon.js";
-import { matchesLivingDining } from "../vocabulary.js";
-import { solidFurniture } from "../fixtures-catalog.js";
+import { matchesLivingDining } from "./room-uses.js";
+import { solidFurniture } from "../fixture-layers.js";
 import { neighbours4 } from "./grid.js";
 import { maxOf, minOf } from "../many.js";
 
@@ -116,7 +110,7 @@ export const isLivingOrDining = (r: RRoom): boolean => {
   return u.has("living") || u.has("dining") || matchesLivingDining(r.label ?? r.id);
 };
 
-export const r2 = (n: number): number => Math.round(n * 100) / 100;
+export const r2 = (n: number): number => roundAway(n * 100) / 100;
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /** Euclidean distance from a point to the nearest edge of an axis-aligned rect

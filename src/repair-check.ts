@@ -1,9 +1,9 @@
 /** Check repair trials through resolve and the drawing estimate before accepting a furniture edit. */
-import { resolveParsed } from "./analyze.js";
+import { resolveAllUnmemoised } from "./resolve-full.js";
+import { resolveParsed } from "./resolve-plan.js";
 import { capDiagnostics, type Diagnostic } from "./diagnostics.js";
 import { drawBudgetDiagnostic } from "./draw-budget.js";
 import { parseUnmemoised } from "./parser.js";
-import { resolveAllUnmemoised } from "./ir.js";
 import { NULL_WORLD } from "./world.js";
 import { BUILTIN_REGISTRY } from "./registry.js";
 

@@ -12,7 +12,7 @@ import { ID_MAPS, ID_RULES } from "../tables/hostile-id-rules.js";
 import { hostilePlans } from "../tables/hostile-inputs.js";
 import { knownKeys, reorders } from "../tables/hostile-known.js";
 import { noLongText } from "../tables/hostile-subjects.js";
-import { FIXED_NUMBERS, RELATIVE_FIELDS } from "../tables/hostile-move-rules.js";
+import { FIXED_NUMBERS, RELATIVE_FIELDS, RELATIVE_PATHS } from "../tables/hostile-move-rules.js";
 import { yieldToEventLoop } from "./event-loop.js";
 import {
   ARGUMENT_SIZES,
@@ -71,7 +71,7 @@ export function hostileSuite(title: string, readers: Readonly<Record<string, Rea
               phase,
               noLongText,
               pause: yieldToEventLoop,
-              relative: (field) => field in RELATIVE_FIELDS,
+              relative: (field, path) => field in RELATIVE_FIELDS || RELATIVE_PATHS.some((r) => r.path.test(path)),
               fixed: (n) => String(n) in FIXED_NUMBERS,
               reorders,
             },

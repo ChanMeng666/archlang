@@ -1,5 +1,6 @@
 /** polygon rooms — parsing and shape; polygon rooms — exact area (shoelace); polygon rooms — rejected rings; polygon rooms — label placement; polygon rooms — the l… */
 
+import { resolve } from "../src/resolve-full.js";
 import { codes } from "./helpers/diag.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -7,7 +8,6 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, repair, suggestTopology } from "../src/index.js";
 import { planToJson, planFromJson } from "../src/plan-json.js";
-import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import type { Point } from "../src/ast.js";
 import type { RRoom } from "../src/ir.js";

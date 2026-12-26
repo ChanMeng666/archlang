@@ -24,7 +24,7 @@ import { describeForLevel } from "../src/describe-full.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { runArch } from "./helpers/cli.js";
 import { THREE_STAIRS } from "./tables/stair-under-roof-plans.js";
-import { compileWork } from "../src/pipeline.js";
+import { compileWork } from "./helpers/compile-work.js";
 import {
   rowProblems,
   TABLE,

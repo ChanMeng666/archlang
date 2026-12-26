@@ -1,10 +1,10 @@
 /** the shared back-edge ⇄ quarter-turn mapping; backingWallForRoomEdge / wallBackedEdges; backCandidateEdges — the footprint's aspect constrains the back; derived… */
 
+import { resolve } from "../src/resolve-full.js";
 import { lintCodes as codes } from "./helpers/diag.js";
 import { describe, expect, it } from "vitest";
 import { applyFixes, compile, lint, repair } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import type { RFurniture } from "../src/ir.js";
 import { backCandidateEdges, backingWallForRoomEdge } from "../src/analyze.js";
 import { wallBackedEdges } from "../src/fixture-backing.js";

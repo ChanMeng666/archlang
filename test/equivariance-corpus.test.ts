@@ -21,10 +21,11 @@
  * `test/equivariance-fuzz.test.ts`.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { rectOf, resolvePlan } from "../src/analyze.js";
+import { rectOf } from "../src/analyze/size-rect.js";
 import { centreFreedomToClearWidth, DEFAULT_BODY_RADIUS_MM } from "../src/analyze/circulation.js";
-import { solidFurniture } from "../src/fixtures-catalog.js";
+import { solidFurniture } from "../src/fixture-layers.js";
 import { SIDE_NORMAL, sideOfNormal } from "../src/algebra/d4.js";
 import { measureExtent, probeSide, SIDE_AXIS, type Side, SIDES } from "../src/facade.js";
 import { composeFrame, type Frame, tp } from "../src/frame.js";
@@ -39,7 +40,8 @@ import {
 } from "../src/index.js";
 import { levelBlocks, type ResolvedPlan, type RFurniture, type RWall } from "../src/ir.js";
 import { LINT_RULES } from "../src/lint.js";
-import { entryEdges, verticalsOf } from "../src/vertical.js";
+import { verticalsOf } from "../src/vertical.js";
+import { entryEdges } from "../src/vertical-entry.js";
 import type { World } from "../src/world.js";
 import {
   astOf,

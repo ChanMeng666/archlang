@@ -2,8 +2,10 @@
  * What `describe()` and an intent say of a plan's keeps.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
-import { halfOf, mmNumber } from "./keep.js";
+import { halfOf } from "./keep.js";
+import { mmNumber } from "./keep-mm.js";
 import type { KeepResult, KeepSummary } from "./keep.js";
+import { siteRowOf } from "./keep-rows.js";
 
 /** {@link halfOf}, for the static facts: a literal on the same scale as a keep's residuals. */
 export const keepHalfOf = halfOf;
@@ -17,9 +19,10 @@ export function keepSummary(r: KeepResult): KeepSummary {
     ...(r.level !== undefined ? { level: r.level } : {}),
     targets: r.targets,
     holds: r.holds,
-    residual_mm: mmNumber(r.h),
+    residual_mm: r.ratio ? 0 : mmNumber(r.h),
     ...(r.at ? { at: r.at } : {}),
     ...(r.measuredH !== undefined ? { measured_mm: mmNumber(r.measuredH) } : {}),
+    ...siteRowOf(r),
     ...(r.residuals
       ? {
           residuals: r.residuals.map((x) => ({

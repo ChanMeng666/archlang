@@ -1,17 +1,11 @@
 /** one access policy: every surface agrees on reachability; one access policy across storeys: a shaft relays only from a reachable room. */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import {
-  connectorConnection,
-  DEFAULT_TOL,
-  pointOnRoomEdge,
-  resolvePlan,
-  roomBox,
-  roomsAtPoint,
-} from "../src/analyze.js";
+import { connectorConnection, DEFAULT_TOL, pointOnRoomEdge, roomBox, roomsAtPoint } from "../src/analyze.js";
 import { describe as describePlan, lint, suggestTopology, validateIntent } from "../src/index.js";
 import type { RDoor, ROpening, RRoom } from "../src/ir.js";
 import { archPlan } from "./helpers/arbitrary-plan.js";

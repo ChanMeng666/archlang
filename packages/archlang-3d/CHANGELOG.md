@@ -2,6 +2,59 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A flight that runs beside a lower landing of its own stair carries a balustrade along it (card RM9.577). Where three
+  flights lie side by side and are not all of one length, the third passes the landing between the first two, a
+  storey's worth lower, and that stretch of its edge stood open: the edge counted as closed wherever a landing lay
+  past it, whatever its height. Each tread is now asked for the landing past it as it is for the flight past it, three
+  risers or more lower, with a wall between the two closing it and a doorway in that wall opening it again. The stretch
+  is in the same `stair-balustrade-over-flight` row. Three and four flights that lie only beside one another were
+  already guarded on each side, and build what they built; so does every dog-leg. A tread whose middle is on the line
+  where such a landing ends and the flight below it begins is the landing's.
+- A stair that climbs past a storey that does not draw it is built once, over the whole height (card RM9.576). It was
+  built twice, a storey each. The climb is the core's: its `stairClimbs` says which storey each `dir up` stair arrives
+  on, the adapter writes that on a stair that passes a storey (`Stair.climb`, optional in Scene3D), and the mesh, the walk and the ground
+  under the building read it and work nothing out. So the landing, its door and the risers agree with `lint` and
+  `describe --facts stairs`; where a lift of the same id stands on the storey between, the core stops the stair there
+  and so does the preview. With a core that has no `stairClimbs`, or a Scene3D written without the field, every stair
+  climbs to the next storey, as before. `assumptions` has a `stair-rise-past-storey` row with the storey reached and
+  the height. Along such a climb:
+  - each tread asks the storey it stands in for the walls, columns and openings beside it, so a wall of the lowest
+    storey no longer closes the side of a flight a storey over it;
+  - the railing stands clear of every slab the climb passes and of the one it arrives at, not of the first alone;
+  - a door on a landing over its own storey whose own wall stands past that landing is cut in that wall, as a
+    landing door always was. Where its own wall ends under the landing, the doorway is cut in the wall of the storey
+    its sill stands in (`on.from`, optional in Scene3D) and of the one over that, by a landing door's own checks
+    with that storey for the door's own, and its leaf is built to its head; a roof over the storey the doorway ends
+    in lowers the head, however far down the door is written. The door is not built at all, in no wall, with no
+    slab opened and no leaf (`on.unbuilt`, optional in Scene3D), where those checks refuse: no wall stands there on
+    the door's own, the wall there is of another thickness or on another line, it reaches neither the head nor the
+    storey above, another wall or opening crosses the threshold, or the storey over it refuses its cut.
+    `landing-door-stops-at-storey-top` then has one `not_built` row with the reason, and a section or a view
+    counts such doors on a line of their own;
+  - a wall of a storey it passes that a roof cuts low stands beside the treads the roof leaves it under, as on the
+    storey the climb starts on;
+  - `validateScene3D` refuses an `on.from` under 1 or past the scene's last storey, and a `climb.to` that names no
+    storey over the stair's own;
+  - the drafting-order replay walks it as one climb, through the storeys it passes;
+  - a `rail` clause on the stop it arrives at is not read, and `stair-rail-on-upper-stop` says so;
+  - the ground under a storey it passes names no foot or head of it.
+
+  Buildings whose stairs stop on every storey they pass are byte for byte as before.
+- Very large plans build in time that grows with their size, not its square (card RM9.570), and what is built is the
+  same. A wall of 14 arcs at a chord tolerance of 0.001 mm (10,080 corners a ring) is meshed in about 0.5 s where it
+  took 12, and one of 180 arcs (129,600 corners) in about 6 s where it did not finish in 100. 4,996 doors on one wall
+  are meshed in about 1 s where they took 4, and 2,400 separate one-room buildings are adapted in about 2 s where they
+  took 10. The vertex on a cap triangle's edge, a hole's place among the others, the obstacles beside a piece of trim
+  and the floors that overlap are each found through an index (`mesh/box-tree.ts`, `mesh/edge-points.ts`). Splitting
+  one cap has a limit on its reads (`MAX_CAP_SPLIT_WORK`): past it the solid is left out and ledgered
+  `shell-caps-too-large`, also where it stands under a pitched roof or is a piece of one. The wall of 180 arcs takes
+  a fifth of it. One shape is not faster: a long thin outline at an angle to both axes, with its corners in line along
+  both sides, is still read corner for corner. It takes a third of the limit at 9,800 corners, the most a room can
+  write, and a scene that carries one past about 17,000 corners, which was built before, is now left out and
+  ledgered. Along an axis such a strip of 28,002 corners takes a hundredth of the limit.
+
 ## [0.16.0] - 2026-12-25
 
 ### Added

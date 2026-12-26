@@ -11,12 +11,14 @@
  * stands, and those two changes alone moved the pins in `test/arc-openings.test.ts`.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, renderAscii, toDxf as writeDxf } from "../src/index.js";
-import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
+import { clearResolveCache } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
@@ -87,13 +89,13 @@ function undone(dxf: string): string {
  *  and `test/arc-openings.test.ts`. */
 const BEFORE = {
   // RM9.299: fridge redrawn (was 6270602d)
-  remodelDxf: "82e6456e7f7a1288292a9f3e6ba8b29cc736df7aeff6befbbc698e99b2700e00", // RM9.510: a free wall end stops on its last point (was 54b2ca5e).
+  remodelDxf: "54b2ca5ec82077cc61bda97beffbf49f1be3d7a95cd249977b46f9e28da7ab1f",
   // RM9.299: fridge redrawn (was 4cc31ae7)
-  remodelDxfFlat: "bc307897d1e1c32e6eb17851a1f98436f023c048999264219f731b63f9e37e56", // RM9.510: a free wall end stops on its last point (was 2782a3f3).
+  remodelDxfFlat: "2782a3f3f4c7e102b219d4533af99c1c64249ce06d881eb278c223ef81f9dede",
   // RM9.299: fridge redrawn (was 90e952c9)
   bayDxf: "7ddf9fd0cce8674230a17b67333374e28fee6c840e5260156edc4de3646e1e9c", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 4038ac3c)
   arc: [
-    "416e2ecf921e1416b024260882b9160fffa2bc0a058e563de65d153b0db3f2b9",
+    "e0c7cbb66bd610e94514fe26f066a27b0d3a18382db8c98c6980b86ab68fd36a", // RM1.5b: a printed negative half rounds away from zero (was 416e2ecf)
     // RM8.8d: three openings off their slanted walls' lines now cut them right through (was 464d18af; with the cut back at the opening's own point it returns).
     "01bbd7d292bc395597a3a7ccf75317911a6c68395a9f0006650d5f4d554dcdcd", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was b80888ef)
     "d28a2228527b3de71a4e444f6ed1284a8ad7b7f1520caa86aca550f3056764a4",
@@ -128,14 +130,14 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
       .scene!;
     expect([scene, { ...scene }, bay].map((s) => sha256(toDxf(s)))).toEqual([
       // RM9.299: fridge redrawn (was 9916cc73)
-      "25787875055536bee0f62ba4caa4809d2b909ba15db9642169511b929b3e0e06", // RM9.510: a free wall end stops on its last point (was 8fb61ada).
+      "8fb61ada6a26067e0b267492393075840294700008ed1a4b6c1d3f1367d85350",
       // RM9.299: fridge redrawn (was 694adcf0)
-      "add5b1466fd1b7e2cd15bda05955b3659d9a95b96d74bfc929936ddfd248c94e", // RM9.510: a free wall end stops on its last point (was d1255672).
+      "d1255672b912a3ec40d5386dc4a1cc11093c7e706e2b17beafad80b62d0b8242",
       // RM9.299: fridge redrawn (was 34709126)
       "6159e0dec8332638f30f7e95bede908f19ae5c03601c1cdc9338d65c94123047", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 9e3a9e84)
     ]);
     expect(STRAIGHT_ROWS.map(({ src }) => arcOpeningsLawDigest(arcApi(toDxf), src))).toEqual([
-      "2738c0e8609ef05f3645aa5bbd1cda892b34a683ec9e47a1d1787e088ff15373",
+      "5e3b2be14636dbf6a131905b15f9f6997ce49e8ac622f8f422ac2f055c5f8f4d", // RM1.5b: a printed negative half rounds away from zero (was 2738c0e8)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was a20604d7; with the cut back at the opening's own point it returns).
       "f5dfc27e36e7d509a0303f37a6e25d3419a8d5bf65671135443f7154e3699f58", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 6beaef2f)
       "6d7adf504129f0475cb76f75159e5ca3f295694614024e1eb4c80ac49031819e",
@@ -153,14 +155,14 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     const bay = beforeNetLabels(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8"))
       .scene!;
     // RM9.299: fridge redrawn (was 9080d0f6)
-    expect(sha256(original(scene))).toBe("e63d7cee1a82123f881c0fa4b40cd061bad80fe0f5ddb4b8e4e4c4e5d2853136"); // RM9.510: a free wall end stops on its last point (was 5497c894).
+    expect(sha256(original(scene))).toBe("5497c8949ddc946f501c2dc8ac96aadee90f26a14c8139e1d953dee40d097851");
     // RM9.299: fridge redrawn (was eef4badc)
-    expect(sha256(original({ ...scene }))).toBe("95fa95dbcb34ecb46624ec7b7365ecce9f21ac0add6e68e5357a481e73d2adba"); // RM9.510: a free wall end stops on its last point (was 3c2a8cb2).
+    expect(sha256(original({ ...scene }))).toBe("3c2a8cb2c0d5224b15bf3ff7aac23c5149a0db32139c2c96235be34d354453c5");
     // RM9.299: fridge redrawn (was dc5e751f)
     expect(sha256(original(bay))).toBe("3f88149a8f7740cf839bc0e9b26ec943bb77a7522ccefb016cc32cddefcd1e80"); // RM9.520: the opening on the bay moves 22 mm onto its arc (was 1a6936e0)
     const api = arcApi(original);
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
-      "ac4dfc7e6ec86f8519b9e28fa04190e950efcf49ab3e89dfa0ead0499030175c",
+      "2e4e9afa4d41286fb7943ad4ba88bcee3a24ee4cbd94b138e0ad7926c557cb56", // RM1.5b: a printed negative half rounds away from zero (was ac4dfc7e)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was d820448b; with the cut back at the opening's own point it returns).
       "f699b5a8ae4b88b01f99915ad78c3ac786e6de2ef1e1b2d3a1d70a834fc65cd9", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was fd4e7282)
       "68f5872f58fd73ffc305dcdde5c80dd92ee5ef00b0c9c761c584260c0ad7a41b",
@@ -174,11 +176,11 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
       .scene!;
     expect(sha256(withoutAreaBasis(toDxf(scene), OLD_NOTE))).toBe(
       // RM9.299: fridge redrawn (was 9f2cbeae)
-      "5f1e1a97f76bb4c7be78d5249ba328e775f4190f486e35d1d079c5e55b989e81", // RM9.510: a free wall end stops on its last point (was e2076720).
+      "e2076720181c32cfef774e266419a4a10ad0052a9e008e3133482b487bdbd8d6",
     );
     expect(sha256(withoutAreaBasis(toDxf({ ...scene }), OLD_NOTE))).toBe(
       // RM9.299: fridge redrawn (was 71eb6ba3)
-      "debb054350ead69f7c17a4f7f4ee44789a854d0921737a6b7611b69b59cf45db", // RM9.510: a free wall end stops on its last point (was 99f3c587).
+      "99f3c58791b82bb24d199e3d73cfe101cff202fd56b94ef165c383d8608d687e",
     );
     expect(sha256(withoutAreaBasis(toDxf(bay), OLD_NOTE))).toBe(
       // RM9.299: fridge redrawn (was 6d9f136e)
@@ -189,7 +191,7 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
   it("stripping it recovers every pre-RM9.45 arc-openings law digest", () => {
     const api = arcApi((scene) => withoutAreaBasis(toDxf(scene), OLD_NOTE));
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
-      "7eea3c863ea8fed3928fd443f3116d3e8ad97627f83c79e0e3704041eed90bb4",
+      "033d7a94f62eed67f419dc71e0930a61152726e1215193e6c5275f20c3b8b979", // RM1.5b: a printed negative half rounds away from zero (was 7eea3c86)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was dd3c62b2; with the cut back at the opening's own point it returns).
       "6d458ef44e535c454f54f55971ebbe44ad0c3847378e0bb27c802975b65855b8", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 4f7e2689)
       "d5065369fbd25a54806aec9be6a370d8a37649fbc9bf70ab8938521383e1edbc",
@@ -212,8 +214,8 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
     const scene = plain("examples/remodel.arch");
     const bay = plain("test/floor-unassigned/bay-bungalow-arc-living.arch");
     expect([scene, { ...scene }, bay].map((s) => sha256(toDxf(s)))).toEqual([
-      "b2fe44fdf33976e484bb09f11a7dc0b84a21d27f03ba34cba0b7d0dfa98425f9", // RM9.510: a free wall end stops on its last point (was 9bc9c03d).
-      "ac7f18856d8dba4635133d0348e9d6049f4aa3edba848fb465b2dab72bbd7036", // RM9.510: a free wall end stops on its last point (was c7871e4e).
+      "9bc9c03d142820cb74d51aab7df91333005facfe3520b3277acc535f8a8704a5",
+      "c7871e4eb0c89fe87d554d5caa48f72be0ca129bf128101a5c66e53add821525",
       "b9ec70922a587d0f5af8231987cf035c7033f1da6c2b5405f0bfc74120ac6f23", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 59907e7a)
     ]);
     expect(writeDxf(scene)).not.toBe(toDxf(scene));
@@ -229,7 +231,7 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
       },
     };
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
-      "fe66f4b2c3991f2704c1959d1bad291d2d5e08237f044d7cb6227464c5a036c4",
+      "5e5eb2c4aa0d18d3cceea372ffad1780cbb159a6b1ed5d71e4f9eb59519a4363", // RM1.5b: a printed negative half rounds away from zero (was fe66f4b2)
       "3bc16922cfce095b6490fbabbb3921a5c9cbfad51c38b2c0fb1fa900d22d5aa4", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175)
       "f99c1f2827606d4788dca2c3bda5f721a5e7e483a98537b0251979fb16e315ab",
       "422cb988bd37f0a690d8dd232465611f1235c868acda18bf5689b04219fb414c",

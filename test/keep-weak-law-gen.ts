@@ -8,10 +8,12 @@
  * taken on the tree BEFORE any keep code, and committed on its own, so the next commit's diff proved
  * the law. A later PR that legitimately moves one of the hashed outputs (a lint rule, a drawing fix,
  * an example edit; never keep code) re-takes the table with this generator, never by hand, records
- * its reason in the table's header and lists the moved files in its commit message.
+ * its reason in the table's header and lists the moved files in its commit message. The reason may run over
+ * several lines. The reasons the header held stay below the new one, and a note between a row's path and its digest
+ * stays with the row.
  */
 
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { keepWeakLawDigest, keepWeakLawFiles, keepWeakLawSteps } from "./helpers/keep-weak-law.js";
 
 const why = process.argv[2];
@@ -20,8 +22,15 @@ if (!why) {
   process.exit(3);
 }
 
+const TABLE = "test/keep-byte-identity-baseline.ts";
+const was = existsSync(TABLE) ? readFileSync(TABLE, "utf8") : "";
+const history = /\n \* Taken: ([\s\S]*?)\n \*\//.exec(was)?.[1];
+const notes = new Map(
+  [...was.matchAll(/^ {4}"([^"]+)",\n((?: {4}\/\/ .*\n)+)/gm)].map((m): [string, string] => [m[1]!, m[2]!]),
+);
+
 const rows = keepWeakLawFiles().map(
-  (f) => `  [\n    "${f}",\n    "${keepWeakLawDigest(f)}",\n    ${keepWeakLawSteps(f)},\n  ],\n`,
+  (f) => `  [\n    "${f}",\n${notes.get(f) ?? ""}    "${keepWeakLawDigest(f)}",\n    ${keepWeakLawSteps(f)},\n  ],\n`,
 );
 
 const header = `/**
@@ -36,7 +45,7 @@ const header = `/**
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: ${why}
+ * Taken: ${why.trimEnd().replaceAll("\n", "\n * ")}${history ? `\n * Before that: ${history}` : ""}
  */
 
 /** \`[path from the repository root, SHA-256 of the payload, evaluation steps]\`, sorted by root. */
@@ -44,5 +53,5 @@ const header = `/**
 export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] = [
 `;
 
-writeFileSync("test/keep-byte-identity-baseline.ts", `${header}${rows.join("")}];\n`);
-process.stderr.write(`wrote ${rows.length} rows to test/keep-byte-identity-baseline.ts\n`);
+writeFileSync(TABLE, `${header}${rows.join("")}];\n`);
+process.stderr.write(`wrote ${rows.length} rows to ${TABLE}\n`);

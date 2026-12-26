@@ -9,6 +9,7 @@
  */
 import { compileUncachedWithoutErrorCard } from "./pipeline.js";
 import { idToken } from "./identity.js";
+import { memoisedBySiteKeeps, type SiteKeepReader } from "./keep.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 
 /** Small LRU-ish memo cache keyed by source+options. Bounded to 64 entries. */
@@ -28,17 +29,25 @@ const CACHE_MAX = 64;
  * playground's compiler chunk serves it (`src/compile-path.ts`) so that chunk does not carry the
  * card's renderer and the catalogue's fix column, and the playground's embed, the one caller that
  * shows the card, draws it with `renderErrorSvg`, which a broken plan loads (`playground/src/embed.ts`).
+ * `site`, when given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038):
+ * the playground hands it in once it has loaded it. Without it a site keep is read by nothing: its
+ * row says `not-loaded`, and written `hard` it is reported as not checked, never as holding.
  * It shares `compile()`'s memo: its key always reads `onError` as unset, the key under which
  * `compile()` draws no card either.
  *
  * @internal
  */
-export function compileWithoutErrorCard(source: string, opts: CompileOptions = {}): CompileResult {
+export function compileWithoutErrorCard(
+  source: string,
+  opts: CompileOptions = {},
+  site?: SiteKeepReader,
+): CompileResult {
   return memoised(
     source,
     chunkOptions(opts, ["circulation", "headroom", "woflv"]),
-    compileUncachedWithoutErrorCard,
+    (s, o) => compileUncachedWithoutErrorCard(s, o, undefined, undefined, undefined, undefined, undefined, site),
     unspoken(opts),
+    site,
   );
 }
 
@@ -70,6 +79,7 @@ export function memoised(
   uncached: (source: string, opts: CompileOptions) => CompileResult,
   /** Set when `uncached` answers these options differently from `compile()`: a key of its own. */
   tag = "",
+  site?: SiteKeepReader,
 ): CompileResult {
   // The key includes plugin/theme/backend/hatch identity so distinct extension
   // sets never share a cache entry. Trusted, JSON-serializable `theme`/`width`
@@ -94,21 +104,10 @@ export function memoised(
     ...(opts.drawingOnly ? ["drawingOnly"] : []),
     ...(tag ? [tag] : []),
   ]);
-  if (!opts.noCache) {
-    const hit = cache.get(key);
-    if (hit) return hit;
-  }
-
-  const result = uncached(source, opts);
-
-  if (!opts.noCache) {
-    if (cache.size >= CACHE_MAX) {
-      const oldest = cache.keys().next().value;
-      if (oldest !== undefined) cache.delete(oldest);
-    }
-    cache.set(key, result);
-  }
-  return result;
+  if (opts.noCache) return uncached(source, opts);
+  // The reader joins the key only for a result that read a site keep: any other plan has one
+  // result, the same object from `compile()` and from `compileWithoutErrorCard`.
+  return memoisedBySiteKeeps(cache, CACHE_MAX, key, site, () => uncached(source, opts));
 }
 
 /** Empty the compile result memo (the first step of `clearCache()`, `src/index.ts`). */

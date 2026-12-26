@@ -1,7 +1,8 @@
 /** A plan's adjacency step budget across storeys (RM9.456). */
+import { resolvePlan } from "../src/resolve-full.js";
 import { expect, it } from "vitest";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
-import { DEFAULT_TOL, resolvePlan, roomBox } from "../src/analyze.js";
+import { DEFAULT_TOL, roomBox } from "../src/analyze.js";
 import { MAX_ADJACENCY_PLAN_STEPS, meteredAdjacency } from "../src/describe/adjacency.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { describe, describeLevel } from "../src/index.js";

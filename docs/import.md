@@ -115,6 +115,10 @@ its output is a starting point that you edit, not a finished plan.
 For a photo, scan or PDF that is not a mask, see [Draw a plan from an image or PDF](from-an-image.md):
 your own assistant reads the image and writes `.arch`, and ArchLang checks what it wrote.
 
+A recogniser of your own can write the same Plan JSON directly:
+[Write recognition output as Plan JSON](recognition-to-plan-json.md) says what to write and what
+ArchLang says back.
+
 A PDF floor plan has to be rasterised and segmented first, by you or your model; nothing here reads a
 PDF or a photo.
 

@@ -38,7 +38,7 @@ const BASELINE: [string, string][] = [
   ["4c7d5b3bfb82349922fba1699634325cffdb7ceddc2ad7ea1e7f25dc051a1dd8", "examples/attached.arch"],
   // RM9.299: fridge redrawn (was d55a9804)
   ["3bc4d089f640c9af0030c064a941ec43b4e02bdf0056729f2abbbcfae2db1ee5", "examples/bungalow.arch"],
-  ["756dbdda42bb1a2b353aa2637bc823aa4a04ee40fce8aeb91cf8d4034a953897", "examples/classroom-block.arch"], // RM9.510: a free wall end stops on its last point (was af666d9a).
+  ["da7b5417f00b03557065da5ab7bd19ff4ed179f9b4a34d482ace1b7578a27af5", "examples/classroom-block.arch"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was af666d9a)
   ["d53c7a97b58433df7c0a848a8c35ec285e47797e34fa2d1c54556c8410a7318a", "examples/clinic.arch"],
   // RM9.299: fridge redrawn (was 743258ab)
   ["ad9ff1e82362cd6ef3106dab1e01ca26081aaaa5e8e344ccd4cdc54f1ece9d38", "examples/corner-cafe.arch"],
@@ -50,14 +50,14 @@ const BASELINE: [string, string][] = [
   ["c11b3475bfd2b0d34daf271002cad478b3c23fad42082046e8104a3f28170cdd", "examples/garden-house.arch"], // RM9.299: dryer, fridge redrawn (was 55ed73fe). RM9.299: the bicycle redrawn (was 8b57eed1)
   // RM9.299: fridge redrawn (was 8ba6c517)
   ["2da983eaf3a44d8603463930c0f706e259c034c22ef98adfab8d7f82c4f4e569", "examples/garden-loft.arch"], // RM9.438: example source edited (was d7d7c74e)
-  ["9f21d313627f17cc051e71da7db1590f339e71d94d2094a9293dc4f81eb84e40", "examples/hexagon-pavilion.arch"], // RM9.510: a free wall end stops on its last point (was fa96dd17). RM9.367: remove duplicate φ6000 (was 9eddcbdd)
+  ["fa96dd177744591653fcdc80b59cc136f54e3ac0853dbdd89ad37448902f7498", "examples/hexagon-pavilion.arch"], // RM9.367: remove duplicate φ6000 (was 9eddcbdd)
   // RM9.299: dishwasher, dryer, fridge redrawn (was aa47d59c)
   ["f9122914de842ff1fb19b568c2a0c004b0382623f84290a83b0abd3cf5c38e2d", "examples/hillside-villa.arch"],
   ["a904a0c59a28698c81228b3da7a617202f0130b14b47840781ccea9f1e59c42d", "examples/imports.arch"],
   ["1190dab0da097b3d3d184c9ffd5423c072a0ff1547d5c167b1be1885003d8b92", "examples/knob-flat.arch"],
   // RM9.299: fridge redrawn (was 20e7a99a)
   // RM9.458: `depends` lists what a room in a `strip` reads (`on`, `params`); owner agreed 2026-12-24 (was 3376dc4b)
-  ["e9d442943f8de96020fe850f0a18273c313fe413d04fe47e39e0adad7ba1f055", "examples/laneway-house.arch"],
+  ["779834467b9923426bbf3959af186243d836c5a7283f37e3323543b5c0bfac2a", "examples/laneway-house.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was e9d44294)
   // RM9.299: fridge redrawn (was 32ab5139)
   ["696f1722432bcbc174862cb04eefa0e3cb99e2bf4edbe67a2c83912777bb55cb", "examples/library.arch"], // RM9.367: remove duplicate R8000 and φ16000 (was 8e87a154)
   ["dc9ab6b35dfcf3cbb45ce5c8afdf868c9d7fefde338ca34ff606706af7455774", "examples/materials.arch"], // RM9.424: the corner of two walls is mitred (was 6683dfe6); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 8b0d689b)
@@ -71,13 +71,13 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was e1686eb4)
   ["07433e1de36460db4121fbed9d0014016ad34e4e2b6fa360207e7877d0b0345c", "examples/relational.arch"],
   // RM9.299: fridge redrawn (was 696f35c5)
-  ["515d6fc63dd7c9e1f0a593b7189f7618ac7c4910aa098446bcb00e50cee47dbf", "examples/remodel.arch"], // RM9.510: a free wall end stops on its last point (was ded23787).
+  ["ded23787ec5a858dd306e72ff16e2505d4186f47cb41e51902f35ca6e4f3b117", "examples/remodel.arch"],
   ["ac6247943c12eea8b6518f7026192208fd44fe5ba029dec6bfca17aec0daa949", "examples/sheet-notes.arch"],
   // RM9.299: fridge redrawn (was d068b5c2)
   ["897b25c22b571cde08e5f8cac320d50b3ee43b853e76956a6bc85f99bd672091", "examples/studio.arch"],
   // RM9.299: fridge redrawn (was 4091a3ad)
-  ["7cbe7e67f4579191c870f3bb4fa420cf498c629ad685ef87c557f14d980fe668", "examples/terrace-row.arch"],
-  ["c34cba443d334c67e2aa0591f188cae20fe14639f9b740a27a1504f33c9db5cf", "examples/themed.arch"],
+  ["b602f686cbd8048cc5f6fe0533cb9f77d1a4fc250bac748d86d52361ffdde392", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 7cbe7e67)
+  ["71c10ad16d4451d1e38a1c515e62e548e156f39c4e90fdc15d42fec93fc7dc6e", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was c34cba44)
   // RM9.299: fridge redrawn (was a5010d75)
   ["9856c64401363de8e641f3ed091b149b5f3f371281aa2224d5104bf67b937a1d", "examples/tiny-house.arch"], // RM9.438: example source edited (was 5eb8986d)
   // RM9.299: fridge redrawn (was bae36792)
@@ -85,15 +85,15 @@ const BASELINE: [string, string][] = [
   // RM9.458: `depends` lists what a room in a `strip` reads (`on`, `params`); owner agreed 2026-12-24 (was 0920f604)
   ["fc994ab7841d1ad4514f179661c8c9f34e55b6afea28bade47ecf439bcbc90ce", "examples/transit-hall.arch"],
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was ae16a064)
-  ["81d5ce39060231fb44c5cae7fb19b699f77a70ae08e26dd92bf67ac497edef11", "examples/turning-stair.arch"],
+  ["2ac33c339d8b67df197c6a70c4f9acb7dedf31da9dc5919de44d92eae80c7037", "examples/turning-stair.arch"], // RM9.516: a default sill is marked `sill_default` (was 81d5ce39)
   // RM9.299: fridge redrawn (was 471ee7c2)
   ["bcdc7dae346ab54febec1ecfdeb37ff875723241efe88a7003a0ec7b1a5dd502", "examples/two-bed.arch"],
   // RM9.299: fridge redrawn (was d98082c9)
-  ["209f5c55ab2eebf4ef2f24411ecf34e422e39d4c7bc69817fa77d95ce2266a59", "examples/two-storey.arch"], // RM9.438: example source edited (was 02a3d326)
+  ["a64a95819438efa37883852f20462e1d85c154d262b791dcfecf907f8572a670", "examples/two-storey.arch"], // RM9.516: a default sill is marked `sill_default` (was 209f5c55). RM9.438: example source edited (was 02a3d326)
   ["0c346a892c76c77a5b0a38968ff503056f09f6a547c46a2463e0558640229cef", "test/fixtures/roof-planes/entry-canopy.arch"],
   ["34b54058d9ccd45212621adc4217620a85fdd89fa554a7a0a9fe1b6e07ed1fca", "test/fixtures/roof-planes/gable-room.arch"],
   [
-    "8a209a52d647acac95acaf179e6d2e61706afc3251651cd5f55858308fe743e6",
+    "19441f7ea741d411ee0cb92b54da28c1382b56626b506d99a5e28165c7080fe6", // RM9.516: a default sill is marked `sill_default` (was 8a209a52)
     "test/fixtures/roof-planes/measured-living-room.arch",
   ], // RM9.210
   ["53f8c5783436374ccca27524f84a9a15f74cb62f4db34f70e283874d5e3edaf2", "inline:gable-ceiling"],
@@ -112,8 +112,8 @@ const BASELINE: [string, string][] = [
   ["fa868998760fd058ce4a6c8219f0b945218b440a497563aeec0b59412a45919a", "inline:collar-edge-snap"],
   ["1bdb9ebccc1074f7e43d39888c21ca81c886a3801731621cd920b58d35e64f2c", "inline:attic-before"],
   ["3307df75cb949c4904814c7655b6451e230746418081e0250f24a4cd87f87a1e", "inline:attic-flat-2000"],
-  ["73e24a47bc417f9428c438179e2034e29903b65a83eff779374ba81c983777fa", "inline:attic-partition-void"], // RM9.510: a free wall end stops on its last point (was 0198e778).
-  ["0eacb329728b9001ed1d3726bf3087fc4edbd1e83805d81bf27eccd0518c4c9b", "inline:attic-partly-covered"],
+  ["0198e778c5233e38f017b84942a0489501d48165aefb49bec560f41c4c4265fe", "inline:attic-partition-void"],
+  ["0998538752352ea47a2549b36c81c08ba4f44c8d32ca5427232fb39c5944319a", "inline:attic-partly-covered"], // RM1.5b: a printed negative half rounds away from zero (was 0eacb329)
   ["567e576aa245e8d46edff5edce0abbf72c45ed2a825379a8b7fcd071f69cb744", "inline:woflv-no-use"],
   ["61ac5774d8008bfca6e3dfbc4c30ae1f505f17a1c54f1bfd38f72603379badf3", "inline:woflv-storage"],
   ["c33adbc037203fc63077ab6d5416d366ae67283f50723c4a3da073c7e10740ab", "inline:woflv-terrace"],
@@ -124,7 +124,7 @@ const BASELINE: [string, string][] = [
   ["0b0bf8f793901196cd243f2c61811d6c8e909745f954b58fa63e02e367553ea5", "inline:woflv-attic-before"],
   ["90ccad8b6f8cc595eb3248f875fd0a0bc9c9fbf694fa865317724fa25289a34e", "inline:woflv-attic-after"],
   ["08a9d5d04d7724d6a14437bbebfb8ef4ce9f6a7c2d120d21ba407d2447676a13", "inline:woflv-partition"],
-  ["400dc8d3c8164afcb1c80949f9ca20e215cc08613f6a5d0e266eb34dbd90e353", "inline:woflv-partly-covered"],
+  ["2728dbbf5dce66a3d20cccdffccfaf52deee117023470477b431be969d53c3ac", "inline:woflv-partly-covered"], // RM1.5b: a printed negative half rounds away from zero (was 400dc8d3)
   ["718e92032c611796a6ea08ae59c187a3174828be05c1f321ef9d962ff5026c3a", "inline:woflv-round-room"],
   ["cda1c483c76334a58bd5cd7d8ea129d8eeb765eb197f82c164452b7f544f9f85", "inline:woflv-overlap"],
   ["b66b55a58e2f9e53dc4b8b3a10bc7ef4e00f2b7c7279e636ffb1f3a56e8ce13e", "inline:woflv-lift"],
@@ -141,7 +141,7 @@ const BASELINE: [string, string][] = [
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was a8437d28)
   // RM9.533: the roof written on level 2 is read over the stair that arrives there: one W_STAIR_HEADROOM_LOW (1500 mm
   // at its head) and that stair's `under_roof`; without those two the digest is the old one (was 01d193df)
-  ["a846a5279f26e9f9098185d88de5a0d226ecc3a0f06898a3003969adf972d4da", "inline:woflv-turning-stair-roof"],
+  ["ed36893c3c509b06b5170a5dae5b386c6f757834c445dbb70f709bc9765997f0", "inline:woflv-turning-stair-roof"], // RM9.516: a default sill is marked `sill_default` (was a846a527)
 ];
 
 const ROWS = new Map(woflvLawRows(ROOT).map((r) => [r.name, r]));

@@ -45,6 +45,7 @@
  * precedent): ~50 one-line `.arch` files in a directory would be far worse to review.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, ERROR_CATALOG } from "../src/index.js";
 import {
@@ -61,7 +62,6 @@ import {
 } from "../scripts/gen-llm-spec.js";
 import { AUTO_DIMS_MODES, AXIS_ALIGNS, FURNITURE_ANCHORS, OUTDOOR_KINDS, REL_ALIGNS } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
-import { resolvePlan } from "../src/analyze.js";
 import { travelVector, verticalsOf } from "../src/vertical.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -909,6 +909,18 @@ const POSITIVE: Snippet[] = [
       keep("on axis <label> <wall|column>, a wall", "keep on axis 2 p"),
       keep("on axis <label> <wall|column>, a column", "column id=c at (3800,2000) size 400x400\n  keep on axis 2 c"),
       keep("fixed <d> at <mm>, the axis datum", "keep fixed axis 2 at 4000"),
+      keep(
+        "site setback, each side once",
+        "site { street south boundary (-5000,-5000) (13000,-5000) (13000,12000) (-5000,12000) }\n  keep site setback front 3000 side 2000 rear 3000",
+      ),
+      keep(
+        "site coverage max <n>%",
+        "site { street south boundary (-5000,-5000) (13000,-5000) (13000,12000) (-5000,12000) }\n  keep site coverage max 40%",
+      ),
+      keep(
+        "site far max <n>, hard spelled",
+        "site { street south boundary (-5000,-5000) (13000,-5000) (13000,12000) (-5000,12000) }\n  keep site far max 1.2 hard",
+      ),
       {
         keyword: "keep",
         note: "stacked at the root of a multi-storey plan, a stair on levels 1 and 2",

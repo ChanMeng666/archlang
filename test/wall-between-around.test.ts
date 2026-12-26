@@ -15,9 +15,9 @@
  *  - the widening drill, the bounds, Plan JSON.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, planFromJson, planToJson, type PlanJson } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import type { RDoor, ResolvedPlan, RWall, RWindow } from "../src/ir.js";
 import { withStepMeter } from "../src/expr.js";
 import { deriveAround, sortSteps } from "../src/room-tiling.js";

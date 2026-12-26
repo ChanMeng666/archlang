@@ -664,23 +664,6 @@ export function collinearOverlapLength(a1: Point, a2: Point, b1: Point, b2: Poin
 }
 
 /**
- * Do two room rings share a boundary run longer than a point (within `tol`)? The
- * polygon generalisation of {@link import("../analyze.js").roomsAdjacent}: same
- * semantics — a shared *corner* alone never counts, and a partition-thickness gap
- * still counts — expressed over arbitrary edges instead of the four rect sides.
- */
-export function ringsAdjacent(a: readonly Point[], b: readonly Point[], tol: number): boolean {
-  // `b`'s edges once, not once per edge of `a`: the same pairs in the same order.
-  const edgesB = polygonEdges(b);
-  for (const [a1, a2] of polygonEdges(a)) {
-    for (const [b1, b2] of edgesB) {
-      if (collinearOverlapLength(a1, a2, b1, b2, tol) > 0) return true;
-    }
-  }
-  return false;
-}
-
-/**
  * The area `subject` shares with the CONVEX ring `clip` (a text box): Sutherland–Hodgman against
  * each of the clip's edges, then the shoelace. Exact for any simple subject ring, convex or not —
  * the clipped ring may carry zero-width bridges along the clip's edges, which add no area.

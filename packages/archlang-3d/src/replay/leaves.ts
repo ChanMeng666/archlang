@@ -1,6 +1,6 @@
 /** Articulate the settled preview only. The authored cuts, trim, replay and export mesh stay fixed. */
 import { type Group, type Object3D, Vector3 } from "three";
-import { clearLanding } from "../scene3d/slab-height.js";
+import { clearLanding, landingStoreys } from "../scene3d/slab-height.js";
 import type { Storey } from "../scene3d/build.js";
 import type { Level, Opening, Pt } from "../scene3d/types.js";
 import type { Mesh3D } from "../mesh/types.js";
@@ -87,7 +87,10 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
   const openings = new Map(
     levels.flatMap((l, i) =>
       l.openings.map((o) => {
-        if (o.on && (mesh.blockedLandings?.[l.level] || !clearLanding(o, l, levels[i + 1]))) blocked.add(o);
+        if (o.on) {
+          const [base, over] = landingStoreys(o, levels, i);
+          if (mesh.blockedLandings?.[l.level] || !clearLanding(o, l, over, base)) blocked.add(o);
+        }
         return [l.level + "/" + o.kind + "/" + o.id, o] as const;
       }),
     ),

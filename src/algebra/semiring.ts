@@ -46,15 +46,6 @@ export interface OrderedSemiring<T> extends Semiring<T> {
 
 const numCompare = (a: number, b: number): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Reachability: is there a path at all? */
-export const BOOLEAN: OrderedSemiring<boolean> = {
-  zero: false,
-  one: true,
-  plus: (a, b) => a || b,
-  times: (a, b) => a && b,
-  compare: (a, b) => (a === b ? 0 : a ? -1 : 1),
-};
-
 /** Shortest distance: the least total weight over all paths. */
 export const MIN_PLUS: OrderedSemiring<number> = {
   zero: Number.POSITIVE_INFINITY,

@@ -144,6 +144,10 @@ export const READERS: Readonly<Record<string, Reader>> = {
     elements(s)
       .filter(core.isVertical)
       .map((v) => core.entryEdges(v)),
+  stairClimbs: (s) =>
+    core
+      .stairClimbs(storeys(s).map((ir, i) => ({ level: i + 1, ir })))
+      .map((climbs) => [...climbs].map(([id, climb]) => ({ id, ...climb }))),
   verticalConnections: (s) => core.verticalConnections(storeys(s).map((ir, i) => ({ level: i + 1, ir }))),
   verticalReach: (s) =>
     core.verticalReach(
@@ -318,6 +322,8 @@ export const NO_MOVE: Readonly<Record<string, string>> = {
   toIso:
     "an axonometric projection turns the plan 45°, so a move along x changes both drawn coordinates by a fraction of it",
   "cli compile --view=*": "the same projection, through the CLI",
+  "cli transform *":
+    "the plan scaled by 2: what it prints moves by twice the move, not by the move; the command itself compares every position with the plan times the factor (`src/cli/transform-check.ts`)",
   "cli link *": "prints the share link, which encodes the source text, and its length",
   "mcp link": "the same link, through the MCP tool",
   "cli preview --combine-levels": "writes one PNG of all the storeys: a raster",

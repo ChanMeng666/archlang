@@ -12,16 +12,13 @@
 
 import {
   EXTERIOR_NODE,
-  isBedroom,
-  isKitchen,
-  isWetRoom,
   largestPerimeterGapEdges,
   pointInRoomBox,
   pointOnRoomEdge,
-  rectOf,
   roomAreaMm2,
-  roomUses,
 } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
+import { isBedroom, isKitchen, isWetRoom, roomUses } from "../../analyze/room-uses.js";
 import { isCirculation, isGarage } from "../../analyze/room-kind-checks.js";
 import { windowServesRoom } from "../../analyze/connector-checks.js";
 import {

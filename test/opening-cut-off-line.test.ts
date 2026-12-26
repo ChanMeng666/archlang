@@ -5,11 +5,11 @@
  * and the plan drew the outside face straight across the doorway, with no diagnostic. The joined outline
  * of such a plan is now the outline of the plan with the opening ON the line.
  */
+import { resolveAll } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
 import { type EdgeLoop, edgeStart, loopWinding } from "../src/geometry/band.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
-import { resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { type Face, facesOf } from "../src/view/extrude.js";

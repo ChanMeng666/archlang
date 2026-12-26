@@ -199,6 +199,8 @@ export interface Args {
   against?: string;
   /** `--lock <id[,id…]>`: (impact/edit) ids that must not change between the sides (exit 2 if one did). */
   lock?: string;
+  /** `--scale <k>` as written: (transform) the factor, read as text so no digit of it is lost. */
+  factor?: string;
   /** `--level <starter|full>`: (context) the starter screen or the whole bundle. (Every other command reads `--level <n>` as `level`.) */
   contextLevel?: string;
   /** `--section <spec|workflow|cli|errors>`: (context) print one section of the bundle, not all of it. */
@@ -266,7 +268,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "-f": { key: "format", kind: "string" },
   "--jobs": { key: "jobs", kind: "number" },
   "-j": { key: "jobs", kind: "number" },
-  "--scale": { key: "scale", kind: "number" },
+  "--scale": { key: "scale", kind: "number", perCommand: { transform: { key: "factor", kind: "string" } } },
   "-s": { key: "scale", kind: "number" },
   "--cols": { key: "cols", kind: "number" },
   "--level": { key: "level", kind: "number", perCommand: { context: { key: "contextLevel", kind: "string" } } },
@@ -629,7 +631,7 @@ export function sourceFromJson(
   }
   const { source, diagnostics } = planFromJson(parsed);
   if (source === undefined || hasErrors(diagnostics)) return { error: diagnostics, generated: source };
-  return { source, notes: diagnostics.filter((d) => d.code === "W_JSON_UNKNOWN_KEY") };
+  return { source, notes: diagnostics.filter((d) => d.code?.startsWith("W_JSON_")) };
 }
 
 export function defaultOut(input: string, format: Format): string {

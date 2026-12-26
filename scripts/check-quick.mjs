@@ -61,7 +61,7 @@
  * `--fix` (let Biome write its fixes), `--no-drift`, `--no-tests`, `--digests` (last, also run the optional
  * `npm run digest:preview`: the 64-hex digest pins of the core's and the 3D package's tests, without vitest; snapshot laws
  * are not covered; minutes, not seconds; card TR12), `--list` (print the plan, run nothing). Without
- * `--digests`, a change under `src/` prints the line that names it. One child process at a time.
+ * `--digests`, a change under `src/` or to a shared digest table prints the line that names it. One child process at a time.
  * `--only <test file>...` (repeatable) runs the named test files and nothing else, under the same lock and the same
  * tool check (vitest reads a path as a substring, so the other files it matches are excluded and the run is compared with
  * its own report afterwards): to show that a new test is red without its fix, or to run a file the plan named and left out. It is
@@ -83,6 +83,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   alwaysGuards,
+  digestTableNote,
   driftWanted,
   generatedArtifacts,
   HAND_SECS,
@@ -478,6 +479,9 @@ if (flag("--digests")) {
   );
 }
 
+const tableNote = flag("--digests") ? undefined : digestTableNote([...changed, ...gone]);
+if (tableNote) guardNotes.push(tableNote);
+
 console.log(`check:quick: ${changed.length} changed files against ${BASE} (${mergeBase.slice(0, 8)})`);
 for (const s of steps) console.log(`  - ${s.name}`);
 if (foreignMerges.length > 0) {
@@ -567,6 +571,7 @@ if (slow.length > 0)
   failed.push({ name: "slow tests with no limit of their own", status: 1, why: slowTestsReport(slow) });
 const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
 if (unrunNote) console.log(`\n${unrunNote}`);
+if (tableNote) console.log(`\n! ${tableNote}`);
 if (failed.length > 0) {
   console.error(
     `\n✗ check:quick: ${failed.length} of ${steps.length} steps failed in ${took}. Fix them before pushing; each one's own output is above.\n` +

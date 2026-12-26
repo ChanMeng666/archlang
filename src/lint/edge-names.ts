@@ -4,7 +4,7 @@
  */
 
 import type { AccessEdge } from "../analyze.js";
-import { edgeIds } from "../analyze/door-pairs.js";
+import { edgeIds } from "../analyze/edge-ids.js";
 
 /** {@link edgeIds} as a hint names them, each written by `quote` (bare by default). */
 export const edgeNames = (
