@@ -556,6 +556,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.601 | 锁定值共用表的余项 | `todo` | 依赖 RM9.579 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-601) |
 | RM9.602 | 会话门提前量体积和 3D 锁定值 | `done` | 依赖 RM9.573 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-602) |
 | RM9.603 | 会话门怎样挑锁定值测试，和耗时表的刷新 | `todo` | 依赖 RM9.602 | RM-D445 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-603) |
+| RM9.604 | 构件放在负坐标时 `repair` 少挪一件家具 | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-604) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `done` | 依赖无 | RM-D245 RM-D300 RM-D437 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |

@@ -6372,6 +6372,27 @@ GitHub 的提醒 6、7、15（2026-12-10，中等）：vitest 与 `@vitest/mocke
 
 **验收。** 五项都选得上，各有会变红的测试；七个分片的耗时相差 40 秒以内。
 
+<a id="rm9-604"></a>
+
+### RM9.604 · 构件放在负坐标时 `repair` 少挪一件家具 — `todo` · **P1** · 0.5 日 · opus · 依赖无
+
+2026-12-26 主线的随机测试抽到（#2440；`test/fuzz.test.ts` “writes, when the component is only moved, what it writes at the root”，种子 1994802414）。在 bf1f64944 上可复现：
+
+```
+component body() {
+  wall id=w_shell exterior thickness 100 { (0,0) (2000,0) (2000,2000) (0,2000) close }
+  room id=r0 at (0,0) size 2000x2000
+  furniture id=f0 wc at (0,56) size 1000x1200
+  furniture id=f1 wc in r0 anchor top-left flush inset 300 size 800x500
+  furniture id=f2 wc at (660,459) size 500x300
+}
+place body() as g at (-400,0)
+```
+
+写在根上，或放在 (0,0)、(400,0)、(-100,0)、(0,-400)、(5000,5000)，`f2` 都挪到 (700,1600)；放在 (-400,0)、(-2000,0)、(-5000,-5000) 时 `f2` 原地不动，仍与别的家具重叠。图没有画错，是少修了一处。原因还没查。
+
+**验收。** 上面八个位置写出同样的结果，这份方案钉成回归用例；随机测试不改松；没有放构件的方案，`repair` 的输出逐字节不变。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无
 

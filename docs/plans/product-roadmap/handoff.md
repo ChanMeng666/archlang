@@ -21,7 +21,7 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 先做 | [RM9.593](cards.md#rm9-593)；[RM9.587](cards.md#rm9-587)、[RM9.597](cards.md#rm9-597) | `src/`、`scripts/` |
+| 先做 | [RM9.604](cards.md#rm9-604)；[RM9.593](cards.md#rm9-593)；[RM9.587](cards.md#rm9-587)、[RM9.597](cards.md#rm9-597) | `src/`、`scripts/` |
 | 核心 | [RM9.600](cards.md#rm9-600)；[RM9.598](cards.md#rm9-598)（嵌入页余 7,575 字节）；[RM9.586](cards.md#rm9-586)、[RM9.590](cards.md#rm9-590) | `src/geometry/`、`src/analyze/` |
 | 检查 | [RM9.581](cards.md#rm9-581)、[RM9.594](cards.md#rm9-594) | `src/lint/` |
 | 3D | [RM9.584](cards.md#rm9-584)（先核 #2431 已修的楼梯） | `mesh/` |
