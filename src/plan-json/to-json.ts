@@ -66,6 +66,7 @@ import type {
   ColumnJson,
   OutdoorJson,
   FenceJson,
+  KeepJson,
   TitleJson,
   EdgeJson,
   PlanBodyJson,
@@ -73,6 +74,7 @@ import type {
   InstanceJson,
   PlanJson,
 } from "./types.js";
+import { keepToJson } from "./keep-json.js";
 import { num, q } from "./source-tokens.js";
 import { buildInputGraph } from "./input-graph.js";
 import { verticalsJson, voidsJson } from "./footprints.js";
@@ -188,7 +190,12 @@ const isOpening = (e: ResolvedElement): e is RDoor | RWindow | ROpening =>
  * Project a resolved plan to {@link PlanJson}. Exposed so `describe()`-style callers
  * that already hold IR can reuse it; {@link planToJson} is the source-string entry.
  */
-export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carried?: CarriedInstances): PlanJson {
+export function resolvedToJson(
+  ir: ResolvedPlan,
+  tol: number = DEFAULT_TOL,
+  carried?: CarriedInstances,
+  keeps: readonly KeepJson[] = [],
+): PlanJson {
   // A row born in a `place`d instance names it, but only in a payload that carries the
   // instances (PS3.9): everywhere else the key is absent, so those payloads are unchanged.
   const mark = (e: { _instance?: string }): InstanceMark =>
@@ -486,6 +493,8 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
     // Emitted only when the plan has one, so every other payload is unchanged (RM3.1).
     ...(outdoor.length > 0 ? { outdoor } : {}),
     ...(fences.length > 0 ? { fences } : {}),
+    // Emitted only when the storey declares one the document can hold (PS4.10).
+    ...(keeps.length > 0 ? { keeps: [...keeps] } : {}),
     ...(carried ? { components: carried.components, instances: carried.instances } : {}),
     ...(ir.title ? { title: titleToJson(ir.title) } : {}),
     ...(verticals.length > 0 ? { verticals } : {}),
@@ -845,10 +854,11 @@ export interface PlanJsonPage {
  * ascending level order, exactly as `compile().pages` carries one drawing per storey; it is
  * absent for a single-storey plan, so that result is unchanged.
  *
- * Plan JSON carries no `keep` (ADR 0033; plan-soundness PS4.10 would carry them), so a plan that
- * declares keeps says how many it left out: `droppedKeeps`, the accepted keeps as measured (a
- * keep a `for` loop repeats counts once per pass), present only when there is one (PS4.11), and
- * `compile -f json` prints it as a note on stderr. The loss is visible, never silent.
+ * A storey's `keep`s are carried (`keeps`, PS4.10), one row for each as measured (a keep a `for` loop
+ * repeats once per pass, its length evaluated), but for those that read what the document does not
+ * hold: a positioning axis, another storey, the lot, an instance exported flattened. `droppedKeeps`
+ * counts these, present only when there is one (PS4.11), and `compile -f json` prints it as a note
+ * on stderr. The loss is visible, never silent.
  *
  * `dropped` is the same report for every clause the format has no field for (issue #366): one
  * {@link PlanJsonDropped} per clause, the keeps among them, over the whole plan; a row held by one
@@ -888,12 +898,19 @@ export function planToJson(
     if (c && "refusal" in c) return { diagnostics: [...diagnostics, c.refusal] };
     carriedOf.set(s, c);
   }
+  // The keeps each storey's document holds, one row for each one measured there.
+  let carriedKeeps = 0;
+  const keepsOf = (s: ResolvedPlan): KeepJson[] => {
+    const rows = (keepResultsOf(s, []) ?? []).flatMap((r) => keepToJson(r, carriedOf.get(s) !== undefined) ?? []);
+    carriedKeeps += rows.length;
+    return rows;
+  };
   // Each storey's document, built once: the report reads where its `place`s print.
   const docOf = new Map<ResolvedPlan, PlanJson>();
   const project = (s: ResolvedPlan): PlanJson => {
     let doc = docOf.get(s);
     if (!doc) {
-      doc = resolvedToJson(s, DEFAULT_TOL, carriedOf.get(s));
+      doc = resolvedToJson(s, DEFAULT_TOL, carriedOf.get(s), keepsOf(s));
       docOf.set(s, doc);
     }
     return doc;
@@ -951,9 +968,11 @@ export function planToJson(
       .sort((a, b) => a.start - b.start);
     return dims.every((d, i) => i === 0 || dims[i - 1]!.owner <= d.owner);
   };
-  const keeps = keepResultsOf(ir, levels);
+  // Every document first: what each one holds of the keeps is what the report leaves out.
+  for (const s of levels.length > 0 ? levels.map((l) => l.ir) : [ir]) project(s);
+  const lostKeeps = (keepResultsOf(ir, levels)?.length ?? 0) - carriedKeeps;
   const rows: PlanJsonDropped[] = [
-    ...(keeps ? [{ clause: "keep" as const, count: keeps.length }] : []),
+    ...(lostKeeps > 0 ? [{ clause: "keep" as const, count: lostKeeps }] : []),
     ...(levels.length > 0
       ? levels.flatMap((l) => [
           {
@@ -980,7 +999,10 @@ export function planToJson(
       : []),
     ...droppedFromPlan(ir),
   ];
-  const dropped = { ...(keeps ? { droppedKeeps: keeps.length } : {}), ...(rows.length > 0 ? { dropped: rows } : {}) };
+  const dropped = {
+    ...(lostKeeps > 0 ? { droppedKeeps: lostKeeps } : {}),
+    ...(rows.length > 0 ? { dropped: rows } : {}),
+  };
   if (levels.length === 0) return { json: project(ir), diagnostics, ...dropped };
   const pages = levels.map((l) => ({
     level: l.level,

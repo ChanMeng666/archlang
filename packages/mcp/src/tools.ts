@@ -214,6 +214,9 @@ const referenceCore = coreNamespace as unknown as Partial<ReferenceCore>;
 const MAX_TOPICS_TEXT = String(referenceCore.MAX_REFERENCE_TOPICS ?? "the most a call takes");
 /** How a refusal from the reference names the whole spec, on this server. */
 const WHOLE_SPEC = "the `archlang://spec` resource";
+/** The core's `measuredKeeps`, `undefined` on a core older than it: `next` then weighs no `soft` keep. */
+type MeasuredKeeps = (source: string) => NextInput["keeps"];
+const measuredKeeps = (coreNamespace as unknown as { measuredKeeps?: MeasuredKeeps }).measuredKeeps;
 const parseSource = (coreNamespace as unknown as { parse?: ParseFn }).parse;
 const formatCheckedSource = (coreNamespace as unknown as { formatChecked?: FormatCheckedFn }).formatChecked;
 
@@ -1375,7 +1378,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Validate (parse + resolve + lint)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Validate (parse + resolve + lint)" },
       description:
-        'Check a plan in one pass without returning a drawing (parse, resolve and lint). `strict:true` makes advisory warnings fail too. Optional `graph` is the intended room graph: `{ room: [neighbours] }`, joined by a door, a cased opening or, between storeys, a stair or lift; a mismatch fails. A room id used on two storeys is written `L1/hall`. Optional `intent` (a brief, such as { "rooms": 2, "roomsInclude": [{ "concept": "bath" }] }; its schema: `archlang://intent-schema`) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score; `intent.measures` gives figures. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a profile-only warning, then the lowest taste score), or null when nothing is left; its `see`, when present, names the `reference` topics that teach its code; a broken `soft` keep is not weighed here yet, so where the CLI\'s `validate` names it this returns a later item, or null. Returns { ok, diagnostics, graph?, intent?, next }. ' +
+        'Check a plan in one pass without returning a drawing (parse, resolve and lint). `strict:true` makes advisory warnings fail too. Optional `graph` is the intended room graph: `{ room: [neighbours] }`, joined by a door, a cased opening or, between storeys, a stair or lift; a mismatch fails. A room id used on two storeys is written `L1/hall`. Optional `intent` (a brief, such as { "rooms": 2, "roomsInclude": [{ "concept": "bath" }] }; its schema: `archlang://intent-schema`) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score; `intent.measures` gives figures. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a broken `soft` keep, a profile-only warning, then the lowest taste score), or null when nothing is left; its `see`, when present, names the `reference` topics that teach its code. A broken hard `keep` is `W_KEEP_VIOLATED` in `diagnostics`. Returns { ok, diagnostics, graph?, intent?, next }. ' +
         "Use it as the gate before export; `lint` lists the warnings alone, `describe` the facts, and `score` measures a brief without failing. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "strict": true }. ' +
         '`ok:false` without `error_kind` is the verdict: the plan does not pass, and `next` names what to fix first. `ok:false` with `error_kind` "arguments" means the call was wrong and no verdict is given: a malformed intent (`intentErrors`) or an unknown profile or taste (`error`, with the real names). The same call returns the same result, so change the plan or the call before calling again.',
@@ -1421,9 +1424,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         tasteProfile !== undefined && errorCount(compiled.diagnostics) === 0
           ? taste(source, { profile: tasteProfile })
           : undefined;
+      // A broken `hard` keep is a diagnostic already; a broken `soft` one is only in what was measured.
+      const keeps = measuredKeeps?.(source);
       const nextInput: NextInput = {
         diagnostics,
         lint: lintDiags,
+        ...(keeps ? { keeps } : {}),
         ...(profileLint ? { profileLint } : {}),
         ...(tasteReport ? { taste: tasteReport } : {}),
       };

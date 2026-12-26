@@ -506,6 +506,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `pdf-path.ts` | A build entry, not a package export (backlog U.18), the playground's sixth (after `src/compile-path.ts`, `src/describe-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts` and `src/lint-path.ts`): the vector PDF exporter, which the… | none |
 | `pipeline.ts` | The one `compile()` pipeline: parse → link → resolve → render. | none |
 | `plan-json.ts` | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |
+| `plan-keeps.ts` | The keeps of a source as measured, for {@link NextInput.keeps}: what `archlang validate` hands `nextDiagnostic`, for a caller that holds only the source (the MCP `validate` tool, PS4.10). | none |
 | `plan-units.ts` | Where a length changes unit. In: {@link planLen} takes a millimetre length into a plan's unit, on the unit's lattice; {@link planTol} and {@link planTol2} take a rounding allowance, unrounded. Out: {@link mmOf} and {@link mm2Of} take a… | none |
 | `plugin-shape-check.ts` | The resolved shape a plugin's result must have when it names a built-in kind (RM9.287, RM-D331). | none |
 | `plugin-shape.ts` | What the core itself asks of a plugin's resolved element: whether a `column` has the built-in's rectangle, and the value tests that reads. The full check of a plugin's result (`E_PLUGIN_SHAPE`) is `plugin-shape-check.ts`, which no drawing… | none |
@@ -1004,6 +1005,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `from-json.ts` | The Plan JSON validator `planFromJson` runs first: the shape and kind checks that stamp a JSON path on every `E_JSON_*` diagnostic, capped at `MAX_DIAGNOSTICS` (moved verbatim from `src/plan-json.ts`, which re-exports every name it… | none |
 | `import-notes.ts` | What `planJsonToArch` settles for a document and says: a repeated id and a contradicted door swing (RM3.1). | none |
 | `input-graph.ts` | Interior-door adjacency shared by describe(), planToJson() and checkGraph(). | none |
+| `keep-json.ts` | A `keep` (ADR 0033) in Plan JSON (plan-soundness PS4.10): which keeps the document can hold, the row each one becomes, the check of a row on the way in, and the statement it prints as. | none |
 | `place-order.ts` | Where each `place` of a Plan JSON document is printed among the root statements (RM3.1, PS3.13). | none |
 | `room-type-uses.ts` | The `uses` a `room_type` implies, and the wire format's list of room types: what Plan JSON reads and writes. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `room-types.ts` | Room-type mapping (uses ⇄ RPLAN-style `room_type`) — ONE source of truth for Plan JSON and `describe()`'s `room_type` (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |

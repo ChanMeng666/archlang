@@ -383,18 +383,6 @@ suite("keep · parsing", () => {
   });
 });
 
-// ---- Plan JSON drops keeps (design §7; PS4.10, PS4.11) -------------------------------------
-
-suite("keep · Plan JSON drops keeps", () => {
-  it("an export of a plan with keeps carries none, and re-reads to the plan without them", () => {
-    const src = readFileSync(`${KEEP_CORPUS_DIR}/offset-fixed.arch`, "utf8");
-    const withKeeps = planToJson(src);
-    const without = planToJson(blankKeeps(src));
-    expect(JSON.stringify(withKeeps.json)).toBe(JSON.stringify(without.json));
-    expect(JSON.stringify(withKeeps.json)).not.toMatch(/"keeps?"/);
-  });
-});
-
 // ---- the budget (R11, R13) ------------------------------------------------------------------
 
 suite("keep · purity and the step meter", () => {

@@ -4805,9 +4805,13 @@ not fit says `omitted: "budget"`, its `targets` are empty and those three facts 
 grid snapping: an edge, never a centre, and every literal it reads a multiple of the plan's
 `grid` on the 0.001 mm lattice.
 
-**Plan JSON carries no keeps.** `compile -f json` exports the plan without them (as it exports no
-axes) and says so with a note on stderr naming how many it left out; `planToJson()` returns the
-count as `droppedKeeps`. The `.arch` source is the only home of a keep.
+**Plan JSON carries a storey's own keeps.** Each `align`, `equal`, `offset`, `min clear` and `fixed`
+keep is a row of `keeps`: its `form`, its `targets` as written, `measure` for `equal`, `mm` (the
+length, evaluated) and the `grade` when one is written. `compile --from-json` writes each back as a
+`keep` and checks it again. A plan with no keep has no `keeps` key. Left out are the keeps that read
+what the document does not hold: an axis (`on axis`, or `axis <label>` as a target), another storey
+(`stacked`), the lot (`site`), and an instance the document flattens. `compile -f json` says how many
+in a note on stderr, and `planToJson()` returns the count as `droppedKeeps`.
 
 **What else Plan JSON leaves out.** The same report covers every clause the format has no field
 for, and the four kinds it lists to be read and cannot write back (a stair, a lift, an escalator, a
@@ -4839,7 +4843,7 @@ the four kinds stay in the report below.
 
 | `clause` | What leaves |
 |---|---|
-| `keep` | every `keep` |
+| `keep` | a `keep` that reads an axis, another storey, the lot or a flattened instance; every other one is a row of `keeps` |
 | `poche hatch` | `scale` or `angle` on a wall of the default `poche` material |
 | `door landing` | a door's `on <stair>.landing`: the document lists the stair's landings (`verticals`) and has no field for which door stands on one, so the door comes back on the floor, at its own height |
 | `opening host` | which wall a door, window or opening stands in, where another wall of the same category passes its point too: the document writes the point and the category, so the way back stands it in the other wall. An opening of an instance carried as `components`/`instances` is checked too and named by its plan id (`u.o`); one of a flattened instance is part of `place` |

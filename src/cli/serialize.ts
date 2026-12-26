@@ -324,7 +324,7 @@ export function planJsonArtifact(
 ): Rendered {
   const { json, pages, diagnostics: projected, droppedKeeps, dropped } = planToJson(source, { world });
   // What this export leaves out, and only this export: one storey's document does not answer for
-  // what the other storeys hold. Plan JSON carries no keeps (PS4.10): say how many it leaves out
+  // what the other storeys hold. Plan JSON carries a storey's own keeps (PS4.10): say how many it leaves out
   // (PS4.11); and the other clauses it has no field for, the same way (#366).
   const report = (level?: number): Pick<Rendered, "notes" | "dropped"> => {
     const rows = (dropped ?? []).filter((d) => level === undefined || d.level === undefined || d.level === level);
@@ -332,7 +332,7 @@ export function planJsonArtifact(
     const keeps =
       droppedKeeps !== undefined
         ? [
-            `note: Plan JSON carries no keeps; this export leaves out the plan's ${fmt3(droppedKeeps)} keep${droppedKeeps === 1 ? "" : "s"} (the .arch source still holds ${droppedKeeps === 1 ? "it" : "them"})`,
+            `note: Plan JSON carries no keep that reads an axis, another storey, the lot or a nested or imported instance; this export leaves out the plan's ${fmt3(droppedKeeps)} keep${droppedKeeps === 1 ? "" : "s"} (the .arch source still holds ${droppedKeeps === 1 ? "it" : "them"})`,
           ]
         : [];
     return { notes: [...keeps, ...droppedNotes(rows)], dropped: rows };

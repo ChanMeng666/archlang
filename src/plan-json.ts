@@ -58,6 +58,7 @@ export type {
   OutdoorJson,
   OutdoorStepsJson,
   FenceJson,
+  KeepJson,
   TitleJson,
   VerticalJson,
   VoidJson,

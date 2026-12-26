@@ -394,6 +394,7 @@ export type {
   OutdoorJson,
   OutdoorStepsJson,
   FenceJson,
+  KeepJson,
   TitleJson,
   PaperJson,
   PointJson,
@@ -588,6 +589,8 @@ export type {
 // compile warnings, validity, drafting, intent, profile, taste, info. Pure; reads results only.
 export { nextDiagnostic, NEXT_TIERS } from "./next.js";
 export type { NextInput, NextItem, NextTier } from "./next.js";
+// A plan's keeps as measured, for `NextInput.keeps` (PS4.10).
+export { measuredKeeps } from "./plan-keeps.js";
 // The language reference by topic (AF43): one slice of `spec.llm.md` (a section, or an Elements line)
 // per topic, cut from the spec text the caller passes; and the topics `next.see` names for a code.
 export {
