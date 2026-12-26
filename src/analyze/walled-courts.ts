@@ -48,7 +48,7 @@ import {
   type RoomRegion,
   roomRegionSize,
 } from "./net-area.js";
-import { DEFAULT_TOL, pointInRoomBox, roomBox } from "./rooms.js";
+import { DEFAULT_TOL, pointInRoomBox, roomBox, roomRing } from "./rooms.js";
 import { type WallFaces, wallFaces } from "./wall-faces.js";
 
 /** A storey's shut courts. */
@@ -82,6 +82,9 @@ export const MAX_ALONG_WORK = 20_000_000;
 /** The most lines asked of each edge of a room (`SITE_LINES`, `ground-walk.ts`). */
 const LINES_PER_EDGE = 2;
 
+/** The most times one door reads a room's ring: which rooms its point touches, which hold its faces and its way out. */
+const READS_PER_DOOR = 8;
+
 const uses = { floor: 0, along: 0, curves: 0 };
 
 /** The work done since the last call, against the two caps, and the curves copied for it (for the bound's test). */
@@ -106,6 +109,8 @@ interface Floors {
   roomsIn: Array<Set<number>>;
   /** The rooms that lie open: some floor is off every region and wall, or in a region a door opens into. */
   open: Set<number>;
+  /** Those of them with floor off every region and wall: out of doors. */
+  outdoor: Set<number>;
   /** Per connector: the regions of its faces that are on no floor ({@link WallFaces.faceAt}; -1 the outside,
    *  undefined a wall's body), and the rooms its faces stand in. */
   links: Array<{ id: string; bare: Array<number | undefined>; rooms: number[] }>;
@@ -311,7 +316,8 @@ function floorsIn(ir: ResolvedPlan, wf: WallFaces, budget: Budget): Floors | nul
   pairs.forEach(({ k, q }, i) => {
     if (got[i]) roomsIn[k]!.add(q);
   });
-  const open = new Set(rooms.flatMap((_, q) => (got[pairs.length + q] ? [q] : [])));
+  const outdoor = new Set(rooms.flatMap((_, q) => (got[pairs.length + q] ? [q] : [])));
+  const open = new Set(outdoor);
 
   const boxes = rooms.map(roomBox);
   const links = connectorsOf(ir).flatMap((c) => {
@@ -328,7 +334,7 @@ function floorsIn(ir: ResolvedPlan, wf: WallFaces, budget: Budget): Floors | nul
   // A region a door opens into beside the floor in it: whoever crosses it walks onto that floor.
   for (const l of links)
     for (const k of l.bare) if (k !== undefined && k >= 0) for (const q of roomsIn[k]!) open.add(q);
-  return { wf, roomsIn, open, links };
+  return { wf, roomsIn, open, outdoor, links };
 }
 
 /** The regions of `wf`, of those `asked`, that lie over a room's floor or a walled-in region of a storey below, off the
@@ -395,6 +401,8 @@ interface StoreyRead {
   floors: Floors | null;
   bare: readonly number[];
   over: readonly number[];
+  /** Did the cap pay for reading which rooms the storey's doors lead to, should a court ask? */
+  reach: boolean;
 }
 
 /** A building, lowest storey first, and what was read of it on the one {@link Budget}. */
@@ -437,7 +445,39 @@ function readStorey({ storeys, budget }: Building, i: number): StoreyRead | unde
   if (!wf || allFloored(ir, wf)) return undefined;
   const floors = floorsIn(ir, wf, budget);
   const bare = floors ? floors.roomsIn.flatMap((q, k) => (q.size === 0 ? [k] : [])) : [];
-  return { floors, bare, over: overStoreyBelow(wf, bare, storeys.slice(0, i), budget) };
+  const over = overStoreyBelow(wf, bare, storeys.slice(0, i), budget);
+  // Charged here, in the storeys' order, wherever a court may ask, so that no answer depends on who asked first.
+  const may = floors !== null && over.length < bare.length && (floors.open.size > 0 || storeys.length > 1);
+  return { floors, bare, over, reach: may && payReach(ir, wf, storeys.slice(0, i), budget) };
+}
+
+/** Pay for reading which rooms a storey's doors lead to (`doorReach`, {@link walledCourts}), as a count of the corners
+ *  and wall edges it may read; `false`, and nothing is spent, past the cap. */
+function payReach(ir: ResolvedPlan, wf: WallFaces, below: readonly ResolvedPlan[], budget: Budget): boolean {
+  const doors = connectorsOf(ir);
+  const boxes = roomsOf(ir).map(roomBox);
+  const corners = (b: ReturnType<typeof roomBox>): number => roomRing(b).length;
+  const floor = boxes.reduce((n, b) => n + corners(b), 0);
+  const surfaces = ir.elements.reduce((n, e) => n + (e.kind === "outdoor" ? outdoorRing(e as ROutdoor).length : 0), 0);
+  const under = below.reduce((n, s) => {
+    const walls = facesOf(s);
+    const edges = walls && !("refused" in walls) ? edgesOf(walls.outline) : 0;
+    return n + edges + roomsOf(s).reduce((m, r) => m + corners(roomBox(r)), 0);
+  }, 0);
+  // Each door reads every room's ring for its point, its two faces and its way out; then the ground there.
+  let work = doors.length * (READS_PER_DOOR * floor + surfaces + 2 * edgesOf(wf.outline) + under);
+  if (work > budget.left) return false;
+  // Beside a door, the path along each face is cut at every edge of a room, and each piece looked up in its ring.
+  for (const c of doors) {
+    const pad = c.width / 2 + 2 * Math.max(c.host?.thickness ?? 0, 1);
+    for (const b of boxes)
+      if (c.at.x + pad >= b.x && c.at.x - pad <= b.x + b.w && c.at.y + pad >= b.y && c.at.y - pad <= b.y + b.h)
+        work += 4 * corners(b) ** 2;
+    if (work > budget.left) return false;
+  }
+  budget.left -= work;
+  uses.floor += work;
+  return true;
 }
 
 /** Does storey `i` have a room people may walk into where no door is drawn, or is that not known? */
@@ -479,7 +519,7 @@ export function walledCourts(
   const read = readTo(building, storey);
   if (!read?.floors || read.bare.length === 0) return NONE;
   const { bare, over } = read;
-  const { wf, roomsIn, open, links } = read.floors;
+  const { wf, roomsIn, open, outdoor, links } = read.floors;
   // The regions, and one more for the outside.
   const OUTSIDE = wf.faces.length;
   const { find, join } = groups(OUTSIDE + 1);
@@ -578,21 +618,30 @@ export function walledCourts(
   }
   const doubtful = bare.filter((k) => shut(k) && loose.has(linked.find(k)));
   if (doubtful.length > 0) {
-    // The regions and the open rooms alone: a court with a gate into a carport is open, by that gate.
-    const direct = groups(OUTSIDE + rooms.length);
-    for (const l of links) {
-      const n = [
-        ...l.bare.filter((k): k is number => k !== undefined && k >= 0),
-        ...l.rooms.filter((q) => open.has(q)).map((q) => OUTSIDE + q),
-      ];
+    // The regions, the outside and the open rooms alone: a court with a gate into a carport is open, by that gate. One
+    // with a door into a room that lies open to nothing but undrawn floor indoors is not.
+    const direct = groups(OUTSIDE + 1 + rooms.length);
+    const chainOpen = (regions: readonly number[], qs: Iterable<number>): void => {
+      const n = [...regions, ...[...qs].filter((q) => open.has(q)).map((q) => OUTSIDE + 1 + q)];
       for (const m of n.slice(1)) direct.join(n[0]!, m);
-    }
-    const byGate = new Set([...open].map((q) => direct.find(OUTSIDE + q)));
-    const missed = new Set<number>();
-    doorReach().forEach((reached, q) => {
-      if (!reached) missed.add(linked.find(OUTSIDE + q));
+    };
+    chainOpen([OUTSIDE], outdoor);
+    wf.faces.forEach((_, k) => {
+      chainOpen(outer.find(k) === outer.find(OUTSIDE) ? [OUTSIDE, k] : [k], roomsIn[k]!);
     });
-    for (const k of doubtful) if (byGate.has(direct.find(k)) || missed.has(linked.find(k))) join(k, OUTSIDE);
+    for (const l of links)
+      chainOpen(
+        l.bare.filter((k): k is number => k !== undefined && k >= 0),
+        l.rooms,
+      );
+    const byGate = (k: number): boolean => direct.find(k) === direct.find(OUTSIDE);
+    const missed = new Set<number>();
+    // Not read past the cap: then any room may be missed.
+    const reached = read.reach ? doorReach() : rooms.map(() => false);
+    reached.forEach((yes, q) => {
+      if (!yes) missed.add(linked.find(OUTSIDE + q));
+    });
+    for (const k of doubtful) if (byGate(k) || missed.has(linked.find(k))) join(k, OUTSIDE);
   }
   if (!wf.faces.some((_, k) => shut(k))) return NONE;
 

@@ -738,6 +738,25 @@ for (const t of ALL)
     });
   });
 
+for (const t of ALL)
+  it(`a door onto undrawn floor indoors leads nowhere out of doors, ${t.name} (RM9.620)`, () => {
+    /** The hall stops 1 m short of the partition, whose opening leads into the strip nobody drew. */
+    const src = (more: string): string =>
+      house({ wall: [ROUND], front: false, back: false, more }, t).replace(
+        `room id=hall ${rect(t, 0, 0, 4000, 5000)}`,
+        `room id=hall ${rect(t, 0, 0, 3000, 5000)}`,
+      );
+    const doors = `${doorAt(t, "front", 2000, 0)}
+  ${doorAt(t, "back", 6000, 5000)}
+  ${doorAt(t, "lb", 2000, 5000)}`;
+    expect(src("")).toContain(`room id=hall ${rect(t, 0, 0, 3000, 5000)}`);
+    expect(access(src(doors)).entrances).toEqual(["front"]);
+    expect(Object.keys(closedOf(src(doors))).sort()).toEqual(["back", "lb"]);
+    // A door from the street into that strip makes it a way in, and the hall lies open to it.
+    const street = `door id=sg at ${at(t, [3500, 0])} width 500`;
+    expect(access(src(`${doors}\n  ${street}`)).entrances).toEqual(expect.arrayContaining(["front", "back", "lb"]));
+  });
+
 describe("a room that lies open on another storey (RM9.620)", () => {
   const stair = (dir: string): string => `stair id=st at (500,500) size 1000x2600 dir ${dir}`;
   const porch = (dir: string) => `room id=porch at (0,0) size 8000x5000 label "Porch" uses hall\n    ${stair(dir)}`;
@@ -806,19 +825,51 @@ describe("the walls near a room are the ones counted for it (RM9.620)", () => {
   }, 30_000);
   it("and as a shell of few edges is: a gate, a room that runs out through the shell", () => {
     // The ring of 24 edges was read before any curve was left out of the count.
+    const spill = (x: number): string => `room id=spill at (${x},-1000) size 9000x2000 label "S" uses living`;
+    const joined = "wall partition thickness 100 { (18750,-3000) (18750,3000) }\n  door id=s at (18750,-500) width 900";
     for (const [more, want] of [
-      ["", 1],
-      ["stair id=st at (-650,900) size 1000x1400 dir up", 0],
-      [
-        'room id=spill at (25000,-1000) size 9000x2000 label "S" uses living\n  door id=x at (0,0) width 900',
-        undefined,
-      ],
-    ] as const) {
-      const got = [24, 200].map((n) => closedOf(plan(round(n, more))));
-      expect(got[1], more).toEqual(got[0]);
-      if (want !== undefined) expect(Object.keys(got[1]!), more).toHaveLength(want);
-    }
+      ["", ["cd"]],
+      ["stair id=st at (-650,900) size 1000x1400 dir up", []],
+      // Joined to the rooms by a door: kept inside the shell the court is shut, run out through it, it is not.
+      [`${spill(18750)}\n  ${joined}`, ["cd"]],
+      [`${spill(25000)}\n  ${spill(18750).replace("spill", "s2")}\n  ${joined}`, ["cd"]],
+      [`${spill(18750).replace("9000x", "14000x")}\n  ${joined}`, []],
+    ] as const)
+      for (const n of [24, 200]) expect(Object.keys(closedOf(plan(round(n, more)))), `${n}: ${more}`).toEqual(want);
   }, 30_000);
+
+  for (const t of TURNS.slice(0, 3))
+    it(`a shell of ${20} bows: the bow a bay runs out through is kept, the others are left out, ${t.name}`, () => {
+      const bows = Array.from({ length: 20 }, (_, i) => `arc ${at(t, [2000 * i + 2000, 0])} radius 1000 cw`).join(" ");
+      /** A bay in the bow over x = 20000 to 22000, whose outer face stands 923 mm out at the bay's corners. */
+      const src = (depth: number): string => `plan "Bows" {
+  units mm
+  wall id=shell exterior thickness 100 { ${at(t, [0, 0])} ${bows} ${run(t, [
+    [40000, 10000],
+    [0, 10000],
+  ])} close }
+  ${wallOf(
+    t,
+    "sill",
+    [
+      [20000, 0],
+      [22000, 0],
+    ],
+    false,
+    "partition thickness 100",
+  )}
+  ${wallOf(t, "court", box(20000, 6000, 2000, 2500), true, "exterior thickness 100")}
+  ${Array.from({ length: 20 }, (_, i) => `room id=h${i} ${rect(t, 2000 * i, 0, 2000, 6000)} label "H" uses living`).join("\n  ")}
+  room id=bay ${rect(t, 20500, -depth, 1000, depth)} label "Bay" uses living
+  opening id=bo at ${at(t, [21000, 0])} width 800
+  door id=cd at ${at(t, [21000, 6000])} width 900
+}`;
+      takeCourtWork();
+      expect(Object.keys(closedOf(src(900)))).toEqual(["cd"]);
+      // Every room against every bow would be more than 21 x 20 curves.
+      expect(takeCourtWork().curves).toBeLessThan(21 * 20);
+      expect(access(src(950)).entrances).toEqual(["cd"]);
+    });
 
   describe("one building has one cap", () => {
     // Beside one another, so that no court lies over a storey below.
@@ -860,5 +911,57 @@ describe("the walls near a room are the ones counted for it (RM9.620)", () => {
     const many = ask(40);
     expect(many.got).toBe(0);
     expect(many.along * 2 * 4 * 41).toBeLessThanOrEqual(MAX_ALONG_WORK);
+  }, 30_000);
+  it("which rooms the doors lead to is paid for first; past the cap the court keeps its doors", () => {
+    /** A hall with `n` corners along the court and `doors` more doors on the street, and an open terrace. */
+    const src = (n: number, doors: number): string => {
+      const comb = Array.from({ length: n }, (_, i): P => [8000 - Math.round((i * 8000) / n), 5000 - 200 * (i % 2)]);
+      return `plan "Doors" {
+  units mm
+  ${wallOf(TURNS[0]!, "shell", box(0, 0, 8000, 5000), true)}
+  ${wallOf(TURNS[0]!, "g0", ROUND)}
+  room id=hall polygon ${run(TURNS[0]!, [[0, 0], [8000, 0], ...comb, [0, 5000]])} label "H" uses hall
+  room id=terrace at (8000,0) size 3000x5000 label "T" uses living
+  door id=td on shell at 10500 width 900
+  door id=front on shell at 500 width 900
+  door id=back on shell at 17000 width 900
+  ${Array.from({ length: doors }, (_, i) => `door id=x${i} on shell at ${1200 + i * 25} width 20`).join("\n  ")}
+}`;
+    };
+    takeCourtWork();
+    expect(Object.keys(closedOf(src(200, 10)))).toEqual(["back"]);
+    expect(takeCourtWork().floor).toBeLessThanOrEqual(MAX_FLOOR_WORK);
+    expect(closedOf(src(200, 200))).toEqual({});
+    expect(takeCourtWork().floor).toBeLessThanOrEqual(MAX_FLOOR_WORK);
+  }, 30_000);
+  it("past a hint's share `suggest` may offer a door onto a court that `describe` calls closed", () => {
+    /** A house with a door onto its yard alone, whose far wall has 1,000 edges, and `n` rooms upstairs. */
+    const src = (n: number): string => {
+      const teeth = Array.from({ length: 500 }, (_, i): P[] => [
+        [8000 - 16 * i, 11000],
+        [7992 - 16 * i, 10800],
+      ]).flat();
+      return levels(
+        `${wallOf(TURNS[0]!, "shell", box(0, 0, 8000, 5000), true)}
+    ${wallOf(TURNS[0]!, "g0", [[8000, 5000], ...teeth, [0, 11000], [0, 5000]], false, "exterior thickness 4")}
+    room id=hall at (0,0) size 8000x5000 label "H" uses hall
+    door id=back on shell at 15000 width 900`,
+        `for i in 0..${n - 1} { room at (20000+(i%40)*1000, floor(i/40)*1000) size 1000x1000 label "R" uses storage }`,
+      );
+    };
+    const offered = (n: number): boolean[] =>
+      suggestTopology(src(n))
+        .filter((x) => x.code === "W_NO_ENTRANCE")
+        .flatMap((x) => x.candidates)
+        .map((c) => {
+          const done = src(n).replace(/(door id=back.*)/, `$1\n    ${c.insertText}`);
+          return describePlan(done).levels![0]!.access.hasEntrance;
+        });
+    expect(describePlan(src(1500)).levels![0]!.access.edges[0]!.closedGround).toBe("@back");
+    const few = offered(1);
+    expect(few.length).toBeGreaterThan(0);
+    expect(few).not.toContain(false);
+    // The lines are not read there, so one of the places offered is on the court.
+    expect(offered(1500)).toContain(false);
   }, 30_000);
 });
