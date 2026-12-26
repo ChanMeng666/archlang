@@ -5,12 +5,12 @@
  */
 import { describe as suite, expect, it } from "vitest";
 import type { RoomNode } from "../src/ast.js";
-import { timesZero } from "../src/impact-bindings.js";
+import { bindingSide, BindingChanges, definitionsOf, timesZero } from "../src/impact-bindings.js";
 import { impact, lint, makeVirtualWorld, NULL_WORLD, parse, resolvePlan } from "../src/index.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { resolveAllUnmemoised } from "../src/resolve-full.js";
-import { traceScopes } from "../src/scope-trace.js";
+import { MAX_TRACE_WORK, traceScopes } from "../src/scope-trace.js";
 
 const plan = (body: string): string => `plan "P" {\n  units mm\n${body}\n}\n`;
 type Report = ReturnType<typeof impact>;
@@ -169,6 +169,185 @@ suite("a binding is one variable of one scope", () => {
     }
   });
 
+  it("two whole-file aliases bind separately, repeated placements of one alias together", () => {
+    const body = plan(`  let D = K
+  for i in 0..2 {
+    let x = i * D
+    room at (x,0) size D x 3000 label ""
+  }`);
+    const world = makeVirtualWorld({ "unit.arch": body });
+    const src = plan(`  import "unit.arch" as east
+  import "./unit.arch" as west
+  let K = 2000
+  place east() as a at (0,0)
+  place east() as b at (8000,0) rotate 90 mirror x
+  place west() as c at (16000,0)`);
+    const r = edit(src, "K = 2000", "K = 2500", world);
+    expect(letsOf(r)).toEqual(["D reads K", "D reads K", "K", "x reads D", "x reads D"]);
+    expect(r.changed).toHaveLength(6);
+    expect(held(r)).toEqual([]);
+    expect(impact(src, src, { world }).lets).toEqual([]);
+  });
+
+  it.each(["whole", "named"])("keeps a shared helper's arguments and lets apart across %s imports", (kind) => {
+    const cell = `  component cell(w) {
+    let D = w
+    room id=r at (0,0) size 3000 x D
+  }`;
+    const whole = kind === "whole";
+    const world = makeVirtualWorld({
+      "m.arch": plan(whole ? `${cell}\n  place cell(K) as inner at (0,0)` : cell),
+    });
+    const alias = whole ? "as" : ": cell as";
+    const arg = whole ? "" : "K";
+    const src = plan(`  import "m.arch" ${alias} first
+  import "m.arch" ${alias} second
+  let K = 2000
+  place first(${arg}) as p at (0,0)
+  place first(${arg}) as q at (8000,0)
+  place second(${arg}) as s at (16000,0)`);
+    const r = edit(src, "K = 2000", "K = 2500", world);
+    expect(letsOf(r)).toEqual(["D reads w", "D reads w", "K", "w reads K", "w reads K"]);
+    expect(changed(r)).toEqual(
+      ["p", "q", "s"].map((id) => `${id}.${whole ? "inner." : ""}r: D reads w < w reads K < K 2000 → 2500`),
+    );
+    expect(held(r)).toEqual([]);
+  });
+
+  const importedCell = plan(`  component cell(w) {
+    let D = w
+    room id=r at (0,0) size 3000 x D
+  }`);
+  const aliases = (p: string, q: string, k: number, second = q) =>
+    plan(`  import "m.arch": cell as ${p}
+  ${p === second ? "" : `import "m.arch": cell as ${second}`}
+  let K = ${k}
+  place ${p}(2000) as p at (0,0)
+  place ${q}(K) as q at (8000,0)`);
+
+  it.each([
+    ["renamed", aliases("first", "second", 2000), aliases("first", "third", 2500)],
+    ["redirected", aliases("first", "second", 2000), aliases("first", "first", 2500, "second")],
+    ["split", aliases("first", "first", 2000), aliases("second", "third", 2500)],
+  ])("retains the changed binding when the import is %s, in either direction", (_, a, b) => {
+    const world = makeVirtualWorld({ "m.arch": importedCell });
+    for (const [from, to, change] of [
+      [a, b, "2000 → 2500"],
+      [b, a, "2500 → 2000"],
+    ] as const) {
+      const r = impact(from, to, { world });
+      expect(r.ok).toBe(true);
+      expect(changed(r)).toEqual([`q.r: D reads w < w reads K < K ${change}`]);
+      expect(letsOf(r)).toEqual(["D reads w", "K", "w reads K"]);
+    }
+  });
+
+  it.each(["combined", "swapped"])("keeps unchanged arguments when aliases are %s", (how) => {
+    const world = makeVirtualWorld({ "m.arch": importedCell });
+    const calls = (p: string, q: string) =>
+      plan(`  ${p === q ? "" : 'import "m.arch": cell as first'}
+  import "m.arch": cell as second
+  place ${p}(2000) as p at (0,0)
+  place ${q}(3000) as q at (8000,0)`);
+    const a = calls("first", "second");
+    const b = calls("second", how === "swapped" ? "first" : "second");
+    for (const r of [impact(a, b, { world }), impact(b, a, { world })]) {
+      expect(r.ok).toBe(true);
+      expect([letsOf(r), changed(r), held(r)]).toEqual([[], [], []]);
+    }
+  });
+
+  it("charges unequal call lists before scanning even an unchanged alias prefix", () => {
+    const world = makeVirtualWorld({ "m.arch": plan("  component cell(w) { let D = w }") });
+    const side = (n: number) => {
+      const src = plan(`  import "m.arch": cell as first
+  for i in 0..${n} { first(2000) }`);
+      const ast = resolvePlan(src, { world }).plan!;
+      const { trace, value } = traceScopes(() => resolveAllUnmemoised(ast, BUILTIN_REGISTRY, world));
+      expect(value.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      const storey = trace.storeys.get(value.ir!)!;
+      const s = bindingSide(src, ast, definitionsOf(ast)[0]!, trace, new Map([[undefined, storey]]));
+      expect(trace.spend(MAX_TRACE_WORK - trace.work)).toBe(true);
+      return s;
+    };
+    for (const [a, b] of [
+      [2, 3],
+      [3, 2],
+    ] as const)
+      expect(new BindingChanges(side(a), side(b)).exhausted).toBe(true);
+  });
+
+  it("a new unused alias before a fallback's whole-file import cannot take its binding", () => {
+    const source = (extra: boolean) =>
+      plan(`  ${extra ? 'import "m.arch" as earlier' : ""}
+  import "m.arch" as unused
+  import "m.arch": cell
+  place cell() as p at (0,0)`);
+    const world = (k: number) =>
+      makeVirtualWorld({
+        "m.arch": plan(`  let K = ${k}
+  let D = K
+  component cell() { room id=r at (0,0) size 3000 x D }`),
+      });
+    for (const extra of [false, true]) {
+      const r = impact(source(extra), source(!extra), {
+        beforeWorld: world(extra ? 2500 : 2000),
+        world: world(extra ? 2000 : 2500),
+      });
+      expect(r.ok).toBe(true);
+      expect(letsOf(r)).toEqual(["D reads K", "K"]);
+      expect(r.changed.map((c) => c.name)).toEqual(["p.r"]);
+    }
+  });
+
+  it("traces a helper imported by a module through each alias of that module", () => {
+    const world = makeVirtualWorld({
+      "inner.arch": importedCell,
+      "m.arch": plan(`  import "inner.arch": cell
+  place cell(K) as inner at (0,0)`),
+    });
+    const src = plan(`  import "m.arch" as first
+  import "m.arch" as second
+  let K = 2000
+  place first() as p at (0,0)
+  place second() as q at (8000,0)`);
+    const r = edit(src, "K = 2000", "K = 2500", world);
+    expect(letsOf(r)).toEqual(["D reads w", "D reads w", "K", "w reads K", "w reads K"]);
+  });
+
+  it("keeps a module fallback's dependent let when its whole-file import is never placed", () => {
+    const source = plan(`  import "m.arch" as unused
+  import "m.arch": cell
+  place cell() as p at (0,0)`);
+    const world = (k: number) =>
+      makeVirtualWorld({
+        "m.arch": plan(`  let K = ${k}
+  let D = K
+  component cell() { room id=r at (0,0) size 3000 x D }`),
+      });
+    const r = impact(source, source, { beforeWorld: world(2000), world: world(2500) });
+    expect(r.ok).toBe(true);
+    expect(changed(r)).toEqual(["p.r: D reads K < K changed"]);
+    expect(letsOf(r)).toEqual(["D reads K", "K"]);
+  });
+
+  it("charges a long imported name before repeating it across aliases", () => {
+    const world = makeVirtualWorld({ "m.arch": plan(`  component cell(w) { let ${"D".repeat(60_000)} = w }`) });
+    const compare = (n: number) => {
+      const names = Array.from({ length: n }, (_, i) => `alias${i}`);
+      const src = plan(`${names.map((name) => `  import "m.arch": cell as ${name}`).join("\n")}
+  let K = 1
+${names.map((name) => `  ${name}(K)`).join("\n")}`);
+      return edit(src, "K = 1", "K = 2", world);
+    };
+    expect(compare(2).lets.filter((l) => l.name.length === 60_000)).toHaveLength(2);
+    // The names alone would take 10,200,000 characters, twice that with the summary.
+    const r = compare(170);
+    expect(r.coverage.elements).toMatchObject({ status: "not_compared", reason: "budget" });
+    expect([r.lets, r.changed, r.held]).toEqual([[], [], []]);
+    expect(JSON.stringify(r).length).toBeLessThan(60_000);
+  }, 30_000);
+
   it("a component moved to an import, unchanged, is no change of its `let`", () => {
     const body = "component c(w) { let D = 2000\n    room id=r at (0,0) size w x D }";
     const place = "  place c(3000) as p at (0,0)";
@@ -287,6 +466,164 @@ suite("a warning about a piece of floor (PS4.6)", () => {
       expect(r.ok).toBe(true);
       expect(floors(r)).toEqual(expected);
     }
+  });
+
+  // A wall takes floor, so the surviving half alone falls short of half the original.
+  // The room across the other half removes that half's warning, not its walls.
+  const divided = (edge: string, cuts: number[], filled: number, turn = "") =>
+    plan(`  component flat() {
+    wall exterior thickness 200 { (0,0) (9000,0) ${edge} (0,6000) close }
+    ${cuts.map((y) => `wall partition thickness 100 { (0,${y}) (11000,${y}) }`).join("\n    ")}
+    room id=a at (0,0) size 5000x6000 label "客厅"
+    ${filled ? `room id=b at (5000,0) size 6000x${filled} label "客厅"` : ""}
+  }
+  place flat() as unit at (15000,15000) ${turn}`);
+  const carry = (whole: string, parts: string, count: number) => {
+    const warnings = (s: string) => lint(s).filter((d) => d.code === "W_FLOOR_UNASSIGNED");
+    expect([warnings(whole).length, warnings(parts).length]).toEqual([1, count]);
+    const split = impact(whole, parts);
+    const join = impact(parts, whole);
+    expect([split.ok, join.ok]).toEqual([true, true]);
+    expect(floors(split)).toEqual([count - 1, 0]);
+    expect(floors(join)).toEqual([0, count - 1]);
+  };
+
+  it.each([
+    ["rectangular", "(9000,6000)", ""],
+    ["angled", "(8500,6000)", ""],
+    ["curved", "arc (9000,6000) radius 5000 cw", ""],
+    ["turned and mirrored", "(9000,6000)", "rotate 90 mirror x"],
+  ])("a filled half still counts toward the split (%s shell)", (_, edge, turn) => {
+    carry(divided(edge, [], 0, turn), divided(edge, [3000], 3000, turn), 1);
+  });
+
+  it("carries only one warning across a three-way split, even with two parts filled", () => {
+    const shell = (cuts: number[], filled: number) => divided("(9000,6000)", cuts, filled);
+    const whole = shell([], 0);
+    carry(whole, shell([2000, 4000], 0), 3);
+    carry(whole, shell([2000, 4000], 4000), 1);
+  });
+
+  it.each(["", "rotate 90", "mirror x", "rotate 270 mirror y"])(
+    "a new empty place beyond the partition replaces the old warning (%s)",
+    (turn) => {
+      const shell = (after: boolean) =>
+        plan(`  component flat() {
+    wall exterior thickness 200 { (0,0) (9000,0) (9000,6000) (0,6000) close }
+    room id=a at (0,0) size ${after ? 1000 : 4000}x6000
+    ${after ? "wall partition thickness 100 { (4000,0) (4000,6000) }\n    room id=b at (4000,0) size 5000x6000" : ""}
+  }
+  place flat() as unit at (15000,15000) ${turn}`);
+      const [a, b] = [shell(false), shell(true)];
+      site(a);
+      site(b);
+      for (const r of [impact(a, b), impact(b, a)]) {
+        expect(r.ok).toBe(true);
+        expect(floors(r)).toEqual([1, 1]);
+      }
+    },
+  );
+
+  it("pairs by the same walls even when a room moves inside them", () => {
+    const shell = (x: number) =>
+      plan(`  wall exterior thickness 200 { (0,0) (9000,0) (9000,6000) (0,6000) close }
+  room id=a at (${x},0) size 5000x6000`);
+    carry(shell(0), shell(4000), 1);
+  });
+
+  // Judge the new left face with the old room. An independent lint run on that
+  // combination tells us whether there was already a warning in that place.
+  it.each<[number, number, number, number, number, string, number?]>([
+    [12000, 6000, 5900, 200, 0, ""],
+    [12000, 6000, 5900, 200, 0, "rotate 90 mirror x"],
+    [12000, 6000, 5900, 200, 0, "mirror x", 0],
+    [12000, 6000, 5900, 391, 1, ""],
+    [12000, 6000, 5900, 390, 0, ""],
+    [32000, 16000, 15000, 700, 1, ""],
+    [32000, 16000, 15000, 699, 0, "mirror y"],
+    [5000, 2200, 2150, 350, 1, ""],
+    [5000, 2200, 2150, 349, 0, ""],
+  ])(
+    "tests the old cover on the split face (%i × %i, x=%i, room y=%i, keep=%i, %s)",
+    (w, h, x, y, kept, turn, next = 200) => {
+      const shell = (split: boolean, moved: boolean) =>
+        plan(`  component flat() {
+    wall exterior thickness 200 { (0,0) (${w},0) (${w},${h}) (0,${h}) close }
+    room id=a at (0,${moved ? next : y}) size ${moved ? 1000 : x}x${h - (moved ? next : y)}
+    ${
+      split
+        ? `wall partition thickness 100 { (${x},0) (${x},${h}) }
+    room id=b at (${x},0) size ${w - x}x${h}`
+        : ""
+    }
+  }
+  place flat() as unit at (40000,40000) ${turn}`);
+      const a = shell(false, false);
+      const b = shell(true, true);
+      site(a);
+      site(b);
+      expect(lint(shell(true, false)).filter((d) => d.code === "W_FLOOR_UNASSIGNED")).toHaveLength(kept);
+      for (const r of [impact(a, b), impact(b, a)]) {
+        expect(r.ok).toBe(true);
+        expect(floors(r)).toEqual([1 - kept, 1 - kept]);
+      }
+    },
+  );
+
+  const hall = (walls: number, room: number, width = 52000) =>
+    plan(`  wall exterior thickness 200 { (0,0) (${width},0) (${width},45000) (0,45000) close }
+  room id=a at (0,0) size ${room}x45000
+  for i in 0..15 {
+    for j in 0..${walls / 15} {
+      wall partition thickness 100 { (6000+i*3000,2000+j*3000) (7000+i*3000,2000+j*3000) }
+    }
+  }`);
+
+  it("keeps a hall with 150 free-standing walls paired without any intersections", () => {
+    const a = hall(150, 4000);
+    const b = hall(150, 4100);
+    site(a);
+    site(b);
+    for (const r of [impact(a, b), impact(b, a)]) {
+      expect(r.ok).toBe(true);
+      expect(floors(r)).toEqual([0, 0]);
+      expect(r.coverage.diagnostics.status).toBe("compared");
+      expect(r.summary.join("\n")).not.toContain("Unassigned floors not compared");
+    }
+  }, 30_000);
+
+  it("reports an unaffordable comparison of changed walls without guessing a floor change", () => {
+    const a = hall(195, 4000);
+    const b = hall(195, 4100, 52100);
+    site(a);
+    site(b);
+    for (const r of [impact(a, b), impact(b, a)]) {
+      expect(r.ok).toBe(true);
+      expect(floors(r)).toEqual([0, 0]);
+      expect(r.coverage.diagnostics.not_read).toContain("W_FLOOR_UNASSIGNED");
+      expect(r.summary.join("\n")).toContain("Unassigned floors not compared (comparison budget exhausted)");
+    }
+  }, 30_000);
+
+  it("ignores a covered neighbour crossing the old shell and a matching face on another storey", () => {
+    // Of the original 5800 mm depth, only the upper 2850 mm is still wholly inside.
+    const shell = (height: number) =>
+      `wall exterior thickness 200 { (0,0) (9000,0) (9000,${height}) (0,${height}) close }`;
+    const other = `${shell(6000)}
+    wall partition thickness 100 { (0,3000) (9000,3000) }
+    room at (0,0) size 9000x6000`;
+    const levels = (after: boolean) =>
+      plan(`  level 1 { ${other} }
+  level 2 {
+    ${shell(after ? 7000 : 6000)}
+    room id=a at (0,0) size 5000x3000
+    ${after ? "wall partition thickness 100 { (0,3000) (9000,3000) }\n    room at (0,3000) size 9000x4000" : ""}
+  }`);
+    const r = impact(levels(false), levels(true));
+    expect(r.ok).toBe(true);
+    expect(floors(r)).toEqual([1, 1]);
+    for (const rows of [r.diagnostics.broke, r.diagnostics.healed])
+      expect(rows.filter((d) => d.code === "W_FLOOR_UNASSIGNED").map((d) => d.level)).toEqual([2]);
   });
 
   it("one small remnant alone is a different floor, even if wholly contained", () => {
