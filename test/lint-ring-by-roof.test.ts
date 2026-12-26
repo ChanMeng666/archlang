@@ -41,6 +41,7 @@ import {
   STILL_OPEN,
   TWO_ROOFS,
 } from "./tables/ring-by-roof-plans.js";
+import { RING_GAPS } from "./tables/ring-by-roof-gaps.js";
 import { edited } from "./tables/room-past-roof-plans.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
@@ -55,6 +56,17 @@ function of(src: string, modules?: Record<string, string>) {
   expect(compile(src, { ...opts, noCache: true }).errors).toEqual([]);
   return lint(src, opts).filter((d) => d.code === CODE);
 }
+
+/** The ends each message names, as `x,y` or `x,y x,y`. */
+const endsOf = (found: readonly { message: string }[]): string[] =>
+  found.map(({ message }) => {
+    const line = /apart on the line ([xy]) (-?\d+), [xy] (-?\d+)–(-?\d+),/.exec(message);
+    if (line) return [line[3], line[4]].map((v) => (line[1] === "x" ? `${line[2]},${v}` : `${v},${line[2]}`)).join(" ");
+    const two = /apart from \((.*?)\) to \((.*?)\)/.exec(message);
+    const at = two ? [two[1]!, two[2]!] : [/stops at \((.*?)\)/.exec(message)![1]!];
+    return at.map((p) => p.replace(", ", ",")).join(" ");
+  });
+const NONE = { open: [], bare: [] };
 
 /** How far each end named in the messages stops inside its line. */
 const stops = (src: string, modules?: Record<string, string>): string[] =>
@@ -104,11 +116,15 @@ it("keeps the gap when two mono-pitches on the same ring give different floor li
 });
 
 suite("the ring closed by the roof", () => {
-  it.each(ROWS.map((r) => [r.name, r] as const))("%s", (_name, { src, open, bare }) => {
+  it.each(ROWS.map((r) => [r.name, r] as const))("%s", (name, { src, open, bare }) => {
+    const gaps = RING_GAPS[name] ?? NONE;
     expect(of(src)).toHaveLength(open);
-    // Without the roof the same walls are read as they always were.
-    expect(exteriorRingOpen.check(atticContext(src, [], { roofs: () => undefined }))).toHaveLength(bare);
-    expect(open === 0 || open === bare).toBe(true);
+    expect(endsOf(of(src))).toEqual(gaps.open);
+    // Without the roof the same walls leave every gap the roof closes.
+    const without = exteriorRingOpen.check(atticContext(src, [], { roofs: () => undefined }));
+    expect(without).toHaveLength(bare);
+    expect(endsOf(without)).toEqual(gaps.bare);
+    expect(open <= bare).toBe(true);
   });
 
   it("under a room that stands on roofs of a storey between, alone or together, the roof further down closes nothing", () => {
@@ -215,11 +231,13 @@ suite("a whole gable missing: no warning, and no evidence that the storey is clo
     return read;
   };
 
-  it.each(GABLES.map((r) => [r.name, r] as const))("%s", (_name, { src, ends, bare, open }) => {
+  it.each(GABLES.map((r) => [r.name, r] as const))("%s", (name, { src, ends, bare, open }) => {
     // The candidates come from the walls, the same with the roof and without it; the roof only takes away.
     expect([shells(src, 1).ends.length, shells(roofless(src), 1).ends.length]).toEqual([ends, ends]);
     expect(of(roofless(src))).toHaveLength(bare);
     expect(of(src)).toHaveLength(open);
+    const gaps = RING_GAPS[name] ?? NONE;
+    expect([endsOf(of(src)), endsOf(of(roofless(src)))]).toEqual([gaps.open, gaps.bare]);
     // Neither count says a ring closes: `describe()` counts written walls alone and says none does.
     for (const s of [src, roofless(src)]) {
       const attic = describe(s).levels!.find((l) => l.level === 3)!;
@@ -350,17 +368,34 @@ suite("what the warning says", () => {
   });
 });
 
+suite("an end alone on the eaves, its gap running to a wall's face", () => {
+  it("is closed by the roof only as far as the roof goes", () => {
+    // The roof's line ends over the ring's gable at x 9000, and the storey stays open to the south.
+    const src = (x: number) =>
+      atticOf(
+        gable(0, 1552, 5448, 200),
+        `wall exterior thickness 200 { (${x},1000) (${x + 2000},1000) (${x + 2000},6000) (${x},6000) close }`,
+        `wall exterior thickness 200 { (${x},5448) (6000,5448) }`,
+        `room id=a at (0,1552) size ${x}x3896 label "A" uses storage`,
+        `room id=b at (${x},1000) size 2000x5000 label "B" uses storage`,
+      );
+    for (const x of [9000, 9150]) expect(endsOf(of(src(x))), String(x)).toEqual(["0,5448 6000,5448"]);
+    for (const x of [9300, 12000]) expect(endsOf(of(src(x))), String(x)).toEqual(["0,1552", "0,5448 6000,5448"]);
+  });
+});
+
 suite("where a gable that runs past the line crosses it", () => {
   it("a crossing past the roof's own length does not carry the line there", () => {
     // The wall's end stands at x = 9000, over the wall below. It crosses the line at `x`, and the roof's line ends
     // at 9200, half a wall past the ring. From 9200 on nothing closes the storey between the end and the line.
     const round = (x: number) => eastWall(`(9000,500) (${x},500) (${x},5448) (9000,5448)`, x);
+    const gaps = ["0,1552 9000,500", "0,5448 9000,5448"];
     for (const [x, open] of [
-      [9150, 0],
-      [9300, 1],
-      [10000, 1],
+      [9150, []],
+      [9300, gaps],
+      [10000, gaps],
     ] as const)
-      expect(of(round(x)), String(x)).toHaveLength(open);
+      expect(endsOf(of(round(x))), String(x)).toEqual(open);
   });
 
   it("a crossing on an arc is not read: the line stops at the wall's end, and the warning stays", () => {
