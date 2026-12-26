@@ -25,12 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- On a storey that draws no street or path, a door onto open air the storey's own walls close in on every side (a courtyard) is no entrance (card RM9.613), as `describe --facts egress` already read it. It leaves `access.entrances`, the caption's count and the ways every walk starts from, and its edge carries `closedGround`; the rooms round the court are still joined across it. A gap in the walls, a door or `opening` in a garden wall that leads outside, or a stair standing in the court keeps it a way in. `W_NO_ENTRANCE` and `W_ROOM_UNREACHABLE` name the court and what opens it, and `suggest` offers no entrance onto one. What lies over a storey below is read as a roof, as before. A court keeps its old answer where a room lies open to it, where the rooms its doors lead to lie open to the outside, or where the storey has too many walls or rooms to read.
 - Joining walls for SVG output reuses shared endpoints (card RM7.1). On four plans the median speedup for the join alone was 1.02–1.18×, within the variation between runs. One plan with 705 coincident window cuts compiled in 545 ms, down from 1,188 ms. The SVG bytes are unchanged.
 - `W_GRID_SNAPPED` names a window written `at (x,y)` off the `grid`, as it does a door, each window of a row a `for` loop draws included (card RM9.581). The plan draws as before; `--strict` can fail where it passed.
 
 ### Fixed
 
 - `totalAreaM2` checks a reported room overlap using the unrounded area covered by each measured group. A union of 4.001 m² now fails a 4 m² maximum even though the schedule still prints 4. Net-area rules also compare the measured floor before rounding, so a 4.998 m² bedroom triggers a 5 m² minimum warning. The net total check processes room pairs one at a time (RM9.607).
+- The playground now counts halls, entries, storage, utility spaces and garages separately from rooms, both on the selected storey and across all storeys in 3D. Where these spaces occur, the floor areas include them and say so (RM9.610).
 - Plan JSON keeps the order of an opening that `walls from rooms { open … }` derives among the written ones (card RM9.595). `walls_from_rooms` has a new optional `after_openings`, the number of `openings` rows the statement comes after, and `dropped` no longer lists `opening order` for it, except on a plan that `place`s a component at its root.
 - `impact` distinguishes bindings in two imported files even when their source text is identical. When a partition splits an unassigned floor in two, one warning carries over and only the extra warning is new (RM9.612).
 - The playground walk map includes terraces at floor level. Walking through a door onto a terrace could take the visitor beyond the edge of the map (RM9.612).

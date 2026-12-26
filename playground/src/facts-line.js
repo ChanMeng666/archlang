@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The facts line's words (room-facts.ts re-exports them): "57 lines of ArchLang → 3 rooms ·
- * 45.05 m² (net)", from describe()'s totals of the summary on screen. Pure, no DOM, every figure
+ * 45.05 m² (net)", from describe()'s rooms and totals on screen. Pure, no DOM, every figure
  * describe()'s.
  *
  * Plain JavaScript so that `scripts/gen-static.mjs`, which writes the default plan's facts line
@@ -32,22 +32,96 @@ export function sourceLines(source) {
   return /[\r\n]$/.test(source) ? n - 1 : n;
 }
 
+/** @typedef {Pick<import("archlang").SceneSummary, "rooms" | "totals">} Storey */
+
+// Match the replay's order and plurals without loading the 3D package on the view path.
+// room-facts.test.ts compares both lines on the same plans.
+const plurals = new Map([
+  ["hall", "halls"],
+  ["entry", "entries"],
+  ["storage", "storage"],
+  ["utility", "utility"],
+  ["garage", "garages"],
+]);
+
 /**
- * The facts line: "57 lines of ArchLang → 3 rooms · 45.05 m² (net)", from describe()'s totals of
- * the summary on screen. On a plan with storeys that summary is one storey's (`describeLevel`),
- * and the line names it.
+ * Count each space once, and each of its kinds once (hall and circulation are one kind).
+ * Read only describe()'s uses, which already include any inference from a label.
+ *
+ * A split line keeps its counts between the prefix and detail so the narrow
+ * layout can show them alone. An ordinary line stays a single text node.
  *
  * @param {string} source
- * @param {Pick<import("archlang").SceneSummary, "totals">} summary
+ * @param {readonly Storey[]} storeys
+ * @param {number | null | "all"} level
+ * @returns {[string, string, string]}
+ */
+export function factsParts(source, storeys, level) {
+  let rooms = 0;
+  let other = 0;
+  let centre = 0;
+  /** @type {number | undefined} */
+  let net = 0;
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  /** @type {Set<string>} */
+  const kinds = new Set();
+  for (const { totals, rooms: spaces } of storeys) {
+    rooms += totals.rooms;
+    centre += totals.floor_area_m2;
+    net = net === undefined || totals.net_floor_area_m2 === undefined ? undefined : net + totals.net_floor_area_m2;
+    space: for (const { uses } of spaces) {
+      if (!uses.length) continue;
+      kinds.clear();
+      for (const use of uses) {
+        const kind = use === "circulation" ? "hall" : use;
+        if (!plurals.has(kind)) continue space;
+        kinds.add(kind);
+      }
+      other++;
+      for (const kind of kinds) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    }
+  }
+
+  const where = level === "all" ? ` · all ${storeys.length} storeys` : level === null ? "" : ` · level ${level}`;
+  const lines = sourceLines(source);
+  const prefix = `${lines} line${lines === 1 ? "" : "s"} of ArchLang → `;
+  const plain = rooms - other;
+  const roomText = `${plain} room${plain === 1 ? "" : "s"}`;
+  // describe() rounds to 0.01 m². Round the sums once, after adding the storeys.
+  if (level === "all") {
+    centre = Math.round(centre * 100) / 100;
+    if (net !== undefined) net = Math.round(net * 100) / 100;
+  }
+  if (!other) return ["", `${prefix}${roomText} · ${areaText(net, centre)}${where}`, ""];
+
+  const words = [];
+  for (const [kind, many] of plurals) {
+    const n = counts.get(kind);
+    if (n) words.push(n === 1 ? kind : many);
+  }
+  const spaces = `${other} ${plain ? "other " : ""}space${other === 1 ? "" : "s"}`;
+  const count = plain ? `${roomText} · ${spaces}` : spaces;
+  const netText = net === undefined ? "" : `floor area ${net} m² (net, all spaces) · `;
+  const detail = ` (${words.join(", ")}) · ${netText}floor area ${centre} m² (to wall centre lines, all spaces)${where}`;
+  return [prefix, count, detail];
+}
+
+/**
+ * A single storey, named when the drawing has level blocks.
+ * @param {string} source
+ * @param {Storey} summary
  * @param {number | null} level
- * @returns {string}
  */
 export function factsLine(source, summary, level) {
-  const t = summary.totals;
-  const lines = sourceLines(source);
-  const where = level === null ? "" : ` · level ${level}`;
-  return (
-    `${lines} line${lines === 1 ? "" : "s"} of ArchLang → ${t.rooms} room${t.rooms === 1 ? "" : "s"} · ` +
-    `${areaText(t.net_floor_area_m2, t.floor_area_m2)}${where}`
-  );
+  return factsParts(source, [summary], level).join("");
+}
+
+/**
+ * The 3D preview's combined view. The top-level totals describe only the lowest storey.
+ * @param {string} source
+ * @param {readonly Storey[]} levels
+ */
+export function factsLineAll(source, levels) {
+  return factsParts(source, levels, "all").join("");
 }

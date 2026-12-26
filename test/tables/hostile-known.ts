@@ -42,14 +42,7 @@ export const KNOWN: readonly Known[] = [
 ];
 
 /** Row claims (`RowClaim` in `hostile-inputs.ts`) that do not hold today: `row` and the claim's name, with the card and the cause. */
-export const KNOWN_CLAIMS: readonly { row: string; claim: string; card: string; why: string }[] = [
-  {
-    row: "enclosed-courtyard",
-    claim: "the door into the walled yard is not an entrance: nobody can reach the yard from outside",
-    card: CARD,
-    why: "`describe().access` calls any door with a room on one side and no room on the other an entrance, so a door into a yard the building encloses reads `between: [exterior, n]` and leads the caption (`entrances via yard, front`), while `lint()` reports the same yard as walled floor in no room (`W_FLOOR_UNASSIGNED`). Telling an enclosed yard from the outside is a design decision about what `exterior` means; it is not this table's to make.",
-  },
-];
+export const KNOWN_CLAIMS: readonly { row: string; claim: string; card: string; why: string }[] = [];
 
 /** Is this claim listed as broken? */
 export const claimKnown = (row: string, claim: string): boolean =>

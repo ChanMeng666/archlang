@@ -1,7 +1,7 @@
 /** What to do about ground closed off from the street (RM1.3e), shared by the rules whose hints name it. */
 
 import type { StoreyGround } from "../analyze.js";
-import { MIN_GAP_MM } from "../analyze/ground-walk.js";
+import { groundName, MIN_GAP_MM } from "../analyze/ground-walk.js";
 import { fmt0 } from "../num-format.js";
 
 /** The most gates one hint names. */
@@ -24,9 +24,11 @@ function moveGates(ground: StoreyGround, keys: ReadonlySet<string>): string[] {
 /**
  * How to open the closed grounds `keys`, by what stands between them and the street or path: a fence
  * takes a gap or a gate, a garden wall a gap, a door or an opening (a gate in it opens nothing), water a
- * deck. `null` where the building alone shuts them in, so no way is left but another door.
+ * deck. `null` where the building alone shuts them in, so no way is left but another door, and for a court
+ * ({@link StoreyGround.courts}), whose callers say {@link OPEN_COURT} instead.
  */
 export function openGround(ground: StoreyGround, keys: ReadonlySet<string>): string | null {
+  if (ground.courts) return null;
   const read = [...keys].map((key) => ground.shutBy(key));
   const any = (k: "fence" | "wall" | "water" | "behind"): boolean => read.some((s) => s?.[k]);
   // Past the work cap for hints nothing says what stands there: name all it can be.
@@ -42,4 +44,15 @@ export function openGround(ground: StoreyGround, keys: ReadonlySet<string>): str
   return any("behind")
     ? "it lies behind other ground that is shut off too, so open the way through both, out to the street or path"
     : null;
+}
+
+/** What opens a walled court, where a wall of it can be opened: a gap, a door and an opening each do. */
+export const OPEN_COURT =
+  "if a garden wall stands between it and the outside, put a `door` or an `opening` in that wall";
+
+/** What a door opens onto, for the closed ground `key`: "the closed ground of `lawn`", "the courtyard `court`". */
+export function closedGroundWords(ground: StoreyGround, key: string, quote: (id: string) => string): string {
+  const name = groundName(key);
+  if (!ground.courts) return `the closed ground of ${quote(name)}`;
+  return name.startsWith("@") ? "a courtyard" : `the courtyard ${quote(name)}`;
 }
