@@ -182,7 +182,7 @@ describe("the command", () => {
     const pin = "test/keep-digests.test.ts";
     write("src/lint.ts", "");
     write(clause, "");
-    writeFileSync(join(dir, pin), 'import "../src/lint.js"; readdirSync("examples"); digest();');
+    writeFileSync(join(dir, pin), 'import "../src/lint.js"; globSync("examples"); digest();');
     const table = { [clause]: 32 };
     write("test/.durations.json", table);
     const r = run("--check");

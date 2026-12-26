@@ -384,7 +384,8 @@ jobs:
       - run: npm ci
 
       - name: Test (+ coverage, report-only)
-        # Also names the tests near their limit in the job summary, as the Windows leg does.
+        # Each shard lists tests and hooks at half their own timeout in its summary.
+        # Keep the default and blob reporters. The timing report is advisory.
         run: >-
           NEAR_LIMIT_SUMMARY="$GITHUB_STEP_SUMMARY" npm run test:coverage --
           --shard=${{ matrix.shard }}/${{ strategy.job-total }}

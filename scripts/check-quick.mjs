@@ -4,7 +4,7 @@
  * every platform, e2e, 3D); this script only catches the cheap mistakes before a CI round trip,
  * and it must stay cheap: it never grows into the full suite.
  *
- * It first refuses, in under a second and before anything runs, what used to cost a whole run: a tool that is
+ * It reports independent preflight failures together, before planning the tests or running any step: a tool that is
  * not the version `package-lock.json` pins (`wrongTools`), a new file `git add` has not seen (`unseenFiles`), and a `docs:build` already using `dist/` (`scripts/dist-lock.mjs`).
  * It also measures each changed page that has a size cap (`scripts/byte-caps.mjs`): one over it is refused, the
  * others are printed with what is left. An added line the nightly secret scan is likely to take for a key is named, with what
@@ -149,8 +149,8 @@ const lines = (s) =>
     .map((l) => l.trim())
     .filter(Boolean);
 
-/** Stop when a tool is not the version `package-lock.json` pins: this run and CI would judge by different ones. */
-function refuseWrongTools() {
+/** Explain when a tool is not the version `package-lock.json` pins: this run and CI would judge by different ones. */
+function toolProblem() {
   const wrong = wrongTools(ROOT);
   if (wrong.length > 0) {
     const linked = linkedModules(ROOT);
@@ -168,19 +168,22 @@ function refuseWrongTools() {
             )
             .join(", ") +
           ". Then run `npm ci` in this checkout, and the gate again.";
-    console.error(
+    return (
       `\n✗ check:quick: ${wrong.map((t) => `${t.name} is ${t.installed ?? "not installed"}, package-lock.json pins ${t.locked}`).join("; ")}, ` +
-        `so this run and CI would judge by different tools${wrong[0].at ? ` (read from ${wrong[0].at})` : ""}. ${fix}`,
+      `so this run and CI would judge by different tools${wrong[0].at ? ` (read from ${wrong[0].at})` : ""}. ${fix}`
     );
-    process.exit(2);
   }
 }
 
-/** Take the lock on `dist/`, or stop and name who has it. */
-function lockDist() {
+// Try the lock even on a refusal, so a competing build is named too. holdDist frees only
+// our own lock on exit. No step, including a Biome fix, runs after a failed preflight.
+function preflight(problems) {
+  const tools = toolProblem();
+  if (tools) problems.push(tools);
   const dist = holdDist(ROOT, "check:quick");
-  if (dist.stop !== undefined) {
-    console.error(`\n✗ ${dist.stop}`);
+  if (dist.stop !== undefined) problems.push(`\n✗ ${dist.stop}`);
+  if (problems.length > 0) {
+    console.error(problems.join("\n"));
     process.exit(2);
   }
   return dist;
@@ -214,7 +217,7 @@ if (ONLY) {
     );
     process.exit(2);
   }
-  refuseWrongTools();
+  const dist = preflight([]);
   const want = [...new Set(named)].sort();
   const report = mkdtempSync(join(tmpdir(), "check-quick-only-"));
   const out = join(report, "report.json");
@@ -226,7 +229,7 @@ if (ONLY) {
   );
   step.args.push(...over.map((f) => `--exclude=${f}`), "--reporter=default", "--reporter=json");
   step.args.push(`--outputFile.json=${process.platform === "win32" ? `"${out}"` : out}`);
-  let status = await runStep(lockDist(), step);
+  let status = await runStep(dist, step);
   let ran = null;
   try {
     ran = JSON.parse(readFileSync(out, "utf8"))
@@ -320,14 +323,14 @@ const mine =
       })();
 
 const files = lines(git("ls-files", "--cached", "--others", "--exclude-standard")).map((f) => f.replace(/\\/g, "/"));
+const problems = [];
 try {
   alwaysGuards(files, ROOT);
 } catch (e) {
-  console.error(`check:quick: ${e.message}`);
-  process.exit(2);
+  problems.push(`check:quick: ${e.message}`);
 }
 
-if (changed.length === 0 && gone.length === 0) {
+if (problems.length === 0 && changed.length === 0 && gone.length === 0) {
   console.log(`check:quick: nothing changed against ${BASE}.`);
   process.exit(0);
 }
@@ -339,16 +342,64 @@ if (caps.length > 0) {
   for (const c of caps) console.log(`  - ${capLine(c)}`);
 }
 if (!LIST && caps.some((c) => c.left < 0)) {
-  console.error(
+  problems.push(
     "\n✗ check:quick: over a size cap. Cut the page, or move the detail to one without a cap; a raise is the owner's.",
   );
+}
+
+// --list still requires the guards to exist, but needs no installed tools, build or lock.
+if (LIST && problems.length > 0) {
+  console.error(problems.join("\n"));
   process.exit(2);
 }
 
-const LINTABLE = /\.(ts|tsx|mts|cts|js|mjs|cjs|json|jsonc|css)$/;
-
 const WORKSPACES = checkQuickWorkspaces(ROOT); // package.json `workspaces`, scripts/workspaces.mjs
 const DEV_ROOTS = /^(test|eval|dataset|scripts|bench)\//;
+
+const artifacts = generatedArtifacts(ROOT);
+const driftDue = !flag("--no-drift") && driftWanted([...changed, ...gone], artifacts);
+const typechecks = [];
+const codeChanged = changed.filter((f) => CODE.test(f));
+if (codeChanged.some((f) => DEV_ROOTS.test(f))) {
+  typechecks.push({
+    name: "tsc (src + test, eval, dataset, scripts, bench)",
+    cmd: "npx",
+    args: ["tsc", "-p", "tsconfig.dev.json", "--noEmit"],
+    needsBuild: true,
+  });
+} else if (codeChanged.some((f) => f.startsWith("src/"))) {
+  typechecks.push({ name: "tsc (src)", cmd: "npx", args: ["tsc", "--noEmit"] });
+}
+for (const ws of WORKSPACES) {
+  if (codeChanged.some((f) => f.startsWith(`${ws}/`))) {
+    typechecks.push({ name: `typecheck ${ws}`, cmd: "npm", args: ["-w", ws, "run", "typecheck"], needsBuild: true });
+  }
+}
+
+const unbuilt = typechecks.find((s) => s.needsBuild);
+let dist;
+if (!LIST) {
+  const unseen = unseenFiles(lines(git("ls-files", "--others", "--exclude-standard")));
+  if (unseen.length > 0) {
+    const them = unseen.length === 1 ? "it" : "them";
+    problems.push(
+      `\n✗ check:quick: ${unseen.length} new file${unseen.length === 1 ? " is" : "s are"} not in git's index, so CI will not have ${them} ` +
+        `and the generators cannot see ${them}. Run \`git add ${unseen.slice(0, 5).join(" ")}${unseen.length > 5 ? " …" : ""}\`` +
+        `${driftDue ? ", then `npm run gen:all` and `git add` what it regenerates" : ""}. Delete or move a scratch file instead.`,
+    );
+  }
+  // A typecheck that resolves the core through `dist/` fails on every import without a build: say so, once.
+  const missing = unbuilt ? missingBuild(ROOT) : [];
+  if (missing.length > 0) {
+    problems.push(
+      `\n✗ check:quick: no build (${missing[0]} is missing), so "${unbuilt.name}" cannot resolve the core; run \`npm run build\` first ` +
+        "(a gate stopped during its last step, size:embed, leaves it so).",
+    );
+  }
+  dist = preflight(problems);
+}
+
+const LINTABLE = /\.(ts|tsx|mts|cts|js|mjs|cjs|json|jsonc|css)$/;
 
 // ---- 2. the import graph, for the nearest tests ----------------------------------------------
 // `scripts/nearest-tests.mjs` (shared with the nightly mutant sampler, `scripts/mutants.mjs`).
@@ -365,8 +416,6 @@ const lintFiles = changed.filter((f) => LINTABLE.test(f));
 // paths are ones biome skips goes on to the later steps (`scripts/biome-steps.mjs`, backlog SR.8).
 steps.push(...biomeSteps(lintFiles, { fix: flag("--fix") }));
 
-const artifacts = generatedArtifacts(ROOT);
-const driftDue = !flag("--no-drift") && driftWanted([...changed, ...gone], artifacts);
 if (driftDue) {
   steps.push({
     name: "check:drift",
@@ -379,23 +428,7 @@ if (driftDue) {
   });
 }
 
-const codeChanged = changed.filter((f) => CODE.test(f));
-if (codeChanged.some((f) => DEV_ROOTS.test(f))) {
-  steps.push({
-    name: "tsc (src + test, eval, dataset, scripts, bench)",
-    cmd: "npx",
-    args: ["tsc", "-p", "tsconfig.dev.json", "--noEmit"],
-    needsBuild: true,
-  });
-} else if (codeChanged.some((f) => f.startsWith("src/"))) {
-  steps.push({ name: "tsc (src)", cmd: "npx", args: ["tsc", "--noEmit"] });
-}
-for (const ws of WORKSPACES) {
-  if (codeChanged.some((f) => f.startsWith(`${ws}/`))) {
-    steps.push({ name: `typecheck ${ws}`, cmd: "npm", args: ["-w", ws, "run", "typecheck"], needsBuild: true });
-  }
-}
-
+steps.push(...typechecks);
 const srcCodeChanged = codeChanged.some((f) => f.startsWith("src/"));
 if (srcCodeChanged) {
   steps.push({
@@ -556,31 +589,8 @@ if (LIST) {
 }
 
 // ---- 4. run ----------------------------------------------------------------------------------
-// What would fail minutes from now, or pass for the wrong reason, is refused before the first step.
-refuseWrongTools();
-const unseen = unseenFiles(lines(git("ls-files", "--others", "--exclude-standard")));
-if (unseen.length > 0) {
-  const them = unseen.length === 1 ? "it" : "them";
-  console.error(
-    `\n✗ check:quick: ${unseen.length} new file${unseen.length === 1 ? " is" : "s are"} not in git's index, so CI will not have ${them} ` +
-      `and the generators cannot see ${them}. Run \`git add ${unseen.slice(0, 5).join(" ")}${unseen.length > 5 ? " …" : ""}\`` +
-      `${driftDue ? ", then `npm run gen:all` and `git add` what it regenerates" : ""}. Delete or move a scratch file instead.`,
-  );
-  process.exit(2);
-}
-// A typecheck that resolves the core through `dist/` fails on every import without a build: say so, once.
-const unbuilt = steps.find((s) => s.needsBuild);
-const missing = unbuilt ? missingBuild(ROOT) : [];
-if (missing.length > 0) {
-  console.error(
-    `\n✗ check:quick: no build (${missing[0]} is missing), so "${unbuilt.name}" cannot resolve the core; run \`npm run build\` first ` +
-      "(a gate stopped during its last step, size:embed, leaves it so).",
-  );
-  process.exit(2);
-}
 const behind = unbuilt ? distNote(distState(ROOT)) : undefined;
 if (behind !== undefined) console.error(`\n! check:quick: ${behind}`);
-const dist = lockDist();
 const started = Date.now();
 const failed = [];
 const slowDir = mkdtempSync(join(tmpdir(), "check-quick-slow-"));
