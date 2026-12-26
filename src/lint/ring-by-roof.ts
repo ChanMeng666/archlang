@@ -41,7 +41,7 @@ import { outdoorsOf } from "../analyze/access-graph.js";
 import { isOpenAir } from "../analyze/room-kinds.js";
 import { carriedOver, type CarriedRoof, type FloorLine, type PlanBox, roofedOver } from "../analyze/carried-roof.js";
 import { charge } from "../analyze/ring-charge.js";
-import type { GapEnds, OrderedEnd } from "./gap-places.js";
+import type { GapContinuation, GapEnds, OrderedEnd } from "./gap-places.js";
 import { endsOfWall, type OpenShells, type OpenShellsRefused, type ShellEnd } from "../analyze/open-shell.js";
 import { roomsOutside } from "./outside-rooms.js";
 import type { FaceRoom } from "../analyze/wall-faces.js";
@@ -505,7 +505,7 @@ export function eavesBesideHoles(
   ctx: LintContext,
   roof: RingByRoof,
   gaps: readonly GapEnds[],
-  turns: ReadonlyMap<OrderedEnd, readonly Point[]>,
+  continuations: ReadonlyMap<OrderedEnd, GapContinuation>,
 ): Set<ShellEnd> | OpenShellsRefused | undefined {
   if (!roof.pieces.length) return;
   chargeSteps(3 * gaps.length);
@@ -514,7 +514,8 @@ export function eavesBesideHoles(
   const eaves = new Set<ShellEnd>();
   for (const gap of gaps) {
     const [a, b] = gap;
-    if (turns.has(a)) continue;
+    // Naming another end along a straight side does not take that side off the eaves.
+    if (continuations.get(a)?.bends) continue;
     if (spans(roof, gap)) {
       eaves.add(a);
       const { axis } = roof.ends.get(endKey(a))!.line;

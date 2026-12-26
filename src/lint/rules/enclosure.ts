@@ -2053,7 +2053,7 @@ export const exteriorRingOpen: LintRule = {
     const { gaps, alone } = placedEnds ?? near ?? byNearness();
     let covered: Set<ShellEnd> | undefined;
     if (placedEnds && roof && !roof.closed && gaps.length > 1) {
-      const trial = drawStorey(steps, 0, () => eavesBesideHoles(ctx, roof, placedEnds.gaps, placedEnds.turns));
+      const trial = drawStorey(steps, 0, () => eavesBesideHoles(ctx, roof, placedEnds.gaps, placedEnds.continuations));
       if (trial.stop) skipPlaced(ctx);
       else if (trial.value && "refused" in trial.value) skipRefused(ctx, trial.value);
       else covered = trial.value;
@@ -2081,10 +2081,10 @@ export const exteriorRingOpen: LintRule = {
       const span = Math.sqrt(squaredGap(p, q));
       const stmt = `wall exterior thickness ${mm(a.wall.thickness)} { (${mm(p.x)},${mm(p.y)}) (${mm(q.x)},${mm(q.y)}) }`;
       const axial = Math.abs(p.x - q.x) < EPS || Math.abs(p.y - q.y) < EPS;
-      const turns = placedEnds?.turns.get(a);
+      const adjacent = placedEnds?.continuations.get(a)?.ends;
       // The placement pass paid for each of these coordinates before collecting the ends.
-      const continuation = turns
-        ? ` The same gap continues round the corner to the wall end${turns.length === 1 ? "" : "s"} at ${turns.map((p) => `(${mm(p.x)}, ${mm(p.y)})`).join(" and ")}.`
+      const continuation = adjacent
+        ? ` The same gap continues along the room outline to the wall end${adjacent.length === 1 ? "" : "s"} at ${adjacent.map((p) => `(${mm(p.x)}, ${mm(p.y)})`).join(" and ")}.`
         : "";
       const { said, hints } = roofWords(ctx, [a, b, ...more], roof);
       return {
@@ -2096,8 +2096,8 @@ export const exteriorRingOpen: LintRule = {
           message: `The exterior walls do not close: their ends stop ${mm(span)} mm apart ${runWords(p, q)}, centreline to centreline${level}. No wall joins them, ${NO_SHELL}.${continuation}${said}`,
           hints: [
             ...hints,
-            turns
-              ? "Close the gap along the room outline, following it round the corner."
+            adjacent
+              ? `Close the gap along the room outline, up to ${adjacent.length === 1 ? "that free end" : "those free ends"}.`
               : axial
                 ? `Draw the missing run, e.g. \`${stmt}\`, or carry one wall on to meet the other.`
                 : "Carry the walls on until their ends meet.",

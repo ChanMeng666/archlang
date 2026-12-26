@@ -12,8 +12,8 @@
  *     points along is **inside**.
  *  3. The ends of one group pair with each other, the nearest first, and never along a stretch of wall. Ends inside pair with
  *     the end they point at, then with one they make a corner with. A run one end stands at, whose far side is a wall's face, is that end's alone.
- *  4. Pairs of one run on one line are one gap: a cross wall ending on the eaves does not cut them in two. A run
- *     that turns a corner past a named gap is the same gap, and so is an inside end that points out at one.
+ *  4. Pairs of one run on one line are one gap: a cross wall ending on the eaves does not cut them in two. The
+ *     next free end along the open outline can belong to the same gap, as can an inside end that points out at one.
  *
  * Bounded: charged to the caller's step meter before each read. Every edge is read against every edge and exterior
  * segment once, every open piece against every other, a pair of ends against the segments only when neither is taken,
@@ -73,11 +73,18 @@ export interface RoofSays {
   left: (room: number) => boolean;
 }
 
+/** Other wall ends along the same open outline. Only the roof check needs to know
+ * whether that outline leaves a straight line on the way to an end. */
+export interface GapContinuation {
+  ends: Point[];
+  bends: boolean;
+}
+
 interface SettledGaps {
   gaps: GapEnds[];
   alone: OrderedEnd[];
-  /** Other free ends round a corner of a named gap, by its first end. */
-  turns: Map<OrderedEnd, Point[]>;
+  /** Continuations of a named gap, by its first end. */
+  continuations: Map<OrderedEnd, GapContinuation>;
 }
 
 /** The gaps of a storey, before the roofs are read. */
@@ -319,15 +326,15 @@ function acrossFloor(
 
 /** Follow the open outline in both directions to the nearest other wall end. The ends of
  * each piece are already ordered with the floor on the same side. At a fork, stop.
- * Only count corners strictly between the two projected ends, never a turn beyond one. */
-function cornerEnds(
+ * Check straightness only between the two projected ends. */
+function gapContinuations(
   pieces: readonly Piece[],
   positions: ReadonlyMap<OrderedEnd, Piece>,
   pairs: ReadonlyMap<OrderedEnd, OrderedEnd>,
   singles: readonly OrderedEnd[],
-): Map<OrderedEnd, Point[]> {
-  const turns = new Map<OrderedEnd, Point[]>();
-  if (!singles.length || !pairs.size) return turns;
+): Map<OrderedEnd, GapContinuation> {
+  const continuations = new Map<OrderedEnd, GapContinuation>();
+  if (!singles.length || !pairs.size) return continuations;
   charge(2 * pieces.length + 2 * positions.size);
   const starts = new Map<string, Piece | null>();
   const stops = new Map<string, Piece | null>();
@@ -373,7 +380,7 @@ function cornerEnds(
         if (previous && sideOf(previous.a, previous.b, a) !== sideOf(previous.a, previous.b, b)) turned = true;
         previous = p;
       }
-      if (hit) return { distance, gap: turned ? pairs.get(hit) : undefined };
+      if (hit) return { distance, gap: pairs.get(hit), turned };
       const joint = key(b);
       if ((forward ? stops : starts).get(joint) !== p) return;
       const other = (forward ? starts : stops).get(joint);
@@ -385,17 +392,19 @@ function cornerEnds(
     const p = positions.get(e)!;
     const a = next(e, p, true);
     const b = next(e, p, false);
-    // A tie stays the same under reflection. Do not infer a turn when the straight way is as short.
-    const gap =
+    // Break ties in source order even under reflection. For the roof, a straight way
+    // as short as a bent one still counts as straight.
+    const nearest =
       a && b && a.distance === b.distance
-        ? a.gap && b.gap && (a.gap.order < b.gap.order ? a.gap : b.gap)
-        : (!a || (b && b.distance < a.distance) ? b : a)?.gap;
-    if (!gap) continue;
-    const ends = turns.get(gap) ?? [];
-    ends.push(e.at);
-    turns.set(gap, ends);
+        ? a.gap && b.gap && { gap: a.gap.order < b.gap.order ? a.gap : b.gap, turned: a.turned && b.turned }
+        : !a || (b && b.distance < a.distance) ? b : a;
+    if (!nearest?.gap) continue;
+    const continuation: GapContinuation = continuations.get(nearest.gap) ?? { ends: [], bends: false };
+    continuation.ends.push(e.at);
+    continuation.bends ||= nearest.turned;
+    continuations.set(nearest.gap, continuation);
   }
-  return turns;
+  return continuations;
 }
 
 /**
@@ -723,7 +732,7 @@ export function placeGaps(
       alone.push(e);
     }
     return {
-      turns: cornerEnds(pieces, positions, paired, unmatched),
+      continuations: gapContinuations(pieces, positions, paired, unmatched),
       gaps: gaps.sort((p, q) => p[0]!.order - q[0]!.order || p[1]!.order - q[1]!.order),
       alone: alone.sort((p, q) => p.order - q.order),
     };
