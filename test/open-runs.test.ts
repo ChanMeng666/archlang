@@ -80,6 +80,31 @@ describe("a wall that stays closes what the demolished wall left open", () => {
     expect(codes(src)).not.toContain("W_ROOM_DISCONNECTED");
   });
 
+  it("a wall that comes out of the shell leads to no room, where a cased opening leads out (RM9.581)", () => {
+    // The one reading of the two faces a connector has: `exterior` counts for an opening on the shell, never here.
+    const shell = (more: string) =>
+      pair("  wall id=new partition thickness 100 { (4000,0) (4000,4000) }").replace(
+        "{ (0,0) (8000,0) (8000,4000) (0,4000) close }",
+        `{ (0,4000) (0,0) (8000,0) (8000,4000) }\n  wall id=south exterior thickness 200${more} { (8000,4000) (0,4000) }`,
+      );
+    const all = (src: string) =>
+      (describePlan(src).access?.edges ?? []).map((e) => [e.doorId, e.between]).filter(([id]) => id !== "front");
+    const opening = shell("").replace("\n}", "\n  opening id=gap at (2000,4000) width 900 wall south\n}");
+    expect(all(shell(" status demolish").replace(/ {2}door id=front.*\n/, ""))).toEqual([]);
+    expect(all(opening.replace(/ {2}door id=front.*\n/, ""))).toEqual([["gap", ["exterior", "hall"]]]);
+  });
+
+  it("two rooms on one face of a run are joined to the other side each along its own part (RM9.581)", () => {
+    const three = pair("").replace(
+      /room id=bed .*/,
+      "room id=bed at (4000,0) size 4000x1500 uses bedroom\n  room id=bath at (4000,1500) size 4000x2500 uses bath",
+    );
+    expect(edges(three).map(([, between]) => between)).toEqual([
+      ["hall", "bed"],
+      ["hall", "bath"],
+    ]);
+  });
+
   it("a wall that stops at the old one ends the run at its face, on either side", () => {
     expect(edges(pair("wall id=stub partition thickness 200 { (4000,1000) (5500,1000) }"))).toEqual([
       ["old", ["hall", "bed"], 800],

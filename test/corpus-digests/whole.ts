@@ -528,7 +528,7 @@ export const WHOLE = digestTable("WHOLE", [
   ["617ce2770236f6bb3cb5f7c17985c8fa7e7491266392a2f407fddd466f7d3864", "eval/goldens/attach-openings.arch"],
 
   // net room stamps and basis note (was 6b6a7e99); RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x2) (was 4271ab6f); RM1.4: the W_GRID_SNAPPED span points at the written value (was a85eb29f); steps 465 -> 593, +128 = two DIAGNOSTIC_STEPS; CV11 (was 8c685c18): W_HOB_NO_LANDING registered
-  ["2dd3b1c94834fe56f913b8d569de45d9c535352989f0be2b1d2ec5c0c7542916", "eval/goldens/bungalow.arch"],
+  ["922f681d36ac8dd0e5a4f666f5067baea9cd1b6210418909b20b638d6b4e3705", "eval/goldens/bungalow.arch"],
 
   // RM9.551: lint hints name a change that was tried (was a7ccfca0). single rounding of room stamps (was 3724a180); net room stamps and basis note (was 478f5aab); PS2.11e, see the header of test/import-module-lets.test.ts; CV-F1 (was 36b588ea): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns. RM9.45 round 4: half-up net rounding (was ff0a845b)
   ["5d7e60b1763fd345f349cd2686414b4c6caa3ae553932d066735e48a6e642767", "eval/goldens/compact-studio.arch"],
