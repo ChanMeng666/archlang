@@ -122,6 +122,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   W_DIM_INSIDE: ["dim"],
   W_DIM_NO_WALL: ["dim"],
   W_DIM_OVERLAP: ["dim"],
+  W_DIM_ROOM_CLEAR: ["dim"],
   W_DIM_TEXT_MISMATCH: ["dim"],
   W_DIM_THICKNESS_UNPLACED: ["dim"],
   W_DOOR_CLEARANCE: ["door"],

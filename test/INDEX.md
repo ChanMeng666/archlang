@@ -220,6 +220,8 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/dims-auto-walls.test.ts` — `dims auto walls` draws a walls chain along each facade: both faces of every wall that meets it, read off the facade's own outline. Imports `src/facade.ts`, `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `src/resolve-full.ts`, `src/scene-drawn.ts`, `src/scene.ts`.
 - `test/dims-ground.test.ts` — `dims auto` chains measure and stand off the building: `outdoor` ground moves neither what they say nor where they sit. Imports `src/index.ts`, `src/scene.ts`, `src/sheet.ts`.
 - `test/dims-overall-skew.test.ts` — `dims auto overall` on a facade with no axis-parallel wall (RM9.37): the overall chain measures the DRAWN outer outline, at every rotation. Imports `src/facade.ts`, `src/index.ts`, `src/num-format.ts`, `src/resolve-full.ts`, `src/scene.ts`.
+- `test/dims-rooms-clear-byte-identity.test.ts` — U.9. Imports `src/cli/io.ts`, `src/index.ts`, `test/corpus-digests/whole.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/legend-all-law.ts`, `test/helpers/rectilinear-rooms-law.ts`.
+- `test/dims-rooms-clear.test.ts` — U.9. Imports `src/elements/room.ts`, `src/format.ts`, `src/index.ts`, `src/lsp.ts`, `src/resolve-full.ts`, `src/scene.ts`.
 - `test/dist-fresh.test.ts` — scripts/dist-fresh.mjs: a `dist/` built from another `src/` is named before a typecheck reads it.
 - `test/dist-lock.test.ts` — scripts/dist-lock.mjs: `docs:build` and `check:quick` never use `dist/` at the same time; the second names the first.
 - `test/docs-3d.test.ts` — The docs site's 3D preview (public-surfaces card X6): the home band, the gallery cards' 2D/3D swap and the `/3d` page.

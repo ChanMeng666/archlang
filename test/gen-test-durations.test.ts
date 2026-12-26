@@ -176,7 +176,7 @@ describe("the command", () => {
     refused(/no such row\n/, "--drop", "test/typo.test.ts", "r3.json");
   });
 
-  it("--check prices each pick at both scales, including an unrecorded pin, and leaves the table alone", () => {
+  it("a CI refresh leaves --check pricing the quick table at both scales, including a missing pin", () => {
     execFileSync("git", ["init", "-q"], { cwd: dir });
     const clause = "test/clause-order-byte-identity.test.ts";
     const pin = "test/keep-digests.test.ts";
@@ -185,8 +185,18 @@ describe("the command", () => {
     writeFileSync(join(dir, pin), 'import "../src/lint.js"; globSync("examples"); digest();');
     const table = { [clause]: 32 };
     write("test/.durations.json", table);
+    const ci = { [clause]: 100, [pin]: 100 };
+    write("slow.json", { [clause]: 120, [pin]: 150 });
+    write("middle.json", ci);
+    write("fast.json", { [clause]: 20, [pin]: 10 });
+    const refresh = run("-o", "test/.ci.durations.json", "--median", "slow.json", "middle.json", "fast.json");
+    expect(refresh.code, refresh.out).toBe(0);
+    expect(refresh.out).not.toContain("budget check:");
+    expect(JSON.parse(readFileSync(join(dir, "test/.ci.durations.json"), "utf8"))).toEqual(ci);
     const r = run("--check");
     expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("Checking check:quick budgets against test/.durations.json");
+    expect(JSON.parse(readFileSync(join(dir, "test/.ci.durations.json"), "utf8"))).toEqual(ci);
     expect(r.out).toContain(`x1 named src/clause-order.ts: ${clause} 32.0 s`);
     expect(r.out).toContain(`x1.3 named src/clause-order.ts: ${clause} 41.6 s`);
     expect(r.out).toContain(`x1.3 corpus pin: ${pin} 3.0 s (estimate)`);

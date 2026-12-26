@@ -502,7 +502,7 @@ jobs:
 
       # Each shard also writes its files' seconds, import and collect included
       # (test/durations-reporter.ts), uploaded as `test-durations-<shard>`: the seven merge into
-      # test/.durations.json (test/.durations.README.md). Naming reporters drops the
+      # test/.ci.durations.json (test/.durations.README.md). Naming reporters drops the
       # `github-actions` one vitest adds by itself on Actions, so it is named too.
       - name: Test
         env:

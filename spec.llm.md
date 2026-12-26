@@ -49,7 +49,7 @@ plan "Title" {
   paper A3 landscape  # sheet: A4|A3|A2|A1|A0, landscape|portrait (landscape default)
   scale 1:50  # drawing scale
   north up  # up|down|left|right|<deg ≥0, clockwise> (arrow exact; facings only snap to nearest side); `north|scale … hidden`, `title hidden`: no arrow, bar, box; facts stay, a freed band may fit a finer auto scale
-  dims auto all  # overall|rooms|walls|all
+  dims auto all  # overall|rooms|walls|all|rooms clear (inside W×D in mm)
   accTitle "…"  # a11y name → SVG <title> under `compile --accessible`
   accDescr "…"  # …and description → <desc>, replacing the derived caption. Both plan-level only (E_ACC_PLACEMENT)
   height 3000  # storey floor-to-floor; DRAWS NOTHING. Overridden per storey then per wall; E_HEIGHT_RANGE outside 0–100000, an opening `head` above its wall: E_OPENING_ABOVE_WALL. Defaults: 3000 storey, 2100 door head, 900/2100 window sill/head. `height <mm> clear <mm>`: a single-storey clear height (levels: E_CLEAR_SCOPE). `describe --json` reports `heights` (storey_height/elevation/per-wall) + `head`/`sill` on the openings, ONLY once a height clause is written
@@ -64,7 +64,7 @@ drawn size grows with the building. With it, every annotation is a fixed number 
 millimetres ON THE SHEET × the scale denominator. Write `paper` and omit `scale` to auto-fit the
 finest of 1:50 / 1:100 / 1:200 / 1:500 that fits; declare both and a plan too big for the sheet
 warns `W_SCALE_OVERFLOW` (your scale is never silently overridden). `describe --json`
-reports the result as `sheet`. Big plan? `paper A1` + `dims auto all` is the professional default.
+reports `sheet`. Large plans: `paper A1` + `dims auto all`.
 
 ## Elements
 
