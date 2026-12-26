@@ -277,7 +277,7 @@ jobs:
 
       # The Node 22 ubuntu leg also records per-file durations, import and collect included
       # (test/durations-reporter.ts): download the `test-durations` artifact and merge it into
-      # test/.durations.json (test/.durations.README.md).
+      # test/.ci.durations.json (test/.durations.README.md).
       - name: Test (with the duration report)
         if: ${{ matrix.os == 'ubuntu-latest' && matrix.node == 22 }}
         env:
