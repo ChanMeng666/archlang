@@ -156,6 +156,22 @@ describe("planted defects are found", () => {
     expect(claim.broken(planted as SceneSummary, source)).toContain("north");
   });
 
+  it("a schedule row may print a room's id or a label the plan writes, and nothing else", () => {
+    const source = sourceOf("empty-label");
+    const read = (name: string) => [
+      {
+        from: "schedule",
+        value: { rows: [{ name: [...planIds(source)][0] }, { name }] },
+        ids: planIds(source),
+        words: planWords(source),
+      },
+    ];
+    expect(planWords(source).labels.has("B")).toBe(true);
+    expect(unknownIds(read("B"), ID_RULES, ID_MAPS)).toEqual({ idFields: ["rows.name"], violations: [] });
+    expect(unknownIds(read("ghost"), ID_RULES, ID_MAPS).violations).toEqual(['schedule: rows.name = "ghost"']);
+    expect(unknownIds(read(""), ID_RULES, ID_MAPS).violations).toEqual(['schedule: rows.name = ""']);
+  });
+
   it("the walled yard read as outdoors is the known claim, and a summary that reads it right passes", () => {
     const source = sourceOf("enclosed-courtyard");
     const claim = row("enclosed-courtyard").claims![0]!;

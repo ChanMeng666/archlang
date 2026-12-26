@@ -272,11 +272,14 @@ describe("preview --review: one mark per warning, and no ring on a guess (red-te
     expect(sheet.diagnostics.map((d) => d.code)).toEqual(["W_ROOM_OVERLAP"]);
   });
 
-  it("rings both rooms of an overlap whose message quotes their long names cut", () => {
+  it.each([
+    ["at the start", (c: string, x: string) => c + x],
+    ["past the cut", (c: string, x: string) => x + c],
+  ])("rings both rooms of an overlap whose message quotes their long names cut, unlike %s", (_, name) => {
     const x = "x".repeat(250);
     const sheet = buildReviewSheet(`plan "Long" {
-  room id=a at (0,0) size 4000x3000 label "A${x}"
-  room id=b at (3000,0) size 4000x3000 label "B${x}"
+  room id=a at (0,0) size 4000x3000 label "${name("A", x)}"
+  room id=b at (3000,0) size 4000x3000 label "${name("B", x)}"
 }`);
     if ("kind" in sheet) throw new Error(sheet.kind);
     const mark = sheet.marks.find((m) => m.code === "W_ROOM_OVERLAP")!;

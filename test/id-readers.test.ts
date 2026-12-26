@@ -28,7 +28,7 @@ const HAS_LABEL: Record<string, string[]> = {
   "src/elements/route.ts": ["counts the text drawn"],
   "src/format.ts": ["prints the source"],
   "src/ir/sheet.ts": ["finds the routes that draw a text"],
-  "src/lint/rules/annotations.ts": ["finds the surfaces that draw a figure", "writes the clause to copy"],
+  "src/lint/rules/annotations.ts": ["finds the surfaces that draw a figure"],
   "src/lsp-ids.ts": ["finds a room read by its id, with the empty labels beside it", "says which of the two it is"],
   "src/parser.ts": ["copies the field"],
   "src/plan-json/check-graph.ts": ["indexes the rooms of a graph"],

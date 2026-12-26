@@ -29,6 +29,9 @@ export function echoName(name: string): string {
 export const echoLabel = (e: { readonly label?: string }): string | undefined =>
   e.label ? echoName(e.label) : undefined;
 
+/** Is the label too long for a diagnostic to quote whole? */
+export const isCut = (e: { readonly label?: string }): boolean => (e.label?.length ?? 0) > ECHO_NAME_MAX;
+
 /** A piece of furniture as a diagnostic names it: its label, else its category. */
 export const pieceName = (f: { readonly category: string; readonly label?: string }): string =>
   echoLabel(f) ?? f.category;

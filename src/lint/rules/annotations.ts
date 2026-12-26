@@ -215,7 +215,7 @@ import { openingName, wallNamed } from "../element-phrases.js";
 import type { LintContext, LintRule } from "../context.js";
 import { citeOverprint } from "../overprint-ref.js";
 import type { LabelPart, OverprintItemJson, OverprintKind } from "../../diagnostic-json.js";
-import { ECHO_NAME_MAX, echoLabel, echoName, writtenLabel } from "../../element-name.js";
+import { echoLabel, echoName, isCut, writtenLabel } from "../../element-name.js";
 
 type TextPrim = Extract<ScenePrim, { t: "text" }>;
 
@@ -1362,8 +1362,7 @@ const idAuthored = (el: ResolvedElement): boolean => (el as { _idAuthored?: bool
  * The room's `label` clause for a hint to copy: as written, or `label "…"`, the placeholder, where the
  * room has none or its name is too long to quote. A cut name copied back would rename the room.
  */
-const labelClause = (r: RRoom): string =>
-  `label "${r.label !== undefined && r.label.length <= ECHO_NAME_MAX ? r.label : "…"}"`;
+const labelClause = (r: RRoom): string => `label "${isCut(r) ? "…" : (r.label ?? "…")}"`;
 
 /** A room as a hint names it: by its authored id, else as the message does. */
 const roomRef = (ctx: LintContext, r: RRoom): string => (idAuthored(r) ? `room \`${r.id}\`` : ctx.nameOf(r));
