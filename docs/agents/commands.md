@@ -8,9 +8,9 @@ index of what the names and headers don't say.
 - `npm run check:quick` (`scripts/check-quick.mjs`, selection in `scripts/gate-select.mjs`) is the local
   pre-push check; its header says what it runs. It refuses at once: an uncommitted merge, a new file
   not `git add`ed, a tool not at the lockfile's version, a running `docs:build`. With a train head
-  merged in, pass the `--base` it prints. CI's alone: guards that scan a folder no selection rule reads,
+  merged in, pass the `--base` it prints. It runs `size:embed` for playground inputs. CI's alone: guards that scan a folder no selection rule reads,
   `typecheck:all`, slow corpus pins (`rendered-theme`; `keep-byte-identity` but for the catalogue): a quick pass
-  is never merge evidence. Commit and push only after reading `check:quick EXIT=0` on the exact tree you then
+  is never merge evidence. Commit and push only after reading `check:quick EXIT=0` on the exact tree you
   commit: a chained `check; commit; push` ignores a red gate.
 - `npm run backlog:archive` and `npm run sync:showcase` read the sibling checkouts `archlang-lab` and
   `archlang-showcase` in `CHANMENG_ROOT` (default the parent folder; `scripts/cloud-setup.sh` clones the
@@ -31,8 +31,8 @@ index of what the names and headers don't say.
   outside the list.
 - `*:build:only` scripts skip the core rebuild; `npm run build` must have run. `npm run dev` is
   `tsup --watch`, not a web server (`playground:dev` / `docs:dev` are the sites).
-- `npm run size:embed` (`scripts/embed-path-size.mjs`) prints the playground's embed, compiler and
-  first-use path sizes against their budgets, with the startup-chunks gate's own walk. `npm run size:estimate`
+- `npm run size:embed` prints the playground's embed, compiler and
+  first-use path sizes against their budgets, by the startup-chunks gate's walk. `npm run size:estimate`
   compares one entry with `main` in seconds: an estimate, never the verdict.
 - `npm run sync:main` (`scripts/sync-main.mjs`; `.github/workflows/sync.yml` runs it for a PR by number) and the train (`scripts/merge-train.mjs`, run by
   `.github/workflows/train.yml`; `npm run train` where GraphQL works): § Merging a PR. The focus `sync:main` prints says where to look first, never that the review can be skipped.

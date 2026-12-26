@@ -180,6 +180,7 @@ function copyGate(dir: string): void {
     "scripts/dist-fresh.mjs",
     "scripts/dist-lock.mjs",
     "scripts/gate-select.mjs",
+    "scripts/import-closure.mjs",
     "scripts/nearest-tests.mjs",
     "scripts/slow-tests-reporter.mjs",
     "scripts/workspaces.mjs",
@@ -637,6 +638,47 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
       expect(evals(r.calls)).toEqual(["npm run -s eval:ci -- --no-write"]);
       expect(r.status, r.stderr).toBe(4);
       expect(r.stderr).toContain("✗ eval:ci (the offline golden gate). Find the warning that moved");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("a change to a file the playground is built from measures its paths, last, and is red over a budget (RM9.602)", () => {
+    const { dir, run } = rig({ "size:embed": 1 });
+    const sizes = (calls: string[]) => calls.filter((c) => c.includes("size:embed"));
+    const write = (f: string, text: string) => {
+      mkdirSync(dirname(join(dir, f)), { recursive: true });
+      writeFileSync(join(dir, f), text);
+      gitIn(dir)("add", "-A");
+    };
+    try {
+      // The pages and what they load are on the base; an unrelated module sits beside them.
+      write("playground/vite.config.js", "export default {};\n");
+      write("playground/index.html", '<script type="module" src="/src/main.ts"></script>\n');
+      write("playground/src/main.ts", 'import { a } from "./a.js";\na();\n');
+      write("playground/src/a.ts", "export const a = () => 1;\n");
+      write("playground/src/unused.ts", "export const u = 1;\n");
+      gitIn(dir)("commit", "-q", "-m", "a playground");
+
+      write("playground/src/unused.ts", "export const u = 2;\n");
+      const none = run("--base", "HEAD", "--no-drift");
+      expect(none.status, none.stderr).toBe(0);
+      expect(sizes(none.calls)).toEqual([]);
+
+      write("playground/src/a.ts", "export const a = () => 2;\n");
+      const r = run("--base", "HEAD", "--no-drift");
+      expect(sizes(r.calls)).toEqual(["npm run -s size:embed -- --brief --reuse-dist"]);
+      expect(r.calls.at(-1)).toContain("size:embed");
+      expect(r.status, r.stderr).toBe(1);
+      expect(r.stderr).toContain("✗ size:embed");
+      expect(r.stderr).toContain("a raise is the owner's");
+      expect(r.stdout).not.toContain("check:quick passed");
+
+      // Another version of a package builds another `dist/` from the same source.
+      write("package-lock.json", "{}\n");
+      expect(sizes(run("--base", "HEAD", "--no-drift", "--no-tests").calls).at(-1)).toBe(
+        "npm run -s size:embed -- --brief",
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

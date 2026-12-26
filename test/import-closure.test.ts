@@ -1,0 +1,132 @@
+/**
+ * scripts/import-closure.mjs, which tells `check:quick` what the built playground is made of (RM9.602).
+ * On the real tree the answer is held to esbuild's own list of what it bundled.
+ */
+
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { describe, expect, it } from "vitest";
+import {
+  importClosure,
+  playgroundAliases,
+  playgroundInputs,
+  valueImports,
+  // @ts-expect-error — a zero-dep .mjs script with no type declarations.
+} from "../scripts/import-closure.mjs";
+
+const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const files = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 })
+  .trim()
+  .split("\n");
+
+/** The repository files esbuild puts in a bundle of `entries`, tree-shaken modules included. */
+const bundled = async (entries: string[], aliases: Record<string, string> = {}): Promise<string[]> => {
+  const out = await build({
+    absWorkingDir: ROOT,
+    entryPoints: entries,
+    outdir: join(ROOT, "import-closure-out"),
+    write: false,
+    metafile: true,
+    bundle: true,
+    splitting: true,
+    format: "esm",
+    platform: "node",
+    logLevel: "silent",
+    loader: { ".css": "empty", ".arch": "text", ".ttf": "empty", ".woff2": "empty", ".wasm": "empty", ".svg": "text" },
+    plugins: [
+      {
+        name: "as-vite-resolves",
+        setup(b) {
+          b.onResolve({ filter: /.*/ }, (a) => {
+            if (a.kind === "entry-point") return undefined;
+            const aliased = Object.hasOwn(aliases, a.path) ? aliases[a.path] : undefined;
+            if (aliased !== undefined) return { path: join(ROOT, aliased) };
+            if (!a.path.startsWith(".")) return { path: a.path, external: true };
+            return /\?/.test(a.path) ? { path: join(a.resolveDir, a.path.replace(/\?.*$/, "")) } : undefined;
+          });
+        },
+      },
+    ],
+  });
+  return Object.keys(out.metafile.inputs);
+};
+
+describe("valueImports", () => {
+  it("reads imports, re-exports and lazy imports; no type-only one, no comment, no string", () => {
+    const text = [
+      'import a, { type T, b } from "./a.js";',
+      "import {",
+      "  c, // a comment",
+      '} from "./c.js";',
+      'import "./side.js";',
+      'export * from "./star.js";',
+      'export { d } from "./d.js";',
+      'const l = () => Promise.all([import("./l1.js"), import("./l2.js")]);',
+      'import raw from "./plan.arch?raw";',
+      'import type { X } from "./no-type.js";',
+      'export type { Y } from "./no-type.js";',
+      ' * import { z } from "./no-doc.js";',
+      ' * import("./no-doc.js")',
+      '// import("./no-line.js")',
+      'export const s = "./no-string.js";',
+    ].join("\n");
+    expect([...valueImports(text)].sort()).toEqual(
+      ["./a.js", "./c.js", "./d.js", "./l1.js", "./l2.js", "./plan.arch?raw", "./side.js", "./star.js"].sort(),
+    );
+  });
+});
+
+describe("importClosure", () => {
+  it("follows a cycle once, an alias, and a file that is no code; a missing one ends the walk", () => {
+    const dir = mkdtempSync(join(tmpdir(), "import-closure-"));
+    try {
+      for (const [f, text] of Object.entries({
+        "a/one.ts": 'import "../b/two.js";\nimport plan from "../p.arch?raw";\n',
+        "b/two.ts": 'import "../a/one.js";\nimport "core";\nimport "./gone.js";\n',
+        "src/index.ts": "export {};\n",
+        "p.arch": 'import "./not-code.js"\n',
+        "not-code.js": "",
+      })) {
+        mkdirSync(dirname(join(dir, f)), { recursive: true });
+        writeFileSync(join(dir, f), text);
+      }
+      const got = importClosure(dir, ["a/one.ts"], { core: "src/index.ts" });
+      expect([...got].sort()).toEqual(["a/one.ts", "b/two.ts", "p.arch", "src/index.ts"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("on the real tree", () => {
+  const inputs: Set<string> = playgroundInputs(ROOT);
+
+  it("the playground's inputs are what a bundler takes, plus the entries that only split the core", async () => {
+    const aliases = playgroundAliases(ROOT);
+    const truth = await bundled(["playground/src/main.ts", "playground/src/embed.ts"], aliases);
+    expect(truth.length).toBeGreaterThan(500);
+    expect(truth.filter((f) => !inputs.has(f))).toEqual([]);
+    const extra = [...inputs].filter((f) => /^(?:src|playground\/src|packages|examples)\//.test(f));
+    expect(extra.filter((f) => !truth.includes(f) && !/^src\/[\w-]+-path\.ts$/.test(f))).toEqual([]);
+  }, 30_000);
+
+  it("a budget, a page, the build's config and the lockfile count; a CLI module, a test and a page of docs do not", () => {
+    for (const f of [
+      "playground/e2e/startup-chunks.baseline.json",
+      "playground/embed.html",
+      "playground/vite.config.js",
+      "playground/scripts/core-files.mjs",
+      "tsup.config.ts",
+      "package-lock.json",
+      "examples/one-room.arch",
+    ])
+      expect(inputs.has(f), f).toBe(true);
+    for (const f of ["src/cli/io.ts", "src/cli/run.ts", "playground/test/share.test.ts", "docs/testing.md"])
+      expect(inputs.has(f), f).toBe(false);
+    for (const f of inputs) expect(files, f).toContain(f);
+  });
+});

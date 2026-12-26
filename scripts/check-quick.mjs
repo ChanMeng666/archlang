@@ -52,6 +52,9 @@
  *      All of it is in `scripts/gate-select.mjs`.
  *      Then a test file the branch changed fails the gate when one of its tests took over 1.5 s under
  *      vitest's default limit, as that one passes the limit on Windows (`scripts/slow-tests-reporter.mjs`, RM9.591).
+ *   5. When a changed file is part of the built playground (`scripts/import-closure.mjs`, read off the imports):
+ *      `size:embed`, CI's own measure of its three paths, which fails over a budget and warns under 500 bytes of headroom.
+ *      It reuses a `dist/` recorded as built from this source: 7 s, else 36 s (2026-12, four cores; RM9.602).
  * Every step runs whatever the ones before it did, and the end names each that failed: a moved pin in the first
  * test run no longer hides the related tests in the last (RM9.573). The exit code is the first failing step's.
  *
@@ -94,6 +97,7 @@ import {
   unseenFiles,
   wrongTools,
 } from "./gate-select.mjs";
+import { playgroundInputs } from "./import-closure.mjs";
 import { CODE, isTest, nearestTests as nearestTestsOf } from "./nearest-tests.mjs";
 import { checkQuickWorkspaces } from "./workspaces.mjs";
 
@@ -400,7 +404,7 @@ if (srcCodeChanged) {
 }
 
 let cutNote = "";
-let unrunNote = "";
+const unrunNotes = [];
 const guardNotes = [];
 const EXTRA_LABELS = {
   alwaysGuards: "cheap whole-tree guards, run for every change",
@@ -430,10 +434,11 @@ if (!flag("--no-tests")) {
     cutNote = `ran ${picked.length} of ${total} related tests; CI runs the rest`;
   }
   if (unrun.length > 0) {
-    unrunNote =
+    unrunNotes.push(
       `NOT run, ${unrun.length} more test${unrun.length === 1 ? "" : "s"} with hand-written expectations that this change reaches (${HAND_SECS}s budget). ` +
-      "CI runs them; `npm run check:quick -- --only <file>...` runs the ones you may have moved:\n" +
-      unrun.map((g) => `    - ${g.file}${g.pinned ? " (npm run digest:preview runs it too)" : ""}`).join("\n");
+        "CI runs them; `npm run check:quick -- --only <file>...` runs the ones you may have moved:\n" +
+        unrun.map((g) => `    - ${g.file}${g.pinned ? " (npm run digest:preview runs it too)" : ""}`).join("\n"),
+    );
   }
   if (woken.length > 0) {
     guardNotes.push(
@@ -479,6 +484,23 @@ if (flag("--digests")) {
   );
 }
 
+// Last, and never beside another step: a build of the core empties `dist/`, which the typechecks and some tests read.
+const inputs = playgroundInputs(ROOT);
+const shipped = changed.find((f) => inputs.has(f));
+if (shipped !== undefined) {
+  // The record of `dist/` holds `src/` and the build's config, not the packages it was built with.
+  const packages = changed.some((f) => f === "package.json" || f === "package-lock.json");
+  steps.push({
+    name: `size:embed (the playground's three paths against their budgets; it holds ${shipped})`,
+    cmd: "npm",
+    args: ["run", "-s", "size:embed", "--", "--brief", ...(packages ? [] : ["--reuse-dist"])],
+    onFail:
+      "Over a budget: CI's startup-chunks test fails on the same numbers. Make the change smaller (`npm run size:estimate` compares " +
+      "with the base in seconds, `npm run size:embed -- --no-build` lists the chunks); a raise is the owner's. " +
+      "No sizes above: the build failed, and `dist/` may be gone until `npm run build` passes.",
+  });
+}
+
 const tableNote = flag("--digests") ? undefined : digestTableNote([...changed, ...gone]);
 if (tableNote) guardNotes.push(tableNote);
 
@@ -509,7 +531,7 @@ for (const note of guardNotes) console.log(`  ${note}`);
 if (LIST) {
   for (const t of steps.filter((s) => s.name.startsWith("vitest")))
     for (const f of t.args.filter((a) => a.endsWith(".test.ts"))) console.log(`      ${f}`);
-  if (unrunNote) console.log(`\n${unrunNote}`);
+  for (const note of unrunNotes) console.log(`\n${note}`);
   process.exit(0);
 }
 
@@ -570,7 +592,7 @@ rmSync(slowDir, { recursive: true, force: true });
 if (slow.length > 0)
   failed.push({ name: "slow tests with no limit of their own", status: 1, why: slowTestsReport(slow) });
 const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
-if (unrunNote) console.log(`\n${unrunNote}`);
+for (const note of unrunNotes) console.log(`\n${note}`);
 if (tableNote) console.log(`\n! ${tableNote}`);
 if (failed.length > 0) {
   console.error(

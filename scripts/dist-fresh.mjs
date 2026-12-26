@@ -71,6 +71,15 @@ export function stamp(root) {
   rmSync(`${at}.reading`);
 }
 
+/** Whether the record says this `dist/` was built from this source; file times prove nothing here. */
+export function builtFromThis(root) {
+  const built = statSync(join(root, BUILT), { throwIfNoEntry: false });
+  const at = stampPath(root);
+  const record = at === null ? undefined : statSync(at, { throwIfNoEntry: false });
+  if (built === undefined || record === undefined || record.mtimeMs < built.mtimeMs) return false;
+  return readFileSync(at, "utf8").trim() === sourceDigest(root);
+}
+
 /** `"missing"`, `"behind"` or `"fresh"`. */
 export function distState(root) {
   const built = statSync(join(root, BUILT), { throwIfNoEntry: false });
