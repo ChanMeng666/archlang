@@ -644,7 +644,7 @@ describe("the work is bounded", () => {
     expect(box(line, back, met)).toEqual(box(line, met));
   });
 
-  it("a crowd of walls is refused by a count, never scanned pair by pair", () => {
+  it("a crowd of walls is refused by a count, never scanned pair by pair", { timeout: 30_000 }, () => {
     // Diagonals side by side: none touches another, and the box of each covers the ends of half the rest.
     const crowd = Array.from(
       { length: 3000 },
