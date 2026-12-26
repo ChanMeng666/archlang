@@ -13,11 +13,6 @@ import type { Law } from "../helpers/hostile-laws.js";
 /** The card that owns every finding registered so far: the fixes are its work, not this table's. */
 const CARD = "RM9.590";
 
-/** The card that will write the `egress` fact out in linear size, before the release that first ships it. */
-const EGRESS_CARD = "RM9.593";
-const EGRESS_WHY =
-  'each room of `describe --facts egress` lists everything on its way out: a room n doors deep names all n of them in `must_pass`, and again in its one route, so a chain of n rooms prints about n² items (docs/analysis.md says so). It is bounded: every item costs one step per character before it is made, and past `MAX_EVAL_STEPS` the fact is `omitted: "budget"` (a chain of 100 rooms fits, 400 do not).';
-
 export interface Known {
   /** The readers it shows in: an exact name, or every reader whose name starts with a prefix ending in `*`. */
   readonly readers: readonly string[];
@@ -70,22 +65,6 @@ export const KNOWN: readonly Known[] = [
     card: CARD,
     says: "threw TypeError: Cannot read properties of undefined (reading 'rooms')",
     why: "`takeoffCsv(takeoffSummary(source))` throws `TypeError: Cannot read properties of undefined (reading 'rooms')` when the source cannot be drawn: `takeoffSummary` then returns a summary with no `quantities`, which its type allows, and `takeoffCsv` reads them without looking. The CLI checks for errors first; a caller of the two exported functions does not have to.",
-  },
-  {
-    readers: ["describe facts=egress"],
-    law: "grows",
-    rows: ["long-chain", "ring"],
-    card: EGRESS_CARD,
-    says: "bytes as the plan doubled three times",
-    why: `${EGRESS_WHY} On the ring \`must_pass\` stays short and the route alone grows; it is not a copy of \`must_pass\` there, since it names the rooms on the shorter way round, so it cannot simply be left out.`,
-  },
-  {
-    readers: ["describe facts=all"],
-    law: "grows",
-    rows: ["long-chain"],
-    card: EGRESS_CARD,
-    says: "bytes as the plan doubled three times",
-    why: `\`egress\` is one of the facts asked for: ${EGRESS_WHY} On the ring the other facts are most of the output, and the law does not see it.`,
   },
 ];
 
