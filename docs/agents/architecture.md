@@ -30,7 +30,7 @@ source (.arch)
   └─ src/export/         dxf · pdf (optional pdfkit)
   └─ src/pipeline.ts     compileUncachedWithoutErrorCard(): the one parse→link→resolve→render pipeline
   └─ src/compile-uncached.ts  compileUncached(): that pipeline plus onError's error card
-  └─ src/compile-memo.ts the memo cache; compileWithoutErrorCard() (the playground's compile)
+  └─ src/compile-drawing.ts  the memo cache; compileDrawing() (the playground's compile)
   └─ src/compile.ts      compile() wraps compileUncached with the memo cache
   └─ src/index.ts        the public surface (plus the
                          Node-only `/link` subpath, src/cli/link.ts: share links, zlib)

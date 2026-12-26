@@ -53,6 +53,8 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/lint/storey-allowance.ts", null],
   ["src/resolve-plan.ts", null],
   ["src/terrain-above.ts", "src/terrain.ts"],
+  ["src/scene-copy.ts", "src/scene-memo.ts"],
+  ["src/lint/passing-climbs.ts", "src/lint/shaft-neighbours.ts"],
 ];
 
 /** What the full `compile()` reads for a view or an overlay that `compileWithoutErrorCard` drops (`src/compile-memo.ts`):
@@ -72,6 +74,8 @@ const FULL_COMPILE_ONLY = [
   ...CIRCULATION_ONLY,
   // The checks of a plugin's results: the playground hands no plugins (RM9.598).
   "src/plugin-shape-check.ts",
+  // What measures a plan's keeps, which move nothing: the playground hands it in (RM9.627).
+  "src/keep-measure.ts",
   // What only an accessible drawing's caption reads (RM9.510).
   "src/analyze/edge-cover.ts",
   "src/describe/caption.ts",

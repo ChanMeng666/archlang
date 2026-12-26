@@ -43,7 +43,7 @@ export type PlaceOf = (instance: string) => { span: Span; instance: string } | u
  * The statement that placed `room`, as the one related span of `r`'s layout error (AF7): its
  * relational clause ("`b` placed right-of `a` here"), for a room with no clause its statement, and
  * for a room of a `place`d instance the `place … as` statement that made the instance ("`k` placed
- * here", as a broken keep notes it, `src/keep.ts`), never the component body every instance
+ * here", as a broken keep notes it, `src/keep-measure.ts`), never the component body every instance
  * shares. Only when both statements are in the compiled source (AF1's same-file rule): a room of an
  * imported body is measured in its own file, and the sink adds the note after the stamp that
  * names that file, so a note there could not say where it is measured. Never `r`'s own clause. One note per

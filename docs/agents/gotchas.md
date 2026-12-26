@@ -179,7 +179,7 @@ the GitHub proxy): `docs/agents/cloud.md`.
   the tag publishes it). An unattended critical path holds no command that can raise a permission prompt.
 - **`vitest -u` (run only on a decision under the owner's RM-D400) on `test/fixture-byte-identity.test.ts`** is scoped
   `-u -t "re-blessed when redrawn"`; confirm group 1 is untouched in the diff.
-- **`compile()`'s memo lives in `src/compile-memo.ts`**: an old branch that edits the memo in
+- **`compile()`'s memo lives in `src/compile-drawing.ts`**: an old branch that edits the memo in
   `src/index.ts` moves its edit there on a rebase, and diffs the moved body.
 
 ## Tooling & process
