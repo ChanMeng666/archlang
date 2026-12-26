@@ -2,6 +2,7 @@
 
 Each expected list is written by hand from the two plans of its case: every part of the building, not a selection."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -9,10 +10,17 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from reconcile import require
+from reconcile import CLI, ROOT, require
 
 SCRIPT = Path(__file__).with_name("derive_status.py")
 CASES = []
+# What the comparison says it does not read, of any storey it compared, and of roofs with one storey and with several.
+WALL_WORDS = {"wall.category", "wall.demolished", "wall.height", "wall.load_bearing", "wall.material", "wall.retaining",
+              "wall.status", "wall.within_tolerance"}
+ONE_STOREY = {"roof.demolished_one_side"}
+STOREYS = {"roof.ceiling", "roof.demolished", "roof.edges", "roof.overhang", "roof.status", "roof.within_tolerance"}
+ROOF_STATUS = "the written status of a roof"
+STOREY = "every part of this storey"
 SHELL = "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }"
 P = "wall id=p partition thickness 100 { (4000,0) (4000,5000) }"
 ROOMS = """room id=a at (0,0) size 4000x5000
@@ -24,12 +32,16 @@ EXTERIOR = "the exterior wall derived from the rooms"
 KEPT, NEW, GONE = "existing", "new", "demolish"
 
 
+def wall(name, points, more=""):
+    return f"wall id={name} partition thickness 100 {more} {{ {points} }}"
+
+
 def moved(dx, dy=0):
-    return "existing adjusted", dict(dx=dx, dy=dy)
+    return KEPT, dict(dx=dx, dy=dy)
 
 
-def adjusted(change):
-    return "existing adjusted", dict(change=change)
+def adjusted(change, **more):
+    return KEPT, dict(change=change, **more)
 
 
 def plan(*body):
@@ -40,17 +52,18 @@ def storeys(first, *bodies):
     return plan(*(f'level {n} "L{n}" {{\n  {body}\n  }}' for n, body in enumerate(bodies, first)))
 
 
-def case(title, before, after, elements, *, contradictions=(), undecided=(), says=(), tolerance="wall=60", code=0):
-    """`elements`: (level, name, status or (status, adjusted)). `undecided`: parts the record leaves open.
-    `says`: words of `not_compared`."""
-    CASES.append((title, before, after, elements, contradictions, undecided, says, tolerance, code))
+def case(title, before, after, elements, *, contradictions=(), undecided=(), says=(), tolerance="wall=60", code=0,
+         fake=None):
+    """`elements`: (level, name, status or (status, adjusted)). `undecided`: every entry of `not_compared` but the words
+    above, as its `what` or (what, the names and lengths in `lies_on`). `says`: words of `not_compared`."""
+    CASES.append((title, before, after, elements, contradictions, undecided, says, tolerance, code, fake))
 
 
 # The table of docs/plans/product-roadmap/design/status-from-as-built.md, row by row.
 case("1 a partition moves 24 mm", plan(SHELL, P), plan(SHELL, P.replace("4000,", "4024,")),
      [(None, "shell", KEPT), (None, "p", moved(24))])
 case("2 a partition moves 8 mm", plan(SHELL, P), plan(SHELL, P.replace("4000,", "4008,")),
-     [(None, "shell", KEPT), (None, "p", KEPT)], says=["wall.within_tolerance"])
+     [(None, "shell", KEPT), (None, "p", KEPT)])
 case("3 a partition moves 3 m under its id", plan(SHELL, P), plan(SHELL, P.replace("4000,", "7000,")),
      [(None, "shell", KEPT), (None, "p", GONE), (None, "p", NEW)])
 case("4 a partition is marked demolish", plan(SHELL, P), plan(SHELL, P.replace(" {", " status demolish {")),
@@ -67,8 +80,9 @@ case("8 a partition without an id is inserted ahead", plan(SHELL, P.replace("id=
 case("9 a partition is added on level 2", storeys(1, SHELL, SHELL), storeys(1, SHELL, SHELL + "\n" + P),
      [(1, "shell", KEPT), (2, "shell", KEPT), (2, "p", NEW)])
 case("10 a roof edge moves 1.34 m on the upper storey", storeys(0, SHELL, ROOF),
-     storeys(0, SHELL, ROOF.replace("-1340", "0")), [(0, "shell", KEPT), (1, "roof_1", adjusted("resized"))],
-     undecided=["roof roof_1"], says=["the written status of a roof"], tolerance="roof=50")
+     storeys(0, SHELL, ROOF.replace("-1340", "0")),
+     [(0, "shell", KEPT), (1, "roof_1", adjusted("resized", ridge_mm=-326.78))],
+     undecided=[ROOF_STATUS, "roof roof_1"], tolerance="roof=50")
 
 # Several storeys: the reporter's five, with 18 balconies cut from 2000 to 1200 mm.
 BALCONIES = "\n".join(f"outdoor id=b{n} balcony at ({n * 3000},5000) size 2500x2000" for n in range(6))
@@ -78,22 +92,24 @@ case("11 eighteen balconies on three of five storeys", storeys(-1, SHELL, *[SHEL
      + [(n, f"b{k}", adjusted("resized")) for n in (0, 1, 2) for k in range(6)],
      undecided=[f"outdoor b{k}" for k in range(6)] * 3, tolerance="outdoor=60")
 case("12 a storey only the planned drawing has", storeys(0, SHELL), storeys(0, SHELL, SHELL + "\n" + ROOF),
-     [(0, "shell", KEPT)], says=["no storey of this number in the other plan"])
+     [(0, "shell", KEPT)], undecided=[STOREY, ROOF_STATUS], says=["no storey of this number in the other plan"])
 
 # Roofs: raised a little, rebuilt steeper, taken down, and gone in both plans.
-RAISED = "existing adjusted", dict(change="changed")
 case("13 a roof is raised 24 mm", storeys(0, SHELL, ROOF + " eaves 3000\n" + WINDOW),
      storeys(0, SHELL, ROOF + " eaves 3024\n" + WINDOW),
-     [(0, "shell", KEPT), (1, "roof_1", RAISED), (1, "rw", KEPT)], tolerance="roof=50")
+     [(0, "shell", KEPT), (1, "roof_1", adjusted("changed", eaves_mm=24, ridge_mm=24)), (1, "rw", KEPT)],
+     undecided=[ROOF_STATUS], tolerance="roof=50")
 case("14 a roof is rebuilt at 35 degrees", storeys(0, SHELL, ROOF), storeys(0, SHELL, ROOF.replace("26", "35")),
-     [(0, "shell", KEPT), (1, "roof_1", GONE), (1, "roof_1", NEW)], tolerance="roof=50")
+     [(0, "shell", KEPT), (1, "roof_1", GONE), (1, "roof_1", NEW)], undecided=[ROOF_STATUS], tolerance="roof=50")
 case("15 a roof is marked demolish", plan(SHELL, ROOF, P), plan(SHELL, ROOF + " status demolish", P),
-     [(None, "shell", KEPT), (None, "p", KEPT), (None, "roof_1", GONE)])
+     [(None, "shell", KEPT), (None, "p", KEPT), (None, "roof_1", GONE)], undecided=[ROOF_STATUS])
 case("16 a roof marked demolish in both plans is never existing", storeys(0, SHELL, ROOF + " status demolish"),
-     storeys(0, SHELL, ROOF + " status demolish"), [(0, "shell", KEPT)], says=["roof.demolished"])
+     storeys(0, SHELL, ROOF + " status demolish"), [(0, "shell", KEPT)])
 case("17 a roof window moves and another one is new", plan(SHELL, ROOF, WINDOW), plan(
-    SHELL, ROOF, WINDOW.replace("2000", "2030"), "roof_window id=rw2 at (6000,1000) width 780 length 1180 status existing"),
+    SHELL, ROOF, WINDOW.replace("2000", "2030"),
+     "roof_window id=rw2 at (6000,1000) width 780 length 1180 status existing"),
      [(None, "shell", KEPT), (None, "roof_1", KEPT), (None, "rw", moved(30)), (None, "rw2", NEW)],
+     undecided=[ROOF_STATUS],
      contradictions=[("rw2", "existing", NEW)], tolerance="roof_window=50")
 
 # Written statuses that contradict the comparison.
@@ -105,19 +121,22 @@ case("20 derived walls are marked new and stand", plan(ROOMS), plan(ROOMS + " st
      [(None, EXTERIOR, KEPT), (None, 'the partition between "a" and "b"', KEPT)],
      contradictions=[(EXTERIOR, "new", KEPT), ('the partition between "a" and "b"', "new", KEPT)])
 case("21 a demolished wall without an id finds its own, not its number",
-     plan(SHELL, P.replace("id=p ", "")), plan(SHELL, "wall partition thickness 100 status new { (2000,0) (2000,5000) }",
+     plan(SHELL, P.replace("id=p ", "")),
+     plan(SHELL, "wall partition thickness 100 status new { (2000,0) (2000,5000) }",
                                               P.replace("id=p ", "").replace(" {", " status demolish {")),
      [(None, "shell", KEPT), (None, "partition_2", GONE), (None, "partition_2", NEW)])
 
 # What cannot be decided is said, never read as existing.
-case("22 the planned drawing does not parse", plan(SHELL), 'plan "Case" { wall', [], says=["the after plan", "E_PARSE"],
+case("22 the planned drawing does not parse",
+     plan(SHELL), 'plan "Case" { wall', [], undecided=["the whole building"], says=["the after plan", "E_PARSE"],
      code=2)
-case("23 the as-built plan does not parse", "room", plan(SHELL), [], says=["the before plan", "E_PARSE"], code=2)
+case("23 the as-built plan does not parse", "room",
+     plan(SHELL), [], undecided=["the whole building"], says=["the before plan", "E_PARSE"], code=2)
 case("24 no tolerance for the kind", plan(SHELL, P), plan(SHELL, P.replace("4000,", "4024,")),
      [(None, "shell", KEPT)], undecided=["wall p"], says=["--tolerance wall=<mm>"], tolerance="door=60")
 case("25 a wall is longer and stands on another line", plan(SHELL, P),
      plan(SHELL, "wall id=p partition thickness 100 { (6000,0) (6000,3000) }"), [(None, "shell", KEPT)],
-     undecided=["wall p"], says=["2000 mm off its old line"])
+     undecided=["wall p"], says=["more than 60 mm off where it stood"])
 
 # At the tolerance and past it, drawn from the other end, thicker, and through a component placed twice.
 case("26 a move of exactly the tolerance", plan(SHELL, P), plan(SHELL, P.replace("4000,", "4060,")),
@@ -127,7 +146,8 @@ case("27 a move one millimetre past it", plan(SHELL, P), plan(SHELL, P.replace("
 case("28 a wall gets thicker", plan(SHELL, P), plan(SHELL, P.replace("100", "150")),
      [(None, "shell", KEPT), (None, "p", adjusted("rethickened"))])
 BAY = "component bay() { wall id=w partition thickness 100 { (0,0) (0,2000) } }\n"
-case("29 one of two placed components moves", plan(SHELL, BAY, "place bay() as l at (2000,0)", "place bay() as r at (6000,0)"),
+case("29 one of two placed components moves",
+     plan(SHELL, BAY, "place bay() as l at (2000,0)", "place bay() as r at (6000,0)"),
      plan(SHELL, BAY, "place bay() as l at (2000,0)", "place bay() as r at (6000,40)"),
      [(None, "shell", KEPT), (None, "l.w", KEPT), (None, "r.w", moved(0, 40))])
 FLAT = """component flat() {
@@ -144,9 +164,11 @@ case("32 a wall is drawn from its other end, and the shell with a point more", p
      plan(SHELL.replace("(8000,0)", "(4000,0) (8000,0)"), P.replace("(4000,0) (4000,5000)", "(4024,5000) (4024,0)")),
      [(None, "shell", KEPT), (None, "p", moved(24))])
 case("33 the lowest storeys have different numbers", storeys(0, SHELL, SHELL + "\n" + P), storeys(1, SHELL + "\n" + P),
-     [(1, "shell", KEPT), (1, "p", KEPT)], says=['"level": 0'])
-case("34 a roof is made longer and steeper", plan(SHELL, ROOF), plan(SHELL, ROOF.replace("5600", "6600").replace("26", "30")),
-     [(None, "shell", KEPT), (None, "roof_1", GONE), (None, "roof_1", NEW)], tolerance="roof=50")
+     [(1, "shell", KEPT), (1, "p", KEPT)], undecided=[STOREY], says=['"level": 0'])
+case("34 a roof is made longer and steeper",
+     plan(SHELL, ROOF), plan(SHELL, ROOF.replace("5600", "6600").replace("26", "30")),
+     [(None, "shell", KEPT), (None, "roof_1", GONE), (None, "roof_1", NEW)],
+     undecided=[ROOF_STATUS], tolerance="roof=50")
 COURT = """room id=n at (0,0) size 9000x3000
   room id=s at (0,6000) size 9000x3000
   room id=w at (0,3000) size 3000x3000
@@ -156,8 +178,7 @@ COURT = """room id=n at (0,0) size 9000x3000
 PARTITIONS = [f'the partition between "{a}" and "{b}"' for a, b in ("nw", "ne", "sw", "se")]
 case("35 a courtyard's wall is marked new with the rest", plan(COURT), plan(COURT + " status new"),
      [(None, name, KEPT) for name in (EXTERIOR, "the courtyard wall derived from the rooms", "yard", *PARTITIONS)],
-     contradictions=[(name, "new", KEPT) for name in (EXTERIOR, *PARTITIONS)],
-     says=["its written `status new` was not checked"])
+     contradictions=[(name, "new", KEPT) for name in (EXTERIOR, "the courtyard wall derived from the rooms", *PARTITIONS)])
 DOOR = "door id=d on p at 50% width 900"
 case("30 a door follows its wall, another part is widened, a column goes and one comes",
      plan(SHELL, P, DOOR, "column id=c1 at (1000,1000) size 200x200", "window id=w at (2000,0) width 1000 wall shell"),
@@ -168,20 +189,124 @@ case("30 a door follows its wall, another part is widened, a column goes and one
      tolerance="wall=60 door=60 window=60 column=60")
 
 
-def run(folder, before, after, tolerance):
+# A line is its segments. The same vertices joined otherwise, a ring that is opened and an arc are other lines.
+Q = P.replace("id=p", "id=q").replace("4000,", "6000,")
+
+
+case("36 the same four points joined another way", plan(SHELL, wall("p", "(1000,0) (3000,0) (3000,2000) (1000,2000)")),
+     plan(SHELL, wall("p", "(3000,0) (1000,0) (1000,2000) (3000,2000)")), [(None, "shell", KEPT)], undecided=["wall p"])
+case("37 the last side of the shell comes out", plan(SHELL), plan(SHELL.replace(" close", "")),
+     [(None, "shell", adjusted("resized"))], undecided=["wall shell"], says=["comes out or is added"])
+ARC = "(0,0) arc (4000,0) radius 2500 cw"
+case("38 a straight wall becomes an arc", plan(wall("p", "(0,0) (4000,0)")), plan(wall("p", ARC)), [],
+     undecided=["wall p"])
+case("39 an arc bends the other way, one moves, and one is drawn from its other end",
+     plan(*(wall(n, ARC.replace(",0)", f",{y})")) for n, y in (("p", 0), ("q", 5000), ("r", 9000)))),
+     plan(wall("p", ARC.replace(" cw", " ccw")), wall("q", ARC.replace(",0)", ",5024)")),
+          wall("r", "(4000,9000) arc (0,9000) radius 2500 ccw")),
+     [(None, "q", moved(0, 24)), (None, "r", KEPT)], undecided=["wall p"])
+
+# A wall that stands is never said to be new or to come out because its name changed.
+case("40 a wall gets another id on its line", plan(SHELL, P), plan(SHELL, P.replace("id=p", "id=z")),
+     [(None, "shell", KEPT)], undecided=[("wall p", {"z": 5000}), ("wall z", {"p": 5000})])
+case("41 two walls swap their ids", plan(SHELL, P, Q),
+     plan(SHELL, P.replace("4000,", "6000,"), Q.replace("6000,", "4000,")), [(None, "shell", KEPT)],
+     undecided=[("wall p", {"q": 5000}), ("wall p", {"q": 5000}), ("wall q", {"p": 5000}), ("wall q", {"p": 5000})])
+case("42 a wall is split in two", plan(SHELL, P),
+     plan(SHELL, wall("p1", "(4000,0) (4000,2000)"), wall("p2", "(4000,2000) (4000,5000)")), [(None, "shell", KEPT)],
+     undecided=[("wall p", {"p2": 3000, "p1": 2000}), ("wall p1", {"p": 2000}), ("wall p2", {"p": 3000})])
+A_B, A_C, B_C = (f'the partition between "{a}" and "{b}"' for a, b in ("ab", "ac", "bc"))
+case("43 the room beside a derived wall is split", plan(ROOMS),
+     plan(ROOMS.replace("(4000,0) size 4000x5000", "(4000,0) size 4000x2000"),
+          "room id=c at (4000,2000) size 4000x3000"),
+     [(None, EXTERIOR, KEPT), (None, A_B, adjusted("resized")), (None, B_C, NEW)],
+     undecided=[f"wall {A_B}", (f"wall {A_C}", {A_B: 3000})])
+case("44 a longer new wall runs partly along an old one", plan(SHELL, wall("p", "(4000,0) (4000,2000)")),
+     plan(SHELL, wall("z", "(4000,1500) (4000,5000)")), [(None, "shell", KEPT)],
+     undecided=[("wall p", {"z": 500}), ("wall z", {"p": 500})])
+case("45 one new wall crosses an old one, and one goes on from its end", plan(SHELL, wall("p", "(4000,0) (4000,2000)")),
+     plan(SHELL, wall("p", "(4000,0) (4000,2000)"), wall("y", "(0,1500) (8000,1500)"),
+     wall("z", "(4000,2000) (4000,5000)")),
+     [(None, "shell", KEPT), (None, "p", KEPT), (None, "y", NEW), (None, "z", NEW)])
+case("46 a wall of two pieces, one marked demolish", plan(SHELL, P),
+     plan(SHELL, wall("p", "(4000,0) (4000,2000)"), wall("x", "(4000,2000) (4000,5000)", "status demolish")),
+     [(None, "shell", KEPT), (None, "p", adjusted("resized"))], undecided=["wall p", ("wall x", {"p": 3000})])
+case("47 a wall is marked demolish and one is built on its line", plan(SHELL, P),
+     plan(SHELL, P.replace(" {", " status demolish {"), Q.replace("6000,", "4000,").replace(" {", " status new {")),
+     [(None, "shell", KEPT)], undecided=[("wall p", {"q": 5000}), ("wall q", {"p": 5000})])
+case("48 an arc is marked demolish on another line", plan(SHELL, wall("p", ARC)),
+     plan(SHELL, wall("p", ARC.replace(",0)", ",3000)"), "status demolish")),
+     [(None, "shell", KEPT), (None, "p", GONE)], undecided=["wall p"], says=["on another line"])
+COLUMN = "column id=c at (1000,1000) size 200x200"
+case("49 a column gets another id in its place", plan(SHELL, COLUMN), plan(SHELL, COLUMN.replace("id=c", "id=k")),
+     [(None, "shell", KEPT)], undecided=[("column c", {"k": None}), ("column k", {"c": None})])
+case("50 a column moves 3 mm under a tolerance of 2 mm",
+     plan(SHELL, COLUMN), plan(SHELL, COLUMN.replace("(1000", "(1003")),
+     [(None, "shell", KEPT), (None, "c", GONE), (None, "c", NEW)], tolerance="column=2")
+
+# A comparison that ran out of its budget. No small plan does that, so a stand-in CLI edits the real answer.
+OUT = "{ status: 'not_compared', reason: 'budget', before: [], after: [] }"
+case("51 the upper storeys ran out of the budget", storeys(0, SHELL, SHELL), storeys(0, SHELL, SHELL + "\n" + P),
+     [(0, "shell", KEPT)], undecided=[STOREY, STOREY], says=["ran out of its budget", '"level": 1'],
+     fake=f"if (d.coverage) {{ d.coverage.other_storeys = {OUT}; delete d.other_storeys; }}")
+case("52 the roofs ran out of the budget", plan(SHELL, ROOF), plan(SHELL, ROOF), [(None, "shell", KEPT)],
+     undecided=["roofs and roof windows", ROOF_STATUS], says=["ran out of its budget"],
+     fake=f"if (d.coverage && !input) {{ d.coverage.roofs = {OUT}; d.roofs_omitted = 'budget'; }}")
+
+# An area is a piece of another by what it covers, and a name on its own line at the margins.
+DECK = "outdoor id=o deck at (0,6000) size 3000x2000"
+case("53 a deck is cut on two sides, one grows, and one is laid across its old place",
+     plan(SHELL, DECK, DECK.replace("id=o", "id=g").replace("(0,", "(9000,"),
+     DECK.replace("id=o", "id=x").replace("6000", "9000")),
+     plan(SHELL, DECK.replace("3000x2000", "2500x1500"),
+     DECK.replace("id=o", "id=g").replace("(0,", "(9000,").replace("3000x2000", "3500x2500"),
+          DECK.replace("id=o", "id=x").replace("6000", "9000").replace("3000x2000", "2000x3000")),
+     [(None, "shell", KEPT), (None, "o", adjusted("resized")), (None, "g", adjusted("resized"))],
+     undecided=["outdoor o", "outdoor g", "outdoor x"], tolerance="outdoor=60")
+case("54 a wall gets another id and moves within the tolerance", plan(SHELL, P),
+     plan(SHELL, wall("z", "(4024,0) (4024,5000)")), [(None, "shell", KEPT)],
+     undecided=[("wall p", {"z": 5000}), ("wall z", {"p": 5000})])
+case("55 the shell is drawn back to its first point and no longer closed", plan(SHELL),
+     plan(SHELL.replace("(0,5000) close", "(0,5000) (0,0)")), [(None, "shell", adjusted("resized"))],
+     undecided=["wall shell"])
+STACK = [wall(f"s{n}", f"(4000,0) (4000,{n * 100})") for n in range(10, 22)]
+case("56 an entry names eight of the walls on its line, the longest first", plan(SHELL, *STACK),
+     plan(SHELL, *STACK, wall("z", "(4000,0) (4000,5000)")),
+     [(None, "shell", KEPT), *((None, f"s{n}", KEPT) for n in range(10, 22))],
+     undecided=[("wall z", {f"s{n}": n * 100 for n in range(21, 13, -1)})], says=['"more": 4'])
+case("57 a wall is made longer", plan(SHELL, P.replace("5000)", "2500)")), plan(SHELL, P),
+     [(None, "shell", KEPT), (None, "p", adjusted("resized"))], undecided=["wall p"], says=["comes out or is added"])
+
+
+def stand_in(folder, edit):
+    path = folder / "cli.mjs"
+    path.write_text(f"""import {{ spawnSync }} from "node:child_process";
+import {{ readFileSync }} from "node:fs";
+const args = process.argv.slice(2);
+const input = args.includes("-") && args[0] === "impact" ? readFileSync(0) : "";
+const real = spawnSync(process.execPath, [{json.dumps(str(ROOT / CLI))}, ...args], {{ input, maxBuffer: 2 ** 26 }});
+let d = JSON.parse(real.stdout);
+{edit}
+process.stdout.write(JSON.stringify(d));
+""", encoding="utf8")
+    return dict(os.environ, ARCHLANG_CLI=str(path))
+
+
+def run(folder, before, after, tolerance, fake=None):
     paths = [folder / "before.arch", folder / "after.arch"]
     for path, text in zip(paths, (before, after)):
         path.write_bytes(text.encode())
     flags = [word for given in tolerance.split() for word in ("--tolerance", given)]
-    done = subprocess.run([sys.executable, str(SCRIPT), *map(str, paths), *flags], capture_output=True)
+    done = subprocess.run([sys.executable, str(SCRIPT), *map(str, paths), *flags], capture_output=True,
+                          env=stand_in(folder, fake) if fake else None)
     require([p.read_bytes() for p in paths] == [before.encode(), after.encode()], "a plan was written to")
     return done.returncode, done.stdout.decode(), done.stderr.decode()
 
 
 def verify(entry, folder):
-    title, before, after, elements, contradictions, undecided, says, tolerance, code = entry
+    title, before, after, elements, contradictions, undecided, says, tolerance, code, fake = entry
     folder.mkdir()
-    status, out, err = run(folder, before, after, tolerance)
+    status, out, err = run(folder, before, after, tolerance, fake)
     require(status == code, f"{title}: exit {status}\n{err}")
     record = json.loads(out)
 
@@ -192,8 +317,14 @@ def verify(entry, folder):
     same("elements", [(e["level"], e["name"], e["status"], e.get("adjusted")) for e in record["elements"]],
          [(level, name, *(state if isinstance(state, tuple) else (state, None))) for level, name, state in elements])
     same("contradictions", [(c["name"], c["declared"], c["derived"]) for c in record["contradictions"]], contradictions)
-    same("undecided parts", [n["what"] for n in record["not_compared"] if "detail" in n], undecided)
-    require(record["not_compared"], f"{title}: a record that claims to have compared everything")
+    unread = {n["what"] for n in record["not_compared"] if "not_read" in n["reason"]}
+    several = "level 1" in before + after
+    roofs = set() if "roofs and" in str(undecided) else STOREYS if several else ONE_STOREY
+    same("words not read", [*unread], [] if code else [*(WALL_WORDS | roofs)])
+    same("entries left open",
+         [(n["what"], {on["name"]: on.get("shared_mm") for on in n.get("lies_on", [])})
+          for n in record["not_compared"] if n["what"] not in unread],
+         [entry if isinstance(entry, tuple) else (entry, {}) for entry in undecided])
     text = json.dumps(record["not_compared"])
     for words in says:
         require(words in text, f"{title}: {words!r} is not in {text}")
@@ -207,12 +338,16 @@ def check():
         jobs = [pool.submit(verify, entry, folder / str(n)) for n, entry in enumerate(CASES)]
         for job in jobs:
             job.result()
-        for given, reason in [("wall=9", "10 or more"), ("walls=60", "is not one of"), ("wall=nan", "10 or more"),
-                              ("wall=60 wall=70", "a kind twice")]:
-            (folder / given).mkdir()
-            status, out, err = run(folder / given, plan(SHELL), plan(SHELL), given)
-            require(status == 1 and not out and reason in err, f"--tolerance {given}: exit {status} {err}")
-    print(f"Derived {len(CASES)} pairs of plans as written by hand. Refused four bad tolerances.")
+        for n, (given, edit, reason) in enumerate([
+            ("wall=9", None, "10 or more"), ("walls=60", None, "is not one of"), ("wall=nan", None, "millimetres"),
+            ("wall=60 wall=70", None, "a kind twice"), ("wall=60", "d = [];", "not of the shape"),
+            ("wall=60", "d = {}; process.exit(3);", "wrote no JSON")]):
+            place = folder / f"refused{n}"
+            place.mkdir()
+            status, out, err = run(place, plan(SHELL), plan(SHELL), given, edit)
+            require(status == 1 and not out and reason in err and "Traceback" not in err,
+                    f"--tolerance {given} {edit}: exit {status} {err}")
+    print(f"Derived {len(CASES)} pairs of plans as written by hand. Refused four tolerances and two broken answers.")
 
 
 if __name__ == "__main__":

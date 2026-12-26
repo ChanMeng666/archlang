@@ -39,17 +39,18 @@ It compares the plans with `archlang impact --json` and writes a record. It neve
 | --- | --- |
 | `before`, `after` | SHA-256 of each file. An imported file is not in the hash |
 | `tolerance_mm` | The tolerances you gave, per kind |
-| `elements` | Every part of the building, one storey at a time: `status`, the displacement (`adjusted`), the `evidence`, and the status `declared` in the planned drawing |
+| `elements` | Every part of the building that has a status, one storey at a time: `status`, the displacement (`adjusted`), the `evidence`, and the status `declared` in the planned drawing |
 | `contradictions` | Each written `status` that the comparison does not bear out. Decide these yourself: the script corrects nothing |
 | `not_compared` | What the record does not answer |
 
-`status` is one of four:
+`status` is one of three:
 
-- `existing`: it stands in both plans and the comparison has no row for it.
-- `existing adjusted`: it changed, and stands within your tolerance of its old place. For a wall that got shorter or longer, that is its old line. A roof keeps its planes: the same directions, and heights within the tolerance (with another outline, the same pitch and eaves).
-- `new` and `demolish`: it is in one plan only. A part that moved further than the tolerance has one entry of each.
+- `existing`: it stands in both plans. If it changed, `adjusted` says how: a move no longer than your tolerance (`dx`, `dy`), or another change that leaves it in its place. A wall that was cut or made longer has to keep its old line, and a roof its planes.
+- `new` and `demolish`: the comparison finds it in one plan only, and no part of the same kind is in its place in the other. A part that moved further than the tolerance has one entry of each.
 
-**Tolerances are yours.** A surveyor's and a carpenter's differ, so there is no default. A kind that changed and has no tolerance is listed in `not_compared`. The least is 10 mm, because the comparison reports no smaller move. A roof's tolerance also bounds its height.
+**A name that changed is not a demolition.** A wall can stand where it stood under another id. That happens when someone renames it, swaps two ids or splits a wall in two, and when a room beside a wall of `walls from rooms` is split. So a wall that reads as `demolish` and runs along a standing wall of the planned drawing gets no status, over any length above 10 mm. The same goes for a wall that reads as `new` and runs along a wall of the as-built plan. Both go to `not_compared`, where `lies_on` names the other walls and the length they share. The script does not guess which is which. This also holds for a wall that you take down and build again on the same line. Any other part but a roof is checked for one in exactly its place.
+
+**Tolerances are yours.** A surveyor's and a carpenter's differ, so there is no default. A kind that changed and has no tolerance is listed in `not_compared`. For a wall, a roof or a roof window the least is 10 mm, because the comparison reports no smaller move of these. A roof's tolerance bounds its move, and its eaves. It bounds the ridge only while the outline stays: a roof with another outline has to keep its pitch, and the ridge may then move further. `adjusted.ridge_mm` gives that change.
 
 **Read `not_compared` with the elements.** An empty list of changes is not "all existing". A plan that does not resolve gives no elements and exit code 2. A storey only one plan has, a comparison that ran out of its budget and each word of the report's `not_read` (a wall's height, for example) are listed there. So is every part that was resized: the 2,500 mm that come out of a shortened wall have no row of their own.
 
@@ -66,5 +67,6 @@ Known limits:
 - It does not know a roof's frame. Rafters, purlins and a ridge beam that could stay are the work of [archlang-roof](https://www.npmjs.com/package/archlang-roof). This record says how the roof changed, not what that means for the timber.
 - It does not replace a survey on site. It compares two drawings, and is no better than the as-built one.
 - No public output gives the `status` written on a roof, so a roof is never checked for a contradiction. A roof marked `status demolish` in the planned drawing does read as `demolish`.
-- A wall round a courtyard has a name of its own in the comparison, and the walls of two placed components can share one. If such a wall moves or has a written status, the record may leave it undecided. It says so.
-- A wall that changed its length and also left its old line is not decided.
+- The walls of two placed components can share a name. If one of them moves, the record leaves it undecided and says so.
+- A wall that changed its length or its shape and also left its old line is not decided.
+- Two walls count as one line when they are within 10 mm (or your tolerance for walls) and 2 degrees of each other. A new wall that runs on in a curve from an old one can share a short length with it, and is then left for you to decide.

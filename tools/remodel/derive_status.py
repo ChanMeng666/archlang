@@ -3,7 +3,7 @@
     python3 tools/remodel/derive_status.py as-built.arch planned.arch --tolerance wall=60 --tolerance roof=50
 
 Reads public CLI output only and never writes a plan. ARCHLANG_CLI names another CLI entry, as for reconcile.py.
-Exit 0 with a record, 2 with a record that compares nothing (a plan does not resolve), 1 on a usage error."""
+Exit 0 with a record, 2 with a record that compares nothing (a plan does not resolve), 1 without one."""
 import argparse
 import hashlib
 import json
@@ -15,10 +15,17 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
+from lines import Lines, contains, covered, moved, segments, shared
+
 ROOT = Path(__file__).resolve().parents[2]
 CLI = str(ROOT / os.environ.get("ARCHLANG_CLI", "dist/cli.js"))
-# What the comparison lets pass without a row. A smaller tolerance could not be kept.
+# The most parts one entry names in `lies_on`, the longest shared first. `more` counts the rest.
+LISTED = 8
+# One CLI call. The compiler counts its steps, so a plan it accepts ends well inside this.
+TIMEOUT_S = 120
+# What the comparison lets pass without a row, of these kinds. Any other kind has a row for every move.
 UNREPORTED_MM = 10
+UNREPORTED = ("wall", "roof", "roof_window")
 PARTS = ("wall", "door", "window", "opening", "column", "stair", "elevator", "escalator", "furniture", "outdoor",
          "fence", "void", "roof", "roof_window")
 # Spaces, drawing marks, and the `walls from rooms` statement, whose walls have rows of their own.
@@ -27,9 +34,11 @@ RESIZED = "the piece that comes out or is added has no row of its own"
 
 
 def archlang(*args, stdin=""):
-    done = subprocess.run(["node", CLI, *args], input=stdin.encode(), capture_output=True)
     try:
+        done = subprocess.run(["node", CLI, *args], input=stdin.encode(), capture_output=True, timeout=TIMEOUT_S)
         return json.loads(done.stdout)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"archlang {args[0]} gave no answer in {TIMEOUT_S} s") from None
     except ValueError:
         raise RuntimeError(f"archlang {args[0]} wrote no JSON: {done.stderr.decode(errors='replace')}") from None
 
@@ -58,11 +67,11 @@ class Side:
         self.walls, self.roof_windows = {}, {}
         for storey in facts.get("levels") or [facts]:
             level = storey.get("level")
-            for found, key, name in ((self.walls, "walls", wall_name),
-                                     (self.roof_windows, "roof_windows", lambda w: w["id"])):
+            for found, named in ((self.walls, wall_names(storey.get("walls", []))),
+                                 (self.roof_windows, [(w["id"], w) for w in storey.get("roof_windows", [])])):
                 found[level] = {}
-                for row in storey.get(key, []):
-                    found[level].setdefault(name(row), []).append(row)
+                for name, row in named:
+                    found[level].setdefault(name, []).append(row)
 
     def written(self, level, kind):
         """Name to written status, where the parts of one name agree. No output says which status a roof has."""
@@ -86,18 +95,45 @@ class Side:
         found = self.walls[level].get(name, [])
         return found[0] if len(found) == 1 else None
 
+    @lru_cache(maxsize=None)
+    def wall_lines(self, level, standing):
+        """The walls of a storey by line: those that stand, or also those marked `status demolish`. Along a run that
+        `open between` voids nothing is built."""
+        return Lines((name, piece) for name, found in self.walls.get(level, {}).items() for wall in found
+                     if not wall.get("open", {}).get("whole") and not (standing and wall.get("status") == "demolish")
+                     for piece in segments(wall))
 
-def wall_name(wall):
-    """A wall as `impact` names it. A courtyard's keeps its internal name, which matches nothing there: a change of
-    one stays undecided, and so does a status written on it."""
-    if wall["source"] != "rooms":
-        return wall["id"]
-    run = f" (run {wall['id'].rsplit('~', 1)[1]})" if "~" in wall["id"] else ""
-    if "between" in wall:
-        return 'the partition between "{}" and "{}"'.format(*wall["between"]) + run
-    if wall.get("ring") == "outer":
-        return "the exterior wall derived from the rooms" + run
-    return wall["id"]
+    @lru_cache(maxsize=None)
+    def places(self, level, kind):
+        """The other parts of a kind by the exact place they are drawn in."""
+        return {place(row): name for (k, name), row in self.drawn(level).items() if k == kind}
+
+
+def place(row):
+    pieces = segments(row)
+    if pieces is None:
+        return row["x"], row["y"]
+    return tuple(sorted(tuple(sorted((round(x, 3), round(y, 3)) for x, y in piece)) for piece in pieces))
+
+
+def wall_names(walls):
+    """The walls of one storey, each with the name `impact` gives it."""
+    rings = list(dict.fromkeys(w["id"].split("~")[0] for w in walls if w.get("ring") == "inner"))
+    for wall in walls:
+        if wall["source"] != "rooms":
+            yield wall["id"], wall
+            continue
+        ring, _, run = wall["id"].partition("~")
+        if "between" in wall:
+            name = 'the partition between "{}" and "{}"'.format(*wall["between"])
+            edge = ring.rpartition("#")[2] if "#" in ring else ""
+            name += f" (edge {edge})" if edge.isdigit() else ""
+        elif wall.get("ring") == "inner":
+            name = "the courtyard wall derived from the rooms"
+            name += f" (courtyard {rings.index(ring) + 1})" if len(rings) > 1 else ""
+        else:
+            name = "the exterior wall derived from the rooms"
+        yield name + (f" (run {run})" if run else ""), wall
 
 
 def coverage(report):
@@ -130,70 +166,45 @@ def rows(report):
                 yield level, row["kind"], row
 
 
-def outline(shape):
-    """(vertices, closed), or None where a curve or an unknown shape makes a distance to it unsafe."""
-    if "points" in shape:
-        if any("arc" in p for p in shape["points"]):
-            return None
-        return [(p["x"], p["y"]) for p in shape["points"]], shape.get("closed", True)
-    if "footprint" in shape:
-        return ([(p["x"], p["y"]) for p in shape["footprint"][0]], True) if len(shape["footprint"]) == 1 else None
-    if "height" in shape and "width" in shape:
-        x, y, w, h = (shape[k] for k in ("x", "y", "width", "height"))
-        return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)], True
-    return None
-
-
-def from_line(point, line):
-    points, closed = line
-    best = math.inf
-    for (ax, ay), (bx, by) in zip(points, points[1:] + (points[:1] if closed else [])):
-        dx, dy = bx - ax, by - ay
-        t = ((point[0] - ax) * dx + (point[1] - ay) * dy) / ((dx * dx + dy * dy) or 1)
-        t = min(1, max(0, t))
-        best = min(best, math.dist(point, (ax + t * dx, ay + t * dy)))
-    return best
-
-
 def translation(old, new):
-    """How far a part of one shape moved, off the vertices, whichever one it is written from; None if unknown."""
-    def vertices(shape):
-        if "points" in shape:
-            return [(p["x"], p["y"]) for p in shape["points"]]
-        if "footprint" in shape:
-            return [(p["x"], p["y"]) for ring in shape["footprint"] for p in ring]
-        return [(shape["x"], shape["y"])] if "x" in shape else []
-
-    a, b = vertices(old), vertices(new)
-    for p, q in ((a, b), (sorted(a), sorted(b))):
-        if not p or len(p) != len(q):
-            return None
-        dx, dy = q[0][0] - p[0][0], q[0][1] - p[0][1]
-        if all(abs(v[0] - u[0] - dx) <= UNREPORTED_MM and abs(v[1] - u[1] - dy) <= UNREPORTED_MM
-               for u, v in zip(p, q)):
-            return round(dx, 3), round(dy, 3)
+    """How far a part of one shape moved, however its line is written; None where it is another shape."""
+    a, b = segments(old), segments(new)
+    if not a or not b:
+        return (new["x"] - old["x"], new["y"] - old["y"]) if "x" in old and "x" in new and a is b else None
+    if old.get("closed") != new.get("closed"):
+        return None
+    ends = [[piece[0] for piece in line] + [piece[1] for piece in line] for line in (a, b)]
+    tried = set()
+    for pick in (lambda points: points[0], min, max):
+        (px, py), (qx, qy) = map(pick, ends)
+        shift = round(qx - px, 3), round(qy - py, 3)
+        if shift in tried:
+            continue
+        tried.add(shift)
+        there = moved(a, *shift)
+        alike = len(a) == len(b) and all(math.dist(p, q) <= UNREPORTED_MM for x, y in zip(there, b) for p, q in zip(x, y))
+        if alike or (along(there, b, UNREPORTED_MM) and along(b, there, UNREPORTED_MM)):
+            return shift
     return None
 
 
-def off_line(old, new, kind):
-    """How far a part that changed stands off its old line: 0 where one line lies on the other, as it does when a
-    wall is shortened. None where that cannot be read."""
+def along(line, other, r):
+    return covered(line, Lines((None, piece) for piece in other), r)
+
+
+def keeps_line(old, new, kind, limit):
+    """Whether one of the two is a piece of the other, within the limit: what a wall that was cut or made longer is."""
     if kind in ("door", "window", "opening"):
         # The centre moves by half of what one jamb does.
-        return max(0, math.dist((old["x"], old["y"]), (new["x"], new["y"])) - abs(new["width"] - old["width"]) / 2)
-    same = translation(old, new)
-    if same is not None and max(map(abs, same)) <= UNREPORTED_MM:
-        return 0
-    a, b = outline(old), outline(new)
+        far = math.dist((old["x"], old["y"]), (new["x"], new["y"])) - abs(new["width"] - old["width"]) / 2
+        return far <= limit
+    a, b = segments(old), segments(new)
     if not a or not b:
-        return None
-    return min(max(from_line(p, b) for p in a[0]), max(from_line(p, a) for p in b[0]))
-
-
-def same_line(old, new):
-    a, b = outline(old), outline(new)
-    return bool(a and b and a[1] == b[1] and max(from_line(p, b) for p in a[0]) <= UNREPORTED_MM
-                and max(from_line(p, a) for p in b[0]) <= UNREPORTED_MM)
+        return False
+    limit = max(limit, 0.01)
+    if kind not in ("wall", "fence"):  # A slab or a column is an area, and its new edge lies inside the old one.
+        return contains(a, b, limit) or contains(b, a, limit)
+    return along(b, a, limit) or along(a, b, limit)
 
 
 def judge_roof(row, tolerance):
@@ -229,8 +240,13 @@ def judge_roof(row, tolerance):
             return None, "it has planes on one side only"
         if a is not None and abs(b - a) > tolerance:
             return None, f"its planes stand {abs(b - a):g} mm higher or lower, more than {tolerance:g} mm"
-    adjusted = dict(change=row["change"])
-    return (dict(dx=dx, dy=dy) if row["change"] == "moved" else adjusted), None
+    adjusted = dict(dx=dx, dy=dy) if row["change"] == "moved" else dict(change=row["change"])
+    heights = dict(eaves_mm=("eavesBeforeMm", "eavesAfterMm"), ridge_mm=("ridgeBeforeMm", "ridgeAfterMm"))
+    for name, (was, now) in heights.items():
+        if row.get(was) is not None and row.get(now) is not None:
+            change = round(row[now] - row[was], 2)
+            adjusted[name] = int(change) if change == int(change) else change
+    return adjusted, None
 
 
 def derive(before_path, after_path, tolerances):
@@ -285,6 +301,37 @@ def derive(before_path, after_path, tolerances):
     def compared(level, kind):
         return level in storeys and (roofs or kind not in ("roof", "roof_window"))
 
+    def add_or_ask(level, kind, row, status, evidence, declared):
+        """`new` and `demolish` rest on a name. Where the other plan has something in the same place, the name may be
+        all that changed, so the part gets no status: a standing wall must not be ordered down."""
+        name = row.get("name", row.get("id"))
+        side, other = (after, before) if status == "new" else (before, after)
+        lies_on = []
+        if kind == "wall":
+            for wall in side.walls.get(level, {}).get(name, []):
+                lies_on += runs_along(wall, other, level)
+        elif kind not in ("roof", "roof_window") and kind in PARTS:  # The comparison pairs these two by place itself.
+            row_there = side.geometry(level, kind, name)
+            twin = other.places(level, kind).get(place(row_there)) if row_there else None
+            lies_on = [dict(name=twin)] if twin is not None else []
+        if not lies_on:
+            add(level, kind, row, status, evidence, declared)
+            return
+        where = "the as-built plan" if status == "new" else "the planned drawing"
+        skip(f"{kind} {name}", f"its name reads as {status}, and it lies on a part of {where}: it may be the same one, "
+             "in whole or in part", level=level, detail=evidence, declared=declared, **listed(lies_on))
+
+    def runs_along(wall, other, level):
+        # A planned wall marked `status demolish` keeps nothing standing; an as-built one was there all the same.
+        found = shared(segments(wall), other.wall_lines(level, other is after),
+                       max(UNREPORTED_MM, tolerances.get("wall", 0)))
+        return [dict(name=name, shared_mm=round(mm)) for name, mm in found.items() if mm > UNREPORTED_MM]
+
+    def listed(lies_on):
+        lies_on.sort(key=lambda on: (-on.get("shared_mm", 0), on["name"]))
+        more = len(lies_on) - LISTED
+        return dict(lies_on=lies_on[:LISTED], **(dict(more=more) if more > 0 else {}))
+
     def add(level, kind, row, status, evidence, declared, **more):
         name = row.get("name", row.get("id"))
         entry = dict(level=level, kind=kind, id=row.get("id"), name=name, status=status, evidence=evidence,
@@ -292,7 +339,7 @@ def derive(before_path, after_path, tolerances):
         if row.get("idBefore"):
             entry["id_before"] = row["idBefore"]
         elements.append(entry)
-        if status != "demolish" and declared and declared != status.split()[0]:
+        if status != "demolish" and declared and declared != status:
             contradictions.append(dict(level=level, kind=kind, id=row.get("id"), name=name, declared=declared,
                                        derived=status, evidence=evidence, tolerance_mm=tolerances.get(kind)))
 
@@ -300,14 +347,11 @@ def derive(before_path, after_path, tolerances):
     # the wall on the very same line is looked for first.
     coming_out = {}
 
-    def line(wall):
-        return tuple(sorted((p["x"], p["y"]) for p in wall["points"]))
-
     for level in storeys:
         for kind, was, now in (("wall", before.walls, after.walls),
                                ("roof_window", before.roof_windows, after.roof_windows)):
             was, now = was.get(level, {}), now.get(level, {})
-            in_place = {line(w): name for name, found in was.items() for w in found} if kind == "wall" else {}
+            in_place = {place(w): name for name, found in was.items() for w in found} if kind == "wall" else {}
             for name in (name for name, found in was.items() for row in found if row.get("status") == "demolish"):
                 skip(f"{kind} {name}", "the as-built plan marks it `status demolish`: read as gone already",
                      level=level)
@@ -317,10 +361,10 @@ def derive(before_path, after_path, tolerances):
                          " was not checked", level=level)
                 if row.get("status") != "demolish":
                     continue
-                old = in_place.get(line(row)) if kind == "wall" else None
+                old = in_place.get(place(row)) if kind == "wall" else None
                 if old is None and name in was:
                     old = name
-                    if kind == "wall" and not (off_line(was[old][0], row, kind) or 0) <= UNREPORTED_MM:
+                    if kind == "wall" and not any(along(segments(row), segments(w), UNREPORTED_MM) for w in was[old]):
                         skip(f"wall {name}", "it is marked `status demolish` on another line than it stands on",
                              level=level)
                 if old is not None:
@@ -328,6 +372,10 @@ def derive(before_path, after_path, tolerances):
                     if (level, kind, old) not in before.parts and was[old][0].get("status") != "demolish":
                         skip(f"{kind} {name}", "the comparison names it otherwise, so its written `status demolish` was"
                              " not checked", level=level)
+                elif kind == "wall" and (lies_on := runs_along(row, before, level)):
+                    skip(f"wall {name}", "it is marked `status demolish` and lies on a wall of the as-built plan: which "
+                         "piece of that one comes out has no row", level=level, declared="demolish",
+                         **listed(lies_on))
                 else:
                     contradictions.append(dict(
                         level=level, kind=kind, id=row["id"] if row.get("source") != "rooms" else None, name=name,
@@ -344,12 +392,12 @@ def derive(before_path, after_path, tolerances):
         declared = after.written(level, kind).get(name)
         if change == "removed":
             balance[level] = balance.get(level, 0) - 1
-            add(level, kind, row, "demolish", "in the as-built plan only", coming_out.get((level, kind, name)))
+            add_or_ask(level, kind, row, "demolish", "in the as-built plan only", coming_out.get((level, kind, name)))
             continue
         changed[level, kind, name] = changed.get((level, kind, name), 0) + 1
         if change == "added":
             balance[level] = balance.get(level, 0) + 1
-            add(level, kind, row, "new", "in the planned drawing only", declared)
+            add_or_ask(level, kind, row, "new", "in the planned drawing only", declared)
             continue
 
         def undecided(reason):
@@ -366,10 +414,11 @@ def derive(before_path, after_path, tolerances):
         if kind == "roof" and "detail" not in row:
             adjusted, rebuilt = judge_roof(row, limit)
         elif kind in ("roof", "roof_window"):
+            # Without an offset the row is one of `changed` alone: a field the roof lists leave out.
             shift = row.get("offset", dict(dx=0, dy=0))
             far = math.hypot(shift["dx"], shift["dy"])
             if far <= limit:
-                adjusted = shift if change == "moved" else dict(change=change)
+                adjusted = shift if change == "moved" and "offset" in row else dict(change=change)
             elif change == "moved":
                 rebuilt = f"moved {far:g} mm, more than {limit:g} mm"
             else:
@@ -377,35 +426,30 @@ def derive(before_path, after_path, tolerances):
                 continue
         else:
             old, new = before.geometry(level, kind, name), after.geometry(level, kind, name)
+            if not old or not new:
+                undecided("no public output gives where this one stood and stands")
+                continue
             # A wall drawn from its other end, or with a point more, reads as resized.
-            rewritten = change == "resized" and kind == "wall" and old and new and old["thickness"] == new["thickness"]
-            if rewritten and same_line(old, new):
+            rewritten = change == "resized" and kind == "wall" and old["thickness"] == new["thickness"]
+            shift = translation(old, new) if change == "moved" or rewritten else None
+            if shift and rewritten and max(map(abs, shift)) <= UNREPORTED_MM:
                 add(level, kind, row, "existing", f"{detail}: the same line, drawn with other points", declared)
                 continue
-            if change == "moved" or (rewritten and translation(old, new)):
-                change = "moved"
-                shift = translation(old, new) if old and new else None
-                far = math.hypot(*shift) if shift else None
-                if shift and far <= limit:
-                    adjusted = dict(dx=shift[0], dy=shift[1])
-                elif shift:
-                    rebuilt = f"moved {far:g} mm, more than {limit:g} mm"
+            if shift and math.hypot(*shift) <= limit:
+                change, adjusted = "moved", dict(dx=shift[0], dy=shift[1])
+            elif shift:
+                rebuilt = f"moved {math.hypot(*shift):g} mm, more than {limit:g} mm"
+            elif keeps_line(old, new, kind, limit):
+                adjusted = dict(change=change)
             else:
-                far = off_line(old, new, kind) if old and new else None
-                if far is not None and far <= limit:
-                    adjusted = dict(change=change)
-                elif far is not None:
-                    undecided(f"{change}, and part of it stands {far:.0f} mm off its old line")
-                    continue
-            if far is None:
-                undecided("no public output gives where this one stood and stands")
+                undecided(f"{change}, and part of it stands more than {limit:g} mm off where it stood")
                 continue
         if rebuilt:
             why = f"{rebuilt}: {detail}"
-            add(level, kind, row, "demolish", why, None)
-            add(level, kind, row, "new", why, declared)
+            add_or_ask(level, kind, row, "demolish", why, None)
+            add_or_ask(level, kind, row, "new", why, declared)
             continue
-        add(level, kind, row, "existing adjusted", detail, declared, adjusted=adjusted)
+        add(level, kind, row, "existing", detail, declared, adjusted=adjusted)
         if change == "resized":
             undecided(RESIZED)
         if row.get("dormersBefore") != row.get("dormersAfter"):
@@ -414,7 +458,8 @@ def derive(before_path, after_path, tolerances):
     for (level, kind, name), found in after.parts.items():
         for row in found[changed.get((level, kind, name), 0):] if compared(level, kind) else []:
             add(level, kind, {k: v for k, v in row.items() if k in ("id", "name")}, "existing",
-                f"no row in the comparison, which leaves out a move of {UNREPORTED_MM} mm or less",
+                "no row in the comparison" + (f", which leaves out a move of {UNREPORTED_MM} mm or less"
+                                              if kind in UNREPORTED else ""),
                 after.written(level, kind).get(name))
 
     # Every part that stands in one plan is kept, taken down or built: a gap means a row was misread.
@@ -437,9 +482,11 @@ def tolerance(text):
         mm = float(value)
     except ValueError:
         mm = math.nan
-    if not UNREPORTED_MM <= mm < math.inf:
-        raise argparse.ArgumentTypeError(f"{text!r}: give millimetres, {UNREPORTED_MM} or more, because the "
-                                         "comparison reports no smaller move")
+    if not 0 <= mm < math.inf:
+        raise argparse.ArgumentTypeError(f"{text!r}: give millimetres")
+    if kind in UNREPORTED and mm < UNREPORTED_MM:
+        raise argparse.ArgumentTypeError(f"{text!r}: give {UNREPORTED_MM} or more, because the comparison reports no "
+                                         f"smaller move of a {kind}")
     return kind, int(mm) if mm.is_integer() else mm
 
 
@@ -461,6 +508,8 @@ def main():
         record = derive(args.before, args.after, dict(args.tolerance))
     except (OSError, RuntimeError) as error:
         parser.exit(1, f"{error}\n")
+    except (KeyError, IndexError, TypeError, AttributeError, ValueError) as error:
+        parser.exit(1, f"the CLI's JSON is not of the shape this example reads ({type(error).__name__}: {error})\n")
     # ASCII only, as reconcile.py: the same valid JSON under every console code page.
     print(json.dumps(record, indent=2))
     return 2 if any(n["what"] == "the whole building" for n in record["not_compared"]) else 0

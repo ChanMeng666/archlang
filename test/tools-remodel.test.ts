@@ -56,6 +56,6 @@ suite.skipIf(!HAS_PYTHON && !process.env.CI)("tools/remodel", () => {
 
   it("check_status.py derives every hand-written record, the design note's table included (RM9.606)", async () => {
     const { stdout } = await python("check_status.py");
-    expect(stdout).toContain("Derived 35 pairs of plans as written by hand.");
+    expect(stdout).toContain("Derived 57 pairs of plans as written by hand.");
   }, 120_000);
 });
