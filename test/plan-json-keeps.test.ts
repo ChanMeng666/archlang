@@ -116,8 +116,8 @@ describe("a row in", () => {
     plan: "P",
     units: "mm",
     rooms: [
-      { id: "a", x: 0, y: 0, width: 3000, height: 3000 },
-      { id: "soft", x: 3000, y: 0, width: 3000, height: 3000 },
+      { id: "a", room_type: "LivingRoom", x: 0, y: 0, width: 3000, height: 3000 },
+      { id: "soft", room_type: "LivingRoom", x: 3000, y: 0, width: 3000, height: 3000 },
     ],
     walls: [],
     openings: [],

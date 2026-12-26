@@ -11,12 +11,6 @@ const table = (x: number, more = "", size = "800x800", id = ""): string =>
 const chair = (x: number): string => `furniture chair at (${x},0) size 500x500`;
 const chairs = (xs: string): string => `for x in [${xs}] { furniture chair at (x,0) size 500x500 }`;
 
-/** The healed findings that say no piece of their loop (RM2.3): the code, and the pieces each could be about. */
-const _healedAmong = (a: string, b: string) =>
-  impact(a, b)
-    .diagnostics.healed.filter((d) => d.element === undefined)
-    .map((d) => [d.code, d.among, d.among_count]);
-
 const rows = (a: string, b: string): string[] =>
   impact(a, b)
     .changed.map((c) => `${c.id}: ${c.detail}`)

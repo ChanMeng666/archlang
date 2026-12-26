@@ -2727,7 +2727,9 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
   /** A row's own name, which the row's JSON has already: the copy here is paid for (RM9.513). */
   const own = (name: string): string => (pays(budget, name.length, 1) ? name : NOT_LISTED);
   if (!r.ok)
-    out.push("Not compared: a side does not resolve; its errors are under Broke (or unchanged, when both sides have them)");
+    out.push(
+      "Not compared: a side does not resolve; its errors are under Broke (or unchanged, when both sides have them)",
+    );
   const head = (title: string, n: number): void => {
     out.push(`${title} (${n})${n === 0 ? ": none" : ":"}`);
   };
