@@ -1,4 +1,5 @@
 /** U.9. Use known wall thicknesses and read the actual typeset lines. */
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { room } from "../src/elements/room.js";
 import { format } from "../src/format.js";
@@ -101,6 +102,93 @@ it("counts only standing walls and refuses a partial or oblique divider", () => 
     expect(c.diagnostics.map((d) => d.code)).toEqual(["W_DIM_ROOM_CLEAR"]);
     expect(sizes(c.scene!)).toEqual([]);
   }
+});
+
+// A 600 mm lining over opposite ends gives 3250 at each end and 3450 in
+// between. Only when both reach the whole clear height does 3050 exist.
+const lined = `wall exterior thickness 200 { (0,0) (3650,0) (3650,3550) (0,3550) close }
+wall partition thickness 600 { (0,0) (0,1000) }
+wall partition thickness 600 { (3650,2550) (3650,3550) }
+room at (0,0) size 3650x3550`;
+const shared = (holes: string) => `wall exterior thickness 200 { (0,0) (7650,0) (7650,3550) (0,3550) close }
+wall id=p partition thickness 100 { (3650,0) (3650,3550) }
+${holes}
+room at (0,0) size 3650x3550
+room at (3650,0) size 4000x3550`;
+const joined = "opening on p at 900 width 1600\nopening on p at 2575 width 1750";
+
+function unavailable(src: string, count: number) {
+  const c = draw(src);
+  expect(c.diagnostics.map(d=>d.code)).toEqual(["W_DIM_ROOM_CLEAR"]);
+  expect(c.warnings[0]!.message).toContain(`${count} rectangular room`);
+  expect(sizes(c.scene!)).toEqual([]);
+}
+
+for (const turn of [0,90,180,270]) {
+  for (const mirror of ["", " mirror x"]) {
+    const transform = `rotate ${turn}${mirror}`;
+    const place = (body: string) => plan(`component bay() { ${body} }
+      place bay() as b at (12000,12000) ${transform}`);
+    const quarter = turn === 90 || turn === 270;
+
+    it(`requires each inner face to span the clear height under ${transform}`, () => {
+      unavailable(place(lined), 1);
+      const full = lined.replace("(0,1000)","(0,3450)").replace("(3650,2550)","(3650,100)");
+      const c = draw(place(full));
+      expect(c.diagnostics).toEqual([]);
+      expect(sizes(c.scene!)).toEqual([quarter ? "3350 × 3050 mm" : "3050 × 3350 mm"]);
+      unavailable(place(full.replace("(0,3450)","(0,3449)")),1);
+    });
+
+    it(`reads the union of written openings on both faces under ${transform}`, () => {
+      unavailable(place(shared("opening on p at 50% width 3350")), 2);
+      // [100,1700] and [1700,3450] meet exactly. Leaving a 2 mm
+      // pier at the joint preserves the two original partition faces.
+      unavailable(place(shared(joined)), 2);
+      const c = draw(place(shared(joined.replace("2575 width 1750","2576 width 1748"))));
+      expect(c.diagnostics).toEqual([]);
+      expect(sizes(c.scene!)).toEqual(quarter ? ["3350 × 3500 mm","3350 × 3850 mm"] : ["3500 × 3350 mm","3850 × 3350 mm"]);
+    });
+  }
+}
+
+it("accepts adjacent runs with one inner face, even if their outside edges step", () => {
+  const flush = lined.replace("(3650,2550) (3650,3550)", "(50,1000) (50,3550)").replace("600 { (50,","500 { (50,");
+  const c=draw(plan(flush));
+  expect(c.diagnostics).toEqual([]);
+  expect(sizes(c.scene!)).toEqual(["3250 × 3350 mm"]);
+});
+
+it("keeps the minimum of a partly lined room even though its drawing has no single width", () => {
+  const src = readFileSync("test/keep-corpus/min-clear-lining300.arch","utf8");
+  const c = draw(src.replace("units mm","units mm\n  dims auto rooms clear"));
+  expect(sizes(c.scene!)).toEqual([]);
+  expect(c.diagnostics.map(d=>d.code)).toEqual(["W_DIM_ROOM_CLEAR","W_KEEP_VIOLATED"]);
+  expect(c.warnings[1]!.message).toContain("4700 mm");
+  expect(c.warnings[1]!.message).toBe(draw(src).warnings[0]!.message);
+});
+
+it("only warns about no rectangles when the entire plan lacks them", () => {
+  const poly="room polygon (0,0) (1000,0) (1000,3000) (0,3000)";
+  const sized="room at (0,0) size 4000x3000 walls from rooms exterior 200 partition 100";
+  const levels=(one: string,two: string)=>draw(plan(`paper A3 landscape level 1 { ${one} } level 2 { ${two} }`));
+  for (const c of [levels(poly,sized),levels(sized,poly)]) {
+    expect(c.diagnostics).toEqual([]);
+    expect(c.pages!.flatMap(p=>sizes(p.scene))).toEqual(["3800 × 2800 mm"]);
+  }
+  const empty=levels(poly,poly);
+  expect(empty.diagnostics.map(d=>[d.code,d.level])).toEqual([["W_DIM_ROOM_CLEAR",undefined]]);
+  const open=levels(sized,"room at (0,0) size 4000x3000");
+  expect(open.diagnostics.map(d=>[d.code,d.level])).toEqual([["W_DIM_ROOM_CLEAR",2]]);
+});
+
+it("explains a wall touching the outline and leaves a refused tiling to its own error", () => {
+  const inside = bedroom.replace("at (0,0) size 3650x3550", "at (100,100) size 3450x3350");
+  unavailable(inside,1);
+  expect(draw(inside).warnings[0]!.message).toContain("only touch");
+  expect(draw(axis(inside)).warnings).toEqual([]);
+  const refused=plan("room at (0,0) size 2000x2000 room at (4000,0) size 2000x2000 walls from rooms exterior 200 partition 100");
+  expect(compile(refused).diagnostics.map(d=>d.code)).toEqual(["E_ROOMS_NOT_TILING"]);
 });
 
 it("precharges room-by-wall work before it can cross the step limit", () => {

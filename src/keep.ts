@@ -1944,7 +1944,7 @@ function measureMinClear(
 
 /** A keep, an independent brief and the clear room stamp read the same wall bands.
  * The drawing needs opposing faces, whereas a keep measures the widest free interval. */
-export function roomWallCuts(r: RRoom, sc: WallScan) {
+export function roomWallCuts(r: RRoom, sc: WallScan, runs?: WallScan["straight"]) {
   chargeSteps(1 + sc.straight.length + sc.curved.length + sc.oblique.length);
   const X0 = halfOf(r.at.x);
   const X1 = halfOf(r.at.x + r.size.w);
@@ -1975,6 +1975,11 @@ export function roomWallCuts(r: RRoom, sc: WallScan) {
       if (endsInUnread(b)) why.ends_in_curved_or_oblique++;
       else why.not_spanning++;
       continue;
+    }
+    // Only a drawn dimension also needs the run's own reach before the joins.
+    if (runs) {
+      chargeSteps(1);
+      runs.push(b);
     }
     if (b.vertical) xCuts.push([x0, x1]);
     else yCuts.push([y0, y1]);

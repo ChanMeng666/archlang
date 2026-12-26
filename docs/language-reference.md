@@ -2908,12 +2908,18 @@ plan "Bedroom" {
 ```
 
 Width runs across the page and depth down it, so a quarter turn swaps the two.
-Only rectangular rooms get the extra line. Each side needs a straight wall
-spanning it. A door or a partial opening keeps the wall's face, while a
-fully open shared edge removes it. If a face is missing, a wall divides the
-floor or a run cannot be measured, the room keeps its area alone.
-`W_DIM_ROOM_CLEAR` gives the number of such rectangles on the storey. It
-also warns on a storey without rectangles. For the chain alone, omit `clear`.
+Only rectangular rooms get the extra line. Draw the room on the wall
+centrelines. A wall that only touches the room's outline does not count.
+Each inner face must run straight between the other two faces. A lining
+that thickens part of a wall changes the width along the room, so there
+is no single width to print. A door or a partial opening keeps the face.
+An `open between` or one or more `opening` statements that remove the whole
+clear length leave no face to measure.
+
+A missing face, a dividing wall or an unreadable run leaves the area alone.
+`W_DIM_ROOM_CLEAR` counts these rectangles on each storey. A plan with no
+rectangular rooms anywhere gets one warning. A polygon-only storey can
+share the setting with a storey of rectangles. For the chain alone, omit `clear`.
 `dims auto all` also leaves these sizes out.
 
 A chain's extent is the rooms' (the walls' when the plan has no rooms), and its

@@ -127,8 +127,8 @@ export const DRAFTING_ENTRIES = defineEntries({
   ),
   W_DIM_ROOM_CLEAR: w(
     "A clear room size is unavailable.",
-    "`dims auto rooms clear` prints a width and depth for a rectangular room bounded by four straight wall faces. It leaves out the size if an edge is open, a wall divides the room or a wall meeting it cannot be read as a spanning straight run. A storey without rectangles has no such size.",
-    "Check the four walls or use `dims auto rooms` for axes alone.",
+    "`dims auto rooms clear` prints a width and depth for a rectangular room bounded by four straight wall faces. A wall must reach inside the outline. Merely touching it does not count. A stepped face, a wall dividing the floor or openings covering an entire side leave no single size to print. A plan without rectangles warns once.",
+    "Use wall centrelines or `dims auto rooms` for axes alone.",
     "dims auto rooms clear\nroom at (0,0) size 4000x3000",
     "dims auto rooms\nroom at (0,0) size 4000x3000",
   ),

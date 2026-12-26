@@ -20,7 +20,7 @@
 
 import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
 import { placeRelational } from "./layout.js";
-import { dimensionRooms } from "./ir/room-sizes.js";
+import { dimensionRooms, isRectRoom, noRoomSizes } from "./ir/room-sizes.js";
 import { NAMED_EDGE, type WallsToCome } from "./room-clear.js";
 import {
   beforeRoomsReader,
@@ -908,6 +908,9 @@ export function resolveLevelsImpl(
     const terrain = siteBlock(ast)?.terrain;
     const erred = (ds: readonly Diagnostic[]): boolean => ds.some((d) => d.severity === "error");
     const clean = !erred(shared) && !levels.some((l) => erred(l.diagnostics)) && !erred(planKeeps) && !erred(planWide);
+    // The setting applies to the whole plan. Only missing faces are local to a storey.
+    if (clean && ast.autoDims === "rooms clear" && !levels.some((l) => l.ir.elements.some(isRectRoom)))
+      planWide.push(noRoomSizes());
     const misses =
       terrain &&
       clean &&
@@ -2838,7 +2841,7 @@ function resolveBody(
   if (ast.outdoorSchedule)
     chargeOutdoorSchedule(elements, zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined);
 
-  if (ast.autoDims === "rooms clear") dimensionRooms(elements, walls, diagnostics);
+  if (ast.autoDims === "rooms clear") dimensionRooms(elements, walls, diagnostics, extras.level === undefined);
   const fixtureTable = ast.fixtureSchedule ? fixtureSchedule(elements) : undefined;
 
   // 6. The sheet: resolve `paper` (+ the authored `scale`) into an operative scale
