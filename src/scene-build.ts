@@ -68,6 +68,7 @@ import {
   layoutChrome,
   northArrowBox,
   type PageMargins,
+  primInkInside,
 } from "./chrome-layout.js";
 import { northBearingDeg, sideOfNormal } from "./algebra/d4.js";
 import { axesNodes } from "./axes.js";
@@ -80,8 +81,9 @@ import { isVertical } from "./vertical.js";
 import { clippedArea, rectRing } from "./geometry/polygon.js";
 import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
-import { textWidth } from "./text-metrics.js";
-import { type Box, boxesMeet, type TextBox, textBox } from "./text-layout.js";
+import { inkWidth, textWidth } from "./text-metrics.js";
+import { thicknessRows } from "./thickness-note.js";
+import { type Box, boxesMeet, emptyBox, grow, LABEL_LINE_PITCH, type TextBox, textBox } from "./text-layout.js";
 import { curveOnSheet, dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
 import type { LabelGroup } from "./label-placement.js";
 import type { ElementNodes } from "./label-fit.js";
@@ -131,7 +133,7 @@ import type { Theme } from "./theme.js";
 /** Deterministic mm formatter for computed label text (round 2dp, strip zeros, no -0). */
 import { fmt2 as fmtMm } from "./num-format.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
-import { pushAll, spliceAll } from "./many.js";
+import { maxOf, pushAll, spliceAll } from "./many.js";
 
 /** Drawing bounds: each element contributes points via its registry `bounds`, and `lotLine`
  *  is the lot line this page draws ({@link drawnLotLine}). */
@@ -476,18 +478,12 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
         declared.length > 0
           ? declared
           : rooms.flatMap((r) =>
-              // A polygon room contributes every vertex coordinate on this axis — the
+              // A room contributes every vertex coordinate on this axis — the
               // room boundaries it actually has. `cleanTicks` dedupes and clips, so the
               // interior ones simply fall out; only those on the facade survive.
               // An arc-edged ring (card ARC2) contributes its authored vertices only: a point of
               // its tessellation is no room boundary.
-              r.edges
-                ? roomCorners(r).map((p) => (g.axis === "h" ? p.x : p.y))
-                : r.poly
-                  ? r.poly.map((p) => (g.axis === "h" ? p.x : p.y))
-                  : g.axis === "h"
-                    ? [r.at.x, r.at.x + r.size.w]
-                    : [r.at.y, r.at.y + r.size.h],
+              (r.edges ? roomCorners(r) : roomRing(r)).map((p) => (g.axis === "h" ? p.x : p.y)),
             );
       emitChain(g, cleanTicks(ticks, g.lo, g.hi), slotAt(1), sizes.dimFont, dims);
     }
@@ -920,13 +916,91 @@ function synthWallDims(
     // that side.
     const onPlusSide = thicknessSide(rep.a, rep.b, rep.n, rep.t, rooms, chained);
     const at = thicknessStation(rep, ir, reach, sizes.dimFont, onPlusSide ? rep.n : mul(rep.n, -1), openings, registry);
-    const half = mul(rep.n, rep.t / 2);
-    dims.push({
-      ...mkDim(add(at, half), add(at, mul(half, -1)), 0, text),
-      ...(onPlusSide ? { calloutFrom: true } : {}),
-    });
+    dims.push(figureAt(rep, at, onPlusSide, text));
     thickness.push({ rep, plus: onPlusSide, reach, text, chained });
   }
+}
+
+/** The thickness figure of run `r` at `at`, its number on the side of `r.n` when `plus`. */
+function figureAt(r: { n: Point; t: number }, at: Point, plus: boolean, text: string): RDim {
+  const half = mul(r.n, r.t / 2);
+  return {
+    ...mkDim(add(at, half), add(at, mul(half, -1)), 0, text),
+    ...(plus ? { calloutFrom: true } : {}),
+  };
+}
+
+/** The most rows the wall-thickness line is broken into: the ink of one figure (`dim`'s `drawCost`),
+ *  so a storey that writes it never draws more than the figures it replaces. */
+const NOTE_ROWS = 6;
+
+/**
+ * Card RM9.621: where the number of a wall-thickness figure would stand on a room's floor, the line
+ * of words that lists every wall thickness of the storey instead (`src/thickness-note.ts`), as one
+ * text outside the bottom chains. `undefined` when it has no clear place: the figures then stay.
+ *
+ * It stands under the outermost chain, measured from the bottom facade's outer face, else under the
+ * whole drawing (a garden); where those are taken, or would make the page outgrow its paper
+ * (`holds`), on the overall dimension's own row, one row left of its number. It starts at the building's corner, else just past the first
+ * axis line there; a row runs no further than the next axis line or the drawing's edge, and a line too
+ * wide for that is broken between groups.
+ * It keeps off the lot line and everything drawn so far (`nodes`) but the ground's own floor
+ * fill, which the chains cross too.
+ *
+ * Work: at most six places, each read against every axis and once against `nodes`; `holds` reads
+ * them for at most four.
+ */
+function thicknessBand(
+  ir: ResolvedPlan,
+  sizes: RenderSizes,
+  nodes: readonly SceneNode[],
+  lot: readonly Point[],
+  b: Bounds,
+  fill: string,
+  holds: (line: SceneNode) => boolean,
+): SceneNode | undefined {
+  const text = sheetText(ir.sheetText?.entries);
+  const walls = dimensionedWalls(ir);
+  const { lo, hi, outer } = sideGeoms(ir, measureExtent(ir)!).bottom;
+  const f = sizes.dimFont;
+  const chain = outer + chainOffset(sizes, ir.autoDims === "all" ? 2 : 0);
+  const under = chain + 2 * f;
+  /** A row's width: the estimate the lint reads it at, or the ink where that is wider (CJK). */
+  const wide = (row: string): number => Math.max(textWidth(row, f), inkWidth(row, f));
+  /** The first axis line right of `x`, else the drawing's right edge. */
+  const after = (x: number): number =>
+    (ir.axes ?? []).reduce((m, a) => (a.axis === "x" && a.pos > x && a.pos < m ? a.pos : m), Math.max(hi, b.maxX));
+  for (const y of [under, Math.max(under, b.maxY + 1.6 * f), chain + 0.7 * f]) {
+    for (const start of [lo, after(lo - f) + f / 2]) {
+      const own = y < under;
+      // On the overall row the line stands clear of the tick at the corner.
+      const x = own ? start + 0.6 * f : start;
+      const room = after(x - 0.4 * f) - 0.2 * f - x;
+      const rows = thicknessRows(walls, text, (row) => wide(row) <= room);
+      if (rows.length > (own ? 1 : NOTE_ROWS)) continue;
+      const pitch = f * LABEL_LINE_PITCH;
+      const prim: Extract<ScenePrim, { t: "text" }> = {
+        t: "text",
+        at: { x, y: y + ((rows.length - 1) * pitch) / 2 },
+        value: rows.join(" "),
+        size: f,
+        anchor: "start",
+        baseline: "central",
+        ...(rows.length > 1 ? { block: { lines: rows, pitch } } : {}),
+      };
+      const w = maxOf(rows.map(wide));
+      const box = bboxOf(textBox(prim, w).box);
+      const line: SceneNode = { layer: "dims", prim, paint: { fill }, marginInk: true };
+      if (
+        w <= room &&
+        !nodes.some((n) => (n.layer !== "floor" || n.prim.t === "line") && primInkInside(n.prim, box)) &&
+        !lot.some((a, i) => primInkInside({ t: "line", a, b: lot[(i + 1) % lot.length]! }, box)) &&
+        (own || holds(line))
+      )
+        return line;
+    }
+  }
+  return undefined;
 }
 
 /** One thickness figure as drawn before card AL5's re-station: how it was placed, its dimension, its node range. */
@@ -1042,27 +1116,20 @@ function restationThickness(
       // A rug is floor finish, as the rule and the label passes read it.
       for (const { el, from, to } of drawn) if (el.kind === "furniture" && !isSymbolElement(el)) own.fill(1, from, to);
       const all: Ink[] = [];
+      const ink = (ring: Point[]): number => all.push({ box: extentOfRing(ring), ring });
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i]!;
         if (own[i] || underLabels(n) || n.layerName === PROPERTY_LAYER) continue;
-        if (n.prim.t === "text") {
-          const tb = textBox(n.prim);
-          all.push({ box: tb.box, ring: tb.rect });
-        } else for (const ring of shapesOf(n.prim)) all.push({ box: extentOfRing(ring), ring });
+        if (n.prim.t === "text") ink(textBox(n.prim).rect);
+        else shapesOf(n.prim).forEach(ink);
       }
       for (const el of ir.elements) {
         if (el.kind !== "door") continue;
         // The tangent leaves on a curve, as every annotation pass reads them (`tangentDoorLeaves`,
         // Ruling B of #1019; card ARC1c), so no thickness figure moves with card ARC1b.
-        for (const leaf of tangentDoorLeaves(el as RDoor)) {
-          const ring = sectorOf(leaf);
-          all.push({ box: extentOfRing(ring), ring });
-        }
+        for (const leaf of tangentDoorLeaves(el as RDoor)) ink(sectorOf(leaf));
       }
-      for (const b of wallBands(drawnView(ir), 0)) {
-        const ring = rectRing(b);
-        all.push({ box: extentOfRing(ring), ring });
-      }
+      for (const b of wallBands(drawnView(ir), 0)) ink(rectRing(b));
       let vertices = 0;
       for (const ink of all) vertices += ink.ring.length;
       if (!spend(all.length + vertices)) break;
@@ -1130,11 +1197,7 @@ function restationThickness(
       if (station === null) continue;
       // The other side only where it has floor, probed as `thicknessSide` probes it.
       if (!picked && !rooms.some((room) => pointInRoomBox(add(station, mul(side, r.t * 1.5)), room))) continue;
-      const h = mul(r.n, r.t / 2);
-      const cand: RDim = {
-        ...mkDim(add(station, h), add(station, mul(h, -1)), 0, f.fig.text),
-        ...(plus ? { calloutFrom: true } : {}),
-      };
+      const cand = figureAt(r, station, plus, f.fig.text);
       const clear = clearAt(boxOfFigure(cand));
       if (clear === null) {
         stopped = true;
@@ -1164,13 +1227,8 @@ const bboxOf = (b: Box): BBox => ({ x: b.minX, y: b.minY, w: b.maxX - b.minX, h:
 
 /** The extent of a ring. */
 function extentOfRing(ring: readonly Point[]): Box {
-  const b: Box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
-  for (const p of ring) {
-    b.minX = Math.min(b.minX, p.x);
-    b.minY = Math.min(b.minY, p.y);
-    b.maxX = Math.max(b.maxX, p.x);
-    b.maxY = Math.max(b.maxY, p.y);
-  }
+  const b = emptyBox();
+  for (const p of ring) grow(b, p);
   return b;
 }
 
@@ -1353,6 +1411,7 @@ export function drawScene(
     .filter((el): el is RRoom | RVoid => el.kind === "room" || el.kind === "void")
     .map(roomBox);
   const floorAt = (p: Point): boolean => floorBoxes.some((r) => pointInRoomBox(p, r));
+  const drawnRooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   // Scheduled stamps reuse the table figures. Only additional stamp work uses the building-wide total.
   const rooms = plan.elements.filter((e): e is RRoom => e.kind === "room");
   const areas = plan.schedule ? withNetAreaBudget(() => measureRoomAreas(rooms, plan.walls)) : undefined;
@@ -1455,7 +1514,7 @@ export function drawScene(
         })),
       );
     } else {
-      for (const pushed of rendered) nodes.push(pushed);
+      pushAll(nodes, rendered);
     }
     drawnElements.push({ el, from: groupStart, to: nodes.length });
     // Pushed in ELEMENT order, so a plan with no ground produces exactly the group list
@@ -1541,34 +1600,117 @@ export function drawScene(
       ? { base: wallTheme.pocheBase, line: wallTheme.pocheHatch }
       : undefined;
   const ground = groundMaterialsUsed(outdoorEls);
-  const floors = floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room"));
+  const floors = floorMaterialsUsed(drawnRooms);
   const hatches = hatchesUsed(hatched, ground, floors, wallInk);
   // `floor boards` fields: their patterns are laid in plan mm, apart from `hatches`.
-  const boardFields = boardsFieldsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room"));
+  const boardFields = boardsFieldsUsed(drawnRooms);
   // A demolished `load_bearing` wall's band (RM9.63) is its core alone, drawn before every wall: under
   // the standing walls' fills, so it never reads as a mark on a wall that stands on the same line.
   // Ahead of the dashed outline and on a layer of its own because the SVG groups a pass by layer in
   // order of first appearance: after the outline it would be one group painted over all the walls.
   const demolishedBand = coreBandNodes(demolished, ctxFor("wall"), work, true);
-  for (const pushed of demolishedBand) nodes.push(pushed);
+  pushAll(nodes, demolishedBand);
   // Both calls' joins, for an export (`Scene.walls`).
   const keptJoins: KeptJoin[] | undefined = keepJoins ? [] : undefined;
   for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work, keptJoins)) {
     nodes.push({ ...pushed, layer: "wallFill" });
   }
-  for (const pushed of lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work, keptJoins))
-    nodes.push(pushed);
+  pushAll(nodes, lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work, keptJoins));
   // A `retaining` wall's soil band (BW15.5), every marked wall in source order but a demolished one,
   // which holds no soil (RM-D210). Its pattern is in the scene's list, so the SVG defines it, but not
   // in the legend's: the band has no legend row (RM-D205).
   const retaining = ir.walls.filter((w) => w.retaining !== undefined && w.status !== "demolish");
-  for (const w of retaining) for (const pushed of soilBandNodes(w, ctxFor("wall"), work)) nodes.push(pushed);
+  for (const w of retaining) pushAll(nodes, soilBandNodes(w, ctxFor("wall"), work));
   // The `load_bearing` walls' core band (RM9.63) over every standing wall's fill and face: an
   // annotation's mark, which no measurement reads. The same walls and cuts as the faces above. A
   // plan with none pushes nothing.
   const coreBands = [...demolishedBand, ...coreBandNodes(standing, ctxFor("wall"), work)];
-  for (const pushed of coreBands.slice(demolishedBand.length)) nodes.push(pushed);
+  pushAll(nodes, coreBands.slice(demolishedBand.length));
   const sceneHatches = retaining.length > 0 ? hatchesUsed(hatched, [...ground, "soil"], floors, wallInk) : hatches;
+
+  // Opt-in sheet tables (`schedule rooms` / `legend`) — derived closed-form from the plan
+  // (see `sheet-tables.ts`). Computed before chrome layout because the table heights are
+  // what grow the bottom margin; a plan that opts into neither passes null and every
+  // margin below reduces to the previous arithmetic, so its bytes are unchanged.
+  // `drawingOnly` (CompileOptions): the drawing without its sheet furniture. The title block, the
+  // storey stamp, the tables and notes and the paper page are all left out, so the page is the
+  // content box a plan without `paper` gets; absent, every expression below is what it was.
+  const furnished = opts.drawingOnly !== true;
+  const areaNote = furnished && stampNeedsNote;
+  // The `demolished` and `new` swatches are walls as drawn: in a `style wall { stroke }` pen, in
+  // that pen (`ctxFor("wall")`). With no such style no entry carries a pen, so its bytes are unchanged.
+  const wallPen = styledByKind.get("wall")?.wallStroke;
+  // A plain `legend` lists what the drawing needs explained and no fixture symbol; `legend all`
+  // lists the fixtures too (SR7.34). `drawnLegend` drops a plain legend with nothing to list.
+  const legendAll = ir.legendAll === true;
+  const legendData =
+    furnished && ir.legend
+      ? drawnLegend(
+          legendEntries(
+            hatches,
+            ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
+            demolished.length > 0,
+            ir.elements,
+            wording,
+            fresh,
+            legendAll,
+            boardsLegendFields(drawnRooms),
+            coreBands.length > 0,
+          ).map((e) =>
+            (e.kind === "demolished" || e.kind === "new" || e.kind === "load_bearing") &&
+            wallPen !== undefined &&
+            wallPen !== theme.wallStroke
+              ? { ...e, pen: wallPen }
+              : e,
+          ),
+          legendAll,
+        )
+      : null;
+
+  const chromeOf = (drawn: readonly SceneNode[]) =>
+    layoutChrome({
+      bounds: b,
+      refDim,
+      baseMargin: sizes.margin,
+      areaNote,
+      nodes: drawn,
+      title: furnished ? ir.title : undefined,
+      scale: furnished ? ir.scale : undefined,
+      hasPaper: !!ir.sheet,
+      schedule: furnished && areas ? roomScheduleFromAreas(rooms, ir.zones, areas, plan._roomUnions) : null,
+      legend: legendData,
+      ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
+      ...(furnished && ir.outdoorSchedule ? { outdoor: outdoorSchedule(ir.elements, ir.zones) } : {}),
+      ...(furnished && ir.fixtureTable ? { fixtures: ir.fixtureTable } : {}),
+      ...(furnished && ir.notes ? { notes: ir.notes } : {}),
+      ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
+      ...(ir.hide ? { hide: ir.hide } : {}),
+      // Multi-storey: stamp the page with its storey, so a drawing SET is readable (a plan
+      // with no `level` block passes nothing and its chrome is byte-identical).
+      ...(furnished && ir.level !== undefined
+        ? { level: { level: ir.level, ...(ir.levelName !== undefined ? { name: ir.levelName } : {}) } }
+        : {}),
+    });
+
+  /** The laid-out content under these page margins. */
+  const contentOf = (m: PageMargins) => ({
+    x: b.minX - m.left,
+    y: b.minY - m.top,
+    w: drawW + m.left + m.right,
+    h: drawH + m.top + m.bottom,
+  });
+  /** The paper, in plan mm; none without a sheet. */
+  const paper = furnished &&
+    ir.sheet && { w: ir.sheet.widthMm * ir.sheet.denom, h: ir.sheet.heightMm * ir.sheet.denom };
+
+  // Positioning axes (定位轴线) — the author-declared datum grid. Drawn AFTER the dims
+  // so the bubbles can be placed outside whatever dimension chains exist on each side
+  // (measured on the `dims` pass alone — the axis nodes we are about to add must not
+  // push themselves further out). `layoutChrome` below then sees both bands, so the page
+  // grows to contain the bubbles. No `axes` block → nothing emitted, output unchanged.
+  const drawAxes = (to: SceneNode[]): void => {
+    if (ir.axes) pushAll(to, axesNodes(ir.axes, b, sizes, theme, dimReach(b, to, ["dims"])));
+  };
 
   // `dims auto …` — synthesize dimension strings (presentation only; never touches
   // the IR, bounds, describe() or lint()). Every chain sits OUTSIDE the building,
@@ -1580,31 +1722,60 @@ export function drawScene(
   // thickness figures are re-stationed after the labels, and they are no chain, so these are the
   // chains `W_ANNOTATION_OVERLAP` reads.
   let chains: ReturnType<typeof chainLines>;
-  if (ir.autoDims) {
-    const dimDef = registry.byKind.get("dim");
-    if (dimDef) {
-      const dimCtx = ctxFor("dim");
-      const laid = synthDims(plan, sizes, runtime.registry, true);
-      thicknessLaid = laid.thickness;
-      chains = chainLines(laid.dims, sizes, work);
-      for (const dm of laid.dims) {
-        const from = nodes.length;
-        // A shared curve already has its nodes and CAD part in drawnElements. Its empty
-        // range keeps the surviving line in place for overlap lint without drawing twice.
-        if (!dm._curve) for (const pushed of dimDef.render(dm, dimCtx)) nodes.push(pushed);
-        autoDims.push({ el: dm, from, to: nodes.length });
+  const dimDef = registry.byKind.get("dim");
+  // Draws the wall-thickness figures again, one entry of `dims` for each and `null` for one left out.
+  // They are the last dimensions drawn, so their nodes are one run at the end of `autoDims`.
+  const redrawFigures = (dims: readonly (RDim | null)[]): void => {
+    const first = autoDims.length - dims.length;
+    const { from } = autoDims[first]!;
+    const to = autoDims[autoDims.length - 1]!.to;
+    const redrawn: SceneNode[] = [];
+    const entries: ElementNodes[] = [];
+    for (const dm of dims) {
+      if (!dm) continue;
+      const at = from + redrawn.length;
+      for (const pushed of dimDef!.render(dm, ctxFor("dim"))) redrawn.push(pushed);
+      entries.push({ el: dm, from: at, to: from + redrawn.length });
+    }
+    spliceAll(nodes, from, to - from, redrawn);
+    spliceAll(autoDims, first, dims.length, entries);
+  };
+  if (ir.autoDims && dimDef) {
+    const dimCtx = ctxFor("dim");
+    const laid = synthDims(plan, sizes, runtime.registry, true);
+    thicknessLaid = laid.thickness;
+    chains = chainLines(laid.dims, sizes, work);
+    for (const dm of laid.dims) {
+      const from = nodes.length;
+      // A shared curve already has its nodes and CAD part in drawnElements. Its empty
+      // range keeps the surviving line in place for overlap lint without drawing twice.
+      if (!dm._curve) pushAll(nodes, dimDef.render(dm, dimCtx));
+      autoDims.push({ el: dm, from, to: nodes.length });
+    }
+    // The figures outside every room, `null` for one whose number is on a room's floor: those give
+    // way to the line of words, when it has a place (card RM9.621).
+    const boxes = thicknessLaid.length > 0 ? rooms.map(roomBox) : [];
+    const outside = laid.dims.slice(laid.dims.length - thicknessLaid.length).map((dm) => {
+      const { at } = dimTextPrim(dm, sizes, wording.mm);
+      return boxes.some((r) => pointInRoomBox(at, r)) ? null : dm;
+    });
+    if (outside.includes(null)) {
+      const line = thicknessBand(plan, sizes, nodes, lotLine ?? [], b, dimCtx.theme.dim, (more) => {
+        // A page that would outgrow its paper with the line below the chains does not get it there.
+        if (!paper) return true;
+        const drawn = [...nodes, more];
+        drawAxes(drawn);
+        const page = contentOf(chromeOf(drawn).margin);
+        return page.w <= paper.w && page.h <= paper.h;
+      });
+      if (line) {
+        redrawFigures(outside);
+        thicknessLaid = thicknessLaid.filter((_, i) => outside[i]);
+        nodes.push(line);
       }
     }
   }
-
-  // Positioning axes (定位轴线) — the author-declared datum grid. Emitted AFTER the dims
-  // so the bubbles can be placed outside whatever dimension chains exist on each side
-  // (measured on the `dims` pass alone — the axis nodes we are about to add must not
-  // push themselves further out). `layoutChrome` below then sees both bands, so the page
-  // grows to contain the bubbles. No `axes` block → nothing emitted, output unchanged.
-  if (ir.axes && ir.axes.length > 0) {
-    pushAll(nodes, axesNodes(ir.axes, b, sizes, theme, dimReach(b, nodes, ["dims"])));
-  }
+  drawAxes(nodes);
 
   // The lot line, after the axes so the two datum conventions read in a stable order, and
   // before the label pass. The label passes do NOT skip `C-PROP`: `underLabels`
@@ -1658,13 +1829,11 @@ export function drawScene(
   // A wall-thickness figure `dims auto` wrote over a room's name or area figure, as the labels
   // finally stand, moves to a place clear of everything drawn so far, or is not drawn (card AL5,
   // `restationThickness`), on what is left of the label passes' count. Only when one moved or was
-  // left out are the thickness figures' nodes drawn again, so every other plan keeps its bytes.
-  // They are the last dimensions drawn, so their nodes are one run at the end of `autoDims`, one
-  // entry per thickness. What it decided is kept beside the Scene (`drawnAutoDims`) for the lint.
+  // left out are the thickness figures' nodes drawn again (`redrawFigures`), so every other plan keeps
+  // its bytes. What it decided is kept beside the Scene (`drawnAutoDims`) for the lint.
   let unplacedThickness: UnplacedThickness[] = [];
   const firstFigure = autoDims.length - thicknessLaid.length;
-  const dimDef = registry.byKind.get("dim");
-  if (thicknessLaid.length > 0 && firstFigure >= 0 && dimDef) {
+  if (thicknessLaid.length > 0) {
     const figures = thicknessLaid.map((fig, i): DrawnFigure => {
       const e = autoDims[firstFigure + i]!;
       return { fig, dm: e.el as RDim, from: e.from, to: e.to };
@@ -1680,19 +1849,7 @@ export function drawScene(
       leaders,
     );
     if (placed.changed) {
-      const dimCtx = ctxFor("dim");
-      const from = figures[0]!.from;
-      const to = figures[figures.length - 1]!.to;
-      const redrawn: SceneNode[] = [];
-      const entries: ElementNodes[] = [];
-      for (const dm of placed.dims) {
-        if (!dm) continue;
-        const at = from + redrawn.length;
-        for (const pushed of dimDef.render(dm, dimCtx)) redrawn.push(pushed);
-        entries.push({ el: dm, from: at, to: from + redrawn.length });
-      }
-      spliceAll(nodes, from, to - from, redrawn);
-      spliceAll(autoDims, firstFigure, autoDims.length - firstFigure, entries);
+      redrawFigures(placed.dims);
       unplacedThickness = placed.unplaced;
     }
   }
@@ -1701,71 +1858,10 @@ export function drawScene(
   // so nothing above reads where it went; a plan with no labelled route shown is untouched.
   placeRouteLabels(nodes, drawnElements, ir, sizes, b);
 
-  // Opt-in sheet tables (`schedule rooms` / `legend`) — derived closed-form from the plan
-  // (see `sheet-tables.ts`). Computed before chrome layout because the table heights are
-  // what grow the bottom margin; a plan that opts into neither passes null and every
-  // margin below reduces to the previous arithmetic, so its bytes are unchanged.
-  // `drawingOnly` (CompileOptions): the drawing without its sheet furniture. The title block, the
-  // storey stamp, the tables and notes and the paper page are all left out, so the page is the
-  // content box a plan without `paper` gets; absent, every expression below is what it was.
-  const furnished = opts.drawingOnly !== true;
-  const areaNote = furnished && stampNeedsNote;
-  // The `demolished` and `new` swatches are walls as drawn: in a `style wall { stroke }` pen, in
-  // that pen (`ctxFor("wall")`). With no such style no entry carries a pen, so its bytes are unchanged.
-  const wallPen = styledByKind.get("wall")?.wallStroke;
-  // A plain `legend` lists what the drawing needs explained and no fixture symbol; `legend all`
-  // lists the fixtures too (SR7.34). `drawnLegend` drops a plain legend with nothing to list.
-  const legendAll = ir.legendAll === true;
-  const legendData =
-    furnished && ir.legend
-      ? drawnLegend(
-          legendEntries(
-            hatches,
-            ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
-            demolished.length > 0,
-            ir.elements,
-            wording,
-            fresh,
-            legendAll,
-            boardsLegendFields(ir.elements.filter((e): e is RRoom => e.kind === "room")),
-            coreBands.length > 0,
-          ).map((e) =>
-            (e.kind === "demolished" || e.kind === "new" || e.kind === "load_bearing") &&
-            wallPen !== undefined &&
-            wallPen !== theme.wallStroke
-              ? { ...e, pen: wallPen }
-              : e,
-          ),
-          legendAll,
-        )
-      : null;
-
   // Page chrome (scale bar + title block) sits below the dimension band; the page
   // margins grow per-side so neither the chrome nor any dimension clips (shared with
   // the SVG/PDF backends via the one layoutChrome source).
-  let chrome = layoutChrome({
-    bounds: b,
-    refDim,
-    baseMargin: sizes.margin,
-    areaNote,
-    nodes,
-    title: furnished ? ir.title : undefined,
-    scale: furnished ? ir.scale : undefined,
-    hasPaper: !!ir.sheet,
-    schedule: furnished && areas ? roomScheduleFromAreas(rooms, ir.zones, areas, plan._roomUnions) : null,
-    legend: legendData,
-    ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
-    ...(furnished && ir.outdoorSchedule ? { outdoor: outdoorSchedule(ir.elements, ir.zones) } : {}),
-    ...(furnished && ir.fixtureTable ? { fixtures: ir.fixtureTable } : {}),
-    ...(furnished && ir.notes ? { notes: ir.notes } : {}),
-    ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
-    ...(ir.hide ? { hide: ir.hide } : {}),
-    // Multi-storey: stamp the page with its storey, so a drawing SET is readable (a plan
-    // with no `level` block passes nothing and its chrome is byte-identical).
-    ...(furnished && ir.level !== undefined
-      ? { level: { level: ir.level, ...(ir.levelName !== undefined ? { name: ir.levelName } : {}) } }
-      : {}),
-  });
+  let chrome = chromeOf(nodes);
   let m = chrome.margin;
 
   // The page. Without a sheet it is the content box (drawing + grown margins) — the
@@ -1773,18 +1869,18 @@ export function drawScene(
   // denominator) and the content box is centred on it; if the laid-out content is
   // bigger than the sheet (an authored scale we warned about with `W_SCALE_OVERFLOW`)
   // the page grows to contain it, so a drawing is never clipped to make a sheet fit.
-  let content = { x: b.minX - m.left, y: b.minY - m.top, w: drawW + m.left + m.right, h: drawH + m.top + m.bottom };
+  let content = contentOf(m);
   let sheet: SceneSheet | undefined;
-  if (furnished && ir.sheet) {
-    const pageW = Math.max(ir.sheet.widthMm * ir.sheet.denom, content.w);
-    const pageH = Math.max(ir.sheet.heightMm * ir.sheet.denom, content.h);
+  if (ir.sheet && paper) {
+    const pageW = Math.max(paper.w, content.w);
+    const pageH = Math.max(paper.h, content.h);
     const page = {
       x: content.x + (content.w - pageW) / 2,
       y: content.y + (content.h - pageH) / 2,
       w: pageW,
       h: pageH,
     };
-    const grown = pageW > ir.sheet.widthMm * ir.sheet.denom || pageH > ir.sheet.heightMm * ir.sheet.denom;
+    const grown = pageW > paper.w || pageH > paper.h;
     sheet = { ...ir.sheet, page, grown };
     // On a sheet the bottom chrome belongs in the sheet's corners, not beside the plan —
     // but only when the corner band is provably clear of the drawing (see the helper).
@@ -1799,7 +1895,7 @@ export function drawScene(
   if (chrome.tables) {
     // A legend swatch's tint is read with the theme its element is drawn with (`SwatchThemes`).
     const swatchThemes = { room: ctxFor("room").theme, outdoor: ctxFor("outdoor").theme };
-    for (const pushed of sheetTableNodes(chrome.tables, theme, sizes, wording, swatchThemes)) nodes.push(pushed);
+    pushAll(nodes, sheetTableNodes(chrome.tables, theme, sizes, wording, swatchThemes));
   }
 
   // The north arrow (card AL1): its historical spot when that is clear of the dimension and
@@ -1828,7 +1924,7 @@ export function drawScene(
       chrome = { ...chrome, margin: placed.margin, north: placed.north };
     if (placed.margin !== m) {
       m = placed.margin;
-      content = { x: b.minX - m.left, y: b.minY - m.top, w: drawW + m.left + m.right, h: drawH + m.top + m.bottom };
+      content = contentOf(m);
     }
     // `drawingOnly` on a plan with `paper`: the sizes are the sheet's, so the arrow (placed for the
     // sheet's margins) can stand past the content box, which is now the page. Grow the margins to
@@ -1845,7 +1941,7 @@ export function drawScene(
       if (held.top !== m.top || held.right !== m.right || held.bottom !== m.bottom || held.left !== m.left) {
         m = held;
         chrome = { ...chrome, margin: m };
-        content = { x: b.minX - m.left, y: b.minY - m.top, w: drawW + m.left + m.right, h: drawH + m.top + m.bottom };
+        content = contentOf(m);
       }
     }
   }
@@ -1859,7 +1955,7 @@ export function drawScene(
   // shifts the page or chrome. Off by default — never on the shipped-SVG path.
   if (walks && opts.overlays?.includes("circulation")) {
     // The walks describe() measures: the plan after the demolition (B3b).
-    for (const pushed of walks.nodes(plan, theme, sizes, arrivals)) nodes.push(pushed);
+    pushAll(nodes, walks.nodes(plan, theme, sizes, arrivals));
   }
 
   // Annotate only: the figure of each `dims auto` dimension carries what it says in words (backlog
