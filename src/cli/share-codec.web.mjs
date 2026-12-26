@@ -19,7 +19,7 @@
 /**
  * The hash param that opens the playground in edit mode (the source beside the drawing), as
  * `#z=<payload>&edit`. The playground opens in view mode without it; its `#z=` reader parses the
- * plan out of the hash either way (`hasEditFlag` in `playground/src/share.ts`).
+ * plan out of the hash either way (`hasEditFlag` in `playground/src/share-write.ts`).
  */
 export const PLAYGROUND_EDIT_FLAG = "edit";
 

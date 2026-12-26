@@ -15,7 +15,7 @@
  * Loaded with edit mode (edit-mode.ts imports it), never on the view path or by `embed.html`.
  */
 import { escapeHtml } from "./escape.js";
-import { createShortLink, encodeSrc, SHORT_LINK_TIMEOUT_MS } from "./share.js";
+import { createShortLink, encodeSrc, SHORT_LINK_TIMEOUT_MS } from "./share-write.js";
 import { NOT_A_PLAN_CODES } from "../worker/share-core.js";
 import { eventCodes } from "../worker/event-core.js";
 

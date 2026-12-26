@@ -23,7 +23,8 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } fro
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { b64urlToBytes, hasEditFlag, srcFromHash } from "../playground/src/share.js";
+import { b64urlToBytes, srcFromHash } from "../playground/src/share.js";
+import { hasEditFlag } from "../playground/src/share-write.js";
 import { PLAYGROUND_LIB_DIR, planLinks, playgroundLibs } from "../src/cli/link.js";
 import { decodePlanHash, encodePlanHash, PLAYGROUND_EDIT_FLAG, PLAYGROUND_ORIGIN } from "../src/cli/share-codec.mjs";
 import { runArch } from "./helpers/cli.js";

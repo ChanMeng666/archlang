@@ -8,7 +8,8 @@
  * path carries none of it.
  */
 import type { PageMap, PanZoom } from "./pan-zoom.js";
-import { parseViewBox, stageBox, stageFrame } from "./stage-size.js";
+import { stageBox } from "./stage-size.js";
+import { parseViewBox, stageFrame } from "./stage-frame.js";
 import { showSvgInStage, sizeFromViewBox } from "./viewer.js";
 
 /**
