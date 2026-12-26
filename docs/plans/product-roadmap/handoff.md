@@ -17,6 +17,8 @@
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63](v3.md#agent-design) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
+**规划更新（2026-12-26，[RM-D444](rulings.md#rm-d444)）。** 用[分工表](design/spatial-review.md)查 L01–L31。新增 AF97–AF103 接在 [v3 代理设计](v3.md#agent-design)，沿用当前车道优先级。AF37、AF41、AF59、AF60 和 RM9.584 按原位补验。AF75 的验收留到恢复时。此次只更新计划。
+
 **第二波已收尾（2026-12-26，[RM-D442](rulings.md#rm-d442)），下一阶段在新窗口开始。** 七十多张卡合入，余项在各卡“余下”行。沿用只用 Claude（[RM-D436](rulings.md#rm-d436)）、协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 排重（草稿 PR 即认领）。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
 
 | 车道 | 卡（按序） | 主要文件 |
@@ -24,7 +26,7 @@
 | 先做 | [RM9.598](cards.md#rm9-598)（嵌入页只剩 70 字节）；[RM9.593](cards.md#rm9-593)；[RM9.587](cards.md#rm9-587)、[RM9.597](cards.md#rm9-597) | `src/`、`scripts/` |
 | 核心 | [RM9.510](cards.md#rm9-510)（#2435，等作者改三处），后 [RM9.600](cards.md#rm9-600)；[RM9.586](cards.md#rm9-586)、[RM9.590](cards.md#rm9-590) | `src/geometry/`、`src/analyze/` |
 | 检查 | [RM9.581](cards.md#rm9-581)、[RM9.594](cards.md#rm9-594) | `src/lint/` |
-| 3D | [RM9.584](cards.md#rm9-584) | `mesh/` |
+| 3D | [RM9.584](cards.md#rm9-584)（先核对 #2431 已修楼梯，缺口再补） | `mesh/` |
 | MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后量）；[RM9.589](cards.md#rm9-589)、[RM9.585](cards.md#rm9-585)；[RM4.2](cards.md#rm4-2)、[RM7.1](cards.md#rm7-1) 余下 | `packages/mcp-worker/`、`src/export/` |
 | 命令行与编辑器 | [RM9.582](cards.md#rm9-582)、[RM9.583](cards.md#rm9-583)；[RM2.3](cards.md#rm2-3) 余下；[RM9.592](cards.md#rm9-592)、[RM9.595](cards.md#rm9-595) | `src/cli/`、`src/lsp.ts` |
 | 测试 | [RM9.599](cards.md#rm9-599)（vitest 4，安全提醒）；[RM9.601](cards.md#rm9-601)、[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
