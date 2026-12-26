@@ -16,7 +16,8 @@
  *     round it or not at all. Ground set further back leaves the line whole.
  *  3. The ends count as closed only when the exterior walls with those pieces leave **no room out**, on the
  *     reading the rule already uses (`roomsOutside`, `src/analyze/open-shell.ts`). It is asked of the whole
- *     storey: with any room still outside, nothing is closed.
+ *     storey. If a reported hole alone keeps it open, the same check with the hole bridged can still clear
+ *     the uninterrupted eaves beside it ({@link eavesBesideHoles}).
  *
  * This only ever takes warnings away. Where the walls leave no gap to pair (one straight gable standing alone, the other not
  * written: `openShells` reads walls on one straight line as no shell), there is none to take, and no warning is no
@@ -40,7 +41,8 @@ import { outdoorsOf } from "../analyze/access-graph.js";
 import { isOpenAir } from "../analyze/room-kinds.js";
 import { carriedOver, type CarriedRoof, type FloorLine, type PlanBox, roofedOver } from "../analyze/carried-roof.js";
 import { charge } from "../analyze/ring-charge.js";
-import type { OpenShells, OpenShellsRefused, ShellEnd } from "../analyze/open-shell.js";
+import type { GapEnds, OrderedEnd } from "./gap-places.js";
+import { endsOfWall, type OpenShells, type OpenShellsRefused, type ShellEnd } from "../analyze/open-shell.js";
 import { roomsOutside } from "./outside-rooms.js";
 import type { FaceRoom } from "../analyze/wall-faces.js";
 import type { Point } from "../ast.js";
@@ -119,6 +121,8 @@ export interface EndAtRoof {
 
 /** What the roofs of the storeys below close of a storey's open shells. */
 export interface RingByRoof {
+  /** The walls supplied by the roof, including the breaks for open air. */
+  pieces: readonly RWall[];
   /** The ends that reach a line or stop short of one, by {@link endKey}. */
   ends: ReadonlyMap<string, EndAtRoof>;
   /** Ends strictly inside the shared edge of two indoor rooms, no open-air ground on the wall's line, or
@@ -431,6 +435,67 @@ function piecesOfRoof(
   return out;
 }
 
+/** Does this straight wall end point exactly at the other along one axis? A curved end has no straight continuation. */
+function faces({ wall, which, at }: ShellEnd, to: Point): boolean {
+  const { from, seg } = endsOfWall(wall)[which]!;
+  if (wall.arcs?.[seg]) return false;
+  return (
+    (from.x === at.x && at.x === to.x && (at.y - from.y) * (to.y - at.y) > 0) ||
+    (from.y === at.y && at.y === to.y && (at.x - from.x) * (to.x - at.x) > 0)
+  );
+}
+
+/** A single uninterrupted piece of the roof line spans these ends, even if a gable runs past the line. */
+function spans(roof: RingByRoof, gap: GapEnds): boolean {
+  const [a, b] = gap;
+  const met = roof.ends.get(endKey(a));
+  if (!met?.reaches || met.short) return false;
+  const { axis, at } = met.line;
+  const o = axis === "x" ? "y" : "x";
+  const lo = Math.min(a.at[o], b.at[o]);
+  const hi = Math.max(a.at[o], b.at[o]);
+  if (lo === hi) return false;
+  charge(gap.length + roof.pieces.length);
+  return (
+    gap.every((e) => {
+      const other = roof.ends.get(endKey(e));
+      return other?.reaches && !other.short && other.line === met.line;
+    }) &&
+    roof.pieces.some(({ points: [p, q] }) => p![axis] === at && q![axis] === at && p![o] <= lo && q![o] >= hi)
+  );
+}
+
+/**
+ * A hole in a gable keeps the storey open. Ask the same whole-storey question once more with only
+ * the reported, straight, facing holes bridged by thin lines. Keep those warnings. Only a gap spanned
+ * by an actual roof piece may go, and only if the trial leaves no room outside (RM9.624). In particular
+ * a missing gable, an open annex or a room past the line cannot be excused by two ends reaching it.
+ */
+export function eavesBesideHoles(
+  ctx: LintContext,
+  roof: RingByRoof,
+  gaps: readonly GapEnds[],
+  turns: ReadonlyMap<OrderedEnd, Point>,
+): Set<ShellEnd> | OpenShellsRefused | undefined {
+  if (!roof.pieces.length) return;
+  chargeSteps(gaps.length);
+  const holes: RWall[] = [];
+  const eaves = new Set<ShellEnd>();
+  for (const gap of gaps) {
+    const [a, b] = gap;
+    if (turns.has(a)) continue;
+    if (spans(roof, gap)) eaves.add(a);
+    else if (gap.length === 2 && faces(a, b.at) && faces(b, a.at)) {
+      holes.push({ ...roof.pieces[0]!, id: `hole|${holes.length}`, thickness: LINE_MM, points: [a.at, b.at] });
+    }
+  }
+  if (!holes.length || !eaves.size) return;
+  chargeSteps(ctx.ir.walls.length + roof.pieces.length + holes.length + ctx.rooms.length);
+  const trial = roomsOutside([...ctx.ir.walls, ...roof.pieces, ...holes], ctx.rooms);
+  if ("refused" in trial) return trial;
+  return trial.rooms.length === 0 ? eaves : undefined;
+}
+
 /**
  * The storey's open shells against the roofs carried onto it; `undefined` with none carried. `"budget"`: the
  * step meter ran out (`"plan-budget"`: the whole plan's total did); `refused`: the second reading of
@@ -456,11 +521,11 @@ export function ringByRoof(
   });
   if (run.stop) return run.stop;
   const { pieces, past, air, ground } = run.value;
-  if (pieces.length === 0) return { ends, interior, closed: false, left: open.rooms, air };
+  if (pieces.length === 0) return { pieces, ends, interior, closed: false, left: open.rooms, air };
   const left = roomsOutside([...ctx.ir.walls, ...pieces], ctx.rooms, ground);
   if ("refused" in left) return left;
   // Ground the ring closes round, as behind a wall written along the eaves, has no wall asked for between it and
   // the rooms: a room may stand open to it.
   if (!left.groundInside) for (const key of past) interior.add(key);
-  return { ends, interior, closed: left.rooms.length === 0, left: left.rooms, air };
+  return { pieces, ends, interior, closed: left.rooms.length === 0, left: left.rooms, air };
 }

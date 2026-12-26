@@ -115,7 +115,16 @@ import { DOOR_HEAD } from "../../datum.js";
 import { capFirst } from "../../naming.js";
 import type { EnclosureBudgetCap } from "../coverage.js";
 import { mm } from "../measure.js";
-import { airRings, endKey, groundOnWay, MEETS_ROOF_MM, onEaves, type RingByRoof, ringByRoof } from "../ring-by-roof.js";
+import {
+  airRings,
+  eavesBesideHoles,
+  endKey,
+  groundOnWay,
+  MEETS_ROOF_MM,
+  onEaves,
+  type RingByRoof,
+  ringByRoof,
+} from "../ring-by-roof.js";
 import { cite } from "../rule-ref.js";
 import { maxOf, minOf } from "../../many.js";
 
@@ -1948,7 +1957,8 @@ function roofWords(
  * **Where a roof closes the ring.** On a storey under the roof of a storey below, a gap whose ends both reach
  * the line where that roof meets this floor is no gap, when the walls and the line leave no room out.
  * An end between two such enclosed rooms, with no open-air ground on its wall's line (or none on the gap, where the
- * two rooms cover it whole), is then internal and needs no roof contact ({@link ringByRoof}); else every warning stays, and says how far an end stops inside the line. Where the roofs
+ * two rooms cover it whole), is then internal and needs no roof contact ({@link ringByRoof}). A hole can leave the eaves beside it closed
+ * ({@link eavesBesideHoles}). A warning that stays says how far an end stops inside the line. Where the roofs
  * or the second reading of the walls pass the storey's budget nothing is dropped; where the plan's total stopped them
  * no gap of the storey is reported. The coverage report says so.
  *
@@ -2039,7 +2049,15 @@ export const exteriorRingOpen: LintRule = {
         )
       : undefined;
     if (settled?.stop) skipPlaced(ctx);
-    const { gaps, alone } = settled && !settled.stop ? settled.value : (near ?? byNearness());
+    const placedEnds = settled && !settled.stop ? settled.value : undefined;
+    const { gaps, alone } = placedEnds ?? near ?? byNearness();
+    let covered: Set<ShellEnd> | undefined;
+    if (placedEnds && roof && !roof.closed && gaps.length > 1) {
+      const trial = drawStorey(steps, 0, () => eavesBesideHoles(ctx, roof, placedEnds.gaps, placedEnds.turns));
+      if (trial.stop) skipPlaced(ctx);
+      else if (trial.value && "refused" in trial.value) skipRefused(ctx, trial.value);
+      else covered = trial.value;
+    }
     const singles = alone
       .filter((end) => open(end))
       .map((end) => {
@@ -2056,13 +2074,17 @@ export const exteriorRingOpen: LintRule = {
         };
       });
     // The outermost two ends of each gap first, then those between them on its line.
-    const left = (gaps as readonly GapEnds[]).filter((gap) => open(...gap));
+    const left = (gaps as readonly GapEnds[]).filter((gap) => !covered?.has(gap[0]) && open(...gap));
     const between = left.map(([a, b, ...more]) => {
       // West or north end first, so the quoted wall reads the way a person writes one.
       const [p, q] = [a.at, b.at].sort((m, k) => Math.round(m.x) - Math.round(k.x) || m.y - k.y) as [Point, Point];
       const span = Math.sqrt(squaredGap(p, q));
       const stmt = `wall exterior thickness ${mm(a.wall.thickness)} { (${mm(p.x)},${mm(p.y)}) (${mm(q.x)},${mm(q.y)}) }`;
       const axial = Math.abs(p.x - q.x) < EPS || Math.abs(p.y - q.y) < EPS;
+      const turn = placedEnds?.turns.get(a);
+      const continuation = turn
+        ? ` The same gap continues round the corner to the wall end at (${mm(turn.x)}, ${mm(turn.y)}).`
+        : "";
       const { said, hints } = roofWords(ctx, [a, b, ...more], roof);
       return {
         order: a.order,
@@ -2070,12 +2092,14 @@ export const exteriorRingOpen: LintRule = {
           severity: "warning" as const,
           code: "W_EXTERIOR_RING_OPEN",
           ...ctx.at(a.wall),
-          message: `The exterior walls do not close: their ends stop ${mm(span)} mm apart ${runWords(p, q)}, centreline to centreline${level}. No wall joins them, ${NO_SHELL}.${said}`,
+          message: `The exterior walls do not close: their ends stop ${mm(span)} mm apart ${runWords(p, q)}, centreline to centreline${level}. No wall joins them, ${NO_SHELL}.${continuation}${said}`,
           hints: [
             ...hints,
-            axial
-              ? `Draw the missing run, e.g. \`${stmt}\`, or carry one wall on to meet the other.`
-              : "Carry the walls on until their ends meet.",
+            turn
+              ? "Close the gap along the room outline, following it round the corner to the free end."
+              : axial
+                ? `Draw the missing run, e.g. \`${stmt}\`, or carry one wall on to meet the other.`
+                : "Carry the walls on until their ends meet.",
             ...ringHints([a.wall, b.wall]),
           ],
         },

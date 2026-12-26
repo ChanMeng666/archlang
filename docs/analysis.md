@@ -2698,11 +2698,13 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   point) stops no more than 100 mm inside it. Along the line it may stand up to half the lower wall's thickness
   beyond the roof's ring. The 100 mm are the rule's own, for eaves and a pitch measured on site: `wallGapMm`
   does not change them.
-- The gaps are dropped only when the walls and those lines leave no room of the storey outside. With a hole in a
-  gable, or a room that runs on past the line, the roof drops nothing: there are as many warnings as the walls give
-  without it. One stretch is dropped whatever else is open: from the end of a straight wall, along the line all the
-  way and no further than the roof goes, to the face of another wall, as between a gable and an open annex. The roof
-  never makes the count higher. It can change which end a warning names: a gap that runs to the eaves, whose far side
+- The walls and those lines must leave no room of the storey outside. A hole in a gable can keep the storey
+  open even when the roof closes both eaves. The check tries bridging the reported holes between straight ends
+  that face each other on the same horizontal or vertical line. It keeps the warnings for those holes. If the
+  bridges close the storey, it drops the warnings for gaps spanned by one uninterrupted stretch of the roof line.
+  A room that still runs past the line keeps the warnings. The roof also closes a gap from the end of a straight
+  wall along the eaves to the face of another wall, as between a gable and an open annex, only as far as the roof
+  goes. The roof never makes the count higher. It can change which end a warning names. A gap that runs to the eaves, whose far side
   the walls alone leave to a gap beside it, is named by its one free end once the line stops it there.
 - Each gap is one warning, read off the outlines of the rooms left open: a stretch no exterior wall stands along,
   followed round corners, from room to room and across floor that is in no room, such as a hall left without a `room`.
@@ -2710,7 +2712,8 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   it. What stands across a court or a porch, seen through a gap, does not count against it. A court with rooms open to
   it on every side reads as such floor too, unless a surface is drawn there: the plan holds nothing that tells the two
   apart. A cross wall that ends on an open side does not cut it in two, and is named as the end of a gap only where it
-  stops short inside. Where the far side of a gap is another wall's face, the one free end is named alone.
+  stops short inside. Where a gap continues round a corner past the pair of ends, the same warning can name the
+  free end on the next side. Where the far side of a gap is another wall's face, the one free end is named alone.
 - A line is read only where its roof is the ceiling of the rooms over its ring, and not where another roof stands
   over the floor at the line (a dormer may be open there), or where a storey's `height` is not written. A
   [wall dormer](language-reference.md#roof--the-eaves-projection-line-v129) of that same roof does not stop it:
@@ -2748,7 +2751,7 @@ attic of issue #1733 beside a wing, its gables 3940 mm long:
 |---|---|---|
 | both gables | 2 | 0: the roof closes the two gaps |
 | one straight gable, the other missing | 0: no gap to pair | 0: nothing for the roof to drop |
-| both, with a 900 mm hole in one | 3 | 3: the hole keeps the storey open, so the two gaps at the eaves stay |
+| both, with a 900 mm hole in one | 3 | 1 for the hole in the gable |
 | both, one end 1000 mm shorter | 2 | 2: that end is 1258.3 mm inside the line, too far for a distance to be given |
 
 `describe()` reads `no-closed-exterior-ring` in every row, since it counts written walls alone. Where a gable

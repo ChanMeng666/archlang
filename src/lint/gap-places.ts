@@ -73,12 +73,19 @@ export interface RoofSays {
   left: (room: number) => boolean;
 }
 
+interface SettledGaps {
+  gaps: GapEnds[];
+  alone: OrderedEnd[];
+  /** A free end on a second leg of a named gap, by its first end. */
+  turns: Map<OrderedEnd, Point>;
+}
+
 /** The gaps of a storey, before the roofs are read. */
 export interface PlacedGaps {
   /** Whether there is anything to name; without, the ends stand at no gap this reading finds. */
   found: boolean;
   /** The gaps that stay: two or more ends each, the outermost two first, and the ends that stand at a gap alone. */
-  settle: (roof: RoofSays) => { gaps: GapEnds[]; alone: OrderedEnd[] };
+  settle: (roof: RoofSays) => SettledGaps;
 }
 
 const squared = (p: Point, q: Point): number => (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y);
@@ -535,13 +542,16 @@ export function placeGaps(
     along: onRoof,
     indoors,
     left,
-  }: RoofSays): { gaps: GapEnds[]; alone: OrderedEnd[] } => {
+  }: RoofSays): SettledGaps => {
     const stay = pairs.filter(([a, b]) => open(ends[a]!, ends[b]!));
     const kept = new Set(stay);
     const dropped = new Set(pairs.filter((p) => !kept.has(p)).flat());
     const named = new Set(stay.flatMap(([a, b]) => [runOf[a]!, runOf[b]!]).filter((run) => run >= 0));
     const used = new Set<number>();
     const gaps: GapEnds[] = [];
+    charge(stay.length + single.length);
+    const byRun = new Map<number, GapEnds>();
+    const turns = new Map<OrderedEnd, Point>();
     for (const [a, b] of stay) {
       if (used.has(a)) continue;
       used.add(a).add(b);
@@ -584,7 +594,9 @@ export function placeGaps(
       }
       const inOrder = (ks: number[]) => ks.map((k) => ends[k]!).sort((p, q) => p.order - q.order);
       const [first, second] = inOrder([lo, hi]);
-      gaps.push([first!, second!, ...inOrder(more)]);
+      const gap: GapEnds = [first!, second!, ...inOrder(more)];
+      gaps.push(gap);
+      if (single.length && runOf[lo] === runOf[hi]) byRun.set(runOf[lo]!, gap);
     }
     const alone: OrderedEnd[] = [];
     const last = [...single].sort((j, k) => Number(runOf[j] === INSIDE) - Number(runOf[k] === INSIDE) || j - k);
@@ -594,7 +606,19 @@ export function placeGaps(
       if (run >= 0) {
         charge(2 * pieces.length);
         const own = pieces.filter((p) => groupOf(p.run) === inGroup[k]);
-        if (named.has(run) || !own.some((p) => left(p.room))) continue;
+        if (!own.some((p) => left(p.room))) continue;
+        if (named.has(run)) {
+          // The nearest pair can end at a cross wall before the run turns a corner. Name its far
+          // end on the same warning. Joining it to the pair by a straight line would cut across floor.
+          const gap = byRun.get(run);
+          if (gap && !used.has(k) && sideOf(gap[0].at, gap[1].at, e.at) !== 0) {
+            charge(2 * own.length);
+            const leg = own.find((p) => p.run === run)!;
+            if (own.some((p) => p.run === run && sideOf(leg.a, leg.b, p.a) !== sideOf(leg.a, leg.b, p.b)))
+              turns.set(gap[0], e.at);
+          }
+          continue;
+        }
         // From a straight wall's end to a wall's face, all along the eaves: the roof closes it.
         const eaves =
           straight[e.shell] &&
@@ -628,6 +652,7 @@ export function placeGaps(
       alone.push(e);
     }
     return {
+      turns,
       gaps: gaps.sort((p, q) => p[0]!.order - q[0]!.order || p[1]!.order - q[1]!.order),
       alone: alone.sort((p, q) => p.order - q.order),
     };

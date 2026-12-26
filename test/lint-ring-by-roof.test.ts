@@ -175,10 +175,36 @@ suite("the ring closed by the roof", () => {
     for (const s of [src, roofless(src)]) {
       const found = of(s);
       expect(endsOf(found)).toEqual(["0,1552 4500,1552", "0,5448 4500,5448", "4500,3600 4500,4500"]);
-      expect(found[1]!.message).toContain("(9000, 3000)");
+      expect(found[1]!.message).toContain("round the corner to the wall end at (9000, 3000)");
+      expect(found[1]!.hints!.join(" ")).not.toContain("wall exterior thickness");
     }
+    expect(of(cornerTerrace({ west: "" }))[0]!.message).toContain("wall end at (4500, 1552)");
     expect(of(cornerTerrace())).toEqual([]);
   });
+
+  it("keeps each hole and requires the roof and the repaired walls to enclose the whole storey", () => {
+    const src = rowOf("a hole in one gable");
+    const east = (wall: string) => edited(src, [gable(9000, 1552, 5448), wall]);
+    const gap = "0,3000 0,3900";
+    const both = east(`${gable(9000, 1552, 2800)}\n    ${gable(9000, 3650, 5448)}`);
+    expect(endsOf(of(both))).toEqual([gap, "9000,2800 9000,3650"]);
+    const two = edited(src, [gable(0, 3900, 5448), `${gable(0, 3900, 4400)}\n    ${gable(0, 4950, 5448)}`]);
+    expect(endsOf(of(two))).toEqual([gap, "0,4400 0,4950"]);
+    for (const cw of ["", " cw"]) {
+      const arc = east(`wall exterior thickness 400 { (9000,1552) arc (9000,5448) radius 20000${cw} }`);
+      expect(endsOf(of(arc))).toEqual([gap]);
+    }
+    // At 1851 the drawn cap is within the existing 100 mm. At 1852 it misses.
+    expect(endsOf(of(east(gable(9000, 1851, 5448))))).toEqual([gap]);
+    expect(endsOf(of(east(gable(9000, 1852, 5448))))).toEqual(["0,1552 9000,1852", gap, "0,5448 9000,5448"]);
+    for (const open of [
+      roofless(src),
+      edited(src, ["ridge x", "rise up"]),
+      edited(src, ["at (0,1552) size 9000x3896", "at (0,0) size 9000x7000"]),
+      edited(src, [ROOM, `${ROOM}\n    outdoor deck at (3000,1552) size 3000x1448`]),
+    ])
+      expect(endsOf(of(open))).toEqual(["0,1552 9000,1552", gap, "0,5448 9000,5448"]);
+  }, 30_000);
 
   it("keeps both gable findings in every frame", () => {
     for (const [turn, mirror] of FRAMES) {
