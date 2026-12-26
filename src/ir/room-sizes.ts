@@ -47,8 +47,12 @@ function covers(runs: Run[], vertical: boolean, edge: number, sign: number, [lo,
 }
 
 function straightPair(runs: Run[], openings: Run[], vertical: boolean, [a, b]: Interval, span: Interval): boolean {
-  return covers(runs, vertical, a, 1, span) && covers(runs, vertical, b, -1, span)
-    && !covers(openings, vertical, a, 1, span) && !covers(openings, vertical, b, -1, span);
+  return (
+    covers(runs, vertical, a, 1, span) &&
+    covers(runs, vertical, b, -1, span) &&
+    !covers(openings, vertical, a, 1, span) &&
+    !covers(openings, vertical, b, -1, span)
+  );
 }
 
 export function isRectRoom(e: ResolvedElement): e is RRoom {
@@ -65,7 +69,12 @@ export function noRoomSizes(): Diagnostic {
 
 /** Read settled hosts in page axes, on the same half-lattice as the walls.
  * Only fresh resolved rooms receive a size. No component definition is changed. */
-export function dimensionRooms(elements: readonly ResolvedElement[], walls: RWall[], diagnostics: Diagnostic[], single: boolean): void {
+export function dimensionRooms(
+  elements: readonly ResolvedElement[],
+  walls: RWall[],
+  diagnostics: Diagnostic[],
+  single: boolean,
+): void {
   // Missing walls may be the result of a refused tiling.
   chargeSteps(diagnostics.length);
   if (diagnostics.some((d) => d.severity === "error")) return;
@@ -80,7 +89,13 @@ export function dimensionRooms(elements: readonly ResolvedElement[], walls: RWal
     const mid = halfOf(vertical ? el.at.y : el.at.x);
     const halfWidth = halfOf(el.width) / 2;
     chargeSteps(1);
-    openings.push({ vertical, c: halfOf(vertical ? a.x : a.y), half: halfOf(thickness)/2, lo0: mid - halfWidth, hi0: mid + halfWidth });
+    openings.push({
+      vertical,
+      c: halfOf(vertical ? a.x : a.y),
+      half: halfOf(thickness) / 2,
+      lo0: mid - halfWidth,
+      hi0: mid + halfWidth,
+    });
   }
 
   let scan: WallScan | undefined;
@@ -93,7 +108,13 @@ export function dimensionRooms(elements: readonly ResolvedElement[], walls: RWal
     chargeSteps(s.xCuts.length + s.yCuts.length);
     const x = betweenFaces(s.X0, s.X1, s.xCuts);
     const y = betweenFaces(s.Y0, s.Y1, s.yCuts);
-    if (s.skipped || !x || !y || !straightPair(runs, openings, true, x, y) || !straightPair(runs, openings, false, y, x)) {
+    if (
+      s.skipped ||
+      !x ||
+      !y ||
+      !straightPair(runs, openings, true, x, y) ||
+      !straightPair(runs, openings, false, y, x)
+    ) {
       missed++;
       continue;
     }
@@ -102,11 +123,12 @@ export function dimensionRooms(elements: readonly ResolvedElement[], walls: RWal
   }
   if (missed || !scan) {
     chargeSteps(DIAGNOSTIC_STEPS);
-    if (missed) diagnostics.push({
-      severity: "warning",
-      code: "W_DIM_ROOM_CLEAR",
-      message: `Cannot show a clear size for ${missed} rectangular room${missed === 1 ? "" : "s"}. Each needs four straight faces reaching inside its outline. Walls that only touch its edge do not count. Use \`dims auto rooms\` for the axis chain alone.`,
-    });
+    if (missed)
+      diagnostics.push({
+        severity: "warning",
+        code: "W_DIM_ROOM_CLEAR",
+        message: `Cannot show a clear size for ${missed} rectangular room${missed === 1 ? "" : "s"}. Each needs four straight faces reaching inside its outline. Walls that only touch its edge do not count. Use \`dims auto rooms\` for the axis chain alone.`,
+      });
     else if (single) diagnostics.push(noRoomSizes());
   }
 }
