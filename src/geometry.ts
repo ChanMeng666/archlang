@@ -421,9 +421,11 @@ export function capReach(w: WallLike): (index: number) => CapReach {
         const turn = out.x * d.x + out.y * d.y;
         if (turn <= 0) return;
         const on = sub(tip, end);
-        const face = on.x * d.x + on.y * d.y + half * Math.abs(out.x * d.y - out.y * d.x);
+        const lean = Math.abs(out.x * d.y - out.y * d.x);
+        const face = on.x * d.x + on.y * d.y + half * lean;
         c[side] = Math.min(half, Math.max(0, face));
-        c[2].push({ at: tip, out });
+        // Square to the run, the face is where the reach ends.
+        if (lean > 1e-9) c[2].push({ at: tip, out });
       }
       cut.set(k, c);
       if (len > 0) out ??= d;

@@ -388,6 +388,98 @@ describe("a demolished wall's end looks at the standing walls beside it", () => 
     expect(boxOf(between(" status demolish", 200, 4799), "x")).toMatchObject({ minY: 100, maxY: 4799 });
   });
 
+  describe("one that carries on in line from a standing wall's own end stops on that end (RM-D447)", () => {
+    // The standing wall runs along y 0 to (3000,0), and the demolished one from there to (6000,0).
+    const STAY = "thickness 200 { (0,0) (3000,0) }";
+    const GONE = "thickness 200 status demolish { (3000,0) (6000,0) }";
+    const pair = (stay: string, gone: string, more = ""): string =>
+      plan(`wall id=stay partition ${stay}\n  wall id=gone partition ${gone}\n  ${more}`);
+    const gone = (stay: string, take: string, more = "") => boxOf(pair(stay, take, more), "gone");
+
+    it("the dashes begin where the standing wall stops, at x 3000 and not 2900", () => {
+      expect(gone(STAY, GONE)).toEqual({ minX: 3000, maxX: 6000, minY: -100, maxY: 100 });
+      expect(boxOf(pair(STAY, GONE), "stay")).toEqual({ minX: 0, maxX: 3000, minY: -100, maxY: 100 });
+      // Whichever end each is written from.
+      expect(gone("thickness 200 { (3000,0) (0,0) }", GONE).minX).toBe(3000);
+      expect(gone(STAY, "thickness 200 status demolish { (6000,0) (3000,0) }").minX).toBe(3000);
+      // With a vertex just before the standing end.
+      expect(gone("thickness 200 { (0,0) (2950,0) (3000,0) }", GONE).minX).toBe(3000);
+    });
+
+    it("between two walls that stay it is as long as written", () => {
+      expect(gone(STAY, GONE, "wall id=on partition thickness 200 { (6000,0) (9000,0) }")).toMatchObject({ minX: 3000, maxX: 6000 }); // biome-ignore format: a plan and its box
+    });
+
+    it("turned and mirrored", () => {
+      const each = (f: (x: number, y: number) => string): string =>
+        pair(STAY, GONE).replaceAll(/\((\d+),(\d+)\)/g, (_, x: string, y: string) => f(Number(x), Number(y)));
+      expect(
+        boxOf(
+          each((x, y) => `(${7000 - x},${y})`),
+          "gone",
+        ).maxX,
+      ).toBe(4000);
+      expect(
+        boxOf(
+          each((x, y) => `(${y},${x})`),
+          "gone",
+        ).minY,
+      ).toBe(3000);
+      expect(
+        boxOf(
+          each((x, y) => `(${y},${7000 - x})`),
+          "gone",
+        ).maxY,
+      ).toBe(4000);
+      // 3-4-5: from (1800,2400) on, its end corners lie 80 by 60 mm either side of that point.
+      const oblique = boxOf(
+        each((x) => `(${x * 0.6},${x * 0.8})`),
+        "gone",
+      );
+      expect(oblique.minX).toBeCloseTo(1720, 6);
+      expect(oblique.minY).toBeCloseTo(2340, 6);
+    });
+
+    it("of another thickness than the wall that stays", () => {
+      expect(gone("thickness 400 { (0,0) (3000,0) }", GONE).minX).toBe(3000);
+      expect(gone(STAY, "thickness 400 status demolish { (3000,0) (6000,0) }").minX).toBe(3000);
+    });
+
+    it("from the end of a curve, and as a curve", () => {
+      // A quarter circle round (3000,1000) that comes to (3000,0) running along y 0.
+      expect(gone("thickness 200 { (2000,1000) arc (3000,0) radius 1000 cw }", GONE).minX).toBe(3000);
+      const bowed = "thickness 200 status demolish { (3000,0) arc (4000,1000) radius 1000 cw }";
+      expect(gone(STAY, bowed).minX).toBe(3000);
+    });
+
+    it("not quite in line, or not from the end itself, it keeps its cap", () => {
+      // 30 mm out of line over 3000: the cap's end face stands half a thickness back along the wall.
+      expect(gone(STAY, "thickness 200 status demolish { (3000,0) (6000,30) }").minX).toBeLessThan(2902);
+      // 20 mm to the side, and 20 mm past the end.
+      expect(gone(STAY, "thickness 200 status demolish { (3000,20) (6000,20) }").minX).toBe(2900);
+      expect(gone(STAY, "thickness 200 status demolish { (3020,0) (6000,0) }").minX).toBe(2920);
+      // Square to it, round the corner of its end.
+      expect(gone(STAY, "thickness 200 status demolish { (3000,0) (3000,3000) }").minY).toBe(-100);
+    });
+
+    it("into a wall's side it keeps its cap, a wall's end beside it or not", () => {
+      const across = "wall id=t partition thickness 200 { (3000,-2000) (3000,2000) }";
+      expect(gone("thickness 200 { (0,5000) (3000,5000) }", GONE, across).minX).toBe(2900);
+      // Three walls on one point: it carries on from one of them, and runs into the side of the other.
+      expect(gone(STAY, GONE, across).minX).toBe(2900);
+    });
+
+    it("moves the drawing alone, and a cloned scene draws the same", () => {
+      const src = pair(STAY, GONE, "wall id=s exterior thickness 200 { (-500,-3000) (7000,-3000) (7000,3000) (-500,3000) close }\n  room id=r at (-500,-3000) size 7500x6000 label \"Room\""); // biome-ignore format: one plan
+      const without = src.replace(/ {2}wall id=gone.*\n/, "");
+      expect(without).not.toBe(src);
+      expect(describePlan(src).rooms).toEqual(describePlan(without).rooms);
+      expect(describePlan(src).totals).toEqual(describePlan(without).totals);
+      const scene = compile(src).scene!;
+      expect(toDxf(structuredClone(scene))).toBe(toDxf(scene));
+    });
+  });
+
   it("a standing wall's end does not look at a demolished one", () => {
     const src = between("").replace(/thickness 200 \{ \(0,/g, "thickness 200 status demolish { (0,");
     expect(boxOf(src, "x")).toMatchObject({ minY: 140, maxY: 4860 });

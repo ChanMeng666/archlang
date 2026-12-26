@@ -18,7 +18,8 @@
  * one is as long as the one below.
  *
  * **Standing walls beside a demolished one.** A wall taken down ran into the walls that stay, so its ends look
- * at them too, as they are drawn. A standing wall never looks at a demolished one.
+ * at them too, as they are drawn. A standing wall never looks at a demolished one. But an end that carries on in
+ * line from a standing wall's own free end stops on that end ({@link carriesOn}): the dashes begin where it stops.
  *
  * An end that keeps its cap for a wall of another set, below or beside, is marked (`WallEnds.kept`), since the
  * walls it is joined with do not show why: a Scene carries the mark (`SceneWall._capped`) for a later re-join.
@@ -246,6 +247,19 @@ function sameCap(p: End, q: End): boolean {
   return dot2(u, v) > 0 && Math.abs(cross2(u, v)) < SAME_WAY;
 }
 
+/** Does the end `e` carry on in line from a free end of the wall `w`: from the same point, the opposite way? */
+function carriesOn(e: End, w: EndWall, segs: readonly WallSegment[]): boolean {
+  const [head, last] = [segs[0], segs.at(-1)];
+  if (!head || !last) return false;
+  const ends = wallEndsOf(w);
+  const [u, sides] = [leaving(e.s, e.which), [["start", head, head.a] as const, ["end", last, last.b] as const]];
+  return sides.some(([which, s, p]) => {
+    if (!ends?.[which]?.free || Math.hypot(p.x - e.at.x, p.y - e.at.y) > SNAP_MM) return false;
+    const v = leaving(s, which);
+    return dot2(u, v) < 0 && Math.abs(cross2(u, v)) < SAME_WAY;
+  });
+}
+
 /** |sin| under which two ends leave a point the same way, as two ends run in line (`./corners.ts`). */
 const SAME_WAY = 1e-9;
 
@@ -253,7 +267,7 @@ const SAME_WAY = 1e-9;
  * Asks of one cap after another whether it touches a wall of `walls`. `own`: the ends asked about are these
  * walls' own, and the walls are read as drawn with every cap on but where `endsOf` gives a face. Without it
  * they are another set, whose ends are settled, and each is read as it is drawn; `asking` is then how many
- * segments the walls that ask have.
+ * segments the walls that ask have, and `skips` tells a wall an end does not look at.
  */
 function capReader(
   walls: readonly CornerWall[],
@@ -262,6 +276,7 @@ function capReader(
   intern: PointInterner,
   own: boolean,
   asking = 0,
+  skips?: (e: End, wall: number) => boolean,
 ): (c: Cap, cap: readonly Point[]) => boolean {
   const all = segs.flatMap((of, wall) => of.map((s, seg) => ({ wall, seg, s })));
   // A segment's band and its caps lie within √2 of half its thickness of its line, and a bend's mitre
@@ -336,7 +351,7 @@ function capReader(
 
   const touches = ({ e, ends }: Cap, cap: readonly Point[], i: number): boolean => {
     payTouch(all[i]!.s.arc !== undefined);
-    if (!own) return onDrawn(cap, i);
+    if (!own) return !skips?.(e, all[i]!.wall) && onDrawn(cap, i);
     const { wall, seg, s } = all[i]!;
     const half = s.thickness / 2;
     const mate = ends.get(wall);
@@ -363,18 +378,24 @@ function capReader(
   };
 }
 
-/** A {@link capReader} of another set of walls, whose ends are settled, built when an end first asks it. */
-function readerOf(others: readonly EndWall[], asking: number): ReturnType<typeof capReader> {
+/**
+ * A {@link capReader} of another set of walls, whose ends are settled, built when an end first asks it.
+ * `inLine`: a wall the end carries on from does not count ({@link carriesOn}).
+ */
+function readerOf(others: readonly EndWall[], asking: number, inLine = false): ReturnType<typeof capReader> {
   let reader: ReturnType<typeof capReader> | undefined;
+  let segs: WallSegment[][] = [];
   return (c, cap) => {
     if (others.length === 0) return false;
+    if (!reader) segs = bandSegments(others, firstOfEach(others));
     reader ??= capReader(
       others,
-      bandSegments(others, firstOfEach(others)),
+      segs,
       (i) => wallEndsOf(others[i]!),
       new PointInterner(),
       false,
       asking,
+      inLine ? (e, i) => carriesOn(e, others[i]!, segs[i]!) : undefined,
     );
     return reader(c, cap);
   };
@@ -438,7 +459,7 @@ export function wallEndFaces(
   const meets = caps.length > 0 ? capReader(walls, segs, (i) => corners?.[i], intern, true) : () => false;
   const asking = segs.reduce((n, of) => n + of.length, 0);
   const meetsBelow = readerOf(below, asking);
-  const meetsBeside = readerOf(beside, asking);
+  const meetsBeside = readerOf(beside, asking, true);
   const out: Array<WallEnds | undefined> = corners ? [...corners] : walls.map(() => undefined);
   let any = corners !== null;
   for (const c of caps) {

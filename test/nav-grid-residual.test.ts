@@ -68,8 +68,8 @@ import { censusOf, EPS_MM, shippedStoreys, type Census } from "./helpers/wall-so
  * admits. It is wrong in general too, because `d` is a EUCLIDEAN distance to a segment or an
  * arc: near an endpoint, and anywhere on an angled or curved wall, the centres land at 70.71 /
  * 111.80 / 158.11 and are nowhere near multiples of 50. Measured, rather than reasoned:
- * `test/circulation-hand-derived.test.ts` moves 16300 -> 16200 and this file goes red on 33
- * storeys at 299.4 mm. **Scale a plant to the CELL, never to the thickness — and check the
+ * `test/circulation-hand-derived.test.ts` moves 16300 -> 16200 and this file goes red on 40
+ * of today's 44 storeys at 299.4 mm. **Scale a plant to the CELL, never to the thickness — and check the
  * arithmetic of a stated cause before building on it.**
  *
  * And `d <= half + 1` — one millimetre — is invisible to the CORPUS but not to this gate. A
