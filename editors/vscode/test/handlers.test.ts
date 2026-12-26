@@ -288,6 +288,43 @@ describe("completion", () => {
     expect(items.find((i) => i.label === "room")?.kind).toBe(CompletionItemKind.Class);
   });
 
+  it("offers earlier lets and recursive functions, never a later let or a value being initialized", () => {
+    const src = `plan "家" {
+      let width = 4000
+      let usable = width - 100
+      let twice(n) = n * 2
+      let deeper = twice(usable)
+    }`;
+    const labels = (needle: string) => h.completion(src, atText(src, needle)).map((i) => i.label);
+    const before = labels("width -");
+    expect(before).toContain("width");
+    expect(before).not.toContain("usable");
+    expect(before).not.toContain("twice");
+    expect(before).not.toContain("deeper");
+    expect(labels("n *")).toEqual(expect.arrayContaining(["usable", "twice", "n"]));
+    expect(labels("twice(usable)")).toEqual(expect.arrayContaining(["usable", "twice"]));
+  });
+
+  it("keeps the outer name visible up to a shadowing let on the upper storey", () => {
+    const src = `plan "Floors" {
+      level 0 { let lower = 1 }
+      level 1 {
+        let span = 2000
+        for i in 0..1 {
+          let span = span + i
+          let inset = 100
+          column at (span,inset) size 100x100
+        }
+      }
+    }`;
+    const labels = (needle: string) => h.completion(src, atText(src, needle)).map((i) => i.label);
+    const inside = labels("span +");
+    expect(inside).toEqual(expect.arrayContaining(["span", "i"]));
+    expect(inside).not.toContain("lower");
+    expect(inside).not.toContain("inset");
+    expect(labels("span,inset")).toContain("inset");
+  });
+
   it("an accepted item replaces the whole dotted name typed (RM9.561)", () => {
     const stair = "stair id=s1 at (0,0) size 1000x3000 dir up\n  landing at (0,0) size 1000x1000";
     const src = `plan "X" {\n  ${stair}\n  door id=d at (0,0) width 900 on s1.l\n}`;

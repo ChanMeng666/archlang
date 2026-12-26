@@ -20,7 +20,8 @@
 // Writing the repo's own table (`-o test/.durations.json`) then checks that check:quick's budget picks
 // (`BUDGET_PICKS`, scripts/gate-select.mjs) still fit on the real tree, at the table and 1.3 times it, and exits 1
 // naming each pick that no longer does: the table is written, and the budget is the owner's call.
-// `--check` alone runs that check on the current table and writes nothing; ci.yml's Node 22 checks job runs it
+// Each calibrated pick's price is printed at both scales, including estimates for missing rows.
+// `--check` alone runs that check on the current table and writes nothing. ci.yml's Node 22 checks job runs it
 // as a warning.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
@@ -142,6 +143,7 @@ function budgetCheck(root, table, written) {
     files,
     durations: table,
     related: nearestTests(root, [BUDGET_PICKS.pinsFrom]),
+    report: (line) => console.log(`budget cost: ${line}`),
   });
   if (misses.length === 0) {
     console.log("budget check: every BUDGET_PICKS pick fits, at the table and 1.3 times it");

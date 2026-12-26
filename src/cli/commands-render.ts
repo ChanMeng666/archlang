@@ -353,8 +353,8 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   if (!noWrite) {
     if (target === "-") {
       io.stdout.write(bytes);
-      // What the document says and the drawing does not, as `noted` reports for `-f json`.
-      emitDiagnosticsHuman(io, source, jsonNotes, args.quiet);
+      // The artifact owns stdout. Diagnostics already include any Plan JSON notes.
+      emitDiagnosticsHuman(io, source, diagnostics, args.quiet);
       return noted(EXIT.OK);
     }
     try {

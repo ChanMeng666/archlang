@@ -4,14 +4,16 @@
  * than the machine a test is written on and PR CI runs few Windows tests, so such a test passes until it is on `main`.
  *
  * The limit is the one vitest gave the test (`task.timeout`), so one inherited from a `describe` or set for the file
- * by `vi.setConfig` counts, and one written as the default does not. The time is vitest's own for the test, its
- * `beforeEach` and `afterEach` hooks included.
+ * by `vi.setConfig` counts, and one written as the default does not. The gate and Windows use vitest's
+ * duration, including `beforeEach` and `afterEach`. Coverage times the body and hooks separately.
  *
  * With `NEAR_LIMIT_SUMMARY` set to a file (the nightly's Windows and coverage jobs give the job summary) it also
- * appends the tests that took {@link NEAR_LIMIT} or more of the limit they have, whatever it is. A report: it fails nothing.
+ * appends tests near their limit. Coverage shards include individual hooks, starting at half the
+ * actual timeout. Windows keeps its own thresholds. The summary never changes the run's verdict.
  */
 import { appendFileSync, writeFileSync } from "node:fs";
 import { relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * A test over this many milliseconds here needs a limit of its own: a Windows runner is several times
@@ -19,8 +21,9 @@ import { relative } from "node:path";
  */
 export const SLOW_MS = 1500;
 
-/** The share of its own limit from which the nightly names a test: a runner a third slower takes it past. */
+/** The share of its own limit from which the nightly Windows run names a test. */
 export const NEAR_LIMIT = 0.7;
+export const COVERAGE_SHARE = 0.5;
 
 /** On the default limit, the time from which the nightly's Windows leg names a test: half of vitest's 5 s. */
 export const DEFAULT_LIMIT_MS = 2500;
@@ -33,11 +36,26 @@ export function defaultLimitReport(rows) {
 }
 
 /** The job summary's list of `rows` (`{ file, test, ms, limit }`), nearest to its limit first. */
-export function nearLimitReport(rows) {
+export function nearLimitReport(rows, coverage = false) {
   const share = (r) => Math.round((100 * r.ms) / r.limit);
   const list = rows.map((r) => ({ ...r, share: share(r) })).sort((a, b) => b.share - a.share);
-  const line = (r) => `- ${r.share} % of ${r.limit / 1000} s: \`${r.file} > ${r.test.replaceAll("`", "'")}\`\n`;
-  return `### Tests at ${NEAR_LIMIT * 100} % or more of their own limit: ${rows.length}\n\n${list.map(line).join("")}\n`;
+  const title = coverage ? "Tests and hooks" : "Tests";
+  const percent = (coverage ? COVERAGE_SHARE : NEAR_LIMIT) * 100;
+  const heading = `### ${title} at ${percent} % or more of their own limit: ${rows.length}\n\n`;
+  // Actions accepts 1 MiB per step. Reserve space for the heading and an explicit overflow count.
+  const lines = [];
+  let left = 1024 * 1024 - 256;
+  for (const r of list) {
+    const label = `${r.file} > ${r.test}`.replaceAll("`", "'").replaceAll(/[\r\n]/g, " ");
+    const line = `- ${r.share} % of ${r.limit / 1000} s: \`${label}\`\n`;
+    left -= Buffer.byteLength(line);
+    if (coverage && left < 0) {
+      lines.push(`… ${list.length - lines.length} more beyond the step summary limit.\n`);
+      break;
+    }
+    lines.push(line);
+  }
+  return `${heading}${lines.join("")}\n`;
 }
 
 /** What the gate says about `rows` (`{ file, test, ms }`), or undefined for none. */
@@ -68,10 +86,18 @@ function leave(name, write) {
 export default class SlowTestsReporter {
   root = process.cwd();
   limit = 5000;
+  coverage = false;
 
   onInit(ctx) {
     this.root = ctx.config.root;
     this.limit = ctx.config.testTimeout;
+    this.coverage = Boolean(ctx.config.coverage?.enabled && process.env.NEAR_LIMIT_SUMMARY);
+    if (this.coverage) {
+      // Only summary-producing coverage workers need hook timings. Vitest batches the reporter's
+      // hook events, so a synchronous hook's start and end may reach this process together.
+      for (const project of ctx.projects ?? [])
+        project.config.runner ??= fileURLToPath(new URL("./coverage-hooks.mjs", import.meta.url));
+    }
   }
 
   onFinished(files = []) {
@@ -81,20 +107,27 @@ export default class SlowTestsReporter {
     for (const f of files) {
       const file = relative(this.root, f.filepath).replaceAll("\\", "/");
       const visit = (task, names) => {
-        if (task.type === "suite") for (const t of task.tasks) visit(t, [...names, t.name]);
+        if (this.coverage) {
+          for (const { name, ms, limit } of task.meta?.nearHooks ?? [])
+            near.push({ file, test: [...names, name].join(" > "), ms, limit });
+        }
+        if (task === f || task.type === "suite") for (const t of task.tasks) visit(t, [...names, t.name]);
         else {
           const row = { file, test: names.join(" > "), ms: task.result?.duration ?? 0 };
           // 0 and Infinity are "no limit at all", which is a written one.
           if (task.timeout > 0 && task.timeout <= this.limit && row.ms > SLOW_MS) rows.push(row);
           if (task.timeout === this.limit && row.ms > DEFAULT_LIMIT_MS) byDefault.push(row);
-          if (row.ms >= task.timeout * NEAR_LIMIT && task.timeout > 0) near.push({ ...row, limit: task.timeout });
+          const ms = this.coverage ? (task.meta?.bodyMs ?? row.ms) : row.ms;
+          if (ms >= task.timeout * (this.coverage ? COVERAGE_SHARE : NEAR_LIMIT) && task.timeout > 0)
+            near.push({ ...row, ms, limit: task.timeout });
         }
       };
-      for (const t of f.tasks) visit(t, [t.name]);
+      visit(f, []);
     }
     leave("SLOW_TESTS_OUT", (path) => writeFileSync(path, JSON.stringify(rows)));
-    leave("NEAR_LIMIT_SUMMARY", (path) => appendFileSync(path, nearLimitReport(near)));
+    leave("NEAR_LIMIT_SUMMARY", (path) => appendFileSync(path, nearLimitReport(near, this.coverage)));
     // Not for the coverage shards, whose `--testTimeout` is another limit.
-    if (this.limit <= 5000) leave("NEAR_LIMIT_SUMMARY", (path) => appendFileSync(path, defaultLimitReport(byDefault)));
+    if (!this.coverage && this.limit <= 5000)
+      leave("NEAR_LIMIT_SUMMARY", (path) => appendFileSync(path, defaultLimitReport(byDefault)));
   }
 }

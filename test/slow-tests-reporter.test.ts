@@ -7,6 +7,8 @@ import { copyFileSync, mkdirSync, readFileSync, realpathSync, symlinkSync, unlin
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+// @ts-expect-error — the Vitest runner is an .mjs script with no type declarations.
+import CoverageHooks from "../scripts/coverage-hooks.mjs";
 import SlowTestsReporter, {
   defaultLimitReport,
   nearLimitReport,
@@ -18,16 +20,49 @@ import { withTmpDir } from "./helpers/tmp.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+/** Run the real reporters and workers, isolated from this worker's Vitest configuration. */
+function runChild(dir: string, ...flags: string[]) {
+  const out = join(dir, "out.json");
+  const summary = join(dir, "summary.md");
+  writeFileSync(summary, "before\n");
+  writeFileSync(join(dir, "package.json"), `{ "type": "module" }\n`);
+  writeFileSync(join(dir, "vitest.config.mjs"), "export default {};\n");
+  copyFileSync(join(ROOT, "scripts/slow-tests-reporter.mjs"), join(dir, "slow-tests-reporter.mjs"));
+  copyFileSync(join(ROOT, "scripts/coverage-hooks.mjs"), join(dir, "coverage-hooks.mjs"));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(?:VITEST|TEST$|NODE_ENV$)/.test(k)));
+  symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "junction");
+  try {
+    const r = spawnSync(
+      process.execPath,
+      [
+        join(ROOT, "node_modules/vitest/vitest.mjs"),
+        "run",
+        "--reporter=default",
+        "--reporter=./slow-tests-reporter.mjs",
+        ...flags,
+      ],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        timeout: 110_000,
+        env: { ...env, SLOW_TESTS_OUT: out, NEAR_LIMIT_SUMMARY: summary },
+      },
+    );
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+  } finally {
+    // The link first: a recursive delete must not follow it.
+    unlinkSync(join(dir, "node_modules"));
+  }
+  const rows = JSON.parse(readFileSync(out, "utf8")) as { file: string; test: string; ms: number }[];
+  return { rows, said: readFileSync(summary, "utf8") };
+}
+
 describe("the slow tests vitest reports", () => {
   it("are those over the line with no limit of their own, read from vitest's tasks and not from the text", async () => {
     await withTmpDir((given) => {
       const dir = realpathSync.native(given);
       mkdirSync(join(dir, "test"));
-      copyFileSync(join(ROOT, "scripts/slow-tests-reporter.mjs"), join(dir, "reporter.mjs"));
-      symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "junction");
       const put = (f: string, text: string) => writeFileSync(join(dir, f), text);
-      put("package.json", `{ "type": "module" }\n`);
-      put("vitest.config.mjs", "export default {};\n");
       const head =
         `import { describe, it, vi } from "vitest";\n` +
         `const slow = () => new Promise((done) => setTimeout(done, ${SLOW_MS + 200}));\n`;
@@ -52,25 +87,7 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
 });\n`,
       );
       put("test/b.test.ts", `${head}vi.setConfig({ testTimeout: 60_000 });\nit("the file's own", slow);\n`);
-      const out = join(dir, "out.json");
-      const summary = join(dir, "summary.md");
-      writeFileSync(summary, "before\n");
-      // A run inside a run: this worker's own variables are not the child's.
-      const env = Object.fromEntries(
-        Object.entries(process.env).filter(([k]) => !/^(?:VITEST|TEST$|NODE_ENV$)/.test(k)),
-      );
-      try {
-        const r = spawnSync(
-          process.execPath,
-          [join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=default", "--reporter=./reporter.mjs"],
-          { cwd: dir, encoding: "utf8", env: { ...env, SLOW_TESTS_OUT: out, NEAR_LIMIT_SUMMARY: summary } },
-        );
-        expect(r.status, r.stdout + r.stderr).toBe(0);
-      } finally {
-        // The link first: a recursive delete must not follow it.
-        unlinkSync(join(dir, "node_modules"));
-      }
-      const rows = JSON.parse(readFileSync(out, "utf8")) as { file: string; test: string; ms: number }[];
+      const { rows, said } = runChild(dir);
       expect(rows.map((r) => [r.file, r.test])).toEqual([
         ["test/a.test.ts", "group > no limit"],
         ["test/a.test.ts", "group > the default written out"],
@@ -78,10 +95,35 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
         ["test/a.test.ts", "group > row 1: { timeout: 60_000 } is only its name"],
       ]);
       // The nightly's section, after what the summary held: the one test near its limit, and the run stayed green.
-      const said = readFileSync(summary, "utf8");
       expect(said).toMatch(/^before\n.* limit: 1\n\n- \d+ % of 2\.2 s: `test\/a\.test\.ts > group > near its own`\n/);
       expect(said).toContain("On the default limit and over 2.5 s: 0\n");
       for (const r of rows) expect(r.ms).toBeGreaterThan(SLOW_MS);
+    });
+  }, 120_000);
+
+  it("coverage times a body, beforeAll and afterEach without charging teardown to a quick body", async () => {
+    await withTmpDir((given) => {
+      const dir = realpathSync.native(given);
+      mkdirSync(join(dir, "test"));
+      writeFileSync(
+        join(dir, "test/coverage.test.ts"),
+        `import { afterEach, beforeAll, describe, it } from "vitest";
+const slow = () => new Promise((done) => setTimeout(done, 3300));
+beforeAll(slow, 6000);
+it("slow body", slow, 6000);
+describe("teardown", () => {
+  afterEach(slow, 6000);
+  it("quick body", () => {}, 6000);
+});
+`,
+      );
+      const { said } = runChild(dir, "--coverage", "--testTimeout=30000", "--reporter=blob");
+      expect(said).toContain("Tests and hooks at 50 % or more of their own limit: 3");
+      expect(said).toContain("of 6 s: `test/coverage.test.ts > beforeAll`");
+      expect(said).toContain("of 6 s: `test/coverage.test.ts > slow body`");
+      expect(said).toContain("of 6 s: `test/coverage.test.ts > teardown > quick body > afterEach`");
+      // Vitest includes the slow afterEach in result.duration. Without body timing this is a fourth row.
+      expect(said).not.toContain("quick body`");
     });
   }, 120_000);
 
@@ -131,6 +173,97 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
       }
     });
     expect(defaultLimitReport([])).toBe("On the default limit and over 2.5 s: 0\n\n");
+  });
+
+  it("coverage uses half of each actual limit, including file and nested hooks, with no default-limit line", async () => {
+    await withTmpDir((dir) => {
+      const summary = join(dir, "summary.md");
+      vi.stubEnv("SLOW_TESTS_OUT", "");
+      vi.stubEnv("NEAR_LIMIT_SUMMARY", summary);
+      try {
+        const project = { config: { runner: undefined } };
+        const reporter = new SlowTestsReporter();
+        reporter.onInit({
+          config: { root: dir, testTimeout: 30_000, coverage: { enabled: true } },
+          projects: [project],
+        });
+        expect(project.config.runner).toMatch(/coverage-hooks\.mjs$/);
+        const task = (name: string, duration: number, timeout: number) => ({
+          name,
+          type: "test",
+          timeout,
+          result: { duration },
+        });
+        const group = {
+          type: "suite",
+          name: "outer",
+          meta: { nearHooks: [{ name: "afterAll", ms: 15_000, limit: 20_000 }] },
+          tasks: [
+            task("on the boundary", 15_000, 30_000),
+            task("under", 14_999, 30_000),
+            { ...task("under with slow setup", 29_000, 30_000), meta: { bodyMs: 10 } },
+            task("own limit", 2000, 4000),
+            task("unlimited", 60_000, 0),
+          ],
+        };
+        const file = {
+          filepath: join(dir, "a.test.ts"),
+          meta: { nearHooks: [{ name: "beforeAll", ms: 5000, limit: 10_000 }] },
+          tasks: [group],
+        };
+        reporter.onFinished([file] as never);
+        const text = readFileSync(summary, "utf8");
+        expect(text).toContain("Tests and hooks at 50 % or more of their own limit: 4");
+        expect(text).toContain("75 % of 20 s: `a.test.ts > outer > afterAll`");
+        expect(text).toContain("50 % of 10 s: `a.test.ts > beforeAll`");
+        expect(text).toContain("50 % of 30 s: `a.test.ts > outer > on the boundary`");
+        expect(text).toContain("50 % of 4 s: `a.test.ts > outer > own limit`");
+        expect(text).not.toMatch(/under|unlimited|default limit/);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+  });
+
+  it("times each hook independently and preserves its cleanup, metadata and errors", async () => {
+    const runner = Object.create(CoverageHooks.prototype);
+    const suite = { meta: {} };
+    const task = { meta: {} };
+    const cleanup = () => {};
+    const key = Symbol("cleanup timeout");
+    let tick = 0;
+    const first = Object.assign(
+      () => {
+        runner._currentTaskTimeout = 2000;
+        tick += 1000;
+        runner._currentTaskTimeout = undefined; // Vitest clears the limit before a synchronous return
+        return cleanup;
+      },
+      { [key]: 2000 },
+    );
+    const second = () => {
+      tick += 5000; // unlimited, so no write
+    };
+    const each = async (_ctx: { task: typeof task }) => {
+      runner._currentTaskTimeout = 10_000;
+      tick += 4999;
+      throw new Error("hook failure");
+    };
+    const hooks = { beforeAll: [first, second], afterEach: [each] };
+    runner.timeHooks(suite, hooks, () => tick);
+    expect(await hooks.beforeAll[0]!()).toBe(cleanup);
+    expect(Reflect.get(hooks.beforeAll[0]!, key)).toBe(2000);
+    await hooks.beforeAll[1]!();
+    expect(suite.meta).toEqual({ nearHooks: [{ name: "beforeAll #1", ms: 1000, limit: 2000 }] });
+    await expect(hooks.afterEach[0]!({ task })).rejects.toThrow("hook failure");
+    expect(task.meta).toEqual({});
+  });
+
+  it("shows how many rows would overflow the Actions step summary, in UTF-8 bytes", () => {
+    const row = { file: "a.test.ts", test: "名".repeat(60_000), ms: 5000, limit: 10_000 };
+    const text = nearLimitReport(Array(10).fill(row), true);
+    expect(Buffer.byteLength(text)).toBeLessThan(1024 * 1024);
+    expect(text).toContain("5 more beyond the step summary limit");
   });
 
   it("the nightly's list puts the nearest to its limit first", () => {
