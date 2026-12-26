@@ -31,6 +31,8 @@ interface Face {
   far: number;
 }
 export interface OutdoorFloor {
+  /** Dry top triangles at floor height. Only the locator asks for them. */
+  faces: () => Iterable<Ring3>;
   /** Whether what lies on top at `p` is level with the floor: it stops a climb from below, water or not. */
   laid: (p: Pt) => boolean;
   /** Whether a visitor can stand there: laid, not water, and no place of steps. */
@@ -102,6 +104,9 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
   const onFlight = (p: Pt): boolean =>
     flights.some((b) => p[0] >= b.x0 && p[0] <= b.x1 && p[1] >= b.y0 && p[1] <= b.y1);
   return {
+    *faces() {
+      for (const f of faces) if (f.level && !f.wet) yield f.ring;
+    },
     laid: (p) => topAt(p)?.level === true,
     under: (p) => {
       const f = topAt(p);

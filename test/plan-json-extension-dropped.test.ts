@@ -152,6 +152,23 @@ describe("a plugin kind is reported, not lost", () => {
 });
 
 describe("the CLI note for `extension` (API-only today: the CLI loads no plugins)", () => {
+  it("qualifies repeated ids across storeys, including a basement, and still shows at most five", () => {
+    const src = [
+      'plan "Garden" {',
+      ...[-1, 2].map(
+        (level) =>
+          `  level ${level} {\n    tree id=oak (500,500) r 200\n    for i in 0..2 { bush (i*500,0) r 100 }\n  }`,
+      ),
+      "}",
+    ].join("\n");
+    const result = planToJson(src, { plugins: [TREE, SHRUB] });
+    expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const rows = result.dropped!.filter((d) => d.clause === "extension");
+    expect(droppedNotes(rows)[0]).toContain("L-1/oak, L-1/shrub_1, L-1/shrub_2, L2/oak, L2/shrub_1 and 1 more (");
+    expect(droppedNotes(rows.filter((r) => r.level === 2))[0]).toContain(": oak, shrub_1, shrub_2 (");
+    expect(rows.map((r) => r.ids)).toEqual([["oak"], ["shrub_1", "shrub_2"], ["oak"], ["shrub_1", "shrub_2"]]);
+  });
+
   it("says each keyword once, with the count and ids summed over the storeys", () => {
     const notes = droppedNotes([
       { clause: "extension", count: 1, ids: ["tree_1"], text: "tree", level: 0 },
@@ -159,7 +176,7 @@ describe("the CLI note for `extension` (API-only today: the CLI loads no plugins
       { clause: "extension", count: 1, ids: ["s1"], text: "bush", level: 1 },
     ]);
     expect(notes).toEqual([
-      "note: Plan JSON carries no plugin elements; this export leaves out 4 plugin elements (`tree`, `bush`): tree_1, t1, tree_2, s1 (the .arch source still holds them)",
+      "note: Plan JSON carries no plugin elements; this export leaves out 4 plugin elements (`tree`, `bush`): L0/tree_1, L1/t1, L1/tree_2, L1/s1 (the .arch source still holds them)",
     ]);
   });
 });

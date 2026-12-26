@@ -36,7 +36,6 @@ import { autoDimCount } from "./scene-build.js";
 import {
   drawnLegend,
   legendEntries,
-  drawsLoadBearing,
   MAX_NOTE_LINES,
   NOTE_LINE_CHARS,
   notesRefused,
@@ -46,6 +45,7 @@ import {
 } from "./sheet-tables.js";
 import { openingCount, TAG_PRIMITIVES } from "./opening-schedule.js";
 import { siteBoundaryNodes } from "./site-boundary.js";
+import { drawsCoreBand } from "./elements/wall-core-band.js";
 import { netAreaWorkUnits } from "./analyze/net-area.js";
 import { boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { PLAIN_SHEET_TEXT } from "./sheet-text.js";
@@ -157,7 +157,7 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
         hatched.length < standing.length,
         all,
         boardsLegendFields(ir.elements.filter((e): e is RRoom => e.kind === "room")),
-        drawsLoadBearing(ir.walls),
+        drawsCoreBand(ir.walls),
       ),
       all,
     );

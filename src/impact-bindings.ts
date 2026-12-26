@@ -47,8 +47,8 @@ interface Group {
 /** One side: its source's bindings, and the trace of its resolution. */
 export interface BindingSide {
   groups: Map<string, Group>;
-  /** The group of what a statement binds, by name. */
-  groupOf: Map<Statement, Map<string, string>>;
+  /** Source file first: two identical modules share the parser's statements, including their calls. */
+  groupOf: Map<string | undefined, Map<Statement, Map<string, string>>>;
   texts: Map<Statement, string>;
   trace: ScopeTrace;
   /** The storeys, by number (`undefined`: a plan with no `level`). */
@@ -121,7 +121,15 @@ export function bindingSide(
   storeys: Map<number | undefined, TracedStorey>,
 ): BindingSide {
   const side: BindingSide = { groups: new Map(), groupOf: new Map(), texts: new Map(), trace, storeys };
-  const bind = (s: Statement, at: string, name: string, part: string, text: string, top: boolean): void => {
+  const bind = (
+    file: string | undefined,
+    s: Statement,
+    at: string,
+    name: string,
+    part: string,
+    text: string,
+    top: boolean,
+  ): void => {
     const id = `${at}\u0000${name}`;
     const prev = side.groups.get(id);
     side.groups.set(id, {
@@ -130,8 +138,13 @@ export function bindingSide(
       topText: prev?.topText || (top ? text : ""),
       anyText: prev?.anyText || text,
     });
-    const of = side.groupOf.get(s) ?? new Map<string, string>();
-    side.groupOf.set(s, of.set(name, id));
+    let statements = side.groupOf.get(file);
+    if (!statements) {
+      statements = new Map();
+      side.groupOf.set(file, statements);
+    }
+    const of = statements.get(s) ?? new Map<string, string>();
+    statements.set(s, of.set(name, id));
   };
   // `at` is the path of the block a statement stands in; `up` the paths round it, innermost first.
   const walk = (body: readonly Statement[], at: string, up: readonly string[], within?: Defined): void => {
@@ -142,15 +155,15 @@ export function bindingSide(
       if (s.kind === "let") {
         const text = file === undefined ? letText(source, s) : "";
         side.texts.set(s, text);
-        bind(s, at, s.name, `let:${keyOf(s.value)}`, text, at === "");
+        bind(file, s, at, s.name, `let:${keyOf(s.value)}`, text, at === "");
       } else if (s.kind === "assign") {
         const owner = up.find((p) => side.groups.has(`${p}\u0000${s.name}`)) ?? at;
-        bind(s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
+        bind(file, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
       } else if (s.kind === "place" || s.kind === "instance") {
         const def = map.get(s.name);
         def?.params.forEach((p, k) => {
           const a = s.args[k];
-          bind(s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
+          bind(file, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
         });
       }
       // A `zone` opens no scope: its bindings are those of the block it stands in.
@@ -160,7 +173,7 @@ export function bindingSide(
         const n = (count.get(kind) ?? 0) + (zone ? 0 : 1);
         count.set(kind, n);
         const inner = zone ? at : `${at}/${kind}#${n}`;
-        if (s.kind === "for") bind(s, inner, s.varName, `for:${keyOf(s.iter)}`, "", false);
+        if (s.kind === "for") bind(file, s, inner, s.varName, `for:${keyOf(s.iter)}`, "", false);
         walk(b, inner, zone ? up : [inner, ...up], within);
       }
     }
@@ -349,7 +362,7 @@ export class BindingChanges {
       let k = 0;
       for (const [, storey] of [...side.storeys].sort(([p], [q]) => (p ?? 0) - (q ?? 0))) {
         for (const x of storey.bindings) {
-          const id = side.groupOf.get(x.stmt)?.get(x.name);
+          const id = side.groupOf.get(x.file)?.get(x.stmt)?.get(x.name);
           if (id === undefined) continue;
           const of = out.get(id) ?? [];
           if (of.length === 0) out.set(id, of);

@@ -33,6 +33,7 @@ import {
   resolveAll,
   type StoreyRoomReach,
   type VerticalLevelInput,
+  type VerticalStop,
   type VerticalReach,
   VERTICAL_KINDS,
   verticalConnections,
@@ -638,11 +639,6 @@ suite("vertical circulation — a balcony door is not an arrival point", () => {
 // ---------------------------------------------------------------------------
 
 /**
- * `verticalReach` exactly as it stood before the room-aware `roomReach` parameter existed
- * (verbatim body, renamed). It is the oracle for the law that the two-argument call is
- * unchanged, and that the room-aware fixpoint with every room live reproduces it.
- */
-/**
  * Per pair of adjacent stops of shaft `c`, which way it carries, restated from the escalator's
  * definition (RM1.3b, M.4): an escalator whose two stops both write `dir up` carries up only, both
  * `dir down` down only; anything else (a stair, a lift, the stair-style `up` below and `down`
@@ -664,9 +660,21 @@ function oneWayPairs(levels: readonly VerticalLevelInput[], c: { id: string; sto
   return out.every((t) => t === "both") ? null : out;
 }
 
+/** The rooms a stop is stepped off into: its own, unless its two ends part (`steps_off`). */
+const steppedInto = (s: VerticalStop): string[] =>
+  (s.steps_off ? [s.steps_off.below, s.steps_off.above] : [s.room]).filter((r) => typeof r === "string");
+
+/**
+ * `verticalReach` as it stood before the room-aware `roomReach` parameter existed. It is the oracle
+ * for the law that the two-argument call is unchanged, and that the room-aware fixpoint with every
+ * room live reproduces it. That fixpoint walks a shaft whose two ends part (`steps_off`) one pair of
+ * stops at a time, each flight into the room it reaches, so with `byPair` this does too and adds the
+ * storeys in that order (RM9.594); every other shaft is walked as it always was.
+ */
 function oracleVerticalReach(
   levels: readonly VerticalLevelInput[],
   grounded: (level: number) => boolean,
+  byPair = false,
 ): VerticalReach {
   const connections = verticalConnections(levels);
   const reachable = new Set<number>();
@@ -677,22 +685,26 @@ function oracleVerticalReach(
     let grew = false;
     for (const c of connections) {
       const oneWay = oneWayPairs(levels, c);
-      if (oneWay) {
-        const arrive = (stop: (typeof c.stops)[number]): void => {
+      const parts = byPair && c.stops.some((s) => s.steps_off);
+      if (oneWay || parts) {
+        const arrive = (stop: VerticalStop, side: "below" | "above"): void => {
           if (!reachable.has(stop.level)) {
             reachable.add(stop.level);
             grew = true;
           }
-          if (grounded(stop.level) || stop.room === null) return;
-          const list = arrivalRooms.get(stop.level) ?? [];
-          if (!list.includes(stop.room)) {
-            list.push(stop.room);
+          if (grounded(stop.level)) return;
+          const off = stop.steps_off?.[side];
+          const into = parts ? [off === undefined ? stop.room : off] : steppedInto(stop);
+          for (const room of into) {
+            if (room === null) continue;
+            const list = arrivalRooms.get(stop.level) ?? [];
+            if (!list.includes(room)) list.push(room);
             arrivalRooms.set(stop.level, list);
           }
         };
         for (let i = 0; i + 1 < c.stops.length; i++) {
-          if (oneWay[i] !== "down" && reachable.has(c.stops[i]!.level)) arrive(c.stops[i + 1]!);
-          if (oneWay[i] !== "up" && reachable.has(c.stops[i + 1]!.level)) arrive(c.stops[i]!);
+          if (oneWay?.[i] !== "down" && reachable.has(c.stops[i]!.level)) arrive(c.stops[i + 1]!, "below");
+          if (oneWay?.[i] !== "up" && reachable.has(c.stops[i + 1]!.level)) arrive(c.stops[i]!, "above");
         }
         continue;
       }
@@ -703,10 +715,10 @@ function oracleVerticalReach(
           reachable.add(stop.level);
           grew = true;
         }
-        if (grounded(stop.level) || stop.room === null) continue;
-        const list = arrivalRooms.get(stop.level) ?? [];
-        if (!list.includes(stop.room)) {
-          list.push(stop.room);
+        if (grounded(stop.level)) continue;
+        for (const room of steppedInto(stop)) {
+          const list = arrivalRooms.get(stop.level) ?? [];
+          if (!list.includes(room)) list.push(room);
           arrivalRooms.set(stop.level, list);
         }
       }
@@ -730,7 +742,7 @@ const allRoomsLive =
 interface Spec {
   grounded: boolean;
   rooms: boolean[];
-  runs: { id: string; kind: string; cell: number; dir: string }[];
+  runs: { id: string; kind: string; cell: number; dir: string; length: number }[];
   /** Which rooms the exterior reaches, and per room which rooms it reaches — a monotone reach. */
   fromExterior: boolean[];
   fromRoom: boolean[][];
@@ -739,7 +751,7 @@ interface Spec {
 /**
  * A synthetic building: up to four storeys, each a strip of up to three 1000 mm rooms and a
  * few runs whose centre falls in a room cell or in the empty cell past the strip (`room:
- * null`). Only the fields `verticalConnections`/`roomOfVertical` read are present.
+ * null`), long enough at times to end in another cell. Only the fields `verticalConnections`/`roomOfVertical` read are present.
  */
 const arbBuilding: fc.Arbitrary<[Spec[], number]> = fc.tuple(
   fc.array(
@@ -753,6 +765,8 @@ const arbBuilding: fc.Arbitrary<[Spec[], number]> = fc.tuple(
           cell: fc.integer({ min: 0, max: 3 }),
           // An escalator's `dir` at each stop says which way it carries (M.4); a stair's is drawing.
           dir: fc.constantFrom("up", "down"),
+          // A long one has its two ends in two rooms.
+          length: fc.constantFrom(400, 1400, 2400),
         }),
         { maxLength: 4 },
       ),
@@ -764,6 +778,27 @@ const arbBuilding: fc.Arbitrary<[Spec[], number]> = fc.tuple(
   fc.integer({ min: -1, max: 1 }),
 );
 
+/** What a random run found (RM9.594): one shaft on three storeys, reached from the top, whose middle stop is an
+ *  escalator with its ends in two rooms. Walked by pairs it adds storey 1 before storey 0. */
+const PARTED_MIDDLE_STOP: [Spec[], number] = (() => {
+  const shut = [false, false, false];
+  const storey = (grounded: boolean, rooms: boolean[], kind: string, cell: number, length: number): Spec => ({
+    grounded,
+    rooms,
+    runs: [{ id: "a", kind, cell, dir: "up", length }],
+    fromExterior: shut,
+    fromRoom: [shut, shut, shut],
+  });
+  return [
+    [
+      storey(false, shut, "stair", 0, 400),
+      storey(false, [false, true, true], "escalator", 1, 1400),
+      storey(true, shut, "stair", 0, 400),
+    ],
+    0,
+  ];
+})();
+
 function synth(specs: Spec[], base: number) {
   const levels: VerticalLevelInput[] = specs.map((s, i) => {
     const elements = [
@@ -774,7 +809,7 @@ function synth(specs: Spec[], base: number) {
         kind: r.kind,
         id: r.id,
         at: { x: r.cell * 1000 + 300, y: 300 },
-        size: { w: 400, h: 400 },
+        size: { w: r.kind === "elevator" ? 400 : r.length, h: 400 },
         ...(r.kind === "elevator" ? {} : { dir: r.kind === "escalator" ? r.dir : "up" }),
       })),
     ];
@@ -813,37 +848,31 @@ function naiveRoomAware(levels: readonly VerticalLevelInput[], grounded: (n: num
       levels.map((l) => [l.level, rr(l.level, { exterior: grounded(l.level), rooms: [...seeds.get(l.level)!] })]),
     );
     for (const c of connections) {
-      const activeStop = (s: (typeof c.stops)[number]) =>
-        reach.has(s.level) && (s.room === null || live.get(s.level)!.has(s.room));
-      const land = (s: (typeof c.stops)[number]): void => {
+      type Side = "below" | "above";
+      const roomOn = (s: VerticalStop, side: Side): string | null => {
+        const off = s.steps_off?.[side];
+        return off === undefined ? s.room : off;
+      };
+      const activeStop = (s: VerticalStop, side: Side): boolean => {
+        const room = roomOn(s, side);
+        return reach.has(s.level) && (room === null || live.get(s.level)!.has(room));
+      };
+      const land = (s: VerticalStop, side: Side): void => {
+        const room = roomOn(s, side);
         if (!reach.has(s.level)) {
           reach.add(s.level);
           changed = true;
         }
-        if (s.room !== null && !seeds.get(s.level)!.has(s.room)) {
-          seeds.get(s.level)!.add(s.room);
+        if (room !== null && !seeds.get(s.level)!.has(room)) {
+          seeds.get(s.level)!.add(room);
           changed = true;
         }
       };
       const oneWay = oneWayPairs(levels, c);
-      if (oneWay) {
-        for (let i = 0; i + 1 < c.stops.length; i++) {
-          if (oneWay[i] !== "down" && activeStop(c.stops[i]!)) land(c.stops[i + 1]!);
-          if (oneWay[i] !== "up" && activeStop(c.stops[i + 1]!)) land(c.stops[i]!);
-        }
-        continue;
-      }
-      const fires = c.stops.some(activeStop);
-      if (!fires) continue;
-      for (const s of c.stops) {
-        if (!reach.has(s.level)) {
-          reach.add(s.level);
-          changed = true;
-        }
-        if (s.room !== null && !seeds.get(s.level)!.has(s.room)) {
-          seeds.get(s.level)!.add(s.room);
-          changed = true;
-        }
+      for (let i = 0; i + 1 < c.stops.length; i++) {
+        const [lo, hi] = [c.stops[i]!, c.stops[i + 1]!];
+        if (oneWay?.[i] !== "down" && activeStop(lo, "above")) land(hi, "below");
+        if (oneWay?.[i] !== "up" && activeStop(hi, "below")) land(lo, "above");
       }
     }
   }
@@ -891,11 +920,18 @@ suite("verticalReach — the room-aware fixpoint refines the storey-level one", 
       fc.property(arbBuilding, ([specs, base]) => {
         const { levels, grounded } = synth(specs, base);
         expect(shape(verticalReach(levels, grounded, allRoomsLive(levels)))).toEqual(
-          shape(oracleVerticalReach(levels, grounded)),
+          shape(oracleVerticalReach(levels, grounded, true)),
         );
       }),
-      { numRuns: runs(400) },
+      { numRuns: runs(400), examples: [[PARTED_MIDDLE_STOP]] },
     );
+  });
+
+  it("a shaft walked by pairs reaches the same storeys and rooms, added in another order", () => {
+    const { levels, grounded } = synth(...PARTED_MIDDLE_STOP);
+    const got = verticalReach(levels, grounded, allRoomsLive(levels));
+    expect([...got.reachable]).toEqual([2, 1, 0]);
+    expect([...verticalReach(levels, grounded).reachable]).toEqual([2, 0, 1]);
   });
 
   it("with any monotone `roomReach` it is the naive least fixpoint, and never reaches more than the old one", () => {
