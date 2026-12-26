@@ -241,7 +241,8 @@ export class ScopeTrace {
     component: ComponentDef | undefined,
     alias: string | undefined,
   ): void {
-    for (const [i, p] of params.entries()) this.bind(scope, p, scope.vars.get(p)!, call.args[i], call, from, component, alias);
+    for (const [i, p] of params.entries())
+      this.bind(scope, p, scope.vars.get(p)!, call.args[i], call, from, component, alias);
   }
 
   /** The scope an imported component's names fall back to, once its module has run. */

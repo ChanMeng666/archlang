@@ -214,6 +214,23 @@ suite("a binding is one variable of one scope", () => {
     expect(held(r)).toEqual([]);
   });
 
+  it("charges a long imported name before repeating it across aliases", () => {
+    const world = makeVirtualWorld({ "m.arch": plan(`  component cell(w) { let ${"D".repeat(60_000)} = w }`) });
+    const compare = (n: number) => {
+      const names = Array.from({ length: n }, (_, i) => `alias${i}`);
+      const src = plan(`${names.map((name) => `  import "m.arch": cell as ${name}`).join("\n")}
+  let K = 1
+${names.map((name) => `  ${name}(K)`).join("\n")}`);
+      return edit(src, "K = 1", "K = 2", world);
+    };
+    expect(compare(2).lets.filter((l) => l.name.length === 60_000)).toHaveLength(2);
+    // The names alone would take 10,200,000 characters, twice that with the summary.
+    const r = compare(170);
+    expect(r.coverage.elements).toMatchObject({ status: "not_compared", reason: "budget" });
+    expect([r.lets, r.changed, r.held]).toEqual([[], [], []]);
+    expect(JSON.stringify(r).length).toBeLessThan(60_000);
+  }, 30_000);
+
   it("a component moved to an import, unchanged, is no change of its `let`", () => {
     const body = "component c(w) { let D = 2000\n    room id=r at (0,0) size w x D }";
     const place = "  place c(3000) as p at (0,0)";
