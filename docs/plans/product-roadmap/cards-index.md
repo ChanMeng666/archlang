@@ -559,8 +559,8 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.604 | 构件放在负坐标时 `repair` 少挪一件家具 | `done` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-604) |
 | RM9.605 | 各房间取整后的误差会让净面积提示判反 | `done` | 依赖 AF31、RM9.67 阶段 A | RM-D446 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-605) |
 | RM9.606 | 由外部脚本按现状图推导状态的示范（#1909） | `done` | 依赖 RM9.309 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-606) |
-| RM9.607 | 净面积判断的余项（#2446 评审） | `todo` | 依赖 RM9.605 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-607) |
-| RM9.608 | 3D 与漫游的余项（#2448 评审） | `todo` | 依赖 RM9.584 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-608) |
+| RM9.607 | 净面积判断的余项（#2446 评审） | `done` | 依赖 RM9.605 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-607) |
+| RM9.608 | 3D 与漫游的余项（#2448 评审） | `done` | 依赖 RM9.584 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-608) |
 | RM9.609 | 示例 `hexagon-pavilion` 的两道缝 | `done` | 依赖 RM9.600 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-609) |
 | RM9.610 | 3D 事实行把房间和其他空间分开数（#2458） | `done` | 依赖 无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-610) |
 | RM9.611 | 门的范围检查、同层重名与 GBNF 的余项（#2456） | `done` | 依赖 RM9.585 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-611) |
@@ -592,7 +592,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.407 | 准备独立开放协作与版本治理 | `parked` | 依赖 RM9.406 | RM-D389 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-407) |
 | RM9.408 | 复议是否公开跨工具比较 | `parked` | 依赖 RM9.407、独立复核与所有者批准 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-408) |
 | RM9.409 | 局部详图齐全时，整套交付仍能查出漏件 | `parked` | 依赖 RM9.403 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-409) |
-| RM9.615 | 阁楼外圈缺口配对到真的那一段 | `todo` | 依赖 RM9.594 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-615) |
+| RM9.615 | 阁楼外圈缺口配对到真的那一段 | `done` | 依赖 RM9.594 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-615) |
 | RM9.616 | 向左、向上排的小数尺寸房间对得上边 | `todo` | 依赖 RM9.595 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-616) |
 | RM9.617 | 3D 的余项（#2475、#2477） | `todo` | 依赖 RM9.609 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-617) |
 | RM9.618 | CI 分组用自己的一张耗时表 | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-618) |
@@ -602,8 +602,10 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.622 | 演练场事实行的余项（#2492 评审） | `todo` | 依赖 RM9.610 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-622) |
 | RM9.623 | 翼屋屋脊与楼梯洞口的余项（#2490 评审） | `todo` | 依赖 RM9.608 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-623) |
 | RM9.624 | 外圈缺口的余项（#2487 评审） | `todo` | 依赖 RM9.615 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-624) |
-| RM9.625 | 弧墙上的门：径向门框还是平行门框（#2500，LB-Mike） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-625) |
-| RM9.626 | 一条测试在慢机器上超过客户端的 60 秒 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-626) |
+| RM9.625 | 弧墙上的门：径向门框还是平行门框（#2500，LB-Mike） | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-625) |
+| RM9.626 | 一条测试在慢机器上超过客户端的 60 秒 | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-626) |
+| RM9.627 | 嵌入页首次加载再让出 4,000 字节 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-627) |
+| RM9.628 | 弧墙洞口与改法测试的余项（#2503、#2505） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-628) |
 
 ## Closed cards (tombstones)
 
