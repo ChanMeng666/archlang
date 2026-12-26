@@ -7,7 +7,8 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { MAX_CLEAR_DEPTH_READS } from "../src/describe/lift-depth.js";
-import { compile, describe as describePlan, format, planFromJson, planToJson } from "../src/index.js";
+import type { ParseCtx, ResolveCtx } from "../src/index.js";
+import { compile, describe as describePlan, format, planFromJson, planToJson, registerElement } from "../src/index.js";
 import { DOOR_LIFT_NAMES } from "./tables/door-lift-plans.js";
 
 /** 5550 x 9000 outside, walls 240: the inner faces are at y = 240 and y = 8760. The door is x 1025 to 4525. */
@@ -39,6 +40,29 @@ suite("rule 4: `lift` stays a name", () => {
   it.each(Object.entries(DOOR_LIFT_NAMES))("%s", (_name, src) => {
     expect(compile(src, { noCache: true }).errors).toEqual([]);
     expect(lifts(src).every((l) => l === undefined)).toBe(true);
+  });
+
+  it("a plugin's element `lift` after a door on one line keeps its statement", () => {
+    const seen: string[] = [];
+    const lift = registerElement({
+      kind: "lift",
+      keyword: "lift",
+      parse(ctx: ParseCtx) {
+        const kw = ctx.eatKeyword("lift");
+        seen.push(ctx.eatIdent().value);
+        return { kind: "lift", id: "", line: kw.line } as any;
+      },
+      idPrefix: () => "lift",
+      resolve: (_node: any, ctx: ResolveCtx) => ({ kind: "lift", id: ctx.id }) as any,
+      bounds: () => [],
+      render: () => [],
+    });
+    for (const kind of ["garage", "hinged"]) {
+      seen.length = 0;
+      const src = plan(`${HALL}\n  for i in 0..1 { door ${kind} at (2775,120) width 900 head 3000 lift standard }`);
+      expect(compile(src, { plugins: [lift], noCache: true }).errors, kind).toEqual([]);
+      expect(seen, kind).toEqual(["standard"]);
+    }
   });
 
   it("a component `lift` called after the clause, and a binding `lift` set after it", () => {
@@ -208,6 +232,26 @@ suite("what is refused", () => {
     expect(errors(door("head 9000 lift standard"))).toHaveLength(1);
   });
 
+  it("the panel is held to the modelling range from the wall's line, where the door is put, not from its written point", () => {
+    // Wall centreline y = 33550000 and half of 240: a panel 4500 deep ends at 33554620, past 2^25 = 33554432, and one
+    // 4312 deep ends on it. The door is written 300 above the line, so from there both would seem to fit.
+    const far = (at: string, depth: number): string =>
+      plan(
+        `  wall id=w exterior thickness 240 { (0,33550000) (6000,33550000) }\n  room id=r at (0,33550000) size 6000x2000 label "R"\n  door garage ${at} width 3000 lift standard head ${depth}`,
+      );
+    for (const at of ["at (3000,33549700)", "at (3000,33550000)", "on w at 3000"]) {
+      expect(
+        errors(far(at, 4500)).map(([c]) => c),
+        at,
+      ).toEqual(["E_OUT_OF_RANGE"]);
+      expect(panel(far(at, 4312)), at).toEqual([1500, 33550120, 4500, 33554432]);
+      expect(
+        errors(far(at, 4313)).map(([c]) => c),
+        at,
+      ).toEqual(["E_OUT_OF_RANGE"]);
+    }
+  });
+
   it("a length past the model's range is refused, not drawn", () => {
     expect(errors(door("head 3500 lift high 1000000000000")).map(([c]) => c)).toEqual(["E_DOOR_LIFT"]);
   });
@@ -308,10 +352,14 @@ suite("describe(), fmt and Plan JSON", () => {
       expect(lifts(back.source!), c).toEqual(lifts(door(c)));
       expect(panel(back.source!), c).toEqual(panel(door(c)));
     }
-    // The payload states the default head of a door that writes none, so this one comes home with a figure to report.
-    const bare = planFromJson(planToJson(door("lift vertical")).json!).source!;
-    expect(bare).toContain("lift vertical");
-    expect(panel(bare)).toBeNull();
+    // A door that writes no `head` has none in the payload either, so the default does not come home as the author's.
+    const payload = planToJson(door("lift vertical")).json!;
+    expect(payload.openings![0]).not.toHaveProperty("head");
+    const bare = planFromJson(payload);
+    expect(bare.diagnostics).toEqual([]);
+    expect(bare.source).toMatch(/lift vertical\n/);
+    expect(lifts(bare.source!)).toEqual([{ kind: "vertical", overhead_depth_mm: 0, clear_depth_mm: 8520 }]);
+    expect(planToJson(door("")).json!.openings![0]!.head).toBe(2100);
     const o = planToJson(door("head 3500 lift high 1200")).json!.openings![0]!;
     expect([o.lift, o.lift_high, o.head]).toEqual(["high", 1200, 3500]);
   });

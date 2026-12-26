@@ -2452,7 +2452,8 @@ the same statement an `upper_cabinet`, a [`roof`](#roof--the-eaves-projection-li
 make.
 
 **`lift standard|high <mm>|vertical`** says where the panel of a sectional `garage` door goes when it
-opens, and the plan draws how far it reaches into the room, from the inner face of the wall:
+opens, and the plan draws how far it reaches into the room, from the inner face of the wall. The clause stands
+on the door's own line, `<mm>` included; on the next line `lift` is a name or a call:
 
 | written | the panel | depth drawn |
 | --- | --- | --- |

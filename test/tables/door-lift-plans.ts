@@ -30,6 +30,14 @@ export const DOOR_LIFT_NAMES: Readonly<Record<string, string>> = {
     `  let lift = 3000`,
     `  door garage id=d on w at 2500 width lift head lift`,
   ),
+  "component lift called after a garage door in a one-line loop": plan(
+    PART,
+    `  for i in 0..1 { door garage on w at 1500+i*3000 width 2000 lift(1500+i*3000) }`,
+  ),
+  "component lift called after a hinged door in a one-line if": plan(
+    PART,
+    `  if 1 < 2 { door garage on w at 2500 width 3000 head 3000 door id=e on w at 6000 width 900 lift(2000) }`,
+  ),
   "ids lift, standard, high and vertical": plan(
     `  let high = 900`,
     `  door garage id=lift on w at 2500 width 3000 head 3000\n  door id=standard on w at 6000 width high\n  column id=vertical at (4000,4000) size 300x300`,

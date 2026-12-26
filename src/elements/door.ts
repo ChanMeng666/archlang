@@ -31,7 +31,7 @@ import {
   wallFaceProbes,
   onWallReach,
 } from "../geometry.js";
-import { settledPoint } from "../geometry/band.js";
+import { settledPoint, standingPoint } from "../geometry/band.js";
 import { pointInPolygon, pointOnPolygonEdge } from "../geometry/polygon.js";
 import type { DoorClauseName, DoorKind, DoorSwingDir } from "../grammar/tokens.js";
 import type { DoorSwingBuilding } from "../grammar/tokens.js";
@@ -586,8 +586,11 @@ export const door: ElementDef = {
         rank: 6,
         // On the line only, never before `=` or `(`, so a component or a binding named `lift` stays one. It is
         // looked for (AF4) on a `garage` door alone, the kind that takes it; on any other it is read to be refused.
+        // A plugin's element named `lift` keeps its statement, as one named `verge` does beside a roof.
         at: () =>
-          doorKind === "garage" ? isClause(ctx, "lift") : ctx.peek().value === "lift" && isClause(ctx, "lift"),
+          !ctx.isStatementStart("lift") &&
+          (doorKind === "garage" || ctx.peek().value === "lift") &&
+          isClause(ctx, "lift"),
         read(keep) {
           const { start } = ctx.next();
           const l: typeof lift = { lift: eatEnumValue(ctx, DOOR_LIFTS, "lift") };
@@ -861,7 +864,10 @@ export const door: ElementDef = {
   /** Nothing, but for the overhead panel of a door that writes `lift`: as deep as its `head`, so it can pass the wall opposite. */
   bounds(resolved): Point[] {
     const d = resolved as RDoor;
-    return (d.lift && d.host && overheadPanel(d, segmentDirAt(d.host, d.at), d.host.thickness)) || [];
+    if (!d.lift || !d.host) return [];
+    // The range check reads this before the door is put on its wall's line, and the page after.
+    const at = standingPoint(d);
+    return overheadPanel({ ...d, at }, segmentDirAt(d.host, at), d.host.thickness) ?? [];
   },
   /**
    * Its centre and width: a door adds nothing to the bounds, but it is still geometry. A `lift` adds its two lengths. A

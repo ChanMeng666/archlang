@@ -332,6 +332,8 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
           e.kind === "door" && e.sill !== undefined
             ? Math.min(atMicron(e.head - e.sill), hostWallHeight(e.host, ir.walls, ir.storeyHeight))
             : e.head;
+        // A `lift vertical` that writes no `head` stays so: written back, the default would come home as the author's.
+        if (e.kind === "door" && e.lift && e._head === undefined) delete base.head;
       }
       // Always beside its `head`, which `lift` needs. A door on a landing whose own height was cut to the wall's
       // just above would come home with another depth, so it goes without: `on` is in `dropped` there already.

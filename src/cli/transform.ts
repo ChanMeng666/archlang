@@ -243,7 +243,8 @@ const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
   wall: { default: "-", "{": "S" },
   fence: { default: "-", "{": "S" },
   room: { default: "-", clear: "S", faces: "-", exterior: "-", partition: "-" },
-  door: { default: "-", at: "P" },
+  // Here and not in CLAUSES: `lift` is a clause of a door alone, and may be a name anywhere else.
+  door: { default: "-", at: "P", lift: "F" },
   window: { default: "-", at: "P" },
   opening: { default: "-", at: "P" },
   furniture: { default: "-", size: "F" },
@@ -1174,6 +1175,8 @@ class Reader {
           if (cls === "X")
             throw new Refuse("unsupported", `line ${t.line}: \`${t.value}\` cannot be scaled by this command`, t.line);
           this.i++;
+          // `standard`, `high` or `vertical`: the word of the clause, whatever is named so.
+          if (owner.kind === "door" && word === "lift") this.i++;
           continue;
         }
       }

@@ -220,6 +220,33 @@ describe("arch transform --scale: which numbers scale", () => {
   });
 });
 
+describe("arch transform --scale: a sectional door's `lift` (RM9.340)", () => {
+  const W = "  height 5000\n  wall id=w exterior thickness 200 { (0,0) (9000,0) }\n";
+  const W2 = "  height 5000\n  wall id=w exterior thickness 200 { (0,0) (18000,0) }\n";
+  it("keeps the length after `high` wherever the clause stands on the line", () => {
+    for (const tail of ["lift high 900 width 3000 head 3000", "width 3000 head 3000 lift high 900"])
+      expect(scaled(`${W}  door garage on w at 2500 ${tail}`, "2"), tail).toBe(
+        `${W2}  door garage on w at 5000 ${tail}`,
+      );
+    expect(scaled(`${W}  door garage at (2500,0) lift high 900 width 3000 head 3000`, "2")).toBe(
+      `${W2}  door garage at (5000,0) lift high 900 width 3000 head 3000`,
+    );
+  });
+
+  it("keeps it in a component never placed, where nothing compiled would tell", () => {
+    const body = (at: number): string =>
+      `  component c() { door garage at (${at},0) lift high 900 width 3000 head 3000 }`;
+    expect(scaled(body(2500), "2")).toBe(body(5000));
+  });
+
+  it("a name that is a word of the clause scales by what reads it", () => {
+    const named = (w: string, n: number, at: number, far: number): string =>
+      `  height 5000\n  let ${w} = ${n}\n  wall id=w exterior thickness 200 { (0,0) (${far},0) (${far},${w}) }\n  door garage on w at ${at} lift high 900 width 3000 head 3000\n  door garage on w at ${at * 3} lift standard width 2000 head 3000`;
+    for (const w of ["high", "standard", "lift"])
+      expect(scaled(named(w, 4000, 2500, 9000), "2"), w).toBe(named(w, 8000, 5000, 18000));
+  });
+});
+
 describe("arch transform --scale: names and expressions", () => {
   it("scales a `let` where it is written, never where it is read", () => {
     expect(scaled("  let W = 4000\n  room at (0, 0) size W x 3000\n  room at (W, 0) size W x 3000")).toBe(
