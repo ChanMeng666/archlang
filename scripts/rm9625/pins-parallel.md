@@ -1,6 +1,6 @@
 # Locked values that parallel jambs would move (RM9.625, measured, nothing re-pinned)
 
-Reason, for every line: the plan has a doorway on a curved wall, and its jambs, cover and leaves are drawn elsewhere. The 16 lines that move with the switch off (the draft `jambs` clause changes a refusal that lists the words) are left out.
+Reason, for every line: the plan has a doorway on a curved wall, and its jambs, cover and leaves are drawn elsewhere. The 16 lines that move with the switch off (the draft `jambs` clause adds its word to a refusal's expected list) are left out.
 
 | line | row | old | both kinds of doorway | doors only |
 |---|---|---|---|---|
