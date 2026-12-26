@@ -814,11 +814,13 @@ ${stmtAt(4500, b)}
     );
   });
 
-  it("`measures()` reaches what it draws, and a plainer door's stay three numbers", () => {
+  it("`measures()` reaches both the glass and the hinged leaf", () => {
     const els = elementsOf(TERRACE("glazed_sliding"));
     const glazed = els.find((e): e is RDoor => e.kind === "door" && e.doorKind === "glazed_sliding")!;
     const plain = els.find((e): e is RDoor => e.kind === "door" && e.doorKind === undefined)!;
-    expect(door.measures!(plain)).toHaveLength(3);
+    // Left wall, opening inward. The two jambs are 500 mm above and below the centre.
+    expect(door.measures!(plain)).toEqual([0, 2000, 1000, 0, 2500, 1000, 2500, 0, 1500]);
+    expect(door.measures!({ ...plain, host: null })).toEqual([0, 2000, 1000]);
     const m = door.measures!(glazed);
     expect(Math.max(...m)).toBe(glazed.at.x + glazed.width / 2 + 150);
     expect(Math.min(...m)).toBeLessThanOrEqual(glazed.at.x - glazed.width / 2 - 150);

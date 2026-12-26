@@ -202,7 +202,7 @@ describe("arch validate --graph", () => {
     const j = JSON.parse(r.stdout);
     expect(j.graph.ambiguous_rooms).toEqual([{ name: "a", write: ["L0/a", "L1/a"] }]);
     const human = await run(["validate", "-", "--graph", join(dir, "extra.json")], twice);
-    expect(human.stderr).toContain('graph: room "a" is on 2 storeys; write L0/a or L1/a');
+    expect(human.stderr).toContain('graph: "a" matches 2 rooms. Write L0/a or L1/a');
   }, 30000);
 
   it("is a usage error (exit 3) when a room's value is not an array, and keeps a room named `__proto__`", async () => {

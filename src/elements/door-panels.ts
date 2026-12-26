@@ -156,10 +156,80 @@ function barnLeaf(dr: RDoor, d: Point, t: number, lap: number): { track: [Point,
   };
 }
 
-/** Every point a `barn` door draws past its opening: what the modelling-range check reads (`door.measures`). */
-export function barnReach(dr: RDoor, d: Point, t: number): Point[] {
+/** The pivot, two leaves and head track of a bifold. The fold itself is a circle. */
+function bifold(dr: RDoor, d: Point, t: number) {
+  const hw = dr.width / 2;
+  const sd = dr.slide === "right" ? 1 : -1;
+  const open = openOf(dr);
+  const face = panelFace(dr, d);
+  const pt = 0.2 * t;
+  const theta = (open * Math.PI) / 2;
+  const L = hw; // each of the two leaves is half the opening
+  const a = add(dr.at, mul(d, sd * hw)); // the fixed pivot
+  const along = mul(d, -sd); // toward the other jamb
+  const f = add(a, add(mul(along, L * Math.cos(theta)), mul(face, L * Math.sin(theta))));
+  const g = add(a, mul(along, 2 * L * Math.cos(theta)));
+  const mid = (p: Point, q: Point): Point => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+  const unit = (p: Point, q: Point): Point => {
+    const v = sub(q, p);
+    const len = Math.hypot(v.x, v.y) || 1;
+    return { x: v.x / len, y: v.y / len };
+  };
+  return {
+    track: [add(dr.at, mul(d, -hw)), add(dr.at, mul(d, hw))] as const,
+    first: orientedRect(mid(a, f), unit(a, f), L / 2, pt / 2),
+    second: orientedRect(mid(f, g), unit(f, g), L / 2, pt / 2),
+    fold: f,
+    radius: 0.25 * t,
+  };
+}
+
+/** A pocket extends a full leaf past the jamb, even with the door shut. */
+function pocketLeaf(dr: RDoor, d: Point, t: number) {
+  const w = dr.width;
+  const sd = dr.slide === "right" ? 1 : -1;
+  const n = normal(d);
+  const pt = 0.25 * t;
+  const jamb = add(dr.at, mul(d, sd * (w / 2)));
+  const far = add(jamb, mul(d, sd * w));
+  const panelC = add(dr.at, mul(d, sd * w * openOf(dr)));
+  return {
+    left: [add(jamb, mul(n, pt / 2)), add(far, mul(n, pt / 2))] as const,
+    right: [add(jamb, mul(n, -pt / 2)), add(far, mul(n, -pt / 2))] as const,
+    panel: orientedRect(panelC, d, w / 2 - 0.05 * t, pt / 2),
+  };
+}
+
+/** The two garage jamb ticks enclose the closed leaf. */
+function garageTicks(dr: RDoor, d: Point, t: number) {
+  const offset = mul(normal(d), 0.25 * t);
+  const tick = (jamb: Point) => [sub(jamb, offset), add(jamb, offset)] as const;
+  return [tick(add(dr.at, mul(d, -dr.width / 2))), tick(add(dr.at, mul(d, dr.width / 2)))] as const;
+}
+
+/** The points the range check needs, using the drawing's geometry at the settled centre.
+ *  At most two leaves. A garage with a lift already reports its open panel through bounds(). */
+export function panelReach(dr: RDoor, d: Point, t: number): Point[] {
+  if (dr.doorKind === "garage") {
+    const [a, b] = garageTicks(dr, d, t);
+    return [...a, ...b, ...(dr.lift ? [] : (overheadPanel(dr, d, t) ?? []))];
+  }
+  if (dr.doorKind === "bifold") {
+    const { track, first, second, fold, radius } = bifold(dr, d, t);
+    return [
+      ...track,
+      ...first,
+      ...second,
+      { x: fold.x - radius, y: fold.y - radius },
+      { x: fold.x + radius, y: fold.y + radius },
+    ];
+  }
   const pair = dr.slide === "both";
   return (pair ? slidingPair(dr, d) : [dr]).flatMap((leaf) => {
+    if (dr.doorKind === "pocket") {
+      const { left, right, panel } = pocketLeaf(leaf, d, t);
+      return [...left, ...right, ...panel];
+    }
     const { track, panel } = barnLeaf(leaf, d, t, pair ? BARN_LAP * leaf.width : 0);
     return [...track, ...panel];
   });
@@ -193,7 +263,6 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
   // closed panels meet at the centre. Were they to overlap there, the one painted last would hide the
   // other's end and the pair would have a hand.
   if (dr.slide === "both") return slidingPair(dr, d).flatMap((one) => renderDoorPanels(one, ctx, BARN_LAP * hw));
-  const face = panelFace(dr, d);
 
   // A panel is a leaf, so it takes the hinged leaf's pen (`door.render`'s slab).
   const leaf = (pts: Point[]): SceneNode => ({
@@ -296,27 +365,14 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     // wall line at `2L·cos θ` — so `open 0` lies flat across the opening and `open 1`
     // stacks both panels on the pivot.
     case "bifold": {
-      const pt = 0.2 * t;
-      const theta = (open * Math.PI) / 2;
-      const L = hw; // each of the two leaves is half the opening
-      const a = add(dr.at, mul(d, sd * hw)); // the fixed pivot
-      const along = mul(d, -sd); // toward the other jamb
-      const f = add(a, add(mul(along, L * Math.cos(theta)), mul(face, L * Math.sin(theta))));
-      const g = add(a, mul(along, 2 * L * Math.cos(theta)));
-      const mid = (p: Point, q: Point): Point => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
-      const unit = (p: Point, q: Point): Point => {
-        const v = sub(q, p);
-        const len = Math.hypot(v.x, v.y) || 1;
-        return { x: v.x / len, y: v.y / len };
-      };
+      const { track, first, second, fold, radius } = bifold(dr, d, t);
       return [
-        // The head track the leaves hang from, across the opening: above the cut.
-        unseen(add(dr.at, mul(d, -hw)), add(dr.at, mul(d, hw))),
-        leaf(orientedRect(mid(a, f), unit(a, f), L / 2, pt / 2)),
-        leaf(orientedRect(mid(f, g), unit(f, g), L / 2, pt / 2)),
+        unseen(...track),
+        leaf(first),
+        leaf(second),
         {
           layer: "doors",
-          prim: { t: "circle", center: f, r: 0.25 * t },
+          prim: { t: "circle", center: fold, r: radius },
           paint: { fill: theme.opening, stroke: theme.doorLeaf, width: sizes.thin },
         },
       ];
@@ -326,16 +382,8 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     // wall has to be long enough to hold it — that is `W_POCKET_RUN`, which measures
     // exactly this run and is the only soundness fact this feature ships.
     case "pocket": {
-      const pt = 0.25 * t;
-      const inset = 0.05 * t;
-      const jamb = add(dr.at, mul(d, sd * hw));
-      const far = add(jamb, mul(d, sd * w));
-      const panelC = add(dr.at, mul(d, sd * w * open));
-      return [
-        unseen(add(jamb, mul(n, pt / 2)), add(far, mul(n, pt / 2))),
-        unseen(add(jamb, mul(n, -pt / 2)), add(far, mul(n, -pt / 2))),
-        leaf(orientedRect(panelC, d, hw - inset, pt / 2)),
-      ];
+      const { left, right, panel } = pocketLeaf(dr, d, t);
+      return [unseen(...left), unseen(...right), leaf(panel)];
     }
     // A sectional/roller door. Two statements, and they are different in kind: the panel
     // is IN the reveal (a thin closed leaf across the wall centreline, ticked at each
@@ -348,11 +396,8 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     // `lift` asks for the panel's own depth instead, whole ({@link overheadPanel}).
     case "garage": {
       const pt = 0.25 * t;
-      const nodes: SceneNode[] = [
-        leaf(orientedRect(dr.at, d, hw, pt / 2)),
-        rule(add(add(dr.at, mul(d, -hw)), mul(n, -pt)), add(add(dr.at, mul(d, -hw)), mul(n, pt))),
-        rule(add(add(dr.at, mul(d, hw)), mul(n, -pt)), add(add(dr.at, mul(d, hw)), mul(n, pt))),
-      ];
+      const [a, b] = garageTicks(dr, d, t);
+      const nodes: SceneNode[] = [leaf(orientedRect(dr.at, d, hw, pt / 2)), rule(...a), rule(...b)];
       const over = overheadPanel(dr, d, t);
       if (over)
         nodes.push({

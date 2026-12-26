@@ -176,6 +176,89 @@ suite("the boundary itself", () => {
     }
   }, 60_000);
 
+  suite("door geometry at the modelling limit (RM9.611)", () => {
+    const across = (y: number, kind: string, clause: string, offset = 0, width = 900) =>
+      plan(
+        `wall id=w exterior thickness 200 { (0,${y}) (9000,${y}) }\n` +
+          `door id=d ${kind} at (4500,${y + offset}) width ${width} ${clause}`,
+      );
+    const along = (x: number, slide: string) =>
+      plan(
+        "wall id=w exterior thickness 200 { (33545232,0) (33554232,0) }\n" +
+          `door id=d pocket at (${x},0) width 900 slide ${slide} open 0`,
+      );
+    const check = (src: string, past?: string, id = "d") => {
+      const { diagnostics, svg } = compile(src, { noCache: true });
+      expect(diagnostics.map((d) => d.code), src).toEqual(past ? ["E_OUT_OF_RANGE"] : []);
+      if (past) {
+        expect(diagnostics[0]!.message).toContain(`door "${id}" reaches ${past} mm`);
+        expect(svg).toBe("");
+      } else expect(svg.length).toBeGreaterThan(0);
+    };
+
+    // Wall centreline plus 900, 450, 450 + 50 (the fold's radius), or 100 + 450.
+    // Write the door on either side of the wall to catch measuring before it settles.
+    for (const [kind, clause, inside, outside] of [
+      ["hinged", "hinge right", 33553532, 33553533],
+      ["double", "", 33553982, 33553983],
+      ["bifold", "open 1", 33553932, 33553933],
+      ["garage", "", 33553882, 33553883],
+    ] as const) {
+      it(`holds the ${kind} drawing to the millimetre`, () => {
+        for (const offset of [0, -100, 100]) {
+          check(across(inside, kind, clause, offset));
+          check(across(outside, kind, clause, offset), "33554433");
+        }
+      });
+    }
+
+    it("measures the closed pocket's cavity, one leaf past each sliding jamb", () => {
+      // 450 + 900, or 450 + 450 for two leaves.
+      check(along(33553082, "right"));
+      check(along(33553083, "right"), "33554433");
+      check(along(33553083, "left"));
+      check(along(33553532, "both"));
+      check(along(33553533, "both"), "33554433");
+    });
+
+    it("checks only the side swept or projected, and respects the garage depth ceiling", () => {
+      check(across(33553533, "", "swing out"));
+      check(across(33553983, "double", "swing out"));
+      check(across(33553933, "bifold", "open 0"));
+      check(across(33553933, "bifold", "open 1 swing out"));
+      check(across(33553132, "garage", "", 0, 5000));
+      check(across(33553133, "garage", "", 0, 5000), "33554433");
+      check(across(33553883, "garage", "lift vertical"));
+    });
+
+    it("checks the middle of the swing on a slope and the chord on a curved host", () => {
+      // A 3:4 slope. Hinge at (3600,y), open tip and far jamb only 720 and 540 mm
+      // beyond y. The arc between them reaches y + 900.
+      const slope = (y: number) =>
+        plan(`wall id=w exterior thickness 200 { (0,${y - 2700}) (4560,${y + 720}) }\ndoor id=d on w at 4950 width 900`);
+      check(slope(33553532));
+      check(slope(33553533), "33554433");
+      // The hinge sits 3000*cos(0.15) above y in magnitude and the chord spans
+      // 6000*sin(0.15). Together 3862.942, where a tangent leaf would give 3900.
+      const curve = (y: number) =>
+        plan(`wall id=w exterior thickness 200 { (-3000,${y}) arc (3000,${y}) radius 3000 }\ndoor id=d on w at 50% width 900`);
+      check(curve(33550569));
+      check(curve(33550570), "33554432.942");
+    });
+
+    it("reports only the copy crossing the negative bound after a turn or reflection", () => {
+      const placed = (frame: string) =>
+        plan(
+          "component wing() { wall id=w exterior thickness 200 { (0,0) (9000,0) }\n" +
+            `door id=d on w at 4500 width 900 }\nplace wing() as p at ${frame}`,
+        );
+      check(placed("(-33553532,0) rotate 90"));
+      check(placed("(-33553533,0) rotate 90"), "-33554433", "p.d");
+      check(placed("(0,-33553532) mirror y"));
+      check(placed("(0,-33553533) mirror y"), "-33554433", "p.d");
+    });
+  });
+
   // Card RM9.585: a `barn` door hangs outside its wall and parks past the jamb, where only the opening
   // was read, so a panel past the range was drawn with no word said.
   suite("a barn door is held by the panel and the track it draws", () => {
