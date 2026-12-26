@@ -444,6 +444,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `fixture-backing.ts` | Which edges of a piece a wall backs, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `fixture-layers.ts` | The furniture a walk goes round. Apart because the playground takes whole files (`src/compile-path.ts`), and only a drawing with an overlay reads this. | none |
 | `fixture-orientation.ts` | Which way does a fixture face, and which of a rectangle's edges have a wall behind them. | none |
+| `fixture-schedule.ts` | The per-storey FIXTURE SCHEDULE. Read the three furniture facts that describe() reports, before drawing or measuring the sheet. No spatial search or clearance measurements. | charges the step meter |
 | `fixtures-catalog-facts.ts` | What the checks and the furnisher ask of the fixture catalogue. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `fixtures-catalog.ts` | Frozen fixture catalog — tacit architectural knowledge about furniture/fixtures as pure, deterministic data. Today it records which fixtures conventionally sit **against a wall** (plumbing fixtures and kitchen runs need a wall behind them… | none |
 | `format.ts` | `arch fmt` — a deterministic, comment-preserving source formatter. | none |
@@ -546,7 +547,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `setting-slots.ts` | The settings a plan may write once, by slot. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `share.ts` | `@chanmeng666/archlang/share`: the browser-safe half of the playground's `#z=` share link, `#z=<base64url(deflate-raw(utf8))>`, for every consumer with no `zlib` (the playground page and its short-link Worker, the hosted MCP Worker, the… | none |
 | `sheet-spec.ts` | The sheet a `paper` and `scale` give, for a library caller. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
-| `sheet-tables.ts` | **Sheet tables** — the ROOM SCHEDULE and the derived LEGEND, and beside them the DOOR & WINDOW SCHEDULE (`schedule openings`, rows from `opening-schedule.ts`), the OUTDOOR SCHEDULE (`schedule outdoor`) and the authored NOTES (`notes… | charges the step meter |
+| `sheet-tables.ts` | **Sheet tables** — the ROOM SCHEDULE and the derived LEGEND, and beside them the DOOR & WINDOW SCHEDULE (`schedule openings`, rows from `opening-schedule.ts`), the OUTDOOR SCHEDULE (`schedule outdoor`), FIXTURE SCHEDULE (`schedule… | charges the step meter |
 | `sheet-text.ts` | **`sheet text { … }`** — the words a sheet draws, and the decimal mark of its numbers, as the plan writes them (issue #403). | none |
 | `sheet.ts` | **Paper size + operative drawing scale** — the sheet layer. | none |
 | `site-block.ts` | The one `site` block a plan holds, with a `street` (`site`) or without one (`siteWithoutStreet`, RM-D144). A leaf with type-only imports, so the parser, the resolver and every reader of the block's `boundary`/`ground`/`span` share it… | none |

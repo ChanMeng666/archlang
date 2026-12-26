@@ -21,9 +21,9 @@ export interface FixtureSchedule {
 
 /** First occurrence order within each room, including one group for pieces without a room. */
 export function fixtureSchedule(elements: readonly ResolvedElement[]): FixtureSchedule {
+  chargeSteps(elements.length);
   const rooms = new Map<string | undefined, Map<string, FixtureScheduleRow>>();
   let total = 0;
-  chargeSteps(elements.length);
   for (const el of elements) {
     if (el.kind !== "furniture") continue;
     const { category, room, label }: Pick<FurnitureSummary, "category" | "room" | "label"> = el as RFurniture;

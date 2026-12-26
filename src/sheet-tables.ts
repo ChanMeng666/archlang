@@ -1948,10 +1948,10 @@ function openingTableNodes(t: OpeningTableBox, theme: Theme, sizes: RenderSizes,
 }
 
 /**
- * The outdoor and fixture schedules' primitives. Column rules run per block and through the column headings, so no
+ * The outdoor and fixture schedules share a last-column total. Column rules run per block so no
  * merged cell (the caption, a zone heading, a SUBTOTAL or the TOTAL label) is cut; the AREA rule runs on
  * through each SUBTOTAL and the TOTAL, whose values sit under it. At most `15 + 4 × rows + 7 × groups`
- * primitives: the drawing budget's count.
+ * primitives for outdoor, 18 + 5 per row for fixtures (one extra column and no groups).
  */
 function blockTableNodes(
   t: OutdoorTableBox,

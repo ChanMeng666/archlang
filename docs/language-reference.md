@@ -4481,12 +4481,13 @@ list draws its caption alone. There is nothing to configure beyond its words
 ([`sheet text`](#sheet-text)) — which is the point: the legend cannot drift from the drawing.
 
 The tables sit side by side in one row — room schedule, door & window schedule, outdoor
-schedule, legend, notes — and the sheet fit reserves the tallest, every row of it. All of them, and the tags, are ordinary
+schedule, fixture schedule, legend, notes — and the sheet fit reserves the tallest, every row of it. All of them, and the tags, are ordinary
 `annotations`-pass primitives on the CAD layer **`A-ANNO`**, so
 SVG, PNG, PDF and DXF all draw them from one implementation; the ASCII plan (`-f txt`)
 has no sheet chrome and still has none. Every size derives from the drawing's size
 system, so the tables scale with the sheet. `describe()` reports the room schedule as
-`schedule[]` and the outdoor schedule as `schedule_outdoor[]` (see [Analysis](analysis.md)),
+`schedule[]`, the outdoor schedule as `schedule_outdoor[]` and the fixture schedule as
+`schedule_fixtures[]` (see [Analysis](analysis.md)),
 each only when the plan asks for it; `legend`, `schedule openings` and `notes` are
 pure rendering and add no field — every fact they show is already in `describe()`
 (`furniture`, `doors`, `windows`) or the source.
@@ -6331,7 +6332,7 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   `archlang compile --accessible --acc-id-prefix plan-7`. **Together with `annotate` it also
   makes each element a control** — see [Keyboard and screen-reader operability](#keyboard-and-screen-reader-operability-annotate--accessible).
 - `drawingOnly` — draw the plan without its sheet furniture: no `paper` sheet, title block,
-  room or opening schedule, legend or notes. What is left is the drawing (walls, rooms,
+  room, opening, outdoor or fixture schedule, legend or notes. What is left is the drawing (walls, rooms,
   openings, fixtures, labels, dimensions, opening tags, the scale bar and the north arrow) on
   the page a plan without `paper` gets; a plan on `paper` keeps its sheet's text and pen sizes.
   For a picture of the plan shown beside something else, such as the 3D preview's plan image.
