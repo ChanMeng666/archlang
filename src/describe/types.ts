@@ -21,6 +21,7 @@ import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
 import type { ProvenanceFacts } from "../analyze/placement-written.js";
 import type { OutdoorScheduleRow, ScheduleRow } from "../sheet-tables.js";
+import type { FixtureScheduleRow } from "../fixture-schedule.js";
 import type { SiteFacts, SiteLotFacts } from "../site.js";
 import type { StairTurn, VerticalKind } from "../vertical.js";
 import type { VerticalConnection } from "../vertical-links.js";
@@ -1165,6 +1166,8 @@ export interface SceneSummary {
    * {@link schedule} or `totals.floor_area_m2`.
    */
   schedule_outdoor?: OutdoorScheduleRow[];
+  /** The fixture schedule's counts by declared room, family and exact author label, before clipping. */
+  schedule_fixtures?: FixtureScheduleRow[];
   /**
    * The plan's declared **zones** — wings, departments, phases — in
    * first-declaration order, with the rooms each groups. Present **only** when the plan

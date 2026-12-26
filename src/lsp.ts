@@ -16,6 +16,7 @@
  */
 
 import { resolvePlan } from "./resolve-full.js";
+import { SCHEDULE_SUBJECTS } from "./ast.js";
 import type { PlanNode, Statement } from "./ast.js";
 import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
 import { type Expr, exprSpan } from "./expr.js";
@@ -61,6 +62,7 @@ const SETTING_KW: Record<string, string> = {
   axes: "Positioning axes (定位轴线): `axes { x at 0, 6000  y at 0, 8000 }`. Labels ①/Ⓐ are derived from position.",
   accTitle: "Accessible title for the `--accessible` SVG `<title>` (overrides the plan name).",
   accDescr: "Accessible description for the `--accessible` SVG `<desc>` (overrides the derived caption).",
+  schedule: `Draw a derived sheet table (\`schedule ${SCHEDULE_SUBJECTS.join("|")}\`).`,
   sheet: 'The sheet\'s fixed words, by key, and its decimal mark: `sheet text { decimal "," total "SUMME" }`.',
   theme: 'Theme: a named base, `{ key: value }` overrides, or `from "#color"`.',
   style: "Per-element-kind style overrides (`style room { fill … }`).",
@@ -716,6 +718,8 @@ export function completion(
   }
   const place = text ? "clause" : stairBlockPlace(tokens, offset);
   if (!text) {
+    if (isIdentTok(tokens[anchor], "schedule"))
+      return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
     if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
     if (place === "piece") return [...STAIR_PIECE_ITEMS];
     const refs = referenceItems(source, tokens, anchor, offset);

@@ -484,6 +484,7 @@ export function resolvedToJson(
     // Same rule as `site`: emitted only when declared, so a plan that never asked for
     // automatic dimensioning produces exactly the payload it always did.
     ...(ir.autoDims !== undefined ? { dims_auto: ir.autoDims } : {}),
+    ...(ir.fixtureTable ? { schedule_fixtures: true } : {}),
     // Same rule again for the vertical datum: emitted only under the one gate, so
     // a plan that declares no height produces exactly the payload it always did.
     ...(heights ? { storey_height: ir.storeyHeight } : {}),

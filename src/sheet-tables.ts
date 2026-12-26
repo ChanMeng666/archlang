@@ -1,7 +1,7 @@
 /**
  * **Sheet tables** — the ROOM SCHEDULE and the derived LEGEND, and beside them the DOOR &
  * WINDOW SCHEDULE (`schedule openings`, rows from `opening-schedule.ts`), the OUTDOOR SCHEDULE
- * (`schedule outdoor`) and the authored NOTES (`notes "…"`), each drawn only when the plan writes it.
+ * (`schedule outdoor`), FIXTURE SCHEDULE (`schedule fixtures`) and NOTES (`notes "…"`), each drawn only when the plan writes it.
  * The step meter bounds the room union and zone membership work for schedule totals.
  *
  * A professional floor-plan sheet is not just the drawing: it carries tabular blocks in
@@ -45,6 +45,8 @@ import {
   type UnionArea,
 } from "./analyze/room-union.js";
 import type { ResolvedElement } from "./ir/types.js";
+import type { FixtureSchedule } from "./fixture-schedule.js";
+import { plainText } from "./text-safe.js";
 import { OUTDOOR_KINDS, type OutdoorKind, type Point } from "./ast.js";
 import type { Bounds } from "./geometry.js";
 import type { BandWall } from "./geometry/band.js";
@@ -72,7 +74,7 @@ import { weightWidth } from "./scene.js";
 import { dashedPattern } from "./elements/glyph-lib.js";
 import type { RenderSizes, SceneNode } from "./scene.js";
 import type { Theme } from "./theme.js";
-import { FIXTURE_CATEGORIES, fixtureGlyph, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
+import { FAMILY_OF, FIXTURE_CATEGORIES, fixtureGlyph, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
 import { fmt2 } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
@@ -704,6 +706,8 @@ export interface SheetTables {
   openings?: OpeningTableBox;
   /** Present only when the plan wrote `schedule outdoor`. */
   outdoor?: OutdoorTableBox;
+  /** Same ruled blocks and merged total as the outdoor table, with a count in the last column. */
+  fixtures?: OutdoorTableBox;
   legend: LegendTableBox | null;
   /** Present only when the plan wrote `notes`. */
   notes?: NotesTableBox;
@@ -728,6 +732,7 @@ export interface SheetTablesInput {
   openings?: readonly OpeningRow[] | null;
   /** The OUTDOOR SCHEDULE when the plan set `schedule outdoor`. */
   outdoor?: OutdoorSchedule | null;
+  fixtures?: FixtureSchedule;
   /** The plan's `notes`, when it wrote any. */
   notes?: readonly string[] | null;
   /** The plan's `sheet text`, absent for the English. */
@@ -984,6 +989,8 @@ export const openingRowCount = (openings: number): number => 2 + openings;
 /** The OUTDOOR SCHEDULE: as the ROOM SCHEDULE, caption, headings, a row per surface, a heading and a
  *  SUBTOTAL per zone group, and the TOTAL. */
 export const outdoorRowCount = (s: OutdoorSchedule): number => 3 + s.rows.length + 2 * s.groups.length;
+/** Caption, headings, one line per group of pieces and the total. */
+const fixtureRowCount = (s: FixtureSchedule): number => 3 + s.rows.length;
 /** The NOTES table's drawn lines, per note, as {@link wrapNote} wraps them. */
 const noteLines = (notes: readonly string[]): string[][] => notes.map((s) => wrapNote(s));
 /**
@@ -1059,6 +1066,7 @@ export function planTableRows(input: {
   openingSchedule?: boolean | undefined;
   /** `schedule outdoor`: its table is a row of the band too, counted from the same `elements`. */
   outdoorSchedule?: boolean | undefined;
+  fixtureTable?: FixtureSchedule | undefined;
   elements?: readonly { kind: string; windowKind?: string; doorKind?: string }[];
   /** The plan's `notes`, which draw a table in the same band. */
   notes?: readonly string[] | undefined;
@@ -1069,7 +1077,7 @@ export function planTableRows(input: {
   const legend = input.legend ? planLegend(input) : null;
   const openings = input.openingSchedule ? openingRowCount(openingCount(input.elements ?? [])) : 0;
   const notes = input.notes && input.notes.length > 0 ? notesRowCount(input.notes) : 0;
-  const extra = Math.max(openings, notes);
+  const extra = Math.max(openings, notes, input.fixtureTable ? fixtureRowCount(input.fixtureTable) : 0);
   if (!input.outdoorSchedule) return tableBandRows(schedule, legend, extra);
   const outdoor = outdoorRowCount(outdoorSchedule(input.elements ?? [], input.zones));
   return tableBandRows(schedule, legend, Math.max(extra, outdoor));
@@ -1166,6 +1174,7 @@ export function planTableWidth(
     legend: input.legend ? planLegend({ ...input, text }) : null,
     openings: input.openingSchedule ? openingTypeRows(input.elements ?? []) : null,
     outdoor: input.outdoorSchedule ? outdoorSchedule(input.elements ?? [], input.zones) : null,
+    ...(input.fixtureTable ? { fixtures: input.fixtureTable } : {}),
     notes: input.notes && input.notes.length > 0 ? [""] : null,
     text,
     roomNames: {
@@ -1231,7 +1240,7 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
   const openingData = input.openings ?? null;
   const outdoorData = input.outdoor ?? null;
   const notesData = input.notes && input.notes.length > 0 ? input.notes : null;
-  if (!sched && !legendRows && !openingData && !outdoorData && !notesData) return null;
+  if (!sched && !legendRows && !openingData && !outdoorData && !input.fixtures && !notesData) return null;
   const text = input.text ?? PLAIN_SHEET_TEXT;
 
   const rowH = refDim * ROW_H;
@@ -1387,6 +1396,38 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     };
   }
 
+  let fixtures: OutdoorTableBox | undefined;
+  if (input.fixtures) {
+    const cols = [
+      col("room_id", COL_NAME, "start", ["total"]),
+      col("family", COL_NAME, "start"),
+      col("label", COL_NAME, "start"),
+      col("count", 0.09, "end"),
+    ];
+    // As in the room schedule, shorten only the printed cells. Measure the strings actually
+    // drawn, including wide glyphs and translated family names. Unknown categories are literal
+    // identifiers even if they happen to be a sheet key such as "title" or "total".
+    const cells = input.fixtures.rows.map(({ room, family, label, count }) => {
+      const row = [
+        clip(room ?? "-", NAME_CHARS),
+        FAMILY_OF.has(family) ? text.word(family) : clip(family, NAME_CHARS),
+        label === "" ? '""' : clip(plainText(label ?? "-"), NAME_CHARS),
+        String(count),
+      ];
+      cols.forEach((c, i) => {
+        c.w = Math.max(c.w, inkWidth(row[i]!, fs) + fs);
+      });
+      return row;
+    });
+    captionHeld(cols, "fixture_schedule");
+    fixtures = {
+      ...placed(cols, fixtureRowCount(input.fixtures), "fixture_schedule", gap, fs / 2),
+      cols,
+      blocks: [{ cells }],
+      total: String(input.fixtures.total),
+    };
+  }
+
   let legend: LegendTableBox | null = null;
   if (legendRows) {
     // A name with a wide character is held whatever key wrote it: a floor row's second word, `floor`,
@@ -1421,6 +1462,7 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     schedule,
     ...(openings ? { openings } : {}),
     ...(outdoor ? { outdoor } : {}),
+    ...(fixtures ? { fixtures } : {}),
     legend,
     ...(notes ? { notes } : {}),
     left: b.minX,
@@ -1442,6 +1484,7 @@ export function translateSheetTables(t: SheetTables, dx: number, dy: number): Sh
     schedule: t.schedule ? move(t.schedule) : null,
     ...(t.openings ? { openings: move(t.openings) } : {}),
     ...(t.outdoor ? { outdoor: move(t.outdoor) } : {}),
+    ...(t.fixtures ? { fixtures: move(t.fixtures) } : {}),
     legend: t.legend ? move(t.legend) : null,
     ...(t.notes ? { notes: move(t.notes) } : {}),
     left: t.left + dx,
@@ -1905,12 +1948,12 @@ function openingTableNodes(t: OpeningTableBox, theme: Theme, sizes: RenderSizes,
 }
 
 /**
- * The OUTDOOR SCHEDULE's primitives. Column rules run per block and through the column headings, so no
+ * The outdoor and fixture schedules' primitives. Column rules run per block and through the column headings, so no
  * merged cell (the caption, a zone heading, a SUBTOTAL or the TOTAL label) is cut; the AREA rule runs on
  * through each SUBTOTAL and the TOTAL, whose values sit under it. At most `15 + 4 × rows + 7 × groups`
  * primitives: the drawing budget's count.
  */
-function outdoorTableNodes(
+function blockTableNodes(
   t: OutdoorTableBox,
   theme: Theme,
   sizes: RenderSizes,
@@ -1999,7 +2042,8 @@ export function sheetTableNodes(
   const out: SceneNode[] = [];
   if (t.schedule) scheduleNodes(t.schedule, theme, sizes, text, out);
   if (t.openings) openingTableNodes(t.openings, theme, sizes, out);
-  if (t.outdoor) outdoorTableNodes(t.outdoor, theme, sizes, text, out);
+  if (t.outdoor) blockTableNodes(t.outdoor, theme, sizes, text, out);
+  if (t.fixtures) blockTableNodes(t.fixtures, theme, sizes, text, out);
   if (t.legend) legendNodes(t.legend, theme, sizes, out, swatchThemes);
   if (t.notes) notesNodes(t.notes, theme, sizes, out);
   return out;

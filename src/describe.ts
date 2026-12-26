@@ -1118,6 +1118,7 @@ function summarizeStorey(
     // `schedule outdoor`: the OUTDOOR SCHEDULE's rows as drawn, from the same derivation, zone order
     // included. Opt-in only, and never in `schedule`, which stays the room schedule's.
     ...(ir.outdoorSchedule ? { schedule_outdoor: outdoorSchedule(ir.elements, ir.zones).rows } : {}),
+    ...(ir.fixtureTable ? { schedule_fixtures: ir.fixtureTable.rows.map((r) => ({ ...r })) } : {}),
     ...(zones ? { zones } : {}),
   };
 }

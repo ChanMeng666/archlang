@@ -1610,7 +1610,7 @@ const PARSE_ERRORS: { note: string; src: string }[] = [
     src: plan(`  furniture bed size 1600x2000 at (0,0)`),
   },
   {
-    note: "`schedule` takes only its closed subjects (`rooms`, `openings`, `outdoor`)",
+    note: "`schedule` takes only its closed subjects (`rooms`, `openings`, `outdoor`, `fixtures`)",
     src: plan(`  schedule doors`),
   },
   {

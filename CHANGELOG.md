@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `schedule fixtures` draws a table of furniture and sanitary fittings by room, family and author label. The table counts aliases together and leaves out floor lamps. `describe --select schedule_fixtures` returns the rows with full labels, and Plan JSON preserves the switch (RM4.2).
 - `describe --facts depends`: the `constrains` of a keep in a component called without `place` names what the call's arguments and the conditions round it read, and no longer the component's parameters. Components that each place the next one twice are followed only where an instance stands: in a branch never taken, every further level doubled the time (RM2.3).
 - A document whose repeated id renames a wall (`W_JSON_RENAMED_ID`) carries the new name into the `keeps` that named that wall (RM2.3).
 - `impact` says when it could not read what bound the names of a plan whole (`coverage.elements` `not_compared`, reason `budget`) and then lists no `lets`, `changed` or `held` (RM2.3).

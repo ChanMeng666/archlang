@@ -170,10 +170,13 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
     n += TAG_PRIMITIVES * openings + 13 + 6 * openings;
   }
   if (ir.outdoorSchedule) {
-    // The OUTDOOR SCHEDULE (`outdoorTableNodes`): 15 + 4 per row + 7 per zone group.
+    // The OUTDOOR SCHEDULE (`blockTableNodes`): 15 + 4 per row + 7 per zone group.
     const s = outdoorSchedule(ir.elements, ir.zones);
     n += 15 + 4 * s.rows.length + 7 * s.groups.length;
   }
+  // Fixture table: 3 caption/frame + 8 headings/rules + 3 body rules + 4 total, then
+  // four cells and at most one separator per row.
+  if (ir.fixtureTable) n += 18 + 5 * ir.fixtureTable.rows.length;
   // The NOTES table: frame, caption and rule, then a number and a text per drawn line.
   if (ir.notes) n += 3 + 2 * notesRowCount(ir.notes);
   return n;

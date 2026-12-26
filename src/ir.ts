@@ -85,6 +85,7 @@ import {
   STOREY_HEIGHT,
 } from "./datum.js";
 import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
+import { fixtureSchedule } from "./fixture-schedule.js";
 import { chargeOutdoorSchedule, measureRoomUnions } from "./sheet-tables.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
@@ -2835,6 +2836,8 @@ function resolveBody(
   if (ast.outdoorSchedule)
     chargeOutdoorSchedule(elements, zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined);
 
+  const fixtureTable = ast.fixtureSchedule ? fixtureSchedule(elements) : undefined;
+
   // 6. The sheet: resolve `paper` (+ the authored `scale`) into an operative scale
   //    denominator, and report an overflow. Purely arithmetic over the extent already
   //    computed above — no rendering, so `describe()` and `toScene()` both just read it.
@@ -2852,6 +2855,7 @@ function resolveBody(
         siteBoundary,
         registry,
         axes,
+        fixtureTable,
       );
   const sheet = paper?.sheet;
 
@@ -2899,6 +2903,7 @@ function resolveBody(
     ...(ast.openingSchedule ? { openingSchedule: true } : {}),
     ...(ast.openingScheduleSizes ? { openingScheduleSizes: true } : {}),
     ...(ast.outdoorSchedule ? { outdoorSchedule: true } : {}),
+    ...(fixtureTable ? { fixtureTable } : {}),
     ...(ast.legend ? { legend: true } : {}),
     ...(ast.legend && ast.legendAll ? { legendAll: true } : {}),
     ...(ast.notes && ast.notes.length > 0 ? { notes: ast.notes } : {}),
