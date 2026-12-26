@@ -273,12 +273,16 @@ describe("a curved facade beside a wing wall (RM9.547)", () => {
     const across = (...body: string[]) => {
       const r = drawView(plan(...body), { kind: "elevation", side: "bottom" });
       if (!r.ok) throw new Error(r.refusal.message);
-      const edges = r.svg.match(/class="edge" d="[^"]*"/g) ?? [];
-      const runs = edges.flatMap((d) => [...d.matchAll(/M([\d.]+) [\d.]+H([\d.]+)/g)]);
-      return runs.filter(([, a, b]) => Math.abs(Number(b) - Number(a)) > 160).length;
+      const long = (kind: string): number[] =>
+        (r.svg.match(new RegExp(`class="${kind}" d="[^"]*"`, "g")) ?? [])
+          .flatMap((d) => [...d.matchAll(/M([\d.]+) [\d.]+H([\d.]+)/g)])
+          .map(([, a, b]) => Math.abs(Number(b) - Number(a)))
+          .filter((l) => l > 160);
+      // The drawing has lines at all: the roof's own is in the outline, 8300 mm at 1:50.
+      expect(long("outline")).toEqual([expect.closeTo(166, 2)]);
+      return long("edge").length;
     };
-    // The floor's line is one; the bare house has it as the ground's.
-    expect(across(...round, wing)).toBe(1);
+    expect(across(...round, wing)).toBe(0);
     expect(across(...round)).toBe(0);
   });
 });

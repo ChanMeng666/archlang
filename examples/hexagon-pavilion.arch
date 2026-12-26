@@ -98,12 +98,12 @@ plan "Hexagon Pavilion" {
   }
 
   # ---- the six spokes -------------------------------------------------------
-  # Each runs from an inner hexagon vertex out to the outer vertex beyond it, so the
-  # galleries' side edges and these walls are the same six lines.
-  wall id=spoke_e  partition thickness 200 { (12250,7000) (16000,7000) }
+  # Each runs from inside the drum out to an outer hexagon vertex, on the line through the
+  # inner vertex behind it, so the galleries' side edges lie on these six lines.
+  wall id=spoke_e  partition thickness 200 { (12000,7000) (16000,7000) }
   wall id=spoke_ne partition thickness 200 { (10000,4000) (11500,1000) }
   wall id=spoke_nw partition thickness 200 { (7000,4000)  (5500,1000) }
-  wall id=spoke_w  partition thickness 200 { (4750,7000)  (1000,7000) }
+  wall id=spoke_w  partition thickness 200 { (5000,7000)  (1000,7000) }
   wall id=spoke_sw partition thickness 200 { (7000,10000) (5500,13000) }
   wall id=spoke_se partition thickness 200 { (10000,10000) (11500,13000) }
 
@@ -160,7 +160,7 @@ plan "Hexagon Pavilion" {
   # wall that is not axis-aligned; nothing had ever checked. Keep them west of where they
   # were: f_bench clears the sloped south-east facade, f_seat clears spoke_se.
   furniture id=f_desk  counter against wall shell segment 1 offset 3000 size 3000x500 label "Work bench" in g_n
-  furniture id=f_shelf counter against wall spoke_w offset 1400 size 1200x600 label "Shelves" in g_sw
+  furniture id=f_shelf counter against wall spoke_w offset 1650 size 1200x600 label "Shelves" in g_sw
   furniture id=f_read  table at (13150,5550)  size 900x900  label "Table" in g_ne
   furniture id=f_tea   table at (3850,5550)   size 900x900  label "Tea"   in g_nw
   furniture id=f_bench bench at (12950,8450)  size 1400x450 label "Bench" in g_se

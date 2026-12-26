@@ -61,7 +61,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was e31bd732)
   ["059c664d3c9bfe75ebf30a3ad458938ee2ab36e8a361a99a3d9c3d293e703c47", "examples/garden-loft.arch"], // RM9.438: example source edited (was 14b30258)
 
-  ["9d45efcd6821d4b4b8bb668312e1b9367fb9b636dc99ad42894b3e356bd5d62b", "examples/hexagon-pavilion.arch"], // RM9.510: a free wall end stops on its last point (was 07ab7d29). RM9.367: remove duplicate φ6000 (was 9c421fb0)
+  ["5a4556584efdff9b2a3179d3ad0d9b0ae2cca60f96193b57dce88f90ba3c53bd", "examples/hexagon-pavilion.arch"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9d45efcd). RM9.510: a free wall end stops on its last point (was 07ab7d29). RM9.367: remove duplicate φ6000 (was 9c421fb0)
 
   // RM9.299: dishwasher, dryer, fridge redrawn (was 11d02fc0)
   ["87c812dd6fdcdd8d3ecd5f8de3dbb70cabec09b6a8e77ac94e29816101e012c7", "examples/hillside-villa.arch"],
