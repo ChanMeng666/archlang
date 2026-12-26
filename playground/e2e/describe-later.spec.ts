@@ -87,9 +87,9 @@ test.describe("the first drawing does not wait for describe()", () => {
     await expect(pending(page)).toHaveCount(1);
     release();
     await waitForPlan(page);
-    await expect(page.locator("#facts")).toContainText("4 rooms ·");
+    await expect(page.locator("#facts")).toContainText("3 rooms · 1 other space (hall) ·");
     const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
-    expect(said.at(-1), "the log saw the facts come").toContain("4 rooms ·");
+    expect(said.at(-1), "the log saw the facts come").toContain("3 rooms · 1 other space (hall) ·");
     expect(
       said.filter((t) => /\b1 room\b/.test(t)),
       "the first plan's facts were never said",

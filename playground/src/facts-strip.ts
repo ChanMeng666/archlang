@@ -1,10 +1,11 @@
 /**
  * The facts line under the drawing: one plain sentence of how much source drew how much plan,
  * "57 lines of ArchLang → 3 rooms · 45.05 m² (net)", computed from the source and describe()'s
- * totals of the storey on screen (room-facts.ts `factsLine`), never typed. Under the 3D preview's
- * combined view ("All", card PG5b) it is every storey's, added up (`factsLineAll`).
+ * rooms and totals of the storey on screen. Under the 3D preview's combined view ("All", card PG5b)
+ * it is every storey's, added up. Both use the same words as the static page (`factsParts`).
  */
 import type { SceneSummary } from "archlang";
+import { factsParts } from "./facts-line.js";
 import { factsLine, factsLineAll } from "./room-facts.js";
 
 /**
@@ -28,12 +29,13 @@ export function renderFactsOwed(
   else {
     line.classList.add(failed ? "facts-failed" : "facts-pending");
     const totals = { rooms: 10, floor_area_m2: 100.01, net_floor_area_m2: 100.01 } as SceneSummary["totals"];
+    const placeholder = { totals, rooms: [] };
     line.dataset.shape = storeys
       ? factsLineAll(
           source,
-          Array.from({ length: storeys }, () => ({ totals })),
+          Array.from({ length: storeys }, () => placeholder),
         )
-      : factsLine(source, { totals }, level);
+      : factsLine(source, placeholder, level);
     const say = document.createElement("span");
     say.textContent = failed ? "— the plan facts did not load; reload the page —" : "Reading the plan facts…";
     line.append(say);
@@ -49,15 +51,24 @@ export function renderFacts(
   ok: boolean,
   source: string,
   level: number | null,
-  allStoreys?: readonly Pick<SceneSummary, "totals">[],
+  allStoreys?: readonly Pick<SceneSummary, "totals" | "rooms">[],
 ): void {
   const line = document.createElement("span");
   line.className = "facts-line";
-  line.textContent =
-    ok && summary?.totals
-      ? allStoreys && allStoreys.length > 1
-        ? factsLineAll(source, allStoreys)
-        : factsLine(source, summary, level)
-      : FIX_ERRORS;
+  if (!ok || !summary?.totals) line.textContent = FIX_ERRORS;
+  else {
+    const [prefix, count, detail] =
+      allStoreys && allStoreys.length > 1
+        ? factsParts(source, allStoreys, "all")
+        : factsParts(source, [summary], level);
+    if (prefix) {
+      line.tabIndex = 0;
+      const before = document.createElement("span");
+      const after = document.createElement("span");
+      before.textContent = prefix;
+      after.textContent = detail;
+      line.append(before, count, after);
+    } else line.textContent = count;
+  }
   el.replaceChildren(line);
 }

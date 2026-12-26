@@ -31,7 +31,7 @@ export function closedAlongEdge(
   thickness: number,
 ): Array<{ from: number; to: number; key: string }> {
   const len = Math.hypot(b.x - a.x, b.y - a.y);
-  if (!(len > 0) || ground.outdoors.length === 0) return [];
+  if (!(len > 0) || !ground.mayClose()) return [];
   const [ux, uy] = [(b.x - a.x) / len, (b.y - a.y) / len];
   const [nx, ny] = [-uy * thickness, ux * thickness];
   const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -112,7 +112,7 @@ export function egressWalk(
   ir: ResolvedPlan,
   o: { tol: number; notWayIn?: IdSet; fromBelow?: boolean; faces: EnclosureReader | null },
 ): EgressWalk {
-  // Ground a fence closes off from the street ({@link AccessEdge.closedGround}, RM1.3e) is the outside here.
+  // Ground closed off from the street or walled in ({@link AccessEdge.closedGround}) is read here from the faces.
   edges = edges.map((e) => {
     if (e.closedGround === undefined) return e;
     const [a, b] = e.between;

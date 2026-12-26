@@ -437,6 +437,23 @@ export function roomRegion(r: NetAreaRoom): RoomRegion {
   };
 }
 
+/** What a room's {@link RoomRegion} will hold, counted without building a curve: how many `curves`, its
+ *  `insideCost` and its `box`, each exactly the region's own. */
+export function roomRegionSize(r: NetAreaRoom): { curves: number; insideCost: number; box: GridBox } {
+  const box = roomExtent(r);
+  if (r.circle) return { curves: 1, insideCost: 1, box };
+  if (r.edges) {
+    const curves = r.edges.reduce((n, e) => n + (e.t === "arc" || e.a.x !== e.b.x || e.a.y !== e.b.y ? 1 : 0), 0);
+    return { curves, insideCost: r.edges.length, box };
+  }
+  const ring = roomRing(r);
+  const curves = ring.reduce((n, p, i) => {
+    const q = ring[(i + 1) % ring.length]!;
+    return n + (p.x !== q.x || p.y !== q.y ? 1 : 0);
+  }, 0);
+  return { curves, insideCost: polygonInsideTest(ring, 0).maxEdgesPerQuery, box };
+}
+
 /** What {@link regionBoundary} reads off one piece of the boundary of `S`. */
 export interface BoundaryPiece {
   /** Index into the `curves` the measurement was given. */
