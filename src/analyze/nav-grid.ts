@@ -1080,11 +1080,21 @@ function runsOnTo(
     faces.every(({ at, out }) => (x - at.x) * out.x + (y - at.y) * out.y <= ON_FACE_MM);
   if (arc) {
     // Off the sweep, the body is what lies behind the start or past the end, that far along the tangent there.
+    // Where it runs on no further, that is the end face alone, which goes no further in than the curve's centre:
+    // past the centre of a curve tighter than half the wall its line is the far side's floor.
     const past = (end: Point, way: 1 | -1, runsOn: number): ((x: number, y: number) => boolean) => {
       const t = arcTangentAt(arc, end);
+      const c = arc.center;
+      const beyondCentre = (x: number, y: number): boolean =>
+        runsOn === 0 && (x - c.x) * (end.x - c.x) + (y - c.y) * (end.y - c.y) < -ON_FACE_MM * arc.r;
       return (x, y) => {
         const along = way * ((x - end.x) * t.x + (y - end.y) * t.y);
-        return along >= -ON_FACE_MM && along <= runsOn + ON_FACE_MM && Math.hypot(x - end.x, y - end.y) <= half;
+        return (
+          along >= -ON_FACE_MM &&
+          along <= runsOn + ON_FACE_MM &&
+          Math.hypot(x - end.x, y - end.y) <= half &&
+          !beyondCentre(x, y)
+        );
       };
     };
     const [behind, beyond] = [past(a, -1, back), past(b, 1, on)];
