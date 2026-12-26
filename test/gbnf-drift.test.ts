@@ -713,6 +713,8 @@ const AGREEMENT: [string, string][] = [
   ["show route in a component", P("component path() { show route fire }")],
   ["route with id after kind", P("route service id=pipe (0,0) (1,1)")],
   ["unknown route kind", P("show route bus")],
+  ["show and route split across lines", P("show\nroute fire")],
+  ["route kind on the next line", P("show route\nfire")],
   // —— fence: the style word LEADS, and the body takes no `arc` ——————————
   ["fence bare", P(`  fence { (0,0) (9000,0) }`)],
   ["fence styled", P(`  fence picket { (0,0) (9000,0) (9000,6000) close }`)],

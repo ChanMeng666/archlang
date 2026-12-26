@@ -847,7 +847,7 @@ function rules(): [string, string][] {
     // A route belongs in a block. Only the plan can switch on a kind.
     ["route-stmt", `"route" rws id-opt route-kind ws point ( ws point )+ ( ws "label" ws string )?`],
     ["route-kind", litAlt(ROUTE_KINDS)],
-    ["show-route-stmt", `"show" rws "route" rws route-kind`],
+    ["show-route-stmt", `"show" blank "route" rws route-kind`],
     // `section <name|int> (x,y)->(x,y) look <compass>` (RM6.1): a PLAN statement, never a block one
     // (`E_SECTION_SCOPE` inside any block), so it is no `element` alternative.
     // The name is an identifier or a positive whole number, as the parser takes it (no sign, no

@@ -368,7 +368,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     case "bifold": {
       const { track, first, second, fold, radius } = bifold(dr, d, t);
       return [
-        unseen(...track),
+        unseen(track[0], track[1]),
         leaf(first),
         leaf(second),
         {
@@ -384,7 +384,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     // exactly this run and is the only soundness fact this feature ships.
     case "pocket": {
       const { left, right, panel } = pocketLeaf(dr, d, t);
-      return [unseen(...left), unseen(...right), leaf(panel)];
+      return [unseen(left[0], left[1]), unseen(right[0], right[1]), leaf(panel)];
     }
     // A sectional/roller door. Two statements, and they are different in kind: the panel
     // is IN the reveal (a thin closed leaf across the wall centreline, ticked at each
@@ -398,7 +398,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     case "garage": {
       const pt = 0.25 * t;
       const [a, b] = garageTicks(dr, d, t);
-      const nodes: SceneNode[] = [leaf(orientedRect(dr.at, d, hw, pt / 2)), rule(...a), rule(...b)];
+      const nodes: SceneNode[] = [leaf(orientedRect(dr.at, d, hw, pt / 2)), rule(a[0], a[1]), rule(b[0], b[1])];
       const over = overheadPanel(dr, d, t);
       if (over)
         nodes.push({
