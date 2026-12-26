@@ -3,6 +3,7 @@
  * step by step: a pose placed at the far end would prove nothing. What the visitor may stand on is what the mesh lays
  * at the storey's floor; the lower, the sloping and the unwritten is not walked, and no height is made up for it.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, walkBuilding, walkRoute } from "../src/index.js";
 import type { WalkFloor, WalkPose } from "../src/replay/walk.js";
@@ -17,12 +18,12 @@ const ROOM = `wall id=w exterior thickness 200 { (-100,-100) (6100,-100) (6100,4
 const TERRACE = "outdoor id=t deck at (0,4200) size 6000x3000";
 const ground = (outside: string, site = ""): string =>
   `plan "P" {\n  units mm\n  height 2600\n  ${site}\n  ${ROOM}\n  ${outside}\n}`;
-/** The same on the upper storey, over a lower one as deep as both. */
-const upper = (outside: string, placed = ""): string => {
+/** The same on the upper storey, over a lower one as deep as both, or whose south wall ends at `deep`. */
+const upper = (outside: string, placed = "", deep = 7300): string => {
   const body = `${ROOM}\n    ${outside}`;
   return `plan "P" {\n  units mm\n${placed ? `  component up() {\n    ${body}\n  }\n` : ""}  level 1 height 2800 slab 200 {
-    wall id=w exterior thickness 200 { (-100,-100) (6100,-100) (6100,7300) (-100,7300) close }
-    room id=low at (0,0) size 6000x7200
+    wall id=w exterior thickness 200 { (-100,-100) (6100,-100) (6100,${deep}) (-100,${deep}) close }
+    room id=low at (0,0) size 6000x${deep - 100}
   }
   level 2 height 2600 {
     ${placed ? `place up() as a at (0,0) ${placed}` : body}
@@ -87,7 +88,7 @@ describe("a terrace level with the floor is walked onto and back", () => {
   ])("placed with %s", (placed, map) => throughDoor(floorOf(upper(TERRACE, placed), 2), map));
 
   it("a balcony over nothing, as far as its railing on three sides", () => {
-    const f = floorOf(upper("outdoor id=t balcony at (1000,4200) size 4000x1500 rail bottom left right"), 2);
+    const f = floorOf(upper("outdoor id=t balcony at (1000,4200) size 4000x1500 rail bottom left right", "", 4100), 2);
     // The rail's face is at most 60 mm in from the edge at y 5700, and the body is 150 mm round.
     const end = walk(f, INSIDE, [3000, 9000]).position[2];
     expect(end).toBeGreaterThan(5700 - 60 - 150 - 76);
@@ -104,10 +105,21 @@ describe("a terrace level with the floor is walked onto and back", () => {
     expect(walk(f, [3000, 6500], INSIDE).position[2]).toBeGreaterThanOrEqual(5500 + 175);
   });
 
-  it("a hole and its edge end it: no step goes past what is laid", () => {
+  it("its edge ends it: no step goes past what is laid", () => {
     const f = floorOf(upper(TERRACE), 2);
-    expect(walk(f, INSIDE, [3000, 9000]).position[2]).toBeLessThanOrEqual(7300);
-    expect(f.place(3000, 7600, 0, 0)).toBeUndefined();
+    const end = walk(f, INSIDE, [3000, 9000]).position[2];
+    expect(end).toBeLessThanOrEqual(7200);
+    expect(end).toBeGreaterThan(7200 - 76);
+    expect(f.place(3000, 7300, 0, 0)).toBeUndefined();
+  });
+
+  it("a hole in it stops the visitor, who goes round it", () => {
+    // A stairwell in the deck, x 2000 to 4000 and y 5500 to 6100: the body keeps 150 mm off.
+    const f = floorOf(upper(`${TERRACE}\n    void id=h at (2000,5500) size 2000x600`), 2);
+    stopsAt(f, 5500 - 150);
+    expect(walk(f, [3000, 6900], INSIDE).position[2]).toBeGreaterThanOrEqual(6100 + 150);
+    expect(f.place(3000, 5800, 0, 0)).toBeUndefined();
+    expect(walk(f, [1000, 5000], [1000, 6900]).position[2]).toBeCloseTo(6900, 6);
   });
 
   it("the way to a place out there, and back, goes through the door", () => {
@@ -176,11 +188,94 @@ describe("what does not lie at the floor is not walked, and nothing is made up f
   it("steps up from it: as far as the first tread too", () => {
     stopsAt(floorOf(ground(landing("up bottom risers 3 going 300 drop 450"))), 5400);
   });
+  it("steps up out of a patio: nobody goes through the treads at the floor's level", () => {
+    const f = floorOf(
+      ground(`outdoor id=p patio at (0,4200) size 6000x3000\n  ${landing("up bottom risers 3 going 300 drop 450")}`),
+    );
+    // Two treads of 300 stand on the patio, y 5400 to 6000, x 2000 to 4000.
+    stopsAt(f, 5400);
+    expect(f.place(3000, 5850, 0, 0)).toBeUndefined();
+    expect(walk(f, [3000, 6900], INSIDE).position[2]).toBeGreaterThan(6000);
+    expect(walk(f, [1000, 5000], [1000, 6900]).position[2]).toBeCloseTo(6900, 6);
+  });
   it("steps with no height written: drawn flat, walked as far as they start", () => {
     const src = ground(landing("down bottom risers 3 going 300"));
     const r = adaptPlan(src, { world: WORLD });
     if (!r.ok) throw new Error(JSON.stringify(r.refusal));
     expect(buildMesh(r.scene).assumptions.filter((a) => a.rule === "outdoor-steps-flat")).toHaveLength(1);
     stopsAt(floorOf(src), 5400);
+  });
+});
+
+describe("a yard within the walls, where the slab's outline goes on", () => {
+  /** Four walls 10 by 10 m, a room along the north and a yard, y 4100 to 9900, behind its south wall. */
+  const yard = (outside: string, site = ""): string => `plan "P" {
+  units mm
+  height 2600
+  ${site}
+  wall id=o exterior thickness 200 { (-100,-100) (10100,-100) (10100,10100) (-100,10100) close }
+  wall id=w exterior thickness 200 { (-100,4100) (10100,4100) }
+  room id=in at (0,0) size 10000x4000
+  door id=d at (3000,4100) width 900 wall w
+  outdoor id=t patio at (0,4200) size 10000x5800
+  ${outside}
+}`;
+  const pool = "outdoor id=p water at (2000,6000) size 2000x1000";
+
+  it.each(["", "site { ground -400 }"])(
+    "water stops the visitor, from either side, at the floor and below (%s)",
+    (site) => {
+      const f = floorOf(yard(pool, site));
+      expect(walk(f, INSIDE, [3000, 9000]).position[2]).toBeLessThan(6000);
+      expect(walk(f, INSIDE, [3000, 9000]).position[2]).toBeGreaterThan(6000 - 76);
+      expect(walk(f, [3000, 9000], INSIDE).position[2]).toBeGreaterThan(7000);
+      expect(walk(f, [1000, 5000], [1000, 9000]).position[2]).toBeCloseTo(9000, 6);
+    },
+  );
+  it("a deck over it is walked", () => {
+    const f = floorOf(yard(`${pool}\n  outdoor id=b deck at (2500,5900) size 1000x1200`));
+    expect(walk(f, INSIDE, [3000, 9000]).position[2]).toBeCloseTo(9000, 6);
+  });
+  it("so does a fence, with no surface under it too", () => {
+    const fence = "fence id=g panel { (0,7000) (10000,7000) }";
+    const without = (src: string): string => src.replace(/ {2}outdoor id=t.*\n/, "");
+    for (const src of [yard(fence), without(yard(fence))]) {
+      const f = floorOf(src);
+      const end = walk(f, INSIDE, [3000, 9000]).position[2];
+      expect(end).toBeLessThanOrEqual(7000 - 175 + 1e-6);
+      expect(end).toBeGreaterThan(7000 - 175 - 76);
+    }
+  });
+  it("the pool in the courtyard of an example is not crossed", () => {
+    const f = floorOf(readFileSync(new URL("../../../examples/showcase/courtyard-home.arch", import.meta.url), "utf8"));
+    // The pool is x 4500 to 7000, y 6800 to 7800; the patio is north of it.
+    expect(f.place(5750, 7300, 0, 0)).toBeUndefined();
+    expect(walk(f, [5750, 6000], [5750, 7700]).position[2]).toBeLessThanOrEqual(6800);
+  });
+});
+
+describe("a stair under what is laid outside on the storey above", () => {
+  /** A straight stair, x 1000 to 2000, that climbs north from y 8000 to 4400 under the upper storey's terrace. */
+  const climbed = (outside: string): WalkPose => {
+    const stair = "stair id=st at (1000,4400) size 1000x3600 dir up";
+    const src = upper(outside, "", 8700).replace("size 6000x8600", `size 6000x8600\n    ${stair}`);
+    const f = floorOf(src, 1);
+    let pose = f.entrances[0]?.pose as WalkPose;
+    for (let k = 0; k < 120; k++) {
+      const way = f.guide(pose, true);
+      pose = f.move(way ? { ...pose, yaw: way.yaw } : pose, 60, 0);
+    }
+    return pose;
+  };
+  it.each(["deck", "water"])("a %s with no `void` is a floor: the eye stops under its slab", (surface) => {
+    const end = climbed(`outdoor id=t ${surface} at (0,4200) size 6000x4500`);
+    expect(end.stair).toBeDefined();
+    // The slab over the lower storey is 200 thick: its underside is at 2600.
+    expect(end.position[1]).toBeLessThan(2600);
+    expect(end.position[1]).toBeGreaterThan(2600 - 60);
+  });
+  it("with one, the visitor comes out on the deck", () => {
+    const end = climbed("outdoor id=t deck at (0,4200) size 6000x4500\n    void id=v at (1000,4400) size 1000x3600");
+    expect([end.stair, end.level, end.position[1]]).toEqual([undefined, 2, 2800 + EYE]);
   });
 });

@@ -188,15 +188,18 @@ function floorData(level: Level, extra: Stair[], height: number, rise: (s: Stair
   const solids = blocks.slice(0, blocks.length - barriers.length + solidCount);
   const voids = barriers.slice(solidCount, solidCount + level.voids.length);
   const voidAt = (p: Pt) => voids.some((poly) => inside(p, poly));
-  const supported = (p: Pt) =>
-    level.floors.some((f) => inside(p, f.polygon)) || slab.some((r) => where(p, r) !== false);
+  const inRoom = (p: Pt) => level.floors.some((f) => inside(p, f.polygon));
+  const onSlab = (p: Pt) => slab.some((r) => where(p, r) !== false);
 
-  // Out on a terrace or a balcony level with the floor, as the displayed mesh builds it (card RM9.584). What stops a
-  // visitor there stops one there alone: indoors nothing is added.
+  // Out on a terrace or a balcony level with the floor, as the displayed mesh builds it (card RM9.584), and in a yard
+  // within the walls, which the slab's outline takes in. In a room nothing is added.
   const out = mesh && outdoorFloor(level, mesh);
   const guards = (out?.guards ?? []).map((poly) => ({ ...bounds(poly.outer), poly }));
-  const outside = (p: Pt) => !!out?.under(p) && clearance2(p, RADIUS, guards) >= RADIUS ** 2;
-  const stands = (p: Pt) => supported(p) || outside(p);
+  const stands = (p: Pt) =>
+    inRoom(p) ||
+    (out ? (onSlab(p) ? !out.shut(p) : out.under(p)) && clearance2(p, RADIUS, guards) >= RADIUS ** 2 : onSlab(p));
+  /** Whether a floor is there, to stand on or not: a climb from below does not go through it. */
+  const floored = (p: Pt) => inRoom(p) || onSlab(p) || !!out?.laid(p);
 
   // Box rejection is only a broad phase. The disk must clear the actual solid, including
   // the inside of a closed wall loop (a hole in the wall polygon).
@@ -276,7 +279,7 @@ function floorData(level: Level, extra: Stair[], height: number, rise: (s: Stair
     for (let j = 15; j > 0; j--) {
       for (let i = 1; i < 16; i++) {
         const p: Pt = [left + ((right - left) * i) / 16, top + ((bottom - top) * j) / 16];
-        if (!inside(p, poly)) continue;
+        if (!inside(p, poly) || !stands(p)) continue;
         targets.push(p);
         // Prefer the far side facing into the room. After 75 cm of clearance there is
         // little gain in moving closer to the middle and losing the foreground.
@@ -339,7 +342,7 @@ function floorData(level: Level, extra: Stair[], height: number, rise: (s: Stair
       const gap = Math.sqrt(clearance2([x * MM, z * MM], START_CLEARANCE));
       return 0.58 + 0.42 * Math.max(0, (gap - RADIUS) / (START_CLEARANCE - RADIUS));
     },
-    supported,
+    floored,
     stands,
     clearPath,
     voidAt,
@@ -511,13 +514,13 @@ export function walkBuilding(levels: readonly Level[], height = 1600, mesh?: Mes
           const over = passed[k + 1] ?? upper;
           if (eye < slabBottom(mid, under(k)) / MM || eye >= slabBottom(over, mid) / MM) return false;
           const here = byLevel.get(mid.level);
-          return !here?.clear(p) || (eye <= here.eye && here.supported(p) && !here.voidAt(p));
+          return !here?.clear(p) || (eye <= here.eye && here.floored(p) && !here.voidAt(p));
         });
         if (stopped) continue;
         const first = passed[0] ?? upper;
         if (eye <= first.elevation / MM && !low.clear(p)) continue;
         const last = passed[passed.length - 1] ?? lower;
-        if (eye >= slabBottom(upper, last) / MM && (!high.clear(p) || (high.supported(p) && !high.voidAt(p)))) continue;
+        if (eye >= slabBottom(upper, last) / MM && (!high.clear(p) || (high.floored(p) && !high.voidAt(p)))) continue;
       }
       return { position: [x, eye, z], yaw, pitch, level: t < 0.5 ? key.from : key.to, stair: key };
     }

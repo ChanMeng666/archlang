@@ -10,6 +10,7 @@ import { collectMesh } from "../src/mesh/build.js";
 import type { WalkPose } from "../src/replay/walk.js";
 import { sectionView } from "../src/section/view.js";
 import { WORLD } from "./corpus.js";
+import { inside } from "./probe.js";
 
 const MM = 1000;
 /** The floor finish the stair stands on, 5 mm. */
@@ -137,6 +138,35 @@ describe("two flights of 2800 mm, 5600 in all, the landing at 2800", () => {
     expect(down?.end.position[1]).toBeCloseTo(elevation + 1600, 6);
   });
 
+  it("the clear height along the way is the mesh's alone: `describe` gives one at a roof, and here is none", () => {
+    /** Over each tread's middle, up to the slab or the stair's own underside: what the first solid leaves clear. */
+    const clear = (src: string): number[] => {
+      const r = adaptPlan(src, { world: WORLD });
+      if (!r.ok) throw new Error(JSON.stringify(r.refusal));
+      const over = buildMesh(r.scene).nodes.filter((n) => n.kind === "slab" || (n.kind === "stair" && !n.part));
+      return Array.from({ length: 13 }, (_, k) => {
+        const [x, y, top] = [8800, 5600 - ((k + 0.5) * 3600) / 13, 200 * (k + 1) + FINISH];
+        for (let z = top + 10; z < 9000; z += 10)
+          if (over.some((n) => n.shells.some((s) => inside(s, [x * MM, z * MM, y * MM])))) return z - top;
+        return Infinity;
+      });
+    };
+    // Under its two voids nothing is over the first flight.
+    expect(clear(plan({}))).toEqual(Array(13).fill(Infinity));
+    // The void between begins at y 4500: the slab, its underside at 2600, stands over the treads whose middle is
+    // south of it, the first 4 (the 4th at y 4630.77, the 5th at 4353.85): 2600 − 205, and 200 less each.
+    const low = plan({}).replace(VOID, VOID.replace("2260x4700", "2260x3600"));
+    expect(clear(low).map((h) => (h === Infinity ? h : Math.round(h / 20) * 20))).toEqual([
+      ...[2395, 2195, 1995, 1795].map((h) => Math.round(h / 20) * 20),
+      ...Array(9).fill(Infinity),
+    ]);
+    // 1795 is under the 2000 the core asks for at a roof. No reader of the core says so of a slab.
+    const stairs = facts(low, { world: WORLD, facts: ["stairs"] }).levels?.flatMap((l) => l.stairs ?? []) ?? [];
+    expect(stairs.length).toBeGreaterThan(0);
+    for (const s of stairs) expect(s).not.toHaveProperty("under_roof");
+    expect(said(low)).toEqual([]);
+  });
+
   it("a view of it, from whichever side, changes no reading of the building", () => {
     const readings = (src: string) => {
       const { levels } = facts(src, { world: WORLD, facts: ["stairs"] });
@@ -160,7 +190,11 @@ describe("what is wrong with the plan is met where it is", () => {
     // The slab over the first storey is 200 thick: its underside is at 2600.
     expect(Math.max(...(up?.eyes ?? []))).toBeLessThan(2600);
     expect(Math.max(...(up?.eyes ?? []))).toBeGreaterThan(2600 - 60);
-    expect(Math.min(...(climb(src, 2)?.eyes ?? []))).toBeGreaterThan(2800 + 1600);
+    // From above the eye comes down to 1600 over that slab, within one step of it.
+    const eyes = climb(src, 2)?.eyes ?? [];
+    expect(eyes.length).toBeGreaterThan(20);
+    expect(Math.min(...eyes)).toBeGreaterThan(2800 + 1600);
+    expect(Math.min(...eyes)).toBeLessThan(2800 + 1600 + 60);
   });
 
   it("no void on the storey it arrives at: the walk stops there, and lint names it", () => {

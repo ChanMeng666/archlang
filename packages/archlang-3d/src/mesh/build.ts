@@ -3093,8 +3093,12 @@ function levelNodes(
     const to = following.get(o.host);
     // The lining is inside the cut. Legs, bars and sill pieces each have their own footprint.
     const top = (hostTop(o) ?? builtTop(host)) - down;
-    // It hangs on the wall's face, where a board under a wing's eaves or at a dormer's side is no end of it (RM9.584).
-    const kept = to && { ...to, behind: undefined, ...(cutOf(o).every((x) => x.free) ? { cap: undefined } : {}) };
+    // It hangs on the wall's face, where a board at a dormer's side is no end of it (card RM9.584).
+    const kept = to && {
+      ...to,
+      behind: to.behind?.filter((s) => !s.dormer),
+      ...(cutOf(o).every((x) => x.free) ? { cap: undefined } : {}),
+    };
     const fallback = () => {
       if (!unreadTrim.has(o.id))
         ledger.push({

@@ -876,7 +876,12 @@ export function cheekBoards(
         const strip = behind?.get(x.id)?.find((s) => s.cheek === key);
         if (!strip) return x.plan;
         if (!strip.shallow) return [];
-        return x.plan.flatMap((q) => cutAt(q, [{ outer: [...strip.ring] }])?.clear ?? [q]);
+        // The rest of the board is cut, not the wall. What that cannot settle leaves the board whole over the wall,
+        // which ends behind it: never a wall brought down with a board that stops at it.
+        const rest: Polygon = {
+          outer: [strip.ring[3], strip.ring[2], quad.outer[2], quad.outer[3]].map((q) => q as Pt),
+        };
+        return cutAt(rest, x.plan)?.under ?? [];
       }),
     );
     for (const poly of split?.clear ?? [quad]) board(poly);
@@ -1025,6 +1030,8 @@ export interface BehindBoard {
   under: Height;
   /** Whether the strip is less deep than the board: past it the wall stands in the board's way. */
   shallow?: true;
+  /** Whether the board closes a dormer's side. */
+  dormer?: true;
 }
 
 /**
@@ -1127,6 +1134,7 @@ export function behindBoards(
             ring: strip.outer,
             under: (q) => top(q) - ROOF_BUILDUP_MM * MM,
             ...(shallow ? { shallow: true as const } : {}),
+            ...(wing.dormer ? { dormer: true as const } : {}),
           },
         ]);
     }

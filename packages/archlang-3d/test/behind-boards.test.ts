@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D } from "../src/index.js";
-import { behindBoards } from "../src/mesh/roof.js";
+import { behindBoards, cheekBoards } from "../src/mesh/roof.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { checkShells } from "../src/node.js";
 import { inside, type V3 } from "./probe.js";
@@ -207,6 +207,51 @@ describe("where the board stays as it was", () => {
     expect(
       mesh.assumptions.filter((a) => a.rule.startsWith("head-at") || a.rule.startsWith("opening-omitted")),
     ).toEqual([]);
+  });
+
+  it("a casing that reaches the board under deep eaves is built as it was", () => {
+    // Eaves of 1200: the board is at y 4650 to 4675, and the casing, 90 wide, starts at y 4660. Over the main roof's
+    // plane, 2434 there, the board is in the way of its head, which is left out: the legs end at the door's 2900.
+    const more = "door id=d at (0,5200) width 900 wall main head 2900";
+    const mesh = built(house(t, { overhang: 1200, more }).replace("height 2600", "height 3000"));
+    const casing = mesh.nodes.find((n) => n.key === "L1/door:d:casing");
+    const tops = casing?.shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1)) ?? [];
+    expect(Math.max(...tops)).toBe(2_900_000);
+  });
+
+  it("eaves of 10 mm, whatever is left to spend: a wall that ends behind the board has the board over it", () => {
+    const r = adaptPlan(house(t, { overhang: 10 }));
+    if (!r.ok) throw new Error(r.refusal.message);
+    const lv = r.scene.levels[0]!;
+    const walls = lv.walls.map((w) => ({ id: w.id, plan: w.body, thickness: w.thickness, cuts: [] }));
+    const behind = behindBoards(lv.roofs, walls, new SlabCuts());
+    expect(behind.get("main")?.map((s) => s.shallow)).toEqual([true, true]);
+    const roof = lv.roofs.find((q) => q.planes?.some((p) => p.edges.includes("cheek")))!;
+    let refused = 0;
+    for (let left = 0; left <= 2400; left += 24) {
+      const cuts = new SlabCuts();
+      Object.assign(cuts, { remaining: left });
+      const made = cheekBoards(
+        roof,
+        lv.roofs.filter((q) => q !== roof),
+        walls,
+        0,
+        undefined,
+        cuts,
+        behind,
+      );
+      if (cuts.refused) {
+        refused++;
+        expect(made.left).toBeGreaterThan(0);
+      }
+      for (const y of [5845, 10155])
+        expect(
+          made.shells.some((s) => inside(s, at(t, 0, y, (mainUnder(0) + wingUnder(0)) / 2))),
+          `${left}, ${y}`,
+        ).toBe(true);
+    }
+    expect(refused).toBeGreaterThan(5);
+    expect(refused).toBeLessThan(101);
   });
 
   it("without an allowance no wall is moved, and a wall over the length of a board breaks it", () => {
