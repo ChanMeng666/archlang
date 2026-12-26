@@ -1279,7 +1279,11 @@ plan "Two rooms" {
 ```
 
 **The rooms must tile one connected floor, exactly.** Every decision is made on the resolved
-coordinates with no tolerance, and each failure refuses, naming the rooms:
+coordinates with no tolerance. A plan with decimal sizes that does not compile is read once more with its
+lengths as exact decimals, to a millionth of a millimetre, so rooms placed `left-of` or `above` one another
+meet as they do `right-of` and `below`. A length that is no such decimal, such as `10000 / 3`, takes no part
+in that. In that second reading all arithmetic is decimal, so `0.1 + 0.2 == 0.3` is true there and false in the
+first: an error elsewhere in such a plan can turn a branch that tests a sum. Each failure refuses, naming the rooms:
 
 | Condition | Code |
 |---|---|
