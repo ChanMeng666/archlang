@@ -24,7 +24,8 @@ const CACHE_MAX = 64;
  * `"circulation"` overlay is dropped too, which the playground's Paths layer draws with `compileWithWalks`
  * (`src/compile-walks.ts`); and without the
  * deprecated axonometric (RM9.447): `opts.view` is dropped for the same reason, so the floor plan is
- * drawn; and without the words an accessible drawing is read aloud in (card RM7.1,
+ * drawn; and without plugins (card RM9.598): `opts.plugins` is dropped, as no page of the playground hands any,
+ * so a plugin's keyword is an unknown one, and the chunk does not carry the checks of their results; and without the words an accessible drawing is read aloud in (card RM7.1,
  * `src/describe/spoken.ts`): with `accessible` the `<desc>` is what `captions` writes, `describe()`'s caption
  * with its ids (`captionsIn()`), and with `annotate` too no `dims auto` figure is named, as before that card.
  * Only `describe()`'s chunk holds `captions` (RM9.510): the playground hands them in for its a11y switch, and
@@ -63,17 +64,21 @@ export function compileWithoutErrorCard(
 export const unspoken = (opts: CompileOptions, captions: Captions | undefined): string =>
   opts.accessible && !captions ? "uncaptioned" : opts.accessible || opts.annotate ? "unspoken" : "";
 
-/** `opts` without what a playground chunk cannot draw: the error card, the axonometric and the overlays in `without`. */
+/** `opts` without what a playground chunk cannot draw: the error card, the axonometric, a plugin's elements and the overlays in `without`. */
 export function chunkOptions(
   opts: CompileOptions,
   without: ReadonlyArray<NonNullable<CompileOptions["overlays"]>[number]>,
 ): CompileOptions {
-  return opts.onError === undefined && opts.view === undefined && !opts.overlays?.some((o) => without.includes(o))
+  return opts.onError === undefined &&
+    opts.view === undefined &&
+    opts.plugins === undefined &&
+    !opts.overlays?.some((o) => without.includes(o))
     ? opts
     : {
         ...opts,
         onError: undefined,
         view: undefined,
+        plugins: undefined,
         overlays: opts.overlays?.filter((o) => !without.includes(o)),
       };
 }
