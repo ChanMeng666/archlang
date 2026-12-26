@@ -25,6 +25,7 @@ import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
 import { isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
 import { elementFrames } from "../expr.js";
+import type { FarEdges } from "../rel-place.js";
 import { pushAll } from "../many.js";
 import { idSpanOf, type IdDecl } from "../id-spans.js";
 
@@ -390,10 +391,11 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
  * strip origin); sets an internal `_placement` field that never reaches the Scene.
  * `node.kind === r.kind` here (the resolve loop matches by kind), so the casts are safe.
  */
-export function markPlacement(r: ResolvedElement, node: AstElement, fromStrip: boolean): void {
+export function markPlacement(r: ResolvedElement, node: AstElement, fromStrip: boolean, far?: FarEdges): void {
   switch (r.kind) {
     case "room":
       r._placement = fromStrip ? "strip" : r._rel !== undefined ? "relational" : "absolute";
+      if (far) r._far = far;
       return;
     case "door":
     case "window":

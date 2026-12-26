@@ -29,6 +29,7 @@ import type { Diagnostic, Span } from "../diagnostics.js";
 import type { Expr } from "../expr.js";
 import { evaluateIn } from "../evaluator.js";
 import { chargeSteps } from "../expr.js";
+import { farEdges } from "../rel-place.js";
 import { BY_SIZE, clearInputOf, refuseClear, type WallsToCome } from "../room-clear.js";
 import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { DerivedWallRow, ROpening, ROutdoor, RRoom, RVoid, RWall, RWallsFromRooms } from "../ir.js";
@@ -731,7 +732,10 @@ function resolvePairs(
 /** A room as the derivation reads it. A circle's `poly` is its 48-gon: never read as a ring here. */
 function tileRoom(r: RRoom): TileRoom {
   if (r.circle) return { id: r.id, shape: "circle" };
-  if (!r.poly) return { id: r.id, rect: { x0: r.at.x, y0: r.at.y, x1: r.at.x + r.size.w, y1: r.at.y + r.size.h } };
+  if (!r.poly) {
+    const far = farEdges(r);
+    return { id: r.id, rect: { x0: r.at.x, y0: r.at.y, x1: far.x, y1: far.y } };
+  }
   const parts = ringParts(r.poly);
   return parts ? { id: r.id, parts, ring: r.poly } : { id: r.id, shape: r.edges ? "arc" : "polygon" };
 }

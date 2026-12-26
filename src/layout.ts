@@ -28,7 +28,7 @@ import { wordSpanOf } from "./id-spans.js";
 import { chargeSteps, currentSteps, spelling } from "./expr.js";
 import { fixesFrom, idSpellingFix } from "./fix-producers.js";
 import { rectLabelOutsideDiag } from "./elements/room.js";
-import { alignOffset, relativeAt } from "./rel-place.js";
+import { alignOffset, meetingEdge, relativeAt } from "./rel-place.js";
 import type { RelConstraint, RRoom } from "./ir.js";
 import { type EdgeLine, extremeRuns, rectilinear, runsText, type SideWord } from "./room-tiling.js";
 
@@ -69,6 +69,13 @@ function placedNote(r: RelRoom, room: RRoom | undefined, placeOf: PlaceOf | unde
 /** Compute and assign `room.at` from its (already-placed) reference room. */
 function place(room: RelRoom, ref: RRoom, snapPt: (p: Point) => Point): void {
   room.at = snapPt(relativeAt(room._rel.dir, ref, room.size, room._rel.gap, room._rel.align));
+  standOn(room, room._rel.dir === "left-of" ? ref.at.x : ref.at.y, ref);
+}
+
+/** Record the far edge the room was placed against, where its own sum misses it ({@link meetingEdge}). */
+function standOn(room: RelRoom, edge: number, ref?: RRoom): void {
+  const far = meetingEdge(room._rel.dir, edge, room, room._rel.gap, ref);
+  if (far) room._far = far;
 }
 
 /** The side of a reference a relational clause reads. */
@@ -95,6 +102,7 @@ function placeOnRun(room: RelRoom, run: EdgeLine, snapPt: (p: Point) => Point): 
     above: { x: cross(room.size.w, "h"), y: run.c - room.size.h - gap },
   };
   room.at = snapPt(at[dir]);
+  standOn(room, run.c);
 }
 
 /**

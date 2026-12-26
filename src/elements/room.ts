@@ -1126,6 +1126,8 @@ export const room: ElementDef = {
     // (which ran in the local frame, where `right-of` means the component's right).
     // Keeping it would let the plan-level pass re-place the room in global terms.
     delete out._rel;
+    // The same for the edge it was placed against: `t.rect` moved the corner, so the sum is new.
+    delete out._far;
     return out;
   },
 };
