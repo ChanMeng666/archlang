@@ -573,6 +573,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `text-safe.ts` | Output-text safety — the single place a string that came from user source is made safe to embed in a **container format**. | none |
 | `theme-style-key.ts` | The `style` attribute a theme key is written as, for `arch fmt`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `theme.ts` | Theme: colours, line-weight, and font for the rendered drawing. | none |
+| `thickness-note.ts` | The words of the line `dims auto` writes outside its chains when a wall-thickness figure would stand on a room's floor (card RM9.621): `Wall thickness: exterior 200 · interior 100, 150`. | none |
 | `title-fit.ts` | Does a title-block row hold its text? What `W_TITLE_OVERFLOW` reports and `finish` keeps to. Apart from `chrome-layout.ts`, whose geometry it reads, because no drawing asks it: the compile path carries none of it. | none |
 | `to-scene.ts` | The package's `toScene` (`src/index.ts`): `scene-plain.ts`'s, with the `circulation` overlay's drawer and the words an accessible drawing is read aloud in (card RM7.1, `src/describe/spoken.ts`) handed in, as `compile()` hands them. A… | none |
 | `types.ts` | Public types for the ArchLang compiler. | none |
