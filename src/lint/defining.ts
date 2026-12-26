@@ -686,9 +686,10 @@ function runOf(ctx: LintContext, room: RRoom, own: boolean): Spent {
 
 /** The building context with an attribution budget of its own, and an empty one: the
  *  verification compares findings, not door attributions, so it never re-measures a door
- *  set nor asks which furniture pinches a walk, and it spends none of the lint run's shared counts. */
+ *  set nor asks which furniture pinches a walk, reads no climb past the storey (no placement changes one), and it spends none of the lint run's shared counts. */
 function ownBudget(b: LintContext["building"]): LintContext["building"] {
-  return { ...b, attributionMeasures: { left: 0, storeys: 0 }, pinchMeasures: { left: 0 } };
+  const { passing: _, ...own } = b;
+  return { ...own, attributionMeasures: { left: 0, storeys: 0 }, pinchMeasures: { left: 0 } };
 }
 
 /** Marks a context {@link pasteSet} built to re-lint a set with its pieces standing: a hint a

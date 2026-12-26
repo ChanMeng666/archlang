@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, walkBuilding, walkRoute } from "../src/index.js";
 import type { WalkFloor, WalkPose } from "../src/replay/walk.js";
 import { WORLD } from "./corpus.js";
+import { TURNS, turnedPlan } from "../../../test/helpers/turned-plan.js";
 
 const EYE = 1600;
 /** A room 6 by 4 m, walls 200 thick: the south wall's outer face is at y 4200. A door 900 wide at x 3000 in it. */
@@ -222,16 +223,109 @@ describe("a yard within the walls, where the slab's outline goes on", () => {
 }`;
   const pool = "outdoor id=p water at (2000,6000) size 2000x1000";
 
-  it.each(["", "site { ground -400 }"])(
-    "water stops the visitor, from either side, at the floor and below (%s)",
-    (site) => {
-      const f = floorOf(yard(pool, site));
-      expect(walk(f, INSIDE, [3000, 9000]).position[2]).toBeLessThan(6000);
-      expect(walk(f, INSIDE, [3000, 9000]).position[2]).toBeGreaterThan(6000 - 76);
-      expect(walk(f, [3000, 9000], INSIDE).position[2]).toBeGreaterThan(7000);
-      expect(walk(f, [1000, 5000], [1000, 9000]).position[2]).toBeCloseTo(9000, 6);
-    },
-  );
+  const SLOPE =
+    "site { terrain { tri (-9000,-9000,-300) (15000,-9000,-300) (15000,15000,-1500) tri (-9000,-9000,-300) (15000,15000,-1500) (-9000,15000,-1500) } }";
+  it.each([
+    ["no ground written", ""],
+    ["a ground 400 mm lower", "site { ground -400 }"],
+    ["a ground that slopes", SLOPE],
+  ])("water stops the visitor, from either side: %s", (_, site) => {
+    const src = yard(pool, site);
+    const f = floorOf(src);
+    expect(walk(f, INSIDE, [3000, 9000]).position[2]).toBeLessThan(6000);
+    expect(walk(f, INSIDE, [3000, 9000]).position[2]).toBeGreaterThan(6000 - 76);
+    expect(walk(f, [3000, 9000], INSIDE).position[2]).toBeGreaterThan(7000);
+    expect(walk(f, [1000, 5000], [1000, 9000]).position[2]).toBeCloseTo(9000, 6);
+    // The visitor is at the storey's floor there because the preview lays the yard at it, whatever the ground: the
+    // patio half a millimetre over the floor and the pool half over the patio, not 400 mm down.
+    const r = adaptPlan(src, { world: WORLD });
+    if (!r.ok) throw new Error(JSON.stringify(r.refusal));
+    const mesh = buildMesh(r.scene);
+    const top = (id: string): number =>
+      Math.max(
+        ...mesh.nodes
+          .filter((n) => n.kind === "outdoor" && n.id === id)
+          .flatMap((n) => n.shells.flatMap((s) => s.positions.filter((_v, i) => i % 3 === 1))),
+      );
+    expect([top("t"), top("p")]).toEqual([500, 1000]);
+  });
+  /**
+   * How far south (y, mm) the visitor comes from `from` towards `to`, in each of the eight turns of `source`. Its rooms
+   * and surfaces are written by their corners first: a turn moves the points a plan writes, not a `size`.
+   */
+  const souths = (source: string, from: P, to: P, level?: number): Array<[turned: string, y: number]> => {
+    const src = source.replace(/ at \((-?\d+),(-?\d+)\) size (\d+)x(\d+)/g, (_, ...m) => {
+      const [x, y, w, h] = m.slice(0, 4).map(Number) as [number, number, number, number];
+      return ` polygon (${x},${y}) (${x + w},${y}) (${x + w},${y + h}) (${x},${y + h})`;
+    });
+    return TURNS.map(([turned, turn]) => {
+      const [ox, oy] = turn(0, 0);
+      const [sx, sy] = turn(0, 1);
+      const [x, , z] = walk(floorOf(turnedPlan(src, turn), level), from, to, ([p, q]) => turn(p, q)).position;
+      return [turned, (x - ox) * (sx - ox) + (z - oy) * (sy - oy)];
+    });
+  };
+  const STREAM = "outdoor id=r water at (-3000,6000) size 16000x1000";
+  const FAR: P = [3000, 9000];
+  const stopped = (source: string, shore: number, level?: number): void => {
+    for (const [turned, y] of souths(source, INSIDE, FAR, level)) {
+      expect(y, turned).toBeLessThanOrEqual(shore + 1e-6);
+      expect(y, turned).toBeGreaterThan(shore - 300);
+    }
+  };
+  const crossed = (source: string, level?: number): void => {
+    for (const [turned, y] of souths(source, INSIDE, FAR, level)) expect(y, turned).toBeCloseTo(FAR[1], 6);
+  };
+
+  it.each([
+    ["a stream that runs on past both walls", STREAM, 6000],
+    ["a pool that runs out under the south wall", "outdoor id=p water at (2000,6000) size 2000x5000", 6000],
+    ["a lake under all of it", "outdoor id=l water at (-5000,-5000) size 20000x20000", 4200],
+  ])("water of the site is open water in the yard too: %s (card RM9.608)", (_, water, shore) => {
+    stopped(yard(water), shore);
+    if (water === STREAM)
+      for (const [turned, y] of souths(yard(water), FAR, INSIDE)) expect(y, turned).toBeGreaterThanOrEqual(7000 - 1e-6);
+  });
+
+  describe("no surface marks the yard: what is built over the water decides (card RM9.608)", () => {
+    const bare = (outside: string): string =>
+      yard(outside).replace("outdoor id=t patio at (0,4200) size 10000x5800", "");
+    /** The same under a second storey whose walls and room end at `deep`. */
+    const under = (source: string, deep: number): string => {
+      const at = source.indexOf("wall id=o");
+      return `plan "P" {
+  units mm
+  level 1 height 2600 {
+  ${source.slice(at, source.lastIndexOf("}"))}
+  }
+  level 2 height 2600 {
+  wall id=u exterior thickness 200 { (-100,-100) (10100,-100) (10100,${deep + 100}) (-100,${deep + 100}) close }
+  room id=u1 at (0,0) size 10000x${deep}
+  }
+}`;
+    };
+    const roof = (deep: number): string =>
+      `roof polygon (0,0) (10000,0) (10000,${deep}) (0,${deep}) edges verge verge eave verge pitch 10 eaves 2600`;
+
+    it("a storey above that stops short of the water leaves it open, and one over it all does not", () => {
+      stopped(under(bare(STREAM), 4000), 6000, 1);
+      crossed(under(bare(STREAM), 10000), 1);
+    });
+    it("a written roof that stops short of the water leaves it open, and one over it all does not", () => {
+      // Over half the outline or more: the flat roof is laid over the rooms alone.
+      stopped(bare(`${STREAM}\n  ${roof(5600)}`), 6000);
+      crossed(bare(`${STREAM}\n  ${roof(10000)}`));
+    });
+    it("the assumed flat roof is over it: walked, with a room drawn, and with none and a pool under half the floor", () => {
+      crossed(bare(STREAM));
+      crossed(bare("outdoor id=p water at (2000,6000) size 4000x2000").replace(/ {2}room id=in .*\n/, ""));
+    });
+    it("the yard's own pool stops the visitor under a storey or a written roof too", () => {
+      stopped(under(yard(pool), 10000), 6000, 1);
+      stopped(yard(`${pool}\n  ${roof(10000)}`), 6000);
+    });
+  });
+
   it("a deck over it is walked", () => {
     const f = floorOf(yard(`${pool}\n  outdoor id=b deck at (2500,5900) size 1000x1200`));
     expect(walk(f, INSIDE, [3000, 9000]).position[2]).toBeCloseTo(9000, 6);
@@ -251,6 +345,83 @@ describe("a yard within the walls, where the slab's outline goes on", () => {
     // The pool is x 4500 to 7000, y 6800 to 7800; the patio is north of it.
     expect(f.place(5750, 7300, 0, 0)).toBeUndefined();
     expect(walk(f, [5750, 6000], [5750, 7700]).position[2]).toBeLessThanOrEqual(6800);
+  });
+});
+
+describe("water of the site, which a house stands over, is no pool in its corridor (card RM9.608)", () => {
+  /** Two rooms with a corridor that is no `room` between them, y 4000 to 5500, and a door from each onto it. */
+  const house = (water: string, storey = "", rooms = true): string => {
+    const body = `wall id=o exterior thickness 200 { (-100,-100) (10100,-100) (10100,8100) (-100,8100) close }
+  wall id=a partition thickness 100 { (0,3950) (10000,3950) }
+  wall id=b partition thickness 100 { (0,5550) (10000,5550) }
+  door id=d1 at (3000,3950) width 900 wall a
+  door id=d2 at (3000,5550) width 900 wall b
+  ${rooms ? "room id=n at (0,0) size 10000x3900\n  room id=s at (0,5600) size 10000x2400" : ""}
+  ${water}`;
+    return storey
+      ? `plan "P" {\n  units mm\n  level 1 height 2600 {\n  ${body}\n  }\n  level 2 height 2600 {\n  ${storey}\n  }\n}`
+      : `plan "P" {\n  units mm\n  height 2600\n  ${body}\n}`;
+  };
+  const [N, S]: [P, P] = [
+    [3000, 2000],
+    [3000, 7000],
+  ];
+  const crossed = (f: WalkFloor, map: (p: P) => P = SAME): void => {
+    for (const [a, b] of [
+      [N, S],
+      [S, N],
+    ] as const) {
+      const [x, z] = map(b);
+      const end = walk(f, a, b, map).position;
+      expect([end[0], end[2]].map(Math.round)).toEqual([x, z]);
+    }
+  };
+  const LAKE = "outdoor id=lake water at (-5000,-5000) size 20000x20000";
+
+  it.each([
+    ["a lake under all of it", LAKE],
+    ["a stream that comes in through a wall", "outdoor id=r water at (-3000,4200) size 9000x1200"],
+    ["water for the most part under the rooms", "outdoor id=r water at (2000,3000) size 2500x4200"],
+    [
+      "a lake as a polygon with a corner more on a side",
+      "outdoor id=l water polygon (-5000,-5000) (2000,-5000) (15000,-5000) (15000,15000) (-5000,15000)",
+    ],
+  ])("%s: the corridor is walked across", (_, water) => {
+    crossed(floorOf(house(water)));
+    // The walk's reading is the roof's: nothing here is open to the sky.
+    const r = adaptPlan(house(water), { world: WORLD });
+    if (!r.ok) throw new Error(JSON.stringify(r.refusal));
+    expect(buildMesh(r.scene).assumptions.filter((a) => a.rule === "roof-open-to-sky")).toEqual([]);
+  });
+
+  it("with a storey above, and with no room drawn at all", () => {
+    const up = "wall id=o exterior thickness 200 { (-100,-100) (10100,-100) (10100,8100) (-100,8100) close }";
+    crossed(floorOf(house(LAKE, `${up}\n  room id=u at (0,0) size 10000x8000`), 1));
+    crossed(floorOf(house(LAKE, "", false)));
+  });
+
+  it("the corridor of a house is walked over the lake that stops the visitor in its yard", () => {
+    const src = house(`outdoor id=t patio at (0,8200) size 10000x3800\n  ${LAKE}`)
+      .replace(
+        "(10100,8100) (-100,8100) close }",
+        "(10100,12100) (-100,12100) close }\n  wall id=c exterior thickness 200 { (-100,8100) (10100,8100) }",
+      )
+      .replace("  door id=d2", "  door id=d3 at (3000,8100) width 900 wall c\n  door id=d2");
+    const f = floorOf(src);
+    crossed(f);
+    const end = walk(f, N, [3000, 11000]).position[2];
+    expect(end).toBeLessThanOrEqual(8200);
+    expect(end).toBeGreaterThan(8200 - 300);
+  });
+
+  it.each([
+    ["a pool of its own", "outdoor id=p water at (2000,4200) size 2000x1200"],
+    ["a pool of its own, in the lake", `${LAKE}\n  outdoor id=p water at (2000,4200) size 2000x1200`],
+    ["one wall to wall", "outdoor id=p water at (0,4000) size 10000x1500"],
+  ])("%s still stops the visitor", (_, water) => {
+    const end = walk(floorOf(house(water)), N, S).position[2];
+    expect(end).toBeLessThanOrEqual(4200);
+    expect(end).toBeGreaterThan(3900);
   });
 });
 

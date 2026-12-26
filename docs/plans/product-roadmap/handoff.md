@@ -21,11 +21,11 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | [RM9.613](cards.md#rm9-613)；[RM9.616](cards.md#rm9-616)；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/geometry/`、`src/analyze/` |
+| 核心 | [RM9.616](cards.md#rm9-616)；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/geometry/`、`src/analyze/` |
 | 检查 | [RM9.615](cards.md#rm9-615)；[RM9.619](cards.md#rm9-619)、[RM9.612](cards.md#rm9-612) 余下 | `src/lint/` |
-| MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后量）；[RM4.2](cards.md#rm4-2) 余下；[RM9.621](cards.md#rm9-621)（先出对照图） | `packages/mcp-worker/`、`src/export/` |
-| 其他新卡 | [RM9.607](cards.md#rm9-607)、[RM9.608](cards.md#rm9-608)、[RM9.610](cards.md#rm9-610) 余 playground 一行、[RM9.617](cards.md#rm9-617)、[RM9.620](cards.md#rm9-620)（等 #2474） | 见各卡 |
-| 测试 | [RM9.618](cards.md#rm9-618)；[RM9.599](cards.md#rm9-599)（vitest 4，等 2.0 不再支持 Node 18）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
+| MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后量）；[RM4.2](cards.md#rm4-2) 余下；[RM9.621](cards.md#rm9-621)（写法已定）；[RM9.625](cards.md#rm9-625)（先测量，再由 owner 定 ADR 0018） | `packages/mcp-worker/`、`src/export/` |
+| 其他新卡 | [RM9.607](cards.md#rm9-607)、[RM9.608](cards.md#rm9-608)、[RM9.617](cards.md#rm9-617)、[RM9.620](cards.md#rm9-620)、[RM9.623](cards.md#rm9-623)、[RM9.624](cards.md#rm9-624) | 见各卡 |
+| 测试 | [RM9.626](cards.md#rm9-626)；[RM9.599](cards.md#rm9-599)（vitest 4，等 2.0 不再支持 Node 18）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 

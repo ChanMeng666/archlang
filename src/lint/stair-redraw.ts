@@ -283,12 +283,13 @@ function storeyWith(
 ): LintContext {
   const near = ctx.building.shaftNeighbours?.get(v.id);
   const stop = <N extends ShaftStop>(s: N): N => (s.run.kind === "stair" ? { ...s, run: moved(s.run, moves) } : s);
-  const { stairRoofs } = ctx.building;
+  // The climbs past the storey are not this stair's to change, and their count is the run's own.
+  const { stairRoofs, passing: _, ...rest } = ctx.building;
   const under = (): ReturnType<NonNullable<typeof stairRoofs>> => {
     const r = stairRoofs?.();
     return typeof r === "object" ? { ...r, stairs: (arriving) => r.stairs(arriving, { voids, steps }) } : r;
   };
-  const own: BuildingContext = { ...ctx.building, planSteps: steps, ...(stairRoofs ? { stairRoofs: under } : {}) };
+  const own: BuildingContext = { ...rest, planSteps: steps, ...(stairRoofs ? { stairRoofs: under } : {}) };
   const building: BuildingContext = near
     ? {
         ...own,

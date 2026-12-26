@@ -26,6 +26,17 @@
 
 ### Fixed
 
+- The walk crosses a corridor with no `room` that stands over the site's water: a lake drawn under the whole house, a
+  stream that comes in through a wall. Since 0.17.0 such water stopped the visitor in the corridor, as a courtyard's pool
+  does, though the preview roofs it. Water within the walls still stops the visitor in a yard, and wherever the
+  preview builds no roof or storey over the place (card RM9.608).
+- No wall shows in the board that closes a dormer's side on the line of a wing's eaves (card RM9.608). 0.17.0 mended the
+  dormer's other sides and left this one. The wall ends behind the board and the board goes on over it.
+- A section or an elevation draws no line in the slit that rounding leaves between two solids on one sloping plane, as a
+  dormer's roof and the board under its side are (card RM9.608). A stray line stood there, often twice. A sloping line
+  that was drawn in fragments beside itself is drawn once, and lines under 2 µm on a sheet at 1:50 are left out.
+- The README says how a yard on lower ground is walked: the preview lays a yard within the walls at the storey's floor,
+  and the walk follows it there. The entry on terraces under 0.17.0 gave this as the walk's own doing (card RM9.608).
 - A round standing wall and a straight standing wall that ends in it share their corners (card RM9.609). Each cut the curve into chords
   for itself, so a sliver up to 2 mm deep was left between them that no wall owned, about 200 mm² at each joint of the
   hexagon pavilion. The Scene3D, the mesh and the GLB of a plan with such a joint change; of the shipped plans these are
