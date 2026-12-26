@@ -846,8 +846,8 @@ export function corpusPins(exampleGuards, related, budgetSecs, durations = {}) {
 // ---- the 3D package's pins ---------------------------------------------------------------------
 /**
  * The recorded seconds of the 3D package's pins a change to the core's geometry, or to the package's own `src/`, takes
- * (`pins3d`; cards RM9.602, RM9.629). It
- * runs all of them but the dearest, `drawing`, on the table it was set with, about 35 s of the gate's own time.
+ * (`pins3d`; cards RM9.602, RM9.629). For the core it runs all of them but the dearest, `drawing`, on the table it was
+ * set with, about 35 s of the gate's own time; for #2512's change to the package, 14 files in 56 s on their own.
  */
 export const PINS_3D_SECS = 100;
 const TESTS_3D = "packages/archlang-3d/test/";
