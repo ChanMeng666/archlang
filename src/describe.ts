@@ -220,7 +220,7 @@ export type { AccessEdge, AccessGraph, AccessRoomNode, MainEntranceBasis, MainEn
 
 // Likewise for the door kind: it is a grammar token type, but {@link DoorSummary.kind} is
 // where a consumer of the facts channel meets it.
-export type { DoorKind, WindowKind } from "./grammar/tokens.js";
+export type { DoorKind, DoorLift, WindowKind } from "./grammar/tokens.js";
 // And for the wall status (B3a): {@link WallStatusFacts} is where a consumer meets it.
 export type { WallStatus } from "./grammar/tokens.js";
 // And for the `retaining` marker's side (BW15.4): {@link RetainingWall} is where a consumer meets it.
