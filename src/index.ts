@@ -14,7 +14,8 @@
  *    (`src/lexer.ts`, `src/diagnostics.ts`, `src/parser.ts`, `src/ir.ts`,
  *    `src/analyze/net-area-memo.ts`, `src/scene-memo.ts`, `src/reroll.ts`). Results are keyed by
  *    content (the Scene memo by the `ResolvedPlan`'s identity and its drawing flags, weight-bounded),
- *    so a hit is byte-identical to a miss. Not cleared by it: the font caches in `src/backends/font.ts` (the
+ *    so a hit is byte-identical to a miss. So are the wall joins a compile keeps for `toDxf`, compared
+ *    number for number and weight-bounded (`src/geometry/joinery-keep.ts`). Not cleared by it: the font caches in `src/backends/font.ts` (the
  *    resolved font path, the CJK face, per-file glyph coverage), which only the PDF/PNG backends use.
  *  - Per-resolution side tables: `WeakMap`s keyed on the `ResolvedPlan` in `src/ir/side-tables.ts`
  *    (datum tables, instance bodies, steps spent, keep state); `src/ir.ts` writes them while it
@@ -41,6 +42,7 @@ import { clearParseCache, parseUnmemoised, type ParseResult } from "./parser.js"
 import type { Registry } from "./registry.js";
 import { clearResolveCache } from "./ir.js";
 import { clearSceneMemo } from "./scene-memo.js";
+import { clearKeptJoins } from "./geometry/joinery-keep.js";
 import { resetRerollCache } from "./reroll.js";
 
 export type {
@@ -893,6 +895,7 @@ export function clearCache(): void {
   clearParseCache();
   clearResolveCache();
   clearSceneMemo();
+  clearKeptJoins();
   clearNetAreaMemo();
   resetRerollCache();
 }

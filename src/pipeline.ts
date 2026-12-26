@@ -268,14 +268,14 @@ export function compileUncachedWithoutErrorCard(
         : undefined;
       pages = resolved.levels.map((l, i) => {
         drawStorey(l.level);
-        const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level), captions?.[i], walks, words);
+        const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level), captions?.[i], walks, words, true);
         if (!whole) offerScene(l.ir, opts, runtime, s);
         return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderPage(i, s), scene: s };
       });
       scene = pages[0]!.scene;
       svg = pages[0]!.svg;
     } else {
-      scene = drawScene(resolved.ir, opts, runtime, work, undefined, undefined, walks, words);
+      scene = drawScene(resolved.ir, opts, runtime, work, undefined, undefined, walks, words, true);
       // `lint()` reads this storey's annotated Scene; it keeps a copy when it has asked for one.
       offerScene(resolved.ir, opts, runtime, scene);
       svg = renderPage(0, scene);

@@ -437,7 +437,7 @@ function factLines(s: SceneSummary): string[] {
     const two = e.rooms.filter((r) => r.second_route).length;
     const none = e.rooms.filter((r) => r.hops === null).length;
     const bare = (e.not_walked ?? []).filter((n) => n.reason === "no-ground-drawn").length;
-    const free = e.rooms.filter((r) => r.second_route && r.must_pass.length === 0).length;
+    const free = e.rooms.filter((r) => r.second_route && r.next_must_pass === null).length;
     out.push(
       `egress: ${e.rooms.length} room(s), ${e.exits.length} way(s) out: ${two} room(s) with a second route that shares no door (${free} of them with no room on both), ${e.rooms.length - two - none} with one route, ${none} with none${e.not_walked ? `; ${e.not_walked.length} connector(s) or shaft(s) not walked` : ""}${bare > 0 ? `, ${bare} of them outside door(s) on an upper storey with no ground drawn outside` : ""} (--json for what each room must pass and its routes)`,
     );

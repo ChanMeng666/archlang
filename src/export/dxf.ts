@@ -99,6 +99,7 @@ import { inkWidth } from "../text-metrics.js";
 import { type Box, emptyBox, grow, inkExtent, textBox, textLines } from "../text-layout.js";
 import type { ClassedWallSet } from "../wall-lowering.js";
 import { classifyWallSet } from "../wall-classify.js";
+import { keptFor } from "../geometry/joinery-keep.js";
 
 /** Cap height of the drawing sans (Arial 0.716 em, Roboto 0.711 em), as a fraction of its font size. */
 const CAP_HEIGHT = 0.716;
@@ -1520,15 +1521,20 @@ function wallRefiling(scene: Scene, loadBearingLayer: boolean): Map<SceneNode, R
   // Each split claims only its own call's outline by line type as well as geometry: a standing
   // set and a demolished one can join to byte-equal outlines (two coincident walls), and only
   // the line type tells the solid node from the dashed one.
-  refileSplit(scene, out, classifyWallSet(standing, standingClass, classes), undefined);
+  // `compile()` kept its joins with the Scene (card RM9.589): a Scene that has none, or whose walls a
+  // caller changed since, is joined again here.
+  const kept = keptFor(scene);
+  refileSplit(scene, out, classifyWallSet(standing, standingClass, classes, kept), undefined);
   if (demolished.length > 0) {
     refileSplit(
       scene,
       out,
-      classifyWallSet(demolished, demolishedClass, [
-        DEMO_WALL_LAYER.name,
-        ...(marked ? [LOAD_DEMO_WALL_LAYER.name] : []),
-      ]),
+      classifyWallSet(
+        demolished,
+        demolishedClass,
+        [DEMO_WALL_LAYER.name, ...(marked ? [LOAD_DEMO_WALL_LAYER.name] : [])],
+        kept,
+      ),
       "dashed",
     );
   }
