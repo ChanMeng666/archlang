@@ -18,7 +18,7 @@ import DurationSequencer, {
 } from "./sequencer.js";
 
 const ROOT = resolve(__dirname, "..");
-const TABLE = readDurations(new URL("./.durations.json", import.meta.url));
+const TABLE = readDurations(new URL("./.ci.durations.json", import.meta.url));
 /** The files vitest.config.ts's `include` collects, from the index. */
 const SUITE = execFileSync("git", ["ls-files", "--", "*.test.ts"], { cwd: ROOT, encoding: "utf8" })
   .split(/\r?\n/)

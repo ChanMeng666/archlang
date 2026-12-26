@@ -88,11 +88,9 @@ job map is `ci.yml` itself: its header and each job's comment.
   answers read-only; `test/ci-proven.test.ts` pins `FULL_RUN_JOBS` and the step guards to `ci.yml`).
 - **E2E shards** run explicit spec lists balanced by measured seconds (`test/e2e-shards.test.ts`: each
   spec in exactly one list); rebalance from a run's log when a shard drifts.
-- **Vitest shard balance** comes from `test/.durations.json` (`test/sequencer.ts`). Refresh as the median
-  of three runs: `gh run download <run id> -p 'test-durations-*' -D <dir>` for each, then
-  `node scripts/gen-test-durations.mjs -o test/.durations.json --median <dir1> <dir2> <dir3>`
-  (`test/.durations.README.md`), when the same shard index is the slowest in three runs, or about monthly.
-  One run's spread is not a trigger.
+- **Vitest shard balance.** Refresh `test/.ci.durations.json` from three green PR runs about monthly
+  or when the same shard is slowest three times (see [instructions](../../test/.durations.README.md)).
+  Leave `test/.durations.json` for `check:quick` and `digest:preview`.
 - **A break on a main-only leg** shows in the red push run of the code push that caused it (a records
   push skips those legs, so a platform break a record causes shows first in nightly), in nightly's
   pinned issue, and blocks a release (`.claude/commands/release-check.md` item 5; `release.yml`'s guard
