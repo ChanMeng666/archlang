@@ -512,6 +512,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `registry.ts` | Element registry: the single extension point. Each element type is one module exporting an {@link ElementDef}; parse/resolve/render iterate the registry rather than a hard-coded switch. Adding an element = one new module + one `register`… | none |
 | `rel-place.ts` | Where a rectangle stands against the side of another: the one arithmetic behind a relational room (`right-of a`, `src/layout.ts`) and a `strip` (`src/ir/expand.ts`), so the two cannot drift. Pure; the caller snaps the result to the grid. | none |
 | `repair-check.ts` | Check repair trials through resolve and the drawing estimate before accepting a furniture edit. | none |
+| `repair-origin.ts` | What a placed piece's surroundings look like measured from its own component's origin, for `repair()`. | none |
 | `repair.ts` | `repair(source)` — an explicit, opt-in source-to-source corrector. | none |
 | `reroll.ts` | `reroll(source)` — detect a run of ≥3 CONSECUTIVE statements in arithmetic progression and offer a proven-equivalent `for` loop (Szalinski, PLDI 2020, `uwplse/szalinski` `src/solve.rs`, minus the e-graph — fit an AP over sorted… | none |
 | `resolve-full.ts` | The resolver as every entry of the package runs it: with the reader of the site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038) handed in. | none |
