@@ -467,10 +467,15 @@ function spans(roof: RingByRoof, gap: GapEnds): boolean {
 /** All straight stretches on a gable at the eaves must join after bridging the named holes.
  * A second break may never have reached the pairing, e.g. one beyond an inset room, or
  * between overlapping caps. In that case leave the warnings as they stood. */
-function joinedGables(ctx: LintContext, lines: Map<number, [number, number][]>, axis: FloorLine["axis"], holes: readonly RWall[]): boolean {
+function joinedGables(
+  ctx: LintContext,
+  lines: Map<number, [number, number][]>,
+  axis: FloorLine["axis"],
+  holes: readonly RWall[],
+): boolean {
   const o = axis === "x" ? "y" : "x";
   const take = (a: Point, b: Point) => {
-    if (a[o] === b[o]) lines.get(a[o])?.push([Math.min(a[axis],b[axis]), Math.max(a[axis],b[axis])]);
+    if (a[o] === b[o]) lines.get(a[o])?.push([Math.min(a[axis], b[axis]), Math.max(a[axis], b[axis])]);
   };
   charge(2 * (ctx.wallSegs.length + holes.length) + lines.size);
   for (const s of ctx.wallSegs) {
@@ -482,9 +487,9 @@ function joinedGables(ctx: LintContext, lines: Map<number, [number, number][]>, 
     charge(intervals.length * (1 + Math.ceil(Math.log2(intervals.length + 1))));
     intervals.sort(([a], [b]) => a - b);
     let end = intervals[0]![1];
-    for (const [lo,hi] of intervals) {
+    for (const [lo, hi] of intervals) {
       if (lo > end) return false;
-      end = Math.max(end,hi);
+      end = Math.max(end, hi);
     }
   }
   return true;
@@ -504,7 +509,7 @@ export function eavesBesideHoles(
 ): Set<ShellEnd> | OpenShellsRefused | undefined {
   if (!roof.pieces.length) return;
   chargeSteps(3 * gaps.length);
-  const gables = { x: new Map<number, [number, number][]>(), y: new Map<number, [number, number][]>(), };
+  const gables = { x: new Map<number, [number, number][]>(), y: new Map<number, [number, number][]>() };
   const facing: RWall[] = [];
   const eaves = new Set<ShellEnd>();
   for (const gap of gaps) {
@@ -522,7 +527,7 @@ export function eavesBesideHoles(
   }
   if (!facing.length || !eaves.size) return;
   // A gable runs across the eaves. Two returns facing along an open high side are not a gable.
-  const holes = facing.filter(({ points: [a,b] }) => a!.x === b!.x ? gables.y.size : gables.x.size);
+  const holes = facing.filter(({ points: [a, b] }) => (a!.x === b!.x ? gables.y.size : gables.x.size));
   if (!holes.length) return;
   for (const axis of ["x", "y"] as const)
     if (gables[axis].size && !joinedGables(ctx, gables[axis], axis, holes)) return;

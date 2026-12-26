@@ -129,7 +129,17 @@ function attic({ rnd, ri, pick }: Dice): Trial {
         `wall exterior thickness ${th} { ${p(u, a)} ${p(u, h)} }`,
         `wall exterior thickness ${th} { ${p(u, h + w)} ${p(u, b)} }`,
       );
-      holes.push(k ? [[u,h], [u,h+w]] : [[h,u], [h+w,u]]);
+      holes.push(
+        k
+          ? [
+              [u, h],
+              [u, h + w],
+            ]
+          : [
+              [h, u],
+              [h + w, u],
+            ],
+      );
       tags.push("hole");
     } else if (r < 0.25) {
       walls.push(
@@ -337,7 +347,12 @@ ${cheeks === "none" ? "" : `    wall exterior thickness 200 { (${l},${a}) (${l},
     ],
     cuts: [[l, a, r, m]],
     thickness: 200,
-    holes: [[[c,from],[c,to]]],
+    holes: [
+      [
+        [c, from],
+        [c, to],
+      ],
+    ],
     tags: ["deck over a gap", cheeks],
   };
 }
@@ -393,21 +408,13 @@ function flood({ src, W, H, rooms, lines, cuts, thickness }: Trial, patches: [P,
     }
     if (!w.closed) ends.push({ at: [ps[0]!.x, ps[0]!.y], h }, { at: [ps[ps.length - 1]!.x, ps[ps.length - 1]!.y], h });
   }
-  for (const [a,b] of patches) band(a, b, thickness / 2, thickness / 2);
+  for (const [a, b] of patches) band(a, b, thickness / 2, thickness / 2);
   // Block the roof line except where it meets a terrace or a roof of the attic itself.
   for (const l of lines) {
     const o = (1 - l.axis) as 0 | 1;
     for (let u = l.lo; u < l.hi; u += G) {
       const q: P = l.axis ? [u + G / 2, l.at] : [l.at, u + G / 2];
-      if (
-        cuts.some(
-          (r) =>
-            q[o] >= r[o]! &&
-            q[o] <= r[o + 2]! &&
-            cutsLine(r, l),
-        )
-      )
-        continue;
+      if (cuts.some((r) => q[o] >= r[o]! && q[o] <= r[o + 2]! && cutsLine(r, l))) continue;
       band(l.axis ? [u, l.at] : [l.at, u], l.axis ? [u + G, l.at] : [l.at, u + G], G * 0.51, 0);
     }
     for (const e of ends) {
@@ -448,9 +455,16 @@ function flood({ src, W, H, rooms, lines, cuts, thickness }: Trial, patches: [P,
 /** Exact centreline ends in the three forms of the warning. A wording change needs a new reading. */
 function reported(message: string): P[] {
   const axis = /apart on the line ([xy]) (-?\d+), [xy] (-?\d+)–(-?\d+),/.exec(message);
-  if (axis) return [axis[3], axis[4]].map((v): P => axis[1] === "x" ? [Number(axis[2]), Number(v)] : [Number(v), Number(axis[2])]);
+  if (axis)
+    return [axis[3], axis[4]].map(
+      (v): P => (axis[1] === "x" ? [Number(axis[2]), Number(v)] : [Number(v), Number(axis[2])]),
+    );
   const pair = /apart from \((-?\d+), (-?\d+)\) to \((-?\d+), (-?\d+)\)/.exec(message);
-  if (pair) return [[Number(pair[1]), Number(pair[2])], [Number(pair[3]), Number(pair[4])]];
+  if (pair)
+    return [
+      [Number(pair[1]), Number(pair[2])],
+      [Number(pair[3]), Number(pair[4])],
+    ];
   const end = /a run stops at \((-?\d+), (-?\d+)\)/.exec(message);
   if (end) return [[Number(end[1]), Number(end[2])]];
   throw Error(`unreadable gap: ${message}`);
@@ -465,9 +479,13 @@ function spanned(trial: Trial, [a, other]: P[]): boolean {
     const o = l.axis === 1 ? 0 : 1;
     const from = Math.min(a[o], b[o]);
     const to = Math.max(a[o], b[o]);
-    return (!other || from < to) && from >= l.lo && to <= l.hi &&
+    return (
+      (!other || from < to) &&
+      from >= l.lo &&
+      to <= l.hi &&
       [a, b].every((p) => l.up * (p[l.axis] - l.at) <= trial.thickness / 2 + 100) &&
-      !trial.cuts.some((r) => r[o]! <= to && r[o + 2]! >= from && cutsLine(r, l));
+      !trial.cuts.some((r) => r[o]! <= to && r[o + 2]! >= from && cutsLine(r, l))
+    );
   });
 }
 
@@ -535,7 +553,12 @@ function run(generate: (dice: Dice) => Trial, seed: number, count: number) {
     if (open) {
       if (got === 0) fail(`lost warning with ${outside} m² outside`);
       if (got < bare - onEaves) {
-        checkHoles(trial, bareSaid.map((d) => reported(d.message)), said.map((d) => reported(d.message)), fail);
+        checkHoles(
+          trial,
+          bareSaid.map((d) => reported(d.message)),
+          said.map((d) => reported(d.message)),
+          fail,
+        );
         bridged.push(i);
       }
       stats.openWarns++;

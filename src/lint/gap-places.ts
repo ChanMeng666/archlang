@@ -355,7 +355,8 @@ function cornerEnds(
       const a = forward ? p.a : p.b;
       const b = forward ? p.b : p.a;
       const length2 = squared(a, b);
-      const at = (v: Point) => Math.max(0, Math.min(1, ((v.x - a.x) * (b.x - a.x) + (v.y - a.y) * (b.y - a.y)) / length2));
+      const at = (v: Point) =>
+        Math.max(0, Math.min(1, ((v.x - a.x) * (b.x - a.x) + (v.y - a.y) * (b.y - a.y)) / length2));
       const from = p === start ? at(end.at) : 0;
       let to = 1;
       let hit: OrderedEnd | undefined;
@@ -385,9 +386,10 @@ function cornerEnds(
     const a = next(e, p, true);
     const b = next(e, p, false);
     // A tie stays the same under reflection. Do not infer a turn when the straight way is as short.
-    const gap = a && b && a.distance === b.distance
-      ? a.gap && b.gap && (a.gap.order < b.gap.order ? a.gap : b.gap)
-      : (!a || (b && b.distance < a.distance) ? b : a)?.gap;
+    const gap =
+      a && b && a.distance === b.distance
+        ? a.gap && b.gap && (a.gap.order < b.gap.order ? a.gap : b.gap)
+        : (!a || (b && b.distance < a.distance) ? b : a)?.gap;
     if (!gap) continue;
     const ends = turns.get(gap) ?? [];
     ends.push(e.at);

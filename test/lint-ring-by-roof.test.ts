@@ -194,8 +194,10 @@ suite("the ring closed by the roof", () => {
 }`;
 
   it("attaches each end to the adjacent pair on a run with two gaps", () => {
-    const found = of(edited(threeRooms, ["(0,0) (0,1500)", "(0,600) (0,1500)"], ["(0,2400) (0,4000)", "(0,2400) (0,3200)"]));
-    expect(endsOf(found)).toEqual(["0,1500 0,2400","4500,0 7000,40","4500,4000 7000,3960"]);
+    const found = of(
+      edited(threeRooms, ["(0,0) (0,1500)", "(0,600) (0,1500)"], ["(0,2400) (0,4000)", "(0,2400) (0,3200)"]),
+    );
+    expect(endsOf(found)).toEqual(["0,1500 0,2400", "4500,0 7000,40", "4500,4000 7000,3960"]);
     expect(found[1]!.message).toContain("wall end at (0, 600)");
     expect(found[2]!.message).toContain("wall end at (0, 3200)");
   });
@@ -203,7 +205,10 @@ suite("the ring closed by the roof", () => {
   it.each([false, true])("does not send an end round a corner further along the run (mirror %s)", (mirror) => {
     const src = threeRooms;
     const found = mirror
-      ? of('plan "Mirror" {\n  units mm\n  import "t.arch" as t\n  level 1 {\n    place t() as g at (0,0) mirror x\n  }\n}', { "t.arch": src })
+      ? of(
+          'plan "Mirror" {\n  units mm\n  import "t.arch" as t\n  level 1 {\n    place t() as g at (0,0) mirror x\n  }\n}',
+          { "t.arch": src },
+        )
       : of(src);
     expect(endsOf(found)).toEqual([
       "0,1500 0,2400",
@@ -234,18 +239,25 @@ suite("the ring closed by the roof", () => {
     expect(lint(slit).filter((d) => d.code === "W_WALL_END_SHORT")).toHaveLength(1);
     // Probe 30007/1320 and 20007/1296 reduced. Only one of the two centreline breaks has a warning.
     const capped = atticOf(...west, gable(9000, 1552, 3050), gable(9000, 3350, 5448), ROOM);
-    const inset = atticOf(...west, gable(9000, 1552, 5200), gable(9000, 6100, 7000),
-      edited(ROOM, ["(0,1552) size 9000x3896", "(0,1952) size 9000x3096"]));
+    const inset = atticOf(
+      ...west,
+      gable(9000, 1552, 5200),
+      gable(9000, 6100, 7000),
+      edited(ROOM, ["(0,1552) size 9000x3896", "(0,1952) size 9000x3096"]),
+    );
     expect(endsOf(of(capped))).toEqual(["0,1552 9000,1552", "0,3000 0,3900", "0,5448 9000,5448"]);
     expect(endsOf(of(inset))).toEqual(["0,1552 9000,1552", "0,3000 0,3900", "0,5448 9000,5200"]);
   });
 
   it("does not bridge the open high side of a mono-pitch between returns (probe 10007/888)", () => {
-    const src = edited(atticOf(
-      "wall exterior thickness 100 { (600,1352) (0,1352) (0,7000) (600,7000) }",
-      "wall exterior thickness 100 { (8400,0) (9000,0) (9000,7000) (8400,7000) }",
-      edited(ROOM, ["3896", "5448"])),
-      ["ridge x pitch 37 eaves 1250 ceiling 1150 flat 2240", "rise down pitch 37 eaves 1250"]);
+    const src = edited(
+      atticOf(
+        "wall exterior thickness 100 { (600,1352) (0,1352) (0,7000) (600,7000) }",
+        "wall exterior thickness 100 { (8400,0) (9000,0) (9000,7000) (8400,7000) }",
+        edited(ROOM, ["3896", "5448"]),
+      ),
+      ["ridge x pitch 37 eaves 1250 ceiling 1150 flat 2240", "rise down pitch 37 eaves 1250"],
+    );
     expect(endsOf(of(src))).toEqual(["600,1352 8400,0", "600,7000 8400,7000"]);
   });
 
