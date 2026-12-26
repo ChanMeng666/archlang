@@ -106,10 +106,13 @@ export const LANEWAY_GLB_SHA256 = "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d
  * RM9.609 (coordinator's approval on #2477, 2026-12-26): aquarium and hexagon-pavilion move. A round wall and the walls
  * that end in it are cut at the same points, so the slivers up to 2 mm deep between their chords are gone. The code
  * without the change still gives the old values.
+ * RM9.617 (coordinator's approval on #2512, 2026-12-26): aquarium moves. A straight wall runs along the rotunda where
+ * the door `d_rot_n` stands, and the piece over the door is now cut at the same points as that wall: its outline gains
+ * 865 mm², and the straight wall has 100 triangles for 92. The code without the change still gives the old value.
  */
 export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "accessible.arch": "dd40ce66d84b073ea86a0c488c074917fae024829975633d49eafd84a5ed51a3",
-  "aquarium.arch": "026576104fdcd40f9ad4306572f90825d84501ca340fbae6f9c23e65e69e9769",
+  "aquarium.arch": "9702bb6b96c882a882ae768bacaa62b732c165c67ad90fdeca8c9ed97cfe72eb",
   "attached.arch": "532b189b51b5f3c579a764918ada54a68a5f92114cb6a34d3f41a08b634d894d",
   "bungalow.arch": "826f83457593a69f1e4480eb9eca46c7b9963f85891ae4bf247d761c40af7c2f",
   "classroom-block.arch": "1fadc91d41efe3e3abd97f1567c1ab6a1ba9821abae6f97a97ab3ef98ef8c94f", // RM9.510: a free wall end stops on its last point (was 1d249027). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 2dc8654e)
@@ -177,10 +180,13 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
  * RM9.609 (coordinator's approval on #2477, 2026-12-26): aquarium and hexagon-pavilion move. A round wall and the walls
  * that end in it are cut at the same points, so the slivers up to 2 mm deep between their chords are gone. The code
  * without the change still gives the old values.
+ * RM9.617 (coordinator's approval on #2512, 2026-12-26): aquarium moves. A straight wall runs along the rotunda where
+ * the door `d_rot_n` stands, and the piece over the door is now cut at the same points as that wall: its outline gains
+ * 865 mm², and the straight wall has 100 triangles for 92. The code without the change still gives the old value.
  */
 export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "accessible.arch": "53ba297a17834f9c11d05417d4b91bcaf059adbe89903f29b12915db534814b6",
-  "aquarium.arch": "d7d12cfc456b249ba3617bb3aadfa52652dfe81daabc3157366e52c85b7357f7",
+  "aquarium.arch": "bb6335b0ec7e673d03e6ed50683271f4f0cf30028fe8ef62ad1bd1e40d7f476d",
   "attached.arch": "dfc566ae8baf876afd41f765f51707fbd9f199aa4707e453a50fd23693488e44",
   "bungalow.arch": "e2519e944c27868f458e35f43f9a216f24ca1b4d8b18e96f49803777ad5e2307",
   "classroom-block.arch": "89316767cd8f5425c847349786c262b38f813973f8aab3954b29bb65f743b6fd", // RM9.510: a free wall end stops on its last point (was aebc1f61). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3b0f7446)
