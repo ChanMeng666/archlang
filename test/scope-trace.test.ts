@@ -270,7 +270,10 @@ suite("a binding is one variable of one scope", () => {
       expect(trace.spend(MAX_TRACE_WORK - trace.work)).toBe(true);
       return s;
     };
-    for (const [a, b] of [[2, 3], [3, 2]] as const)
+    for (const [a, b] of [
+      [2, 3],
+      [3, 2],
+    ] as const)
       expect(new BindingChanges(side(a), side(b)).exhausted).toBe(true);
   });
 
@@ -540,25 +543,32 @@ suite("a warning about a piece of floor (PS4.6)", () => {
     [32000, 16000, 15000, 699, 0, "mirror y"],
     [5000, 2200, 2150, 350, 1, ""],
     [5000, 2200, 2150, 349, 0, ""],
-  ])("tests the old cover on the split face (%i × %i, x=%i, room y=%i, keep=%i, %s)", (w, h, x, y, kept, turn, next = 200) => {
-    const shell = (split: boolean, moved: boolean) =>
-      plan(`  component flat() {
+  ])(
+    "tests the old cover on the split face (%i × %i, x=%i, room y=%i, keep=%i, %s)",
+    (w, h, x, y, kept, turn, next = 200) => {
+      const shell = (split: boolean, moved: boolean) =>
+        plan(`  component flat() {
     wall exterior thickness 200 { (0,0) (${w},0) (${w},${h}) (0,${h}) close }
     room id=a at (0,${moved ? next : y}) size ${moved ? 1000 : x}x${h - (moved ? next : y)}
-    ${split ? `wall partition thickness 100 { (${x},0) (${x},${h}) }
-    room id=b at (${x},0) size ${w - x}x${h}` : ""}
+    ${
+      split
+        ? `wall partition thickness 100 { (${x},0) (${x},${h}) }
+    room id=b at (${x},0) size ${w - x}x${h}`
+        : ""
+    }
   }
   place flat() as unit at (40000,40000) ${turn}`);
-    const a = shell(false, false);
-    const b = shell(true, true);
-    site(a);
-    site(b);
-    expect(lint(shell(true, false)).filter((d) => d.code === "W_FLOOR_UNASSIGNED")).toHaveLength(kept);
-    for (const r of [impact(a, b), impact(b, a)]) {
-      expect(r.ok).toBe(true);
-      expect(floors(r)).toEqual([1 - kept, 1 - kept]);
-    }
-  });
+      const a = shell(false, false);
+      const b = shell(true, true);
+      site(a);
+      site(b);
+      expect(lint(shell(true, false)).filter((d) => d.code === "W_FLOOR_UNASSIGNED")).toHaveLength(kept);
+      for (const r of [impact(a, b), impact(b, a)]) {
+        expect(r.ok).toBe(true);
+        expect(floors(r)).toEqual([1 - kept, 1 - kept]);
+      }
+    },
+  );
 
   const hall = (walls: number, room: number, width = 52000) =>
     plan(`  wall exterior thickness 200 { (0,0) (${width},0) (${width},45000) (0,45000) close }
