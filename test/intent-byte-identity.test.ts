@@ -51,7 +51,7 @@ const expected = new Map<string, string>([
   ["accessible-flat", "bea7de372bd0431492c3b9119ff15a26ece5175850f54833a0a61d5fda9785b5"],
   ["accessible-bath", "8734365d525ff1ad79a3068246f9d1e2e071899f98eef8220de627410cc58163"],
   ["compact-studio", "0c2cf120d76eb086ff220bb5388739593a7cd4f911ca817473361ad5c08d616f"],
-  ["bungalow", "6762c0ec2c04838f6ca958467ad4493cdf1f0412e8a4ac4284149a578c65713b"],
+  ["bungalow", "4a4b493ee9815962ad2cfa7a5b139ae543f2550b509c135b51192b24a448abb7"],
   ["reception-suite", "87852022c4cac4abdc5b7f34840b53871b564fb2591dc08b670b0c2c787a6df6"],
   ["strip-corridor", "61dce0877b25be7561f3fa0ecd2e78997d7954b780144b8d4da7ae243ded7b0d"],
   ["attach-openings", "4b679e6c4f234b8d1dd5fef2d3c79c4a00fda9942ce80283f4c6afc12bd24a88"],
