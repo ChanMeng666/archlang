@@ -397,7 +397,9 @@ function gapContinuations(
     const nearest =
       a && b && a.distance === b.distance
         ? a.gap && b.gap && { gap: a.gap.order < b.gap.order ? a.gap : b.gap, turned: a.turned && b.turned }
-        : !a || (b && b.distance < a.distance) ? b : a;
+        : !a || (b && b.distance < a.distance)
+          ? b
+          : a;
     if (!nearest?.gap) continue;
     const continuation: GapContinuation = continuations.get(nearest.gap) ?? { ends: [], bends: false };
     continuation.ends.push(e.at);

@@ -202,8 +202,9 @@ suite("the ring closed by the roof", () => {
     expect(found[2]!.message).toContain("wall end at (0, 3200)");
   });
 
-  const outline = (edge: string) => edited(threeRooms, ["at (0,0) size 4500x4000", `polygon (0,0) (4500,0) (4500,4000) ${edge}`]);
-  for (const [shape,src] of [
+  const outline = (edge: string) =>
+    edited(threeRooms, ["at (0,0) size 4500x4000", `polygon (0,0) (4500,0) (4500,4000) ${edge}`]);
+  for (const [shape, src] of [
     ["a straight side", threeRooms],
     ["a 1 mm kink", outline("(2000,4001) (0,4000)")],
     ["a curve", outline("arc (0,4000) radius 20000")],
@@ -222,8 +223,13 @@ suite("the ring closed by the roof", () => {
       ]);
       for (const d of found) expect([d.message, ...d.hints!].join(" ")).not.toContain("corner");
       expect(found[0]!.message).not.toContain("continues");
-      for (const [i, y] of [[1, 0], [2, 4000]] as const) {
-        expect(found[i]!.message).toContain(`The same gap continues along the room outline to the wall end at (0, ${y}).`);
+      for (const [i, y] of [
+        [1, 0],
+        [2, 4000],
+      ] as const) {
+        expect(found[i]!.message).toContain(
+          `The same gap continues along the room outline to the wall end at (0, ${y}).`,
+        );
         expect(found[i]!.hints).toContain("Close the gap along the room outline, up to that free end.");
       }
     });
@@ -231,7 +237,10 @@ suite("the ring closed by the roof", () => {
 
   it("keeps the eaves closed when another free end lies along their straight outline", () => {
     const src = atticOf(
-      gable(0, 1552, 3000, 200), gable(0, 3900, 5448, 200), gable(4500, 1552, 5448, 200), gable(7000, 1592, 5408, 200),
+      gable(0, 1552, 3000, 200),
+      gable(0, 3900, 5448, 200),
+      gable(4500, 1552, 5448, 200),
+      gable(7000, 1592, 5408, 200),
       'room id=a at (0,1552) size 4500x3896 label "A" uses storage',
       'room id=b at (4500,1552) size 2500x3896 label "B" uses storage',
     );
