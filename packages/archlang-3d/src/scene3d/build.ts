@@ -509,7 +509,8 @@ function wallsAndOpenings(
   tol: number,
   authored: (w: RWall) => { heightAuthored?: true },
   mirroredDoors: ReadonlySet<string> | null,
-  sample?: (p: Point) => void,
+  sample: ((p: Point) => void) | undefined,
+  most: number | undefined,
 ): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } & Pick<Beside, "gone" | "outlineOf"> {
   const {
     standing: own,
@@ -520,6 +521,7 @@ function wallsAndOpenings(
     (ir.drawn?.walls ?? []).filter((w) => w.status === "demolish"),
     (loops) => tessellateLoops(loops, tol, sample),
     (loops) => tessellateLoops(loops, tol),
+    most,
   );
   const cutsOf = new Map<number, string[]>();
   const openings: Opening[] = [];
@@ -725,6 +727,7 @@ function levelOf(
   hasAbove: boolean,
   roofed: boolean,
   outlines: Beside["outlineOf"][],
+  most: number | undefined,
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
@@ -755,6 +758,7 @@ function levelOf(
     authored,
     mirroredDoors,
     sample,
+    most,
   );
   outlines.push(outlineOf);
   const demolished = demolishedOf(gone, walls, ledger, authored);
@@ -934,6 +938,7 @@ export function assembleScene(
   ];
   const standing = storeys.map((s) => standingRoofs(s, ledger));
   const allowance = opts.dormered && new DormerAllowance(opts.dormered);
+  const written = (first.ir.site ?? first.ir.siteWithoutStreet)?.terrain !== undefined;
   /** Each storey's outline of some of its walls, for `house`. */
   const outlines: Beside["outlineOf"][] = [];
   const levels = storeys.map((s, i) =>
@@ -953,6 +958,7 @@ export function assembleScene(
       i + 1 < storeys.length,
       standing.some((roofs) => roofs.length > 0),
       outlines,
+      written ? 0 : undefined,
     ),
   );
   // How far each stair climbs is the core's reading (card RM9.576), by the first stair of an id on a storey. Written
@@ -1096,7 +1102,6 @@ export function assembleScene(
   });
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   const groundLevels = groundLevelsOf(first.ir, levels, opts.datumLevel, groundZ);
-  const written = (first.ir.site ?? first.ir.siteWithoutStreet)?.terrain !== undefined;
   const apart = new SlabCuts(tol);
   const offFloor = (lv: Level): boolean => !!groundLevels?.includes(lv.level) && groundZ !== lv.elevation;
   levels.forEach((lv, i) => {
@@ -1105,7 +1110,7 @@ export function assembleScene(
     // A storey's walls are in the plan's order, one for one.
     if (free.size === 0) return;
     const kept = (storeys[i] as Storey).ir.walls.filter((_, k) => !free.has(lv.walls[k] as Wall));
-    // Cut where the walls themselves are, so the slab and a round wall that a garden wall ends in stay flush.
+    // Cut where the walls themselves are, so the slab stays flush with a round wall that a garden wall ends in.
     lv.house = (outlines[i] as Beside["outlineOf"])(kept).map(ring);
   });
   const heights = { zero: zeroOf(levels, opts.datumLevel), ground: groundZ, written: groundLevels !== undefined };

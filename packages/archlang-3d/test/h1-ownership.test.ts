@@ -12,7 +12,7 @@ import {
   mixedHeightJoints,
   type OwnedWall,
   type Ownership,
-  MAX_GONE_ON_CURVES,
+  MAX_ADDED_CORNERS,
   ownershipBeside,
   type Piece,
   type Point,
@@ -20,7 +20,7 @@ import {
   wallOwnership,
 } from "../src/walls/ownership.js";
 import { tessellateLoops } from "../src/curves.js";
-import { adaptPlan } from "../src/index.js";
+import { adaptPlan, buildMesh, type Level } from "../src/index.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 
 function storeys(source: string) {
@@ -445,24 +445,62 @@ describe("a round wall, a doorway in it and a wall that is taken down share the 
     expect(sizes(across)).toEqual(over.slice(0, 2));
   });
 
-  it("past the most walls taken down that cut a curve, the round wall keeps the chords it has without them", () => {
-    const round = (n: number): Point[][] => {
-      const old = Array.from({ length: n }, (_, i) => {
-        const a = ((i + 0.5) * 2 * Math.PI) / n;
-        const at = (r: number): string => `(${100000 + r * Math.cos(a)},${100000 + r * Math.sin(a)})`;
-        return `wall partition thickness 100 status demolish { ${at(60000)} ${at(63000)} }`;
-      });
-      const ir = storeys(
-        `plan "p" { units mm grid 0\n  wall id=drum exterior thickness 600 { (100000,160000) arc (100000,40000) radius 60000 arc (100000,160000) radius 60000 }\n  ${old.join("\n  ")}\n}`,
-      )[0];
-      const gone = (ir?.drawn?.walls ?? []).filter((w) => w.status === "demolish");
-      expect(gone.length).toBe(n);
-      return ownershipBeside(ir?.walls ?? [], gone, cut3d).standing.outline;
-    };
-    const alone = round(0);
-    expect(round(MAX_GONE_ON_CURVES)[0]!.length).toBeGreaterThan(alone[0]!.length);
-    expect(round(MAX_GONE_ON_CURVES + 1)).toEqual(alone);
-  });
+  // A round wall 60 m in radius on 200 triangles of ground, or on ground 600 mm down, and `n` walls out from it.
+  const manor = (n: number, status: string, site: string): Level => {
+    const at = (r: number, a: number): string => `(${100000 + r * Math.cos(a)},${100000 + r * Math.sin(a)})`;
+    const out = Array.from({ length: n }, (_, i) => {
+      const a = ((i + 0.5) * 2 * Math.PI) / n;
+      return `wall partition thickness 100 ${status} { ${at(60000, a)} ${at(63000, a)} }`;
+    });
+    const r = adaptPlan(
+      `plan "p" { units mm grid 0\n  ${site}\n  wall id=drum exterior thickness 600 { (100000,160000) arc (100000,40000) radius 60000 arc (100000,160000) radius 60000 }\n  room id=r circle at (100000,100000) radius 60000\n  ${out.join("\n  ")}\n}`,
+      { world: WORLD },
+    );
+    if (!r.ok) throw new Error(r.refusal.message);
+    if (site.includes("terrain"))
+      expect(buildMesh(r.scene).assumptions.filter((a) => a.rule === "terrain-cut-unresolved")).toEqual([]);
+    return r.scene.levels[0] as Level;
+  };
+  const offDrum = (lv: Level): number => {
+    const drum = new Set(lv.walls[0]?.footprint.flatMap((p) => p.outer.map(String)));
+    return (lv.house ?? []).flat().filter((p) => !drum.has(String(p))).length;
+  };
+
+  it.each(["status demolish", ""])(
+    "walls that end in a round one add no more than the most corners to the slab: past that it is as without them (%s)",
+    (status) => {
+      const plain = manor(0, status, "site { ground -600 }").footprint;
+      const few = manor(20, status, "site { ground -600 }");
+      const more = (few.house?.[0]?.length ?? 0) - (plain[0]?.length ?? 0);
+      expect(more).toBeGreaterThan(0);
+      expect(more).toBeLessThanOrEqual(MAX_ADDED_CORNERS);
+      expect(offDrum(few)).toBe(0);
+      const many = manor(150, status, "site { ground -600 }");
+      expect(many.house).toEqual(plain);
+      // Walls taken down leave the round one as it is as well, so the slab is on it.
+      if (status) expect(offDrum(many)).toBe(0);
+    },
+  );
+
+  it.each(["status demolish", ""])(
+    "a surveyed terrain is laid by the corners the house has alone, however many walls end in it (%s)",
+    (status) => {
+      const [low, step] = [28000, 6000];
+      const tris: string[] = [];
+      // 24 squares a side, 1,152 triangles: 20 walls' corners more would leave the whole terrain out.
+      for (let i = 0; i < 24; i++)
+        for (let j = 0; j < 24; j++) {
+          const p = (a: number, b: number): string => `(${low + a * step},${low + b * step},-100)`;
+          tris.push(
+            `tri ${p(i, j)} ${p(i + 1, j)} ${p(i + 1, j + 1)}`,
+            `tri ${p(i, j)} ${p(i + 1, j + 1)} ${p(i, j + 1)}`,
+          );
+        }
+      const terrain = `site { terrain {\n${tris.join("\n")}\n} }`;
+      expect(manor(20, status, terrain).house).toEqual(manor(0, status, "").footprint);
+    },
+    30_000,
+  );
 
   it.each(["status demolish", ""])(
     "the slab of a round room stays on the round wall where a garden wall ends in it (%s)",
