@@ -30,6 +30,7 @@ import { roomOverlapNamer } from "../naming.js";
 import { classifyLabelUses } from "../vocabulary.js";
 import type { RWall, RRoom, ResolvedElement, ResolvedPlan } from "./types.js";
 import { drawnView } from "./sheet.js";
+import { yieldedWalls } from "./side-tables.js";
 import { drawnLotLine } from "../lot-line.js";
 import { nameOrId } from "../element-name.js";
 
@@ -105,7 +106,6 @@ export function checkNumberDomain(
         span,
         ...(el._file ? { file: el._file } : {}),
       };
-      diagnostics.push(d);
       domainOf.set(el, d);
       outside.add(el);
       continue;
@@ -113,7 +113,6 @@ export function checkNumberDomain(
     const far = farthest([...pts.flatMap((p) => [p.x, p.y]), ...values]);
     if (far !== undefined) {
       const d = outOfRange(`The geometry of ${el.kind} "${name}"`, far, span, el._file);
-      diagnostics.push(d);
       domainOf.set(el, d);
       outside.add(el);
       continue;
@@ -123,6 +122,38 @@ export function checkNumberDomain(
       // check costs nothing and keeps the derived total in the closed domain by itself.
       total += area;
       if (!Number.isFinite(total) && totalSpan === undefined) totalSpan = span;
+    }
+  }
+  // A door can precede its wall. Report failures in source order once the
+  // whole storey's failed hosts are known, including walls from rooms. A door
+  // lost with its host has no drawing. Step 3b drops it along with that wall.
+  if (outside.size) {
+    const lost = new Set<string>();
+    for (const el of outside) {
+      if (el.kind === "wall") lost.add(el.id);
+      else for (const w of yieldedWalls(registry.byKind.get(el.kind), el)) lost.add(w.id);
+    }
+    // An invalid plan can reuse a wall id (E_DUP_ID). If a wall of that
+    // name survives, its doors must still be checked and dropped on error.
+    if (lost.size) {
+      for (const el of elements) {
+        if (outside.has(el)) continue;
+        if (el.kind === "wall") lost.delete(el.id);
+        else for (const w of yieldedWalls(registry.byKind.get(el.kind), el)) lost.delete(w.id);
+      }
+    }
+    for (const el of outside) {
+      if (el.kind === "door" && el.host && lost.has(el.host.wallId)) {
+        // Keep an independent error in the door's own numbers.
+        const own = [el.width, el.lift?.rises ?? 0, el.lift?.depth ?? 0];
+        if (!el._placement || el._placement === "absolute") own.push(el.at.x, el.at.y);
+        if (own.every((v) => Math.abs(v) <= MODEL_RANGE_MM)) {
+          domainOf.delete(el);
+          outside.delete(el);
+          continue;
+        }
+      }
+      diagnostics.push(domainOf.get(el)!);
     }
   }
   if (!Number.isFinite(total)) {

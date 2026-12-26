@@ -439,11 +439,11 @@ describe("rooms, walls and metadata", () => {
     expect(r.report!.ids).toContainEqual({ kind: "walls", from: "0-top wall", to: "w_0_top_wall" });
   });
 
-  it("keeps an id spelled as a word RM8.7 added: `sand`, `soil` (enum values), `timber`, `carpeting`, `stone`", () => {
+  it("keeps ids spelled like contextual enum values or floor materials (RM8.7, RM4.2)", () => {
     // `sand` and `soil` joined `KEYWORDS.enum` as `outdoor` kinds; they are `UNRESERVED_KEYWORDS`, so
     // the importer keeps them as ids, as it did before them. The floor words are no keywords at all.
     // `lawn`, an enum value from before, is the control: it is renamed, so the check can fail.
-    for (const id of ["sand", "soil", "timber", "carpeting", "stone"]) {
+    for (const id of ["sand", "soil", "timber", "carpeting", "stone", "fixtures"]) {
       const r = openPlan3dToArch(web({ walls: BOX.map((w, i) => (i === 1 ? { ...w, id } : w)) }));
       const src = sourceOf(r);
       expect(src, id).toContain(`wall id=${id} `);

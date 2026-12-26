@@ -514,6 +514,8 @@ export interface PlanJson {
    * the two compose exactly as they do in `.arch`.
    */
   dims_auto?: AutoDimsMode;
+  /** Draw the derived fixture schedule. No table cells are authored here. */
+  schedule_fixtures?: boolean;
   /**
    * The plan's default floor-to-floor storey height, in mm — the `height <mm>`
    * plan setting. Emitted only when the plan authored a height somewhere, so every

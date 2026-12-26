@@ -265,6 +265,7 @@ export type {
   AxisSummary,
   ScheduleRow,
   OutdoorScheduleRow,
+  FixtureScheduleRow,
   ZoneSummary,
   FreedomReport,
   FreedomElement,

@@ -269,6 +269,14 @@ anything is drawn.
 
 ## The access graph
 
+**Room names in `validate --graph`.** An exact room id takes precedence over a label. Labels
+match regardless of case. An empty label names no room. If a label matches several rooms,
+even on one storey, the check fails (exit 2). The CLI and MCP `validate` list the ids to use in
+`graph.ambiguous_rooms[].write`, ordered by storey and then by source. The report lists each
+ambiguous label once, using the first spelling in the graph. For example, if rooms `a` and `b`
+are both labelled `Den`, write `a` or `b` in the graph. Only an id that repeats across
+[storeys](#vertical-circulation--the-building-graph-v121) needs a level prefix.
+
 `describe().access` models the building as a **graph of connectors** (doors and
 openings) and walks it from the exterior. For the studio:
 
@@ -542,6 +550,18 @@ exactly once. Each group measures the union of its own rooms. The `TOTAL` counts
   { "no": "01", "id": "lobby", "name": "Lobby",     "area_m2": 32, "zone": "west" },
   { "no": "02", "id": "gal_a", "name": "Gallery A", "area_m2": 16, "zone": "west.galleries" }
 ]
+```
+
+## The fixture schedule
+
+With [`schedule fixtures`](language-reference.md#sheet-tables--room-schedule--legend),
+`schedule_fixtures` lists the groups drawn on each storey. Each row holds `family`, `count`,
+the declared `room` ID if present, and the full `label` if non-empty. The family groups
+aliases together. The table omits floor lamps and keeps custom furniture categories.
+For example, a `wc` and a `toilet` in room `bath`, both labelled `Guest`, yield one row.
+
+```json
+{ "room": "bath", "family": "wc", "label": "Guest", "count": 2 }
 ```
 
 ## The outdoor schedule — named ground, as data
@@ -834,10 +854,10 @@ rooms pooled in that order. A room id is unique in its storey only, so an id tha
 names no single room: written bare in the graph it fails the check and comes back in
 `graph.ambiguous_rooms` as `{ name, write }`, `write` listing the spellings to choose from. That spelling
 is `L<level>/<id>` (`L1/hall`, `L-1/store`): it is case-sensitive and takes an id, never a label. The report's
-connections name such a room the same way; an id only one storey uses stays bare, in `write` too. A label or a
-room type is looked up on every storey, and the first room of each that has it counts. A label that several
-storeys have is ambiguous and comes back the same way, whatever the ids are. A room type is ambiguous only
-when any of those rooms has a repeated id; otherwise the lowest storey's room is the one meant. Nodes stay
+connections name such a room the same way; an id only one storey uses stays bare, in `write` too.
+[Shared labels](#the-access-graph) fail the check across storeys just as they do on a single storey.
+A room type still selects the first matching room on each storey. If several storeys match and
+one of those rooms has a repeated id, the type is ambiguous. Otherwise it selects the lowest match. Nodes stay
 rooms; a shaft contributes **one undirected edge per adjacent pair of its storeys**, between
 the rooms it lands in on each — a lift serving levels 1/2/3 links 1–2 and 2–3, never 1–3, and one
 that serves only 1 and 3 links those two. A

@@ -116,6 +116,10 @@
         }
       }
     },
+    "schedule_fixtures": {
+      "type": "boolean",
+      "description": "Draw the per-room fixture schedule from furniture."
+    },
     "dims_auto": {
       "enum": [
         "overall",
