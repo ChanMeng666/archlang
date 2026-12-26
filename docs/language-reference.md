@@ -2433,7 +2433,7 @@ plan "Slide both" {
 }
 ```
 
-**A `garage` door takes no clause at all**, and each refusal is its own argument. `hinge`
+**A `garage` door takes `lift` and no other clause**, and each refusal is its own argument. `hinge`
 and `slide` because the leaf travels **up**, not around a jamb and not along the wall.
 `swing` because the panel parks overhead *inside the building*, and which side that is is a
 fact about the plan rather than a choice: the resolver probes one wall thickness off each
@@ -2445,10 +2445,41 @@ intermediate position a plan can draw, so a clause that changed nothing would be
 design.
 
 The overhead projection is a rectangle the width of the opening and half that deep, capped at
-1200 mm so a wide double door does not throw a two-metre dashed band across the cars. It is
+1200 mm so a wide double door does not throw a two-metre dashed band across the cars. A door that
+writes `lift` draws the panel's own depth instead. It is
 **dashed**, which is the drawing's standing convention for anything above the cut plane —
 the same statement an `upper_cabinet`, a [`roof`](#roof--the-eaves-projection-line-v129) eaves line and a [`void`](#void--a-hole-in-the-floor-v129)
 make.
+
+**`lift standard|high <mm>|vertical`** says where the panel of a sectional `garage` door goes when it
+opens, and the plan draws how far it reaches into the room, from the inner face of the wall. The clause stands
+on the door's own line, `<mm>` included; on the next line `lift` is a name or a call:
+
+| written | the panel | depth drawn |
+| --- | --- | --- |
+| no `lift` | not stated | half the width, at most 1200 mm |
+| `lift standard` | turns level at the head | the door's `head` |
+| `lift high <mm>` | goes `<mm>` up the wall above the head, then turns level | the `head` less `<mm>` |
+| `lift vertical` | goes straight up the wall | none: the closed panel and its two ticks stay |
+
+`<mm>` counts from the head of the opening up to where the panel turns level; a clear height above
+the finished floor is the `head` plus it. The depth is the panel's alone, with no allowance for
+track or springs, and no figure is printed on the plan. `standard` and `high` need a `head` written
+on the door, because a depth drawn from the default head would look measured; a door without one, a
+length of 0 or one that is not below the `head` is [`E_DOOR_LIFT`](error-codes.md#e_door_lift). The panel is
+drawn whole even where the room is shallower, across the wall opposite and past it. `describe --json`
+reports `lift` on such a door, with `overhead_depth_mm` beside the `clear_depth_mm` it has to fit in
+([Analysis](analysis.md)); no lint rule compares the two.
+
+```arch
+plan "Sectional door" {
+  units mm
+  height 5000
+  wall id=shell exterior thickness 240 { (120,120) (5430,120) (5430,8880) (120,8880) close }
+  room id=hall at (120,120) size 5310x8760 label "Hall"
+  door garage id=gate at (2775,120) width 3500 wall shell lift high 1200 head 3500
+}
+```
 
 A `glazed_sliding` door is a terrace or patio door. It takes the `slide` and `open` clauses of
 the sliding family, and it counts as a door in the access graph, the schedule and `describe`.

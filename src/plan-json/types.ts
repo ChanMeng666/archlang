@@ -25,6 +25,7 @@ import type { FloorMaterial } from "../hatches.js";
 import type {
   DoorHinge,
   DoorKind,
+  DoorLift,
   DoorSlideDir,
   DoorSwingBuilding,
   DoorSwingDir,
@@ -237,6 +238,9 @@ export interface OpeningJson extends InstanceMark {
   slide?: DoorSlideDir;
   /** How far the panel is drawn open, 0–1. A drawing fact; nothing measured reads it. */
   open?: number;
+  /** Where a `garage` door's open panel goes, as written; `lift_high` is the length after `high`. */
+  lift?: DoorLift;
+  lift_high?: number;
   /** `true` on a door inside a reflecting `place` frame — the FRAME's reflection (the IR's
    *  `_mirror`, which a sliding door's track choice reads), not the leaf's handedness.
    *  Absent otherwise; `planJsonToArch` refuses it (`E_JSON_MIRROR`), since source has no

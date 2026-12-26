@@ -111,6 +111,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     openingLead(out, s);
     out.push(s.width);
     if (s.open !== undefined) out.push(s.open);
+    if (s.liftHigh !== undefined) out.push(s.liftHigh);
     if (s.head !== undefined) out.push(s.head);
   },
   window: (s, out) => {

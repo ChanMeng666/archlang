@@ -41,6 +41,7 @@ import { polygonArea, polygonLabelPoint } from "../geometry/polygon.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 import { plainText } from "../text-safe.js";
 import { OUTDOOR_LAYERS } from "../elements/outdoor.js";
+import { cellChars, cellsOf } from "./cell-width.js";
 
 export interface AsciiOptions {
   /** Target grid width in characters (default 80). Clamped to ≥ 1. */
@@ -530,19 +531,31 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
   for (const { node, name, at } of rooms) {
     const label = name?.value ?? node.elementId; // fall back to the room id (annotate)
     if (!label) continue;
-    // One CELL per code point, and never a control character: a label reaches the
-    // grid verbatim from source, where a newline would split a row (breaking the
-    // fixed-width grid) and an ESC would drive the terminal this text is printed
-    // to. `Array.from` also keeps an astral character whole, so truncating can't
-    // leave half a surrogate pair behind.
-    const chars = Array.from(plainText(label, "?"));
-    const spot = nameSpot(node.prim, at, chars.length);
+    // The cells a terminal draws it in (`cell-width.ts`: two for a Chinese character), and never a
+    // control character: a label reaches the grid verbatim from source, where a newline would split a
+    // row (breaking the fixed-width grid) and an ESC would drive the terminal this text is printed to.
+    // Whole code points, so a cut can't leave half a surrogate pair behind.
+    const chars = cellChars(plainText(label, "?"), cols);
+    const cells = cellsOf(chars);
+    const spot = nameSpot(node.prim, at, cells);
     if (!spot) continue;
-    // A name too long for its floor is cut, and says so; a single cell holds its first letter.
-    const text =
-      chars.length <= spot.len ? chars : spot.len === 1 ? chars.slice(0, 1) : [...chars.slice(0, spot.len - 1), g.cut];
-    for (let i = 0; i < text.length; i++) plotOver(spot.start + i, spot.row, text[i]!);
-    named[spot.row]!.fill(true, Math.max(0, spot.start - 1), spot.start + text.length + 1);
+    // A name too long for its floor is cut, and says so. Where the mark leaves room for no character, the
+    // first stands alone if it fits (one cell holds a letter, two a Chinese one), else the mark does.
+    let text = chars;
+    if (cells > spot.len) {
+      let n = 0;
+      for (let left = spot.len - 1; n < chars.length && chars[n]!.cells <= left; n++) left -= chars[n]!.cells;
+      const cut = { text: g.cut, cells: 1 as const };
+      text = n > 0 ? [...chars.slice(0, n), cut] : [chars[0]!.cells <= spot.len ? chars[0]! : cut];
+    }
+    let end = spot.start;
+    for (const ch of text) {
+      plotOver(end, spot.row, ch.text);
+      // The second cell of a wide character holds nothing: the character itself fills it when printed.
+      if (ch.cells === 2) plotOver(end + 1, spot.row, "");
+      end += ch.cells;
+    }
+    named[spot.row]!.fill(true, Math.max(0, spot.start - 1), end + 1);
   }
 
   // rstrip each row (trailing spaces carry no information and bloat goldens).
