@@ -1008,6 +1008,15 @@ export function settledPoint(from: Point, host: WallSegment, named: boolean): Po
   return openingOnLine(from, host);
 }
 
+/**
+ * Where a hosted opening stands once `settleOnLine` (`src/ir/groups.ts`) has put it on its wall's line, or stands
+ * already: for a reader that runs before that, as the modelling-range check does.
+ */
+export function standingPoint(o: { at: Point; host?: WallSegment | null; _placement?: string }): Point {
+  const named = o._placement !== undefined && o._placement !== "absolute";
+  return (o.host && settledPoint(o.at, o.host, named)) ?? o.at;
+}
+
 /** What {@link openingCut} needs of a resolved opening. */
 export interface CutOpening {
   at: Point;

@@ -33,6 +33,7 @@ import {
   DOOR_HINGE_NEAR,
   DOOR_KIND_CLAUSES,
   DOOR_KINDS,
+  DOOR_LIFTS,
   DOOR_SWING_BUILDING,
   KEYWORDS,
   enumList,
@@ -94,7 +95,9 @@ const IMPORTERS = FILES.filter(
  * furniture `side` and a `north` bearing, and those legitimately keep their own lists.
  */
 function copyLines(text: string): string[] {
-  const sets = [...Object.values(DOOR_ENUMS), DOOR_HINGE_NEAR, DOOR_KINDS, DOOR_SWING_BUILDING].map((v) => [...v]);
+  const sets = [...Object.values(DOOR_ENUMS), DOOR_LIFTS, DOOR_HINGE_NEAR, DOOR_KINDS, DOOR_SWING_BUILDING].map((v) => [
+    ...v,
+  ]);
   const patterns = sets.map((v) => new RegExp(`"${v.join('"\\s*[|,]\\s*"')}"|\\b${v.join("\\|")}\\b`));
   return (
     text
@@ -103,7 +106,7 @@ function copyLines(text: string): string[] {
       // EXECUTABLE copy can make the parser, the schema or a generated grammar disagree
       // about what the language accepts. So strip trailing `//` and skip doc-comment lines.
       .map((line) => (/^\s*(\*|\/\*)/.test(line) ? "" : line.replace(/\/\/.*$/, "")))
-      .filter((line) => /hinge|swing|slide|door.?kind/i.test(line) && patterns.some((p) => p.test(line)))
+      .filter((line) => /hinge|swing|slide|lift|door.?kind/i.test(line) && patterns.some((p) => p.test(line)))
   );
 }
 
@@ -166,8 +169,9 @@ suite("door enums — the generators fail loudly, not silently", () => {
     expect(g).toContain(`slide-val ::= "left" | "right"`);
     expect(g).toContain(`door-kind ::= "hinged" | "sliding" | "barn" | "bifold" | "pocket" | "garage"`);
     expect(g).toContain(
-      `door-clause ::= "hinge" rws hinge-val | "swing" rws swing-val | "slide" rws slide-val | "open" ws expr | "head" ws expr`,
+      `door-clause ::= "hinge" rws hinge-val | "swing" rws swing-val | "slide" rws slide-val | "open" ws expr | "lift" rws lift-val | "head" ws expr`,
     );
+    expect(g).toContain(`lift-val ::= "standard" | "high" rws expr | "vertical"`);
     // The kind word LEADS the statement (it is not a clause), which is what makes the
     // separate `door-kind` arm of the guard necessary at all. An `id=` may follow it (card CO-1),
     // and the clauses come in any order, `width` once among them; `wall` only after `at (x,y)`.
@@ -303,7 +307,13 @@ suite("door enums — the weld to the highlighting bucket", () => {
     // DOOR_ENUMS sits BESIDE `KEYWORDS.enum` (the flat, cross-element highlighting bag)
     // rather than deriving from it — but nothing may be in one and not the other, or a
     // value would ship without editor colour.
-    for (const v of [...Object.values(DOOR_ENUMS).flat(), ...DOOR_HINGE_NEAR, ...DOOR_KINDS, ...DOOR_SWING_BUILDING]) {
+    for (const v of [
+      ...Object.values(DOOR_ENUMS).flat(),
+      ...DOOR_LIFTS,
+      ...DOOR_HINGE_NEAR,
+      ...DOOR_KINDS,
+      ...DOOR_SWING_BUILDING,
+    ]) {
       expect(KEYWORDS.enum, v).toContain(v);
     }
   });
@@ -314,13 +324,14 @@ suite("door enums — the weld to the highlighting bucket", () => {
     // it is what an author types first.
     for (const clause of Object.keys(DOOR_ENUMS)) expect(KEYWORDS.attribute, clause).toContain(clause);
     expect(KEYWORDS.attribute).toContain("open");
+    expect(KEYWORDS.attribute).toContain("lift");
   });
 
   it("every kind in the table has a clause-legality row", () => {
     // `DOOR_KIND_CLAUSES` is the semantic twin of `DOOR_ENUMS`: a kind added to one and
     // not the other would resolve with `undefined` legality and quietly accept anything.
     for (const k of DOOR_KINDS)
-      expect(Object.keys(DOOR_KIND_CLAUSES[k]).sort()).toEqual(["hinge", "open", "slide", "swing"]);
+      expect(Object.keys(DOOR_KIND_CLAUSES[k]).sort()).toEqual(["hinge", "lift", "open", "slide", "swing"]);
     expect(Object.keys(DOOR_KIND_CLAUSES).sort()).toEqual([...DOOR_KINDS].sort());
   });
 });

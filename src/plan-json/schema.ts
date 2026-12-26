@@ -22,7 +22,14 @@ import {
   VERTICAL_DIRS,
 } from "../ast.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
-import { DOOR_ENUMS, DOOR_KINDS, DOOR_SWING_BUILDING, WALL_STATUSES, WINDOW_KINDS } from "../grammar/tokens.js";
+import {
+  DOOR_ENUMS,
+  DOOR_KINDS,
+  DOOR_LIFTS,
+  DOOR_SWING_BUILDING,
+  WALL_STATUSES,
+  WINDOW_KINDS,
+} from "../grammar/tokens.js";
 import { MAX_HEIGHT } from "../datum.js";
 import { SEGMENT_SELECT_RE } from "./segment-select-text.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
@@ -454,6 +461,18 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             maximum: 1,
             description:
               "How far the panel is DRAWN open, 0–1 (default 0.5). A drawing fact only — no measured output reads it. Sliding family only.",
+          },
+          lift: {
+            enum: [...DOOR_LIFTS],
+            description:
+              "Where a garage door's panel goes when it opens: `standard` turns level at the head, `high` goes up the wall by `lift_high` first, `vertical` goes straight up. Garage door only; `standard` and `high` need `head`, from which the overhead depth is drawn.",
+          },
+          lift_high: {
+            type: "number",
+            exclusiveMinimum: 0,
+            maximum: MAX_HEIGHT,
+            description:
+              "With `lift: high` only: how far the panel goes up the wall above `head`, in mm. Less than `head`.",
           },
           sill: {
             type: "number",

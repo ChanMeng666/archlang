@@ -31,6 +31,7 @@ import type {
 import type {
   DoorHinge,
   DoorKind,
+  DoorLift,
   DoorSlideDir,
   DoorSwingBuilding,
   DoorSwingDir,
@@ -466,6 +467,13 @@ export interface RDoor extends RBase {
   /** How far the panel is DRAWN open, 0–1. Present only on a non-hinged door. A
    *  drawing fact: no measured output may read it (see `E_DOOR_OPEN_RANGE`). */
   open?: number;
+  /**
+   * Where a `garage` door's open panel goes, present only when `lift` is written (and not refused).
+   * `rises` is how far the panel goes up the wall above the head, `depth` how far it reaches into the
+   * room, both in mm and both from the `head` as written: `depth + rises` is that head. `rises` is absent on a `vertical` one with no `head`. Lengths in no
+   * frame, so a `place` carries them unchanged.
+   */
+  lift?: { kind: DoorLift; rises?: number; depth: number };
   /**
    * This door's instance frame REFLECTS (`place … mirror`). XOR-composed by `door.transform`.
    * Read only by a `sliding` door, whose fixed panel's track is the product of `slide` and the

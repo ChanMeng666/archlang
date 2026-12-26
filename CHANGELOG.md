@@ -7,12 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A worked example, `tools/remodel/derive_status.py` (card RM9.606; asked for in #1909): it reads an as-built and a planned `.arch` file, compares them with `archlang impact --json`, and writes for each part of the building whether it stays (and how it was adjusted), is new or comes out, with the evidence, the hash of both files and the tolerances you gave. A written `status` that the comparison does not bear out is listed and never rewritten. So is everything that was not compared, and every wall whose name changed on a line where a wall stands in the other plan. The language and the compiler are unchanged.
+- `door garage … lift standard|high <mm>|vertical` (card RM9.340, asked for in #1980): where a sectional door's panel goes when it opens. The plan draws the panel as deep as it reaches into the room, in place of the fixed symbol (half the width, at most 1200 mm): the door's `head` for `standard`, the `head` less the length for `high`, nothing for `vertical`. It is drawn whole across a room too shallow for it, and no figure is printed. `standard` and `high` need a written `head`; that, a length of 0 and one not below the `head` are the new `E_DOOR_LIFT`. `describe()` reports `doors[].lift` with `rises_mm`, `overhead_depth_mm` and `clear_depth_mm`, the distance to the nearest wall opposite; Plan JSON carries `lift` and `lift_high`, and `fmt` writes the clause before `head`. On any other door kind it is `E_DOOR_KIND_CLAUSE`. A plan without the clause is unchanged, and a component or a name called `lift` still works.
+
 ### Changed
 
 - `W_GRID_SNAPPED` names a window written `at (x,y)` off the `grid`, as it does a door, each window of a row a `for` loop draws included (card RM9.581). The plan draws as before; `--strict` can fail where it passed.
 
 ### Fixed
 
+- The text plan (`-f txt`, `preview --ascii`) keeps its walls in line beside a Chinese, Japanese or Korean name (card RM9.585). Such a character fills two cells of a terminal and was counted as one, so each pushed the walls right of it one cell out. A name now takes the cells of Unicode 17.0's East Asian width table, and is cut to whole characters. An emoji takes two, one written with U+FE0F (`🛏️`) included, which an older terminal draws in one; an accent written apart takes none. A character Unicode calls ambiguous (`·`, `—`, the box-drawing walls themselves) still counts one, so a terminal set to draw those wide needs `--charset ascii`.
+- A `barn` door whose panel or track is drawn past the modelling range is `E_OUT_OF_RANGE` (card RM9.585). Only its opening was checked, and the panel hangs outside the wall and parks past the jamb.
+- `validate --graph`, the MCP `validate` tool's `graph` and `checkGraph` no longer take the lowest storey's room for a label that rooms on several storeys share (card RM9.585). A room graph written with such labels passed though the upper storey's door was missing. The label now comes back in `ambiguous_rooms` with the ids to write, so a graph that names a shared label can fail where it passed. In `write`, an id only one storey uses is given bare.
 - Card RM9.581, small faults of the checks and the reports:
   - `W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY` and `W_LEAF_TOO_WIDE` offer only changes that go together. Two doors could each be told to hang on the other jamb where the two leaves would then meet, and `archlang fix` made both changes. The second door is now offered what goes with the first; where nothing does, the hint names the door it clashes with.
   - The counters `W_HOB_NO_LANDING` quotes are searched near the hob, and the search is counted in steps. A room of 2,400 hobs took about 11 seconds to lint and takes about 1. On a storey of many hundreds of hobs and walls the count can run out: every hob is still named, the later hints say how much counter is missing without a statement to paste, and the coverage report files `hint-budget`.

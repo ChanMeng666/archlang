@@ -29,6 +29,7 @@ import type { DoorEnumClause, WindowKind } from "../grammar/tokens.js";
 import {
   DOOR_ENUMS,
   DOOR_KINDS,
+  DOOR_LIFTS,
   DOOR_SWING_BUILDING,
   enumList,
   TITLE_FIELDS,
@@ -771,6 +772,15 @@ function validateOpening(o: unknown, path: string, val: Validator): void {
     val.err(`${path}/hinge`, "only a `casement` or `tilt_turn` window has a `hinge`: give it that `window_kind`");
   if (o.open !== undefined && !(isNum(o.open) && o.open >= 0 && o.open <= 1))
     val.err(`${path}/open`, "expected a number in [0,1]");
+  // `lift high` is a word and a length: either without the other would be a side the payload states and nothing says.
+  if (o.lift !== undefined && !(isStr(o.lift) && (DOOR_LIFTS as readonly string[]).includes(o.lift)))
+    val.err(`${path}/lift`, `expected ${enumList(DOOR_LIFTS)}`);
+  if (o.lift !== undefined && o.kind !== "door") val.err(`${path}/lift`, "only a door has a `lift`");
+  if (o.lift === "high" ? !isNum(o.lift_high) : o.lift_high !== undefined)
+    val.err(
+      `${path}/lift_high`,
+      o.lift === "high" ? "expected a number: how far `lift high` goes up" : 'goes with `lift: "high"` only',
+    );
   // The vertical datum. `sill` may be exactly 0 (a floor-length window); `head`
   // may not. The sill-below-head and head-within-wall rules are NOT re-implemented here —
   // they need the host wall, so they stay at resolve where `E_SILL_ABOVE_HEAD` and
