@@ -12,10 +12,10 @@
  * section can lie across the turn, its foot on the wall and its top on the level: it takes the straight line between
  * the two, drawn that much shorter (`share`), where a rigid one would push the sections past it ahead in jerks.
  *
- * A leaf with no three.js and no core import. Lengths are µm.
+ * A leaf with no three.js, no core and no mesh builder behind it: the preview in a page reads it. Lengths are µm.
  */
 import type { Opening, Pt } from "../scene3d/types.js";
-import { OPENING_DETAIL } from "./openings.js";
+import { LEAF_MM } from "./door-leaf.js";
 
 const MM = 1000;
 
@@ -64,7 +64,7 @@ export function liftPoses(
   sections: readonly LiftSection[],
   thickness: number,
   t: number,
-  leaf: number = OPENING_DETAIL.slot * MM,
+  leaf: number = LEAF_MM * MM,
 ): LiftPose[] {
   const height = o.head - o.sill;
   const turn = height + (o.lift?.rises ?? 0);

@@ -209,6 +209,7 @@ import {
   type SlabSplit,
   slabRegion,
 } from "./slab.js";
+import { LEAF_MM } from "./door-leaf.js";
 import { type LiftSection, liftSections } from "./door-lift.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
@@ -291,7 +292,6 @@ export const FLOOR_FINISH_MM = 5;
  * the floor finish, a stringer's face on the edge) leaves the railing whole.
  */
 const RAIL_CLEAR_UM = 500;
-export const LEAF_MM = 40;
 export const GLASS_MM = 16;
 export const FRAME_WIDTH_MM = 40;
 export const FRAME_DEPTH_MM = 60;
