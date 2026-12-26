@@ -2,7 +2,7 @@
  * `W_EXTERIOR_RING_OPEN` under the roof of a storey below (`src/lint/ring-by-roof.ts`): the line where that roof
  * meets the attic's floor closes the ring between two gables. The design's table row by row
  * (`docs/plans/product-roadmap/design/roof-across-storeys.md`, § "The ring closed by the roof"), each row in all
- * eight frames, then plans with a real opening that must keep every warning (`test/tables/ring-by-roof-plans.ts`).
+ * eight frames, then plans with a real opening that must keep a warning (`test/tables/ring-by-roof-plans.ts`).
  *
  * Proved able to fail, once each, by what it takes out of the module: the question whether a room is left out
  * (step 3) turns nine rows red, the missing gables, the hole, the uncut rooms and the mono-pitch among them; the
@@ -159,6 +159,182 @@ suite("the ring closed by the roof", () => {
     },
     60_000,
   );
+
+  it("reports only the holes a gable leaves between the two eaves, with the exact walls that close them", () => {
+    for (const to of [3900, 4100]) {
+      const src = atticOf(gable(0, 1552, 3000), gable(0, to, 5448), gable(9000, 1552, 5448), ROOM);
+      const found = of(src);
+      expect(endsOf(found)).toEqual([`0,3000 0,${to}`]);
+      const wall = /`(wall exterior [^`]+)`/.exec(found[0]!.hints!.join(" "))![1]!;
+      expect(of(edited(src, ["    room id=a ", `    ${wall}\n    room id=a `]))).toEqual([]);
+    }
+  });
+
+  it("names the missing east gable's free end on the same gap that turns the corner, with and without a roof", () => {
+    const src = cornerTerrace({ east: "" });
+    for (const s of [src, roofless(src)]) {
+      const found = of(s);
+      expect(endsOf(found)).toEqual(["0,1552 4500,1552", "0,5448 4500,5448", "4500,3600 4500,4500"]);
+      expect(found[1]!.message).toContain("along the room outline to the wall end at (9000, 3000)");
+      expect(found[1]!.hints!.join(" ")).not.toContain("wall exterior thickness");
+    }
+    expect(of(cornerTerrace({ west: "" }))[0]!.message).toContain("wall end at (4500, 1552)");
+    expect(of(cornerTerrace())).toEqual([]);
+  });
+
+  const threeRooms = `plan "T" {
+  units mm
+  wall exterior thickness 200 { (0,0) (0,1500) }
+  wall exterior thickness 200 { (0,2400) (0,4000) }
+  wall exterior thickness 200 { (4500,0) (4500,4000) }
+  wall exterior thickness 200 { (7000,40) (7000,3960) }
+  room id=a at (0,0) size 4500x4000
+  room id=b at (4500,0) size 2500x4000
+  room id=c at (7000,0) size 2000x4000
+}`;
+
+  it("attaches each end to the adjacent pair on a run with two gaps", () => {
+    const found = of(
+      edited(threeRooms, ["(0,0) (0,1500)", "(0,600) (0,1500)"], ["(0,2400) (0,4000)", "(0,2400) (0,3200)"]),
+    );
+    expect(endsOf(found)).toEqual(["0,1500 0,2400", "4500,0 7000,40", "4500,4000 7000,3960"]);
+    expect(found[1]!.message).toContain("wall end at (0, 600)");
+    expect(found[2]!.message).toContain("wall end at (0, 3200)");
+  });
+
+  const outline = (edge: string) =>
+    edited(threeRooms, ["at (0,0) size 4500x4000", `polygon (0,0) (4500,0) (4500,4000) ${edge}`]);
+  for (const [shape, src] of [
+    ["a straight side", threeRooms],
+    ["a 1 mm kink", outline("(2000,4001) (0,4000)")],
+    ["a curve", outline("arc (0,4000) radius 20000")],
+  ] as const) {
+    it.each([false, true])(`names adjacent ends along the outline with ${shape} (mirror %s)`, (mirror) => {
+      const found = mirror
+        ? of(
+            'plan "Mirror" {\n  units mm\n  import "t.arch" as t\n  level 1 {\n    place t() as g at (0,0) mirror x\n  }\n}',
+            { "t.arch": src },
+          )
+        : of(src);
+      expect(endsOf(found)).toEqual([
+        "0,1500 0,2400",
+        mirror ? "-7000,40 -4500,0" : "4500,0 7000,40",
+        mirror ? "-7000,3960 -4500,4000" : "4500,4000 7000,3960",
+      ]);
+      for (const d of found) expect([d.message, ...d.hints!].join(" ")).not.toContain("corner");
+      expect(found[0]!.message).not.toContain("continues");
+      for (const [i, y] of [
+        [1, 0],
+        [2, 4000],
+      ] as const) {
+        expect(found[i]!.message).toContain(
+          `The same gap continues along the room outline to the wall end at (0, ${y}).`,
+        );
+        expect(found[i]!.hints).toContain("Close the gap along the room outline, up to that free end.");
+      }
+    });
+  }
+
+  it("keeps the eaves closed when another free end lies along their straight outline", () => {
+    const src = atticOf(
+      gable(0, 1552, 3000, 200),
+      gable(0, 3900, 5448, 200),
+      gable(4500, 1552, 5448, 200),
+      gable(7000, 1592, 5408, 200),
+      'room id=a at (0,1552) size 4500x3896 label "A" uses storage',
+      'room id=b at (4500,1552) size 2500x3896 label "B" uses storage',
+    );
+    expect(endsOf(of(src))).toEqual(["0,3000 0,3900"]);
+    const bare = of(roofless(src));
+    expect(endsOf(bare)).toEqual(["0,3000 0,3900", "4500,1552 7000,1592", "4500,5448 7000,5408"]);
+    expect(bare[1]!.message).toContain("wall end at (0, 1552)");
+    expect(bare[2]!.message).toContain("wall end at (0, 5448)");
+  });
+
+  it("names both free ends when the same gap turns at both ends", () => {
+    const found = of(`plan "Two corners" {
+  units mm
+  wall exterior thickness 200 { (0,0) (9000,0) }
+  wall exterior thickness 200 { (3500,0) (3500,4000) }
+  wall exterior thickness 200 { (5500,0) (5500,4000) }
+  room id=a at (0,0) size 3500x4000
+  room id=b at (3500,0) size 2000x4000
+  room id=c at (5500,0) size 3500x4000
+}`);
+    expect(endsOf(found)).toEqual(["3500,4000 5500,4000"]);
+    expect(found[0]!.message).toContain("wall ends at (0, 0) and (9000, 0)");
+    expect(found[0]!.hints).toContain("Close the gap along the room outline, up to those free ends.");
+  });
+
+  it("keeps both eaves beside a slit or a second break that the rooms do not see", () => {
+    const west = [gable(0, 1552, 3000), gable(0, 3900, 5448)];
+    const slit = atticOf(gable(0, 1552, 3000), gable(0, 3500, 5448), gable(9000, 1552, 5448), ROOM);
+    expect(endsOf(of(slit))).toEqual(["0,1552 9000,1552", "0,5448 9000,5448"]);
+    expect(lint(slit).filter((d) => d.code === "W_WALL_END_SHORT")).toHaveLength(1);
+    // Probe 30007/1320 and 20007/1296 reduced. Only one of the two centreline breaks has a warning.
+    const capped = atticOf(...west, gable(9000, 1552, 3050), gable(9000, 3350, 5448), ROOM);
+    const inset = atticOf(
+      ...west,
+      gable(9000, 1552, 5200),
+      gable(9000, 6100, 7000),
+      edited(ROOM, ["(0,1552) size 9000x3896", "(0,1952) size 9000x3096"]),
+    );
+    expect(endsOf(of(capped))).toEqual(["0,1552 9000,1552", "0,3000 0,3900", "0,5448 9000,5448"]);
+    expect(endsOf(of(inset))).toEqual(["0,1552 9000,1552", "0,3000 0,3900", "0,5448 9000,5200"]);
+  });
+
+  it("does not bridge the open high side of a mono-pitch between returns (probe 10007/888)", () => {
+    const src = edited(
+      atticOf(
+        "wall exterior thickness 100 { (600,1352) (0,1352) (0,7000) (600,7000) }",
+        "wall exterior thickness 100 { (8400,0) (9000,0) (9000,7000) (8400,7000) }",
+        edited(ROOM, ["3896", "5448"]),
+      ),
+      ["ridge x pitch 37 eaves 1250 ceiling 1150 flat 2240", "rise down pitch 37 eaves 1250"],
+    );
+    expect(endsOf(of(src))).toEqual(["600,1352 8400,0", "600,7000 8400,7000"]);
+  });
+
+  it("keeps each hole and requires the roof and the repaired walls to enclose the whole storey", () => {
+    const src = rowOf("a hole in one gable");
+    const east = (wall: string) => edited(src, [gable(9000, 1552, 5448), wall]);
+    const gap = "0,3000 0,3900";
+    const both = east(`${gable(9000, 1552, 2800)}\n    ${gable(9000, 3650, 5448)}`);
+    expect(endsOf(of(both))).toEqual([gap, "9000,2800 9000,3650"]);
+    const two = edited(src, [gable(0, 3900, 5448), `${gable(0, 3900, 4400)}\n    ${gable(0, 4950, 5448)}`]);
+    expect(endsOf(of(two))).toEqual([gap, "0,4400 0,4950"]);
+    for (const cw of ["", " cw"]) {
+      const arc = east(`wall exterior thickness 400 { (9000,1552) arc (9000,5448) radius 20000${cw} }`);
+      expect(endsOf(of(arc))).toEqual([gap]);
+    }
+    // At 1851 the drawn cap is within the existing 100 mm. At 1852 it misses.
+    expect(endsOf(of(east(gable(9000, 1851, 5448))))).toEqual([gap]);
+    expect(endsOf(of(east(gable(9000, 1852, 5448))))).toEqual(["0,1552 9000,1852", gap, "0,5448 9000,5448"]);
+    for (const open of [
+      roofless(src),
+      edited(src, ["ridge x", "rise up"]),
+      edited(src, ["at (0,1552) size 9000x3896", "at (0,0) size 9000x7000"]),
+      edited(src, [ROOM, `${ROOM}\n    outdoor deck at (3000,1552) size 3000x1448`]),
+    ])
+      expect(endsOf(of(open))).toEqual(["0,1552 9000,1552", gap, "0,5448 9000,5448"]);
+  }, 30_000);
+
+  it("keeps both gable findings in every frame", () => {
+    for (const [turn, mirror] of FRAMES) {
+      const move = (s: string) => {
+        const { src, modules } = placed(s, turn, mirror);
+        return of(src, modules);
+      };
+      const hole = move(rowOf("a hole in one gable"));
+      expect(hole).toHaveLength(1);
+      expect(hole[0]!.message).toContain("900 mm apart");
+      let [x, y] = [mirror ? -9000 : 9000, 3000];
+      for (let r = 0; r < turn; r += 90) [x, y] = [-y, x];
+      const corner = move(cornerTerrace({ east: "" }));
+      expect(corner).toHaveLength(3);
+      expect(corner.filter((d) => d.message.includes(`(${x + 1300}, ${y - 700})`))).toHaveLength(1);
+    }
+  }, 30_000);
 
   it("a gap between two rooms with open-air ground over it stays open, in every frame", () => {
     // The roof line is whole and every gable meets it: the gap alone is left. Without the deck it is inside.
