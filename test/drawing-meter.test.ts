@@ -42,7 +42,7 @@ import {
   storeyDrawn,
 } from "../src/draw-meter.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
-import { PointInterner } from "../src/geometry/band.js";
+import * as band from "../src/geometry/band.js";
 import { GridIndex } from "../src/geometry/grid-index.js";
 import { clearCache, compile, describe, lint, lintWithCoverage } from "../src/index.js";
 import { parse } from "../src/parser.js";
@@ -786,19 +786,19 @@ suite("the joinery's split phase and lint()'s own drawing (card RM9.130)", () =>
     expect(refusals(site())).toEqual([]);
   }, 60_000);
 
-  // A pair whose boxes meet is charged before it is intersected: one wall's band, four edges, counts 15
-  // units, the last a pair of adjacent faces whose corner the interner then registers. Started one unit
-  // later, that last charge crosses the cap, and the corner is never interned.
+  // One wall's band counts 15 units. Its four adjacent pairs each cross at an exact
+  // endpoint of the first edge, so each makes one exactEnd check and no interner lookup.
+  // Starting one unit later must stop the last pair before it reaches that check.
   it("a pair is charged before it is intersected", () => {
     const one = 'plan "One" {\n  units mm\n  wall partition thickness 100 { (0,0) (1000,0) }\n}';
     const total = most(one, 2);
     expect(total).toBe(15);
     const interned = (start: number) => {
       let n = 0;
-      const get = PointInterner.prototype.get;
-      const spy = vi.spyOn(PointInterner.prototype, "get").mockImplementation(function (this: PointInterner, p) {
-        if (new Error().stack?.includes("splitAll")) n++;
-        return get.call(this, p);
+      const edgeStart = band.edgeStart;
+      const spy = vi.spyOn(band, "edgeStart").mockImplementation((e) => {
+        if (new Error().stack?.includes("exactEnd")) n++;
+        return edgeStart(e);
       });
       try {
         return { signal: storeys(one, [0, 0, start])[0]!.signal?.count, n };
