@@ -55,6 +55,7 @@ import { matchesLivingDining } from "./room-uses.js";
 import { solidFurniture } from "../fixture-layers.js";
 import { neighbours4 } from "./grid.js";
 import { maxOf, minOf } from "../many.js";
+import { nameOrId } from "../element-name.js";
 
 /** Radius (mm) of the walking body obstacles are inflated by (clearance erosion). */
 export const DEFAULT_BODY_RADIUS_MM = 300;
@@ -115,7 +116,7 @@ export function centreFreedomToClearWidth(hops: number, cellMm: number, bodyRadi
  *  label half is {@link matchesLivingDining}, which is `classifyLabelUses` itself. */
 export const isLivingOrDining = (r: RRoom): boolean => {
   const u = roomUses(r);
-  return u.has("living") || u.has("dining") || matchesLivingDining(r.label ?? r.id);
+  return u.has("living") || u.has("dining") || matchesLivingDining(nameOrId(r));
 };
 
 export const r2 = (n: number): number => roundAway(n * 100) / 100;

@@ -220,6 +220,51 @@ describe("arch transform --scale: which numbers scale", () => {
   });
 });
 
+describe("arch transform --scale: a sectional door's `lift` (RM9.340)", () => {
+  const W = "  height 5000\n  wall id=w exterior thickness 200 { (0,0) (9000,0) }\n";
+  const W2 = "  height 5000\n  wall id=w exterior thickness 200 { (0,0) (18000,0) }\n";
+  it("keeps the length after `high` wherever the clause stands on the line", () => {
+    for (const tail of ["lift high 900 width 3000 head 3000", "width 3000 head 3000 lift high 900"])
+      expect(scaled(`${W}  door garage on w at 2500 ${tail}`, "2"), tail).toBe(
+        `${W2}  door garage on w at 5000 ${tail}`,
+      );
+    expect(scaled(`${W}  door garage at (2500,0) lift high 900 width 3000 head 3000`, "2")).toBe(
+      `${W2}  door garage at (5000,0) lift high 900 width 3000 head 3000`,
+    );
+  });
+
+  it("keeps it in a component never placed, where nothing compiled would tell", () => {
+    const body = (at: number): string =>
+      `  component c() { door garage at (${at},0) lift high 900 width 3000 head 3000 }`;
+    expect(scaled(body(2500), "2")).toBe(body(5000));
+  });
+
+  it("a wall or a room named `lift` in a door is a name, and the position after it scales", () => {
+    const onWall = (at: number, far: number, tail = ""): string =>
+      `wall id=lift exterior thickness 200 { (0,0) (${far},0) }\n  door${tail && " garage"} on lift at ${at} width 900${tail}`;
+    const between = (at: number, s: number, tail = ""): string =>
+      `room id=hall at (0, 0) size ${4000 * s}x${3000 * s}\n  room id=lift at (${4000 * s}, 0) size ${2000 * s}x${3000 * s}\n  walls from rooms exterior 200 partition 100\n  door${tail && " garage"} between hall and lift at ${at} from hall.top width 900${tail}`;
+    for (const tail of ["", " lift high 900 head 2100"]) {
+      expect(scaled(`  ${onWall(2500, 9000, tail)}`, "2")).toBe(`  ${onWall(5000, 18000, tail)}`);
+      expect(scaled(`  ${between(1200, 1, tail)}`, "2")).toBe(`  ${between(2400, 2, tail)}`);
+      // Never placed, so nothing compiled would tell.
+      expect(scaled(`  component c() {\n  ${onWall(2500, 9000, tail)}\n  }`, "2")).toBe(
+        `  component c() {\n  ${onWall(5000, 18000, tail)}\n  }`,
+      );
+      expect(scaled(`  component c() {\n  ${between(1200, 1, tail)}\n  }`, "2")).toBe(
+        `  component c() {\n  ${between(2400, 2, tail)}\n  }`,
+      );
+    }
+  });
+
+  it("a name that is a word of the clause scales by what reads it", () => {
+    const named = (w: string, n: number, at: number, far: number): string =>
+      `  height 5000\n  let ${w} = ${n}\n  wall id=w exterior thickness 200 { (0,0) (${far},0) (${far},${w}) }\n  door garage on w at ${at} lift high 900 width 3000 head 3000\n  door garage on w at ${at * 3} lift standard width 2000 head 3000`;
+    for (const w of ["high", "standard", "lift"])
+      expect(scaled(named(w, 4000, 2500, 9000), "2"), w).toBe(named(w, 8000, 5000, 18000));
+  });
+});
+
 describe("arch transform --scale: names and expressions", () => {
   it("scales a `let` where it is written, never where it is read", () => {
     expect(scaled("  let W = 4000\n  room at (0, 0) size W x 3000\n  room at (W, 0) size W x 3000")).toBe(

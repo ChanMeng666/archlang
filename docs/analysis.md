@@ -90,6 +90,7 @@ matter — run it yourself for the full object):
 | `rooms[].adjacent_omitted` | **Present only when the room's adjacency list could not be completed.** `"budget"` means the next measurement would exceed the storey's 5,000,000 steps (about 94 overlapping round rooms reach this limit). `"plan-budget"` means it would exceed the 20,000,000 steps shared across all storeys. In either case, `adjacent: []` leaves adjacency unknown. `describe()` measures storeys lowest first and rooms in element order. The top-level summary reuses the lowest storey's lists. `--level` filters the result without resetting either budget. |
 | `doors[].between` / `openings[].between` | the two spaces the connector joins — a room id or the literal `"exterior"`. For a connector on a wall it is the space probed one wall thickness either side of that wall's centreline, half a thickness past each face (on no floor behind an exterior wall: `"exterior"`), not which room edges the connector's centre point touches. A probe that lands on the boundary two rooms share picks the room covering more of the opening on that side. A side counts only for a room the connector's point touches, so behind a thick wall a probe that reaches a room beyond a shallow one decides nothing |
 | `doors[].straddles` / `openings[].straddles` | every room the opening covers on one side of its wall when that is more than one: a wall runs into the opening (measured just inside each jamb). Listed even when those rooms are the `between` pair. **Present only then** |
+| `doors[].lift` | `{ kind, rises_mm, overhead_depth_mm, clear_depth_mm }`: where the open panel of a `garage` door goes. **Present only on a door that writes [`lift`](language-reference.md#door-kinds-v125).** `rises_mm` is how far the panel goes up the wall above the head (absent on `lift vertical` with no `head` written) and `overhead_depth_mm` how far it reaches into the room there: the panel alone, with no allowance for track or springs. `clear_depth_mm` runs from the inner face of the door's wall to the nearest wall face opposite, the least over the door's width: any wall counts, whatever its height and whatever opening is cut in it, a `status demolish` wall and a wall that only touches the line of a jamb do not. It is `0` where a wall meets the door's own wall between the jambs, and absent where no wall stands opposite. Nothing compares the two depths for you. `clear_depth_omitted: "budget"` stands in its place when the plan's `lift` doors times their storey's wall edges come to more than 1,000,000 |
 | `doors[].on` | `{ stair, landing }`: the landing of a turning stair the door stands on (`on <stair>.landing [<n>]`), counted from 1 as a person climbs. **Present only on such a door.** Where the plan writes a height, the door also has `sill` (its threshold above this storey's floor) and `level`, which is the landing's `level_mm` in `--facts stairs` value for value, and `head` is measured from the same floor. `between` names the room the stair climbs from (where its first flight stands), not the one drawn under the landing |
 | `doors[].centreline_at` / `openings[].centreline_at` | where an opening placed `between` two rooms landed: `{x, y}`, the centre of its span on its host wall's centreline, in plan mm. Its `from start` counts from the shared run, so the source alone does not show this. **Present only on a `between` door or cased opening** |
 | `windows[].room` | the room the window lights: the first room whose edge the window's centre is on. A window on an `arc` wall edge that no room edge touches is read from the shape instead: the room whose floor lies one wall thickness behind either face, or, for a bay outside a room drawn to the arc's chord, the room the probe enters one wall thickness past the chord along the curve's inward normal, unless a wall stands on or across the chord there. `null` when none of these finds a room |
@@ -831,10 +832,10 @@ rooms pooled in that order. A room id is unique in its storey only, so an id tha
 names no single room: written bare in the graph it fails the check and comes back in
 `graph.ambiguous_rooms` as `{ name, write }`, `write` listing the spellings to choose from. That spelling
 is `L<level>/<id>` (`L1/hall`, `L-1/store`): it is case-sensitive and takes an id, never a label. The report's
-connections name such a room the same way; an id only one storey uses stays bare. A label or a room type is
-looked up on every storey, and the first room of each that has it counts. When that is several storeys and any
-of those rooms has a repeated id, the name is ambiguous too and comes back the same way; otherwise the lowest
-storey's room is the one meant. Nodes stay
+connections name such a room the same way; an id only one storey uses stays bare, in `write` too. A label or a
+room type is looked up on every storey, and the first room of each that has it counts. A label that several
+storeys have is ambiguous and comes back the same way, whatever the ids are. A room type is ambiguous only
+when any of those rooms has a repeated id; otherwise the lowest storey's room is the one meant. Nodes stay
 rooms; a shaft contributes **one undirected edge per adjacent pair of its storeys**, between
 the rooms it lands in on each — a lift serving levels 1/2/3 links 1–2 and 2–3, never 1–3, and one
 that serves only 1 and 3 links those two. A
@@ -2177,8 +2178,8 @@ rows above. The main sections are listed below.
 | `status` | What a storey with no row means |
 |---|---|
 | `compared` | on a storey in the part's `before` and `after`: compared, and the same as that part reads it (`not_read` names what it does not). On a storey in its `not_compared`: nothing is known |
-| `not_compared` | nothing is known: the comparison ran out of its step budget (`reason: "budget"`), or it pairs storeys by number and no number is on both sides (`"no_common_storey"`) |
-| `unresolved` | a side does not resolve, so nothing was compared. `diagnostics` still lists the errors only one side has, under `broke` for the after side and `healed` for the before side; one both share is in `unchanged_count` |
+| `not_compared` | nothing is known: the comparison ran out of its step budget, or could not read whole what bound the names of a side (`reason: "budget"`), or it pairs storeys by number and no number is on both sides (`"no_common_storey"`) |
+| `unresolved` | a side does not resolve, so nothing was compared. `diagnostics` still lists the errors only one side has, under `broke` for the after side and `healed` for the before side; one both share is in `unchanged_errors` |
 
 The parts are `elements` (the report's own `changed`, `held` and `unknown`, and `lock`; the lowest storey of
 each side), `totals` (the same storey), `other_storeys` (the entries of that name; present when a side has
@@ -2194,6 +2195,7 @@ An edit of only what `not_read` names has no row, though the storey was compared
 |---|---|
 | `other_storeys` | `section`, when a side has one: a `section` mark is the whole plan's, and its row is in `changed[]` |
 | `elements`, `other_storeys` | of a wall, everything but its line, closure and thickness: `wall.category`, `wall.height`, `wall.material` (with its scale and angle), `wall.retaining`, `wall.load_bearing` (the annotation; no structural reading), `wall.status` (`existing` against `new`); `wall.demolished`, all of a wall marked `status demolish` (marking one is a `removed`); `wall.within_tolerance`, a line that moved 10 mm or less |
+| `elements`, `other_storeys` | the storey's own `height`, `clear` and `slab`: `level.height`, `level.clear`, `level.slab`. An element one of them moves has its row; compare the figures in `describe().heights` |
 | `roofs` | of a roof, everything but its outline, the directions its planes fall, its pitch and eaves (each side's where a gable's sides differ), its highest point and its wall dormers' place, pitch and eaves, and of a roof window everything but its host, place and size: `roof.ceiling`, `roof.edges` (the `edges` words, and how the planes they give divide the outline), `roof.overhang` (the outline written out as a `polygon` instead of taken from the wall it follows), `roof.status`; `roof.demolished`, all of one marked `status demolish`; `roof.within_tolerance`, 10 mm or 0.05° |
 
 `changed[]` also reads the roofs of the lowest storey, and shows those edits where it pairs a roof with
@@ -2285,8 +2287,8 @@ no direction guessed. Two walls with no `id=` written in the other order are a c
 The text says `No differences` only of two equal sources that read the same imported files, with
 every storey compared. For any other
 pair with no row it says `No differences in what is compared` and ends with what is not read, since an
-edit of only those fields has no row: `coverage`'s `not_read` (a wall's material), and a storey's
-`height`, `clear` and `slab`, the plan's own settings, the zone an element is in and the `keep`
+edit of only those fields has no row: `coverage`'s `not_read` (a wall's material, a storey's
+`height`, `clear` and `slab`), the plan's own settings, the zone an element is in and the `keep`
 statements (`level.height`, `level.clear`, `level.slab`, `plan.settings`, `element.zone`, `keep`;
 `impact` reports keeps under `keeps`). A storey whose number only one plan has is named first (`storeys_only[]` in the
 JSON), the lowest one too. The lowest storeys are compared with each other whatever their numbers, so
@@ -2394,11 +2396,13 @@ partial list replacement or several coordinates edited together can stay undecid
   says so). A lock reads the lowest storey only.
 - **A storey's own height, slab, clear height, name and floor level are not compared**, on any storey, nor is the
   plan's `datum`. Compare `heights` in `describe()`.
-- **A bound name is one entry** however many places bind it: a component-local `let`, a loop
-  variable and a top-level `let` of the same name are not told apart, and a name that reads a
-  changed one counts as changed even when its value did not (PS4.7). A component parameter an
-  element reads directly is the exception: it is resolved per `place` instance, so an argument
-  reaches only its own instance's elements that read it.
+- **A binding is one variable of one scope**, and what counts is the value an element read. A
+  component's `let` is one per placed instance, a block's `let W` is not the plan's `W`, and a loop's
+  `let x = 0 * W` or `i * W` on its first turn did not change with `W`, so nothing is held for it.
+  `lets` lists each place of the source that binds a changed name, so two entries can share a name.
+  A `let` written another way for the same value (`3000`, `2 * 1500`) is listed and reaches nothing;
+  a function counts as changed when its text did, or something it reads. An element that did not
+  follow a changed value it reads (`min(W, 2000)`) is still held.
 - **`unexplained`** remains where a position is found by search rather than read from a name:
   a piece placed `flush` measures from the wall behind it, so a thicker wall moves it with no
   recorded dependency (6 of the 26 single-number overrides of the examples' top-level lets,
@@ -2406,10 +2410,14 @@ partial list replacement or several coordinates edited together can stay undecid
   `unexplained` too: its own statement did not change.
 - **A wall changes only in its own geometry** (points, arcs, closure, thickness); a door widened
   in it changes the door, not the wall.
-- **A diagnostic is keyed by the element whose statement contains it**; one raised on a different
-  element after the change (a whole-plan figure such as `W_FLOOR_UNASSIGNED` attached to its
-  nearest room) reads as one broke and one healed. A side that does not resolve keys its errors
-  by no element.
+- **A diagnostic is keyed by the element it was raised on**, one copy of a loop's or a component's
+  statement included. `W_FLOOR_UNASSIGNED` is about a piece of floor and sits on a room beside it: the
+  two sides' are paired by the whole region its walls enclose, not by the empty part of it, and by
+  nothing else. It is one finding when another room comes to stand there first, or when a room is
+  resized and leaves another part of that region empty, and two (`healed` and `broke`) when the regions share
+  less than half of the larger, though both sit on one wall. A side that does not resolve keys its errors by no element; the errors both sides have
+  are listed in `diagnostics.unchanged_errors` (`Errors both sides have` in the text) and counted in
+  `unchanged_count`.
 
 ## `lint` — architectural soundness
 

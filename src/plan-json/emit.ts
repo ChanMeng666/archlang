@@ -27,6 +27,7 @@ import type {
   PlanJson,
 } from "./types.js";
 import { Validator, validatePlanJson } from "./from-json.js";
+import { keepSource } from "./keep-json.js";
 import { num, q } from "./source-tokens.js";
 import { noteUnknownKeys } from "./unknown-keys.js";
 import { placeOrder } from "./place-order.js";
@@ -240,6 +241,8 @@ function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}): voi
     if (d.text !== undefined) line += ` text ${q(d.text)}`;
     L.push(line);
   }
+  // Last: a keep draws nothing and reads the frame it is written in once everything stands.
+  for (const k of p.keeps ?? []) L.push(`  ${keepSource(k)}`);
 }
 
 /** A wall vertex as source: a point, or the `arc` clause of the edge arriving at it. */
@@ -307,6 +310,7 @@ function emitOpening(o: OpeningJson): string {
     else if (o.swing) line += ` swing ${o.swing}`;
     if (o.slide) line += ` slide ${o.slide}`;
     if (o.open !== undefined) line += ` open ${num(o.open)}`;
+    if (o.lift) line += ` lift ${o.lift}${o.lift === "high" ? ` ${num(o.lift_high!)}` : ""}`;
   }
   // The validator above holds a window's `hinge` to a kind that takes it.
   if (o.kind === "window" && o.hinge) line += ` hinge ${o.hinge}`;

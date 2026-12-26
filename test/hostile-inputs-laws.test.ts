@@ -156,6 +156,22 @@ describe("planted defects are found", () => {
     expect(claim.broken(planted as SceneSummary, source)).toContain("north");
   });
 
+  it("a schedule row may print a room's id or a label the plan writes, and nothing else", () => {
+    const source = sourceOf("empty-label");
+    const read = (name: string) => [
+      {
+        from: "schedule",
+        value: { rows: [{ name: [...planIds(source)][0] }, { name }] },
+        ids: planIds(source),
+        words: planWords(source),
+      },
+    ];
+    expect(planWords(source).labels.has("B")).toBe(true);
+    expect(unknownIds(read("B"), ID_RULES, ID_MAPS)).toEqual({ idFields: ["rows.name"], violations: [] });
+    expect(unknownIds(read("ghost"), ID_RULES, ID_MAPS).violations).toEqual(['schedule: rows.name = "ghost"']);
+    expect(unknownIds(read(""), ID_RULES, ID_MAPS).violations).toEqual(['schedule: rows.name = ""']);
+  });
+
   it("the walled yard read as outdoors is the known claim, and a summary that reads it right passes", () => {
     const source = sourceOf("enclosed-courtyard");
     const claim = row("enclosed-courtyard").claims![0]!;
@@ -426,19 +442,19 @@ describe("the laws as arithmetic", () => {
   it("the known list names readers by exact name or prefix, and every row has its cause", () => {
     for (const k of KNOWN) expect(k.why.length).toBeGreaterThan(80);
     for (const k of KNOWN_CLAIMS) expect(k.why.length).toBeGreaterThan(80);
-    const keys = knownKeys(["compile", "cli lint --profile=accessibility-advisory", "describe"]);
+    const keys = knownKeys(["compile", "toDxf", "describe"]);
     expect([...keys.keys()].filter((k) => k.startsWith("describe"))).toEqual([]);
     expect(keys.has("compile | empty-label | moved-across")).toBe(true);
     expect(keys.has("compile | ring×8 | moved-across")).toBe(true);
-    expect(keys.has("cli lint --profile=accessibility-advisory | long-argument | echoes")).toBe(true);
+    expect(keys.has("toDxf | empty-label | moved-across")).toBe(true);
   });
 
   it("a known row excuses the failure it describes and no other on the same row", () => {
     for (const k of KNOWN) expect(k.says.length, k.why.slice(0, 40)).toBeGreaterThan(5);
-    const toIso = knownKeys(["toIso"]).get("toIso | bad-syntax | throws")!;
-    expect("threw TypeError: Cannot read properties of undefined (reading 'themeBase')").toContain(toIso.says);
+    const drawn = knownKeys(["compile"]).get("compile | empty-label | moved-across")!;
+    expect('$.svg: "M99900 0" became "M100100 0"').toContain(drawn.says);
     // What the suite asks (`hostileSuite`): another exception on that row is not this row's.
-    expect("threw RangeError: Maximum call stack size exceeded".includes(toIso.says)).toBe(false);
+    expect("threw RangeError: Maximum call stack size exceeded".includes(drawn.says)).toBe(false);
   });
 
   // A table names the PDF and PNG readers, which exist where the optional backends are installed (CI has both).

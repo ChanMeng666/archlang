@@ -84,6 +84,8 @@ export const ATTRIBUTE_KEYWORDS = [
   "swing",
   "slide",
   "open",
+  // `door garage … lift standard`: read as a clause only on the door's own line.
+  "lift",
   "offset",
   "text",
   "close",
@@ -302,6 +304,10 @@ export const KEYWORDS = {
     "out",
     // `slide both` (DOOR_ENUMS.slide): two leaves, one past each jamb.
     "both",
+    // `lift standard|high <mm>|vertical` (DOOR_LIFTS): where a `garage` panel goes.
+    "standard",
+    "high",
+    "vertical",
     // `swing inward|outward` (DOOR_SWING_BUILDING): the building-relative swing values.
     "inward",
     "outward",
@@ -514,6 +520,12 @@ export const DOOR_HINGE_NEAR = ["start", "end"] as const;
 export const DOOR_SWING_BUILDING = ["inward", "outward"] as const;
 
 /**
+ * `lift standard|high <mm>|vertical`: where a `garage` door's panel goes when it opens (card RM9.340). `high` alone
+ * is followed by a length, so the list sits beside {@link DOOR_ENUMS}, whose clauses are one word each.
+ */
+export const DOOR_LIFTS = ["standard", "high", "vertical"] as const;
+
+/**
  * The door KINDS — the bare word that may lead a `door` statement
  * (`door pocket on w1 at 40% width 900 slide left`).
  *
@@ -541,7 +553,7 @@ export const DOOR_KINDS = [
 ] as const;
 
 /** The optional door clauses whose legality depends on the kind. */
-export type DoorClauseName = "hinge" | "swing" | "slide" | "open";
+export type DoorClauseName = "hinge" | "swing" | "slide" | "open" | "lift";
 
 /**
  * Which clauses each kind accepts. Beside the value sets because it is the same kind
@@ -562,13 +574,13 @@ export type DoorClauseName = "hinge" | "swing" | "slide" | "open";
  * catalog, in `spec.llm.md`'s door line and in `docs/language-reference.md`.
  */
 export const DOOR_KIND_CLAUSES: Readonly<Record<DoorKind, Readonly<Record<DoorClauseName, boolean>>>> = {
-  hinged: { hinge: true, swing: true, slide: false, open: false },
-  sliding: { hinge: false, swing: false, slide: true, open: true },
-  barn: { hinge: false, swing: true, slide: true, open: true },
-  bifold: { hinge: false, swing: true, slide: true, open: true },
-  pocket: { hinge: false, swing: false, slide: true, open: true },
-  // A sectional or roller garage door takes NO clause at all, and each refusal is its own
-  // argument rather than a blanket one.
+  hinged: { hinge: true, swing: true, slide: false, open: false, lift: false },
+  sliding: { hinge: false, swing: false, slide: true, open: true, lift: false },
+  barn: { hinge: false, swing: true, slide: true, open: true, lift: false },
+  bifold: { hinge: false, swing: true, slide: true, open: true, lift: false },
+  pocket: { hinge: false, swing: false, slide: true, open: true, lift: false },
+  // A sectional or roller garage door takes `lift` (where the open panel goes) and nothing else,
+  // and each refusal is its own argument rather than a blanket one.
   //
   // `hinge` and `slide`: the leaf travels UP, not around a jamb and not along the wall.
   //
@@ -584,14 +596,14 @@ export const DOOR_KIND_CLAUSES: Readonly<Record<DoorKind, Readonly<Record<DoorCl
   // leaf is neither in the reveal nor visible. The dashed overhead projection already says
   // where it goes, and it says the same thing at every position. Accepting a clause that
   // changed nothing would be silent-error design, which is what this table exists to refuse.
-  garage: { hinge: false, swing: false, slide: false, open: false },
+  garage: { hinge: false, swing: false, slide: false, open: false, lift: true },
   // Two hinged leaves, one on each jamb: `swing` says which side both sweep, as a hinged
   // door's does. No `hinge` (each jamb carries a leaf, so there is no side to choose) and no
   // `slide`/`open` (nothing slides; a leaf is drawn open, as a hinged one is).
-  double: { hinge: false, swing: true, slide: false, open: false },
+  double: { hinge: false, swing: true, slide: false, open: false, lift: false },
   // The sliding family's clauses: a glass panel runs on a track in the plane of the wall, as a
   // `sliding` panel does. Lifting, if the hardware lifts, is not a plan fact.
-  glazed_sliding: { hinge: false, swing: false, slide: true, open: true },
+  glazed_sliding: { hinge: false, swing: false, slide: true, open: true, lift: false },
 };
 
 /**
@@ -625,6 +637,8 @@ export type DoorHinge = (typeof DOOR_ENUMS.hinge)[number];
 export type DoorSwingDir = (typeof DOOR_ENUMS.swing)[number];
 /** `slide left|right|both`, relative to the host wall's traversal direction (like `hinge`); `both` parts two leaves. */
 export type DoorSlideDir = (typeof DOOR_ENUMS.slide)[number];
+/** `lift standard|high|vertical`: where a `garage` door's open panel goes. */
+export type DoorLift = (typeof DOOR_LIFTS)[number];
 /** `swing inward|outward`, relative to the face of the host wall that has floor. */
 export type DoorSwingBuilding = (typeof DOOR_SWING_BUILDING)[number];
 /** `hinge near start|end`. */

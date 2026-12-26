@@ -145,7 +145,8 @@ function groupsOf(changed: readonly ImpactChange[], ir: ResolvedPlan | null | un
   return out;
 }
 
-/** What no row shows beside `coverage`'s own `not_read`: a storey's own figures, the plan's settings
+/** What the text says last: a storey's own figures (`coverage`'s `not_read` has them too), and what no row
+ *  shows beside that: the plan's settings
  *  (an edit of one that moves an element shows as that element's row), the zone an element is in (not in
  *  its fingerprint) and the `keep` statements (`impact` reports those under `keeps`). */
 const ALSO_NOT_READ = ["level.height", "level.clear", "level.slab", "plan.settings", "element.zone", "keep"];
@@ -316,7 +317,9 @@ export function diffReport(
     if (r.roofs_omitted && c.roofs.status === "compared") lines.push("Roofs not compared (budget)");
     const fields = [
       ...new Set([
-        ...parts.flatMap(([, part]) => (part.status === "compared" ? (part.not_read ?? []) : [])),
+        ...parts
+          .flatMap(([, part]) => (part.status === "compared" ? (part.not_read ?? []) : []))
+          .filter((f) => !ALSO_NOT_READ.includes(f)),
         ...ALSO_NOT_READ,
       ]),
     ];

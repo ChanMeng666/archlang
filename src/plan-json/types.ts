@@ -14,6 +14,7 @@ import type {
   FenceStyle,
   FurnitureAnchor,
   Hemisphere,
+  KeepGrade,
   OutdoorKind,
   RailEdge,
   RailSide,
@@ -24,6 +25,7 @@ import type { FloorMaterial } from "../hatches.js";
 import type {
   DoorHinge,
   DoorKind,
+  DoorLift,
   DoorSlideDir,
   DoorSwingBuilding,
   DoorSwingDir,
@@ -236,6 +238,9 @@ export interface OpeningJson extends InstanceMark {
   slide?: DoorSlideDir;
   /** How far the panel is drawn open, 0–1. A drawing fact; nothing measured reads it. */
   open?: number;
+  /** Where a `garage` door's open panel goes, as written; `lift_high` is the length after `high`. */
+  lift?: DoorLift;
+  lift_high?: number;
   /** `true` on a door inside a reflecting `place` frame — the FRAME's reflection (the IR's
    *  `_mirror`, which a sliding door's track choice reads), not the leaf's handedness.
    *  Absent otherwise; `planJsonToArch` refuses it (`E_JSON_MIRROR`), since source has no
@@ -376,6 +381,22 @@ export interface FenceJson extends InstanceMark {
   closed?: boolean;
 }
 
+/**
+ * One `keep` (ADR 0033, PS4.10): an invariant the plan declares and `compile()` checks. `targets` are
+ * written as the statement writes them (`a.right`, `p`, `p segment 1`, `west.liv.left`), in its
+ * order; `mm` is the evaluated length of `offset` (from the second target), `min clear` and `fixed`.
+ * A keep that reads an axis, another storey or the lot has no row (`dropped`: `keep`).
+ */
+export interface KeepJson {
+  form: "align" | "equal" | "offset" | "min clear" | "fixed";
+  /** `equal` alone: what it compares. */
+  measure?: "width" | "depth";
+  targets: string[];
+  mm?: number;
+  /** As written; absent means `hard`. */
+  grade?: KeepGrade;
+}
+
 /** One optional string per `TITLE_FIELDS` word. */
 export type TitleJson = { [K in TitleField]?: string };
 
@@ -436,6 +457,7 @@ export interface PlanBodyJson {
   columns?: ColumnJson[];
   outdoor?: OutdoorJson[];
   fences?: FenceJson[];
+  keeps?: KeepJson[];
 }
 
 /**
@@ -524,6 +546,9 @@ export interface PlanJson {
   outdoor?: OutdoorJson[];
   /** The fence runs, in source order. Emitted only when the plan has one (RM3.1). */
   fences?: FenceJson[];
+  /** The keeps this storey declares and the document can hold, in source order. Emitted only when
+   *  there is one, so every other payload is unchanged (PS4.10). */
+  keeps?: KeepJson[];
   /**
    * The components the plan's `place`d instances were made from, each as its resolved body
    * (PS3.9). Emitted, with {@link PlanJson.instances} and the rows' `instance` markers, on a storey

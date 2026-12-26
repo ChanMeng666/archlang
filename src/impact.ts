@@ -12,9 +12,9 @@
  *   `diffPlans` classifies them; other kinds, and a door that slid along an unchanged wall,
  *   from their resolved position), each with `why`: the dependency chain from it back to a
  *   root that itself changed. The chain follows `on`, `hostWallId` (`host`), `axes` and
- *   `params`: a bound name (a `let` anywhere, a `for` variable, a component parameter) whose
- *   binding changed or reads a changed one, plus the names the element's `place … at (x, y)`
- *   and arguments read. One more edge, `joins`, is followed for a re-hosted opening only: the
+ *   `params`: a name (a `let` anywhere, a `for` variable, a component parameter) whose
+ *   value, as the element's own scope and instance bind it, changed (`src/impact-bindings.ts`), plus
+ *   those the element's `place … at (x, y)` and arguments read. One more edge, `joins`, is followed for a re-hosted opening only: the
  *   rooms whose change moved the spaces it joins (its `between` is read off the rooms around
  *   it, not named by it). Among a node's changed edges the chain takes the first, in that edge
  *   order and then code-unit id order, that reaches a root (a memoised depth-first search),
@@ -40,8 +40,8 @@
  *   side's contact search was cut (`depends.contacts_truncated`), the report says so
  *   (`contacts_truncated: true`, and a line under Held): `held` may then be incomplete.
  * - **diagnostics**: `broke` (on the after side only) and `healed` (on the before side only), and
- *   `unchanged_count`. A diagnostic's element is read among the elements of the statement that contains
- *   its span, in its own file and storey (`src/diagnostic-element.ts`; byte offsets move when `--set`
+ *   `unchanged_count`. A diagnostic's element is the one recorded as it was raised, read among the elements of the
+ *   statement that contains its span, in its own file and storey (`src/diagnostic-element.ts`; byte offsets move when `--set`
  *   changes the length of a value, so spans themselves never key); when the statement made several and
  *   nothing tells which, `among` lists them. The two sides are paired in passes ({@link diagnosticDelta}):
  *   by code, storey and element; then, for one that says no element, on its statement; then, when
@@ -122,8 +122,7 @@
  * expansion order: deleting the first call and moving the second reads as the first moved and
  * the second removed); a storey
  * above the lowest is compared only with the one of its own number, so a renumbered or added storey
- * has no rows and is `not_compared`, and a lock reads the lowest storey only; a bound name is one entry however many places
- * bind it (a component parameter and a `let` of the same name are not told apart, PS4.7); and
+ * has no rows and is `not_compared`, and a lock reads the lowest storey only; and
  * an element whose position comes
  * from geometry it does not record as a dependency, and that does not lie on a rectangular
  * room's edge (a wall a room has outgrown without touching, a polygon room's side, a piece of
@@ -133,9 +132,9 @@
  * **Bounds.** Both resolutions have ended, so the anonymous furniture comparison runs under
  * a fresh step meter and pays for both sides before allocating its indexes. Every loop is bounded:
  * with E elements and walls per side (at most `MAX_ELEMENTS` = 5,000 elements per
- * resolution, plus the walls they derive), L bound names with R names read in all, D
+ * resolution, plus the walls they derive), D
  * diagnostics and K the largest dependency row: pairing and classifying is O(E) map lookups;
- * the binding closure is at most L passes, each over every name and its reads, O(L·(L+R));
+ * the bindings are read off a resolution of their own (bounds: `src/impact-bindings.ts`);
  * the chain search visits each node once (memoised) over its edges, O(E·K), and each reported
  * chain is at most {@link MAX_WHY_DEPTH} steps, or {@link WHY_SHORT_STEPS} each once they pass
  * {@link MAX_WHY_STEPS} together, O(E·WHY_SHORT_STEPS + MAX_WHY_STEPS) to print them all; held
@@ -157,10 +156,18 @@
  * user source.
  */
 
-import { resolvePlan } from "./resolve-full.js";
-import type { ComponentDef, LetNode, PlanNode, Statement, StripNode } from "./ast.js";
-import { exprChildren } from "./cursor.js";
-import { statementBodies } from "./cursor-walk.js";
+import {
+  type BindingSide,
+  BindingChanges,
+  bindingSide,
+  definitionsOf,
+  type StoreyBindings,
+} from "./impact-bindings.js";
+import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
+import { resolveAllUnmemoised, resolvePlan } from "./resolve-full.js";
+import { type TracedStorey, traceScopes } from "./scope-trace.js";
+import { NULL_WORLD } from "./world.js";
+import type { LetNode, PlanNode, StripNode } from "./ast.js";
 import type { DescribeOptions } from "./describe.js";
 import type {
   DependsEntry,
@@ -184,6 +191,8 @@ export interface ImpactUnknown extends Omit<DependsUnknown, "reason"> {
 }
 import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { diagnosticLocator, quotedWords } from "./diagnostic-element.js";
+import { ownerOfSpan } from "./diagnostic-owner.js";
+import { type FloorShape, floorKey, sharedFloor } from "./analyze/shared-floor.js";
 import type { Diagnostic, Severity } from "./diagnostics.js";
 import {
   type AreaFact,
@@ -206,7 +215,7 @@ import {
   type RoofWindowChange,
   roofWindowDetail,
 } from "./diff-roofs.js";
-import { chargeSteps, closest, type Expr, MAX_EVAL_STEPS, withStepMeter } from "./expr.js";
+import { chargeSteps, closest, MAX_EVAL_STEPS, withStepMeter } from "./expr.js";
 import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoofWindow, RRoom, RStair, RWall } from "./ir.js";
 import {
   elementKey,
@@ -221,7 +230,7 @@ import { isPluginElement } from "./ir/side-tables.js";
 import { lex } from "./lexer.js";
 import type { ResolvedLevel } from "./ir.js";
 import { keepResultsOf } from "./ir/side-table-reads.js";
-import type { KeepAt, KeepResult } from "./keep.js";
+import { type KeepAt, type KeepResult, planIdOf } from "./keep.js";
 import { mmNumber } from "./keep-mm.js";
 import { keepResidualNumber } from "./keep-rows.js";
 import { keepHalfOf } from "./keep-summary.js";
@@ -248,7 +257,7 @@ import { compileUncached } from "./compile-uncached.js";
 import { SCENE_MEMO_MAX } from "./scene-memo.js";
 import { expectScene } from "./scene-memo-read.js";
 import type { CompileOptions, CompileResult } from "./types.js";
-import { courtyardsOf, diffWallNameOf } from "./wall-phrase-diff.js";
+import { derivedRingsOf, diffWallNameOf } from "./wall-phrase-diff.js";
 import { pushAll } from "./many.js";
 
 /** The longest `why` chain reported; a longer one ends with `truncated: true`. A count. */
@@ -357,7 +366,7 @@ export interface ImpactChange {
   area_m2?: ImpactAreaDelta;
   /** A room only, when `describe()` gives its net area on each side it is on (RM9.46, appended). */
   net_area_m2?: ImpactAreaDelta;
-  /** A door, window or cased opening that `id_deltas` leaves undecided (RM9.491, appended): the row pairs in
+  /** A door, window, cased opening or outdoor surface that `id_deltas` leaves undecided (RM9.491, appended): the row pairs in
    *  the order written, so it may compare two different openings. */
   by_number?: true;
 }
@@ -393,7 +402,8 @@ export interface ImpactHeld {
   because_omitted?: "budget";
 }
 
-/** A top-level `let` whose expression changed, directly or through a `let` it reads. */
+/** A `let` or assignment whose text changed, or whose value did through a name it reads: one entry for each
+ *  place of the source that binds it, so two scopes can each have a `W`. */
 export interface ImpactLet {
   name: string;
   /** The expression as written on each side (absent on the side that lacks the `let`). */
@@ -437,6 +447,8 @@ export interface KeepImpact {
   /** Which keep of this text on its storey it is, from 1 in source order (a `for` loop's repeats
    *  are told apart by it; the match key with the storey and the text). */
   occurrence: number;
+  /** The `place`d instance it was checked in, when a component's body wrote it. */
+  instance?: string;
   /** The reported residual in mm on each side it exists on (`before` absent when added,
    *  `after` absent when removed). */
   residual_mm: { before?: number; after?: number };
@@ -505,7 +517,15 @@ export interface ImpactReport {
   /** Present only when the step budget left out the row of a before-side wall or piece of furniture,
    *  its contacts included (RM9.506): `held` may miss a contact then too. */
   contacts_omitted?: "budget";
-  diagnostics: { broke: ImpactDiagnostic[]; healed: ImpactDiagnostic[]; unchanged_count: number };
+  diagnostics: {
+    broke: ImpactDiagnostic[];
+    healed: ImpactDiagnostic[];
+    unchanged_count: number;
+    /** The errors both sides have (RM2.3, appended), as the after side raises them: they are among
+     *  `unchanged_count`. Absent when there is none, so on most plans that resolve on both sides
+     *  (`E_DRAWING_LIMIT` is raised after a plan resolved). */
+    unchanged_errors?: ImpactDiagnostic[];
+  };
   /** The keeps, matched across the sides; present only when both sides resolve and either
    *  declares a keep (see the module header). */
   keeps?: ImpactKeeps;
@@ -539,13 +559,6 @@ export interface ImpactReport {
 // ---------------------------------------------------------------------------------------
 // One side
 
-interface LetFact {
-  key: string;
-  reads: Set<string>;
-  /** The first top-level `let`'s expression text, and the first `let`'s anywhere in the source. */
-  topText: string;
-  anyText: string;
-}
 /** A changed binding, briefly: `4000 → 4500`, `reads W`, or `changed` when it has no text. */
 const letChangePhrase = (l: ImpactLet): string =>
   l.reads
@@ -553,7 +566,6 @@ const letChangePhrase = (l: ImpactLet): string =>
     : l.before === undefined && l.after === undefined
       ? "changed"
       : `${l.before ?? "(none)"} → ${l.after ?? "(none)"}`;
-const textOf = (l: LetFact | undefined): string | undefined => (l ? l.topText || l.anyText || undefined : undefined);
 
 interface Side {
   /** The facts read so far, by storey, and what they spent of the side's one budget. */
@@ -584,10 +596,8 @@ interface Side {
   stmt: Map<string, string>;
   /** What its `strip` gives each room of one (RM9.458), span-blind; the rooms share the text. */
   strip: Map<string, string>;
-  lets: Map<string, LetFact>;
-  /** Each `place`, by instance path: the names its `at` reads, and per component parameter
-   *  the names its argument reads. */
-  places: Map<string, PlaceReads>;
+  /** The id each element has in its own side's trace of bindings, by the key it has here. */
+  traced: Map<string, string>;
   /** Each element's instance path. */
   instance: Map<string, string>;
   axes: Map<string, string>;
@@ -615,121 +625,7 @@ interface Side {
   lock: ResolvedLockSide;
 }
 
-interface PlaceReads {
-  at: Set<string>;
-  args: Map<string, Set<string>>;
-}
-
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-/** Names an expression reads (a `ref` without a dot, a called name), its own `fnlit`
- *  parameters excluded. Linear in the expression. */
-function exprReads(e: Expr, out: Set<string>, bound: ReadonlySet<string> = new Set()): void {
-  if (e.t === "ref" && !e.name.includes(".") && !bound.has(e.name)) out.add(e.name);
-  else if (e.t === "call" && !bound.has(e.callee)) out.add(e.callee);
-  const inner = e.t === "fnlit" ? new Set([...bound, ...e.params]) : bound;
-  for (const c of exprChildren(e)) exprReads(c, out, inner);
-}
-
-/** The expression text of a `let NAME = <expr>` statement as written. */
-function letText(source: string, s: LetNode): string {
-  if (!s.span) return "";
-  const text = source.slice(s.span.start, s.span.end);
-  const eq = text.indexOf("=");
-  return eq < 0 ? text : text.slice(eq + 1).trim();
-}
-
-/**
- * Every bound name of the plan, by name: a `let` or reassignment anywhere (the root body, a
- * block, a component body), a `for` variable (it reads its range) and a component parameter
- * (it reads the arguments every `place`/call passes it). A name bound in several places is one
- * entry whose `key` joins them in walk order and whose `reads` is their union, so the name, not
- * the binding, is what changes (PS4.7). `text` is the expression of the first top-level `let`
- * of that name in the compiled source, else of the first `let` there; empty otherwise.
- *
- * Also, by instance path (`west`, `west.inner`), what each `place … as <alias> at (x, y)`
- * reads: the names in its `at`, which move every element of the instance, and per component
- * parameter the names its argument reads, which reach only the elements that read that
- * parameter (resolved per instance in `edges`, so two instances' arguments stay apart there).
- *
- * Linear in the statements and their expressions; each component body is walked once for its
- * bindings, and once per instance path for its places (a component on the current path is not
- * re-entered, so a self-placing component, already `E_RECURSION`, cannot loop).
- */
-function bindingsOf(
-  source: string,
-  plan: PlanNode | undefined,
-): { lets: Map<string, LetFact>; places: Map<string, PlaceReads> } {
-  const lets = new Map<string, LetFact>();
-  const places = new Map<string, PlaceReads>();
-  if (!plan) return { lets, places };
-  const comps = new Map<string, ComponentDef>();
-  const seen = new Set<ComponentDef>();
-  const collect = (m: ReadonlyMap<string, ComponentDef> | undefined): void => {
-    for (const [n, c] of m ?? []) {
-      if (seen.has(c)) continue;
-      seen.add(c);
-      if (!comps.has(n)) comps.set(n, c);
-      collect(c.scope);
-    }
-  };
-  collect(plan.components);
-  const bind = (name: string, part: string, value: Expr | undefined, text: string, top: boolean): void => {
-    const prev = lets.get(name);
-    const reads = prev?.reads ?? new Set<string>();
-    if (value) exprReads(value, reads);
-    reads.delete(name);
-    lets.set(name, {
-      key: `${prev ? `${prev.key};` : ""}${part}`,
-      reads,
-      topText: prev?.topText || (top ? text : ""),
-      anyText: prev?.anyText || text,
-    });
-  };
-  const argsOf = (callee: string, args: readonly Expr[]): void => {
-    const def = comps.get(callee);
-    if (!def) return;
-    def.params.forEach((p, k) => {
-      const a = args[k];
-      bind(p, `arg:${a ? keyOf(a) : ""}`, a, "", false);
-    });
-  };
-  const walk = (body: readonly Statement[], top: boolean, file: string | undefined): void => {
-    for (const s of body) {
-      if (s.kind === "let" || s.kind === "assign") {
-        const text = s.kind === "let" && file === undefined ? letText(source, s) : "";
-        bind(s.name, `${s.kind}:${keyOf(s.value)}`, s.value, text, top);
-      } else if (s.kind === "for") bind(s.varName, `for:${keyOf(s.iter)}`, s.iter, "", false);
-      else if (s.kind === "place" || s.kind === "instance") argsOf(s.name, s.args);
-      for (const b of statementBodies(s)) walk(b, false, file);
-    }
-  };
-  walk(plan.body, true, undefined);
-  for (const c of seen) walk(c.body, false, c.file);
-  const walkPlaces = (body: readonly Statement[], prefix: string, stack: ReadonlySet<string>): void => {
-    for (const s of body) {
-      if (s.kind === "place") {
-        const path = prefix ? `${prefix}.${s.alias}` : s.alias;
-        const at = new Set<string>();
-        exprReads(s.at.x, at);
-        exprReads(s.at.y, at);
-        const def = comps.get(s.name);
-        const args = new Map<string, Set<string>>();
-        def?.params.forEach((p, k) => {
-          const reads = new Set<string>();
-          const a = s.args[k];
-          if (a) exprReads(a, reads);
-          args.set(p, reads);
-        });
-        places.set(path, { at, args });
-        if (def && !stack.has(s.name)) walkPlaces(def.body, path, new Set([...stack, s.name]));
-      }
-      for (const b of statementBodies(s)) walkPlaces(b, prefix, stack);
-    }
-  };
-  walkPlaces(plan.body, "", new Set());
-  return { lets, places };
-}
 
 function nameOf(e: ResolvedElement): { name: string; derived: boolean } {
   if (e.kind === "walls")
@@ -740,12 +636,6 @@ function nameOf(e: ResolvedElement): { name: string; derived: boolean } {
   }
   return { name: e.id, derived: false };
 }
-
-/** `west.inner` → `west`; `west` → `` (the root). */
-const parentPath = (path: string): string => {
-  const k = path.lastIndexOf(".");
-  return k < 0 ? "" : path.slice(0, k);
-};
 
 /**
  * @internal One compile whose Scene the `lint()` of the same source then reads (`src/scene-memo.ts`),
@@ -773,10 +663,13 @@ function sideDiagnostics(
   ];
 }
 
+/** What `compile()` said of a side. */
+const compiledOf = (side: Side): Diagnostic[] =>
+  side.diagnostics.filter((x) => x.channel === "compile").map((x) => x.d);
+
 function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagnostic[]): Side {
   const aopts: DescribeOptions = { world: opts.world, plugins: opts.plugins };
   const { ir, levels, plan } = resolvePlan(source, aopts);
-  const bound = bindingsOf(source, plan);
   const keeps = ir ? keepResultsOf(ir, levels) : undefined;
   const side: Side = {
     depends: { spent: { steps: 0 }, read: new Map() },
@@ -785,8 +678,6 @@ function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagn
     ir,
     allElements: ir ? (levels.length > 0 ? levels.flatMap((l) => l.ir.elements) : ir.elements) : [],
     diagnostics: sideDiagnostics(source, opts, Math.max(1, levels.length), compiled),
-    lets: bound.lets,
-    places: bound.places,
     ...(keeps ? { keeps } : {}),
     levels,
     ...emptyIndexes(),
@@ -798,10 +689,7 @@ function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagn
 }
 
 /** The part of a {@link Side} read off one storey, still empty. */
-function emptyIndexes(): Omit<
-  Side,
-  "depends" | "plan" | "ok" | "ir" | "allElements" | "diagnostics" | "lets" | "places" | "levels"
-> {
+function emptyIndexes(): Omit<Side, "depends" | "plan" | "ok" | "ir" | "allElements" | "diagnostics" | "levels"> {
   return {
     rows: new Map(),
     derivedRows: new Map(),
@@ -815,6 +703,7 @@ function emptyIndexes(): Omit<
     stmt: new Map(),
     strip: new Map(),
     instance: new Map(),
+    traced: new Map(),
     axes: new Map(),
     rooms: new Map(),
     bodies: new Map(),
@@ -826,6 +715,36 @@ function emptyIndexes(): Omit<
     aside: new Map(),
     lock: { elements: new Map(), upper: new Set() },
   };
+}
+
+/** The bindings of both sides, each read off a resolution of its own (`src/impact-bindings.ts`); undefined
+ *  when either was not read whole: a part of the bindings would say that an element did not follow one. */
+function bindingsOf(
+  before: { source: string; side: Side; opts: ImpactOptions },
+  after: { source: string; side: Side; opts: ImpactOptions },
+): BindingChanges | undefined {
+  const defs = definitionsOf(before.side.plan!, after.side.plan!);
+  const a = traceSide(before.source, before.side, defs[0]!, before.opts);
+  const b = a && traceSide(after.source, after.side, defs[1]!, after.opts);
+  return b && new BindingChanges(a, b);
+}
+
+function traceSide(
+  source: string,
+  side: Side,
+  defs: Parameters<typeof bindingSide>[2],
+  opts: ImpactOptions,
+): BindingSide | undefined {
+  const plan = side.plan!;
+  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
+  const { value, trace } = traceScopes(() => resolveAllUnmemoised(plan, registry, opts.world ?? NULL_WORLD));
+  if (trace.exhausted || value.diagnostics.some((d) => d.severity === "error")) return undefined;
+  const storeys = new Map<number | undefined, TracedStorey>();
+  for (const l of value.levels.length > 0 ? value.levels : [{ ir: value.ir, level: undefined }]) {
+    const storey = trace.storeys.get(l.ir);
+    if (storey) storeys.set(l.level, storey);
+  }
+  return bindingSide(source, plan, defs, trace, storeys);
 }
 
 /** One storey's facts from the side's one budget. The storeys below it are charged first, once each,
@@ -888,6 +807,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     // The lowest storeys' comparison reads a whole-plan mark, whatever number each has (RM9.509).
     if (!roofs && (isRoofKind(e.kind) || index?.planLevelOnly(e.kind))) continue;
     side.kind.set(e.id, e.kind);
+    side.traced.set(e.id, e.id);
     if (demolishedRoof(e)) side.demolished.add(e.id);
     if (e.kind === "room") side.rooms.set(e.id, e as RRoom);
     if (e.kind === "furniture") side.bodies.set(e.id, e as RFurniture);
@@ -930,14 +850,15 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
   }
   // Walls (authored and derived) from `ir.walls`, the list `diffPlans` pairs; the first of a
   // repeated id stands for it.
-  const courtyards = courtyardsOf(ir.walls);
+  const rings = derivedRingsOf(ir.walls);
   for (const w of ir.walls) {
     if (side.kind.has(w.id)) continue;
     side.kind.set(w.id, "wall");
+    side.traced.set(w.id, w.id);
     if (!w._derived) side.bodies.set(w.id, w);
     side.fp.set(w.id, keepReads(w));
     // A derived wall as `diffPlans` names it (its `DiffWallFact.name`).
-    side.name.set(w.id, w._derived ? diffWallNameOf(w, courtyards) : w.id);
+    side.name.set(w.id, w._derived ? diffWallNameOf(w, rings) : w.id);
     if (w._instance !== undefined) side.instance.set(w.id, w._instance);
     if (w._derived) side.derived.add(w.id);
     const s = w._derived ? undefined : index?.statement(w.span, w._file);
@@ -1063,6 +984,8 @@ export function impactOf(
   opts: ImpactOptions,
   compiled?: { before: readonly Diagnostic[]; after: readonly Diagnostic[] },
   seen?: ImpactSeen,
+  /** Do not read the bindings: they ran out part way through the report (below). */
+  unread = false,
 ): ImpactReport {
   const beforeOpts: ImpactOptions = { ...opts, world: opts.beforeWorld ?? opts.world };
   const A = readSide(before, beforeOpts, compiled?.before);
@@ -1076,11 +999,16 @@ export function impactOf(
     indexElements(A, beforeOpts);
     indexElements(B, opts);
   });
-  const compared = ok && "value" in elements;
+  const lets =
+    ok && !unread && "value" in elements
+      ? bindingsOf({ source: before, side: A, opts: beforeOpts }, { source: after, side: B, opts })
+      : undefined;
+  const compared = lets !== undefined;
   const match = compared ? alignFurniture(A, B) : undefined;
   // Asked before the pairing below moves a private key.
   const sentTo = match && sameElements(A, B) ? furnitureSentTo(match.pairs) : undefined;
   const why: WhyBudget = { left: MAX_WHY_STEPS, chars: MAX_EVAL_STEPS, unlisted: new Set() };
+  if (ok && "value" in elements && !lets) why.untraced = true;
   const keeps = ok && (A.keeps || B.keeps) ? withStepMeter(0, () => keepDelta(A, B, why)) : undefined;
   const keepsOmitted = !!keeps && "signal" in keeps;
   const report: Omit<ImpactReport, "coverage"> = {
@@ -1121,18 +1049,22 @@ export function impactOf(
     if (compared) {
       const rows = alignRoofs(A, B, areas.roofs, displayIds);
       if (areas.renames) alignRenames(A, areas.renames, displayIds);
-      const lets = letChanges(A, B);
-      report.lets = [...lets.values()].sort((x, y) => cmp(x.name, y.name));
+      report.lets = lets.lets;
       const [low, high] = [lowestOf(A), lowestOf(B)];
       openings = low === high ? alignOpenings(A, B, ids?.(low ?? null), displayIds) : undefined;
       const read = openings?.moves.size ? { ...diff, openings: areas.openings!(openings.moves) } : diff;
-      buildChanges(A, B, read, report, areas, rows, displayIds, lets, why);
+      buildChanges(A, B, read, report, areas, rows, displayIds, lets.storeys(low, high), lets, why);
       markNumbered(A, B, report.changed, openings);
       if (others)
         above = otherStoreys(A, B, others, beforeOpts, opts, areas, ids, lets, why, upper, match?.pairs.loops);
     }
     if (diff.ok) totals = { totals: totalsOf(areas) };
   }
+  // The reads above count on the traces' own work. When one ran out on any storey, names were missed, and a
+  // row says a cause it did not have or none at all. The pairing has moved both sides' keys by then, so the
+  // report is made again, once, as it is for a side that was not read whole. The compiles are not repeated.
+  if (lets?.exhausted)
+    return impactOf(before, after, opts, { before: compiledOf(A), after: compiledOf(B) }, seen, true);
   report.diagnostics = diagnosticDelta(
     A,
     B,
@@ -1227,7 +1159,7 @@ function otherStoreys(
   opts: ImpactOptions,
   areas: DiffAreas,
   ids: ReturnType<typeof idRows>,
-  lets: ReadonlyMap<string, ImpactLet>,
+  lets: BindingChanges,
   why: WhyBudget,
   findings: UpperFindings,
   loops: FurnitureMatch["pairs"]["loops"] | undefined,
@@ -1256,7 +1188,7 @@ function otherStoreys(
       chargeSteps(8 * both);
       const openings = alignOpenings(a, b, ids?.(level), displayIds);
       const diff = openings?.moves.size ? { ...read.diff, openings: read.areas.openings!(openings.moves) } : read.diff;
-      buildChanges(a, b, diff, out, read.areas, undefined, displayIds, lets, why);
+      buildChanges(a, b, diff, out, read.areas, undefined, displayIds, lets.storeys(level, level), lets, why);
       chargeSteps(both + out.changed.length);
       markNumbered(a, b, out.changed, openings);
       // These, `sameElements` and `furnitureSentTo` are a few passes over what `storeySide` charged for.
@@ -1485,7 +1417,20 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
     }
     for (const [k, v] of held) map.set(k, v);
   };
-  for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size, s.stairs, s.aside])
+  for (const m of [
+    s.kind,
+    s.name,
+    s.fp,
+    s.stmt,
+    s.rows,
+    s.bodies,
+    s.instance,
+    s.traced,
+    s.at,
+    s.size,
+    s.stairs,
+    s.aside,
+  ])
     rekey(m as Map<string, unknown>);
   const derived = [...renames].filter(([id, k]) => id !== k && s.derived.has(id));
   for (const [id] of derived) s.derived.delete(id);
@@ -1504,7 +1449,7 @@ function alignOpenings(
   rows: ReadonlyMap<string, IdRow> | undefined,
   displayIds: Map<string, string>,
 ): AlignedOpenings | undefined {
-  const match = pairOpenings(A, B, rows);
+  const match = pairOpenings(A, B, rows, true);
   if (!match) return undefined;
   const { moves, partner, placed } = match;
   if (moves.size > 0) {
@@ -1517,7 +1462,7 @@ function alignOpenings(
     // A new number alone is no change of the opening.
     for (const [x, y] of partner) {
       if (x.id === y.id) continue;
-      const { host: _host, ...rest } = x;
+      const { host: _host, ...rest } = x as typeof x & { host?: unknown };
       A.fp.set(y.id, elementKey({ ...rest, id: y.id } as ResolvedElement));
     }
   }
@@ -1624,32 +1569,6 @@ function stairDetail(before: RStair, after: RStair, detail: string): string {
   return detail === "changed" && withoutRail(before) === withoutRail(after) ? rail : `${detail}; ${rail}`;
 }
 
-/** 1. Bound names: a changed binding, then (at most one pass per name) any name whose
- *  bindings read a changed one. `before`/`after` are the `let` text as written, when there is
- *  one in the compiled source. */
-function letChanges(A: Side, B: Side): Map<string, ImpactLet> {
-  const letNames = [...new Set([...A.lets.keys(), ...B.lets.keys()])].sort(cmp);
-  const lets = new Map<string, ImpactLet>();
-  const texts = (n: string): Pick<ImpactLet, "before" | "after"> => {
-    const a = textOf(A.lets.get(n));
-    const b = textOf(B.lets.get(n));
-    return { ...(a !== undefined ? { before: a } : {}), ...(b !== undefined ? { after: b } : {}) };
-  };
-  for (const n of letNames) if (A.lets.get(n)?.key !== B.lets.get(n)?.key) lets.set(n, { name: n, ...texts(n) });
-  for (let pass = 0; pass < letNames.length; pass++) {
-    let grew = false;
-    for (const n of letNames) {
-      if (lets.has(n)) continue;
-      const reads = [...(B.lets.get(n)?.reads ?? [])].filter((r) => lets.has(r)).sort(cmp);
-      if (reads.length === 0) continue;
-      lets.set(n, { name: n, ...texts(n), reads });
-      grew = true;
-    }
-    if (!grew) break;
-  }
-  return lets;
-}
-
 /** What the steps of one report's rows, all its storeys together, may still take. */
 interface WhyBudget {
   /** The `why` steps it may still list: {@link MAX_WHY_STEPS}. */
@@ -1660,6 +1579,8 @@ interface WhyBudget {
   chars: number;
   /** The rows whose chain stops at an element with no list of its own, for the summary. */
   unlisted: Set<ImpactChange>;
+  /** The bindings of a side could not be read whole, so no element was compared, for the summary. */
+  untraced?: true;
 }
 
 /** Whether `copies` of an author's text of `chars` characters fit in what is left; spent when they do.
@@ -1701,7 +1622,8 @@ function buildChanges(
   areas: DiffAreas,
   roofRows: ReadonlyMap<string, RoofChange | RoofWindowChange> | undefined,
   displayIds: ReadonlyMap<string, string>,
-  lets: ReadonlyMap<string, ImpactLet>,
+  reads: StoreyBindings,
+  lets: BindingChanges,
   budget: WhyBudget,
 ): void {
   // 2. Element and wall changes, by id (internal ids stay internal: `name` is what is shown).
@@ -1821,43 +1743,42 @@ function buildChanges(
   const nameOfId = (id: string): string => B.name.get(id) ?? A.name.get(id) ?? id;
   const isLetNode = (k: string): boolean => k.startsWith("let\u0000");
   const letBriefs = new Map<string, string>();
-  /** Once per name: every step of every row asks, and the text can be long. */
-  const letBrief = (n: string): string => {
-    const known = letBriefs.get(n);
+  /** Once per binding: every step of every row asks, and the text can be long. */
+  const letBrief = (key: string): string => {
+    const known = letBriefs.get(key);
     if (known !== undefined) return known;
-    const l = lets.get(n)!;
+    const l = lets.letOf(lets.of(key));
     const chars = (l.reads ?? [l.before ?? "", l.after ?? ""]).reduce((sum, t) => sum + t.length, 0);
     const text = chars <= MAX_LET_TEXT ? letChangePhrase(l) : l.reads ? LET_READS_IN_LETS : LET_TEXT_IN_LETS;
-    letBriefs.set(n, text);
+    letBriefs.set(key, text);
     return text;
   };
   const axisChanged = (label: string): boolean => A.axes.get(label) !== B.axes.get(label);
   /** A node changed in geometry or value (a relabel does not count). */
   const moves = (key: string): boolean => {
-    if (isLetNode(key)) return lets.has(key.slice(4));
+    if (isLetNode(key)) return true; // only a changed binding is ever a node
     if (key.startsWith("axis\u0000")) return axisChanged(key.slice(5));
     const n = nodes.get(key);
     return n !== undefined && n.change !== "relabeled";
   };
   const brief = (key: string): string => {
-    if (isLetNode(key)) return letBrief(key.slice(4));
+    if (isLetNode(key)) return letBrief(key);
     if (key.startsWith("axis\u0000")) return "moved";
     return nodes.get(key)!.brief;
   };
   const display = (key: string): string => {
-    if (isLetNode(key)) return key.slice(4);
+    if (isLetNode(key)) return lets.of(key).name;
     if (key.startsWith("axis\u0000")) return `axis ${key.slice(5)}`;
     return nameOfId(key);
   };
   const unknownAfter = new Set(B.unknown.map((u) => u.id));
   const omittedIds = (s: Side): Set<string> => new Set(s.unknown.filter((u) => u.reason === "budget").map((u) => u.id));
   const omittedOn = { before: omittedIds(A), after: omittedIds(B) };
-  const placeOf = (path: string): PlaceReads | undefined => B.places.get(path) ?? A.places.get(path);
   /** A node's dependency edges in a fixed order: on, host, axes, params, joins. */
   const edges = (key: string): Array<{ via: ImpactStep["via"]; key: string }> => {
     const out: Array<{ via: ImpactStep["via"]; key: string }> = [];
     if (isLetNode(key)) {
-      for (const r of lets.get(key.slice(4))?.reads ?? []) out.push({ via: "param", key: `let\u0000${r}` });
+      for (const r of lets.reads(lets.of(key))) out.push({ via: "param", key: r.key });
       return out;
     }
     if (key.startsWith("axis\u0000")) return out;
@@ -1868,26 +1789,18 @@ function buildChanges(
     for (const id of row?.on ?? drow?.on ?? []) if (id !== row?.hostWallId) out.push({ via: "on", key: id });
     if (row?.hostWallId !== undefined) out.push({ via: "host", key: row.hostWallId });
     for (const a of row?.axes ?? []) out.push({ via: "axis", key: `axis\u0000${a}` });
-    // Inside a placed instance, a name that is a component parameter of an enclosing instance
-    // stands for what THAT instance's argument reads (resolved outwards, one instance level
-    // per step, so bounded by the path's depth); any other name is the plan-wide binding. The
-    // instance's own `place … at` (and each enclosing one's) moves every element in it.
-    const inst = B.instance.get(key) ?? A.instance.get(key);
-    const params = new Set<string>();
-    const resolve = (name: string, path: string): void => {
-      for (let cur = path; cur !== ""; cur = parentPath(cur)) {
-        const arg = placeOf(cur)?.args.get(name);
-        if (arg) {
-          for (const r of arg) resolve(r, parentPath(cur));
-          return;
-        }
-      }
-      params.add(name);
-    };
-    for (const p of row?.params ?? drow?.params ?? []) resolve(p, inst ?? "");
-    for (let cur = inst ?? ""; cur !== ""; cur = parentPath(cur))
-      for (const r of placeOf(cur)?.at ?? []) resolve(r, parentPath(cur));
-    for (const p of [...params].sort(cmp)) if (lets.has(p)) out.push({ via: "param", key: `let\u0000${p}` });
+    // Each name as the element's own scope and instance bind it, and only where its value there changed; and
+    // what the `place … at` of its instance, and of each round it, reads: that moves every element in it.
+    const inst = B.instance.get(key) ?? A.instance.get(key) ?? "";
+    for (const p of reads.readBy(
+      row?.params ?? drow?.params ?? [],
+      A.traced.get(key),
+      B.traced.get(key),
+      inst,
+      B.derived.has(key) || A.derived.has(key),
+      !nodes.has(key),
+    ))
+      out.push({ via: "param", key: p.key });
     const kind = B.kind.get(key) ?? A.kind.get(key);
     const o = kind ? openingById.get(`${kind}\u0000${key}`) : undefined;
     if (o?.betweenBefore !== undefined)
@@ -1913,7 +1826,10 @@ function buildChanges(
   /** How a node is a root of a chain, or undefined when it is not one. */
   const rootOf = (key: string): ImpactChange["root"] | undefined => {
     if (edited(key)) return "edited";
-    if (isLetNode(key)) return lets.get(key.slice(4))!.reads ? undefined : "let";
+    if (isLetNode(key)) {
+      const p = lets.of(key);
+      return lets.rewritten(p) || lets.reads(p).length === 0 ? "let" : undefined;
+    }
     if (key.startsWith("axis\u0000")) return "axis";
     return undefined;
   };
@@ -2183,6 +2099,8 @@ interface Finding {
   to: readonly string[];
   /** On a storey whose elements are the same: the one that says the same is the same finding (RM9.575). */
   spoken: boolean;
+  /** The floor it is about, when it is about a piece of floor and only sits on an element beside it. */
+  floor?: FloorShape;
   /** The labels its text quotes that both sides have on its storey, in order: two findings that do not
    *  say their element and quote other such labels are not one finding. */
   labels: string;
@@ -2229,6 +2147,45 @@ function pairFindings(
   });
   round(keyOf);
   return { a: as, b: bs, n };
+}
+
+/**
+ * Pair the findings about a piece of floor (`W_FLOOR_UNASSIGNED`) by that floor's shape: the warning sits
+ * on a room beside it, and another room can come to stand there first while the floor stays. The same shape
+ * in the same place first; then the floors that share the most, when that is at least half of the larger.
+ * One that finds no such partner is another floor, whatever it sits on, and is paired with nothing.
+ *
+ * Bound: every pair of one storey's floors (at most `MAX_ENCLOSURE_FACES` a side) costs one step, and
+ * measuring a pair whose boxes meet what `sharedFloor` counts, off one `MAX_EVAL_STEPS` for the report.
+ * Past it a floor is paired by the same shape alone, so one that changed is said as one of each.
+ */
+function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[]; n: number } {
+  const same = pairFindings(as, bs, (x) => (x.floor ? `${x.head}\u0000${floorKey(x.floor)}` : undefined), false);
+  const heads = new Map<string, Finding[]>();
+  for (const y of same.b) if (y.floor) getOrPut(heads, y.head, () => []).push(y);
+  let left = MAX_EVAL_STEPS;
+  const admit = (n: number): boolean => {
+    left -= n;
+    return left > 0;
+  };
+  const near: Array<{ x: Finding; y: Finding; by: number }> = [];
+  for (const x of same.a) {
+    if (!x.floor) continue;
+    for (const y of heads.get(x.head) ?? []) {
+      if (!admit(1)) break;
+      const s = sharedFloor(x.floor, y.floor!, admit);
+      const [p, q] = [x.floor.area, y.floor!.area];
+      if (s !== undefined && 2 * s >= Math.max(p, q)) near.push({ x, y, by: s / (p + q - s) });
+    }
+  }
+  near.sort((m, n) => n.by - m.by);
+  const taken = new Set<Finding>();
+  for (const { x, y } of near) if (!taken.has(x) && !taken.has(y)) taken.add(x).add(y);
+  return {
+    a: same.a.filter((x) => !taken.has(x)),
+    b: same.b.filter((y) => !taken.has(y)),
+    n: same.n + taken.size / 2,
+  };
 }
 
 /**
@@ -2282,8 +2239,8 @@ function pairUntold(untold: Finding[], told: Finding[]): { untold: Finding[]; to
 }
 
 /**
- * What the edit broke and healed (RM2.3, the locating part of PS4.6; RM9.271). Three passes, each over what
- * the one before left:
+ * What the edit broke and healed (RM2.3, the locating part of PS4.6; RM9.271). First the findings about a
+ * piece of floor pair by that floor and by nothing else ({@link pairFloors}); then three passes, each over what the one before left:
  *  1. findings that say their element pair by channel, code, storey and that element (through the pairings
  *     of `keys`, so one follows its piece through a renumbering);
  *  2. on one statement, a finding that does not say which of the statement's elements it is about pairs
@@ -2393,6 +2350,7 @@ function diagnosticDelta(
             stmts.set(at.copies, stmt);
           }
         }
+        const floor = ownerOfSpan(d.span)?.floor;
         const kept = keptLabels(d.level);
         const labels: string[] = [];
         if (kept.size > 0)
@@ -2421,6 +2379,7 @@ function diagnosticDelta(
           head: `${channel}\u0000${out.code}\u0000${d.level ?? ""}`,
           ...(untold ? { could: pieces! } : { piece: at.element ? pieceOf(at.element) : "" }),
           stmt,
+          ...(floor ? { floor } : {}),
           to: (followed !== undefined && at.first && (above ? upper?.sentTo : sentTo)?.get(at.first)) || [],
           spoken: !!sentTo || (!!above && d.level !== undefined && upper!.same.has(d.level)),
           labels: labels.join("\u0000"),
@@ -2429,9 +2388,11 @@ function diagnosticDelta(
   };
   // The findings with the fewest statements to go to are matched first. The sort is stable.
   const all = { a: project(A).sort((p, q) => p.to.length - q.to.length), b: project(B) };
+  const zero = pairFloors(all.a, all.b);
+  const isFloor = (x: Finding): boolean => x.floor !== undefined;
   const one = pairFindings(
-    all.a,
-    all.b,
+    zero.a.filter((x) => !isFloor(x)),
+    zero.b.filter((x) => !isFloor(x)),
     (x) => (x.piece === undefined ? undefined : `${x.head}\u0000${x.piece}`),
     false,
   );
@@ -2444,7 +2405,7 @@ function diagnosticDelta(
     (x) => (x.could ? `${x.head}\u0000${x.stmt}\u0000${x.labels}` : undefined),
     true,
   );
-  let unchanged = one.n + two.n + three.n + four.n;
+  let unchanged = zero.n + one.n + two.n + three.n + four.n;
   const broke = four.b;
   const says = (x: Finding): string => `${x.head}\u0000${x.out.message}`;
   const speaks = !!sentTo || !!upper?.same.size;
@@ -2502,7 +2463,16 @@ function diagnosticDelta(
         const chars = d.among.reduce((n, name) => n + name.length, 0);
         return pays(budget, chars, 2) ? d : { ...d, among: [], among_omitted: "budget" as const };
       });
-  return { broke: sorted(broke.filter((x) => !matched.has(x))), healed: sorted(healed), unchanged_count: unchanged };
+  // What is left of the after side is new; the errors among the rest are why neither side resolves.
+  const [gone, came] = [zero.a.filter(isFloor), zero.b.filter(isFloor)];
+  const fresh = new Set(broke);
+  const kept = sorted(all.b.filter((x) => x.out.severity === "error" && (!fresh.has(x) || matched.has(x))));
+  return {
+    broke: sorted([...broke.filter((x) => !matched.has(x)), ...came]),
+    healed: sorted([...healed, ...gone]),
+    unchanged_count: unchanged,
+    ...(kept.length > 0 ? { unchanged_errors: kept } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -2573,7 +2543,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
   ): Array<{ key: string; base: string; n: number; r: KeepResult }> => {
     const seen = new Map<string, number>();
     return (rs ?? []).map((r) => {
-      const base = `${r.level ?? ""}\u0000${r.keep}`;
+      const base = `${r.level ?? ""}\u0000${r.instance ?? ""}\u0000${r.keep}`;
       const n = seen.get(base) ?? 0;
       seen.set(base, n + 1);
       return { key: `${base}\u0000${n}`, base, n, r };
@@ -2590,7 +2560,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
     const out: string[] = [];
     const levels = r.levels ?? [r.level];
     for (const ref of keepRefsOf(r.node)) {
-      const name = ref.t === "axis" ? `axis ${ref.label}` : ref.t === "room" ? ref.room : ref.id;
+      const name = ref.t === "axis" ? `axis ${ref.label}` : planIdOf(r, ref.t === "room" ? ref.room : ref.id);
       if (out.includes(name)) continue;
       const moved =
         ref.t === "axis"
@@ -2633,6 +2603,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
       grade,
       ...(r.level !== undefined ? { level: r.level } : {}),
       occurrence: x.n + 1,
+      ...(r.instance !== undefined ? { instance: r.instance } : {}),
       residual_mm: residual,
       ...(r.ratio ? { unit: "ratio" as const } : {}),
       ...(unknown ? { unknown } : {}),
@@ -2737,7 +2708,8 @@ function keepLine(k: KeepImpact, named: string): string {
   const grade = typeof k.grade === "string" ? k.grade : `${k.grade.before} → ${k.grade.after}`;
   const level = k.level !== undefined ? `, level ${k.level}` : "";
   const occurrence = k.occurrence > 1 ? `, occurrence ${k.occurrence}` : "";
-  return `  keep ${named} (${grade}${level}${occurrence}): ${residual}${where}${others}${outsideNote}`;
+  const instance = k.instance !== undefined ? `, in ${k.instance}` : "";
+  return `  keep ${named} (${grade}${level}${instance}${occurrence}): ${residual}${where}${others}${outsideNote}`;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -2813,7 +2785,12 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
     for (const l of r.lets) out.push(`  ${l.name}: ${letChangePhrase(l)}`);
   }
   const omitted = r.coverage.elements.reason === "budget";
-  if (omitted) out.push("Elements not compared (plugin value exceeds comparison budget)");
+  if (omitted)
+    out.push(
+      budget.untraced
+        ? "Lets and elements not compared (what bound their names was not read whole: comparison budget exhausted)"
+        : "Elements not compared (plugin value exceeds comparison budget)",
+    );
   else head("Changed", r.changed.length);
   const changed = (c: ImpactChange): void => {
     out.push(`  ${who(c, own(c.name))} ${c.detail}`);
@@ -2919,6 +2896,7 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
   diag("Broke", r.diagnostics.broke);
   diag("Healed", r.diagnostics.healed);
   out.push(`Unchanged diagnostics: ${r.diagnostics.unchanged_count}`);
+  if (r.diagnostics.unchanged_errors) diag("Errors both sides have", r.diagnostics.unchanged_errors);
   if (r.keeps) {
     const keeps = (title: string, ks: KeepImpact[], always: boolean): void => {
       if (!always && ks.length === 0) return;

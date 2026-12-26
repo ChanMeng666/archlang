@@ -64,6 +64,7 @@ import {
 } from "../sheet-tables.js";
 import { inkWidth } from "../text-metrics.js";
 import { maxOf } from "../many.js";
+import { nameOrId } from "../element-name.js";
 
 /** The CAD layer of the table: area (`AREA`), the WoFlV figures (`WOFL`). */
 export const WOFLV_TABLE_LAYER = "A-AREA-WOFL";
@@ -167,7 +168,7 @@ function cellsOf(
   if (!lined(facts, measured, ir)) return undefined;
   const num = cellOf(text);
   const names = new Map(
-    ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => [r.id, r.label ?? r.id] as const),
+    ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => [r.id, nameOrId(r)] as const),
   );
   const used = new Set<Mark>();
   let enclosure = false;

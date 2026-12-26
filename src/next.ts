@@ -76,6 +76,8 @@ export interface NextItem {
   file?: string;
   /** The storey that raised it, on a multi-storey plan. */
   level?: number;
+  /** The `place`d instance a broken `keep` was checked in, when a component's body wrote it. */
+  instance?: string;
   /** What to do: the diagnostic's first hint, else its catalogued fix; the intent violation's
    *  correction prompt; or the taste criterion, its score and its source. */
   hint?: string;
@@ -164,6 +166,7 @@ function fromDiagnostic(tier: NextTier, d: Diagnostic): NextItem {
   if (d.span) out.span = [d.span.start, d.span.end];
   if (d.file !== undefined) out.file = d.file;
   if (d.level !== undefined) out.level = d.level;
+  if (d.code === "W_KEEP_VIOLATED" && d.instance !== undefined) out.instance = d.instance;
   const hint = d.hints?.[0] ?? (d.code ? ERROR_CATALOG[d.code]?.fix : undefined);
   if (hint) out.hint = hint;
   return out;
@@ -209,7 +212,9 @@ export function nextDiagnostic(input: NextInput): NextItem | null {
   if (soft) {
     const out: NextItem = { tier: "intent", code: "W_KEEP_VIOLATED", message: soft.message! };
     if (soft.node.span) out.span = [soft.node.span.start, soft.node.span.end];
+    if (soft.file !== undefined) out.file = soft.file;
     if (soft.level !== undefined) out.level = soft.level;
+    if (soft.instance !== undefined) out.instance = soft.instance;
     if (soft.hints?.[0]) out.hint = soft.hints[0];
     return out;
   }

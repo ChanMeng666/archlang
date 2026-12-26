@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Added
+
+- A garage door that writes `lift` (card RM9.340, asked for in #1980) opens in the preview the way it says: the panel
+  goes up the wall's inner face and turns level into the room, at the head for `standard`, the written length over it
+  for `high`, and not at all for `vertical`. It is built in sections about 500 mm high (24 at most on either side of
+  the turn, higher ones in a panel that would need more), with a joint where it turns, so no section of an open panel
+  is tilted. The number is a drafting default, in a `door-lift-sections` row. It goes through a roof or a wall in its
+  way: compare the figures in the core's `describe()`. The model and every file stay closed, as for the other doors.
+  Scene3D has a new optional field, `lift`, on such a door alone, from the core's own figures; the schema of 0.17.0
+  refuses a scene that has it. A door without the clause, and every door beside core 1.79.0 or earlier, is built and
+  moves as before, byte for byte.
+
+### Changed
+
+- The facts line of the replay (`archlang3d view --replay`) counts halls, entries, storage, utility rooms and garages
+  apart from the rooms ([#2458](https://github.com/ChanMeng666/archlang/issues/2458)): "10 rooms", then "15 other
+  spaces (halls, storage, utility)", where it said "25 rooms". The uses are `describe()`'s, and a room counts as an
+  other space only when all of its uses are such; one with no use stays a room. Both floor areas then say "all spaces".
+  A plan with no such space keeps its line. `ReplayFacts.rooms` is still every room; the new optional `otherSpaces`
+  says how many are other spaces, and of which kinds. For a program that reads the strip: `StripItem.id` has the new
+  value `"other-spaces"`, and a plan with other spaces only has no `"rooms"` item.
+
 ## [0.17.0] - 2026-12-26
 
 Beside core 1.79.0 a wall end that nothing meets stops at its last point, where it ran on by half the wall's thickness,

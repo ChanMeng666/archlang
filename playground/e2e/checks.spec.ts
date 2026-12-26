@@ -549,22 +549,36 @@ test.describe("checks", () => {
     expect(await viewOf(page)).toBe(fitted);
   });
 
-  test("a finding on one of several copies moves nothing and says why it is not ringed", async ({ page }) => {
+  test("a finding on one of several copies rings exactly its own copy and moves the view to it", async ({ page }) => {
+    const { resolvePlan } = await loadCore();
     const sheet = (await review())(COPIES);
     if ("kind" in sheet) throw new Error(sheet.kind);
-    const m = sheet.marks.find((x) => x.unringed?.reason === "repeated")!;
+    const rooms = resolvePlan(COPIES).ir!.elements.filter((e) => e.kind === "room");
+    // Rooms of one statement, a finding on each, and none that cannot say its room.
+    expect(sheet.marks.filter((m) => m.unringed?.reason === "repeated")).toEqual([]);
+    const own = sheet.marks.filter((m) => m.code === "W_BEDROOM_NO_WINDOW");
+    expect(new Set(own.map((m) => m.ringed.map((r) => r.id).join())).size).toBe(rooms.length);
     await page.goto(`/${await shareHash(COPIES)}`);
     await waitForPlan(page);
     await turnOn(page);
     const more = page.locator(".checks-more");
     if (await more.count()) await more.click();
-    const item = page.locator(`.checks-list button[data-n="${m.n}"]`);
-    await expect(item).toContainText("copies of a repeated statement");
-    const before = await viewOf(page);
-    await item.click();
-    await expect(item).toHaveAttribute("aria-current", "true");
-    await expect(page.locator(".pz-stage svg g.pg-checks-hl rect")).toHaveCount(0);
-    expect(await viewOf(page)).toBe(before);
+    for (const m of own) {
+      const item = page.locator(`.checks-list button[data-n="${m.n}"]`);
+      await expect(item).not.toContainText("Not ringed");
+      await dragDrawing(page, 900, 0);
+      const before = await viewOf(page);
+      await item.click();
+      await expect(item).toHaveAttribute("aria-current", "true");
+      const ring = page.locator(".pz-stage svg g.pg-checks-hl rect");
+      await expect(ring).toHaveCount(1);
+      await expect.poll(() => seen(page)).toBe(true);
+      expect(await viewOf(page)).not.toBe(before);
+      // The ring on the page stands round the very room its finding names, and round no other.
+      const [x, w] = [Number(await ring.getAttribute("x")), Number(await ring.getAttribute("width"))];
+      const room = rooms.find((r) => r.id === m.ringed[0]!.id) as { at: { x: number }; size: { w: number } };
+      expect(Math.abs(x + w / 2 - (room.at.x + room.size.w / 2))).toBeLessThan(500);
+    }
   });
 
   test("over the drawing the list leads with one finding and how many more; the Checks tab lists all", async ({

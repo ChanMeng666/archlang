@@ -126,6 +126,7 @@ import { type Frame, makeFrame, transformDeg, transformRect, tryTransformElement
 import { inverse } from "./frame-inverse.js";
 import { type OriginView, SAME_MM, tidy, viewFrom, viewsOf } from "./repair-origin.js";
 import type { ResolvedLevel, ResolvedPlan, RWall, RColumn, RDoor, RRoom, ROpening, RFurniture, RVoid } from "./ir.js";
+import { planIdOf } from "./keep.js";
 import { keepResultsOf } from "./ir/side-table-reads.js";
 import type {
   ComponentDef,
@@ -141,6 +142,7 @@ import type { Expr } from "./expr.js";
 import { openRunsOf } from "./analyze/access-graph.js";
 import { voidPieces } from "./elements/void.js";
 import { maxOf, pushAll } from "./many.js";
+import { echoName, nameOrId } from "./element-name.js";
 
 /** Intrusion (mm) past which a piece counts as colliding with a wall — mirrors lint. */
 const SLACK_MM = 30;
@@ -1544,15 +1546,16 @@ export function sourceConflicts(source: string, opts: AnalyzeOptions = {}, withS
   const keeps = ir ? keepResultsOf(ir, levels) : undefined;
   const seen = new Map<string, number>();
   for (const r of keeps ?? []) {
-    const base = `${r.level ?? ""}|keep|${r.keep}`;
+    const base = `${r.level ?? ""}|keep|${r.instance !== undefined ? `${r.instance}|` : ""}${r.keep}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
     if (r.grade !== "hard" || r.holds) continue;
     const level = `${r.level ?? ""}`;
     conflicts.set(`${base}|${n}`, {
-      refs: r.targets,
+      refs: r.targets.map((t) => planIdOf(r, t)),
       level,
-      would: () => `break the hard keep \`keep ${r.keep}\` (W_KEEP_VIOLATED)`,
+      would: () =>
+        `break the hard keep \`keep ${r.keep}\`${r.instance !== undefined ? ` of instance \`${r.instance}\`` : ""} (W_KEEP_VIOLATED)`,
     });
   }
   return { conflicts, at };
@@ -2666,7 +2669,7 @@ function repairStorey(
         { rooms: roomEls, walls, doors, openings: openingEls },
       ).solids
     : [];
-  const labelOf = new Map(roomEls.map((r) => [r.id, r.label ?? r.id]));
+  const labelOf = new Map(roomEls.map((r) => [r.id, echoName(nameOrId(r))]));
 
   /** Circulation for the current arrangement, with piece `overrideIdx` at `pos`. */
   const closets = reachInRooms(lintCtx);

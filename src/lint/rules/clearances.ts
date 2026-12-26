@@ -65,6 +65,7 @@ import { floorColumns } from "../standing-columns.js";
 import { pairReads } from "../pair-steps.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { cite } from "../rule-ref.js";
+import { echoLabel, pieceName } from "../../element-name.js";
 
 /**
  * The subject of a message: "The fridge in Kitchen" when the piece's room has a label, else
@@ -73,18 +74,18 @@ import { cite } from "../rule-ref.js";
  */
 function subject(f: RFurniture, name: string, ctx: LintContext): string {
   const room = roomOf(f, ctx);
-  if (room?.label !== undefined) return `The ${name} in ${room.label}`;
+  if (room?.label) return `The ${name} in ${echoLabel(room)}`;
   return `${/^[aeiou]/i.test(name) ? "An" : "A"} ${name}`;
 }
 
 /** A WC named as a person would: its label, else "WC" (or "toilet", the word the plan used). */
-const wcName = (f: RFurniture): string => f.label ?? (f.category === "toilet" ? "toilet" : "WC");
+const wcName = (f: RFurniture): string => echoLabel(f) ?? (f.category === "toilet" ? "toilet" : "WC");
 
 /** What stands beside a WC, in prose (no id) and in a hint (with one). */
 function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string; hint: string } {
   switch (o.kind) {
     case "furniture":
-      return { prose: `the ${o.piece.label ?? o.piece.category}`, hint: `"${o.piece.id}"` };
+      return { prose: `the ${pieceName(o.piece)}`, hint: `"${o.piece.id}"` };
     case "wall":
       return {
         prose: `${/^[aeiou]/i.test(o.seg.category) ? "an" : "a"} ${o.seg.category} wall`,
@@ -379,7 +380,7 @@ export const furnitureOverWindow: LintRule = {
         if (!tall && !isFloorLength(w)) continue;
         const cover = (tall ? windowCover : lowUnitCover)(band, rectOf(f), tol);
         if (cover === null) continue;
-        const name = f.label ?? f.category;
+        const name = pieceName(f);
         /** The hint with the general advice, and with the slide in its place when one fits. */
         const hints = (general: string, hint: (move: string) => string): string[] => {
           if (!slideOwed) return [hint(general)];
@@ -644,7 +645,7 @@ export const hobFridgeGap: LintRule = {
           ? ""
           : ` (${deficitMm(long, near.gap).short} mm leaves the ${deficitMm(long, 0).required} mm of worktop \`W_HOB_NO_LANDING\` asks for on one side)`;
       const d = deficitMm(need, near.gap);
-      const byName = by.label ?? by.category;
+      const byName = pieceName(by);
       out.push(
         cite(ctx.rules, "hobLandingMm", {
           severity: "warning",
@@ -827,7 +828,7 @@ export const hobNoLanding: LintRule = {
           severity: "warning",
           code: "W_HOB_NO_LANDING",
           ...ctx.at(f),
-          message: `${subject(f, f.label ?? f.category, ctx)} has ${has(lo)} mm of worktop on one side and ${has(hi)} mm on the other; a cooking surface needs ${needs} to land a pan on.`,
+          message: `${subject(f, pieceName(f), ctx)} has ${has(lo)} mm of worktop on one side and ${has(hi)} mm on the other; a cooking surface needs ${needs} to land a pan on.`,
           hints: [
             `${capFirst(pieceRef(f, ctx))} lands on ${has(lo)} mm and ${has(hi)} mm of worktop (the ruleset's ${figures}, NKBA guideline 17): ${
               paste === null
@@ -846,5 +847,5 @@ export const hobNoLanding: LintRule = {
 function pieceRef(f: RFurniture, ctx: LintContext): string {
   if (f._idAuthored === true) return `"${f.id}"`;
   const room = roomOf(f, ctx);
-  return `the ${f.label ?? f.category}${room ? ` in "${ctx.labelOf(room)}"` : ""}`;
+  return `the ${pieceName(f)}${room ? ` in "${ctx.labelOf(room)}"` : ""}`;
 }

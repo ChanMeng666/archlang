@@ -35,6 +35,8 @@ import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
 import type { Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { parse } from "./parser.js";
+import { writtenLabel } from "./element-name.js";
+import type { RRoom } from "./ir.js";
 import { lex } from "./lexer.js";
 import { isLexWord } from "./lex-word.js";
 import { eachExpr, eachStatement, statementBodies } from "./cursor-walk.js";
@@ -68,6 +70,8 @@ interface IdIndex {
   diagnostics: Diagnostic[];
   /** Where each reference the resolution looked up begins (the whole dotted name's first byte). */
   read: Set<number>;
+  /** The spans of the rooms resolved with no name of their own: no `label`, or an empty one. */
+  unlabelled: Span[];
   /** Where each statement expansion ran begins. */
   reached: Set<number>[];
 }
@@ -109,11 +113,16 @@ function buildIndex(source: string, registry: Registry): IdIndex | undefined {
   );
   // The two categories `walls from rooms` gives the walls it derives, then every authored one.
   const categories = new Set<string>(["exterior", "partition"]);
+  const unlabelled: Span[] = [];
   for (const ir of value.levels.length > 0 ? value.levels.map((l) => l.ir) : value.ir ? [value.ir] : [])
-    for (const e of ir.elements) if (e.kind === "wall") categories.add(e.category);
+    for (const e of ir.elements) {
+      if (e.kind === "wall") categories.add(e.category);
+      if (e.kind === "room" && e._file === undefined && e.span && writtenLabel(e as RRoom) === undefined)
+        unlabelled.push(e.span);
+    }
   const read = new Set<number>();
   const symbols = symbolsOf(source, scopes, read);
-  return { plan, symbols, diagnostics: value.diagnostics, categories, read, reached };
+  return { plan, symbols, diagnostics: value.diagnostics, categories, unlabelled, read, reached };
 }
 
 /**
@@ -215,11 +224,11 @@ export function idDefinition(source: string, offset: number, registry: Registry)
 
 /**
  * Every function the compiler reads a room's name with, which is its `label` or, with none, its
- * id (`label ?? id`): a room's uses and the alias they were read from (`classifyLabelUses`: lint
+ * id (`nameOrId`, `src/element-name.ts`): a room's uses and the alias they were read from (`classifyLabelUses`: lint
  * rules, `keep`, headroom, the alias warning), open air (`namesOpenAir`), whether the plan is a
  * dwelling (`nonResidentialWord`, `src/analyze/dwelling.ts`) and the circulation targets
  * (`matchesLivingDining`, `src/analyze/nav-grid.ts`). `test/id-readers.test.ts` holds every
- * `label ?? id` of `src/` against this list.
+ * `nameOrId` of `src/` against this list.
  */
 export const ID_TEXT_READERS = { classifyLabelUses, matchesLivingDining, namesOpenAir, nonResidentialWord };
 
@@ -403,11 +412,14 @@ export function renameId(
       refused: `"${index.categories.has(old) ? old : newName}" is also a wall category here, and a reference may mean either`,
     };
 
-  // A room with no `label` is read by its id wherever the compiler reads a room's name.
+  // A room with no `label`, or an empty one, is read by its id wherever the compiler reads a room's name.
   const named = idNameAt(index.plan, target.decl.start);
-  if (target.kind === "room" && named && named.node.label === undefined && readAs(old) !== readAs(newName))
+  const byId =
+    named !== undefined &&
+    (named.node.label === undefined || index.unlabelled.some((s) => inside(s, target.decl.start)));
+  if (target.kind === "room" && byId && readAs(old) !== readAs(newName))
     return {
-      refused: `this room has no \`label\`, so its id is read for what the room is, and "${newName}" reads differently from "${old}"; give the room a \`label\` first`,
+      refused: `this room ${named?.node.label === undefined ? "has no `label`" : "has an empty `label`"}, so its id is read for what the room is, and "${newName}" reads differently from "${old}"; give the room a \`label\` first`,
     };
   const unseen = stray(index, source, old) ?? stray(index, source, newName);
   if (unseen !== undefined) return { refused: unseen };

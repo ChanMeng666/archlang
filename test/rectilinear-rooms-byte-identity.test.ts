@@ -80,6 +80,8 @@ import { rectilinear } from "../src/room-tiling.js";
 import { NULL_WORLD, type World } from "../src/world.js";
 import { type LawApi, lawDigest, lawRows, ROOT } from "./helpers/rectilinear-rooms-law.js";
 import { SCENE_AND_STEPS } from "./corpus-digests/scene-and-steps.js";
+import { digestTable } from "./helpers/digest-table.js";
+import { WALLS_FROM_ROOMS_ALIASES } from "./tables/walls-from-rooms-plans.js";
 
 const stepsOf = (src: string, world: World | undefined): number => {
   clearResolveCache();
@@ -134,6 +136,26 @@ const ALL_ROWS = lawRows(ROOT);
 const ROWS = ALL_ROWS.filter((r) => !AFTER_THE_FORM.includes(r.name));
 const worldOf = (dir: string | undefined): World | undefined => (dir ? makeNodeWorld(dir) : undefined);
 
+// Each twin still exercises its own source and World. Only its expected digest follows the file.
+const WALLS = digestTable("rectilinear rooms", [
+  // Keep a blank line between digest rows (corpus-digests.test.ts).
+  // RM9.299: fridge redrawn (was 3c374094). net room stamps and basis note (was 38353e43); CV11-examples (was 45b54b55): example source edited (hob landings added)
+  ["b03c9c75638256f03c45466822ca38dfbbacd48fd8d94e9a2cd12f2abe525cff", "test/walls-from-rooms/studio.arch"],
+
+  // RM9.299: fridge redrawn (was ba11c4eb). net room stamps and basis note (was 57a133d4); H10: +6 ring scan, +0 overlap; RM1.4: snapping is now reported (this test plan's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was c37b6759); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was 23caf64c); CV13 (was dce94a8b): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was 08bc5c16): example source edited (hob landings added)
+  ["762b02a4e40c35b039d89747bb5f902b3839854608fa71755ebc07c9e7113333", "test/walls-from-rooms/two-bed.arch"],
+
+  // RM1.5b: a printed negative half rounds away from zero (was a5c93b69). net room stamps and basis note (was e34ebf0b)
+  [
+    "0b785d385c94ea9cdb4c03e56a197dbf3d1fd6367e1bbd1a81ca149f3a73f13b",
+    "test/walls-from-rooms/widen-after-authored.arch",
+  ],
+
+  // net room stamps and basis note (was 926ffff7)
+  ["69713b0bd12062487ac618fe974b2567d98d34f4ccc593dcf89f34f943a684c5", "test/walls-from-rooms/widen.arch"],
+  ...WALLS_FROM_ROOMS_ALIASES,
+]);
+
 /** Measured at `58c1fc81`, the `H10` rows with those charges applied (see the header): `[digest, row]`. */
 const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   "examples/accessible.arch",
@@ -175,90 +197,109 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   "examples/two-storey.arch",
   // net room stamps and basis note (was c4a585b5)
   ["test/fixtures/axes-grid.arch", "4a178e665d1fa19498f42d0db9e601fd5d1c41cfa04153261b31b91e2a5582be"],
+
   // net room stamps and basis note (was 5336af35); #367, see test/byte-identity-baseline.ts
   ["test/fixtures/chain30.arch", "ff98b8c5af05b29859f0f115caf5f2a4b262832c679d70403edd133d8f84482a"],
+
   // RM1.5b: a printed negative half rounds away from zero (was e5ebd069). net room stamps and basis note (was cbfb99f4)
   ["test/fixtures/dense-bays.arch", "2a30b39fe333267e06248061ab0c0e6645062a1bb512157eca6c9b372c116f6a"],
+
   // RM9.299: fridge redrawn (was ef58fa5c). Net stamp precision (was dac04810). single rounding of room stamps (was ef58fa5c); net room stamps and basis note (was 7f7f4f6d); SR.15 (was 7042ab31); AL6: a new row; E.18 (was 56a59d22), see ./byte-identity-baseline.ts
   ["test/fixtures/dense-office.arch", "0d35966b9c546134463688fc66050f0cace3aa19fe696344ebb2b601196dd5a5"],
+
   // net room stamps and basis note (was 3f9b9379)
   ["test/fixtures/diff-a.arch", "7bc922ed5c9f578fb23d7e9e62afb107c4b487f4efb934e0dde5f8655b60d611"],
+
   // net room stamps and basis note (was def6a188)
   ["test/fixtures/diff-b.arch", "2c6a618fe5114adf37d4f9ceaf57c2c64e9ba66a420481df99b9fcc0981493da"],
+
   // net room stamps and basis note (was 112de470)
   ["test/fixtures/diff-circ-a.arch", "06b82e77a94a566afdb49a84447eadb2995ad81bccf0e267ddd5f4bf3e6d3c81"],
+
   // net room stamps and basis note (was eac0660c)
   ["test/fixtures/diff-circ-b.arch", "d38a689723f5824fd11f93af9564c4f67916eeaf93b11234e2e35fdeb94e4f09"],
+
   // net room stamps and basis note (was fba3413f)
   ["test/fixtures/lock-before.arch", "8d7fc3c3d802154cf7bb86a9ba4f5a865457675bd3b100883863b88c81357bc8"],
+
   // net room stamps and basis note (was cb9b414d)
   ["test/fixtures/lock-partition-moved.arch", "42fc1855b8f348251fd1c5531204c6550743e85ed8fbe30e6bc1f25704e4bd9b"],
+
   // net room stamps and basis note (was 911b2c77)
   ["test/fixtures/lock-window-moved.arch", "68b930457d2bd35f7ec6d6eb8bc2c9886f12ebf956c25edf4fd1910fda7e56b6"],
+
   // RM9.551: lint hints name a change that was tried (was 491aebc4). RM9.552: door hints offer only what fits (was 87b55cda). net room stamps and basis note (was 22c3d60b); RM1.4: the unknown-furniture search is charged to the step meter (+29 steps: `cabinet`, 234 -> 263) (was 947c91d4); AF9 (was ffa5f189): `W_DOORWAY_BLOCKED` on d_d gains a maybe-incorrect move to `at 1570` (its position alone) in lint(); SVG, describe(), the diagnostics and the steps are unchanged, and with that fix taken out the old digest returns
   ["test/fixtures/off-path-bypass.arch", "62f0447400067d310847bd110b977d3a1005cc9cb4b63b83db9b759086cbb9ac"],
+
   // net room stamps and basis note (was 8d32d9e7); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 26996528)
   ["test/fixtures/schedule-sheet.arch", "bc388751bcace6b81657acb0f45e93caea0615361110929dde6d76c5e6468554"],
+
   // net room stamps and basis note (was 36752947); SR.15 (was 2f0c4e2b); #367, see test/byte-identity-baseline.ts
   ["test/fixtures/star30.arch", "0120329cc2c441e35a63cf10f4489ad73f2bd4398b0c5e9330c374900f268915"],
+
   // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default`; RM9.551: lint hints name a change that was tried (was c0efa3aa). RM9.438: lint gains W_FURN_CLEARANCE (was 34bfcc5d). RM9.299: fridge redrawn (was 55bc83a8). net room stamps and basis note (was 292a976f); H10: +12 ring scan, +0 overlap; RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; SR7.1b/SR7.1e (was c4068bcf): the fixture now carries 3000 mm eaves, since eaves out to 2000 mm fit once the sheet fit reserves only what the layout places around the drawing; its source and upper storey moved with them, and its `W_DRAWING_OVERFLOW` now quotes 14200×13200 mm against 20025×12150 mm, 1050 mm down, as much as its upper page grows; with main's fixture (1000 mm eaves) put back, this branch gives 2cc34690, in which neither storey warns; SR7.1h (was 134c4c76): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first); its numbers, SVG and lint() unchanged; CV11 (was 9d55b519): W_HOB_NO_LANDING registered
   ["test/fixtures/storeys-eaves-overflow.arch", "ba566586a6a3852475bf13f669366f968acdda46a2fcd93cbc00f0226db136a4"],
+
   // was 5c3ce8b3. D27: this plan's stair stands in no wall, so `bounds()` reaching its break line widens the
   // drawing 156 mm. Only the SVG, the Scene and the overlay moved: with the old ones put back the old digest returns.
   // RM9.2, see ./byte-identity-baseline.ts
   ["test/fixtures/zones-levels.arch", "c7f59a307241b34c9bffce2308c512728493b23d3118fd33baf43bbb79b054ea"],
+
   // net room stamps and basis note (was 37950219)
   ["test/fixtures/zones-wings.arch", "07717f60a9d3de34705a44970310535f60883ba1b133680e722b58b4d20039fa"],
+
   // RM9.299: fridge redrawn (was 60969b4e). net room stamps and basis note (was 7b254e04); CV11-examples (was 952eaf92): example source edited (hob landings added)
   ["test/walls-from-rooms/relational.arch", "586babb888e215368c5456e2c2acee955e1d55d230653c9a4f89263fa392b2f9"],
-  // RM9.299: fridge redrawn (was 3c374094). net room stamps and basis note (was 38353e43); CV11-examples (was 45b54b55): example source edited (hob landings added)
-  ["test/walls-from-rooms/studio.arch", "b03c9c75638256f03c45466822ca38dfbbacd48fd8d94e9a2cd12f2abe525cff"],
-  // RM9.299: fridge redrawn (was ba11c4eb). net room stamps and basis note (was 57a133d4); H10: +6 ring scan, +0 overlap; RM1.4: snapping is now reported (this test plan's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was c37b6759); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was 23caf64c); CV13 (was dce94a8b): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was 08bc5c16): example source edited (hob landings added)
-  ["test/walls-from-rooms/two-bed.arch", "762b02a4e40c35b039d89747bb5f902b3839854608fa71755ebc07c9e7113333"],
-  // RM1.5b: a printed negative half rounds away from zero (was a5c93b69). net room stamps and basis note (was e34ebf0b)
-  [
-    "test/walls-from-rooms/widen-after-authored.arch",
-    "0b785d385c94ea9cdb4c03e56a197dbf3d1fd6367e1bbd1a81ca149f3a73f13b",
-  ],
-  // net room stamps and basis note (was 926ffff7)
-  ["test/walls-from-rooms/widen.arch", "69713b0bd12062487ac618fe974b2567d98d34f4ccc593dcf89f34f943a684c5"],
-  // RM9.299: fridge redrawn (was 3c374094). net room stamps and basis note (was 38353e43); CV11-examples (was 45b54b55): example source edited (hob landings added)
-  ["plans:studio-twin", "b03c9c75638256f03c45466822ca38dfbbacd48fd8d94e9a2cd12f2abe525cff"],
-  // RM9.299: fridge redrawn (was ba11c4eb). net room stamps and basis note (was 57a133d4); H10: +6 ring scan, +0 overlap; RM1.4: snapping is now reported (this test plan's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was c37b6759); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was 23caf64c); CV13 (was dce94a8b): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was 08bc5c16): example source edited (hob landings added)
-  ["plans:two-bed-twin", "762b02a4e40c35b039d89747bb5f902b3839854608fa71755ebc07c9e7113333"],
-  // net room stamps and basis note (was 926ffff7)
-  ["plans:widen-4000", "69713b0bd12062487ac618fe974b2567d98d34f4ccc593dcf89f34f943a684c5"],
+
+  ...WALLS.rows(WALLS.names),
+
   // RM1.5b: a printed negative half rounds away from zero (was 89162247). net room stamps and basis note (was c2df8198)
   ["plans:widen-4500", "fa9c2460121fa4439d7031e8bf7a290ec412666075233a666dec2b889edd2c6f"],
+
   // net room stamps and basis note (was edfac66f); H10: +6 ring scan, +0 overlap; CV-F1 (was 4c78ce0c): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["plans:courtyard", "e3b1677ee605ab7d3b693f53f46030c1d053e6a8df6bcae29418a8949a74855a"],
+
   // RM1.5b: a printed negative half rounds away from zero (was 7ace2991). net room stamps and basis note (was c4953137); CV-F1 (was 0a0cde0f): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["plans:void-hole", "e230a329c796ca0d3d924a413cf8e33255f03cb813a7f3c6d788f16fb44b1abc"], // RM9.510: a free wall end stops on its last point (was 02685fd4).
+
   // net room stamps and basis note (was e5860f56)
   ["plans:instances", "535d81097635a01d63ab1f1689244ce7417ab2ce7c5f38255bb4130298d36647"],
+
   // net room stamps and basis note (was 36fca535)
   ["plans:coexist", "71a665f06da1095864803e950c2c6683c84eda099b1115fad01b34a39e6c3691"],
+
   // AF7 (RM-D69): only added related notes (was 53e9e1b6, AF7_MAIN)
   ["plans:refused", "385a68ad2ea1c52428bd8f4b6f6250736497c3b43815f677dde5c38b25640b7d"],
+
   // net room stamps and basis note (was cbe5747a); SR7.1c (was 2d0df20c; SVG only: the 100 thickness figure leaves the boundary `open between a and b` voids whole, which the drawing does not show, for the drawn b|c wall; with that fix off the old digest returns); SR7.38 (was d94fc53d; thickness figure outside its unchained wall); SR7.37 (was ab056633; tag fill); CV-F1 (was 0e5fbd67): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["plans:open-plan", "d935dfc3edb266cebfad8ef0cb90a53129ccb7ab5e3924117aa35f936986c5ae"],
+
   // net room stamps and basis note (was d70c40f1); CV-F1 (was f289077b): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["plans:open-width", "3b03decb893f24f18db7dc5dc2200db621fc516c03a9867b97d209673e260df5"],
+
   // net room stamps and basis note (was 95a9316d); CV-F1 (was f69a63ac): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["plans:open-instances", "0caa455fb6199d9bf87932008a569a3268b7b9fb137f865a1d20996c138cf32a"],
+
   ["plans:clauses-refused", "6d2f8ec2e8511dd5497f752dabee9f37fbf42905e5d1774dd9de64762eb131c3"],
+
   // net room stamps and basis note (was 88946560); H10: +15 ring scan, +8 overlap
   ["inline:issue-hybrid", "2b5432886c801d633fdcaaceceb996c43bd269e8ded208bb75a25787ea1c72da"],
+
   // net room stamps and basis note (was dd1a8626); H10: +15 ring scan, +8 overlap
   ["inline:typed-walls", "23c3ec5cafe3679ddf3a3a60b1ba222259df3e635894e2a3685e1bd2eb8029b7"],
+
   // net room stamps and basis note (was 80a6ed51)
   ["inline:except-slanted", "ca803fcb949563f4faed910a7852fb74b77bf60618f90a8a40e564713568ce4b"],
+
   // net room stamps and basis note (was 2347b4de); CV-F1 (was 874344a8): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["inline:clauses", "8dfe8d21633805ab086da6a06048850cf0d79e7f3ce76f608dc34649e7a6b6a6"],
+
   // net room stamps and basis note (was 38cc9a40); H10: +15 ring scan, +8 overlap; `centreline_at`, see ./byte-identity-baseline.ts
   ["inline:door-beside-excepted-L", "3b1c60af3782d2f6950c344c3d2e53aed286cf7b23a5e8bc7f7ddb5714af616e"],
+
   // RM9.552: door hints offer only what fits (was 04f14e3b). net room stamps and basis note (was 03cb65e6); `centreline_at`, see ./byte-identity-baseline.ts; `W_SWING_OBSTRUCTED`'s hints name no `<wall>` on a derived wall (#401 residue): lint text only
   ["inline:door-positions", "b5594f66734a38c712347657a369d0941d6ef0f8642bd5a958691732a25a4613"],
+
   // refused as it was, in the same steps: `E_UNKNOWN_REF` and `E_DATUM_UNPLACED` now name the room the line wrote, not `.top` (#401 residue); AF2 (was 28e9a779): `E_LAYOUT_REF` on room e is spanned on its unknown id `nowhere`, not the statement, and the search for a near room id charges 8 steps (1027 -> 1035); SVG, lint() and every other diagnostic are unchanged, and main's span and steps put back give 28e9a779; AF9 (was afbed95c): `E_OPENING_DATUM` on d4 (no position) and d5 (`at 800`, no datum) gains a has-placeholders fix and `E_OPENING_NIB` on d7 a maybe-incorrect move to `at 600 from start`, in `compile().diagnostics` and `describe().diagnostics`, and the refusal paths' search charges 49 steps (1035 -> 1084); SVG, lint(), every message and hint are unchanged, and with those fixes taken out and main's steps put back the old digest returns
   ["inline:door-refusals", "6cdcfa1f97c2a35431c91c5f71134d551e753309c512bacb7640885fe254a2fb"],
 ]);
@@ -270,9 +311,12 @@ const AF7_MAIN: [string, string][] = [
 ];
 
 suite("rectilinear rooms: the byte-identity law", () => {
-  it("the table pins every row, and no row reaches the form", () => {
+  it("the table pins every row in order", () => {
     expect(BASELINE.map((b) => b[1])).toEqual(ROWS.map((r) => r.name));
-    expect(ROWS.filter((r) => reachesTheForm(r.src, worldOf(r.dir))).map((r) => r.name)).toEqual([]);
+  });
+
+  it.each(ROWS)("$name does not reach the form", ({ name, src, dir }) => {
+    expect(reachesTheForm(src, worldOf(dir)), name).toBe(false);
   });
 
   it("every plan left out for postdating the form exists and reaches it", () => {

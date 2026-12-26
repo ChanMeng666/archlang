@@ -352,6 +352,89 @@ describe("W_JSON_RENAMED_ID: an id declared by two rows", () => {
     expect(conv.notes.map((d) => d.code)).toEqual(["W_JSON_RENAMED_ID"]);
     expect(planFromJson(TWO_MASTERS).ast).toBeDefined();
   });
+
+  it("a keep that names the renamed wall follows it; one that reads a room, or a wall that kept its id, does not", () => {
+    const wall = (id: string, x: number) => ({
+      id,
+      category: "partition",
+      thickness: 100,
+      points: [
+        { x, y: 0 },
+        { x, y: 3000 },
+      ],
+    });
+    const read = (rows: Record<string, unknown>) => {
+      const r = planJsonToArch(doc(rows));
+      return {
+        keeps: r.source!.match(/keep .*/g),
+        errors: errors(r.source!),
+        say: r.diagnostics.map((d) => d.message),
+      };
+    };
+    const byRoom = read({
+      rooms: [room("a", 0)],
+      walls: [wall("a", 4000), wall("b", 5000)],
+      keeps: [
+        { form: "fixed", targets: ["a"], mm: 4000 },
+        { form: "align", targets: ["a.right", "a segment 0"] },
+        { form: "offset", targets: ["b", "a"], mm: 1000 },
+        { form: "min clear", targets: ["a"], mm: 100 },
+      ],
+    });
+    expect(byRoom.keeps).toEqual([
+      "keep fixed a_2 at 4000",
+      "keep align a.right a_2 segment 0",
+      "keep offset b from a_2 1000",
+      "keep min clear a 100",
+    ]);
+    expect(byRoom.errors).toEqual([]);
+    expect(byRoom.say[0]).toContain("/keeps/0/targets/0, /keeps/1/targets/1, /keeps/2/targets/1.");
+    // Of a wall and a piece the wall is read first, and keeps the id: a target still means it.
+    const piece = { id: "a", category: "chair", x: 100, y: 100, width: 500, height: 500 };
+    const byWall = read({
+      rooms: [room("r", 0)],
+      walls: [wall("a", 4000), wall("b", 5000)],
+      furniture: [piece],
+      keeps: [{ form: "offset", targets: ["a", "b"], mm: 1000 }],
+    });
+    expect(byWall.keeps).toEqual(["keep offset a from b 1000"]);
+    expect(byWall.say[0]).toContain('/furniture/0/id "a" is now "a_2"');
+  });
+
+  it("`u.left` in a keep is the left edge of a room `u`, also when the instance `u` has a renamed wall `left`", () => {
+    const wall = {
+      id: "left",
+      category: "partition",
+      thickness: 100,
+      points: [
+        { x: 0, y: 0 },
+        { x: 0, y: 3000 },
+      ],
+    };
+    const r = planJsonToArch(
+      doc({
+        rooms: [room("u", 20000)],
+        components: [
+          {
+            name: "c",
+            body: {
+              walls: [wall, { ...wall, id: "k" }],
+              rooms: [room("left", 0), room("k", 3000)],
+              openings: [],
+              furniture: [],
+            },
+          },
+        ],
+        instances: [{ name: "u", component: "c", at: { x: 0, y: 0 } }],
+        keeps: [
+          { form: "fixed", targets: ["u.left"], mm: 20000 },
+          { form: "fixed", targets: ["u.k"], mm: 0 },
+        ],
+      }),
+    );
+    expect(r.source!.match(/keep .*/g)).toEqual(["keep fixed u.left at 20000", "keep fixed u.k_2 at 0"]);
+    expect(errors(r.source!)).toEqual([]);
+  });
 });
 
 describe("W_JSON_SWING_CONFLICT: `swing` beside a `swing_building` that resolves the other way", () => {

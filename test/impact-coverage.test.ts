@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { impact } from "../src/impact.js";
 import { coverageLines, coverageOf } from "../src/impact-coverage.js";
-import { ROOFS_NOT_READ, WALLS_NOT_READ, WHOLE_PLAN } from "./helpers/impact-coverage.js";
+import { ELEMENTS_NOT_READ, ROOFS_NOT_READ, WHOLE_PLAN } from "./helpers/impact-coverage.js";
 
 const room = (id: string, w = 4000) => `room id=${id} at (0,0) size ${w}x3000 label "${id}"`;
 const roof = (d: number) => `roof polygon (0,0) (4000,0) (4000,${d}) (0,${d}) ridge x pitch 30 eaves 2500`;
@@ -30,10 +30,10 @@ const linesOf = (r: ReturnType<typeof impact>) => {
 };
 const lowest = { status: "compared", before: [1], after: [1], not_compared: { before: [2], after: [2] } };
 const every = { status: "compared", before: [1, 2], after: [1, 2] };
-const elementsRead = { ...lowest, not_read: WALLS_NOT_READ };
+const elementsRead = { ...lowest, not_read: ELEMENTS_NOT_READ };
 const roofsRead = { ...every, not_read: ROOFS_NOT_READ };
 
-const othersRead = { status: "compared", before: [2], after: [2], not_read: WALLS_NOT_READ };
+const othersRead = { status: "compared", before: [2], after: [2], not_read: ELEMENTS_NOT_READ };
 
 suite("impact says which storeys it compared", () => {
   it("only an upper storey edited: nothing changed on the lowest, and level 2 has the row", () => {
@@ -76,7 +76,7 @@ suite("impact says which storeys it compared", () => {
       before: [0],
       after: [1],
       not_compared: { before: [1], after: [] },
-      not_read: WALLS_NOT_READ,
+      not_read: ELEMENTS_NOT_READ,
     });
     expect(linesOf(r)[1]).toMatch(/^ {2}level 0 before, level 1 after \(NOT level 1 before, no storey after\): rooms/);
     // One storey each is still not the same storey.

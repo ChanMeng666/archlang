@@ -227,8 +227,8 @@ suite("a block's statement list is its dispatch's", () => {
       }
     });
 
-  it("a component refuses `keep` and `roof`; a level and a loop read both", () => {
-    expect(expectedOf(bodies.component!("wombat"))).not.toContain("keep");
+  it("a component refuses `roof` and reads `keep`; a level and a loop read both", () => {
+    expect(expectedOf(bodies.component!("wombat"))).toContain("keep");
     expect(expectedOf(bodies.component!("wombat"))).not.toContain("roof");
     for (const b of [bodies.level!, bodies.for!]) {
       expect(expectedOf(b("wombat"))).toContain("keep");

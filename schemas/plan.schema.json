@@ -760,6 +760,20 @@
             "maximum": 1,
             "description": "How far the panel is DRAWN open, 0–1 (default 0.5). A drawing fact only — no measured output reads it. Sliding family only."
           },
+          "lift": {
+            "enum": [
+              "standard",
+              "high",
+              "vertical"
+            ],
+            "description": "Where a garage door's panel goes when it opens: `standard` turns level at the head, `high` goes up the wall by `lift_high` first, `vertical` goes straight up. Garage door only; `standard` and `high` need `head`, from which the overhead depth is drawn."
+          },
+          "lift_high": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100000,
+            "description": "With `lift: high` only: how far the panel goes up the wall above `head`, in mm. Less than `head`."
+          },
           "sill": {
             "type": "number",
             "minimum": 0,
@@ -1221,6 +1235,57 @@
         }
       }
     },
+    "keeps": {
+      "type": "array",
+      "description": "Invariants the plan declares (`keep`): checked when it is compiled, never solved, and drawn as nothing. A broken `hard` one is reported (W_KEEP_VIOLATED). Omitted when the plan has none. A keep that reads an axis, another storey or the lot is not representable.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "form",
+          "targets"
+        ],
+        "properties": {
+          "form": {
+            "enum": [
+              "align",
+              "equal",
+              "offset",
+              "min clear",
+              "fixed"
+            ],
+            "description": "`align`: the targets stand on one line. `equal`: they have one `measure`. `offset`: the first stands `mm` right of or below the second (negative: left or above). `min clear`: the room has `mm` free between wall faces. `fixed`: the target stands at `mm`."
+          },
+          "measure": {
+            "enum": [
+              "width",
+              "depth"
+            ],
+            "description": "What `equal` compares. Required there only."
+          },
+          "targets": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            },
+            "description": "What it names, in order: a rectangular room's edge or centre line (`liv.right`, `liv.cx`), a wall id (`p`, or `p segment 1` of a wall with several), or a room, opening or furniture id where the form reads one."
+          },
+          "mm": {
+            "type": "number",
+            "description": "The length of `offset`, `min clear` and `fixed`. Required there only."
+          },
+          "grade": {
+            "enum": [
+              "hard",
+              "soft",
+              "advisory"
+            ],
+            "description": "How strictly it is meant. Defaults to `hard`."
+          }
+        }
+      }
+    },
     "components": {
       "type": "array",
       "description": "The components the plan's placed instances were made from. Present (with `instances`, and with `instance` on every flattened instance row) on a storey that places an instance; a payload with no `place` has neither key. Each body is what one instance resolved to in the component's own frame and names (`liv`, not `west.liv`), with the same row shapes as the root: a `walls from rooms` statement as written, never the walls it derives. A component that took parameters is carried with its arguments already applied; instances that resolved to different bodies are its `variants`. planFromJson prints each as a `component`. Not representable: a nested `place` and an imported component. Such a storey is exported flattened with neither key and its `place`s reported as dropped, or refused (E_JSON_DERIVED_IN_INSTANCE) where an instance derives its walls.",
@@ -1273,6 +1338,9 @@
               },
               "fences": {
                 "$ref": "#/properties/fences"
+              },
+              "keeps": {
+                "$ref": "#/properties/keeps"
               }
             }
           },
@@ -1316,6 +1384,9 @@
                 },
                 "fences": {
                   "$ref": "#/properties/fences"
+                },
+                "keeps": {
+                  "$ref": "#/properties/keeps"
                 }
               }
             }

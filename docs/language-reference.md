@@ -2433,7 +2433,7 @@ plan "Slide both" {
 }
 ```
 
-**A `garage` door takes no clause at all**, and each refusal is its own argument. `hinge`
+**A `garage` door takes `lift` and no other clause**, and each refusal is its own argument. `hinge`
 and `slide` because the leaf travels **up**, not around a jamb and not along the wall.
 `swing` because the panel parks overhead *inside the building*, and which side that is is a
 fact about the plan rather than a choice: the resolver probes one wall thickness off each
@@ -2445,10 +2445,41 @@ intermediate position a plan can draw, so a clause that changed nothing would be
 design.
 
 The overhead projection is a rectangle the width of the opening and half that deep, capped at
-1200 mm so a wide double door does not throw a two-metre dashed band across the cars. It is
+1200 mm so a wide double door does not throw a two-metre dashed band across the cars. A door that
+writes `lift` draws the panel's own depth instead. It is
 **dashed**, which is the drawing's standing convention for anything above the cut plane —
 the same statement an `upper_cabinet`, a [`roof`](#roof--the-eaves-projection-line-v129) eaves line and a [`void`](#void--a-hole-in-the-floor-v129)
 make.
+
+**`lift standard|high <mm>|vertical`** says where the panel of a sectional `garage` door goes when it
+opens, and the plan draws how far it reaches into the room, from the inner face of the wall. The clause stands
+on the door's own line, `<mm>` included; on the next line `lift` is a name or a call:
+
+| written | the panel | depth drawn |
+| --- | --- | --- |
+| no `lift` | not stated | half the width, at most 1200 mm |
+| `lift standard` | turns level at the head | the door's `head` |
+| `lift high <mm>` | goes `<mm>` up the wall above the head, then turns level | the `head` less `<mm>` |
+| `lift vertical` | goes straight up the wall | none: the closed panel and its two ticks stay |
+
+`<mm>` counts from the head of the opening up to where the panel turns level; a clear height above
+the finished floor is the `head` plus it. The depth is the panel's alone, with no allowance for
+track or springs, and no figure is printed on the plan. `standard` and `high` need a `head` written
+on the door, because a depth drawn from the default head would look measured; a door without one, a
+length of 0 or one that is not below the `head` is [`E_DOOR_LIFT`](error-codes.md#e_door_lift). The panel is
+drawn whole even where the room is shallower, across the wall opposite and past it. `describe --json`
+reports `lift` on such a door, with `overhead_depth_mm` beside the `clear_depth_mm` it has to fit in
+([Analysis](analysis.md)); no lint rule compares the two.
+
+```arch
+plan "Sectional door" {
+  units mm
+  height 5000
+  wall id=shell exterior thickness 240 { (120,120) (5430,120) (5430,8880) (120,8880) close }
+  room id=hall at (120,120) size 5310x8760 label "Hall"
+  door garage id=gate at (2775,120) width 3500 wall shell lift high 1200 head 3500
+}
+```
 
 A `glazed_sliding` door is a terrace or patio door. It takes the `slide` and `open` clauses of
 the sliding family, and it counts as a door in the access graph, the schedule and `describe`.
@@ -4785,7 +4816,8 @@ and only the upper room changes, `lock.lowest_only` contains `a` and `lock.ok` c
 The report omits `lock.lowest_only` when no checked id repeats above the lowest storey.
 
 `describe --facts depends` adds `depends.keeps[]` (every keep on the top-level `depends`, a
-storey's own on its `levels[]` entry): the targets, `constrains` (the `let`s and parameters that can move or remove it: what the
+storey's own on its `levels[]` entry): the targets, `constrains` (the `let`s and parameters that can move or remove it; for a component's own keep, the
+plan's names and the `let`s of its body, never a parameter, which stands for what its argument reads: what the
 targets' positions read through their dependencies, the keep's own value, the `if`/`for`/`while`
 conditions around the keep and its targets, and the `let`s those read in turn), `locked: true`
 when there are none (a `--set` then cannot move it through anything `--facts depends` records; a
@@ -4805,9 +4837,13 @@ not fit says `omitted: "budget"`, its `targets` are empty and those three facts 
 grid snapping: an edge, never a centre, and every literal it reads a multiple of the plan's
 `grid` on the 0.001 mm lattice.
 
-**Plan JSON carries no keeps.** `compile -f json` exports the plan without them (as it exports no
-axes) and says so with a note on stderr naming how many it left out; `planToJson()` returns the
-count as `droppedKeeps`. The `.arch` source is the only home of a keep.
+**Plan JSON carries a storey's own keeps.** Each `align`, `equal`, `offset`, `min clear` and `fixed`
+keep is a row of `keeps`: its `form`, its `targets` as written, `measure` for `equal`, `mm` (the
+length, evaluated) and the `grade` when one is written. `compile --from-json` writes each back as a
+`keep` and checks it again. A plan with no keep has no `keeps` key. Left out are the keeps that read
+what the document does not hold: an axis (`on axis`, or `axis <label>` as a target), another storey
+(`stacked`), the lot (`site`), and an instance the document flattens. `compile -f json` says how many
+in a note on stderr, and `planToJson()` returns the count as `droppedKeeps`.
 
 **What else Plan JSON leaves out.** The same report covers every clause the format has no field
 for, and the four kinds it lists to be read and cannot write back (a stair, a lift, an escalator, a
@@ -4839,7 +4875,7 @@ the four kinds stay in the report below.
 
 | `clause` | What leaves |
 |---|---|
-| `keep` | every `keep` |
+| `keep` | a `keep` that reads an axis, another storey, the lot or a flattened instance; every other one is a row of `keeps` |
 | `poche hatch` | `scale` or `angle` on a wall of the default `poche` material |
 | `door landing` | a door's `on <stair>.landing`: the document lists the stair's landings (`verticals`) and has no field for which door stands on one, so the door comes back on the floor, at its own height |
 | `opening host` | which wall a door, window or opening stands in, where another wall of the same category passes its point too: the document writes the point and the category, so the way back stands it in the other wall. An opening of an instance carried as `components`/`instances` is checked too and named by its plan id (`u.o`); one of a flattened instance is part of `place` |
@@ -4863,8 +4899,15 @@ the four kinds stay in the report below.
 | `accTitle`, `accDescr` | the accessible title and description |
 | `extension` | an element of a plugin's own kind (`planToJson(src, { plugins })`): one row per kind and storey, `text` its keyword, `ids` its elements; the document has no row for it. A plugin that replaces a built-in kind is treated as that kind: reported under its row when the kind is not projected, otherwise projected from the built-in's resolved shape, which only a replacement that keeps the built-in's `resolve` is sure to have |
 
-**Where a keep may stand.** In the plan or a `level` block, inside `for`, `if` and `zone`. Not
-inside a `component` (it would be checked once per instance, in its own frame): `E_KEEP_PLACEMENT`.
+**Where a keep may stand.** In the plan or a `level` block, inside `for`, `if` and `zone`, or in
+a `component`. A keep in a component is checked once in each `place`d instance, against that
+instance alone: its names are the component's own (`r.left`, not `west.r.left`), and so are its
+directions and lengths, whichever way the instance is turned or mirrored. `min clear` counts every
+wall of the storey that cuts the room. The warning and the `keeps` row name the `instance`; where an
+instance is turned or mirrored the hint says which way the difference runs on the page. Each instance
+counts toward the limit of 1,000. In a component called without `place` the keep is checked in the
+plan that calls it. A component's keep cannot read an `axis` when placed, nor be `stacked` or `site`:
+`E_KEEP_PLACEMENT`.
 `stacked` compares storeys, so it sits at the root of a multi-storey plan; every other form sits
 in the storey it measures. Refusals are compile errors: `E_KEEP_TARGET` (unknown, auto-id'd or
 unplaced target, undeclared axis, missing level), `E_KEEP_MEASURE` (no such measure: a polygon or
@@ -5944,6 +5987,13 @@ no embedded font can draw still renders as an empty box, and the CLI names it wi
 warning: `W_CJK_FONT_MISSING` when the CJK package was left out (e.g.
 `--omit=optional`), `W_GLYPH_UNSUPPORTED` for any other script (Thai, Arabic, …).
 SVG output is unaffected either way: it uses the viewer's own fonts.
+
+**PNG size.** A plan with no `paper` is drawn at one pixel per millimetre unless `--width` or
+`--scale` says otherwise. Drawing it takes about 8 bytes of memory a pixel. A PNG may hold
+1,000,000,000 pixels; a larger one is refused with exit 3, and the message names a width that fits.
+A large one under that limit can still run out of memory: a square plan 23 m across with no `paper`
+is about 950,000,000 pixels, some 8 GB. Set `--width` for a plan that size. The size is never changed
+for you.
 
 **Room outlines in DXF.** CLI and Playground plan exports put one closed `LWPOLYLINE` per
 room on the non-plotting layer `A-AREA`. Measure this layer alone for centreline areas. The

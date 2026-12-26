@@ -124,6 +124,7 @@ import {
 } from "../stair-facts.js";
 import { maxOf, minOf } from "../../many.js";
 import { answersOf, type PieceAt, type PieceMove, redrawReader, stairsOf, type VoidMove } from "../stair-redraw.js";
+import { pieceName } from "../../element-name.js";
 
 /** The clear depth a door's swing must leave at the foot of a flight in a dwelling: Approved
  *  Document K (2013) 1.24 and Diagram 1.8, "at least 400mm" across the flight's width [V]. */
@@ -1729,7 +1730,7 @@ export const furnitureOnStair: LintRule = {
       for (const sf of f.stairs) {
         const hit = zones.find((z) => z.sf === sf && zoneReads(z, piece.category) && rectsOverlap(foot, z.rect));
         if (hit === undefined) continue;
-        const name = piece.label ?? piece.category;
+        const name = pieceName(piece);
         const r = hit.rect;
         const span = `x ${mm(r.x)}–${mm(r.x + r.w)}, y ${mm(r.y)}–${mm(r.y + r.h)}`;
         const stair = stairName(sf.v, ctx);

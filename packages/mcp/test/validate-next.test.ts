@@ -12,9 +12,8 @@
  * - For every case above it equals the CLI's `next` (deep equality of the parsed JSON): the same
  *   plan and flags through `archlang validate --json` (a child process, as `tools.test.ts` runs the
  *   CLI) give the same item.
- * - ONE KNOWN DIVERGENCE, pinned: a broken `soft` keep is a `next` item on the CLI
- *   (`W_KEEP_VIOLATED`, tier `intent`) and not over MCP, whose tools do not measure keeps yet. The
- *   pin says so; the card that brings keeps to MCP (plan-soundness PS4.10) flips it to equality.
+ * - A broken `soft` keep is the same `next` item on both (`W_KEEP_VIOLATED`, tier `intent`; PS4.10),
+ *   and a broken `hard` one is a `W_KEEP_VIOLATED` diagnostic, which `strict` counts.
  * - Unknown profile names are refused as data, before any work, and the echoed name is bounded.
  */
 import { spawnSync } from "node:child_process";
@@ -94,16 +93,25 @@ describe("validate · next", () => {
     });
   }, 120_000);
 
-  it("KNOWN DIVERGENCE (until keeps reach MCP, PS4.10): a broken soft keep is the CLI's next, not the tool's", async () => {
+  it("a broken soft keep is the CLI's next and the tool's alike (PS4.10)", async () => {
     await inTempDir(async (dir) => {
       const cli = cliNext(dir, SOFT_KEEP_BROKEN, []) as { tier: string; code: string } | null;
       expect(cli).toMatchObject({ tier: "intent", code: "W_KEEP_VIOLATED" });
-      const mcp = await call(await connect(), "validate", { source: SOFT_KEEP_BROKEN });
-      // Today the tool does not weigh keeps, so nothing else is left and `next` is null. When keeps
-      // reach MCP this becomes `expect(mcp.next).toEqual(cli)`.
-      expect(mcp.next).toBeNull();
+      const mcp = await call(await connect(), "validate", { source: SOFT_KEEP_BROKEN, strict: true });
+      expect(mcp.next).toEqual(cli);
+      expect(mcp).toMatchObject({ ok: true, diagnostics: [] });
     });
   }, 30000);
+
+  it("a broken hard keep is a W_KEEP_VIOLATED diagnostic and next, and fails strict; one that holds says nothing", async () => {
+    const client = await connect();
+    const hard = SOFT_KEEP_BROKEN.replace(" soft", "");
+    const out = await call(client, "validate", { source: hard, strict: true });
+    expect((out.diagnostics as { code: string }[]).map((d) => d.code)).toEqual(["W_KEEP_VIOLATED"]);
+    expect(out).toMatchObject({ ok: false, next: { tier: "warning", code: "W_KEEP_VIOLATED" } });
+    const held = await call(client, "validate", { source: hard.replace("3800", "2000"), strict: true });
+    expect(held).toMatchObject({ ok: true, diagnostics: [], next: null });
+  });
 
   it("refuses an unknown lint or taste profile as data, naming the real ones", async () => {
     const client = await connect();
