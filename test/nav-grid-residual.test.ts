@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_TOL } from "../src/analyze.js";
 import { buildDoorAccessGraph } from "../src/analyze/access-graph.js";
 import { computeCirculationOverlay } from "../src/analyze/circulation-overlay.js";
+import { navExtent, rasteriseWallSegments } from "../src/analyze/nav-grid.js";
 import type { RDoor, RFurniture, ROpening, RRoom } from "../src/ir.js";
 import { describe as describePlan } from "../src/index.js";
 import { censusOf, EPS_MM, shippedStoreys, type Census } from "./helpers/wall-solid.js";
@@ -279,6 +280,34 @@ describe("RM9.600 — the mask stops at a free wall end, as the drawing does", (
       expect(c.inexplicable).toEqual([]);
     });
   }
+
+  it("the end face of a curve tighter than half its wall goes no further in than the centre (RM9.609)", () => {
+    // A quarter circle of 150 mm in a 600 mm wall. Its outer face is 150 + 300 = 450 mm from the centre and its
+    // inner one is the centre itself, so the drawn wall is a quarter disc of 450 mm. The cells are 100 mm with
+    // their middles on the 50s: 50, 150, 250, 350 and 450 mm one way from the centre, 0, 100, 200, 300 and 400
+    // the other. By Pythagoras the columns at 0, 100, 200, 300 and 400 hold 5, 4, 4, 3 and 2 of them.
+    const cells = (wall: string): string[] => {
+      const { ir } = resolvePlan(planOf(wall));
+      const ex = navExtent(ir!.elements.filter((e): e is RRoom => e.kind === "room"))!;
+      expect(ex.cell).toBe(100);
+      const at: string[] = [];
+      const w = ir!.walls.filter((x) => x.id === "w");
+      rasteriseWallSegments(ex, w, (k) => {
+        at.push(`${(k % ex.nx) * 100 + 50},${Math.floor(k / ex.nx) * 100 + 50}`);
+      });
+      return at.sort();
+    };
+    const COLUMNS = [5, 4, 4, 3, 2];
+    const quarter = (side: 1 | -1): string[] =>
+      COLUMNS.flatMap((n, i) =>
+        Array.from({ length: n }, (_, j) => `${3050 + side * 100 * i},${3200 - 50 - 100 * j}`),
+      ).sort();
+    // The centre is (3050,3200). The cell (3050,3250) lies on the start's radius carried on past it: floor.
+    expect(cells("partition thickness 600 { (3050,3050) arc (3200,3200) radius 150 cw }")).toEqual(quarter(1));
+    // The same curve from its other end, and its mirror image.
+    expect(cells("partition thickness 600 { (3200,3200) arc (3050,3050) radius 150 ccw }")).toEqual(quarter(1));
+    expect(cells("partition thickness 600 { (3050,3050) arc (2900,3200) radius 150 ccw }")).toEqual(quarter(-1));
+  });
 
   it("free ends are compared in the shipped examples too", () => {
     expect(measured.reduce((n, c) => n + c.freeEnds, 0)).toBeGreaterThan(0);

@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The counters `W_HOB_NO_LANDING` quotes are searched near the hob, and the search is counted in steps. A room of 2,400 hobs took about 11 seconds to lint and takes about 1. On a storey of many hundreds of hobs and walls the count can run out: every hob is still named, the later hints say how much counter is missing without a statement to paste, and the coverage report files `hint-budget`.
   - A `roof_window` over a roof whose planes were refused no longer reports `E_ROOF_WINDOW_HOST` as well, and while a roof's outline itself is refused, no `roof_window` of that storey does that finds no other roof. The roof's own error is the one to fix.
   - `taste(src, { profile: "constructor" })`, or any other name every object inherits, is the `RangeError` an unknown profile is, not a `TypeError`.
+- A walk is no longer stopped past the free end of a curved wall whose radius is less than half its thickness (card RM9.609). The line of the end face was read as wall beyond the curve's centre too, where nothing is drawn, so `walkDistanceMm` and `detourRatio` can fall there. On a storey of more than 64 wall segments the test of a free wall end is also counted at its full cost, so such a plan takes a few more of its evaluation steps.
 
 ## [1.79.0] - 2026-12-26
 
