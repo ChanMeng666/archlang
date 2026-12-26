@@ -86,9 +86,9 @@ again: `source` (the plan has error diagnostics, or `compile` found a warning wi
 that escapes a tool's own code is flagged `isError` as well). The tools are deterministic, so the same call fails the
 same way. Two refusals come before any tool runs and carry no `error_kind`: an argument the tool's
 schema refuses (`isError` text), and on the hosted server `E_INPUT_TOO_LARGE` or `E_RATE_LIMITED`.
-A verdict is not a failure: `validate`'s failed gate, `score`'s missed assertion and `link`'s
-`errors` are `ok:false` without `error_kind`. Every tool's description says which of these it
-returns, what an empty answer means, and gives an example call.
+A failed `validate` gate, a missed `score` assertion, a working `link` with `errors` and a failed
+`impact` lock on two resolved plans all give `ok:false` without `error_kind`. Every tool's description
+says which of these it returns, what an empty answer means, and gives an example call.
 
 | Tool | What it does |
 |------|--------------|

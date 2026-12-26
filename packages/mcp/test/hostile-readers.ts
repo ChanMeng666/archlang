@@ -9,7 +9,7 @@
  */
 import { sha256 } from "../../../test/helpers/digest.js";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { resolvePlan } from "../../../src/index.js";
+import { type ImpactReport, resolvePlan } from "../../../src/index.js";
 import type { Reader } from "../../../test/helpers/hostile-laws.js";
 import { substantial } from "../../../test/helpers/hostile-laws.js";
 import { BACKENDS, firstLet } from "../../../test/tables/hostile-subjects.js";
@@ -119,12 +119,21 @@ export async function readTool(from: Client, name: string, args: Record<string, 
 }
 const callTool = (name: string, args: Record<string, unknown>): Promise<unknown> => readTool(client, name, args);
 
-/** Did a tool do its work: no error flag, no `ok: false`, and something in the reply? */
+/** A completed impact comparison answers the question even when its lock fails. */
 export const mcpFruitful = (v: unknown): boolean => {
   const r = v as { isError?: boolean; content?: unknown[] };
   return (
     r.isError !== true &&
-    (r.content ?? []).every((c) => (c as { ok?: unknown } | null)?.ok !== false) &&
+    (r.content ?? []).every((c) => {
+      const reply = c as (Partial<ImpactReport> & { error_kind?: unknown }) | null;
+      if (reply?.ok !== false) return true;
+      return (
+        reply.error_kind === undefined &&
+        Array.isArray(reply.changed) &&
+        reply.lock?.checked === true &&
+        reply.lock.ok === false
+      );
+    }) &&
     substantial(r.content)
   );
 };

@@ -341,6 +341,13 @@ writeFileSync("plan.glb", await writeGlb(buildMesh(result.scene)));
 Pass the displayed mesh to `walkBuilding(levels, height, mesh)` so the walk stops at a landing
 door when the mesh could not cut its threshold through the slab or floor finish.
 
+With that mesh the walk also goes out of a door onto an `outdoor` surface the mesh lays level with the storey's floor: a
+terrace over a room, a balcony up to its railing, a landing. It stops at the door, or at the surface's edge, where the
+ground is lower or slopes, at water, at a fence, where outdoor `steps` begin, and at a landing whose level the
+core does not know. In a yard within the outer walls, water, fences and the places of steps that lead up stop the
+visitor too, but the slab's outline takes such a yard in: where its ground is lower, the visitor still walks it at the
+height of the storey's floor. The playground's map of the walk draws the rooms and no terrace, so out there the visitor leaves it.
+
 Two known limits of the walk, both on a stair that climbs past a storey it does not stop on:
 
 - On a storey it passes that draws no `void` over the stair, nothing guards the stair: a visitor on that storey is

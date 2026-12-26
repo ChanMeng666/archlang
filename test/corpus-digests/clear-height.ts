@@ -13,7 +13,7 @@ import { digestTable } from "../helpers/digest-table.js";
 export const CLEAR_HEIGHT = digestTable("CLEAR_HEIGHT", [
   ["432c506be102f27285629b5fa1db452c3902e5442fae876d91f31a899f07e006", "inline:low-attic"],
 
-  ["bde7b22cfde98b8ebda1fed30a6363a41bf072e59d2042951df2c004f811b9ec", "inline:section-attic"],
+  ["a197e7cb288f1b9a0113f9be206d78ab0db53ba86ad38bd66f7e3d1c44a760ba", "inline:section-attic"],
 
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was f0da9476)
   ["720d3f2445fa0e60895a88eb4215522a846cb073eed273c88bc9696be1f9d859", "inline:stairs-attic"],

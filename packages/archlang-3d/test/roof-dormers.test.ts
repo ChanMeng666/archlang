@@ -156,7 +156,7 @@ describe("issue #2067's attic", () => {
   });
 
   it("each side is closed between the two roofs from the wall's face in, and open under the overhang", () => {
-    // Over the wall's own thickness the front stands there itself; from its inner face on, a board does.
+    // A board from the wall's outer face on; over the wall's own thickness the front ends behind it (card RM9.584).
     const front = nodeOf(mesh, "L1/wall:shell").shells;
     const boards = nodeOf(mesh, "L1/roof:roof_1:cheek").shells;
     const closed = (by: typeof boards, x: number, y: number, z: number) =>
@@ -164,8 +164,12 @@ describe("issue #2067's attic", () => {
     // Midway between the two undersides.
     const at = (y: number) => (1720 + (y + 150) * tan(40) + 2600 + (y + 150) * tan(10)) / 2 - 150;
     const xs = [1988, 2012, 5988, 6012];
-    for (const y of [200, 600, 1000]) expect(xs.filter((x) => closed(boards, x, y, at(y)))).toEqual([2012, 5988]);
-    for (const y of [-100, 100]) expect(xs.filter((x) => closed(front, x, y, at(y)))).toEqual([2012, 5988]);
+    for (const y of [-100, 100, 200, 600, 1000])
+      expect(xs.filter((x) => closed(boards, x, y, at(y)))).toEqual([2012, 5988]);
+    for (const y of [-100, 100]) {
+      expect(xs.filter((x) => closed(front, x, y, at(y)))).toEqual([]);
+      expect([2026, 5974].filter((x) => closed(front, x, y, at(y)))).toEqual([2026, 5974]);
+    }
     for (const y of [-600, -300, -200])
       expect(xs.filter((x) => closed([...boards, ...front], x, y, at(y)))).toEqual([]);
     expect(rows(mesh, "roof-cheek-board-default")).toHaveLength(1);
