@@ -8,6 +8,7 @@ import type {
   DoorHinge,
   DoorHingeNear,
   DoorKind,
+  DoorLift,
   DoorSlideDir,
   DoorSwingBuilding,
   DoorSwingDir,
@@ -548,6 +549,11 @@ export interface DoorNode extends NodeBase {
   /** `open <0..1>` — how far the panel is DRAWN open. A drawing fact only: nothing
    *  measured (lint, `describe()`, the intent channel) may ever read it. */
   open?: Expr;
+  /** `lift standard|high <mm>|vertical`: where a `garage` door's panel goes when it opens.
+   *  `liftHigh` is the length after `high`, from the head up; `liftSpan` the clause (`E_DOOR_LIFT`). */
+  lift?: DoorLift;
+  liftHigh?: Expr;
+  liftSpan?: Span;
   /**
    * `head <expr>` — the top of the doorway above this storey's floor, in mm.
    * Absent unless authored, in which case it defaults to

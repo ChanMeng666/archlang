@@ -242,6 +242,7 @@ export type {
   FloorArcSummary,
   DoorSummary,
   DoorKind,
+  DoorLift,
   WindowKind,
   WindowSummary,
   OpeningSummary,
