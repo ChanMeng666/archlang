@@ -9,6 +9,8 @@
  * Two readings of the one rule: {@link sameEdge} for a pair, and {@link lineKey} for a set that has to be
  * sorted, linked or looked up, where every value of a line must be the same number. A key's line is
  * within the tolerance of every value it stands for, so {@link sameEdge} agrees with it.
+ *
+ * Step meter: {@link lineKey} charges for its sort, and only when two edges have to be brought together.
  */
 
 import { chargeSteps } from "./expr.js";
