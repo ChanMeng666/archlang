@@ -40,8 +40,9 @@ export interface OutdoorFloor {
   under: (p: Pt) => boolean;
   /**
    * Whether water, at whatever level, or a place of steps is there: it stops the visitor within the walls too. Water
-   * does so only where the storey is open to the sky, as the assumed roof reads it: under that roof is a floor of the
-   * house, whatever the site has below it, and a corridor with no `room` is walked as its rooms are (card RM9.608).
+   * does not where the mesh has a roof or a storey's slab over the place, and the assumed roof reads no yard or pool
+   * there: that is a floor of the house, whatever the site has below it, and a corridor with no `room` is walked as its
+   * rooms are (card RM9.608).
    */
   shut: (p: Pt) => boolean;
   /** What a visitor out there cannot pass: fences and a balcony's railing. */
@@ -111,6 +112,15 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
   };
   const onFlight = (p: Pt): boolean =>
     flights.some((b) => p[0] >= b.x0 && p[0] <= b.x1 && p[1] >= b.y0 && p[1] <= b.y1);
+  /** The roofs and slabs over the storey's floor, by their upward faces. Read once, as {@link open} is. */
+  let lids: Lid[] | undefined;
+  /** Whether the mesh has a roof or a slab over `p`: with none drawn or assumed there, the sky is. */
+  const covered = (p: Pt): boolean => {
+    lids = lids ?? lidsOver(level, mesh);
+    return lids.some(
+      (t) => p[0] >= t.left && p[0] <= t.right && p[1] >= t.near && p[1] <= t.far && where(p, t.ring) !== false,
+    );
+  };
   // Read once, and only when the visitor comes to water where no room is.
   let sky: { roofed?: readonly Polygon[] } | undefined;
   /** Whether `p` is open to the sky. Where the reading does not resolve it is taken to be: water stops the visitor. */
@@ -128,12 +138,45 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
       const f = topAt(p);
       return f?.level === true && !f.wet && !onFlight(p);
     },
-    shut: (p) => onFlight(p) || (topAt(p)?.wet === true && open(p)),
+    shut: (p) => onFlight(p) || (topAt(p)?.wet === true && (!covered(p) || open(p))),
     guards: [
       ...level.fences.flatMap((f) => fenceRuns(f).runs.map(([a, b]) => band(a, b))),
       ...level.outdoor.flatMap((o) => (o.rail?.length ? railOf(o.polygon, o.rail) : [])),
     ],
   };
+}
+
+/** A face over the storey, on the plan. */
+interface Lid {
+  ring: [Pt, Pt, Pt];
+  left: number;
+  right: number;
+  near: number;
+  far: number;
+}
+
+/** What `mesh` built of roofs and of storeys' slabs above `level`'s floor: each solid by the faces that look up. */
+function lidsOver(level: Level, mesh: Mesh3D): Lid[] {
+  const lids: Lid[] = [];
+  for (const n of mesh.nodes) {
+    if (n.kind !== "roof" && n.kind !== "slab") continue;
+    for (const { positions: q, indices } of n.shells)
+      for (let t = 0; t < indices.length; t += 3) {
+        const at = [0, 1, 2].map((k) => 3 * (indices[t + k] as number));
+        if (at.some((i) => (q[i + 1] as number) <= level.elevation + LEVEL_UM)) continue;
+        const ring = at.map((i): Pt => [q[i] as number, q[i + 2] as number]) as Lid["ring"];
+        const [a, b, c] = ring;
+        if ((b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) <= 0) continue;
+        lids.push({
+          ring,
+          left: Math.min(a[0], b[0], c[0]),
+          right: Math.max(a[0], b[0], c[0]),
+          near: Math.min(a[1], b[1], c[1]),
+          far: Math.max(a[1], b[1], c[1]),
+        });
+      }
+  }
+  return lids;
 }
 
 /** The run `a`-`b` of a fence as a strip. */

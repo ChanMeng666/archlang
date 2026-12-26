@@ -28,8 +28,8 @@
 
 - The walk crosses a corridor with no `room` that stands over the site's water: a lake drawn under the whole house, a
   stream that comes in through a wall. Since 0.17.0 such water stopped the visitor in the corridor, as a courtyard's pool
-  does, though the preview roofs it. Water within the walls now stops the visitor only where the storey is open to the
-  sky, by the reading the assumed roof goes by; in a yard it does so wherever else it runs (card RM9.608).
+  does, though the preview roofs it. Water within the walls still stops the visitor in a yard, and wherever the
+  preview builds no roof or storey over the place (card RM9.608).
 - No wall shows in the board that closes a dormer's side on the line of a wing's eaves (card RM9.608). 0.17.0 mended the
   dormer's other sides and left this one. The wall ends behind the board and the board goes on over it.
 - A section or an elevation draws no line in the slit that rounding leaves between two solids on one sloping plane, as a

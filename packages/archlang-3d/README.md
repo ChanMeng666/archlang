@@ -349,8 +349,8 @@ terrace over a room, a balcony up to its railing, a landing. It stops at the doo
 ground is lower or slopes, at water, at a fence, where outdoor `steps` begin, and at a landing whose level the
 core does not know. The preview lays a yard within the outer walls at the storey's floor, also where the plan's ground
 is lower, and the walk follows it there; water, fences and the places of steps that lead up stop the visitor. Water
-within the walls does so where the storey is open to the sky. Under the roof the preview assumes it does not: a corridor
-with no `room` is walked, whatever water the plan draws under the house. The playground's walk map fits the rooms and the dry
+within the walls does so where the preview builds no roof or storey over the place, and in a yard. Elsewhere it does not:
+a corridor with no `room` under a roof is walked, whatever water the plan draws under the house. The playground's walk map fits the rooms and the dry
 outdoor surfaces the mesh lays at floor level. A terrace on the map adds no room to the visit count.
 
 Two known limits of the walk, both on a stair that climbs past a storey it does not stop on:
