@@ -102,6 +102,7 @@ import {
   type CliIo,
   EXIT,
   baseDirOf,
+  displayName,
   emitDiagnosticsHuman,
   emitJson,
   ioError,
@@ -954,7 +955,15 @@ function loadGraphCheck(
   for (const [k, v] of Object.entries(intentRaw)) {
     if (!Array.isArray(v))
       return { exit: usageError(io, `--graph: ${JSON.stringify(k)} must be an array of neighbouring rooms`) };
-    rows.push([k, v.filter((x): x is string => typeof x === "string")]);
+    const bad = v.findIndex((x) => typeof x !== "string");
+    if (bad !== -1) {
+      const path = `${intentRaw === raw ? "" : "input_graph"}[${JSON.stringify(displayName(k))}][${bad}]`;
+      const error = `--graph: ${path} must be a string`;
+      if (!args.json) return { exit: usageError(io, error) };
+      emitJson(io, { ok: false, error }, "arguments");
+      return { exit: EXIT.USAGE };
+    }
+    rows.push([k, v]);
   }
   // `fromEntries` defines each key, where an assignment to `__proto__` would drop the room.
   return checkGraph(source, Object.fromEntries(rows), { world });
@@ -1400,11 +1409,12 @@ export function cmdImpact(args: Args, io: CliIo): number {
       return EXIT.USER;
     }
     const report = impact(before, after, { world, beforeWorld, ...(lock ? { lock } : {}) });
-    const { ok, ...rest } = report;
     if (args.json) {
-      // Only the override failed if the unedited plan resolved. Coverage already knows both sides.
+      // A failed lock on two resolved plans is a verdict, not a source or argument error.
+      const { ok: resolved, ...rest } = report;
+      const ok = resolved && (report.lock?.ok ?? true);
       const kind = set && report.coverage.storeys.before !== null ? "arguments" : "source";
-      emitJson(io, { ok, ...(set ? { set } : {}), ...rest }, kind);
+      emitJson(io, { ok, ...(set ? { set } : {}), ...rest }, resolved ? "verdict" : kind);
     } else if (!args.quiet) {
       const head = set ? `${set.name}: ${set.before} → ${set.after}` : `${args.against} → ${input}`;
       // Where each changed locked element's statement stands on each side (line:col in its file).

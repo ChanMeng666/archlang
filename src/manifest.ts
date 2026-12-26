@@ -1386,7 +1386,8 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         flag: "--out",
         alias: "-o",
         arg: "<file|->",
-        description: "output file — refuses to overwrite an existing one without --force (default: stdout)",
+        description:
+          "write a file (default: stdout). A trailing slash as in dir/ writes dir/plan.arch, creating the directory if needed. Use --force to overwrite",
       },
       { flag: "--force", description: "overwrite an existing file" },
       JSON_FLAG,

@@ -1790,7 +1790,7 @@ describe("impact tool (AF25)", () => {
     const cli = cliImpact(WIDE, ["--set", "W=4500", "--lock", "d1,r1"]);
     expect(cli.status).toBe(2); // the CLI's gate: a locked element changed
     expect(asCli(out)).toEqual(cli.out);
-    expect(out).toMatchObject({ ok: true, set: { name: "W", before: "4000", after: "4500" } });
+    expect(out).toMatchObject({ ok: false, set: { name: "W", before: "4000", after: "4500" } });
     expect(out.error_kind).toBeUndefined();
     const room = (out.changed as Array<Record<string, unknown>>).find((c) => c.id === "r1");
     expect(room?.area_m2).toEqual({ before: 12, after: 13.5, delta: 1.5 });
@@ -1829,6 +1829,10 @@ describe("impact tool (AF25)", () => {
     // A lock id is taken whole, never split on a comma as the CLI's `--lock a,b` text is.
     const comma = await call(client, "impact", { source: WIDE, against: WIDE, lock: ["d1,r1"] });
     expect((comma.lock as { locked: string[] }).locked).toEqual(["d1,r1"]);
+    expect(comma).toMatchObject({ ok: false, lock: { ok: false } });
+    expect(comma).not.toHaveProperty("error_kind");
+    const held = await call(client, "impact", { source: WIDE, against: WIDE, lock: ["d1"] });
+    expect(held).toMatchObject({ ok: true, lock: { ok: true } });
     const broken = 'plan "B" {\n  room at (0,0) size 4000x\n}\n';
     const before = await call(client, "impact", { source: WIDE, against: broken });
     expect(before).toMatchObject({ ok: false, error_kind: "source", argument: "against" });
@@ -1888,7 +1892,7 @@ describe("impact tool (AF25)", () => {
     )?.[1];
     expect(example, "impact's description carries an example call").toBeDefined();
     const out = await call(client, "impact", JSON.parse(example as string));
-    expect(out).toMatchObject({ ok: true, lock: { ok: false } });
+    expect(out).toMatchObject({ ok: false, lock: { ok: false } });
   });
 });
 
