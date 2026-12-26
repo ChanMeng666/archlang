@@ -23,12 +23,15 @@ import {
 export interface UnionArea {
   outline: number;
   net?: number;
+  /** `net` before it was rounded, in mm²: what a limit is judged on. Present exactly when `net` is. */
+  netMm2?: number;
 }
 
 /** Union contributions for measured components. The net union covers only measured
  * components; disjoint and fallback rooms contribute their usual rounded rows. */
 export interface MeasuredRooms extends UnionArea {
-  covered: Set<string>;
+  /** Each covered room's id, with its own component's area. */
+  covered: Map<string, UnionArea>;
 }
 
 export function outlineRoomTotal<T extends { id: string }>(
@@ -224,7 +227,7 @@ export function roomUnion(
   if (!walls || !admitNet(floors.length * walls.length)) return { outline };
   const near = walls.filter((w) => floors.some((f) => boxesMeet(w.box, f.box, 0)));
   const net = near.length ? sweep(floors, near, admitNet) : gross;
-  return net === undefined ? { outline } : { outline, net: r2(net / 1_000_000) };
+  return net === undefined ? { outline } : { outline, net: r2(net / 1_000_000), netMm2: net };
 }
 
 /** Lazily shared across every measured room set on one storey. */
