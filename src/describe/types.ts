@@ -147,6 +147,14 @@ export interface DoorSummary {
    * `clear_depth_mm` runs from the inner wall face to the nearest wall face opposite, the least over
    * the door's width; absent when no wall stands there, and `clear_depth_omitted` instead when the
    * plan has too many `lift` doors and walls to measure (`MAX_CLEAR_DEPTH_READS`).
+   *
+   * `headroom_mm` runs from the head to the lowest point of what is above, over the whole area the panel takes
+   * (`lift vertical`: the line of the wall face); negative where that is below the head. `headroom_to` says what it
+   * was measured to: a declared lining (`ceiling`), a pitched roof's outer face (`roof`), the storey's clear height
+   * (`clear`) or the wall's written height (`wall`). `unlined`: some of the area has no lining declared under its roof, so the figure
+   * is an upper limit. `headroom_omitted` stands instead of the figure: `no-height` (the plan writes none for what is above, or
+   * the door writes no `head`), `partly-covered` (only part of the area is under a declared roof that can be read) or
+   * `budget` (too many `lift` doors and roofs to measure).
    */
   lift?: {
     kind: DoorLift;
@@ -154,6 +162,10 @@ export interface DoorSummary {
     overhead_depth_mm: number;
     clear_depth_mm?: number;
     clear_depth_omitted?: "budget";
+    headroom_mm?: number;
+    headroom_to?: "ceiling" | "roof" | "clear" | "wall";
+    unlined?: true;
+    headroom_omitted?: "no-height" | "partly-covered" | "budget";
   };
   /**
    * The landing of a turning stair the door stands on (`on <stair>.landing [<n>]`, card RM9.478):

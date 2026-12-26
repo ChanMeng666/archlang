@@ -121,6 +121,7 @@ import { type Adjacency, MAX_ADJACENCY_PLAN_STEPS, meteredAdjacency } from "./de
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { clearDepthRun, clearDepths } from "./describe/lift-depth.js";
+import { type LiftHeadroom, liftHeadrooms } from "./describe/lift-headroom.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "./lint/plan-steps.js";
@@ -612,6 +613,8 @@ function summarizeStorey(
   landedRooms: readonly string[] = [],
   /** The clear depths of the doors that write `lift`, for the same reason: they draw on one total. */
   clear = clearDepthRun(),
+  /** What is above the open panels of those doors, read for every storey at once: a roof may be a lower storey's. */
+  headroom: ReadonlyMap<RDoor, LiftHeadroom> = new Map(),
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -696,6 +699,7 @@ function summarizeStorey(
     heights,
     datumElevation ?? ir.elevation,
     clear.done,
+    headroom,
   );
 
   // Plan centre (bounding-box midpoint of the union of room rectangles). Its ONLY reader
@@ -1232,6 +1236,7 @@ export function summarizeResolved(
     plan: levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined,
   };
   const clear = clearDepthRun();
+  const headroom = liftHeadrooms(levels.length > 0 ? levels.map((l) => l.ir) : [ir]);
   // Spend once per storey, in level order, independently for each requested fact.
   // Keep the top copy in its original property position even when the CLI will
   // spread a higher storey over it. The CLI still uses every storey's base facts.
@@ -1257,6 +1262,7 @@ export function summarizeResolved(
             walks,
             building?.landedRooms.get(l.level),
             clear,
+            headroom,
           );
           if (l.level === onlyLevel) onlyIndex = i;
           const extra =
@@ -1280,6 +1286,7 @@ export function summarizeResolved(
     walks,
     levels.length > 0 ? building?.landedRooms.get(levels[0]!.level) : undefined,
     clear,
+    headroom,
   );
   // The summary and levels[0] expose independent values even though the readers ran just once.
   Object.assign(top, perLevel ? structuredClone(topFacts) : optIn?.storey(ir, top.access));
