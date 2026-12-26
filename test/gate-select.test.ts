@@ -1497,6 +1497,43 @@ describe("corpusPins", () => {
     expect(files_(corpusPins(guards, ["test/a.test.ts", "test/b.test.ts"], 5, durations))).toEqual(["test/b.test.ts"]);
   });
 
+  const surfaces = [
+    "test/keep-digests.test.ts",
+    "test/nav-grid-residual.test.ts",
+    "packages/archlang-3d/test/browser-safety.test.ts",
+    "test/block-stair-frames.test.ts",
+    "test/plan-json-dropped.test.ts",
+  ];
+  const cheap = Array.from({ length: 4000 }, (_, i) => ({ file: `test/cheap-${i}.test.ts`, pins: true }));
+  const prices = Object.fromEntries(cheap.map(({ file }) => [file, 0.1]));
+  for (const file of surfaces) {
+    it(`keeps ${file} ahead of cheaper pins, only when reached and within budget`, () => {
+      const all = [...cheap, { file, pins: true }];
+      const related = all.map((g) => g.file);
+      const table = { ...prices, [file]: 4 };
+      expect(files_(corpusPins(all, related, 4, table))).toEqual([file]);
+      expect(files_(corpusPins(all, related, 3.9, table))).not.toContain(file);
+      expect(files_(corpusPins(all, related.slice(0, -1), 4, table))).not.toContain(file);
+      expect(files_(corpusPins(all, related, 4.1, table))).toEqual([file, cheap[0]!.file]);
+    });
+  }
+
+  it("the real lint change reaches each surface and the clause-order change reaches its law", () => {
+    const files = tracked();
+    const guards = scanningGuards(ROOT, ["examples"], files);
+    const related = nearestTests(ROOT, ["src/lint.ts"]);
+    const cost = Object.fromEntries(surfaces.map((file) => [file, 4]));
+    const got = corpusPins([...guards, ...cheap], [...related, ...Object.keys(prices)], PIN_SECS, {
+      ...prices,
+      ...cost,
+    });
+    expect(files_(got)).toEqual(expect.arrayContaining(surfaces));
+    const clause = "test/clause-order-byte-identity.test.ts";
+    const named = (s: number) => files_(namedTests(["src/clause-order.ts"], files, { [clause]: s }));
+    expect(named(NAMED_MAX_SECS)).toContain(clause);
+    expect(named(NAMED_MAX_SECS + 0.1)).not.toContain(clause);
+  }, 30_000);
+
   it("finds keep-digests among the example pins of the real tree", () => {
     const keep = scanningGuards(ROOT, ["examples"], tracked()).filter(
       (g: { file: string }) => g.file === "test/keep-digests.test.ts",
