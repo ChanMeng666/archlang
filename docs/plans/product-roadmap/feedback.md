@@ -53,7 +53,7 @@
 
 | 线程 | 对方最后留言（UTC） | 我们最后答复 | 等什么 | 卡 |
 |---|---|---|---|---|
-| [#2332](https://github.com/ChanMeng666/archlang/issues/2332) 墙的自由端止于端点，LB-Mike | 12-24 18:04（开帖） | 12-25 | 所有者已同意（RM-D430）；1.76.0 发布后已请对方开 PR；等对方的 PR，一直没动静就由我们做 | [RM9.510](cards.md#rm9-510) |
+| [#2332](https://github.com/ChanMeng666/archlang/issues/2332) 墙的自由端止于端点，LB-Mike | 12-25 23:34（#2435） | 12-26 | 对方的 PR #2435 已合（2026-12-26）；还没发布，发布后告诉对方 | [RM9.510](cards.md#rm9-510) |
 | [讨论 #1575](https://github.com/ChanMeng666/archlang/discussions/1575) 真实住宅的缺口清单，gerontec | 12-14（开帖） | 12-22 | 剩下的几项里哪一项最痛；其中单层 3D 导出已合（#2086），已随 1.76.0 发布 | [RM9.411](cards.md#rm9-411)、[RM9.412](cards.md#rm9-412) |
 
 ## 已结
