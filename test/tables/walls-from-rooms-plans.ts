@@ -16,10 +16,20 @@ const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
 const plan = (body: string): string => `plan "W" {\n  units mm\n  grid 50\n${body}\n}\n`;
 const COURT = `  room id=n at (0,0) size 9000x3000 uses living\n  room id=s at (0,6000) size 9000x3000 uses bedroom\n  room id=w at (0,3000) size 3000x3000 uses kitchen\n  room id=e at (6000,3000) size 3000x3000 uses hall`;
 
+/** Only the three unedited files also occur by path in the rectilinear and stair laws. */
+const WALLS_FROM_ROOMS_FILES = [
+  ["studio-twin", "test/walls-from-rooms/studio.arch"],
+  ["two-bed-twin", "test/walls-from-rooms/two-bed.arch"],
+  ["widen-4000", "test/walls-from-rooms/widen.arch"],
+] as const;
+
+export const WALLS_FROM_ROOMS_ALIASES = WALLS_FROM_ROOMS_FILES.map(([name, file]) => ({
+  alias: `plans:${name}`,
+  of: file,
+}));
+
 export const WALLS_FROM_ROOMS_PLANS: [string, string][] = [
-  ["studio-twin", read("test/walls-from-rooms/studio.arch")],
-  ["two-bed-twin", read("test/walls-from-rooms/two-bed.arch")],
-  ["widen-4000", read("test/walls-from-rooms/widen.arch")],
+  ...WALLS_FROM_ROOMS_FILES.map(([name, file]): [string, string] => [name, read(file)]),
   ["widen-4500", read("test/walls-from-rooms/widen.arch").replace("let AW = 4000", "let AW = 4500")],
   [
     "courtyard",
