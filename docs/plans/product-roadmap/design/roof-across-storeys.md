@@ -118,7 +118,7 @@ Without a fix the warning still prints the line's coordinates, so nobody has to 
 
 1. A free end **reaches** a 0 m line when both hold. Along the line, it lies within the line's extent, widened at each end by half the thickness of the lower storey's wall. Across it, it lies past the line, or inside it by no more than half its own wall's thickness (the drawn cap) plus 100 mm.
 2. Each end that stops inside is **carried on** to the line. An end past the line also counts where its wall crosses the line, so a return along the eaves does not hide the gable. Then the line between the outermost of these counts as wall, less the stretches that open-air ground covers.
-3. Gaps between such ends are dropped only if the exterior walls and those pieces together leave **no room out** (`roomsLeftOut`, `src/analyze/open-shell.ts`, the reading the rule already uses). Otherwise every warning stays. With the storey closed, a gap between two ends of a cross wall goes too when both ends lie strictly inside the shared edge of two rectangular rooms and no open-air ground lies on that wall's line or within 100 mm of its faces. Ground further along the line does not count (RM9.332) where one room on each side covers the whole gap and both walls' caps, every piece of ground on the line breaks a roof line and lies outside the ring step 2 closes, and each other free end on the line meets a roof or is inside in the same way.
+3. Gaps between such ends are dropped only if the exterior walls and those pieces together leave **no room out** (`roomsLeftOut`, `src/analyze/open-shell.ts`, the reading the rule already uses). When a gable has a hole, try the same test with the reported holes between facing straight ends bridged across the eaves (RM9.624). Keep every hole warning. Drop only pairs on a continuous stretch of one roof line, and only if the bridges leave the gables at the eaves whole and no room out. An open high side parallel to the eaves is not a gable hole. A slit reported by `W_WALL_END_SHORT` is never bridged. With the storey closed, a gap between two ends of a cross wall goes too when both ends lie strictly inside the shared edge of two rectangular rooms and no open-air ground lies on that wall's line or within 100 mm of its faces. Ground further along the line does not count (RM9.332) where one room on each side covers the whole gap and both walls' caps, every piece of ground on the line breaks a roof line and lies outside the ring step 2 closes, and each other free end on the line meets a roof or is inside in the same way.
 
 Step 3 is for the whole storey, so an open annex also keeps the warnings that a sound attic beside it has today (measured: gables with returns go from 2 warnings to 0 alone, and keep them beside an open annex).
 
@@ -144,7 +144,7 @@ Measured, with attic walls 2100 high so that the check reads them:
 | Ex. 1 with an annex, x 9000 to 12000, outside the roof and open to the south | **warns**, as today |
 | Two rooms, a gable and a cross wall, the far gable missing | **warns** |
 | Both gables missing, eaves walls only | **warns** |
-| A hole in one gable | **warns** |
+| A 900 mm hole in one gable | **warns** once, for the hole |
 | Mono-pitch with its high side open | **warns** |
 
 Part of ex. 2's south line is a valley. The whole line still counts here, because the question is whether the written walls meet the declared roof, and the card asks for this plan to be quiet. The facts make no claim about the floor beyond it.
