@@ -54,6 +54,8 @@ import {
   OPAQUE_GUARD,
   OWN_SECS,
   pinsDigest,
+  pins3d,
+  PINS_3D_SECS,
   PIN_SECS,
   planTests,
   scannedTrees,
@@ -1458,6 +1460,83 @@ describe("corpusPins", () => {
     expect(keep).toHaveLength(1);
     expect(keep[0].pins).toBe(true);
   }, 30_000);
+});
+
+describe("pins3d: the 3D package's pins, for a change to the core's geometry (RM9.602)", () => {
+  type Pins = { take: Pick[]; cut: Pick[] };
+  const files = tracked();
+  const of = (
+    changed: string[],
+    durations: Record<string, number> = {},
+    held = new Set<string>(),
+    secs = PINS_3D_SECS,
+  ) => pins3d(ROOT, changed, files, durations, held, secs) as Pins;
+  const JOINERY = "src/geometry/joinery.ts";
+  const at = (n: string) => `packages/archlang-3d/test/${n}.test.ts`;
+
+  it("finds every test of the package that holds a digest, itself or through pins.ts, and no other", () => {
+    const { take, cut } = of([JOINERY], {}, new Set(), Infinity);
+    expect(cut).toEqual([]);
+    // The same set another way: a digest in the text, or an import of the table of them.
+    const want = files.filter(
+      (f) =>
+        /^packages\/archlang-3d\/test\/[^/]+\.test\.ts$/.test(f) &&
+        /\b[0-9a-f]{64}\b|from "\.\/pins\.js"/.test(readFileSync(join(ROOT, f), "utf8")),
+    );
+    expect(want.length).toBeGreaterThan(12);
+    expect(files_(take).sort()).toEqual(want.sort());
+    for (const n of ["site-ground", "outdoor-steps", "roof-plan-drawing"]) expect(files_(take)).toContain(at(n));
+    expect(take.find((g) => g.file === at("site-ground"))?.why).toBe(`pins 3D geometry via pins.ts (${JOINERY})`);
+  }, 30_000);
+
+  it("wakes for the resolver and what the package calls, not for a lint rule, a back end, a test or a page", () => {
+    for (const f of [JOINERY, "src/wall-join.ts", "src/elements/stair.ts", "src/resolve-plan.ts"])
+      expect(of([f]).take.length, f).toBeGreaterThan(0);
+    expect(
+      of(["src/lint/rules/doors.ts", "src/backends/svg.ts", "src/cli/run.ts", at("glb"), "docs/testing.md"]),
+    ).toEqual({ take: [], cut: [] });
+  }, 30_000);
+
+  it("takes the cheapest within its seconds, names the rest, and pays nothing for one that runs already", () => {
+    const secs = Object.fromEntries(files.map((f) => [f, 50]));
+    Object.assign(secs, { [at("glb")]: 1, [at("site-ground")]: 2, [at("mesh")]: 3, [at("drawing")]: 60 });
+    const r = of([JOINERY], secs, new Set(), 6);
+    expect(files_(r.take)).toEqual([at("glb"), at("site-ground"), at("mesh")]);
+    expect(files_(r.cut).at(-1)).toBe(at("drawing"));
+    const held = of([JOINERY], secs, new Set([at("glb")]), 5);
+    expect(files_(held.take)).toEqual([at("site-ground"), at("mesh")]);
+    expect(files_(held.cut)).not.toContain(at("glb"));
+  }, 30_000);
+
+  it("planTests adds them beyond --max, moves no other pick, and names each one left out once", () => {
+    const run = (pins3dSecs: number) =>
+      planTests({ ROOT, changed: [JOINERY], files, related: nearestTests(ROOT, [JOINERY]), max: 3, pins3dSecs }) as {
+        extras: Pick[];
+        picked: string[];
+        unrun: Pick[];
+        unrun3d: Pick[];
+      };
+    const none = run(0);
+    const all = run(PINS_3D_SECS);
+    const three = all.extras.filter((e) => e.rule === "pins3d");
+    expect(three.length).toBeGreaterThan(5);
+    expect(none.extras.some((e) => e.rule === "pins3d")).toBe(false);
+    for (const n of ["site-ground", "outdoor-steps", "roof-plan-drawing"]) {
+      expect(all.picked, n).toContain(at(n));
+      // Without the rule nothing runs it.
+      expect(none.picked, n).not.toContain(at(n));
+      expect(files_(none.unrun3d), n).toContain(at(n));
+    }
+    for (const f of none.picked) expect(all.picked, f).toContain(f);
+    for (const p of [none, all]) {
+      expect(p.unrun3d.filter((g) => p.picked.includes(g.file))).toEqual([]);
+      expect(files_(p.unrun).filter((f) => files_(p.unrun3d).includes(f))).toEqual([]);
+    }
+  }, 60_000);
+
+  it("keeps its budget: a raise is a decision about how long the gate takes", () => {
+    expect(PINS_3D_SECS).toBe(100);
+  });
 });
 
 describe("scanningGuards (moved from check-quick.mjs, behaviour unchanged)", () => {

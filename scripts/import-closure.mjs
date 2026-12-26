@@ -1,6 +1,7 @@
 /**
  * What a set of modules really bundles: their imports, followed transitively, read off the sources. `check:quick`
- * asks it which files the built playground is made of (`playgroundInputs`; card RM9.602), so no list of paths is kept by hand.
+ * asks it two questions (card RM9.602): which files the built playground is made of (`playgroundInputs`), and which
+ * core modules decide the geometry the 3D package's pins hold (`core3dModules`). Neither is a list of paths kept by hand.
  *
  * Unlike the ranking walk of `scripts/nearest-tests.mjs`, a comment's import and a type-only one do not count: neither
  * reaches a bundle, and one of either kind joins the core into a single knot. Zero dependencies, plain Node.
@@ -86,4 +87,44 @@ export function playgroundInputs(ROOT) {
     "playground/package.json",
     "playground/e2e/startup-chunks.baseline.json",
   ]);
+}
+
+const CORE_ROOT = "src/index.ts";
+const SRC_3D = "packages/archlang-3d/src/";
+/** The 3D package's seam to the core (ADR 0031), which it reads off the namespace, never by a named import. */
+const SEAM = "resolvePlan";
+/** Whole read-outs of a plan: each reaches most of the core, and no shape comes from what they say. */
+const READOUTS = new Set(["compile", "describe", "lint"]);
+
+/**
+ * The core modules that decide the geometry the 3D package builds: those that declare what it takes from the core by
+ * value (the seam and its named imports; a read-out's module left out, whatever else it exports), and all they reach. `files` is the tracked file list.
+ */
+export function core3dModules(ROOT, files) {
+  const names = new Set([SEAM]);
+  for (const f of files) {
+    if (!f.startsWith(SRC_3D) || !CODE.test(f)) continue;
+    for (const m of read(ROOT, f).matchAll(/^import\s*\{([^}]*)\}\s*from\s*"@chanmeng666\/archlang"/gm))
+      for (const part of m[1].split(",")) {
+        const name = part.trim().split(/\s+as\s+/)[0];
+        if (name !== "" && !name.startsWith("type ") && !READOUTS.has(name)) names.add(name);
+      }
+  }
+  const roots = [];
+  for (const m of read(ROOT, CORE_ROOT).matchAll(/^export\s*\{([^}]*)\}\s*from\s*"([^"]+)"/gm)) {
+    const exported = m[1]
+      .replaceAll(/\/\/.*$/gm, "")
+      .split(",")
+      .map((p) =>
+        p
+          .trim()
+          .split(/\s+as\s+/)
+          .at(-1),
+      );
+    if (exported.some((n) => names.has(n)) && !exported.some((n) => READOUTS.has(n))) roots.push(m[2]);
+  }
+  return importClosure(
+    ROOT,
+    roots.map((spec) => resolveSpec(ROOT, CORE_ROOT, spec)).filter((f) => f !== null),
+  );
 }

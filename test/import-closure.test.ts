@@ -1,6 +1,6 @@
 /**
- * scripts/import-closure.mjs, which tells `check:quick` what the built playground is made of (RM9.602).
- * On the real tree the answer is held to esbuild's own list of what it bundled.
+ * scripts/import-closure.mjs, which tells `check:quick` what the built playground is made of and what decides the 3D
+ * package's geometry (RM9.602). On the real tree both answers are held to esbuild's own list of what it bundled.
  */
 
 import { execFileSync } from "node:child_process";
@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 import {
+  core3dModules,
   importClosure,
   playgroundAliases,
   playgroundInputs,
@@ -129,4 +130,15 @@ describe("on the real tree", () => {
       expect(inputs.has(f), f).toBe(false);
     for (const f of inputs) expect(files, f).toContain(f);
   });
+
+  it("the core's 3D geometry is the resolver and what the 3D package calls, never a lint rule or a back end", async () => {
+    const core: Set<string> = core3dModules(ROOT, files);
+    const seam = await bundled(["src/resolve-full.ts"]);
+    expect(seam.length).toBeGreaterThan(100);
+    expect(seam.filter((f) => !core.has(f))).toEqual([]);
+    for (const f of ["src/wall-join.ts", "src/vertical-entry.ts", "src/geometry/joinery.ts", "src/elements/stair.ts"])
+      expect(core.has(f), f).toBe(true);
+    expect([...core].filter((f) => /^src\/(?:lint\/rules|backends|cli)\//.test(f))).toEqual([]);
+    expect(core.size).toBeLessThan(files.filter((f) => /^src\/.*\.ts$/.test(f)).length / 2);
+  }, 30_000);
 });

@@ -50,6 +50,8 @@
  *      rules above left out (`handTests`; within 60 recorded seconds, and besides them each changed module's nearest
  *      named test and up to 15 seconds of those its name starts). The ones that do not fit are named at the end.
  *      All of it is in `scripts/gate-select.mjs`.
+ *      A changed module that decides the core's geometry also runs the 3D package's tests that hold a pinned value
+ *      (`pins3d`; within 100 recorded seconds, the ones left out named at the end; RM9.602).
  *      Then a test file the branch changed fails the gate when one of its tests took over 1.5 s under
  *      vitest's default limit, as that one passes the limit on Windows (`scripts/slow-tests-reporter.mjs`, RM9.591).
  *   5. When a changed file is part of the built playground (`scripts/import-closure.mjs`, read off the imports):
@@ -91,6 +93,7 @@ import {
   generatedArtifacts,
   HAND_SECS,
   linkedModules,
+  PINS_3D_SECS,
   missingBuild,
   PIN_SECS as DEFAULT_PIN_SECS,
   planTests,
@@ -414,13 +417,14 @@ const EXTRA_LABELS = {
     "text guards woken by their own inputs (catalogue, fix-text modules, .gitleaksignore paths, docs-flags pages)",
   wakeRules: "tests this kind of change has failed in CI",
   handTests: "tests whose expectations are written by hand (snapshots, and tests named after a changed module)",
+  pins3d: `the 3D package's pins, built from the core's geometry (within ${PINS_3D_SECS}s of recorded time)`,
   corpusPins: `corpus pins reachable from src/ (within ${PIN_SECS}s of recorded time)`,
 };
 if (!flag("--no-tests")) {
   const related = nearestTestsOf(ROOT, changed);
   // `planTests` (`scripts/gate-select.mjs`): the capped list (the branch's own changed test files, the
   // directory-scanning guards, the nearest tests), then the extras the import graph ranks too far away.
-  const { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun } = planTests({
+  const { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d } = planTests({
     ROOT,
     changed,
     mine,
@@ -438,6 +442,13 @@ if (!flag("--no-tests")) {
       `NOT run, ${unrun.length} more test${unrun.length === 1 ? "" : "s"} with hand-written expectations that this change reaches (${HAND_SECS}s budget). ` +
         "CI runs them; `npm run check:quick -- --only <file>...` runs the ones you may have moved:\n" +
         unrun.map((g) => `    - ${g.file}${g.pinned ? " (npm run digest:preview runs it too)" : ""}`).join("\n"),
+    );
+  }
+  if (unrun3d.length > 0) {
+    unrunNotes.push(
+      `NOT run, ${unrun3d.length} more test${unrun3d.length === 1 ? "" : "s"} of the 3D package that pin${unrun3d.length === 1 ? "s" : ""} what this change to the core's geometry can move (${PINS_3D_SECS}s budget). ` +
+        "CI runs them; `npm run check:quick -- --only <file>...` runs them here:\n" +
+        unrun3d.map((g) => `    - ${g.file} (${g.secs}s recorded)`).join("\n"),
     );
   }
   if (woken.length > 0) {

@@ -8,7 +8,7 @@ index of what the names and headers don't say.
 - `npm run check:quick` (`scripts/check-quick.mjs`, selection in `scripts/gate-select.mjs`) is the local
   pre-push check; its header says what it runs. It refuses at once: an uncommitted merge, a new file
   not `git add`ed, a tool not at the lockfile's version, a running `docs:build`. With a train head
-  merged in, pass the `--base` it prints. It runs `size:embed` for playground inputs. CI's alone: guards that scan a folder no selection rule reads,
+  merged in, pass the `--base` it prints. It runs `size:embed` for playground inputs, the 3D pins for core geometry. CI's alone: guards that scan a folder no selection rule reads,
   `typecheck:all`, slow corpus pins (`rendered-theme`; `keep-byte-identity` but for the catalogue): a quick pass
   is never merge evidence. Commit and push only after reading `check:quick EXIT=0` on the exact tree you
   commit: a chained `check; commit; push` ignores a red gate.
