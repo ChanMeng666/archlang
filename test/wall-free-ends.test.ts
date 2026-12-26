@@ -738,6 +738,23 @@ describe("free ends, as reviewed at the merge", () => {
       expect(endsOn(storeys([a, b, met].join("\n    "), above), 1)).toEqual({ u: "s-" });
   });
 
+  it("a wall written twice makes the corner the one wall makes", () => {
+    const line: W = { t: 200, pts: [[0, 0], [4000, 0]] }; // biome-ignore format: a plan reads best on one line
+    const back: W = { t: 200, pts: [[4000, 0], [0, 0]] }; // biome-ignore format: as above
+    const on: W = { t: 200, pts: [[4000, 0], [7000, 3000]] }; // biome-ignore format: as above
+    const one = outlineOf([line, on]);
+    // Mitred: 200 mm at 45° puts the corner's two tips 100·tan(22.5°) either side of the point.
+    const tip = +(100 * Math.tan(Math.PI / 8)).toFixed(2);
+    expect(vertices(one)).toContain(`${4000 + tip},-100`);
+    for (const twice of [
+      [line, back, on],
+      [line, line, on],
+      [back, line, on],
+      [line, on, back],
+    ])
+      expect(vertices(outlineOf(twice))).toEqual(vertices(one));
+  });
+
   it("a cap over a storey below is found where that wall's faces share a point", () => {
     const low = "wall exterior thickness 200 { (0,0) (1000,0) (1000,200) (0,200) }";
     expect(endsOn(storeys(low, "wall id=u partition thickness 100 { (3000,100) (1120,100) }"), 1)).toEqual({ u: "s-" });

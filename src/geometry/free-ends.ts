@@ -368,8 +368,14 @@ export function wallEndFaces(
   walls: readonly EndWall[],
   { below = [], beside = [] }: OtherWalls = {},
 ): Array<WallEnds | undefined> | null {
-  const corners = wallCorners(walls);
   const first = firstOfEach(walls);
+  // A copy would be a third end on a corner's point: only the first of each wall makes corners.
+  const firsts = walls.flatMap((_, i) => (first[i]!.wall === i ? [i] : []));
+  const made = wallCorners(firsts.map((i) => walls[i]!));
+  const corners: Array<WallEnds | undefined> | null = made && walls.map(() => undefined);
+  firsts.forEach((i, k) => {
+    if (corners && made![k]) corners[i] = made![k];
+  });
   const segs = bandSegments(walls, first);
   // Ends on one point stand in each other's caps: a corner, or a junction that keeps them. Unless they are one cap.
   const intern = new PointInterner();

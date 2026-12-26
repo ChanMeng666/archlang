@@ -260,7 +260,7 @@ as touching, not columns.
   standing walls beside it too, as they are drawn: it ran into them. A standing end never looks at a demolished
   wall. On the storey below a standing wall meets the standing walls, and a demolished one any.
 - A wall written twice, from the same end, from the other, or again in parts, is one wall and closes nothing
-  on itself. A demolished wall and a standing
+  on itself. Written twice whole, it makes the corner that the one wall makes. A demolished wall and a standing
   one on the same line are two walls.
 - A Scene carries, as plain data, which ends keep their cap for a wall it does not join them with (the storey
   below, a standing wall beside a demolished one), so a copy of it joins as it was drawn.
