@@ -47,8 +47,8 @@ interface Group {
 /** One side: its source's bindings, and the trace of its resolution. */
 export interface BindingSide {
   groups: Map<string, Group>;
-  /** Source file first: two identical modules share the parser's statements, including their calls. */
-  groupOf: Map<string | undefined, Map<Statement, Map<string, string>>>;
+  /** A repeated whole-file import shares both file and statements, but each alias has its own definition. */
+  groupOf: Map<ComponentDef | undefined, Map<Statement, Map<string, string>>>;
   texts: Map<Statement, string>;
   trace: ScopeTrace;
   /** The storeys, by number (`undefined`: a plan with no `level`). */
@@ -122,7 +122,7 @@ export function bindingSide(
 ): BindingSide {
   const side: BindingSide = { groups: new Map(), groupOf: new Map(), texts: new Map(), trace, storeys };
   const bind = (
-    file: string | undefined,
+    component: ComponentDef | undefined,
     s: Statement,
     at: string,
     name: string,
@@ -138,32 +138,32 @@ export function bindingSide(
       topText: prev?.topText || (top ? text : ""),
       anyText: prev?.anyText || text,
     });
-    let statements = side.groupOf.get(file);
+    let statements = side.groupOf.get(component);
     if (!statements) {
       statements = new Map();
-      side.groupOf.set(file, statements);
+      side.groupOf.set(component, statements);
     }
     const of = statements.get(s) ?? new Map<string, string>();
     statements.set(s, of.set(name, id));
   };
   // `at` is the path of the block a statement stands in; `up` the paths round it, innermost first.
   const walk = (body: readonly Statement[], at: string, up: readonly string[], within?: Defined): void => {
-    const file = within?.def.file;
+    const component = within?.def;
     const map = within?.map ?? plan.components;
     const count = new Map<string, number>();
     for (const s of body) {
       if (s.kind === "let") {
-        const text = file === undefined ? letText(source, s) : "";
+        const text = component?.file === undefined ? letText(source, s) : "";
         side.texts.set(s, text);
-        bind(file, s, at, s.name, `let:${keyOf(s.value)}`, text, at === "");
+        bind(component, s, at, s.name, `let:${keyOf(s.value)}`, text, at === "");
       } else if (s.kind === "assign") {
         const owner = up.find((p) => side.groups.has(`${p}\u0000${s.name}`)) ?? at;
-        bind(file, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
+        bind(component, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
       } else if (s.kind === "place" || s.kind === "instance") {
         const def = map.get(s.name);
         def?.params.forEach((p, k) => {
           const a = s.args[k];
-          bind(file, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
+          bind(component, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
         });
       }
       // A `zone` opens no scope: its bindings are those of the block it stands in.
@@ -173,7 +173,7 @@ export function bindingSide(
         const n = (count.get(kind) ?? 0) + (zone ? 0 : 1);
         count.set(kind, n);
         const inner = zone ? at : `${at}/${kind}#${n}`;
-        if (s.kind === "for") bind(file, s, inner, s.varName, `for:${keyOf(s.iter)}`, "", false);
+        if (s.kind === "for") bind(component, s, inner, s.varName, `for:${keyOf(s.iter)}`, "", false);
         walk(b, inner, zone ? up : [inner, ...up], within);
       }
     }
@@ -356,19 +356,23 @@ export class BindingChanges {
 
   private listLets(): ImpactLet[] {
     const { A, B } = this;
-    /** The bindings each group made, storey by storey. */
-    const made = (side: BindingSide): Map<string, Binding[][]> => {
-      const out = new Map<string, Binding[][]>();
+    // A named import or a private helper can share even its definition. Partition only the
+    // bindings that actually ran, never copy a module's definitions for every alias.
+    type ByImport = Map<string | undefined, Map<number, Binding[]>>;
+    const made = (side: BindingSide): Map<string, ByImport> => {
+      const out = new Map<string, ByImport>();
       let k = 0;
       for (const [, storey] of [...side.storeys].sort(([p], [q]) => (p ?? 0) - (q ?? 0))) {
         for (const x of storey.bindings) {
-          const id = side.groupOf.get(x.file)?.get(x.stmt)?.get(x.name);
+          const id = side.groupOf.get(x.component)?.get(x.stmt)?.get(x.name);
           if (id === undefined) continue;
-          const of = out.get(id) ?? [];
-          if (of.length === 0) out.set(id, of);
-          const here = of[k];
+          let aliases = out.get(id);
+          if (!aliases) out.set(id, (aliases = new Map()));
+          let levels = aliases.get(x.alias);
+          if (!levels) aliases.set(x.alias, (levels = new Map()));
+          const here = levels.get(k);
           if (here) here.push(x);
-          else of[k] = [x];
+          else levels.set(k, [x]);
         }
         k++;
       }
@@ -386,21 +390,29 @@ export class BindingChanges {
         ...(before !== undefined ? { before } : {}),
         ...(after !== undefined ? { after } : {}),
       };
-      const reads = new Set<string>();
-      let changed = false;
-      const [of, to] = [as.get(id) ?? [], bs.get(id) ?? []];
-      for (let k = 0; k < Math.min(of.length, to.length); k++) {
-        const [xs, ys] = [of[k] ?? [], to[k] ?? []];
-        for (let i = 0; i < Math.min(xs.length, ys.length); i++) {
-          const p = this.pair(name, xs[i], ys[i]);
-          if (!this.changed(p)) continue;
-          changed = true;
-          if (!this.byName.has(name)) this.byName.set(name, p);
-          for (const q of this.reads(p)) reads.add(q.name);
+      const [of, to] = [as.get(id), bs.get(id)];
+      // A lone definition can move to an import or change its name in the caller.
+      const only = of?.size === 1 && to?.size === 1 ? to.values().next().value : undefined;
+      const start = rows.length;
+      for (const [alias, levels] of of ?? []) {
+        const next = only ?? to?.get(alias);
+        if (!next) continue;
+        const reads = new Set<string>();
+        let changed = false;
+        for (const [k, xs] of levels) {
+          const ys = next.get(k);
+          if (!ys) continue;
+          for (let i = 0; i < Math.min(xs.length, ys.length); i++) {
+            const p = this.pair(name, xs[i], ys[i]);
+            if (!this.changed(p)) continue;
+            changed = true;
+            if (!this.byName.has(name)) this.byName.set(name, p);
+            for (const q of this.reads(p)) reads.add(q.name);
+          }
         }
+        if (changed) rows.push(a?.key === b?.key && reads.size > 0 ? { ...row, reads: [...reads].sort(cmp) } : row);
       }
-      if (a?.key !== b?.key) rows.push(row);
-      else if (changed) rows.push(reads.size > 0 ? { ...row, reads: [...reads].sort(cmp) } : row);
+      if (rows.length === start && a?.key !== b?.key) rows.push(row);
     }
     return rows.sort((x, y) => cmp(x.name, y.name));
   }

@@ -193,6 +193,7 @@ import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { diagnosticLocator, quotedWords } from "./diagnostic-element.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
 import { type FloorShape, floorKey, sharedFloor } from "./analyze/shared-floor.js";
+import { facesOnStorey } from "./analyze/wall-faces.js";
 import type { Diagnostic, Severity } from "./diagnostics.js";
 import {
   type AreaFact,
@@ -2154,11 +2155,13 @@ function pairFindings(
  * on a room beside it, and another room can come to stand there first while the floor stays. The same shape
  * in the same place first; then the floors that share the most, when that is at least half of the larger.
  * On a split or join the new wall takes some area, so even the larger piece can miss half. Count
- * disjoint pieces wholly inside the original together for that test, still pairing only one of them.
+ * disjoint pieces wholly inside the original together, even a piece a room now fills. Only a piece
+ * with a warning can take the original warning, and only one of them does.
  *
  * Bound: every pair of one storey's floors (at most `MAX_ENCLOSURE_FACES` a side) costs one step, and
  * measuring a pair whose boxes meet what `sharedFloor` counts, off one `MAX_EVAL_STEPS` for the report.
- * Past it a floor is paired by the same shape alone, so one that changed is said as one of each.
+ * Only a shortfall needs the other faces, once per original, on the same count. Unmeasured faces
+ * contribute nothing. A floor without a measured match can still pair by its exact shape.
  */
 function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[]; n: number } {
   const same = pairFindings(as, bs, (x) => (x.floor ? `${x.head}\u0000${floorKey(x.floor)}` : undefined), false);
@@ -2169,7 +2172,9 @@ function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[];
     left -= n;
     return left > 0;
   };
-  const contained = new Map<Finding, number>();
+  // Allow only round-off in the boundary integral (as in net-area.ts).
+  const inside = (area: number, shared: number): boolean => area - shared <= 1e-9 * area + 1e-3;
+  const contained = new Map<Finding, { area: number; parts: Set<FloorShape>; checked?: boolean }>();
   const near: Array<{ x: Finding; y: Finding; by: number; whole?: Finding }> = [];
   for (const x of same.a) {
     if (!x.floor) continue;
@@ -2181,12 +2186,12 @@ function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[];
       const by = s / (p + q - s);
       if (2 * s >= Math.max(p, q)) near.push({ x, y, by });
       else {
-        const small = Math.min(p, q);
-        // Allow only round-off in the boundary integral (as in net-area.ts). A crossing face
-        // contributes nothing, even if its box fits. The pair step above pays for the candidate.
-        if (small - s > 1e-9 * small + 1e-3 || !admit(1)) continue;
         const whole = p > q ? x : y;
-        contained.set(whole, (contained.get(whole) ?? 0) + s);
+        const part = p > q ? y.floor! : x.floor;
+        if (!inside(part.area, s) || !admit(1)) continue;
+        const group = getOrPut(contained, whole, () => ({ area: 0, parts: new Set<FloorShape>() }));
+        group.parts.add(part);
+        group.area += s;
         near.push({ x, y, by, whole });
       }
     }
@@ -2194,8 +2199,26 @@ function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[];
   near.sort((m, n) => n.by - m.by);
   const taken = new Set<Finding>();
   for (const { x, y, whole } of near) {
-    if (whole && 2 * contained.get(whole)! < whole.floor!.area) continue;
-    if (!taken.has(x) && !taken.has(y)) taken.add(x).add(y);
+    if (taken.has(x) || taken.has(y)) continue;
+    if (whole) {
+      const group = contained.get(whole)!;
+      const floor = whole.floor!;
+      if (2 * group.area < floor.area && !group.checked) {
+        group.checked = true;
+        // All pieces are on the opposite side and the same storey. A crossing face contributes
+        // nothing, and a piece already counted with its warning must never count twice.
+        for (const face of facesOnStorey((whole === x ? y : x).floor!)) {
+          if (!admit(1)) break;
+          if (group.parts.has(face) || !(face.area > 0 && face.area < floor.area)) continue;
+          const s = sharedFloor(floor, face, admit);
+          if (s === undefined || s <= 0 || !inside(face.area, s)) continue;
+          group.area += s;
+          if (2 * group.area >= floor.area) break;
+        }
+      }
+      if (2 * group.area < floor.area) continue;
+    }
+    taken.add(x).add(y);
   }
   return {
     a: same.a.filter((x) => !taken.has(x)),

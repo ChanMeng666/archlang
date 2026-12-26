@@ -137,6 +137,15 @@ export interface WallFace {
   curves: Curve[];
 }
 
+// A warning names just its own face. Keep the other faces of that same join available to
+// impact, including those fully covered by rooms, without another join or a cyclic result.
+const storeyFaces = new WeakMap<WallFace["curves"], readonly WallFace[]>();
+
+/** All the disjoint faces measured with this one. Each face owns its curve array. */
+export function facesOnStorey(face: Pick<WallFace, "curves">): readonly WallFace[] {
+  return storeyFaces.get(face.curves) ?? [];
+}
+
 /**
  * The point tests performed so far: `probes` asks of {@link WallFaces.faceAt} and
  * {@link WallFaces.solid}, `loopTests` the winding numbers taken to answer them. Counts, so a
@@ -416,6 +425,7 @@ export function wallFaces(
         ? Number.NaN
         : regionBoundary(curves, (p) => faceAt(p) === k, { x: box.minX, y: box.minY });
     faces.push({ loop: outline[i]!, box, area, curves });
+    storeyFaces.set(curves, faces);
   });
   return { outline, faces, solid, faceAt, loopsNear, budget, work };
 }

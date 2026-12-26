@@ -18,7 +18,7 @@
  * of its report ({@link ScopeTrace.read}), which counts on. The maps are held by the caller of
  * {@link traceScopes} alone and go with it.
  */
-import type { Statement } from "./ast.js";
+import type { ComponentDef, Statement } from "./ast.js";
 import { exprChildren } from "./cursor.js";
 import { type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
 import type { ResolvedPlan } from "./ir.js";
@@ -36,8 +36,10 @@ export interface Binding {
   placed: boolean;
   /** The statement that made it: its `let`, `for`, `place` or call. */
   stmt: Statement;
-  /** The file of that statement (the caller for an argument). Equal sources share a parsed statement. */
-  file: string | undefined;
+  /** The definition containing that statement (the caller for an argument), absent at plan level. */
+  component: ComponentDef | undefined;
+  /** The import name under which the binding ran, including a parameter of that import. */
+  alias: string | undefined;
   /** Every expression that gave it a value. */
   exprs: Set<Expr>;
   /** The values it held, in order. */
@@ -201,7 +203,8 @@ export class ScopeTrace {
     expr: Expr | undefined,
     stmt: Statement,
     from: ScopeLike,
-    file: string | undefined,
+    component: ComponentDef | undefined,
+    alias: string | undefined,
   ): void {
     if (this.exhausted) return;
     const seq = this.seq++;
@@ -215,7 +218,9 @@ export class ScopeTrace {
     let b = vars.get(name);
     if (!b) {
       const placed = stmt.kind === "place";
-      b = { name, placed, stmt, file, exprs: new Set(), values: [], sources: [], seq };
+      // One unit for the import-specific list entry the comparison will index this binding under.
+      if (alias !== undefined && !this.spend(1)) return;
+      b = { name, placed, stmt, component, alias, exprs: new Set(), values: [], sources: [], seq };
       vars.set(name, b);
       this.open.bindings.push(b);
     }
@@ -233,9 +238,10 @@ export class ScopeTrace {
     params: readonly string[],
     call: Statement & { args: readonly Expr[] },
     from: ScopeLike,
-    file: string | undefined,
+    component: ComponentDef | undefined,
+    alias: string | undefined,
   ): void {
-    for (const [i, p] of params.entries()) this.bind(scope, p, scope.vars.get(p)!, call.args[i], call, from, file);
+    for (const [i, p] of params.entries()) this.bind(scope, p, scope.vars.get(p)!, call.args[i], call, from, component, alias);
   }
 
   /** The scope an imported component's names fall back to, once its module has run. */

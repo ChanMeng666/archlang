@@ -169,6 +169,51 @@ suite("a binding is one variable of one scope", () => {
     }
   });
 
+  it("two whole-file aliases bind separately, repeated placements of one alias together", () => {
+    const body = plan(`  let D = K
+  for i in 0..2 {
+    let x = i * D
+    room at (x,0) size D x 3000 label ""
+  }`);
+    const world = makeVirtualWorld({ "unit.arch": body });
+    const src = plan(`  import "unit.arch" as east
+  import "./unit.arch" as west
+  let K = 2000
+  place east() as a at (0,0)
+  place east() as b at (8000,0) rotate 90 mirror x
+  place west() as c at (16000,0)`);
+    const r = edit(src, "K = 2000", "K = 2500", world);
+    expect(letsOf(r)).toEqual(["D reads K", "D reads K", "K", "x reads D", "x reads D"]);
+    expect(r.changed).toHaveLength(6);
+    expect(held(r)).toEqual([]);
+    expect(impact(src, src, { world }).lets).toEqual([]);
+  });
+
+  it.each(["whole", "named"])("keeps a shared helper's arguments and lets apart across %s imports", (kind) => {
+    const cell = `  component cell(w) {
+    let D = w
+    room id=r at (0,0) size 3000 x D
+  }`;
+    const whole = kind === "whole";
+    const world = makeVirtualWorld({
+      "m.arch": plan(whole ? `${cell}\n  place cell(K) as inner at (0,0)` : cell),
+    });
+    const alias = whole ? "as" : ": cell as";
+    const arg = whole ? "" : "K";
+    const src = plan(`  import "m.arch" ${alias} first
+  import "m.arch" ${alias} second
+  let K = 2000
+  place first(${arg}) as p at (0,0)
+  place first(${arg}) as q at (8000,0)
+  place second(${arg}) as s at (16000,0)`);
+    const r = edit(src, "K = 2000", "K = 2500", world);
+    expect(letsOf(r)).toEqual(["D reads w", "D reads w", "K", "w reads K", "w reads K"]);
+    expect(changed(r)).toEqual(
+      ["p", "q", "s"].map((id) => `${id}.${whole ? "inner." : ""}r: D reads w < w reads K < K 2000 → 2500`),
+    );
+    expect(held(r)).toEqual([]);
+  });
+
   it("a component moved to an import, unchanged, is no change of its `let`", () => {
     const body = "component c(w) { let D = 2000\n    room id=r at (0,0) size w x D }";
     const place = "  place c(3000) as p at (0,0)";
@@ -287,6 +332,63 @@ suite("a warning about a piece of floor (PS4.6)", () => {
       expect(r.ok).toBe(true);
       expect(floors(r)).toEqual(expected);
     }
+  });
+
+  // A wall takes floor, so the surviving half alone falls short of half the original.
+  // The room across the other half removes that half's warning, not its walls.
+  const divided = (edge: string, cuts: number[], filled: number, turn = "") =>
+    plan(`  component flat() {
+    wall exterior thickness 200 { (0,0) (9000,0) ${edge} (0,6000) close }
+    ${cuts.map((y) => `wall partition thickness 100 { (0,${y}) (11000,${y}) }`).join("\n    ")}
+    room id=a at (0,0) size 5000x6000 label "客厅"
+    ${filled ? `room id=b at (5000,0) size 6000x${filled} label "客厅"` : ""}
+  }
+  place flat() as unit at (15000,15000) ${turn}`);
+  const carry = (whole: string, parts: string, count: number) => {
+    const warnings = (s: string) => lint(s).filter((d) => d.code === "W_FLOOR_UNASSIGNED");
+    expect([warnings(whole).length, warnings(parts).length]).toEqual([1, count]);
+    const split = impact(whole, parts);
+    const join = impact(parts, whole);
+    expect([split.ok, join.ok]).toEqual([true, true]);
+    expect(floors(split)).toEqual([count - 1, 0]);
+    expect(floors(join)).toEqual([0, count - 1]);
+  };
+
+  it.each([
+    ["rectangular", "(9000,6000)", ""],
+    ["angled", "(8500,6000)", ""],
+    ["curved", "arc (9000,6000) radius 5000 cw", ""],
+    ["turned and mirrored", "(9000,6000)", "rotate 90 mirror x"],
+  ])("a filled half still counts toward the split (%s shell)", (_, edge, turn) => {
+    carry(divided(edge, [], 0, turn), divided(edge, [3000], 3000, turn), 1);
+  });
+
+  it("carries only one warning across a three-way split, even with two parts filled", () => {
+    const shell = (cuts: number[], filled: number) => divided("(9000,6000)", cuts, filled);
+    const whole = shell([], 0);
+    carry(whole, shell([2000, 4000], 0), 3);
+    carry(whole, shell([2000, 4000], 4000), 1);
+  });
+
+  it("ignores a covered neighbour crossing the old shell and a matching face on another storey", () => {
+    // Of the original 5800 mm depth, only the upper 2850 mm is still wholly inside.
+    const shell = (height: number) =>
+      `wall exterior thickness 200 { (0,0) (9000,0) (9000,${height}) (0,${height}) close }`;
+    const other = `${shell(6000)}
+    wall partition thickness 100 { (0,3000) (9000,3000) }
+    room at (0,0) size 9000x6000`;
+    const levels = (after: boolean) =>
+      plan(`  level 1 { ${other} }
+  level 2 {
+    ${shell(after ? 7000 : 6000)}
+    room id=a at (0,0) size 5000x3000
+    ${after ? "wall partition thickness 100 { (0,3000) (9000,3000) }\n    room at (0,3000) size 9000x4000" : ""}
+  }`);
+    const r = impact(levels(false), levels(true));
+    expect(r.ok).toBe(true);
+    expect(floors(r)).toEqual([1, 1]);
+    for (const rows of [r.diagnostics.broke, r.diagnostics.healed])
+      expect(rows.filter((d) => d.code === "W_FLOOR_UNASSIGNED").map((d) => d.level)).toEqual([2]);
   });
 
   it("one small remnant alone is a different floor, even if wholly contained", () => {
