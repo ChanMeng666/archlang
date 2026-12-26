@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearCache, compile, lint, type Scene, toDxf } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { meterDraw } from "../src/draw-meter.js";
@@ -13,8 +13,13 @@ import {
   keeping,
   keptBytes,
   keptFor,
+  type Owned,
 } from "../src/geometry/joinery-keep.js";
-import { NEAR_WORK } from "../src/geometry/joinery-recall.js";
+import { cellsFilled } from "../src/geometry/grid-index.js";
+import { edgeBBox, pointCell, reachOf } from "../src/geometry/joinery-classify.js";
+import type { JoineryWall } from "../src/geometry/joinery.js";
+import { NEAR_WORK, nearAny } from "../src/geometry/joinery-recall.js";
+import { sceneMemoStats } from "../src/scene-memo.js";
 import { joinCounted } from "../src/wall-lowering.js";
 import { classifyWallSet } from "../src/wall-classify.js";
 import { corpusFiles } from "./helpers/corpus.js";
@@ -179,14 +184,14 @@ describe("equal walls of two classes, turned and mirrored", () => {
 describe("the search for a tie is counted", () => {
   // Card RM9.589, review 1: a cell sized from the one short wall gave the 500 long ones 16 million cells.
   const long = (n: number, step: number, length: number) =>
-    `for i in 0..${n - 1} { wall exterior thickness 100 { (0,i*${step}) (${length},i*${step}) } }`;
+    `for i in 0..${n} { wall exterior thickness 100 { (0,i*${step}) (${length},i*${step}) } }`;
   const TIES: Record<string, string> = {
     "one short wall among 500 long ones": `plan "p" { ${long(500, 2000, 4_000_000)}
       wall exterior thickness 100 { (0,-5000) (200,-5000) }
       wall partition thickness 100 { (0,-300000) (200000,-300000) (200000,-100000) (0,-100000) close }
     }`,
     "a dense partition grid across long exterior walls": `plan "p" { ${long(100, 400, 400_000)}
-      for i in 0..99 { wall partition thickness 100 { (i*400,-1000) (i*400,41000) } }
+      for i in 0..100 { wall partition thickness 100 { (i*400,-1000) (i*400,41000) } }
     }`,
   };
   for (const [name, source] of Object.entries(TIES)) {
@@ -196,10 +201,61 @@ describe("the search for a tie is counted", () => {
     });
   }
 
+  /** Every wall of a plan as the joinery is handed it, and those of the exterior class. */
+  const bands = (source: string): { all: readonly JoineryWall[]; some: JoineryWall[] } => {
+    const scene = storeys(source)[0]!;
+    let all: readonly JoineryWall[] = [];
+    const take = (work: () => Owned[], walls: readonly JoineryWall[]) => {
+      all = walls;
+      return work();
+    };
+    joinCounted(scene.walls!, ["x"], undefined, undefined, () => "x", undefined, take);
+    return { all, some: all.filter((w) => scene.walls![w.index]!.category === "exterior") };
+  };
+  const units = (fn: () => void): number => meterDraw(fn).used[0]!;
+
+  it("cell by cell, from the cell size of every wall", { timeout: 30_000 }, () => {
+    const { all, some } = bands(TIES["one short wall among 500 long ones"]!);
+    const boxes = (walls: readonly JoineryWall[]) =>
+      walls.flatMap((w) =>
+        w.loops.flat().map((e) => {
+          const b = edgeBBox(e);
+          const g = reachOf(w);
+          return { minX: b.minX - g, minY: b.minY - g, maxX: b.maxX + g, maxY: b.maxY + g };
+        }),
+      );
+    const size = pointCell(boxes(all));
+    const cells = boxes(some).reduce((n, b) => n + cellsFilled(b, size), 0);
+    expect(cells).toBeGreaterThan(some.length);
+    expect(units(() => void nearAny(some, all))).toBe(cells);
+  });
+
+  it("box by box as it is asked, up to the cap, and is near everything past it", () => {
+    // 300 walls over one another: a point beside them reads every box of its cell.
+    const { all } = bands(`plan "p" { for i in 0..300 { wall exterior thickness 100 { (0,0) (100000,0) } } }`);
+    const beside = { x: 50_000, y: 100_000 };
+    const on = { x: 50_000, y: 0 };
+    const near = nearAny(all, all);
+    expect(near(on)).toBe(true);
+    expect(near(beside)).toBe(false);
+    const once = units(() => void near(on));
+    expect(all).toHaveLength(300);
+    // The two long faces of each.
+    expect(once).toBeGreaterThanOrEqual(600);
+    const fresh = { near: nearAny(all, all) };
+    const used = units(() => {
+      fresh.near = nearAny(all, all);
+      for (let i = 0; i < (2 * NEAR_WORK) / once; i++) fresh.near(on);
+    });
+    expect(used).toBeLessThanOrEqual(NEAR_WORK);
+    expect(used).toBeGreaterThan(NEAR_WORK - 2 * once);
+    expect(fresh.near(beside)).toBe(true);
+  });
+
   it("and saves most of the classification where the ties are few", { timeout: 60_000 }, () => {
     const [work] = law(
       storeys(`plan "p" { ${long(40, 5000, 195_000)}
-        for i in 0..39 { wall partition thickness 100 { (i*5000,0) (i*5000,195000) } } }`),
+        for i in 0..40 { wall partition thickness 100 { (i*5000,0) (i*5000,195000) } } }`),
     );
     expect(work!.classify).toBeLessThan(work!.again);
   });
@@ -267,7 +323,7 @@ describe("a Scene a caller changed", () => {
 
 describe("what is kept is bounded", () => {
   const grid = `plan "p" {
-    for i in 0..59 {
+    for i in 0..60 {
       wall exterior thickness 100 { (0,i*1000) (59000,i*1000) }
       wall exterior thickness 100 { (i*1000,0) (i*1000,59000) }
     }
@@ -310,7 +366,7 @@ describe("what is kept is bounded", () => {
   }
 
   it("by bytes, over many joins of 402 coincident walls", () => {
-    const COINCIDENT = `plan "p" { for i in 0..401 { wall exterior thickness 100 { (0,0) (100000,0) } } }`;
+    const COINCIDENT = `plan "p" { for i in 0..402 { wall exterior thickness 100 { (0,0) (100000,0) } } }`;
     clearCache();
     const scene = storeys(COINCIDENT)[0]!;
     const [join] = keptFor(scene);
@@ -340,7 +396,28 @@ describe("what is kept is bounded", () => {
 
   it("and lint() keeps none of its own drawing", () => {
     clearCache();
-    lint(PLANS["a remodel in three materials"]!);
+    // A labelled room, whose label `annotation-overlap` reads off a drawing `lint()` makes.
+    lint(`plan "p" {
+      wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+      room id=r at (0,0) size 4000x3000 label "Study"
+    }`);
+    expect(sceneMemoStats().size).toBe(1);
     expect(keptBytes()).toBe(0);
+  });
+});
+
+describe("a host with no WeakRef", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("compiles, keeps nothing and writes the same file", () => {
+    const source = PLANS["a remodel in three materials"]!;
+    const files = (): string[] => storeys(source).flatMap((s) => OPTIONS.map((o) => toDxf(s, o)));
+    const expected = files();
+    clearCache();
+    vi.stubGlobal("WeakRef", undefined);
+    const got = files();
+    expect(keptBytes()).toBe(0);
+    expect(counted(storeys(source)[0]!).split).toBeGreaterThan(0);
+    expect(got).toEqual(expected);
+    expect(got).toHaveLength(OPTIONS.length);
   });
 });

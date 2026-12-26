@@ -10,7 +10,9 @@
  *
  * Bounded by weight, whatever the number of compiles: {@link KEPT_BYTES} over the whole process, oldest out
  * first. A join is held for its Scene's sake alone: the list the weight is read off holds it weakly, so a
- * Scene nobody holds takes its joins with it, and when that happens changes no result. Kept for `compile()`
+ * Scene nobody holds lets its joins go, though not before the job that made or last read them ends (a
+ * `WeakRef` holds that long), and when that happens changes no result. A host with no `WeakRef` (a Cloudflare
+ * Worker of an old compatibility date) keeps nothing, and each export joins again. Kept for `compile()`
  * only, never for a drawing `lint()` makes for itself. `clearCache()` (`src/index.ts`) empties it.
  */
 
@@ -44,7 +46,7 @@ export interface KeptJoin {
   arcs: Float64Array;
 }
 
-/** The most bytes kept. The 139 x 139 crossing walls under `MAX_JOINERY_WORK` take 6.7 million. */
+/** The most bytes kept. The 138 x 138 crossing walls under `MAX_JOINERY_WORK` take 6.7 million. */
 export const KEPT_BYTES = 12_000_000;
 
 /** What a join takes beside its numbers, about: the object, its arrays' own, its places in the lists. */
@@ -90,6 +92,7 @@ export const keeping =
   (into: KeptJoin[]): Around =>
   (work, walls, cuts, fuse) => {
     const owned = work();
+    if (typeof WeakRef === "undefined") return owned;
     const n = owned.length;
     const inputs = inputsOf(walls, cuts, fuse);
     const arcEdges = owned.reduce((k, o) => k + (o.edge.t === "arc" ? 1 : 0), 0);

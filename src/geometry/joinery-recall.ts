@@ -37,9 +37,10 @@ export const NEAR_WORK = 1_000_000;
  * cell from the boxes of `some` alone can be thousands of times finer.
  *
  * Counted before it is done, in the joinery's units (`chargeDraw`), and at most {@link NEAR_WORK}: past that
- * the answer is yes for every point, which costs a classification and never a wrong answer.
+ * the answer is yes for every point, which costs a classification and never a wrong answer. Exported for
+ * `test/dxf-wall-join-once.test.ts` only.
  */
-function nearAny(some: readonly JoineryWall[], all: readonly JoineryWall[]): (p: Point) => boolean {
+export function nearAny(some: readonly JoineryWall[], all: readonly JoineryWall[]): (p: Point) => boolean {
   const boxes = some.flatMap(reachBoxes);
   const index = new GridIndex<GridBox>(pointCell(all.flatMap(reachBoxes)));
   let left = NEAR_WORK;
