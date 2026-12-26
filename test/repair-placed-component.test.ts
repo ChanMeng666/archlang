@@ -221,6 +221,243 @@ describe("repair inside a placed component", () => {
   });
 });
 
+/**
+ * RM9.604: a piece moved back into its room lands on the NEAREST grid step, and a half-step goes away
+ * from zero. Zero is the component's own origin, where the statement is written, not the plan's: read
+ * from the plan's, one half rounded one way at x = 350 and the other way at x = -50.
+ */
+describe("repair rounds a half-step from the component's own origin", () => {
+  /** The plan fast-check found (issue #2440, seed 1994802414), with `f1`'s clause open. */
+  const found = (f1 = "flush inset 300", f0 = "at (0,56)", f2 = "at (660,459)"): string =>
+    `wall id=w_shell exterior thickness 100 { (0,0) (2000,0) (2000,2000) (0,2000) close }
+    room id=r0 at (0,0) size 2000x2000
+    furniture id=f0 wc ${f0} size 1000x1200
+    furniture id=f1 wc in r0 anchor top-left ${f1} size 800x500
+    furniture id=f2 wc ${f2} size 500x300`;
+  const atRoot = (body: string): string => `plan "P" {\n  units mm\n  grid 100\n  ${body}\n}`;
+  const at = (body: string, where: string): string =>
+    `plan "P" {\n  units mm\n  grid 100\n  component body() {\n    ${body}\n  }\n  place body() as g at ${where}\n}`;
+
+  // The card's eight, then both sides of the step where `f1` (350 in) crosses zero, on each axis.
+  const ORIGINS: [number, number][] = [
+    [0, 0],
+    [400, 0],
+    [-100, 0],
+    [0, -400],
+    [5000, 5000],
+    [-400, 0],
+    [-2000, 0],
+    [-5000, -5000],
+    [-300, 0],
+    [-500, 0],
+    [0, -300],
+    [-300, -400],
+  ];
+
+  it("moves `f2` to the same place wherever the component stands", () => {
+    const want = [
+      "furniture id=f0 wc at (100, 100) size 1000x1200",
+      "furniture id=f1 wc in r0 anchor top-left flush inset 300 size 800x500",
+      "furniture id=f2 wc at (700, 1600) size 500x300",
+    ];
+    const root = repair(atRoot(found()));
+    expect(written(root.source)).toEqual(want);
+    expect(root.changes.map((c) => c.id)).toEqual(["f0", "f2"]);
+    for (const [x, y] of ORIGINS) {
+      const where = `(${x},${y})`;
+      const r = repair(at(found(), where));
+      expect(written(r.source), where).toEqual(want);
+      // Each change is the root's, carried to where the component stands and credited to its piece.
+      expect(
+        r.changes.map((c) => [c.id, c.kind, c.via, c.from, c.to]),
+        where,
+      ).toEqual([
+        ["g.f0", "moved", "at", { x, y: y + 100 }, { x: x + 100, y: y + 100 }],
+        ["g.f2", "moved", "at", { x: x + 700, y: y + 500 }, { x: x + 700, y: y + 1600 }],
+      ]);
+      expectTrue(r);
+      // What it declined is the same too, `f1` with the place it would have gone to.
+      expect(
+        r.unresolved.map((u) => u.id),
+        where,
+      ).toEqual(["g.f1", "g.f2"]);
+      expect(r.unresolved[0]!.reason, where).toContain(`moving it to (${x + 400},${y - 600}) would put it on floor`);
+      expect(repair(r.source).source, where).toBe(r.source);
+    }
+  });
+
+  // Which of several answers a turned instance takes may follow the plan's axes, so the frames are not
+  // compared with one another: within one frame, only moving the component changes nothing.
+  for (const frame of FRAMES)
+    it(`answers alike under every translation of one frame:${frame || " unturned"}`, () => {
+      const seen = ([x, y]: [number, number]) => {
+        const first = repair(at(found(), `(${x},${y})${frame}`));
+        const second = repair(first.source);
+        expectTrue(first);
+        expect(second.source, `(${x},${y})`).toBe(first.source);
+        expect(second.changes, `(${x},${y})`).toEqual([]);
+        return {
+          lines: written(first.source),
+          changes: first.changes.map((c) => [
+            c.id,
+            c.kind,
+            c.via,
+            { x: c.from.x - x, y: c.from.y - y },
+            { x: c.to.x - x, y: c.to.y - y },
+          ]),
+          left: [first, second].map((r) => r.unresolved.map((u) => u.id)),
+        };
+      };
+      const here = seen([0, 0]);
+      expect(here.changes.length).toBeGreaterThan(1);
+      for (const origin of [...ORIGINS, [-1000, -1000], [1000, 1000]] as [number, number][])
+        expect(seen(origin), `${origin}`).toEqual(here);
+    });
+
+  it("writes what the root writes for the plans beside it", () => {
+    // [f1's clause, f0, f2]: the reported plan with one number or word changed.
+    const beside: [string, string?, string?][] = [
+      ["inset 300"],
+      ["flush inset 200"],
+      ["flush inset 250"],
+      ["flush inset 400"],
+      ["flush"],
+      ["flush inset 300", "at (0,0)"],
+      ["flush inset 300", "at (100,100)"],
+      ["flush inset 300", "at (0,56)", "at (700,1600)"],
+      ["flush inset 300", "at (0,56)", "at (1300,459)"],
+    ];
+    let moved = 0;
+    for (const parts of beside) {
+      const body = found(...parts);
+      const root = repair(atRoot(body));
+      moved += root.changes.length;
+      for (const [x, y] of ORIGINS) {
+        const r = repair(at(body, `(${x},${y})`));
+        expect(written(r.source), `${parts} at (${x},${y})`).toEqual(written(root.source));
+        expect(r.changes.map((c) => c.id)).toEqual(root.changes.map((c) => `g.${c.id}`));
+      }
+    }
+    expect(moved).toBeGreaterThanOrEqual(beside.length);
+  });
+
+  it("leaves a sound arrangement exactly as written, half-steps and all", () => {
+    // Three pieces on the walls, two of them standing half a step off the plan's grid.
+    const body = `wall id=w_shell exterior thickness 100 { (0,0) (3000,0) (3000,3000) (0,3000) close }
+    room id=r0 at (0,0) size 3000x3000
+    furniture id=f0 wc in r0 anchor top-left flush size 400x700
+    furniture id=f1 wc in r0 anchor top-right flush size 400x700
+    furniture id=f2 table in r0 centered size 700x500`;
+    for (const src of [atRoot(body), ...ORIGINS.map(([x, y]) => at(body, `(${x},${y})`))]) {
+      const r = repair(src);
+      expect(r.changes, src).toEqual([]);
+      expect(r.unresolved, src).toEqual([]);
+      expect(r.source, src).toBe(src);
+    }
+  });
+
+  // One table outside its room, half a step off the grid on the axis it does not have to move along.
+  const HALVES: [string, string, string][] = [
+    ["x", "anchor top inset -600 size 700x500", "at (700, 0) size 700x500 in q"],
+    ["y", "anchor left inset -900 size 700x600", "at (0, 700) size 700x600 in q"],
+  ];
+  const outside = (clause: string): string =>
+    `room id=q at (0,0) size 2000x1900 uses bedroom\n    furniture table id=t in q ${clause}`;
+
+  for (const [axis, clause, want] of HALVES) {
+    const line = `furniture id=t table ${want}`;
+    it(`rounds a half on ${axis} the same way under every turn and mirror, on every side of zero`, () => {
+      expect(written(repair(atRoot(outside(clause))).source)).toEqual([line]);
+      for (const origin of ["(0,0)", "(-300,-300)", "(-1000,-2000)", "(-5000,900)", "(5000,5000)"])
+        for (const frame of [...FRAMES, " mirror y", " rotate 90 mirror y"]) {
+          const r = repair(at(outside(clause), origin + frame));
+          expect(written(r.source), origin + frame).toEqual([line]);
+          expect(r.changes, origin + frame).toHaveLength(1);
+          expectTrue(r);
+          expect(repair(r.source).source, origin + frame).toBe(r.source);
+        }
+    });
+
+    it(`and in a plan with no grid it is not rounded at all (${axis})`, () => {
+      const bare = (src: string): string => src.replaceAll("grid 100", "grid 0");
+      const inset = "furniture id=t table in q anchor";
+      const root = written(repair(bare(atRoot(outside(clause)))).source);
+      expect(root).toEqual([axis === "x" ? `${inset} top inset 0 size 700x500` : `${inset} left inset 0 size 700x600`]);
+      for (const origin of ["(-650.25,-700.5)", "(5000,5000)"])
+        for (const frame of FRAMES)
+          expect(written(repair(bare(at(outside(clause), origin + frame))).source), origin + frame).toEqual(root);
+    });
+
+    it(`and inside a nested \`place\` (${axis})`, () => {
+      for (const outer of ["(-1000,0)", "(4000,4000)"])
+        for (const frame of FRAMES) {
+          const r = repair(`plan "n" {
+  grid 100
+  component c() {
+    ${outside(clause)}
+  }
+  component k() {
+    place c() as i at (100,-300) rotate 90 mirror x
+  }
+  place k() as u at ${outer}${frame}
+}`);
+          expect(written(r.source), outer + frame).toEqual([line]);
+          expect(r.changes.map((c) => c.id)).toEqual(["u.i.t"]);
+          expectTrue(r);
+        }
+    });
+
+    it(`so storeys on both sides of zero ask for one edit (${axis})`, () => {
+      const r = repair(`plan "s" {
+  grid 100
+  component c() {
+    ${outside(clause)}
+  }
+  level 0 { place c() as u at (0,0) }
+  level 1 { place c() as v at (-3000,-3000) }
+  level 2 { place c() as w at (3000,0) rotate 90 mirror x }
+}`);
+      expect(written(r.source)).toEqual([line]);
+      expect(r.changes.map((c) => [c.level, c.id])).toEqual([
+        [0, "u.t"],
+        [1, "v.t"],
+        [2, "w.t"],
+      ]);
+      for (const level of [0, 1, 2]) expectTrue(r, level);
+      expect(r.unresolved).toEqual([]);
+    });
+  }
+
+  it("on a fractional grid, where the way into the plan is not exact", () => {
+    // A 25.4 mm grid (an inch): the table stands 12.7 mm past a grid line of its component. In the
+    // second room the root reads that half as 27.499999999999996 steps, and what a plan with no
+    // `place` gets does not change here, so only the first is compared with the root.
+    for (const [w, want] of [
+      [2032, 685.8],
+      [2082.8, 711.2],
+    ] as const) {
+      const body = `room id=q at (0,0) size ${w}x1905 uses bedroom
+    furniture table id=t in q anchor top inset -609.6 size 685.8x508`;
+      const inch = (src: string): string => src.replaceAll("grid 100", "grid 25.4");
+      const line = [`furniture id=t table at (${want}, 0) size 685.8x508 in q`];
+      if (w === 2032) expect(written(repair(inch(atRoot(body))).source)).toEqual(line);
+      for (const [x, y] of [
+        [0, 0],
+        [-508, -508],
+        [-25.4 * 27, 25.4],
+        [-25.4 * 397, -25.4 * 211],
+        [25.4 * 1003, 25.4 * 777],
+      ])
+        for (const frame of FRAMES) {
+          const where = `(${x},${y})${frame}`;
+          const r = repair(inch(at(body, where)));
+          expect(written(r.source), where).toEqual(line);
+          expect(repair(r.source).source, where).toBe(r.source);
+        }
+    }
+  });
+});
+
 describe("repair of a statement several storeys draw", () => {
   const BED = "furniture bed id=b at (100,1000) size 2000x1500 rotate 270";
   const storeys = (body: string, ...levels: string[]): string => `plan "s" {

@@ -626,15 +626,40 @@ function computeSwingPush(
   return { dx: best.dx, dy: best.dy };
 }
 
+/**
+ * How far (mm) from the middle of a grid step a coordinate still counts as standing on it. Only float
+ * noise is that small: a placed coordinate is a sum of numbers under 2^25 (`MODEL_RANGE_MM`), where a
+ * double is good to 7.5e-9. With the three decimals the formatter keeps, a coordinate off the middle
+ * is off it by 5e-4. A finer one inside the bound still goes to one of the two steps equally near it.
+ */
+const HALF_STEP_TOL_MM = 1e-6;
+
+/** `v` on the grid as {@link snapToGrid} puts it, but a half-step goes in the direction `away`
+ *  (+1/-1) instead of away from the plan's zero; `away` 0 is a statement written on the plan. */
+function nearestStep(v: number, grid: number, away: number): number {
+  const below = Math.floor(v / grid);
+  if (away === 0 || Math.abs(v / grid - below - 0.5) * grid > HALF_STEP_TOL_MM) return snapToGrid(v, grid);
+  return (away > 0 ? below + 1 : below) * grid;
+}
+
+/** Per plan axis, the direction (+1/-1) that leads a piece whose low corner is `at` away from the
+ *  zero its statement's numbers are measured from; 0 when they are measured from the plan's own. */
+function awayFromOwnZero(at: Point, size: { w: number; h: number }, own: OwnFrame | undefined): Point {
+  if (!own) return { x: 0, y: 0 };
+  const written = transformRect(own.toOwn, at, size).at;
+  const [x, y] = [written.x < 0 ? -1 : 1, written.y < 0 ? -1 : 1];
+  const { a, b, c, d } = own.toPlan;
+  return { x: a * x + b * y, y: c * x + d * y };
+}
+
 /** Move a fixture declared `in <room>` whose footprint has drifted out of that room
  *  back inside it — fully inside when it fits, else centred. Closed-form; null when it
  *  already sits in the room, measured by the same {@link rectInRoomBox} predicate the
  *  `W_FIXTURE_WRONG_ROOM` lint uses, so what repair clears is exactly what lint flags.
  *
- *  Worked out in the frame the piece's statement is written in. It is the one move that rounds to
- *  the NEAREST grid step, and a half-step goes away from zero ({@link snapToGrid}): measured from the
- *  plan's origin, a component moved across it (or turned) would round the same half the other way.
- *  The moves that round outward keep their direction wherever zero is. */
+ *  It is the one move that rounds to the NEAREST grid step, and a half-step goes away from zero:
+ *  the zero of the frame the piece's statement is written in ({@link nearestStep}). The moves that
+ *  round outward keep their direction wherever zero is. */
 function computeWrongRoomPush(
   fr: BBox,
   room: BBox,
@@ -642,29 +667,16 @@ function computeWrongRoomPush(
   own: OwnFrame | undefined,
 ): { dx: number; dy: number } | null {
   if (rectInRoomBox(fr, room)) return null;
-  if (!own) return pushIntoRoom(fr, room, grid);
-  // The way into the frame is not exact off whole millimetres, and a half must stay a half.
-  const tidy = (v: number): number => Math.round(v * 1e6) / 1e6;
-  const inOwn = (b: BBox): BBox => {
-    const { at, size } = transformRect(own.toOwn, b, b);
-    return { x: tidy(at.x), y: tidy(at.y), ...size };
-  };
-  const push = pushIntoRoom(inOwn(fr), inOwn(room), grid);
-  const { a, b, c, d } = own.toPlan;
-  return push && { dx: a * push.dx + b * push.dy, dy: c * push.dx + d * push.dy };
-}
-
-/** {@link computeWrongRoomPush} for a piece outside the room, both in the frame it is written in. */
-function pushIntoRoom(fr: BBox, room: BBox, grid: number): { dx: number; dy: number } | null {
   const fitX = fr.w <= room.w ? Math.min(Math.max(fr.x, room.x), room.x + room.w - fr.w) : room.x + (room.w - fr.w) / 2;
   const fitY = fr.h <= room.h ? Math.min(Math.max(fr.y, room.y), room.y + room.h - fr.h) : room.y + (room.h - fr.h) / 2;
-  const snap = (v: number, lo: number, hi: number): number => {
+  const away = awayFromOwnZero({ x: fitX, y: fitY }, fr, own);
+  const snap = (v: number, lo: number, hi: number, dir: number): number => {
     if (grid <= 0) return v;
-    const r = snapToGrid(v, grid);
+    const r = nearestStep(v, grid, dir);
     return Math.min(Math.max(r, lo), hi); // keep inside after snapping
   };
-  const newX = snap(fitX, room.x, room.x + Math.max(0, room.w - fr.w));
-  const newY = snap(fitY, room.y, room.y + Math.max(0, room.h - fr.h));
+  const newX = snap(fitX, room.x, room.x + Math.max(0, room.w - fr.w), away.x);
+  const newY = snap(fitY, room.y, room.y + Math.max(0, room.h - fr.h), away.y);
   if (newX === fr.x && newY === fr.y) return null;
   return { dx: newX - fr.x, dy: newY - fr.y };
 }
