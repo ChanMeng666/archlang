@@ -128,6 +128,37 @@ export interface RingByRoof {
   closed: boolean;
   /** The rooms they do leave out, in source order. */
   left: readonly RRoom[];
+  /** The outlines of the storey's open-air ground. */
+  air: readonly Point[][];
+}
+
+/**
+ * Is there open-air ground on the way from a wall's end to `to`, on its own line: within the wall's body and
+ * {@link MEETS_ROOF_MM} of it? A line on neither axis is not read, and says yes. Charged to the caller's meter.
+ */
+export function groundOnWay(air: readonly Point[][], { at, wall }: ShellEnd, to: Point): boolean {
+  const axis = Math.abs(at.x - to.x) <= NOISE ? "x" : Math.abs(at.y - to.y) <= NOISE ? "y" : undefined;
+  if (!axis) return true;
+  const w = wall.thickness / 2 + MEETS_ROOF_MM;
+  const box: PlanBox =
+    axis === "x"
+      ? [at.x - w, Math.min(at.y, to.y), at.x + w, Math.max(at.y, to.y)]
+      : [Math.min(at.x, to.x), at.y - w, Math.max(at.x, to.x), at.y + w];
+  return air.some((ring) => {
+    charge(4 * (ring.length + 4));
+    return Math.abs(ringArea2(clipToBox(ring, ...box))) > 1;
+  });
+}
+
+/** The outlines of a storey's open-air ground: its `outdoor` surfaces and its rooms open to the sky. */
+export function airRings(ctx: Pick<LintContext, "ir" | "rooms">): Point[][] {
+  return [...outdoorsOf(ctx.ir).map(outdoorRing), ...ctx.rooms.filter(isOpenAir).map((r) => roomRing(r))];
+}
+
+/** Does `p` stand on the roof line an end meets, within `off` of it, and no further than that past where the line ends? */
+export function onEaves({ line: { axis, at }, roof: { box } }: EndAtRoof, p: Point, off: number): boolean {
+  const [u, lo, hi] = axis === "y" ? [p.x, box[0], box[2]] : [p.y, box[1], box[3]];
+  return Math.abs(p[axis] - at) <= off && u >= lo - off && u <= hi + off;
 }
 
 /** One end of one wall. */
@@ -416,21 +447,20 @@ export function ringByRoof(
   const interior = new Set<string>();
   const run = meterStorey(ctx.building.planSteps, used, () => {
     charge(ctx.ir.elements.length + ctx.rooms.length);
-    const [ground, sky] = [outdoorsOf(ctx.ir), ctx.rooms.filter(isOpenAir)];
-    const air = [...ground.map(outdoorRing), ...sky.map((r) => roomRing(r))];
+    const air = airRings(ctx);
     const cutting = new Set<readonly Point[]>();
     const pieces = piecesOfRoof(open, roofs, air, ends, cutting);
     const inside = pieces.length && open.rooms.length > 1 ? insideEnds(open, air, cutting, ends, interior) : undefined;
     const past = inside?.past ?? [];
-    return { pieces, past, ground: past.length > 0 ? [...inside!.beside].map(groundRoom) : [] };
+    return { pieces, past, air, ground: past.length > 0 ? [...inside!.beside].map(groundRoom) : [] };
   });
   if (run.stop) return run.stop;
-  const { pieces, past, ground } = run.value;
-  if (pieces.length === 0) return { ends, interior, closed: false, left: open.rooms };
+  const { pieces, past, air, ground } = run.value;
+  if (pieces.length === 0) return { ends, interior, closed: false, left: open.rooms, air };
   const left = roomsOutside([...ctx.ir.walls, ...pieces], ctx.rooms, ground);
   if ("refused" in left) return left;
   // Ground the ring closes round, as behind a wall written along the eaves, has no wall asked for between it and
   // the rooms: a room may stand open to it.
   if (!left.groundInside) for (const key of past) interior.add(key);
-  return { ends, interior, closed: left.rooms.length === 0, left: left.rooms };
+  return { ends, interior, closed: left.rooms.length === 0, left: left.rooms, air };
 }
