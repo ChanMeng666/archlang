@@ -251,7 +251,7 @@ import { compileUncached } from "./compile-uncached.js";
 import { SCENE_MEMO_MAX } from "./scene-memo.js";
 import { expectScene } from "./scene-memo-read.js";
 import type { CompileOptions, CompileResult } from "./types.js";
-import { courtyardsOf, diffWallNameOf } from "./wall-phrase-diff.js";
+import { derivedRingsOf, diffWallNameOf } from "./wall-phrase-diff.js";
 import { pushAll } from "./many.js";
 
 /** The longest `why` chain reported; a longer one ends with `truncated: true`. A count. */
@@ -360,7 +360,7 @@ export interface ImpactChange {
   area_m2?: ImpactAreaDelta;
   /** A room only, when `describe()` gives its net area on each side it is on (RM9.46, appended). */
   net_area_m2?: ImpactAreaDelta;
-  /** A door, window or cased opening that `id_deltas` leaves undecided (RM9.491, appended): the row pairs in
+  /** A door, window, cased opening or outdoor surface that `id_deltas` leaves undecided (RM9.491, appended): the row pairs in
    *  the order written, so it may compare two different openings. */
   by_number?: true;
 }
@@ -514,6 +514,9 @@ export interface ImpactReport {
     broke: ImpactDiagnostic[];
     healed: ImpactDiagnostic[];
     unchanged_count: number;
+    /** The errors both sides have (RM2.3, appended), as the after side raises them: they are among
+     *  `unchanged_count`. Absent when there is none, so on every plan that resolves on both sides. */
+    unchanged_errors?: ImpactDiagnostic[];
   };
   /** The keeps, matched across the sides; present only when both sides resolve and either
    *  declares a keep (see the module header). */
@@ -818,7 +821,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
   }
   // Walls (authored and derived) from `ir.walls`, the list `diffPlans` pairs; the first of a
   // repeated id stands for it.
-  const courtyards = courtyardsOf(ir.walls);
+  const rings = derivedRingsOf(ir.walls);
   for (const w of ir.walls) {
     if (side.kind.has(w.id)) continue;
     side.kind.set(w.id, "wall");
@@ -826,7 +829,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     if (!w._derived) side.bodies.set(w.id, w);
     side.fp.set(w.id, keepReads(w));
     // A derived wall as `diffPlans` names it (its `DiffWallFact.name`).
-    side.name.set(w.id, w._derived ? diffWallNameOf(w, courtyards) : w.id);
+    side.name.set(w.id, w._derived ? diffWallNameOf(w, rings) : w.id);
     if (w._instance !== undefined) side.instance.set(w.id, w._instance);
     if (w._derived) side.derived.add(w.id);
     const s = w._derived ? undefined : index?.statement(w.span, w._file);
@@ -1406,7 +1409,7 @@ function alignOpenings(
   rows: ReadonlyMap<string, IdRow> | undefined,
   displayIds: Map<string, string>,
 ): AlignedOpenings | undefined {
-  const match = pairOpenings(A, B, rows);
+  const match = pairOpenings(A, B, rows, true);
   if (!match) return undefined;
   const { moves, partner, placed } = match;
   if (moves.size > 0) {
@@ -1419,7 +1422,7 @@ function alignOpenings(
     // A new number alone is no change of the opening.
     for (const [x, y] of partner) {
       if (x.id === y.id) continue;
-      const { host: _host, ...rest } = x;
+      const { host: _host, ...rest } = x as typeof x & { host?: unknown };
       A.fp.set(y.id, elementKey({ ...rest, id: y.id } as ResolvedElement));
     }
   }
@@ -2413,7 +2416,15 @@ function diagnosticDelta(
         const chars = d.among.reduce((n, name) => n + name.length, 0);
         return pays(budget, chars, 2) ? d : { ...d, among: [], among_omitted: "budget" as const };
       });
-  return { broke: sorted(broke.filter((x) => !matched.has(x))), healed: sorted(healed), unchanged_count: unchanged };
+  // What is left of the after side is new; the errors among the rest are why neither side resolves.
+  const fresh = new Set(broke);
+  const kept = sorted(all.b.filter((x) => x.out.severity === "error" && (!fresh.has(x) || matched.has(x))));
+  return {
+    broke: sorted(broke.filter((x) => !matched.has(x))),
+    healed: sorted(healed),
+    unchanged_count: unchanged,
+    ...(kept.length > 0 ? { unchanged_errors: kept } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -2715,9 +2726,7 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
   /** A row's own name, which the row's JSON has already: the copy here is paid for (RM9.513). */
   const own = (name: string): string => (pays(budget, name.length, 1) ? name : NOT_LISTED);
   if (!r.ok)
-    out.push(
-      "Not compared: a side does not resolve; its errors are under Broke (or unchanged, when both sides have them)",
-    );
+    out.push("Not compared: a side does not resolve; its errors are under Broke (or under Errors both sides have)");
   const head = (title: string, n: number): void => {
     out.push(`${title} (${n})${n === 0 ? ": none" : ":"}`);
   };
@@ -2832,6 +2841,7 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
   diag("Broke", r.diagnostics.broke);
   diag("Healed", r.diagnostics.healed);
   out.push(`Unchanged diagnostics: ${r.diagnostics.unchanged_count}`);
+  if (r.diagnostics.unchanged_errors) diag("Errors both sides have", r.diagnostics.unchanged_errors);
   if (r.keeps) {
     const keeps = (title: string, ks: KeepImpact[], always: boolean): void => {
       if (!always && ks.length === 0) return;

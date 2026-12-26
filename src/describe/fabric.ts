@@ -8,7 +8,7 @@
 
 import type { resolvePlan } from "../resolve-full.js";
 import { keepHalfOf } from "../keep-summary.js";
-import { courtyardsOf, diffWallNameOf } from "../wall-phrase-diff.js";
+import { derivedRingsOf, diffWallNameOf } from "../wall-phrase-diff.js";
 import type { RDoor, RWindow, ROpening, RWall as RWallFact } from "../ir.js";
 import type { Point } from "../ast.js";
 
@@ -79,7 +79,7 @@ export function diffFabricOf(ir: ReturnType<typeof resolvePlan>["ir"]): DiffFabr
   const hosts = new Map<string, DiffHostFact>();
   if (!ir) return { walls, hosts };
   const byId = new Map<string, Array<{ w: RWallFact; key: string }>>();
-  const courtyards = courtyardsOf(ir.walls);
+  const rings = derivedRingsOf(ir.walls);
   for (const w of ir.walls) {
     const group = byId.get(w.id) ?? [];
     if (group.length === 0) byId.set(w.id, group);
@@ -98,7 +98,7 @@ export function diffFabricOf(ir: ReturnType<typeof resolvePlan>["ir"]): DiffFabr
     walls.push({
       key,
       // A run an authored wall split off a derived wall is `<name>~<k>`: same relation, run k.
-      name: diffWallNameOf(w, courtyards),
+      name: diffWallNameOf(w, rings),
       ...(w._derived ? {} : { id: w.id, ...(w._idAuthored ? {} : { auto: true as const }) }),
       ...(w._instance !== undefined ? { instance: w._instance } : {}),
       category: w.category,

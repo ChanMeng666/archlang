@@ -209,6 +209,59 @@ suite("a warning about a piece of floor (PS4.6)", () => {
   });
 });
 
+suite("beside the rows (RM2.3)", () => {
+  const room = 'room id=h at (0,0) size 9000x4000 label "Hall"\n';
+  const paving = (xs: readonly number[], clause = "") =>
+    xs.map((x) => `outdoor paving at (${x},5000) size 2000x1000${clause}\n`).join("");
+
+  it("outdoor surfaces with no written id pair by where they stand, not by their number", () => {
+    const [a, b] = [plan(room + paving([0, 3000, 6000])), plan(room + paving([3000, 6000]))];
+    const gone = impact(a, b);
+    expect(gone.changed.map((c) => [c.name, c.change, c.by_number])).toEqual([["paving_1", "removed", undefined]]);
+    const came = impact(b, a);
+    expect(came.changed.map((c) => [c.name, c.change, c.by_number])).toEqual([["paving_1", "added", undefined]]);
+    // One that moved while another went cannot be told from them all: said, not guessed in silence.
+    const both = impact(a, plan(room + paving([3400, 6400])));
+    expect(both.changed.length).toBeGreaterThan(0);
+    for (const c of both.changed.filter((x) => x.change === "moved")) expect(c.by_number).toBe(true);
+  });
+
+  it("a storey's own figures are named in `not_read`, and an edit of one has no row", () => {
+    const src = plan(
+      "  level 1 height 2800 { room id=a at (0,0) size 3000x3000 }\n  level 2 { room id=b at (0,0) size 3000x3000 }",
+    );
+    const r = edit(src, "height 2800", "height 3100");
+    expect(changed(r)).toEqual([]);
+    for (const part of [r.coverage!.elements, r.coverage!.other_storeys!])
+      expect(part.not_read).toEqual(expect.arrayContaining(["level.height", "level.clear", "level.slab"]));
+  });
+
+  it("the exterior walls two instances derived have a name each; one alone keeps the plain one", () => {
+    const unit = `  component u(w) {
+    room id=a at (0,0) size w x 3000
+    walls from rooms exterior 200 partition 100
+  }\n`;
+    const two = plan(`${unit}  place u(3000) as p at (0,0)\n  place u(4000) as q at (20000,0) rotate 90`);
+    const names = (r: Report) => r.changed.filter((c) => c.kind === "wall").map((c) => c.name);
+    expect(names(edit(two, "u(4000)", "u(4500)"))).toEqual(["the exterior wall derived from the rooms in q"]);
+    expect(names(edit(two, "u(3000)", "u(3500)"))).toEqual(["the exterior wall derived from the rooms in p"]);
+    const one = plan(`${unit}  place u(3000) as p at (0,0)`);
+    expect(names(edit(one, "u(3000)", "u(3500)"))).toEqual(["the exterior wall derived from the rooms"]);
+  });
+
+  it("an error both sides have is listed, beside the ones only one has", () => {
+    const src = plan("  room id=a at (0,0) size 3000x3000\n  room id=a at (9000,0) size 3000x3000");
+    const r = impact(src, src.replace("9000", "8000").replace("units mm", "units mm\n  furniture bed at (nope,0)"));
+    expect(r.ok).toBe(false);
+    expect(r.diagnostics.unchanged_errors?.map((d) => d.code)).toEqual(["E_DUP_ID"]);
+    expect(r.diagnostics.broke.map((d) => d.code)).toContain("E_UNKNOWN_REF");
+    expect(r.diagnostics.broke.map((d) => d.code)).not.toContain("E_DUP_ID");
+    expect(r.summary.some((l) => l === "Errors both sides have (1):")).toBe(true);
+    const fine = plan("  room id=a at (0,0) size 3000x3000");
+    expect(impact(fine, fine).diagnostics).not.toHaveProperty("unchanged_errors");
+  });
+});
+
 it("asking for the bindings changes nothing of the resolution everyone else reads", () => {
   const src = plan("  let W = 3000\n  room id=r at (0,0) size W x 3000");
   const before = resolvePlan(src).ir;
