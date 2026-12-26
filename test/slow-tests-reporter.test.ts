@@ -20,16 +20,49 @@ import { withTmpDir } from "./helpers/tmp.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+/** Run the real reporters and workers, isolated from this worker's Vitest configuration. */
+function runChild(dir: string, ...flags: string[]) {
+  const out = join(dir, "out.json");
+  const summary = join(dir, "summary.md");
+  writeFileSync(summary, "before\n");
+  writeFileSync(join(dir, "package.json"), `{ "type": "module" }\n`);
+  writeFileSync(join(dir, "vitest.config.mjs"), "export default {};\n");
+  copyFileSync(join(ROOT, "scripts/slow-tests-reporter.mjs"), join(dir, "slow-tests-reporter.mjs"));
+  copyFileSync(join(ROOT, "scripts/coverage-hooks.mjs"), join(dir, "coverage-hooks.mjs"));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(?:VITEST|TEST$|NODE_ENV$)/.test(k)));
+  symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "junction");
+  try {
+    const r = spawnSync(
+      process.execPath,
+      [
+        join(ROOT, "node_modules/vitest/vitest.mjs"),
+        "run",
+        "--reporter=default",
+        "--reporter=./slow-tests-reporter.mjs",
+        ...flags,
+      ],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        timeout: 110_000,
+        env: { ...env, SLOW_TESTS_OUT: out, NEAR_LIMIT_SUMMARY: summary },
+      },
+    );
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+  } finally {
+    // The link first: a recursive delete must not follow it.
+    unlinkSync(join(dir, "node_modules"));
+  }
+  const rows = JSON.parse(readFileSync(out, "utf8")) as { file: string; test: string; ms: number }[];
+  return { rows, said: readFileSync(summary, "utf8") };
+}
+
 describe("the slow tests vitest reports", () => {
   it("are those over the line with no limit of their own, read from vitest's tasks and not from the text", async () => {
     await withTmpDir((given) => {
       const dir = realpathSync.native(given);
       mkdirSync(join(dir, "test"));
-      copyFileSync(join(ROOT, "scripts/slow-tests-reporter.mjs"), join(dir, "reporter.mjs"));
-      symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "junction");
       const put = (f: string, text: string) => writeFileSync(join(dir, f), text);
-      put("package.json", `{ "type": "module" }\n`);
-      put("vitest.config.mjs", "export default {};\n");
       const head =
         `import { describe, it, vi } from "vitest";\n` +
         `const slow = () => new Promise((done) => setTimeout(done, ${SLOW_MS + 200}));\n`;
@@ -54,25 +87,7 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
 });\n`,
       );
       put("test/b.test.ts", `${head}vi.setConfig({ testTimeout: 60_000 });\nit("the file's own", slow);\n`);
-      const out = join(dir, "out.json");
-      const summary = join(dir, "summary.md");
-      writeFileSync(summary, "before\n");
-      // A run inside a run: this worker's own variables are not the child's.
-      const env = Object.fromEntries(
-        Object.entries(process.env).filter(([k]) => !/^(?:VITEST|TEST$|NODE_ENV$)/.test(k)),
-      );
-      try {
-        const r = spawnSync(
-          process.execPath,
-          [join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=default", "--reporter=./reporter.mjs"],
-          { cwd: dir, encoding: "utf8", env: { ...env, SLOW_TESTS_OUT: out, NEAR_LIMIT_SUMMARY: summary } },
-        );
-        expect(r.status, r.stdout + r.stderr).toBe(0);
-      } finally {
-        // The link first: a recursive delete must not follow it.
-        unlinkSync(join(dir, "node_modules"));
-      }
-      const rows = JSON.parse(readFileSync(out, "utf8")) as { file: string; test: string; ms: number }[];
+      const { rows, said } = runChild(dir);
       expect(rows.map((r) => [r.file, r.test])).toEqual([
         ["test/a.test.ts", "group > no limit"],
         ["test/a.test.ts", "group > the default written out"],
@@ -80,10 +95,35 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
         ["test/a.test.ts", "group > row 1: { timeout: 60_000 } is only its name"],
       ]);
       // The nightly's section, after what the summary held: the one test near its limit, and the run stayed green.
-      const said = readFileSync(summary, "utf8");
       expect(said).toMatch(/^before\n.* limit: 1\n\n- \d+ % of 2\.2 s: `test\/a\.test\.ts > group > near its own`\n/);
       expect(said).toContain("On the default limit and over 2.5 s: 0\n");
       for (const r of rows) expect(r.ms).toBeGreaterThan(SLOW_MS);
+    });
+  }, 120_000);
+
+  it("coverage times a body, beforeAll and afterEach without charging teardown to a quick body", async () => {
+    await withTmpDir((given) => {
+      const dir = realpathSync.native(given);
+      mkdirSync(join(dir, "test"));
+      writeFileSync(
+        join(dir, "test/coverage.test.ts"),
+        `import { afterEach, beforeAll, describe, it } from "vitest";
+const slow = () => new Promise((done) => setTimeout(done, 3300));
+beforeAll(slow, 6000);
+it("slow body", slow, 6000);
+describe("teardown", () => {
+  afterEach(slow, 6000);
+  it("quick body", () => {}, 6000);
+});
+`,
+      );
+      const { said } = runChild(dir, "--coverage", "--testTimeout=30000", "--reporter=blob");
+      expect(said).toContain("Tests and hooks at 50 % or more of their own limit: 3");
+      expect(said).toContain("of 6 s: `test/coverage.test.ts > beforeAll`");
+      expect(said).toContain("of 6 s: `test/coverage.test.ts > slow body`");
+      expect(said).toContain("of 6 s: `test/coverage.test.ts > teardown > quick body > afterEach`");
+      // Vitest includes the slow afterEach in result.duration. Without body timing this is a fourth row.
+      expect(said).not.toContain("quick body`");
     });
   }, 120_000);
 

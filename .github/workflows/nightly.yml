@@ -384,7 +384,8 @@ jobs:
       - run: npm ci
 
       - name: Test (+ coverage, report-only)
-        # Each shard lists tests and hooks at half their own timeout in its summary.
+        # Each shard lists test bodies and beforeAll, afterAll, beforeEach and afterEach
+        # callbacks at half their own timeout. Returned cleanups and per-test events are excluded.
         # Keep the default and blob reporters. The timing report is advisory.
         run: >-
           NEAR_LIMIT_SUMMARY="$GITHUB_STEP_SUMMARY" npm run test:coverage --

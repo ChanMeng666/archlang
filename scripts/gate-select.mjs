@@ -968,7 +968,7 @@ export const pickPath = (n) => (n.includes("/") ? n : `test/${n}.test.ts`);
 
 // The other, cheaper representatives from the calibration cover different contracts too.
 // This is a rank only. Reachability, pin detection and the caller's budget still apply to each.
-const PIN_SURFACES = new Map(
+export const PIN_SURFACES = new Map(
   Object.entries({
     ...CALIBRATED_PINS,
     "lint-rule-order": "lint registration",
