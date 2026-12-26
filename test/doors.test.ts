@@ -802,14 +802,13 @@ suite("doors — format() round-trips the kind, `slide` and `open`", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 10 — `garage`, the sixth kind: the clause-free one
+// 10 — `garage`, the sixth kind: `lift` is its one clause
 // ---------------------------------------------------------------------------
 
 /**
  * A sectional/roller door differs from the other four in every way a kind can:
  *
- *  - It accepts **no clause at all** — the first kind whose `DOOR_KIND_CLAUSES` row is
- *    entirely `false`. `hinge` and `slide` are refused because the leaf travels UP;
+ *  - It accepts **no clause but `lift`**, its own (`test/door-lift.test.ts`). `hinge` and `slide` are refused because the leaf travels UP;
  *    `open` because it retracts out of the plan's cut plane, so there is no intermediate
  *    position to draw; `swing` because which side the panel parks over is a fact about
  *    the building, not a choice.

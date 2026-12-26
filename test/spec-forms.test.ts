@@ -1176,7 +1176,7 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     // The only kind whose clause row is entirely `false`: a sectional door parks overhead,
     // so `open` has no intermediate position to name and the projection side is derived.
-    note: "`garage` takes no clause at all — not even `open`",
+    note: "`garage` takes `lift` and no other clause — not even `open`",
     src: plan(`${BOX}\n  door garage on w1 at 50% width 2400 open 0.5`),
   },
   {
