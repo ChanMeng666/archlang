@@ -191,6 +191,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
         slide: oneOf("left", "right", "both"),
         open: share,
         mirror: oneOf(true),
+        lift: object({ rises: index, depth: index }),
       },
     ),
   ),
@@ -336,6 +337,12 @@ function references(v: Obj, out: ValidationIssue[]): void {
     (Array.isArray(lv.openings) ? lv.openings : []).forEach((o, i) => {
       if (isObj(o) && !walls.has(String(o.host))) {
         fail(out, `/levels/${li}/openings/${i}/host`, `names no wall of this level ("${String(o.host)}")`);
+      }
+      if (isObj(o) && isObj(o.lift)) {
+        const at = `/levels/${li}/openings/${i}/lift`;
+        if (o.doorKind !== "garage") fail(out, at, "belongs to a garage door");
+        if (Number(o.lift.rises) + Number(o.lift.depth) !== Number(o.head) - Number(o.sill))
+          fail(out, at, "must add up to the panel's height (head - sill)");
       }
       if (!isObj(o) || !isObj(o.on)) return;
       const path = `/levels/${li}/openings/${i}/on`;

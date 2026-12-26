@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- A garage door that writes `lift` (card RM9.340, asked for in #1980) opens in the preview the way it says: the panel
+  goes up the wall's inner face and turns level into the room, at the head for `standard`, the written length over it
+  for `high`, and not at all for `vertical`. It is built in sections about 500 mm high (24 at most on either side of
+  the turn, higher ones in a panel that would need more), with a joint where it turns, so no section of an open panel
+  is tilted. The number is a drafting default, in a `door-lift-sections` row. It goes through a roof or a wall in its
+  way: compare the figures in the core's `describe()`. The model and every file stay closed, as for the other doors.
+  Scene3D has a new optional field, `lift`, on such a door alone, from the core's own figures; the schema of 0.17.0
+  refuses a scene that has it. A door without the clause, and every door beside core 1.79.0 or earlier, is built and
+  moves as before, byte for byte.
+
 ### Changed
 
 - The facts line of the replay (`archlang3d view --replay`) counts halls, entries, storage, utility rooms and garages
