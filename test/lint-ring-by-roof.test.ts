@@ -2,7 +2,7 @@
  * `W_EXTERIOR_RING_OPEN` under the roof of a storey below (`src/lint/ring-by-roof.ts`): the line where that roof
  * meets the attic's floor closes the ring between two gables. The design's table row by row
  * (`docs/plans/product-roadmap/design/roof-across-storeys.md`, § "The ring closed by the roof"), each row in all
- * eight frames, then plans with a real opening that must keep every warning (`test/tables/ring-by-roof-plans.ts`).
+ * eight frames, then plans with a real opening that must keep a warning (`test/tables/ring-by-roof-plans.ts`).
  *
  * Proved able to fail, once each, by what it takes out of the module: the question whether a room is left out
  * (step 3) turns nine rows red, the missing gables, the hole, the uncut rooms and the mono-pitch among them; the
@@ -180,6 +180,28 @@ suite("the ring closed by the roof", () => {
     }
     expect(of(cornerTerrace({ west: "" }))[0]!.message).toContain("wall end at (4500, 1552)");
     expect(of(cornerTerrace())).toEqual([]);
+  });
+
+  it.each([false, true])("does not send an end round a corner further along the run (mirror %s)", (mirror) => {
+    const src = `plan "T" {
+  units mm
+  wall exterior thickness 200 { (0,0) (0,1500) }
+  wall exterior thickness 200 { (0,2400) (0,4000) }
+  wall exterior thickness 200 { (4500,0) (4500,4000) }
+  wall exterior thickness 200 { (7000,40) (7000,3960) }
+  room id=a at (0,0) size 4500x4000
+  room id=b at (4500,0) size 2500x4000
+  room id=c at (7000,0) size 2000x4000
+}`;
+    const found = mirror
+      ? of('plan "Mirror" {\n  units mm\n  import "t.arch" as t\n  level 1 {\n    place t() as g at (0,0) mirror x\n  }\n}', { "t.arch": src })
+      : of(src);
+    expect(endsOf(found)).toEqual([
+      "0,1500 0,2400",
+      mirror ? "-7000,40 -4500,0" : "4500,0 7000,40",
+      mirror ? "-7000,3960 -4500,4000" : "4500,4000 7000,3960",
+    ]);
+    for (const d of found) expect([d.message, ...d.hints!].join(" ")).not.toContain("round the corner");
   });
 
   it("keeps each hole and requires the roof and the repaired walls to enclose the whole storey", () => {
