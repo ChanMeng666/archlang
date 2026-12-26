@@ -874,7 +874,7 @@ suite("doors — `garage`, the clause-free kind", () => {
     expect(codes(src)).not.toContain("W_SWING_OBSTRUCTED");
   });
 
-  it("refuses every clause, and each one is accepted by some other kind", () => {
+  it("refuses every clause but `lift`, and each one is accepted by some other kind", () => {
     // Both directions, which is what makes this a statement about the TABLE rather than
     // about four hand-picked strings.
     for (const clause of ["hinge left", "swing in", "slide right", "open 0.5"] as const) {
@@ -886,7 +886,7 @@ suite("doors — `garage`, the clause-free kind", () => {
       ).toContain("E_DOOR_KIND_CLAUSE");
       expect(diags.find((d) => d.code === "E_DOOR_KIND_CLAUSE")?.message, clause).toContain('is a "garage" door');
     }
-    expect(Object.values(DOOR_KIND_CLAUSES.garage)).toEqual([false, false, false, false]);
+    expect(DOOR_KIND_CLAUSES.garage).toEqual({ hinge: false, swing: false, slide: false, open: false, lift: true });
     // …and every one of those four words is legal on at least one other kind, so the
     // refusals above are about `garage` and not about the clauses being unreachable.
     for (const clause of ["hinge", "swing", "slide", "open"] as const) {

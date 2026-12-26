@@ -299,6 +299,13 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "door",
+    note: "garage `lift`: where the open panel goes",
+    src: plan(
+      `${BOX}\n  door garage on w1 at 20% width 1200 lift standard head 2400\n  door garage on w1 at 50% width 1200 lift high 900 head 2400\n  door garage on w1 at 80% width 1200 lift vertical`,
+    ),
+  },
+  {
+    keyword: "door",
     note: "barn/pocket `slide both` = two leaves of width/2, one per jamb",
     src: plan(
       `${BOX}\n  door barn on w1 at 25% width 1600 swing in slide both open 0.5\n  door pocket on w1 at 75% width 1200 slide both`,
@@ -1211,6 +1218,12 @@ const NEGATIVE: Negative[] = [
     src: plan(
       `  wall id=drum exterior thickness 200 { (0,0) arc (6000,0) radius 4000 }\n  door sliding on drum at 50% width 900 slide left`,
     ),
+  },
+  {
+    code: "E_DOOR_LIFT",
+    channel: "compile",
+    note: "`lift standard` needs the door's own `head`",
+    src: plan(`${BOX}\n  door garage on w1 at 50% width 1200 lift standard`),
   },
   {
     code: "E_DOOR_OPEN_RANGE",

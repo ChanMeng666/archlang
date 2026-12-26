@@ -146,7 +146,7 @@ export interface DoorSummary {
    * reaches into the room at that height: the panel alone, with no allowance for track or springs.
    * `clear_depth_mm` runs from the inner wall face to the nearest wall face opposite, the least over
    * the door's width; absent when no wall stands there, and `clear_depth_omitted` instead when the
-   * storey has too many `lift` doors and walls to measure (`MAX_CLEAR_DEPTH_READS`).
+   * plan has too many `lift` doors and walls to measure (`MAX_CLEAR_DEPTH_READS`).
    */
   lift?: {
     kind: DoorLift;

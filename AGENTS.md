@@ -34,7 +34,7 @@ also runs in browsers. Executor sessions run in the cloud: set up with `bash scr
 - A derived position comes from the shape, never its bounding box or centroid.
 - Every new language form ships a byte-identity law pinned by test (SHA-256 of SVG + `describe()` +
   `lint()` over the examples). Never bless a golden to green a suite.
-- Heights draw only RM-D188 opt-in contours, the ridge and schedule cells; `--view` measures nothing
+- Heights draw only RM-D188 opt-in contours, the ridge, schedule cells and a `lift` door's panel; `--view` measures nothing
   (`describe`/`lint` never learn it). 3D lives only in `packages/archlang-3d`, never a core
   dependency (`.claude/rules/archlang-3d.md`).
 - A drawing change never moves `describe()`/`lint()` over the corpus, except drafting-layer lint
