@@ -160,6 +160,43 @@ suite("the ring closed by the roof", () => {
     60_000,
   );
 
+  it("reports only the holes a gable leaves between the two eaves, with the exact walls that close them", () => {
+    for (const to of [3900, 4100]) {
+      const src = atticOf(gable(0, 1552, 3000), gable(0, to, 5448), gable(9000, 1552, 5448), ROOM);
+      const found = of(src);
+      expect(endsOf(found)).toEqual([`0,3000 0,${to}`]);
+      const wall = /`(wall exterior [^`]+)`/.exec(found[0]!.hints!.join(" "))![1]!;
+      expect(of(edited(src, ["    room id=a ", `    ${wall}\n    room id=a `]))).toEqual([]);
+    }
+  });
+
+  it("names the missing east gable's free end on the same gap that turns the corner, with and without a roof", () => {
+    const src = cornerTerrace({ east: "" });
+    for (const s of [src, roofless(src)]) {
+      const found = of(s);
+      expect(endsOf(found)).toEqual(["0,1552 4500,1552", "0,5448 4500,5448", "4500,3600 4500,4500"]);
+      expect(found[1]!.message).toContain("(9000, 3000)");
+    }
+    expect(of(cornerTerrace())).toEqual([]);
+  });
+
+  it("keeps both gable findings in every frame", () => {
+    for (const [turn, mirror] of FRAMES) {
+      const move = (s: string) => {
+        const { src, modules } = placed(s, turn, mirror);
+        return of(src, modules);
+      };
+      const hole = move(rowOf("a hole in one gable"));
+      expect(hole).toHaveLength(1);
+      expect(hole[0]!.message).toContain("900 mm apart");
+      let [x, y] = [mirror ? -9000 : 9000, 3000];
+      for (let r = 0; r < turn; r += 90) [x, y] = [-y, x];
+      const corner = move(cornerTerrace({ east: "" }));
+      expect(corner).toHaveLength(3);
+      expect(corner.filter((d) => d.message.includes(`(${x + 1300}, ${y - 700})`))).toHaveLength(1);
+    }
+  }, 30_000);
+
   it("a gap between two rooms with open-air ground over it stays open, in every frame", () => {
     // The roof line is whole and every gable meets it: the gap alone is left. Without the deck it is inside.
     for (const deck of ["(4000,2900) size 1000x1100", "(4400,3300) size 200x300"]) {
