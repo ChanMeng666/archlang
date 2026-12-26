@@ -96,7 +96,8 @@ import {
   subArc,
   unit2,
 } from "./intersect.js";
-import { type Classified, classify, edgeBBox } from "./joinery-classify.js";
+import { classify, edgeBBox } from "./joinery-classify.js";
+import type { Around, Owned } from "./joinery-keep.js";
 import { SETTLE_WORK, type Way, settle } from "./joinery-settle.js";
 
 /* ---------------------------------------------------------------------------
@@ -869,7 +870,9 @@ export const RETRACE_PRECISION = 10_000;
  * Pure: no I/O, no clock, no randomness, and no dependence on the ORDER of the `walls`
  * or `cuts` arrays — every decision keys off their `index` fields. See the module header
  * for the four movements. `work`, when given, counts the split phase's candidate pairs and
- * the classification's reads (`src/compile-work.ts`); an out-parameter only.
+ * the classification's reads (`src/compile-work.ts`); an out-parameter only. `around`, when given,
+ * stands round the split and the classification, to keep what they made or answer from it
+ * (`./joinery-keep.ts`); it changes no result.
  */
 export function joinWalls(
   walls: readonly JoineryWall[],
@@ -878,6 +881,7 @@ export function joinWalls(
   faces?: readonly string[],
   work?: CompileWork,
   retraced = false,
+  around: Around = (split) => split(),
 ): JoineryResult {
   const empty: JoineryResult = { outline: [], fills: groups.map((group) => ({ group, loops: [] })) };
   if (walls.length === 0) return empty;
@@ -939,15 +943,20 @@ export function joinWalls(
   universe.sort(byTag);
   if (universe.length === 0) return empty;
 
-  const pieces = splitAll(universe, intern, work);
   const key = keyMemo(intern);
-
-  // GROUP the sub-edges by canonical key. This is the deduplication (a face two walls
-  // share is emitted once) and it happens BEFORE classification, so N coincident sub-edges
-  // cost one pair of readings rather than N.
-  const edgeGroups = groupEdges(pieces, key);
-
-  const classified = classify(edgeGroups, wallsSorted, cutsSorted, faces, work, intern.fuse);
+  const classified = around(
+    () => {
+      const pieces = splitAll(universe, intern, work);
+      // GROUP the sub-edges by canonical key. This is the deduplication (a face two walls
+      // share is emitted once) and it happens BEFORE classification, so N coincident sub-edges
+      // cost one pair of readings rather than N.
+      const edgeGroups = groupEdges(pieces, key);
+      return classify(edgeGroups, wallsSorted, cutsSorted, faces, work, intern.fuse);
+    },
+    wallsSorted,
+    cutsSorted,
+    intern.fuse,
+  );
 
   // Shared by every pass below.
   const budget = { left: SETTLE_WORK };
@@ -962,8 +971,8 @@ export function joinWalls(
    * right the edges a sliver had misread and they are chained again. `of`: the edges to read, when not all.
    */
   const chain = (
-    counts: (owner: Classified["plus"], face?: string) => boolean,
-    of: readonly Classified[] = classified,
+    counts: (owner: Owned["plus"], face?: string) => boolean,
+    of: readonly Owned[] = classified,
   ): Chain[] => {
     const ways = of.map((c): Way => {
       const plus = counts(c.plus, c.plusFace);
@@ -1018,17 +1027,31 @@ export function joinWalls(
   const splitFills: JoinerySplit["fills"] = [];
   // A face's pass keeps only edges with that face on a side, so it is handed those alone, in their order:
   // with one face a wall (the 3D preview's ownership) every edge is then read twice, not once a wall.
-  const beside = new Map<string | undefined, Classified[]>();
+  const beside = new Map<string | undefined, Owned[]>();
   for (const c of classified)
     for (const f of new Set([c.plusFace, c.minusFace]))
       beside
         .set(f, beside.get(f) ?? [])
         .get(f)!
         .push(c);
+  // Counted once, so that only a face beside every owned edge is asked whether it owns them all.
+  const ownedEdges = classified.filter((c) => c.plus || c.minus).length;
   for (const group of groups) {
     for (const face of faces) {
-      const chains = chain((owner, f) => owner?.group === group && f === face, beside.get(face) ?? []);
-      splitFills.push({ group, face, loops: finishLoops(chains, key) });
+      const counts = (owner: Owned["plus"], f?: string): boolean => owner?.group === group && f === face;
+      // As a group's fill above: where this one owns all that is owned (every wall of one class), its loops are
+      // the outline's. Only where nothing was settled, since what `settle` may still spend differs by pass.
+      const asOutline =
+        budget.left === SETTLE_WORK &&
+        beside.get(face)?.length === ownedEdges &&
+        classified.every(
+          (c) => counts(c.plus, c.plusFace) === (c.plus !== null) && counts(c.minus, c.minusFace) === (c.minus !== null),
+        );
+      splitFills.push({
+        group,
+        face,
+        loops: asOutline ? outline.map((l) => l.slice()) : finishLoops(chain(counts, beside.get(face) ?? []), key),
+      });
     }
   }
   // An edge `settle` kept with air on both sides has no face of its own: it takes its neighbour's.
