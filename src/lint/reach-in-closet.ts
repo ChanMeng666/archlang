@@ -277,6 +277,13 @@ export function storedBehind(ctx: LintContext, c: RDoor | ROpening, r: BBox): bo
   return closet !== undefined && (holds(closet, r) || pastBack(closet, r));
 }
 
+/** Is `r` in the room behind the reach-in closet `c` leads into? What a column is asked, which is in the way in the
+ *  closet itself, unlike what is stored there ({@link storedBehind}). */
+export function behindCloset(ctx: LintContext, c: RDoor | ROpening, r: BBox): boolean {
+  const closet = closetsOf(ctx).byConnector.get(c.id);
+  return closet !== undefined && pastBack(closet, r);
+}
+
 /** What the walk to a reach-in closet goes round, of `solids`: all but what the closets hold. The same array with none. */
 export function walkedRound(ctx: LintContext, solids: RFurniture[]): RFurniture[] {
   const { stored } = closetsOf(ctx);

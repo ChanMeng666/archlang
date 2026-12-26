@@ -572,7 +572,7 @@ function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number
   if (bad) return { size };
   const walls = ctx.wallsToCome?.();
   // The plan's one `E_ELEMENT_LIMIT` says why there is no statement to read: not once more for each room (RM9.594).
-  if (walls === "past-element-limit") return { size };
+  if (!walls && ctx.pastElementLimit) return { size };
   if (!walls) {
     refuseClear(ctx, id, "it needs the wall thicknesses of a `walls from rooms` statement beside it", span);
     return { size };

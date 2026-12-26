@@ -2071,7 +2071,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch",
-    "e484ab2e2a28f742f648793c43fb3a130a8e3676fb7b2dca0cd56d5cf33d0cf4",
+    "bc238b11099b4bd76a656c54d74c5d76a0ef3f7c790bc16214c7ac382fbdcc57",
     4837,
   ],
   [

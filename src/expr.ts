@@ -400,6 +400,15 @@ function sealed<T extends Expr>(ts: ExprTokens, e: T, kids: readonly (Expr | und
   return e;
 }
 
+/**
+ * The binary expressions written in parentheses as a whole, `(a + b)`. Beside the tree and not in it, as
+ * `heights` is, so no fact, digest or JSON of the tree changes. Only `fmt` reads it
+ * (`src/statement-print.ts`), to keep a size's parentheses where the author wrote them (RM9.594).
+ */
+const bracketed = new WeakSet<Expr>();
+/** Was `e` written in parentheses as a whole? False for a node no source wrote. */
+export const wasBracketed = (e: Expr): boolean => bracketed.has(e);
+
 /** Parse an expression (Pratt / precedence-climbing). */
 export function parseExpr(ts: ExprTokens, opts?: ParseExprOpts): Expr {
   if (exprDepth >= MAX_NEST_DEPTH) tooDeep(ts);
@@ -555,6 +564,7 @@ function parseAtom(ts: ExprTokens): Expr {
     const close = ts.peek();
     if (close.type !== "rparen") failWith(ts, `Expected ")" but found ${describe(close)}`, close, [TOKEN_TEXT.rparen]);
     ts.next();
+    if (e.t === "bin") bracketed.add(e);
     return e;
   }
   return failWith(ts, `Expected a value but found ${describe(t)}`, t, valueStart());

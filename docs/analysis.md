@@ -749,10 +749,10 @@ Two fields carry it, and they sit at deliberately different levels:
 }
 ```
 
-A stair's stop adds `steps_off` only when a person steps off it in another room than `room`, the
+A stair's or an escalator's stop adds `steps_off` only when a person steps off it in another room than `room`, the
 room it is boarded in: `{ below?, above? }`, the room reached from the stop on that side, read
 beyond the edge stepped off across as `room` is read beyond the edge stepped onto, `null` where
-that flight ends in no room and absent where there is no such stop. The two ends of a block stair
+that flight ends in no room and absent where there is no such stop, or where an escalator only carries people away to it. The two ends of a block stair
 can stand in two rooms, and so can the head and the foot of one straight flight on a middle storey.
 An escalator's stop is read at its ends as a stair's is, never under its middle. On the last stop of one that carries
 one way (both stops write the same `dir`) nobody boards it, and `room` is the room it is stepped off in.

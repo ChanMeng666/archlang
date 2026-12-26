@@ -204,7 +204,7 @@ export interface VerticalStop {
   room: string | null;
   /**
    * Where a person steps off here, from the stop below and from the stop above, each as a room or
-   * `null`, a side with no stop being absent. Present only on a stair or an escalator, and only where that is
+   * `null`, a side with no stop, or that an escalator only carries people away to, being absent. Present only on a stair or an escalator, and only where that is
    * not {@link room}: the two ends can stand in two rooms (a block's first and last flights, or
    * the foot and the head of one straight flight on a middle storey), and {@link room} is where it is
    * boarded.
@@ -285,8 +285,8 @@ export function verticalConnections(levels: readonly VerticalLevelInput[]): Vert
       // and the rooms are not read again.
       const side = (top: boolean, n: RVertical | undefined): string | null | undefined => {
         if (n === undefined) return undefined;
-        // An escalator that only carries people away on that side is boarded for it (M.4).
-        if (carries(run, n, top) === (top ? "down" : "up")) return stop.room;
+        // Nobody steps off an escalator that only carries people away on that side (M.4): they board it, in `room`.
+        if (carries(run, n, top) === (top ? "down" : "up")) return undefined;
         const end = arrivalOn(run, top, !top, n, runs[top ? i - 2 : i + 2] !== undefined);
         const f = end.flight;
         const same =
@@ -574,24 +574,16 @@ function roomAwareReach(
   for (;;) {
     let grew = false;
     for (const c of connections) {
-      if (c.stops.some((s) => s.steps_off)) {
-        // Two ends in two rooms: each flight goes from the room it leaves to the room it reaches.
-        for (const [i, stop] of c.stops.entries()) {
-          const next = c.stops[i + 1];
-          if (!next) break;
-          if (active(stop, "above") && land(c.id, next, roomToward(next, "below"))) grew = true;
-          if (active(next, "below") && land(c.id, stop, roomToward(stop, "above"))) grew = true;
-        }
-        continue;
-      }
       const travel = escalatorTravels(levels, c);
-      if (travel) {
-        // An escalator that carries one way (M.4): each pair of stops, only in its direction.
+      if (travel || c.stops.some((s) => s.steps_off)) {
+        // Two ends in two rooms: each flight goes from the room it leaves to the room it reaches. And an escalator
+        // that carries one way (M.4): each pair of stops, only in its direction.
         for (const [i, stop] of c.stops.entries()) {
           const next = c.stops[i + 1];
           if (!next) break;
-          if (travel[i] !== "down" && active(stop, "above") && land(c.id, next, next.room)) grew = true;
-          if (travel[i] !== "up" && active(next, "below") && land(c.id, stop, stop.room)) grew = true;
+          const way = travel?.[i];
+          if (way !== "down" && active(stop, "above") && land(c.id, next, roomToward(next, "below"))) grew = true;
+          if (way !== "up" && active(next, "below") && land(c.id, stop, roomToward(stop, "above"))) grew = true;
         }
         continue;
       }
