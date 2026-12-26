@@ -367,9 +367,15 @@ export class BindingChanges {
           const id = side.groupOf.get(x.component)?.get(x.stmt)?.get(x.name);
           if (id === undefined) continue;
           let aliases = out.get(id);
-          if (!aliases) out.set(id, (aliases = new Map()));
+          if (!aliases) {
+            aliases = new Map();
+            out.set(id, aliases);
+          }
           let levels = aliases.get(x.alias);
-          if (!levels) aliases.set(x.alias, (levels = new Map()));
+          if (!levels) {
+            levels = new Map();
+            aliases.set(x.alias, levels);
+          }
           const here = levels.get(k);
           if (here) here.push(x);
           else levels.set(k, [x]);
@@ -407,10 +413,16 @@ export class BindingChanges {
             if (!this.changed(p)) continue;
             changed = true;
             if (!this.byName.has(name)) this.byName.set(name, p);
-            for (const q of this.reads(p)) reads.add(q.name);
+            for (const q of this.reads(p)) {
+              if (alias !== undefined && !reads.has(q.name) && !B.trace.spend(q.name.length)) return [];
+              reads.add(q.name);
+            }
           }
         }
-        if (changed) rows.push(a?.key === b?.key && reads.size > 0 ? { ...row, reads: [...reads].sort(cmp) } : row);
+        if (!changed) continue;
+        // Imports can repeat the same long name under many aliases, even with tiny call sites.
+        if (alias !== undefined && !B.trace.spend(name.length)) return [];
+        rows.push(a?.key === b?.key && reads.size > 0 ? { ...row, reads: [...reads].sort(cmp) } : row);
       }
       if (rows.length === start && a?.key !== b?.key) rows.push(row);
     }

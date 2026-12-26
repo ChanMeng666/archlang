@@ -132,7 +132,7 @@ export class ScopeTrace {
   }
 
   /** Whether `n` more units of work may be done; counted either way. */
-  private spend(n: number): boolean {
+  spend(n: number): boolean {
     this.work += n;
     if (this.work > MAX_TRACE_WORK) this.exhausted = true;
     return !this.exhausted;
