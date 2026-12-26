@@ -5,7 +5,7 @@
  * `x - w + w` is not always `x`: rooms of decimal sizes placed `left-of` or `above` one another can miss the
  * edge they stand against. Every plan is read in doubles first, as it always was. Only one that is refused, and
  * has an edge that is no whole millionth, is read again here (`twoReadings`, `src/ir.ts`), and the second
- * reading stands only when it has no more errors. So no plan that compiles is read differently.
+ * reading stands when it is completed. So no plan that compiles is read differently.
  *
  * There is no tolerance in it. Every number in this reading stands for a whole count of millionths and is the
  * double nearest that count over 10⁶, so two are equal exactly when their counts are:
@@ -13,10 +13,14 @@
  * - a literal must be such a number to the bit, or the reading is given up ({@link inDecimals});
  * - `+ - * / %` give the exact result, and a product or a quotient that is no whole count gives the reading up,
  *   so `W / 3` is read as doubles or not at all ({@link decimalOp});
- * - a sum of coordinates is rounded to the millionth, which recovers the exact sum: within `MODEL_RANGE_MM` the
- *   doubles are under 10⁻⁸ mm off, far under half a step ({@link onDecimals});
- * - a position worked out otherwise (half of an odd count, a percentage of a wall) lands on the nearest
- *   millionth, as it would on a `grid`.
+ * - a sum of coordinates, or half of one, is a whole count of half millionths. Within `MODEL_RANGE_MM` the
+ *   doubles are under 10⁻⁸ mm off that count and the next one is 5 × 10⁻⁷ mm away, so it is recovered, not
+ *   chosen. An odd count has no decimal here: a coordinate that takes one gives the reading up
+ *   ({@link onDecimals}), and a room's centre keeps its half until a statement reads it ({@link centreLine});
+ * - a position that is no such sum (a share of a wall, a point on an arc) stays the double it is.
+ *
+ * The reading belongs to one resolution. Every entry that resolves a plan starts in doubles and puts the reading
+ * back after ({@link inDoubles}), so a plugin that compiles a plan of its own gets what it gets anywhere else.
  *
  * Outside a reading every function here returns what the doubles give, bit for bit. Pure arithmetic: the caller
  * charges the step meter as it does in doubles, and `BigInt` is met only by operands that are not both integers.
@@ -32,6 +36,9 @@ let reading: { off: boolean } | undefined;
 
 /** The rectangles a reading that stands resolved: their far edges are read as decimals ever after. */
 const decimalRects = new WeakSet<object>();
+
+/** Further than this from a whole count of half millionths, a number is no sum of decimals (mm). */
+const SUM_NOISE_MM = 1e-8;
 
 const nearest = (v: number): number => roundAway(v * PER_MM) / PER_MM + 0;
 
@@ -51,14 +58,43 @@ export function inDecimals<T>(run: () => T): T | undefined {
   }
 }
 
+/** `run` with the plan's numbers read as doubles, whatever reading it is called in. */
+export function inDoubles<T>(run: () => T): T {
+  const outer = reading;
+  reading = undefined;
+  try {
+    return run();
+  } finally {
+    reading = outer;
+  }
+}
+
 /** A number as the source gives it: in a reading, one that is no whole count of millionths gives it up. */
 export function writtenDecimal(v: number): number {
   if (reading !== undefined && !isDecimal(v)) reading.off = true;
   return v;
 }
 
-/** A coordinate or length the compiler worked out: in a reading, the millionth it stands for. */
-export const onDecimals = (v: number): number => (reading === undefined ? v : nearest(v));
+/** The double nearest the whole count of half millionths `v` stands for; `undefined` when it is no such sum. */
+function halfCount(v: number): { v: number; odd: boolean } | undefined {
+  const n = roundAway(v * 2 * PER_MM);
+  const at = n / (2 * PER_MM) + 0;
+  return Math.abs(v - at) > SUM_NOISE_MM ? undefined : { v: at, odd: n % 2 !== 0 };
+}
+
+/** A coordinate or length the compiler worked out: in a reading, the decimal it stands for. Half of an odd count
+ *  is none, and gives the reading up. */
+export function onDecimals(v: number): number {
+  if (reading === undefined) return v;
+  const got = halfCount(v);
+  if (got === undefined) return v;
+  if (got.odd) reading.off = true;
+  return got.v;
+}
+
+/** A room's centre line, `v` in doubles: in a reading, exact to the half millionth. It is no coordinate until a
+ *  statement reads it, and one that does gives the reading up where the half is odd. */
+export const centreLine = (v: number): number => (reading === undefined ? v : (halfCount(v)?.v ?? v));
 
 /** `v`, the double `l op r` gives; in a reading, the exact result. */
 export function decimalOp(op: string, l: number, r: number, v: number): number {
@@ -88,12 +124,18 @@ interface Rect {
   size: { w: number; h: number };
 }
 
-/** A rectangle's right (`x`) and bottom (`y`) edges. What compares an edge with another reads this, never its
- *  own sum. */
-export function farEdges(r: Rect): { x: number; y: number } {
+/** A rectangle's right (`x`) and bottom (`y`) edges while its plan is resolved. What compares an edge with another
+ *  reads this, never its own sum. */
+export const farEdges = (r: Rect): { x: number; y: number } => ({
+  x: onDecimals(r.at.x + r.size.w),
+  y: onDecimals(r.at.y + r.size.h),
+});
+
+/** {@link farEdges} of a rectangle of a resolved plan, by the reading that resolved it. */
+export function resolvedFarEdges(r: Rect): { x: number; y: number } {
   const x = r.at.x + r.size.w;
   const y = r.at.y + r.size.h;
-  return reading !== undefined || decimalRects.has(r) ? { x: nearest(x), y: nearest(y) } : { x, y };
+  return decimalRects.has(r) ? { x: nearest(x), y: nearest(y) } : { x, y };
 }
 
 /** Record that `r` was resolved by a reading that stands. */

@@ -38,7 +38,15 @@ import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnos
 import type { Env, Expr, Value } from "./expr.js";
 import type { Dim } from "./dimension.js";
 import { noteDimension } from "./ir/silent-accepts.js";
-import { farEdges, inDecimals, isDecimal, markDecimal, onDecimals, writtenDecimal } from "./decimal-reading.js";
+import {
+  farEdges,
+  inDecimals,
+  inDoubles,
+  isDecimal,
+  markDecimal,
+  onDecimals,
+  writtenDecimal,
+} from "./decimal-reading.js";
 import { fmt0, fmt3, MODEL_RANGE_MM, snapToGrid } from "./num-format.js";
 import {
   asNum,
@@ -481,9 +489,10 @@ export function resolveAllWith(
   }
   const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}`;
   return memoisedBySiteKeeps(levelsCache, RESOLVE_CACHE_MAX, key, site, () =>
-    twoReadings(
-      resolveLevelsImpl(site, ast, blocks, registry, world, resolveCached, levelPlanFor, 0, checks),
-      (spent) => resolveLevelsImpl(site, ast, blocks, registry, world, resolveImpl, makeLevelPlan, spent, checks),
+    twoReadings((before) =>
+      before !== undefined
+        ? resolveLevelsImpl(site, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before, checks)
+        : resolveLevelsImpl(site, ast, blocks, registry, world, resolveCached, levelPlanFor, 0, checks),
     ),
   );
 }
@@ -895,9 +904,12 @@ export function resolveLevelsImpl(
     if ("value" in run) {
       for (const r of run.value) if (r.grade === "hard" && !r.holds) planKeeps.push(violationOf(r));
       stackedResultsOfIr.set(levels[0]!.ir, run.value);
+      steps = run.used;
       stackedStepsOfIr.set(levels[0]!.ir, run.used);
     } else halt(run, planKeeps);
   }
+
+  buildingSteps.set(levels[0]!.ir, { used: steps, exhausted: stopped });
 
   // Once per PLAN, not per page: the theme's pen (the drawing budget is the pipeline's).
   // It does not run on a plan the step budget stopped (its storeys hold no elements).
@@ -1181,49 +1193,56 @@ function resolveCached(
   const { siteReader, pluginChecks: _checks, ...rest } = extras ?? {};
   const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${extrasKey(Object.keys(rest).length > 0 ? rest : undefined)}`;
   return memoisedBySiteKeeps(resolveCache, RESOLVE_CACHE_MAX, key, siteReader, () => {
-    const got = resolveImpl(ast, registry, world, extras);
     // A storey is read again with its building (`resolveAllWith`), never alone.
-    if (extras?.level) return got;
-    return twoReadings(got, (stepsBefore) => resolveImpl(ast, registry, world, { ...extras, stepsBefore }));
+    if (extras?.level) return resolveImpl(ast, registry, world, extras);
+    return twoReadings((before) =>
+      resolveImpl(ast, registry, world, before !== undefined ? { ...extras, stepsBefore: before } : extras),
+    );
   });
 }
 
-/** How many errors a resolution reports. */
-const errorCount = (r: { diagnostics: readonly Diagnostic[] }): number =>
-  r.diagnostics.reduce((n, d) => n + (d.severity === "error" ? 1 : 0), 0);
+/** The steps a whole building's resolution spent, by its lowest storey: past the storeys' own counts it holds the
+ *  landings' and the root keeps' work. */
+const buildingSteps = new WeakMap<ResolvedPlan, { used: number; exhausted: boolean }>();
 
 /**
- * The resolution `got`, or, where it is refused and has an edge that is no whole millionth of a millimetre, the
- * plan read again as decimals (`src/decimal-reading.ts`) when that has no more errors: on a tie the errors of the
- * exact reading are the true ones, where the doubles may name an overlap that is only noise. A plan with no error is `got`
- * itself. The second reading counts on from the steps the first spent, so the two share the one step budget;
- * one that crosses it is dropped, and so is one that met a number with no decimal reading.
+ * The resolution `read()` in doubles, or, where it has an error and an edge that is no whole millionth of a
+ * millimetre, the plan read again as decimals (`src/decimal-reading.ts`). A completed second reading stands
+ * whatever it reports: its errors are the exact ones, where the doubles may name a gap that is only noise. A plan
+ * with no error is the first resolution itself.
+ *
+ * The second reading counts on from the steps the first spent, so the two share the one step budget. One that
+ * crosses it, or meets a number with no decimal reading, is not completed, and the first stands.
  */
 export function twoReadings<T extends { ir: ResolvedPlan; diagnostics: Diagnostic[]; levels?: ResolvedLevel[] }>(
-  got: T,
-  again: (stepsBefore: number) => T,
+  read: (stepsBefore?: number) => T,
 ): T {
-  const errors = errorCount(got);
-  if (errors === 0) return got;
-  const irsOf = (r: T): ResolvedPlan[] => (r.levels?.length ? r.levels.map((l) => l.ir) : [r.ir]);
-  const irs = irsOf(got);
-  const spent = stepsOf(irs[irs.length - 1]!);
-  if (spent.exhausted || !irs.some(hasNoisyEdge)) return got;
-  const second = inDecimals(() => again(spent.used));
-  if (second === undefined || errorCount(second) > errors) return got;
-  const read = irsOf(second);
-  if (read.some((ir) => stepsOf(ir).exhausted)) return got;
-  for (const ir of read) for (const e of ir.elements) if (e.kind === "room") markDecimal(e);
-  return second;
+  return inDoubles(() => {
+    const got = read();
+    if (!got.diagnostics.some((d) => d.severity === "error")) return got;
+    const irsOf = (r: T): ResolvedPlan[] => (r.levels?.length ? r.levels.map((l) => l.ir) : [r.ir]);
+    const spentBy = (irs: readonly ResolvedPlan[]) =>
+      irs.map(stepsOf).find((s) => s.exhausted) ?? buildingSteps.get(irs[0]!) ?? stepsOf(irs[0]!);
+    const irs = irsOf(got);
+    const spent = spentBy(irs);
+    if (spent.exhausted || !irs.some(hasNoisyEdge)) return got;
+    const second = inDecimals(() => read(spent.used));
+    if (second === undefined || spentBy(irsOf(second)).exhausted) return got;
+    for (const ir of irsOf(second)) for (const e of ir.elements) if (e.kind === "room") markDecimal(e);
+    return second;
+  });
 }
 
-/** Has the storey a room edge or a wall point that is no whole millionth of a millimetre? One pass. */
+/** Has the storey an edge of a room, an `outdoor` or a `void`, or a wall point, that is no whole millionth of a
+ *  millimetre? One pass. */
 function hasNoisyEdge(ir: ResolvedPlan): boolean {
   const off = (p: Point): boolean => !isDecimal(p.x) || !isDecimal(p.y);
   return (
-    ir.elements.some((e) => e.kind === "room" && !e.poly && (off(e.at) || off(farEdges(e)))) ||
-    ir.elements.some((e) => e.kind === "room" && e.poly?.some(off)) ||
-    ir.walls.some((w) => w.points.some(off))
+    ir.elements.some(
+      (e) =>
+        (e.kind === "room" || e.kind === "outdoor" || e.kind === "void") &&
+        (e.poly ? e.poly.some(off) : off(e.at) || off(farEdges(e))),
+    ) || ir.walls.some((w) => w.points.some(off))
   );
 }
 

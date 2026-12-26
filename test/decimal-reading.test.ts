@@ -10,9 +10,19 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe as describePlan, lint, planFromJson, planToJson } from "../src/index.js";
+import {
+  clearCache,
+  compile,
+  createRegistry,
+  describe as describePlan,
+  lint,
+  planFromJson,
+  planToJson,
+  registerElement,
+} from "../src/index.js";
 import { isDecimal } from "../src/decimal-reading.js";
 import { resolveAll } from "../src/resolve-full.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { parse } from "../src/parser.js";
 import { rng } from "./helpers/order-shuffle.js";
@@ -456,5 +466,145 @@ suite("no tolerance, and nothing `main` accepts is lost", () => {
     const spent = (src: string): number => evaluationSteps(resolveAll(parse(src).plan!));
     expect(spent(plan(loop(1000), ...chain))).toBeGreaterThan(2 * spent(plan(loop(1000))));
     expect(errors(plan(...chain, "door id=x between a and zz at center width 800"))).toEqual(["E_UNKNOWN_REF"]);
+  });
+});
+
+const WFR1 = "walls from rooms exterior 200 partition 100";
+/** `x` along the direction and `y` across it, as the plan writes a point or a size. */
+const pt = (d: Dir, x: string, y: string): string => (d === "left" || d === "right" ? `(${x},${y})` : `(${y},${x})`);
+const sz = (d: Dir, w: number, h: number): string =>
+  d === "left" || d === "right" ? `size ${w}x${h}` : `size ${h}x${w}`;
+const back = (d: Dir): boolean => d === "left" || d === "up";
+/** Four rooms in a row, the first ending or starting on 0. */
+const row = (d: Dir, last = 2000): string[] => [
+  `room id=r0 at ${pt(d, back(d) ? "-5734.4" : "0", "0")} ${sz(d, 5734.4, 3000)}`,
+  `room id=r1 ${DIRS[d].rel} r0 ${sz(d, 1638.4, 3000)}`,
+  `room id=r2 ${DIRS[d].rel} r1 ${sz(d, 819.2, 3000)}`,
+  `room id=r3 ${DIRS[d].rel} r2 ${sz(d, last, 3000)}`,
+];
+
+suite("review round 1: the second reading is exact, whole and its own", () => {
+  for (const d of ["left", "right", "up", "down"] as const) {
+    it(`${d}: a completed second reading stands, though it has more errors`, () => {
+      const clauses = "open between r0 and r1 width 9000\nopen between r1 and r2 width 9000";
+      expect(errors(plan(...row(d), `${WFR1} {\n${clauses}\n}`))).toEqual([
+        "E_WALL_BETWEEN_WIDTH",
+        "E_WALL_BETWEEN_WIDTH",
+      ]);
+    });
+
+    it(`${d}: a statement may read a room's centre`, () => {
+      const at = pt(d, `r3.${d === "left" || d === "right" ? "cx" : "cy"} - 1000`, "500");
+      const src = plan(
+        ...row(d, 3000.4),
+        WFR1,
+        `furniture bed at ${at} size ${pt(d, "1500", "2000").slice(1, -1).replace(",", "x")}`,
+      );
+      expect(errors(src), src).toEqual([]);
+    });
+
+    it(`${d}: the centre of an odd count is no decimal: read, it gives the reading up; unread, it does not`, () => {
+      const cut = back(d);
+      const word = d === "left" || d === "right" ? "cx" : "cy";
+      const odd = row(d, 3000.000001);
+      expect(errors(plan(...odd, WFR1))).toEqual([]);
+      const read = errors(plan(...odd, WFR1, `furniture bed at ${pt(d, `r3.${word}`, "500")} size 900x900`));
+      expect(read).toEqual(cut ? ["E_ROOMS_OVERLAP"] : []);
+    });
+
+    it(`${d}: a room centred half a millionth into another overlaps it`, () => {
+      const [near, far] = back(d) ? ["-3000", "-6000"] : ["0", "3000"];
+      const cross = d === "left" || d === "right" ? "below" : "right-of";
+      const src = (w: number): string =>
+        plan(
+          `room id=a at ${pt(d, near, "0")} ${sz(d, 3000, w)}`,
+          `room id=b at ${pt(d, far, "0")} ${sz(d, 3000, w - 2000)}`,
+          `room id=c ${DIRS[d].rel} a align ${d === "left" || d === "right" ? "middle" : "center"} ${sz(d, 3000, 1000)}`,
+          `room id=d ${cross} c ${sz(d, 3000, 1000)}`,
+          WFR1,
+        );
+      expect(errors(src(3000)), src(3000)).toEqual([]);
+      expect(errors(src(3000.000001)), src(3000.000001)).toEqual(["E_ROOMS_OVERLAP"]);
+    });
+  }
+
+  it("a plan a plugin compiles inside the second reading is read as it is anywhere else", () => {
+    const inner = plan(...row("right"), WFR1);
+    clearCache();
+    const alone = JSON.stringify(describePlan(inner));
+    clearCache();
+    const seen: string[] = [];
+    const probe = registerElement({
+      kind: "probe",
+      keyword: "probe",
+      parse: (ctx) => ({ kind: "probe", id: "", line: ctx.eatKeyword("probe").line }) as never,
+      idPrefix: () => "probe",
+      resolve(_node, ctx) {
+        compile(inner);
+        seen.push(JSON.stringify(describePlan(inner)));
+        // The outer reading is back when the nested one is done.
+        return { kind: "probe", id: ctx.id, at: ctx.snapPt({ x: 0.1 + 0.2, y: 0 }) } as never;
+      },
+      bounds: () => [],
+      render: () => [],
+    } as never);
+    const outer = resolveAll(
+      parse(plan(...row("left"), WFR1, "probe"), createRegistry([probe])).plan!,
+      createRegistry([probe]),
+    );
+    expect(outer.diagnostics.filter((x) => x.severity === "error")).toEqual([]);
+    expect(
+      outer.ir.elements.map((e) => (e.kind as string) === "probe" && (e as never as { at: { x: number } }).at.x),
+    ).toContain(0.3);
+    expect(seen).toEqual([alone, alone]);
+    // The memo holds what the nested compile left in it.
+    expect(JSON.stringify(describePlan(inner))).toBe(alone);
+    expect(describePlan(inner).rooms[2]!.bbox.x).toBe(5734.4 + 1638.4);
+  });
+
+  it("noise on the edge of a courtyard's `outdoor` or `void` alone starts the second reading", () => {
+    for (const cover of ["outdoor id=o lawn", "void id=o"]) {
+      const src = plan(
+        "room id=n at (0,0) size 10000x3000",
+        "room id=s at (0,6000) size 10000x3000",
+        "room id=w at (0,3000) size 5734.4x3000",
+        "room id=e at (7372.8,3000) size 2627.2x3000",
+        `${cover} at (5734.4,3000) size 1638.4x3000`,
+        WFR1,
+      );
+      expect(5734.4 + 1638.4).not.toBe(7372.8);
+      expect(errors(src), src).toEqual([]);
+    }
+  });
+
+  it("a building's second reading counts on from everything the first spent, its root keeps included", () => {
+    const src = (d: Dir, keeps: number): string => {
+      const floor = [...row(d), WFR1].join("\n");
+      const keep = Array.from({ length: keeps }, (_, i) => `keep stacked r${i} on levels 1 2`);
+      return plan(`level 1 {\n${floor}\n}`, `level 2 {\n${floor}\n}`, ...keep);
+    };
+    const spent = (d: Dir, keeps: number): number => evaluationSteps(resolveAll(parse(src(d, keeps)).plan!));
+    expect(errors(src("left", 2)), src("left", 2)).toEqual([]);
+    const once = spent("right", 2) - spent("right", 1);
+    expect(once).toBeGreaterThan(0);
+    expect(spent("left", 2) - spent("left", 1)).toBe(2 * once);
+  });
+
+  it("a second reading that crosses the step limit is dropped, and the first stands", () => {
+    const loop = `let k = 0\nfor i in 0..99999 { k = ${Array.from({ length: 8 }, () => "1").join(" + ")} }`;
+    const src = plan(loop, ...row("left"), WFR1);
+    expect(errors(src)).toEqual(["E_ROOMS_NOT_TILING"]);
+    const spent = evaluationSteps(resolveAll(parse(src).plan!));
+    expect(spent).toBeGreaterThan(MAX_EVAL_STEPS / 2);
+    expect(spent).toBeLessThan(MAX_EVAL_STEPS);
+  }, 30_000);
+
+  it("the arithmetic of a second reading is decimal, in a comparison too", () => {
+    const src = (d: Dir): string =>
+      plan(...row(d), WFR1, "if 0.1 + 0.2 == 0.3 {\nroom id=x at (0,20000) size 3000x3000\n}");
+    // Right compiles in doubles, where the sum is not 0.3; left is refused there, and read again.
+    expect(describePlan(src("right")).rooms.length).toBe(4);
+    expect(errors(src("left"))).toEqual(["E_ROOMS_NOT_TILING"]);
+    expect(compile(src("left"), { noCache: true }).diagnostics[0]!.message).toContain('"x"');
   });
 });

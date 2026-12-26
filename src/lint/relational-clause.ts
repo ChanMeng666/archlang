@@ -5,7 +5,7 @@
  */
 
 import type { Point } from "../ast.js";
-import { farEdges } from "../decimal-reading.js";
+import { resolvedFarEdges } from "../decimal-reading.js";
 import type { OpeningRelation } from "../ir.js";
 import type { RoomDatums } from "../room-datums.js";
 import { COMPASS_DATUM_ALIASES, splitDatum } from "../room-datums.js";
@@ -39,7 +39,7 @@ export function relationalClause(
     if (!room || room.poly) return undefined;
     const { x, y } = room.at;
     const { w, h } = room.size;
-    const far = farEdges(room);
+    const far = resolvedFarEdges(room);
     return { top: y, bottom: far.y, left: x, right: far.x, cx: x + w / 2, cy: y + h / 2 };
   };
   const tile = (id: string): TileRoom | undefined => {

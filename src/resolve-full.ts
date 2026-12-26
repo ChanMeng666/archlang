@@ -52,16 +52,15 @@ export function resolveAll(
 
 /** Resolve a throwaway parsed plan, with the site keeps' reader, without inserting it or its storeys into any stage memo. */
 export function resolveAllUnmemoised(ast: PlanNode, registry: Registry, world: World): PlanResolution {
-  const both = (read: (before: number) => PlanResolution): PlanResolution => twoReadings(read(0), read);
   const blocks = levelBlocks(ast);
   if (blocks.length)
-    return both((before) =>
+    return twoReadings<PlanResolution>((before) =>
       // biome-ignore format: one line per call, as the other entries write it
-      resolveLevelsImpl(siteKeepReader, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before, PLUGIN_CHECKS),
+      resolveLevelsImpl(siteKeepReader, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before ?? 0, PLUGIN_CHECKS),
     );
   const extras = siteExtras(siteKeepReader, PLUGIN_CHECKS);
-  return both((stepsBefore) => ({
-    ...resolveImpl(ast, registry, world, stepsBefore === 0 ? extras : { ...extras, stepsBefore }),
+  return twoReadings<PlanResolution>((stepsBefore) => ({
+    ...resolveImpl(ast, registry, world, stepsBefore === undefined ? extras : { ...extras, stepsBefore }),
     levels: [],
   }));
 }
