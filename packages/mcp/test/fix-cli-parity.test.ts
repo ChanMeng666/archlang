@@ -34,8 +34,13 @@ const NEST = ["a", "b", "c", "d", "e"].reduceRight(
   "column at (a * 9600 + b * 4800 + c * 2400 + d * 1200 + e * 600, 0) size 300x300",
 );
 
-/** 1,200 pans on one another: `lint()`'s side-clearance check runs out of steps, an error no compile raises. */
-const LINT_ERROR = "  for i in 0..1200 { furniture wc at (i * 0.01, 9000) size 400x700 }";
+/**
+ * The pans set an 8 mm grid. Three tables populate enough cells for each WC side search to
+ * pay for its full ~200 × 200 cell range. Only lint hits E_STEP_LIMIT, without a warning per
+ * overlapping pair for every pass and its while proof.
+ */
+const LINT_ERROR = `  for i in 0..120 { furniture wc at (i * 2000, 9000) size 8x8 }
+  for i in 0..3 { furniture table at (i * 2000, 12000) size 1000x1000 }`;
 /** As {@link NEST}, one shallower: the fourth pass is kept and leaves no `while`. */
 const NEST4 = ["a", "b", "c", "d"].reduceRight((body, name) => loop(1, body, name), "column at (0, 0) size 300x300");
 
@@ -88,9 +93,11 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
       output_hash: o.output_hash,
       unfixedWarnings: o.unfixedWarnings,
     });
+    const reply = await call(await connect(), "fix", { source, unsafe });
     return {
       cli: pick(JSON.parse(cli.stdout.replaceAll(" (use --force to keep it)", ""))),
-      mcp: pick(await call(await connect(), "fix", { source, unsafe })),
+      mcp: pick(reply),
+      reply,
     };
   };
 
@@ -142,9 +149,11 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
     "keeps an error that only lint raises, %s",
     async (_, body, passes) => {
       await settleWorkerRpc();
-      const { cli, mcp } = await both(plan(`${body}\n${LINT_ERROR}`), false);
+      const { cli, mcp, reply } = await both(plan(`${body}\n${LINT_ERROR}`), false);
       expect(mcp).toEqual(cli);
       expect(mcp).toMatchObject({ ok: false, passes });
+      expect(compile(reply.source as string, { noCache: true }).errors).toEqual([]);
+      expect(reply.diagnostics).toMatchObject([{ severity: "error", code: "E_STEP_LIMIT" }]);
     },
     120_000,
   );
