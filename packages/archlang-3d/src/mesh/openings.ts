@@ -46,6 +46,7 @@ import { BoxTree } from "./box-tree.js";
 import { LEAF_MM } from "./door-leaf.js";
 import type { Shell } from "./types.js";
 import { maxOf, minOf, pushAll } from "../many.js";
+import { roundUm } from "../units.js";
 
 const MM = 1000;
 const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
@@ -94,7 +95,7 @@ function jambFrame(o: Opening): JambFrame | null {
   const w = Math.hypot(dx, dy);
   if (!(w > 0)) return null;
   const [ux, uy] = [dx / w, dy / w];
-  const at = (u: number, v: number): Pt => [Math.round(j0[0] + u * ux - v * uy), Math.round(j0[1] + u * uy + v * ux)];
+  const at = (u: number, v: number): Pt => [roundUm(j0[0] + u * ux - v * uy), roundUm(j0[1] + u * uy + v * ux)];
   return {
     w,
     at,
@@ -443,12 +444,12 @@ function bareEnds(o: Opening, t: number, head: number, walls: BoxTree<Body>): [s
   const at = (k: 0 | 1, d: number, v: number): Body[] => {
     const j = o.jambs[k];
     const { out, side } = axes(k);
-    let p: Pt = [Math.round(j[0] + out[0] * d + side[0] * v), Math.round(j[1] + out[1] * d + side[1] * v)];
+    let p: Pt = [roundUm(j[0] + out[0] * d + side[0] * v), roundUm(j[1] + out[1] * d + side[1] * v)];
     if (sector) {
       const [x, y] = [j[0] + side[0] * v - sector.c[0], j[1] + side[1] * v - sector.c[1]];
       const a = ((k === 0 ? -1 : 1) * Math.sign(sector.sweep) * d) / sector.r;
       const [cos, sin] = [Math.cos(a), Math.sin(a)];
-      p = [Math.round(sector.c[0] + x * cos - y * sin), Math.round(sector.c[1] + x * sin + y * cos)];
+      p = [roundUm(sector.c[0] + x * cos - y * sin), roundUm(sector.c[1] + x * sin + y * cos)];
     }
     return walls
       .near([p[0], p[1], p[0], p[1]])
