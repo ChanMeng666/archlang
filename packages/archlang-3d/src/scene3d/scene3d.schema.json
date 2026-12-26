@@ -627,6 +627,16 @@
         "mirror": {
           "const": true,
           "description": "A sliding or glazed_sliding door a place reflects: its panels swap tracks."
+        },
+        "lift": {
+          "type": "object",
+          "required": ["rises", "depth"],
+          "additionalProperties": false,
+          "properties": {
+            "rises": { "type": "integer", "minimum": 0 },
+            "depth": { "type": "integer", "minimum": 0 }
+          },
+          "description": "Where a garage door's open panel goes: up the wall over the head, and level into the room. The two add up to head - sill."
         }
       }
     },

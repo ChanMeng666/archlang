@@ -67,7 +67,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   things stand in one row, and `edge-points.ts` the vertex on a cap triangle's edge, within `MAX_CAP_SPLIT_WORK`, card RM9.570), demolished walls as translucent
   ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
   `door:<id>:glass`/`:frame`; under `--doors plan` a sliding, barn or pocket door's leaves stand at
-  its `open`, `door-slide.ts`), window frame and glass kept inside the cut,
+  its `open`, `door-slide.ts`; a garage door that writes `lift` has its panel in sections, `door-lift.ts`,
+  which also gives the path the preview moves them along, `replay/leaves.ts`), window frame and glass kept inside the cut,
   the openings' trim (`openings.ts`: a doorway's lining and casing, but at no end of a wall-high opening where its wall has no piece left or another wall crosses it, a window's reveal, exterior
   sill and interior board, each a part of the opening's node, sized off the host's thickness),
   T0 parametric furniture (`t0.ts`: parts over a box, ellipse, superellipse, rounded or profiled section,

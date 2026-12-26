@@ -88,6 +88,9 @@ storey. `-f scene3d` needs all storeys because a roof can extend from one storey
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
 closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double
 door at its swing, a sliding, barn or pocket door at its `open`. Bifold and garage doors stay closed.
+The panel of a garage door that writes `lift` is built closed in sections about 500 mm high, a drafting default
+(`door-lift-sections`). Where the preview opens it, it goes up the wall's inner face and turns level into the room as
+the clause says, also through a roof or a wall in its way.
 This is a preview of the plan, not a design or construction document.
 
 `npx archlang3d --version` prints the installed version. `npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`

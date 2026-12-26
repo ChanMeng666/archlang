@@ -52,7 +52,8 @@
  *   one panel across the jambs for every other kind. `doors: "plan"` (`--doors plan`)
  *   swings each of the core's leaves to the pose the plan draws (`openLeaf`) and stands a door that
  *   slides at its `open` (`door-slide.ts`, card RM9.145); a `bifold` or `garage` door (or an older
- *   Scene3D without the leaf's open tip or the door's `open`) keeps its closed panel, ledgered. The 3D
+ *   Scene3D without the leaf's open tip or the door's `open`) keeps its closed panel, ledgered. The
+ *   panel of a garage door that writes `lift` is in sections (`door-lift.ts`, card RM9.340). The 3D
  *   leaf is a fixed 40 mm (at most half the leaf) where the core draws max(40 mm, 2 pens) capped at
  *   6 % of the width, so the two slabs can differ by a few mm in thickness; both share the hinge
  *   edge on the open radius and lie inside the one sector (not a misalignment). A `glazed_sliding`
@@ -208,6 +209,7 @@ import {
   type SlabSplit,
   slabRegion,
 } from "./slab.js";
+import { type LiftSection, liftSections } from "./door-lift.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
 import { plinthValue, STAIR_PLINTH_RULE, stairPlinth } from "./stair-plinth.js";
@@ -3409,6 +3411,30 @@ function levelNodes(
           provenance: "default",
           rule: "door-glazed-frame-default",
         });
+        return;
+      }
+      // A door that writes `lift` (card RM9.340): the same panel, in sections. One a lower wall stops ends there.
+      const sections = liftSections(o)?.flatMap(([a, b]): LiftSection[] => {
+        const top = Math.min(b, head - o.sill);
+        return top > a ? [[a, top]] : [];
+      });
+      if (sections?.length) {
+        ledger.push({
+          kind: "door",
+          id: o.id,
+          field: "lift_sections",
+          value: sections.length,
+          provenance: "default",
+          rule: "door-lift-sections",
+        });
+        const panel = slab2d(j0, j1, LEAF_MM * MM);
+        node(
+          "door",
+          o.id,
+          i,
+          sections.map(([a, b]) => prism(panel, z0 + a, z0 + b)),
+          closed,
+        );
         return;
       }
       node(
