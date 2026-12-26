@@ -412,6 +412,51 @@ describe("completion offers nothing where nothing can be written (RM9.561)", () 
 });
 
 describe("completion lists what the block binds (RM9.560)", () => {
+  const room = "room id=r at (0,0) size 3000x3000";
+  it.each([
+    ["component", "component hut() { room at (0,0) size w| x 3000 }\nlet w = 3000\nhut()", "w", "variable"],
+    ["storey", "level 1 { room at (0,0) size w| x 3000 }\nlet w = 3000", "w", "variable"],
+    ["plan setting", `height h|\nlet h = 2800\n${room}`, "h", "variable"],
+    ["storey header", `level 1 height h| { let h = 2800 ${room} }`, "h", "variable"],
+    [
+      "plan keep beside storeys",
+      `keep stacked r on levels 1 upper|\nlet upper = 2\nlevel 1 { ${room} }\nlevel 2 { ${room} }`,
+      "upper",
+      "variable",
+    ],
+    [
+      "storey calling a function",
+      "level 1 { room at (0,0) size twice|(1500) x 3000 }\nlet twice(n) = n*2",
+      "twice",
+      "function",
+    ],
+    [
+      "header calling a local function",
+      `level 1 height twice|(1400) { let twice(n) = n*2 ${room} }`,
+      "twice",
+      "function",
+    ],
+  ])("offers a later declaration already evaluated for a %s", (_place, body, label, kind) => {
+    const marked = `plan "T" {\n${body}\n}`;
+    const src = marked.replaceAll("|", "");
+    expect(compile(src).diagnostics).toEqual([]);
+    expect(completion(src, marked.indexOf("|"))).toContainEqual(expect.objectContaining({ label, kind }));
+  });
+
+  it.each([
+    ["component body", `component hut() { let a = 1| + 2 let later = 3 ${room} }\nhut()`],
+    ["storey body", "level 1 { let w = 3000 room at (0,0) size w| x 3000 let later = 4 }"],
+    ["storey keep", `level 1 { ${room}\nkeep fixed r.bottom at 3000|\nlet later = 3 }`],
+    ["plan keep without storeys", `${room}\nkeep fixed r.bottom at 3000|\nlet later = 3`],
+  ])("still hides the next local let in a %s", (_place, body) => {
+    const marked = `plan "T" {\n${body}\n}`;
+    const src = marked.replaceAll("|", "");
+    expect(compile(src).diagnostics).toEqual([]);
+    const items = completion(src, marked.indexOf("|"));
+    expect(items.map((i) => i.label)).toContain("min");
+    expect(items.map((i) => i.label)).not.toContain("later");
+  });
+
   it("an `if` block's names are not its `else`'s", () => {
     const src =
       'plan "T" {\n  if true { let p = 1 column at (0,0) size p x p } else { let q = 2 column at (0,0) size q x q }\n}';

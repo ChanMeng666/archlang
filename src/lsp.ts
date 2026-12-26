@@ -144,8 +144,6 @@ interface Analysis extends Names {
    *  an edit must never reach). A rename whose name is written in it, beyond the uses found there,
    *  is refused (AF27). */
   opaque: Span[];
-  /** The value declaration at a completion cursor, before its name comes into scope. */
-  initializing?: Span;
 }
 
 /** Whether every span in `e`, a checked plugin expression (`statementReads`), lies in `sp`,
@@ -209,9 +207,7 @@ function analyze(source: string, registry: Registry, completionAt?: number): Ana
   // an opaque one's are: its span is refused instead (`rename`).
   const plugged = new Map<Statement, readonly Expr[]>();
   const opaque = dropped(source, tokens, diagnostics);
-  let initializing: Span | undefined;
   eachStatement(plan, (s) => {
-    if (completionAt !== undefined && s.kind === "let" && inSpan(s.span, completionAt)) initializing = s.span;
     if (s.kind === "error" && s.span) opaque.push(s.span);
     const p = pluginDefOf(registry, s.kind);
     if (!p) return;
@@ -222,7 +218,7 @@ function analyze(source: string, registry: Registry, completionAt?: number): Ana
     if (!ok && sp) opaque.push(sp);
   });
   const exprsOf = (s: Statement): readonly Expr[] => plugged.get(s) ?? statementExprs(s);
-  return { plan, tokens, opaque, initializing, ...resolveNames(plan, tokens, exprsOf, isBuiltin) };
+  return { plan, tokens, opaque, ...resolveNames(plan, tokens, exprsOf, isBuiltin, completionAt) };
 }
 
 /** The name written at `offset` and what it means: an id, a label or a keyword spelt like a
@@ -744,10 +740,11 @@ export function completion(
 
   const a = analyze(source, registry, caret);
   if (a) {
-    for (const b of a.bindings) {
-      // A value cannot read itself in its initializer. A function can call itself in its body.
-      if ((b.kind === "let" || b.kind === "fn") && b.nameSpan.end >= offset) continue;
-      if (b.kind === "let" && inSpan(a.initializing, b.nameSpan.start)) continue;
+    for (let i = 0; i < a.bindings.length; i++) {
+      const b = a.bindings[i]!;
+      // Source order matters within this pass. Earlier passes may be written below the cursor.
+      if (i >= a.orderedFrom && (b.kind === "let" || b.kind === "fn") && b.nameSpan.end >= caret) continue;
+      if (b === a.initializing) continue;
       if (b.scope === undefined || inSpan(b.scope, offset)) {
         const kind: CompletionKind = b.kind === "component" ? "component" : b.kind === "fn" ? "function" : "variable";
         items.push({ label: b.name, kind, detail: b.detail });
