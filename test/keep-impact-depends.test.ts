@@ -856,20 +856,20 @@ suite("keep · red-team round 1: the static facts and impact's keeps", () => {
 // ---- PS4.11: Plan JSON says it dropped keeps -----------------------------------------------
 
 suite("keep · Plan JSON names the keeps it drops (PS4.11)", () => {
-  it("planToJson counts them; a keep-free plan has no count", () => {
-    expect(planToJson(read(`${KEEP_CORPUS_DIR}/widen-before.arch`)).droppedKeeps).toBe(3);
-    expect(planToJson(read(`${KEEP_CORPUS_DIR}/loops.arch`)).droppedKeeps).toBe(5);
+  it("planToJson counts those it cannot carry; a plan with none, or no keep, has no count", () => {
+    expect(planToJson(read(`${KEEP_CORPUS_DIR}/on-axis.arch`)).droppedKeeps).toBe(6);
+    expect("droppedKeeps" in planToJson(read(`${KEEP_CORPUS_DIR}/loops.arch`))).toBe(false);
     expect("droppedKeeps" in planToJson(read("examples/studio.arch"))).toBe(false);
   });
 
   it("`compile -f json` prints one note on stderr; --quiet and a keep-free plan print none", async () => {
-    const withKeeps = await run(cmdCompile, [`${KEEP_CORPUS_DIR}/offset-fixed.arch`, "-f", "json", "-o", "-"]);
+    const withKeeps = await run(cmdCompile, [`${KEEP_CORPUS_DIR}/on-axis.arch`, "-f", "json", "-o", "-"]);
     expect(withKeeps.exit).toBe(0);
     expect(withKeeps.stderr).toContain(
-      "note: Plan JSON carries no keeps; this export leaves out the plan's 10 keeps (the .arch source still holds them)\n",
+      "note: Plan JSON carries no keep that reads an axis, another storey, the lot or a nested or imported instance; this export leaves out the plan's 6 keeps (the .arch source still holds them)\n",
     );
-    expect(JSON.parse(withKeeps.stdout)).toEqual(planToJson(read(`${KEEP_CORPUS_DIR}/offset-fixed.arch`)).json);
-    const quiet = await run(cmdCompile, [`${KEEP_CORPUS_DIR}/offset-fixed.arch`, "-f", "json", "-o", "-", "--quiet"]);
+    expect(JSON.parse(withKeeps.stdout)).toEqual(planToJson(read(`${KEEP_CORPUS_DIR}/on-axis.arch`)).json);
+    const quiet = await run(cmdCompile, [`${KEEP_CORPUS_DIR}/on-axis.arch`, "-f", "json", "-o", "-", "--quiet"]);
     expect(quiet.stderr).not.toContain("keeps");
     const plain = await run(cmdCompile, ["examples/studio.arch", "-f", "json", "-o", "-"]);
     expect(plain.stderr).not.toContain("keeps");

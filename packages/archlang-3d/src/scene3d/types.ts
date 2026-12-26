@@ -165,6 +165,12 @@ export interface Opening {
   open?: number;
   /** `true` on a `sliding` or `glazed_sliding` door a `place` reflects: its two panels swap tracks. */
   mirror?: true;
+  /**
+   * Where a `garage` door's open panel goes, only on one that writes `lift` (card RM9.340), from the core's own
+   * `lift`: up the wall by `rises` over the head, and `depth` level into the room on the `swing` side. The two add
+   * up to the panel's height, `head` − `sill`. The panel is built closed, in sections (`mesh/door-lift.ts`).
+   */
+  lift?: { rises: Um; depth: Um };
 }
 
 export interface Furniture {

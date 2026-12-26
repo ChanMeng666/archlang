@@ -51,6 +51,7 @@ import { pairAllowance, type StoreyAllowance } from "../storey-allowance.js";
 import { leavesSweepStair, stairReads } from "./stairs.js";
 import { blockedApproach } from "../clearance-measure.js";
 import { junctionLookup, keepouts, moveUnit, type OnRun, openingsOnRuns } from "./openings.js";
+import { pieceName } from "../../element-name.js";
 
 /** A second cause on the same door shares the first report's remedy. Keep this beside
  *  the diagnostic so it survives lint's copies without changing the public JSON. */
@@ -134,7 +135,7 @@ export const swingObstructed: LintRule = {
           const r = rectOf(f);
           const gap = clr > 0 ? swingGap(s, r) : 0;
           if (gap > VERTEX_EPS) missedPiece = true;
-          return { name: `"${f.label ?? f.category}"`, distance: distPointToRect(s.hinge, r), gap };
+          return { name: `"${pieceName(f)}"`, distance: distPointToRect(s.hinge, r), gap };
         }),
         ...posts.map((p, k) => {
           const gap = clr > 0 ? swingGap(s, p.rect) : 0;
@@ -1826,7 +1827,7 @@ export const exitApproachBlocked: LintRule = {
       const gap = horiz
         ? approachGapMm(line, half, br.y, br.y + br.h, depth)
         : approachGapMm(line, half, br.x, br.x + br.w, depth);
-      const gn = blocker.label ?? blocker.category;
+      const gn = pieceName(blocker);
       const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
       const name = openingName(ctx, d);
       const doorRef = d._idAuthored === true ? `door "${d.id}"` : name;

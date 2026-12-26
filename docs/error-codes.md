@@ -1742,16 +1742,17 @@ plan "K" {
 
 *error* — A keep where it cannot be checked.
 
-**Cause.** A `keep` sits inside a `component` (a `place`d instance, a bare call or an imported file), where it would be checked once per instance in the instance's own frame; or a `keep stacked` sits inside a `level` block or in a plan with fewer than two storeys (it compares storeys, so it belongs at the plan's root); or another form sits at the root of a multi-storey plan, where it measures no storey (refused once, with no level); or a `keep site …` sits inside a `level` block (it reads the whole lot and every storey, so it belongs at the plan's root).
+**Cause.** A `keep stacked` or `keep site …` sits inside a `component`, or a keep in a `place`d component names an `axis` (a component's keeps are checked in each instance, in its own frame, and that has no storeys, lot or axes); or a `keep stacked` sits inside a `level` block or in a plan with fewer than two storeys (it compares storeys, so it belongs at the plan's root); or another form sits at the root of a multi-storey plan, where it measures no storey (refused once, with no level); or a `keep site …` sits inside a `level` block (it reads the whole lot and every storey, so it belongs at the plan's root).
 
 **Fix.** Move the keep into the plan (or the `level` block) whose geometry it reads; put a `keep stacked` at the root of a multi-storey plan, and a `keep site` at the plan's root, outside every `level`.
 
 ```arch static
 plan "K" {
   units mm
+  axes { x at 0 }
   component bay() { room id=r at (0,0) size 3000x3000
-    keep min clear r 2800 }
-  place bay() as w at (0,0)   # error: a keep inside a component
+    keep align axis 1 r.left }
+  place bay() as w at (0,0)   # error: a placed component has no axis
 }
 ```
 
@@ -1760,9 +1761,11 @@ plan "K" {
 ```arch static
 plan "K" {
   units mm
-  component bay() { room id=r at (0,0) size 3000x3000 }
+  axes { x at 0 }
+  component bay() { room id=r at (0,0) size 3000x3000
+    keep fixed r.left at 0 }
   place bay() as w at (0,0)
-  keep min clear w.r 2800   # fixed: the keep is at plan level
+  keep align axis 1 w.r.left   # fixed: the keep on the axis is at plan level
 }
 ```
 

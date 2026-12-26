@@ -33,7 +33,8 @@ export async function findings(
       const items = floor.filter((e) =>
         m.ringed.some((ref) => ref.id === e.id && ref.kind === (e.kind === "floor" ? "room" : e.kind)),
       );
-      // Never guess which copy a diagnostic from a repeated statement refers to.
+      // A finding on a repeated statement names its own copy in `ringed`. One that could not say which is
+      // `repeated`, and is put on none: never a guess.
       if (!items.length && !m.file && m.span && !m.ringed.length && m.unringed?.reason !== "repeated") {
         const [a, b] = m.span;
         const match = floor.filter((e) => e.span && e.span[0] <= a && e.span[1] >= b);

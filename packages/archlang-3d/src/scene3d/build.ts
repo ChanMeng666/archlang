@@ -546,6 +546,7 @@ function wallsAndOpenings(
       ...(door ? { hinge: door.hinge, swing: door.swing } : {}),
       ...(door?.slide ? { slide: door.slide } : {}),
       ...(door ? slidOpen(door, mirroredDoors) : {}),
+      ...(door?.lift ? { lift: liftOf(door.lift, um(head) - um(sill)) } : {}),
     });
     cutsOf.set(cut.wall, [...(cutsOf.get(cut.wall) ?? []), id]);
   }
@@ -618,6 +619,17 @@ function demolishedOf(
       },
     ];
   });
+}
+
+/**
+ * Where a `garage` door's open panel goes (card RM9.340), the core's figures on the µm grid. What reaches into the room is
+ * kept and the rest of the panel's `height` rises, so the two always add up to it, also on a `lift vertical` with no
+ * written `head`, where the core gives no `rises`. Core 1.79.0
+ * and earlier have no `lift`, and none is written.
+ */
+function liftOf(lift: NonNullable<RDoor["lift"]>, height: number): NonNullable<Opening["lift"]> {
+  const depth = Math.max(0, Math.min(height, um(lift.depth)));
+  return { rises: height - depth, depth };
 }
 
 /** The kinds with two panels on two tracks, whose tracks a reflection swaps. */

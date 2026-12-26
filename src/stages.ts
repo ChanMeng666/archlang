@@ -43,7 +43,7 @@ import type { Diagnostic } from "./diagnostics.js";
 import { pure } from "./pure.js";
 import type { IntentCheckResult, IntentViolation, Predicate } from "./intent.js";
 import type { ResolvedElement } from "./ir.js";
-import type { KeepResult } from "./keep.js";
+import { type KeepResult, planIdOf } from "./keep.js";
 import { LINT_CODE_STAGES } from "./lint.js";
 import type { NextInput } from "./next.js";
 
@@ -308,21 +308,21 @@ export function kindsOf(plans: ReadonlyArray<{ elements: readonly ResolvedElemen
 
 /**
  * The stage of a diagnostic: {@link codeStage}, except a `W_KEEP_VIOLATED`, which is the stage of
- * the keep it reports, matched by (file, span, storey). A keep is refused inside a component body
- * or an imported file (`E_KEEP_PLACEMENT`), so its warning never carries a `file`; one that did
- * would match no keep and fall back to {@link codeStage}.
+ * the keep it reports, matched by (file, span, storey, instance).
  */
 export function diagnosticStage(d: Diagnostic, keeps?: readonly KeepResult[], kindOf?: KindOf): AuthoringStage {
-  if (d.code === "W_KEEP_VIOLATED" && d.file === undefined && keeps && kindOf) {
+  if (d.code === "W_KEEP_VIOLATED" && keeps && kindOf) {
     const k = keeps.find(
       (r) =>
         r.node.span !== undefined &&
         d.span !== undefined &&
         r.node.span.start === d.span.start &&
         r.node.span.end === d.span.end &&
+        r.file === d.file &&
+        r.instance === d.instance &&
         (d.level === undefined || r.level === undefined || r.level === d.level),
     );
-    if (k) return keepStage(k.node, kindOf);
+    if (k) return keepStage(k.node, (id) => kindOf(planIdOf(k, id)));
   }
   return codeStage(d.code);
 }
@@ -387,7 +387,12 @@ export function atStage(
   }
   const graphShown = stageAtMost(GRAPH_STAGE, stage);
   if (input.graph && !graphShown && !input.graph.ok) held += 1;
-  const keepsShown = keeps?.filter((k) => stageAtMost(keepStage(k.node, kindOf), stage));
+  const keepsShown = keeps?.filter((k) =>
+    stageAtMost(
+      keepStage(k.node, (id) => kindOf(planIdOf(k, id))),
+      stage,
+    ),
+  );
   // A broken soft keep is a finding of its own (`next`'s intent tier); a broken hard keep is
   // already counted as its warning, and an advisory keep is never a finding.
   const softBroken = (ks: readonly KeepResult[] | undefined): number =>

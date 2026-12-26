@@ -23,6 +23,7 @@
  */
 
 import type { RRoom } from "../ir.js";
+import { nameOrId } from "../element-name.js";
 
 /** The rule families, in the order their first rule appears in `LINT_RULES`. */
 export type LintFamily =
@@ -479,7 +480,7 @@ export function foldCoverage(
         }
       } else if (!listed.has(`${key}\u0000${n.room.id}`)) {
         listed.add(`${key}\u0000${n.room.id}`);
-        g.rooms!.push(n.room.label ?? n.room.id);
+        g.rooms!.push(nameOrId(n.room));
         g.roomIds!.push(n.room.id);
       }
     }

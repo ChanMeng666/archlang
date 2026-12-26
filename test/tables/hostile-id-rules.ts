@@ -6,7 +6,7 @@
  * hostile-input table, is an id of that row's plan. Most of the rows below exist only because one
  * row names its elements `top`, `left`, `in`, `out` and `exterior` on purpose, which makes a
  * field of edge or enum words look like an id field. A rule is keyed by the field's own name,
- * whatever object holds it.
+ * whatever object holds it, or by both (`rows.name`) where the rule is for one object's field alone.
  */
 
 import { REL_ALIGNS } from "../../src/ast.js";
@@ -36,8 +36,12 @@ export const ID_RULES: Readonly<Record<string, KeyRule>> = {
     allows: (v, ids) => /^L\d+\//.test(v) && ids.has(v.slice(v.indexOf("/") + 1)),
   },
   name: {
-    why: "`impact` names a changed element by its id, or by a phrase when it has none to give (`the exterior wall derived from the rooms`), and a step of its `why` chain by the `let` it went through",
-    allows: (v, _ids, words) => v.includes(" ") || words.lets.has(v),
+    why: "`impact` names a changed element by its id, or by a phrase when it has none to give (`the exterior wall derived from the rooms`), and a step of its `why` chain by the `let` or the component parameter it went through",
+    allows: (v, _ids, words) => v.includes(" ") || words.lets.has(v) || words.params.has(v),
+  },
+  "rows.name": {
+    why: "a schedule row prints the label, and the id of a room or surface with none or an empty one (`roomSchedule`)",
+    allows: (v, _ids, words) => words.labels.has(v),
   },
   type: word("a Plan JSON edge type (`interior`, `front`)"),
 };

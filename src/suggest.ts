@@ -52,6 +52,7 @@ import { openRunsOf } from "./analyze/access-graph.js";
 import { openRunsStop } from "./analyze/storey-walk.js";
 import { windowServesRoom } from "./analyze/connector-checks.js";
 import { isLivingOrDining } from "./analyze/nav-grid.js";
+import { nameOrId } from "./element-name.js";
 
 /** One concrete statement that would resolve a suggested fault, with a reason. */
 export interface SuggestionCandidate {
@@ -518,7 +519,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     const rest: Array<RawCandidate & { roomId: string }> = [];
     for (const room of rectRooms) {
       const rect = rectOf(room);
-      const label = room.label ?? room.id;
+      const label = nameOrId(room);
       const bucket = !isBedroom(room) && !isWetRoom(room) ? suitable : rest;
       for (const e of edgesOf(rect)) {
         const host = hostWallForEdge(e, walls, tol);
@@ -563,7 +564,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
 
   for (const room of rectRooms) {
     const rect = rectOf(room);
-    const label = room.label ?? room.id;
+    const label = nameOrId(room);
     const node = access.rooms.find((r) => r.id === room.id);
 
     // ---- W_ROOM_UNREACHABLE: a room with no path back to the entrance ----
@@ -706,7 +707,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     for (const room of rectRooms) {
       if (!viaBedroom.has(room.id)) continue;
       const rect = rectOf(room);
-      const label = room.label ?? room.id;
+      const label = nameOrId(room);
       const preferred: RawCandidate[] = [];
       const fallback: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {

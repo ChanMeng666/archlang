@@ -7,7 +7,8 @@
 import { isDeepStrictEqual } from "node:util";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import { joinWalls } from "../src/geometry/joinery.js";
+import type { Point } from "../src/ast.js";
+import { bandBBox, joinWalls } from "../src/geometry/joinery.js";
 import { angledWalls, rectilinearWalls, renderWalls, type WallSpec } from "./helpers/arbitrary-joinery.js";
 import { joinWalls as joinWallsBefore } from "./helpers/joinery-before-face-buckets.js";
 
@@ -59,6 +60,10 @@ describe("a split's fills against the loop that read every edge for every face (
       const before = joinWallsBefore(walls, inp.cuts, inp.groups, faces);
       expect(now, `set ${k}`).toEqual(before);
       expect({ outline: now.outline, fills: now.fills }, `set ${k}`).toEqual(plain);
+      const retraced = joinWalls(walls, inp.cuts, inp.groups, faces, undefined, true);
+      expect(retraced, `retraced set ${k}`).toEqual(
+        joinWallsBefore(walls, inp.cuts, inp.groups, faces, undefined, true),
+      );
       if (now.split?.fills.some((f) => f.loops.length > 0)) withFills++;
       // One face for every wall, whose fill can be the outline itself and is then not chained again (card
       // RM9.589), and two faces, whose fills are not.
@@ -76,4 +81,51 @@ describe("a split's fills against the loop that read every edge for every face (
     expect(whole[0]).toBeGreaterThan(all.length / 4);
     expect(whole[0]).toBeGreaterThan(whole[1]!);
   }, 120_000);
+});
+
+describe("endpoint reuse against the join that looked up every point (card RM7.1)", () => {
+  it("keeps a retraced crossing 0.005 mm from a corner distinct", () => {
+    const wall = { thickness: 200, closed: false, group: "g", openings: [] };
+    const { walls, cuts, groups } = renderWalls([
+      {
+        ...wall,
+        points: [
+          { x: 0, y: 0 },
+          { x: 4000, y: 0 },
+        ],
+      },
+      {
+        ...wall,
+        points: [
+          { x: 0.005, y: -1000 },
+          { x: 0.005, y: 1000 },
+        ],
+      },
+    ]);
+    for (const retraced of [false, true]) {
+      const before = joinWallsBefore(walls, cuts, groups, undefined, undefined, retraced);
+      expect(before.outline[0]).toHaveLength(retraced ? 12 : 10);
+      expect(joinWalls(walls, cuts, groups, undefined, undefined, retraced)).toEqual(before);
+    }
+  });
+
+  it("preserves an open end and forgets the previous end across a null edge", () => {
+    const a = { x: 0, y: 0 };
+    const b = { x: 4000, y: 0 };
+    const c = { x: 4000, y: 200 };
+    const d = { x: 0, y: 200 };
+    const line = (a: Point, b: Point) => ({ t: "line" as const, a, b });
+    // Leave a gap before the null edge. Reusing b for the start after it would close the gap.
+    const p = { x: 4000, y: 10 };
+    for (const loop of [
+      [line(a, b), line(b, c), line(c, d)],
+      [line(a, b), line(b, b), line(b, c), line(c, d), line(d, a)],
+      [line(a, b), line(p, p), line(p, c), line(c, d), line(d, a)],
+    ]) {
+      const wall = { index: 0, id: "w", thickness: 200, group: "g", loops: [loop], bbox: bandBBox([loop]) };
+      const before = joinWallsBefore([wall], [], ["g"]);
+      expect(before.outline.length).toBeGreaterThan(0);
+      expect(joinWalls([wall], [], ["g"])).toEqual(before);
+    }
+  });
 });

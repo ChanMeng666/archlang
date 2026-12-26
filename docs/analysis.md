@@ -2180,8 +2180,8 @@ rows above. The main sections are listed below.
 | `status` | What a storey with no row means |
 |---|---|
 | `compared` | on a storey in the part's `before` and `after`: compared, and the same as that part reads it (`not_read` names what it does not). On a storey in its `not_compared`: nothing is known |
-| `not_compared` | nothing is known: the comparison ran out of its step budget (`reason: "budget"`), or it pairs storeys by number and no number is on both sides (`"no_common_storey"`) |
-| `unresolved` | a side does not resolve, so nothing was compared. `diagnostics` still lists the errors only one side has, under `broke` for the after side and `healed` for the before side; one both share is in `unchanged_count` |
+| `not_compared` | nothing is known: the comparison ran out of its step budget, or could not read whole what bound the names of a side (`reason: "budget"`), or it pairs storeys by number and no number is on both sides (`"no_common_storey"`) |
+| `unresolved` | a side does not resolve, so nothing was compared. `diagnostics` still lists the errors only one side has, under `broke` for the after side and `healed` for the before side; one both share is in `unchanged_errors` |
 
 The parts are `elements` (the report's own `changed`, `held` and `unknown`, and `lock`; the lowest storey of
 each side), `totals` (the same storey), `other_storeys` (the entries of that name; present when a side has
@@ -2197,6 +2197,7 @@ An edit of only what `not_read` names has no row, though the storey was compared
 |---|---|
 | `other_storeys` | `section`, when a side has one: a `section` mark is the whole plan's, and its row is in `changed[]` |
 | `elements`, `other_storeys` | of a wall, everything but its line, closure and thickness: `wall.category`, `wall.height`, `wall.material` (with its scale and angle), `wall.retaining`, `wall.load_bearing` (the annotation; no structural reading), `wall.status` (`existing` against `new`); `wall.demolished`, all of a wall marked `status demolish` (marking one is a `removed`); `wall.within_tolerance`, a line that moved 10 mm or less |
+| `elements`, `other_storeys` | the storey's own `height`, `clear` and `slab`: `level.height`, `level.clear`, `level.slab`. An element one of them moves has its row; compare the figures in `describe().heights` |
 | `roofs` | of a roof, everything but its outline, the directions its planes fall, its pitch and eaves (each side's where a gable's sides differ), its highest point and its wall dormers' place, pitch and eaves, and of a roof window everything but its host, place and size: `roof.ceiling`, `roof.edges` (the `edges` words, and how the planes they give divide the outline), `roof.overhang` (the outline written out as a `polygon` instead of taken from the wall it follows), `roof.status`; `roof.demolished`, all of one marked `status demolish`; `roof.within_tolerance`, 10 mm or 0.05° |
 
 `changed[]` also reads the roofs of the lowest storey, and shows those edits where it pairs a roof with
@@ -2288,8 +2289,8 @@ no direction guessed. Two walls with no `id=` written in the other order are a c
 The text says `No differences` only of two equal sources that read the same imported files, with
 every storey compared. For any other
 pair with no row it says `No differences in what is compared` and ends with what is not read, since an
-edit of only those fields has no row: `coverage`'s `not_read` (a wall's material), and a storey's
-`height`, `clear` and `slab`, the plan's own settings, the zone an element is in and the `keep`
+edit of only those fields has no row: `coverage`'s `not_read` (a wall's material, a storey's
+`height`, `clear` and `slab`), the plan's own settings, the zone an element is in and the `keep`
 statements (`level.height`, `level.clear`, `level.slab`, `plan.settings`, `element.zone`, `keep`;
 `impact` reports keeps under `keeps`). A storey whose number only one plan has is named first (`storeys_only[]` in the
 JSON), the lowest one too. The lowest storeys are compared with each other whatever their numbers, so
@@ -2397,11 +2398,13 @@ partial list replacement or several coordinates edited together can stay undecid
   says so). A lock reads the lowest storey only.
 - **A storey's own height, slab, clear height, name and floor level are not compared**, on any storey, nor is the
   plan's `datum`. Compare `heights` in `describe()`.
-- **A bound name is one entry** however many places bind it: a component-local `let`, a loop
-  variable and a top-level `let` of the same name are not told apart, and a name that reads a
-  changed one counts as changed even when its value did not (PS4.7). A component parameter an
-  element reads directly is the exception: it is resolved per `place` instance, so an argument
-  reaches only its own instance's elements that read it.
+- **A binding is one variable of one scope**, and what counts is the value an element read. A
+  component's `let` is one per placed instance, a block's `let W` is not the plan's `W`, and a loop's
+  `let x = 0 * W` or `i * W` on its first turn did not change with `W`, so nothing is held for it.
+  `lets` lists each place of the source that binds a changed name, so two entries can share a name.
+  A `let` written another way for the same value (`3000`, `2 * 1500`) is listed and reaches nothing;
+  a function counts as changed when its text did, or something it reads. An element that did not
+  follow a changed value it reads (`min(W, 2000)`) is still held.
 - **`unexplained`** remains where a position is found by search rather than read from a name:
   a piece placed `flush` measures from the wall behind it, so a thicker wall moves it with no
   recorded dependency (6 of the 26 single-number overrides of the examples' top-level lets,
@@ -2409,10 +2412,14 @@ partial list replacement or several coordinates edited together can stay undecid
   `unexplained` too: its own statement did not change.
 - **A wall changes only in its own geometry** (points, arcs, closure, thickness); a door widened
   in it changes the door, not the wall.
-- **A diagnostic is keyed by the element whose statement contains it**; one raised on a different
-  element after the change (a whole-plan figure such as `W_FLOOR_UNASSIGNED` attached to its
-  nearest room) reads as one broke and one healed. A side that does not resolve keys its errors
-  by no element.
+- **A diagnostic is keyed by the element it was raised on**, one copy of a loop's or a component's
+  statement included. `W_FLOOR_UNASSIGNED` is about a piece of floor and sits on a room beside it: the
+  two sides' are paired by the whole region its walls enclose, not by the empty part of it, and by
+  nothing else. It is one finding when another room comes to stand there first, or when a room is
+  resized and leaves another part of that region empty, and two (`healed` and `broke`) when the regions share
+  less than half of the larger, though both sit on one wall. A side that does not resolve keys its errors by no element; the errors both sides have
+  are listed in `diagnostics.unchanged_errors` (`Errors both sides have` in the text) and counted in
+  `unchanged_count`.
 
 ## `lint` — architectural soundness
 

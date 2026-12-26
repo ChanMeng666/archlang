@@ -354,24 +354,24 @@ describe("a multi-storey plan answers for the export in hand", () => {
 });
 
 describe("the keep path is the same path, and unchanged", () => {
-  const KEEPS = readFileSync("test/keep-corpus/offset-fixed.arch", "utf8");
+  const KEEPS = readFileSync("test/keep-corpus/on-axis.arch", "utf8");
 
   it("droppedKeeps and the keep note stand; `dropped` counts the keeps too", async () => {
     const p = planToJson(KEEPS);
-    expect(p.droppedKeeps).toBe(10);
-    expect(p.dropped?.[0]).toEqual({ clause: "keep", count: 10 });
+    expect(p.droppedKeeps).toBe(6);
+    expect(p.dropped?.[0]).toEqual({ clause: "keep", count: 6 });
     const r = await renderArtifact(KEEPS, "json", ARGS, ".", "all");
     expect(r.notes?.[0]).toBe(
-      "note: Plan JSON carries no keeps; this export leaves out the plan's 10 keeps (the .arch source still holds them)",
+      "note: Plan JSON carries no keep that reads an axis, another storey, the lot or a nested or imported instance; this export leaves out the plan's 6 keeps (the .arch source still holds them)",
     );
   });
 });
 
 describe("counts and order", () => {
   it("reports the keeps first and each other clause after them", async () => {
-    const src = readFileSync("test/keep-corpus/offset-fixed.arch", "utf8").replace(/}\s*$/, "  legend\n}\n");
+    const src = readFileSync("test/keep-corpus/on-axis.arch", "utf8").replace(/}\s*$/, "  legend\n}\n");
     const r = await renderArtifact(src, "json", ARGS, ".", "all");
-    expect(r.notes?.[0]).toMatch(/^note: Plan JSON carries no keeps/);
+    expect(r.notes?.[0]).toMatch(/^note: Plan JSON carries no keep /);
     expect(r.notes?.some((n) => n.includes("legend"))).toBe(true);
   });
 

@@ -228,6 +228,18 @@ suite("`W_DOORWAY_BLOCKED` names every piece in the approach", () => {
     expect(of(both, "W_DOORWAY_BLOCKED")).toEqual([]);
   });
 
+  it('a piece with `label ""` goes by its category, beside another piece and beside a column', () => {
+    const bare = 'furniture chair at (3050,200) size 350x400 label ""';
+    expect(hints(door(table, bare))[1]).toBe(
+      'Move "chair" 200 mm clear of the opening too: it stands in the same approach.',
+    );
+    const column = "column id=k at (2600,150) size 200x200";
+    expect(hints(door(bare, column)).filter((h) => h.includes("approach too"))).toEqual([
+      '"chair" stands in the approach too.',
+    ]);
+    for (const h of [...hints(door(table, bare)), ...hints(door(bare, column))]) expect(h).not.toContain('""');
+  });
+
   it("one piece: the hints it had", () => {
     expect(hints(door(table)).join(" ")).not.toContain("same approach");
     expect(hints(door(table)).at(-1)).toContain('misses "Table"');

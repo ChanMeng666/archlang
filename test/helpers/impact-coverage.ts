@@ -20,7 +20,7 @@ export function withoutCoverage<T extends { summary?: string[] }>(report: T): T 
 
 const whole: ImpactCoveragePart = { status: "compared", before: [null], after: [null] };
 /** What `elements` never reads of a wall, and `roofs` of a roof or roof window above a common lowest storey. */
-export const WALLS_NOT_READ = [
+export const ELEMENTS_NOT_READ = [
   "wall.category",
   "wall.demolished",
   "wall.height",
@@ -29,6 +29,9 @@ export const WALLS_NOT_READ = [
   "wall.retaining",
   "wall.status",
   "wall.within_tolerance",
+  "level.height",
+  "level.clear",
+  "level.slab",
 ];
 export const ROOFS_NOT_READ = [
   "roof.ceiling",
@@ -41,7 +44,7 @@ export const ROOFS_NOT_READ = [
 /** The coverage of two plans without `level` blocks, both resolved: all of it compared. */
 export const WHOLE_PLAN: ImpactCoverage = {
   storeys: { before: [null], after: [null] },
-  elements: { ...whole, not_read: WALLS_NOT_READ },
+  elements: { ...whole, not_read: ELEMENTS_NOT_READ },
   roofs: { ...whole, not_read: ["roof.demolished_one_side"] },
   totals: whole,
   diagnostics: whole,

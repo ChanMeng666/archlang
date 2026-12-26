@@ -31,7 +31,7 @@ interface NumberedRow {
 
 /** What a report says of the kinds with a `by_number` row; undefined without one. */
 export function numberedNote(rows: readonly { kind: string; by_number?: true }[]): string | undefined {
-  const kinds = ["door", "window", "opening"].filter((k) => rows.some((c) => c.by_number && c.kind === k));
+  const kinds = ["door", "window", "opening", "outdoor"].filter((k) => rows.some((c) => c.by_number && c.kind === k));
   return kinds.length > 0
     ? `(each ${kinds.join(", ")} with no id= that nothing else tells apart is paired by the order written: a row above may compare two different ones; write id= on them, or see Automatic ids)`
     : undefined;
@@ -40,7 +40,7 @@ export function numberedNote(rows: readonly { kind: string; by_number?: true }[]
 /** The private key of a before-side element whose id another took. */
 export const removedKey = (id: string): string => `removed\u0000${id}`;
 
-export type PlainOpening = Extract<ResolvedElement, { kind: "door" | "window" | "opening" }>;
+export type PlainOpening = Extract<ResolvedElement, { kind: "door" | "window" | "opening" | "outdoor" }>;
 export type IdRow = Exclude<IdDeltas, { status: string }>[number];
 
 /** `id_deltas` by storey and old id; undefined when it settles nothing. Linear in its rows. */
@@ -74,11 +74,15 @@ export const rowKey = (id: string, removed: boolean): string => (removed ? remov
 const pluginKind = (A: OpeningSide, B: OpeningSide, kind: string): boolean =>
   A.pluginKinds.has(kind) || B.pluginKinds.has(kind);
 
-/** The openings a statement of their own makes: an `open between` pairs as the diff says. */
-function plainOpenings(s: OpeningSide, other: OpeningSide): PlainOpening[] {
+/** The openings a statement of their own makes: an `open between` pairs as the diff says. With `outdoor`,
+ *  the outdoor surfaces too: `impact` pairs them the same way, and `diffPlans` has no row for one. */
+function plainOpenings(s: OpeningSide, other: OpeningSide, outdoor: boolean): PlainOpening[] {
   return ((s.ir?.elements ?? []) as ResolvedElement[]).filter(
     (e): e is PlainOpening =>
-      (e.kind === "door" || e.kind === "window" || (e.kind === "opening" && !(e as ROpening)._derived)) &&
+      (e.kind === "door" ||
+        e.kind === "window" ||
+        (outdoor && e.kind === "outdoor") ||
+        (e.kind === "opening" && !(e as ROpening)._derived)) &&
       !pluginKind(s, other, e.kind),
   );
 }
@@ -87,6 +91,7 @@ function plainOpenings(s: OpeningSide, other: OpeningSide): PlainOpening[] {
  * Pair the doors, windows and cased openings with no written id as `id_deltas` does (RM9.509). An id with no row there kept its element, and a
  * `matched` one has a new number. What it leaves `undecided` pairs in the order written, among
  * the openings of its kind and instance that are left (no guess where one is left on each side); where it matched none of these, by number as before.
+ * With `outdoor`, outdoor surfaces with no written id pair by the same rule (RM2.3).
  * So does a group where an automatic number on one side is another kind's id on the other. `rows` undefined: nothing was compared.
  * Linear in the elements.
  */
@@ -94,10 +99,11 @@ export function pairOpenings(
   A: OpeningSide,
   B: OpeningSide,
   rows: ReadonlyMap<string, IdRow> | undefined,
+  outdoor = false,
 ): OpeningMatch | undefined {
   if (!rows) return undefined;
   const groups = new Map<string, { a: PlainOpening[]; b: PlainOpening[] }>();
-  const [before, after] = [plainOpenings(A, B), plainOpenings(B, A)];
+  const [before, after] = [plainOpenings(A, B, outdoor), plainOpenings(B, A, outdoor)];
   for (const [side, es] of [
     ["a", before],
     ["b", after],
@@ -303,7 +309,7 @@ export function placedOpenings(
       const plugin = s.pluginKinds.has(e.kind);
       if (plugin || isPluginElement(e)) reservePluginValue(e);
       else chargeSteps(32);
-      const { host: _host, ...rest } = { ...e, id };
+      const { host: _host, ...rest } = { ...e, id } as typeof e & { host?: unknown };
       return elementKey((plugin || isPluginElement(e) ? { ...e, id } : rest) as ResolvedElement, plugin);
     };
     const differ: NumberedRow[] = [];

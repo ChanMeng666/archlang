@@ -97,7 +97,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM9.528: a stair brings people to a room; RM9.9 pinned the row before it (was 8dead2d8)
   ["test/keep-corpus/paper.arch", "dbf7435925f5c48cd16f99eaf2055cc2115a6d79ef011c40a6af310df0b9a934"],
   ["test/keep-corpus/refused-limit.arch", "aa9205b540a3532d3f86b03a0a86e0ef96cc87e6f91c66ec88594d938c7bd900"],
-  ["test/keep-corpus/refused-placement.arch", "6a340e6f365b8a59d740e6198fe0140eaf3d11b0f55eb82fca29e8c678086652"],
+  ["test/keep-corpus/refused-placement.arch", "d20aded34f23672cb7db1f141016cff687e6fa8e3b64a852c87fd6fe6d38eb3a"],
   ["test/keep-corpus/refused.arch", "5092101cc42915e4a5f5eca98dfafdad47c72dc9ee8836d1afa58838a40397ad"],
   ["test/keep-corpus/single-storey-stacked.arch", "910eb9dae07a03aabad774866090c9d3b50378ffb960a9e3ea5754fb6c391584"],
   ["test/keep-corpus/widen-after.arch", "4d32a4a3c288134f2d497aa82a3bf1e51b80712c4ff0f93753cda344c936832f"],

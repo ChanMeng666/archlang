@@ -69,6 +69,7 @@ import type { ReplayPayload } from "./payload.js";
 import type { Mesh3D } from "../mesh/types.js";
 import { presentation, type Presentation, type PresentationOptions } from "./presentation.js";
 import { type Inspection, inspectionLayer } from "./inspection.js";
+import { addLeaves, leafRuns } from "./leaves.js";
 import { aimRay } from "./pick.js";
 import type { WalkPose } from "./walk.js";
 import { stripAt } from "./strip.js";
@@ -335,10 +336,11 @@ export function mountReplay(
   // partners it meets all stand at full height (`seams`).
   const flats = flatLines(p.nodes);
   const seams: Array<{ lines: LineSegments; partners: number[] }> = [];
-  const pairs = new Map(
-    opts.presentation?.mesh.nodes
-      .filter((n) => n.kind === "door" && !n.part && n.shells.length === 2)
-      .map((n) => [n.key, n.shells[0]!.indices.length]),
+  const leafCounts = new Map(
+    opts.presentation?.mesh.nodes.flatMap((n) => {
+      const runs = leafRuns(n);
+      return runs ? [[n.key, runs] as const] : [];
+    }),
   );
   // The site surfaces and slabs others lie over (card RM9.437), and the materials `spread` pushes back.
   const stack = stackLevels(p.nodes, rankOf);
@@ -409,14 +411,10 @@ export function mountReplay(
     };
     // The same shade for the site surface and any sides redrawn as its neighbours rise.
     const site = replaySiteColour(n, p.theme);
-    const pair = pairs.get(n.key);
-    if (pair) {
-      // Two leaves share one element id but rotate about their own jambs.
-      for (const [leaf, indices] of [n.indices.slice(0, pair), n.indices.slice(pair)].entries()) {
-        const start = g.children.length;
-        add(indices, theme.colors.door ?? furniture, false, 1);
-        for (const part of g.children.slice(start)) part.userData.leaf = leaf;
-      }
+    const runs = leafCounts.get(n.key);
+    if (runs) {
+      // The leaves of a pair, or a lifting panel's sections, share one element id but move each on their own.
+      addLeaves(g, n.indices, runs, (run) => add(run, theme.colors.door ?? furniture, false, 1));
     } else if (n.groups) {
       // A T0 piece (visual-assets V1): one mesh per material slot, coloured from the one palette
       // the GLB writer reads too; `body` keeps the kind's own colour.

@@ -24,6 +24,7 @@ import { dirname, join, resolve as resolvePath } from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
+import { ownerOfSpan } from "../src/diagnostic-owner.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 import type { GridBox } from "../src/geometry/grid-index.js";
 import { GridIndex } from "../src/geometry/grid-index.js";
@@ -212,7 +213,9 @@ function expectAf7Notes(now: Diagnostic[], elements: ResolvedElement[], pairs: b
     if (pairs) {
       const r1 = first[2 * i]!;
       const r2 = first[2 * i + 1]!;
-      expect(d.span).toBe(r2.span);
+      expect(d.span).toStrictEqual(r2.span);
+      // The span is the diagnostic's own copy: which two rooms it is about is recorded beside it (RM2.3).
+      expect(ownerOfSpan(d.span), d.message).toEqual({ id: r2.id, other: r1.id });
       const noted = r1.span && r1.span.start !== r2.span?.start && r1._file === undefined && r2._file === undefined;
       expect(notes, d.message).toStrictEqual(noted ? [{ span: r1.span, message: "the other room placed here" }] : []);
     } else {

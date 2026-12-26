@@ -27,6 +27,7 @@ import { fileClosets, storedBehind } from "../reach-in-closet.js";
 import { cite } from "../rule-ref.js";
 import { shrinkWords } from "../shrink-hint.js";
 import { approachColumns } from "../standing-columns.js";
+import { pieceName } from "../../element-name.js";
 
 /**
  * Furniture parked in a doorway's straight approach (the clear landing on each side of the
@@ -78,7 +79,7 @@ export const doorwayBlocked: LintRule = {
         out.push(columnBlocks(ctx, d, blocker, hit, () => true));
         continue;
       }
-      const gn = blocker.label ?? blocker.category;
+      const gn = pieceName(blocker);
       const others = piecesInApproach(d, ctx).slice(1);
       out.push(
         cite(ctx.rules, "doorwayLandingMm", {
@@ -124,7 +125,7 @@ export const doorwayBlocked: LintRule = {
         out.push(columnBlocks(ctx, o, blocker, hit, counts));
         continue;
       }
-      const gn = blocker.label ?? blocker.category;
+      const gn = pieceName(blocker);
       const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
       const name = openingName(ctx, o);
       const others = piecesInApproach(o, ctx, counts).slice(1);
@@ -187,13 +188,13 @@ function othersToo(others: readonly PieceShort[]): string[] {
 function standToo(pieces: readonly PieceShort[]): string[] {
   const [first, ...rest] = pieces;
   if (!first) return [];
-  const name = `"${first.piece.label ?? first.piece.category}"`;
+  const name = `"${pieceName(first.piece)}"`;
   if (rest.length === 0) return [`${name} stands in the approach too.`];
   return [`${name} and ${rest.length} other piece${rest.length > 1 ? "s" : ""} stand in the approach too.`];
 }
 
 /** A piece as a hint names it, by its id where the author wrote one, since two pieces often share a name. */
-const pieceRef = (f: RFurniture): string => `"${f._idAuthored === true ? f.id : f.label || f.category}"`;
+const pieceRef = (f: RFurniture): string => `"${f._idAuthored === true ? f.id : pieceName(f)}"`;
 
 /** The line that offers to shrink `f`, which stands `short` mm too near `c`'s wall, where one may
  *  ({@link shrinkWords}). Not at a door from outside: the clear floor inside an exit is deeper than a doorway's
@@ -275,7 +276,7 @@ function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
   )!;
   if (stands.blocked) return wideColumnBlocks(ctx, o, columns, stands.stretch);
   const blocker = pieces[block.inside[0]!]!;
-  const gn = blocker.label ?? blocker.category;
+  const gn = pieceName(blocker);
   const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
   const others = block.inside.filter((i) => i < pieces.length).length - 1;
   const more = [

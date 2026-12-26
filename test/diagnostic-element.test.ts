@@ -7,7 +7,8 @@
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { buildReviewSheet } from "../src/cli/review.js";
-import { AMONG_MAX } from "../src/impact.js";
+import { diagnosticLocator } from "../src/diagnostic-element.js";
+import { resolvePlan } from "../src/resolve-full.js";
 import { applyLetOverride, compile, impact, lint, makeVirtualWorld } from "../src/index.js";
 
 const set = (source: string, name: string, value: string): string => {
@@ -40,17 +41,11 @@ suite("one statement, two instances (PS4.6)", () => {
     expect(found(r.diagnostics.broke)).toEqual([["W_GRID_SNAPPED", "q.d", undefined, undefined, undefined]]);
     expect(r.summary.some((l) => l.startsWith("  W_GRID_SNAPPED on q.d:"))).toBe(true);
   });
-  it("one that carries none names neither copy, and lists both with the reason", () => {
+  it("a lint finding, which carries none, is on the element it was raised on", () => {
     const r = impact(TWICE, set(TWICE, "W", "1000"));
     const small = r.diagnostics.broke.filter((d) => d.code === "W_ROOM_TOO_SMALL");
-    expect(found(small)).toEqual([["W_ROOM_TOO_SMALL", undefined, ["p.r", "q.r"], 2, undefined]]);
-    expect(
-      r.summary.some((l) =>
-        l.startsWith(
-          "  W_ROOM_TOO_SMALL on one of p.r, q.r (2 elements of one repeated statement; which one is not recorded):",
-        ),
-      ),
-    ).toBe(true);
+    expect(found(small)).toEqual([["W_ROOM_TOO_SMALL", "q.r", undefined, undefined, undefined]]);
+    expect(r.summary.some((l) => l.startsWith("  W_ROOM_TOO_SMALL on q.r:"))).toBe(true);
   });
   it("preview --review rings the instance a diagnostic carries, where it rang none", () => {
     const sheet = buildReviewSheet(set(TWICE, "B", "1505"), {});
@@ -71,19 +66,28 @@ suite("a `for` body (PS4.6)", () => {
   }
 }
 `;
-  it("lists the first copies and counts them all", () => {
+  it("each of a loop's findings names its own copy", () => {
     const r = impact(ROW, set(ROW, "D", "500"));
     const overlaps = r.diagnostics.broke.filter((d) => d.code === "W_FURNITURE_OVERLAP");
     expect(overlaps.length).toBeGreaterThan(0);
-    for (const d of overlaps) {
-      expect(d.element).toBeUndefined();
-      expect(d.among).toEqual(["chair_1", "chair_2", "chair_3", "chair_4"]);
-      expect(d.among).toHaveLength(AMONG_MAX);
-      expect(d.among_count).toBe(6);
+    // Chair i overlaps chair i - 1, and the later of the two is the one it is raised on.
+    expect(overlaps.map((d) => d.element)).toEqual(["chair_2", "chair_3", "chair_4", "chair_5", "chair_6"]);
+    for (const d of overlaps) expect(d.among).toBeUndefined();
+  });
+  it("one read back from JSON has no such record: it names none, and lists the copies", () => {
+    const src = set(ROW, "D", "500");
+    const elements = resolvePlan(src).ir!.elements;
+    const locate = diagnosticLocator(elements);
+    const overlaps = lint(src).filter((d) => d.code === "W_FURNITURE_OVERLAP");
+    expect(overlaps).toHaveLength(5);
+    for (const [k, d] of overlaps.entries()) {
+      expect(locate(d, false).element?.id).toBe(`chair_${k + 2}`);
+      const posted = locate(JSON.parse(JSON.stringify(d)) as typeof d, false);
+      expect(posted.element).toBeUndefined();
+      expect(posted.among).toHaveLength(6);
     }
-    expect(
-      r.summary.some((l) => l.includes("on one of chair_1, chair_2, chair_3, chair_4 and 2 more (6 elements")),
-    ).toBe(true);
+    // The record is beside the diagnostic: nothing it prints has grown.
+    expect(Object.keys(overlaps[0]!.span!)).toEqual(["start", "end"]);
   });
   it("a hint that quotes one copy's id places the diagnostic on it", () => {
     const loop = readFileSync("test/review-sheet/p10-loopfurn.arch", "utf8");
@@ -93,13 +97,9 @@ suite("a `for` body (PS4.6)", () => {
     const facing = r.diagnostics.broke.filter((d) => d.code === "W_SEAT_FACING_AWAY").map((d) => d.element);
     // The three in the loop by the id their hint quotes; `chair_7` is the one written on its own.
     expect(facing.slice().sort()).toEqual(["chair_2", "chair_4", "chair_6", "chair_7"]);
-    // An overlap quotes the category, not an id: one on a loop's chair names none of the three.
+    // An overlap quotes the category, not an id: the chair it was raised on is recorded.
     const overlaps = r.diagnostics.broke.filter((d) => d.code === "W_FURNITURE_OVERLAP");
-    expect(overlaps.filter((d) => d.among).length).toBeGreaterThan(0);
-    for (const d of overlaps) {
-      if (d.element !== undefined) expect(d.among).toBeUndefined();
-      else expect(d.among_count).toBe(3);
-    }
+    expect(overlaps.map((d) => d.element).sort()).toEqual(["chair_2", "chair_4", "chair_6", "chair_7"]);
   });
   it("findings that say no piece still pair on their statement when something else is edited", () => {
     const tight = set(ROW, "D", "500");
@@ -187,9 +187,9 @@ ${desks}}
     expect(after).not.toBe(both);
     const r = impact(both, after);
     expect(r.diagnostics.broke).toEqual([]);
-    // Each lint finding of the two rooms said neither: one of each is gone, and which is not recorded.
+    // The finding that is gone is the one on the room that is gone.
     expect(found(r.diagnostics.healed.filter((d) => d.code === "W_ROOM_TOO_SMALL"))).toEqual([
-      ["W_ROOM_TOO_SMALL", undefined, ["p.r", "q.r"], 2, undefined],
+      ["W_ROOM_TOO_SMALL", "p.r", undefined, undefined, undefined],
     ]);
     expect(r.diagnostics.unchanged_count).toBe(impact(after, after).diagnostics.unchanged_count);
   });
@@ -224,11 +224,11 @@ ${desk}}
     const small = r.diagnostics.broke.filter((d) => d.code === "W_ROOM_TOO_SMALL");
     // The rooms labelled room_1 and room_2 are room_2 and room_3: the message quotes the label.
     expect(small.map((d) => d.message.split('"')[1])).toEqual(["room_1", "room_2"]);
-    for (const d of small) expect([d.element, d.among]).toEqual([undefined, ["room_1", "room_2", "room_3"]]);
+    expect(small.map((d) => d.element)).toEqual(["room_2", "room_3"]);
     const sheet = buildReviewSheet(set(rooms, "S", "1000"), {});
     if ("kind" in sheet) throw new Error(`no sheet: ${sheet.kind}`);
-    for (const m of sheet.marks.filter((x) => x.code === "W_ROOM_TOO_SMALL"))
-      expect(m.unringed).toEqual({ reason: "repeated", copies: 3 });
+    const marks = sheet.marks.filter((x) => x.code === "W_ROOM_TOO_SMALL");
+    expect(marks.map((m) => m.ringed.map((x) => x.id))).toEqual([["room_2"], ["room_3"]]);
   });
 });
 

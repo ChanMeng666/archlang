@@ -12,6 +12,7 @@
  * distance tests with the wall as the step site (`src/elements/wall-soil-band.ts`).
  */
 
+import { ownedSpan } from "../diagnostic-owner.js";
 import type { PlanNode, Point } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
@@ -30,6 +31,7 @@ import { classifyLabelUses } from "../vocabulary.js";
 import type { RWall, RRoom, ResolvedElement, ResolvedPlan } from "./types.js";
 import { drawnView } from "./sheet.js";
 import { drawnLotLine } from "../lot-line.js";
+import { nameOrId } from "../element-name.js";
 
 /** The value of largest magnitude beyond {@link MODEL_RANGE_MM}, or undefined when every
  *  value is within it (the first such value on a tie, so the message is deterministic). */
@@ -390,7 +392,7 @@ export function checkRoomOverlaps(
   // one by what the plan knows of it (`src/naming.ts`, built only when a pair needs it).
   const overlapText = roomOverlapNamer(
     rooms,
-    (x) => (x.uses && x.uses.length > 0 ? x.uses : classifyLabelUses(x.label ?? x.id).uses),
+    (x) => (x.uses && x.uses.length > 0 ? x.uses : classifyLabelUses(nameOrId(x)).uses),
     level,
   );
   const report = (r1: RRoom, r2: RRoom): void => {
@@ -398,7 +400,7 @@ export function checkRoomOverlaps(
       severity: "warning",
       message: overlapText(r1, r2),
       code: "W_ROOM_OVERLAP",
-      span: r2.span,
+      span: r2.span && ownedSpan(r2.span, { id: r2.id, other: r1.id }),
       ...(withinOneStep(r1, r2, grid) ? { hints: [gridOverlapHint(grid)] } : {}),
       // AF7: the statement that placed the other room. Both in the compiled source only (the
       // warning carries no `file`, so a note from a module would address the importer's bytes),

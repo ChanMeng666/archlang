@@ -1,5 +1,6 @@
 /** Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. */
 
+import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
 import type { LexResult, Token } from "./lexer.js";
 import { IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
@@ -550,7 +551,7 @@ class Parser {
    * What may begin a statement in `scope` (AF4): a statement keyword, a name (`x = …`, `part(…)`)
    * or the `}` that closes the block. At plan level, every statement keyword. In a block, only the
    * words that begin a statement there ({@link bodyForms}, {@link elementOpens}): the plan's
-   * settings are unknown statements in a `component`, and a `level`, a `keep` in a component or a
+   * settings are unknown statements in a `component`, and a `level` or a
    * plan-level element is read only to be refused. Built only while the error can still be
    * reported, as {@link wordsAt} is: past `MAX_DIAGNOSTICS` a flood of failing statements costs no
    * list each.
@@ -2659,8 +2660,8 @@ class Parser {
   /**
    * The fixed statement words {@link parseOneBodyStatement} dispatches on (AF4), one handler each,
    * read by the dispatch and by {@link statementWords} alike. A word whose `opens` is false in a
-   * scope is read there only to be refused (`E_ACC_PLACEMENT`, `E_LEVEL_NEST`, `E_STRIP_NEST`,
-   * `E_KEEP_PLACEMENT`), so a parse error's `expected` leaves it out. A fixed word wins over a
+   * scope is read there only to be refused (`E_ACC_PLACEMENT`, `E_LEVEL_NEST`, `E_STRIP_NEST`),
+   * so a parse error's `expected` leaves it out. A fixed word wins over a
    * registry element of the same name.
    */
   private readonly bodyForms: ReadonlyMap<string, BodyForm> = new Map<string, BodyForm>([
@@ -2708,20 +2709,19 @@ class Parser {
     [
       "keep",
       {
-        opens: (scope) => !scope.component,
+        opens: () => true,
         read: (start, t, _c, self) => {
-          if (self === undefined) return this.parseKeep();
-          // A keep inside a component would be checked once per instance in its own frame (ADR 0033):
-          // refused where it is written, placed or not. Consumed for clean recovery, as `roof` is.
-          this.parseKeep();
-          const msg =
-            "A keep inside a component would be checked once per instance in its own frame; write it in the plan";
+          const keep = this.parseKeep();
+          if (self === undefined || keep.kind !== "keep") return keep;
+          // Every other form is checked once in each instance, in its own frame (PS4.8).
+          if (mayStandInComponent(keep)) return keep;
+          const msg = COMPONENT_KEEP_REFUSED;
           this.report({
             severity: "error",
             message: msg,
             code: "E_KEEP_PLACEMENT",
             span: this.spanFrom(start),
-            hints: ["move the keep to the plan or storey that places the component"],
+            hints: ["move the keep to the plan's root"],
           });
           return { kind: "error", id: "", line: t.line, message: msg };
         },
