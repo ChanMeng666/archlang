@@ -14,11 +14,28 @@
  */
 import { type ReplayEvent, PHASE } from "./timeline.js";
 
+/**
+ * The kinds of "other space", in the order the strip names them: what a reader does not call a
+ * room. `hall` stands for the core's `hall` and `circulation` both.
+ */
+export const OTHER_SPACE_KINDS = ["hall", "entry", "storage", "utility", "garage"] as const;
+export type OtherSpaceKind = (typeof OTHER_SPACE_KINDS)[number];
+
+/** The `room` elements all of whose uses are {@link OTHER_SPACE_KINDS}. */
+export interface OtherSpaces {
+  count: number;
+  /** How many of them have each kind; a space with two kinds counts under both, a kind none has is absent. */
+  kinds: Partial<Record<OtherSpaceKind, number>>;
+}
+
 /** What the strip says. Areas are m²; `areaNet` is absent where the core cannot give it. */
 export interface ReplayFacts {
   /** The storeys the combined view shows; absent in a single-storey view (nothing to count). */
   storeys?: number;
+  /** Every `room` element, the other spaces included. */
   rooms: number;
+  /** Those of `rooms` that are halls, storage and the like; absent when there are none. */
+  otherSpaces?: OtherSpaces;
   doors: number;
   windows: number;
   /** Floor area measured to the wall centre lines (the core's `floor_area_m2`). */
@@ -30,11 +47,28 @@ export interface ReplayFacts {
 }
 
 export interface StripItem {
-  id: "storeys" | "rooms" | "area-net" | "area-centre" | "doors" | "windows" | "warnings";
+  id: "storeys" | "rooms" | "other-spaces" | "area-net" | "area-centre" | "doors" | "windows" | "warnings";
   text: string;
 }
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+/** One and several of each kind, as the strip's brackets say them. */
+const KIND_WORDS: Record<OtherSpaceKind, readonly [string, string]> = {
+  hall: ["hall", "halls"],
+  entry: ["entry", "entries"],
+  storage: ["storage", "storage"],
+  utility: ["utility", "utility"],
+  garage: ["garage", "garages"],
+};
+/** "15 other spaces (halls, storage, utility)"; without "other" where the plan has no room beside them. */
+function spacesText(o: OtherSpaces, beside: boolean): string {
+  const words = OTHER_SPACE_KINDS.flatMap((k) => {
+    const n = o.kinds[k] ?? 0;
+    return n > 0 ? [KIND_WORDS[k][n === 1 ? 0 : 1]] : [];
+  });
+  const other = beside ? "other " : "";
+  return `${count(o.count, `${other}space`, `${other}spaces`)} (${words.join(", ")})`;
+}
 /** At most two decimals, none when whole: 56 → "56", 45.05 → "45.05". */
 const m2 = (a: number): string => `${Number(a.toFixed(2))} m²`;
 
@@ -46,10 +80,10 @@ function reveal(events: readonly ReplayEvent[], stage: ReplayEvent["stage"], fal
 }
 
 /**
- * The items showing at replay time `t`, in a fixed order: storeys (from the start), rooms and
- * areas (when the first floor appears), doors and windows (when the first opening appears),
- * warnings (when the core's drawing is fully over the plan). A pure function of `facts`, the event
- * table and `t`.
+ * The items showing at replay time `t`, in a fixed order: storeys (from the start), rooms, other
+ * spaces and areas (when the first floor appears; the areas say "all spaces" where other spaces
+ * show), doors and windows (when the first opening appears), warnings (when the core's drawing is
+ * fully over the plan). A pure function of `facts`, the event table and `t`.
  */
 export function stripAt(facts: ReplayFacts, events: readonly ReplayEvent[], t: number): StripItem[] {
   const rooms = reveal(events, "rooms", PHASE.drawn);
@@ -60,9 +94,13 @@ export function stripAt(facts: ReplayFacts, events: readonly ReplayEvent[], t: n
   };
   if (facts.storeys !== undefined)
     add(reveal(events, "brief", 0), { id: "storeys", text: count(facts.storeys, "storey", "storeys") });
-  add(rooms, { id: "rooms", text: count(facts.rooms, "room", "rooms") });
-  if (facts.areaNet !== undefined) add(rooms, { id: "area-net", text: `floor area ${m2(facts.areaNet)} (net)` });
-  add(rooms, { id: "area-centre", text: `floor area ${m2(facts.areaCentre)} (to wall centre lines)` });
+  const other = facts.otherSpaces;
+  const plain = facts.rooms - (other?.count ?? 0);
+  if (!other || plain > 0) add(rooms, { id: "rooms", text: count(plain, "room", "rooms") });
+  if (other) add(rooms, { id: "other-spaces", text: spacesText(other, plain > 0) });
+  const all = other ? ", all spaces" : "";
+  if (facts.areaNet !== undefined) add(rooms, { id: "area-net", text: `floor area ${m2(facts.areaNet)} (net${all})` });
+  add(rooms, { id: "area-centre", text: `floor area ${m2(facts.areaCentre)} (to wall centre lines${all})` });
   add(openings, { id: "doors", text: count(facts.doors, "door", "doors") });
   add(openings, { id: "windows", text: count(facts.windows, "window", "windows") });
   add(PHASE.svgIn, {
