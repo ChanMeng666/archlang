@@ -230,10 +230,10 @@ was not read: the deployed host was not called.
 `dist/worker.js`: 4,469,911 bytes (1,366,545 gzip) on `main` at `e5718fcbe`, 4,474,613 (1,367,839) on
 this branch: +4,702 bytes, +1,294 gzip. `toDxf` was already bundled; the growth is the route and the text.
 
-**The 60 KB plan is not the most expensive one.** It has rooms and no walls. `toDxf` joins the walls a
-second time to file them by layer (`wallRefiling`, `src/export/dxf.ts`), and the drawing meter is live
-only inside `compile()` and `lint()` (`src/draw-meter.ts`), so that second pass is counted against
-nothing. Plans built to sit just under a cap, each the largest `n` that still compiles (the next one is
+**The 60 KB plan is not the most expensive one.** It has rooms and no walls. When this was measured, `toDxf` joined
+the walls a second time to file them by layer (`wallRefiling`, `src/export/dxf.ts`), and the drawing meter is live
+only inside `compile()` and `lint()` (`src/draw-meter.ts`), so that second pass was counted against
+nothing. Card RM9.589 has since removed it: the readings after it are at the end of this section. Plans built to sit just under a cap, each the largest `n` that still compiles (the next one is
 `E_DRAWING_LIMIT`), 7 requests each on the same local workerd:
 
 | plan | source bytes | `/svg/` p50 ms | `/dxf/` p50 ms | `/dxf/` p95 ms | `/dxf/` response bytes |
@@ -255,13 +255,39 @@ What this shows, and what it does not:
   that runs out answers the platform's 5xx, not JSON.
 - A plan `compile()` refuses costs the same 2.1 s on `/svg/` and every tool today: the refusal comes
   after the work is counted. That is older than this route.
-- **Not done: charging the second pass to the drawing meter.** It needs a change in the core (`toDxf`
+- **Not done: charging the export to the drawing meter.** It needs a change in the core (`toDxf`
   run under the meter, started from what the storey counted in `compile()`, and a way to answer
   `E_DRAWING_LIMIT` in place of a file), which then refuses a DXF for a storey past half a cap. That is a
   core change with its own law and an owner's question (the CLI's `-f dxf` reads the same function); it is
-  left for a decision, with these numbers. No cap was raised.
+  left for a decision, with these numbers. No cap was raised. RM9.589 removed most of that work, not all of
+  it. Still counted against nothing in an export: laying the walls' bands again, chaining their edges for each
+  layer, classifying again the edges where equal walls of two layers tie (each time at most a
+  whole classification, and a search for the ties with a cap of its own, `NEAR_WORK`; a storey with a
+  `status new` wall does this twice, the second time to split those walls by material), and the whole join for a Scene
+  whose join was not kept.
 - A response has no size cap of its own: 206 bytes of source answer a 9.7 MB file (2.3 MB as SVG). The
   drawing budget (`MAX_DRAW_UNITS`) bounds it.
+
+**After RM9.589 (2026-12-26).** `compile()` keeps who owns each side of every wall edge, and `toDxf` reads that
+instead of splitting and classifying the walls again. Both columns were read on one machine (a 4-core cloud
+container), `main` at `78e27704` and then the branch, on local workerd (wrangler 4.108.0), 7 requests each,
+every request a cache miss. The plans were written again from the table's descriptions, so their bytes and
+their counts differ a little from the table above (96 fanned walls, not 114): this table counts the walls drawn,
+and a loop over `0..138` draws 138.
+
+| plan | `/svg/` p50 ms, before and after | `/dxf/` p50 ms, before | `/dxf/` p50 ms, after |
+|---|---:|---:|---:|
+| 138 × 138 crossing walls | 709, 736 | 1,805 | 1,260 |
+| 802 walls drawn over one another | 1,246, 1,358 | 2,413 | 1,489 |
+| 96 walls fanned from one point | 691, 737 | 1,445 | 801 |
+| two storeys, level 1 asked for | 1,020, 1,087 | 2,204 | 1,552 |
+| 4,999 cabinets (no walls) | 57, 52 | 89 | 78 |
+| 138 × 138 crossing walls, exterior one way and partition the other | 755, 747 | 2,086 | 1,721 |
+
+What `/dxf/` still takes over `/svg/` on the grids is not a second join. In Node, about half of it is
+writing the 9.7 MB file and the rest is chaining the kept edges into loops for each layer. In the last row, equal walls of
+two classes tie at every crossing, and only the edges near a crossing are classified again to say which
+layer they go on.
 
 **Effort estimate: about 3 days (the roadmap's unit: AI-collaboration days, plus or minus 50 per cent).**
 Basis, read on 2026-11-30: the `/svg/` route is about 125 lines (`app.ts`, lines 473 to 598) and its
