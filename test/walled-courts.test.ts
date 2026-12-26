@@ -933,11 +933,11 @@ describe("the walls near a room are the ones counted for it (RM9.620)", () => {
     expect(takeCourtWork().floor).toBeLessThanOrEqual(MAX_FLOOR_WORK);
   }, 30_000);
   it("past a hint's share `suggest` may offer a door onto a court that `describe` calls closed", () => {
-    /** A house with a door onto its yard alone, whose far wall has 1,000 edges, and `n` rooms upstairs. */
+    /** A house with a door onto its yard alone, whose far wall has 250 edges, and `n` rooms upstairs. */
     const src = (n: number): string => {
-      const teeth = Array.from({ length: 500 }, (_, i): P[] => [
-        [8000 - 16 * i, 11000],
-        [7992 - 16 * i, 10800],
+      const teeth = Array.from({ length: 125 }, (_, i): P[] => [
+        [8000 - 64 * i, 11000],
+        [7968 - 64 * i, 10800],
       ]).flat();
       return levels(
         `${wallOf(TURNS[0]!, "shell", box(0, 0, 8000, 5000), true)}
@@ -947,19 +947,39 @@ describe("the walls near a room are the ones counted for it (RM9.620)", () => {
         `for i in 0..${n - 1} { room at (20000+(i%40)*1000, floor(i/40)*1000) size 1000x1000 label "R" uses storage }`,
       );
     };
-    const offered = (n: number): boolean[] =>
-      suggestTopology(src(n))
+    // 640 rooms upstairs leave a line along the back of the house just enough, 670 just too little. A share or a cost
+    // that moves by 3 % fails here: choose the two counts again, on either side of it.
+    const [under, past] = [640, 670];
+    const ground = storeyGroundOf(resolvePlan(src(1)).levels[0]!.ir);
+    ground.mayClose();
+    takeCourtWork();
+    expect(ground.closedAlong({ x: 0, y: 5200 }, { x: 8000, y: 5200 })).toHaveLength(1);
+    const cost = takeCourtWork().along;
+    // Two lines an edge, four edges a room, the hall's among them, and one edge to spare.
+    const used = [under, past].map((n) => (cost * 2 * (4 * (n + 1) + 1)) / MAX_ALONG_WORK);
+    expect(used[0]).toBeGreaterThan(0.97);
+    expect(used[0]).toBeLessThan(1);
+    expect(used[1]).toBeGreaterThan(1);
+    expect(used[1]).toBeLessThan(1.03);
+
+    /** Does each place offered, written into the plan, make a way in, as `describe` reads it? Up to the first that does not. */
+    const waysIn = (n: number): boolean[] => {
+      const places = suggestTopology(src(n))
         .filter((x) => x.code === "W_NO_ENTRANCE")
-        .flatMap((x) => x.candidates)
-        .map((c) => {
-          const done = src(n).replace(/(door id=back.*)/, `$1\n    ${c.insertText}`);
-          return describePlan(done).levels![0]!.access.hasEntrance;
-        });
-    expect(describePlan(src(1500)).levels![0]!.access.edges[0]!.closedGround).toBe("@back");
-    const few = offered(1);
-    expect(few.length).toBeGreaterThan(0);
-    expect(few).not.toContain(false);
+        .flatMap((x) => x.candidates);
+      const out: boolean[] = [];
+      for (const c of places) {
+        const done = src(n).replace(/(door id=back.*)/, `$1\n    ${c.insertText}`);
+        out.push(describePlan(done).levels![0]!.access.hasEntrance);
+        if (!out.at(-1)) break;
+      }
+      return out;
+    };
+    expect(describePlan(src(past)).levels![0]!.access.edges[0]!.closedGround).toBe("@back");
+    const all = waysIn(under);
+    expect(all.length).toBeGreaterThan(0);
+    expect(all).not.toContain(false);
     // The lines are not read there, so one of the places offered is on the court.
-    expect(offered(1500)).toContain(false);
+    expect(waysIn(past)).toContain(false);
   }, 30_000);
 });
