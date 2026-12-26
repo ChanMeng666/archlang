@@ -311,9 +311,12 @@ const AF7_MAIN: [string, string][] = [
 ];
 
 suite("rectilinear rooms: the byte-identity law", () => {
-  it("the table pins every row, and no row reaches the form", () => {
+  it("the table pins every row in order", () => {
     expect(BASELINE.map((b) => b[1])).toEqual(ROWS.map((r) => r.name));
-    expect(ROWS.filter((r) => reachesTheForm(r.src, worldOf(r.dir))).map((r) => r.name)).toEqual([]);
+  });
+
+  it.each(ROWS)("$name does not reach the form", ({ name, src, dir }) => {
+    expect(reachesTheForm(src, worldOf(dir)), name).toBe(false);
   });
 
   it("every plan left out for postdating the form exists and reaches it", () => {
