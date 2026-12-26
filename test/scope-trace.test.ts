@@ -428,7 +428,11 @@ ${lets(2000)}
       const e = (parse(plan(`  room id=r at (${names(n, " * ")}, 0) size 3000x3000`)).plan!.body.at(-1) as RoomNode)
         .at!;
       let work = 0;
-      const left = timesZero((k) => (work += k) > 0, { node: e, env: new Map([["a0", { t: "num", v: 0 }]]) });
+      const spend = (k: number): boolean => {
+        work += k;
+        return true;
+      };
+      const left = timesZero(spend, { node: e, env: new Map([["a0", { t: "num", v: 0 }]]) });
       expect(left.size).toBe(n - 1);
       return work;
     };
