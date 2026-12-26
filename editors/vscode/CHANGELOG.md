@@ -14,6 +14,8 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-26
+
 ### Added
 
 - **Go to Definition** and **Rename Symbol** work on a room's or a wall's id (card RM9.53). A reference such as
@@ -22,6 +24,18 @@ are documented here. The format is based on
   changed. When a rename cannot be shown to be safe, nothing is changed and the reason is shown: the plan has an error or
   an `import`, the new name is taken, the old or the new name is written in a statement the plan does not run as it
   stands, or the id belongs to another kind of element.
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.79.0`.** New words: a rectangular room's `clear <W>x<D>` with
+  `faces`, `load_bearing` on a wall, and `keep site setback`, `coverage` and `far`. New errors and warnings, among them
+  `E_ROOM_CLEAR_EDGE`, `E_NUMBER_EXPONENT` and `W_DIMENSION_MISMATCH`, show in Problems, and some warnings now show in
+  more plans or in fewer. A `sill` and a `head` written the wrong way round get a quick fix that exchanges them where the
+  pair fits the wall, and a change to a door's `hinge` or `swing` is offered only when the changed door was checked.
+
+### Fixed
+
+- Completion no longer offers a `let` that is declared further down where the plan is read in order.
 
 ## [0.64.0] - 2026-12-25
 
