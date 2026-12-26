@@ -69,16 +69,35 @@ test.describe("the first drawing does not wait for describe()", () => {
     await expect(line).toHaveAccessibleName(
       "74 lines of ArchLang → 4 rooms · 1 other space (hall) · floor area 72.48 m² (net, all spaces) · floor area 80 m² (to wall centre lines, all spaces)",
     );
-    for (const width of [416, 768, 1120]) {
+    // 39em of facts at 12px, plus the two 4px gutters. Exercise both sides.
+    const firstWithAreas = 476;
+    for (const width of [416, firstWithAreas - 1, firstWithAreas, 768, 1120]) {
       await page.setViewportSize({ width, height: 844 });
-      const visible = await line.evaluate((el) => ({
-        short: getComputedStyle(el, "::after").content,
-        sameFont: getComputedStyle(el, "::after").fontFamily === getComputedStyle(el).fontFamily,
-        fits: el.scrollWidth <= el.clientWidth,
-      }));
-      expect(visible.short).toContain("72.48 m² net, 80 m² centreline");
-      expect(visible.sameFont).toBe(true);
-      expect(visible.fits).toBe(true);
+      const visible = await line.evaluate(async (el) => {
+        await document.fonts.ready;
+        const after = getComputedStyle(el, "::after");
+        return {
+          short: after.content,
+          sameFont: after.fontFamily === getComputedStyle(el).fontFamily,
+          count: el.childNodes[1]?.textContent,
+          onlyCount: Array.from(el.children).every((span) => getComputedStyle(span).clipPath !== "none"),
+          available: el.parentElement!.clientWidth,
+          client: el.clientWidth,
+          scroll: el.scrollWidth,
+        };
+      });
+      const at = `facts at ${width}px (scroll ${visible.scroll}, client ${visible.client}, available ${visible.available})`;
+      expect(visible.client, at).toBeGreaterThan(0);
+      expect(visible.scroll, at).toBeLessThanOrEqual(visible.client);
+      expect(visible.sameFont, at).toBe(true);
+      expect(visible.count, at).toBe("4 rooms · 1 other space");
+      if (width < firstWithAreas) {
+        expect(visible.onlyCount, at).toBe(true);
+        expect(visible.short, at).toBe('" …"');
+      } else {
+        expect(visible.short, at).toContain("72.48 m² net, 80 m² centreline");
+        if (width === firstWithAreas) expect(visible.scroll, at).toBeLessThanOrEqual(0.95 * visible.available);
+      }
     }
     await line.focus();
     await expect(line.locator("span").last()).toBeInViewport({ ratio: 1 });
