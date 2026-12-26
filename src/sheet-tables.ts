@@ -79,7 +79,7 @@ import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.
 import { r2 } from "./describe/shared.js";
 import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
-import { CORE_RATIO } from "./elements/wall-core-band.js";
+import { CORE_RATIO, drawsCoreBand } from "./elements/wall-core-band.js";
 import { cellCount, fitEnd, hasWide, inkWidth, JOINS, textWidth, WIDE } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
 import { pushAll } from "./many.js";
@@ -1082,12 +1082,7 @@ type LegendWall = {
   hatchAngle: number;
   status?: string;
   loadBearing?: true;
-  thickness?: number;
 };
-
-/** Does a storey draw a core band (a wall annotated `load_bearing`, RM9.63), so its legend has the row? */
-export const drawsLoadBearing = (walls: readonly { loadBearing?: true; thickness?: number }[]): boolean =>
-  walls.some((w) => w.loadBearing === true && (w.thickness ?? 1) > 0);
 
 /**
  * The LEGEND rows a resolved storey draws under `legend` (`legendAll`: `legend all`), from the IR
@@ -1097,7 +1092,7 @@ export const drawsLoadBearing = (walls: readonly { loadBearing?: true; thickness
 export function planLegend(input: {
   legendAll?: boolean | undefined;
   rooms: readonly RRoom[];
-  walls: readonly LegendWall[];
+  walls: readonly (BandWall & LegendWall)[];
   furniture: readonly RFurniture[];
   outdoor?: readonly ROutdoor[];
   elements?: readonly { kind: string; windowKind?: string; doorKind?: string; routeKind?: string; _shown?: true }[];
@@ -1120,7 +1115,7 @@ export function planLegend(input: {
       hatched.length < standing.length,
       all,
       boardsLegendFields(input.rooms),
-      drawsLoadBearing(input.walls),
+      drawsCoreBand(input.walls),
     ),
     all,
   );
