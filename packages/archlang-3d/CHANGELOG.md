@@ -14,6 +14,16 @@
   refuses a scene that has it. A door without the clause, and every door beside core 1.79.0 or earlier, is built and
   moves as before, byte for byte.
 
+### Changed
+
+- The facts line of the replay (`archlang3d view --replay`) counts halls, entries, storage, utility rooms and garages
+  apart from the rooms ([#2458](https://github.com/ChanMeng666/archlang/issues/2458)): "10 rooms", then "15 other
+  spaces (halls, storage, utility)", where it said "25 rooms". The uses are `describe()`'s, and a room counts as an
+  other space only when all of its uses are such; one with no use stays a room. Both floor areas then say "all spaces".
+  A plan with no such space keeps its line. `ReplayFacts.rooms` is still every room; the new optional `otherSpaces`
+  says how many are other spaces, and of which kinds. For a program that reads the strip: `StripItem.id` has the new
+  value `"other-spaces"`, and a plan with other spaces only has no `"rooms"` item.
+
 ## [0.17.0] - 2026-12-26
 
 Beside core 1.79.0 a wall end that nothing meets stops at its last point, where it ran on by half the wall's thickness,
