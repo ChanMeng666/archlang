@@ -244,6 +244,45 @@ describe("cn-residential-advisory (GB 55038-2025 and GB 50096-2011)", () => {
     }
   });
 
+  it.each([
+    [2350, 0, ""],
+    // A 600 × 800 diagonal is 1000 mm long. Its 100 mm band takes exactly 100,000 mm².
+    [2151, 100_000, "wall partition thickness 100 { (500,500) (1100,1300) }"],
+  ] as const)("rounds the net floor once to whole mm² at depth %i", (depth, covered, wall) => {
+    // At both depths computing W then multiplying by D loses one floating-point step.
+    const plan = (net: number) => `plan "P" {
+  let D = ${depth}
+  let W = ${net + covered} / D
+  room id=r at (0,0) size W x D label "Bedroom" uses bedroom
+  ${wall}
+}`;
+    const exact = plan(5_000_000);
+    expect(describePlan(exact).rooms[0]?.net_area_m2).toBe(5);
+    expect(found(exact, CN)).toEqual([]);
+    expect(found(plan(4_999_999), CN)).toEqual([
+      'W_ROOM_TOO_SMALL Room "Bedroom" is only 4.999999 m² of net floor (under 5 m², the floor for a bedroom).',
+    ]);
+  });
+
+  it("checks the drawn floor to whole mm² when the net floor is omitted", () => {
+    // The 500 wall bands plus the four room edges exceed the 2000-curve cap.
+    const walls = `for i in 0..25 {
+    for j in 0..20 {
+      wall partition thickness 10 { (i * 90 + 20,j * 90 + 20) (i * 90 + 20,j * 90 + 80) }
+    }
+  }`;
+    const src = room(2499, 2000, "bedroom", walls);
+    const s = describePlan(src);
+    expect(s.ok).toBe(true);
+    expect(s.rooms[0]?.area_m2).toBe(5);
+    expect(s.rooms[0]).not.toHaveProperty("net_area_m2");
+    const small = lint(src, { profile: CN }).filter((d) => d.code === "W_ROOM_TOO_SMALL");
+    expect(small).toHaveLength(1);
+    expect(small[0]?.message).toBe('Room "Room" is only 4.998 m² (under 5 m², the floor for a bedroom).');
+    expect(small[0]?.hints).toContainEqual(expect.stringContaining("its drawn area"));
+    expect(found(room(2500, 2000, "bedroom", walls), CN)).toEqual([]);
+  }, 30_000);
+
   it("a custom minimum between the printed and measured areas works in both directions", () => {
     const src = walledRoom(2601, 2100, "bedroom"); // 5.002 m²
     const small = (bedroom: number) =>

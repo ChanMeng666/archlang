@@ -90,11 +90,12 @@ export const areaM2 = (r: RRoom): number => Math.round((roomAreaMm2(r) / 1_000_0
 
 /**
  * A room's net floor in m² (ADR 0027), from the same memo as `describe().rooms[].net_area_m2`
- * but before display rounding. Absent where describe omits it (past the net-area budgets).
+ * rounded once to whole mm² for a limit, as in intent. This drops floating-point noise at
+ * the boundary. Absent where describe omits it (past the net-area budgets).
  */
 export function netAreaM2(ctx: LintContext, r: RRoom): number | undefined {
   const mm2 = memoRoomNetAreaMm2(r, storeyNetAreaBands(ctx.ir.walls));
-  return mm2 === undefined ? undefined : mm2 / 1_000_000;
+  return mm2 === undefined ? undefined : Math.round(mm2) / 1_000_000;
 }
 
 /** Why a room's net area is omitted under the storey's meter (`netAreaOmission`), or `null`. */
@@ -591,11 +592,12 @@ export const perRoomRules: LintRule = {
       // Where the net area is omitted, the coverage report says why: the storey's total or the room's own cap.
       const omitted = byNet && net === undefined ? netAreaOmissionOf(ctx, r) : null;
       if (omitted !== null) ctx.skip(omitted === "budget" ? "net-area-budget" : "net-area-cap", r);
-      const a = net ?? areaM2(r);
+      // A drawn floor standing in for a missing net figure needs the same precision.
+      const a = net ?? (byNet ? Math.round(roomAreaMm2(r)) / 1_000_000 : areaM2(r));
       if (floor !== null && a < floor.m2) {
         // Keep the printed area unless it would make a real shortfall read as "5 under 5".
-        const shown = net !== undefined && fmt2(a) === fmt2(floor.m2) ? fmtWritten(a) : fmt2(a);
-        const limit = net !== undefined ? fmtWritten(floor.m2) : fmt2(floor.m2);
+        const shown = byNet && fmt2(a) === fmt2(floor.m2) ? fmtWritten(a) : fmt2(a);
+        const limit = byNet ? fmtWritten(floor.m2) : fmt2(floor.m2);
         const noun = floor.double
           ? "a double bedroom"
           : floor.use === null
