@@ -17,7 +17,7 @@ export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: st
   ["examples/gallery-l.arch", "26e63719053aff6ba399a5ad88e208cbbf54fafb27ac033e149f001f5a4dbf54"],
   ["examples/garden-house.arch", "983c190e11dc8d67adaecc0d843e4b27596dce4d8ecd4d5b5660778ee9600e5a"], // RM1.5b: -12395.01675 prints -12395.0168, away from zero (was ad9ad0a7)
   ["examples/garden-loft.arch", "3741f49d78dc032ec352fce41c717a437285d6810a25eb738361493c207f2b41"],
-  ["examples/hexagon-pavilion.arch", "0a46c758359ad9971c7416eb58eb6e67c783459614a3f727e0d8cd979c636c64"], // RM9.510: a free wall end stops on its last point (was 62e33d1d).
+  ["examples/hexagon-pavilion.arch", "35ab3267bc424335ab76db6bfb20e0461d71e8db3d25e667548991c481061f84"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 0a46c758). RM9.510: a free wall end stops on its last point (was 62e33d1d).
   ["examples/hillside-villa.arch", "9e3ee8b301ecb1792f9c45ba29b941bfc81147972f30f8356eeae5737c083cb6"], // RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9)
   ["examples/imports.arch", "e37d05c493d28710f71d5ceda0f3ff0415555c310f495461398e787eb081de96"],
   ["examples/knob-flat.arch", "6e320719267586822f1f25c414dd4a6bc0a129703c918a688554deba990571f2"],

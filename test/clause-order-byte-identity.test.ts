@@ -198,8 +198,8 @@ const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/hexagon-pavilion.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 5358bb59)
-    // CV13 (was 49686f4f): example source edited (chairs added)
-    "2e6ebd8c99039f36094d5c28a112766037358ee865e4dcb70cb6bacae10707fd",
+    // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2e6ebd8c). CV13 (was 49686f4f): example source edited (chairs added)
+    "485fd1bc16264262d3c05a57b645325d47d4174ea51f0ab5422562b46577f8d4",
     "examples/hexagon-pavilion.arch",
   ],
   [

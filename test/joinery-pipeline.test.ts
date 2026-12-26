@@ -142,8 +142,17 @@ describe("the joinery on the compile path — every shipped example", () => {
       const cos = Math.abs(((p.x - C.x) * (e.b.x - e.a.x) + (p.y - C.y) * (e.b.y - e.a.y)) / (rl * dl));
       expect(cos, `a line touching the drum face at (${p.x}, ${p.y}) is not radial`).toBeGreaterThan(0.999);
     }
-    // Non-vacuity: there ARE such edges — twelve doorway jambs plus eight spoke faces.
-    expect(touching).toBe(20);
+    // Non-vacuity: there ARE such edges — six doorways of two jambs, and all six spokes run into the
+    // drum, two faces each: 12 + 12. (It was 20 while the east and west spokes stopped short of it.)
+    expect(touching).toBe(24);
+    // The east and west spokes' faces lie 100 mm either side of y = 7000, so by Pythagoras they meet the
+    // outer face √(3600² − 100²) = 3598.61 mm from the centre's x: at x 12098.61 and 4901.39.
+    for (const x of [12098.61, 4901.39])
+      for (const y of [6900, 7100])
+        expect(
+          loops.flat().filter((e) => e.t === "line" && [e.a, e.b].some((p) => Math.hypot(p.x - x, p.y - y) < 0.01)),
+          `the spoke's face at (${x}, ${y})`,
+        ).toHaveLength(1);
     // And the twelve jambs really do span the full thickness, r − h to r + h.
     const jambs = loops.flat().filter((e) => e.t === "line" && onFace(e.a) && onFace(e.b)) as Extract<
       (typeof loops)[number][number],
