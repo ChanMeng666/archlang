@@ -103,10 +103,13 @@ export const LANEWAY_GLB_SHA256 = "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d
  * RM8.6c (2026-12-25): relational and two-bed move. A passage named after its two rooms (`open between a and b` with
  * no `id`) has its lining and casing, as one with an `id` had, except at an end where none of its wall is left. Taking
  * those nodes and their ledger rows away, with the old `opening-trim-omitted` rows back, gives the old values.
+ * RM9.609 (coordinator's approval on #2477, 2026-12-26): aquarium and hexagon-pavilion move. A round wall and the walls
+ * that end in it are cut at the same points, so the slivers up to 2 mm deep between their chords are gone. The code
+ * without the change still gives the old values.
  */
 export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "accessible.arch": "dd40ce66d84b073ea86a0c488c074917fae024829975633d49eafd84a5ed51a3",
-  "aquarium.arch": "f103f1d7d81c56ca18e4ed10857be27feb251f3bd464fe7cc63244c700f06b4b",
+  "aquarium.arch": "026576104fdcd40f9ad4306572f90825d84501ca340fbae6f9c23e65e69e9769",
   "attached.arch": "532b189b51b5f3c579a764918ada54a68a5f92114cb6a34d3f41a08b634d894d",
   "bungalow.arch": "826f83457593a69f1e4480eb9eca46c7b9963f85891ae4bf247d761c40af7c2f",
   "classroom-block.arch": "1fadc91d41efe3e3abd97f1567c1ab6a1ba9821abae6f97a97ab3ef98ef8c94f", // RM9.510: a free wall end stops on its last point (was 1d249027). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 2dc8654e)
@@ -118,7 +121,7 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "gallery-l.arch": "1e2dd5fb5c4decdf00cb876d91ca8baabc3ead09f0af5622f465e5634bd5c388",
   "garden-house.arch": "c3177cf21a11a71d27c895a552e0678f27d213d61df2b82a18ae0c97d36e86d6",
   "garden-loft.arch": "f6b17aa0c5a8ba04df80051749060ef73f1620e1024c9e9326136df566d087e9", // RM9.438: example source edited (was 35df1af3)
-  "hexagon-pavilion.arch": "e9cb58d9d7a5a29025abaafb660bce44edef5ad295a851907266862df08d75a0", // RM9.510: a free wall end stops on its last point (was 20ae57d7).
+  "hexagon-pavilion.arch": "fee83cab99c40098ffad23163fd6a319cebd3c95897d14b8333d52e394547994", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e9cb58d9). RM9.510: a free wall end stops on its last point (was 20ae57d7).
   "hillside-villa.arch": "c85de94ae192f1ac1fbb6b7e1b6e6edbae246d1b59512fe34eec327b4a4fe8c7",
   "imports.arch": "302dd35e4b6f071c1472946eff0272bf2dbe1dba541bb7774f92d0a1b075c7e8",
   "knob-flat.arch": "f8855f0e7088d2e1bc895cfb9ef6094faa8da1f87f0f4dbea970f772c641c2a0",
@@ -171,10 +174,13 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
  * and b` with no `id`) has its lining and casing, as one with an `id` had, except at an end where none of its wall is
  * left. Taking those nodes and their ledger rows away, with the old `opening-trim-omitted` rows back, gives the old
  * values. knob-flat builds what it built: none of its passage's wall is left, and only its ledger row differs.
+ * RM9.609 (coordinator's approval on #2477, 2026-12-26): aquarium and hexagon-pavilion move. A round wall and the walls
+ * that end in it are cut at the same points, so the slivers up to 2 mm deep between their chords are gone. The code
+ * without the change still gives the old values.
  */
 export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "accessible.arch": "53ba297a17834f9c11d05417d4b91bcaf059adbe89903f29b12915db534814b6",
-  "aquarium.arch": "b6cf5b6ae356d3919bc4c048142803c97af3ea86c8f77c92c35b425366535640",
+  "aquarium.arch": "d7d12cfc456b249ba3617bb3aadfa52652dfe81daabc3157366e52c85b7357f7",
   "attached.arch": "dfc566ae8baf876afd41f765f51707fbd9f199aa4707e453a50fd23693488e44",
   "bungalow.arch": "e2519e944c27868f458e35f43f9a216f24ca1b4d8b18e96f49803777ad5e2307",
   "classroom-block.arch": "89316767cd8f5425c847349786c262b38f813973f8aab3954b29bb65f743b6fd", // RM9.510: a free wall end stops on its last point (was aebc1f61). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3b0f7446)
@@ -186,7 +192,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "gallery-l.arch": "cbbee7b11b6c962918aa35d0d76cfe0a0d386c895930ffc1da4f9ac3b5ad71fa",
   "garden-house.arch": "32123cb0e70131adc76de3927d40fdc0db94512d81cfec7c09019bc5c1913148",
   "garden-loft.arch": "84dbab25285d05d779fec2dd8d17f25906a8398a2c6d3367faf30a19d9f79bba",
-  "hexagon-pavilion.arch": "3a16b4e4abae6723796588b26dda5356f4ab5d13f4e590482cfd297a0e84122a", // RM9.510: a free wall end stops on its last point (was dd7885d4).
+  "hexagon-pavilion.arch": "13663035d629d0f06f1c2cae848733e4092fdef046c9033e575bb4ae9c764431", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 3a16b4e4). RM9.510: a free wall end stops on its last point (was dd7885d4).
   "hillside-villa.arch": "215e4a914fb2b6d4d1ee8a5955e0adc198309def38ae4a5ad4a883806757f4bc",
   "imports.arch": "4f2190f700290bda98d5227f95ee358eb96fb6d3b26ac4126daaabf8ba13dbca",
   "knob-flat.arch": "8e83d3debd16e4a4df16d077033352ac94998077c19e72158940ae9cc955c8bf", // RM8.6c: a ledger row alone (was b7392222)

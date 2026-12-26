@@ -575,7 +575,7 @@ describe("arch transform --scale over the examples, through the whole command", 
  */
 const EXPECTED: Record<"0.9" | "2", { accepted: number; refused: Record<string, string> }> = {
   "0.9": {
-    accepted: 14,
+    accepted: 15,
     refused: {
       "classroom-block.arch": "not-uniform",
       "clinic.arch": "not-uniform",
@@ -583,7 +583,6 @@ const EXPECTED: Record<"0.9" | "2", { accepted: number; refused: Record<string, 
       "courtyard-house.arch": "not-uniform",
       "furnished-flat.arch": "not-uniform",
       "garden-house.arch": "not-uniform",
-      "hexagon-pavilion.arch": "not-uniform",
       "hillside-villa.arch": "not-uniform",
       "museum.arch": "not-uniform",
       "practice-office.arch": "not-uniform",

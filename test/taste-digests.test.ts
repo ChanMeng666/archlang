@@ -405,7 +405,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was d4a2e590)
   ["6e6656b4270723c9e58244e94febf10e2959888f66b9993b89baf761d3221952", "generic", "examples/garden-loft.arch"], // RM9.41 (was 11e119d3): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was c5be8c8f)
-  ["cad9d8caeb6f47fd6eaf20e3dae67074aac328b14bd9923bf241c6f5d2dcbe00", "generic", "examples/hexagon-pavilion.arch"], // RM9.510: a free wall end stops on its last point (was 11e16cdb). RM9.41 (was 4177b958): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
+  ["11e16cdb7f4d85079013653615f7feb67201ff5157b69fc071735766550b0fa1", "generic", "examples/hexagon-pavilion.arch"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was cad9d8ca). RM9.510: a free wall end stops on its last point (was 11e16cdb). RM9.41 (was 4177b958): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was bf52c1d6)
   ["fb3170cbf65deb2993e819f2ddf5c8d99188dc08631c650e661c20e4cdc2cea8", "generic", "examples/hillside-villa.arch"],
   // RM9.21 (was c3ef0fdc)
@@ -1926,7 +1926,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 15bef8cf)
   [
-    "8515dd7ab7d2e9ff974bff8eb4e7418351ab5899db5438c1ffb30aee9ab034ae", // RM9.510: a free wall end stops on its last point (was b98bfd22). RM9.41 (was 780145f6): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
+    "b98bfd2267af1af16d3f103f609cda212d014ddb8a81faf9d5b27abaccb9f194", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 8515dd7a). RM9.510: a free wall end stops on its last point (was b98bfd22). RM9.41 (was 780145f6): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "cn-residential-advisory",
     "examples/hexagon-pavilion.arch",
   ],
@@ -3546,7 +3546,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 79092026)
   [
-    "027db35de70448517e84bb358f8fda67f690ac541a9ab0675447264f9d86fa7d", // RM9.510: a free wall end stops on its last point (was 941474d2). RM9.41 (was 530a830d): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
+    "941474d242be1c77cf31525ff208e06206eb97b40e071b4c0989c5c8d41ea196", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 027db35d). RM9.510: a free wall end stops on its last point (was 941474d2). RM9.41 (was 530a830d): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "us-residential-advisory",
     "examples/hexagon-pavilion.arch",
   ],
