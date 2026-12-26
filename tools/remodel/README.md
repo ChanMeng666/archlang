@@ -23,3 +23,48 @@ Check the demolition row by hand. `x_kitchen` runs from (3000, 0) to (3000, 7600
 Room changes subtract the earlier net floor area from the later one, both in m² to two decimals. The bedroom loses 6.46 m². The living space gains 21.17 m² including the former kitchen and dining rooms. The whole floor gains 0.63 m². The two former rooms and the new study have no partner, so the whole-floor change comes from the two floor totals. The centreline areas stay separate.
 
 Keys are scoped by level and explicitly agreed for these two plans in `ROOMS` and `WALLS`. Only add ids to those sets after checking their provenance. Unknown or one-sided room ids remain unaligned. With no stable keys, compare the common storey totals and retain the category rows in the CSV. Missing net measurements or inconsistent rows stop the example. The check script also reverses declarations, repeats ids on separate levels and tries five damaged exports. Measurements imply no prices, waste, stock, structural capacity or work sequence.
+
+## Derive the status from two plans
+
+When both drawings exist, a script can derive what stays, what is new and what comes out, instead of trusting the `status` someone wrote. [derive_status.py](derive_status.py) is an example of such a script. It belongs to whoever holds both files: `compile`, `describe` and Plan JSON keep saying only what a plan says.
+
+```sh
+python3 tools/remodel/derive_status.py as-built.arch planned.arch --tolerance wall=60 --tolerance roof=50 > status.json
+python3 tools/remodel/check_status.py
+```
+
+It compares the plans with `archlang impact --json` and writes a record. It never writes to a plan.
+
+| Key | Content |
+| --- | --- |
+| `before`, `after` | SHA-256 of each file. An imported file is not in the hash |
+| `tolerance_mm` | The tolerances you gave, per kind |
+| `elements` | Every part of the building, one storey at a time: `status`, the displacement (`adjusted`), the `evidence`, and the status `declared` in the planned drawing |
+| `contradictions` | Each written `status` that the comparison does not bear out. Decide these yourself: the script corrects nothing |
+| `not_compared` | What the record does not answer |
+
+`status` is one of four:
+
+- `existing`: it stands in both plans and the comparison has no row for it.
+- `existing adjusted`: it changed, and stands within your tolerance of its old place. For a wall that got shorter or longer, that is its old line. A roof keeps its planes: the same directions, and heights within the tolerance (with another outline, the same pitch and eaves).
+- `new` and `demolish`: it is in one plan only. A part that moved further than the tolerance has one entry of each.
+
+**Tolerances are yours.** A surveyor's and a carpenter's differ, so there is no default. A kind that changed and has no tolerance is listed in `not_compared`. The least is 10 mm, because the comparison reports no smaller move. A roof's tolerance also bounds its height.
+
+**Read `not_compared` with the elements.** An empty list of changes is not "all existing". A plan that does not resolve gives no elements and exit code 2. A storey only one plan has, a comparison that ran out of its budget and each word of the report's `not_read` (a wall's height, for example) are listed there. So is every part that was resized: the 2,500 mm that come out of a shortened wall have no row of their own.
+
+The rows of the table in the [design note](../../docs/plans/product-roadmap/design/status-from-as-built.md) are the first ten cases of `check_status.py`, with the expected record of each written by hand. Three read differently today, because the comparison improved after the note was written:
+
+| Change | In the note | Now |
+| --- | --- | --- |
+| A room of `walls from rooms` is renamed | its wall demolished and rebuilt | existing |
+| A partition without an id is inserted ahead of another | the old one moved, the last one new | only the inserted one is new |
+| A partition is added on an upper storey | existing | new |
+
+Known limits:
+
+- It does not know a roof's frame. Rafters, purlins and a ridge beam that could stay are the work of [archlang-roof](https://www.npmjs.com/package/archlang-roof). This record says how the roof changed, not what that means for the timber.
+- It does not replace a survey on site. It compares two drawings, and is no better than the as-built one.
+- No public output gives the `status` written on a roof, so a roof is never checked for a contradiction. A roof marked `status demolish` in the planned drawing does read as `demolish`.
+- A wall round a courtyard has a name of its own in the comparison, and the walls of two placed components can share one. If such a wall moves or has a written status, the record may leave it undecided. It says so.
+- A wall that changed its length and also left its old line is not decided.
