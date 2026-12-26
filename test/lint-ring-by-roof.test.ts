@@ -175,7 +175,7 @@ suite("the ring closed by the roof", () => {
     for (const s of [src, roofless(src)]) {
       const found = of(s);
       expect(endsOf(found)).toEqual(["0,1552 4500,1552", "0,5448 4500,5448", "4500,3600 4500,4500"]);
-      expect(found[1]!.message).toContain("round the corner to the wall end at (9000, 3000)");
+      expect(found[1]!.message).toContain("along the room outline to the wall end at (9000, 3000)");
       expect(found[1]!.hints!.join(" ")).not.toContain("wall exterior thickness");
     }
     expect(of(cornerTerrace({ west: "" }))[0]!.message).toContain("wall end at (4500, 1552)");
@@ -202,20 +202,44 @@ suite("the ring closed by the roof", () => {
     expect(found[2]!.message).toContain("wall end at (0, 3200)");
   });
 
-  it.each([false, true])("does not send an end round a corner further along the run (mirror %s)", (mirror) => {
-    const src = threeRooms;
-    const found = mirror
-      ? of(
-          'plan "Mirror" {\n  units mm\n  import "t.arch" as t\n  level 1 {\n    place t() as g at (0,0) mirror x\n  }\n}',
-          { "t.arch": src },
-        )
-      : of(src);
-    expect(endsOf(found)).toEqual([
-      "0,1500 0,2400",
-      mirror ? "-7000,40 -4500,0" : "4500,0 7000,40",
-      mirror ? "-7000,3960 -4500,4000" : "4500,4000 7000,3960",
-    ]);
-    for (const d of found) expect([d.message, ...d.hints!].join(" ")).not.toContain("round the corner");
+  const outline = (edge: string) => edited(threeRooms, ["at (0,0) size 4500x4000", `polygon (0,0) (4500,0) (4500,4000) ${edge}`]);
+  for (const [shape,src] of [
+    ["a straight side", threeRooms],
+    ["a 1 mm kink", outline("(2000,4001) (0,4000)")],
+    ["a curve", outline("arc (0,4000) radius 20000")],
+  ] as const) {
+    it.each([false, true])(`names adjacent ends along the outline with ${shape} (mirror %s)`, (mirror) => {
+      const found = mirror
+        ? of(
+            'plan "Mirror" {\n  units mm\n  import "t.arch" as t\n  level 1 {\n    place t() as g at (0,0) mirror x\n  }\n}',
+            { "t.arch": src },
+          )
+        : of(src);
+      expect(endsOf(found)).toEqual([
+        "0,1500 0,2400",
+        mirror ? "-7000,40 -4500,0" : "4500,0 7000,40",
+        mirror ? "-7000,3960 -4500,4000" : "4500,4000 7000,3960",
+      ]);
+      for (const d of found) expect([d.message, ...d.hints!].join(" ")).not.toContain("corner");
+      expect(found[0]!.message).not.toContain("continues");
+      for (const [i, y] of [[1, 0], [2, 4000]] as const) {
+        expect(found[i]!.message).toContain(`The same gap continues along the room outline to the wall end at (0, ${y}).`);
+        expect(found[i]!.hints).toContain("Close the gap along the room outline, up to that free end.");
+      }
+    });
+  }
+
+  it("keeps the eaves closed when another free end lies along their straight outline", () => {
+    const src = atticOf(
+      gable(0, 1552, 3000, 200), gable(0, 3900, 5448, 200), gable(4500, 1552, 5448, 200), gable(7000, 1592, 5408, 200),
+      'room id=a at (0,1552) size 4500x3896 label "A" uses storage',
+      'room id=b at (4500,1552) size 2500x3896 label "B" uses storage',
+    );
+    expect(endsOf(of(src))).toEqual(["0,3000 0,3900"]);
+    const bare = of(roofless(src));
+    expect(endsOf(bare)).toEqual(["0,3000 0,3900", "4500,1552 7000,1592", "4500,5448 7000,5408"]);
+    expect(bare[1]!.message).toContain("wall end at (0, 1552)");
+    expect(bare[2]!.message).toContain("wall end at (0, 5448)");
   });
 
   it("names both free ends when the same gap turns at both ends", () => {
@@ -230,6 +254,7 @@ suite("the ring closed by the roof", () => {
 }`);
     expect(endsOf(found)).toEqual(["3500,4000 5500,4000"]);
     expect(found[0]!.message).toContain("wall ends at (0, 0) and (9000, 0)");
+    expect(found[0]!.hints).toContain("Close the gap along the room outline, up to those free ends.");
   });
 
   it("keeps both eaves beside a slit or a second break that the rooms do not see", () => {
