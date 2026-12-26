@@ -37,6 +37,134 @@ const flat = (doors: string, furniture = ""): string => `plan "T" {
 }`;
 const FRONT = "door id=fd on hall.bottom at center width 900";
 
+describe("what two doors are offered goes together (RM9.581)", () => {
+  type P = [number, number];
+  /** Two doors at one corner of a hall, each with a post in its leaf's way. Each clears on its other jamb, and the
+   *  two leaves so hung would meet. `both` also stands a post where dr would open the other way. */
+  const corner = (map: (p: P) => P, mirrored: boolean, both = false, first = "db"): string => {
+    const at = (x: number, y: number): string => `(${map([x, y]).join(",")})`;
+    const poly = (...ps: P[]): string => ps.map(([x, y]) => at(x, y)).join(" ");
+    const box = (x: number, y: number, w: number, h: number): string => {
+      const [a, b] = [map([x, y]), map([x + w, y + h])];
+      const size = `${Math.abs(a[0] - b[0])}x${Math.abs(a[1] - b[1])}`;
+      return `  furniture box at (${Math.min(a[0], b[0])},${Math.min(a[1], b[1])}) size ${size}`;
+    };
+    const wall = (id: string, ...ps: P[]): string => `  wall id=${id} partition thickness 100 { ${poly(...ps)} }`;
+    // A mirror turns a jamb and a side over; both are written the other way round to draw the same doors.
+    const swing = (s: "in" | "out"): string => (mirrored ? (s === "in" ? "out" : "in") : s);
+    const doors = [
+      `  door id=db at ${at(1000, 1850)} width 900 wall south hinge left swing ${swing("out")}`,
+      `  door id=dr at ${at(2150, 800)} width 800 wall east hinge left swing ${swing("in")}`,
+    ];
+    return `plan "T" {
+  units mm
+  wall id=shell exterior thickness 200 { ${poly([0, 0], [5150, 0], [5150, 1850], [5150, 4850], [0, 4850])} close }
+${wall("south", [0, 1850], [2150, 1850])}
+${wall("east", [2150, 0], [2150, 1850])}
+${wall("rest", [2150, 1850], [5150, 1850])}
+  room id=a polygon ${poly([0, 0], [2150, 0], [2150, 1850], [0, 1850])} uses hall
+  room id=b polygon ${poly([0, 1850], [5150, 1850], [5150, 4850], [0, 4850])} uses bedroom
+  room id=r polygon ${poly([2150, 0], [5150, 0], [5150, 1850], [2150, 1850])} uses bedroom
+${(first === "db" ? doors : doors.reverse()).join("\n")}
+${box(560, 1230, 40, 40)}
+${box(1530, 410, 40, 40)}
+${both ? box(2700, 300, 40, 900) : ""}
+}`;
+  };
+  const FRAMES: [string, (p: P) => P, boolean][] = [
+    ["as drawn", (p) => p, false],
+    ["turned a quarter", ([x, y]) => [-y, x], false],
+    ["turned a half", ([x, y]) => [-x, -y], false],
+    ["mirrored", ([x, y]) => [-x, y], true],
+  ];
+  const obstructed = (src: string): Map<string, Diagnostic> =>
+    new Map(
+      lint(src)
+        .filter((d) => d.code === SWING)
+        .map((d) => [/door id=(\w+)/.exec(src.slice(d.span!.start, d.span!.end))![1]!, d] as const),
+    );
+  const flip = (src: string, id: string): string => {
+    const line = new RegExp(`(door id=${id} .*) hinge left`);
+    expect(src).toMatch(line);
+    return src.replace(line, "$1 hinge right");
+  };
+
+  it.each(FRAMES)(
+    "the second door is not offered a jamb that meets the first one's new leaf, %s",
+    (_n, map, mirrored) => {
+      for (const [first, second] of [
+        ["db", "dr"],
+        ["dr", "db"],
+      ] as const) {
+        const src = corner(map, mirrored, false, first);
+        expect(errors(src)).toEqual([]);
+        const found = obstructed(src);
+        expect([...found.keys()].sort()).toEqual(["db", "dr"]);
+        // Each other jamb is clean alone, and the two are not together.
+        expect([...obstructed(flip(src, "db")).keys()]).toEqual(["dr"]);
+        expect([...obstructed(flip(src, "dr")).keys()]).toEqual(["db"]);
+        expect(obstructed(flip(flip(src, "db"), "dr")).size).toBeGreaterThan(0);
+        expect(found.get(first)!.hints!.join("\n")).toContain("Hang the leaf on the other jamb — `hinge right`");
+        expect(found.get(second)!.hints!.join("\n")).not.toContain("other jamb");
+        expect(found.get(second)!.fixes).toBeUndefined();
+        // Every fix at once ends the first door's finding and brings none; the other side of the wall ends the second's.
+        const fixed = applyFixes(
+          src,
+          [...found.values()].flatMap((d) => d.fixes ?? []),
+        ).output;
+        expect([...obstructed(fixed).keys()]).toEqual([second]);
+        const swing = /Open it to the other side of the wall — `(swing \w+)`/.exec(
+          found.get(second)!.hints!.join("\n"),
+        )![1];
+        const line = new RegExp(`(door id=${second} .*) swing \\w+`);
+        expect(obstructed(fixed.replace(line, `$1 ${swing}`)).size).toBe(0);
+      }
+    },
+  );
+
+  it("where nothing else is left it says which door the change does not go with, not that none was found", () => {
+    const said = obstructed(corner((p) => p, false, true))
+      .get("dr")!
+      .hints!.join("\n");
+    expect(said).toContain(
+      "Another `hinge` or `swing` clears this for the door, but not together with the change offered for the door between the hall and the bedroom",
+    );
+    expect(said).toContain("change one of the two, then check the plan again.");
+    expect(said).not.toContain("was found");
+  });
+
+  it("alone, either door is offered its other jamb", () => {
+    const src = corner((p) => p, false);
+    for (const [gone, kept] of [
+      ["db", "dr"],
+      ["dr", "db"],
+    ] as const) {
+      const one = src.replace(new RegExp(` {2}door id=${gone} .*\\n`), "");
+      expect(obstructed(one).get(kept)!.hints!.join("\n")).toContain("other jamb — `hinge right`");
+      expect(obstructed(applyFixes(one, obstructed(one).get(kept)!.fixes!).output).size).toBe(0);
+    }
+  });
+
+  it("a row of 600 doors, each a neighbour's in reach, keeps every remedy it had", () => {
+    const n = 600;
+    const w = n * 1000 + 1000;
+    const row = Array.from(
+      { length: n },
+      (_, i) =>
+        `  door on w at ${1000 + i * 1000} width 900 hinge left swing in\n  column at (${550 + i * 1000},650) size 100x100`,
+    );
+    const { diagnostics } = lintWithCoverage(`plan "T" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (${w},0) (${w},4000) (0,4000) close }
+  room id=r at (0,0) size ${w}x4000
+${row.join("\n")}
+}`);
+    const said = diagnostics.filter((d) => d.code === SWING);
+    expect(said).toHaveLength(n);
+    expect(said.filter((d) => d.fixes !== undefined)).toHaveLength(n);
+  }, 30_000);
+});
+
 describe("the two rules agree on another hinge", () => {
   // The leaf meets dl's swing on the right jamb and parks across db's doorway on the left one.
   const right = flat(`${FRONT} hinge right swing into hall

@@ -334,6 +334,12 @@ function noHangingFound(door: string, double: boolean, hang: HangingRemedies, ba
   const changes = noKind ? sides : double ? "`swing` or kind of door" : "`hinge`, `swing` or kind of door";
   const short = "the check ran out of steps (see the lint coverage report)";
   if (hang.unchecked) return `Not every other ${changes} was checked for ${door}: ${short}.`;
+  const clash = hang.clash ?? bare.clash;
+  if (clash) {
+    // Clean alone: never "none was found".
+    const what = hang.clash ? `Another ${sides}` : "A `pocket` or `sliding` door";
+    return `${what} clears this for ${door}, but not together with the change offered for ${clash}: change one of the two, then check the plan again.`;
+  }
   if (bare.unchecked)
     return `No other ${sides} for ${door} was found that clears this without a new warning${where}. A \`pocket\` or \`sliding\` door was not checked: ${short}.`;
   return `No other ${sides} for ${door}${noKind ? "" : ", nor a `sliding` door,"} was found that clears this without a new warning${where}.`;
@@ -423,6 +429,8 @@ interface HangingRemedies {
   toSwing: RDoor["swing"];
   /** Set when one of them was not checked: `false` above then says nothing about it. */
   unchecked?: true;
+  /** The door, as a message names it, whose own offered change one of them does not go with ({@link DoorChanges}). */
+  clash?: string;
   /** Set when the statement draws doors on other storeys too: each was read with the change. */
   storeys?: true;
   /** Set when each change named ends the finding on this storey and leaves another storey its own. */
@@ -437,9 +445,12 @@ interface LeaflessRemedy {
   curved?: true;
   change?: DoorChange;
   unchecked?: true;
+  clash?: string;
 }
 
-/** The one place `W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY` and `W_LEAF_TOO_WIDE` ask whether a door is clean once changed. */
+/** The one place `W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY` and `W_LEAF_TOO_WIDE` ask whether a door is clean once changed.
+ *  What it answers yes to is offered, and a later door is offered only what goes with everything offered before it
+ *  (card RM9.581): each change is tried on the plan as it is, and two that are clean alone can meet once both are made. */
 interface DoorChanges {
   /** The other jamb and the other side of the wall; both together only when neither alone is clean. A change must
    *  end the finding asked about: `d`'s obstructed swing, or its leaf across `doorway` when one is given. */
@@ -448,8 +459,10 @@ interface DoorChanges {
   leafless(d: RDoor, doorway?: RDoor): LeaflessRemedy;
   /** Is the door clean at this width, on every storey its statement draws a door on or only `here`? */
   narrowed(d: RDoor, width: number): "every" | "here" | false;
-  /** Does a pair of leaves `width` wide bring none of the doors `d`'s statement draws a new finding? */
+  /** Does a pair of leaves `width` wide bring none of the doors `d`'s statement draws a new finding? Not offered yet. */
   paired(d: RDoor, width: number): boolean;
+  /** `change` is named in a hint about `d`. */
+  offer(d: RDoor, change: DoorChange): void;
   /** Every door `d`'s statement draws, by storey. */
   groups(d: RDoor): readonly DoorGroup[] | Short;
 }
@@ -476,6 +489,17 @@ interface StoreyDoors {
   /** Try `change` on doors of one statement: what it leaves, or `false` when it brings a new finding. Every read is
    *  taken off `allowance`. */
   tryOn(group: readonly RDoor[], change: DoorChange, allowance: StoreyAllowance): Remaining | false | "budget";
+  /** The doors of every other statement near enough to one of `key`'s for a changed leaf of either to matter. */
+  near(key: string | RDoor, allowance: StoreyAllowance): ReadonlyMap<string | RDoor, readonly RDoor[]> | "budget";
+  /** Once `key`'s doors have `change` and `others` theirs, does a leaf of one meet a leaf of the other or park across
+   *  its doorway? The first door of `others` that does, or null. */
+  meeting(
+    key: string | RDoor,
+    change: DoorChange,
+    others: readonly RDoor[],
+    theirs: DoorChange,
+    allowance: StoreyAllowance,
+  ): RDoor | null | "budget";
 }
 
 /** The steps the checks of one storey's doors take, and the statements a count cut short there: not tried again. */
@@ -517,10 +541,23 @@ interface DoorRun {
   everywhere: Map<string | RDoor, Map<string, Everywhere | false | Short>>;
   /** Do a statement's doors, on every storey, fit their walls at a width ({@link pairWidths})? */
   fits: Map<string | RDoor, Map<number, boolean | Short>>;
+  /** What the hints name so far on any storey, by statement, each change once. */
+  offers: Map<string | RDoor, Map<string, DoorChange>>;
+  /** By statement and change: the door of an earlier offer it does not go with. */
+  clashes: Map<string | RDoor, Map<string, RDoor>>;
+  /** By storey, statement and change: how many of a near statement's offers it was read against. */
+  joint: Map<ResolvedPlan, Map<string | RDoor, Map<string, Map<string | RDoor, number>>>>;
 }
 const RUNS = new WeakMap<object, DoorRun>();
 function runOf(ctx: LintContext): DoorRun {
-  const run = RUNS.get(ctx.work) ?? { storeys: new Map(), everywhere: new Map(), fits: new Map() };
+  const run = RUNS.get(ctx.work) ?? {
+    storeys: new Map(),
+    everywhere: new Map(),
+    fits: new Map(),
+    offers: new Map(),
+    clashes: new Map(),
+    joint: new Map(),
+  };
   RUNS.set(ctx.work, run);
   return run;
 }
@@ -585,6 +622,10 @@ const keyOf = (d: RDoor): string | RDoor => doorStatement(d) ?? d;
  *  - no declared `clear front` or `clear sides` of a piece that has its depth today is cut short by a leaf;
  *  - and a pocket panel has its run of wall.
  *
+ * It must also go with every change offered before it in the run, whichever door and rule that was for: with both
+ * made, no leaf of the two doors meets the other's or parks across its doorway. What else a change is read against
+ * (pieces, columns, stairs, clear space) stays where it is, so two doors at a time are all there is to compare.
+ *
  * One statement can draw many doors (a loop, a component placed twice), and an edit changes them all: they are
  * tried together, and the answer is kept per statement. A statement that draws doors on other storeys too is
  * tried on each of them against what stands there: the first storey the change is not clean on ends it. A change
@@ -607,6 +648,13 @@ function doorChanges(ctx: LintContext, purse: "hang" | "pair" = "hang"): DoorCha
     return levels.flatMap((level) => (level === ctx.ir.level ? [] : (storeyOf(ctx, level) ?? [])));
   };
 
+  /** The doors of storey `at`, or undefined when its count is short of reading them. */
+  const doorsOf = (at: LintContext, storey: StoreyRun): StoreyDoors | undefined => {
+    if (at === ctx) return here;
+    if (!storey.doors && storey[purse].allowance.take(pairReads(storeyReads(at)))) storey.doors = storeyDoors(at);
+    return storey.doors;
+  };
+
   /** What `change` leaves on the doors `d`'s statement draws on one storey, from the run's answers or tried now. */
   const leftOn = (at: LintContext, d: RDoor, change: DoorChange): Remaining | false | Short => {
     const k = keyOf(d);
@@ -618,8 +666,7 @@ function doorChanges(ctx: LintContext, purse: "hang" | "pair" = "hang"): DoorCha
     const { allowance, cut } = storey[purse];
     // Past the count nothing is made ready for a check that cannot be paid for.
     if (allowance.refused.size > 0 || cut.has(k)) return shortOn(at, storey[purse]);
-    let read = at === ctx ? here : storey.doors;
-    if (!read && allowance.take(pairReads(storeyReads(at)))) read = storey.doors = storeyDoors(at);
+    const read = doorsOf(at, storey);
     const left = read ? read.tryOn(read.group(k) ?? [d], change, allowance) : "budget";
     if (left === "budget") {
       cut.add(k);
@@ -648,9 +695,48 @@ function doorChanges(ctx: LintContext, purse: "hang" | "pair" = "hang"): DoorCha
     if (all !== false && "reasons" in all) fileShort(ctx, all);
     return all;
   };
+  /** The door of an offer `change` does not go with, on any storey `d`'s statement draws a door on, or null. Only
+   *  the offers of doors near by are read, each once whichever door of the statement asks. */
+  const clashOf = (d: RDoor, change: DoorChange): RDoor | null | Short => {
+    const k = keyOf(d);
+    const name = nameOf(change);
+    const clashes = entryOf(run.clashes, k);
+    const known = clashes.get(name);
+    if (known) return known;
+    if (run.offers.size - (run.offers.has(k) ? 1 : 0) === 0) return null;
+    for (const at of [ctx, ...elsewhere(d)]) {
+      const storey = storeyRun(run, at);
+      const { allowance } = storey[purse];
+      const read = doorsOf(at, storey);
+      const near = read ? read.near(k, allowance) : "budget";
+      if (!read || near === "budget") return shortOn(at, storey[purse]);
+      const seen = entryOf(entryOf(run.joint, at.ir), k);
+      const upTo = seen.get(name) ?? new Map<string | RDoor, number>();
+      seen.set(name, upTo);
+      for (const [other, doors] of near) {
+        const offers = run.offers.get(other);
+        if (!offers || offers.size === upTo.get(other)) continue;
+        for (const theirs of [...offers.values()].slice(upTo.get(other) ?? 0)) {
+          const met = read.meeting(k, change, doors, theirs, allowance);
+          if (met === "budget") return shortOn(at, storey[purse]);
+          if (met) {
+            clashes.set(name, met);
+            return met;
+          }
+        }
+        upTo.set(other, offers.size);
+      }
+    }
+    return null;
+  };
+  const offer = (d: RDoor, change: DoorChange): void => {
+    const offers = entryOf(run.offers, keyOf(d));
+    if (!offers.has(nameOf(change))) offers.set(nameOf(change), change);
+  };
+
   /** Reads answers, keeping why one was not given. */
   const asking = (d: RDoor, doorway?: RDoor) => {
-    const seen: { unchecked?: true } = {};
+    const seen: { unchecked?: true; clash?: string } = {};
     /** Does the change end the finding for `d`: with the other storeys clean of it too (`every`), or on this one
      *  only (`here`)? `all` when no door the statement draws is left with it. */
     const ends = (change: DoorChange): { on: "every" | "here" | false; all: boolean } => {
@@ -663,6 +749,14 @@ function doorChanges(ctx: LintContext, purse: "hang" | "pair" = "hang"): DoorCha
       }
       const mine = leftOn(ctx, d, change) as Remaining;
       if (doorway ? mine.across.get(d)?.has(doorway) : mine.obstructed.has(d)) return none;
+      const clash = clashOf(d, change);
+      if (clash !== null) {
+        if ("reasons" in clash) {
+          fileShort(ctx, clash);
+          seen.unchecked = true;
+        } else seen.clash ??= openingName(ctx, clash);
+        return none;
+      }
       const still = doorway ? all.across : all.obstructed;
       return { on: still.size > (still.has(ctx.ir) ? 1 : 0) ? "here" : "every", all: still.size === 0 };
     };
@@ -683,10 +777,12 @@ function doorChanges(ctx: LintContext, purse: "hang" | "pair" = "hang"): DoorCha
       // One that leaves another storey its warning is named only where no other clears them all.
       const every = [flip, swing, both].includes("every");
       const named = (on: "every" | "here" | false): boolean => (every ? on === "every" : on !== false);
+      const names = { hinge: named(flip), swing: named(swing), both: named(both) && !named(flip) && !named(swing) };
+      if (names.hinge) offer(d, { hinge: toHinge });
+      if (names.swing) offer(d, { swing: toSwing });
+      if (names.both) offer(d, { hinge: toHinge, swing: toSwing });
       return {
-        hinge: named(flip),
-        swing: named(swing),
-        both: named(both) && !named(flip) && !named(swing),
+        ...names,
         toHinge,
         toSwing,
         ...seen,
@@ -705,13 +801,24 @@ function doorChanges(ctx: LintContext, purse: "hang" | "pair" = "hang"): DoorCha
         { kind: "sliding" },
       ];
       const change = tries.find((c) => ends(c).on !== false);
-      return change ? { change } : seen;
+      if (!change) return seen;
+      offer(d, change);
+      return { change };
     },
-    narrowed: (d, width) => asking(d).ends({ width }).on,
+    narrowed(d, width) {
+      const { on } = asking(d).ends({ width });
+      if (on) offer(d, { width });
+      return on;
+    },
     paired(d, width) {
-      const left = leftEverywhere(d, { kind: "double", width });
-      return left !== false && !("reasons" in left);
+      const change: DoorChange = { kind: "double", width };
+      const left = leftEverywhere(d, change);
+      if (left === false || "reasons" in left) return false;
+      const clash = clashOf(d, change);
+      if (clash !== null && "reasons" in clash) fileShort(ctx, clash);
+      return clash === null;
     },
+    offer,
     groups(d) {
       const k = keyOf(d);
       const groups: DoorGroup[] = [{ ctx, doors: here.group(k) ?? [d] }];
@@ -924,7 +1031,67 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
     }
     return left;
   };
-  return { group: (k) => groups.get(k), tryOn };
+  const widest = doors.reduce((w, d) => Math.max(w, d.width), leastPair(ctx));
+  const thickest = doors.reduce((t, d) => Math.max(t, d.host?.thickness ?? 0), 0);
+  const beside = new Map<string | RDoor, ReadonlyMap<string | RDoor, readonly RDoor[]>>();
+  const near: StoreyDoors["near"] = (k, allowance) => {
+    const known = beside.get(k);
+    if (known) return known;
+    const group = groups.get(k) ?? [];
+    if (!allowance.take(1 + pairReads(2 * group.length * doors.length))) return "budget";
+    // As far as {@link harmless} reads two doors, each as wide as a hint may make it.
+    const reach = 3 * widest + depth + 2 * thickest + clr;
+    const found = new Map<string | RDoor, RDoor[]>();
+    for (const o of doors) {
+      if (!group.some((d) => meets(d.at, reach, o.at, 0))) continue;
+      const other = keyOf(o);
+      if (other === k) continue;
+      const g = found.get(other);
+      if (g) g.push(o);
+      else found.set(other, [o]);
+    }
+    beside.set(k, found);
+    return found;
+  };
+  const rehung = new Map<RDoor, Map<string, { alt: RDoor; leaves: DoorSwing[] }>>();
+  const rehang = (d: RDoor, change: DoorChange) => {
+    const known = entryOf(rehung, d);
+    const made = known.get(nameOf(change));
+    if (made) return made;
+    const alt = changed(ctx, d, change);
+    const next = { alt, leaves: doorLeaves(alt) };
+    known.set(nameOf(change), next);
+    return next;
+  };
+  const meeting: StoreyDoors["meeting"] = (k, change, others, theirs, allowance) => {
+    const group = groups.get(k) ?? [];
+    if (!allowance.take(pairReads(8 * group.length * others.length))) return "budget";
+    for (const o of others)
+      for (const d of group) {
+        const reach = depth + (d.host?.thickness ?? 0) + (o.host?.thickness ?? 0) + clr;
+        const r = 1.5 * Math.max(d.width, change.width ?? 0) + reach;
+        if (!meets(d.at, r, o.at, 1.5 * Math.max(o.width, theirs.width ?? 0))) continue;
+        if (!allowance.take(2 * REHANG_STEPS)) return "budget";
+        const [a, b] = [rehang(d, change), rehang(o, theirs)];
+        const [mine, other] = [a.leaves.length, b.leaves.length];
+        if (mine + other === 0) continue;
+        if (!allowance.take(NEAR_STEPS * (mine * other + mine + other))) return "budget";
+        if (
+          (sameStanding(a.alt, b.alt) && collide(a.leaves, b.leaves)) ||
+          across(a.alt, a.leaves, b.alt, b.leaves) ||
+          across(b.alt, b.leaves, a.alt, a.leaves)
+        )
+          return o;
+      }
+    return null;
+  };
+  return { group: (k) => groups.get(k), tryOn, near, meeting };
+}
+
+/** The least width of a pair of leaves that passes a person through one, on the plan's grid. */
+function leastPair(ctx: LintContext): number {
+  const grid = ctx.ir.grid > 0 ? ctx.ir.grid : 1;
+  return Math.ceil((2 * passableDoorWidthMm(ctx.rules)) / grid) * grid;
 }
 
 /** `d` as it would resolve with the change written. */
@@ -1542,8 +1709,7 @@ function clipToBox(
  * approach clear, on each storey it draws one on.
  */
 function pairWidths(ctx: LintContext): (d: RDoor) => number | null {
-  const grid = ctx.ir.grid > 0 ? ctx.ir.grid : 1;
-  const least = Math.ceil((2 * passableDoorWidthMm(ctx.rules)) / grid) * grid;
+  const least = leastPair(ctx);
   let changes: DoorChanges | undefined;
   const run = runOf(ctx);
   const runs = new Map<LintContext, { all: OnRun[]; junctions: ReturnType<typeof junctionLookup> }>();
@@ -1595,6 +1761,7 @@ function pairWidths(ctx: LintContext): (d: RDoor) => number | null {
     const fit = known.get(width) ?? fitsEverywhere(d, width, changes);
     known.set(width, fit);
     if (typeof fit === "object") fileShort(ctx, fit);
+    if (fit === true) changes.offer(d, { kind: "double", width });
     return fit === true ? width : null;
   };
 }

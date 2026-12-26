@@ -1,6 +1,6 @@
 /**
  * Warnings for what the resolver used to accept without a word (product-roadmap RM1.4): a
- * length that reads as metres (`W_LENGTH_IN_METRES`) and a written size or door position that
+ * length that reads as metres (`W_LENGTH_IN_METRES`) and a written size, or a door or window position, that
  * `grid` moved (`W_GRID_SNAPPED`); and a length that is a binding times itself (`W_AREA_AS_LENGTH`,
  * AF10 step 2, first slice). All are warnings only: the plan compiles and draws exactly as before, and a plan that
  * triggers none gets no new byte anywhere.

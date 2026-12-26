@@ -1105,7 +1105,8 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
       });
     } else if (n.edges || n.slope)
       return withDormers(n, ctx, { kind: "roof", id, ring, span: n.span, ...planesOf(n, id, ctx, ring) });
-    return { kind: "roof", id, ring, span: n.span };
+    else return { kind: "roof", id, ring, span: n.span };
+    return { kind: "roof", id, ring, span: n.span, ...(n.edges || n.slope ? { _refused: "outline" as const } : {}) };
   }
 
   // `overhang` is a number the AUTHOR writes, so it snaps to the grid like every other
@@ -1240,6 +1241,8 @@ export const roof: ElementDef = {
       if (isDrawableHeight(eaves)) r = { ...r, eaves };
       else ctx.diag({ ...heightRangeDiagnostic(`Roof "${r.id}"`, "eaves", eaves), span: n.eavesSpan ?? n.span });
     }
+    // Its planes were written and refused, by an error of their own: a roof window there does not report them too.
+    if ((n.edges || n.slope) && !r.surfaces) r = { _refused: r.ring.length > 0 ? "planes" : "outline", ...r };
     // `status` rides on every outcome, a refused outline's too: data, it draws nothing.
     return n.status !== undefined ? { ...r, status: n.status } : r;
   },

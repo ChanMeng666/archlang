@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `W_GRID_SNAPPED` names a window written `at (x,y)` off the `grid`, as it does a door, each window of a row a `for` loop draws included (card RM9.581). The plan draws as before; `--strict` can fail where it passed.
+
+### Fixed
+
+- Card RM9.581, small faults of the checks and the reports:
+  - `W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY` and `W_LEAF_TOO_WIDE` offer only changes that go together. Two doors could each be told to hang on the other jamb where the two leaves would then meet, and `archlang fix` made both changes. The second door is now offered what goes with the first; where nothing does, the hint names the door it clashes with.
+  - The counters `W_HOB_NO_LANDING` quotes are searched near the hob, and the search is counted in steps. A room of 2,400 hobs took about 11 seconds to lint and takes about 1. On a storey of many hundreds of hobs and walls the count can run out: every hob is still named, the later hints say how much counter is missing without a statement to paste, and the coverage report files `hint-budget`.
+  - A `roof_window` over a roof whose planes were refused no longer reports `E_ROOF_WINDOW_HOST` as well. The roof's own error is the one to fix.
+  - `taste(src, { profile: "constructor" })`, or any other name every object inherits, is the `RangeError` an unknown profile is, not a `TypeError`.
+
 ## [1.79.0] - 2026-12-26
 
 Read these before you upgrade; each has its entry below.

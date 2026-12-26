@@ -11,7 +11,7 @@ import { snapToGrid } from "../src/num-format.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { compile, type Diagnostic, ERROR_CATALOG, lint, lintCoverage } from "../src/index.js";
+import { compile, type Diagnostic, ERROR_CATALOG, lint, lintCoverage, lintWithCoverage } from "../src/index.js";
 import { LINT_PROFILE_NAMES } from "../src/lint/ruleset.js";
 import { ruleRefOf } from "../src/lint/rule-ref.js";
 import type { LintContext } from "../src/lint/context.js";
@@ -299,4 +299,59 @@ suite("the hint's quoted counters, pasted, land the hob and raise nothing", () =
     expect(reported).toBeGreaterThan(40);
     expect(pasted).toBeGreaterThan(reported / 3);
   }, 120_000);
+});
+
+suite("quoting the counters is counted (RM9.581)", () => {
+  /** One kitchen of `n` hobs 2 m apart on its top wall, and `m` short partitions standing clear of them. */
+  const row = (n: number, m = 0): string => {
+    const w = n * 2000 + 2000;
+    const step = Math.floor((w - 1000) / Math.max(1, m));
+    return `plan "Row" {
+  units mm
+  wall id=s exterior thickness 200 { (0,0) (${w},0) (${w},4000) (0,4000) close }
+  room id=r at (0,0) size ${w}x4000 uses kitchen
+  for i in 0..${n} { furniture hob at (1000 + i * 2000, 100) size 600x600 }
+  for i in 0..${m} { wall partition thickness 100 { (500 + i * ${step}, 3000) (500 + i * ${step}, 3400) } }
+}`;
+  };
+  const read = (src: string) => {
+    const { diagnostics, coverage } = lintWithCoverage(src);
+    const found = diagnostics.filter((d) => d.code === CODE);
+    const short = (coverage!.families.find((f) => f.family === "furniture")!.skipped ?? []).map((s) => s.reason);
+    return { found, quotes: found.filter((d) => quoted(d).length === 2).length, short };
+  };
+
+  it("a row of 1,200 hobs quotes every one", () => {
+    const { found, quotes, short } = read(row(1200));
+    expect([found.length, quotes]).toEqual([1200, 1200]);
+    expect(short).not.toContain("hint-budget");
+  }, 30_000);
+
+  it("past the storey's steps each hob is still named, the hint says how much, and the report says so", () => {
+    const { found, quotes, short } = read(row(1200, 1200));
+    expect(found).toHaveLength(1200);
+    expect(quotes).toBeGreaterThan(300);
+    expect(quotes).toBeLessThan(1200);
+    // In order: once it is short, nothing after is tried.
+    expect(found.findIndex((d) => quoted(d).length === 0)).toBe(quotes);
+    expect(found.at(-1)!.hints![0]).toMatch(
+      /305 mm of counter against one side and 381 mm of counter against the other/,
+    );
+    expect(found.at(-1)!.message).toBe(found[0]!.message);
+    expect(short).toContain("hint-budget");
+  }, 30_000);
+
+  it("checking other rooms' quoted sets takes nothing from it: a floor of 50 kitchens", () => {
+    const rooms = Array.from({ length: 50 }, (_, i) => {
+      const [x, y] = [(i % 10) * 4000, Math.floor(i / 10) * 3000];
+      return `  room id=k${i} at (${x},${y}) size 4000x3000 uses kitchen
+  furniture hob against k${i}.top offset 2000 size 600x600`;
+    });
+    const { found, quotes } = read(`plan "Flats" {
+  units mm
+${rooms.join("\n")}
+  walls from rooms exterior 200 partition 100
+}`);
+    expect([found.length, quotes]).toEqual([50, 50]);
+  }, 30_000);
 });
