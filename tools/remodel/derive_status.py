@@ -64,9 +64,10 @@ class Side:
         for level, kind, row in rows(report):
             self.parts.setdefault((level, kind, row.get("name", row.get("id"))), []).append(row)
         facts = archlang("describe", self.path, "--facts", "walls", "--json")
-        self.walls, self.roof_windows = {}, {}
+        self.walls, self.roof_windows, self.openings = {}, {}, {}
         for storey in facts.get("levels") or [facts]:
             level = storey.get("level")
+            self.openings[level] = {o["id"]: frozenset(o["between"]) for o in storey.get("openings", [])}
             for found, named in ((self.walls, wall_names(storey.get("walls", []))),
                                  (self.roof_windows, [(w["id"], w) for w in storey.get("roof_windows", [])])):
                 found[level] = {}
@@ -97,16 +98,20 @@ class Side:
 
     @lru_cache(maxsize=None)
     def wall_lines(self, level, standing):
-        """The walls of a storey by line: those that stand, or also those marked `status demolish`. Along a run that
-        `open between` voids nothing is built."""
+        """The walls of a storey by line: those that stand, or also those marked `status demolish`."""
         return Lines((name, piece) for name, found in self.walls.get(level, {}).items() for wall in found
-                     if not wall.get("open", {}).get("whole") and not (standing and wall.get("status") == "demolish")
+                     if not voided(wall) and not (standing and wall.get("status") == "demolish")
                      for piece in segments(wall))
 
     @lru_cache(maxsize=None)
     def places(self, level, kind):
         """The other parts of a kind by the exact place they are drawn in."""
         return {place(row): name for (k, name), row in self.drawn(level).items() if k == kind}
+
+
+def voided(wall):
+    """Whether `open between` opens a derived wall over its whole length: a boundary, along which nothing is built."""
+    return wall is not None and wall.get("open", {}).get("whole", False)
 
 
 def place(row):
@@ -301,6 +306,45 @@ def derive(before_path, after_path, tolerances):
     def compared(level, kind):
         return level in storeys and (roofs or kind not in ("roof", "roof_window"))
 
+    plan_name = {before: "the as-built plan", after: "the planned drawing"}
+
+    def opened(level, kind, name, change, detail, declared):
+        """Whether `open between` leaves a wall, or the opening it makes, without a status. Says so, except of a
+        boundary that is the same in both plans: nothing stands there, and nothing is to be done."""
+        if kind == "opening":
+            # The opening goes, or comes, with a boundary: that is no work where no wall stood or will stand.
+            side, other = (before, after) if change == "removed" else (after, before)
+            wall = boundaries(side, level).get(name)
+            if change not in ("added", "removed") or wall is None or runs_along(wall, other, level):
+                return False
+            skip(f"opening {name}", f"`open between` makes it in {plan_name[side]}, and no wall stands there in "
+                 f"{plan_name[other]}", level=level, detail=detail)
+            return True
+        if kind != "wall":
+            return False
+        old = before.geometry(level, kind, name) if change != "added" else None
+        new = after.geometry(level, kind, name) if change != "removed" else None
+        if change is None and old is None and new is not None:  # A renamed room renames its walls, without a row.
+            old = in_place[level].get(place(new))
+        void = [side for side, wall in ((before, old), (after, new)) if voided(wall)]
+        if void and not (change is None and len(void) == 2):
+            skip(f"wall {name}", f"`open between` opens it over its whole length in "
+                 f"{' and in '.join(plan_name[side] for side in void)}: no wall stands there", level=level,
+                 detail=detail, declared=declared)
+        return bool(void)
+
+    @lru_cache(maxsize=None)
+    def boundaries(side, level):
+        """The voided walls by the name of the opening the clause makes: its written id, or its rooms."""
+        walls = {frozenset(wall["between"]): wall
+                 for found in side.walls.get(level, {}).values() for wall in found if voided(wall)}
+        found = {"opening between {} and {}".format(*wall["between"]): wall for wall in walls.values()}
+        found.update({name: walls[rooms] for name, rooms in side.openings.get(level, {}).items() if rooms in walls})
+        return found
+
+    in_place = {level: {place(w): w for found in before.walls.get(level, {}).values() for w in found}
+                for level in storeys}
+
     def add_or_ask(level, kind, row, status, evidence, declared):
         """`new` and `demolish` rest on a name. Where the other plan has something in the same place, the name may be
         all that changed, so the part gets no status: a standing wall must not be ordered down."""
@@ -308,8 +352,12 @@ def derive(before_path, after_path, tolerances):
         side, other = (after, before) if status == "new" else (before, after)
         lies_on = []
         if kind == "wall":
+            # The walls of two placed components can share the name, and lie on one wall.
+            total = {}
             for wall in side.walls.get(level, {}).get(name, []):
-                lies_on += runs_along(wall, other, level)
+                for on in runs_along(wall, other, level):
+                    total[on["name"]] = total.get(on["name"], 0) + on["shared_mm"]
+            lies_on = [dict(name=on, shared_mm=mm) for on, mm in total.items()]
         elif kind not in ("roof", "roof_window") and kind in PARTS:  # The comparison pairs these two by place itself.
             row_there = side.geometry(level, kind, name)
             twin = other.places(level, kind).get(place(row_there)) if row_there else None
@@ -317,7 +365,7 @@ def derive(before_path, after_path, tolerances):
         if not lies_on:
             add(level, kind, row, status, evidence, declared)
             return
-        where = "the as-built plan" if status == "new" else "the planned drawing"
+        where = plan_name[other]
         skip(f"{kind} {name}", f"its name reads as {status}, and it lies on a part of {where}: it may be the same one, "
              "in whole or in part", level=level, detail=evidence, declared=declared, **listed(lies_on))
 
@@ -351,7 +399,7 @@ def derive(before_path, after_path, tolerances):
         for kind, was, now in (("wall", before.walls, after.walls),
                                ("roof_window", before.roof_windows, after.roof_windows)):
             was, now = was.get(level, {}), now.get(level, {})
-            in_place = {place(w): name for name, found in was.items() for w in found} if kind == "wall" else {}
+            same = {place(w): name for name, found in was.items() for w in found} if kind == "wall" else {}
             for name in (name for name, found in was.items() for row in found if row.get("status") == "demolish"):
                 skip(f"{kind} {name}", "the as-built plan marks it `status demolish`: read as gone already",
                      level=level)
@@ -361,7 +409,7 @@ def derive(before_path, after_path, tolerances):
                          " was not checked", level=level)
                 if row.get("status") != "demolish":
                     continue
-                old = in_place.get(place(row)) if kind == "wall" else None
+                old = same.get(place(row)) if kind == "wall" else None
                 if old is None and name in was:
                     old = name
                     if kind == "wall" and not any(along(segments(row), segments(w), UNREPORTED_MM) for w in was[old]):
@@ -376,7 +424,7 @@ def derive(before_path, after_path, tolerances):
                     skip(f"wall {name}", "it is marked `status demolish` and lies on a wall of the as-built plan: which "
                          "piece of that one comes out has no row", level=level, declared="demolish",
                          **listed(lies_on))
-                else:
+                elif not voided(row):
                     contradictions.append(dict(
                         level=level, kind=kind, id=row["id"] if row.get("source") != "rooms" else None, name=name,
                         declared="demolish", derived=None, evidence="nothing like it stands in the as-built plan",
@@ -392,11 +440,16 @@ def derive(before_path, after_path, tolerances):
         declared = after.written(level, kind).get(name)
         if change == "removed":
             balance[level] = balance.get(level, 0) - 1
-            add_or_ask(level, kind, row, "demolish", "in the as-built plan only", coming_out.get((level, kind, name)))
+            declared = coming_out.get((level, kind, name))
+        else:
+            changed[level, kind, name] = changed.get((level, kind, name), 0) + 1
+            balance[level] = balance.get(level, 0) + (change == "added")
+        if opened(level, kind, name, change, detail, declared):
             continue
-        changed[level, kind, name] = changed.get((level, kind, name), 0) + 1
+        if change == "removed":
+            add_or_ask(level, kind, row, "demolish", "in the as-built plan only", declared)
+            continue
         if change == "added":
-            balance[level] = balance.get(level, 0) + 1
             add_or_ask(level, kind, row, "new", "in the planned drawing only", declared)
             continue
 
@@ -457,10 +510,11 @@ def derive(before_path, after_path, tolerances):
 
     for (level, kind, name), found in after.parts.items():
         for row in found[changed.get((level, kind, name), 0):] if compared(level, kind) else []:
-            add(level, kind, {k: v for k, v in row.items() if k in ("id", "name")}, "existing",
-                "no row in the comparison" + (f", which leaves out a move of {UNREPORTED_MM} mm or less"
-                                              if kind in UNREPORTED else ""),
-                after.written(level, kind).get(name))
+            declared = after.written(level, kind).get(name)
+            why = "no row in the comparison"
+            why += f", which leaves out a move of {UNREPORTED_MM} mm or less" if kind in UNREPORTED else ""
+            if not opened(level, kind, name, None, why, declared):
+                add(level, kind, {k: v for k, v in row.items() if k in ("id", "name")}, "existing", why, declared)
 
     # Every part that stands in one plan is kept, taken down or built: a gap means a row was misread.
     for level in storeys:

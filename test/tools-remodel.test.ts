@@ -10,7 +10,8 @@ import { promisify } from "node:util";
 import { build } from "esbuild";
 import { afterAll, beforeAll, describe as suite, expect, it } from "vitest";
 
-// One bundle of the CLI's source: the two scripts start it about twenty times, and `dist/` may not be built.
+// One bundle of the CLI's source: the three scripts start it about 390 times, `check_status.py` some 370 of
+// them, and `dist/` may not be built.
 const dir = mkdtempSync(join(tmpdir(), "remodel-cli-"));
 const cli = join(dir, "cli.mjs");
 beforeAll(async () => {
@@ -56,6 +57,6 @@ suite.skipIf(!HAS_PYTHON && !process.env.CI)("tools/remodel", () => {
 
   it("check_status.py derives every hand-written record, the design note's table included (RM9.606)", async () => {
     const { stdout } = await python("check_status.py");
-    expect(stdout).toContain("Derived 57 pairs of plans as written by hand.");
+    expect(stdout).toContain("Derived 70 pairs of plans as written by hand.");
   }, 120_000);
 });
