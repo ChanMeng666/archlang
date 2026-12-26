@@ -351,9 +351,7 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(
         .map((j) => segs[j]!)
         .filter((s) => {
           const v = walls[s.wall]!;
-          return (
-            s.wall !== i && isNewWork(v) !== isNewWork(w) && v.thickness === w.thickness && whole?.(w, v) !== true
-          );
+          return s.wall !== i && isNewWork(v) !== isNewWork(w) && v.thickness === w.thickness && whole?.(w, v) !== true;
         });
       const cut = throughAt(e, d, h, others) ? 2 * h : inLineAt(e, d, others, walls) ? h : 0;
       if (cut === 0 || !(len - cut > SNAP_MM)) continue;

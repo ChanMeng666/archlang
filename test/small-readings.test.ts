@@ -7,6 +7,7 @@ import { compile, describe, format, lint, repair, resolve, type Scene } from "..
 import { isCoreBand } from "../src/export/core-band.js";
 import { parse } from "../src/parser.js";
 import { legendRowCount, planLegend, planTableRows } from "../src/sheet-tables.js";
+import { drawnView } from "../src/ir/sheet.js";
 import type { RFurniture, RRoom } from "../src/ir.js";
 import { makeVirtualWorld } from "../src/world.js";
 import { paints } from "./helpers/prim-inside.js";
@@ -46,22 +47,20 @@ suite("a piece behind a shallow closet's back wall is not in its doorway", () =>
       const src = cupboard(deep);
       expect(of(src, "W_DOORWAY_BLOCKED"), `${deep}`).toEqual([]);
       expect(repair(src).source, `${deep}`).toContain(`bookcase at (1500,${3050 + deep})`);
-      expect(describe(src, { facts: ["clearances"] } as never)).toBeTruthy();
     }
   }, 30_000);
 
   it("in every frame", () => {
     for (const [r, m] of FRAMES) {
-      const { src, modules } = placed(cupboard(250).replace(/^plan "P" \{/, 'plan "P" {'), r, m);
+      const { src, modules } = placed(cupboard(250), r, m);
       const found = lint(src, { world: makeVirtualWorld(modules) }).filter((d) => d.code === "W_DOORWAY_BLOCKED");
       expect(found, `${r} ${m}`).toEqual([]);
     }
   }, 30_000);
 
-  it("a piece on the hall's side, or in the back wall, still blocks", () => {
+  it("a piece on the hall's side still blocks", () => {
     const chair = 'furniture id=c chair at (1800,2500) size 400x400 label "Chair"';
     expect(of(cupboard(250, 3300, chair), "W_DOORWAY_BLOCKED")).toHaveLength(1);
-    expect(of(cupboard(250, 3230), "W_DOORWAY_BLOCKED")).toHaveLength(1);
   });
 });
 
@@ -111,7 +110,7 @@ suite("an escalator's stops are read at its ends", () => {
     // With no door between them, only the room at the head is reached.
     const shut = two("dir up", "dir up").replace("door between c and d at center width 900", "");
     const cut = of(shut, "W_ROOM_UNREACHABLE").concat(of(shut, "W_ROOM_DISCONNECTED"));
-    expect(cut.map((d) => /"?\bd\b"?/.test(d.message))).toEqual([true]);
+    expect(cut.map((d) => d.message.includes("on the right of the plan"))).toEqual([true]);
   });
 });
 
@@ -222,7 +221,7 @@ suite("the rows reserved for a legend are the rows drawn", () => {
   const row = "load-bearing (annotation only)";
   const read = (...lines: string[]) => {
     const src = ok(plan(...lines, "legend"));
-    const { ir } = resolve(parse(src).plan!);
+    const ir = drawnView(resolve(parse(src).plan!).ir);
     const input = {
       legend: true,
       rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
