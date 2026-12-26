@@ -8,44 +8,40 @@
 import type { RWall } from "./ir/types.js";
 import type { SheetText } from "./sheet-text.js";
 
-/** What stands between two groups, and where a line too wide for its place is broken. */
-export const THICKNESS_GROUP_GAP = " · ";
-
-/** A wall as the note reads it: any shape, straight, slanted or curved. */
-export type NoteWall = Pick<RWall, "category" | "thickness" | "status">;
-
 /**
- * One group per wall category, each `<name> <thickness>, <thickness>`: `exterior` first, then
- * `partition` (worded `interior`), then every other category by the name the plan gives it, in
- * source order. Thicknesses ascend, and two that print alike are one. A wall marked
- * `status demolish` is no wall of the finished building and is left out.
+ * The line's rows: one group per wall category, each `<name> <thickness>, <thickness>`, `exterior`
+ * first, then `partition` (worded `interior`), then every other category by the name the plan gives
+ * it, in source order. A group that does not fit (`fits`) on the row begun starts the next one.
+ * Thicknesses ascend, and two that print alike are one. The caller hands the walls of the finished
+ * building, of any shape, so a `status demolish` wall is not among them.
  *
- * One pass over the walls and one sort per category; the caller charges for both.
+ * One pass over the walls and one sort per category.
  */
-export function thicknessGroups(walls: readonly NoteWall[], text: SheetText): string[] {
-  const byCategory = new Map<string, number[]>([
-    ["exterior", []],
-    ["partition", []],
+export function thicknessRows(
+  walls: readonly Pick<RWall, "category" | "thickness">[],
+  text: SheetText,
+  fits: (row: string) => boolean,
+): string[] {
+  const found = new Map([
+    ["exterior", new Set<number>()],
+    ["partition", new Set<number>()],
   ]);
-  for (const w of walls) {
-    if (w.status === "demolish") continue;
-    const list = byCategory.get(w.category);
-    if (list) list.push(w.thickness);
-    else byCategory.set(w.category, [w.thickness]);
+  for (const { category, thickness } of walls) {
+    if (!found.has(category)) found.set(category, new Set());
+    found.get(category)!.add(thickness);
   }
-  const groups: string[] = [];
-  for (const [category, list] of byCategory) {
-    if (list.length === 0) continue;
-    const printed = new Set(list.sort((a, b) => a - b).map((t) => text.mm(t)));
+  const rows: string[] = [];
+  for (const [category, list] of found) {
+    if (list.size === 0) continue;
+    const printed = new Set([...list].sort((a, b) => a - b).map((t) => text.mm(t)));
     // Only the two words of the language are worded by `sheet text`. Any other category is the
     // author's own name, even one spelled like a key (`window`).
     const name =
-      category === "exterior" ? text.word("exterior") : category === "partition" ? text.word("interior") : category;
-    groups.push(`${name} ${[...printed].join(", ")}`);
+      category === "exterior" ? text.word(category) : category === "partition" ? text.word("interior") : category;
+    const group = `${name} ${[...printed].join(", ")}`;
+    const joined = rows.length > 0 ? `${rows.at(-1)} · ${group}` : `${text.word("wall_thickness")}: ${group}`;
+    if (rows.length === 0 || !fits(joined)) rows.push(rows.length > 0 ? group : joined);
+    else rows[rows.length - 1] = joined;
   }
-  return groups;
+  return rows;
 }
-
-/** The note on one line. */
-export const thicknessLine = (groups: readonly string[], text: SheetText): string =>
-  `${text.word("wall_thickness")}: ${groups.join(THICKNESS_GROUP_GAP)}`;

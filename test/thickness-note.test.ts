@@ -1,15 +1,12 @@
 /** The words of the `dims auto` wall-thickness line (card RM9.621): which walls it lists, in what order. */
 import { describe as suite, expect, it } from "vitest";
 import { sheetText } from "../src/sheet-text.js";
-import { type NoteWall, thicknessGroups, thicknessLine } from "../src/thickness-note.js";
+import { thicknessRows } from "../src/thickness-note.js";
 
 const PLAIN = sheetText(undefined);
-const wall = (category: string, thickness: number, status?: NoteWall["status"]): NoteWall => ({
-  category,
-  thickness,
-  ...(status ? { status } : {}),
-});
-const line = (walls: NoteWall[], text = PLAIN): string => thicknessLine(thicknessGroups(walls, text), text);
+const wall = (category: string, thickness: number) => ({ category, thickness });
+const line = (walls: ReturnType<typeof wall>[], text = PLAIN): string =>
+  thicknessRows(walls, text, () => true).join("\n");
 
 suite("the wall-thickness line (RM9.621)", () => {
   it("names exterior and interior walls, exterior first however the plan orders them", () => {
@@ -31,13 +28,17 @@ suite("the wall-thickness line (RM9.621)", () => {
     );
   });
 
-  it("leaves out a wall marked for demolition, and only that status", () => {
-    const walls = [
-      wall("exterior", 300, "existing"),
-      wall("partition", 150, "demolish"),
-      wall("partition", 100, "new"),
-    ];
-    expect(line(walls)).toBe("Wall thickness: exterior 300 · interior 100");
+  it("starts a new row before a group that does not fit, never inside one", () => {
+    const walls = [wall("exterior", 300), wall("partition", 100), wall("partition", 200), wall("parapet", 120)];
+    expect(thicknessRows(walls, PLAIN, (row) => row.length <= 40)).toEqual([
+      "Wall thickness: exterior 300",
+      "interior 100, 200 · parapet 120",
+    ]);
+    expect(thicknessRows(walls, PLAIN, () => false)).toEqual([
+      "Wall thickness: exterior 300",
+      "interior 100, 200",
+      "parapet 120",
+    ]);
   });
 
   it("takes the plan's own words and decimal mark, never for an author's category", () => {
