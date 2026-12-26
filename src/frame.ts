@@ -252,7 +252,7 @@ function transformArc(f: Frame, arc: Arc): Arc {
 }
 
 /** Map a wall segment (a door's resolved host) into global coordinates. */
-function transformSegment(f: Frame, s: WallSegment): WallSegment {
+export function transformSegment(f: Frame, s: WallSegment): WallSegment {
   const out: WallSegment = { ...s, a: tp(f, s.a), b: tp(f, s.b), wallId: nsId(f, s.wallId) };
   if (s.arc) out.arc = transformArc(f, s.arc);
   return out;

@@ -13,7 +13,9 @@
  * Bounds: the trace grows with the steps spent (at most `MAX_EVAL_STEPS` a side). Pairing the bindings of
  * one statement is linear in them; each pair is settled once, over its values and its reads. Comparing two
  * values stops at the first difference and draws on one count of `MAX_EVAL_STEPS` for the whole report;
- * past it two arrays are read as different, which can only add an element to `held` or a name to `lets`.
+ * past it two arrays are read as different, which can only add an element to `held` or a name to `lets`. The
+ * expressions of the elements that stayed are read on the same count ({@link timesZero}), and past it no
+ * name is left out for being multiplied by zero.
  */
 import type { ComponentDef, LetNode, PlanNode, Statement } from "./ast.js";
 import { statementBodies } from "./cursor-walk.js";
@@ -60,25 +62,56 @@ function letText(source: string, s: LetNode): string {
   return eq < 0 ? text : text.slice(eq + 1).trim();
 }
 
+/** A component's definition in one plan: the map its body's calls resolve in, and its key. */
+interface Defined {
+  def: ComponentDef;
+  map: ReadonlyMap<string, ComponentDef>;
+  /** Its name, and for one of several of that name also its file and its turn there. */
+  key: string;
+}
+
+/** Every component definition two plans can reach, each side's by definition. One of a name that neither
+ *  plan defines twice is known by the name alone, so moving it to another file is no change of its own;
+ *  two of one name are told apart by their files. */
+export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<ComponentDef, Defined>> {
+  const sides = plans.map((plan) => {
+    const out = new Map<ComponentDef, Defined>();
+    const todo: Array<ReadonlyMap<string, ComponentDef>> = [plan.components];
+    for (const m of todo)
+      for (const [, def] of m) {
+        if (out.has(def)) continue;
+        out.set(def, { def, map: def.scope ?? m, key: def.name });
+        if (def.scope) todo.push(def.scope);
+      }
+    return out;
+  });
+  const many = new Set<string>();
+  for (const side of sides) {
+    const seen = new Set<string>();
+    for (const { name } of side.keys()) (seen.has(name) ? many : seen).add(name);
+  }
+  for (const side of sides) {
+    const turns = new Map<string, number>();
+    for (const d of side.values()) {
+      if (!many.has(d.def.name)) continue;
+      const at = `${d.def.name}\u0001${d.def.file ?? ""}`;
+      const n = turns.get(at) ?? 0;
+      turns.set(at, n + 1);
+      d.key = n === 0 ? at : `${at}\u0001${n}`;
+    }
+  }
+  return sides;
+}
+
 /** Read the bindings a plan writes: each statement once, each component body once. */
 export function bindingSide(
   source: string,
   plan: PlanNode,
+  defs: ReadonlyMap<ComponentDef, Defined>,
   trace: ScopeTrace,
   storeys: Map<number | undefined, TracedStorey>,
 ): BindingSide {
   const side: BindingSide = { groups: new Map(), groupOf: new Map(), texts: new Map(), trace, storeys };
-  const comps = new Map<string, ComponentDef>();
-  const seen = new Set<ComponentDef>();
-  const collect = (m: ReadonlyMap<string, ComponentDef> | undefined): void => {
-    for (const [n, c] of m ?? []) {
-      if (seen.has(c)) continue;
-      seen.add(c);
-      if (!comps.has(n)) comps.set(n, c);
-      collect(c.scope);
-    }
-  };
-  collect(plan.components);
   const bind = (s: Statement, at: string, name: string, part: string, text: string, top: boolean): void => {
     const id = `${at}\u0000${name}`;
     const prev = side.groups.get(id);
@@ -92,7 +125,9 @@ export function bindingSide(
     side.groupOf.set(s, of.set(name, id));
   };
   // `at` is the path of the block a statement stands in; `up` the paths round it, innermost first.
-  const walk = (body: readonly Statement[], at: string, up: readonly string[], file: string | undefined): void => {
+  const walk = (body: readonly Statement[], at: string, up: readonly string[], within?: Defined): void => {
+    const file = within?.def.file;
+    const map = within?.map ?? plan.components;
     const count = new Map<string, number>();
     for (const s of body) {
       if (s.kind === "let") {
@@ -103,9 +138,10 @@ export function bindingSide(
         const owner = up.find((p) => side.groups.has(`${p}\u0000${s.name}`)) ?? at;
         bind(s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
       } else if (s.kind === "place" || s.kind === "instance") {
-        comps.get(s.name)?.params.forEach((p, k) => {
+        const def = map.get(s.name);
+        def?.params.forEach((p, k) => {
           const a = s.args[k];
-          bind(s, `args:${s.name}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
+          bind(s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
         });
       }
       // A `zone` opens no scope: its bindings are those of the block it stands in.
@@ -116,12 +152,12 @@ export function bindingSide(
         count.set(kind, n);
         const inner = zone ? at : `${at}/${kind}#${n}`;
         if (s.kind === "for") bind(s, inner, s.varName, `for:${keyOf(s.iter)}`, "", false);
-        walk(b, inner, zone ? up : [inner, ...up], file);
+        walk(b, inner, zone ? up : [inner, ...up], within);
       }
     }
   };
-  walk(plan.body, "", [""], undefined);
-  for (const [name, c] of comps) walk(c.body, `component ${name}`, [`component ${name}`], c.file);
+  walk(plan.body, "", [""]);
+  for (const d of defs.values()) walk(d.def.body, `component ${d.key}`, [`component ${d.key}`], d);
   return side;
 }
 
@@ -144,6 +180,12 @@ export class BindingChanges {
   ) {
     this.lets = this.listLets();
   }
+
+  /** Whether `n` more units of the report's one count are left. */
+  spend = (n: number): boolean => {
+    this.left -= n;
+    return this.left > 0;
+  };
 
   /** The two sides' storeys numbered `level`. */
   storeys(a: number | undefined, b: number | undefined): StoreyBindings {
@@ -198,7 +240,7 @@ export class BindingChanges {
         for (let i = 0; i < xs.length; i++) todo.push([xs[i]!, ys[i]!]);
       } else if (x.t === "builtin") {
         if (x.name !== (y as typeof x).name) return false;
-      } else if (!Object.is(x.v, (y as typeof x).v)) return false;
+      } else if (x.v !== (y as typeof x).v && !Object.is(x.v, (y as typeof x).v)) return false; // 0 is -0
     }
     return fn ? undefined : true;
   }
@@ -340,43 +382,64 @@ export class BindingChanges {
   }
 }
 
-/** Whether an expression is zero whatever the names it does not find zero are: a product with a zero factor. */
-function isZero(e: Expr, env: Env): boolean {
-  if (e.t === "num") return e.value === 0;
-  if (e.t === "ref") {
-    const v = env.get(e.name);
-    return v?.t === "num" && v.v === 0;
-  }
-  if (e.t === "unary") return e.op !== "!" && isZero(e.e, env);
-  if (e.t !== "bin") return false;
-  if (e.op === "*") return isZero(e.l, env) || isZero(e.r, env);
-  return (e.op === "+" || e.op === "-") && isZero(e.l, env) && isZero(e.r, env);
-}
-
-/** The names a statement reads only where a zero multiplies them, on every side it is on. Reads the
- *  statement once; it is asked only of an element that stayed. */
-function timesZero(...sides: readonly (ScopeAt | undefined)[]): ReadonlySet<string> {
+/**
+ * The names a statement reads only where a zero multiplies them, on every side it is on; none when `spend`
+ * refuses. Each expression is asked once whether it is zero, the answer kept for the products round it, so
+ * the walk is linear in the statement; `spend` counts it.
+ *
+ * @internal Exported for its work-count test.
+ */
+export function timesZero(
+  spend: (n: number) => boolean,
+  ...sides: readonly (Pick<ScopeAt, "node" | "env"> | undefined)[]
+): ReadonlySet<string> {
   const all = new Set<string>();
   const live = new Set<string>();
-  const read = (v: unknown, env: Env): void => {
+  let ran = true;
+  /** Whether an expression is zero whatever the names it does not find zero are. */
+  const zeroIn = (env: Env): ((e: Expr) => boolean) => {
+    const known = new Map<Expr, boolean>();
+    const isZero = (e: Expr): boolean => {
+      const was = known.get(e);
+      if (was !== undefined) return was;
+      ran &&= spend(1);
+      let out = false;
+      if (!ran) out = false;
+      else if (e.t === "num") out = e.value === 0;
+      else if (e.t === "ref") {
+        const v = env.get(e.name);
+        out = v?.t === "num" && v.v === 0;
+      } else if (e.t === "unary") out = e.op !== "!" && isZero(e.e);
+      else if (e.t === "bin" && e.op === "*") {
+        const l = isZero(e.l);
+        out = isZero(e.r) || l;
+      } else if (e.t === "bin" && (e.op === "+" || e.op === "-")) out = isZero(e.l) && isZero(e.r);
+      known.set(e, out);
+      return out;
+    };
+    return isZero;
+  };
+  const read = (v: unknown, isZero: (e: Expr) => boolean): void => {
     if (typeof v !== "object" || v === null) return;
+    ran &&= spend(1);
+    if (!ran) return;
     const e = v as Expr;
     if (e.t === "bin" && e.op === "*") {
-      const [l, r] = [isZero(e.l, env), isZero(e.r, env)];
+      const [l, r] = [isZero(e.l), isZero(e.r)];
       for (const [side, other] of [
         [e.l, r],
         [e.r, l],
       ] as const)
         if (other) exprReads(side, all);
-        else read(side, env);
+        else read(side, isZero);
       return;
     }
     if (e.t === "ref") live.add(e.name);
     if (e.t === "call") live.add(e.callee);
-    for (const c of Object.values(v)) read(c, env);
+    for (const c of Object.values(v)) read(c, isZero);
   };
-  for (const s of sides) if (s?.node) read(s.node, s.env);
-  return new Set([...all].filter((n) => !live.has(n)));
+  for (const s of sides) if (s?.node) read(s.node, zeroIn(s.env));
+  return ran ? new Set([...all].filter((n) => !live.has(n))) : new Set();
 }
 
 /** `west.inner` → `west`; `west` → `` (the root). */
@@ -395,20 +458,28 @@ export class StoreyBindings {
     private readonly b: TracedStorey | undefined,
   ) {}
 
-  /** The changed bindings behind `name`, read at `x` on the before side and `y` on the after side. A
+  /** The changed bindings behind `names`, read at `x` on the before side and `y` on the after side. A
    *  parameter of a placed component stands for what its argument reads, unless the argument itself
    *  is what was written differently. */
-  private behind(name: string, x: ScopeAt | undefined, y: ScopeAt | undefined, out: Map<string, BindingPair>): void {
-    const [p, q] = [x && this.A.trace.read(x, name), y && this.B.trace.read(y, name)];
-    if (!p && !q) {
-      // Not in the trace: the element's scope is not known, so any changed binding of the name may be it.
-      const any = x || y ? undefined : this.all.named(name);
-      if (any) out.set(any.key, any);
-      return;
+  private behind(
+    names: ReadonlySet<string>,
+    x: ScopeAt | undefined,
+    y: ScopeAt | undefined,
+    out: Map<string, BindingPair>,
+  ): void {
+    const [ps, qs] = [x && this.A.trace.read(x, names), y && this.B.trace.read(y, names)];
+    for (const name of names) {
+      const [p, q] = [ps?.get(name), qs?.get(name)];
+      if (!p && !q) {
+        // Not in the trace: the element's scope is not known, so any changed binding of the name may be it.
+        const any = x || y ? undefined : this.all.named(name);
+        if (any) out.set(any.key, any);
+        continue;
+      }
+      const pair = this.all.pairOf(name, p?.binding, q?.binding);
+      if (p && q && !this.all.valueChanged(pair, p.value, q.value)) continue;
+      this.through(pair, out);
     }
-    const pair = this.all.pairOf(name, p?.binding, q?.binding);
-    if (p && q && !this.all.valueChanged(pair, p.value, q.value)) return;
-    this.through(pair, out);
   }
 
   private through(pair: BindingPair, out: Map<string, BindingPair>): void {
@@ -440,12 +511,14 @@ export class StoreyBindings {
       id === undefined ? undefined : walls ? s?.walls.get(instance) : s?.elements.get(id);
     const [x, y] = [at(this.a, from), at(this.b, to)];
     const out = new Map<string, BindingPair>();
-    const idle = stayed ? timesZero(x, y) : undefined;
-    for (const p of params) if (!idle?.has(p)) this.behind(p, x, y, out);
+    const idle = stayed && params.length > 0 ? timesZero(this.all.spend, x, y) : undefined;
+    this.behind(new Set(params.filter((p) => !idle?.has(p))), x, y, out);
     for (let cur = instance; cur !== ""; cur = parentPath(cur)) {
       const [m, n] = [this.a?.places.get(cur), this.b?.places.get(cur)];
-      const still = stayed ? timesZero(m?.at, n?.at) : undefined;
-      for (const r of (n ?? m)?.reads ?? []) if (!still?.has(r)) this.behind(r, m?.at, n?.at, out);
+      const reads = (n ?? m)?.reads;
+      if (!reads?.size) continue;
+      const still = stayed ? timesZero(this.all.spend, m?.at, n?.at) : undefined;
+      this.behind(new Set([...reads].filter((r) => !still?.has(r))), m?.at, n?.at, out);
     }
     return [...out.values()].sort((p, q) => cmp(p.name, q.name) || cmp(p.key, q.key));
   }

@@ -8,13 +8,18 @@
  * An element keeps its scope and the moment it was written, so a name is read as the element read it:
  * the nearest variable of that name that existed by then.
  *
- * Step meter: charges nothing. Each note follows an evaluation in the same scope, which has copied and
- * charged every binding the lookup here walks past, so the record grows with the steps spent. The
- * maps are held by the caller of {@link traceScopes} alone and go with it.
+ * Step meter: charges nothing, so a plan resolves with the trace on exactly where it does without. The
+ * trace counts its own work instead ({@link ScopeTrace.work}): each scope, name and variable a lookup reads.
+ * The names of one expression are looked up together, a scope read by the shorter of its variables and those
+ * names, and a scope that binds nothing is passed over in one step whatever its depth; so an ordinary
+ * lookup reads no more than the copy the evaluation beside it charged. What can pass that is an expression
+ * of many names in a branch never taken: past {@link MAX_TRACE_WORK} the trace stops and is `exhausted`,
+ * and `impact` says the elements were not compared. The maps are held by the caller of
+ * {@link traceScopes} alone and go with it.
  */
 import type { Statement } from "./ast.js";
 import { exprChildren } from "./cursor.js";
-import type { Env, Expr, Value } from "./expr.js";
+import { type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
 import type { ResolvedPlan } from "./ir.js";
 
 /** What the resolver's `Scope` gives this module of itself. */
@@ -74,10 +79,19 @@ export function exprReads(e: Expr, out: Set<string>, bound: ReadonlySet<string> 
   for (const c of exprChildren(e)) exprReads(c, out, inner);
 }
 
+/** The most work one resolution's trace may do, over all it notes. */
+export const MAX_TRACE_WORK = 2 * MAX_EVAL_STEPS;
+
 export class ScopeTrace {
+  /** The scopes, names and variables read so far. */
+  work = 0;
+  /** The work passed {@link MAX_TRACE_WORK}: what is recorded is a part. */
+  exhausted = false;
   readonly storeys = new Map<ResolvedPlan, TracedStorey>();
   private seq = 0;
   private vars = new WeakMap<ScopeLike, Map<string, Binding>>();
+  /** The nearest scope round one that binds something, and the module of the nearest one passed over. */
+  private ups = new WeakMap<ScopeLike, { up?: ScopeLike; fallback?: object }>();
   private modules = new WeakMap<object, () => ScopeLike | undefined>();
   private names = new WeakMap<Expr, ReadonlySet<string>>();
   private entries = new WeakMap<object, ScopeAt>();
@@ -99,28 +113,81 @@ export class ScopeTrace {
     return known;
   }
 
-  /** The variable `name` means in `scope` for what ran at `seq`. */
-  find(scope: ScopeLike, name: string, seq: number): Binding | undefined {
-    let fallback: object | undefined;
-    for (let s: ScopeLike | undefined = scope; s; s = s.parent) {
-      const b = this.vars.get(s)?.get(name);
-      if (b && b.seq < seq) return b;
-      fallback ??= s.fallback;
+  /** Whether `n` more units of work may be done; counted either way. */
+  private spend(n: number): boolean {
+    this.work += n;
+    if (this.work > MAX_TRACE_WORK) this.exhausted = true;
+    return !this.exhausted;
+  }
+
+  /** The next scope outward that binds something. Whether one does is settled by then: a statement in a
+   *  scope runs while every scope round it waits, so one that bound nothing before can only bind later,
+   *  which the statement does not read. */
+  private outward(scope: ScopeLike): { up?: ScopeLike; fallback?: object } {
+    const passed = [scope];
+    let end: { up?: ScopeLike; fallback?: object } | undefined = this.ups.get(scope);
+    for (let s = scope; !end; ) {
+      const up: ScopeLike | undefined = s.parent;
+      this.spend(1);
+      if (!up || this.vars.has(up)) end = up ? { up } : {};
+      else {
+        end = this.ups.get(up);
+        if (!end) passed.push(up);
+        s = up;
+      }
     }
+    for (let i = passed.length - 1; i >= 0; i--) {
+      if (this.ups.has(passed[i]!)) continue;
+      // What lies outside this one: the next scope out, its module first when it was passed over.
+      const out: ScopeLike | undefined = passed[i]!.parent;
+      const fallback: object | undefined = out && out !== end.up ? (out.fallback ?? end.fallback) : undefined;
+      end = { ...(end.up ? { up: end.up } : {}), ...(fallback ? { fallback } : {}) };
+      this.ups.set(passed[i]!, end);
+    }
+    return end;
+  }
+
+  /** The variables `names` mean in `scope` for what ran at `seq`. */
+  find(scope: ScopeLike, names: ReadonlySet<string>, seq: number): Map<string, Binding> {
+    const out = new Map<string, Binding>();
+    if (names.size === 0) return out;
+    const take = (vars: ReadonlyMap<string, Binding> | undefined, before: number): boolean => {
+      if (!vars) return true;
+      if (!this.spend(1 + Math.min(vars.size, names.size))) return false;
+      if (vars.size < names.size) {
+        for (const [n, b] of vars) if (b.seq < before && names.has(n) && !out.has(n)) out.set(n, b);
+      } else
+        for (const n of names) {
+          const b = out.has(n) ? undefined : vars.get(n);
+          if (b && b.seq < before) out.set(n, b);
+        }
+      return true;
+    };
+    let fallback: object | undefined;
+    for (let s: ScopeLike | undefined = scope; s && out.size < names.size; ) {
+      if (!take(this.vars.get(s), seq)) return out;
+      fallback ??= s.fallback;
+      const next = this.outward(s);
+      fallback ??= next.fallback;
+      s = next.up;
+    }
+    if (out.size === names.size) return out;
     const module = fallback && this.modules.get(fallback)?.();
-    return module && this.vars.get(module)?.get(name);
+    if (module) take(this.vars.get(module), Number.POSITIVE_INFINITY);
+    return out;
   }
 
   /** `scope` holds `name` = `value` now: `expr`, read in `from`, gave it (absent: a missing argument). */
   bind(scope: ScopeLike, name: string, value: Value, expr: Expr | undefined, stmt: Statement, from: ScopeLike): void {
+    if (this.exhausted) return;
+    const seq = this.seq++;
+    // Read before the variable is made: `let W = W + 1` in a block reads the outer one.
+    const read = expr ? this.find(from, this.readsOf(expr), seq) : undefined;
     let vars = this.vars.get(scope);
     if (!vars) {
       vars = new Map();
       this.vars.set(scope, vars);
     }
-    const seq = this.seq++;
-    // Read before the variable is made: `let W = W + 1` in a block reads the outer one.
-    const read = [...(expr ? this.readsOf(expr) : [])].map((n) => [n, this.find(from, n, seq)] as const);
     let b = vars.get(name);
     if (!b) {
       const placed = stmt.kind === "place";
@@ -130,8 +197,8 @@ export class ScopeTrace {
     }
     b.values.push(value);
     if (expr) b.exprs.add(expr);
-    for (const [n, r] of read) {
-      if (!r || r === b) continue;
+    for (const [n, r] of read ?? []) {
+      if (r === b) continue;
       const of = b.reads.get(n);
       if (of) of.add(r);
       else b.reads.set(n, new Set([r]));
@@ -154,8 +221,17 @@ export class ScopeTrace {
   }
 
   /** The instance at `path` is placed at `x`, `y`, read in `scope`. */
-  place(path: string, x: Expr, y: Expr, scope: ScopeLike, env: Env): void {
-    const reads = new Set([...this.readsOf(x), ...this.readsOf(y)]);
+  place(path: string, x: Expr, y: Expr, scope: ScopeLike, envOf: () => Env): void {
+    const [a, b] = [this.readsOf(x), this.readsOf(y)];
+    if (!this.spend(1 + a.size + b.size)) return;
+    const reads = new Set([...a, ...b]);
+    // Only what it reads is kept: a plan's thousands of places would each hold every binding in sight.
+    const all = reads.size > 0 ? envOf() : undefined;
+    const env: Env = new Map();
+    for (const n of reads) {
+      const v = all?.get(n);
+      if (v) env.set(n, v);
+    }
     this.open.places.set(path, { at: { scope, env, seq: this.seq++, node: { x, y } }, reads });
   }
 
@@ -181,10 +257,12 @@ export class ScopeTrace {
     this.storeys.set(ir, storey);
   }
 
-  /** `name` as what stands at `at` read it; undefined for a built-in or an unknown name. */
-  read(at: ScopeAt, name: string): Reading | undefined {
-    const binding = this.find(at.scope, name, at.seq);
-    return binding && { binding, value: at.env.get(name) ?? binding.values.at(-1) };
+  /** `names` as what stands at `at` read them; none for a built-in or an unknown name. */
+  read(at: ScopeAt, names: ReadonlySet<string>): Map<string, Reading> {
+    const out = new Map<string, Reading>();
+    for (const [n, binding] of this.find(at.scope, names, at.seq))
+      out.set(n, { binding, value: at.env.get(n) ?? binding.values.at(-1) });
+    return out;
   }
 }
 
