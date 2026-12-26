@@ -64,9 +64,11 @@ export interface AccessEdge {
    *  backlog 4.5): the edge then joins nothing, its outside end `""`. Absent otherwise. */
   onto?: OutdoorKind;
   /** The ground a connector to the outside opens onto when barriers close it off from the street or path
-   *  the storey draws (RM1.3e, `src/analyze/ground-walk.ts`): the edge is no way in, its outside end `""`.
-   *  The id of the ground's first surface, and where a fence cuts one surface into several closed grounds,
-   *  `#1`, `#2` … after it. The connectors that give one value join over that ground, so a room is still
+   *  the storey draws (RM1.3e, `src/analyze/ground-walk.ts`), or, where it draws none, when the storey's own
+   *  walls close it in on every side (RM9.613, `src/analyze/walled-courts.ts`): the edge is no way in, its
+   *  outside end `""`. The id of the ground's first surface, and where a fence cuts one surface into several
+   *  closed grounds, `#1`, `#2` … after it; `@<connector>`, the first that opens onto it, for a walled court no
+   *  surface of its own names. The connectors that give one value join over that ground, so a room is still
    *  walked to across it. Absent otherwise. */
   closedGround?: string;
   /** The stair landing the door stands on ({@link RDoor.on}): part of the stair lies between it and the
@@ -238,7 +240,7 @@ function closedGroundAt(
   roomRects: ReadonlyMap<string, RoomBox>,
   ground: StoreyGround,
 ): string | undefined {
-  if (!c.host || ground.outdoors.length === 0) return undefined;
+  if (!c.host || !ground.mayClose()) return undefined;
   const boxes = [...roomRects.values()];
   const p = outwardProbe(c, (q) => boxes.some((b) => pointInRoomBox(q, b)))?.p;
   return p && ground.closedAt(p);

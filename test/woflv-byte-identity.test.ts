@@ -50,7 +50,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 743258ab)
   ["ad9ff1e82362cd6ef3106dab1e01ca26081aaaa5e8e344ccd4cdc54f1ece9d38", "examples/corner-cafe.arch"],
 
-  ["2de0578ebef0689361cfa15e56c6772f64f44688dcf728b29923017050456ee2", "examples/courtyard-family.arch"], // RM9.299: fridge redrawn (was 9260b3cb). RM9.299: bunk_bed and crib redrawn (was ed453860)
+  ["472b4d2ef97d3befbecb88e4091187d9114fad4b739690d6ef5ec82b865d40c8", "examples/courtyard-family.arch"], // RM9.299: fridge redrawn (was 9260b3cb). RM9.299: bunk_bed and crib redrawn (was ed453860); RM9.613: a door onto a walled-in court is no entrance (was 2de0578e)
 
   // RM9.299: fridge redrawn (was 31734559)
   ["07d042469fae144923694be2785cb8ea83bc4595cb148c98d426088492dbf6c6", "examples/courtyard-house.arch"],

@@ -551,7 +551,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
       suggestions.push({
         // Doors that open onto water or closed ground exist and lead nowhere (backlog 4.5, RM1.3e): say so rather than deny them.
         problem: access.edges.some((e) => e.closedGround !== undefined)
-          ? `The building has no entrance — its doors to the outside open onto ${access.edges.some((e) => e.onto !== undefined) ? "water or " : ""}ground shut off from the street.`
+          ? `The building has no entrance — its doors to the outside open onto ${access.edges.some((e) => e.onto !== undefined) ? "water or " : ""}ground ${ground.courts ? "the building's own walls close in" : "shut off from the street"}.`
           : access.edges.some((e) => e.onto !== undefined)
             ? "The building has no entrance — its only doors to the outside open onto water."
             : "The building has no entrance — no exterior door or opening lets anyone in.",
