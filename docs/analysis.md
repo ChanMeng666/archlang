@@ -2469,7 +2469,9 @@ partial list replacement or several coordinates edited together can stay undecid
   two sides' are paired by the whole region its walls enclose, not by the empty part of it, and by
   nothing else. It is one finding when another room comes to stand there first, or when a room is
   resized and leaves another part of that region empty, and two (`healed` and `broke`) when the regions share
-  less than half of the larger, though both sit on one wall. A side that does not resolve keys its errors by no element; the errors both sides have
+  less than half of the larger, though both sit on one wall. On a split or join, the pieces with warnings
+  that lie wholly inside the original region count together toward half. One warning carries over to the
+  largest matching piece. A side that does not resolve keys its errors by no element. The errors both sides have
   are listed in `diagnostics.unchanged_errors` (`Errors both sides have` in the text) and counted in
   `unchanged_count`.
 

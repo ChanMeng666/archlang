@@ -173,7 +173,7 @@ describe("a digest several laws read is written once", () => {
 
   it("a blank line stands between any two rows, so branches that move two of them merge", () => {
     const privateFiles = READER_PINS.filter((r) => r.privateTable).map((r) => r.file);
-    expect(privateFiles.length).toBeGreaterThanOrEqual(8);
+    expect(privateFiles.length).toBeGreaterThanOrEqual(9);
     for (const file of [...TABLE_FILES, "test/byte-identity-baseline.ts", ...privateFiles]) {
       expect(mostDigestsInBlock(read(file)), file).toBe(1);
     }

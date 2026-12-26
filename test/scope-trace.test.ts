@@ -133,6 +133,42 @@ suite("a binding is one variable of one scope", () => {
     expect(own.lets).toEqual([{ name: "D", before: "2000", after: "2100" }]);
   });
 
+  it("identical files bind their own names even when the parser shares the whole body", () => {
+    const source = plan(`  import "a.arch" as a
+  import "b.arch" as b
+  let K = 2000
+  place a() as p at (0,0)
+  place a() as q at (8000,0) rotate 90 mirror x
+  place b() as s at (16000,0)`);
+    const body = plan(`  component cell(w) {
+    let D = w
+    room id=r at (0,0) size 3000 x D
+  }
+  place cell(K) as inner at (0,0)`);
+    for (const second of [body, body + "\n"]) {
+      const world = makeVirtualWorld({ "a.arch": body, "b.arch": second });
+      const r = edit(source, "K = 2000", "K = 2500", world);
+      // Two definitions, three placements, one caller's K.
+      expect(letsOf(r)).toEqual(["D reads w", "D reads w", "K", "w reads K", "w reads K"]);
+      expect(changed(r)).toEqual(["p", "q", "s"].map((id) => `${id}.inner.r: D reads w < w reads K < K 2000 → 2500`));
+      expect(held(r)).toEqual([]);
+    }
+    // Starting from identical files, changing either call affects exactly that file's placements.
+    const beforeWorld = makeVirtualWorld({ "a.arch": body, "b.arch": body });
+    const revised = body.replace("cell(K)", "cell(2500)");
+    for (const [a, b, ids] of [
+      [revised, body, ["p.inner.r", "q.inner.r"]],
+      [body, revised, ["s.inner.r"]],
+    ] as const) {
+      const world = makeVirtualWorld({ "a.arch": a, "b.arch": b });
+      const r = impact(source, source, { beforeWorld, world });
+      expect(r.ok).toBe(true);
+      expect(letsOf(r)).toEqual(["D reads w", "w"]);
+      expect(r.changed.map((c) => c.name)).toEqual(ids);
+      expect(held(r)).toEqual([]);
+    }
+  });
+
   it("a component moved to an import, unchanged, is no change of its `let`", () => {
     const body = "component c(w) { let D = 2000\n    room id=r at (0,0) size w x D }";
     const place = "  place c(3000) as p at (0,0)";
@@ -236,6 +272,38 @@ suite("a warning about a piece of floor (PS4.6)", () => {
     expect([site(src), site(after)]).toEqual(["room id=a", "room id=n"]);
     expect(floors(impact(src, after))).toEqual([0, 0]);
     expect(floors(impact(after, src))).toEqual([0, 0]);
+  });
+
+  it.each([3000, 2999, 2950, 2900])("a partition at y=%i adds one warning, its removal heals one", (y) => {
+    const split = src.replace("  room id=a", `  wall partition thickness 100 { (0,${y}) (9000,${y}) }\n  room id=a`);
+    // Clear depth 5800. At 3000 the pieces are 2850 each, at 2950 one is exactly half.
+    const count = (s: string) => lint(s).filter((d) => d.code === "W_FLOOR_UNASSIGNED").length;
+    expect([count(src), count(split)]).toEqual([1, 2]);
+    for (const [a, b, expected] of [
+      [src, split, [1, 0]],
+      [split, src, [0, 1]],
+    ] as const) {
+      const r = impact(a, b);
+      expect(r.ok).toBe(true);
+      expect(floors(r)).toEqual(expected);
+    }
+  });
+
+  it("one small remnant alone is a different floor, even if wholly contained", () => {
+    const shell = (height: number) =>
+      plan(`  wall exterior thickness 200 { (0,0) (9000,0) (9000,${height}) (0,${height}) close }
+  room id=a at (0,0) size 5000x2000`);
+    // 3100 leaves 2900 clear, exactly half. One millimetre less no longer qualifies.
+    for (const [height, expected] of [
+      [3100, [0, 0]],
+      [3099, [1, 1]],
+    ] as const) {
+      const small = shell(height);
+      site(small);
+      const r = impact(shell(6000), small);
+      expect(r.ok).toBe(true);
+      expect(floors(r)).toEqual(expected);
+    }
   });
 
   it("is two when the box of one floor holds the other: a cell, and the L round it", () => {

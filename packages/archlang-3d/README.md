@@ -349,7 +349,8 @@ terrace over a room, a balcony up to its railing, a landing. It stops at the doo
 ground is lower or slopes, at water, at a fence, where outdoor `steps` begin, and at a landing whose level the
 core does not know. In a yard within the outer walls, water, fences and the places of steps that lead up stop the
 visitor too, but the slab's outline takes such a yard in: where its ground is lower, the visitor still walks it at the
-height of the storey's floor. The playground's map of the walk draws the rooms and no terrace, so out there the visitor leaves it.
+height of the storey's floor. The playground's walk map fits the rooms and the dry outdoor surfaces the mesh
+lays at floor level. A terrace on the map adds no room to the visit count.
 
 Two known limits of the walk, both on a stair that climbs past a storey it does not stop on:
 

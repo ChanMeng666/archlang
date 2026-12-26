@@ -1,5 +1,28 @@
 /** Place or locate a visitor in the drawing's own millimetre coordinates, including pan and zoom. */
-import type { WalkPose } from "@chanmeng666/archlang-3d";
+import type { Ring3, WalkFloor, WalkPose } from "@chanmeng666/archlang-3d";
+
+export const ringPath = (ring: Ring3) => "M" + ring.map(([x, y]) => `${x / 1000},${y / 1000}`).join("L") + "Z";
+
+/** Once on showing a storey, never on a marker update. Fit the actual mesh tops, including
+ * any cuts, without changing the extent the route search uses. */
+export function mapFloor(floor: WalkFloor) {
+  const { x, z, width, depth } = floor.extent;
+  let left = x,
+    top = z,
+    right = x + width,
+    bottom = z + depth;
+  let outdoor = "";
+  for (const ring of floor.outdoorFaces?.() ?? []) {
+    outdoor += ringPath(ring);
+    for (const [u, v] of ring) {
+      left = Math.min(left, u / 1000);
+      top = Math.min(top, v / 1000);
+      right = Math.max(right, u / 1000);
+      bottom = Math.max(bottom, v / 1000);
+    }
+  }
+  return { outdoor, extent: { x: left, z: top, width: right - left, depth: bottom - top } };
+}
 
 export interface Entry {
   level: number | null;
