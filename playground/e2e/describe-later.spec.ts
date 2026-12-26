@@ -148,11 +148,11 @@ test.describe("an accessible drawing asked for before describe() is in", () => {
     await expect(page.locator("html[data-rendering]")).toHaveCount(0);
     await expect(says(page)).toContainText("still loading");
     release();
-    await expect(desc(page)).toContainText("1 room");
+    await expect(desc(page)).toContainText("1-room");
     await waitForPlan(page);
     await expect(page.locator("#facts")).toContainText("1 room ·");
     await expect(says(page)).not.toContainText("description");
-    expect(await copied(page)).toMatch(/<desc[^>]*>[^<]*1 room/);
+    expect(await copied(page)).toMatch(/<desc[^>]*>[^<]*1-room/);
   });
 
   test("the page's load fails when the switch asks, and succeeds after", async ({ page }) => {
@@ -162,10 +162,10 @@ test.describe("an accessible drawing asked for before describe() is in", () => {
     await expect(page.locator('html[data-facts="failed"]')).toHaveCount(1, { timeout: 15_000 });
     expect(asked()).toBe(1);
     await speak(page);
-    await expect(desc(page)).toContainText("1 room", { timeout: 15_000 });
+    await expect(desc(page)).toContainText("1-room", { timeout: 15_000 });
     await expect(page.locator("#facts")).toContainText("1 room ·");
     expect(asked()).toBeGreaterThan(2);
-    expect(await copied(page)).toMatch(/<desc[^>]*>[^<]*1 room/);
+    expect(await copied(page)).toMatch(/<desc[^>]*>[^<]*1-room/);
   });
 
   test("only the worker's load fails, and succeeds after", async ({ page }) => {
@@ -180,10 +180,10 @@ test.describe("an accessible drawing asked for before describe() is in", () => {
     await expect(page.locator('html[data-facts="failed"]')).toHaveCount(1, { timeout: 15_000 });
     expect(asked).toBe(1);
     await speak(page);
-    await expect(desc(page)).toContainText("1 room", { timeout: 15_000 });
+    await expect(desc(page)).toContainText("1-room", { timeout: 15_000 });
     await expect(page.locator("#facts")).toContainText("1 room ·");
     expect(asked).toBeGreaterThan(2);
-    expect(await copied(page)).toMatch(/<desc[^>]*>[^<]*1 room/);
+    expect(await copied(page)).toMatch(/<desc[^>]*>[^<]*1-room/);
   });
 
   test("it never loads: the drawing is there, and the page says it has no description", async ({ page }) => {
