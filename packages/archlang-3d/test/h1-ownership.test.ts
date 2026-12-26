@@ -16,6 +16,7 @@ import {
   signedArea,
   wallOwnership,
 } from "../src/walls/ownership.js";
+import { tessellateLoops } from "../src/curves.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 
 function storeys(source: string) {
@@ -146,6 +147,79 @@ describe("H1 on the synthetic stress plans s1…s11", () => {
     const low = "wall id=low partition thickness 100 material brick height 1200 { (3000,0) (3000,4000) }";
     expect(joints(`${low} ${TALL}`)).toEqual(["low>tall"]);
     expect(joints(`${TALL} ${low}`)).toEqual([]);
+  });
+});
+
+describe("a straight wall that ends inside a round one", () => {
+  // A round wall about (5000,5000) of radius 2000, 600 thick, so its outer face is at 2300. A 200 mm wall runs
+  // into it from 1900 mm along each of the four directions; by Pythagoras its two faces meet the outer face
+  // √(2300² − 100²) = 2297.825 mm out from the centre, 100 mm either side of the wall's own line.
+  const OUT = 2297.825;
+  const TURNS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const; // biome-ignore format: the four quarter turns
+  const plan = ([c, s]: readonly [number, number], way: "cw" | "ccw", door = ""): string => {
+    const at = (x: number, y: number): string => `(${5000 + x * c - y * s},${5000 + x * s + y * c})`;
+    return `plan "p" { units mm
+  wall id=drum exterior thickness 600 { ${at(0, 2000)} arc ${at(0, -2000)} radius 2000 ${way} arc ${at(0, 2000)} radius 2000 ${way} }
+  wall id=in partition thickness 200 { ${at(1900, 0)} ${at(4500, 0)} }
+  ${door}
+}`;
+  };
+  const cuts = { "the core's chords": undefined, "3D chords": (l: Parameters<typeof tessellateLoops>[0]) => tessellateLoops(l) }; // biome-ignore format: a table
+
+  for (const [name, tessellate] of Object.entries(cuts))
+    for (const way of ["cw", "ccw"] as const)
+      it(`both walls cut the joint at the same points, on every quarter turn: ${name}, ${way}`, () => {
+        for (const turn of TURNS) {
+          const o = wallOwnership(storeys(plan(turn, way))[0]?.walls ?? [], tessellate);
+          expect(tileError(o), String(turn)).toBeLessThan(1e-9);
+          const [c, s] = turn;
+          // Along and across the straight wall, from the round one's centre.
+          const own = (ring: readonly Point[]) =>
+            ring.map((p) => ({ u: (p.x - 5000) * c + (p.y - 5000) * s, v: (p.y - 5000) * c - (p.x - 5000) * s }));
+          const joint = (w: OwnedWall | undefined): string[] =>
+            (w?.pieces ?? [])
+              .flatMap((p) => own(p.outer))
+              .filter(({ u, v }) => u > 2200 && u < 2301 && Math.abs(v) < 100.001)
+              .map(({ u, v }) => `${u.toFixed(3)} ${(v + 0).toFixed(3)}`)
+              .sort();
+          const drum = joint(o.owned[0]);
+          expect(drum, String(turn)).toEqual(joint(o.owned[1]));
+          expect(drum, String(turn)).toContain(`${OUT.toFixed(3)} 100.000`);
+          expect(drum, String(turn)).toContain(`${OUT.toFixed(3)} -100.000`);
+        }
+      });
+
+  it("a doorway beside the joint leaves the body cut alike too", () => {
+    const door = "opening id=o on drum at 25% width 900";
+    const o = wallOwnership(storeys(plan([1, 0], "ccw", door))[0]?.walls ?? []);
+    const corner = (w: OwnedWall | undefined): number =>
+      (w?.body ?? []).flatMap((p) => p.outer).filter((p) => Math.hypot(p.x - 5000 - OUT, Math.abs(p.y - 5000) - 100) < 0.01).length; // biome-ignore format: one count
+    expect([corner(o.owned[0]), corner(o.owned[1])]).toEqual([2, 2]);
+  });
+
+  it("a round wall that many walls run into is cut in one pass, once at each corner", () => {
+    // 300 walls, 30 mm thick, 1.2 degrees apart: each ends the solid's arc at two corners.
+    const spokes = Array.from({ length: 300 }, (_, i) => {
+      const t = (i / 300) * 2 * Math.PI;
+      const at = (r: number): string =>
+        `(${(50000 + r * Math.cos(t)).toFixed(2)},${(50000 + r * Math.sin(t)).toFixed(2)})`;
+      return `wall partition thickness 30 { ${at(20000)} ${at(24000)} }`;
+    });
+    const src = `plan "p" { units mm
+  wall id=drum exterior thickness 600 { (70000,50000) arc (30000,50000) radius 20000 arc (70000,50000) radius 20000 }
+  ${spokes.join("\n  ")}
+}`;
+    let vertices = 0;
+    const o = wallOwnership(storeys(src)[0]?.walls ?? [], (loops) => {
+      const rings = tessellateLoops(loops);
+      vertices += rings.reduce((n, r) => n + r.length, 0);
+      return rings;
+    });
+    expect(tileError(o)).toBeLessThan(1e-9);
+    // Four chords at most for each of the 600 arcs and the two halves' ends, on each of six readings, and the
+    // straight walls' own corners: a count that grows with the walls, not with their square.
+    expect(vertices).toBeGreaterThan(6 * 600);
+    expect(vertices).toBeLessThan(6 * (8 * 604 + 300 * 8));
   });
 });
 
