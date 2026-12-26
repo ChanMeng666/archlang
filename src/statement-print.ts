@@ -52,8 +52,12 @@ export type LeafStatement = Exclude<Statement, { kind: "for" | "while" | "if" | 
 function sizeStr(size: { w: Expr; h: Expr }): string {
   // A `WxH` literal when both are plain numbers; `<expr> x <expr>` otherwise.
   if (size.w.t === "num" && size.h.t === "num") return `${numStr(size.w.value)}x${numStr(size.h.value)}`;
-  return `${exprStr(size.w)} x ${exprStr(size.h)}`;
+  return `${sideStr(size.w)} x ${sideStr(size.h)}`;
 }
+
+/** One side of a size: a sum or a product in parentheses (`(a + b) x (c / 2)`), so that the `x` between the two
+ *  sides is not read as one more name in the arithmetic (RM9.594). It reads back as the same expression either way. */
+const sideStr = (e: Expr): string => (e.t === "bin" ? `(${exprStr(e)})` : exprStr(e));
 
 /**
  * A board size, with any width that is not a plain number kept in parentheses
@@ -64,7 +68,7 @@ function sizeStr(size: { w: Expr; h: Expr }): string {
  */
 function boardsSizeStr(size: { w: Expr; h: Expr }): string {
   if (size.w.t === "num") return sizeStr(size);
-  return `(${exprStr(size.w)}) x ${exprStr(size.h)}`;
+  return `(${exprStr(size.w)}) x ${sideStr(size.h)}`;
 }
 
 /**

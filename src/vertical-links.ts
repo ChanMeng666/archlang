@@ -154,7 +154,8 @@ export function roomAtEdge(
  * The room a run is boarded in on this storey, or null. A stair is read at the edge it is stepped
  * onto ({@link tailEdge} of the flight boarded here, {@link boardedFlight}; {@link roomAtEdge}): the
  * foot of a `dir up` flight, the head of a `dir down` one, which on a top storey is where a person
- * arrives. A lift or an escalator is read at its footprint's centre, whatever `around` holds. The
+ * arrives. A lift is read at its footprint's centre, whatever `around` holds, and so is an escalator: which of its
+ * ends is boarded is said by both its stops, not by one storey ({@link verticalConnections} reads those). The
  * floor is the room's shape, its ring for a `polygon`/`circle` room, so a stair in the notch of an L
  * is not claimed by the L. `around` is the storey's walls and what is cut in them ({@link barriersOf}).
  *
@@ -168,8 +169,9 @@ export function roomOfVertical(v: RVertical, rooms: readonly RRoom[], around: Wa
 }
 
 /**
- * The room an arriving run is stepped off into: for a stair, the room at the first of the `edges`
- * of `flight` ({@link ArrivingRun}; a stair has one), else {@link roomOfVertical}. What the walk
+ * The room an arriving run is stepped off into: for a stair or an escalator, the room at the one of the `edges`
+ * of `flight` ({@link ArrivingRun}) it is stepped off across; for a lift, and an escalator either end of which may be
+ * meant, {@link roomOfVertical}. What the walk
  * of a storey reached by a shaft starts in ({@link ArrivingRun.room}), and the room
  * {@link VerticalStop.steps_off} names.
  */
@@ -179,7 +181,7 @@ function roomSteppedInto(
   around: WallBarriers,
 ): string | null {
   const edge = edges[0];
-  return flight.kind === "stair" && edge !== undefined
+  return edge !== undefined && (flight.kind === "stair" || (flight.kind === "escalator" && edges.length === 1))
     ? roomAtEdge(flight, edge, rooms, around)
     : roomOfVertical(flight, rooms, around);
 }
@@ -195,14 +197,15 @@ export interface VerticalStop {
   level: number;
   /** The run's own direction on that storey (`up`/`down`); absent for a lift. */
   dir?: VerticalDir;
-  /** The room the run is boarded in on that storey ({@link roomOfVertical}): for a stair the room
-   *  beyond the edge stepped onto, not through a solid wall; for a lift or an escalator the room over
-   *  its centre. `null` when that is none. */
+  /** The room the run is boarded in on that storey: for a stair or an escalator the room beyond the edge
+   *  stepped onto, not through a solid wall ({@link roomAtEdge}); for a lift the room over its centre. On a stop
+   *  nobody boards an escalator at (the top of one that only climbs), the room it is stepped off in. `null` when
+   *  that is none. */
   room: string | null;
   /**
    * Where a person steps off here, from the stop below and from the stop above, each as a room or
-   * `null`, a side with no stop being absent. Present only on a stair, and only where that is not
-   * {@link room}: the two ends of a stair can stand in two rooms (a block's first and last flights, or
+   * `null`, a side with no stop being absent. Present only on a stair or an escalator, and only where that is
+   * not {@link room}: the two ends can stand in two rooms (a block's first and last flights, or
    * the foot and the head of one straight flight on a middle storey), and {@link room} is where it is
    * boarded.
    */
@@ -215,7 +218,7 @@ export function roomToward(s: VerticalStop, side: "below" | "above"): string | n
   return room === undefined ? s.room : room;
 }
 
-/** The rooms a person can step off a shaft in on stop `s`, from either side: one, unless a stair's
+/** The rooms a person can step off a shaft in on stop `s`, from either side: one, unless a stair's or an escalator's
  *  ends part ({@link VerticalStop.steps_off}). For the storey-level loop, which has no rooms to tell which side a person came from. */
 function landsIn(s: VerticalStop): string[] {
   const rooms = s.steps_off ? [s.steps_off.below, s.steps_off.above] : [s.room];
@@ -273,14 +276,17 @@ export function verticalConnections(levels: readonly VerticalLevelInput[]): Vert
     const runs = runsOf.get(c.id)!;
     for (const [i, stop] of c.stops.entries()) {
       const { run, rooms, around } = runs[i]!;
-      if (run.kind !== "stair") continue;
+      if (run.kind === "elevator") continue;
       const boarded = boardedFlight(run);
       const tail = tailEdge(boarded);
+      if (run.kind === "escalator") stop.room = roomAtEdge(run, tail, rooms, around);
       // The end stepped off from that side is the end `arrivalRuns` walks the storey from. Where it
       // is the end boarded here (every two-storey stair drawn alike on both), the room is `stop.room`,
       // and the rooms are not read again.
       const side = (top: boolean, n: RVertical | undefined): string | null | undefined => {
         if (n === undefined) return undefined;
+        // An escalator that only carries people away on that side is boarded for it (M.4).
+        if (carries(run, n, top) === (top ? "down" : "up")) return stop.room;
         const end = arrivalOn(run, top, !top, n, runs[top ? i - 2 : i + 2] !== undefined);
         const f = end.flight;
         const same =
@@ -294,11 +300,33 @@ export function verticalConnections(levels: readonly VerticalLevelInput[]): Vert
       };
       const below = side(true, runs[i - 1]?.run);
       const above = side(false, runs[i + 1]?.run);
+      const only = arrivesOnly(run, runs[i - 1]?.run, runs[i + 1]?.run);
+      if (only !== null) {
+        stop.room = (only === "below" ? below : above) ?? null;
+        continue;
+      }
       if ((below === undefined || below === stop.room) && (above === undefined || above === stop.room)) continue;
       stop.steps_off = { ...(below !== undefined ? { below } : {}), ...(above !== undefined ? { above } : {}) };
     }
   }
   return connections;
+}
+
+/** {@link escalatorTravel} between `run` and its neighbouring stop `n`, which is the lower of the two when `below`. */
+const carries = (run: RVertical, n: RVertical, below: boolean): "up" | "down" | "both" =>
+  below ? escalatorTravel(run, n, run) : escalatorTravel(run, run, n);
+
+/** The side an escalator's stop is only ever stepped off from, nobody boarding it there: the last stop of one that
+ *  carries one way. `null` for any other stop, and for a stair. */
+function arrivesOnly(
+  run: RVertical,
+  below: RVertical | undefined,
+  above: RVertical | undefined,
+): "below" | "above" | null {
+  if (run.kind !== "escalator") return null;
+  if (below && !above) return carries(run, below, true) === "up" ? "below" : null;
+  if (above && !below) return carries(run, above, false) === "down" ? "above" : null;
+  return null;
 }
 
 /**
@@ -612,7 +640,7 @@ export interface ArrivingRun {
   /** The flight those edges are edges of: {@link run} itself, unless a block stair stands on either
    *  stop, when it is one straight flight, which need not be the one boarded here. */
   flight: RVertical;
-  /** The room stepped off into: for a stair the room at that edge, not through a solid wall
+  /** The room stepped off into: for a stair or an escalator the room at that edge, not through a solid wall
    *  ({@link roomAtEdge}); else the room the run stands in ({@link roomOfVertical}); `null` for none. */
   room: string | null;
   /** The sides a person arrives from: a neighbouring stop they can be at without having crossed this

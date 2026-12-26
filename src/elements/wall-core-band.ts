@@ -13,15 +13,17 @@
  * arc code and cut by the same cuts, every wall's openings included. An end keeps the wall's own
  * end face, whatever wall it meets there, drawn in toward the end's point by the band's share of
  * the thickness; an end the wall caps square, the band caps square. So the band is the wall's own
- * shape narrowed about its centreline: every point of it lies in that wall's fill, and `bounds()`
- * of the wall covers it. Its work is the joinery's, counted by the drawing meter as the walls' own
+ * shape narrowed about its centreline: every point of it lies in the fill of an annotated wall, and
+ * `bounds()` of the walls covers it. Its work is the joinery's, counted by the drawing meter as the walls' own
  * join is.
  */
 
+import type { Point } from "../ast.js";
 import type { CompileWork } from "../compile-work.js";
 import type { RWall } from "../ir.js";
 import type { RenderCtx } from "../registry.js";
 import type { SceneNode } from "../scene.js";
+import { type BandWall, type CutOpening, edgeStart, openingCut, PointInterner } from "../geometry/band.js";
 import { emitLoops } from "../geometry/joinery.js";
 import { joinCounted, remodelJoints } from "../wall-lowering.js";
 
@@ -52,8 +54,10 @@ export function coreBandNodes(
 ): SceneNode[] {
   if (!walls.some((w) => w.loadBearing)) return [];
   // As the faces are joined (`lowerWallSet`): where a new wall meets an existing one, the wall that
-  // owns the junction keeps it, so a band stops with its own wall's fill.
-  const jointed = remodelJoints(walls);
+  // owns the junction keeps it, so a band stops with its own wall's fill. Where both are annotated
+  // the two bands are one mark, which runs on through the joint as between two walls of one status
+  // (RM9.594); cut there, the casing would leave a blank across the line.
+  const jointed = remodelJoints(walls, (w, v) => w.loadBearing === true && v.loadBearing === true);
   const band = (ratio: number, fill: string): SceneNode[] => {
     const loops = joinCounted(
       jointed,
@@ -75,4 +79,75 @@ export function coreBandNodes(
       : [];
   };
   return [...(demolished ? [] : band(CASING_RATIO, ctx.theme.bg)), ...band(CORE_RATIO, ctx.theme.wallStroke)];
+}
+
+/** What {@link drawsCoreBand} reads of a wall. */
+type MarkedWall = BandWall & { loadBearing?: true; status?: string; openings?: readonly CutOpening[] };
+
+/** The reads {@link drawsCoreBand} may take: past it the band is taken for drawn. */
+const MAX_COVER_READS = 1_000_000;
+
+/**
+ * Does a storey draw a core band? The answer `coreBandNodes` gives by drawing it, read off the walls
+ * alone for whoever counts the legend's rows before the drawing (the sheet fit). It is false where
+ * there is no annotated wall, and where each one is a straight run lying whole inside one opening's
+ * cut (RM9.594), its own or another wall's: the cut then takes the band away with the wall. Any other
+ * shape is taken for drawn, so the count is never under the rows drawn.
+ */
+export function drawsCoreBand(walls: readonly MarkedWall[]): boolean {
+  const marked = walls.filter((w) => w.loadBearing && w.thickness > 0);
+  if (marked.length === 0) return false;
+  let openings = 0;
+  let reads = 0;
+  for (const w of walls) {
+    const n = w.openings?.length ?? 0;
+    openings += n;
+    reads += n * w.points.length;
+  }
+  if (openings === 0 || reads + openings * marked.length > MAX_COVER_READS) return true;
+  if (marked.some((w) => w.points.length !== 2 || w.closed || w.arcs)) return true;
+  const cuts = new Map<boolean, Point[][]>([false, true].map((d) => [d, cutCorners(walls, d)]));
+  return marked.some((w) => {
+    const [a, b] = w.points as [Point, Point];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!(len > 0)) return true;
+    // Past both ends by the thickness: a square cap, or the corner two bands turn, lies within.
+    const ux = ((b.x - a.x) / len) * w.thickness;
+    const uy = ((b.y - a.y) / len) * w.thickness;
+    const h = CASING_RATIO / 2;
+    const corners = [a, b].flatMap((p, end) => {
+      const x = p.x + (end === 0 ? -ux : ux);
+      const y = p.y + (end === 0 ? -uy : uy);
+      return [
+        { x: x - uy * h, y: y + ux * h },
+        { x: x + uy * h, y: y - ux * h },
+      ];
+    });
+    return !cuts.get(isDemolished(w))!.some((ring) => corners.every((p) => insideConvex(ring, p)));
+  });
+}
+
+const isDemolished = (w: MarkedWall): boolean => w.status === "demolish";
+
+/** The corners of the straight cuts of the standing walls' openings, or of the demolished ones': the two are drawn
+ *  apart, and neither cuts the other. */
+function cutCorners(walls: readonly MarkedWall[], demolished: boolean): Point[][] {
+  const intern = new PointInterner();
+  return walls
+    .filter((w) => isDemolished(w) === demolished && !w.arcs)
+    .flatMap((w) => (w.openings ?? []).map((op) => (openingCut(w, op, intern) ?? []).map(edgeStart)))
+    .filter((ring) => ring.length > 2);
+}
+
+/** Is `p` in the convex `ring`, its edge included, whichever way it turns? */
+function insideConvex(ring: readonly Point[], p: Point): boolean {
+  let left = false;
+  let right = false;
+  for (const [i, a] of ring.entries()) {
+    const b = ring[(i + 1) % ring.length]!;
+    const side = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    left ||= side > 0;
+    right ||= side < 0;
+  }
+  return !(left && right);
 }

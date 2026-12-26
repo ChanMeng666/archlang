@@ -20,7 +20,8 @@
  *
  * Only furniture standing wholly inside is set aside, up to the walls' faces and as far into them as
  * `W_FURNITURE_WALL_COLLISION` lets a piece stand. A column is not (it is no content of the closet), nor
- * a piece on the other side of the wall or reaching into the doorway.
+ * a piece on the other side of the wall or reaching into the doorway. A piece in the room behind the closet's back wall
+ * is not in the way either: the approach (300 mm) is deeper than a shallow closet and runs on through that wall.
  *
  * What is beside the doorway is not judged: a long piece that runs on behind the solid wall next to the door is taken
  * for reached. Floor that no doorway leads to is another matter, and `W_ROOM_NO_CLEAR_PATH` reports it here as in any
@@ -58,6 +59,9 @@ const NOISE = 1e-3;
 interface Closet {
   /** Where a stored piece may stand: the walls' faces, and what it may reach into each wall. */
   inside: GridBox;
+  /** The near face of the wall across from the doors: a line at `at` on `axis`, the far side of it on the `up` side
+   *  (+1 or -1) of that line. */
+  back: { axis: Axis; at: number; up: 1 | -1 };
 }
 
 interface Closets {
@@ -79,6 +83,10 @@ const READ = new WeakMap<LintContext, Closets>();
 /** Does `r` stand wholly in the closet? */
 const holds = ({ inside: b }: Closet, r: BBox): boolean =>
   r.x >= b.minX - NOISE && r.y >= b.minY - NOISE && r.x + r.w <= b.maxX + NOISE && r.y + r.h <= b.maxY + NOISE;
+
+/** Does `r` stand wholly past the wall across from the closet's doors, in the room behind it? */
+const pastBack = ({ back: { axis, at, up } }: Closet, r: BBox): boolean =>
+  up > 0 ? r[axis] >= at - NOISE : r[axis] + (axis === "x" ? r.w : r.h) <= at + NOISE;
 
 /** One straight wall lying along a line: the stretch it covers, and how far its near face stands past the line. */
 interface Along {
@@ -208,6 +216,7 @@ function closetOf(
   const [p, q] = [from - past(start), to + past(end)];
   return {
     inside: axis === "y" ? { minX: p, maxX: q, minY: u, maxY: v } : { minX: u, maxX: v, minY: p, maxY: q },
+    back: low ? { axis, at: hi - far, up: 1 } : { axis, at: lo + far, up: -1 },
   };
 }
 
@@ -260,10 +269,12 @@ function closetsOf(ctx: LintContext): Closets {
   return out;
 }
 
-/** Is the footprint `r` in the reach-in closet the door or opening `c` leads into, so that it blocks no one there? */
+/** Is the footprint `r` in the reach-in closet the door or opening `c` leads into, so that it blocks no one there? Or
+ *  past the wall at the closet's back, which the approach to a closet shallower than the approach is deep runs
+ *  through (RM9.594)? */
 export function storedBehind(ctx: LintContext, c: RDoor | ROpening, r: BBox): boolean {
   const closet = closetsOf(ctx).byConnector.get(c.id);
-  return closet !== undefined && holds(closet, r);
+  return closet !== undefined && (holds(closet, r) || pastBack(closet, r));
 }
 
 /** What the walk to a reach-in closet goes round, of `solids`: all but what the closets hold. The same array with none. */
@@ -285,10 +296,10 @@ export function fileClosets(ctx: LintContext): void {
 }
 
 /** `landing`, the approach of `c`, as it stands for a piece at `r`: without the part inside the reach-in closet `c`
- *  leads into when the piece is stored there. */
+ *  leads into when the piece is stored there, or stands past the closet's back ({@link storedBehind}). */
 export function landingFor(ctx: LintContext, c: RDoor | ROpening, landing: BBox, r: BBox): BBox {
   const closet = closetsOf(ctx).byConnector.get(c.id);
-  if (!closet || !holds(closet, r)) return landing;
+  if (!closet || !(holds(closet, r) || pastBack(closet, r))) return landing;
   const b = closet.inside;
   const [x0, y0, x1, y1] = [landing.x, landing.y, landing.x + landing.w, landing.y + landing.h];
   if (c.host!.a.y === c.host!.b.y)

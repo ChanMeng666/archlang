@@ -293,8 +293,13 @@ export const drawnGroupOf = (w: JoinableWall & { status?: string }): string =>
  * are never cut against each other, and a set with no new wall is returned as it is, so every other
  * plan joins exactly as it always did. Returns copies of the cut walls only; the list's order (the
  * joinery's tie-break) is the caller's.
+ *
+ * `whole`, when given, names the pairs whose joint is left uncut: two walls that share one fill (RM9.594).
  */
-export function remodelJoints<W extends JoinableWall & { status?: string }>(walls: readonly W[]): readonly W[] {
+export function remodelJoints<W extends JoinableWall & { status?: string }>(
+  walls: readonly W[],
+  whole?: (w: W, v: W) => boolean,
+): readonly W[] {
   if (!walls.some(isNewWork) || walls.every(isNewWork)) return walls;
   // Every straight segment of every open or closed wall, as a candidate run for a T or an in-line end.
   interface Seg {
@@ -346,7 +351,9 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(wall
         .map((j) => segs[j]!)
         .filter((s) => {
           const v = walls[s.wall]!;
-          return s.wall !== i && isNewWork(v) !== isNewWork(w) && v.thickness === w.thickness;
+          return (
+            s.wall !== i && isNewWork(v) !== isNewWork(w) && v.thickness === w.thickness && whole?.(w, v) !== true
+          );
         });
       const cut = throughAt(e, d, h, others) ? 2 * h : inLineAt(e, d, others, walls) ? h : 0;
       if (cut === 0 || !(len - cut > SNAP_MM)) continue;

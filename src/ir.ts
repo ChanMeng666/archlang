@@ -1791,8 +1791,11 @@ function resolveBody(
     // The thicknesses the group's wall-deriving statement will use, read at most once a group and
     // only for a room written by its clear size (ADR 0039): one step per entry, before the scan.
     let toCome: WallsToCome | null | undefined;
+    // Past the element budget the statement may be one the expansion never reached, or one it refused
+    // (`E_ELEMENT_LIMIT`): that none is here says nothing about the plan.
+    const none = budget.capped ? "past-element-limit" : undefined;
     ctx.wallsToCome = () => {
-      if (toCome !== undefined) return toCome ?? undefined;
+      if (toCome !== undefined) return toCome ?? none;
       chargeSteps(grp.entries.length + 1);
       toCome = null;
       for (const e of grp.entries) {
@@ -1810,7 +1813,7 @@ function resolveBody(
         toCome = def.wallsToCome(e.node, read, snap);
         break;
       }
-      if (toCome === null) return undefined;
+      if (toCome === null) return none;
       // Which edges the group's relational rooms name, off their statements (no geometry).
       chargeSteps(grp.entries.length);
       const named = new Map<string, Map<RoomEdge, string[]>>();

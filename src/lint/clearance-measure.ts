@@ -52,8 +52,35 @@ export interface ApproachBlock {
   /** The clear depth the blocker leaves, from the wall's face on its side, and what that is short of `depth`. */
   gap: number;
   short: number;
-  /** With a column: the first piece that stands in the approach too. */
-  piece?: RFurniture;
+}
+
+/** The clear depth a footprint leaves in the approach of `d`, whose landing is `depth` deep. */
+function gapInto(d: RDoor | ROpening, depth: number): (r: BBox) => number {
+  // The host is orthogonal (a landing exists at all only then — see `doorLandingRect`), so the
+  // approach runs across the wall on one axis, measured from the face on the blocker's side.
+  const horiz = d.host!.a.y === d.host!.b.y;
+  const half = d.host!.thickness / 2;
+  return (r) =>
+    horiz ? approachGapMm(d.at.y, half, r.y, r.y + r.h, depth) : approachGapMm(d.at.x, half, r.x, r.x + r.w, depth);
+}
+
+/** Every piece in the approach {@link blockedApproach} finds a piece in, in source order, with what each is short of
+ *  the depth by (RM9.594): the piece it names is the first. */
+export function piecesInApproach(
+  d: RDoor | ROpening,
+  ctx: LintContext,
+  counts: (f: RFurniture) => boolean = () => true,
+): Array<{ piece: RFurniture; short: number }> {
+  const depth = ctx.rules.doorwayLandingMm;
+  const landing = d.kind === "door" && d.on !== undefined ? null : doorLandingRect(d, depth);
+  if (!landing) return [];
+  const gapOf = gapInto(d, depth);
+  return ctx.furniture.flatMap((piece) => {
+    const r = rectOf(piece);
+    return counts(piece) && rectsOverlap(landing, r) && !storedBehind(ctx, d, r)
+      ? [{ piece, short: shortfall(depth, gapOf(r)) }]
+      : [];
+  });
 }
 
 /** What stands in a doorway's approach, or `null` when it is clear or not measured (the skip is filed then;
@@ -78,21 +105,16 @@ export function blockedApproach(
     if (d.host && !raised) skip("unsupported-host-geometry");
     return null;
   }
-  const piece = raised
-    ? undefined
-    : furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)) && !storedBehind(ctx, d, rectOf(f)));
-  // The host is orthogonal (a landing exists at all only then — see `doorLandingRect`), so the
-  // approach runs across the wall on one axis, measured from the face on the blocker's side.
-  const horiz = d.host!.a.y === d.host!.b.y;
-  const half = d.host!.thickness / 2;
-  const gapOf = (r: BBox): number =>
-    horiz ? approachGapMm(d.at.y, half, r.y, r.y + r.h, depth) : approachGapMm(d.at.x, half, r.x, r.x + r.w, depth);
+  const gapOf = gapInto(d, depth);
   let column: { blocker: RColumn; gap: number } | undefined;
   for (const part of approachColumns(ctx).inside(landing) ?? []) {
     const gap = gapOf(part.rect);
     if (!column || gap < column.gap) column = { blocker: part.column, gap };
   }
-  if (column) return { ...column, depth, short: shortfall(depth, column.gap), ...(piece ? { piece } : {}) };
+  if (column) return { ...column, depth, short: shortfall(depth, column.gap) };
+  const piece = raised
+    ? undefined
+    : furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)) && !storedBehind(ctx, d, rectOf(f)));
   if (!piece) return null;
   const gap = gapOf(rectOf(piece));
   return { blocker: piece, depth, gap, short: shortfall(depth, gap) };
