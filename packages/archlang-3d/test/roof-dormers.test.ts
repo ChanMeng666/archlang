@@ -11,7 +11,8 @@ import { TURNS, turnedPlan } from "../../../test/helpers/turned-plan.js";
 import { DORMER_CASES, dormerAtWing, dormerCase, turnDormers } from "../../../test/tables/dormer-at-wing-plans.js";
 import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type Scene3D } from "../src/index.js";
 import { where } from "../src/mesh/extrude.js";
-import { heightOf } from "../src/mesh/roof.js";
+import { behindBoards, heightOf } from "../src/mesh/roof.js";
+import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { collectMesh } from "../src/mesh/build.js";
 import { checkGlb, checkShells, writeGlb } from "../src/node.js";
 import { drawRoofPlan } from "../src/roofplan/draw.js";
@@ -348,7 +349,21 @@ describe("beside a dormer's side", () => {
         const [a, b] = [along(Number(u)), along(Number(v))].sort((m, n) => m - n);
         return `dormer ${side} ${a} (${b})`;
       });
-      const mesh = buildMesh(sceneOf(turned));
+      const scene = sceneOf(turned);
+      // Here the wing's plane is the lower one, and each strip names the roof whose plane goes on over the wall.
+      const lv = scene.levels[0]!;
+      const plans = lv.walls.map((w) => ({ id: w.id, plan: w.body, thickness: w.thickness, cuts: [] }));
+      const strips = [...behindBoards(lv.roofs, plans, new SlabCuts()).values()].flat().filter((s) => s.dormer);
+      expect(strips.filter((s) => s.roof !== lv.roofs[0]).length, name).toBe(both ? 2 : 1);
+      for (const { roof, ring, under } of strips) {
+        const mid = [0, 1].map((k) => ring.reduce((n, q) => n + q[k]!, 0) / ring.length) as [number, number];
+        const own = roof.planes!.map((q) => heightOf(q.ring, q.z)(mid));
+        expect(
+          own.map((z) => Math.round(z - 150_000)),
+          name,
+        ).toContain(Math.round(under(mid)));
+      }
+      const mesh = buildMesh(scene);
       expect(checkShells(mesh).ok).toBe(true);
       const seen = (x: number, y: number, z: number): string => {
         const [px, py] = turn(x, y);

@@ -1135,12 +1135,14 @@ export function behindBoards(
       });
       if (broken) continue;
       const top = heightOf(p.ring, p.z);
+      // At a dormer's end on a wing's eaves the lower plane can be the wing's.
+      const lower = others.find((r) => r.planes?.includes(p)) ?? roof;
       for (const id of crossing)
         out.set(id, [
           ...(out.get(id) ?? []),
           {
             cheek: cheekKey(a, b),
-            roof,
+            roof: lower,
             ring: strip.outer,
             under: (q) => top(q) - ROOF_BUILDUP_MM * MM,
             ...(shallow ? { shallow: true as const } : {}),
