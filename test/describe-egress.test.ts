@@ -11,7 +11,7 @@
  * which the printed lists are charged to.
  */
 import { describe as suite, expect, it } from "vitest";
-import { describe, type EgressFacts, type EgressRoom } from "../src/index.js";
+import { describe, type EgressFacts, type EgressNode, type EgressRoom, type EgressStep } from "../src/index.js";
 import {
   BUILDING_ELEMENTS,
   D4_TEST_ELEMENTS,
@@ -30,12 +30,43 @@ const egress = (src: string): EgressFacts => {
   ).toEqual([]);
   return s.egress!;
 };
-const row = (e: EgressFacts, id: string, level?: number): EgressRoom =>
-  e.rooms.find((r) => r.id === id && r.level === level)!;
+/** Read only the public indices, so every old assertion still checks the full lists. */
+function expand(e: EgressFacts, room: EgressRoom) {
+  const must_pass: Omit<EgressNode, "must_pass">[] = [];
+  let ref = room.must_pass;
+  while (ref.length) {
+    const { must_pass: next, ...node } = e.nodes![ref[0]]!;
+    if (next.length && next[0] >= ref[0]) throw new Error("cyclic dominator chain");
+    must_pass.push(node);
+    ref = next;
+  }
+  const routes = room.routes.map((head) => {
+    const route: { via: string; kind: string; to_kind: string; to?: string; level?: number }[] = [];
+    for (let i: number | null = head; i !== null; ) {
+      const step: EgressStep = e.steps![i]!;
+      if (step.next !== null && step.next >= i) throw new Error("cyclic route");
+      const link = e.nodes![step.via]!;
+      const to = step.to === null ? undefined : e.nodes![step.to]!;
+      route.push({
+        via: link.id,
+        kind: link.kind,
+        to_kind: to?.kind ?? "outside",
+        ...(to && { to: to.id, ...(to.level !== undefined && { level: to.level }) }),
+      });
+      i = step.next;
+    }
+    return route;
+  });
+  return { ...room, must_pass, routes };
+}
+const expanded = (e: EgressFacts) => e.rooms.map((r) => expand(e, r));
+type FullRoom = ReturnType<typeof expand>;
+const row = (e: EgressFacts, id: string, level?: number): FullRoom =>
+  expand(e, e.rooms.find((r) => r.id === id && r.level === level)!);
 /** `kind:id` of each thing a room must pass, nearest first. */
-const must = (r: EgressRoom): string[] => r.must_pass.map((n) => `${n.kind}:${n.id}`);
+const must = (r: FullRoom): string[] => r.must_pass.map((n) => `${n.kind}:${n.id}`);
 /** Each route as `via>to` steps. */
-const routes = (r: EgressRoom): string[] =>
+const routes = (r: FullRoom): string[] =>
   r.routes.map((rt) => rt.map((s) => `${s.via}>${s.to ?? "outside"}`).join(" "));
 
 /** Three rooms in a row; `doors` joins them. */
@@ -209,7 +240,7 @@ suite("egress across storeys", () => {
         `${STAIR_DOWN}\n    elevator id=lift at (7000,1000) size 1500x1500`,
       ),
     );
-    expect(both.rooms).toEqual(egress(house(STAIR_UP, STAIR_DOWN)).rooms);
+    expect(expanded(both)).toEqual(expanded(egress(house(STAIR_UP, STAIR_DOWN))));
   });
 
   it("walks an escalator only the way it carries", () => {
@@ -232,7 +263,7 @@ suite("egress across storeys", () => {
         `${STAIR_DOWN}\n    ${BALCONY}\n    door id=dbal on bed.right at center width 900 swing into bed`,
       ),
     );
-    expect(upper.rooms).toEqual(plain.rooms);
+    expect(expanded(upper)).toEqual(expanded(plain));
     expect(upper.exits).toEqual(plain.exits);
     const ground = egress(
       house(
@@ -240,7 +271,7 @@ suite("egress across storeys", () => {
         STAIR_DOWN,
       ),
     );
-    expect(ground.rooms).toEqual(plain.rooms);
+    expect(expanded(ground)).toEqual(expanded(plain));
     expect(ground.exits).toEqual(plain.exits);
     // The same door with no balcony drawn outside it is a way out.
     const bare = egress(
@@ -351,6 +382,17 @@ const threeStoreys = (
     stair id=s2 at (6500,1000) size 1000x3400 dir down
     ${top}
   }
+}
+`;
+
+/** A house with one room inside a walled yard. */
+const yard = (extra: string): string => `plan "Y" {
+  units mm
+  wall id=yard exterior thickness 200 { (0,0) (14000,0) (14000,10000) (0,10000) close }
+  wall id=shell exterior thickness 200 { (2000,2000) (8000,2000) (8000,7000) (2000,7000) close }
+  room id=hall at (2000,2000) size 6000x5000 label "Hall" uses hall
+  door id=front on hall.right at center width 1000 swing into hall
+  ${extra}
 }
 `;
 
@@ -500,16 +542,6 @@ suite("egress: what is no way out", () => {
     expect(must(row(one, "living"))).toEqual(["room:entry", "door:d_front"]);
   });
 
-  /** A house with one room inside a walled yard. */
-  const yard = (extra: string): string => `plan "Y" {
-  units mm
-  wall id=yard exterior thickness 200 { (0,0) (14000,0) (14000,10000) (0,10000) close }
-  wall id=shell exterior thickness 200 { (2000,2000) (8000,2000) (8000,7000) (2000,7000) close }
-  room id=hall at (2000,2000) size 6000x5000 label "Hall" uses hall
-  door id=front on hall.right at center width 1000 swing into hall
-  ${extra}
-}
-`;
   it("leaves a walled yard by its gate, and names the yard and the gate", () => {
     const shut = egress(yard(""));
     expect(shut.exits).toEqual([]);
@@ -689,7 +721,42 @@ suite("egress laws", () => {
   /** Every claim of a row, checked against the row's own routes. */
   const check = (e: EgressFacts, where: string): void => {
     const link = (s: { via: string; kind: string }): string => `${s.kind}:${s.via}`;
-    for (const r of e.rooms) {
+    const nodes = e.nodes!;
+    const steps = e.steps!;
+    expect(steps.length, where).toBeLessThanOrEqual(3 * nodes.length);
+    expect(new Set(steps.map((s) => JSON.stringify(s))).size, where).toBe(steps.length);
+    for (const [i, node] of nodes.entries()) {
+      expect(node.must_pass.length).toBeLessThanOrEqual(1);
+      for (const parent of node.must_pass) {
+        expect(parent).toBeGreaterThanOrEqual(0);
+        expect(parent).toBeLessThan(i);
+      }
+    }
+    for (const [i, s] of steps.entries()) {
+      expect(["door", "opening", "stair", "escalator"]).toContain(nodes[s.via]!.kind);
+      expect(s.to === null).toBe(s.next === null);
+      if (s.next !== null) expect(s.next).toBeLessThan(i);
+    }
+    for (const room of e.rooms) {
+      expect(room.must_pass.length).toBeLessThanOrEqual(1);
+      const r = expand(e, room);
+      const paths = room.routes.map((head) => {
+        const path = new Set<number>();
+        for (let i: number | null = head; i !== null; ) {
+          const step: EgressStep = steps[i]!;
+          path.add(step.via);
+          if (step.to !== null) path.add(step.to);
+          i = step.next;
+        }
+        return path;
+      });
+      if (paths.length === 2) {
+        // Compare node indices, so even a flight used in opposite directions would count.
+        const common = [...paths[0]!].filter((n) => paths[1]!.has(n));
+        const required: number[] = [];
+        for (let ref = room.must_pass; ref.length; ref = nodes[ref[0]]!.must_pass) required.push(ref[0]);
+        expect(common, where).toEqual(required);
+      }
       const at = `${where} ${r.level ?? ""} ${r.id}`;
       expect(r.second_route, at).toBe(r.routes.length === 2);
       expect(r.hops === null, at).toBe(r.routes.length === 0);
@@ -773,8 +840,9 @@ suite("egress laws", () => {
     const s = describe(src, { ...(world ? { world } : {}), facts: ["egress"] });
     if (!s.ok) return "not ok";
     const e = s.egress!;
-    type L = { key: string; a: string; b: string };
-    const links: L[] = [];
+    const links: Edge[] = [];
+    expect(e.omitted).toBeUndefined();
+    expect(e.rooms.length).toBe((s.levels ?? [s]).reduce((n, l) => n + l.rooms.length, 0));
     expect(e.exits.map((x) => (x.level === undefined ? x.door : `${x.level}:${x.door}`))).toEqual(ways);
     const exits = new Set(ways);
     for (const l of s.levels ?? [s]) {
@@ -784,7 +852,9 @@ suite("egress laws", () => {
         const key = `${edge.kind}:${edge.doorId}:${level ?? ""}`;
         const way = level === undefined ? edge.doorId : `${level}:${edge.doorId}`;
         if (edge.ambiguous) continue;
-        const [a, b] = edge.between.map((n) => (rooms.has(n) ? `${level ?? ""}|${n}` : exits.has(way) ? "OUT" : null));
+        const [a, b] = edge.between.map((n) =>
+          rooms.has(n) ? `room:${level ?? ""}|${n}` : exits.has(way) ? "OUT" : null,
+        );
         if (a == null || b == null) {
           // A door with no room behind it that is no way out: nowhere, when the plan's author says so here.
           if (nowhere.includes(way)) continue;
@@ -804,11 +874,18 @@ suite("egress laws", () => {
           return "a stop in no room";
         links.push({
           key: `stair:${c.id}:${lo.level},${hi.level}`,
-          a: `${lo.level}|${lo.room}`,
-          b: `${hi.level}|${hi.room}`,
+          a: `room:${lo.level}|${lo.room}`,
+          b: `room:${hi.level}|${hi.room}`,
         });
       }
     }
+    cuts(e, links);
+    return null;
+  };
+
+  type Edge = { key: string; a: string; b: string; oneWay?: boolean };
+  const cuts = (e: EgressFacts, links: Edge[]): void => {
+    expect(e.omitted).toBeUndefined();
     /** Links from `from` to the outside without `link` and `place`; -1 when there is no way. */
     const dist = (from: string, link?: string, place?: string): number => {
       const seen = new Map([[from, 0]]);
@@ -816,7 +893,7 @@ suite("egress laws", () => {
       for (const p of queue) {
         if (p === "OUT") return seen.get(p)!;
         for (const l of links) {
-          if (l.key === link || (l.a !== p && l.b !== p)) continue;
+          if (l.key === link || (l.a !== p && (l.oneWay || l.b !== p))) continue;
           const q = l.a === p ? l.b : l.a;
           if (q === place || seen.has(q)) continue;
           seen.set(q, seen.get(p)! + 1);
@@ -826,36 +903,44 @@ suite("egress laws", () => {
       return -1;
     };
     const places = [...new Set(links.flatMap((l) => [l.a, l.b]))].filter((p) => p !== "OUT");
-    for (const r of e.rooms) {
+    for (const r of expanded(e)) {
       const at = `${r.level ?? ""} ${r.id}`;
-      const from = `${r.level ?? ""}|${r.id}`;
+      const from = `room:${r.level ?? ""}|${r.id}`;
       const d = dist(from);
       expect(r.hops, at).toBe(d === -1 ? null : d);
-      if (d === -1) continue;
+      if (d === -1) {
+        expect(r.must_pass, at).toEqual([]);
+        expect(r.routes, at).toEqual([]);
+        expect(r.second_route, at).toBe(false);
+        continue;
+      }
       const cut = [
         ...links.filter((l) => dist(from, l.key) === -1).map((l) => l.key),
-        ...places.filter((p) => p !== from && dist(from, undefined, p) === -1).map((p) => `room:${p}`),
+        ...places.filter((p) => p !== from && dist(from, undefined, p) === -1),
       ];
       const said = r.must_pass.map((n) =>
-        n.kind === "room" ? `room:${n.level ?? ""}|${n.id}` : `${n.kind}:${n.id}:${n.levels ?? n.level ?? ""}`,
+        n.kind === "room" || n.kind === "courtyard"
+          ? `${n.kind}:${n.level ?? ""}|${n.id}`
+          : `${n.kind}:${n.id}:${n.levels ?? n.level ?? ""}`,
       );
       expect([...said].sort(), at).toEqual([...cut].sort());
       // No single link cuts the room off exactly when it is shown two routes, each a walk of this graph.
-      expect(r.second_route, at).toBe(!cut.some((k) => !k.startsWith("room:")));
+      expect(r.second_route, at).toBe(!links.some((l) => cut.includes(l.key)));
       for (const rt of r.routes) {
         let p = from;
         for (const step of rt) {
-          const q = step.to_kind === "outside" ? "OUT" : `${step.level ?? ""}|${step.to}`;
+          const q = step.to_kind === "outside" ? "OUT" : `${step.to_kind}:${step.level ?? ""}|${step.to}`;
           const joins = links.some(
             (l) =>
-              l.key.startsWith(`${step.kind}:${step.via}:`) && ((l.a === p && l.b === q) || (l.a === q && l.b === p)),
+              l.key.startsWith(`${step.kind}:${step.via}:`) &&
+              ((l.a === p && l.b === q) || (!l.oneWay && l.a === q && l.b === p)),
           );
           expect(joins, `${at}: ${p} to ${q} by ${step.via}`).toBe(true);
           p = q;
         }
+        expect(p, at).toBe("OUT");
       }
     }
-    return null;
   };
 
   it("agrees with a graph rebuilt from access.edges, each place and link taken away in turn", () => {
@@ -866,6 +951,7 @@ suite("egress laws", () => {
       if (why !== null) beyond[rel] = why;
     }
     expect(beyond).toEqual(ORACLE_BEYOND);
+    expect(Object.keys(EXAMPLE_FILES).length - 1 - Object.keys(beyond).length).toBeGreaterThanOrEqual(40);
     const both =
       "door id=d1 on p1 at 3000 width 900 swing into bed\n  door id=d2 on p2 at 3000 width 900 swing into bed";
     const pair =
@@ -881,6 +967,28 @@ suite("egress laws", () => {
     ] as ReadonlyArray<readonly [string, readonly string[], (readonly string[])?]>)
       expect(oracle(src, ways, nowhere), src).toBeNull();
   }, 60_000);
+
+  it("rebuilds the complete cut set through one-way flights and a walled yard, including rooms with no route", () => {
+    const floor: Edge[] = [
+      { key: "door:front:1", a: "room:1|hall", b: "OUT" },
+      { key: "door:dk:1", a: "room:1|hall", b: "room:1|kit" },
+      { key: "door:db:2", a: "room:2|bed", b: "room:2|land" },
+    ];
+    for (const dir of ["up", "down"]) {
+      const es = `escalator id=es at (1500,1000) size 1000x5000 dir ${dir}`;
+      const [a, b]: [string, string] = dir === "down" ? ["room:2|land", "room:1|hall"] : ["room:1|hall", "room:2|land"];
+      const e = egress(house(es, es));
+      expect(e.rooms).toHaveLength(4);
+      cuts(e, [...floor, { key: "escalator:es:1,2", a, b, oneWay: true }]);
+    }
+    const front = { key: "door:front:", a: "room:|hall", b: "courtyard:|@front" };
+    const gate = { key: "door:gate:", a: "courtyard:|@front", b: "OUT" };
+    const gap = { key: "opening:gap:", a: "courtyard:|@front", b: "OUT" };
+    const open = "door id=gate on yard at 3000 width 1200";
+    cuts(egress(yard("")), [front]);
+    cuts(egress(yard(open)), [front, gate]);
+    cuts(egress(yard(`${open}\n  opening id=gap at (14000,5000) width 1500 wall yard`)), [front, gate, gap]);
+  });
 
   it("does not change when one storey is turned, flipped or moved", () => {
     const body = `
@@ -954,44 +1062,101 @@ suite("egress laws", () => {
   const ring = (k: number): string => gridPlan(k, 2, (x) => ({ right: true, down: x === 0 || x === k - 1 }), [OUT1]);
   const MAX_STEPS = 5_000_000;
 
-  it("charges what it prints: a chain of rooms lists each room's whole way out, or nothing", () => {
-    // 100 rooms in a chain: the last must pass 199 things, all rows together 10,000.
+  it("stores a chain once while retaining all 10,000 compulsory crossings in 100 rooms", () => {
     const small = egress(snake(10));
     expect(small.omitted).toBeUndefined();
-    expect(Math.max(...small.rooms.map((r) => r.must_pass.length))).toBe(199);
-    expect(small.rooms.reduce((n, r) => n + r.must_pass.length, 0)).toBe(10_000);
+    const rows = expanded(small);
+    expect(Math.max(...rows.map((r) => r.must_pass.length))).toBe(199);
+    expect(rows.reduce((n, r) => n + r.must_pass.length, 0)).toBe(10_000);
+    expect(small.nodes).toHaveLength(200);
+    expect(small.steps).toHaveLength(100);
     expect(JSON.stringify(small).length).toBeLessThan(MAX_STEPS);
-    // 400 rooms in a chain would list 160,000: omitted before any of it is made.
-    const s = describe(snake(20), { facts: ["egress"] });
-    expect(s.ok).toBe(true);
-    expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [] });
+    const large = egress(snake(20));
+    expect(large.rooms).toHaveLength(400);
+    expect(large.steps).toHaveLength(400);
+    expect(must(row(large, "r0_19"))).toHaveLength(799);
   }, 30_000);
 
-  it("charges what it prints: a ring of rooms shows each room both ways round, or nothing", () => {
-    const small = egress(ring(100));
-    expect(small.omitted).toBeUndefined();
-    const far = row(small, "r99_1");
-    expect(far.second_route).toBe(false);
-    expect(must(far)).toEqual(["room:r0_0", "door:out1"]);
-    expect(JSON.stringify(small).length).toBeLessThan(MAX_STEPS);
-    const s = describe(ring(200), { facts: ["egress"] });
-    expect(s.ok).toBe(true);
-    expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [] });
+  it("keeps the shortest route around a ring separate from its two compulsory crossings", () => {
+    for (const n of [100, 200]) {
+      const e = egress(ring(n));
+      expect(e.omitted).toBeUndefined();
+      const far = row(e, `r${n - 1}_1`);
+      expect(far.second_route).toBe(false);
+      expect(must(far)).toEqual(["room:r0_0", "door:out1"]);
+      expect(far.routes[0]).toHaveLength(n + 1);
+      expect(e.steps).toHaveLength(2 * n);
+      expect(JSON.stringify(e).length).toBeLessThan(MAX_STEPS);
+    }
   }, 30_000);
 
-  it("shares one budget between the storeys of a building", () => {
-    // One ring of 200 rooms fits; the same ring on each of two storeys, joined by a stair, does not.
+  it("bounds bytes on each doubling of a chain, a ring and a ring with two exits", () => {
+    for (const plan of [
+      (n: number) => gridPlan(n, 1, () => ({ right: true, down: false }), [OUT1]),
+      (n: number) => ring(n / 2),
+      (n: number) =>
+        gridPlan(n / 2, 2, (x) => ({ right: true, down: x === 0 || x === n / 2 - 1 }), [
+          OUT1,
+          `door id=out2 on r${n / 2 - 1}_1.right at center width 900`,
+        ]),
+    ]) {
+      let previous = 0;
+      for (const n of [16, 32, 64]) {
+        const src = plan(n);
+        const { egress: e, ...rest } = describe(src, { facts: ["egress"] });
+        expect(rest.ok).toBe(true);
+        expect(JSON.stringify(rest)).toBe(JSON.stringify(describe(src)));
+        expect(e!.rooms).toHaveLength(n);
+        expect(e!.steps).toHaveLength(n * e!.exits.length);
+        expect(e!.rooms.every((r) => r.routes.length === e!.exits.length)).toBe(true);
+        const bytes = Buffer.byteLength(JSON.stringify(e));
+        if (previous) expect(bytes).toBeLessThan(2.2 * previous);
+        previous = bytes;
+      }
+    }
+  }, 30_000);
+
+  it("finds two disjoint routes through a mesh of cycles and three exits", () => {
+    const src = gridPlan(4, 4, () => ({ right: true, down: true }), [
+      OUT1,
+      "door id=out2 on r3_3.right at center width 900",
+      "door id=out3 on r0_3.left at center width 900",
+    ]);
+    const e = egress(src);
+    expect(e.rooms.filter((r) => r.second_route)).toHaveLength(16);
+    check(e, "mesh");
+    expect(oracle(src, ["out1", "out2", "out3"])).toBeNull();
+  });
+
+  it("shares suffixes within a building of two rings joined by a stair", () => {
     const body = (stair: string): string =>
       ring(100).split("\n").slice(2, -2).concat(`  stair id=st at (500,500) size 1000x2000 dir ${stair}`).join("\n");
     expect(egress(ring(100)).omitted).toBeUndefined();
     const two = `plan "Two" {\n  units mm\n  height 2800\n  level 1 "G" {\n${body("up")}\n  }\n  level 2 "F" {\n${body("down")}\n  }\n}\n`;
-    const s = describe(two, { facts: ["egress"] });
-    expect(s.ok, JSON.stringify(s.diagnostics.slice(0, 2))).toBe(true);
-    expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [] });
+    const e = egress(two);
+    expect(e.rooms).toHaveLength(400);
+    expect(e.steps).toHaveLength(400);
+    expect(must(row(e, "r99_1", 2))).toEqual(["room:r0_0", "stair:st", "room:r0_0", "door:out1"]);
   }, 30_000);
 
-  it("is omitted whole past the step budget, and leaves the rest of the summary as it was", () => {
-    const src = snake(20);
+  // The former 400-room omission controls now fit. Each exit repeats the room id, so
+  // 40 exits on each of two storeys print (40 + room + node) * 2 * 60,000 characters in ids alone.
+  const wide = (doors: number, floors: number): string => {
+    const body = `    wall id=w exterior thickness 200 { (0,0) (100000,0) }
+    room id=${"r".repeat(60_000)} at (0,0) size 100000x4000 label "" uses hall
+    for i in 0..${doors} {
+      door at (1000 + i * 1000,0) width 800
+    }`;
+    const levels = Array.from({ length: floors }, (_, i) => `  level ${i + 1} {\n${body}\n  }`);
+    return `plan "Wide" {\n  units mm\n${levels.join("\n")}\n}\n`;
+  };
+
+  it("charges the output before printing and shares one step budget across storeys", () => {
+    expect(egress(wide(40, 1)).exits).toHaveLength(40);
+    const near = egress(wide(39, 2));
+    expect(near.exits).toHaveLength(78);
+    expect(JSON.stringify(near).length).toBeLessThan(MAX_STEPS);
+    const src = wide(40, 2);
     const s = describe(src, { facts: ["egress"] });
     expect(s.ok).toBe(true);
     expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [] });

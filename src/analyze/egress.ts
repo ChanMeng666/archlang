@@ -9,7 +9,7 @@
  * each enclosed courtyard (places to stand and to cross to another door, never the outside), and
  * one node for the outside. Its links are the connectors `describe().access.edges` reports on each
  * storey (doors, pairs of leaves, cased openings, the openings a demolished wall leaves), read as
- * `egressWalk` (`src/analyze.ts`) reads them, and one link per pair of adjacent stops of every
+ * `egressWalk` (`egress-walk.ts`) reads them, and one link per pair of adjacent stops of every
  * stair and escalator (`verticalConnections`), from the room a person boards it in to the room
  * they step off in. An escalator that carries one way is walked that way only.
  *
@@ -30,22 +30,17 @@
  * room (the stair is walked between its stops; the stop is joined to nothing it stands on, so a
  * stair outside is no route here).
  *
- * **Must pass** ({@link EgressRoom.must_pass}). The places, connectors and flights on EVERY route
- * from the room to the outside, nearest first: the room's dominators in the graph with the arcs
- * reversed and the outside as root (Cooper, Harvey and Kennedy, "A Simple, Fast Dominance
- * Algorithm", 2001), with a connector a node like a room, so a door is named as a room is.
+ * **Must pass** ({@link EgressRoom.must_pass}). Follow immediate dominators toward the outside
+ * in the reversed graph rooted there. A connector is a node like a room, including each flight
+ * separately. The two independent spanning trees share exactly the dominators on their paths
+ * from a given room. Thus the pair shares no connector iff the chain holds no connector. Even
+ * then the two routes may cross the same hall. With a compulsory connector show one shortest
+ * route instead. Each of the three trees supplies at most one step per place, shared by every
+ * room that takes the same way from there.
  *
- * **A second route** ({@link EgressRoom.second_route}). Two routes that share no connector exist
- * exactly when no connector is in `must_pass` (Menger's theorem with each connector of capacity
- * one and each place unbounded). They may share a room, so two doors into one hall are two
- * routes; they share no place exactly when `must_pass` is empty. `routes` shows the pair, found as
- * two augmenting paths of a unit flow; otherwise the one shortest route.
- *
- * **Bounded by the step meter**, the output included: building the graph, each arc a search looks
- * along and each step of the dominator intersection is charged, and every item of `must_pass`,
- * `routes`, `exits` and `not_walked` is charged one step per character JSON prints of it BEFORE it
- * is made (a chain of n rooms lists n²/2 items). Past the budget the fact is `omitted: "budget"`,
- * as it is where a storey's demolished walls were too many to read (`access.open_runs_omitted`).
+ * **Bounded by the step meter**, including graph walks, path compression and printed items.
+ * Charge names and space for keys and indices before allocation. Past the budget the fact is
+ * `omitted: "budget"`, also used when demolished walls exceed the `access.open_runs_omitted` limit.
  * Pure and deterministic: places in storey then source order, links in edge order then shaft
  * order, every search visiting them in that order. No coordinate is compared with the page here,
  * so the fact does not change when the plan is turned or mirrored.
@@ -66,8 +61,8 @@ export type EgressLinkKind = "door" | "opening" | "stair" | "escalator";
 /**
  * What a place of the egress graph is: a room; a `balcony` or `deck` (a group of slabs that touch
  * is one place, named and typed by its first slab in source order, which need not be the slab a
- * given door opens onto); a `courtyard` (open air inside a closed `exterior` wall ring, its id the
- * innermost such ring's); or `no-room` (its id the shaft's), the stop of a stair or escalator that
+ * given door opens onto); a `courtyard` (open air inside a closed `exterior` wall ring, named by the
+ * surface or first connector into it); or `no-room` (its id the shaft's), the stop of a stair or escalator that
  * stands in no room, which a route passes only between two of its flights.
  */
 export type EgressPlaceKind = "room" | "balcony" | "deck" | "courtyard" | "no-room";
@@ -79,16 +74,18 @@ export interface EgressNode {
   id: string;
   level?: number;
   levels?: [number, number];
+  /** Index in `nodes` of the next compulsory node, or empty when only the outside remains. */
+  must_pass: [] | [number];
 }
 
-/** One step of a route: through `via`, into `to` (absent when `to_kind` is `"outside"`). */
+/** A shared route suffix. Indices are zero-based within this building's fact. */
 export interface EgressStep {
-  via: string;
-  kind: EgressLinkKind;
-  to_kind: EgressPlaceKind | "outside";
-  to?: string;
-  /** The storey of `to`, on a plan that declares levels. */
-  level?: number;
+  /** Connector or flight in `nodes`. */
+  via: number;
+  /** Destination place in `nodes`, or null for outside. */
+  to: number | null;
+  /** Remaining route in `steps`, or null at the exit. */
+  next: number | null;
 }
 
 /** One room's egress facts. */
@@ -99,12 +96,12 @@ export interface EgressRoom {
   uses: UseKind[];
   /** Connectors and flights on the shortest route outside, a count and no distance; `null` when there is none. */
   hops: number | null;
-  /** Everything on every route outside, nearest first. Empty with no route. */
-  must_pass: EgressNode[];
+  /** Index in `nodes` of the first compulsory node. Empty with none or no route. */
+  must_pass: [] | [number];
   /** Is there a second route that shares no connector or flight with the first? */
   second_route: boolean;
-  /** Two routes sharing no connector when `second_route`, else the shortest route, else none. */
-  routes: EgressStep[][];
+  /** Heads in `steps`: two connector-disjoint routes, else the shortest route, else none. */
+  routes: number[];
   /** Why there is no route: nothing drawn leads outside, or only a lift does. */
   no_route?: "no-way-out" | "lift-only";
 }
@@ -144,6 +141,10 @@ export interface EgressFacts {
   omitted?: "budget" | "enclosure";
   exits: EgressExit[];
   rooms: EgressRoom[];
+  /** Places and links that reach outside, excluding outside itself. Absent only on omission. */
+  nodes?: EgressNode[];
+  /** Routes shared across rooms, with each suffix written once. Absent only on omission. */
+  steps?: EgressStep[];
   /** Present only when something is not walked. */
   not_walked?: EgressNotWalked[];
 }
@@ -182,9 +183,8 @@ interface Link {
 }
 
 const OUT = 0;
-const LINK_KINDS: ReadonlySet<string> = new Set<EgressLinkKind>(["door", "opening", "stair", "escalator"]);
-/** The most characters JSON prints of a number-valued key and its punctuation, per item of a list. */
-const ITEM_CHARS = 96;
+// Space for fixed keys, numbers, references and punctuation, in addition to the names.
+const ITEM_CHARS = 128;
 /** Charge an item of a printed list before it is made: its names, and the keys around them. */
 const chargeItem = (...names: Array<string | undefined>): void => {
   let n = ITEM_CHARS;
@@ -197,9 +197,9 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
   const places: Place[] = [{ kind: "outside", id: "", storey: -1 }];
   const links: Link[] = [];
   const notWalked: EgressNotWalked[] = [];
-  const skip = (row: EgressNotWalked): void => {
-    chargeItem(row.id, row.reason);
-    notWalked.push(row);
+  const skip = (kind: EgressNotWalked["kind"], id: string, reason: EgressNotWalked["reason"], si?: number): void => {
+    chargeItem(id, reason);
+    notWalked.push({ kind, id, ...(si === undefined ? {} : levelOf(si)), reason });
   };
   const byKey = new Map<string, number>();
   const placeOf = (storey: number, key: string, make: () => Omit<Place, "storey">): number => {
@@ -267,7 +267,7 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
       return;
     }
     const walk = egressWalk(s.edges, s.ir, { tol: s.tol, notWayIn: s.notWayIn, fromBelow: fromBelow[si]!, faces });
-    for (const x of walk.skipped) skip({ kind: x.kind, id: x.id, ...levelOf(si), reason: x.why });
+    for (const x of walk.skipped) skip(x.kind, x.id, x.why, si);
     for (const l of walk.links)
       links.push({
         kind: l.kind,
@@ -287,8 +287,7 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
   // Links: one per pair of adjacent stops of every shaft. A shaft drawn on one storey joins nothing.
   const joined = new Set(connections.map((c) => c.id));
   storeys.forEach((s, si) => {
-    for (const v of verticalsOf(s.ir))
-      if (!joined.has(v.id)) skip({ kind: v.kind, id: v.id, ...levelOf(si), reason: "on-one-storey" });
+    for (const v of verticalsOf(s.ir)) if (!joined.has(v.id)) skip(v.kind, v.id, "on-one-storey", si);
   });
   if (connections.length > 0) {
     const indexOf = new Map(storeys.map((s, si) => [s.level, si]));
@@ -296,7 +295,7 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
       storeys[si]!.ir.elements.find((e): e is RVertical => isVertical(e) && e.id === id);
     for (const c of connections) {
       chargeSteps(c.stops.length);
-      if (c.kind === "elevator") skip({ kind: "elevator", id: c.id, reason: "lift" });
+      if (c.kind === "elevator") skip("elevator", c.id, "lift");
       const kind = c.kind;
       const standing = (stop: (typeof c.stops)[number], toward: "below" | "above"): number => {
         const si = indexOf.get(stop.level)!;
@@ -304,8 +303,7 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
         const known = room === null ? undefined : byKey.get(`${si}\u0000room\u0000${room}`);
         if (known !== undefined) return known;
         const key = `shaft\u0000${c.id}`;
-        if (kind !== "elevator" && !byKey.has(`${si}\u0000${key}`))
-          skip({ kind, id: c.id, ...levelOf(si), reason: "stop-in-no-room" });
+        if (kind !== "elevator" && !byKey.has(`${si}\u0000${key}`)) skip(kind, c.id, "stop-in-no-room", si);
         return placeOf(si, key, () => ({ kind: "no-room", id: c.id }));
       };
       c.stops.forEach((stop, i) => {
@@ -358,152 +356,94 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
   const shortest = towardOut((i) => walk[i]!);
   const withLifts = links.some((l) => l.kind === "elevator") ? towardOut(() => true) : shortest;
 
-  const idom = dominators(P, links, walk, at, shortest.dist);
-  /** A row of `must_pass`, charged by what it prints before it is made. */
-  const nodeOf = (n: number): EgressNode => {
-    chargeItem(n < P ? places[n]!.id : links[n - P]!.id);
-    if (n < P) {
-      const p = places[n]!;
-      return {
-        kind: p.kind as EgressPlaceKind,
-        id: p.id,
-        ...levelOf(p.storey),
-      };
+  const { order, pre, idom, blue, red, blocked } = routeTrees(P, links, walk, at);
+  // Omit the root from the table. Each dominator precedes its children in DFS preorder.
+  const index = (n: number): number => pre[n]! - 1;
+  const nodes: EgressNode[] = [];
+  for (let k = 1; k < order.length; k++) {
+    const n = order[k]!;
+    const item = n < P ? places[n]! : links[n - P]!;
+    chargeItem(item.id);
+    const d = idom[n]!;
+    const must_pass: EgressNode["must_pass"] = d === OUT ? [] : [index(d)];
+    const kind = item.kind as EgressNode["kind"];
+    if ("upper" in item && item.upper !== undefined) {
+      const levels: [number, number] = [storeys[item.storey]!.level!, storeys[item.upper]!.level!];
+      nodes.push({ kind, id: item.id, levels, must_pass });
+    } else {
+      nodes.push({ kind, id: item.id, ...levelOf(item.storey), must_pass });
     }
-    const l = links[n - P]!;
-    if (l.upper === undefined) return { kind: l.kind as EgressLinkKind, id: l.id, ...levelOf(l.storey) };
-    const [lo, hi] = [storeys[l.storey]!.level, storeys[l.upper]!.level];
-    return {
-      kind: l.kind as EgressLinkKind,
-      id: l.id,
-      ...(lo !== undefined && hi !== undefined ? { levels: [lo, hi] as [number, number] } : {}),
+  }
+
+  const steps: EgressStep[] = [];
+  const lengths: number[] = [];
+  const suffix = new Map<string, number>();
+  // Each tree walks only as far as its first known suffix, then fills in the missing heads
+  // backwards. Intern across trees too: a single-route room may join either of a hall's routes.
+  const route = (first: (p: number) => number) => {
+    chargeSteps(P);
+    const head = new Int32Array(P).fill(-1);
+    return (src: number): number => {
+      const pending: number[] = [];
+      let to = src;
+      while (to !== OUT && head[to] === -1) {
+        chargeSteps(1);
+        pending.push(to);
+        to = other(first(to), to);
+      }
+      while (pending.length) {
+        chargeSteps(1);
+        const p = pending.pop()!;
+        const via = index(P + first(p));
+        const next = to === OUT ? null : head[to]!;
+        const key = `${via}:${to}:${next}`;
+        let h = suffix.get(key);
+        if (h === undefined) {
+          chargeItem();
+          h = steps.length;
+          steps.push({ via, to: to === OUT ? null : index(to), next });
+          lengths.push(next === null ? 1 : lengths[next]! + 1);
+          suffix.set(key, h);
+        }
+        head[p] = h;
+        to = p;
+      }
+      return head[src]!;
     };
   };
-  /** A step of a route, charged by what it prints before it is made. */
-  const step = (i: number, to: number): EgressStep => {
-    const l = links[i]!;
-    const p = places[to]!;
-    chargeItem(l.id, p.id);
-    return {
-      via: l.id,
-      kind: l.kind as EgressLinkKind,
-      ...(to === OUT
-        ? { to_kind: "outside" as const }
-        : {
-            to_kind: p.kind as EgressPlaceKind,
-            to: p.id,
-            ...levelOf(p.storey),
-          }),
-    };
-  };
+  const shortestRoute = route((p) => shortest.next[p]!);
+  const blueRoute = route((p) => blue[p]! - P);
+  const redRoute = route((p) => red[p]! - P);
 
-  // The unit flow two routes are read from, cleared after each room: 1 is a → b, -1 is b → a.
-  const flow = new Int8Array(links.length);
-  /** Push one more unit from `src` to the outside along a shortest residual path; false when none. */
-  // One search's marks, told from the last search's by its number, so none is cleared or made again.
-  const via = new Int32Array(P);
-  const mark = new Int32Array(P);
-  const queue = new Int32Array(P);
-  let search = 0;
-  const augment = (src: number): boolean => {
-    search++;
-    mark[src] = search;
-    queue[0] = src;
-    let filled = 1;
-    for (let h = 0; h < filled && mark[OUT] !== search; h++) {
-      const p = queue[h]!;
-      chargeSteps(at[p]!.length + 1);
-      for (const i of at[p]!) {
-        if (!walk[i]) continue;
-        const l = links[i]!;
-        const forward = l.a === p;
-        const f = flow[i]!;
-        // Along the link where it is free and carries that way, or back along a unit already pushed.
-        const open = forward ? f === -1 || (f === 0 && l.ab) : f === 1 || (f === 0 && l.ba);
-        const q = forward ? l.b : l.a;
-        if (!open || mark[q] === search) continue;
-        mark[q] = search;
-        via[q] = i;
-        queue[filled++] = q;
-      }
-    }
-    if (mark[OUT] !== search) return false;
-    for (let q = OUT; q !== src; ) {
-      const i = via[q]!;
-      const l = links[i]!;
-      const forward = l.b === q;
-      flow[i] = (flow[i]! + (forward ? 1 : -1)) as -1 | 0 | 1;
-      q = forward ? l.a : l.b;
-    }
-    return true;
-  };
-  /** One route of the flow from `src`, its units taken out; a room passed twice is passed once. */
-  const peel = (src: number): EgressStep[] => {
-    // The links taken and the places stood in, in order; `stoodAt` is a place's index among them.
-    const taken: number[] = [];
-    const stood: number[] = [src];
-    stoodAt[src] = 0;
-    for (let p = src; p !== OUT; ) {
-      chargeSteps(at[p]!.length + 1);
-      const i = at[p]!.find((k) => (links[k]!.a === p ? flow[k] === 1 : flow[k] === -1))!;
-      flow[i] = 0;
-      p = other(i, p);
-      const again = stoodAt[p]!;
-      if (again !== -1) {
-        // Back in a place already stood in: the loop is cut out.
-        chargeSteps(stood.length - again);
-        for (let k = again + 1; k < stood.length; k++) stoodAt[stood[k]!] = -1;
-        taken.length = again;
-        stood.length = again + 1;
-        continue;
-      }
-      stoodAt[p] = stood.length;
-      taken.push(i);
-      stood.push(p);
-    }
-    for (const q of stood) stoodAt[q] = -1;
-    return taken.map((i, k) => step(i, stood[k + 1]!));
-  };
-  const stoodAt = new Int32Array(P).fill(-1);
-
-  const rooms: EgressRoom[] = roomRows.map(({ place, room }) => {
-    const uses = roomUses(room);
+  const rooms = roomRows.map(({ place, room }): EgressRoom => {
     chargeItem(room.id);
-    chargeSteps(ITEM_CHARS + 16 * uses.size);
+    const uses = roomUses(room);
+    chargeSteps(ITEM_CHARS + 24 * uses.size);
     const base = { id: room.id, ...levelOf(places[place]!.storey), uses: [...uses] };
-    if (shortest.dist[place] === -1) {
+    const hops = shortest.dist[place]!;
+    if (hops === -1) {
       return {
         ...base,
         hops: null,
         must_pass: [],
         second_route: false,
         routes: [],
-        no_route: withLifts.dist[place] === -1 ? ("no-way-out" as const) : ("lift-only" as const),
+        no_route: withLifts.dist[place] === -1 ? "no-way-out" : "lift-only",
       };
     }
-    const mustPass: EgressNode[] = [];
-    for (let n = idom[place]!; n !== OUT && n !== -1; n = idom[n]!) mustPass.push(nodeOf(n));
-    const second = !mustPass.some((n) => LINK_KINDS.has(n.kind));
-    let routes: EgressStep[][];
-    if (second && augment(place) && augment(place)) {
-      const [r1, r2] = [peel(place), peel(place)];
-      routes = r2.length < r1.length ? [r2, r1] : [r1, r2];
+    const second = !blocked[place];
+    chargeSteps(second ? 24 : 12);
+    let routes: number[];
+    if (second) {
+      const a = blueRoute(place);
+      const b = redRoute(place);
+      // Shorter first, then the first connector in source order.
+      const diff = lengths[a]! - lengths[b]! || blue[place]! - red[place]!;
+      routes = diff <= 0 ? [a, b] : [b, a];
     } else {
-      routes = [[]];
-      for (let p = place; p !== OUT; ) {
-        const i = shortest.next[p]!;
-        p = other(i, p);
-        routes[0]!.push(step(i, p));
-      }
+      routes = [shortestRoute(place)];
     }
-    flow.fill(0);
-    return {
-      ...base,
-      hops: shortest.dist[place]!,
-      must_pass: mustPass,
-      second_route: routes.length === 2,
-      routes,
-    };
+    return { ...base, hops, must_pass: nodes[index(place)]!.must_pass, second_route: second, routes };
   });
 
   const exits: EgressExit[] = [];
@@ -522,24 +462,20 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
   return {
     exits,
     rooms,
+    nodes,
+    steps,
     ...(notWalked.length > 0 ? { not_walked: notWalked } : {}),
   };
 }
 
 /**
- * The immediate dominator of every node that reaches the outside, in the graph with its arcs
- * reversed and the outside as root; -1 for the root and for a node that does not reach it. Nodes are
- * the places `0..P-1` then the links `P..`: a person in place `p` enters link `i` where it carries
- * from `p`, and leaves it into its other end.
+ * Root the reversed graph at the outside. Nodes 0..P-1 are places, P+i is link i, so even
+ * the two directions through a door encounter the same node. Return immediate dominators
+ * and two trees whose routes share only compulsory nodes.
  */
-function dominators(
-  P: number,
-  links: readonly Link[],
-  walk: readonly boolean[],
-  at: readonly number[][],
-  dist: Int32Array,
-): Int32Array {
+function routeTrees(P: number, links: readonly Link[], walk: readonly boolean[], at: readonly number[][]) {
   const N = P + links.length;
+  chargeSteps(16 * N);
   /** The nodes a person can be in just before `n`, walking outward: `n`'s successors from the root. */
   const before = (n: number): number[] => {
     chargeSteps(n < P ? at[n]!.length + 1 : 2);
@@ -556,59 +492,97 @@ function dominators(
     const l = links[n - P]!;
     return [...(l.ab ? [l.b] : []), ...(l.ba ? [l.a] : [])];
   };
-  // Postorder of a depth-first walk from the root, without recursion.
-  const order: number[] = [];
-  const post = new Int32Array(N).fill(-1);
-  const seen = new Uint8Array(N);
-  const stack: Array<{ n: number; next: number[]; k: number }> = [{ n: OUT, next: before(OUT), k: 0 }];
-  seen[OUT] = 1;
-  while (stack.length > 0) {
-    const top = stack[stack.length - 1]!;
+  // DFS preorder in the reversed graph. A node visited from OUT has a way out.
+  const order = [OUT];
+  const pre = new Int32Array(N).fill(-1);
+  const parent = new Int32Array(N);
+  const stack = [{ n: OUT, next: before(OUT), k: 0 }];
+  pre[OUT] = 0;
+  while (stack.length) {
     chargeSteps(1);
-    if (top.k < top.next.length) {
-      const m = top.next[top.k++]!;
-      // A place that does not reach the outside is never entered from it.
-      if (seen[m] || (m < P && dist[m] === -1)) continue;
-      seen[m] = 1;
-      stack.push({ n: m, next: before(m), k: 0 });
-    } else {
-      post[top.n] = order.length;
-      order.push(top.n);
+    const top = stack[stack.length - 1]!;
+    if (top.k === top.next.length) {
       stack.pop();
+      continue;
     }
+    const n = top.next[top.k++]!;
+    if (pre[n] !== -1) continue;
+    parent[n] = top.n;
+    pre[n] = order.length;
+    order.push(n);
+    stack.push({ n, next: before(n), k: 0 });
   }
-  const idom = new Int32Array(N).fill(-1);
-  idom[OUT] = OUT;
-  const meet = (x: number, y: number): number => {
-    while (x !== y) {
+
+  // Lengauer–Tarjan. A semidominator of v is the earliest vertex that reaches v through
+  // vertices numbered later than v. Save the last edge of such a path as well as its start.
+  const semi = new Int32Array(N);
+  const last = new Int32Array(N);
+  const relative = new Int32Array(N);
+  const bucket: number[][] = Array.from({ length: N }, () => []);
+  const ancestor = new Int32Array(N).fill(-1);
+  const label = new Int32Array(N);
+  const path: number[] = [];
+  const earlier = (x: number, y: number): boolean => pre[x]! < pre[y]!;
+  // Among linked vertices from v up to (excluding) the unlinked root, find one with
+  // earliest semi. Compress the path iteratively, keeping that minimum on each shortcut.
+  const best = (v: number): number => {
+    let x = v;
+    while (ancestor[ancestor[x]!] !== -1) {
       chargeSteps(1);
-      while (post[x]! < post[y]!) {
-        chargeSteps(1);
-        x = idom[x]!;
-      }
-      while (post[y]! < post[x]!) {
-        chargeSteps(1);
-        y = idom[y]!;
-      }
+      path.push(x);
+      x = ancestor[x]!;
     }
-    return x;
+    while (path.length) {
+      chargeSteps(1);
+      x = path.pop()!;
+      const a = ancestor[x]!;
+      if (earlier(semi[label[a]!]!, semi[label[x]!]!)) label[x] = label[a]!;
+      ancestor[x] = ancestor[a]!;
+    }
+    return label[v]!;
   };
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (let k = order.length - 2; k >= 0; k--) {
-      const n = order[k]!;
-      let best = -1;
-      for (const m of after(n)) {
-        chargeSteps(1);
-        if (post[m] === -1 || idom[m] === -1) continue;
-        best = best === -1 ? m : meet(m, best);
-      }
-      if (best !== -1 && idom[n] !== best) {
-        idom[n] = best;
-        changed = true;
+  for (let k = order.length - 1; k >= 0; k--) {
+    const v = order[k]!;
+    // All proper descendants of v are linked now. Resolve the minima on (semi[w], w].
+    chargeSteps(1 + bucket[v]!.length);
+    for (const w of bucket[v]!) relative[w] = best(w);
+    if (v === OUT) break;
+    semi[v] = parent[v]!;
+    last[v] = parent[v]!;
+    for (const u of after(v)) {
+      if (pre[u] === -1) continue;
+      const s = earlier(u, v) ? u : semi[best(u)]!;
+      if (earlier(s, semi[v]!)) {
+        semi[v] = s;
+        last[v] = u;
       }
     }
+    bucket[semi[v]!]!.push(v);
+    label[v] = v;
+    ancestor[v] = parent[v]!;
   }
-  idom[OUT] = -1;
-  return idom;
+
+  // Georgiadis–Tarjan, independent spanning trees from semidominators. One parent is the
+  // DFS parent and the other the last edge above. When the relative dominator has a lower
+  // semi, inherit its immediate dominator and give the last edge the opposite colour.
+  // The paths to v then meet exactly at its dominators, even with one-way escalators.
+  const idom = new Int32Array(N);
+  const blue = new Int32Array(N);
+  const red = new Int32Array(N);
+  const lastBlue = new Uint8Array(N);
+  const blocked = new Uint8Array(P);
+  for (let k = 1; k < order.length; k++) {
+    chargeSteps(1);
+    const v = order[k]!;
+    const r = relative[v]!;
+    const direct = semi[r] === semi[v];
+    const d = direct ? semi[v]! : idom[r]!;
+    idom[v] = d;
+    lastBlue[v] = direct || !lastBlue[r] ? 1 : 0;
+    blue[v] = lastBlue[v] ? last[v]! : parent[v]!;
+    red[v] = lastBlue[v] ? parent[v]! : last[v]!;
+    // A mandatory place may itself have a mandatory door further out.
+    if (v < P) blocked[v] = d >= P ? 1 : blocked[d]!;
+  }
+  return { order, pre, idom, blue, red, blocked };
 }
