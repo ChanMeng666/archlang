@@ -92,6 +92,21 @@ suite("the served and live facts line", () => {
     });
   }
 
+  it("accepts spaces alone and leaves out a missing net total on a named storey", () => {
+    const source = split.replace("uses kitchen", "uses entry");
+    const summary = describe(source);
+    expect(summary.ok).toBe(true);
+    const floor = { ...summary, totals: { ...summary.totals } };
+    delete floor.totals.net_floor_area_m2;
+    const html = prerenderFacts(source, floor, 2, escapeHtml);
+    expect(html).toContain('data-areas="all spaces · 9 m² centreline"');
+    const text = servedFacts(row(html));
+    expect(text).toBe(
+      "4 lines of ArchLang → 2 spaces (hall, entry) · floor area 9 m² (to wall centre lines, all spaces) · level 2",
+    );
+    expect(text).toMatch(FACTS_LINE);
+  });
+
   it("rejects partial, mislabelled or malformed facts in the smoke and boot checks", () => {
     const html = row(prerenderFacts(split, describe(split), null, escapeHtml));
     for (const bad of [

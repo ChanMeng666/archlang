@@ -294,8 +294,15 @@
   color: var(--ink-muted);
   text-align: right;
 }
-/* facts line — always-visible plan totals under the preview (facts-strip.ts). */
+/* Wrap the lede at the same width for pending, plain and split facts. At the
+   wrap point the plan has already been drawn but its counts are still unknown. */
 .facts {
+  flex: 1 1 26rem;
+  min-width: 0;
+  max-width: 100%;
+  height: 34px;
+  position: relative;
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
@@ -311,10 +318,6 @@
    width, card SR4c) is cut at its end with an ellipsis instead of wrapping, so the stage's foot,
    and the stage above it, keep their height from plan to plan. The end is the storey, which the
    storey switcher also shows; the whole line is still the element's text. */
-.facts {
-  min-width: 0;
-  max-width: 100%;
-}
 .facts .facts-line {
   min-width: 0;
   max-width: 100%;
@@ -329,14 +332,6 @@
   text-overflow: ellipsis;
 }
 
-/* Wrap the lede at the same width for pending, plain and split facts. At the
-   wrap point the plan has already been drawn but its counts are still unknown. */
-.facts {
-  flex: 1 1 26rem;
-  position: relative;
-  container-type: inline-size;
-  height: 34px;
-}
 .facts-line[tabindex] {
   cursor: help;
 }
