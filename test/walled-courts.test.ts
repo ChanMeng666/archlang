@@ -65,7 +65,9 @@ const house = (s: Yard, t: Turn = TURNS[0]!): string => `plan "House" {
 const access = (src: string) => describePlan(src).access;
 const closedOf = (src: string): Record<string, string> =>
   Object.fromEntries(
-    access(src).edges.flatMap((e) => (e.closedGround === undefined ? [] : [[e.doorId, e.closedGround]])),
+    access(src).edges.flatMap(
+      (e): Array<[string, string]> => (e.closedGround === undefined ? [] : [[e.doorId, e.closedGround]]),
+    ),
   );
 const codes = (src: string): string[] => lint(src).map((d) => d.code);
 /** The room doors `egress` reads as a way out. */
