@@ -37,7 +37,7 @@ export const KNOWN: readonly Known[] = [
     rows: "all",
     card: CARD,
     says: " became ",
-    why: "the wall fabric's outline starts at another vertex and runs the other way after a move that changes how many digits a wall face's coordinate has (99900 against 100100): `chainLoops` in `src/geometry/joinery.ts` picks the start by sorting the vertex keys as text. The drawn shape is the same and the bytes are not. Changing the order moves every SVG pin, so it is not this table's to change. These readers are not excused from the move: they are held to the same law with every list sorted (`reorderViolations`), and a failure of that is a finding of its own. The CLI and MCP suites do not run this move (`noAcross`): they print what these three return.",
+    why: "the wall fabric's outline starts at another vertex and runs the other way after a move that changes how many digits a wall face's coordinate has (99900 against 100100): `chainLoops`, `canonicalRotation` and `finishLoops` in `src/geometry/joinery.ts` order the vertex keys as text. The drawn shape is the same and the bytes are not. Left as it is by decision: the picture is the same, and re-pinning 2,167 rows for the order of points would hide a real change among them. These readers are not excused from the move: they are held to the same law with every list sorted (`reorderViolations`), and a failure of that is a finding of its own. The CLI and MCP suites do not run this move (`noAcross`): they print what these three return.",
   },
 ];
 

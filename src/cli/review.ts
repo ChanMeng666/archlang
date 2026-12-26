@@ -28,6 +28,7 @@ import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RRoom, RWall, ResolvedElement } from "../ir.js";
 import { diagnosticLocator } from "../diagnostic-element.js";
 import { roomRing } from "../geometry/room-ring.js";
+import { echoLabel } from "../element-name.js";
 import { fmt2 } from "../num-format.js";
 import { textWidth } from "../text-metrics.js";
 import { xmlText } from "../text-safe.js";
@@ -465,7 +466,8 @@ export function reviewSheetAndWarnings(
       const m = /^Rooms "(.*)" and "(.*)" overlap$/.exec(d.message);
       const held = "element" in a ? a.element.id : undefined;
       for (const name of m ? [m[1]!, m[2]!] : []) {
-        const named = rooms.filter((r) => r.label === name);
+        // The message quotes a long label cut, so it is compared as quoted.
+        const named = rooms.filter((r) => echoLabel(r) === name);
         if (named.length === 1) {
           if (named[0]!.id !== held) ringFor(named[0]!, mark);
         } else if (!named.some((r) => r.id === held) && mark.unringed === undefined)

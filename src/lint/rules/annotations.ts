@@ -215,7 +215,7 @@ import { openingName, wallNamed } from "../element-phrases.js";
 import type { LintContext, LintRule } from "../context.js";
 import { citeOverprint } from "../overprint-ref.js";
 import type { LabelPart, OverprintItemJson, OverprintKind } from "../../diagnostic-json.js";
-import { echoLabel, echoName, writtenLabel } from "../../element-name.js";
+import { ECHO_NAME_MAX, echoLabel, echoName, writtenLabel } from "../../element-name.js";
 
 type TextPrim = Extract<ScenePrim, { t: "text" }>;
 
@@ -878,7 +878,7 @@ export const annotationOverlap: LintRule = {
       const pinned = room.labelAt !== undefined;
       const moveOr = movable.length > 0 ? `, or move ${byId}` : "";
       const tight = e.wall || e.outside;
-      const clearPoint = `\`label "${echoLabel(room) ?? (room.label === "" ? "" : "…")}" at (x,y)\``;
+      const clearPoint = `\`${labelClause(room)} at (x,y)\``;
       // AL6: the same report as data, beside the warning (`overprint-ref.ts`): the room's label, and
       // each thing under it with the texts of the label that thing is under (`parts`), as found.
       const about: OverprintItemJson & { text: string } = { kind: "room-label", room: room.id, text: labelText(room) };
@@ -933,7 +933,7 @@ export const annotationOverlap: LintRule = {
       const pieces = nb.hits.map(symbolWord);
       const labelWords = nb.over.map((l) =>
         l.isName
-          ? `the name "${l.prim.value}"`
+          ? `the name "${echoName(l.prim.value)}"`
           : `the area figure (${plainArea(l.prim.value)}) of ${ctx.nameOf(l.room)}`,
       );
       // A section mark or a ground surface's text is in no room: "in" goes right after the pieces.
@@ -943,7 +943,7 @@ export const annotationOverlap: LintRule = {
       const markWords = nb.marks.map((m) => `the mark of section ${m.name}`);
       const groundWords = nb.ground.map((g) =>
         g.isName
-          ? `the name "${g.prim.value}" of the ${g.el.surface}`
+          ? `the name "${echoName(g.prim.value)}" of the ${g.el.surface}`
           : `the area figure (${plainArea(g.prim.value)}) of ${groundWord(g.el)}`,
       );
       const things = mixed
@@ -959,7 +959,7 @@ export const annotationOverlap: LintRule = {
       }[kind];
       const labelled = nb.over[0]?.room ?? nb.leaders[0];
       const firstMove = pinnedLabel
-        ? `Move the \`label "${echoLabel(pinnedLabel.room) ?? ""}" at (x,y)\` point of ${roomRef(ctx, pinnedLabel.room)} clear of it`
+        ? `Move the \`${labelClause(pinnedLabel.room)} at (x,y)\` point of ${roomRef(ctx, pinnedLabel.room)} clear of it`
         : nb.hits.length > 0
           ? `Move ${listOf(nb.hits.map(symbolWithId))} clear of it`
           : labelled !== undefined
@@ -1049,7 +1049,7 @@ export const annotationOverlap: LintRule = {
         ...ln.marks.map((m) => `the mark of section ${m.name}`),
         ...ln.ground.map((g) =>
           g.isName
-            ? `the name "${g.prim.value}" of the ${g.el.surface}`
+            ? `the name "${echoName(g.prim.value)}" of the ${g.el.surface}`
             : `the area figure (${plainArea(g.prim.value)}) of ${groundWord(g.el)}`,
         ),
       ]);
@@ -1091,7 +1091,7 @@ export const annotationOverlap: LintRule = {
       const things = listOf(
         co.over.map((l) =>
           l.isName
-            ? `the name "${l.prim.value}"`
+            ? `the name "${echoName(l.prim.value)}"`
             : `the area figure (${plainArea(l.prim.value)}) of ${ctx.nameOf(l.room)}`,
         ),
       );
@@ -1110,7 +1110,7 @@ export const annotationOverlap: LintRule = {
       const labelled = [...covered.keys()];
       const moves = labelled.map((r) =>
         r.labelAt !== undefined
-          ? `move the \`label "${echoLabel(r) ?? ""}" at (x,y)\` point of ${roomRef(ctx, r)} clear of it`
+          ? `move the \`${labelClause(r)} at (x,y)\` point of ${roomRef(ctx, r)} clear of it`
           : `give the label of ${roomRef(ctx, r)} a clear point with \`label "…" at (x,y)\``,
       );
       const move = listOf(moves);
@@ -1272,7 +1272,7 @@ export const thicknessUnplaced: LintRule = {
       const remedies = [
         ...under.map((r) =>
           r.labelAt !== undefined
-            ? `move the \`label "${echoLabel(r) ?? ""}" at (x,y)\` point of ${roomRef(ctx, r)} clear of it`
+            ? `move the \`${labelClause(r)} at (x,y)\` point of ${roomRef(ctx, r)} clear of it`
             : `give the label of ${roomRef(ctx, r)} a clear point with \`label "…" at (x,y)\``,
         ),
         `move what stands along that wall${named}`,
@@ -1357,6 +1357,13 @@ const groundWord = (g: ROutdoor): string => (g.label ? `the ${g.surface} "${echo
  * handle to edit by, and the hint keeps the kind word instead ("the basin").
  */
 const idAuthored = (el: ResolvedElement): boolean => (el as { _idAuthored?: boolean })._idAuthored === true;
+
+/**
+ * The room's `label` clause for a hint to copy: as written, or `label "…"`, the placeholder, where the
+ * room has none or its name is too long to quote. A cut name copied back would rename the room.
+ */
+const labelClause = (r: RRoom): string =>
+  `label "${r.label !== undefined && r.label.length <= ECHO_NAME_MAX ? r.label : "…"}"`;
 
 /** A room as a hint names it: by its authored id, else as the message does. */
 const roomRef = (ctx: LintContext, r: RRoom): string => (idAuthored(r) ? `room \`${r.id}\`` : ctx.nameOf(r));

@@ -63,7 +63,7 @@ import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
 import { maxOf, minOf } from "../../many.js";
-import { pieceName } from "../../element-name.js";
+import { pieceName, writtenLabel } from "../../element-name.js";
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */
 export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance): void {
@@ -303,6 +303,7 @@ export const furnClearance: LintRule = {
       if (unsized && appliances && ctx.rules.frontBodyDepthMm !== null) ctx.skip("unsized-column");
       let gap = clear;
       let gn: string | undefined;
+      let whole = "";
       let column: RColumn | undefined;
       let named: RFurniture | undefined;
       // The nearest piece among them, for a column that closes the front only together with it.
@@ -319,10 +320,12 @@ export const furnClearance: LintRule = {
         const name = g.kind === "column" ? "column" : pieceName(g);
         if (g.kind !== "column" && (!beside || distance < beside.gap)) beside = { piece: g, gap: distance };
         // At equal depths a piece is named before a column (columns come last), and pieces by the
-        // printed name, independent of declaration order.
-        if (gn === undefined || distance < gap || (distance === gap && g.kind !== "column" && name < gn)) {
+        // whole name (the printed one may be cut), independent of declaration order.
+        const key = g.kind === "column" ? "column" : (writtenLabel(g) ?? g.category);
+        if (gn === undefined || distance < gap || (distance === gap && g.kind !== "column" && key < whole)) {
           gap = distance;
           gn = name;
+          whole = key;
           column = g.kind === "column" ? g : undefined;
           named = g.kind === "column" ? undefined : g;
         }

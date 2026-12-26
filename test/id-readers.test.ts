@@ -17,6 +17,27 @@ const CALL = /(?<![.\w])(?!echoName\b)(\w+)\(\s*nameOrId\(\w+\)\s*[,)]/;
 /** The fallback written out, `??` or `||`: each site that did so chose for itself how to read `label ""` (card RM9.590). */
 const RAW = /\blabel (?:\?\?|\|\|) (?:[\w.]+\.)?(?:id|path|category)\b/;
 
+/** A test of whether an element HAS a label, which `label ""` passes. Copying the field (`label: r.label`, `evalStr`) decides nothing. */
+const HAS = /\.label [!=]== undefined/;
+const COPIES = /label: [\w.]+\.label\b|evalStr\(/;
+
+/** The sites that ask it, each for something other than the name: an outdoor draws its area figure, a source keeps its clause. */
+const HAS_LABEL: Record<string, string[]> = {
+  "src/elements/furniture.ts": ["notes an unknown category only on a piece with no label clause"],
+  "src/elements/outdoor.ts": ["draws the area figure"],
+  "src/elements/route.ts": ["counts the text drawn"],
+  "src/format.ts": ["prints the source"],
+  "src/ir/sheet.ts": ["finds the routes that draw a text"],
+  "src/lint/rules/annotations.ts": ["finds the surfaces that draw a figure", "writes the clause to copy"],
+  "src/lsp-ids.ts": ["finds a room read by its id, with the empty labels beside it", "says which of the two it is"],
+  "src/parser.ts": ["copies the field"],
+  "src/plan-json/check-graph.ts": ["indexes the rooms of a graph"],
+  "src/plan-json/emit.ts": ["prints the source", "prints the source", "prints the source"],
+  "src/plan-json/from-json.ts": ["checks the type", "checks the type", "checks the type"],
+  "src/scene-build.ts": ["groups what a surface draws"],
+  "src/sheet-tables.ts": ["lists a surface whose figure is drawn"],
+};
+
 /**
  * The sites that take the name without calling a reader on that line, and what each does with it.
  * `prints`: the name goes into a message, a table or a list, where a renamed id is the same text
@@ -40,12 +61,14 @@ describe("RM9.53: every place the compiler reads a room's name with its id as th
   const direct = new Map<string, string[]>();
   const indirect: Record<string, number> = {};
   const raw: string[] = [];
+  const has: Record<string, number> = {};
   for (const file of walkFiles("src", (n) => n.endsWith(".ts")).map((p) => p.replace(/\\/g, "/"))) {
     readFileSync(file, "utf8")
       .split("\n")
       .forEach((line, i) => {
         if (/^\s*(\*|\/\/)/.test(line)) return;
         if (RAW.test(line)) raw.push(`${file}:${i + 1}`);
+        if (HAS.test(line) && !COPIES.test(line)) has[file] = (has[file] ?? 0) + 1;
         if (!READ.test(line)) return;
         const callee = CALL.exec(line)?.[1];
         if (callee) direct.set(callee, [...(direct.get(callee) ?? []), `${file}:${i + 1}`]);
@@ -57,6 +80,14 @@ describe("RM9.53: every place the compiler reads a room's name with its id as th
     expect(raw).toEqual([]);
     expect(RAW.test("const name = r.label ?? r.id;")).toBe(true);
     expect(RAW.test("f.label || f.category")).toBe(true);
+  });
+
+  it('no other place asks whether there is a label, which `label ""` answers yes', () => {
+    expect(has).toEqual(Object.fromEntries(Object.entries(HAS_LABEL).map(([f, v]) => [f, v.length])));
+    const asks = (line: string): boolean => HAS.test(line) && !COPIES.test(line);
+    expect(asks("const name = r.label !== undefined ? quote(r.label) : phrase(r);")).toBe(true);
+    expect(asks("e._idAuthored === true || (e as ROutdoor).label !== undefined")).toBe(true);
+    expect(asks("...(r.label !== undefined ? { label: r.label } : {}),")).toBe(false);
   });
 
   it("each function called on one is a reader a rename compares", () => {

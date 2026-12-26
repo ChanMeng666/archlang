@@ -5946,8 +5946,11 @@ warning: `W_CJK_FONT_MISSING` when the CJK package was left out (e.g.
 SVG output is unaffected either way: it uses the viewer's own fonts.
 
 **PNG size.** A plan with no `paper` is drawn at one pixel per millimetre unless `--width` or
-`--scale` says otherwise. A PNG may hold 1,000,000,000 pixels. A larger one is refused with exit 3,
-and the message names a width that fits. The size is never changed for you.
+`--scale` says otherwise. Drawing it takes about 8 bytes of memory a pixel. A PNG may hold
+1,000,000,000 pixels; a larger one is refused with exit 3, and the message names a width that fits.
+A large one under that limit can still run out of memory: a square plan 23 m across with no `paper`
+is about 950,000,000 pixels, some 8 GB. Set `--width` for a plan that size. The size is never changed
+for you.
 
 **Room outlines in DXF.** CLI and Playground plan exports put one closed `LWPOLYLINE` per
 room on the non-plotting layer `A-AREA`. Measure this layer alone for centreline areas. The

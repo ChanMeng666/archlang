@@ -385,9 +385,11 @@ export interface OutdoorSchedule {
 }
 
 /** A surface the schedule lists: one whose id the author wrote, or that carries a label. An auto id
- *  names nothing a reader wrote, so a surface with only that is left out. */
+ *  names nothing a reader wrote, so a surface with only that is left out. `label ""` counts, as it does for
+ *  the drawing, which prints that surface's area figure (`src/elements/outdoor.ts`): what the sheet measures,
+ *  the schedule lists, by its id. */
 const listedOutdoor = (e: { kind: string }): e is ROutdoor =>
-  e.kind === "outdoor" && ((e as ROutdoor)._idAuthored === true || writtenLabel(e as ROutdoor) !== undefined);
+  e.kind === "outdoor" && ((e as ROutdoor)._idAuthored === true || (e as ROutdoor).label !== undefined);
 
 /** A sum of rounded rows, rounded again: the figure a reader can add up from the drawn cells. */
 const rowSum = (rows: readonly OutdoorScheduleRow[]): number => r2(rows.reduce((s, r) => s + r.area_m2, 0));

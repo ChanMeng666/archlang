@@ -1,5 +1,6 @@
 /** names (RM9.590) — `label ""` is no name wherever a name is read, and a diagnostic quotes a long name cut. */
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   compile,
@@ -34,7 +35,7 @@ describe("the one reading of a name", () => {
     ]);
   });
 
-  it("cuts a name only past the limit, and never inside a character", () => {
+  it("cuts a name only past the limit, and never inside a surrogate pair", () => {
     const at = "x".repeat(ECHO_NAME_MAX);
     expect(echoName(at)).toBe(at);
     expect(echoName(`${at}y`)).toBe(`${at}…`);
@@ -88,6 +89,21 @@ describe('a room written `label ""` reads as the same room with no label', () =>
     expect(empty.svg).toBe(none.svg);
   });
 
+  it("the outdoor schedule lists a surface whose area figure is drawn, and totals it", () => {
+    const yard = (clause: string) => `plan "S" {
+  schedule outdoor
+  room id=a at (0,0) size 3000x3000 label "A"
+  outdoor lawn at (4000,0) size 5000x4000 ${clause}
+  outdoor deck id=t at (0,4000) size 3000x2000
+}`;
+    const texts = (clause: string) =>
+      [...compile(yard(clause), { noCache: true }).svg.matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1]);
+    expect(texts('label ""')).toEqual(expect.arrayContaining(["20.0 m²", "lawn_1", "20.00", "26.00"]));
+    // With no label there is no figure on the drawing, and no row.
+    expect(texts("")).toContain("6.00");
+    for (const t of ["20.0 m²", "lawn_1", "20.00", "26.00"]) expect(texts("")).not.toContain(t);
+  });
+
   it("a diff names it by its id", () => {
     const d = diffPlans(flat("nook", 'label ""'), flat("other", 'label ""'));
     const text = d.summary.join("\n");
@@ -122,7 +138,7 @@ describe('a room written `label ""` reads as the same room with no label', () =>
   });
 });
 
-describe("a diagnostic never quotes a name of 60 thousand characters", () => {
+describe("a lint or compile warning of these plans quotes a name of 60 thousand characters cut", () => {
   // Every way a name gets into a message: a bedroom with no window and a way too narrow, two rooms that
   // overlap, a bed over a table, a ground surface over the building.
   const text = (n: number, c = "x") => c.repeat(n);
@@ -136,6 +152,35 @@ describe("a diagnostic never quotes a name of 60 thousand characters", () => {
   furniture wc at (900,1200) size 400x700 label "${text(n, c)}"
   outdoor lawn at (2000,-1000) size 4000x3000 label "${text(n, c)}"`,
     ).replace(DERIVED, WRITTEN);
+  it("cuts it under a call-out's figure and line, and a chain's figure, and offers no cut name to copy", () => {
+    const drum = readFileSync("test/defect-corpus/annotation-collisions/radius-over-label.arch", "utf8");
+    const long = (c: string) => c.repeat(LONG);
+    const chain = `plan "D" {
+  dims auto all
+  room id=a at (0,0) size 3000x3000 label "${long("A")}" at (3000,200)
+  room id=b at (3000,0) size 3000x3000 label "${long("B")}" at (3000,2800)
+  outdoor lawn at (-3000,-3000) size 12000x12000 label "${long("G")}"
+  walls from rooms exterior 200 partition 100
+}`;
+    for (const [src, says] of [
+      [drum.replace('"Pavilion"', `"${long("P")}"`), ["The radius call-out", "The line of the radius call-out"]],
+      [chain, ["The figure", "The name"]],
+    ] as const) {
+      expect(compile(src, { noCache: true }).errors).toEqual([]);
+      const found = lint(src).filter((d) => d.code === "W_ANNOTATION_OVERLAP");
+      for (const start of says)
+        expect(
+          found.some((d) => d.message.startsWith(start)),
+          start,
+        ).toBe(true);
+      const texts = found.flatMap((d) => [d.message, ...(d.hints ?? [])]);
+      for (const t of texts) expect(t.length).toBeLessThan(4 * ECHO_NAME_MAX + 1500);
+      const clauses = texts.flatMap((t) => t.match(/`label "[^"]*" at \(x,y\)`/g) ?? []);
+      expect(clauses.length).toBeGreaterThan(0);
+      expect(new Set(clauses)).toEqual(new Set(['`label "…" at (x,y)`']));
+    }
+  }, 30_000);
+
   for (const profile of LINT_PROFILE_NAMES)
     for (const [name, c, bytes] of [
       ["ascii", "x", 1],
