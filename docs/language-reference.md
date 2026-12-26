@@ -2433,7 +2433,7 @@ plan "Slide both" {
 }
 ```
 
-**A `garage` door takes no clause at all**, and each refusal is its own argument. `hinge`
+**A `garage` door takes `lift` and no other clause**, and each refusal is its own argument. `hinge`
 and `slide` because the leaf travels **up**, not around a jamb and not along the wall.
 `swing` because the panel parks overhead *inside the building*, and which side that is is a
 fact about the plan rather than a choice: the resolver probes one wall thickness off each
@@ -2445,10 +2445,41 @@ intermediate position a plan can draw, so a clause that changed nothing would be
 design.
 
 The overhead projection is a rectangle the width of the opening and half that deep, capped at
-1200 mm so a wide double door does not throw a two-metre dashed band across the cars. It is
+1200 mm so a wide double door does not throw a two-metre dashed band across the cars. A door that
+writes `lift` draws the panel's own depth instead. It is
 **dashed**, which is the drawing's standing convention for anything above the cut plane —
 the same statement an `upper_cabinet`, a [`roof`](#roof--the-eaves-projection-line-v129) eaves line and a [`void`](#void--a-hole-in-the-floor-v129)
 make.
+
+**`lift standard|high <mm>|vertical`** says where the panel of a sectional `garage` door goes when it
+opens, and the plan draws how far it reaches into the room, from the inner face of the wall. The clause stands
+on the door's own line, `<mm>` included; on the next line `lift` is a name or a call:
+
+| written | the panel | depth drawn |
+| --- | --- | --- |
+| no `lift` | not stated | half the width, at most 1200 mm |
+| `lift standard` | turns level at the head | the door's `head` |
+| `lift high <mm>` | goes `<mm>` up the wall above the head, then turns level | the `head` less `<mm>` |
+| `lift vertical` | goes straight up the wall | none: the closed panel and its two ticks stay |
+
+`<mm>` counts from the head of the opening up to where the panel turns level; a clear height above
+the finished floor is the `head` plus it. The depth is the panel's alone, with no allowance for
+track or springs, and no figure is printed on the plan. `standard` and `high` need a `head` written
+on the door, because a depth drawn from the default head would look measured; a door without one, a
+length of 0 or one that is not below the `head` is [`E_DOOR_LIFT`](error-codes.md#e_door_lift). The panel is
+drawn whole even where the room is shallower, across the wall opposite and past it. `describe --json`
+reports `lift` on such a door, with `overhead_depth_mm` beside the `clear_depth_mm` it has to fit in
+([Analysis](analysis.md)); no lint rule compares the two.
+
+```arch
+plan "Sectional door" {
+  units mm
+  height 5000
+  wall id=shell exterior thickness 240 { (120,120) (5430,120) (5430,8880) (120,8880) close }
+  room id=hall at (120,120) size 5310x8760 label "Hall"
+  door garage id=gate at (2775,120) width 3500 wall shell lift high 1200 head 3500
+}
+```
 
 A `glazed_sliding` door is a terrace or patio door. It takes the `slide` and `open` clauses of
 the sliding family, and it counts as a door in the access graph, the schedule and `describe`.
@@ -4785,7 +4816,8 @@ and only the upper room changes, `lock.lowest_only` contains `a` and `lock.ok` c
 The report omits `lock.lowest_only` when no checked id repeats above the lowest storey.
 
 `describe --facts depends` adds `depends.keeps[]` (every keep on the top-level `depends`, a
-storey's own on its `levels[]` entry): the targets, `constrains` (the `let`s and parameters that can move or remove it: what the
+storey's own on its `levels[]` entry): the targets, `constrains` (the `let`s and parameters that can move or remove it; for a component's own keep, the
+plan's names and the `let`s of its body, never a parameter, which stands for what its argument reads: what the
 targets' positions read through their dependencies, the keep's own value, the `if`/`for`/`while`
 conditions around the keep and its targets, and the `let`s those read in turn), `locked: true`
 when there are none (a `--set` then cannot move it through anything `--facts depends` records; a
@@ -5955,6 +5987,13 @@ no embedded font can draw still renders as an empty box, and the CLI names it wi
 warning: `W_CJK_FONT_MISSING` when the CJK package was left out (e.g.
 `--omit=optional`), `W_GLYPH_UNSUPPORTED` for any other script (Thai, Arabic, …).
 SVG output is unaffected either way: it uses the viewer's own fonts.
+
+**PNG size.** A plan with no `paper` is drawn at one pixel per millimetre unless `--width` or
+`--scale` says otherwise. Drawing it takes about 8 bytes of memory a pixel. A PNG may hold
+1,000,000,000 pixels; a larger one is refused with exit 3, and the message names a width that fits.
+A large one under that limit can still run out of memory: a square plan 23 m across with no `paper`
+is about 950,000,000 pixels, some 8 GB. Set `--width` for a plan that size. The size is never changed
+for you.
 
 **Room outlines in DXF.** CLI and Playground plan exports put one closed `LWPOLYLINE` per
 room on the non-plotting layer `A-AREA`. Measure this layer alone for centreline areas. The

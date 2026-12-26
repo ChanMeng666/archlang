@@ -15,7 +15,9 @@
  * values stops at the first difference and draws on one count of `MAX_EVAL_STEPS` for the whole report;
  * past it two arrays are read as different, which can only add an element to `held` or a name to `lets`. The
  * expressions of the elements that stayed are read on the same count ({@link timesZero}), and past it no
- * name is left out for being multiplied by zero.
+ * name is left out for being multiplied by zero. Reading an element's names goes on counting the trace's own
+ * work, so a side can run out here too ({@link BindingChanges.exhausted}): the report is then made again
+ * without the bindings.
  */
 import type { ComponentDef, LetNode, PlanNode, Statement } from "./ast.js";
 import { statementBodies } from "./cursor-walk.js";
@@ -193,6 +195,11 @@ export class BindingChanges {
     this.left -= n;
     return this.left > 0;
   };
+
+  /** A side's trace ran out, while its plan resolved or in a read since: what was read is a part. */
+  get exhausted(): boolean {
+    return this.A.trace.exhausted || this.B.trace.exhausted;
+  }
 
   /** The two sides' storeys numbered `level`. */
   storeys(a: number | undefined, b: number | undefined): StoreyBindings {

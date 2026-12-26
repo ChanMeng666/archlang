@@ -22,6 +22,7 @@ import type { LintContext, LintRule } from "../context.js";
 import { voidPieces } from "../../elements/void.js";
 import { withStorey } from "../element-phrases.js";
 import { mm } from "../measure.js";
+import { pieceName } from "../../element-name.js";
 
 /** One rectangle of floor no piece stands on, and the element it belongs to. */
 export interface FloorGap {
@@ -117,7 +118,7 @@ export const furnitureOnVoid: LintRule = {
           severity: "warning",
           code: "W_FURNITURE_ON_VOID",
           ...ctx.at(piece),
-          message: `Furniture "${piece.label ?? piece.category}" stands on ${what.noun} ${where}: it covers ${mm(ox)} × ${mm(oy)} mm of ${what.of}, and there is no floor there to stand on.`,
+          message: `Furniture "${pieceName(piece)}" stands on ${what.noun} ${where}: it covers ${mm(ox)} × ${mm(oy)} mm of ${what.of}, and there is no floor there to stand on.`,
           hints: [
             `Move or resize it so it clears \`${g.of.id}\` (${span}), or move the ${g.of.kind === "void" ? "void" : g.of.kind === "elevator" ? "lift" : "escalator"}.`,
           ],

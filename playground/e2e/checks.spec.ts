@@ -563,7 +563,6 @@ test.describe("checks", () => {
     await turnOn(page);
     const more = page.locator(".checks-more");
     if (await more.count()) await more.click();
-    const ringsAt: string[] = [];
     for (const m of own) {
       const item = page.locator(`.checks-list button[data-n="${m.n}"]`);
       await expect(item).not.toContainText("Not ringed");
@@ -575,9 +574,11 @@ test.describe("checks", () => {
       await expect(ring).toHaveCount(1);
       await expect.poll(() => seen(page)).toBe(true);
       expect(await viewOf(page)).not.toBe(before);
-      ringsAt.push((await ring.getAttribute("x"))!);
+      // The ring on the page stands round the very room its finding names, and round no other.
+      const [x, w] = [Number(await ring.getAttribute("x")), Number(await ring.getAttribute("width"))];
+      const room = rooms.find((r) => r.id === m.ringed[0]!.id) as { at: { x: number }; size: { w: number } };
+      expect(Math.abs(x + w / 2 - (room.at.x + room.size.w / 2))).toBeLessThan(500);
     }
-    expect(new Set(ringsAt).size).toBe(own.length);
   });
 
   test("over the drawing the list leads with one finding and how many more; the Checks tab lists all", async ({

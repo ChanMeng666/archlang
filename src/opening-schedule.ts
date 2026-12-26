@@ -85,6 +85,7 @@ import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./ex
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { maxOf, minOf } from "./many.js";
+import { nameOrId } from "./element-name.js";
 
 /** One DOOR & WINDOW SCHEDULE line. Every cell is the string drawn, in English; `sheet-tables.ts`
  *  words `width`, `type` and `hand` for a plan with `sheet text`, as it lays them out. */
@@ -160,7 +161,7 @@ function floorIndex(p: Point, boxes: readonly RoomBox[]): number {
 function cellNamer(elements: readonly ResolvedElement[], text: SheetText) {
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
-  const nameOf = new Map(rooms.map((r) => [r.id, r.label ?? r.id]));
+  const nameOf = new Map(rooms.map((r) => [r.id, nameOrId(r)]));
   const named = (ids: readonly string[]): string =>
     ids.length === 0
       ? "-"
@@ -364,7 +365,8 @@ function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, g
     const kind = o.doorKind ?? "hinged";
     const face: 1 | -1 = o.swing === "in" ? 1 : -1;
     let reach = 0;
-    if (kind === "hinged" || kind === "bifold" || kind === "garage") reach = h + o.width;
+    if (kind === "hinged" || kind === "bifold") reach = h + o.width;
+    else if (kind === "garage") reach = h + (o.lift ? o.lift.depth : o.width);
     else if (kind === "double") reach = h + o.width / 2;
     else if (kind === "barn") {
       reach = h + seg.thickness;

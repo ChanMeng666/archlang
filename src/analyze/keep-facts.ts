@@ -67,7 +67,7 @@
  * `constrains` visits each element row and each binding once per target set.
  */
 
-import type { KeepGrade, KeepRef, PlanNode, Statement } from "../ast.js";
+import type { ComponentDef, KeepGrade, KeepRef, PlanNode, Statement } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { type Expr, tryChargeSteps } from "../expr.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
@@ -78,6 +78,7 @@ import { keepRefsOf } from "../keep-refs.js";
 import { COMPASS_DATUM_ALIASES } from "../room-datums.js";
 import { keepRefText } from "../statement-print-placed.js";
 import { type DependsFacts, exprNames, listSteps } from "./depends.js";
+import { statementBodies, statementExprs } from "../cursor-walk.js";
 import { pushAll } from "../many.js";
 
 /** Most implied paths, and most conflict paths, named in one plan's facts. */
@@ -351,96 +352,196 @@ const spanKey = (span: Span | undefined, file: string | undefined): string | und
 const enclosing = (path: string): string | undefined =>
   path.includes(".") ? path.slice(0, path.lastIndexOf(".")) : undefined;
 
-/** What one instance's component binds: a name of its own is not the plan's of that spelling. */
-interface BodyScope {
-  params: ReadonlySet<string>;
+/** What a component's body does with names, read once for each definition. */
+interface BodyNames {
+  /** What the values given to each name it binds or assigns read, itself left out. */
   binds: Map<string, Set<string>>;
+  /** The names a statement reads or assigns where nothing in the body has bound them yet: the plan's,
+   *  unless a parameter. The body can bind the same name (`let W = W + 0`), so one may be in both. */
+  outer: Set<string>;
 }
 
-/** What the plan's statements read beyond their own expressions, gathered in one walk of the
- *  root body and every component body:
- *  - `conditions`: per statement, the names its enclosing `if`, `for` and `while` read;
- *  - `places`: per instance path, what its `place` reads (its `at`, its arguments and the
- *    conditions around it), which every element inside moves with or reads;
- *  - `bindings`: per bound name, the names its `let`s, reassignments and `for` ranges read;
- *  - `scopes`: per instance path, its component's parameters, and what the names its body binds read. */
-function sourceReads(plan: PlanNode): {
-  conditions: Map<string, ReadonlySet<string>>;
-  places: Map<string, Set<string>>;
-  bindings: Map<string, Set<string>>;
-  scopes: Map<string, BodyScope>;
-} {
-  const conditions = new Map<string, ReadonlySet<string>>();
-  const places = new Map<string, Set<string>>();
-  const bindings = new Map<string, Set<string>>();
-  const scopes = new Map<string, BodyScope>();
-  const bind = (name: string, reads: Set<string>, scope?: BodyScope): void => {
-    for (const into of scope ? [bindings, scope.binds] : [bindings]) {
-      const b = into.get(name) ?? new Set<string>();
-      for (const r of reads) if (r !== name) b.add(r);
-      into.set(name, b);
-    }
-  };
-  const walk = (
-    body: readonly Statement[],
-    file: string | undefined,
-    conds: ReadonlySet<string>,
-    prefix: string | undefined,
-    stack: ReadonlySet<string>,
-  ): void => {
-    const scope = prefix ? scopes.get(prefix) : undefined;
+function bodyNamesOf(def: ComponentDef): BodyNames {
+  const out: BodyNames = { binds: new Map(), outer: new Set() };
+  /** How many of the blocks round the statement being read have bound a name. */
+  const bound = new Map<string, number>();
+  const walk = (body: readonly Statement[], here: string[]): void => {
     for (const s of body) {
-      const k = spanKey(s.span, file);
-      if (k && conds.size > 0) conditions.set(k, conds);
-      const more = (exprs: Expr[]): ReadonlySet<string> => new Set([...conds, ...namesIn(exprs)]);
-      switch (s.kind) {
-        case "let":
-        case "assign":
-          bind(s.name, namesIn([s.value]), scope);
-          break;
-        case "for":
-          bind(s.varName, namesIn([s.iter]), scope);
-          walk(s.body, file, more([s.iter]), prefix, stack);
-          break;
-        case "while":
-          walk(s.body, file, more([s.cond]), prefix, stack);
-          break;
-        case "if": {
-          const inner = more([s.cond]);
-          walk(s.then, file, inner, prefix, stack);
-          if (s.else) walk(s.else, file, inner, prefix, stack);
-          break;
-        }
-        case "level":
-        case "zone":
-          walk(s.body, file, conds, prefix, stack);
-          break;
-        case "place": {
-          if (prefix === undefined) break;
-          const path = prefix ? `${prefix}.${s.alias}` : s.alias;
-          places.set(path, new Set([...conds, ...namesIn([s.at.x, s.at.y, ...s.args])]));
-          const def = plan.components.get(s.name);
-          if (def) scopes.set(path, { params: new Set(def.params), binds: new Map() });
-          if (def && !stack.has(s.name)) walk(def.body, def.file, new Set(), path, new Set([...stack, s.name]));
-          break;
-        }
+      const lets = s.kind === "let";
+      // A function may call itself: its own name is bound in its body.
+      const self = lets && s.value.t === "fnlit" ? s.name : undefined;
+      for (const n of namesIn(statementExprs(s))) if (n !== self && !bound.get(n)) out.outer.add(n);
+      if (lets || s.kind === "assign" || s.kind === "for") {
+        const name = s.kind === "for" ? s.varName : s.name;
+        const reads = out.binds.get(name) ?? new Set<string>();
+        for (const n of namesIn([s.kind === "for" ? s.iter : s.value])) if (n !== name) reads.add(n);
+        out.binds.set(name, reads);
+        if (s.kind === "assign" && !bound.get(name)) out.outer.add(name);
+      }
+      const bind = (name: string, block: string[]): void => {
+        bound.set(name, (bound.get(name) ?? 0) + 1);
+        block.push(name);
+      };
+      if (lets) bind(s.name, here);
+      for (const b of statementBodies(s)) {
+        // A `zone` opens no scope.
+        const block = s.kind === "zone" ? here : [];
+        if (s.kind === "for") bind(s.varName, block);
+        walk(b, block);
+        if (block !== here) for (const n of block) bound.set(n, bound.get(n)! - 1);
       }
     }
   };
-  walk(plan.body, undefined, new Set(), "", new Set());
-  // Every component body once more for its own conditions and bindings (an element of a bare
-  // call or a nested scope is reached here); places were followed from the root above.
-  const seen = new Set<unknown>();
-  const comps = (m: ReadonlyMap<string, import("../ast.js").ComponentDef> | undefined): void => {
+  walk(def.body, []);
+  return out;
+}
+
+/** Names, by the body that writes them (undefined: the plan's own statements). */
+type Written = Map<Body | undefined, Set<string>>;
+
+/** The names of `from`, to add to. */
+function namesOf(written: Written, from: Body | undefined): Set<string> {
+  const names = written.get(from) ?? new Set<string>();
+  written.set(from, names);
+  return names;
+}
+
+function note(written: Written, from: Body | undefined, names: Iterable<string>): void {
+  const to = namesOf(written, from);
+  for (const n of names) to.add(n);
+}
+
+/** A component's body as one instance runs it: `place`d there, or called without `place` in it (all such
+ *  calls of one component together). */
+interface Body {
+  names: BodyNames;
+  params: ReadonlySet<string>;
+  /** Of a call without `place`: what each parameter's arguments read, and the conditions round the calls.
+   *  A `place`'s are in {@link SourceReads.places}. */
+  args: Map<string, Written>;
+  calls: Written;
+}
+
+/** What the plan's statements read beyond their own expressions:
+ *  - `conditions`: per statement, the names its enclosing `if`, `for` and `while` read;
+ *  - `places`: per instance path, what its `place` reads (its `at`, its arguments and the
+ *    conditions around it), which every element inside moves with or reads;
+ *  - `bindings`: per bound name, the names its `let`s, reassignments and `for` ranges read, in the plan
+ *    and in every component; `own`, the same of the plan's own statements alone;
+ *  - `bodyAt`: the body a statement was run in, by the instance it stands in and its key. */
+interface SourceReads {
+  conditions: Map<string, ReadonlySet<string>>;
+  places: Map<string, Written>;
+  bindings: Map<string, Set<string>>;
+  own: Map<string, Set<string>>;
+  bodyAt: (path: string | undefined, key: string | undefined) => Body | undefined;
+}
+
+/** `live`: the instances that hold an element or a keep. Only those are followed, so a component that
+ *  places another twice, in a branch never taken, is not walked once for each path it could make. */
+function sourceReads(plan: PlanNode, live: ReadonlySet<string>): SourceReads {
+  const conditions = new Map<string, ReadonlySet<string>>();
+  const places = new Map<string, Written>();
+  const bindings = new Map<string, Set<string>>();
+  const own = new Map<string, Set<string>>();
+  const bodies = new Map<string, Map<ComponentDef, Body>>();
+  const placed = new Map<string, Body>();
+  const defOf = new Map<string, ComponentDef>();
+  const bodyNames = new Map<ComponentDef, BodyNames>();
+  type Components = ReadonlyMap<string, ComponentDef>;
+
+  /** The conditions and the bindings a body writes, and each `place` and call with the conditions round it. */
+  type Call = Extract<Statement, { kind: "place" | "instance" }>;
+  const scan = (
+    body: readonly Statement[],
+    file: string | undefined,
+    def: ComponentDef | undefined,
+    into: readonly Map<string, Set<string>>[],
+  ): [Call, ReadonlySet<string>][] => {
+    const calls: [Call, ReadonlySet<string>][] = [];
+    const bind = (name: string, reads: Set<string>): void => {
+      for (const m of into) {
+        const b = m.get(name) ?? new Set<string>();
+        for (const r of reads) if (r !== name) b.add(r);
+        m.set(name, b);
+      }
+    };
+    const walk = (stmts: readonly Statement[], conds: ReadonlySet<string>): void => {
+      for (const s of stmts) {
+        const k = spanKey(s.span, file);
+        if (k && conds.size > 0) conditions.set(k, conds);
+        if (k && def) defOf.set(k, def);
+        let inner = conds;
+        if (s.kind === "let" || s.kind === "assign") bind(s.name, namesIn([s.value]));
+        else if (s.kind === "for") {
+          bind(s.varName, namesIn([s.iter]));
+          inner = new Set([...conds, ...namesIn([s.iter])]);
+        } else if (s.kind === "while" || s.kind === "if") inner = new Set([...conds, ...namesIn([s.cond])]);
+        else if (s.kind === "place" || s.kind === "instance") calls.push([s, conds]);
+        for (const b of statementBodies(s)) walk(b, inner);
+      }
+    };
+    walk(body, new Set());
+    return calls;
+  };
+  const rootCalls = scan(plan.body, undefined, undefined, [bindings, own]);
+  const callsOf = new Map<ComponentDef, [Call, ReadonlySet<string>][]>();
+  const comps = (m: Components | undefined): void => {
     for (const c of m?.values() ?? []) {
-      if (seen.has(c)) continue;
-      seen.add(c);
-      walk(c.body, c.file, new Set(), undefined, new Set());
+      if (callsOf.has(c)) continue;
+      callsOf.set(c, scan(c.body, c.file, c, [bindings]));
       comps(c.scope);
     }
   };
   comps(plan.components);
-  return { conditions, places, bindings, scopes };
+
+  const bodyOf = (path: string, def: ComponentDef): { body: Body; made: boolean } => {
+    const here = bodies.get(path) ?? new Map<ComponentDef, Body>();
+    bodies.set(path, here);
+    const known = here.get(def);
+    if (known) return { body: known, made: false };
+    const names = bodyNames.get(def) ?? bodyNamesOf(def);
+    bodyNames.set(def, names);
+    const body: Body = { names, params: new Set(def.params), args: new Map(), calls: new Map() };
+    here.set(def, body);
+    return { body, made: true };
+  };
+  const follow = (
+    calls: readonly [Call, ReadonlySet<string>][],
+    from: Body | undefined,
+    map: Components,
+    path: string,
+  ): void => {
+    for (const [s, conds] of calls) {
+      const def = map.get(s.name);
+      if (s.kind === "place") {
+        const to = path ? `${path}.${s.alias}` : s.alias;
+        if (!live.has(to)) continue;
+        const at: Written = places.get(to) ?? new Map();
+        note(at, from, [...conds, ...namesIn([s.at.x, s.at.y, ...s.args])]);
+        places.set(to, at);
+        if (!def) continue;
+        const { body, made } = bodyOf(to, def);
+        placed.set(to, body);
+        if (made) follow(callsOf.get(def) ?? [], body, def.scope ?? map, to);
+      } else if (def) {
+        const { body, made } = bodyOf(path, def);
+        note(body.calls, from, conds);
+        for (const [i, p] of def.params.entries()) {
+          const args: Written = body.args.get(p) ?? new Map();
+          note(args, from, namesIn([s.args[i]]));
+          body.args.set(p, args);
+        }
+        if (made) follow(callsOf.get(def) ?? [], body, def.scope ?? map, path);
+      }
+    }
+  };
+  follow(rootCalls, undefined, plan.components, "");
+  const bodyAt: SourceReads["bodyAt"] = (path, key) => {
+    const def = key === undefined ? undefined : defOf.get(key);
+    return (def && bodies.get(path ?? "")?.get(def)) ?? (path ? placed.get(path) : undefined);
+  };
+  return { conditions, places, bindings, own, bodyAt };
 }
 
 /**
@@ -471,7 +572,12 @@ export function keepFacts(
     storeyByLevel.get(String(level ?? "")) ?? (level === undefined ? storeys[0] : undefined);
 
   // `constrains`: the closure over one storey's depends rows, then the binding chains.
-  const { conditions, places, bindings, scopes } = sourceReads(plan);
+  const live = new Set<string>();
+  for (const st of storeys)
+    for (const e of [...st.ir.elements, ...st.ir.walls])
+      for (let p = e._instance; p && !live.has(p); p = enclosing(p)) live.add(p);
+  for (const k of keeps) for (let p = k.instance; p && !live.has(p); p = enclosing(p)) live.add(p);
+  const { conditions, places, bindings, own: planBindings, bodyAt } = sourceReads(plan, live);
   const axisNames = { x: namesIn(plan.axes?.x ?? []), y: namesIn(plan.axes?.y ?? []) };
   const axisLabels = new Map((storeys[0]?.ir.axes ?? []).map((a) => [a.label, a.axis]));
   const axisNamesOf = (label: string): ReadonlySet<string> => axisNames[axisLabels.get(label) ?? "x"];
@@ -483,10 +589,10 @@ export function keepFacts(
     unknown?: boolean;
   }
   const NOTHING: Reached = { names: new Set(), omitted: true };
-  const withChains = (names: Set<string>): Reached => {
+  const withChains = (names: Set<string>, chains = bindings): Reached => {
     const queue = [...names];
     for (let i = 0; i < queue.length; i++) {
-      const reads = bindings.get(queue[i]!);
+      const reads = chains.get(queue[i]!);
       if (!tryChargeSteps(1 + (reads?.size ?? 0))) return NOTHING;
       for (const n of reads ?? [])
         if (!names.has(n)) {
@@ -497,38 +603,64 @@ export function keepFacts(
     return { names, omitted: false };
   };
   /**
-   * `names` as written in instance `path`, in the plan's terms: a parameter is no name of the plan (the
-   * `place` reads its argument, and says so in `places`), a name the body binds stands with what it reads
-   * there (`inner`), and any other is the plan's (`into`). False when the budget stopped it.
+   * `written` in the plan's terms, for a keep a component's body wrote. A parameter is no name of the plan:
+   * it stands for what the argument reads (a `place` says so in `places`). A name the body binds stands with
+   * what it reads there, and one the body reads before it binds it, or never binds, is the plan's too.
    */
-  const outOf = (path: string, names: Iterable<string>, into: Set<string>, inner: Set<string>): boolean => {
-    const scope = scopes.get(path);
-    const queue = [...names];
-    const seen = new Set<string>();
-    for (let i = 0; i < queue.length; i++) {
-      const n = queue[i]!;
-      if (!tryChargeSteps(1)) return false;
-      if (seen.has(n)) continue;
-      seen.add(n);
-      const own = scope?.binds.get(n);
-      if (own) {
-        inner.add(n);
-        pushAll(queue, [...own]);
-      } else if (!scope?.params.has(n)) into.add(n);
-    }
-    return true;
-  };
-  /** The names a component's keep writes itself, in instance `path`. */
-  const ownOf = (path: string, own: ReadonlySet<string>): Reached => {
+  const outOf = (written: Written): Reached => {
     const names = new Set<string>();
     const inner = new Set<string>();
-    if (!outOf(path, own, names, inner)) return NOTHING;
-    const all = withChains(names);
+    const seen = new Map<Body, Set<string>>();
+    const queue = [...written];
+    for (let i = 0; i < queue.length; i++) {
+      const [from, read] = queue[i]!;
+      if (!tryChargeSteps(1 + read.size)) return NOTHING;
+      if (!from) {
+        for (const n of read) names.add(n);
+        continue;
+      }
+      const known = seen.get(from) ?? new Set<string>();
+      seen.set(from, known);
+      for (const n of read) {
+        if (known.has(n)) continue;
+        known.add(n);
+        const param = from.params.has(n);
+        const binds = from.names.binds.get(n);
+        if (param) pushAll(queue, [...(from.args.get(n) ?? [])]);
+        else if (!binds || from.names.outer.has(n)) names.add(n);
+        if (!binds) continue;
+        if (!param) inner.add(n);
+        queue.push([from, binds]);
+      }
+    }
+    const all = withChains(names, planBindings);
     for (const n of inner) names.add(n);
     return all;
   };
+  /** The conditions round the calls of a body called without `place`, and the bodies those stand in. */
+  const callsInto = (b: Body, written: Written, from: Body[]): boolean => {
+    for (const [by, names] of b.calls) {
+      if (!tryChargeSteps(1 + names.size)) return false;
+      note(written, by, names);
+      if (by) from.push(by);
+    }
+    return true;
+  };
+  /** What a component's keep writes itself, with the conditions round the calls that ran it. */
+  const ownOf = (body: Body, own: ReadonlySet<string>, axes: ReadonlySet<string>): Reached => {
+    const written: Written = new Map([[body, new Set(own)]]);
+    note(written, undefined, axes);
+    const from = [body];
+    const seen = new Set<Body>();
+    for (let i = 0; i < from.length; i++) {
+      if (seen.has(from[i]!)) continue;
+      seen.add(from[i]!);
+      if (!callsInto(from[i]!, written, from)) return NOTHING;
+    }
+    return outOf(written);
+  };
   interface StoreyIndex {
-    /** `scoped`: for a component's keep, each element's names are read in its own instance's scope. */
+    /** `scoped`: for a component's keep, each element's names are read in the body that wrote it. */
     closure: (ids: readonly string[], scoped?: boolean) => Reached;
     walls: ReadonlySet<string>;
     others: ReadonlySet<string>;
@@ -567,14 +699,11 @@ export function keepFacts(
     };
     const closureOf = (ids: readonly string[], scoped: boolean): Reached => {
       const names = new Set<string>();
-      /** Names by the instance whose body wrote them, for {@link outOf}. */
-      const written = new Map<string, Set<string>>();
-      const namesAt = (path: string | undefined): Set<string> => {
-        if (!scoped || !path) return names;
-        const set = written.get(path) ?? new Set<string>();
-        written.set(path, set);
-        return set;
-      };
+      /** Names by the body that wrote them, for {@link outOf}; the plan's own under undefined. */
+      const written: Written = new Map([[undefined, names]]);
+      const namesAt = (body: Body | undefined): Set<string> => namesOf(written, scoped ? body : undefined);
+      /** The bodies called without `place` whose conditions are in. */
+      const called = new Set<Body>();
       let omitted = false;
       let unknown = false;
       const seen = new Set<string>();
@@ -590,13 +719,22 @@ export function keepFacts(
         const lists = row ?? drow;
         if (!tryChargeSteps(1 + (conds?.size ?? 0) + (lists ? lists.on.length + lists.params.length : 0)))
           return NOTHING;
-        for (let p = instanceOf.get(id); p; p = enclosing(p)) {
-          const reads = places.get(p);
-          if (!tryChargeSteps(1 + (reads?.size ?? 0))) return NOTHING;
-          const into = namesAt(enclosing(p));
-          for (const n of reads ?? []) into.add(n);
+        const body = bodyAt(instanceOf.get(id), k);
+        const from = body ? [body] : [];
+        for (let p = instanceOf.get(id); p; p = enclosing(p))
+          for (const [by, reads] of places.get(p) ?? []) {
+            if (!tryChargeSteps(1 + reads.size)) return NOTHING;
+            const into = namesAt(by);
+            for (const n of reads) into.add(n);
+            if (by) from.push(by);
+          }
+        for (let i = 0; scoped && i < from.length; i++) {
+          const b = from[i]!;
+          if (called.has(b)) continue;
+          called.add(b);
+          if (!callsInto(b, written, from)) return NOTHING;
         }
-        const own = namesAt(instanceOf.get(id));
+        const own = namesAt(body);
         for (const n of conds ?? []) own.add(n);
         if ((row ?? drow)?.omitted) omitted = true;
         if (unproven.has(id)) unknown = true;
@@ -609,10 +747,7 @@ export function keepFacts(
         pushAll(queue, row?.on ?? drow?.on ?? []);
         if (row?.hostWallId !== undefined) queue.push(row.hostWallId);
       }
-      const inner = new Set<string>();
-      for (const [path, set] of written) if (!outOf(path, set, names, inner)) return NOTHING;
-      const all = withChains(names);
-      for (const n of inner) names.add(n);
+      const all = scoped ? outOf(written) : withChains(names);
       return { ...all, omitted: all.omitted || omitted, unknown };
     };
     const ix = { closure, walls, others };
@@ -643,6 +778,8 @@ export function keepFacts(
     const st = storeyOf(r.level);
     // constrains
     const own = new Set<string>();
+    /** The component body that wrote it, whether that was `place`d or called. */
+    const body = bodyAt(r.instance, spanKey(node.span, r.file));
     const valueExprs: Expr[] =
       node.form === "offset" || node.form === "min-clear" || node.form === "fixed"
         ? [node.mm]
@@ -656,12 +793,13 @@ export function keepFacts(
     const valueNames = namesIn(valueExprs);
     for (const n of valueNames) own.add(n);
     for (const n of conditions.get(spanKey(node.span, r.file) ?? "") ?? []) own.add(n);
+    const axes = body ? new Set<string>() : own; // an axis is the plan's
     const idsOf = (ref: KeepRef): string[] => (ref.t === "room" ? [ref.room] : ref.t === "el" ? [ref.id] : []);
-    for (const ref of refs) if (ref.t === "axis") for (const n of axisNamesOf(ref.label)) own.add(n);
+    for (const ref of refs) if (ref.t === "axis") for (const n of axisNamesOf(ref.label)) axes.add(n);
     const targetIds = refs.flatMap(idsOf).map((id) => planIdOf(r, id));
     const onStoreys = node.form === "stacked" ? (r.levels ?? []).map((l) => storeyOf(l)) : [st];
-    const reached = [r.instance === undefined ? withChains(own) : ownOf(r.instance, own)];
-    for (const s of onStoreys) if (s) reached.push(indexOn(s).closure(targetIds, r.instance !== undefined));
+    const reached = [body ? ownOf(body, own, axes) : withChains(own)];
+    for (const s of onStoreys) if (s) reached.push(indexOn(s).closure(targetIds, body !== undefined));
     let constrainsOmitted = reached.some((c) => c.omitted);
     // A keep that reads the lot (ADR 0038) reads every exterior wall and the lot line: what it
     // constrains beyond its own values is not traced, and is said to be unknown.

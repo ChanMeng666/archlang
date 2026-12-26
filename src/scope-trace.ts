@@ -14,7 +14,8 @@
  * names, and a scope that binds nothing is passed over in one step whatever its depth; so an ordinary
  * lookup reads no more than the copy the evaluation beside it charged. What can pass that is an expression
  * of many names in a branch never taken: past {@link MAX_TRACE_WORK} the trace stops and is `exhausted`,
- * and `impact` says the elements were not compared. The maps are held by the caller of
+ * and `impact` says the elements were not compared, whether that was while the plan resolved or in a read
+ * of its report ({@link ScopeTrace.read}), which counts on. The maps are held by the caller of
  * {@link traceScopes} alone and go with it.
  */
 import type { Statement } from "./ast.js";

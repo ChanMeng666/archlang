@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-26
+
+Beside core 1.79.0 a wall end that nothing meets stops at its last point, where it ran on by half the wall's thickness,
+so the mesh, the sections and the elevations of such a plan change with the core. Where an entry below says "as before"
+or "byte for byte", it compares the two versions of this package beside the same core.
+
+### Added
+
+- Scene3D has three optional fields, written only where a stair climbs past a storey that does not draw it: `climb` on
+  the stair (the storey it arrives on and the height to it), and `from` and `unbuilt` on the `on` of a door on its
+  landing. Every other scene is written as before. The schema of 0.16.0 refuses a scene that has them, so read such a file
+  with 0.17.0. The entry on such stairs, below, says what each one means.
+
 ### Fixed
 
 - The walk goes out of a door onto a terrace, a balcony or a landing, and back in (card RM9.584). It counted the slab and

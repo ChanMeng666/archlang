@@ -44,6 +44,9 @@ import { orderFaces, paintFaces } from "./paint.js";
  * axonometric is one picture; splitting it per storey would be a set of drawings, which
  * is what the plan view already gives you.
  *
+ * With no storey (a source that cannot be drawn resolves to none) it is an empty Scene: no node,
+ * a box of no size inside the margin of a one-millimetre drawing.
+ *
  * @deprecated illustrative only; removed in 2.0 — ArchLang draws plans. See ADR 0021.
  */
 export function toIso(
@@ -52,7 +55,8 @@ export function toIso(
   opts: CompileOptions = {},
   runtime: Runtime = BUILTIN_RUNTIME,
 ): Scene {
-  const first = plans[0]!;
+  const first: Partial<ResolvedPlan> = plans[0] ?? {};
+  const name = first.name ?? "";
 
   // The same theme cascade `toScene` runs, minus the per-element `style` layer: nothing
   // in the view is styled per element, so a styled theme would have no consumer.
@@ -128,19 +132,19 @@ export function toIso(
     nodes,
     theme,
     sizes,
-    north: first.north,
-    name: first.name,
+    north: first.north ?? "up",
+    name,
     hatches: [],
     chrome,
     view,
-    ...(opts.accessible ? { name: first.accTitle ?? first.name, caption: isoCaption(first, view) } : {}),
+    ...(opts.accessible ? { name: first.accTitle ?? name, caption: isoCaption(name, view) } : {}),
   };
 }
 
 /** The accessible one-liner for a view. Deliberately NOT `describe()`'s caption: this
  *  drawing is a picture of a building, not a measured summary of one, and saying so is
  *  the honest description. */
-function isoCaption(ir: ResolvedPlan, view: ViewName): string {
+function isoCaption(name: string, view: ViewName): string {
   const label = view === "iso" ? "isometric" : "plan-oblique axonometric";
-  return `An illustrative ${label} view of ${ir.name}, looking from the south-west and above.`;
+  return `An illustrative ${label} view of ${name}, looking from the south-west and above.`;
 }

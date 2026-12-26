@@ -19,7 +19,7 @@ import type { Registry } from "../registry.js";
 import type { WallSegment } from "../geometry.js";
 import type { Standing } from "../host-spot.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall } from "../geometry.js";
-import { ON_LINE_MM, openingOnLine, settledPoint } from "../geometry/band.js";
+import { ON_LINE_MM, openingOnLine, standingPoint } from "../geometry/band.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
@@ -556,9 +556,8 @@ export function settleOnLine(
 ): void {
   for (const [i, el] of elements.entries()) {
     if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
-    const named = el._placement !== undefined && el._placement !== "absolute";
-    const at = settledPoint(el.at, el.host, named);
-    if (!at) continue;
+    const at = standingPoint(el);
+    if (at === el.at) continue;
     const own = thawed(el);
     own._written = el.at;
     own.at = at;

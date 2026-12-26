@@ -12,7 +12,7 @@ intent and its evidence, not every line. Cite file and line for each finding.
   `PlanNode`, a runtime dependency added to the core, or `packages/archlang-3d` imported by it.
 - **An element added outside the pattern** (hard rule: AGENTS.md § Hard rules): a switch instead of one
   registered module; a new language form with no byte-identity test; a height that draws outside the RM-D188 opt-in
-  contours, their labels or the selected schedule cells (the WoFlV table), or a roof line other than the `ridge x|y` ridge the
+  contours, their labels or the selected schedule cells (the WoFlV table), a `door garage … lift` panel (RM-D397, owner: that one rectangle, no figure), or a roof line other than the `ridge x|y` ridge the
   `headroom` overlay adds (#1734). The contours are that overlay
   (`src/overlays/headroom.ts`), appended after a storey's every node. RM-D241: with it on the drawn content
   is identical and only container bookkeeping may move (DXF handles, `$HANDSEED`, table counts; PDF font

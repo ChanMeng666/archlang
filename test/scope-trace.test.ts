@@ -423,6 +423,34 @@ ${lets(2000)}
     expect(r.summary.some((l) => l.startsWith("Lets and elements not compared"))).toBe(true);
   }, 60_000);
 
+  it.each(["", "level 2 "])(
+    "a trace that runs out in the reads of the report is said as not compared too (%s)",
+    (storey) => {
+      // The after side resolves some 350 units under its count, and its 700 rooms read past it: from there on
+      // a room had no binding of `W`, and was held by `W 3000 → (none)`.
+      const world = makeVirtualWorld({
+        "m.arch": `plan "M" {
+${lets(2000)}
+  component c(k) {
+    let z = a0
+    for i in 0..k { let t = false && max(${names(2000, ", ")}) > 0 }
+  }
+}
+`,
+      });
+      const rooms = "for i in 0..700 { room at (i * W, 9000) size 3000x3000 }";
+      const src = plan(`  import "m.arch": c
+  let K = 4900
+  let W = 3000
+  ${storey ? `level 1 { place c(K) as p at (0,0) }\n  ${storey}{ ${rooms} }` : `place c(K) as p at (0,0)\n  ${rooms}`}`);
+      const r = edit(src, "K = 4900", "K = 4970", world);
+      expect(r.coverage!.elements).toMatchObject({ status: "not_compared", reason: "budget" });
+      expect([r.lets, r.changed, r.held, r.other_storeys]).toEqual([[], [], [], undefined]);
+      expect(r.summary.some((l) => l.startsWith("Lets and elements not compared"))).toBe(true);
+    },
+    60_000,
+  );
+
   it("work count: a product of factors is asked once for each whether it is zero", () => {
     const count = (n: number): number => {
       const e = (parse(plan(`  room id=r at (${names(n, " * ")}, 0) size 3000x3000`)).plan!.body.at(-1) as RoomNode)

@@ -459,6 +459,13 @@ const READS: [name: string, id: string, value: string, other: string, body: stri
     "4",
     "stair id=s dir up width 1000 { flight at (1500,1100) size 1000x1000 landing at (1500,100) size 1000x1000 winders p flight at (100,100) size 1400x1000 }",
   ],
+  [
+    "how far a garage door's panel goes up",
+    "d",
+    "1200",
+    "900",
+    "height 5000\n  wall id=w exterior thickness 200 { (0,0) (6000,0) }\n  door garage id=d on w at 3000 width 3000 lift high p head 3500",
+  ],
 ];
 const withP = (body: string, value: string): string => `plan "P" {\n  let p = ${value}\n  ${body}\n}\n`;
 

@@ -142,6 +142,7 @@ import type { Expr } from "./expr.js";
 import { openRunsOf } from "./analyze/access-graph.js";
 import { voidPieces } from "./elements/void.js";
 import { maxOf, pushAll } from "./many.js";
+import { echoName, nameOrId } from "./element-name.js";
 
 /** Intrusion (mm) past which a piece counts as colliding with a wall — mirrors lint. */
 const SLACK_MM = 30;
@@ -2668,7 +2669,7 @@ function repairStorey(
         { rooms: roomEls, walls, doors, openings: openingEls },
       ).solids
     : [];
-  const labelOf = new Map(roomEls.map((r) => [r.id, r.label ?? r.id]));
+  const labelOf = new Map(roomEls.map((r) => [r.id, echoName(nameOrId(r))]));
 
   /** Circulation for the current arrangement, with piece `overrideIdx` at `pos`. */
   const closets = reachInRooms(lintCtx);

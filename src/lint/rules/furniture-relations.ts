@@ -36,6 +36,7 @@ import type { LintWork } from "../work.js";
 import { filePairSkips } from "./furniture.js";
 import { onRun } from "./openings.js";
 import { maxOf, minOf, pushAll } from "../../many.js";
+import { echoLabel, pieceName } from "../../element-name.js";
 
 /** The room a piece is in, as a person names it: its declared room, else the room whose floor
  *  holds its centre; `""` when none does. */
@@ -47,11 +48,8 @@ export function inRoomPhrase(f: RFurniture, ctx: LintContext, forHint = false): 
       return box !== undefined && pointInRoomBox({ x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 }, box);
     });
   // A message names an unlabelled room by what it is; a hint by its id, the handle to edit by.
-  return room ? ` in ${room.label ?? (forHint ? room.id : ctx.nameOf(room))}` : "";
+  return room ? ` in ${echoLabel(room) ?? (forHint ? room.id : ctx.nameOf(room))}` : "";
 }
-
-/** A piece named as a person would: its label, else its category. */
-const pieceName = (f: RFurniture): string => f.label ?? f.category;
 
 /** What stands in a clear zone, in prose (no id) and in a hint (with one). */
 function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string; hint: string } {
@@ -614,8 +612,7 @@ export const seatFacingWall: LintRule = {
     for (const f of seats) {
       const family = canonicalFixture(f.category) ?? "";
       if (seatFrontWall(f, wallSegs, cuts, work) === null) continue;
-      // An empty label draws nothing and names nothing: the category names the piece.
-      const name = f.label || f.category;
+      const name = pieceName(f);
       // An auto id is never quoted: naming any earlier piece renumbers it (ADR 0029 §6).
       const which = f._idAuthored === true ? `"${f.id}"` : `the ${name}`;
       const g = frameOf(f);

@@ -29,6 +29,7 @@ import type { RDoor, ROpening, RRoom, RWall, ResolvedElement } from "../ir.js";
 import { diagnosticLocator } from "../diagnostic-element.js";
 import { ownerOfSpan } from "../diagnostic-owner.js";
 import { roomRing } from "../geometry/room-ring.js";
+import { echoLabel, isCut } from "../element-name.js";
 import { fmt2 } from "../num-format.js";
 import { textWidth } from "../text-metrics.js";
 import { xmlText } from "../text-safe.js";
@@ -469,11 +470,19 @@ export function reviewSheetAndWarnings(
       const m = /^Rooms "(.*)" and "(.*)" overlap$/.exec(d.message);
       const held = "element" in a ? a.element.id : undefined;
       for (const name of m ? [m[1]!, m[2]!] : []) {
-        const named = rooms.filter((r) => r.label === name);
+        // The message quotes a long label cut, so it is compared as quoted.
+        const named = rooms.filter((r) => echoLabel(r) === name);
         if (named.length === 1) {
           if (named[0]!.id !== held) ringFor(named[0]!, mark);
         } else if (!named.some((r) => r.id === held) && mark.unringed === undefined)
           mark.unringed = named.length > 1 ? { reason: "repeated", copies: named.length } : { reason: "not-drawn" };
+      }
+      // Two long names alike as far as they are quoted are told apart by place, in words: the other room
+      // is then the one the warning's note points at.
+      const near = d.relatedSpans?.[0]?.span;
+      if (!m && near && "element" in a && isCut(a.element as RRoom)) {
+        const noted = rooms.filter((r) => r.span?.start === near.start && r.span.end === near.end && r.id !== held);
+        if (noted.length === 1) ringFor(noted[0]!, mark);
       }
       if (mark.ringed.length > 1) delete mark.unringed;
     }

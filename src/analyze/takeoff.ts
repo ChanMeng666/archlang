@@ -95,11 +95,13 @@ export const cell = (v: number | string | undefined): string =>
 /** RFC 4180: quote a field holding a comma, a quote or a line break. */
 const csvField = (s: string): string => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
-/** Join the drawing's already-rounded areas to the quantities on the same storey. */
+/** Join the drawing's already-rounded areas to the quantities on the same storey; nothing where the
+ * summary has none (a source that cannot be drawn, or a summary read without the fact). */
 function tableQuantities(
   storey: Pick<SceneSummary, "quantities"> & Partial<Pick<SceneSummary, "rooms">>,
-): QuantityFacts {
-  const q = storey.quantities!;
+): QuantityFacts | undefined {
+  const q = storey.quantities;
+  if (!q) return undefined;
   const areas = new Map(storey.rooms?.map((r) => [r.id, r.area_m2]));
   const rooms = q.rooms.map((r) => {
     const area = areas.get(r.id);
@@ -108,16 +110,21 @@ function tableQuantities(
   return { ...q, rooms };
 }
 
-/** The storeys of a summary read with the `quantities` fact, lowest first; one with no `level`. */
+/** The storeys of a summary read with the `quantities` fact, lowest first; one with no `level`, and
+ * none for a summary with no quantities. */
 export function takeoffStoreys(
   s: Pick<SceneSummary, "quantities" | "levels"> & Partial<Pick<SceneSummary, "rooms">>,
 ): Array<{ level: number | undefined; name: string | undefined; q: QuantityFacts }> {
-  return s.levels
-    ? s.levels.map((l) => ({ level: l.level, name: l.name, q: tableQuantities(l) }))
-    : [{ level: undefined, name: undefined, q: tableQuantities(s) }];
+  const storeys: ReadonlyArray<Parameters<typeof tableQuantities>[0] & { level?: number; name?: string }> =
+    s.levels ?? [s];
+  return storeys.flatMap((l) => {
+    const q = tableQuantities(l);
+    return q ? [{ level: l.level, name: l.name, q }] : [];
+  });
 }
 
-/** CSV from a summary with `quantities`. A quantities-only projection from older callers
+/** CSV from a summary with `quantities`; the header row alone from one without (`takeoffSummary` of a
+ * source that cannot be drawn). A quantities-only projection from older callers
  * keeps its room rows, with an empty centreline field where the outline area is unavailable. */
 export function takeoffCsv(
   s: Pick<SceneSummary, "quantities" | "levels"> | Pick<SceneSummary, "rooms" | "quantities" | "levels">,

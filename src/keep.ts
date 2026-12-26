@@ -60,6 +60,7 @@ import { kindsWith } from "./elements/facets.js";
 import { droppedForErrorValue } from "./ir/side-tables.js";
 import { hasColumnBox } from "./plugin-shape.js";
 import { maxOf, minOf } from "./many.js";
+import { nameOrId } from "./element-name.js";
 
 /** Most keeps one plan may declare: 12 × the 80 that would pin every edge of the largest example. */
 export const MAX_KEEPS = 1_000;
@@ -646,8 +647,7 @@ export function storeyRooms(elements: readonly ResolvedElement[], level: number 
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const nameable = new Map(
     rooms.map(
-      (r) =>
-        [r.id, nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(r.label ?? r.id).uses)] as const,
+      (r) => [r.id, nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(nameOrId(r)).uses)] as const,
     ),
   );
   return {
@@ -815,17 +815,21 @@ function indexOf(ctx: KeepStoreyCtx): StoreyIndex {
 }
 
 function roomPhrase(ix: StoreyIndex, r: RRoom): string {
-  if (r.label !== undefined) return `"${r.label}"`;
+  if (r.label) return `"${r.label}"`;
   const n = ix.nameable.get(r.id);
   return n ? ix.naming.phrase(n) : "an unlabelled room";
 }
 
 /** The room under a point of this frame, as the plan names it. */
-function roomUnder(ix: StoreyIndex, p: Point): { id: string; phrase: string } | undefined {
+function roomUnder(ix: StoreyIndex, p: Point): { room: RRoom; id: string; phrase: string } | undefined {
   const r = ix.roomAt(p);
   if (!r) return undefined;
   const n = ix.nameOf(r.id);
-  return { id: r.id, phrase: r.label !== undefined ? `"${r.label}"` : n ? ix.naming.phrase(n) : "an unlabelled room" };
+  return {
+    room: r,
+    id: r.id,
+    phrase: r.label ? `"${r.label}"` : n ? ix.naming.phrase(n) : "an unlabelled room",
+  };
 }
 
 function wallPhrase(ix: StoreyIndex, s: WallSegment): string {
@@ -864,7 +868,8 @@ function openingPhrase(ix: StoreyIndex, el: { kind: string; at: Point; host: Wal
       const off = s.thickness / 2 + 50;
       const a = roomUnder(ix, { x: el.at.x - (dy / len) * off, y: el.at.y + (dx / len) * off });
       const b = roomUnder(ix, { x: el.at.x + (dy / len) * off, y: el.at.y - (dx / len) * off });
-      if (a && b && a.id !== b.id) return `the ${el.kind} between ${a.phrase} and ${b.phrase}`;
+      // Rooms, not ids: two rooms of one id (`E_DUP_ID`) are two.
+      if (a && b && a.room !== b.room) return `the ${el.kind} between ${a.phrase} and ${b.phrase}`;
       const one = a ?? b;
       if (one)
         return el.kind === "window" ? `the window of ${one.phrase}` : `the exterior ${el.kind} into ${one.phrase}`;
@@ -2176,10 +2181,7 @@ export function evaluateStacked(
       const byId = new Map(
         rooms.map(
           (r) =>
-            [
-              r.id,
-              nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(r.label ?? r.id).uses),
-            ] as const,
+            [r.id, nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(nameOrId(r)).uses)] as const,
         ),
       );
       cached = { naming: makeNaming([...byId.values()]), byId };
@@ -2188,7 +2190,7 @@ export function evaluateStacked(
     const { naming, byId } = cached;
     if (el.kind === "room") {
       const r = el as RRoom;
-      if (r.label !== undefined) return `"${r.label}"`;
+      if (r.label) return `"${r.label}"`;
       const n = byId.get(r.id);
       return n ? naming.phrase(n) : "the room";
     }
