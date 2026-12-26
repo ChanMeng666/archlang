@@ -31,7 +31,8 @@ export function firstDifference(before: Buffer, after: Buffer): Difference {
   const newEnd = lineEnd(after);
   // Align both windows. Separate tail crops can make one more copy of a repeated byte invisible.
   const window = 224;
-  let lo = Math.max(start, Math.min(Math.max(oldEnd, newEnd) - window, at - 96));
+  const long = Math.max(oldEnd, newEnd) - start > window;
+  let lo = long ? Math.max(start, at - 96) : start;
   const high = lo + window;
   // A cut inside a UTF-8 character would make ordinary text look binary. Back up at most three bytes.
   const continuation = (byte: number) => (byte & 0xc0) === 0x80;
