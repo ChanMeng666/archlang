@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { FACTS_LINE, servedFacts } from "../scripts/check-facts.mjs";
 import { splitLabel } from "../src/plan-label.js";
 import {
   BROKEN_PLAN,
@@ -17,12 +18,6 @@ import {
 const CANONICAL_LINE: string = JSON.parse(
   readFileSync(new URL("../../site-shared/doors.json", import.meta.url), "utf8"),
 ).canonicalLine;
-
-/**
- * The facts line's words (facts-line.js `factsLine`); a plan with storeys names the storey on screen
- * (the default, `DEFAULT_PLAN`, may be one: card SR4c).
- */
-const FACTS_LINE = /^\d+ lines of ArchLang → [1-9]\d* rooms? · \d+(\.\d+)? m² \((net|centreline)\)(?: · level -?\d+)?$/;
 
 /**
  * Ruling PG-D6: exactly one H1, the header's brand, "ArchLang Playground" as real, visible text; no
@@ -106,7 +101,7 @@ test.describe("boot", { tag: "@prod" }, () => {
     // Hidden, not removed: invisible (visibility: hidden, so no box to see or to reach).
     await expect(page.locator("#status"), "the status is visually hidden").toBeHidden();
     await expect(page.locator("#sourceToggle")).not.toHaveAttribute("data-status");
-    // The facts line is describe()'s totals, so a non-zero room count and an area with its
+    // The facts line is describe()'s totals, so a positive count and an area with its
     // convention prove the analysis layer ran in the browser too, not just the renderer.
     await expect(page.locator("#facts")).toHaveText(FACTS_LINE);
   });
@@ -495,9 +490,7 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
 
   test("the facts line and the plan's data are in the served HTML", async ({ page }) => {
     const html = await (await page.request.get("/")).text();
-    const line = /<div id="facts"[^>]*><span class="facts-line" data-prerendered>([^<]*)<\/span><\/div>/.exec(html);
-    expect(line, "the served page holds the facts line").not.toBeNull();
-    const served = (line?.[1] ?? "").replace(/&amp;/g, "&");
+    const served = servedFacts(html);
     expect(served).toMatch(FACTS_LINE);
     const data = /<script type="application\/json" id="planData">([^<]*)<\/script>/.exec(html);
     expect(data, "the served page holds the plan's data").not.toBeNull();

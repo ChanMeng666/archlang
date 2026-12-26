@@ -2069,8 +2069,9 @@ in, since nobody comes in from the street that way.
 
 A courtyard is a way in for `access.entrances`, and no way out here, in these cases: a stair, lift or escalator
 stands in it; it is drawn as `paving`, `gravel` or a `driveway`, or has no surface drawn on a storey that draws a
-street or path; it lies over a storey below; or a room lies open to it with no wall between, or people may
-come into the rooms round it where no door is drawn. A storey with too many walls or rooms to read is the same.
+street or path; it lies over a room or a walled-in region of a storey below; a room lies open to it with no
+wall between; it has a door into a room that lies open to the outside; or people may come into the rooms round it
+where no door is drawn, and the storey's own doors to the outside do not reach them all. A storey with too many walls or rooms to read is the same.
 
 A door or cased opening to the outside is a way out, with these exceptions:
 
