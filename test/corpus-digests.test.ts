@@ -158,18 +158,18 @@ describe("a digest several laws read is written once", () => {
       `import { A } ${FROM_TABLE}\n// A.of("line")\n/* A.of("block")\n * A.rows(["star"]) */\n` +
       'const X = A.rows([/* "aside", */ "one", // "two"\n]);\nconst U = "https://x.y/"; A.of("three");\n';
     expect([...rowsRead(read)].sort()).toEqual(['A "one"', 'A "three"']);
-    const written = `// ${a}\n/* "${b}" */ const x = ["${c}", '${d}', `p ${e}`]; // was ${a}\n`;
+    const written = `// ${a}\n/* "${b}" */ const x = ["${c}", '${d}', \`p ${e}\`]; // was ${a}\n`;
     expect(digestsIn(written)).toEqual([c, d, e]);
     expect(digestsIn(`{ "plan": "${a}" }`)).toEqual([a]);
   });
 
   it("a blank line stands between any two rows, so branches that move two of them merge", () => {
     // Private tables opt in beside their rows. Check the entire file, including secondary tables such as EDITS.
+    const marker = /^  \/\/ Keep a blank line between digest rows /m;
     const privateFiles = READERS.filter(
-      (f) =>
-        f.startsWith("test/") && f.endsWith(".test.ts") && /^  \/\/ Keep a blank line between digest rows /m.test(read(f)),
+      (f) => f.startsWith("test/") && f.endsWith(".test.ts") && marker.test(read(f)),
     );
-    expect(privateFiles.length).toBeGreaterThanOrEqual(7);
+    expect(privateFiles.length).toBeGreaterThanOrEqual(8);
     for (const file of [...TABLE_FILES, "test/byte-identity-baseline.ts", ...privateFiles]) {
       expect(mostDigestsInBlock(read(file)), file).toBe(1);
     }
