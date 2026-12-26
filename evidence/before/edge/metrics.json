@@ -1,0 +1,358 @@
+[
+  {
+    "width": 1084,
+    "pending": {
+      "stage": [
+        0,
+        44,
+        1084,
+        765
+      ],
+      "svg": [
+        175.74,
+        66.95,
+        732.53,
+        719.1
+      ],
+      "row": [
+        0,
+        809,
+        1084,
+        35
+      ],
+      "lede": [
+        431.39,
+        812.95,
+        648.61,
+        28.09
+      ],
+      "lines": 1,
+      "below": false,
+      "facts": [
+        4,
+        810,
+        372.83,
+        34
+      ],
+      "line": [
+        4,
+        810,
+        372.83,
+        34
+      ],
+      "scroll": 373,
+      "detail": [
+        14,
+        818,
+        352.83,
+        18
+      ],
+      "after": "none",
+      "text": "Reading the plan facts…",
+      "areas": [],
+      "overflow": false
+    },
+    "ready": {
+      "stage": [
+        0,
+        44,
+        1084,
+        736.91
+      ],
+      "svg": [
+        189.14,
+        66.11,
+        705.72,
+        692.78
+      ],
+      "row": [
+        0,
+        780.91,
+        1084,
+        63.09
+      ],
+      "lede": [
+        431.39,
+        815.91,
+        648.61,
+        28.09
+      ],
+      "lines": 1,
+      "below": true,
+      "facts": [
+        4,
+        781.91,
+        1076,
+        34
+      ],
+      "line": [
+        4,
+        781.91,
+        1076,
+        34
+      ],
+      "scroll": 1078,
+      "detail": [
+        345.25,
+        790.91,
+        727.22,
+        15
+      ],
+      "after": "none",
+      "text": "74 lines of ArchLang → 4 rooms · 1 other space (hall) · floor area 72.48 m² (net, all spaces) · floor area 80 m² (to wall centre lines, all spaces)",
+      "areas": [
+        {
+          "value": "72.48 m²",
+          "shown": true,
+          "right": 554
+        },
+        {
+          "value": "80 m²",
+          "shown": true,
+          "right": 820
+        }
+      ],
+      "overflow": false
+    },
+    "focus": {
+      "stage": [
+        0,
+        44,
+        1084,
+        736.91
+      ],
+      "svg": [
+        189.14,
+        66.11,
+        705.72,
+        692.78
+      ],
+      "row": [
+        0,
+        780.91,
+        1084,
+        63.09
+      ],
+      "lede": [
+        431.39,
+        815.91,
+        648.61,
+        28.09
+      ],
+      "lines": 1,
+      "below": true,
+      "facts": [
+        4,
+        781.91,
+        1076,
+        34
+      ],
+      "line": [
+        4,
+        763.91,
+        1076,
+        52
+      ],
+      "scroll": 1076,
+      "detail": [
+        14,
+        772.91,
+        1000.86,
+        33
+      ],
+      "after": "none",
+      "text": "74 lines of ArchLang → 4 rooms · 1 other space (hall) · floor area 72.48 m² (net, all spaces) · floor area 80 m² (to wall centre lines, all spaces)",
+      "areas": [
+        {
+          "value": "72.48 m²",
+          "shown": true,
+          "right": 554
+        },
+        {
+          "value": "80 m²",
+          "shown": true,
+          "right": 820
+        }
+      ],
+      "overflow": false
+    }
+  },
+  {
+    "width": 1085,
+    "pending": {
+      "stage": [
+        0,
+        44,
+        1085,
+        765
+      ],
+      "svg": [
+        176.24,
+        66.95,
+        732.53,
+        719.1
+      ],
+      "row": [
+        0,
+        809,
+        1085,
+        35
+      ],
+      "lede": [
+        432.39,
+        812.95,
+        648.61,
+        28.09
+      ],
+      "lines": 1,
+      "below": false,
+      "facts": [
+        4,
+        810,
+        372.83,
+        34
+      ],
+      "line": [
+        4,
+        810,
+        372.83,
+        34
+      ],
+      "scroll": 373,
+      "detail": [
+        14,
+        818,
+        352.83,
+        18
+      ],
+      "after": "none",
+      "text": "Reading the plan facts…",
+      "areas": [],
+      "overflow": false
+    },
+    "ready": {
+      "stage": [
+        0,
+        44,
+        1085,
+        765
+      ],
+      "svg": [
+        176.24,
+        66.95,
+        732.53,
+        719.1
+      ],
+      "row": [
+        0,
+        809,
+        1085,
+        35
+      ],
+      "lede": [
+        432.39,
+        812.95,
+        648.61,
+        28.09
+      ],
+      "lines": 1,
+      "below": false,
+      "facts": [
+        4,
+        810,
+        416.39,
+        34
+      ],
+      "line": [
+        4,
+        810,
+        200.02,
+        34
+      ],
+      "scroll": 200,
+      "detail": [
+        179.61,
+        818,
+        1,
+        1
+      ],
+      "after": "\" …\"",
+      "text": "74 lines of ArchLang → 4 rooms · 1 other space (hall) · floor area 72.48 m² (net, all spaces) · floor area 80 m² (to wall centre lines, all spaces)",
+      "areas": [
+        {
+          "value": "72.48 m²",
+          "shown": false,
+          "right": 381
+        },
+        {
+          "value": "80 m²",
+          "shown": false,
+          "right": 648
+        }
+      ],
+      "overflow": false
+    },
+    "focus": {
+      "stage": [
+        0,
+        44,
+        1085,
+        765
+      ],
+      "svg": [
+        176.24,
+        66.95,
+        732.53,
+        719.1
+      ],
+      "row": [
+        0,
+        809,
+        1085,
+        35
+      ],
+      "lede": [
+        432.39,
+        812.95,
+        648.61,
+        28.09
+      ],
+      "lines": 1,
+      "below": false,
+      "facts": [
+        4,
+        810,
+        416.39,
+        34
+      ],
+      "line": [
+        4,
+        774,
+        416.39,
+        70
+      ],
+      "scroll": 416,
+      "detail": [
+        14,
+        783,
+        396.06,
+        51
+      ],
+      "after": "none",
+      "text": "74 lines of ArchLang → 4 rooms · 1 other space (hall) · floor area 72.48 m² (net, all spaces) · floor area 80 m² (to wall centre lines, all spaces)",
+      "areas": [
+        {
+          "value": "72.48 m²",
+          "shown": true,
+          "right": 151
+        },
+        {
+          "value": "80 m²",
+          "shown": true,
+          "right": 396
+        }
+      ],
+      "overflow": false
+    }
+  }
+]
