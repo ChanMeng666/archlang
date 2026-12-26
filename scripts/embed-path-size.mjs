@@ -10,8 +10,12 @@
 // A compiler-path PR states the embed path's before and after bytes (RM-D57,
 // `docs/agents/iron-laws.md`): run this on `main` and on the branch.
 //
-//   node scripts/embed-path-size.mjs [--no-build] [--json]
+//   node scripts/embed-path-size.mjs [--no-build | --reuse-dist] [--json | --brief]
 //     --no-build  measure the existing playground/dist (built from the current dist/) as it is
+//     --reuse-dist  skip `npm run build` when its record says dist/ was built from this source
+//                 (`scripts/dist-fresh.mjs`); the playground is always built again
+//     --brief     one line per path, a warning under NEAR_BYTES of headroom, and the build's output only
+//                 when it fails: how `check:quick` runs it (card RM9.602)
 //     --json      print one JSON object on stdout: the embed path's { files, total, budget,
 //                 headroom, within }, and `compilerPath` and `firstUsePath` objects of that shape
 // Build output goes to stderr, so stdout holds only the report. Exit 0 within all three budgets, 1
@@ -20,29 +24,46 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { builtFromThis } from "./dist-fresh.mjs";
 import { chunkWalkOf } from "../playground/scripts/chunk-walk.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "playground", "dist");
 const BASELINE = join(ROOT, "playground", "e2e", "startup-chunks.baseline.json");
 
+/** Headroom under this many gzip bytes is worth a word: the next ordinary change can spend it. */
+const NEAR_BYTES = 500;
+
 const args = process.argv.slice(2);
-const unknown = args.filter((a) => a !== "--no-build" && a !== "--json");
+const FLAGS = ["--no-build", "--reuse-dist", "--json", "--brief"];
+const unknown = args.filter((a) => !FLAGS.includes(a));
 if (unknown.length) {
-  console.error(`embed-path-size: unknown argument ${unknown.join(" ")} (use --no-build, --json)`);
+  console.error(`embed-path-size: unknown argument ${unknown.join(" ")} (use ${FLAGS.join(", ")})`);
   process.exit(2);
 }
 const JSON_OUT = args.includes("--json");
+const BRIEF = args.includes("--brief");
+if ((JSON_OUT && BRIEF) || (args.includes("--no-build") && args.includes("--reuse-dist"))) {
+  console.error("embed-path-size: --json or --brief, and --no-build or --reuse-dist, not both");
+  process.exit(2);
+}
 
 if (!args.includes("--no-build")) {
-  for (const script of ["build", "playground:build:only"]) {
-    console.error(`embed-path-size: npm run ${script}`);
+  const reuse = args.includes("--reuse-dist") && builtFromThis(ROOT);
+  if (reuse) console.error("embed-path-size: dist/ was built from this source, reused");
+  for (const script of reuse ? ["playground:build:only"] : ["build", "playground:build:only"]) {
+    console.error(
+      `embed-path-size: npm run ${script}` +
+        `${script === "build" ? " (stopped before it ends, it leaves no dist/: run `npm run build` then)" : ""}`,
+    );
     const r = spawnSync("npm", ["run", script], {
       cwd: ROOT,
-      stdio: ["ignore", 2, 2],
+      stdio: BRIEF ? ["ignore", "pipe", "pipe"] : ["ignore", 2, 2],
+      maxBuffer: 1 << 28,
       shell: process.platform === "win32",
     });
     if (r.status !== 0) {
+      if (BRIEF) process.stderr.write(`${r.stdout ?? ""}${r.stderr ?? ""}`);
       console.error(`embed-path-size: npm run ${script} failed (exit ${r.status ?? r.signal})`);
       process.exit(2);
     }
@@ -101,6 +122,13 @@ if (JSON_OUT) {
       2,
     ),
   );
+} else if (BRIEF) {
+  const n = (v) => v.toLocaleString("en-US");
+  for (const m of [embed, ...others]) {
+    const left = m.within ? `${n(m.headroom)} B left` : `OVER by ${n(-m.headroom)} B`;
+    const near = m.within && m.headroom < NEAR_BYTES ? `  ! under ${NEAR_BYTES} B left` : "";
+    console.log(`  ${m.key.padEnd(18)}  ${n(m.total)} B gzip of ${n(m.budget)} B, ${left}${near}`);
+  }
 } else {
   for (const m of [embed, ...others]) {
     const width = String(Math.max(m.total, m.budget)).length;
