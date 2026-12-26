@@ -12,7 +12,7 @@ import { copyText, TextNotReady } from "./copy-text.js";
 import { worldFor } from "./lib-world.js";
 import { siteKeepsNow } from "./site-keeps.js";
 import { exampleNameFor } from "./examples.js";
-import { buildChatPrompt, buildLlmPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
+import { buildChatPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
 import { createShortLink, encodeSrc, set3dFlag, shareableHref, updateHash } from "./share-write.js";
 import { closeMenu as closeMenuAnimated } from "./menu-motion.js";
 import { COPY_FAILED, type FlashOpts, undoable } from "./notice-core.js";
@@ -384,8 +384,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
     const world = worldFor(source);
     const { diagnostics } = compile(source, world, siteKeepsNow(), undefined, KEEP_MEASURES);
-    const prompt = ({ describe }: Describes, texts: FixText | undefined) =>
-      buildLlmPrompt({
+    const prompt = ({ describe, llmPromptText }: Describes, texts: FixText | undefined) =>
+      llmPromptText({
         source,
         facts: describe(source, world, siteKeepsNow()),
         diagnostics: texts ? (diagnostics ?? []).map((d) => texts.diagnosticToJson(source, d)) : [],
