@@ -1285,6 +1285,9 @@ export function drawScene(
   /** What writes an accessible drawing's caption (`src/describe/caption.ts`), handed in by whoever
    *  compiles with `accessible`; absent, the drawing has none and no `dims auto` figure is named. */
   captions?: Captions,
+  /** Whether the walls' joins are kept for a DXF of this Scene (`src/geometry/joinery-keep.ts`), as
+   *  `compile()` asks; `lint()`'s own drawing is never exported. */
+  keepJoins = false,
 ): Scene {
   // The storey as drawn (B3a): every wall, a `status demolish` one included, which is lowered in
   // a call of its own and drawn dashed (B3b). What the sheet MEASURES (the room schedule's net
@@ -1549,7 +1552,7 @@ export function drawScene(
   const demolishedBand = coreBandNodes(demolished, ctxFor("wall"), work, true);
   for (const pushed of demolishedBand) nodes.push(pushed);
   // Both calls' joins, for an export (`Scene.walls`).
-  const keptJoins: KeptJoin[] = [];
+  const keptJoins: KeptJoin[] | undefined = keepJoins ? [] : undefined;
   for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work, keptJoins)) {
     nodes.push({ ...pushed, layer: "wallFill" });
   }
@@ -1897,7 +1900,7 @@ export function drawScene(
   // above was handed, in its order (the standing walls, then the demolished ones), projected
   // lazily. No backend draws it.
   attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
-  keepFor(scene, keptJoins);
+  if (keptJoins) keepFor(scene, keptJoins);
   if (rooms.length) AREA_ROOMS.set(scene, rooms);
   attachSceneParts(scene, drawnElements, autoDims, registry);
   DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });

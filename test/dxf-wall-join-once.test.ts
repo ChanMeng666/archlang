@@ -3,10 +3,20 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { clearCache, compile, type Scene, toDxf } from "../src/index.js";
+import { clearCache, compile, lint, type Scene, toDxf } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { meterDraw } from "../src/draw-meter.js";
-import { clearKeptJoins, KEPT_EDGES, keptEdges } from "../src/geometry/joinery-keep.js";
+import {
+  clearKeptJoins,
+  KEPT_BYTES,
+  type KeptJoin,
+  keeping,
+  keptBytes,
+  keptFor,
+} from "../src/geometry/joinery-keep.js";
+import { NEAR_WORK } from "../src/geometry/joinery-recall.js";
+import { joinCounted } from "../src/wall-lowering.js";
+import { classifyWallSet } from "../src/wall-classify.js";
 import { corpusFiles } from "./helpers/corpus.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
 
@@ -31,7 +41,8 @@ function counted(scene: Scene, options = {}): { dxf: string; classify: number; s
 }
 
 /** The file from the kept join, checked against the one joined again once nothing is kept. */
-function law(scenes: readonly Scene[]): { classify: number }[] {
+function law(scenes: readonly Scene[]): { classify: number; again: number }[] {
+  const fresh: number[] = [];
   const first = scenes.map((s) => OPTIONS.map((o) => counted(s, o)));
   clearKeptJoins();
   scenes.forEach((s, i) => {
@@ -42,9 +53,10 @@ function law(scenes: readonly Scene[]): { classify: number }[] {
         expect(again.split).toBeGreaterThan(0);
       }
       expect(first[i]![k]!.dxf === again.dxf).toBe(true);
+      if (k === 0) fresh.push(again.classify);
     });
   });
-  return first.map((f) => f[0]!);
+  return first.map((f, i) => ({ classify: f[0]!.classify, again: fresh[i]! }));
 }
 
 describe("over the corpus", () => {
@@ -108,6 +120,91 @@ describe("the hard cases", () => {
   });
 });
 
+describe("equal walls of two classes, turned and mirrored", () => {
+  // The junctions go to the exterior class however the plan lies, so each class keeps its area.
+  const LINES: [string, [number, number][]][] = [
+    [
+      "exterior",
+      [
+        [0, 0],
+        [9000, 0],
+        [9000, 6000],
+        [0, 6000],
+      ],
+    ],
+    [
+      "partition",
+      [
+        [4000, 0],
+        [4000, 6000],
+      ],
+    ],
+    [
+      "partition",
+      [
+        [0, 3000],
+        [9000, 3000],
+      ],
+    ],
+  ];
+  const plan = (move: (x: number, y: number) => [number, number]) =>
+    `plan "p" {\n${LINES.map(([c, ps]) => `wall ${c} thickness 200 { ${ps.map(([x, y]) => `(${move(x, y).join(",")})`).join(" ")}${ps.length > 2 ? " close" : ""} }`).join("\n")}\n}`;
+  const areas = (source: string): number[] => {
+    const scene = storeys(source)[0]!;
+    const split = classifyWallSet(scene.walls!, (w) => w.category!, ["exterior", "partition"], keptFor(scene))!;
+    const area = (ps: readonly { x: number; y: number }[]) =>
+      ps.reduce((a, p, i) => a + (p.x * ps[(i + 1) % ps.length]!.y - ps[(i + 1) % ps.length]!.x * p.y) / 2, 0);
+    return split.fills[0]!.byClass.map((c) => Math.abs(c.region.reduce((a, r) => a + area(r), 0)));
+  };
+  // By hand: a 9000 x 6000 ring of 200 mm walls; the partitions between its inner faces, less their crossing.
+  const RING = 9200 * 6200 - 8800 * 5800;
+  const INNER = (5800 + 8800) * 200 - 200 * 200;
+  const MOVES: Record<string, (x: number, y: number) => [number, number]> = {
+    "as written": (x, y) => [x, y],
+    mirrored: (x, y) => [-x, y],
+    "turned a quarter": (x, y) => [-y, x],
+    // 3-4-5, so the corners stay whole numbers.
+    "turned off the axes": (x, y) => [(4 * x - 3 * y) / 5, (3 * x + 4 * y) / 5],
+  };
+  for (const [name, move] of Object.entries(MOVES)) {
+    it(name, () => {
+      const [exterior, partition] = areas(plan(move));
+      expect(exterior).toBeCloseTo(RING, 0);
+      expect(partition).toBeCloseTo(INNER, 0);
+      law(storeys(plan(move)));
+    });
+  }
+});
+
+describe("the search for a tie is counted", () => {
+  // Card RM9.589, review 1: a cell sized from the one short wall gave the 500 long ones 16 million cells.
+  const long = (n: number, step: number, length: number) =>
+    `for i in 0..${n - 1} { wall exterior thickness 100 { (0,i*${step}) (${length},i*${step}) } }`;
+  const TIES: Record<string, string> = {
+    "one short wall among 500 long ones": `plan "p" { ${long(500, 2000, 4_000_000)}
+      wall exterior thickness 100 { (0,-5000) (200,-5000) }
+      wall partition thickness 100 { (0,-300000) (200000,-300000) (200000,-100000) (0,-100000) close }
+    }`,
+    "a dense partition grid across long exterior walls": `plan "p" { ${long(100, 400, 400_000)}
+      for i in 0..99 { wall partition thickness 100 { (i*400,-1000) (i*400,41000) } }
+    }`,
+  };
+  for (const [name, source] of Object.entries(TIES)) {
+    it(name, { timeout: 60_000 }, () => {
+      const [work] = law(storeys(source));
+      expect(work!.classify).toBeLessThanOrEqual(work!.again + NEAR_WORK);
+    });
+  }
+
+  it("and saves most of the classification where the ties are few", { timeout: 60_000 }, () => {
+    const [work] = law(
+      storeys(`plan "p" { ${long(40, 5000, 195_000)}
+        for i in 0..39 { wall partition thickness 100 { (i*5000,0) (i*5000,195000) } } }`),
+    );
+    expect(work!.classify).toBeLessThan(work!.again);
+  });
+});
+
 describe("a Scene a caller changed", () => {
   const source = PLANS["equal walls of two classes, crossing and meeting"]!;
   const CHANGES: Record<string, (s: Scene) => Scene> = {
@@ -127,6 +224,22 @@ describe("a Scene a caller changed", () => {
       (s.walls![1] as { category: string }).category = "exterior";
       return s;
     },
+    "a wall of another material": (s) => {
+      (s.walls![1] as { material: string }).material = "brick";
+      return s;
+    },
+    "a wall made new": (s) => {
+      (s.walls![1] as { status: string }).status = "new";
+      return s;
+    },
+    "a wall demolished": (s) => {
+      (s.walls![1] as { status: string }).status = "demolish";
+      return s;
+    },
+    "a wall marked load_bearing": (s) => {
+      (s.walls![1] as { loadBearing: boolean }).loadBearing = true;
+      return s;
+    },
     "a drawn point moved": (s) => {
       for (const n of s.nodes) if (n.prim.t === "hatch") (n.prim.region[0]![0] as { x: number }).x += 500;
       return s;
@@ -137,9 +250,9 @@ describe("a Scene a caller changed", () => {
   for (const [name, change] of Object.entries(CHANGES)) {
     it(`${name}: the file of a Scene with nothing kept`, () => {
       const scene = change(storeys(source)[0]!);
-      const dxf = toDxf(scene);
+      const files = OPTIONS.map((o) => toDxf(scene, o));
       clearKeptJoins();
-      expect(toDxf(scene)).toBe(dxf);
+      expect(OPTIONS.map((o) => toDxf(scene, o))).toEqual(files);
     });
   }
 
@@ -153,32 +266,81 @@ describe("a Scene a caller changed", () => {
 });
 
 describe("what is kept is bounded", () => {
-  const grid = (n: number, shift: number) => `plan "p" {
-    for i in 0..${n - 1} {
-      wall exterior thickness 100 { (${shift},i*1000) (${(n - 1) * 1000 + shift},i*1000) }
-      wall exterior thickness 100 { (i*1000+${shift},0) (i*1000+${shift},${(n - 1) * 1000}) }
+  const grid = `plan "p" {
+    for i in 0..59 {
+      wall exterior thickness 100 { (0,i*1000) (59000,i*1000) }
+      wall exterior thickness 100 { (i*1000,0) (i*1000,59000) }
     }
   }`;
+  // One wall and many edges: a join's fixed cost carries the weight in one, its edges in the other. Many walls
+  // that merge into a few edges, where the walls' own numbers carry it, follow by hand: each takes long to join.
+  const CROWDS: Record<string, [n: number, source: (i: number) => string]> = {
+    "one wall": [9000, (i) => `plan "p" { wall exterior thickness 100 { (${i},0) (100000,0) } }`],
+    "a grid": [16, (i) => grid.replace("(0,i*1000)", `(${-i},i*1000)`)],
+  };
+  for (const [name, [n, source]] of Object.entries(CROWDS)) {
+    it(`by bytes, over many compiles of ${name}`, { timeout: 120_000 }, async () => {
+      clearCache();
+      const oldest = storeys(source(0))[0]!;
+      const one = keptBytes();
+      const dxf = toDxf(oldest);
+      const [join] = keptFor(oldest);
+      // What it is weighed as is at least what its arrays hold.
+      const held = (j: typeof join) => [j!.inputs, j!.ends, j!.sides, j!.arcs].reduce((a, v) => a + v.byteLength, 0);
+      expect(one).toBeGreaterThanOrEqual(held(join));
+      expect(n * one).toBeGreaterThan(KEPT_BYTES);
+      // The Scenes are held, so none of it can go but by the cap.
+      const scenes = [oldest];
+      for (let i = 1; i < n; i++) {
+        scenes.push(...storeys(source(i)));
+        expect(keptBytes()).toBeLessThanOrEqual(KEPT_BYTES);
+        if (i % 50 === 0) await yieldToEventLoop();
+      }
+      const all = scenes.flatMap((s) => keptFor(s)).reduce((a, j) => a + held(j), 0);
+      expect(all).toBeLessThanOrEqual(KEPT_BYTES);
+      expect(all).toBeGreaterThan(0);
+      // The first one's join is gone by now: it is made again, with the same file.
+      const again = counted(oldest);
+      expect(again.split).toBeGreaterThan(0);
+      expect(again.dxf === dxf).toBe(true);
+      expect(counted(scenes.at(-1)!).split).toBe(0);
+      clearCache();
+      expect(keptBytes()).toBe(0);
+    });
+  }
 
-  it("by edges, whatever the number of compiles, and clearCache() empties it", { timeout: 60_000 }, async () => {
+  it("by bytes, over many joins of 402 coincident walls", () => {
+    const COINCIDENT = `plan "p" { for i in 0..401 { wall exterior thickness 100 { (0,0) (100000,0) } } }`;
     clearCache();
-    const oldest = storeys(grid(60, 0))[0]!;
-    const one = keptEdges();
-    expect(one).toBeGreaterThan(10_000);
-    const dxf = toDxf(oldest);
-    let most = one;
-    for (let i = 1; i * one <= KEPT_EDGES + one; i++) {
-      storeys(grid(60, i));
-      expect(keptEdges()).toBeLessThanOrEqual(KEPT_EDGES);
-      most = Math.max(most, keptEdges());
-      await yieldToEventLoop();
-    }
-    expect(most).toBeGreaterThan(KEPT_EDGES - one);
-    // The first one's join is gone by now: it is made again, with the same file.
-    const again = counted(oldest);
-    expect(again.split).toBeGreaterThan(0);
-    expect(again.dxf === dxf).toBe(true);
+    const scene = storeys(COINCIDENT)[0]!;
+    const [join] = keptFor(scene);
+    // A few edges, and the numbers of 402 walls: a weight by edges alone read next to nothing here.
+    expect(join!.inputs.byteLength).toBeGreaterThan(10 * join!.ends.byteLength);
+    expect(keptBytes()).toBeGreaterThan(join!.inputs.byteLength);
+    // The same walls and edges, handed to what keeps them once for each compile of a long run.
+    const held: KeptJoin[] = [];
+    joinCounted(
+      scene.walls!,
+      ["x"],
+      undefined,
+      undefined,
+      () => "x",
+      undefined,
+      (work, walls, cuts, fuse) => {
+        const owned = work();
+        for (let i = 0; i < 1000; i++) keeping(held)(() => owned, walls, cuts, fuse);
+        return owned;
+      },
+    );
+    expect(held).toHaveLength(1000);
+    const bytes = held.reduce((a, j) => a + j.inputs.byteLength + j.ends.byteLength + j.sides.byteLength, 0);
+    expect(bytes).toBeGreaterThan(KEPT_BYTES / 2);
+    expect(bytes).toBeLessThanOrEqual(KEPT_BYTES);
+  }, 60_000);
+
+  it("and lint() keeps none of its own drawing", () => {
     clearCache();
-    expect(keptEdges()).toBe(0);
+    lint(PLANS["a remodel in three materials"]!);
+    expect(keptBytes()).toBe(0);
   });
 });

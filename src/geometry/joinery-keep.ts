@@ -8,12 +8,13 @@
  * very points, `compile().scene` is public, and a caller may move one. Kept with it is every number the
  * classification read ({@link inputsOf}), which is what a reader compares its own walls with.
  *
- * Bounded by weight, whatever the number of compiles: {@link KEPT_EDGES} edges over the whole process,
- * oldest out first. `clearCache()` (`src/index.ts`) empties it.
+ * Bounded by weight, whatever the number of compiles: {@link KEPT_BYTES} over the whole process, oldest out
+ * first. A join is held for its Scene's sake alone: the list the weight is read off holds it weakly, so a
+ * Scene nobody holds takes its joins with it, and when that happens changes no result. Kept for `compile()`
+ * only, never for a drawing `lint()` makes for itself. `clearCache()` (`src/index.ts`) empties it.
  */
 
 import type { Point } from "../ast.js";
-import type { Arc } from "./arc.js";
 import type { EdgeLoop } from "./band.js";
 import type { Classified } from "./joinery-classify.js";
 import type { JoineryCut, JoineryWall } from "./joinery.js";
@@ -32,22 +33,25 @@ export type Around = (
   fuse: number,
 ) => Owned[];
 
-/** One join as kept. `sides` is empty once the join has been dropped for newer ones. */
+/** One join as kept. Every array is empty once the join has been dropped for newer ones. */
 export interface KeptJoin {
   inputs: Float64Array;
   /** Four numbers an edge: its start, then its end. */
   ends: Float64Array;
   /** Three numbers an edge: the `index` of the wall on its plus side and on its minus side (−1: air), its doubt. */
   sides: Int32Array;
-  /** The rest of each edge that is an arc, by the edge's place. */
-  arcs: Map<number, Arc>;
+  /** Six numbers an edge that is an arc: its place among the edges, its radius, sweep and start, its centre. */
+  arcs: Float64Array;
 }
 
-/** The most edges kept, about 45 bytes each: the 139 x 139 crossing walls under `MAX_JOINERY_WORK` have some 155,000. */
-export const KEPT_EDGES = 400_000;
+/** The most bytes kept. The 139 x 139 crossing walls under `MAX_JOINERY_WORK` take 6.7 million. */
+export const KEPT_BYTES = 12_000_000;
 
-const kept: KeptJoin[] = [];
-let edges = 0;
+/** What a join takes beside its numbers, about: the object, its arrays' own, its places in the lists. */
+const JOIN_BYTES = 1_500;
+
+const kept: { ref: WeakRef<KeptJoin>; bytes: number }[] = [];
+let bytes = 0;
 
 /** Every number the classification depends on: the fusing distance, and each wall's and each cut's loops. */
 export function inputsOf(walls: readonly JoineryWall[], cuts: readonly JoineryCut[], fuse: number): Float64Array {
@@ -87,14 +91,14 @@ export const keeping =
   (work, walls, cuts, fuse) => {
     const owned = work();
     const n = owned.length;
-    if (n > KEPT_EDGES) return owned;
-    const join: KeptJoin = {
-      inputs: inputsOf(walls, cuts, fuse),
-      ends: new Float64Array(4 * n),
-      sides: new Int32Array(3 * n),
-      arcs: new Map(),
-    };
-    const { ends, sides, arcs } = join;
+    const inputs = inputsOf(walls, cuts, fuse);
+    const arcEdges = owned.reduce((k, o) => k + (o.edge.t === "arc" ? 1 : 0), 0);
+    const weight = JOIN_BYTES + 8 * inputs.length + 44 * n + 48 * arcEdges;
+    if (weight > KEPT_BYTES) return owned;
+    const ends = new Float64Array(4 * n);
+    const sides = new Int32Array(3 * n);
+    const arcs = new Float64Array(6 * arcEdges);
+    let k = 0;
     owned.forEach(({ edge, plus, minus, doubt }, i) => {
       const { a, b } = edge.t === "arc" ? edge.arc : edge;
       ends[4 * i] = a.x;
@@ -104,22 +108,33 @@ export const keeping =
       sides[3 * i] = plus ? plus.index : -1;
       sides[3 * i + 1] = minus ? minus.index : -1;
       sides[3 * i + 2] = doubt;
-      if (edge.t === "arc") arcs.set(i, { ...edge.arc, a: ORIGIN, b: ORIGIN, center: { ...edge.arc.center } });
+      if (edge.t === "arc") {
+        const { r, sweep, start, center } = edge.arc;
+        arcs.set([i, r, sweep, start, center.x, center.y], 6 * k++);
+      }
     });
+    const join = { inputs, ends, sides, arcs };
     into.push(join);
-    kept.push(join);
-    edges += n;
-    while (edges > KEPT_EDGES) drop(kept.shift()!);
+    kept.push({ ref: new WeakRef(join), bytes: weight });
+    bytes += weight;
+    // The dead first: only then does a live Scene's join go for a newer one.
+    if (bytes > KEPT_BYTES) {
+      for (const e of kept.splice(0)) {
+        if (e.ref.deref()) kept.push(e);
+        else bytes -= e.bytes;
+      }
+    }
+    while (bytes > KEPT_BYTES) dropOldest();
     return owned;
   };
 
-const ORIGIN: Point = { x: 0, y: 0 };
-
-function drop(j: KeptJoin): void {
-  edges -= j.sides.length / 3;
-  j.inputs = j.ends = new Float64Array();
+function dropOldest(): void {
+  const e = kept.shift()!;
+  bytes -= e.bytes;
+  const j = e.ref.deref();
+  if (!j) return;
+  j.inputs = j.ends = j.arcs = new Float64Array();
   j.sides = new Int32Array();
-  j.arcs = new Map();
 }
 
 /** The joins each Scene was drawn from. */
@@ -133,8 +148,8 @@ export const keptFor = (scene: object): readonly KeptJoin[] => joins.get(scene) 
 
 /** Drop every join kept (`clearCache()`). */
 export function clearKeptJoins(): void {
-  for (const j of kept.splice(0)) drop(j);
+  while (kept.length > 0) dropOldest();
 }
 
-/** Test seam: the edges kept now. */
-export const keptEdges = (): number => edges;
+/** Test seam: the bytes kept now. */
+export const keptBytes = (): number => bytes;

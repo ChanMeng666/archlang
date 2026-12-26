@@ -255,11 +255,15 @@ What this shows, and what it does not:
   that runs out answers the platform's 5xx, not JSON.
 - A plan `compile()` refuses costs the same 2.1 s on `/svg/` and every tool today: the refusal comes
   after the work is counted. That is older than this route.
-- **Not done, and no longer needed since RM9.589: charging the second pass to the drawing meter.** It needed a change in the core (`toDxf`
+- **Not done: charging the export to the drawing meter.** It needs a change in the core (`toDxf`
   run under the meter, started from what the storey counted in `compile()`, and a way to answer
   `E_DRAWING_LIMIT` in place of a file), which then refuses a DXF for a storey past half a cap. That is a
   core change with its own law and an owner's question (the CLI's `-f dxf` reads the same function); it is
-  left for a decision, with these numbers. No cap was raised.
+  left for a decision, with these numbers. No cap was raised. RM9.589 removed most of that work, not all of
+  it. Still counted against nothing in an export: laying the walls' bands again, chaining their edges for each
+  layer, classifying again the edges where equal walls of two layers tie (at most the classification `compile()`
+  was charged for, and a search for the ties with a cap of its own, `NEAR_WORK`), and the whole join for a Scene
+  whose join was not kept.
 - A response has no size cap of its own: 206 bytes of source answer a 9.7 MB file (2.3 MB as SVG). The
   drawing budget (`MAX_DRAW_UNITS`) bounds it.
 
@@ -271,12 +275,12 @@ their largest `n` differ a little from the table above (97 fanned walls, not 114
 
 | plan | `/svg/` p50 ms, before and after | `/dxf/` p50 ms, before | `/dxf/` p50 ms, after |
 |---|---:|---:|---:|
-| 139 × 139 crossing walls | 709, 722 | 1,805 | 1,241 |
-| 803 walls drawn over one another | 1,246, 1,337 | 2,413 | 1,292 |
-| 97 walls fanned from one point | 691, 730 | 1,445 | 763 |
-| two storeys, level 1 asked for | 1,020, 1,085 | 2,204 | 1,534 |
-| 5,000 cabinets (no walls) | 57, 59 | 89 | 79 |
-| 139 × 139 crossing walls, exterior one way and partition the other | 755, 821 | 2,086 | 1,734 |
+| 139 × 139 crossing walls | 709, 736 | 1,805 | 1,260 |
+| 803 walls drawn over one another | 1,246, 1,358 | 2,413 | 1,489 |
+| 97 walls fanned from one point | 691, 737 | 1,445 | 801 |
+| two storeys, level 1 asked for | 1,020, 1,087 | 2,204 | 1,552 |
+| 5,000 cabinets (no walls) | 57, 52 | 89 | 78 |
+| 139 × 139 crossing walls, exterior one way and partition the other | 755, 747 | 2,086 | 1,721 |
 
 What `/dxf/` still takes over `/svg/` on the grids is not a second join. In Node, about half of it is
 writing the 9.7 MB file and the rest is chaining the kept edges into loops for each layer. In the last row, equal walls of
