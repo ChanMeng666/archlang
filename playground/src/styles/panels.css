@@ -384,14 +384,14 @@
     clip-path: inset(50%);
   }
 }
-@container (34em <= width < 92em) {
+@container (39em <= width < 92em) {
   .facts .facts-line[data-areas]:not(:focus) {
-    /* The row already has an outer gutter. Keep the last word at 34em. */
+    /* Leave room for wider glyphs and fallback fonts at the compact breakpoint. */
     padding-inline-end: 4px;
     font-family: var(--font-body);
   }
 }
-@container (width < 34em) {
+@container (width < 39em) {
   .facts-line[data-areas]:not(:focus)::after {
     content: " …";
   }
