@@ -9,6 +9,7 @@
  */
 import { where } from "../mesh/extrude.js";
 import { balconyRailPieces, fenceRuns } from "../mesh/outdoor.js";
+import { maxOf, minOf } from "../many.js";
 import type { Mesh3D } from "../mesh/types.js";
 import type { Level, Polygon, Pt, Ring3, Um } from "../scene3d/types.js";
 
@@ -53,7 +54,7 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
         if ((b[0] - a[0]) * (c[1] - a[1]) === (b[1] - a[1]) * (c[0] - a[0])) continue;
         (o.surface === "water" ? wet : faces).push({
           ring,
-          top: Math.max(...up),
+          top: maxOf(up),
           left: Math.min(a[0], b[0], c[0]),
           right: Math.max(a[0], b[0], c[0]),
           near: Math.min(a[1], b[1], c[1]),
@@ -82,7 +83,7 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
     flat.some((o) => {
       const { side, run } = o.steps as NonNullable<typeof o.steps>;
       const [xs, ys] = [o.polygon.outer.map((q) => q[0]), o.polygon.outer.map((q) => q[1])];
-      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const [x0, x1, y0, y1] = [minOf(xs), maxOf(xs), minOf(ys), maxOf(ys)];
       const out = { left: x0 - p[0], right: p[0] - x1, top: y0 - p[1], bottom: p[1] - y1 }[side];
       const beside = side === "left" || side === "right" ? p[1] >= y0 && p[1] <= y1 : p[0] >= x0 && p[0] <= x1;
       return beside && out > 0 && out <= run;
