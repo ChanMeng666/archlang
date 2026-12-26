@@ -307,6 +307,7 @@ function emitOpening(o: OpeningJson): string {
     else if (o.swing) line += ` swing ${o.swing}`;
     if (o.slide) line += ` slide ${o.slide}`;
     if (o.open !== undefined) line += ` open ${num(o.open)}`;
+    if (o.lift) line += ` lift ${o.lift}${o.lift === "high" ? ` ${num(o.lift_high!)}` : ""}`;
   }
   // The validator above holds a window's `hinge` to a kind that takes it.
   if (o.kind === "window" && o.hinge) line += ` hinge ${o.hinge}`;

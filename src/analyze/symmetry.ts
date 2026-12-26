@@ -606,7 +606,8 @@ export function jambs(at: Point, width: number, host: RDoor["host"], straight = 
  *  - `pocket` — `[slide-side jamb, other jamb]`: the cavity's side; the symbol is symmetric
  *    across the wall line, so the face is not read;
  *  - `garage` — `[tip, jamb, jamb]` with the jambs unordered: the overhead projection's face
- *    and nothing along the wall, which the symbol is symmetric about;
+ *    and nothing along the wall, which the symbol is symmetric about; the jambs alone with `lift
+ *    vertical`, which draws no projection;
  *  - `double` — the same: its two leaves mirror each other across the doorway's centre, so
  *    only the face they open to is handed.
  *
@@ -621,7 +622,7 @@ function doorRec(d: RDoor): Rec<Point> {
   const drawnOpen =
     kind === "sliding" || kind === "glazed_sliding" || kind === "barn" || kind === "bifold" || kind === "pocket";
   const both = d.slide === "both";
-  const label = `door ${kind} w=${fmt4(d.width)}${drawnOpen ? ` open=${fmt4(d.open ?? 0.5)}` : ""}${both ? " slide=both" : ""}`;
+  const label = `door ${kind} w=${fmt4(d.width)}${drawnOpen ? ` open=${fmt4(d.open ?? 0.5)}` : ""}${both ? " slide=both" : ""}${d.lift ? ` lift=${fmt4(d.lift.depth)}` : ""}`;
   const swing = doorSwing(d);
   if (swing) return { form: "seq", label, pts: [swing.hinge, swing.farJamb, swing.leafEnd] };
   if (!d.host) return { form: "set", label, pts: [d.at] };
@@ -654,6 +655,8 @@ function doorRec(d: RDoor): Rec<Point> {
     // A `double` door's two leaves mirror each other across the doorway's centre, so like a
     // garage door it reads only its face, the side both leaves open to.
     case "garage":
+      if (d.lift?.depth === 0) return { form: "set", label, pts: [p, o] };
+      return { form: "head", label, pts: [off(d.at, face), p, o] };
     case "double":
       return { form: "head", label, pts: [off(d.at, face), p, o] };
     default:

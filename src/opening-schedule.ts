@@ -364,7 +364,8 @@ function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, g
     const kind = o.doorKind ?? "hinged";
     const face: 1 | -1 = o.swing === "in" ? 1 : -1;
     let reach = 0;
-    if (kind === "hinged" || kind === "bifold" || kind === "garage") reach = h + o.width;
+    if (kind === "hinged" || kind === "bifold") reach = h + o.width;
+    else if (kind === "garage") reach = h + (o.lift ? o.lift.depth : o.width);
     else if (kind === "double") reach = h + o.width / 2;
     else if (kind === "barn") {
       reach = h + seg.thickness;

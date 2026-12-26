@@ -115,6 +115,12 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
       },
       { name: "open", type: "number", optional: true, doc: "How far the panel is drawn open, 0–1 (default 0.5)." },
       {
+        name: "lift",
+        type: "standard|high <mm>|vertical",
+        optional: true,
+        doc: "Where a garage door's open panel goes: level at the head, up the wall first, or straight up.",
+      },
+      {
         name: "on",
         type: "<stair>.landing [n]",
         optional: true,
