@@ -205,6 +205,38 @@ suite("over the whole area", () => {
     expect(headrooms(beside(ell, "", "eaves 2500"))).toEqual([to("wall", 800)]);
   });
 
+  it("nor are the eaves of the door's own building, over the one next door", () => {
+    // In the party wall, opening into the garage: jambs at y 1800 and 4200, the panel from x 6120 to 8320.
+    const party = (own: string): string =>
+      beside("(0,0) (6000,0) (6000,8000) (0,8000)", own).replace(
+        "at (7750,0) width 2600 wall garage",
+        "at (6000,3000) width 2400 wall house",
+      );
+    // The garage's roof at x 6120, its outer face at x 5880: 3000 + 240 - 2200.
+    expect(headrooms(party("ridge y pitch 45 eaves 3000"))).toEqual([roof(1040)]);
+    expect(headrooms(party(""))).toEqual([to("wall", 800)]);
+  });
+
+  it("deep eaves over a garage with no roof of its own are what is above it", () => {
+    const deep = (more = ""): string =>
+      plan(
+        `  wall id=house exterior thickness 240 { (0,0) (6000,0) (6000,8000) (0,8000) close }
+  wall id=garage exterior thickness 240 { (6000,0) (9000,0) (9000,6000) (6000,6000) }
+  room id=h at (0,0) size 6000x8000
+  room id=g at (6000,0) size 3000x6000
+  door garage id=gate at (7500,0) width 2400 wall garage lift standard head 2200
+  roof overhang 3500 verge 500 wall house ridge y pitch 20 eaves 3500${more}`,
+        "height 3000",
+      );
+    // The far jamb at x 8700 is 2580 past the outer face at x 6120: 3500 - 2580 tan 20 = 2560.957.
+    expect(headrooms(deep())).toEqual([roof(360.957)]);
+    // A second building's outline over the lower half of the panel, x 7500 on: there the wall is what is above it, and
+    // the roof covers the rest alone.
+    expect(headrooms(deep("\n  roof polygon (7500,-500) (9500,-500) (9500,6500) (7500,6500)"))).toEqual([
+      { headroom_omitted: "partly-covered" },
+    ]);
+  });
+
   it("a wing's roof run into the main one is of the same building, over either's floor", () => {
     const wing = (more: string): string =>
       plan(
@@ -225,6 +257,13 @@ suite("over the whole area", () => {
     // main roof alone would be 3000 + 6120 - 5520 = 3600 at the lower face of that wall.
     const inner = "door garage id=gate at (5400,5000) width 1000 wall inside lift vertical head 2200";
     expect(headrooms(wing(inner))).toEqual([roof(2420)]);
+    // With the main roof's eaves nobody wrote, how far the wing's runs over it is not known; in its own gable it is.
+    const bare = (more: string): string =>
+      wing(more)
+        .replace("  height 3000\n", "")
+        .replace("wall main ridge y pitch 45 eaves 3000", "wall main ridge y pitch 45");
+    expect(headrooms(bare(inner))).toEqual([{ headroom_omitted: "no-height" }]);
+    expect(headrooms(bare(own))).toEqual([roof(1620)]);
   });
 
   it("a flat roof behind a parapet is lower than the wall", () => {
@@ -296,6 +335,19 @@ suite("several storeys", () => {
     // The roof is 2025 above the floor over the jambs.
     expect(headrooms(src(1900))).toEqual([to("clear", 400)]);
     expect(headrooms(src(2700))).toEqual([roof(525)]);
+  });
+
+  it("a carried roof is read to the outer faces of the thicker walls below", () => {
+    // Walls 490 below and 240 above, the outer faces at 0 and 5490 on both. Eaves 4000 there.
+    const shell = (n: string, t: number, more = ""): string => {
+      const [a, b, c] = [t / 2, 5490 - t / 2, 9000 - t / 2];
+      return `  wall id=s${n} exterior thickness ${t} { (${a},${a}) (${b},${a}) (${b},${c}) (${a},${c}) close }
+  room id=r${n} at (${a},${a}) size ${b - a}x${c - a} ${more}`;
+    };
+    const one = `${shell("1", 490)}\n  roof overhang 300 ridge y pitch 45 eaves 4000`;
+    const two = `${shell("2", 240)}\n  door garage id=gate at (2745,120) width 3000 wall s2 lift standard head 2000`;
+    // The jambs at x 1245 and 4245: 4000 + 1245 - 3000 = 2245. The wall face is at y 240, the centreline below at 245.
+    expect(headrooms(house(one, two))).toEqual([roof(245)]);
   });
 
   it("where another roof stands against the carried one nothing is known", () => {

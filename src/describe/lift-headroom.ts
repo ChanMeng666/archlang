@@ -12,8 +12,8 @@
  * stands over the area, its floor bounds the roofs and linings of this one (C5 of the sloped-ceilings design). A height
  * nobody wrote is never read: neither the eaves left out nor a floor above at a default height.
  *
- * Whose roof: the eaves of a building the door's wall is not of hang beside the garage's own roof and are left out
- * ({@link Site}).
+ * Whose roof: past its own building's walls a roof is an eaves, and it is left out where another building's roof or
+ * outline stands over the floor ({@link Site}). Over floor with no roof of its own it is what is above.
  *
  * Every face is a plane, so its lowest point over the area is a corner of the part it covers; nothing is sampled.
  * One step meter for the whole `describe()`, lowest storey first, charged before each read: past it a door says
@@ -30,11 +30,18 @@ import { atMicron } from "../datum.js";
 import { convexParts } from "../elements/roof.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { chargeSteps } from "../expr.js";
-import { clipToConvex, polygonBounds, polygonSignedArea2, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
+import {
+  clipHalfPlane,
+  clipToConvex,
+  polygonBounds,
+  polygonSignedArea2,
+  rectRing,
+  VERTEX_EPS,
+} from "../geometry/polygon.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { ringArea2 } from "../geometry/slab-area.js";
-import type { ResolvedPlan, RDoor, RRoof, RRoofSurface, RWall } from "../ir.js";
+import type { ResolvedPlan, RDoor, RRoof, RRoofSurface } from "../ir.js";
 import { ceilingOf } from "../ir/side-table-reads.js";
 import { analysisMeter } from "./analysis-meter.js";
 import { panelFrame } from "./lift-depth.js";
@@ -51,12 +58,26 @@ const LINE_MM = 1e-3;
 
 type Box = ReturnType<typeof polygonBounds>;
 
+/** The floor one roof is the roof of: inside the wall ring it follows, or under all of a `roof polygon`. */
+interface Ground {
+  ring: readonly Point[];
+  box: Box;
+  /** A `roof polygon`: no part of it is past its own floor. */
+  whole?: true;
+  /** The same in convex pieces, cut once, when asked for. */
+  pieces?: { ring: readonly Point[]; box: Box }[];
+}
+
 /** The building a roof stands on: the roofs that run into one another are of one. */
 interface Site {
-  /** The wall rings its roofs follow, by id; none for a `roof polygon`, which is over all it covers. */
-  walls: Set<string>;
-  /** The floor inside those rings, in convex pieces: past it a roof is an eaves, over whatever stands beside. */
-  inside?: { ring: readonly Point[]; box: Box }[];
+  /** The floor of each of its roofs. */
+  own: Ground[];
+  /** Every roof's floor on the storey, and whose it is. Past its own floor a roof is an eaves, and gives way to these. */
+  all: readonly { site: Site; ground: Ground }[];
+  /** One of its roofs has eaves nobody wrote: how far another runs over that one's floor is not known. */
+  guess?: boolean;
+  /** Where nothing of it is read past: a carried roof, to the outer faces of its walls. */
+  within?: readonly Point[];
 }
 
 /** One face over a storey's floor: its ring, its box and its height at a point, mm above that floor. */
@@ -66,6 +87,8 @@ interface Face {
   lined: boolean;
   /** Its height, or how far it reaches, comes from an eaves height nobody wrote. */
   unwritten: boolean;
+  /** Its roof's own floor, and its building's. */
+  ground: Ground;
   site: Site;
   z(p: Point): number;
 }
@@ -77,26 +100,26 @@ interface Top {
   unlined?: true;
 }
 
-function faceOf(ring: readonly Point[], z: readonly number[], of: Pick<Face, "lined" | "unwritten" | "site">): Face[] {
+function faceOf(
+  ring: readonly Point[],
+  z: readonly number[],
+  of: Pick<Face, "lined" | "unwritten" | "ground" | "site">,
+): Face[] {
   charge(6 * ring.length);
   const plane = planeOf({ ring, z } as RRoofSurface);
   return plane ? [{ ...of, ring, box: polygonBounds(ring), z: (p) => zAt(plane, p) }] : [];
 }
 
-const pieceOf = (ring: readonly Point[]): { ring: readonly Point[]; box: Box } => ({ ring, box: polygonBounds(ring) });
+const groundOf = (ring: readonly Point[]): Ground => ({ ring, box: polygonBounds(ring) });
 
-/** The floor inside the wall rings of `site`, cut once. */
-function insideOf(site: Site, walls: readonly RWall[]): NonNullable<Site["inside"]> {
-  if (site.inside) return site.inside;
-  charge(walls.length);
-  site.inside = walls
-    .filter((w) => site.walls.has(w.id))
-    .flatMap(({ points }) => {
-      charge(6 * points.length);
-      // The ears are cut from a ring that turns clockwise on the page.
-      return convexParts(polygonSignedArea2(points) > 0 ? points : [...points].reverse()).map(pieceOf);
-    });
-  return site.inside;
+function piecesOf(ground: Ground): NonNullable<Ground["pieces"]> {
+  const { ring } = ground;
+  if (!ground.pieces) {
+    charge(6 * ring.length);
+    // The ears are cut from a ring that turns clockwise on the page.
+    ground.pieces = convexParts(polygonSignedArea2(ring) > 0 ? ring : [...ring].reverse()).map(groundOf);
+  }
+  return ground.pieces;
 }
 
 /** The standing roofs written on a storey, each face as the roofs beside it and its dormers leave it. */
@@ -104,7 +127,18 @@ function ownFaces(ir: ResolvedPlan): { pitched: Face[]; flat: Face[] } {
   chargeSteps(ir.elements.length);
   const roofs = ir.elements.filter(standingRoof);
   const joined = roofs.some((r) => r.surfaces) ? joinRoofs(roofs, ir.walls) : undefined;
-  const sites = new Map<RRoof, Site>(roofs.map((r) => [r, { walls: new Set(r._follows ? [r._follows] : []) }]));
+  charge(ir.walls.length + 2 * roofs.reduce((n, r) => n + r.ring.length, 0));
+  const walls = new Map(ir.walls.map((w) => [w.id, w.points]));
+  const grounds = new Map(
+    roofs.map((r): [RRoof, Ground] => {
+      const own = r._follows === undefined ? undefined : walls.get(r._follows);
+      return [r, own ? groundOf(own) : { ...groundOf(r.ring), whole: true }];
+    }),
+  );
+  // The eaves left out are the storey's height: a figure only where that is written.
+  const guessed = (r: RRoof): boolean => !ir._heightWritten && !!r.surfaces?.some((s) => s.source === "storey");
+  const all: { site: Site; ground: Ground }[] = [];
+  const sites = new Map<RRoof, Site>(roofs.map((r) => [r, { own: [grounds.get(r)!], all, guess: guessed(r) }]));
   // One roof run into another is over the other's floor there, so the two are one building's.
   const members = new Map<Site, RRoof[]>(roofs.map((r) => [sites.get(r)!, [r]]));
   for (const { main, wing } of joined?.meetings ?? []) {
@@ -113,31 +147,33 @@ function ownFaces(ir: ResolvedPlan): { pitched: Face[]; flat: Face[] } {
     if (members.get(a)!.length < members.get(b)!.length) [a, b] = [b, a];
     const moved = members.get(b)!;
     charge(2 * moved.length);
+    a.guess ||= b.guess;
     for (const r of moved) {
       sites.set(r, a);
-      if (r._follows) a.walls.add(r._follows);
+      a.own.push(grounds.get(r)!);
       members.get(a)!.push(r);
     }
   }
+  for (const r of roofs) all.push({ site: sites.get(r)!, ground: grounds.get(r)! });
   return {
     pitched: roofs.flatMap((r) => {
-      const site = sites.get(r)!;
+      const of = { ground: grounds.get(r)!, site: sites.get(r)! };
       const own = r.surfaces ?? [];
       charge(own.length);
-      // The eaves left out are the storey's height: a figure only where that is written. A dormer of such a roof ends
-      // where the unknown plane is, and so does its lining, unless the roof has one of its own for it to end at.
-      const guess = !ir._heightWritten && own.some((s) => s.source === "storey");
+      // A dormer of a roof with such eaves ends where the unknown plane is, and so does its lining, unless the roof has
+      // one of its own for it to end at.
+      const guess = guessed(r);
       const bare = !own.some((s) => s.kind === "ceiling");
       return (joined?.surfaces.get(r) ?? own).flatMap((s) => {
         const lined = s.kind === "ceiling";
-        return faceOf(s.ring, s.z, { lined, unwritten: guess && (!lined || bare), site });
+        return faceOf(s.ring, s.z, { lined, unwritten: guess && (!lined || bare), ...of });
       });
     }),
     flat: roofs.flatMap((r) => {
       const { ring, eaves } = r;
       if (eaves === undefined) return [];
       const z = ring.map(() => eaves);
-      return faceOf(ring, z, { lined: false, unwritten: false, site: sites.get(r)! });
+      return faceOf(ring, z, { lined: false, unwritten: false, ground: grounds.get(r)!, site: sites.get(r)! });
     }),
   };
 }
@@ -145,9 +181,6 @@ function ownFaces(ir: ResolvedPlan): { pitched: Face[]; flat: Face[] } {
 /** The plan area an open panel is read over. */
 interface Floor {
   ring: Point[];
-  /** The door's wall, and the walls of its storey. */
-  wall: string;
-  walls: readonly RWall[];
   /** Less area than this is rounding, mm². */
   noise: number;
   /** Where the height at a corner is read: there, but for a line on the line itself. */
@@ -155,7 +188,7 @@ interface Floor {
 }
 
 /** The rectangle the open panel lies over, or the strip along the wall face for a panel that lies over none. */
-function panelFloor(door: RDoor, walls: readonly RWall[]): Floor {
+function panelFloor(door: RDoor): Floor {
   const { d, n } = panelFrame(door);
   const near = door.host!.thickness / 2;
   const far = near + (door.lift!.depth || LINE_MM);
@@ -170,8 +203,6 @@ function panelFloor(door: RDoor, walls: readonly RWall[]): Floor {
   };
   return {
     ring: [at(-half, near), at(half, near), at(half, far), at(-half, far)],
-    wall: door.host!.wallId,
-    walls,
     noise: VERTEX_EPS * 2 * (door.width + door.lift!.depth),
     on: door.lift!.depth > 0 ? (p) => p : on,
   };
@@ -185,29 +216,84 @@ const apart = (a: Box, b: Box): boolean => a.x >= b.x + b.w || b.x >= a.x + a.w 
 interface Part {
   face: Face;
   ring: Point[];
+  /** {@link Face.unwritten}, or how far the face runs over a floor not its own is. */
+  unwritten: boolean;
+}
+
+/** `ring` cut by the convex `piece`: what is in it, and what is not. */
+function split(ring: Point[], piece: readonly Point[]): { inside: Point[]; rest: Point[][] } {
+  const turn = polygonSignedArea2(piece) > 0 ? 1 : -1;
+  const rest: Point[][] = [];
+  let inside = ring;
+  for (const [i, a] of piece.entries()) {
+    const b = piece[(i + 1) % piece.length]!;
+    charge(2 * inside.length + 2);
+    const past = (p: Point): number => turn * ((b.y - a.y) * (p.x - a.x) - (b.x - a.x) * (p.y - a.y));
+    rest.push(clipHalfPlane(inside, past));
+    inside = clipHalfPlane(inside, (p) => -past(p));
+  }
+  return { inside, rest };
 }
 
 /**
- * The parts of `faces` over `floor`: what only touches it is not over it. The eaves of a building the door's wall is not
- * of are left out: they hang beside the roof, or the flat top, of the building the door is in.
+ * What of `ring`, a part of a face, its building's roof is over: all of it but the eaves over the floor of another
+ * building's roof. Eaves over floor no other roof is the roof of are what is above there.
  */
+function kept(ring: Point[], { ground, site }: Face, noise: number): Point[][] {
+  if (ground.whole) return [ring];
+  charge(site.all.length);
+  const at = polygonBounds(ring);
+  const near = site.all.filter((o) => o.site !== site && !apart(o.ground.box, at));
+  if (near.length === 0) return [ring];
+  const out: Point[][] = [];
+  let rest = [ring];
+  const take = (grounds: readonly Ground[], keep: boolean): void => {
+    for (const other of grounds) {
+      charge(1);
+      if (apart(other.box, at)) continue;
+      const pieces = piecesOf(other);
+      charge(pieces.length);
+      for (const piece of pieces) {
+        if (apart(piece.box, at)) continue;
+        rest = rest.flatMap((r) => {
+          const cut = split(r, piece.ring);
+          if (keep) out.push(cut.inside);
+          return cut.rest.filter((q) => q.length >= 3 && sizeOf(q) > noise);
+        });
+      }
+    }
+  };
+  take(site.own, true);
+  if (rest.length > 0)
+    take(
+      near.map((o) => o.ground),
+      false,
+    );
+  return [...out, ...rest];
+}
+
+/** Whether all of `ring` is over `ground`. */
+const isOver = (ring: Point[], ground: Ground, noise: number): boolean =>
+  piecesOf(ground).reduce((n, p) => n - sizeOf(clipToConvex(ring, p.ring, charge)), sizeOf(ring)) <= noise;
+
+/** The parts of `faces` over `floor`: what only touches it is not over it. */
 function partsOver(faces: readonly Face[], floor: Floor): Part[] {
   charge(faces.length);
   const b = polygonBounds(floor.ring);
+  const some = (ring: readonly Point[]): boolean => ring.length >= 3 && sizeOf(ring) > floor.noise;
   return faces.flatMap((face) => {
     if (apart(face.box, b)) return [];
-    const ring = clipToConvex(face.ring, floor.ring, charge);
-    if (ring.length < 3 || sizeOf(ring) <= floor.noise) return [];
-    const { walls } = face.site;
-    if (walls.has(floor.wall) || (walls.size === 0 && !face.site.inside)) return [{ face, ring }];
-    const inside = insideOf(face.site, floor.walls);
-    charge(inside.length);
-    const at = polygonBounds(ring);
-    return inside.flatMap((piece) => {
-      if (apart(piece.box, at)) return [];
-      const cut = clipToConvex(ring, piece.ring, charge);
-      return cut.length >= 3 && sizeOf(cut) > floor.noise ? [{ face, ring: cut }] : [];
-    });
+    const { ground, lined, site } = face;
+    let over = clipToConvex(face.ring, floor.ring, charge);
+    if (site.within) over = clipToConvex(over, site.within, charge);
+    if (!some(over)) return [];
+    return kept(over, face, floor.noise)
+      .filter(some)
+      .map((ring) => ({
+        face,
+        ring,
+        unwritten: face.unwritten || (!!site.guess && !lined && !isOver(ring, ground, floor.noise)),
+      }));
   });
 }
 
@@ -239,15 +325,15 @@ function lowest(faces: readonly Face[], floor: Floor): Top | "none" | "part" | "
   if (!under && !coverAll(all, floor)) return "part";
   // A roof's outer face is nowhere below its own lining, so where that is over all of the area it hides it, whatever its
   // height. A second roof's is no such thing: it is read beside a lining, and so is the outer face past a lining's end.
-  for (const site of new Set(all.filter((p) => p.face.unwritten).map((p) => p.face.site))) {
+  for (const site of new Set(all.filter((p) => p.unwritten).map((p) => p.face.site))) {
     charge(all.length);
     const own = lined.filter((p) => p.face.site === site);
-    if (own.some((p) => p.face.unwritten) || !coverAll(own, floor)) return "unwritten";
+    if (own.some((p) => p.unwritten) || !coverAll(own, floor)) return "unwritten";
   }
   const least = (parts: readonly Part[]): number => {
     let z = Number.POSITIVE_INFINITY;
-    for (const { face, ring } of parts) {
-      if (face.unwritten) continue;
+    for (const { face, ring, unwritten } of parts) {
+      if (unwritten) continue;
       charge(ring.length);
       for (const p of ring) z = Math.min(z, face.z(floor.on(p)));
     }
@@ -301,19 +387,23 @@ function storeyReader(
   };
 
   return (door) => {
-    const floor = panelFloor(door, ir.walls);
+    const floor = panelFloor(door);
     own ??= ownFaces(ir);
     let top: ReturnType<typeof lowest> | undefined = lowest(own.pitched, floor);
     if (top === "none" && i > 0) {
       layers ??= layersDown(storeys.slice(0, i + 1), carried(i));
       const { over, unread } = ceilingOver(layers, floor.ring);
-      // Over the ring it covers and no further, as the clear heights take it.
+      // To the outer faces of the walls it covers and no further: its eaves are no roof of this storey.
+      const all: { site: Site; ground: Ground }[] = [];
       const faces = over.map((c) => {
         const { surfaces, open } = surfacesOver(c);
         const [x0, y0, x1, y1] = c.box;
-        const site: Site = { walls: new Set(), inside: [pieceOf(rectRing({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }))] };
+        const box = (by: number) => rectRing({ x: x0 - by, y: y0 - by, w: x1 - x0 + 2 * by, h: y1 - y0 + 2 * by });
+        const ground = groundOf(box(0));
+        const site: Site = { own: [ground], all, within: box(c.halfWall) };
+        all.push({ site, ground });
         const read = (ring: readonly Point[], z: readonly number[], lined: boolean) =>
-          faceOf(ring, z, { lined, unwritten: false, site });
+          faceOf(ring, z, { lined, unwritten: false, ground, site });
         return {
           known: surfaces.flatMap((s) => s.patches.flatMap((p) => read(p.ring, p.z, s.lined))),
           // Where another roof stands against this one nothing is known of the height; the 0 there is no figure.
