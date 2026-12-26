@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The playground now counts halls, entries, storage, utility spaces and garages separately from rooms, both on the selected storey and across all storeys in 3D. Where these spaces occur, the floor areas include them and say so (RM9.610).
 - Plan JSON keeps the order of an opening that `walls from rooms { open … }` derives among the written ones (card RM9.595). `walls_from_rooms` has a new optional `after_openings`, the number of `openings` rows the statement comes after, and `dropped` no longer lists `opening order` for it, except on a plan that `place`s a component at its root.
 - `impact` distinguishes bindings in two imported files even when their source text is identical. When a partition splits an unassigned floor in two, one warning carries over and only the extra warning is new (RM9.612).
 - The playground walk map includes terraces at floor level. Walking through a door onto a terrace could take the visitor beyond the edge of the map (RM9.612).

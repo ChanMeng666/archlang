@@ -65,7 +65,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { encodePlanHash, PLAYGROUND_EDIT_FLAG, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
-import { factsLine } from "../src/facts-line.js";
+import { factsParts } from "../src/facts-line.js";
 import { cardText, splitLabel } from "../src/plan-label.js";
 import { stageBox } from "../src/stage-size.js";
 import { parseViewBox, stageFrame } from "../src/stage-frame.js";
@@ -1227,7 +1227,10 @@ function prerenderIndex(rows, row, thumbs) {
   // `data-prerendered` lets index.html's head-script class `pg-other` hide the line for a visit
   // that opens another plan, as it hides the drawing. In the JSON every `<` is escaped, so no
   // text in it can close the <script> element.
-  const facts = `<span class="facts-line" data-prerendered>${escapeHtml(factsLine(source, d, level))}</span>`;
+  const [prefix, count, detail] = factsParts(source, [d], level).map(escapeHtml);
+  const facts = prefix
+    ? `<span class="facts-line" data-prerendered tabindex="0"><span>${prefix}</span>${count}<span>${detail}</span></span>`
+    : `<span class="facts-line" data-prerendered>${count}</span>`;
   // (The JSON's element is index.html's own: this script writes no element of that kind.)
   // `warnings`: the count main.ts's status rests on ("ready", or "N warnings"), from this compile.
   // `pages`: the storeys (number and name) of a plan with `level` blocks, the switcher's buttons.
