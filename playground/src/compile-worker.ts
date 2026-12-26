@@ -54,9 +54,12 @@ const LINT_KEY = "__archlangLint";
 /** A module of this build loaded by its URL, once: what its door publishes under `key`. */
 function byUrl<T>(what: string, field: string, key: string, published: (value: unknown) => value is T) {
   let loading: Promise<T> | undefined;
+  let since = 0;
   const door = {
     /** What the door published, once it has loaded. */
     value: undefined as T | undefined,
+    /** What a load under way has left of `ms` (milliseconds): one that is late holds back one job, not each. */
+    left: (ms: number) => (loading ? Math.max(0, since + ms - performance.now()) : ms),
     /**
      * Settles either way: it resolves only with what the door publishes, and rejects on a missing,
      * unparseable or foreign URL, a failed import, or a module that published nothing. A failed load
@@ -76,6 +79,7 @@ function byUrl<T>(what: string, field: string, key: string, published: (value: u
       // read "null" and pass.
       if (target.origin !== new URL(import.meta.url).origin)
         return Promise.reject(new Error(`${what} loads only from this build's origin, not ${url}`));
+      if (!loading) since = performance.now();
       loading ??= import(/* @vite-ignore */ target.href)
         .then(() => {
           const value = (globalThis as Record<string, unknown>)[key];
@@ -108,6 +112,10 @@ const describeDoor = byUrl(
   DESCRIBE_KEY,
   (v): v is Describes => typeof (v as Partial<Describes> | undefined)?.describe === "function",
 );
+/** How long a drawing waits for that chunk before it is drawn without it (milliseconds). */
+export const DESCRIBE_WAIT_MS = 4000;
+/** The page waits for the chunk by the same clock (main.ts `answer`); it may not import site-keeps.ts itself. */
+export { soon };
 /** Load `describe()` (once) from its door's URL (describe-core.ts `DESCRIBE_URL`). */
 export const loadDescribe = (url: string | undefined): Promise<Describes> => describeDoor.load(url);
 
@@ -138,13 +146,15 @@ const waitsFor = (req: Needs) => ({
 export const jobReady = (req: Needs): boolean => !Object.values(waitsFor(req)).includes(true);
 /**
  * Load what a request waits for. Rejects only when `lint` does not load: without `describe()` it still
- * draws (an accessible drawing with an empty `<desc>`), and so it does without the site keeps' reader, which is waited for no longer than `soon` says.
+ * draws (its facts, and an accessible drawing's caption, then follow), and so it does without the site keeps'
+ * reader. Neither is waited for longer than `soon` says.
  */
 const prepare = (req: CompileRequest): Promise<unknown> => {
   const waits = waitsFor(req);
+  const describeLeft = describeDoor.left(req.describeWaitMs ?? DESCRIBE_WAIT_MS);
   return Promise.all([
     waits.lint ? loadLint(req.lintUrl) : undefined,
-    waits.describe ? loadDescribe(req.describeUrl).catch(() => undefined) : undefined,
+    waits.describe ? soon(loadDescribe(req.describeUrl), describeLeft) : undefined,
     waits.siteKeeps ? soon(loadSiteKeeps(req.siteKeepsUrl), req.siteKeepsWaitMs) : undefined,
   ]);
 };
@@ -156,7 +166,10 @@ export interface CompileRequest {
   source: string;
   /** The theme picked in More (a `THEMES` key), or "" for the source's own `theme`. */
   theme: string;
-  /** Emit SVG `<title>`/`<desc>`/role (More's a11y switch). */
+  /**
+   * Emit SVG `<title>`/`<desc>`/role (More's a11y switch). The `<desc>` is `describe()`'s caption: a result
+   * with `whole: null` has it empty, and the page draws it again once its facts are in (main.ts `factsLanded`).
+   */
   accessible: boolean;
   /** The Paths layer is on: also compile with the circulation overlay. */
   paths: boolean;
@@ -175,6 +188,8 @@ export interface CompileRequest {
    * A render in view mode never waits for it, unless it is `accessible`.
    */
   describeUrl?: string;
+  /** How long that wait may be (milliseconds; `DESCRIBE_WAIT_MS` unless a test shortens it). */
+  describeWaitMs?: number;
   /**
    * Where the reader of `keep site …` loads from (site-keeps-core.ts `SITE_KEEPS_URL`): the client
    * attaches it for a source that writes one (`createCompileClient`'s `siteKeepsFor`), and the job

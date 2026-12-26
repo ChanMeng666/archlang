@@ -5,7 +5,7 @@
  * chunk, in preview3d.spec.ts ("startup chunks"); a refused chunk, in embed.spec.ts.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { JOINT_ON_BOTH, pickPlan, SIMPLE_PLAN, shareHash, waitForPlan } from "./fixtures.js";
+import { JOINT_ON_BOTH, openMore, pickPlan, SIMPLE_PLAN, shareHash, waitForPlan } from "./fixtures.js";
 
 const CHUNK = /\/assets\/describe-[\w-]+\.js(?:\?.*)?$/;
 
@@ -109,5 +109,90 @@ test.describe("the first drawing does not wait for describe()", () => {
     await waitForPlan(page);
     await expect.poll(() => stage.locator("svg").innerHTML()).not.toBe(drawn);
     expect(await stage.getAttribute("style")).toBe(view);
+  });
+});
+
+/** More's a11y switch: the `<desc>` it writes is `describe()`'s caption, in the same chunk (RM9.510). */
+test.describe("an accessible drawing asked for before describe() is in", () => {
+  const desc = (page: Page) => page.locator(".pz-stage svg desc");
+  const says = (page: Page) => page.locator("#statusText");
+  /** Refuse the requests for the chunk that `refuse` picks, by their number, from 1. */
+  async function refusing(page: Page, refuse: (n: number) => boolean): Promise<() => number> {
+    let n = 0;
+    await page.route(CHUNK, (route) => (refuse(++n) ? route.abort() : route.continue()));
+    return () => n;
+  }
+  const speak = async (page: Page) => {
+    await openMore(page);
+    await page.locator("#accessible").check();
+  };
+  /** What Copy SVG gives. */
+  const copied = async (page: Page) => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.evaluate(() => (document.getElementById("copySvg") as HTMLButtonElement).click());
+    await expect(says(page)).toContainText("SVG copied");
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+
+  test("while the chunk is held it is said to be coming, drawn without at the limit, and drawn again when it is in", async ({
+    page,
+  }) => {
+    const release = await hold(page);
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
+    await expect(pending(page)).toHaveCount(1, { timeout: 15_000 });
+    await speak(page);
+    await expect(says(page)).toContainText("description");
+    // Nobody is kept waiting for a chunk that does not come.
+    await expect(desc(page)).toHaveCount(1, { timeout: 10_000 });
+    await expect(desc(page)).toBeEmpty();
+    await expect(page.locator("html[data-rendering]")).toHaveCount(0);
+    await expect(says(page)).toContainText("still loading");
+    release();
+    await expect(desc(page)).toContainText("1 room");
+    await waitForPlan(page);
+    await expect(page.locator("#facts")).toContainText("1 room ·");
+    await expect(says(page)).not.toContainText("description");
+    expect(await copied(page)).toMatch(/<desc[^>]*>[^<]*1 room/);
+  });
+
+  test("the page's load fails when the switch asks, and succeeds after", async ({ page }) => {
+    // The first drawing's, then the switch's; the one its drawing makes is let through.
+    const asked = await refusing(page, (n) => n <= 2);
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
+    await expect(page.locator('html[data-facts="failed"]')).toHaveCount(1, { timeout: 15_000 });
+    expect(asked()).toBe(1);
+    await speak(page);
+    await expect(desc(page)).toContainText("1 room", { timeout: 15_000 });
+    await expect(page.locator("#facts")).toContainText("1 room ·");
+    expect(asked()).toBeGreaterThan(2);
+    expect(await copied(page)).toMatch(/<desc[^>]*>[^<]*1 room/);
+  });
+
+  test("only the worker's load fails, and succeeds after", async ({ page }) => {
+    // The page always has the chunk. The worker is refused it for the first drawing's facts, and again for
+    // the accessible drawing, which it then makes without: the next time it asks, it gets it.
+    let asked = 0;
+    await page.route(CHUNK, (route) => {
+      const worker = /\/compile-worker-/.test(route.request().headers()["referer"] ?? "");
+      return worker && ++asked <= 2 ? route.abort() : route.continue();
+    });
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
+    await expect(page.locator('html[data-facts="failed"]')).toHaveCount(1, { timeout: 15_000 });
+    expect(asked).toBe(1);
+    await speak(page);
+    await expect(desc(page)).toContainText("1 room", { timeout: 15_000 });
+    await expect(page.locator("#facts")).toContainText("1 room ·");
+    expect(asked).toBeGreaterThan(2);
+    expect(await copied(page)).toMatch(/<desc[^>]*>[^<]*1 room/);
+  });
+
+  test("it never loads: the drawing is there, and the page says it has no description", async ({ page }) => {
+    await refusing(page, () => true);
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
+    await expect(page.locator('html[data-facts="failed"]')).toHaveCount(1, { timeout: 15_000 });
+    await speak(page);
+    await expect(desc(page)).toHaveCount(1, { timeout: 15_000 });
+    await expect(desc(page)).toBeEmpty();
+    await expect(says(page)).toContainText("The description did not load");
   });
 });

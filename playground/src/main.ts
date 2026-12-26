@@ -99,14 +99,20 @@ const loadCompiler = (): Promise<unknown> =>
     throw err;
   }));
 /** `describe()`'s chunk: once a plan is drawn (`loadFacts`), with the editor, or when idle; never before a drawing. */
-const loadCore = (): Promise<Core> =>
-  (coreP ??= import("./describe-core.js").then(
+const loadCore = (): Promise<Core> => {
+  if (coreP) return coreP;
+  coreAsked = performance.now();
+  coreP = import("./describe-core.js").then(
     (m) => (core = m),
     (err: unknown) => {
       coreP = undefined;
       throw err;
     },
-  ));
+  );
+  return coreP;
+};
+/** When the load under way began. */
+let coreAsked = 0;
 const loadExamples = (): Promise<Examples> =>
   (examplesP ??= Promise.all([import("./examples.js"), import("./samples.js")]).then(
     ([examples, samples]) => ({ ...examples, samples }),
@@ -943,6 +949,9 @@ function loadFacts(seq: number) {
  * facts, the knobs' figures and the Paths layer follow, for the storey on screen now. Null: they could not be
  * had, so the facts line says so, the drawing stays, and the next render asks again. Of any other
  * drawing they are dropped.
+ *
+ * An accessible drawing that owes its facts has an empty `<desc>` too, in the stage and in every export:
+ * it is drawn again with its caption, or the status says that the caption did not load.
  */
 function factsLanded(seq: number, facts: PlanFacts | null) {
   if (!analysis || analysis.whole || analysis.seq !== seq || seq !== renderSeq) return;
@@ -951,6 +960,14 @@ function factsLanded(seq: number, facts: PlanFacts | null) {
   else onScreen = undefined; // asked for again, it compiles again
   updateAnalysis();
   if (!lastGood || lastGood.req.seq !== seq) return;
+  if (lastGood.req.accessible) {
+    if (facts) {
+      onScreen = undefined; // the drawing on screen is not what its request asked for
+      void render(analysis.source); // with the walks, the rooms' facts and the knobs' figures
+      return;
+    }
+    setStatus("err", "The description did not load, so the drawing and its exports are without it. Reload the page");
+  }
   knobsPanel.facts(analysis.source, facts?.whole);
   if (!facts && lastGood.req.paths)
     flash("Paths did not load. The drawing is shown without it. Reload the page to try again");
@@ -1182,11 +1199,17 @@ function request(source: string, refit: boolean, knobMoving: boolean): Promise<L
 
 /**
  * What the compiler makes of `req`. An accessible drawing's caption is in `describe()`'s chunk, which the
- * switch may ask for before it is in: it is waited for, and a load that fails draws without the caption.
+ * switch may ask for before it is in: it is waited for, but no load is waited for longer than
+ * `DESCRIBE_WAIT_MS` in all. A load that is late or fails draws without the caption, which then follows
+ * (`factsLanded`).
  */
 async function answer(req: CompileRequest): Promise<CompileResult | null> {
+  // What Copy and Download give until then is the drawing on screen, so it is said to be on its way.
+  if (req.accessible && lastGood && !analysis?.whole) setStatus("busy", "Adding the description to the drawing…");
   if (req.accessible && !core) {
-    const loaded = await loadCore().catch(() => undefined);
+    const { soon, DESCRIBE_WAIT_MS } = jobs!;
+    const load = loadCore();
+    const loaded = await soon(load, Math.max(0, coreAsked + DESCRIBE_WAIT_MS - performance.now()));
     if (req.seq !== renderSeq) return null; // a newer request was made while it loaded
     if (loaded) req.describeUrl = loaded.DESCRIBE_URL;
   }
@@ -1331,7 +1354,9 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   }
   delete root.dataset.stale;
   // A plan that compiles is fine: the notice goes, and the live region keeps the verdict.
-  setStatus("ok", okStatus(diagnostics.filter((d) => d.severity === "warning").length));
+  // Unless it is an accessible drawing whose caption is still to come (`factsLanded`).
+  if (req.accessible && !result.whole) setStatus("busy", "The drawing's description is still loading…");
+  else setStatus("ok", okStatus(diagnostics.filter((d) => d.severity === "warning").length));
   if (pendingLinkLevel !== null) {
     if (pendingLinkLevel !== activeLevel)
       flash(

@@ -112,6 +112,7 @@ test.describe("embed page", () => {
     await page.locator("#accessible").check();
     await expect(page.locator("#facts")).toContainText("1 room ·", { timeout: 15_000 });
     await expect(page.locator("html[data-facts]")).toHaveCount(0);
+    await expect(page.locator(".pz-stage svg desc")).toContainText("1 room");
     expect(errors).toEqual([]);
   });
 
