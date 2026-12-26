@@ -750,6 +750,11 @@ describe("digest:preview leaves out only what a change cannot move (RM9.573)", (
     expect(firstDifference(Buffer.from(a), Buffer.from(b))).toEqual({ line, old: was, new: now });
   });
 
+  it("aligns both excerpts when one copy of a repeated character was appended", () => {
+    const diff = firstDifference(Buffer.alloc(500, 97), Buffer.alloc(501, 97));
+    expect(diff).toEqual({ line: 1, old: "…" + "a".repeat(96), new: "…" + "a".repeat(97) });
+  });
+
   it("keeps the differing bytes visible in a long UTF-8 line and in binary output", () => {
     const report = (word: string) =>
       Buffer.from(`${"ok\n".repeat(5000)}${"楼".repeat(60_000)}${word}${"层".repeat(500)}`);

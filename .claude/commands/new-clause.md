@@ -38,8 +38,9 @@ has its own recipe in `.claude/commands/new-element.md`.
 4. **Readers.** Walk the new expression in `src/cursor.ts` and add two parameter values to
    `READS` in `test/cursor-exhaustive.test.ts`. Check `src/cli/transform.ts` (including a
    wall named like the clause), `src/cli/transform-check.ts` and `test/cli-transform.test.ts`.
-   For Plan JSON check all five files under `src/plan-json/` together, `types.ts`, `schema.ts`,
-   `from-json.ts`, `to-json.ts` and `emit.ts`. Round-trip explicit and omitted values.
+   For Plan JSON check `src/plan-json/types.ts`, `src/plan-json/schema.ts`,
+   `src/plan-json/from-json.ts`, `src/plan-json/to-json.ts` and `src/plan-json/emit.ts`.
+   Round-trip explicit and omitted values.
    Reject an orphan argument in either direction.
 5. **Output, where applicable.** Trace `src/describe/types.ts`, `src/describe/openings.ts`,
    `src/describe.ts` and public type exports in `src/index.ts`. Bound derived work across
@@ -62,8 +63,9 @@ has its own recipe in `.claude/commands/new-element.md`.
    Search for old claims in `docs/language-reference.md`, `docs/analysis.md` and
    `docs-site/examples.md`. Add the user-facing change under Unreleased in `CHANGELOG.md`.
 8. **Regenerate and measure before the gate.** Stage new files, then run `npm run gen:all`.
-   Review the generated highlighting, GBNF, Plan schema, signatures, topics, error and CLI
-   references, agent bundles and indexes (`scripts/generators.ts`). Keep `spec.llm.md` below
+   Review the generated highlighting, `grammars/archlang.gbnf`, `schemas/plan.schema.json`,
+   `src/spec-signatures.ts`, `src/spec-topics.ts`, error and CLI references, agent bundles
+   and indexes (`scripts/generators.ts`). Keep `spec.llm.md` below
    30,000 UTF-16 code units by trimming duplication in the generator. Compare the **handwritten**
    “about N KB in all” and “the catalog alone is about N KB” in `llms.txt` with the generated
    `src/context-size.ts` and the UTF-8 bytes of `llms-full.txt` and its errors section.

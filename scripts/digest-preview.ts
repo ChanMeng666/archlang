@@ -321,9 +321,8 @@ const moved = await explainMoves(
   results.flatMap((r) => r.moved.map((m) => ({ file: r.file, ...m }))),
   ROOT,
   values("--base")[0] ?? "origin/main",
-  async (root, affected, store) => {
+  async (root, affected, store, failures) => {
     // All workers must stop before the temporary archive can be removed, even when one fails.
-    const failures = new Map<string, string>();
     const note = (r: FileResult) => {
       if (r.unloadable) failures.set(r.file, "could not load the test file");
       else if (r.failed.length) failures.set(r.file, "had a test failure");
@@ -337,7 +336,6 @@ const moved = await explainMoves(
         }
       }),
     );
-    return failures;
   },
 );
 const secs = (Date.now() - started) / 1000;

@@ -23,24 +23,29 @@ export function firstDifference(before: Buffer, after: Buffer): Difference {
     at++;
   }
   if (at === before.length && at === after.length) return { unavailable: "identical outputs" };
-  const excerpt = (bytes: Buffer) => {
-    if (start === bytes.length) return null;
+  const lineEnd = (bytes: Buffer) => {
     const lf = bytes.indexOf(10, at);
-    const end = lf < 0 ? bytes.length : lf + 1;
-    const window = 224;
-    let lo = Math.max(start, Math.min(end - window, at - 96));
-    let hi = Math.min(end, lo + window);
-    // A cut inside a UTF-8 character would make ordinary text look binary.
-    const continuation = (i: number) => (bytes[i]! & 0xc0) === 0x80;
-    const left = Math.max(start, lo - 3);
-    const right = Math.min(end, hi + 3);
-    while (lo > left && continuation(lo)) lo--;
-    while (hi < right && continuation(hi)) hi++;
+    return lf < 0 ? bytes.length : lf + 1;
+  };
+  const oldEnd = lineEnd(before);
+  const newEnd = lineEnd(after);
+  // Align both windows. Separate tail crops can make one more copy of a repeated byte invisible.
+  const window = 224;
+  let lo = Math.max(start, Math.min(Math.max(oldEnd, newEnd) - window, at - 96));
+  const high = lo + window;
+  // A cut inside a UTF-8 character would make ordinary text look binary. Back up at most three bytes.
+  const continuation = (byte: number) => (byte & 0xc0) === 0x80;
+  const left = Math.max(start, lo - 3);
+  while (lo > left && continuation(before[lo]!)) lo--;
+  const excerpt = (bytes: Buffer, end: number) => {
+    if (start === bytes.length) return null;
+    let hi = Math.min(end, high);
+    while (hi < end && hi < high + 3 && continuation(bytes[hi]!)) hi++;
     const part = bytes.subarray(lo, hi);
     const value = isUtf8(part) ? part.toString() : `hex ${part.toString("hex")}`;
     return (lo > start ? "…" : "") + value + (hi < end ? "…" : "");
   };
-  return { line, old: excerpt(before), new: excerpt(after) };
+  return { line, old: excerpt(before, oldEnd), new: excerpt(after, newEnd) };
 }
 
 export function displayDifference(d: Difference): string {
@@ -55,7 +60,7 @@ interface Move {
   now: string;
 }
 
-type Replay = (root: string, files: string[], store: string) => Promise<Map<string, string>>;
+type Replay = (root: string, files: string[], store: string, failures: Map<string, string>) => Promise<void>;
 
 /** The same merge base as the text-only proof, even for --all and --only. No checkout or index changes. */
 function archive(root: string, base: string, dir: string): string {
@@ -121,9 +126,13 @@ export async function explainMoves<T extends Move>(
       const store = join(scratch, side);
       mkdirSync(store);
       writeFileSync(join(store, "wanted.json"), JSON.stringify([...new Set(wanted.filter(isDigest))]));
-      const present = files.filter((f) => existsSync(join(tree, f)));
-      const failures = present.length ? await replay(tree, present, store) : new Map<string, string>();
-      for (const file of files) if (!existsSync(join(tree, file))) failures.set(file, "has no such test file");
+      const failures = new Map<string, string>();
+      const present: string[] = [];
+      for (const file of files) {
+        if (existsSync(join(tree, file))) present.push(file);
+        else failures.set(file, "has no such test file");
+      }
+      if (present.length) await replay(tree, present, store, failures);
       return { store, failures };
     };
     step = "old output replay failed";
@@ -155,6 +164,12 @@ export async function explainMoves<T extends Move>(
   } catch (e) {
     return rows.map((m) => ({ ...m, difference: { unavailable: `${step}: ${reason(e)}` } }));
   } finally {
-    if (dir) rmSync(dir, { recursive: true, force: true });
+    if (dir) {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        console.error(`digest:preview: could not remove the temporary replay directory ${dir}`);
+      }
+    }
   }
 }
