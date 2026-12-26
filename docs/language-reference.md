@@ -4632,6 +4632,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `outdoor_schedule` `kind` `outdoor_area` | `OUTDOOR SCHEDULE` `KIND` `AREA (m²)` | The outdoor schedule's caption and headings. Its `NAME` heading and its closing rows use `name`, `subtotal`, `total` and `no_zone` |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |
 | `legend` `demolished` `new` `load_bearing` `floor` `notes` | `LEGEND` `demolished` `new` `load-bearing (annotation only)` `floor` `NOTES` | The legend's and the notes' captions, the rows of a demolished wall, a new wall and a wall annotated `load_bearing`, and the word after a `tile` or `concrete` floor's row |
+| `wall_thickness` `interior` | `Wall thickness` `interior` | The line of wall thicknesses `dims auto` writes outside its chains. It shares `exterior` |
 | `area_basis` | `Room areas net of walls (* room outline)` | One note per sheet, including DXF, when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk identifies an outline measurement where exact net area is unavailable |
 | `net` `up` `down` `north` | `net` `UP` `DN` `N` | In the drawing: the net stamp's word, a stair's or escalator's word, the north arrow's letter |
 | `route_ped` `route_veh` `route_fire` `route_service` | `pedestrian route` `vehicle route` `fire access route` `service route` | The legend's row for each route kind the plan shows |
