@@ -67,7 +67,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { encodePlanHash, PLAYGROUND_EDIT_FLAG, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
 import { factsLine } from "../src/facts-line.js";
 import { cardText, splitLabel } from "../src/plan-label.js";
-import { parseViewBox, stageBox, stageFrame } from "../src/stage-size.js";
+import { stageBox } from "../src/stage-size.js";
+import { parseViewBox, stageFrame } from "../src/stage-frame.js";
 import {
   exampleFile,
   playgroundLibs,

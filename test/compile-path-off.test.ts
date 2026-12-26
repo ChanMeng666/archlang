@@ -70,7 +70,10 @@ const CIRCULATION_ONLY = [
 ];
 const FULL_COMPILE_ONLY = [
   ...CIRCULATION_ONLY,
+  // The checks of a plugin's results: the playground hands no plugins (RM9.598).
+  "src/plugin-shape-check.ts",
   // What only an accessible drawing's caption reads (RM9.510).
+  "src/analyze/edge-cover.ts",
   "src/describe/caption.ts",
   "src/analyze/access-graph.ts",
   "src/analyze/demolished-runs.ts",

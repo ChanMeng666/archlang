@@ -228,6 +228,14 @@ suite("every entry of the package hands the reader in", () => {
       const handed = code(f).match(/siteKeepReader\b(?=[,)])/g) ?? [];
       expect(handed.length, f).toBeGreaterThanOrEqual(n);
     }
+    // The checks of a plugin's results are handed in at the same doors (RM9.598), at every call: a door
+    // that takes `plugins` and hands none would read their results unchecked.
+    for (const [f, n] of [
+      ["src/resolve-full.ts", 4],
+      ["src/resolve-plan.ts", 1],
+      ["src/compile-uncached.ts", 1],
+    ] as const)
+      expect((code(f).match(/PLUGIN_CHECKS\b(?=,?\s*\))/g) ?? []).length, f).toBe(n);
   });
 });
 

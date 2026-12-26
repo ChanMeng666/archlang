@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Download, expect, type Locator, type Page } from "@playwright/test";
 import { exampleFile, readDefaultExampleRow } from "../scripts/example-rows.mjs";
-import { encodeSrc } from "../src/share.js";
+import { encodeSrc } from "../src/share-write.js";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const FIRST_ROW = readDefaultExampleRow(REPO);

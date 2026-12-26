@@ -16,7 +16,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { has3dFlag, hasEditFlag, srcFromHash, VIEW3D_FLAG } from "../playground/src/share.js";
+import { srcFromHash, VIEW3D_FLAG } from "../playground/src/share.js";
+import { has3dFlag, hasEditFlag } from "../playground/src/share-write.js";
 
 // Plain `.mjs` modules (no declaration file): loaded by a computed specifier, as
 // test/site-markdown.test.ts loads its siblings.
