@@ -27,17 +27,37 @@ export const overlapsAlong = (lo0: number, hi0: number, lo1: number, hi1: number
 /** The number a value's line goes by; a value on no line is itself. */
 export type LineKey = (v: number) => number;
 
-const itself: LineKey = (v) => v;
+/** The key of a set with no two edges to bring together: every value is its own. */
+export const ownLine: LineKey = (v) => v;
+
+/** Is some pair of different values within the tolerance? One pass, by cells as wide as the tolerance: two
+ *  values in one cell are, and two in neighbouring cells may be. */
+function anyClose(near: readonly number[], far: readonly number[]): boolean {
+  const first = new Map<number, number>();
+  const meets = (v: number): boolean => {
+    const cell = Math.floor(v / EDGE_NOISE_MM);
+    for (let c = cell - 1; c <= cell + 1; c++) {
+      const u = first.get(c);
+      if (u !== undefined && u !== v && sameEdge(u, v)) return true;
+    }
+    if (!first.has(cell)) first.set(cell, v);
+    return false;
+  };
+  return near.some(meets) || far.some(meets);
+}
 
 /**
  * The key of a set of edges on one axis. A line goes by its least written edge (`near`: a stored
  * position), or where none is on it by its least value; `far` are the edges that are sums. Where no two
- * different values are that close, which is almost every plan, the key changes nothing.
- * Charged before it runs: a sort of the values, and one pass.
+ * different values are that close, which is almost every plan, it is {@link ownLine}.
+ *
+ * The caller has charged at least one step per rectangle or segment whose edges it hands over, which pays
+ * for the one pass that looks for such a pair. Only a set that has one is sorted, and pays for it here.
  */
 export function lineKey(near: readonly number[], far: readonly number[]): LineKey {
+  if (!anyClose(near, far)) return ownLine;
   const m = near.length + far.length;
-  chargeSteps(m <= 1 ? 1 : Math.ceil(m * Math.log2(m)) + m);
+  chargeSteps(Math.ceil(m * Math.log2(m)) + m);
   const all: Array<readonly [v: number, written: boolean]> = [];
   for (const v of near) all.push([v, true]);
   for (const v of far) all.push([v, false]);
@@ -54,7 +74,6 @@ export function lineKey(near: readonly number[], far: readonly number[]): LineKe
     }
     if (hi !== lo) lines.push({ lo, hi, at: at ?? lo });
   }
-  if (lines.length === 0) return itself;
   return (v) => {
     let a = 0;
     let b = lines.length;

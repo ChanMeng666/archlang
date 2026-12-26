@@ -71,7 +71,7 @@
  */
 
 import type { Point } from "./ast.js";
-import { lineKey, sameEdge, EDGE_NOISE_MM, type LineKey } from "./edge-key.js";
+import { EDGE_NOISE_MM, type LineKey, lineKey, ownLine, sameEdge } from "./edge-key.js";
 import { chargeSteps } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { fmtMessage, fmt3 as numStr } from "./num-format.js";
@@ -341,8 +341,8 @@ export function deriveWallsFromRooms(
   if (!swept.ok) return swept;
   const { ids, named, pieces, runs, onLine } = swept;
   // An authored wall is read on the rooms' lines (a cover on its hole's, `holeCover`).
-  chargeSteps(walls.length);
-  const authored = walls.map((w) => ({ ...w, a: onLine(w.a), b: onLine(w.b) }));
+  if (onLine) chargeSteps(walls.length);
+  const authored = onLine ? walls.map((w) => ({ ...w, a: onLine(w.a), b: onLine(w.b) })) : walls;
 
   const notTiling: string[] = [];
   const tilingRooms: number[] = [];
@@ -545,14 +545,14 @@ export interface SweptRooms {
   pieces: TilePiece[];
   /** The shared runs, each between two rooms, running from its smaller coordinate. */
   runs: TileRun[];
-  /** A point on the lines the rooms' edges stand on ({@link lineKey}); one on none is itself. */
-  onLine: (p: Point) => Point;
+  /** A point on the lines the rooms' edges stand on ({@link lineKey}); one on none is itself. Absent
+   *  where no two edges had to be brought together, so every point is. */
+  onLine?: (p: Point) => Point;
 }
 
 /** The rectangles on one number per line, and what put them there. A set with a room thinner than the
- *  tolerance is read as it is: one line would leave that room no floor. */
-function onOneLine(rects: readonly TileRect[]): { rects: readonly TileRect[]; onLine: (p: Point) => Point } {
-  chargeSteps(2 * rects.length);
+ *  tolerance is read as it is: one line would leave that room no floor. The caller has charged for `rects`. */
+function onOneLine(rects: readonly TileRect[]): Pick<SweptRooms, "onLine"> & { rects: readonly TileRect[] } {
   const x = lineKey(
     rects.map((r) => r.x0),
     rects.map((r) => r.x1),
@@ -561,12 +561,14 @@ function onOneLine(rects: readonly TileRect[]): { rects: readonly TileRect[]; on
     rects.map((r) => r.y0),
     rects.map((r) => r.y1),
   );
+  if (x === ownLine && y === ownLine) return { rects };
+  chargeSteps(rects.length);
   const put = rects.map((r) => ({ x0: x(r.x0), y0: y(r.y0), x1: x(r.x1), y1: y(r.y1) }));
   const lost = put.some((q, i) => {
     const r = rects[i]!;
     return (q.x0 === q.x1 && r.x0 !== r.x1) || (q.y0 === q.y1 && r.y0 !== r.y1);
   });
-  return lost ? { rects, onLine: (p) => p } : { rects: put, onLine: (p) => ({ x: x(p.x), y: y(p.y) }) };
+  return lost ? { rects } : { rects: put, onLine: (p) => ({ x: x(p.x), y: y(p.y) }) };
 }
 
 /**
@@ -610,13 +612,13 @@ export function sweepRooms(rooms: readonly TileRoom[]): { ok: false; refusals: T
       ownerOf.push(i);
     }
   });
-  const { rects: R, onLine } = onOneLine(parts);
-  const n = R.length;
+  const n = parts.length;
   const ids = rooms.map((r) => r.id);
   const named = (set: Iterable<number>): string[] => [...new Set(set)].sort((a, b) => a - b).map((i) => ids[i]!);
 
   // 2. Overlap: sweep by left edge.
   chargeSteps(sortSteps(n) + n);
+  const { rects: R, onLine } = onOneLine(parts);
   const byX = R.map((_, i) => i).sort((a, b) => R[a]!.x0 - R[b]!.x0 || a - b);
   const pairs: Array<[number, number]> = [];
   let active: number[] = [];
@@ -688,7 +690,7 @@ export function sweepRooms(rooms: readonly TileRoom[]): { ok: false; refusals: T
   };
   sweepAxis(vEdges, true);
   sweepAxis(hEdges, false);
-  return { ok: true, ids, named, pieces, runs, onLine };
+  return { ok: true, ids, named, pieces, runs, ...(onLine ? { onLine } : {}) };
 }
 
 /** What {@link linkRings} finds: the outer rings and the courtyard rings, canonical. */
@@ -1154,9 +1156,8 @@ function lowerIndex(xs: readonly number[], v: number): number {
   return lo;
 }
 
-/** The covers on the hole's lines, and on one another's ({@link lineKey}). */
+/** The covers on the hole's lines, and on one another's ({@link lineKey}). {@link holeCover} has charged for them. */
 function coversOnLine(ring: readonly Point[], covers: readonly TileCover[]): readonly TileCover[] {
-  chargeSteps(covers.reduce((t, c) => t + (c.poly?.length ?? 2), 1));
   const pts = covers.flatMap(
     (c) =>
       c.poly ?? [
@@ -1172,6 +1173,8 @@ function coversOnLine(ring: readonly Point[], covers: readonly TileCover[]): rea
     ring.map((p) => p.y),
     pts.map((p) => p.y),
   );
+  if (x === ownLine && y === ownLine) return covers;
+  chargeSteps(covers.reduce((t, c) => t + (c.poly?.length ?? 2), 1));
   return covers.map(({ kind, rect: r, poly }) =>
     poly
       ? { kind, poly: poly.map((p) => ({ x: x(p.x), y: y(p.y) })) }

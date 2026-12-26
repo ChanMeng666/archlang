@@ -424,6 +424,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `doc.ts` | A tiny Wadler/Prettier "Doc" intermediate representation and printer. | none |
 | `draw-budget.ts` | The drawing budget: before `toScene()` runs, the primitives a plan will draw are estimated over EVERY storey (a multi-storey compile holds all its pages at once), and a plan past {@link MAX_DRAW_UNITS} is one `E_DRAWING_LIMIT` instead of… | none |
 | `draw-meter.ts` | The drawing's meter (card RM9.123 (c), RM-D227; ADR 0022, third addendum): work `compile()` does WHILE it draws, which the drawing budget's estimate (`MAX_DRAW_UNITS`, `src/draw-budget.ts`, made from the IR before anything is drawn)… | none |
+| `edge-key.ts` | When two edges are one line (card RM9.595). | charges the step meter |
 | `edit.ts` | Replace a root room's literal width or its named integer binding, checking both drafts against the compiler and then once against each other with `impact`, whose verdict on the requested locks decides the edit. The edit's step meters pay… | charges the step meter |
 | `element-docs.ts` | What each built-in element's hover, completion and signature help say, one row per kind, and the registry the library exports, whose definitions carry those texts. | none |
 | `element-name.ts` | What an element is called: the one reading of a `label`, shared by every place that names a room, a surface, a zone or a piece of furniture. | none |

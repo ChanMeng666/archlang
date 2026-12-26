@@ -11,7 +11,7 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, planFromJson, planToJson } from "../src/index.js";
-import { EDGE_NOISE_MM, lineKey, overlapsAlong, sameEdge } from "../src/edge-key.js";
+import { EDGE_NOISE_MM, lineKey, overlapsAlong, ownLine, sameEdge } from "../src/edge-key.js";
 import { resolveAll } from "../src/resolve-full.js";
 import { parse } from "../src/parser.js";
 import { rng } from "./helpers/order-shuffle.js";
@@ -349,10 +349,19 @@ suite("the tolerance is noise, and nothing more", () => {
 
   it("a key changes nothing where no two values are that close, and never chains values past the tolerance", () => {
     const plain = lineKey([0, 3000, 6000.5], [3000, 6000.5]);
+    expect(plain).toBe(ownLine);
     for (const v of [0, 3000, 6000.5, 1500, -7]) expect(plain(v)).toBe(v);
     // By the stored position, not the sum, whichever is less.
     expect(lineKey([10], [10 - 1e-9])(10 - 1e-9)).toBe(10);
     expect(lineKey([10], [10 + 1e-9])(10 + 1e-9)).toBe(10);
+    // The pass that looks for a pair finds one on either side of any cell's edge, at any size.
+    const rand = rng(3);
+    for (let i = 0; i < 2000; i++) {
+      const v = (rand() - 0.5) * 2 * 10 ** (1 + Math.floor(rand() * 6));
+      const u = v + (rand() - 0.5) * 1.9 * EDGE_NOISE_MM;
+      expect(lineKey([v, v + 500], [u])(u)).toBe(v);
+      expect(lineKey([v], [v + 3 * EDGE_NOISE_MM])).toBe(ownLine);
+    }
     // Steps of 0.4 of the tolerance: a line spans no more than the tolerance, so they are not all one.
     const steps = Array.from({ length: 50 }, (_, i) => i * 0.4 * EDGE_NOISE_MM);
     const key = lineKey(steps, []);
