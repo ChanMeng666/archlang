@@ -9,7 +9,7 @@
  *     gable carried on past the room). An end that stands at none and has floor on both sides of the line it
  *     points along is **inside**.
  *  3. The ends of one run pair with each other, the nearest first, and never along a stretch of wall. Ends inside pair with
- *     the end they point at, then with one another. A run one end stands at, whose far side is a wall's face, is that end's alone.
+ *     the end they point at, then with one they make a corner with. A run one end stands at, whose far side is a wall's face, is that end's alone.
  *  4. Pairs of one run on one line are one gap: a cross wall ending on the eaves does not cut them in two. A run
  *     that turns a corner past a named gap is the same gap, and so is an inside end that points out at one.
  *
@@ -82,7 +82,7 @@ function headingOf({ wall, which }: ShellEnd): Point | null {
 }
 
 /** Where along the ray from `p` along `d` the piece is crossed, or `Infinity`. Its ends count, `slack` past them. */
-function along(p: Point, d: Point, { a, b }: Piece, slack: number): number {
+function along(p: Point, d: Point, { a, b }: Pick<Piece, "a" | "b">, slack: number): number {
   const side = (v: Point): number => (v.x - p.x) * -d.y + (v.y - p.y) * d.x;
   const far = (v: Point): number => (v.x - p.x) * d.x + (v.y - p.y) * d.y;
   const [s, t] = [side(a), side(b)];
@@ -224,6 +224,16 @@ export function placeGaps(
     return x * d.x + y * d.y > EPS && Math.abs(x * d.y - y * d.x) <= ends[k]!.wall.thickness / 2 + EPS;
   };
 
+  /** The corner two walls make when both run straight on, ahead of each. */
+  const cornerOf = (j: number, k: number): Point | undefined => {
+    const [p, q, d, h] = [ends[j]!.at, ends[k]!.at, headings[j], headings[k]];
+    const turn = d && h ? d.x * h.y - d.y * h.x : 0;
+    if (!d || !h || Math.abs(turn) < 1e-3) return;
+    const [x, y] = [q.x - p.x, q.y - p.y];
+    const [t, u] = [(x * h.y - y * h.x) / turn, (x * d.y - y * d.x) / turn];
+    return t > EPS && u > EPS ? { x: p.x + d.x * t, y: p.y + d.y * t } : undefined;
+  };
+
   // Step 3. Squared distances, so a turn or a mirror of the plan cannot change a tie; ties fall to source order.
   const taken = new Set<number>();
   const pairs: Array<[number, number]> = [];
@@ -233,7 +243,7 @@ export function placeGaps(
     ks.forEach((a, i) => {
       for (const b of ks.slice(i + 1)) {
         const [p, q] = [ends[a]!, ends[b]!];
-        if (p.shell === q.shell && straight[p.shell]) continue;
+        if (p.wall.id === q.wall.id && straight[p.shell]) continue;
         near.push({ a, b, d2: squared(p.at, q.at) });
       }
     });
@@ -256,10 +266,14 @@ export function placeGaps(
   const free = (a: number, b: number): boolean => !crossed(ends[a]!.at, ends[b]!.at);
   for (const [run, ks] of byRun) if (run !== INSIDE) pairUp(ks, () => true);
   pairUp(inner, (a, b) => pointsAt(a, ends[b]!.at) && pointsAt(b, ends[a]!.at) && free(a, b));
-  pairUp(
-    inner.filter((k) => !taken.has(k)),
-    free,
-  );
+  const rest = (): number[] => inner.filter((k) => !taken.has(k));
+  pairUp(rest(), (a, b) => (pointsAt(a, ends[b]!.at) || pointsAt(b, ends[a]!.at)) && free(a, b));
+  pairUp(rest(), (a, b) => {
+    const at = cornerOf(a, b);
+    // A corner some wall already stands at is where each of the two gaps ends.
+    if (!at || flat.some((s) => distPointToSegment(at, s.a, s.b) <= s.thickness / 2)) return false;
+    return !crossed(ends[a]!.at, at) && !crossed(ends[b]!.at, at);
+  });
 
   /** The ends no other was found for. Of a straight wall with both ends at one run, nothing says which is wrong. */
   const single = ends.flatMap((e, k) => {
@@ -293,20 +307,24 @@ export function placeGaps(
           .get(run)!
           .filter((k) => !used.has(k) && !dropped.has(k) && off(ends[k]!.at) <= WALL_BODY_SLACK_MM)
           .sort((j, k) => at(ends[j]!.at) - at(ends[k]!.at) || j - k);
-        const joins = (j: number, k: number): boolean =>
-          !(reaches(ends[j]!) && reaches(ends[k]!)) && !walled(ends[j]!.at, ends[k]!.at);
+        const joins = (j: number, k: number): boolean => !walled(ends[j]!.at, ends[k]!.at);
+        const chain = [a, b];
         for (const k of line.filter((k) => at(ends[k]!.at) > len)) {
-          if (!joins(hi, k)) break;
-          more.push(hi);
-          hi = k;
-          used.add(k);
+          if (!joins(chain.at(-1)!, k)) break;
+          chain.push(k);
         }
         for (const k of line.filter((k) => at(ends[k]!.at) < 0).reverse()) {
-          if (!joins(lo, k)) break;
-          more.push(lo);
-          lo = k;
-          used.add(k);
+          if (!joins(chain[0]!, k)) break;
+          chain.unshift(k);
         }
+        for (const k of chain) used.add(k);
+        // Where a roof comes down on part of it, only the rest is named.
+        const roofed = chain.slice(1).map((k, i) => reaches(ends[k]!) && reaches(ends[chain[i]!]!));
+        const [from, to] = roofed.includes(false)
+          ? [roofed.indexOf(false), roofed.lastIndexOf(false) + 1]
+          : [0, chain.length - 1];
+        [lo, hi] = [chain[from]!, chain[to]!];
+        more.push(...chain.slice(from + 1, to));
         // A pair the gap ran into may have its other end off the line: that end's gap turns the corner from this one.
         for (const [j, k] of stay) if (used.has(j) !== used.has(k)) used.add(j).add(k);
       }
@@ -333,14 +351,21 @@ export function placeGaps(
         if (eaves) continue;
         named.add(run);
       } else if (run === INSIDE && headings[k]) {
-        charge(4 * pieces.length);
+        charge(4 * (pieces.length + flat.length));
         const slack = e.wall.thickness / 2;
         let out: { run: number; far: number } | undefined;
         for (const p of pieces) {
           const far = along(e.at, headings[k]!, p, slack);
           if (far < (out?.far ?? Number.POSITIVE_INFINITY)) out = { run: p.run, far };
         }
-        if (out && named.has(out.run)) continue;
+        // Out at a gap already named, with no wall before it: one gap.
+        const wall = flat.reduce(
+          (m, w) => (w.wallId === e.wall.id ? m : Math.min(m, along(e.at, headings[k]!, w, slack))),
+          Number.POSITIVE_INFINITY,
+        );
+        if (out && named.has(out.run) && wall > out.far - slack) continue;
+        charge(4 * gaps.length);
+        if (gaps.some(([p, q]) => along(e.at, headings[k]!, { a: p.at, b: q.at }, slack) < wall)) continue;
       }
       alone.push(e);
     }

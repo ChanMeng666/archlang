@@ -1834,7 +1834,7 @@ function gapsBetween(ends: readonly RingGap[0][], straightShells: readonly boole
 
 /**
  * {@link placeGaps} over the storey's open shells, on the plan's step meter: `undefined` where nearness alone pairs the
- * ends ({@link gapsBetween}). Two ends have only each other. Past the budget, which the coverage report says, and
+ * ends ({@link gapsBetween}). Past the budget, which the coverage report says, and
  * where no end stands at a gap of a room's outline, the ends are paired as they always were.
  */
 function placedGaps(
@@ -1843,7 +1843,6 @@ function placedGaps(
   straight: readonly boolean[],
   open: readonly RRoom[],
 ): PlacedGaps | undefined {
-  if (ends.length < 3) return;
   const tall = new Set(ctx.ir.walls.filter((w) => w.category === "exterior" && w.height >= DOOR_HEAD).map((w) => w.id));
   const run = meterStorey(ctx.building.planSteps, 0, () => {
     const rings = open.map((r) => roomRing(ctx.roomRects.get(r.id)!));
