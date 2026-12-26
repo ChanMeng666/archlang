@@ -4,6 +4,7 @@
  * same in `playground/test/compile-worker.test.ts`; that no path to a first drawing carries the
  * chunk, in preview3d.spec.ts ("startup chunks"); a refused chunk, in embed.spec.ts.
  */
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { JOINT_ON_BOTH, openMore, pickPlan, SIMPLE_PLAN, shareHash, waitForPlan } from "./fixtures.js";
 
@@ -46,6 +47,34 @@ test.describe("the first drawing does not wait for describe()", () => {
     await expect(page.locator("#facts")).toContainText("1 room ·");
     expect(await box(page), "the facts row did not move").toEqual(before);
     expect(errors).toEqual([]);
+  });
+
+  test("split counts keep the drawing in place and show both areas on a small desktop", async ({ page }) => {
+    const flat = readFileSync(new URL("../../examples/two-bed.arch", import.meta.url), "utf8");
+    await page.setViewportSize({ width: 1084, height: 844 });
+    const release = await hold(page);
+    await page.goto(`/${await shareHash(flat)}`);
+    await expect(pending(page)).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator(".pz-stage svg")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const stage = page.locator(".pz-viewport");
+    const before = await stage.boundingBox();
+    expect(before).not.toBeNull();
+    release();
+    await waitForPlan(page);
+    const line = page.locator("#facts").getByRole("note");
+    await expect(line).toContainText("4 rooms · 1 other space (hall)");
+    expect(await stage.boundingBox()).toEqual(before);
+
+    await page.setViewportSize({ width: 1120, height: 844 });
+    const visible = await line.evaluate((el) => ({
+      short: getComputedStyle(el, "::after").content,
+      fits: el.scrollWidth <= el.clientWidth,
+    }));
+    expect(visible.short).toContain("72.48 m² net, 80 m² centreline");
+    expect(visible.fits).toBe(true);
+    await line.focus();
+    await expect(line.locator("span").last()).toBeInViewport({ ratio: 1 });
   });
 
   test("the storey picked while the facts are owed stays, and the facts are of it", async ({ page }) => {

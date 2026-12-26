@@ -329,10 +329,9 @@
   text-overflow: ellipsis;
 }
 
-/* A split count and two areas can outgrow the row. Keep both counts in sight on
-   a phone. Focus (tap or keyboard) reveals the whole line above the same row,
-   without taking any height from the drawing or pushing the lede down. */
-.facts:has(.facts-line[tabindex]) {
+/* Wrap the lede at the same width for pending, plain and split facts. At the
+   wrap point the plan has already been drawn but its counts are still unknown. */
+.facts {
   flex: 1 1 26rem;
   position: relative;
   container-type: inline-size;
@@ -341,15 +340,38 @@
 .facts-line[tabindex] {
   cursor: help;
 }
-@container (width < 560px) {
-  .facts-line[tabindex]:not(:focus) > span {
+/* Show the two area conventions in less space than the full sentence. The
+   clipped text stays accessible. Focus reveals it above the row without
+   moving the drawing. The short visual copy has an empty text alternative. */
+@container (width < 1100px) {
+  .facts-line[data-areas]:not(:focus) > span:last-child {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .facts-line[tabindex]:not(:focus)::after {
+  .facts-line[data-areas]:not(:focus)::after {
+    content: " · " attr(data-areas) " …" / "";
+    font-family: var(--font-body);
+  }
+}
+@container (width < 700px) {
+  .facts-line[data-areas]:not(:focus) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@container (400px <= width < 700px) {
+  .facts .facts-line[data-areas]:not(:focus) {
+    font-family: var(--font-body);
+  }
+}
+@container (width < 400px) {
+  .facts-line[data-areas]:not(:focus)::after {
     content: " …";
   }
 }
