@@ -264,7 +264,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_GARAGE_OPENING_UNDERSIZED`](#w_garage_opening_undersized) | warning | A garage's vehicle door is too narrow to drive a car through. |
 | [`W_GARAGE_TOO_NARROW`](#w_garage_too_narrow) | warning | A garage is too narrow, or too shallow, to park in. |
 | [`W_GLYPH_UNSUPPORTED`](#w_glyph_unsupported) | warning | PDF/PNG text has characters no embedded font can draw. |
-| [`W_GRID_SNAPPED`](#w_grid_snapped) | warning | `grid` moved a written size or door position. |
+| [`W_GRID_SNAPPED`](#w_grid_snapped) | warning | `grid` moved a written size, or the position of a door or a window. |
 | [`W_HABITABLE_NO_WINDOW`](#w_habitable_no_window) | warning | A living room, dining room or kitchen has no window. |
 | [`W_HATCH_SCALE`](#w_hatch_scale) | warning | Hatch scale must be positive; using 1. |
 | [`W_HEADROOM_NOT_DRAWN`](#w_headroom_not_drawn) | warning | A room is missing some or all of its headroom lines, or a line is drawn without its label. |
@@ -5059,9 +5059,9 @@ room at (0,0) size 4000x3000 label "ห้องครัว"   # -f pdf / -f pn
 
 ## W_GRID_SNAPPED
 
-*warning* — `grid` moved a written size or door position.
+*warning* — `grid` moved a written size, or the position of a door or a window.
 
-**Cause.** `grid <g>` rounds a written value to a multiple of `g` (under `grid 100`, `size 2750x7000` is drawn 2800 deep). Reported for a rectangle room or furniture `size`, a wall thickness (`walls from rooms` too) and a door's `at (x,y)`, with the value as written and as drawn. The snapping is unchanged. Informational: `validate` ranks it last for `next` (tier `info`).
+**Cause.** `grid <g>` rounds a written value to a multiple of `g` (under `grid 100`, `size 2750x7000` is drawn 2800 deep). Reported for a rectangle room or furniture `size`, a wall thickness (`walls from rooms` too) and the `at (x,y)` of a door or a window, with the value as written and as drawn. The snapping is unchanged. Informational: `validate` ranks it last for `next` (tier `info`).
 
 **Fix.** Write a multiple of the grid, or set a finer `grid`.
 

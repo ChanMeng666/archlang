@@ -1237,6 +1237,39 @@ describe("PDF export", () => {
     const insideClip = (clip: { x: number; y: number }[][], p: { x: number; y: number }): boolean =>
       clip.reduce((k, loop) => (pointInPolygon(p.x, p.y, loop) ? k + 1 : k), 0) % 2 === 1;
 
+    it("clips a tiled room to its nonzero region, including a hole or a twice-traced rim", async () => {
+      const { scene, errors } = compile('plan "Floor" { room id=r at (0,0) size 6000x4000 label "" floor tile }');
+      expect(errors).toEqual([]);
+      const tile = scene!.nodes.find((n) => n.layer === "floor" && n.prim.t === "hatch");
+      if (tile?.prim.t !== "hatch") throw new Error("Missing tiled floor");
+      // The room grammar accepts simple polygons. Exercise the exporter's multi-loop
+      // Scene input directly. The inner loop runs against the outer one. A second
+      // traversal of the outer loop must still paint the floor (winding number 2).
+      const rim = [
+        { x: 0, y: 0 },
+        { x: 6000, y: 0 },
+        { x: 6000, y: 4000 },
+        { x: 0, y: 4000 },
+      ];
+      const hole = [
+        { x: 1000, y: 1000 },
+        { x: 1000, y: 1800 },
+        { x: 1800, y: 1800 },
+        { x: 1800, y: 1000 },
+      ];
+      for (const region of [[rim, hole], [[...rim, ...rim]]]) {
+        const nodes = [{ ...tile, prim: { ...tile.prim, region } }];
+        const pdf = await toPdf({ ...scene!, nodes });
+        const ops = pageOps(pdf);
+        const paints = patternPaints(ops);
+        expect(paints).toHaveLength(1);
+        expect(tilingPatterns(pdf).get(paints[0]!)?.cell.split("\n")).toContain("S");
+        expect(clipBlocks(ops)).toEqual([[region]]);
+        expect(ops).toContain("\nh\nW n\n");
+        expect(ops).not.toContain("\nW* n\n");
+      }
+    });
+
     it("a ground surface's pattern stops short of the labels in it, as the SVG's knock-out does", async () => {
       const s = parking();
       const holes = svgHoles(s);

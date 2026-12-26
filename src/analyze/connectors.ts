@@ -247,25 +247,23 @@ function probeConnection(
  * undecided); on a boundary two floors share, the room covering more of that face's
  * clear span — a measured length, ties to `roomRects` order.
  *
- * A face's room counts only when it is one of the rooms the connector's point `touching`
+ * A face's room counts only when the connector's point `touches` it
  * (`exterior` always counts). The probe stands half a thickness past the face, so behind a
  * thick wall and a room shallower than that it lands in the room beyond, which the
- * connector does not open into; such a face decides nothing.
+ * connector does not open into; such a face decides nothing. A run a demolished wall leaves open is read here too
+ * (`src/analyze/demolished-runs.ts`), which asks more of it first: one room alone on each face.
  */
-function faceConnection(
+export function faceConnection(
   faces: [FaceReading, FaceReading],
   hostCategory: string,
-  touching: readonly string[],
+  touches: (id: string) => boolean,
   roomRects: Map<string, RoomBox>,
 ): [string, string] | null {
-  const face = (f: FaceReading): string | null => {
-    const best = roomOfFace(f);
-    if (best === undefined) return hostCategory === "exterior" ? EXTERIOR_NODE : null;
-    return touching.includes(best) ? best : null;
-  };
-  const a = face(faces[0]);
-  const b = face(faces[1]);
-  if (a === null || b === null || a === b) return null;
+  const off = hostCategory === "exterior" ? EXTERIOR_NODE : undefined;
+  const rooms = faces.map(roomOfFace);
+  const [a, b] = [rooms[0] ?? off, rooms[1] ?? off];
+  if (a === undefined || b === undefined || a === b) return null;
+  if (rooms.some((id) => id !== undefined && !touches(id))) return null;
   return orderedPair(a, b, roomRects);
 }
 
@@ -407,7 +405,7 @@ export function connectorConnection(
   let ambiguous = false;
   if (touching.length < 3) {
     between =
-      (faces && onHost && faceConnection(faces, hostCategory, touching, roomRects)) ||
+      (faces && onHost && faceConnection(faces, hostCategory, (id) => touching.includes(id), roomRects)) ||
       doorConnections(c, roomRects, tol);
   } else {
     const probed = faces && policy === "probe" ? probeConnection(faces, hostCategory, roomRects) : null;
