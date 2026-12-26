@@ -104,6 +104,7 @@ import { collinearOverlapLength, RING_READS_PER_STEP, rectRing } from "../../geo
 import type { RDoor, ROpening, ResolvedPlan, RRoom, RWall } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
 import { piecesOf } from "../../vertical.js";
+import { ownedSpan } from "../../diagnostic-owner.js";
 import type { LintContext, LintRule } from "../context.js";
 import type { StepStop } from "../plan-steps.js";
 import { FREE_PAIR_STEPS, pairAllowance, storeyAllowance } from "../storey-allowance.js";
@@ -1196,7 +1197,7 @@ export const floorUnassigned: LintRule = {
         d: {
           severity: "warning",
           code: "W_FLOOR_UNASSIGNED",
-          ...(site ? ctx.at(site) : {}),
+          ...(site ? onFloor(ctx, site, wf.faces[fi]!.box) : {}),
           message: `${fmt2(Math.round(c.unassigned / 10_000) / 100)} m² of walled floor${where} is in no room: the walls there enclose ${fmt2(Math.round(c.area / 10_000) / 100)} m² and rooms cover ${fmt2(pct)} % of it, under ${fmt2(ctx.rules.minFaceCoverRatio * 100)} %. Floor inside the walls that no room claims has no use, no area and no route the plan can check.`,
           hints: [
             bordering.length > 0
@@ -1227,6 +1228,13 @@ export const floorUnassigned: LintRule = {
     return found.map((x) => x.d);
   },
 };
+
+/** Where a finding about a piece of floor is raised: an element beside it, with the floor's own place
+ *  recorded, so a comparison of two plans knows the floor again when another room comes to stand first. */
+function onFloor(ctx: LintContext, site: RRoom | RWall, floor: GridBox): ReturnType<LintContext["at"]> {
+  const at = ctx.at(site);
+  return at.span ? { ...at, span: ownedSpan(at.span, { id: site.id, floor }) } : at;
+}
 
 /**
  * `W_FLOOR_UNASSIGNED` for a face the rooms cover at least `minFaceCoverRatio` of: reported
@@ -1292,7 +1300,7 @@ function standingRoom(
     d: {
       severity: "warning",
       code: "W_FLOOR_UNASSIGNED",
-      ...(site ? ctx.at(site) : {}),
+      ...(site ? onFloor(ctx, site, wf.faces[fi]!.box) : {}),
       message: `${m2(piece.area)} m² of walled floor${where} is in no room, in one piece a person could stand in (it holds a circle ${fmt2(ctx.rules.minStandableMm)} mm across)${more}: the walls there enclose ${m2(c.area)} m² and rooms cover ${fmt2(pct)} % of it. Floor inside the walls that no room claims has no use, no area and no route the plan can check.`,
       hints: [
         rooms.length > 0

@@ -1,0 +1,452 @@
+/**
+ * Which bindings changed between two plans, and which of them an element reads (card RM2.3, PS4.7).
+ * `impact` used to keep one entry per NAME; here a binding is one variable of one scope
+ * (`src/scope-trace.ts`), so a component's `let` is one per placed instance and a block's `let W` is not
+ * the plan's `W`, and what is compared is the VALUE each held: `let x = 0 * W` does not change with `W`.
+ *
+ * Both plans are resolved once more with the trace on, outside every memo: what is compared here is one
+ * resolution's own scopes. An element is found in the trace by its storey and id, since the two
+ * resolutions of one source are the same.
+ *
+ * A function has no value to compare: it changed when its text did or when a binding it reads did.
+ *
+ * Bounds: the trace grows with the steps spent (at most `MAX_EVAL_STEPS` a side). Pairing the bindings of
+ * one statement is linear in them; each pair is settled once, over its values and its reads. Comparing two
+ * values stops at the first difference and draws on one count of `MAX_EVAL_STEPS` for the whole report;
+ * past it two arrays are read as different, which can only add an element to `held` or a name to `lets`.
+ */
+import type { ComponentDef, LetNode, PlanNode, Statement } from "./ast.js";
+import { statementBodies } from "./cursor-walk.js";
+import { type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
+import { keyOf } from "./id-deltas.js";
+import type { ImpactLet } from "./impact.js";
+import { type Binding, exprReads, type ScopeAt, type ScopeTrace, type TracedStorey } from "./scope-trace.js";
+
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The bindings one place of the source makes under one name: a name of one block or one component. */
+interface Group {
+  name: string;
+  /** Every expression bound to it there, in source order. */
+  key: string;
+  topText: string;
+  anyText: string;
+}
+
+/** One side: its source's bindings, and the trace of its resolution. */
+export interface BindingSide {
+  groups: Map<string, Group>;
+  /** The group of what a statement binds, by name. */
+  groupOf: Map<Statement, Map<string, string>>;
+  texts: Map<Statement, string>;
+  trace: ScopeTrace;
+  /** The storeys, by number (`undefined`: a plan with no `level`). */
+  storeys: Map<number | undefined, TracedStorey>;
+}
+
+/** One binding on both sides. */
+export interface BindingPair {
+  key: string;
+  name: string;
+  a?: Binding;
+  b?: Binding;
+}
+
+/** The expression text of a `let NAME = <expr>` statement as written. */
+function letText(source: string, s: LetNode): string {
+  if (!s.span) return "";
+  const text = source.slice(s.span.start, s.span.end);
+  const eq = text.indexOf("=");
+  return eq < 0 ? text : text.slice(eq + 1).trim();
+}
+
+/** Read the bindings a plan writes: each statement once, each component body once. */
+export function bindingSide(
+  source: string,
+  plan: PlanNode,
+  trace: ScopeTrace,
+  storeys: Map<number | undefined, TracedStorey>,
+): BindingSide {
+  const side: BindingSide = { groups: new Map(), groupOf: new Map(), texts: new Map(), trace, storeys };
+  const comps = new Map<string, ComponentDef>();
+  const seen = new Set<ComponentDef>();
+  const collect = (m: ReadonlyMap<string, ComponentDef> | undefined): void => {
+    for (const [n, c] of m ?? []) {
+      if (seen.has(c)) continue;
+      seen.add(c);
+      if (!comps.has(n)) comps.set(n, c);
+      collect(c.scope);
+    }
+  };
+  collect(plan.components);
+  const bind = (s: Statement, at: string, name: string, part: string, text: string, top: boolean): void => {
+    const id = `${at}\u0000${name}`;
+    const prev = side.groups.get(id);
+    side.groups.set(id, {
+      name,
+      key: prev ? `${prev.key};${part}` : part,
+      topText: prev?.topText || (top ? text : ""),
+      anyText: prev?.anyText || text,
+    });
+    const of = side.groupOf.get(s) ?? new Map<string, string>();
+    side.groupOf.set(s, of.set(name, id));
+  };
+  // `at` is the path of the block a statement stands in; `up` the paths round it, innermost first.
+  const walk = (body: readonly Statement[], at: string, up: readonly string[], file: string | undefined): void => {
+    const count = new Map<string, number>();
+    for (const s of body) {
+      if (s.kind === "let") {
+        const text = file === undefined ? letText(source, s) : "";
+        side.texts.set(s, text);
+        bind(s, at, s.name, `let:${keyOf(s.value)}`, text, at === "");
+      } else if (s.kind === "assign") {
+        const owner = up.find((p) => side.groups.has(`${p}\u0000${s.name}`)) ?? at;
+        bind(s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
+      } else if (s.kind === "place" || s.kind === "instance") {
+        comps.get(s.name)?.params.forEach((p, k) => {
+          const a = s.args[k];
+          bind(s, `args:${s.name}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
+        });
+      }
+      // A `zone` opens no scope: its bindings are those of the block it stands in.
+      const zone = s.kind === "zone";
+      for (const b of statementBodies(s)) {
+        const kind = s.kind === "level" ? `level ${s.level}` : s.kind;
+        const n = (count.get(kind) ?? 0) + (zone ? 0 : 1);
+        count.set(kind, n);
+        const inner = zone ? at : `${at}/${kind}#${n}`;
+        if (s.kind === "for") bind(s, inner, s.varName, `for:${keyOf(s.iter)}`, "", false);
+        walk(b, inner, zone ? up : [inner, ...up], file);
+      }
+    }
+  };
+  walk(plan.body, "", [""], undefined);
+  for (const [name, c] of comps) walk(c.body, `component ${name}`, [`component ${name}`], c.file);
+  return side;
+}
+
+/** The bindings of two plans, compared. */
+export class BindingChanges {
+  /** The changed bindings, as the report's `lets` lists them: one for each place that binds a name. */
+  readonly lets: ImpactLet[];
+  private left = MAX_EVAL_STEPS;
+  private ids = new Map<Binding, number>();
+  private pairs = new Map<string, BindingPair>();
+  private settled = new Map<string, boolean>();
+  private readsMemo = new Map<string, BindingPair[]>();
+  private exprKeys = new WeakMap<Expr, string>();
+  /** The first changed binding of each name, for an element the trace does not hold. */
+  private byName = new Map<string, BindingPair>();
+
+  constructor(
+    private readonly A: BindingSide,
+    private readonly B: BindingSide,
+  ) {
+    this.lets = this.listLets();
+  }
+
+  /** The two sides' storeys numbered `level`. */
+  storeys(a: number | undefined, b: number | undefined): StoreyBindings {
+    return new StoreyBindings(this, this.A, this.B, this.A.storeys.get(a), this.B.storeys.get(b));
+  }
+
+  private pair(name: string, a: Binding | undefined, b: Binding | undefined): BindingPair {
+    const id = (x: Binding | undefined): string => {
+      if (!x) return "";
+      let n = this.ids.get(x);
+      if (n === undefined) {
+        n = this.ids.size;
+        this.ids.set(x, n);
+      }
+      return String(n);
+    };
+    const key = `let\u0000${name}\u0000${id(a)}:${id(b)}`;
+    let p = this.pairs.get(key);
+    if (!p) {
+      p = { key, name, ...(a ? { a } : {}), ...(b ? { b } : {}) };
+      this.pairs.set(key, p);
+    }
+    return p;
+  }
+
+  of(key: string): BindingPair {
+    return this.pairs.get(key)!;
+  }
+
+  named(name: string): BindingPair | undefined {
+    return this.byName.get(name);
+  }
+
+  /** Whether two values are the same; undefined when they hold a function, which its text answers for. */
+  private same(p: Value, q: Value): boolean | undefined {
+    let fn = false;
+    const seen = new Map<Value, Set<Value>>();
+    const todo: Array<[Value, Value]> = [[p, q]];
+    while (todo.length > 0) {
+      const [x, y] = todo.pop()!;
+      if (x.t !== y.t || this.left-- <= 0) return false;
+      if (x.t === "fn") fn = true;
+      else if (x.t === "arr") {
+        const [xs, ys] = [x.v, (y as typeof x).v];
+        if (xs.length !== ys.length) return false;
+        const of = seen.get(x);
+        if (of?.has(y)) continue;
+        if (of) of.add(y);
+        else seen.set(x, new Set([y]));
+        this.left -= xs.length;
+        if (this.left <= 0) return false;
+        for (let i = 0; i < xs.length; i++) todo.push([xs[i]!, ys[i]!]);
+      } else if (x.t === "builtin") {
+        if (x.name !== (y as typeof x).name) return false;
+      } else if (!Object.is(x.v, (y as typeof x).v)) return false;
+    }
+    return fn ? undefined : true;
+  }
+
+  private exprsOf(x: Binding | undefined): string {
+    const part = (e: Expr): string => {
+      let k = this.exprKeys.get(e);
+      if (k === undefined) {
+        k = keyOf(e);
+        this.exprKeys.set(e, k);
+      }
+      return k;
+    };
+    return x ? [...x.exprs].map(part).join(";") : "";
+  }
+
+  /** Whether what gives a binding its value is written differently, or it is on one side only. */
+  rewritten(p: BindingPair): boolean {
+    return !p.a || !p.b || this.exprsOf(p.a) !== this.exprsOf(p.b);
+  }
+
+  /** Whether the value the element read changed, for a binding on both sides. */
+  valueChanged(p: BindingPair, a: Value | undefined, b: Value | undefined): boolean {
+    const same = a && b ? this.same(a, b) : undefined;
+    return same === undefined ? this.changed(p) : !same;
+  }
+
+  changed(p: BindingPair): boolean {
+    const known = this.settled.get(p.key);
+    if (known !== undefined) return known;
+    const { a, b } = p;
+    if (!a || !b) {
+      this.settled.set(p.key, true);
+      return true;
+    }
+    let out = a.values.length !== b.values.length;
+    let byText = false;
+    for (let i = 0; !out && i < a.values.length; i++) {
+      const s = this.same(a.values[i]!, b.values[i]!);
+      if (s === false) out = true;
+      else if (s === undefined) byText = true;
+    }
+    if (!out && byText) {
+      this.settled.set(p.key, false); // on this path: a function that calls itself
+      out = this.rewritten(p) || this.reads(p).length > 0;
+    }
+    this.settled.set(p.key, out);
+    return out;
+  }
+
+  /** The changed bindings this one reads: of each name the first, in name order. */
+  reads(p: BindingPair): BindingPair[] {
+    const known = this.readsMemo.get(p.key);
+    if (known) return known;
+    const out: BindingPair[] = [];
+    // One on one side only is a change of its own: what it reads has no partner to compare with.
+    if (!p.a || !p.b) return out;
+    for (const name of [...p.b.reads.keys()].sort(cmp)) {
+      const [as, bs] = [[...(p.a.reads.get(name) ?? [])], [...(p.b.reads.get(name) ?? [])]];
+      const n = Math.max(1, Math.min(as.length, bs.length));
+      for (let i = 0; i < n; i++) {
+        const q = this.pair(name, as[i], bs[i]);
+        if (!this.changed(q)) continue;
+        out.push(q);
+        break;
+      }
+    }
+    this.readsMemo.set(p.key, out);
+    return out;
+  }
+
+  /** A binding as the report words it: rewritten, or the changed names it reads. */
+  letOf(p: BindingPair): ImpactLet {
+    const text = (side: BindingSide, x: Binding | undefined): string | undefined =>
+      (x && side.texts.get(x.stmt)) || undefined;
+    const [before, after] = [text(this.A, p.a), text(this.B, p.b)];
+    const reads = this.rewritten(p) ? [] : this.reads(p).map((q) => q.name);
+    return {
+      name: p.name,
+      ...(before !== undefined ? { before } : {}),
+      ...(after !== undefined ? { after } : {}),
+      ...(reads.length > 0 ? { reads } : {}),
+    };
+  }
+
+  private listLets(): ImpactLet[] {
+    const { A, B } = this;
+    /** The bindings each group made, storey by storey. */
+    const made = (side: BindingSide): Map<string, Binding[][]> => {
+      const out = new Map<string, Binding[][]>();
+      let k = 0;
+      for (const [, storey] of [...side.storeys].sort(([p], [q]) => (p ?? 0) - (q ?? 0))) {
+        for (const x of storey.bindings) {
+          const id = side.groupOf.get(x.stmt)?.get(x.name);
+          if (id === undefined) continue;
+          const of = out.get(id) ?? [];
+          if (of.length === 0) out.set(id, of);
+          const here = of[k];
+          if (here) here.push(x);
+          else of[k] = [x];
+        }
+        k++;
+      }
+      return out;
+    };
+    const [as, bs] = [made(A), made(B)];
+    const rows: ImpactLet[] = [];
+    for (const id of [...new Set([...A.groups.keys(), ...B.groups.keys()])].sort(cmp)) {
+      const [a, b] = [A.groups.get(id), B.groups.get(id)];
+      const name = (b ?? a)!.name;
+      const text = (g: Group | undefined): string | undefined => g?.topText || g?.anyText || undefined;
+      const [before, after] = [text(a), text(b)];
+      const row = {
+        name,
+        ...(before !== undefined ? { before } : {}),
+        ...(after !== undefined ? { after } : {}),
+      };
+      const reads = new Set<string>();
+      let changed = false;
+      const [of, to] = [as.get(id) ?? [], bs.get(id) ?? []];
+      for (let k = 0; k < Math.min(of.length, to.length); k++) {
+        const [xs, ys] = [of[k] ?? [], to[k] ?? []];
+        for (let i = 0; i < Math.min(xs.length, ys.length); i++) {
+          const p = this.pair(name, xs[i], ys[i]);
+          if (!this.changed(p)) continue;
+          changed = true;
+          if (!this.byName.has(name)) this.byName.set(name, p);
+          for (const q of this.reads(p)) reads.add(q.name);
+        }
+      }
+      if (a?.key !== b?.key) rows.push(row);
+      else if (changed) rows.push(reads.size > 0 ? { ...row, reads: [...reads].sort(cmp) } : row);
+    }
+    return rows.sort((x, y) => cmp(x.name, y.name));
+  }
+
+  pairOf(name: string, a: Binding | undefined, b: Binding | undefined): BindingPair {
+    return this.pair(name, a, b);
+  }
+}
+
+/** Whether an expression is zero whatever the names it does not find zero are: a product with a zero factor. */
+function isZero(e: Expr, env: Env): boolean {
+  if (e.t === "num") return e.value === 0;
+  if (e.t === "ref") {
+    const v = env.get(e.name);
+    return v?.t === "num" && v.v === 0;
+  }
+  if (e.t === "unary") return e.op !== "!" && isZero(e.e, env);
+  if (e.t !== "bin") return false;
+  if (e.op === "*") return isZero(e.l, env) || isZero(e.r, env);
+  return (e.op === "+" || e.op === "-") && isZero(e.l, env) && isZero(e.r, env);
+}
+
+/** The names a statement reads only where a zero multiplies them, on every side it is on. Reads the
+ *  statement once; it is asked only of an element that stayed. */
+function timesZero(...sides: readonly (ScopeAt | undefined)[]): ReadonlySet<string> {
+  const all = new Set<string>();
+  const live = new Set<string>();
+  const read = (v: unknown, env: Env): void => {
+    if (typeof v !== "object" || v === null) return;
+    const e = v as Expr;
+    if (e.t === "bin" && e.op === "*") {
+      const [l, r] = [isZero(e.l, env), isZero(e.r, env)];
+      for (const [side, other] of [
+        [e.l, r],
+        [e.r, l],
+      ] as const)
+        if (other) exprReads(side, all);
+        else read(side, env);
+      return;
+    }
+    if (e.t === "ref") live.add(e.name);
+    if (e.t === "call") live.add(e.callee);
+    for (const c of Object.values(v)) read(c, env);
+  };
+  for (const s of sides) if (s?.node) read(s.node, s.env);
+  return new Set([...all].filter((n) => !live.has(n)));
+}
+
+/** `west.inner` → `west`; `west` → `` (the root). */
+const parentPath = (path: string): string => {
+  const k = path.lastIndexOf(".");
+  return k < 0 ? "" : path.slice(0, k);
+};
+
+/** One storey on each side: what its elements read. */
+export class StoreyBindings {
+  constructor(
+    private readonly all: BindingChanges,
+    private readonly A: BindingSide,
+    private readonly B: BindingSide,
+    private readonly a: TracedStorey | undefined,
+    private readonly b: TracedStorey | undefined,
+  ) {}
+
+  /** The changed bindings behind `name`, read at `x` on the before side and `y` on the after side. A
+   *  parameter of a placed component stands for what its argument reads, unless the argument itself
+   *  is what was written differently. */
+  private behind(name: string, x: ScopeAt | undefined, y: ScopeAt | undefined, out: Map<string, BindingPair>): void {
+    const [p, q] = [x && this.A.trace.read(x, name), y && this.B.trace.read(y, name)];
+    if (!p && !q) {
+      // Not in the trace: the element's scope is not known, so any changed binding of the name may be it.
+      const any = x || y ? undefined : this.all.named(name);
+      if (any) out.set(any.key, any);
+      return;
+    }
+    const pair = this.all.pairOf(name, p?.binding, q?.binding);
+    if (p && q && !this.all.valueChanged(pair, p.value, q.value)) return;
+    this.through(pair, out);
+  }
+
+  private through(pair: BindingPair, out: Map<string, BindingPair>): void {
+    if ((pair.b ?? pair.a)!.placed) {
+      const reads = this.all.reads(pair);
+      if (reads.length > 0) {
+        for (const r of reads) this.through(r, out);
+        return;
+      }
+    }
+    out.set(pair.key, pair);
+  }
+
+  /**
+   * The changed bindings an element reads, by name: those of `params`, then those the `at` of each `place`
+   * round it reads. `from`/`to` are the ids it has on each side, `walls` says it is a derived wall or
+   * opening, which reads what its `walls` statement does. `stayed` says the element did not change: a name
+   * that only a zero multiplies (`i * W` on a loop's first turn) could not have moved it, and is left out.
+   */
+  readBy(
+    params: readonly string[],
+    from: string | undefined,
+    to: string | undefined,
+    instance: string,
+    walls: boolean,
+    stayed: boolean,
+  ): BindingPair[] {
+    const at = (s: TracedStorey | undefined, id: string | undefined): ScopeAt | undefined =>
+      id === undefined ? undefined : walls ? s?.walls.get(instance) : s?.elements.get(id);
+    const [x, y] = [at(this.a, from), at(this.b, to)];
+    const out = new Map<string, BindingPair>();
+    const idle = stayed ? timesZero(x, y) : undefined;
+    for (const p of params) if (!idle?.has(p)) this.behind(p, x, y, out);
+    for (let cur = instance; cur !== ""; cur = parentPath(cur)) {
+      const [m, n] = [this.a?.places.get(cur), this.b?.places.get(cur)];
+      const still = stayed ? timesZero(m?.at, n?.at) : undefined;
+      for (const r of (n ?? m)?.reads ?? []) if (!still?.has(r)) this.behind(r, m?.at, n?.at, out);
+    }
+    return [...out.values()].sort((p, q) => cmp(p.name, q.name) || cmp(p.key, q.key));
+  }
+}

@@ -1,0 +1,33 @@
+/**
+ * The element a diagnostic was raised on (card RM2.3, PS4.6), kept beside the diagnostic and never in
+ * it, so no report's bytes change. A leaf: the resolver and `lint()` record, and
+ * `src/diagnostic-element.ts` reads.
+ *
+ * Keyed by the diagnostic's own `span` object, a copy made as it is raised: a diagnostic is spread
+ * into new ones on its way out (a storey's number, a file, a reconciled fix) and each keeps the object.
+ * One raised again from JSON has none, and is read by its text as before.
+ */
+import type { Span } from "./diagnostics.js";
+import type { GridBox } from "./geometry/grid-index.js";
+
+/** What was recorded of a diagnostic as it was raised. */
+export interface DiagnosticOwner {
+  /** The plan's id of the element it was raised on. */
+  id?: string;
+  /** The id of the other element it names, for one about two (`W_ROOM_OVERLAP`). */
+  other?: string;
+  /** For a finding about a piece of floor, which only sits on an element beside it: where that floor is. */
+  floor?: GridBox;
+}
+
+const OWNERS = new WeakMap<Span, DiagnosticOwner>();
+
+/** A copy of `span` that says what the diagnostic it goes into is about. */
+export function ownedSpan(span: Span, owner: DiagnosticOwner): Span {
+  const own = { ...span };
+  OWNERS.set(own, owner);
+  return own;
+}
+
+/** What was recorded with the diagnostic whose `span` this is. */
+export const ownerOfSpan = (span: Span | undefined): DiagnosticOwner | undefined => span && OWNERS.get(span);

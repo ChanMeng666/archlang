@@ -12,6 +12,7 @@
  * distance tests with the wall as the step site (`src/elements/wall-soil-band.ts`).
  */
 
+import { ownedSpan } from "../diagnostic-owner.js";
 import type { PlanNode, Point } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
@@ -398,7 +399,7 @@ export function checkRoomOverlaps(
       severity: "warning",
       message: overlapText(r1, r2),
       code: "W_ROOM_OVERLAP",
-      span: r2.span,
+      span: r2.span && ownedSpan(r2.span, { id: r2.id, other: r1.id }),
       ...(withinOneStep(r1, r2, grid) ? { hints: [gridOverlapHint(grid)] } : {}),
       // AF7: the statement that placed the other room. Both in the compiled source only (the
       // warning carries no `file`, so a note from a module would address the importer's bytes),

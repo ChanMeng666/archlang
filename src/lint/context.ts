@@ -9,6 +9,7 @@
  * inside them.
  */
 
+import { ownedSpan } from "../diagnostic-owner.js";
 import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
 import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
@@ -375,6 +376,8 @@ export interface LintContext {
 
 /** What {@link LintContext.at} needs off an element: where it is, and in which file. */
 export interface DiagnosticSite {
+  /** The element's id: recorded beside the diagnostic (`src/diagnostic-owner.ts`), never in it. */
+  id?: string;
   span?: Diagnostic["span"];
   _file?: string;
 }
@@ -590,7 +593,7 @@ export function buildLintContext(
     },
     placeAt: (p) => namingOf().naming.placeAt(p),
     at: (el) => ({
-      ...(el.span ? { span: el.span } : {}),
+      ...(el.span ? { span: el.id === undefined ? el.span : ownedSpan(el.span, { id: el.id }) } : {}),
       ...(el._file !== undefined ? { file: el._file } : {}),
     }),
     frameOf: (el) => {

@@ -410,6 +410,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `diag.ts` | The checked maker of a new diagnostic. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `diagnostic-element.ts` | Which element a diagnostic is about (card RM2.3, the locating part of PS4.6). A diagnostic carries a span, not an element id, so it is read back: the elements of the narrowest statement, in its own file, that holds the span, and among… | none |
 | `diagnostic-json.ts` | Agent-facing JSON projection of a {@link Diagnostic}. | none |
+| `diagnostic-owner.ts` | The element a diagnostic was raised on (card RM2.3, PS4.6), kept beside the diagnostic and never in it, so no report's bytes change. A leaf: the resolver and `lint()` record, and `src/diagnostic-element.ts` reads. | none |
 | `diagnostics-format.ts` | A diagnostic as text with its source line, and `--strict`'s reading of a list. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `diagnostics.ts` | Diagnostics for the ArchLang compiler. | none |
 | `diff-report.ts` | `arch diff <a.arch> <b.arch>` (card RM2.2): what differs between two plans, grouped by what a reader looks for (rooms; doors, windows and openings; furniture; walls; everything else), with how many of each group did not change. | none |
@@ -456,6 +457,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `id-deltas.ts` | Shared comparison of resolved elements. Never change a resolver id or a lock key. The step meter pays for pairing, declaration and storey indexes and shared candidate lists before allocation. | charges the step meter |
 | `id-spans.ts` | The byte span of an element statement's `id=<name>` name, and of the one word a did-you-mean fix rewrites (AF2), kept beside the AST. A leaf: the parser records spans here and the resolver reads them, so reading one never loads the… | none |
 | `identity.ts` | Process-local stable identity tokens for cache keying. | none |
+| `impact-bindings.ts` | Which bindings changed between two plans, and which of them an element reads (card RM2.3, PS4.7). `impact` used to keep one entry per NAME; here a binding is one variable of one scope (`src/scope-trace.ts`), so a component's `let` is one… | none |
 | `impact-coverage.ts` | Which storeys each part of an `impact` report compared (card RM9.381). `changed` and `held` are the lowest storey's and `other_storeys` holds the others' (RM9.504), only those something changed on. The report states here which it read… | none |
 | `impact-geometry.ts` | Movement phrases shared by impact and its lock, and the lock-only geometry comparison, which charges the step meter for the segments and jambs it reads before walking them. | charges the step meter |
 | `impact.ts` | `impact(before, after)` (plan-soundness card PS4.2): change one number, see what follows, what stays put, and what breaks. The executable answer to "what changes, what must not". | charges the step meter |
@@ -535,6 +537,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `scene-memo.ts` | One Scene per resolved plan and drawing options, shared by `compile()` and `lint()`. | none |
 | `scene-plain.ts` | `toScene` with no caption's words, for what reads a Scene and never prints one. Apart because the playground takes whole files (`src/compile-path.ts`), and `compile()` draws by `drawScene`. | none |
 | `scene.ts` | Backend-neutral **Scene IR** — the keystone drawing intermediate. | none |
+| `scope-trace.ts` | What bound each name an element read, recorded beside one resolution (card RM2.3, PS4.7). Only `impact` asks ({@link traceScopes}); in any other resolution every site is one comparison and allocates nothing. | none |
 | `segment-select.ts` | Segment selectors (plan card PS3.5): `segment north\|south\|east\|west` and `segment containing <room>.<edge>`, written wherever `segment <n>` is. A selector is an ALIAS: it resolves to the one segment index the number would name, and from… | charges the step meter |
 | `setting-slots.ts` | The settings a plan may write once, by slot. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `share.ts` | `@chanmeng666/archlang/share`: the browser-safe half of the playground's `#z=` share link, `#z=<base64url(deflate-raw(utf8))>`, for every consumer with no `zlib` (the playground page and its short-link Worker, the hosted MCP Worker, the… | none |

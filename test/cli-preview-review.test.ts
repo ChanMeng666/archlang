@@ -193,13 +193,13 @@ describe("preview --review: one mark per warning, and no ring on a guess (red-te
   const repeated = (m: ReviewSheet["marks"][number]): number | undefined =>
     m.unringed?.reason === "repeated" ? m.unringed.copies : undefined;
 
-  it("a for loop: two identical warnings stay two marks, and neither rings the reachable room", () => {
+  it("a for loop: two identical warnings ring the two rooms they are about, never the reachable one", () => {
     const { sheet, warnings, source } = probe("p2-for");
     expect(warnings).toBe(2);
     expect(sheet.marks).toHaveLength(2);
-    expect(sheet.marks.map((m) => [m.code, m.ringed.length, repeated(m)])).toEqual([
-      ["W_ROOM_DISCONNECTED", 0, 3],
-      ["W_ROOM_DISCONNECTED", 0, 3],
+    expect(sheet.marks.map((m) => [m.code, m.ringed.map((r) => r.id), repeated(m)])).toEqual([
+      ["W_ROOM_DISCONNECTED", ["room_2"], undefined],
+      ["W_ROOM_DISCONNECTED", ["room_3"], undefined],
     ]);
     // The room the door opens into is reachable: nothing rings it.
     const reachable = describePlan(source)
@@ -207,16 +207,16 @@ describe("preview --review: one mark per warning, and no ring on a guess (red-te
       .map((r) => r.id);
     expect(reachable.length).toBeGreaterThan(0);
     for (const m of sheet.marks) for (const r of m.ringed) expect(reachable).not.toContain(r.id);
-    expect(sheet.svg).toContain("(in a repeated statement, 3 copies; the warning does not say which)");
+    expect(sheet.svg).not.toContain("in a repeated statement");
   });
 
-  it("furniture in a loop: eight warnings, eight marks; a hint's id places a copy, else none is ringed", () => {
+  it("furniture in a loop: eight warnings, eight marks, each on its own copy", () => {
     const { sheet, warnings } = probe("p10-loopfurn");
     expect(warnings).toBe(8);
     expect(sheet.marks.map((m) => [m.code, m.ringed.map((r) => r.id), repeated(m)])).toEqual([
-      ["W_FURNITURE_OVERLAP", [], 3],
-      ["W_FURNITURE_OVERLAP", [], 3],
-      ["W_FURNITURE_OVERLAP", [], 3],
+      ["W_FURNITURE_OVERLAP", ["chair_2"], undefined],
+      ["W_FURNITURE_OVERLAP", ["chair_4"], undefined],
+      ["W_FURNITURE_OVERLAP", ["chair_6"], undefined],
       ["W_SEAT_FACING_AWAY", ["chair_2"], undefined],
       ["W_SEAT_FACING_AWAY", ["chair_4"], undefined],
       ["W_SEAT_FACING_AWAY", ["chair_6"], undefined],
@@ -225,21 +225,21 @@ describe("preview --review: one mark per warning, and no ring on a guess (red-te
     ]);
   });
 
-  it("a component placed twice: each placement is ringed where a hint names it, neither where none does", () => {
+  it("a component placed twice: each warning rings its own placement, an overlap both of its rooms", () => {
     const { sheet, warnings } = probe("p3-place");
     expect(warnings).toBe(6);
     expect(sheet.marks.map((m) => [m.code, m.channel, m.ringed.map((r) => r.id), repeated(m)])).toEqual([
-      ["W_ROOM_DISCONNECTED", "lint", [], 2],
-      ["W_ROOM_DISCONNECTED", "lint", [], 2],
-      ["W_ROOM_OVERLAP", "compile", ["hall"], 2],
-      ["W_ROOM_OVERLAP", "compile", ["hall"], 2],
+      ["W_ROOM_DISCONNECTED", "lint", ["p1.room"], undefined],
+      ["W_ROOM_DISCONNECTED", "lint", ["p2.room"], undefined],
+      ["W_ROOM_OVERLAP", "compile", ["p1.room", "hall"], undefined],
+      ["W_ROOM_OVERLAP", "compile", ["p2.room", "hall"], undefined],
       ["W_WC_SIDE_CLEARANCE", "lint", ["p1.wc_1"], undefined],
       ["W_WC_SIDE_CLEARANCE", "lint", ["p2.wc_1"], undefined],
     ]);
     expect(sheet.crops.map((c) => c.element.id)).toEqual(["p1.wc_1", "p2.wc_1"]);
   });
 
-  it("a room overlap whose rooms one loop made rings both and says no more; two of one name say why not", () => {
+  it("a room overlap whose rooms one loop made rings both and says no more, two of one name included", () => {
     const loop = (label: string) => `plan "Loop" {
   units mm
   for i in 0..2 {
@@ -259,8 +259,8 @@ describe("preview --review: one mark per warning, and no ring on a guess (red-te
     expect(own.mark.unringed).toBeUndefined();
     expect(own.svg).not.toContain("so that room is not ringed");
     const same = overlapOf(loop("Bay"));
-    expect(same.mark.ringed).toHaveLength(0);
-    expect(same.mark.unringed).toEqual({ reason: "repeated", copies: 2 });
+    expect(same.mark.ringed.map((r) => r.id)).toEqual(["room_2", "room_1"]);
+    expect(same.mark.unringed).toBeUndefined();
   });
 
   it("a room overlap rings both rooms, and the compile warning is carried as plain preview carries it", () => {

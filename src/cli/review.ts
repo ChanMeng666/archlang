@@ -27,6 +27,7 @@ import { roomLabelAnchor } from "../elements/room.js";
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RRoom, RWall, ResolvedElement } from "../ir.js";
 import { diagnosticLocator } from "../diagnostic-element.js";
+import { ownerOfSpan } from "../diagnostic-owner.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { fmt2 } from "../num-format.js";
 import { textWidth } from "../text-metrics.js";
@@ -459,9 +460,12 @@ export function reviewSheetAndWarnings(
       if (!ringFor(a.element, mark)) mark.unringed = { reason: "not-drawn" };
     } else mark.unringed = a.unringed;
     // A room overlap names TWO rooms and its span holds one: ring the other too when its
-    // label names exactly one room on this storey; otherwise say it is not ringed. Both found by
-    // their labels (two copies of a loop's one statement, say): nothing is left to explain.
-    if (d.code === "W_ROOM_OVERLAP") {
+    // check recorded it, else when its label names exactly one room on this storey; otherwise say it
+    // is not ringed. Both found by their labels: nothing is left to explain.
+    const other = ownerOfSpan(d.span)?.other;
+    const partner = other === undefined ? undefined : rooms.filter((r) => r.id === other);
+    if (partner?.length === 1 && "element" in a) ringFor(partner[0]!, mark);
+    else if (d.code === "W_ROOM_OVERLAP") {
       const m = /^Rooms "(.*)" and "(.*)" overlap$/.exec(d.message);
       const held = "element" in a ? a.element.id : undefined;
       for (const name of m ? [m[1]!, m[2]!] : []) {

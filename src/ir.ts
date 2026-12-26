@@ -88,6 +88,8 @@ import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-ar
 import { chargeOutdoorSchedule, measureRoomUnions } from "./sheet-tables.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
+import { scopeTrace } from "./scope-trace.js";
+import { ownedSpan } from "./diagnostic-owner.js";
 import { closeIdScope, idSpanOf, notingIds, openIdScope, openReach } from "./id-spans.js";
 import {
   evaluateKeeps,
@@ -1285,6 +1287,7 @@ function resolveBody(
   const errorValue = { skipped: false };
   const keepSink: KeepSink = { list: [], count: extras.keepsBefore ?? 0, limited: extras.keepsLimited === true };
   openReach();
+  scopeTrace()?.start();
   const entries = expandScope(
     ast.body,
     globalScope,
@@ -1384,7 +1387,10 @@ function resolveBody(
   const entryOf = new Map<ResolvedElement, Entry>();
   const pushDiag = (d: Diagnostic): Diagnostic => {
     chargeSteps(DIAGNOSTIC_STEPS);
-    const out = activeEntry ? stampProvenance(d, activeEntry.frame, activeEntry.file) : d;
+    const e = activeEntry;
+    const out = e
+      ? stampProvenance(d.span ? { ...d, span: ownedSpan(d.span, { id: planId(e) }) } : d, e.frame, e.file)
+      : d;
     diagSink.push(out);
     if (activeEntry) ownerOf.set(out, activeEntry);
     return out;
@@ -2945,6 +2951,7 @@ function resolveBody(
   if (paper && "stampAreas" in paper && paper.stampAreas) stampAreasOf.set(ir, paper.stampAreas);
   if (paper?.openingTags) openingTagsOfIr.set(ir, paper.openingTags);
   datumTablesOfIr.set(ir, datumTables);
+  scopeTrace()?.finish(ir, [...ir.elements, ...ir.walls], (e) => entryOf.get(e));
   if (grounds) groundOfIr.set(ir, grounds);
   if (stepsGrounds) stepsGroundOfIr.set(ir, stepsGrounds);
   if (landings && landings.size > 0) lowerLandingsOfIr.set(ir, landings);

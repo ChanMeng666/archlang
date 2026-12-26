@@ -12,7 +12,7 @@ const chair = (x: number): string => `furniture chair at (${x},0) size 500x500`;
 const chairs = (xs: string): string => `for x in [${xs}] { furniture chair at (x,0) size 500x500 }`;
 
 /** The healed findings that say no piece of their loop (RM2.3): the code, and the pieces each could be about. */
-const healedAmong = (a: string, b: string) =>
+const _healedAmong = (a: string, b: string) =>
   impact(a, b)
     .diagnostics.healed.filter((d) => d.element === undefined)
     .map((d) => [d.code, d.among, d.among_count]);
@@ -62,15 +62,12 @@ suite("a finding on a loop that was split", () => {
       });
   });
 
-  it("is one healed and one broke when a piece went too: only an edit that changes no piece is read further", () => {
+  it("is unchanged when another piece went too: the chair it is on is recorded", () => {
     const a = plan(table(3000), chairs("0,1000,2000,3000"));
     const b = plan(table(3000), chairs("1000,2000"), chair(3000));
-    // The loop's finding does not say which of its four chairs it was on, so it names none of them.
-    expect(findings(a, b)).toMatchObject({
-      broke: ["W_FURNITURE_OVERLAP chair_4"],
-      healed: ["W_FURNITURE_OVERLAP undefined"],
-    });
-    expect(healedAmong(a, b)).toEqual([["W_FURNITURE_OVERLAP", ["chair_2", "chair_3", "chair_4", "chair_5"], 4]]);
+    // The loop's last chair and the one now written on its own stand in the same place.
+    expect(findings(a, b)).toMatchObject({ broke: [], healed: [] });
+    expect(findings(a, b).unchanged).toBeGreaterThan(0);
   });
 
   it("does not pass a new finding for an old one, whatever it says", () => {
@@ -99,9 +96,7 @@ suite("a finding on a loop that was split", () => {
     const [a, b] = [plan(table(0), chairs("0,1000,2000")), plan(table(0), chair(5000), chairs("1000,2000"), bed)];
     const r = findings(a, b);
     expect(r.broke).toEqual(["W_FURNITURE_OVERLAP bed_5"]);
-    // The loop's finding names none of its three chairs.
-    expect(r.healed).toEqual(["W_FURNITURE_OVERLAP undefined"]);
-    expect(healedAmong(a, b)).toEqual([["W_FURNITURE_OVERLAP", ["chair_2", "chair_3", "chair_4"], 3]]);
+    expect(r.healed).toEqual(["W_FURNITURE_OVERLAP chair_2"]);
   });
 
   it("leaves a statement with one successor its own when another could go elsewhere", () => {
