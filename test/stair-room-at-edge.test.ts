@@ -961,10 +961,10 @@ suite("a stair with both its ends in one room is read as it was", () => {
     sha256([compile(src, { noCache: true }).svg, JSON.stringify(describe(src)), JSON.stringify(lint(src))].join(" "));
   const PINNED: ReadonlyArray<[string, string]> = [
     ["garden-house.arch", "e01686a5e4f5e98210db8e60a23d56c56abe932db7e6fb3735b9baabd8e15048"],
-    ["hillside-villa.arch", "4a4cc11a6109b5f2b61c1f928f801b91a1d97371b6a33f75c514a1a655bd09c7"],
+    ["hillside-villa.arch", "fbdde8f5037677f5e506da4cfa48930d0c2f9347fb75d115a1357a3a8c2337dc"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
     ["townhouse.arch", "8e4277dcde810b51a9788e99736fbe52cbd573008381e4288f8eae136833c63c"],
-    ["turning-stair.arch", "9c4345e21fe35398744ee14101a90ba04aa45aabd3550a911e8f8e160fd09ca5"], // RM9.516: a default sill is marked `sill_default` (was 4e85972b)
-    ["two-storey.arch", "676ef23463dd4ada8390e9344e29c7e0cfda5c45688cfc0344887a2d78dc7f05"], // RM9.516: a default sill is marked `sill_default` (was 3f2be5c3)
+    ["turning-stair.arch", "8a7dbb755ef79afdd7f531ed979373aa78b1bd8a5429b6245d3f95e57d21bcf7"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9c4345e2). RM9.516: a default sill is marked `sill_default` (was 4e85972b)
+    ["two-storey.arch", "f000161f29cf41e5b45d49e07e0a7c43e44cdcf75ddcf1f18fc93ce44f960b35"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 676ef234). RM9.516: a default sill is marked `sill_default` (was 3f2be5c3)
   ];
 
   it("covers every example with a stair on a level", () => {

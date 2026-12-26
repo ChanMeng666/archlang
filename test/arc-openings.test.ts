@@ -531,7 +531,7 @@ suite("Ruling B: the thickness figures read the tangent leaves too (review round
 `;
   it("its SVG is the pinned one, byte for byte", () => {
     expect(sha256(compile(CE1, { noCache: true }).svg)).toBe(
-      "ef5dd608da605021b4dd5386fb4e74c6697ede9e2587f5ca4024a128803b6daf", // RM9.520: the door on the bay moves onto its arc, and the "250" figure with it (was ed30c818). net room stamps and basis note (was 601e400c); SR7.38 review M1 (was 94d5368d, the plan without its north window): main's SVG of this plan
+      "15d02725c05de0d8e20456c2321c04a53c2cd2d6cfdfc3971f908aa181875c3b", // RM9.621: the wall-thickness figures leave the floor for one line of words (was ef5dd608). RM9.520: the door on the bay moves onto its arc, and the "250" figure with it (was ed30c818). net room stamps and basis note (was 601e400c); SR7.38 review M1 (was 94d5368d, the plan without its north window): main's SVG of this plan
     );
   });
 

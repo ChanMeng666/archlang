@@ -59,39 +59,39 @@ const BASELINE: [string, string][] = [
   // Keep a blank line between digest rows (corpus-digests.test.ts).
   ["examples/accessible.arch", "e7a38f246ff6d2f558f12ba37a01667105eefc28cb65ff40c3d373a2e3af4ec3"],
 
-  ["examples/aquarium.arch", "2ad1bf705cfe43a7042591e27bc676cb8c3612c6d378e6e5a4f22f4c6393d590"],
+  ["examples/aquarium.arch", "2fb68fd6404a97d45175d912d4f88836e2c5e42be5d8acb89271b6a3c968e44c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2ad1bf70)
 
   ["examples/attached.arch", "80e743735f2cfcb2ef2e2e00b237f0843afb987c82459d830cddad1f67296fac"],
 
-  ["examples/bungalow.arch", "decdffcbd431009c52ea92795f0aba4acdf9668fdd0479ff83f58ad1b2a34d81"],
+  ["examples/bungalow.arch", "79d8bafa8a8989efc308295e3d8eaf1cbdec8fc75d2d86cb3b9d32f2f688e476"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was decdffcb)
 
-  ["examples/classroom-block.arch", "344493fb8fe0a119fbba564f018d84772fa48a728b7c09ef790745ff50485191"], // RM9.510: a free wall end stops on its last point (was f457e50a). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was cd519559)
+  ["examples/classroom-block.arch", "58c939a2d34d59d5654d2f94256f224ca57051b533d4fd36ccf7c0861b99fec0"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 344493fb). RM9.510: a free wall end stops on its last point (was f457e50a). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was cd519559)
 
-  ["examples/clinic.arch", "24aa1e5657fffd3a646f734bf91a919cc7a520d5c45db608f715965268079f6b"],
+  ["examples/clinic.arch", "28cd4ade96074ef6bdc61891fcccba129d5985f122d0896c19861452e5b08778"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 24aa1e56)
 
-  ["examples/corner-cafe.arch", "b4a0a0bb538f7b4935e22becb42018e66f98c0e6e5bdde531960ae952ace802f"],
+  ["examples/corner-cafe.arch", "f92e57907d3980dd3912457f7370c07d09d7bb4cfc4944febbe315d82d84869c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was b4a0a0bb)
 
   ["examples/courtyard-family.arch", "9a369def14c2aa92f8eac06559d25f8ba5bdab6ca823389d498db5449d5b334c"], // RM9.613: a door onto a walled-in court is no entrance (was 9e5c2e80)
 
-  ["examples/courtyard-house.arch", "8f4d344adb1126ebd2558ba7dcb2454bad530c6853e905c43a178bf99a846675"],
+  ["examples/courtyard-house.arch", "915c4fda130e49722d05e161e4fcee628c2903edc53dc09bacc6fe296e4868cd"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8f4d344a)
 
   ["examples/furnished-flat.arch", "b3c41458e096fcd6fe22aa0939b985d53697a86ed9c841743dc93638fe794934"],
 
-  ["examples/gallery-l.arch", "aa8445999bd0cbfba387f9f9bf675efcf50669d709244d4c01da992547355cdf"],
+  ["examples/gallery-l.arch", "bcdf9cd8aae3ba887329e53992762acc8341450a07e07796b535253c1ac9af8a"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was aa844599)
 
   ["examples/garden-house.arch", "5948c56449908133af41a3f3f82dc70dccc5804c6454922b6b17cb2488ed10ca"], // RM1.5b: a printed negative half rounds away from zero (was 4f274d93)
 
-  ["examples/garden-loft.arch", "19dbd5f08e074c6c27707e9b0640abad88c00a666258226c03728d6b7a008bd0"],
+  ["examples/garden-loft.arch", "87be3e2caf9f61f306e3199ed78200e68580f68005ee545225d36a812a56657f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 19dbd5f0)
 
   ["examples/hexagon-pavilion.arch", "c3d472840a7655bd24c379eb1e76ac80c11147ec8df74bc1650208d187dc9cb7"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
 
-  ["examples/hillside-villa.arch", "96124579674c8c1f17ba7692ea902cdbb2e5c24a2aabc877e4201ff5c2f9d09d"],
+  ["examples/hillside-villa.arch", "b00f94c8f7048a4de815958c2232a105e6ce6fc4662237e8c226baa7429f6302"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
-  ["examples/knob-flat.arch", "6067e76cd3eef0a030030a72a8a0a1cb58dc05a8247c0d40c8110d67880ecbb0"],
+  ["examples/knob-flat.arch", "dd2049d0c5f20cd24b03cf4ecd9deb802a1f6666b4a632447c5b33ecf01ec732"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6067e76c)
 
-  ["examples/laneway-house.arch", "ee2ecc1cc59ec523b49352d9208405816379554193abcf8547aa266acf20feba"], // RM1.5b: a printed negative half rounds away from zero (was ddfbcd18)
+  ["examples/laneway-house.arch", "250d412adcabab3e79cc0b0217e730b8b6dcfc7017c575e77b29105442792acf"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was ee2ecc1c). RM1.5b: a printed negative half rounds away from zero (was ddfbcd18)
 
   ["examples/lib/doors.arch", "0c4f4d715db8324c7c4ff39c02f6a1a63502d1df275491cf16940aec24d577a3"],
 
@@ -99,27 +99,27 @@ const BASELINE: [string, string][] = [
 
   ["examples/lib/furniture.arch", "6aafcd726095ba99cf2fbad59e5c2d00134dfe88d24a1dba72aad7a369eef6b5"],
 
-  ["examples/library.arch", "8065ddde4cb20ddd816d207e65a2c13b5798674838bef425e139c568ab9fa5f5"],
+  ["examples/library.arch", "9565a27535ef1db953637be0491483d211e1432be99535fa54560e2f8aaca598"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8065ddde)
 
-  ["examples/materials.arch", "1f8b3a84e1158ec54a397f7ea62d3e84ffe40582685a1b68d9c493a99098abfe"],
+  ["examples/materials.arch", "40000fd0849430d45de57c5e1d89da02e7fdb0b379e2c5675b7be62f85058f69"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1f8b3a84)
 
-  ["examples/museum-wing.arch", "fd6b9dcfea8e3c01f5954f063cf0c48c0ee9e8616c73fa3a83d85678e99b29a6"],
+  ["examples/museum-wing.arch", "736c56d1304b6e30993fae442fa82ca99d9f2709c89701c479395703e24b77a7"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fd6b9dcf)
 
   ["examples/museum-wings.arch", "1c23198850668a56984e595ab76cd23fee33895572b49ce8ee23c7d9f8d0e8cd"],
 
-  ["examples/museum.arch", "2321118edd05e2d7c3d0a7ce4dc9b13eb81421942d9b4ad4aa2255ca390b5788"],
+  ["examples/museum.arch", "a9e527687fc6484235183f886726000ce31a9c3b8926d1c3102339fb9347d6da"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2321118e)
 
   ["examples/one-room.arch", "ff0aae1aa951b93f6bd417c4f03c120c22da11df9dff391b349b564c935e7ac9"],
 
   ["examples/parametric.arch", "15f78ae8ce8568f84d71628dc20b8c40a12f037453363fe899d5564d71902530"],
 
-  ["examples/practice-office.arch", "4f8344679c94335dff78910e6ee07ea224c801c888a049f1934189ce9f897937"],
+  ["examples/practice-office.arch", "8c835e5aa1367dad057435bb206fb6b1a296d0184fea0950fc1240767c578de1"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4f834467)
 
   ["examples/relational.arch", "941f05ce48a2be7594f537c93cbe23b562d516cbeeaaeb02c3f9d1a83a7da80d"],
 
   ["examples/remodel.arch", "5f666e4239158c7daf36786c1f4fe4017396b1caae93265502b656a0a59789bb"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was f8d5d277).
 
-  ["examples/sheet-notes.arch", "5486a9691ab821961f08b269073d8e5f3bf131ca2fb7793a70558e8d5cd1e10e"],
+  ["examples/sheet-notes.arch", "79c16050f51c57a5f402c05405257ba4e5adbc35b92106f63d8bad0ef259b691"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5486a969)
 
   ["examples/showcase/cafe-bakery.arch", "7b9bb02fac1488321e9c6d18e469dcd10dad9f3b2ae83f89753cc6712b706718"], // RM9.516: a default sill is marked `sill_default` (was 15b7e1b5)
 
@@ -127,40 +127,40 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/courtyard-home.arch", "871f53627f9b0ead1936bdfb35df75d79cca4d12da0611cd6ba2e3940292a7b9"], // RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
 
-  ["examples/showcase/drafting-sheets.arch", "0089e63229d6b18b42100763c7b8c726e57dc3e9fd321712af9a42e1592dc57c"], // RM9.516: a default sill is marked `sill_default` (was 7a4a5c1b)
+  ["examples/showcase/drafting-sheets.arch", "8e2c61fb0127a8472575973c2628ed0e42931488970544ea2297348f44b50f3b"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0089e632). RM9.516: a default sill is marked `sill_default` (was 7a4a5c1b)
 
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
-    "23a9f5d60547b1b6d1b81da66c337758fb66683e53979bb2efc53e4a99e9bb06", // RM9.516: a default sill is marked `sill_default` (was a73aa26f)
+    "b918ca760acf51d508975235fc10f701cb98eb767cc75e7a3670847099e4162b", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 23a9f5d6). RM9.516: a default sill is marked `sill_default` (was a73aa26f)
   ],
 
-  ["examples/showcase/drafting-sheets.dark.arch", "691946154980e9badd1fb5fead54eb87037b7d8572f74b06d950b909aa92bd23"], // RM9.516: a default sill is marked `sill_default` (was 88f8c5a1)
+  ["examples/showcase/drafting-sheets.dark.arch", "591d4cf0b9875f65072b4c648c24bda692d598a8b117604838c4612bcafdb932"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 69194615). RM9.516: a default sill is marked `sill_default` (was 88f8c5a1)
 
   [
     "examples/showcase/drafting-sheets.materials.arch",
     "22dea6bb3ab4c9c96acdd2b783457570d81ff02f130b57b0e45d6dfdaf2d4879", // RM9.516: a default sill is marked `sill_default` (was 8b41fb06)
   ],
 
-  ["examples/showcase/drafting-sheets.mono.arch", "50490a874ba84815a3f7037489242ced08e02d2b623d2e317b5fa4b25a5f2213"], // RM9.516: a default sill is marked `sill_default` (was 0ac333d9)
+  ["examples/showcase/drafting-sheets.mono.arch", "df286a09a5ca9f52a6382f494d0ddc3c0589049c63916cbc105f6d1b0e24165c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 50490a87). RM9.516: a default sill is marked `sill_default` (was 0ac333d9)
 
   [
     "examples/showcase/drafting-sheets.presentation.arch",
-    "db2f26cfbd0997f341c44f0079b6bd213c7f465a788090534bd93b36d65469d6", // RM9.516: a default sill is marked `sill_default` (was 37112b7f)
+    "7f6dfece9bb76395a6c106d8afea722121d90ef5c1b59f12d53c10211b25bcc4", // RM9.621: the wall-thickness figures leave the floor for one line of words (was db2f26cf). RM9.516: a default sill is marked `sill_default` (was 37112b7f)
   ],
 
   [
     "examples/showcase/drafting-sheets.rendered.arch",
-    "39c7f5720e98ef04a5bba6c9ccce03800b7d162a3d8f6cc563d3c440407aad4f", // RM9.516: a default sill is marked `sill_default` (was 3ca008ff)
+    "24998266add37e071abea238456f36bba2deb4968088661cbf10ab7878beb3cf", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 39c7f572). RM9.516: a default sill is marked `sill_default` (was 3ca008ff)
   ],
 
   [
     "examples/showcase/drafting-sheets.theme-from.arch",
-    "029ecfb25e60d33f4423950bdd2a43bf2ebd381ce75225425038b39fe73f083e", // RM9.516: a default sill is marked `sill_default` (was 35442655)
+    "9ade66c74f1a0229636fecf4ac603c1485a7de4f82abad65bdfd271b286540fb", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 029ecfb2). RM9.516: a default sill is marked `sill_default` (was 35442655)
   ],
 
   [
     "examples/showcase/drafting-sheets.theme-override.arch",
-    "599bbc7cf9fce355163e30a6bd7dd1d99efe4f376b4fba2f697139d975359efc", // RM9.516: a default sill is marked `sill_default` (was 2ff4a35e)
+    "1050f2c2e2dd7a7ac4e08430d6e253cdcc9c3e130cd6a04e27969e39be92767d", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 599bbc7c). RM9.516: a default sill is marked `sill_default` (was 2ff4a35e)
   ],
 
   ["examples/showcase/ferry-terminal.arch", "6a6f6edc4ba56a066e0f63009550064109f37996fba390e8698889925de1fb5b"], // RM9.516: a default sill is marked `sill_default` (was 7aa41043)
@@ -171,11 +171,11 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/garden-courtyard.arch", "14354da943065ca433dc31b351e2639b7d632deba6d1606de5af2464525b0de1"],
 
-  ["examples/showcase/health-centre.arch", "87dd1c6532e1740327dc49c6401a1ce4f0e87349bce237e4a002748d159f1549"], // RM9.516: a default sill is marked `sill_default` (was 0493b342)
+  ["examples/showcase/health-centre.arch", "827dc1dbee81e54204750d7768de131da0682975f25ef5a62c080774e7412203"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87dd1c65). RM9.516: a default sill is marked `sill_default` (was 0493b342)
 
   ["examples/showcase/kit-of-parts.arch", "54291adad4b53663fd5c4a323b93f48ac4400b7521b4a1523700bb8891a8f31e"],
 
-  ["examples/showcase/kit-of-parts.inline.arch", "60ce357784ec0525739c1d05cfe360de27cef4359c7ddca7bea288e5305ac24b"], // RM9.516: a default sill is marked `sill_default` (was d9b8850a)
+  ["examples/showcase/kit-of-parts.inline.arch", "1c3048c1ca051a94dac78a2b740270c2f9feb0722edddd024a49136cf55314af"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 60ce3577). RM9.516: a default sill is marked `sill_default` (was d9b8850a)
 
   ["examples/showcase/lib/bathrooms.arch", "05856f83a8f93873fd8e112087617444b130bdb8d1c4648aff5134000caec9ee"],
 
@@ -183,15 +183,15 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/lib/kitchens.arch", "e151ccbbe1b53fad18d20cf67f787c7ea1d8e5d5581555cce800617a30b1a10b"],
 
-  ["examples/showcase/library-pavilion.arch", "592392155e9bd817a6d4efa7ea46e0a994e8e78cab41bedf3e042925808c3a8e"], // RM9.516: a default sill is marked `sill_default` (was 06277223)
+  ["examples/showcase/library-pavilion.arch", "fb7a8f7d0e48a5b00dde85bc512d86bb396aaca18c9a5c2f743ac37cdcaf7d40"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
 
-  ["examples/showcase/renovation.arch", "2df7495e939d1d7d51600aa9ce1eda653b5c017a9177e9cff223daf599799ce9"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1c88ff29). RM9.516: a default sill is marked `sill_default` (was 9d1ababe)
+  ["examples/showcase/renovation.arch", "9e21738ef864e3e0a5305f79a87c755b7a8081d24dace2d30c010eb846ce1e33"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2df7495e). RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1c88ff29). RM9.516: a default sill is marked `sill_default` (was 9d1ababe)
 
   ["examples/showcase/riverside-house.arch", "45c0cf1c2f359812409cd5dd5c74f328205e6964bc4c104f2b42b18118252a76"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was f1fc41f4)
 
   ["examples/showcase/row-houses.arch", "6caf14b67f5f6f891f3740058bf8eb94f19f1c460c09d22005ca2c3a0f745026"], // RM9.516: a default sill is marked `sill_default` (was 50db4aeb). RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).
 
-  ["examples/showcase/studio-office.arch", "dc70e2df28ac119bd9260e48683c874e00a964f11d076c7a3dd91759752d4288"], // RM9.516: a default sill is marked `sill_default` (was 213a1358)
+  ["examples/showcase/studio-office.arch", "736dc9fa6d5bccd64b67b21ed607d9ed3e12671b65e386ff7c57ef118146642a"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was dc70e2df). RM9.516: a default sill is marked `sill_default` (was 213a1358)
 
   ["examples/studio.arch", "87d6a33e8c1778b23a4224d0b4c10758e184ffd6a37cce5bf7b9a9aeeee927e5"],
 
@@ -205,24 +205,24 @@ const BASELINE: [string, string][] = [
 
   ["examples/transit-hall.arch", "367ae21146727cda3c8595b6b42cd278fcff5cd71acc413f9c5c47cd24f39f70"],
 
-  ["examples/turning-stair.arch", "4595fd1656e614bf21b63f3178f877d4bfe9ea30344f0290dbdd7d0036ced89b"], // RM9.516: a default sill is marked `sill_default` (was 6df3d306)
+  ["examples/turning-stair.arch", "7fff1e6108909b0c5112c64c85a6667bc5ebfcf4af052451796d2b9ee57d1529"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4595fd16). RM9.516: a default sill is marked `sill_default` (was 6df3d306)
 
   ["examples/two-bed.arch", "ef8e7ea323dc7e23e556ae46a45705dbeba60a429b0bf417c9b6239fbd9cd4b0"],
 
-  ["examples/two-storey.arch", "c74458e3dfc99eb10a7e6c15e5ea8ec091b1cbebc15a17a5f3627682b89d5ae3"], // RM9.516: a default sill is marked `sill_default` (was cd6bf49c)
+  ["examples/two-storey.arch", "941389c9b0c3823788bf1be71755bac8a9d569d1f336f9b4d0f07b6ba4e79c72"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was c74458e3). RM9.516: a default sill is marked `sill_default` (was cd6bf49c)
 
-  ["test/fixtures/axes-grid.arch", "23acc16e70f04e5eae3643264c11c4a6b3a7f4d3e1230a7f1c35f0c4ad2383d1"],
+  ["test/fixtures/axes-grid.arch", "077ddd411aaa92a75e460ce21cd4e78a9b1383ed071463edd87552138789823e"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 23acc16e)
 
   ["test/fixtures/chain30.arch", "d23fee28667dbe9751ac7d2a4c00012a68d62c2e0254df906bbf1277b8984cef"],
 
   [
     "test/fixtures/corner-window/corner-window.arch",
-    "5ac896e0c89317ab689c4e152fe014f226ba7b4dc69e7b548cf76270afb1ce4d", // RM9.516: a default sill is marked `sill_default` (was bc8fa037)
+    "2d052a1e159223c9a44e3881ab0bd015ae467bc528317a71f5bf8df591d239c7", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5ac896e0). RM9.516: a default sill is marked `sill_default` (was bc8fa037)
   ],
 
   ["test/fixtures/dense-bays.arch", "f8b2c12aea6a7160100ddc41df7292bff1f0e5da85d4bd664485c1b080faf6cd"], // RM1.5b: a printed negative half rounds away from zero (was 1d13d546)
 
-  ["test/fixtures/dense-office.arch", "d605e0658ad4bc9c32d8aa8522a9b1c48d9036507c405c76b1302ef06f6119d1"],
+  ["test/fixtures/dense-office.arch", "073427f2d0a5c48c43801f1486c3b869809d2d8e32d24f9470aef9436dc298dd"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was d605e065)
 
   ["test/fixtures/diff-a.arch", "633a0f1075e149eeb35924d86e5e1a8b901df104ffbddb55f7a438252cd679f6"],
 
@@ -251,13 +251,13 @@ const BASELINE: [string, string][] = [
     "adff833bc6127776ea790696a3f83b8221ffb6c8c510d26b50aba057df67efac", // RM9.516: a default sill is marked `sill_default` (was c612a8de)
   ],
 
-  ["test/fixtures/schedule-sheet.arch", "51e7435cfc17c017e2df56421b32935b5d429d50eceb67619448132f6f4eee78"],
+  ["test/fixtures/schedule-sheet.arch", "879976e7f7efbe5404d2456aca934172674fef4df1f92d7c74347865792b05ed"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 51e7435c)
 
   ["test/fixtures/section/marks.arch", "a053b9b561a56cf929853d2821bb6f3f769c7813599dcef376f50bdbb75b53f2"], // RM9.516: a default sill is marked `sill_default` (was 1c2b3448)
 
   ["test/fixtures/shared-grid/shared-grid.arch", "ecb2d730cff9a9b670ee26884be93e637fbba3eba582d19d12f929117e9a71d5"],
 
-  ["test/fixtures/sheet-text/sheet-text.arch", "8ec603be7449fc7bbea4b1d53db41ee343d6dfaffbdc8aa455503a87749b466b"], // RM1.5b: a printed negative half rounds away from zero (was 8e7d6c92)
+  ["test/fixtures/sheet-text/sheet-text.arch", "d774060058075095a39230d99d46cee47fec2b035f5b53d1dd0a943fc81a0ecc"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8ec603be). RM1.5b: a printed negative half rounds away from zero (was 8e7d6c92)
 
   ["test/fixtures/slab-clear/levels.arch", "6c6e6da325e125215ac919db0f0b8f0a276391b13937fbf8cf73e0d2c3fd4cfd"], // RM1.5b: a printed negative half rounds away from zero (was 9a322ece)
 
@@ -265,7 +265,7 @@ const BASELINE: [string, string][] = [
 
   ["test/fixtures/star30.arch", "88fecbd9b21a3a62713bcf91a15cb736be1f28f259d2cd69efb81aa9167ab33d"],
 
-  ["test/fixtures/storeys-eaves-overflow.arch", "56e36c712f69d975433e7c88468e7ffc98521f2d3ff426b2a8f73216bf5a170f"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default`; RM9.551: lint hints name a change that was tried (was fc0be8ba)
+  ["test/fixtures/storeys-eaves-overflow.arch", "59b20232ac823b5e52b1fdb7437b35df8c16dcac22b7ac8f523a68e088341ce9"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 56e36c71). RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default`; RM9.551: lint hints name a change that was tried (was fc0be8ba)
 
   ["test/fixtures/wall-closure/annex-garage.arch", "b9a594bca55374cc910ca27082ec5d386bda6ffdc2ace74f9354891b2ed3ad64"], // RM9.510: a free wall end stops on its last point (was 9906d40d). RM1.5b: a printed negative half rounds away from zero (was 34d69cad)
 
@@ -303,7 +303,7 @@ const BASELINE: [string, string][] = [
 
   ["test/fixtures/zones-wings.arch", "e4c1fdaf43adac40909cc5c42dc654542d4f48ac591ff4f035165457c2549330"],
 
-  ["test/stair-facts-fixtures/haus_winders.arch", "6c8bba84d72688c440207579963a3f2a35e90e659938c5909efaaed0eeae70ab"], // RM9.516: a default sill is marked `sill_default` (was 71eaf509)
+  ["test/stair-facts-fixtures/haus_winders.arch", "7126f06ce7d154e7867dac6875eca6685b7bf9866eb7372fb600ab3cd63549f2"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6c8bba84). RM9.516: a default sill is marked `sill_default` (was 71eaf509)
 
   ["inline:load-bearing-words-as-names", "6ce68c5d54d952af9c63bc0a338ebcdc652fc6fa72734594ab86eb6816ef7bbb"],
 

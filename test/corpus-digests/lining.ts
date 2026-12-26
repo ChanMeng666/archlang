@@ -13,70 +13,70 @@ import { digestTable } from "../helpers/digest-table.js";
 export const LINING = digestTable("LINING", [
   ["b8a82cbd0301b1ca519eb0dd79dd587c1bc180e44ae7d75e88f3542568ff620b", "examples/accessible.arch"],
 
-  ["254623ea349f5bf9524a9a0344cacdd93eae136851823a21e7a35237039c53e6", "examples/aquarium.arch"],
+  ["3efc2062be88a0c585022d36e439185e366d5cd5559566fe6ce6f8628ffb267b", "examples/aquarium.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 254623ea)
 
   ["c693164adf32ccbf35c4b674c58d7d1d162f7eef6a5538c9ab52780aee053e1d", "examples/attached.arch"],
 
-  // RM9.299: fridge redrawn (was c326ab08)
-  ["0556782d4430247495fa9a526aac076b324a8b03cb16b354cbdc584844145cd5", "examples/bungalow.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0556782d). RM9.299: fridge redrawn (was c326ab08)
+  ["fa7f89f1e77b6ddeed97828c871b2055ed1a379238928434173cbf1d68a6504b", "examples/bungalow.arch"],
 
-  // RM9.510: a free wall end stops on its last point (was 7904b7f2); RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 1711960d)
-  ["d6fe58ce4fb44976a36d9792213d3ee81d57e6130eb3c9a421fe7e92e7a45c2b", "examples/classroom-block.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was d6fe58ce). RM9.510: a free wall end stops on its last point (was 7904b7f2); RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 1711960d)
+  ["e653ac593895454b1ca74f6f092c0c42bb03246c93cdbcc78c3c8cb2cfa8787b", "examples/classroom-block.arch"],
 
-  ["22b3ccccac4f6774ffbd6a28034bd04a298bc7e5930363213c0632bf53bd8425", "examples/clinic.arch"],
+  ["a515bca8fc57db0588e71963ffc56cb1c8d649b580b84f7f3381cd4bf7d8a18b", "examples/clinic.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 22b3cccc)
 
-  // RM9.299: fridge redrawn (was dd8e14eb)
-  ["7d1937ad56610b42e3b794ee1c494afb2075e42b8f4aee3c6595f82d81572402", "examples/corner-cafe.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7d1937ad). RM9.299: fridge redrawn (was dd8e14eb)
+  ["02d868813aab589969ca5dc8e9bc33c33ef029a6f6ea0b0dc22c5611d86ed566", "examples/corner-cafe.arch"],
 
   // RM9.299: fridge redrawn (was 80a67b37); RM9.299: bunk_bed and crib redrawn (was 366eb181); RM9.613: a door onto a walled-in court is no entrance (was 63cd654c)
   ["7df21a04886498d572e050d912f35bf94309fff51e00e5e1ce75ee49bde3a4ce", "examples/courtyard-family.arch"],
 
-  // RM9.299: fridge redrawn (was 158c2c9e)
-  ["63781f772b2d9ffcb0ed654bc499ce5a90f5e165c3581fea734bb9b8f5df5505", "examples/courtyard-house.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 63781f77). RM9.299: fridge redrawn (was 158c2c9e)
+  ["616a2b8439e7764962841fb0adcaf3ac3bdda97a66a4ddf92ef044564b2f7a9f", "examples/courtyard-house.arch"],
 
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 2102abf1); RM9.299: the bidet redrawn (was 5156cf3a); RM9.299: vanity redrawn (was 51043567)
   ["906c22fc8a5d389a3f21860c4526c98af7f5de75eb1cf672cab2438fc59dfd6d", "examples/furnished-flat.arch"],
 
-  ["0fbfb78a68df4a10427fab80739a8088fb0b2a601a3460912db79d599c9ec400", "examples/gallery-l.arch"],
+  ["027e021741dcb71eed525a479ff848a7b6c2473087b868679e75d21def66c956", "examples/gallery-l.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0fbfb78a)
 
   // RM9.299: dryer, fridge redrawn (was 99b22d07); RM9.299: the bicycle redrawn (was a8fffe66)
   ["f3b6080d66c225aa5f1b51f5646ed717d467966d2d402b1854c3a22b64a363c6", "examples/garden-house.arch"],
 
-  // RM9.438: example source edited (was bbb8682a); RM9.299: fridge redrawn (was a9d0f332)
-  ["8952df035fd8928f5d9d0899c97190ad89f0b898c4206a1e5550eeacbd5cf62a", "examples/garden-loft.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8952df03). RM9.438: example source edited (was bbb8682a); RM9.299: fridge redrawn (was a9d0f332)
+  ["39f7f3563a8651f51044f3379d8bd2e362b77e139f39c8c0481048124eef11e8", "examples/garden-loft.arch"],
 
   // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9f8a9c4e). RM9.510: a free wall end stops on its last point (was b8537075); RM9.367: remove duplicate φ6000 (was 5ae99dd9)
   ["f9914556b016d4a1b39efdddbc2bb11bd861e4fc8aef07ad79119cd31dd90409", "examples/hexagon-pavilion.arch"],
 
-  // RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
-  ["6a32c0df14b573d53969faf6b260c627a911a5023f0344dcb5b1803dcbf89bb8", "examples/hillside-villa.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a32c0df). RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
+  ["be43ad72870c47c10c985109ca25b471ea27dffef8455bbe77552feb1faa542f", "examples/hillside-villa.arch"],
 
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 
-  ["971f1173f28b12efdb16c7c05564f35f7c50e6a6d26c6f08f9680781e2f596e0", "examples/knob-flat.arch"],
+  ["94e5a639465349fddf454731a98250940a2e0560a277d553098d6bd7b622add3", "examples/knob-flat.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 971f1173)
 
-  // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 69c717a3); RM9.299: fridge redrawn (was 0b88dc17)
-  ["b41de9adbab7cefeb1ac12d2a9eb00f068d9b4eae5dca91ce2acaeb92dd36c5f", "examples/laneway-house.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was b41de9ad). RM1.5b: the north arrow's last decimal rounds a half away from zero (was 69c717a3); RM9.299: fridge redrawn (was 0b88dc17)
+  ["f94c3d08ad434329c9611135026549978238c536d19f9bb506b445e8e01177f9", "examples/laneway-house.arch"],
 
-  // RM9.367: remove duplicate R8000 and φ16000 (was dcc2cbe0); RM9.299: fridge redrawn (was 0dd9f903)
-  ["9dbead9196e9411d2b2bd9680d7ceb76649502008ddce339d0c12729728fe3a4", "examples/library.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9dbead91). RM9.367: remove duplicate R8000 and φ16000 (was dcc2cbe0); RM9.299: fridge redrawn (was 0dd9f903)
+  ["d84e5d56309a1bdf73fdf2762f62cd22a8fd2f5daaf2117471be16dddb921e01", "examples/library.arch"],
 
-  // RM9.424: the corner of two walls is mitred (was 346d7bc0); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was f767bb99)
-  ["cd0820f0b96224207dfbf871faaf475b5cc422ba8ebc524b2aa21f36eabb54dc", "examples/materials.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was cd0820f0). RM9.424: the corner of two walls is mitred (was 346d7bc0); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was f767bb99)
+  ["c259ff46ada5dcf2b1ad74d2e8c06670714ff4f431dd2a778eb52e8452fa51bc", "examples/materials.arch"],
 
-  ["65d55eba364491af7f25d6e2b1d5ec04b9ca698168566b3784ec2c1a238a7a4a", "examples/museum-wing.arch"],
+  ["60249789d0aad38db9667763baa80703e654eaa27ec04cbe7797effdb8edee70", "examples/museum-wing.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 65d55eba)
 
-  // RM1.3c: museum-wings' two main leaves are one doorway (was 1b2c2360)
-  ["13bb7efc134ad3ddb39b1b7fcf2e2887bd45d97834a0489eff22ccd91555e319", "examples/museum-wings.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 13bb7efc). RM1.3c: museum-wings' two main leaves are one doorway (was 1b2c2360)
+  ["36f7275339aa5858b5dc0deb55116d62d2dcdcce242c9389850eed2e1d942010", "examples/museum-wings.arch"],
 
-  ["2e07883602444af7574435591d14585498fceb03896c37f8e052ceb86859ff03", "examples/museum.arch"],
+  ["6aac2425b1f06db570d86dba918f6561402c3ada20120e6e384cac475823d1e0", "examples/museum.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2e078836)
 
   ["acea3068233d3e12346d31d042ca44773ed9b42247eed137e2249a66dc6ddf74", "examples/one-room.arch"],
 
   ["fea07eb342057fe7f6bcd3cafe956617acf9881c69e2bb9847741614228ae9f1", "examples/parametric.arch"],
 
-  // RM9.299: fridge redrawn (was 31b80a3b)
-  ["eeee7d85b9698b95c2a95310bcae005c11867390818a531de4db72a4cd0eee2a", "examples/practice-office.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was eeee7d85). RM9.299: fridge redrawn (was 31b80a3b)
+  ["0acf7bf742438596a571c11f9d85888d9b5085905e00f24c61c9271375740264", "examples/practice-office.arch"],
 
   // RM9.299: fridge redrawn (was a238cea9)
   ["a38cea5066ab7f5f94a558b29c824014a1733c79d703fbac8776b0fba8cd7f7c", "examples/relational.arch"],
@@ -84,7 +84,7 @@ export const LINING = digestTable("LINING", [
   // RM9.299: fridge redrawn (was 6e7210d0)
   ["b4ace808ae1e6111abb58479acb03aa37244b90862e6abe3f49c72d343f9e8ef", "examples/remodel.arch"],
 
-  ["fdcaf7c6732040a44ffb32ef591e4fe5404af82a4fda41f8263ca66ac54f3e30", "examples/sheet-notes.arch"],
+  ["6a34971756147b4fe45b8e3d55cb3042647d04f407b86e05e3253ab7e48a108f", "examples/sheet-notes.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fdcaf7c6)
 
   // RM9.299: fridge redrawn (was 9db92264)
   ["801ad2e1649925be60fa04c8a80d3c028c4eaaa7d06cd2551726c9916d86d03f", "examples/studio.arch"],
@@ -103,12 +103,12 @@ export const LINING = digestTable("LINING", [
 
   ["e18a890bfc13c69f158f962c443a28ed9be57230f6bee6e6e9fa8fd38404a73d", "examples/transit-hall.arch"],
 
-  // RM9.516: a default sill is marked `sill_default` (was 492ef9ef)
-  ["82a8d684a918bb25ebf829968761be9403906fdc1980e36a8f366e34a3de8916", "examples/turning-stair.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 82a8d684). RM9.516: a default sill is marked `sill_default` (was 492ef9ef)
+  ["c27b91f47124d338b1ca263ad869a15f92a2d82f2ca6f117344264592b8b493d", "examples/turning-stair.arch"],
 
   // RM9.299: fridge redrawn (was 343ea614)
   ["3a50d7b870612531d55fd208c7311581ec55c8a8e45e2071d6e49deddb85afda", "examples/two-bed.arch"],
 
-  // RM9.516: a default sill is marked `sill_default` (was c1d1f3f0); RM9.438: example source edited (was e97dc128); RM9.299: fridge redrawn (was 0f949708)
-  ["3e83af1db5c058f023809a6c42a992b1f27a9a93a114611c6b9801f34335dc88", "examples/two-storey.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 3e83af1d). RM9.516: a default sill is marked `sill_default` (was c1d1f3f0); RM9.438: example source edited (was e97dc128); RM9.299: fridge redrawn (was 0f949708)
+  ["09699ca0adb0a9200282b16effebac8100900c64c31577d0166fdcd273de8ed4", "examples/two-storey.arch"],
 ]);
