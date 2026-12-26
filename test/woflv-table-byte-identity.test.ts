@@ -351,8 +351,8 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "examples/turning-stair.arch",
-    // RM9.536: no line across a doorway; extents and view (was 680f5ac4) — DXF
-    "63546cc2dda536c11e7a1b784955dc5ee65f1d55342c93f4f045f77ecb9e30d3",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 63546cc2). RM9.536: no line across a doorway; extents and view (was 680f5ac4) — DXF
+    "0d8f41391d2bf7da33030aa7ec8cb78e57d837501df11102441dd8e3a58a4711",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was d72f4e7e). RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
     "84cc0e25423c9fee415ce6399217cd885f865f7b5fe09e0d38c6f79899661bf2",
   ],
