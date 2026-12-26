@@ -33,7 +33,7 @@ const BASELINE: [string, string][] = [
 
   ["examples/garden-loft.arch", "199d39d69d10110383d61291a0cb14298272ce88652c558fad5cd5b2d6d7afe9"],
 
-  ["examples/hexagon-pavilion.arch", "8c10fc2260b8d252c78f98210e9567d0a075f52158b7c0b61396912adfe425de"], // RM9.510: a free wall end stops on its last point (was 74bf3266).
+  ["examples/hexagon-pavilion.arch", "74bf3266b4afd64e80d68a2ec867432daf618837593050f3725a653cf69746e4"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 8c10fc22). RM9.510: a free wall end stops on its last point (was 74bf3266).
 
   ["examples/hillside-villa.arch", "954cc4472964776a0033d075eaaa78a16d251cdfb93ee73b3584f1ae10261a8a"],
 

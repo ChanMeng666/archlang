@@ -457,7 +457,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hexagon-pavilion.arch",
-    "04a6f432b6bad6da986774f327828b969eb2c46cf5a20c9f7f684d8b5cfe0064",
+    "738fd3490f03ce0ce2b5f618f416c0194a81d1230e464a590e363065fd58bc0c", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 04a6f432).
     1010,
   ],
   [
