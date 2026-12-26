@@ -821,11 +821,15 @@ function roomPhrase(ix: StoreyIndex, r: RRoom): string {
 }
 
 /** The room under a point of this frame, as the plan names it. */
-function roomUnder(ix: StoreyIndex, p: Point): { id: string; phrase: string } | undefined {
+function roomUnder(ix: StoreyIndex, p: Point): { room: RRoom; id: string; phrase: string } | undefined {
   const r = ix.roomAt(p);
   if (!r) return undefined;
   const n = ix.nameOf(r.id);
-  return { id: r.id, phrase: r.label !== undefined ? `"${r.label}"` : n ? ix.naming.phrase(n) : "an unlabelled room" };
+  return {
+    room: r,
+    id: r.id,
+    phrase: r.label !== undefined ? `"${r.label}"` : n ? ix.naming.phrase(n) : "an unlabelled room",
+  };
 }
 
 function wallPhrase(ix: StoreyIndex, s: WallSegment): string {
@@ -864,7 +868,8 @@ function openingPhrase(ix: StoreyIndex, el: { kind: string; at: Point; host: Wal
       const off = s.thickness / 2 + 50;
       const a = roomUnder(ix, { x: el.at.x - (dy / len) * off, y: el.at.y + (dx / len) * off });
       const b = roomUnder(ix, { x: el.at.x + (dy / len) * off, y: el.at.y - (dx / len) * off });
-      if (a && b && a.id !== b.id) return `the ${el.kind} between ${a.phrase} and ${b.phrase}`;
+      // Rooms, not ids: two rooms of one id (`E_DUP_ID`) are two.
+      if (a && b && a.room !== b.room) return `the ${el.kind} between ${a.phrase} and ${b.phrase}`;
       const one = a ?? b;
       if (one)
         return el.kind === "window" ? `the window of ${one.phrase}` : `the exterior ${el.kind} into ${one.phrase}`;

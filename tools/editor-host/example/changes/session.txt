@@ -12,5 +12,5 @@ row.arch · win_x=6500 for w1 · 3500 → 6500 at 215-219 · changes w1 (re-host
   note: unpairable (shared-statement) in the original: W_ROOM_VIA_PRIVATE at 304-376 (room_2, room_3)
   note: unpairable (shared-statement) in the candidate: W_BEDROOM_NO_WINDOW at 304-376 (room_2, room_3)
   note: unpairable (shared-statement) in the candidate: W_ROOM_VIA_PRIVATE at 304-376 (room_2, room_3)
-  why unpairable: this diagnostic cannot be tied to one object, so impact() may pair the wrong copies, and a move from one copy to another reads as unchanged
+  why unpairable: this diagnostic cannot be tied to one object by what it says (its code, span and storey), so this list shows no difference as new or fixed; where impact() can tell the copy a finding was raised on, new-diagnostics names one that moved
   why shared-statement: its statement makes several elements (a `for` loop's body, or `walls from rooms`), walls included, listed by id

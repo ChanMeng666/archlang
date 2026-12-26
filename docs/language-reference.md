@@ -4785,7 +4785,8 @@ and only the upper room changes, `lock.lowest_only` contains `a` and `lock.ok` c
 The report omits `lock.lowest_only` when no checked id repeats above the lowest storey.
 
 `describe --facts depends` adds `depends.keeps[]` (every keep on the top-level `depends`, a
-storey's own on its `levels[]` entry): the targets, `constrains` (the `let`s and parameters that can move or remove it: what the
+storey's own on its `levels[]` entry): the targets, `constrains` (the `let`s and parameters that can move or remove it; for a component's own keep, the
+plan's names and the `let`s of its body, never a parameter, which stands for what its argument reads: what the
 targets' positions read through their dependencies, the keep's own value, the `if`/`for`/`while`
 conditions around the keep and its targets, and the `let`s those read in turn), `locked: true`
 when there are none (a `--set` then cannot move it through anything `--facts depends` records; a

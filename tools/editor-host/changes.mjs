@@ -70,7 +70,7 @@ export const NOTES = Object.freeze({
   "rules-differ":
     "the drafts' checks carry different rule labels (or a label other than the one impact() compares with), so a code that came or went may be the rules, not the edit; no difference is shown as new or fixed",
   unpairable:
-    "this diagnostic cannot be tied to one object, so impact() may pair the wrong copies, and a move from one copy to another reads as unchanged",
+    "this diagnostic cannot be tied to one object by what it says (its code, span and storey), so this list shows no difference as new or fixed; where impact() can tell the copy a finding was raised on, new-diagnostics names one that moved",
   "coverage-changed":
     "the two drafts' checks skipped different things, so a finding that came or went may be a rule that stopped or started judging, not the edit; no difference is shown as new or fixed",
   "finding-changed":

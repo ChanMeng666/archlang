@@ -30,6 +30,7 @@ The railing of a `void … polygon` whose ring has a small step is drawn deeper 
 
 ### Added
 
+- `describe --facts depends`: the `constrains` of a keep in a component called without `place` names what the call's arguments and the conditions round it read, and no longer the component's parameters. Components that each place the next one twice are followed only where an instance stands: in a branch never taken, every further level doubled the time (RM2.3).
 - A document whose repeated id renames a wall (`W_JSON_RENAMED_ID`) carries the new name into the `keeps` that named that wall (RM2.3).
 - `impact` says when it could not read what bound the names of a plan whole (`coverage.elements` `not_compared`, reason `budget`) and then lists no `lets`, `changed` or `held` (RM2.3).
 - `impact --json` lists the errors both plans have as `diagnostics.unchanged_errors` (text: `Errors both sides have`); they were only counted (RM2.3).

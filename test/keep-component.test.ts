@@ -9,6 +9,7 @@ import {
   describe,
   impact,
   lint,
+  makeVirtualWorld,
   nextDiagnostic,
   measuredKeeps,
   resolvePlan,
@@ -259,6 +260,19 @@ suite("read as the plan shows it", () => {
     expect(w!.message).toMatch(/the partition between "(Den" and "Hall|Hall" and "Den)"/);
   });
 
+  it("a door between two rooms of one id, which the plan refuses, is no exterior door", () => {
+    const src = `plan "P" {
+  wall id=w partition thickness 100 { (3000,0) (3000,3000) }
+  room id=a at (0,0) size 3000x3000 label "Den"
+  room id=a at (3000,0) size 3000x3000 label "Hall"
+  door id=d at (3000,1500) width 900 wall w
+  keep offset d from w 1
+}
+`;
+    expect(errors(src).map((d) => d.code)).toContain("E_DUP_ID");
+    expect(broken(src)[0]!.message).toMatch(/the door between "(Den" and "Hall|Hall" and "Den)"/);
+  });
+
   it("a clear span is told on the component's own axes, whichever way the copy is turned", () => {
     const hint = (frame: string) =>
       broken(
@@ -492,6 +506,77 @@ suite("what reads a plan's keeps", () => {
     // The body's own `let` is a name it reads, and what that reads is the parameter.
     expect(names("j", "3000").constrains).toEqual(["j"]);
     expect(names("Q", "3000").constrains).toEqual(["Q"]);
+  });
+
+  /** `constrains` of the only keep, with `Q`, `W = Q` and `k = Q` bound in the plan. */
+  const constrains = (component: string, body: string, world?: ReturnType<typeof makeVirtualWorld>) => {
+    const src = `plan "P" {
+  let Q = 3000
+  let W = Q
+  let k = Q
+${component}
+${body}
+}
+`;
+    const errs = compile(src, { world }).diagnostics.filter((d) => d.severity === "error");
+    expect(errs).toEqual([]);
+    const rows = describe(src, { facts: ["depends"], world }).depends!.keeps!;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.locked).toBe(rows[0]!.constrains.length === 0 ? true : undefined);
+    return rows[0]!.constrains;
+  };
+  const R = "room id=r at (0,0) size 3000x3000";
+
+  it.each<[string, string[]]>([
+    [`let W = W + 0\n${R}`, ["Q", "W"]],
+    [`W = W + 100\n${R}`, ["Q", "W"]],
+    [`${R}\nif 1 > 0 { let W = 1 }`, ["Q", "W"]],
+    [`let a = W\nlet W = a\n${R}`, ["Q", "W", "a"]],
+    [`let W = 5\n${R}`, ["W"]],
+    [`let W = 5\nif 1 > 0 { W = W + 1 }\n${R}`, ["W"]],
+  ])("a name the body reads before it binds it is the plan's too: %s", (body, names) => {
+    const keep = `component bay() {\n${body}\nkeep fixed r.right at W\n}`;
+    expect(constrains(keep, "place bay() as u at (0,0)")).toEqual(names);
+    expect(constrains(keep, "bay()")).toEqual(names);
+  });
+
+  it("a component called without `place` names what its arguments and the conditions round the call read", () => {
+    const bay = `component bay(k) {\nroom id=r at (0,0) size k x 3000\nkeep fixed r.right at k\n}`;
+    expect(constrains(bay, "bay(3000)")).toEqual([]);
+    expect(constrains(bay, "bay(Q)")).toEqual(["Q"]);
+    expect(constrains(bay, "bay(k)")).toEqual(["Q", "k"]);
+    expect(constrains(bay, "if W > 1 { bay(3000) }")).toEqual(["Q", "W"]);
+    // Called inside a placed one, whose parameter has the spelling of a plan's name as well.
+    const outer = (arg: string) => `${bay}\ncomponent outer(W) { bay(${arg}) }`;
+    expect(constrains(outer("W"), "place outer(3000) as u at (0,0)")).toEqual([]);
+    expect(constrains(outer("W"), "place outer(Q) as u at (0,0)")).toEqual(["Q"]);
+    expect(constrains(outer("k"), "place outer(3000) as u at (0,0)")).toEqual(["Q", "k"]);
+    // And one that places another.
+    const placing = bay.replace(/^/, "component mid(k) { place bay(k) as in at (0,0) }\n");
+    expect(constrains(placing, "mid(3000)")).toEqual([]);
+    expect(constrains(placing, "mid(Q)")).toEqual(["Q"]);
+  });
+
+  it("a component placed by an imported one is read by its own definition", () => {
+    const world = makeVirtualWorld({
+      "u.arch": `plan "U" {
+  component bay(k) {
+    ${R}
+    keep fixed r.right at k
+  }
+  place bay(3000) as b at (0,0)
+}
+`,
+    });
+    expect(constrains('import "u.arch" as unit', "place unit() as u at (0,0)", world)).toEqual([]);
+  });
+
+  it("only the instances that stand are followed: 40 components that place the next twice", () => {
+    const chain = Array.from({ length: 40 }, (_, i) => 40 - i).map(
+      (i) =>
+        `component c${i}() { ${i === 40 ? R : `if 1 > 2 { place c${i + 1}() as a at (0,0)\nplace c${i + 1}() as b at (0,0) }`} }`,
+    );
+    expect(constrains(chain.join("\n"), `place c1() as z at (0,0)\n${R}\nkeep fixed r.left at 0`)).toEqual([]);
   });
 
   it("renaming a component's room renames its keep, and the plan's room of that name leaves it", () => {

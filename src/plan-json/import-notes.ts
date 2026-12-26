@@ -18,15 +18,9 @@ import { resolvePlan } from "../resolve-full.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { instanceBodiesOf } from "../ir/side-table-reads.js";
 import type { ResolvedElement } from "../ir.js";
+import { splitDatum } from "../room-datums.js";
 import { ROW_ORDER } from "./place-order.js";
 import type { InstanceMark, KeepJson, PlanBodyJson, PlanJson } from "./types.js";
-
-/** A renamed wall: its new id, and whether the row that kept the old one is an opening or a piece, which
- *  the `<x>` of a `keep offset` can name as well as a wall. */
-interface Moved {
-  id: string;
-  point: boolean;
-}
 
 type IdRow = InstanceMark & { id?: string };
 /** The rows that declare an id, in the order the source reads them; a dimension has none. */
@@ -59,7 +53,7 @@ function uniqueIds<T extends PlanBodyJson>(
   base: string,
   renames: string[],
   rewrites: string[],
-  into?: Map<string, Moved>,
+  into?: Map<string, string>,
 ): T {
   const taken = new Set<string>();
   const declared = (id: unknown): id is string => typeof id === "string" && id !== "";
@@ -121,13 +115,11 @@ function uniqueIds<T extends PlanBodyJson>(
     }
   const walls = new Set<IdRow>((frame.walls ?? []) as IdRow[]);
   /** The new name of the first wall that declared an id no wall keeps. */
-  const moved = new Map<string, Moved>();
-  const points = new Set<IdRow>([...(frame.openings ?? []), ...(frame.furniture ?? [])] as IdRow[]);
+  const moved = new Map<string, string>();
   const next = new Map<string, number>();
   each((row, path, put) => {
     if (!declared(row.id) || keeper.get(row.id) === row) return;
-    if (walls.has(row) && !walls.has(keeper.get(row.id)!) && !moved.has(row.id))
-      moved.set(row.id, { id: "", point: points.has(keeper.get(row.id)!) });
+    if (walls.has(row) && !walls.has(keeper.get(row.id)!) && !moved.has(row.id)) moved.set(row.id, "");
     const was = row.id;
     let n = next.get(row.id) ?? 2;
     while (taken.has(`${row.id}_${n}`)) n++;
@@ -135,8 +127,7 @@ function uniqueIds<T extends PlanBodyJson>(
     const id = `${row.id}_${n}`;
     taken.add(id);
     renames.push(`${path}/id "${row.id}" is now "${id}"`);
-    const wall = moved.get(was);
-    if (wall?.id === "") wall.id = id;
+    if (moved.get(was) === "") moved.set(was, id);
     put({ ...row, id });
   });
   for (const [was, now] of moved) into?.set(was, now);
@@ -145,15 +136,16 @@ function uniqueIds<T extends PlanBodyJson>(
 
 /**
  * `frame` with each reference that can only name a wall (`wall`, `on.wall`, `against_wall`, and a
- * target of an `align`, `offset` or `fixed` keep) moved to the wall's new name; `rewrites` grows by the path of each. With no wall left under the id the
- * reference would name nothing (`E_ATTACH_WALL_REF`). A category word still names its walls, and
- * is left. A bare id in those keeps is a wall's, but the first one of an `offset` may be the
- * opening or the piece that kept the id, and is then left too; `<wall> segment <n>` never is.
+ * target of an `align`, `offset` or `fixed` keep) moved to the wall's new name; `rewrites` grows by the
+ * path of each. With no wall left under the id the reference would name nothing (`E_ATTACH_WALL_REF`).
+ * A category word still names its walls, and is left. So is a target a keep reads as a room's datum:
+ * `a.left` is the left edge of `a`, also where the instance `a` has a wall `left`. No opening or piece can
+ * have kept the id: walls are read first, and only a room is preferred to them.
  */
 function followWalls<T extends PlanBodyJson>(
   frame: T,
   base: string,
-  moved: ReadonlyMap<string, Moved>,
+  moved: ReadonlyMap<string, string>,
   rewrites: string[],
 ): T {
   if (moved.size === 0) return frame;
@@ -172,11 +164,11 @@ function followWalls<T extends PlanBodyJson>(
     if (row.instance !== undefined) return;
     let to = row;
     if (follows(row.wall)) {
-      to = { ...to, wall: moved.get(row.wall)!.id };
+      to = { ...to, wall: moved.get(row.wall)! };
       rewrites.push(`${base}/openings/${i}/wall`);
     }
     if (row.on !== null && typeof row.on === "object" && follows(row.on.wall)) {
-      to = { ...to, on: { ...row.on, wall: moved.get(row.on.wall)!.id } };
+      to = { ...to, on: { ...row.on, wall: moved.get(row.on.wall)! } };
       rewrites.push(`${base}/openings/${i}/on/wall`);
     }
     if (to !== row) put("openings", i, to);
@@ -184,7 +176,7 @@ function followWalls<T extends PlanBodyJson>(
   type Piece = IdRow & { against_wall?: unknown };
   ((frame.furniture ?? []) as Piece[]).forEach((row, i) => {
     if (row.instance !== undefined || !follows(row.against_wall)) return;
-    put("furniture", i, { ...row, against_wall: moved.get(row.against_wall)!.id } as IdRow);
+    put("furniture", i, { ...row, against_wall: moved.get(row.against_wall)! } as IdRow);
     rewrites.push(`${base}/furniture/${i}/against_wall`);
   });
   ((Array.isArray(frame.keeps) ? frame.keeps : []) as unknown as Array<Record<string, unknown> | null>).forEach(
@@ -195,9 +187,9 @@ function followWalls<T extends PlanBodyJson>(
         if (typeof t !== "string") return t;
         const at = t.indexOf(" segment ");
         const wall = moved.get(at < 0 ? t : t.slice(0, at));
-        if (!wall || (at < 0 && wall.point && k.form === "offset" && n === 0)) return t;
+        if (!wall || (at < 0 && splitDatum(t))) return t;
         rewrites.push(`${base}/keeps/${i}/targets/${n}`);
-        return at < 0 ? wall.id : wall.id + t.slice(at);
+        return at < 0 ? wall : wall + t.slice(at);
       });
       if (targets.every((t, n) => t === (k.targets as unknown[])[n])) return;
       copy ??= { ...frame };
@@ -217,9 +209,9 @@ export function renameRepeatedIds(model: PlanJson): { model: PlanJson; note?: Di
   const rewrites: string[] = [];
   let out = uniqueIds(model, "", renames, rewrites);
   /** The walls each body moved, by component and body (`0` is `body`, `n` is `variants[n - 1]`). */
-  const movedIn = new Map<string, Map<string, Moved>>();
-  const mark = (name: string, n: number): Map<string, Moved> => {
-    const m = new Map<string, Moved>();
+  const movedIn = new Map<string, Map<string, string>>();
+  const mark = (name: string, n: number): Map<string, string> => {
+    const m = new Map<string, string>();
     movedIn.set(`${n} ${name}`, m);
     return m;
   };
@@ -234,10 +226,10 @@ export function renameRepeatedIds(model: PlanJson): { model: PlanJson; note?: Di
   });
   if (components.some((c, i) => c !== model.components![i])) out = { ...out, components };
   // The root names a wall of an instance by the instance's name (`x.k`), so it follows too.
-  const across = new Map<string, Moved>();
+  const across = new Map<string, string>();
   for (const p of model.instances ?? [])
     for (const [was, now] of movedIn.get(`${p.variant ?? 0} ${p.component}`) ?? [])
-      across.set(`${p.name}.${was}`, { ...now, id: `${p.name}.${now.id}` });
+      across.set(`${p.name}.${was}`, `${p.name}.${now}`);
   out = followWalls(out, "", across, rewrites);
   if (renames.length === 0) return { model };
   const n = renames.length;

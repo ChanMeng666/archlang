@@ -2411,9 +2411,10 @@ partial list replacement or several coordinates edited together can stay undecid
   in it changes the door, not the wall.
 - **A diagnostic is keyed by the element it was raised on**, one copy of a loop's or a component's
   statement included. `W_FLOOR_UNASSIGNED` is about a piece of floor and sits on a room beside it: the
-  two sides' are paired by the shape of that floor and by nothing else: one finding when another room
-  comes to stand there first, and two (`healed` and `broke`) when the floors share less than half of the
-  larger, though both sit on one wall. A side that does not resolve keys its errors by no element; the errors both sides have
+  two sides' are paired by the whole region its walls enclose, not by the empty part of it, and by
+  nothing else. It is one finding when another room comes to stand there first, or when a room is
+  resized and leaves another part of that region empty, and two (`healed` and `broke`) when the regions share
+  less than half of the larger, though both sit on one wall. A side that does not resolve keys its errors by no element; the errors both sides have
   are listed in `diagnostics.unchanged_errors` (`Errors both sides have` in the text) and counted in
   `unchanged_count`.
 

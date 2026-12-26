@@ -663,6 +663,10 @@ function sideDiagnostics(
   ];
 }
 
+/** What `compile()` said of a side. */
+const compiledOf = (side: Side): Diagnostic[] =>
+  side.diagnostics.filter((x) => x.channel === "compile").map((x) => x.d);
+
 function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagnostic[]): Side {
   const aopts: DescribeOptions = { world: opts.world, plugins: opts.plugins };
   const { ir, levels, plan } = resolvePlan(source, aopts);
@@ -980,6 +984,8 @@ export function impactOf(
   opts: ImpactOptions,
   compiled?: { before: readonly Diagnostic[]; after: readonly Diagnostic[] },
   seen?: ImpactSeen,
+  /** Do not read the bindings: they ran out part way through the report (below). */
+  unread = false,
 ): ImpactReport {
   const beforeOpts: ImpactOptions = { ...opts, world: opts.beforeWorld ?? opts.world };
   const A = readSide(before, beforeOpts, compiled?.before);
@@ -994,7 +1000,7 @@ export function impactOf(
     indexElements(B, opts);
   });
   const lets =
-    ok && "value" in elements
+    ok && !unread && "value" in elements
       ? bindingsOf({ source: before, side: A, opts: beforeOpts }, { source: after, side: B, opts })
       : undefined;
   const compared = lets !== undefined;
@@ -1054,6 +1060,11 @@ export function impactOf(
     }
     if (diff.ok) totals = { totals: totalsOf(areas) };
   }
+  // The reads above count on the traces' own work. When one ran out on any storey, names were missed, and a
+  // row says a cause it did not have or none at all. The pairing has moved both sides' keys by then, so the
+  // report is made again, once, as it is for a side that was not read whole. The compiles are not repeated.
+  if (lets?.exhausted)
+    return impactOf(before, after, opts, { before: compiledOf(A), after: compiledOf(B) }, seen, true);
   report.diagnostics = diagnosticDelta(
     A,
     B,

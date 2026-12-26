@@ -154,9 +154,11 @@ number.
 
    *Amended 2026-12-26 (keeps in components):* a `keep` inside a `component` is no longer refused. It is
    read in the component's own frame and measured once in each placed copy, where the plan draws that
-   copy's elements, and its diagnostic names the copy. A component still refuses, as `E_KEEP_PLACEMENT`,
-   a keep that names a positioning axis (`on axis`, or an `axis` target of any form), `stacked`, and every
-   `keep site`: a component carries no axis, no storey and no lot.
+   copy's elements, and its diagnostic names the copy. A keep of a component called without `place` is
+   checked in the plan that calls it, on that plan's coordinates and axes. Still refused, as
+   `E_KEEP_PLACEMENT`: in a placed component, a keep that names a positioning axis (`on axis`, or an
+   `axis` target of any form), and in any component, `stacked` and every `keep site`. A placed copy
+   carries no axis, and a component no storey and no lot.
 
 6. **Static facts, reported, never acted on.** `describe --facts depends` lists per keep its
    targets, the bound names it constrains, its equation count, which of its equations the source
