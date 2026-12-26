@@ -629,9 +629,33 @@ function computeSwingPush(
 /** Move a fixture declared `in <room>` whose footprint has drifted out of that room
  *  back inside it — fully inside when it fits, else centred. Closed-form; null when it
  *  already sits in the room, measured by the same {@link rectInRoomBox} predicate the
- *  `W_FIXTURE_WRONG_ROOM` lint uses, so what repair clears is exactly what lint flags. */
-function computeWrongRoomPush(fr: BBox, room: BBox, grid: number): { dx: number; dy: number } | null {
+ *  `W_FIXTURE_WRONG_ROOM` lint uses, so what repair clears is exactly what lint flags.
+ *
+ *  Worked out in the frame the piece's statement is written in. It is the one move that rounds to
+ *  the NEAREST grid step, and a half-step goes away from zero ({@link snapToGrid}): measured from the
+ *  plan's origin, a component moved across it (or turned) would round the same half the other way.
+ *  The moves that round outward keep their direction wherever zero is. */
+function computeWrongRoomPush(
+  fr: BBox,
+  room: BBox,
+  grid: number,
+  own: OwnFrame | undefined,
+): { dx: number; dy: number } | null {
   if (rectInRoomBox(fr, room)) return null;
+  if (!own) return pushIntoRoom(fr, room, grid);
+  // The way into the frame is not exact off whole millimetres, and a half must stay a half.
+  const tidy = (v: number): number => Math.round(v * 1e6) / 1e6;
+  const inOwn = (b: BBox): BBox => {
+    const { at, size } = transformRect(own.toOwn, b, b);
+    return { x: tidy(at.x), y: tidy(at.y), ...size };
+  };
+  const push = pushIntoRoom(inOwn(fr), inOwn(room), grid);
+  const { a, b, c, d } = own.toPlan;
+  return push && { dx: a * push.dx + b * push.dy, dy: c * push.dx + d * push.dy };
+}
+
+/** {@link computeWrongRoomPush} for a piece outside the room, both in the frame it is written in. */
+function pushIntoRoom(fr: BBox, room: BBox, grid: number): { dx: number; dy: number } | null {
   const fitX = fr.w <= room.w ? Math.min(Math.max(fr.x, room.x), room.x + room.w - fr.w) : room.x + (room.w - fr.w) / 2;
   const fitY = fr.h <= room.h ? Math.min(Math.max(fr.y, room.y), room.y + room.h - fr.h) : room.y + (room.h - fr.h) / 2;
   const snap = (v: number, lo: number, hi: number): number => {
@@ -705,6 +729,8 @@ interface FixCtx {
   /** Take the comparisons of the curves near a piece's back ({@link isAgainstWall}). */
   pay: (reads: number) => boolean;
   room?: BBox;
+  /** The frame the piece's statement is written in, when a `place` carried it. */
+  own?: OwnFrame;
   earlier: Array<{ id: string; rect: BBox }>;
   walls: RWall[];
   landings: BBox[];
@@ -745,7 +771,7 @@ function nextFix(fr: BBox, ctx: FixCtx): NextFix {
     };
 
   if (ctx.room) {
-    const wr = computeWrongRoomPush(fr, ctx.room, ctx.grid);
+    const wr = computeWrongRoomPush(fr, ctx.room, ctx.grid, ctx.own);
     if (wr)
       return {
         dx: wr.dx,
@@ -2701,6 +2727,7 @@ function repairStorey(
         rotate: p.rotate,
         pay: payCurves,
         ...(p.room ? { room: p.room } : {}),
+        ...(p.own ? { own: p.own } : {}),
         earlier: earlierThan(p.ord, p.f.category),
         walls,
         landings: landingsFor(p.f.category, fr),
@@ -2935,6 +2962,8 @@ function repairStorey(
     if (o.piece && changedIds.has(o.id)) continue;
     if (notedIds.has(o.id)) continue;
     const fr = rectOfOccupant(o);
+    const rf = irFurniture[o.ord]!;
+    const own = rf._instance !== undefined ? frames.get(rf._instance) : undefined;
     // A piece repair may not rewrite is reported as "<fault> — <why it was left alone>".
     // A movable one that simply ran out of fixpoint passes keeps the pass's own advice.
     const why = o.blocked;
@@ -2947,6 +2976,7 @@ function repairStorey(
       rotate: o.rotate,
       pay: payCurves,
       ...(o.room ? { room: o.room } : {}),
+      ...(own ? { own } : {}),
       earlier: earlierThan(o.ord, o.category),
       walls,
       landings: landingsFor(o.category, fr),
@@ -2958,8 +2988,6 @@ function repairStorey(
       note(o.id, say(fix), spanOf(o.id, o.span));
       continue;
     }
-    const rf = irFurniture[o.ord]!;
-    const own = rf._instance !== undefined ? frames.get(rf._instance) : undefined;
     const verdict = orientationVerdict(
       fr,
       o.category,
