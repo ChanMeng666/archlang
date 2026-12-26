@@ -26,7 +26,9 @@
  * the exit is 0.
  *
  * After the moved rows it lists the LINES that hold them: several laws read one row of `test/corpus-digests/`,
- * so one changed plan is many moved rows and one line (card RM9.579).
+ * so one changed plan is many moved rows and one line (card RM9.579). On movement only, replay those
+ * files here and on an archive of the merge base with --base to show the first differing output line
+ * (or why it is unavailable). The replay contributes no test results or exit status.
  *
  * It is a PREVIEW. A row this lists is a finding to explain (`docs/testing.md` § 3), never a re-pin. The
  * report is in file order and declaration order whatever `--jobs` is, so it is deterministic; only the
@@ -51,6 +53,7 @@ import { register } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { displayDifference, explainMoves } from "./digest-preview/difference.js";
 import {
   aliases,
   digestFiles,
@@ -256,11 +259,23 @@ function balance(files: string[], n: number): string[][] {
   return groups.map((g) => g.files).filter((g) => g.length > 0);
 }
 
-function runWorker(files: string[], onFile: (r: FileResult) => void): Promise<FileResult[]> {
+function runWorker(
+  files: string[],
+  onFile: (r: FileResult) => void,
+  root = ROOT,
+  store?: string,
+): Promise<FileResult[]> {
   return new Promise((done, fail) => {
     // The same Node flags this process runs under (tsx's loader), so the worker resolves `.ts` alike.
-    const args = [...process.execArgv, SELF, "--worker", "--root", ROOT, ...files.flatMap((f) => ["--file", f])];
-    const child = spawn(process.execPath, args, { cwd: ROOT, stdio: ["ignore", "pipe", "inherit"], env: process.env });
+    const args = [...process.execArgv];
+    const env = { ...process.env };
+    if (store) {
+      args.push("--import", new URL("./digest-moves/record-payloads.mjs", import.meta.url).href);
+      env.DIGEST_PAYLOAD_DIR = store;
+      env.DIGEST_PAYLOAD_FILTER = join(store, "wanted.json");
+    }
+    args.push(SELF, "--worker", "--root", root, ...files.flatMap((f) => ["--file", f]));
+    const child = spawn(process.execPath, args, { cwd: root, stdio: ["ignore", "pipe", "inherit"], env });
     const got: FileResult[] = [];
     // `line` waits for the whole of it: a result longer than a pipe's buffer comes in several pieces.
     createInterface({ input: child.stdout }).on("line", (line) => {
@@ -302,9 +317,31 @@ if (JOBS === 1) {
     .flat()
     .sort((a, b) => (order.get(a.file) ?? 0) - (order.get(b.file) ?? 0));
 }
+const moved = await explainMoves(
+  results.flatMap((r) => r.moved.map((m) => ({ file: r.file, ...m }))),
+  ROOT,
+  values("--base")[0] ?? "origin/main",
+  async (root, affected, store) => {
+    // All workers must stop before the temporary archive can be removed, even when one fails.
+    const failures = new Map<string, string>();
+    const note = (r: FileResult) => {
+      if (r.unloadable) failures.set(r.file, "could not load the test file");
+      else if (r.failed.length) failures.set(r.file, "had a test failure");
+    };
+    await Promise.all(
+      balance(affected, JOBS).map(async (group) => {
+        try {
+          await runWorker(group, note, root, store);
+        } catch {
+          for (const file of group) failures.set(file, "worker failed");
+        }
+      }),
+    );
+    return failures;
+  },
+);
 const secs = (Date.now() - started) / 1000;
 
-const moved = results.flatMap((r) => r.moved.map((m) => ({ file: r.file, ...m })));
 /** The lines to look at: a digest several laws read (`test/corpus-digests/`) is many moved rows and one line. */
 const lines = pinLines(tree, moved);
 const failed = results.flatMap((r) => r.failed.map((f) => ({ file: r.file, ...f })));
@@ -340,7 +377,8 @@ if (JSON_OUT) {
     console.log("\nMoved rows (file > test [row]: pinned, now):");
     for (const r of moved) {
       console.log(
-        `  ${r.file} > ${r.test}${r.where ? ` ${r.where}` : ""}\n    pinned ${r.pinned}\n    now    ${r.now}`,
+        `  ${r.file} > ${r.test}${r.where ? ` ${r.where}` : ""}\n    pinned ${r.pinned}\n    now    ${r.now}\n    ` +
+          displayDifference(r.difference),
       );
     }
   }
@@ -372,4 +410,6 @@ if (JSON_OUT) {
   if (proofNote) console.log(proofNote);
   if (notCovered) console.log(notCovered);
 }
+// A report with many excerpts can exceed the pipe buffer.
+await new Promise<void>((done) => process.stdout.write("", () => done()));
 process.exit(unloadable.length > 0 ? 2 : moved.length > 0 || failed.length > 0 ? 1 : 0);

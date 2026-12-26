@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { displayDifference, firstDifference } from "../scripts/digest-preview/difference.js";
 import {
   aliases,
   digestFiles,
@@ -515,6 +516,7 @@ describe("digest:preview end to end on a synthetic tree", () => {
       ["law > lost", zero],
     ]);
     expect(report.moved[0].now).toBe(sha256("x"));
+    for (const row of report.moved) expect(row.difference.unavailable).toContain("no merge base with origin/main");
     // One literal, measured as two values: a line each, both naming where it stands.
     const at = [{ line: "test/law.test.ts:5", row: "PIN" }];
     expect(report.lines.map((l: { now: string; at: unknown; rows: number }) => [l.now, l.at, l.rows])).toEqual([
@@ -696,6 +698,70 @@ describe("digest:preview leaves out only what a change cannot move (RM9.573)", (
     return { dir, put, git, done: () => rmSync(dir, { recursive: true, force: true }) };
   };
 
+  it("shows each output's first changed line, even for repeated names and one old hash, and explains a stale pin", () => {
+    const old = "plan\nold sentence\nold tail";
+    const pin = sha256(old);
+    const law = (reports: string[]) =>
+      'import { it, expect } from "vitest";\nimport { createHash } from "node:crypto";\n' +
+      'const sha = (s: string) => createHash("sha" + "256").update(s).digest("hex");\n' +
+      `const reports = ${JSON.stringify(reports)};\n` +
+      `it("same", () => expect(reports.map(sha)).toEqual(["${pin}", "${pin}"]));\n` +
+      `it("same", () => expect(sha("unrelated")).toBe("${HEX_A}"));\n`;
+    const file = "test/output.test.ts";
+    const r = repo({ "package.json": '{"type":"module"}', [file]: law([old, old]) });
+    try {
+      r.put(file, law(["plan\nnew sentence\nnew tail", "plan\nold sentence\n大厅"]));
+      const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
+      const preview = (...flags: string[]) =>
+        spawnSync(
+          process.execPath,
+          ["--import", tsx, join(ROOT, "scripts/digest-preview.ts"), "--root", r.dir, "--base", "main", ...flags],
+          { cwd: ROOT, encoding: "utf8" },
+        );
+      const json = preview("--json", "--only", "output", "--jobs", "2");
+      expect(json.status, json.stderr).toBe(1);
+      const report = JSON.parse(json.stdout);
+      expect(report.tests).toBe(2);
+      expect(report.failed).toEqual([]);
+      expect(report.moved.map((m: { difference: unknown }) => m.difference)).toEqual([
+        { line: 2, old: "old sentence\n", new: "new sentence\n" },
+        { line: 3, old: "old tail", new: "大厅" },
+        { unavailable: "old replay did not produce aaaaaaaaaaaa" },
+      ]);
+      const text = preview("--all");
+      expect(text.status, text.stderr).toBe(1);
+      expect(text.stdout).toContain(
+        'first difference at line 2\n      old "old sentence\\n"\n      new "new sentence\\n"',
+      );
+      expect(text.stdout).toContain('first difference at line 3\n      old "old tail"\n      new "大厅"');
+      expect(text.stdout).toContain("first difference unavailable: old replay did not produce aaaaaaaaaaaa");
+      expect(text.stdout).not.toContain("new tail");
+    } finally {
+      r.done();
+    }
+  }, 60_000);
+
+  it.each([
+    ["a\n", "a\n\n", 2, null, "\n"],
+    ["a\nb", "a\n", 2, "b", null],
+    ["a", "a\n", 1, "a", "a\n"],
+    ["a\r\n", "a\n", 1, "a\r\n", "a\n"],
+  ] as const)("distinguishes EOF and line endings in %j and %j", (a, b, line, was, now) => {
+    expect(firstDifference(Buffer.from(a), Buffer.from(b))).toEqual({ line, old: was, new: now });
+  });
+
+  it("keeps the differing bytes visible in a long UTF-8 line and in binary output", () => {
+    const report = (word: string) =>
+      Buffer.from(`${"ok\n".repeat(5000)}${"楼".repeat(60_000)}${word}${"层".repeat(500)}`);
+    const shown = displayDifference(firstDifference(report("甲"), report("乙")));
+    expect(shown).toContain("line 5001");
+    expect(shown).toContain("楼甲层");
+    expect(shown).toContain("楼乙层");
+    expect(shown).not.toContain("�");
+    expect(Buffer.byteLength(shown)).toBeLessThan(600);
+    expect(firstDifference(Buffer.from([255]), Buffer.from([254]))).toEqual({ line: 1, old: "hex ff", new: "hex fe" });
+  });
+
   it.each(["src/codec.d.mts", "src/codec.d.ts", "src/codec.d.cts"])(
     "a word in the comment of %s proves nothing, and nothing throws",
     (file) => {
@@ -836,6 +902,7 @@ describe("digest:preview leaves out only what a change cannot move (RM9.573)", (
       expect(value.status).toBe(1);
       expect([value.report.files, value.report.moved.length]).toEqual([2, 2]);
       expect(value.report.ranAllBecause).toBe("src/word.ts: its code changed");
+      for (const row of value.report.moved) expect(row.difference).toEqual({ line: 1, old: "ok", new: "moved" });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

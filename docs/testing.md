@@ -273,6 +273,14 @@ table literal. Record the measured tree and the patch in the baseline's header.
   changed since the merge base, it runs just the tests that can read such text and says what it left out and why
   (`scripts/digest-preview/unmoved.ts`; `--all` runs everything). It is a preview of CI, not a "before" side: a listed
   row is still a finding to explain.
+  For each moved row, the preview shows the first differing line of the hashed output. It replays
+  only affected files here and in a temporary `git archive` of the merge base with `--base`
+  (default `origin/main`), using the installed dependencies. It checks the bytes against both
+  hashes. Long lines show the area around the first changed byte. Line endings are escaped,
+  and `<EOF>` marks a missing line. With `--json`, each `moved[].difference` holds a one-based
+  `line`, `old` and `new` (null at EOF), or an `unavailable` reason when a side cannot be
+  reproduced, for example a stale pin or missing history. Replay leaves the exit status and
+  test counts alone. A clean run needs no archive.
   Its stand-in's `vi` has `fn`, `spyOn` on an object, `hoisted` and `mocked`, but replaces no module: a test that
   steers one (`vi.mock`) is listed as not run and stays CI's. Keep a digest pin out of such a test.
 - **Zero corpus movement is not evidence the new path ran.** Instrument it with a counter, show which
