@@ -9,13 +9,8 @@ import { openingName, wallNamed, wallPhrase } from "../element-phrases.js";
 import { relationText } from "../../opening-relation.js";
 import { det } from "../../algebra/d4-ops.js";
 import { CLI_NAME } from "../../command-name.js";
-import {
-  type AccessEdge,
-  connectorClearWidth,
-  DEFAULT_CLEAR_ALLOWANCE_MM,
-  EXTERIOR_NODE,
-  pointInRoomBox,
-} from "../../analyze.js";
+import { type AccessEdge, DEFAULT_CLEAR_ALLOWANCE_MM, EXTERIOR_NODE, pointInRoomBox } from "../../analyze.js";
+import { connectorClearWidth } from "../../analyze/access-graph.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { activeLeafWidth } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/edge-ids.js";

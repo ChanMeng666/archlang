@@ -53,17 +53,16 @@ import { bestPaths } from "../algebra/paths.js";
 import { MIN_PLUS } from "../algebra/semiring.js";
 import { northQuarterTurns } from "../algebra/d4.js";
 import {
-  accessDigraph,
   type AccessGraph,
   type AccessRoomNode,
-  buildDoorAccessGraph,
   EXTERIOR_NODE,
-  storeyGroundOf,
   type MainEntranceFact,
   pointInRoomBox,
   type RoomBox,
   roomBox,
 } from "../analyze.js";
+import { accessDigraph, buildDoorAccessGraph } from "./access-graph.js";
+import { storeyGroundOf } from "./ground-walk.js";
 import { isOutsideNode } from "./outside-node.js";
 import { roomUses } from "./room-uses.js";
 import type { UseKind } from "../ast.js";
@@ -71,7 +70,7 @@ import { outwardProbe } from "./connectors.js";
 import { PUBLIC_USES } from "./room-uses.js";
 import type { RDoor, RRoom, ResolvedPlan } from "../ir.js";
 import { type CompassLetter, deriveSite, toCompass } from "../site.js";
-import { openRunsOf } from "../analyze.js";
+import { openRunsOf } from "./access-graph.js";
 import { type EntranceInputs, entranceWays, entranceInputs } from "./arrival-ways.js";
 export {
   type EntranceInputs,

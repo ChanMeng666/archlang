@@ -38,14 +38,12 @@ import { MAX_MIN } from "../../algebra/semiring.js";
 import {
   type AccessEdge,
   type AccessGraph,
-  buildDoorAccessGraph,
-  connectorClearWidth,
   DEFAULT_CLEAR_ALLOWANCE_MM,
-  storeyGroundOf,
   EXTERIOR_NODE,
-  leavesOf,
   roomBox,
 } from "../../analyze.js";
+import { buildDoorAccessGraph, connectorClearWidth, leavesOf } from "../../analyze/access-graph.js";
+import { storeyGroundOf } from "../../analyze/ground-walk.js";
 import { storeyWalkDigraph } from "../../analyze/storey-walk.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
 import { edgeConnector, narrowerLeaf } from "../../analyze/door-pair-spans.js";

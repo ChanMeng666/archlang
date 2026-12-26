@@ -13,18 +13,28 @@
  * `compileWithWalks` is `compiler.ts`'s `compile` with the `circulation` overlay, for the Paths layer: its
  * drawer reads the walks `describe()` measures, so it is in this chunk and not on the embed page's path.
  *
+ * `captions` write the `<desc>` of a drawing made with the a11y switch on (RM9.510): `describe()`'s caption, which
+ * no other drawing prints.
+ *
  * Its `describe` is the core's `describeWithoutClearHeights`: `describe()` without the readers of the
  * opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom`, `woflv`, `walls`, `provenance` and `egress` facts and net floor rings, which no page asks for (its option
  * type refuses them). Read from the build entry itself (`archlang/describe-path`, vite.config.js),
  * since `dist/index.js` does not export it.
  */
-import { compileWithWalks, describeWithoutClearHeights } from "archlang/describe-path";
+import { captionsIn, compileWithWalks, describeWithoutClearHeights } from "archlang/describe-path";
 
 export { compileWithWalks, describeLevel, describeWithoutClearHeights as describe } from "archlang/describe-path";
 
+/** What writes an accessible drawing's caption, for `compiler.ts`'s `compile`. */
+export const captions = captionsIn();
+
 /** Where this module publishes what the compile job runs, for a module that loads it by URL. */
 export const DESCRIBE_KEY = "__archlangDescribe";
-(globalThis as Record<string, unknown>)[DESCRIBE_KEY] = { compileWithWalks, describe: describeWithoutClearHeights };
+(globalThis as Record<string, unknown>)[DESCRIBE_KEY] = {
+  captions,
+  compileWithWalks,
+  describe: describeWithoutClearHeights,
+};
 
 /** This module's own URL: the compile job imports `describe` from it. */
 export const DESCRIBE_URL = import.meta.url;

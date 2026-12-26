@@ -28,16 +28,9 @@
 
 import { resolvePlan } from "./resolve-full.js";
 import { wallPhraseOf } from "./wall-ref.js";
-import {
-  accessDigraph,
-  buildDoorAccessGraph,
-  storeyGroundOf,
-  DEFAULT_TOL,
-  EXTERIOR_NODE,
-  pointInRoomBox,
-  roomBox,
-  type AnalyzeOptions,
-} from "./analyze.js";
+import { DEFAULT_TOL, EXTERIOR_NODE, pointInRoomBox, roomBox, type AnalyzeOptions } from "./analyze.js";
+import { accessDigraph, buildDoorAccessGraph } from "./analyze/access-graph.js";
+import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { rectOf } from "./analyze/size-rect.js";
 import { isBedroom, isPrivateBedroom, isKitchen, isWetRoom } from "./analyze/room-uses.js";
 import { reachFrom } from "./analyze/reach-from.js";
@@ -55,7 +48,7 @@ import { projectPointOntoWall, type AttachableWall } from "./fix-producers.js";
 import { fmt3 as numStr } from "./num-format.js";
 import type { Point } from "./ast.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "./ir.js";
-import { openRunsOf } from "./analyze.js";
+import { openRunsOf } from "./analyze/access-graph.js";
 import { openRunsStop } from "./analyze/storey-walk.js";
 import { windowServesRoom } from "./analyze/connector-checks.js";
 import { isLivingOrDining } from "./analyze/nav-grid.js";

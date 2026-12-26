@@ -47,7 +47,8 @@
  * printed digit only on an exact 4-decimal tie.
  */
 
-import { accessDigraph, EXTERIOR_NODE, type AccessGraph } from "../analyze.js";
+import { EXTERIOR_NODE, type AccessGraph } from "../analyze.js";
+import { accessDigraph } from "./access-graph.js";
 import { bestPaths } from "../algebra/paths.js";
 import { MIN_PLUS } from "../algebra/semiring.js";
 import { BOOLEAN } from "../algebra/semiring-boolean.js";

@@ -219,7 +219,7 @@ describe("the public type surface is closed", () => {
     // the queue recurses across file boundaries — the exact depth at which three of the
     // original holes hid.
     expect([...reachable.keys()]).toContain("AccessGraph");
-    expect(reachable.get("AccessRoomNode")).toBe("src/analyze.ts");
+    expect(reachable.get("AccessRoomNode")).toBe("src/analyze/access-graph.ts");
   });
 
   it("exports the LSP code-action surface: the quickfix pair and the separate refactor pair", () => {

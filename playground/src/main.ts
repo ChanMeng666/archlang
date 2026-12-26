@@ -1167,7 +1167,7 @@ function request(source: string, refit: boolean, knobMoving: boolean): Promise<L
   paintRendering();
   const mine = { key, seq: req.seq, done };
   inFlight = mine;
-  void compiler.run(req).then(
+  void answer(req).then(
     (result) => {
       if (inFlight === mine) inFlight = undefined;
       if (result && req.seq === renderSeq) show(req, result, knobMoving, key);
@@ -1178,6 +1178,19 @@ function request(source: string, refit: boolean, knobMoving: boolean): Promise<L
     },
   );
   return done.then((landed) => ({ ...landed, own: req.seq }));
+}
+
+/**
+ * What the compiler makes of `req`. An accessible drawing's caption is in `describe()`'s chunk, which the
+ * switch may ask for before it is in: it is waited for, and a load that fails draws without the caption.
+ */
+async function answer(req: CompileRequest): Promise<CompileResult | null> {
+  if (req.accessible && !core) {
+    const loaded = await loadCore().catch(() => undefined);
+    if (req.seq !== renderSeq) return null; // a newer request was made while it loaded
+    if (loaded) req.describeUrl = loaded.DESCRIBE_URL;
+  }
+  return compiler!.run(req);
 }
 
 /**

@@ -547,6 +547,8 @@ test.describe("persisted view preferences", () => {
     // Opt-in `<title>`/`<desc>`/`role="img"` metadata (ADR 0007) really lands…
     await expect.poll(async () => (await page.locator(".pz-stage svg").innerHTML()) !== before).toBe(true);
     await expect(page.locator(".pz-stage svg")).toHaveAttribute("role", "img");
+    // …with its sentence, whose code loads with describe() and not with the drawing (RM9.510)…
+    expect(await page.locator(".pz-stage svg desc").first().textContent()).toContain("floor plan");
 
     // …but unlike theme/lintProfile it is a per-session view switch with no
     // storage key. Pinned as ACTUAL behaviour, not as an endorsement: if it is

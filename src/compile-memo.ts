@@ -9,6 +9,7 @@
  */
 import { compileUncachedWithoutErrorCard } from "./pipeline.js";
 import { idToken } from "./identity.js";
+import type { Captions } from "./describe/caption.js";
 import { memoisedBySiteKeeps, type SiteKeepReader } from "./keep.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 
@@ -24,8 +25,10 @@ const CACHE_MAX = 64;
  * (`src/compile-walks.ts`); and without the
  * deprecated axonometric (RM9.447): `opts.view` is dropped for the same reason, so the floor plan is
  * drawn; and without the words an accessible drawing is read aloud in (card RM7.1,
- * `src/describe/spoken.ts`): with `accessible` the `<desc>` keeps `describe()`'s ids, and with
- * `annotate` too no `dims auto` figure is named, as before that card. Every other field, and every result of a plan without an error, that overlay or `view`, is `compile()`'s. Not part of the package surface (`src/index.ts` does not export it): the
+ * `src/describe/spoken.ts`): with `accessible` the `<desc>` is what `captions` writes, `describe()`'s caption
+ * with its ids (`captionsIn()`), and with `annotate` too no `dims auto` figure is named, as before that card.
+ * Only `describe()`'s chunk holds `captions` (RM9.510): the playground hands them in for its a11y switch, and
+ * without them an accessible drawing's `<desc>` is empty. Every other field, and every result of a plan without an error, that overlay or `view`, is `compile()`'s. Not part of the package surface (`src/index.ts` does not export it): the
  * playground's compiler chunk serves it (`src/compile-path.ts`) so that chunk does not carry the
  * card's renderer and the catalogue's fix column, and the playground's embed, the one caller that
  * shows the card, draws it with `renderErrorSvg`, which a broken plan loads (`playground/src/embed.ts`).
@@ -41,21 +44,24 @@ export function compileWithoutErrorCard(
   source: string,
   opts: CompileOptions = {},
   site?: SiteKeepReader,
+  captions?: Captions,
 ): CompileResult {
   return memoised(
     source,
     chunkOptions(opts, ["circulation", "headroom", "woflv"]),
-    (s, o) => compileUncachedWithoutErrorCard(s, o, undefined, undefined, undefined, undefined, undefined, site),
-    unspoken(opts),
+    (s, o) => compileUncachedWithoutErrorCard(s, o, undefined, undefined, undefined, undefined, captions, site),
+    unspoken(opts, captions),
     site,
   );
 }
 
 /**
  * The memo tag of a compile no spoken words are handed to (card RM7.1, `src/describe/spoken.ts`): an accessible
- * or annotated result of it is not `compile()`'s and takes a key of its own.
+ * or annotated result of it is not `compile()`'s and takes a key of its own, and so does an accessible one with
+ * no `captions` at all.
  */
-export const unspoken = (opts: CompileOptions): string => (opts.accessible || opts.annotate ? "unspoken" : "");
+export const unspoken = (opts: CompileOptions, captions: Captions | undefined): string =>
+  opts.accessible && !captions ? "uncaptioned" : opts.accessible || opts.annotate ? "unspoken" : "";
 
 /** `opts` without what a playground chunk cannot draw: the error card, the axonometric and the overlays in `without`. */
 export function chunkOptions(

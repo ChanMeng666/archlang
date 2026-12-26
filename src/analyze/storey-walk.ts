@@ -27,18 +27,17 @@ import {
   verticalReach,
   type StoreySeeds,
 } from "../vertical-links.js";
+import type { AccessEdge, AccessGraph } from "../analyze.js";
 import {
   balconyOfDoor,
   outdoorsOf,
-  type AccessEdge,
   accessDigraph,
-  type AccessGraph,
   buildDoorAccessGraph,
   openRunsOf,
   pointOutside,
   connectorEdges,
   balconyReader,
-} from "../analyze.js";
+} from "./access-graph.js";
 import { reachFrom } from "./reach-from.js";
 
 /** Which count stopped {@link openRunsOf} on this storey, or `undefined`: what no run joins there is then

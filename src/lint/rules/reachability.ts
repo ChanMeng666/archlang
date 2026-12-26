@@ -18,7 +18,9 @@
  * plan has no such source and is unchanged.
  */
 
-import { accessDigraph, EXTERIOR_NODE, storeyGroundOf, groundName } from "../../analyze.js";
+import { EXTERIOR_NODE } from "../../analyze.js";
+import { accessDigraph } from "../../analyze/access-graph.js";
+import { storeyGroundOf, groundName } from "../../analyze/ground-walk.js";
 import { isPrivateBedroom, roomUses } from "../../analyze/room-uses.js";
 import { reachFrom } from "../../analyze/reach-from.js";
 import { storeyWalkDigraph } from "../../analyze/storey-walk.js";

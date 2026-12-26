@@ -16,7 +16,8 @@
 
 import { resolve } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
-import { buildDoorAccessGraph, DEFAULT_TOL } from "../src/analyze.js";
+import { DEFAULT_TOL } from "../src/analyze.js";
+import { buildDoorAccessGraph } from "../src/analyze/access-graph.js";
 import { computeCirculation } from "../src/analyze/circulation.js";
 import { computeRoomClearances } from "../src/analyze/occupancy.js";
 import { renderSvg } from "../src/backends/svg.js";

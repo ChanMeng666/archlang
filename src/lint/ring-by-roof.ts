@@ -35,7 +35,7 @@
  * total nothing is known, and the rule reports no gap. It says so in the coverage report.
  */
 
-import { outdoorsOf } from "../analyze.js";
+import { outdoorsOf } from "../analyze/access-graph.js";
 import { isOpenAir } from "../analyze/room-kinds.js";
 import { carriedOver, type CarriedRoof, type FloorLine, type PlanBox, roofedOver } from "../analyze/carried-roof.js";
 import { charge } from "../analyze/ring-charge.js";

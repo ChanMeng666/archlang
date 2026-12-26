@@ -9,7 +9,7 @@ import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 import { computeRoomClearances } from "../src/analyze/occupancy.js";
-import { buildDoorAccessGraph, pointOutside } from "../src/analyze.js";
+import { buildDoorAccessGraph, pointOutside } from "../src/analyze/access-graph.js";
 import { doorFacesBalcony } from "../src/analyze/storey-walk.js";
 import { computeCirculationOverlay } from "../src/analyze/circulation-overlay.js";
 import type { RDoor, RFurniture, ROutdoor, RRoom } from "../src/ir.js";

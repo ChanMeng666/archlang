@@ -598,6 +598,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `access-graph.ts` | The door access graph of a storey: which rooms its doors, cased openings and open stretches of demolished wall join, how wide, and which of them lead outdoors. Read by `describe()`, lint, the walks and the caption of an accessible… | none |
 | `arrival-ways.ts` | The ways a person arrives on a storey by, and the access graph walked from them (backlog U.1). Apart from `entrance.ts` (card RM9.500), which names the main entrance: the circulation overlay, which every compile loads, walks from these… | none |
 | `building-arrivals.ts` | The runs a person arrives by on each storey of a building: what `compile()` hands the circulation overlay of each page. Apart from `src/describe/verticals.ts` (card RM9.500), the building report only `describe()` writes. | none |
 | `building-outlines.ts` | The building's outlines, for `lint()`. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |

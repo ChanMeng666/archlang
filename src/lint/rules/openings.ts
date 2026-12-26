@@ -61,14 +61,14 @@
 import { isDerivedWall, openingClauseOf, wallRef } from "../../wall-ref.js";
 import {
   type AccessGraph,
-  buildDoorAccessGraph,
-  storeyGroundOf,
   connectorConnection,
   connectorFaces,
   EXTERIOR_NODE,
   type FaceReading,
   JAMB_PROBE_INSET_MM,
 } from "../../analyze.js";
+import { buildDoorAccessGraph } from "../../analyze/access-graph.js";
+import { storeyGroundOf } from "../../analyze/ground-walk.js";
 import { faceLengthInRoom } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
 import type { Point } from "../../ast.js";

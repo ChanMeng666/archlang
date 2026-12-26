@@ -11,7 +11,9 @@
  * so every backend serializes it with no changes.
  */
 
-import { buildDoorAccessGraph, DEFAULT_TOL, storeyGroundOf, roomBox } from "../analyze.js";
+import { DEFAULT_TOL, roomBox } from "../analyze.js";
+import { buildDoorAccessGraph } from "../analyze/access-graph.js";
+import { storeyGroundOf } from "../analyze/ground-walk.js";
 import { openRunsRead } from "../analyze/demolished-runs.js";
 import { maxOf, minOf } from "../many.js";
 import { arrivalAccess, entranceInputs } from "../analyze/arrival-ways.js";

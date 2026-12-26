@@ -4,14 +4,8 @@
  * which every compile loads, walks from these and never asks which door is the front door.
  */
 
-import {
-  accessDigraph,
-  type AccessEdge,
-  type AccessGraph,
-  accessGraphOf,
-  EXTERIOR_NODE,
-  type RoomBox,
-} from "../analyze.js";
+import { type AccessEdge, type AccessGraph, EXTERIOR_NODE, type RoomBox } from "../analyze.js";
+import { accessDigraph, accessGraphOf } from "./access-graph.js";
 import { isOutsideNode } from "./outside-node.js";
 import { reachFrom } from "./reach-from.js";
 import { doorFacesBalcony } from "./storey-walk.js";

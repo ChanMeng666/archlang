@@ -50,7 +50,7 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/algebra/d4-letters.ts", "src/algebra/d4.ts"],
   ["src/describe/shared-rows.ts", "src/describe/shared.ts"],
   ["src/lint/shaft-climbs.ts", "src/lint/shaft-neighbours.ts"],
-  ["src/lint/storey-allowance.ts", "src/lint/plan-steps.ts"],
+  ["src/lint/storey-allowance.ts", null],
   ["src/resolve-plan.ts", null],
   ["src/terrain-above.ts", "src/terrain.ts"],
 ];
@@ -70,6 +70,14 @@ const CIRCULATION_ONLY = [
 ];
 const FULL_COMPILE_ONLY = [
   ...CIRCULATION_ONLY,
+  // What only an accessible drawing's caption reads (RM9.510).
+  "src/describe/caption.ts",
+  "src/analyze/access-graph.ts",
+  "src/analyze/demolished-runs.ts",
+  "src/analyze/door-pairs.ts",
+  "src/analyze/ground-walk.ts",
+  "src/analyze/open-runs.ts",
+  "src/algebra/paths.ts",
   "src/analyze/door-pair-spans.ts",
   "src/algebra/semiring-boolean.ts",
   "src/analyze/edge-ids.ts",

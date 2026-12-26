@@ -14,7 +14,8 @@ import { outdoorRing, groundWalkable } from "../elements/outdoor.js";
 import { edgeIds } from "./edge-ids.js";
 import { edgeConnector } from "./door-pair-spans.js";
 import { wallFaceProbes } from "../geometry.js";
-import { type AccessEdge, outdoorsOf, openRunsOf } from "../analyze.js";
+import type { AccessEdge } from "../analyze.js";
+import { outdoorsOf, openRunsOf } from "./access-graph.js";
 import { type IdSet, storeyWalkEdges, NO_IDS, outdoorSlabs, roofDecks, unions } from "./storey-walk.js";
 
 /**

@@ -2,7 +2,8 @@
 
 import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { buildDoorAccessGraph, DEFAULT_TOL } from "../src/analyze.js";
+import { DEFAULT_TOL } from "../src/analyze.js";
+import { buildDoorAccessGraph } from "../src/analyze/access-graph.js";
 import { computeCirculationOverlay } from "../src/analyze/circulation-overlay.js";
 import type { RDoor, RFurniture, ROpening, RRoom } from "../src/ir.js";
 import { describe as describePlan } from "../src/index.js";

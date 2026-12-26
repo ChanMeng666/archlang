@@ -8,6 +8,9 @@ import { type Runtime, BUILTIN_RUNTIME } from "./registry.js";
 import type { Scene } from "./scene.js";
 import type { CirculationWalks } from "./overlays/circulation.js";
 import { drawScene } from "./scene-build.js";
+import { captionsIn } from "./describe/caption.js";
+
+const WITH_IDS = captionsIn();
 
 /**
  * Build the {@link Scene} for a resolved plan. The theme is merged + sanitized
@@ -36,5 +39,5 @@ export function toScene(
   runtime: Runtime = BUILTIN_RUNTIME,
   walks?: CirculationWalks,
 ): Scene {
-  return drawScene(plan, opts, runtime, undefined, undefined, undefined, walks);
+  return drawScene(plan, opts, runtime, undefined, undefined, undefined, walks, WITH_IDS);
 }

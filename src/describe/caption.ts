@@ -10,16 +10,9 @@
  *
  * Pure; charges nothing to the step meter.
  */
-import {
-  type AccessGraph,
-  buildDoorAccessGraph,
-  DEFAULT_TOL,
-  largestPerimeterGapEdges,
-  openRunsOf,
-  outdoorsOf,
-  storeyGroundOf,
-  roomAreaMm2,
-} from "../analyze.js";
+import { type AccessGraph, DEFAULT_TOL, largestPerimeterGapEdges, roomAreaMm2 } from "../analyze.js";
+import { buildDoorAccessGraph, openRunsOf, outdoorsOf } from "../analyze/access-graph.js";
+import { storeyGroundOf } from "../analyze/ground-walk.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "../analyze/net-area-memo.js";
 import type { NetAreaBand } from "../analyze/net-area.js";
 import { outlineRoomTotal } from "../analyze/room-union.js";
@@ -82,6 +75,28 @@ export interface Spoken {
    *  as {@link SceneNode.spoken}; the nodes are replaced in `nodes`, never changed. */
   dims(nodes: SceneNode[], ranges: readonly { from: number; to: number }[]): void;
 }
+
+/**
+ * What writes the captions of an accessible drawing. No other drawing reads one, so it is handed to the
+ * compile from outside its path: `compile()` hands the spoken form (`src/compile-uncached.ts`), the
+ * playground the form with `describe()`'s ids, out of `describe()`'s chunk (`src/describe-path.ts`), and
+ * its embed page, which never compiles with `accessible`, loads none of this file (card RM9.510).
+ */
+export interface Captions {
+  /** {@link captionForPlan}. */
+  storey(ir: ResolvedPlan): string;
+  /** {@link levelCaptions}. */
+  storeys(levels: readonly { level: number; name?: string; ir: ResolvedPlan }[]): string[];
+  /** {@link Spoken.dims}, when the words are spoken. */
+  dims?: Spoken["dims"];
+}
+
+/** The {@link Captions} in the words of `spoken`; without them, with `describe()`'s ids and no `dims auto` figure named. */
+export const captionsIn = (spoken?: Spoken): Captions => ({
+  storey: (ir) => captionForPlan(ir, spoken),
+  storeys: (levels) => levelCaptions(levels, spoken),
+  ...(spoken ? { dims: spoken.dims } : {}),
+});
 
 /** The totals a caption prints. */
 type CaptionTotals = Pick<SceneSummary["totals"], "rooms" | "doors" | "windows" | "floor_area_m2">;
@@ -228,7 +243,7 @@ function captionSource(ir: ResolvedPlan, tol: number, spoken?: Spoken): CaptionS
 }
 
 /**
- * The caption for an already-resolved plan (the {@link compile} path, which has the
+ * The caption for an already-resolved plan (an accessible {@link compile}, which has the
  * IR but not a {@link SceneSummary}): the area-qualified `describe` caption with no re-parse, in
  * the spoken form when `spoken` is handed in, where no element is named by its id ({@link Spoken}; an
  * unnamed room is `Room 1`), and with `describe()`'s ids when it is not. The figures and the order

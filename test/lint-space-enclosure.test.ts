@@ -5,7 +5,8 @@ import { worldFor } from "./helpers/world.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildDoorAccessGraph, DEFAULT_TOL } from "../src/analyze.js";
+import { DEFAULT_TOL } from "../src/analyze.js";
+import { buildDoorAccessGraph } from "../src/analyze/access-graph.js";
 import { computeCirculation } from "../src/analyze/circulation.js";
 import {
   FACE_BUDGET_CAPS,
