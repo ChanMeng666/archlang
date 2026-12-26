@@ -1120,8 +1120,8 @@ function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: numb
   // The span every drawing of the opening reads too (`arcOpeningSpan`), so its jambs stand here.
   const span = arcOpeningSpan(arc, op.at, op.width);
   const i = segs.indexOf(host);
-  const [outer1, inner1] = pastEnd(segs, i, 1, span, h);
-  const [outer0, inner0] = pastEnd(segs, i, -1, span, h);
+  const [outer1, inner1] = pastEnd(segs, i, 1, span, h, w.thickness / 2);
+  const [outer0, inner0] = pastEnd(segs, i, -1, span, h, w.thickness / 2);
   const out = cutFace(span, arc.r + h, 1, outer0, outer1);
   const back = cutFace(span, arc.r - h, -1, inner1, inner0);
   const jamb = (a: Edge[], b: Edge[]): Edge => ({ t: "line", a: edgeEnd(a[a.length - 1]!), b: edgeStart(b[0]!) });
@@ -1167,6 +1167,7 @@ function pastEnd(
   step: 1 | -1,
   span: ArcOpeningSpan,
   h: number,
+  hw: number,
 ): readonly [CutFace, CutFace] {
   const { center, half, thc } = span;
   const own: CutFace = { turn: half, tail: [] };
@@ -1184,9 +1185,13 @@ function pastEnd(
   // What is left of the opening past the host's end. The arcs it runs over are read, and the one after them.
   let left = (half - end) * span.r;
   if (left <= ON_LINE_MM) return [own, own];
+  // A thinner volume (the glass in the hole) goes the way the hole does, which the wall's own faces decide.
+  if (h !== hw && pastEnd(segs, i, step, span, hw, hw).every((f) => f.tail.length === 0)) return [own, own];
+  let open = false; // does the wall end past the last arc read?
   for (let k = i, more = true; more; k += step) {
     if (ring) k = (k + n) % n;
     const s = segs[k];
+    if (!s) open = true;
     if (!s || (k === i && arcs.length > 0)) break;
     if (!s.arc) {
       if (pointKey(s.a) === pointKey(s.b)) continue; // the closing segment of a ring drawn back to its start
@@ -1213,11 +1218,13 @@ function pastEnd(
       tail.push({ t: "line", a: at, b: arc.a });
       let off = Math.abs(arc.sweep);
       let met: Point | undefined;
-      // The last arc is followed on round its circle, as the host's own is.
-      if (k === faces.length - 1) off = Math.max(Math.PI, off);
+      // Past the end of the wall its last arc is followed on round its circle, as the host's own is. Where the
+      // wall goes on, on a straight run, its faces are not on that circle.
+      if (open && k === faces.length - 1) off = Math.max(Math.PI, off);
       for (const d of lineCircleParams(center, line, arc.center, arc.r)) {
-        // Not where the line meets the arc again, further from the host than the opening is wide.
-        if (d <= 0 || Math.abs(d - span.r) > h + 2 * half * span.r) continue;
+        // The wall has to be beside the host's own band still, within its own thickness of it. Further off it has
+        // turned away, and the jamb's line would cut a piece of it the opening does not ask for.
+        if (d <= 0 || Math.abs(d - span.r) > 3 * hw) continue;
         const p = polarPoint(center, thc + dir * half, d);
         const o = arcAngleOffset(arc, p);
         // A crossing at the face's own start may read as a whole turn on.
