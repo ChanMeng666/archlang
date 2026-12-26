@@ -18,10 +18,11 @@ const word = (why: string): KeyRule => ({ why, allows: (v) => /^[a-z][a-z0-9_]*$
 
 export const ID_RULES: Readonly<Record<string, KeyRule>> = {
   between: oneOf("the far side of an entrance is the word `exterior`, never a room", ["exterior"]),
-  "edges.between": oneOf(
-    "an access edge's far side is `exterior`, or empty where the edge is no way in: `onto` or `closedGround` says why",
-    ["exterior", ""],
-  ),
+  "edges.between": {
+    why: "an access edge's far side is `exterior`, or empty where the edge is no way in and says why (`onto`, `closedGround`)",
+    allows: (v, _ids, _words, edge) =>
+      v === "exterior" || (v === "" && !!edge && ("onto" in edge || "closedGround" in edge)),
+  },
   from: oneOf("Plan JSON writes the outside of an entrance edge as `exterior`", ["exterior"]),
   edge: oneOf("a rectangle's edge, by name; an edge is never an element", ["top", "bottom", "left", "right"]),
   align: oneOf("the edge a room is lined up on, by name (`describe --facts provenance`), never an element", REL_ALIGNS),

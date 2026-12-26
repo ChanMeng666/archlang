@@ -2045,6 +2045,11 @@ The outside here is out of doors, not the street. A door onto a garden that fenc
 is a way out in this fact, although `access.entrances` and the walks of `circulation` do not take it for a way
 in, since nobody comes in from the street that way.
 
+A courtyard is a way in for `access.entrances`, and no way out here, in these cases: a stair, lift or escalator
+stands in it; it is drawn as `paving`, `gravel` or a `driveway`, or has no surface drawn on a storey that draws a
+street or path; it lies over a storey below; or a room lies open to it with no wall between, or people may
+come into the rooms round it where no door is drawn. A storey with too many walls or rooms to read is the same.
+
 A door or cased opening to the outside is a way out, with these exceptions:
 
 - one onto a balcony leads to that balcony, which a person can cross to another door onto it, and

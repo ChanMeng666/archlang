@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { storeyGroundOf } from "../src/analyze/ground-walk.js";
+import { MAX_ALONG_WORK, MAX_FLOOR_WORK, takeCourtWork } from "../src/analyze/walled-courts.js";
 import { describe as describePlan, lint, resolvePlan, suggestTopology } from "../src/index.js";
 
 type P = [number, number];
@@ -285,6 +286,172 @@ describe("the warnings and what they advise", () => {
   });
 });
 
+/** The four turns, and each of them mirrored. */
+const ALL: Turn[] = [0, 1, 2, 3].flatMap((k) =>
+  [1, -1].map((m) => ({
+    name: `${k * 90} degrees${m < 0 ? ", mirrored" : ""}`,
+    p: ([x, y]: P): P => {
+      let q: P = [m * x, y];
+      for (let i = 0; i < k; i++) q = [-q[1], q[0]];
+      return q;
+    },
+  })),
+);
+const wallOf = (t: Turn, id: string, ps: P[], close = false, kind = "exterior thickness 200"): string =>
+  `wall id=${id} ${kind} { ${run(t, ps)}${close ? " close" : ""} }`;
+const doorAt = (t: Turn, id: string, x: number, y: number): string => `door id=${id} at ${at(t, [x, y])} width 900`;
+const box = (x: number, y: number, w: number, h: number): P[] => [
+  [x, y],
+  [x + w, y],
+  [x + w, y + h],
+  [x, y + h],
+];
+
+for (const t of ALL)
+  describe(`what is no court, ${t.name}`, () => {
+    /** Four rooms round a well 3 x 3 m; `n` and `s` have a door onto it, and `s` no other. */
+    const round = (more: string): string => `
+    room id=n ${rect(t, 0, 0, 9000, 3000)} label "N" uses hall
+    room id=w ${rect(t, 0, 3000, 3000, 3000)} label "W" uses office
+    room id=e ${rect(t, 6000, 3000, 3000, 3000)} label "E" uses office
+    room id=s ${rect(t, 0, 6000, 9000, 3000)} label "S" uses office
+    ${wallOf(t, "shell", box(0, 0, 9000, 9000), true)}
+    ${wallOf(t, "well", box(3000, 3000, 3000, 3000), true)}
+    ${[
+      [0, 3000],
+      [6000, 3000],
+      [0, 6000],
+      [6000, 6000],
+    ]
+      .map(([x, y], i) =>
+        wallOf(
+          t,
+          `p${i}`,
+          [
+            [x!, y!],
+            [x! + 3000, y!],
+          ],
+          false,
+          "partition thickness 100",
+        ),
+      )
+      .join("\n    ")}
+    ${doorAt(t, "wd", 1500, 3000)}
+    ${doorAt(t, "ed", 7500, 3000)}
+    ${doorAt(t, "d1", 4500, 3000)}
+    ${doorAt(t, "d2", 4500, 6000)}
+    ${more}`;
+    const stair = (dir: string): string => `stair id=st ${rect(t, 500, 500, 1000, 1500)} dir ${dir}`;
+    const over = (ground: string, more = ""): string => `plan "Over" {
+  units mm
+  level 0 {
+    ${ground}
+  }
+  level 1 {${round(`${stair("down")}\n    ${more}`)}
+  }
+}`;
+    const below = `room id=g ${rect(t, 0, 0, 9000, 9000)} label "G" uses living
+    ${wallOf(t, "shell", box(0, 0, 9000, 9000), true)}
+    ${doorAt(t, "front", 2500, 0)}
+    ${stair("up")}`;
+    const onRoof = (src: string): unknown[] => [
+      describePlan(src).levels![1]!.access.edges.filter((e) => e.closedGround !== undefined),
+      describePlan(src).levels![1]!.access.entrances,
+      codes(src).filter((c) => c === "W_EXTERIOR_DOOR_ONTO_ROOF").length,
+      codes(src).filter((c) => c === "W_ROOM_UNREACHABLE").length,
+    ];
+
+    it("a walled-in roof upstairs: its doors warn, and nobody crosses it", () => {
+      expect(onRoof(over(below))).toEqual([[], ["d1", "d2"], 2, 1]);
+      // Behind parapets, with a deck drawn on it, it is no court either.
+      const deck = over(below, `outdoor id=deck deck ${rect(t, 3100, 3100, 2800, 2800)}`);
+      expect(onRoof(deck).slice(0, 2)).toEqual([[], ["d1", "d2"]]);
+    });
+    it("a well over a court of the storey below is none; the court itself is", () => {
+      const src = over(round(`${stair("up")}\n    ${doorAt(t, "front", 2500, 0)}`));
+      expect(describePlan(src).levels!.map((l) => l.access.entrances)).toEqual([["front"], ["d1", "d2"]]);
+    });
+    it("a court upstairs that lies over nothing is one", () => {
+      const beside = `room id=g ${rect(t, 20000, 0, 4000, 4000)} label "G" uses living
+    ${wallOf(t, "shell", box(20000, 0, 4000, 4000), true)}`;
+      expect(describePlan(over(beside, doorAt(t, "front", 2500, 0))).levels![1]!.access.entrances).toEqual(["front"]);
+    });
+
+    /** A bedroom, a court and a gallery behind it, in one shell; `mid` stands between the last two. */
+    const gallery = (more: string): string => `plan "Gallery" {
+  units mm
+  ${wallOf(t, "shell", box(0, 0, 10000, 9000), true)}
+  ${wallOf(t, "back", [
+    [0, 3000],
+    [10000, 3000],
+  ])}
+  room id=bed ${rect(t, 0, 0, 10000, 3000)} label "Bed" uses bedroom
+  room id=gallery ${rect(t, 0, 6000, 10000, 3000)} label "Gallery" uses living
+  ${doorAt(t, "bd", 5000, 3000)}
+  ${more}
+}`;
+    const mid = wallOf(t, "mid", [
+      [0, 6000],
+      [10000, 6000],
+    ]);
+    const front = doorAt(t, "front", 5000, 9000);
+    it("a room lies open to it: the room across it is reached", () => {
+      expect(access(gallery(front)).entrances.sort()).toEqual(["bd", "front"]);
+      expect(codes(gallery(front))).not.toContain("W_ROOM_UNREACHABLE");
+      // With a wall between, it is a court, and the gallery needs a door onto it.
+      expect(access(gallery(`${front}\n  ${mid}`)).entrances).toEqual(["front"]);
+      expect(codes(gallery(`${front}\n  ${mid}`))).toContain("W_ROOM_UNREACHABLE");
+    });
+    it("a gate leads from it into a carport that is open to the outside", () => {
+      const carport = `plan "Carport" {
+  units mm
+  ${wallOf(t, "shell", box(0, 0, 8000, 5000), true)}
+  ${wallOf(t, "yard", [
+    [0, 5000],
+    [0, 9000],
+    [8000, 9000],
+    [8000, 5000],
+  ])}
+  room id=hall ${rect(t, 0, 0, 8000, 5000)} label "Hall" uses hall
+  room id=car ${rect(t, 0, 9000, 4000, 5000)} label "Carport" uses garage
+  ${doorAt(t, "back", 5000, 5000)}
+  ${doorAt(t, "gate", 2000, 9000)}
+}`;
+      expect(closedOf(carport)).toEqual({});
+      for (const c of ["W_ROOM_UNREACHABLE", "W_NO_ENTRANCE"]) expect(codes(carport)).not.toContain(c);
+      // Walled, the carport is a room like another, and the yard is shut.
+      const walled = carport.replace(
+        /\n\}$/,
+        `\n  ${wallOf(t, "cw", [
+          [0, 9000],
+          [0, 14000],
+          [4000, 14000],
+          [4000, 9000],
+        ])}\n}`,
+      );
+      expect(Object.keys(closedOf(walled)).sort()).toEqual(["back", "gate"]);
+    });
+    it("the way in is through rooms: the gallery opens onto a second court", () => {
+      // bed - court - gallery's own court: people come into the gallery over ground it lies open to.
+      const src = gallery(
+        `${wallOf(t, "annexw", box(12000, 0, 9000, 9000), true)}
+  ${wallOf(t, "link", [
+    [10000, 9000],
+    [12000, 9000],
+  ])}
+  ${wallOf(t, "link2", [
+    [10000, 0],
+    [12000, 0],
+  ])}
+  room id=annex ${rect(t, 12000, 0, 9000, 9000)} label "Annex" uses office
+  ${doorAt(t, "g2", 10000, 7500).replace("width", "wall shell width")}
+  ${doorAt(t, "a2", 12000, 7500).replace("width", "wall annexw width")}`,
+      );
+      expect(closedOf(src)).toEqual({});
+      expect(codes(src)).not.toContain("W_ROOM_UNREACHABLE");
+    });
+  });
+
 describe("the bound", () => {
   /** A yard beside a lattice of `n` x `n` crossing garden walls. */
   const lattice = (n: number): string =>
@@ -300,6 +467,74 @@ describe("the bound", () => {
     expect(closedOf(lattice(10))).toEqual({ back: "yard" });
     expect(closedOf(lattice(45))).toEqual({});
     expect(access(lattice(45)).entrances).toEqual(["front", "back"]);
+  }, 30_000);
+});
+
+describe("the work it does is counted", () => {
+  /** A garden shut in by a zigzag wall of `n` teeth, and `m` small houses, each `reach` into it. */
+  const zigzag = (n: number, m: number, reach: number): string => {
+    const teeth = Array.from({ length: n }, (_, i): P[] => [
+      [i * 400, 10000],
+      [i * 400 + 200, 13000],
+    ]).flat();
+    const w = n * 400;
+    return `plan "Zigzag" {
+  units mm
+  ${wallOf(TURNS[0]!, "z", [...teeth, [w, 10000], [w, 30000], [0, 30000]], true, "exterior thickness 20")}
+  ${Array.from({ length: m }, (_, i) => `room id=r${i} at (${-3000 + i},${9000 + reach - i}) size ${w + 6000}x3000 label "R" uses living`).join("\n  ")}
+}`;
+  };
+  it("a line over every tooth, for hundreds of rooms: under both caps, and the old answer past them", () => {
+    takeCourtWork();
+    const src = zigzag(300, 200, 1000);
+    const began = performance.now();
+    suggestTopology(src);
+    lint(src);
+    const work = takeCourtWork();
+    expect(work.floor).toBeLessThanOrEqual(MAX_FLOOR_WORK);
+    expect(work.along).toBeLessThanOrEqual(MAX_ALONG_WORK);
+    expect(performance.now() - began).toBeLessThan(25_000);
+    expect(closedOf(src)).toEqual({});
+  }, 30_000);
+  it("a row of rooms along a garden with a zigzag wall: the hints' lines are read, and counted", () => {
+    const [n, m] = [20, 150];
+    const w = m * 3000;
+    const teeth = Array.from({ length: n }, (_, i): P[] => [
+      [w - (i * w) / n, 15000],
+      [w - ((i + 0.5) * w) / n, 13000],
+    ]).flat();
+    const src = `plan "Row" {
+  units mm
+  ${wallOf(TURNS[0]!, "s", box(0, 0, w, 4000), true)}
+  ${wallOf(TURNS[0]!, "z", [[w, 4000], ...teeth, [0, 15000], [0, 4000]], false, "exterior thickness 20")}
+  ${Array.from({ length: m }, (_, i) => `room id=r${i} at (${i * 3000},0) size 3000x4000 label "R" uses living\n  ${i ? `wall partition thickness 100 { (${i * 3000},0) (${i * 3000},4000) }` : ""}`).join("\n  ")}
+}`;
+    takeCourtWork();
+    expect(suggestTopology(src).some((x) => x.code === "W_NO_ENTRANCE")).toBe(true);
+    const work = takeCourtWork();
+    for (const [got, cap] of [
+      [work.floor, MAX_FLOOR_WORK],
+      [work.along, MAX_ALONG_WORK],
+    ] as const) {
+      expect(got).toBeGreaterThan(0);
+      expect(got).toBeLessThanOrEqual(cap);
+    }
+  }, 30_000);
+  it("each line has its share, whatever was asked before it; past it no stretch is named", () => {
+    const line = { a: { x: -1000, y: 11500 }, b: { x: 41000, y: 11500 } };
+    const ask = (rooms: number): number => {
+      const ground = storeyGroundOf(resolvePlan(zigzag(100, rooms, -7000)).ir!);
+      takeCourtWork();
+      const got = ground.closedAlong(line.a, line.b).length;
+      const { along } = takeCourtWork();
+      expect(along * 2 * 4 * rooms).toBeLessThanOrEqual(MAX_ALONG_WORK);
+      expect(ground.closedAlong(line.a, line.b).length).toBe(got);
+      expect(takeCourtWork().along).toBe(0);
+      return got;
+    };
+    // The garden lies in the 99 gaps between teeth, and half a gap at each end.
+    expect(ask(1)).toBe(101);
+    expect(ask(40)).toBe(0);
   }, 30_000);
 });
 

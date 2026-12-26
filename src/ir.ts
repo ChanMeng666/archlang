@@ -148,6 +148,7 @@ import {
   lotLineOffIr,
   openingTagsOfIr,
   stepsSpent,
+  storeysOfIr,
   keepStateOfIr,
   stackedResultsOfIr,
   stackedStepsOfIr,
@@ -800,6 +801,9 @@ export function resolveLevelsImpl(
     steps = run.used;
     if ("signal" in run) halt(run, shared);
   }
+
+  const building = levels.map((l) => l.ir);
+  for (const ir of building) storeysOfIr.set(ir, building);
 
   // The lot line (card SR7.2): which storeys' pages draw it reads every storey (`lotLinePages`,
   // `src/lot-line.ts`), so it is decided here, once the building has resolved, and recorded beside each

@@ -199,6 +199,16 @@ describe("planted defects are found", () => {
     ).toEqual([]);
   });
 
+  it("an access edge's empty end is allowed only beside the field that says why", () => {
+    const ids = new Set(["hall"]);
+    const read = (edge: object) =>
+      unknownIds([{ from: "access", value: { edges: [{ between: ["", "hall"], ...edge }] }, ids }], ID_RULES, ID_MAPS)
+        .violations;
+    expect(read({ closedGround: "@back" })).toEqual([]);
+    expect(read({ onto: "water" })).toEqual([]);
+    expect(read({})).toEqual(['access: edges.between = ""']);
+  });
+
   it("a reader that throws on one row, and one that answers differently the second time, are both reported", {
     timeout: 60_000,
   }, async () => {

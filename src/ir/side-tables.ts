@@ -244,6 +244,13 @@ export const stepsGroundOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<ROutdoor, W
  *  steps start from is not known. Set only on a storey that has one. */
 export const lowerLandingsOfIr = new WeakMap<ResolvedPlan, ReadonlySet<ROutdoor>>();
 
+/**
+ * The storeys of the building a storey of a multi-storey plan stands in, lowest first, itself among them: written by
+ * `resolveLevelsImpl` once every storey has resolved. Whether a walled-in region upstairs is the roof of a storey below
+ * reads it (`../analyze/walled-courts.ts`). A single-storey plan is never in it.
+ */
+export const storeysOfIr = new WeakMap<ResolvedPlan, readonly ResolvedPlan[]>();
+
 /** The steps a resolved plan's resolution left the counter at (0 for a plan from elsewhere). */
 export function stepsOf(ir: ResolvedPlan): StepsSpent {
   return stepsSpent.get(ir) ?? { used: 0, exhausted: false };
