@@ -57,18 +57,23 @@ export function renderFacts(
   line.className = "facts-line";
   if (!ok || !summary?.totals) line.textContent = FIX_ERRORS;
   else {
-    const [prefix, count, detail] =
+    const { parts, areas } =
       allStoreys && allStoreys.length > 1
         ? factsParts(source, allStoreys, "all")
         : factsParts(source, [summary], level);
+    const [prefix, count, kinds, detail] = parts;
     if (prefix) {
       line.tabIndex = 0;
-      const before = document.createElement("span");
-      const after = document.createElement("span");
-      before.textContent = prefix;
-      after.textContent = detail;
-      line.append(before, count, after);
+      line.setAttribute("role", "note");
+      line.dataset.areas = areas;
+      line.append(span(prefix), count, span(kinds), span(detail));
     } else line.textContent = count;
   }
   el.replaceChildren(line);
+}
+
+function span(text: string): HTMLSpanElement {
+  const el = document.createElement("span");
+  el.textContent = text;
+  return el;
 }
