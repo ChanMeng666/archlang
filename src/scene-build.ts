@@ -447,7 +447,7 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
   if (!ext) return sides;
   const mode = ir.autoDims;
   const wantOpenings = mode === "all";
-  const wantAxis = mode === "rooms" || mode === "all";
+  const wantAxis = mode === "rooms" || mode === "rooms clear" || mode === "all";
   const wantOverall = mode === "overall" || mode === "all";
 
   const geoms = sideGeoms(ir, ext);

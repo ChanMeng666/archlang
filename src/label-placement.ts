@@ -857,8 +857,8 @@ export function wrapLabels(
     if (!row || textWidth(name.value, name.size) <= runLength(row)) continue;
 
     const pitch = name.size * LABEL_LINE_PITCH;
-    const areaW = textWidth(area.value, area.size);
-    const areaRow = run(area.at.y, area.size);
+    const { w: areaW, h: areaH } = textExtent(area);
+    const areaRow = run(area.at.y, areaH);
     const areaFitted = centredIn(areaRow, x, areaW);
     // The widest a line centred on the anchor can be on the one-line row: where to start counting.
     const first = Math.max(2, fewestLines(name.value, name.size, 2 * Math.min(x - row[0], row[1] - x)));
@@ -871,7 +871,7 @@ export function wrapLabels(
       );
       if (!fits) continue;
       const drop = mid * pitch;
-      const areaRun = run(area.at.y + drop, area.size);
+      const areaRun = run(area.at.y + drop, areaH);
       if (areaFitted ? !centredIn(areaRun, x, areaW) : runLength(areaRun) < runLength(areaRow)) continue;
       nodes[texts[0]!] = { ...nameNode, prim: { ...name, block: { lines, pitch } } };
       nodes[texts[1]!] = { ...areaNode, prim: { ...area, at: { x: area.at.x, y: area.at.y + drop } } };

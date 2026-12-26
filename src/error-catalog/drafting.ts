@@ -125,6 +125,13 @@ export const DRAFTING_ENTRIES = defineEntries({
     'room polygon (0,0) (6000,0) (6000,6000) (0,6000) label "Hall" at (9000,9000)   # warning',
     'room polygon (0,0) (6000,0) (6000,6000) (0,6000) label "Hall" at (3000,3000)   # fixed: inside',
   ),
+  W_DIM_ROOM_CLEAR: w(
+    "A clear room size is unavailable.",
+    "`dims auto rooms clear` prints a width and depth for a rectangular room bounded by four straight wall faces. A wall must reach inside the outline. Merely touching it does not count. A stepped face, a wall dividing the floor or openings covering an entire side leave no single size to print. A plan without rectangles warns once.",
+    "Use wall centrelines or `dims auto rooms` for axes alone.",
+    "dims auto rooms clear\nroom at (0,0) size 4000x3000",
+    "dims auto rooms\nroom at (0,0) size 4000x3000",
+  ),
   W_DIM_NO_WALL: w(
     "A `dim faces`/`dim clear` endpoint has no wall to measure to.",
     "The endpoint-projection forms push each endpoint onto the FACE of the wall the measurement runs into, found as the nearest wall segment perpendicular to the dimension's own direction. One (or both) endpoints has no such wall within tolerance — the point is off the wall centerline, the wall is angled, or the plan has no wall there — so there is no face to project onto and the written point is measured as-is.",
