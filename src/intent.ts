@@ -29,6 +29,7 @@ import { describe } from "./describe-full.js";
 import type { DescribeOptions, RoomSummary, SceneSummary, WindowSummary } from "./describe.js";
 import { buildingLight, type StoreyLight } from "./analyze/storey-light.js";
 import type { GrossAreaReason } from "./analyze/gross-area.js";
+import { fullCircleArc } from "./geometry/arc.js";
 import { polygonLabelPoint } from "./geometry/polygon.js";
 import { ringWithArcs } from "./geometry/polygon-extra.js";
 import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
@@ -47,8 +48,10 @@ import { NULL_WORLD, type World } from "./world.js";
 import { DEFAULT_TOL, pointInRoomBox, roomBox } from "./analyze/rooms.js";
 import { rectOf } from "./analyze/size-rect.js";
 import { memoRoomNetAreaMm2, roomKey, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
-import { roomUnion } from "./analyze/room-union.js";
-import { roomAreaMm2, roomExtent } from "./geometry/room-ring.js";
+import { outlineRoomTotal, roomUnion } from "./analyze/room-union.js";
+import { ringArcVertexCount, ringOfCircle, ringOfEdges, roomAreaMm2, roomExtent } from "./geometry/room-ring.js";
+import { checkRoomOverlaps } from "./ir/checks.js";
+import { measureRoomUnions } from "./sheet-tables.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
 import type { RDoor, ResolvedPlan, RFurniture, RRoofWindow, RRoom, RWindow } from "./ir/types.js";
 import type { CompassLetter, SiteFacts, SymbolicFacing } from "./site.js";
@@ -576,7 +579,7 @@ function totalFloorArea(summary: SceneSummary): number {
  * its `floor_polygon`, as `roomAreaMm2` measures them. It is a float (a width of `10000 / 7`
  * times seven), so it is rounded ONCE, after any summing, to a whole mm². A figure the geometry
  * does not reproduce, a room whose exact area does not round to its `area_m2` or a storey total
- * that is not its rooms' printed sum, was put there by a caller: it is judged as printed.
+ * that differs from its printed components and rows, is judged as printed.
  */
 
 /** The shoelace area of a ring in mm², as `polygonArea` (`src/geometry/polygon.ts`) measures it,
@@ -622,12 +625,72 @@ function exactRoomArea(r: RoomSummary): number {
   return mm2 === undefined ? r.area_m2 : Math.round(mm2) / 1_000_000;
 }
 
-/** The plan's exact total floor area in m²: every room's exact area summed, then rounded once to
- *  a whole mm²; or {@link totalFloorArea} when any figure is not reproduced (never a mix). */
+/** Recover the resolver's room geometry from a summary, including one read back from JSON.
+ * The overlap check needs the canonical chords, the area sweep needs the original arcs. */
+function outlineRoom(row: RoomSummary): RRoom {
+  const { x, y, w, h } = row.bbox;
+  const room: RRoom = { kind: "room", id: row.id, at: { x, y }, size: { w, h } };
+  const { floor_circle: circle, floor_polygon: ring, floor_arcs: arcs } = row;
+  chargeSteps(2 * ring.length);
+  if (circle) {
+    room.circle = { c: { x: circle.cx, y: circle.cy }, r: circle.r };
+    chargeSteps(ringArcVertexCount(fullCircleArc(room.circle.c, circle.r)));
+    room.poly = ringOfCircle(room.circle.c, circle.r);
+  } else if (arcs) {
+    // Both lists are in ring order. Consume each curved edge once, including a closing arc.
+    let next = 0;
+    room.edges = ring.map((a, i) => {
+      const b = ring[(i + 1) % ring.length]!;
+      const edge = arcs[next];
+      if (!edge || edge.from.x !== a.x || edge.from.y !== a.y) return { t: "line", a, b };
+      next++;
+      const { center, r, sweep } = edge;
+      const arc = { a, b, center, r, sweep, start: Math.atan2(a.y - center.y, a.x - center.x) };
+      chargeSteps(ringArcVertexCount(arc));
+      return { t: "arc", arc };
+    });
+    room.poly = ringOfEdges(room.edges);
+  } else if (!rectOfRoom(row)) room.poly = ring;
+  return room;
+}
+
+/** Replay the schedule's component rule on the summary. With no walls the sweep's unrounded
+ * netMm2 is exactly the outline. A union can print the same hundredth as its separate rows.
+ * Check the total against the same rounded contributions before trusting the exact ones. */
+function overlappingTotalMm2(summary: SceneSummary): number | undefined {
+  const storeys = storeysOf(summary);
+  chargeSteps(storeys.length);
+  let mm2 = 0;
+  for (const s of storeys) {
+    // Rebuild, check overlaps, verify the printed total and accumulate the exact figures.
+    chargeSteps(4 * s.rooms.length);
+    const rooms = s.rooms.map(outlineRoom);
+    const components = checkRoomOverlaps(rooms, []);
+    const union = components && measureRoomUnions(rooms, undefined, [], storeys.length, () => components)?.all;
+    if (outlineRoomTotal(s.rooms, (r) => r.area_m2, union) !== s.totals.floor_area_m2) return undefined;
+    const seen = new Set<object>();
+    for (const [i, room] of rooms.entries()) {
+      const own = roomAreaMm2(room);
+      if (r2(own / 1_000_000) !== s.rooms[i]!.area_m2) return undefined;
+      const area = union?.covered.get(room.id);
+      if (!area) mm2 += own;
+      else if (!seen.has(area)) {
+        if (area.netMm2 === undefined) return undefined;
+        seen.add(area);
+        mm2 += area.netMm2;
+      }
+    }
+  }
+  return mm2;
+}
+
+/** The plan's exact total floor area in m², rounded once to a whole mm², or
+ *  {@link totalFloorArea} when any figure is not reproduced (never a mix). */
 function exactTotalFloorArea(summary: SceneSummary): number {
-  // A union can round to the same hundredth as the sum. Recovering its area
-  // from separate rooms would count the intersection a second time.
-  if (summary.diagnostics.some((d) => d.code === "W_ROOM_OVERLAP")) return totalFloorArea(summary);
+  if (summary.diagnostics.some((d) => d.code === "W_ROOM_OVERLAP")) {
+    const read = withStepMeter(0, () => overlappingTotalMm2(summary));
+    return "value" in read && read.value !== undefined ? Math.round(read.value) / 1_000_000 : totalFloorArea(summary);
+  }
   let mm2 = 0;
   for (const s of storeysOf(summary)) {
     // `describe()` prints a storey's total as its rooms' printed areas summed, in this order.
@@ -2522,8 +2585,10 @@ const TOUCH_MM2 = 1e-3;
 
 /** Every pair of `rooms` whose boxes share floor, however little: `W_ROOM_OVERLAP` leaves out an
  *  overlap of 1 mm. Taken along the axis with fewer candidates, which are counted and charged before
- *  any is read; `undefined` when the step budget refuses them. */
-function boxPairs(rooms: readonly RRoom[]): [a: RRoom, b: RRoom, shared: number][] | undefined {
+ *  any is read. Visit each match immediately so even a dense storey holds only O(rooms)
+ *  working space. Return false without any visits if either charge is refused.
+ *  @internal */
+export function boxPairs(rooms: readonly RRoom[], visit: (a: RRoom, b: RRoom, shared: number) => void): boolean {
   const along = (lo: "minX" | "minY", hi: "maxX" | "maxY") => {
     const items = rooms.map((room) => ({ room, box: roomExtent(room) })).sort((a, b) => a.box[lo] - b.box[lo]);
     let pairs = 0;
@@ -2541,20 +2606,19 @@ function boxPairs(rooms: readonly RRoom[]): [a: RRoom, b: RRoom, shared: number]
     });
     return { items, ends, pairs };
   };
-  if (!tryChargeSteps(4 * rooms.length * (1 + Math.ceil(Math.log2(rooms.length + 1))))) return undefined;
+  if (!tryChargeSteps(4 * rooms.length * (1 + Math.ceil(Math.log2(rooms.length + 1))))) return false;
   const x = along("minX", "maxX");
   const y = along("minY", "maxY");
   const { items, ends, pairs } = x.pairs <= y.pairs ? x : y;
-  if (!tryChargeSteps(pairs)) return undefined;
-  const out: [RRoom, RRoom, number][] = [];
+  if (!tryChargeSteps(pairs)) return false;
   for (const [i, a] of items.entries())
     for (let j = i + 1; j < ends[i]!; j++) {
       const b = items[j]!;
       const w = Math.min(a.box.maxX, b.box.maxX) - Math.max(a.box.minX, b.box.minX);
       const h = Math.min(a.box.maxY, b.box.maxY) - Math.max(a.box.minY, b.box.minY);
-      if (w > 0 && h > 0) out.push([a.room, b.room, w * h]);
+      if (w > 0 && h > 0) visit(a.room, b.room, w * h);
     }
-  return out;
+  return true;
 }
 
 /** The floor two rooms share, in mm², or the most it can be (`box`, their boxes') when the step
@@ -2574,8 +2638,9 @@ function sharedFloor(a: RRoom, b: RRoom, box: number): number {
  * counts floor twice where an overlap is too thin for `W_ROOM_OVERLAP` or its union was refused.
  * Here those that share floor are measured together. Past the step budget their floor is at least
  * the largest one's, and at least the sum less what each two share, and at most the sum.
+ * @internal
  */
-function storeyNetRange(ir: ResolvedPlan): AreaRange | undefined {
+export function storeyNetRange(ir: ResolvedPlan): AreaRange | undefined {
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const union = ir._roomUnions?.all;
   if (union && union.net === undefined) return undefined;
@@ -2610,18 +2675,12 @@ function storeyNetRange(ir: ResolvedPlan): AreaRange | undefined {
   const range = { lo: 0, hi: 0 };
   const most = (floors: readonly KnownFloor[]) => floors.reduce((n, f) => Math.max(n, f.net), 0);
   const sum = (floors: readonly KnownFloor[]) => floors.reduce((n, f) => n + f.net, 0);
-  const pairs = boxPairs([...floorOf.keys()]);
-  if (!pairs) {
-    // Any of them may share floor with any other.
-    const all = [...groupOf.keys()];
-    return { lo: most(all), hi: sum(all) };
-  }
-  for (const [a, b, box] of pairs) {
+  const admitted = boxPairs([...floorOf.keys()], (a, b, box) => {
     const fa = floorOf.get(a)!;
     const fb = floorOf.get(b)!;
-    if (fa === fb) continue;
+    if (fa === fb) return;
     const shared = sharedFloor(a, b, box);
-    if (shared <= TOUCH_MM2) continue;
+    if (shared <= TOUCH_MM2) return;
     let [into, from] = [groupOf.get(fa)!, groupOf.get(fb)!];
     if (into !== from) {
       if (into.floors.length < from.floors.length) [into, from] = [from, into];
@@ -2632,6 +2691,11 @@ function storeyNetRange(ir: ResolvedPlan): AreaRange | undefined {
       into.shared += from.shared;
     }
     into.shared += shared;
+  });
+  if (!admitted) {
+    // Any of them may share floor with any other.
+    const all = [...groupOf.keys()];
+    return { lo: most(all), hi: sum(all) };
   }
   for (const { floors, shared } of new Set(groupOf.values())) {
     const whole =

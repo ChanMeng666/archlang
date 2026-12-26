@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `totalAreaM2` checks a reported room overlap using the unrounded area covered by each measured group. A union of 4.001 m² now fails a 4 m² maximum even though the schedule still prints 4. Net-area rules also compare the measured floor before rounding, so a 4.998 m² bedroom triggers a 5 m² minimum warning. The net total check processes room pairs one at a time (RM9.607).
 - The playground now counts halls, entries, storage, utility spaces and garages separately from rooms, both on the selected storey and across all storeys in 3D. Where these spaces occur, the floor areas include them and say so (RM9.610).
 - Plan JSON keeps the order of an opening that `walls from rooms { open … }` derives among the written ones (card RM9.595). `walls_from_rooms` has a new optional `after_openings`, the number of `openings` rows the statement comes after, and `dropped` no longer lists `opening order` for it, except on a plan that `place`s a component at its root.
 - `impact` tracks changed bindings across repeated imports, including renamed aliases and calls to imported helpers. When a partition splits a floor and a room fills one part, a warning can carry over where the same floor remains empty. Moving the empty space elsewhere heals one warning and raises another (RM9.619).
