@@ -24,6 +24,7 @@ import type { Point } from "../ast.js";
 import { distPointToWallSegment, type WallSegment } from "../geometry.js";
 import { distPointToSegment, pointInPolygon, polygonSignedArea2 } from "../geometry/polygon.js";
 import { mergedLength } from "../geometry/rect.js";
+import { pushAll } from "../many.js";
 
 /** Float dust on whole-millimetre geometry (mm). */
 const EPS = 1e-6;
@@ -91,7 +92,7 @@ function along(p: Point, d: Point, { a, b }: Pick<Piece, "a" | "b">, slack: numb
   return at >= -slack ? at : Number.POSITIVE_INFINITY;
 }
 
-/** The open runs of the rooms' outlines, as pieces (steps 1 of the module header). `reach`: how far off a wall's line,
+/** The open runs of the rooms' outlines, as pieces (step 1 of the module header). `reach`: how far off a wall's line,
  *  or from the edge of the room beyond it, a room's edge may stand. */
 function openRuns(rings: readonly (readonly Point[])[], segs: readonly WallSegment[], reach: number): Piece[] {
   const edges: Array<Piece & { len: number }> = [];
@@ -275,17 +276,18 @@ export function placeGaps(
     return !crossed(ends[a]!.at, at) && !crossed(ends[b]!.at, at);
   });
 
+  charge(ends.length * ends.length);
   /** The ends no other was found for. Of a straight wall with both ends at one run, nothing says which is wrong. */
   const single = ends.flatMap((e, k) => {
     if (taken.has(k) || (runOf[k] === LOOSE && straight[e.shell])) return [];
     const same = straight[e.shell] && ends.some((o, j) => j !== k && o.shell === e.shell && runOf[j] === runOf[k]);
     return same && runOf[k] !== INSIDE ? [] : [k];
   });
-  charge(ends.length * ends.length);
 
   const settle = ({ open, reaches, along: onRoof, left }: RoofSays): { gaps: GapEnds[]; alone: OrderedEnd[] } => {
     const stay = pairs.filter(([a, b]) => open(ends[a]!, ends[b]!));
-    const dropped = new Set(pairs.filter((p) => !stay.includes(p)).flat());
+    const kept = new Set(stay);
+    const dropped = new Set(pairs.filter((p) => !kept.has(p)).flat());
     const named = new Set(stay.map(([a]) => runOf[a]!).filter((run) => run >= 0));
     const used = new Set<number>();
     const gaps: GapEnds[] = [];
@@ -302,7 +304,7 @@ export function placeGaps(
         const at = ({ x, y }: Point): number => ((x - p.x) * (q.x - p.x) + (y - p.y) * (q.y - p.y)) / (len || 1);
         const off = ({ x, y }: Point): number =>
           Math.abs((x - p.x) * (q.y - p.y) - (y - p.y) * (q.x - p.x)) / (len || 1);
-        charge(4 * (byRun.get(run)!.length + 1));
+        charge(8 * byRun.get(run)!.length + 2 * stay.length);
         const line = byRun
           .get(run)!
           .filter((k) => !used.has(k) && !dropped.has(k) && off(ends[k]!.at) <= WALL_BODY_SLACK_MM)
@@ -324,7 +326,7 @@ export function placeGaps(
           ? [roofed.indexOf(false), roofed.lastIndexOf(false) + 1]
           : [0, chain.length - 1];
         [lo, hi] = [chain[from]!, chain[to]!];
-        more.push(...chain.slice(from + 1, to));
+        pushAll(more, chain.slice(from + 1, to));
         // A pair the gap ran into may have its other end off the line: that end's gap turns the corner from this one.
         for (const [j, k] of stay) if (used.has(j) !== used.has(k)) used.add(j).add(k);
       }
