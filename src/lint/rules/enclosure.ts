@@ -1820,7 +1820,7 @@ const gapsLength = (gaps: readonly RingGap[]): number =>
   gaps.reduce((n, [p, q]) => n + Math.sqrt(squaredGap(p.at, q.at)), 0);
 
 /**
- * The gaps the free ends leave. Two ends of one straight run are its length, never a gap, so
+ * The gaps the free ends leave by nearness alone, for ends {@link placedGaps} finds at no gap. Two ends of one straight run are its length, never a gap, so
  * straight runs alone pair across runs. Otherwise each shell closes on its own ends, unless pairing
  * across shells comes to less in all: a shell in two pieces, or a wall standing in a shell's mouth,
  * has its gaps between the pieces, but a straight wall standing past the mouth has none to the shell.
@@ -1948,8 +1948,8 @@ function roofWords(
  * or the second reading of the walls pass the storey's budget nothing is dropped; where the plan's total stopped them
  * no gap of the storey is reported. The coverage report says so.
  *
- * One warning per gap, in source order, on the wall the gap's earlier end belongs to (one end with
- * no other end to pair it is named alone). The gap is quoted between centreline ends, the points
+ * One warning per gap ({@link placeGaps}), in source order, on the wall the gap's earlier end belongs to (an end
+ * whose gap runs to a wall's face is named alone). The gap is quoted between centreline ends, the points
  * the source writes; the drawing shows it narrower by the walls' caps and bodies. Work is counted
  * before it runs (`openShells`, `MAX_GROSS_AREA_TESTS`); past the count the storey is filed as an
  * `enclosure-budget` skip. The slit scan is not in that count: it is `W_WALL_END_SHORT`'s own

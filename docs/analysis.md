@@ -2674,8 +2674,13 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   beyond the roof's ring. The 100 mm are the rule's own, for eaves and a pitch measured on site: `wallGapMm`
   does not change them.
 - The gaps are dropped only when the walls and those lines leave no room of the storey outside. With a hole in a
-  gable, an open annex, or a room that runs on past the line, the roof drops nothing: the warnings are those the
-  walls give without it. The roof never adds one.
+  gable, or a room that runs on past the line, the roof drops nothing: the warnings are those the
+  walls give without it. One stretch is dropped whatever else is open: from the end of a straight wall, along the
+  line all the way, to the face of another wall, as between a gable and an open annex. The roof never adds one.
+- Each gap is one warning, read off the outlines of the rooms left open: a stretch no exterior wall stands along,
+  followed round corners and from room to room. A cross wall that ends on an open side does not cut it in two, and
+  is named as the end of a gap only where it stops short inside. Where the far side of a gap is another wall's face,
+  the one free end is named alone.
 - A line is read only where its roof is the ceiling of the rooms over its ring, and not where another roof stands
   over the floor at the line (a dormer may be open there), or where a storey's `height` is not written. A
   [wall dormer](language-reference.md#roof--the-eaves-projection-line-v129) of that same roof does not stop it:
