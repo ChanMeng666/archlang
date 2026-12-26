@@ -26,11 +26,13 @@
  * the exit is 0.
  *
  * After the moved rows it lists the LINES that hold them: several laws read one row of `test/corpus-digests/`,
- * so one changed plan is many moved rows and one line (card RM9.579).
+ * so one changed plan is many moved rows and one line (card RM9.579). On movement only, replay those
+ * files here and on an archive of the merge base with --base to show the first differing output line
+ * (or why it is unavailable). The replay contributes no test results or exit status.
  *
  * It is a PREVIEW. A row this lists is a finding to explain (`docs/testing.md` § 3), never a re-pin. The
  * report is in file order and declaration order whatever `--jobs` is, so it is deterministic; only the
- * timings vary.
+ * timings and the order of live progress and difference lines vary.
  *
  * What it leaves out (`scripts/digest-preview/unmoved.ts`): when the change set is text only (comments and types in
  * code, words on a page), no pinned value can move except through a test that reads such text, so only those run and
@@ -38,7 +40,7 @@
  * everything whatever changed, and so does an `--only`, for the files it names.
  *
  * Flags: `--all`, `--base <ref>` (what the change is measured against, default origin/main), `--list` (print the selected files, run nothing), `--json` (one JSON object on stdout),
- * `--only <substring>` (repeatable: only files whose path contains one), `--jobs <n>` (default 1: worker
+ * `--no-replay` (skip the optional output comparison), `--only <substring>` (repeatable: only files whose path contains one), `--jobs <n>` (default 1: worker
  * processes, files balanced by `test/.durations.json`; one heavy process at a time is the local rule, so
  * raise it only on an idle machine), `--root <dir>` (the tree to read, default this checkout; the tests use
  * it). Each file prints its line as it finishes, in any order with `--jobs`; with `--json` those lines go to stderr. Exit: 0 nothing moved or failed, 1 a row moved or a test failed, 2 zero work or a file the stand-in
@@ -46,11 +48,12 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { displayDifference, explainMoves } from "./digest-preview/difference.js";
 import {
   aliases,
   digestFiles,
@@ -134,13 +137,13 @@ export async function load(url, c, next) {
   return shimLoaded;
 }
 
-async function runFile(tree: Tree, file: string): Promise<FileResult> {
+async function runFile(file: string, pins: Set<string>): Promise<FileResult> {
   const shim = await loadShim();
   const t0 = Date.now();
   const r: FileResult = { file, tests: 0, skipped: 0, moved: [], failed: [], notRun: [], snapshots: 0, secs: 0 };
   shim.takeTests();
   shim.takeNotes();
-  shim.setPins(pinsOf(tree, file));
+  shim.setPins(pins);
   try {
     await import(pathToFileURL(join(ROOT, file)).href);
   } catch (e) {
@@ -192,9 +195,12 @@ const fileLine = (r: FileResult): string =>
 
 // ---- worker mode: run the named files, print each result on a marked line as it is ready -----
 if (WORKER) {
-  const tree = readTree(ROOT);
+  // A replay worker has exactly one file. Its parent already read the tree for this side.
+  const pinsFile = values("--worker-pins")[0];
+  const source = pinsFile ? new Set<string>(JSON.parse(readFileSync(pinsFile, "utf8"))) : readTree(ROOT);
   for (const f of values("--file")) {
-    const line = `\n${RESULT_MARK}${JSON.stringify(await runFile(tree, f))}\n`;
+    const pins = source instanceof Set ? source : pinsOf(source, f);
+    const line = `\n${RESULT_MARK}${JSON.stringify(await runFile(f, pins))}\n`;
     await new Promise<void>((done) => process.stdout.write(line, () => done()));
   }
   process.exit(0);
@@ -256,11 +262,28 @@ function balance(files: string[], n: number): string[][] {
   return groups.map((g) => g.files).filter((g) => g.length > 0);
 }
 
-function runWorker(files: string[], onFile: (r: FileResult) => void): Promise<FileResult[]> {
+function runWorker(
+  files: string[],
+  onFile: (r: FileResult) => void,
+  root = ROOT,
+  store?: string,
+  signal?: AbortSignal,
+): Promise<FileResult[]> {
   return new Promise((done, fail) => {
     // The same Node flags this process runs under (tsx's loader), so the worker resolves `.ts` alike.
-    const args = [...process.execArgv, SELF, "--worker", "--root", ROOT, ...files.flatMap((f) => ["--file", f])];
-    const child = spawn(process.execPath, args, { cwd: ROOT, stdio: ["ignore", "pipe", "inherit"], env: process.env });
+    const args = [...process.execArgv];
+    const env = { ...process.env };
+    if (store) {
+      args.push("--import", new URL("./digest-moves/record-payloads.mjs", import.meta.url).href);
+      env.DIGEST_PAYLOAD_DIR = store;
+      env.DIGEST_PAYLOAD_FILTER = join(store, "wanted.json");
+    }
+    args.push(SELF, "--worker", "--root", root, ...files.flatMap((f) => ["--file", f]));
+    if (store) args.push("--worker-pins", join(store, "pins.json"));
+    const child = spawn(process.execPath, args, { cwd: root, stdio: ["ignore", "pipe", "inherit"], env });
+    // On cancellation wait for close, so the parent can safely remove the archived tree on Windows.
+    const cancel = () => child.kill("SIGKILL");
+    signal?.addEventListener("abort", cancel, { once: true });
     const got: FileResult[] = [];
     // `line` waits for the whole of it: a result longer than a pipe's buffer comes in several pieces.
     createInterface({ input: child.stdout }).on("line", (line) => {
@@ -271,6 +294,7 @@ function runWorker(files: string[], onFile: (r: FileResult) => void): Promise<Fi
     });
     child.on("error", fail);
     child.on("close", (code) => {
+      signal?.removeEventListener("abort", cancel);
       const lost = files.filter((f) => !got.some((r) => r.file === f));
       if (lost.length > 0)
         fail(new Error(`a digest:preview worker exited ${code} without a result for ${lost.join(", ")}`));
@@ -292,7 +316,7 @@ const progress = (r: FileResult) => {
 if (JOBS === 1) {
   results = [];
   for (const f of files) {
-    const r = await runFile(tree, f);
+    const r = await runFile(f, pinsOf(tree, f));
     results.push(r);
     progress(r);
   }
@@ -302,9 +326,10 @@ if (JOBS === 1) {
     .flat()
     .sort((a, b) => (order.get(a.file) ?? 0) - (order.get(b.file) ?? 0));
 }
+const moved = results.flatMap((r) => r.moved.map((m) => ({ file: r.file, ...m })));
+const rowName = (r: (typeof moved)[number]) => `${r.file} > ${r.test}${r.where ? ` ${r.where}` : ""}`;
 const secs = (Date.now() - started) / 1000;
 
-const moved = results.flatMap((r) => r.moved.map((m) => ({ file: r.file, ...m })));
 /** The lines to look at: a digest several laws read (`test/corpus-digests/`) is many moved rows and one line. */
 const lines = pinLines(tree, moved);
 const failed = results.flatMap((r) => r.failed.map((f) => ({ file: r.file, ...f })));
@@ -316,32 +341,11 @@ const tests = results.reduce((n, r) => n + r.tests, 0);
 const skipped = results.reduce((n, r) => n + r.skipped, 0);
 const snapshots = results.reduce((n, r) => n + r.snapshots, 0);
 
-if (JSON_OUT) {
-  console.log(
-    JSON.stringify({
-      files: files.length,
-      tests,
-      skipped,
-      moved,
-      lines,
-      failed,
-      unloadable,
-      notRun,
-      snapshotsNotCompared: snapshots,
-      notCovered: snapshotLaws,
-      leftOut,
-      ...(proof.proven ? { base: proof.base, changed: proof.changed } : { ranAllBecause: proof.why }),
-      jobs: JOBS,
-      secs,
-    }),
-  );
-} else {
+if (!JSON_OUT) {
   if (moved.length > 0) {
     console.log("\nMoved rows (file > test [row]: pinned, now):");
     for (const r of moved) {
-      console.log(
-        `  ${r.file} > ${r.test}${r.where ? ` ${r.where}` : ""}\n    pinned ${r.pinned}\n    now    ${r.now}`,
-      );
+      console.log(`  ${rowName(r)}\n    pinned ${r.pinned}\n    now    ${r.now}`);
     }
   }
   if (lines.length > 0) {
@@ -372,4 +376,54 @@ if (JSON_OUT) {
   if (proofNote) console.log(proofNote);
   if (notCovered) console.log(notCovered);
 }
+let reported = moved;
+if (moved.length && !flag("--no-replay")) {
+  const message = "Replaying moved files for first output differences (old, then new per file)…";
+  if (JSON_OUT) console.error(message);
+  else {
+    console.log(`\n${message}`);
+    // Flush the full verdict before even the synchronous git archive starts.
+    await new Promise<void>((done) => process.stdout.write("", () => done()));
+  }
+  let archivedTree: Tree | undefined;
+  reported = await explainMoves(moved, ROOT, values("--base")[0] ?? "origin/main", {
+    jobs: JOBS,
+    async replay(root, file, store, signal) {
+      // Keep all pins in reach so an earlier moved assertion lets the rest of the test run.
+      if (root !== ROOT) archivedTree ??= readTree(root);
+      const source = root === ROOT ? tree : archivedTree!;
+      writeFileSync(join(store, "pins.json"), JSON.stringify([...pinsOf(source, file)]));
+      const [result] = await runWorker([file], () => {}, root, store, signal);
+      if (result!.unloadable) return "could not load the test file";
+      if (result!.failed.length) return "had a test failure";
+      return undefined;
+    },
+    onDifference(row, difference) {
+      if (!JSON_OUT) console.log(`  ${rowName(row)}\n    ${displayDifference(difference)}`);
+    },
+  });
+}
+
+if (JSON_OUT) {
+  console.log(
+    JSON.stringify({
+      files: files.length,
+      tests,
+      skipped,
+      moved: reported,
+      lines,
+      failed,
+      unloadable,
+      notRun,
+      snapshotsNotCompared: snapshots,
+      notCovered: snapshotLaws,
+      leftOut,
+      ...(proof.proven ? { base: proof.base, changed: proof.changed } : { ranAllBecause: proof.why }),
+      jobs: JOBS,
+      secs,
+    }),
+  );
+}
+// A report with many excerpts can exceed the pipe buffer.
+await new Promise<void>((done) => process.stdout.write("", () => done()));
 process.exit(unloadable.length > 0 ? 2 : moved.length > 0 || failed.length > 0 ? 1 : 0);

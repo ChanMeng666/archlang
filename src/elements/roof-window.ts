@@ -178,6 +178,7 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
         STATEMENT_WORDS.has(n.roof) ? CLAUSE_HINT : undefined,
       );
     if (barred(host)) return fail(HOST, `names roof "${n.roof}", ${WHY}`, n.roofSpan);
+    if (host._refused) return refused;
     if (facesOf(host).length === 0) return fail(HOST, `names roof "${n.roof}", ${NO_PLANES}`, n.roofSpan);
   } else {
     // Every roof over `at`: by its faces, or by its outline when it declares none.
@@ -196,6 +197,9 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
       );
     host = under[0];
     if (!host) {
+      // A roof the window may well sit in was refused: that error is the one to read, and it says why there is no
+      // plane here. Where the outline was refused too, whether the roof lay over `at` is not known.
+      if (roofs.some((r) => r._refused && !barred(r) && (r._refused === "outline" || over.includes(r)))) return refused;
       const near = hosts[0] ?? over[0];
       return fail(
         HOST,

@@ -670,10 +670,12 @@ export function offsetSearch(ctx: LintContext) {
   };
   const wc = ctx.rules.wcSideClearanceMm ?? 0;
   const pad = Math.max(MAX_FRONT, wc, ctx.rules.hobLandingMm ?? 0) + VERTEX_EPS;
-  const clear = (moved: BBox, f: RFurniture): boolean => {
+  /** Is `f` clear of everything where it stands as `moved`? `beside`: pieces the same hint adds, few enough to
+   *  read each time. */
+  const clear = (moved: BBox, f: RFurniture, beside: readonly RFurniture[] = []): boolean => {
     const { x, y, w, h } = moved;
     const box = { minX: x - pad, minY: y - pad, maxX: x + w + pad, maxY: y + h + pad };
-    const direct = nearby(box);
+    const direct = [...nearby(box), ...beside];
     // A piece touched by the move may depend on a second piece: the other half
     // of a blocked front, or the next obstacle beside a standing pan. Include
     // those too. Neither of these measurements depends on a third piece.
@@ -689,7 +691,7 @@ export function offsetSearch(ctx: LintContext) {
       box.maxX = Math.max(box.maxX, r.x + r.w + reach + VERTEX_EPS);
       box.maxY = Math.max(box.maxY, r.y + r.h + reach + VERTEX_EPS);
     }
-    const furniture = nearby(box);
+    const furniture = [...nearby(box), ...beside];
     const near = { ...ctx, furniture, windows: windowsBy(moved), payPlacement: chargeSteps };
     return placementClear(near, moved, f.category, f.rotate ?? 0, f);
   };

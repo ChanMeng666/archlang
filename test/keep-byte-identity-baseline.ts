@@ -10,7 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.510 (PR #2435): a free wall end stops on its last point; 10 rows move, no step count does.
+ * Taken: RM9.581 (PR #2466), the owner's decision A on the PR: a window's `at` the grid moves is reported (three plans, 64 steps each), and a door hint names only what goes with the other doors' (rerun-row6).
+ * Before that: RM9.510 (PR #2435): a free wall end stops on its last point; 10 rows move, no step count does.
  *   examples/classroom-block.arch (was 77cb9bee)
  *   examples/hexagon-pavilion.arch (was 43cae206)
  *   test/defect-corpus/space-not-enclosed/bath-open-side.arch (was 7eb5a39b)
@@ -606,8 +607,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/bungalow.arch",
-    "e96beadc1d9ca0aa99234467b514e01258e8ee7ab4ffe129e98a36223bdd1c4d",
-    593,
+    "b8abf5d9d54b8a13f4a8dda5a12d8e0b4cb053e9fbbb64809e4f1682c821ffcd",
+    657,
   ],
   [
     "eval/goldens/compact-studio.arch",
@@ -2011,7 +2012,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/2-house.arch",
-    "72506e75eec07bcccea42ec8dd05249de9e4e2deb229e7f142b104f03b7c7b62",
+    "2ae7528c5988102b2a9731ed505a64543ae6c93a97f6543fa080d0457cea1d5a",
     4049,
   ],
   [
@@ -2041,8 +2042,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/2-house.arch",
-    "10fd0833c5b97f99f9f211937f23b7e4df20fa41c47a93d5f1dcbcf70b56e31b",
-    918,
+    "f61dead333261f4f104f290a1b91bf4591d5e2e592727373b0a4de0e0e367e17",
+    982,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/3-studio.arch",
@@ -2061,8 +2062,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/6-clinic.arch",
-    "ed262b0a1ab656a98bfc19373b549567f9b3dd6f50c58c8266cc21fda41b3b2b",
-    722,
+    "e4c36a62fbbf410a054de62a1cf4ecf0ff9fc1100735b277ae37ca38cd1cc732",
+    786,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/1-apartment.arch",

@@ -114,7 +114,8 @@ export function taste(source: string, opts: TasteOptions = {}): TasteReport {
 /** @internal {@link taste} under an explicit budget, so the `taste-budget` skip is testable. */
 export function tasteWithBudget(source: string, opts: TasteOptions, budget: number): TasteReport {
   const profileName = opts.profile ?? "generic";
-  const profile = TASTE_PROFILES[profileName];
+  // By own key, as `lint()` reads its profiles: `constructor` is a property every object inherits, not a profile.
+  const profile = Object.hasOwn(TASTE_PROFILES, profileName) ? TASTE_PROFILES[profileName] : undefined;
   if (!profile)
     throw new RangeError(`unknown taste profile "${profileName}" (available: ${TASTE_PROFILE_NAMES.join(", ")})`);
   const world = opts.world ? { world: opts.world } : {};

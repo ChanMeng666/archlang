@@ -6,7 +6,7 @@
  * variable.
  */
 import crypto from "node:crypto";
-import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -14,6 +14,9 @@ import { gzipSync } from "node:zlib";
 const dir = process.env.DIGEST_PAYLOAD_DIR;
 if (dir) {
   mkdirSync(dir, { recursive: true });
+  // A preview replays only files with moved rows. Keep just those hashes, even in a large table.
+  const filter = process.env.DIGEST_PAYLOAD_FILTER;
+  const wanted = filter ? new Set(JSON.parse(readFileSync(filter, "utf8"))) : undefined;
   const createHash = crypto.createHash;
   crypto.createHash = (algorithm, ...rest) => {
     const hash = createHash(algorithm, ...rest);
@@ -28,7 +31,7 @@ if (dir) {
     };
     hash.digest = (encoding) => {
       const out = digest(encoding);
-      if (encoding === "hex") {
+      if (encoding === "hex" && (!wanted || wanted.has(out))) {
         const file = join(dir, `${out}.gz`);
         if (!existsSync(file)) {
           // Written whole, then renamed: several workers may take the same digest at once.
