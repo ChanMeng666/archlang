@@ -56,7 +56,7 @@ export const SHEET_WORDS = {
   hand: "HAND",
   outdoor_schedule: "OUTDOOR SCHEDULE",
   fixture_schedule: "FIXTURE SCHEDULE",
-  room_id: "ROOM ID",
+  fixture_room: "ROOM",
   family: "FAMILY",
   label: "LABEL",
   count: "COUNT",

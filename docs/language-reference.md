@@ -4341,7 +4341,7 @@ The page grows to hold the row when it exceeds the available space.
 A final **`TOTAL`** row closes the table with the same numbers as
 `describe().totals.floor_area_m2` and `.net_floor_area_m2`, so the drawn table and the JSON
 can never disagree.
-The keyword takes a subject — `rooms`, `openings` or `outdoor` — and an unknown one is a parse
+The keyword takes a subject — `rooms`, `openings`, `outdoor` or `fixtures` — and an unknown one is a parse
 error with a did-you-mean, never a silently ignored word. The subjects compose: write any of
 them, in any order, as often as you like, and each table you named draws once.
 
@@ -4403,14 +4403,16 @@ follow the first piece in each group.
 
 | Column | Contents |
 |--------|----------|
-| `ROOM ID` | The room ID from `describe().furniture[].room`, including the instance prefix. Pieces with no declared room share the `-` group. |
+| `ROOM` | The room label or, if absent, its ID. If two listed rooms share a name, each shows its ID in parentheses. |
 | `FAMILY` | The catalogue family (`wc` for both `wc` and `toilet`) or the custom category as written. The `floor_lamp` family is excluded. |
-| `LABEL` | The piece's `label`. A missing label prints as `-` and an empty label as `""`. |
+| `LABEL` | The piece's `label`. A missing label and `label ""` count together and print as `-`. |
 | `COUNT` | The number of pieces in that group. |
 
-The table shortens long room IDs, custom names and labels with `...` after grouping.
-`describe().schedule_fixtures` keeps the full values. Plan JSON carries the switch
-as `"schedule_fixtures": true`. All cells come from the furniture.
+Write `in <room>` on the furniture to assign it to a room. A piece without a declared
+room goes under `-` even if its coordinates put it inside a room. The table shortens long
+names, IDs and labels with `...` after grouping. `describe().schedule_fixtures` keeps the
+full room ID from `furniture[].room` (including any instance prefix) and any non-empty
+piece label. Plan JSON carries the switch as `"schedule_fixtures": true`. All cells are derived.
 
 **`schedule outdoor`** draws the **OUTDOOR SCHEDULE**: a table of the ground surfaces you
 named, such as parking bays and a driving aisle, kept out of the floor area. One row for each
@@ -4591,7 +4593,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
 | `woflv_areas` `woflv_from_2` `woflv_1_to_2` `woflv_under_1` `woflv_counted` | `WoFlV AREAS (m²)` `FROM 2 m` `1–2 m` `UNDER 1 m` `COUNTED (WoFlV)` | The caption and area headings of the living-area table drawn with `--overlay woflv`. It shares `name`, `total` and `decimal` with the room schedule. |
 | `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |
-| `fixture_schedule` `room_id` `family` `label` `count` | `FIXTURE SCHEDULE` `ROOM ID` `FAMILY` `LABEL` `COUNT` | The fixture table uses the canonical family key for each known family and `total` for its closing row. |
+| `fixture_schedule` `fixture_room` `family` `label` `count` | `FIXTURE SCHEDULE` `ROOM` `FAMILY` `LABEL` `COUNT` | The fixture table uses the canonical family key for each known family and `total` for its closing row. |
 | `outdoor_schedule` `kind` `outdoor_area` | `OUTDOOR SCHEDULE` `KIND` `AREA (m²)` | The outdoor schedule's caption and headings. Its `NAME` heading and its closing rows use `name`, `subtotal`, `total` and `no_zone` |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |
 | `legend` `demolished` `new` `load_bearing` `floor` `notes` | `LEGEND` `demolished` `new` `load-bearing (annotation only)` `floor` `NOTES` | The legend's and the notes' captions, the rows of a demolished wall, a new wall and a wall annotated `load_bearing`, and the word after a `tile` or `concrete` floor's row |

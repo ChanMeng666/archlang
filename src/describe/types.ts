@@ -1178,7 +1178,7 @@ export interface SceneSummary {
    * {@link schedule} or `totals.floor_area_m2`.
    */
   schedule_outdoor?: OutdoorScheduleRow[];
-  /** The fixture schedule's counts by declared room, family and exact author label, before clipping. */
+  /** The fixture schedule's counts by declared room, family and non-empty author label, before clipping. */
   schedule_fixtures?: FixtureScheduleRow[];
   /**
    * The plan's declared **zones** — wings, departments, phases — in

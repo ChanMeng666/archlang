@@ -32,28 +32,56 @@ function text(src: string) {
   return Array.from(result.svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g), (m) => m[1]!);
 }
 
-it("groups aliases by declared room ID and exact label, even with matching room names", () => {
+it("groups by room ID and non-empty label, disambiguating only the printed room names", () => {
   const data = describe(source);
   expect(data.diagnostics).toEqual([]);
   expect(data.schedule_fixtures).toEqual([
     { room: "e", family: "wc", label: "标准", count: 2 },
-    { room: "e", family: "wc", label: "", count: 1 },
-    { room: "e", family: "wc", count: 1 },
+    { room: "e", family: "wc", count: 2 },
     { room: "w", family: "wc", label: "标准", count: 1 },
     { family: "total", label: "A & B", count: 1 },
   ]);
   expect(describeRooms(data, ["w"]).schedule_fixtures).toEqual([{ room: "w", family: "wc", label: "标准", count: 1 }]);
   expect(data.furniture).toEqual(describe(off(source)).furniture);
   expect(data.furniture).toHaveLength(7);
+  expect(data.furniture[3]?.label).toBe("");
   expect(describe(off(source))).not.toHaveProperty("schedule_fixtures");
   expect(text(off(source))).not.toContain("标准");
   const words = text(source);
   expect(words.slice(words.indexOf("FIXTURE SCHEDULE"), words.indexOf("TOTAL") + 2)).toEqual([
-    ..."FIXTURE SCHEDULE|ROOM ID|FAMILY|LABEL|COUNT".split("|"),
-    ..."e|wc|标准|2|e|wc|&quot;&quot;|1|e|wc|-|1|w|wc|标准|1".split("|"),
+    ..."FIXTURE SCHEDULE|ROOM|FAMILY|LABEL|COUNT".split("|"),
+    ..."浴室 (e)|wc|标准|2|浴室 (e)|wc|-|2|浴室 (w)|wc|标准|1".split("|"),
     ..."-|total|A &amp; B|1|TOTAL|6".split("|"),
   ]);
   expect(words).not.toContain("Light");
+});
+
+it("names only listed rooms, falls back to IDs and leaves custom categories alone", () => {
+  const src = `plan "Names" {
+    schedule fixtures
+    schedule rooms
+    room id=r_bath at (0,0) size 3000x3000 label "Bathroom"
+    room id=b at (3000,0) size 3000x3000 label "Bathroom"
+    room id=c at (6000,0) size 3000x3000 label ""
+    furniture wc at (300,300) in r_bath
+    furniture wc at (1300,300) label "" in r_bath
+    furniture floor_lamp in b centered
+    furniture table_lamp at (6500,500) size 300x300 in c
+  }`;
+  const words = text(src);
+  const start = words.indexOf("FIXTURE SCHEDULE");
+  expect(words.slice(start + 5, start + 15)).toEqual("Bathroom|wc|-|2|c|table_lamp|-|1|TOTAL|3".split("|"));
+  expect(describe(src).schedule_fixtures).toEqual([
+    { room: "r_bath", family: "wc", count: 2 },
+    { room: "c", family: "table_lamp", count: 1 },
+  ]);
+  expect(compile(src.replace("schedule fixtures\n    schedule rooms", "schedule rooms\n    schedule fixtures")).svg).toBe(compile(src).svg);
+});
+
+it("keeps the ID visible when a shared room label is clipped", () => {
+  const words = text(source.replaceAll("浴室", "浴".repeat(50)));
+  expect(words).toContainEqual(expect.stringMatching(/^浴+\.\.\. \(e\)$/));
+  expect(words).toContainEqual(expect.stringMatching(/^浴+\.\.\. \(w\)$/));
 });
 
 it("preserves the switch through fmt and Plan JSON, refusing cells and modifiers", () => {
@@ -81,8 +109,17 @@ it("completes the subject mid-word and keeps it available as a name", () => {
   const prefix = 'plan "P" { schedule fi';
   expect(completion(prefix, prefix.length).map((i) => i.label)).toEqual(["rooms", "openings", "outdoor", "fixtures"]);
   expect(KEYWORDS.enum).toContain("fixtures");
+  const afterId = 'plan "P" { room id=schedule ';
+  const items = completion(afterId, afterId.length).map((i) => i.label);
+  expect(items).toContain("schedule");
+  expect(items).not.toContain("fixtures");
   expect(parse('plan "P" { schedule fixturs }').diagnostics[0]?.message).toContain('did you mean "fixtures"');
   expect(compile('plan "P" { let fixtures = 3000 room at (0,0) size fixtures x 3000 }').errors).toEqual([]);
+  const named = 'plan "P" { room id=fixtures at (0,0) size 4000x3000 furniture wc in fixtures centered }';
+  expect(parse(named.replace("id=fixtures", "id fixtures")).diagnostics[0]?.message).toContain("id=fixtures");
+  expect(compile(named).errors).toEqual([]);
+  expect(compile('plan "P" { component fixtures() { furniture wc at (0,0) } place fixtures() as a at (0,0) }').errors).toEqual([]);
+  expect(compile('plan "P" { for fixtures in 0..2 { furniture wc at (fixtures*1500,0) } }').errors).toEqual([]);
 });
 
 it("keeps the count on each page and separates turned and mirrored instances", () => {

@@ -1399,7 +1399,7 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
   let fixtures: OutdoorTableBox | undefined;
   if (input.fixtures) {
     const cols = [
-      col("room_id", COL_NAME, "start", ["total"]),
+      col("fixture_room", COL_NAME, "start", ["total"]),
       col("family", COL_NAME, "start"),
       col("label", COL_NAME, "start"),
       col("count", 0.09, "end"),
@@ -1407,11 +1407,16 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     // As in the room schedule, shorten only the printed cells. Measure the strings actually
     // drawn, including wide glyphs and translated family names. Unknown categories are literal
     // identifiers even if they happen to be a sheet key such as "title" or "total".
-    const cells = input.fixtures.rows.map(({ room, family, label, count }) => {
+    const { roomNames, rows } = input.fixtures;
+    const cells = rows.map((piece) => {
+      const { room, family, count } = piece;
+      const owner = room === undefined ? undefined : roomNames.get(room);
+      // Clip the name and the id separately so a long shared name cannot hide the id.
+      const name = plainText(clip(owner?.name ?? room ?? "-", NAME_CHARS));
       const row = [
-        clip(room ?? "-", NAME_CHARS),
+        owner?.shared && room !== undefined ? `${name} (${clip(room, NAME_CHARS)})` : name,
         FAMILY_OF.has(family) ? text.word(family) : clip(family, NAME_CHARS),
-        label === "" ? '""' : clip(plainText(label ?? "-"), NAME_CHARS),
+        clip(plainText(writtenLabel(piece) ?? "-"), NAME_CHARS),
         String(count),
       ];
       cols.forEach((c, i) => {

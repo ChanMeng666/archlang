@@ -717,8 +717,9 @@ export function completion(
     if (word) onWord(word.start, Math.max(word.end, caret));
   }
   const place = text ? "clause" : stairBlockPlace(tokens, offset);
+  const isSchedule = (i: number) => isIdentTok(tokens[i], "schedule") && tokens[i - 1]?.type !== "equals";
   if (!text) {
-    if (isIdentTok(tokens[anchor], "schedule")) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
+    if (isSchedule(anchor)) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
     if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
     if (place === "piece") return [...STAIR_PIECE_ITEMS];
     const refs = referenceItems(source, tokens, anchor, offset);
@@ -726,7 +727,7 @@ export function completion(
   }
 
   const items: CompletionItem[] = [];
-  if (isIdentTok(tokens[anchor - 1], "schedule")) {
+  if (isSchedule(anchor - 1)) {
     for (const [subject, label] of Object.entries(SCHEDULE_MODIFIERS))
       if (isIdentTok(tokens[anchor], subject)) items.push({ label, kind: "keyword" });
   }

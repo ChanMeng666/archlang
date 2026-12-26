@@ -555,8 +555,10 @@ do it for you.
 
 **A drawn symbol ignores its `label`.** The label stays in `describe().furniture[].label`.
 Add [`schedule fixtures`](language-reference.md#sheet-tables--room-schedule--legend) to list
-it beside the family and count on the sheet. For example, two beds in the same room with
-`label "Guest"` share a row with a count of 2. Floor lamps stay out of the schedule.
+it beside the family and count on the sheet. Write `in <room>` to group the piece under
+that room, otherwise it appears under `-`. Two beds with `in guest` and `label "Guest"`
+share a row with a count of 2. The table skips the `floor_lamp` family. A custom category
+such as `table_lamp` is still listed.
 An uncatalogued piece such as `furniture hammock at … label "Hammock"` still draws a
 rectangle with its label inside when it fits.
 

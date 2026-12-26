@@ -730,6 +730,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "section",
   "slab",
   "look",
+  "fixtures", // A table name only after `schedule`. Keep existing imported ids.
   "sand",
   "soil",
   "route",
