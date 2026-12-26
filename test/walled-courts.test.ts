@@ -633,3 +633,333 @@ describe("the shipped plan it was measured on", () => {
     expect(access(src).mainEntrance).toMatchObject({ door: "d_front", basis: "street" });
   });
 });
+
+/** `src` as one storey's body. */
+const bodyOf = (src: string): string => src.slice(src.indexOf("units mm") + 8, src.lastIndexOf("}"));
+const levels = (...bodies: string[]): string =>
+  `plan "L" {\n  units mm\n${bodies.map((b, i) => `  level ${i} {\n${b}\n  }`).join("\n")}\n}`;
+const upper = (src: string) => describePlan(src).levels![1]!.access;
+
+for (const t of ALL)
+  describe(`the wall below shows beside a court upstairs, ${t.name} (RM9.620)`, () => {
+    /** A house of two storeys, and upstairs a walled yard beside it (x > 6000), over nothing but what `under` draws. */
+    const beside = (low: number, high: number, under = "", off = 0): string =>
+      levels(
+        `room id=g ${rect(t, 0, 0, 6000, 5000)} label "G" uses living
+    ${wallOf(t, "w0", box(0, 0, 6000, 5000), true, `exterior thickness ${low}`)}
+    ${doorAt(t, "front", 2500, 0)}
+    stair id=st ${rect(t, 500, 500, 1000, 2600)} dir up
+    ${under}`,
+        `room id=u ${rect(t, 0, 0, 6000 + off, 5000)} label "U" uses living
+    ${wallOf(t, "w1", box(0, 0, 6000 + off, 5000), true, `exterior thickness ${high}`)}
+    ${wallOf(
+      t,
+      "yw",
+      [
+        [6000 + off, 0],
+        [10000, 0],
+        [10000, 5000],
+        [6000 + off, 5000],
+      ],
+      false,
+      `exterior thickness ${high}`,
+    )}
+    ${doorAt(t, "yd", 6000 + off, 2500)}
+    stair id=st ${rect(t, 500, 500, 1000, 2600)} dir down`,
+      );
+    it("a wall below thicker than the one on it is no roof, however little or much", () => {
+      for (const [low, high] of [
+        [200, 200],
+        [201, 200],
+        [300, 200],
+        [600, 100],
+        [200, 300],
+      ] as const)
+        expect(upper(beside(low, high)).entrances, `${low} under ${high}`).toEqual([]);
+      // Nor is a wall that stands flush with the outer or the inner face of the one below.
+      for (const off of [-100, 100]) expect(upper(beside(300, 100, "", off)).entrances, `${off}`).toEqual([]);
+    });
+    it("a room's floor or a walled-in region below still is one, a strip of it or all", () => {
+      const lean = `room id=lean ${rect(t, 6000, 0, 400, 5000)} label "Lean" uses storage`;
+      expect(upper(beside(300, 200, lean)).entrances).toEqual(["yd"]);
+      const court = wallOf(t, "cw", [
+        [6000, 0],
+        [10000, 0],
+        [10000, 5000],
+        [6000, 5000],
+      ]);
+      expect(upper(beside(300, 200, court)).entrances).toEqual(["yd"]);
+    });
+  });
+
+for (const t of ALL)
+  describe(`a terrace drawn as a room, open to the outside, ${t.name} (RM9.620)`, () => {
+    const terrace = (more = ""): string =>
+      `room id=terrace ${rect(t, 8000, 0, 3000, 5000)} label "Terrace" uses living
+  ${doorAt(t, "td", 8000, 2500)}
+  ${more}`;
+    const back = doorAt(t, "back", 2500, 5000);
+    const plan = (more: string, o: Yard = {}): string =>
+      house({ wall: [ROUND], front: false, back: false, more: `${back}\n  ${more}`, ...o }, t);
+    const front = doorAt(t, "front", 2000, 0);
+    it("the court is shut where the front door leads to every room", () => {
+      const src = plan(terrace(front));
+      expect(access(src).entrances).toEqual(["front"]);
+      expect(closedOf(src)).toEqual({ back: "yard" });
+      expect(access(src).rooms.every((r) => r.reachable)).toBe(true);
+      expect(exits(src)).toEqual(["front"]);
+      expect(codes(src)).not.toContain("W_ROOM_UNREACHABLE");
+    });
+    it("it keeps its doors where a room has no other way in than the terrace", () => {
+      expect(access(plan(terrace())).entrances).toEqual(["back"]);
+      // The front door leads to the hall alone; the living room is reached over the terrace, and has a door onto the court.
+      const parted = plan(terrace(`${front}\n  ${doorAt(t, "lb", 6000, 5000)}`))
+        .replace(/^ *opening id=through.*$/m, "")
+        .replace(back, "");
+      expect(access(parted).entrances.sort()).toEqual(["front", "lb"]);
+      expect(codes(parted)).not.toContain("W_ROOM_UNREACHABLE");
+      // With a door from the hall onto the court too, every room is reached over it, and it is shut.
+      expect(access(parted.replace(front, `${front}\n  ${back}`)).entrances).toEqual(["front"]);
+    });
+    it("a front door that may be none does not count: onto a balcony, onto water", () => {
+      for (const kind of ["balcony", "water"]) {
+        const src = plan(terrace(`${front}\n  outdoor id=o ${kind} ${rect(t, 0, -3100, 4000, 3000)}`));
+        expect(access(src).entrances, kind).toContain("back");
+      }
+    });
+    it("a gate from the court into an open carport opens the court, front door or not", () => {
+      const car = `room id=car ${rect(t, 0, 11000, 4000, 4000)} label "Carport" uses garage
+  ${doorAt(t, "gate", 2000, 11000)}`;
+      expect(access(plan(`${front}\n  ${car}`)).entrances.sort()).toEqual(["back", "front", "gate"]);
+      // Two of them in a row lead out as one does.
+      const far = `${car.replace("id=car", "id=shed")}
+  room id=out ${rect(t, 0, 15000, 4000, 3000)} label "Out" uses garage`;
+      expect(access(plan(`${front}\n  ${far}`)).entrances).toContain("back");
+    });
+  });
+
+for (const t of ALL)
+  it(`a door onto undrawn floor indoors leads nowhere out of doors, ${t.name} (RM9.620)`, () => {
+    /** The hall stops 1 m short of the partition, whose opening leads into the strip nobody drew. */
+    const src = (more: string): string =>
+      house({ wall: [ROUND], front: false, back: false, more }, t).replace(
+        `room id=hall ${rect(t, 0, 0, 4000, 5000)}`,
+        `room id=hall ${rect(t, 0, 0, 3000, 5000)}`,
+      );
+    const doors = `${doorAt(t, "front", 2000, 0)}
+  ${doorAt(t, "back", 6000, 5000)}
+  ${doorAt(t, "lb", 2000, 5000)}`;
+    expect(src("")).toContain(`room id=hall ${rect(t, 0, 0, 3000, 5000)}`);
+    expect(access(src(doors)).entrances).toEqual(["front"]);
+    expect(Object.keys(closedOf(src(doors))).sort()).toEqual(["back", "lb"]);
+    // A door from the street into that strip makes it a way in, and the hall lies open to it.
+    const street = `door id=sg at ${at(t, [3500, 0])} width 500`;
+    expect(access(src(`${doors}\n  ${street}`)).entrances).toEqual(expect.arrayContaining(["front", "back", "lb"]));
+  });
+
+describe("a room that lies open on another storey (RM9.620)", () => {
+  const stair = (dir: string): string => `stair id=st at (500,500) size 1000x2600 dir ${dir}`;
+  const porch = (dir: string) => `room id=porch at (0,0) size 8000x5000 label "Porch" uses hall\n    ${stair(dir)}`;
+  it("a front door that leads to every room shuts the court below it; without one the court stays a way in", () => {
+    const two = (front: boolean): string =>
+      levels(bodyOf(house({ wall: [ROUND], front, more: stair("up") })), porch("down"));
+    expect(describePlan(two(true)).levels![0]!.access.entrances).toEqual(["front"]);
+    expect(describePlan(two(false)).levels![0]!.access.entrances).toEqual(["back"]);
+    expect(codes(two(true))).not.toContain("W_ROOM_UNREACHABLE");
+  });
+  it("a component with a terrace and a court, placed twice, turned and mirrored", () => {
+    const src = (how: string, front: string): string => `plan "P" {
+  units mm
+  component house() {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+    wall id=garden exterior thickness 200 { (0,5000) (0,11000) (8000,11000) (8000,5000) }
+    room id=hall at (0,0) size 8000x5000 label "" uses hall
+    room id=terrace at (8000,0) size 3000x5000 label "露台" uses living
+    door id=td on shell at 10500 width 900
+    door id=back on shell at 17000 width 900
+    ${front}
+  }
+  place house() as a at (0,0) ${how}
+  place house() as b at (40000,0)
+}`;
+    for (const how of ["", "rotate 90", "rotate 180", "rotate 270", "mirror x", "mirror y"]) {
+      expect(access(src(how, "door id=front on shell at 2000 width 1000")).entrances, how).toEqual([
+        "a.front",
+        "b.front",
+      ]);
+      expect(access(src(how, "")).entrances, how).toEqual(["a.back", "b.back"]);
+    }
+  });
+});
+
+describe("the walls near a room are the ones counted for it (RM9.620)", () => {
+  /** A shell of `n` edges round 150 rooms in one hall, and a court of 2.5 x 3 m among them. `gap` leaves the court open. */
+  const round = (n: number, more = "", x0 = 0): string => {
+    const [R, w, h] = [30000, 2500, 3000];
+    const ring = Array.from({ length: n }, (_, i): P => {
+      const a = (2 * Math.PI * i) / n;
+      return [x0 + Math.round(R * Math.cos(a)), Math.round(R * Math.sin(a))];
+    });
+    const cells = Array.from(
+      { length: 151 },
+      (_, i): P => [x0 - 18750 + (i % 15) * w, -15000 + Math.floor(i / 15) * h],
+    );
+    const [cx, cy] = cells[82]!;
+    return `
+  ${wallOf(TURNS[0]!, "ring", ring, true)}
+  ${wallOf(TURNS[0]!, "court", box(cx, cy, w, h), true)}
+  ${cells
+    .filter((_, i) => i !== 82)
+    .map(([x, y], i) => `room id=r${i} at (${x},${y}) size ${w}x${h} label "R" uses living`)
+    .join("\n  ")}
+  door id=cd on court at 1200 width 900
+  ${more}`;
+  };
+  const plan = (body: string): string => `plan "Round" {\n  units mm\n${body}\n}`;
+  it("150 rooms in a shell of 200 edges are read, under the cap", () => {
+    takeCourtWork();
+    expect(closedOf(plan(round(200)))).toEqual({ cd: "@cd" });
+    const { floor } = takeCourtWork();
+    expect(floor).toBeGreaterThan(0);
+    expect(floor).toBeLessThanOrEqual(MAX_FLOOR_WORK);
+  }, 30_000);
+  it("and as a shell of few edges is: a gate, a room that runs out through the shell", () => {
+    // The ring of 24 edges was read before any curve was left out of the count.
+    const spill = (x: number): string => `room id=spill at (${x},-1000) size 9000x2000 label "S" uses living`;
+    for (const [more, want] of [
+      ["", ["cd"]],
+      ["stair id=st at (-650,900) size 1000x1400 dir up", []],
+      // No wall parts it from the hall: kept inside the shell the court is shut, run out through it, it is not.
+      [spill(20000), ["cd"]],
+      [spill(25000), []],
+    ] as const)
+      for (const n of [24, 200]) expect(Object.keys(closedOf(plan(round(n, more)))), `${n}: ${more}`).toEqual(want);
+  }, 30_000);
+
+  for (const t of TURNS.slice(0, 3))
+    it(`a shell of 20 bows: the bow a bay runs out through is kept, the others are left out, ${t.name}`, () => {
+      const bows = Array.from({ length: 20 }, (_, i) => `arc ${at(t, [2000 * i + 2000, 0])} radius 1000 cw`).join(" ");
+      /** A bay in the bow over x = 20000 to 22000, whose outer face stands 923 mm out at the bay's corners. */
+      const src = (depth: number): string => `plan "Bows" {
+  units mm
+  wall id=shell exterior thickness 100 { ${at(t, [0, 0])} ${bows} ${run(t, [
+    [40000, 10000],
+    [0, 10000],
+  ])} close }
+  ${wallOf(
+    t,
+    "sill",
+    [
+      [20000, 0],
+      [22000, 0],
+    ],
+    false,
+    "partition thickness 100",
+  )}
+  ${wallOf(t, "court", box(20000, 6000, 2000, 2500), true, "exterior thickness 100")}
+  ${Array.from({ length: 20 }, (_, i) => `room id=h${i} ${rect(t, 2000 * i, 0, 2000, 6000)} label "H" uses living`).join("\n  ")}
+  room id=bay ${rect(t, 20500, -depth, 1000, depth)} label "Bay" uses living
+  opening id=bo at ${at(t, [21000, 0])} width 800
+  door id=cd at ${at(t, [21000, 6000])} width 900
+}`;
+      takeCourtWork();
+      expect(Object.keys(closedOf(src(900)))).toEqual(["cd"]);
+      // Every room against the 20 bows of each face of the shell would be more than 21 x 40 curves.
+      expect(takeCourtWork().curves).toBeLessThan(21 * 40);
+      expect(access(src(950)).entrances).toEqual(["cd"]);
+    });
+
+  describe("one building has one cap", () => {
+    // Beside one another, so that no court lies over a storey below.
+    const tower = (n: number): string => levels(...Array.from({ length: n }, (_, i) => round(500, "", i * 100000)));
+    const shut = (src: string, order: (n: number) => number[]): boolean[] => {
+      const irs = resolvePlan(src).levels.map((l) => l.ir);
+      const out: boolean[] = [];
+      for (const i of order(irs.length)) out[i] = storeyGroundOf(irs[i]!).mayClose();
+      return out;
+    };
+    it("its storeys share it from the lowest up, whichever is asked first", () => {
+      const src = tower(8);
+      takeCourtWork();
+      const up = shut(src, (n) => Array.from({ length: n }, (_, i) => i));
+      expect(takeCourtWork().floor).toBeLessThanOrEqual(MAX_FLOOR_WORK);
+      const first = up.indexOf(false);
+      expect(first).toBeGreaterThan(0);
+      expect(up.slice(first).some(Boolean)).toBe(false);
+      expect(shut(src, (n) => Array.from({ length: n }, (_, i) => n - 1 - i))).toEqual(up);
+      expect(takeCourtWork().floor).toBeLessThanOrEqual(MAX_FLOOR_WORK);
+    }, 30_000);
+  });
+  it("and one share for the hints' lines: a storey with many rooms leaves less to each line of the others", () => {
+    const zig = (rooms: number): string => {
+      const teeth = Array.from({ length: 100 }, (_, i): P[] => [
+        [i * 400, 10000],
+        [i * 400 + 200, 13000],
+      ]).flat();
+      return `${wallOf(TURNS[0]!, "z", [...teeth, [40000, 10000], [40000, 30000], [0, 30000]], true, "exterior thickness 20")}
+    ${Array.from({ length: rooms }, (_, i) => `room id=r${i} at (${-3000 + i},${2000 - i}) size 46000x3000 label "R" uses living`).join("\n    ")}`;
+    };
+    const ask = (rooms: number): { got: number; along: number } => {
+      const ir = resolvePlan(levels(zig(1), zig(rooms))).levels[0]!.ir;
+      takeCourtWork();
+      const got = storeyGroundOf(ir).closedAlong({ x: -1000, y: 11500 }, { x: 41000, y: 11500 }).length;
+      return { got, along: takeCourtWork().along };
+    };
+    expect(ask(1).got).toBe(101);
+    const many = ask(40);
+    expect(many.got).toBe(0);
+    expect(many.along * 2 * 4 * 41).toBeLessThanOrEqual(MAX_ALONG_WORK);
+  }, 30_000);
+  it("which rooms the doors lead to is paid for first; past the cap the court keeps its doors", () => {
+    /** A hall with `n` corners along the court and `doors` more doors on the street, and an open terrace. */
+    const src = (n: number, doors: number): string => {
+      const comb = Array.from({ length: n }, (_, i): P => [8000 - Math.round((i * 8000) / n), 5000 - 200 * (i % 2)]);
+      return `plan "Doors" {
+  units mm
+  ${wallOf(TURNS[0]!, "shell", box(0, 0, 8000, 5000), true)}
+  ${wallOf(TURNS[0]!, "g0", ROUND)}
+  room id=hall polygon ${run(TURNS[0]!, [[0, 0], [8000, 0], ...comb, [0, 5000]])} label "H" uses hall
+  room id=terrace at (8000,0) size 3000x5000 label "T" uses living
+  door id=td on shell at 10500 width 900
+  door id=front on shell at 500 width 900
+  door id=back on shell at 17000 width 900
+  ${Array.from({ length: doors }, (_, i) => `door id=x${i} on shell at ${1200 + i * 25} width 20`).join("\n  ")}
+}`;
+    };
+    takeCourtWork();
+    expect(Object.keys(closedOf(src(200, 10)))).toEqual(["back"]);
+    expect(takeCourtWork().floor).toBeLessThanOrEqual(MAX_FLOOR_WORK);
+    expect(closedOf(src(200, 200))).toEqual({});
+    expect(takeCourtWork().floor).toBeLessThanOrEqual(MAX_FLOOR_WORK);
+  }, 30_000);
+  it("past a hint's share `suggest` may offer a door onto a court that `describe` calls closed", () => {
+    /** A house with a door onto its yard alone, whose far wall has 1,000 edges, and `n` rooms upstairs. */
+    const src = (n: number): string => {
+      const teeth = Array.from({ length: 500 }, (_, i): P[] => [
+        [8000 - 16 * i, 11000],
+        [7992 - 16 * i, 10800],
+      ]).flat();
+      return levels(
+        `${wallOf(TURNS[0]!, "shell", box(0, 0, 8000, 5000), true)}
+    ${wallOf(TURNS[0]!, "g0", [[8000, 5000], ...teeth, [0, 11000], [0, 5000]], false, "exterior thickness 4")}
+    room id=hall at (0,0) size 8000x5000 label "H" uses hall
+    door id=back on shell at 15000 width 900`,
+        `for i in 0..${n - 1} { room at (20000+(i%40)*1000, floor(i/40)*1000) size 1000x1000 label "R" uses storage }`,
+      );
+    };
+    const offered = (n: number): boolean[] =>
+      suggestTopology(src(n))
+        .filter((x) => x.code === "W_NO_ENTRANCE")
+        .flatMap((x) => x.candidates)
+        .map((c) => {
+          const done = src(n).replace(/(door id=back.*)/, `$1\n    ${c.insertText}`);
+          return describePlan(done).levels![0]!.access.hasEntrance;
+        });
+    expect(describePlan(src(1500)).levels![0]!.access.edges[0]!.closedGround).toBe("@back");
+    const few = offered(1);
+    expect(few.length).toBeGreaterThan(0);
+    expect(few).not.toContain(false);
+    // The lines are not read there, so one of the places offered is on the court.
+    expect(offered(1500)).toContain(false);
+  }, 30_000);
+});
