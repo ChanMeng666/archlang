@@ -108,7 +108,7 @@ import { piecesOf } from "../../vertical.js";
 import { ownedSpan } from "../../diagnostic-owner.js";
 import type { LintContext, LintRule } from "../context.js";
 import { type GapEnds, type OrderedEnd, type PlacedGaps, placeGaps } from "../gap-places.js";
-import type { StepStop } from "../plan-steps.js";
+import { drawStorey, type StepStop } from "../plan-steps.js";
 import { FREE_PAIR_STEPS, pairAllowance, storeyAllowance } from "../storey-allowance.js";
 import { meterStorey, payReads } from "../storey-steps.js";
 import { DOOR_HEAD } from "../../datum.js";
@@ -1833,7 +1833,7 @@ function gapsBetween(ends: readonly RingGap[0][], straightShells: readonly boole
 }
 
 /**
- * {@link placeGaps} over the storey's open shells, on the plan's step meter: `undefined` where nearness alone pairs the
+ * {@link placeGaps} over the storey's open shells, drawn from the plan's steps and not noted to the analysis tally: `undefined` where nearness alone pairs the
  * ends ({@link gapsBetween}). Past the budget, which the coverage report says, and
  * where no end stands at a gap of a room's outline, the ends are paired as they always were.
  */
@@ -1844,7 +1844,7 @@ function placedGaps(
   open: readonly RRoom[],
 ): PlacedGaps | undefined {
   const tall = new Set(ctx.ir.walls.filter((w) => w.category === "exterior" && w.height >= DOOR_HEAD).map((w) => w.id));
-  const run = meterStorey(ctx.building.planSteps, 0, () => {
+  const run = drawStorey(ctx.building.planSteps, 0, () => {
     const rings = open.map((r) => roomRing(ctx.roomRects.get(r.id)!));
     const segs = ctx.wallSegs.filter((s) => tall.has(s.wallId) && s.thickness > 0);
     const gaps = placeGaps(ends, straight, rings, segs);
@@ -2026,7 +2026,7 @@ export const exteriorRingOpen: LintRule = {
     };
     const indoors = (e: ShellEnd, to: Point): boolean => roof?.closed === true && !groundOnWay(roof.air, e, to);
     const settled = placed
-      ? meterStorey(ctx.building.planSteps, 0, () =>
+      ? drawStorey(ctx.building.planSteps, 0, () =>
           placed.settle({
             open,
             reaches,
