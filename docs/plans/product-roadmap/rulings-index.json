@@ -443,6 +443,7 @@
     {"id":"RM-D440","question":"第二波要不要发一版","ruling":"所有者同意（2026-12-25）：","section":"§6.166","anchor":"rm-d440","supersedes":[],"supersededBy":[]},
     {"id":"RM-D441","question":"ADR 0032 的两行要不要改","ruling":"所有者交给协调者定（2026-12-25）：","section":"§6.166","anchor":"rm-d441","supersedes":[],"supersededBy":[]},
     {"id":"RM-D442","question":"这一阶段何时停","ruling":"所有者决定（2026-12-25）：","section":"§6.166","anchor":"rm-d442","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D443","question":"#2435 要不要抬一个画图工作量上限","ruling":"所有者同意（2026-12-26）：","section":"§6.166","anchor":"rm-d443","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D443","question":"#2435 要不要抬一个画图工作量上限","ruling":"所有者同意（2026-12-26）：","section":"§6.166","anchor":"rm-d443","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D444","question":"怎样采纳本次跨产品的 47 项建议","ruling":"所有者决定（2026-12-26）","section":"§6.167","anchor":"rm-d444","supersedes":[],"supersededBy":[]}
   ]
 }
