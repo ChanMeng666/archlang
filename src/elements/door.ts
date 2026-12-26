@@ -585,11 +585,13 @@ export const door: ElementDef = {
         word: "lift",
         rank: 6,
         // On the line only, never before `=` or `(`, so a component or a binding named `lift` stays one. It is
-        // looked for (AF4) on a `garage` door alone, the kind that takes it; on any other it is read to be refused.
+        // looked for (AF4) on a `garage` door alone, the kind that takes it; on any other, only the whole clause
+        // (`lift standard`) is read, to be refused by name, and a `lift` alone is the name it was.
         // A plugin's element named `lift` keeps its statement, as one named `verge` does beside a roof.
         at: () =>
           !ctx.isStatementStart("lift") &&
-          (doorKind === "garage" || ctx.peek().value === "lift") &&
+          (doorKind === "garage" ||
+            (ctx.peek().value === "lift" && (DOOR_LIFTS as readonly string[]).includes(ctx.peek(1).value))) &&
           isClause(ctx, "lift"),
         read(keep) {
           const { start } = ctx.next();

@@ -42,6 +42,16 @@ suite("rule 4: `lift` stays a name", () => {
     expect(lifts(src).every((l) => l === undefined)).toBe(true);
   });
 
+  it("a parse error offers `lift` where a garage door is read, and not beside a kind that refuses it", () => {
+    const offered = (kind: string): string[] | undefined =>
+      compile(plan(`${HALL}\n  door ${kind} at (2775,120) width 900 zzq`), { noCache: true }).diagnostics[0]?.expected;
+    expect(offered("garage")).toContain("lift");
+    for (const kind of ["hinged", "sliding", "barn"]) {
+      expect(offered(kind), kind).toContain("head");
+      expect(offered(kind), kind).not.toContain("lift");
+    }
+  });
+
   it("a plugin's element `lift` after a door on one line keeps its statement", () => {
     const seen: string[] = [];
     const lift = registerElement({
