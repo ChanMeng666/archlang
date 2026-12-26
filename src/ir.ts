@@ -1917,6 +1917,8 @@ function resolveBody(
           );
         e.resolved = r;
         entryOf.set(r, e);
+        // A write added from here on needs its case in `stampable` (`src/plugin-shape-check.ts`): a plugin's
+        // element may be frozen.
         // An instance's element in its own frame names its instance too (RM9.122 (2)).
         if (e.frame) elementFrames.set(r, e.frame);
         markPlacement(r, e.node, e.fromStrip === true);

@@ -238,7 +238,7 @@ function syncScroll(): void {
 // `toBase64Url` and `PLAYGROUND_EDIT_FLAG` handed in), so it must stay PLAIN JS — no `as`, no
 // `!`, no type annotations inside, and no other free name. (2) the docs E2E
 // (`docs-site/e2e/archlive.spec.ts`) decodes the button's real href through
-// `playground/src/share.ts`, so the scheme is checked at runtime too.
+// `playground/src/share.ts` and reads its flag through `playground/src/share-write.ts`, so the scheme is checked at runtime too.
 //
 // `&edit` after the plan opens the playground in edit mode, the source beside the drawing:
 // a reader who presses "Open in playground" under a code pane came to change it. The

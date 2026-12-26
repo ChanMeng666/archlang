@@ -1,7 +1,8 @@
 /**
  * How much of a room edge the walls back: the runs one edge's walls cover ({@link edgeWallCover}) and the
  * widest gap round an arc-edged ring ({@link largestPerimeterGapEdges}). Apart from `analyze.ts` because the
- * playground's compiler chunk takes whole files (`src/compile-path.ts`) and no drawing measures either
+ * playground's compiler chunk takes whole files (`src/compile-path.ts`) and of the drawings
+ * only an accessible one measures either, for its caption (`src/describe/caption.ts`), which that chunk leaves out
  * (card RM9.598).
  */
 

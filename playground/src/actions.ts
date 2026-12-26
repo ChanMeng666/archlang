@@ -291,7 +291,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     await updateHash(getSource(), isEditing, is3d, ctx.getLinkLevel);
     const full = fullLink();
     const storey = ctx.getShortLinkLevel();
-    // The server call can take a few seconds (share.ts's timeout): say so while it runs.
+    // The server call can take a few seconds (share-write.ts's timeout): say so while it runs.
     working("Making a short link…");
     let short: string | null;
     try {

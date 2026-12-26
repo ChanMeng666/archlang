@@ -93,7 +93,7 @@ describe("the edit-mode flag", () => {
   });
 
   it("index.html's head script reads the flag, and the saved draft, by the same rules", () => {
-    // The head script sets the mode before the first paint, so it cannot import share.ts: it
+    // The head script sets the mode before the first paint, so it cannot import share-write.ts: it
     // carries its own regex and storage key, held here to the module's.
     const html = readFileSync("playground/index.html", "utf8");
     const mode = /root\.dataset\.mode = \/(.+?)\/\.test\(hash\)/.exec(html);

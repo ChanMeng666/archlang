@@ -7,7 +7,7 @@
  * playground page, its short-link Worker, the hosted MCP Worker and the docs widget all import
  * it, so it needs no pin against itself. What is still duplicated, and pinned here:
  *
- *   1. `playground/src/share.ts` `encodeSrc` — CANONICAL encoder (`CompressionStream`). The
+ *   1. `playground/src/share-write.ts` `encodeSrc` — CANONICAL encoder (`CompressionStream`). The
  *      playground and the embed page mint with it.
  *   2. `src/cli/share-codec.mjs` — the one Node encoder (`zlib`, because Node 18's
  *      `CompressionStream` has no deflate-raw) and the one sync Node decoder. `scripts/gen-permalink.mjs`
@@ -23,7 +23,7 @@
  * instead of base64url, a stray `=` pad) would mint links the playground silently fails to
  * decode, and the reader just sees an empty editor; this test IS the weld.
  *
- * The pinned hashes below were produced by `playground/src/share.ts` and must never drift: a
+ * The pinned hashes below were produced by `playground/src/share-write.ts` and must never drift: a
  * changed expectation means the SCHEME changed, which breaks every link ever shared. When the
  * decode side was hoisted into the share subpath, the base64url copies it replaced were deleted
  * (the playground's pair, the short-link Worker's decode loop, the docs widget's encode loops)
@@ -81,9 +81,9 @@ const HAS_DEFLATE_RAW = (() => {
 })();
 
 /**
- * Pinned scheme fixtures. `z` is the compressed payload `share.ts` emits for `source`;
+ * Pinned scheme fixtures. `z` is the compressed payload `share-write.ts` emits for `source`;
  * `raw` is the legacy uncompressed payload (base64url of the UTF-8 bytes) it falls back to.
- * Both were produced BY `playground/src/share.ts` — regenerate them only for a deliberate,
+ * Both were produced BY `playground/src/share-write.ts` — regenerate them only for a deliberate,
  * link-breaking scheme change, never to green this suite.
  */
 const FIXTURES: ReadonlyArray<{ name: string; source: string; z: string; raw: string }> = [
@@ -127,7 +127,7 @@ const FIXTURES: ReadonlyArray<{ name: string; source: string; z: string; raw: st
 const expectedZ = (f: (typeof FIXTURES)[number], level?: number): string =>
   PINNED_ZLIB ? f.z : deflateRawSync(f.source, { level }).toString("base64url");
 
-/** The payload `share.ts` produces on THIS Node — compressed when it can, legacy otherwise. */
+/** The payload `share-write.ts` produces on THIS Node — compressed when it can, legacy otherwise. */
 const expectedHash = (f: (typeof FIXTURES)[number]): string =>
   HAS_DEFLATE_RAW ? `#z=${expectedZ(f)}` : `#src=${f.raw}`;
 
@@ -177,7 +177,7 @@ function archLiveCodec(): (src: string) => Promise<string> {
   return async (src: string) => (await loaded).default({ value: src }, toBase64Url, PLAYGROUND_EDIT_FLAG);
 }
 
-describe("the #z= share scheme is pinned (playground/src/share.ts is canonical)", () => {
+describe("the #z= share scheme is pinned (playground/src/share-write.ts is canonical)", () => {
   it.runIf(process.env.CI)("the zlib canary still holds in CI, where every pin applies", () => {
     expect(CANARY_HOLDS, "test/helpers/zlib-bytes.ts: re-take the canary, or the pins stop applying outside CI").toBe(
       true,
@@ -187,7 +187,7 @@ describe("the #z= share scheme is pinned (playground/src/share.ts is canonical)"
   it.each(FIXTURES)("$name encodes to its pinned hash", async (f) => {
     expect(
       await encodeSrc(f.source),
-      `playground/src/share.ts changed what it emits for a pinned fixture. The \`#z=\` payload is a ` +
+      `playground/src/share-write.ts changed what it emits for a pinned fixture. The \`#z=\` payload is a ` +
         `PUBLIC, permanent format: every permalink ever shared (incl. README.md's) decodes through it. ` +
         `Only update these fixtures for a deliberate scheme change.`,
     ).toBe(expectedHash(f));
@@ -225,11 +225,11 @@ describe(`${GEN_PERMALINK} mints hashes in the canonical scheme`, () => {
     expect(r.stderr).toContain("usage:");
   });
 
-  it.each(FIXTURES)("$name gets the same payload as share.ts", (f) => {
+  it.each(FIXTURES)("$name gets the same payload as share-write.ts", (f) => {
     const { url } = genPermalink(f.source);
     expect(
       url.slice(`${PLAYGROUND}/#`.length),
-      `${GEN_PERMALINK} and playground/src/share.ts disagree on the \`#z=\` payload for a pinned ` +
+      `${GEN_PERMALINK} and playground/src/share-write.ts disagree on the \`#z=\` payload for a pinned ` +
         `fixture. The generator mints the README's permalinks and the playground decodes them, so ` +
         `the two must speak one scheme — fix whichever copy moved.`,
     ).toBe(`z=${expectedZ(f, 9)}`);
@@ -252,12 +252,12 @@ describe(`${GEN_PERMALINK} mints hashes in the canonical scheme`, () => {
 describe(`${ARCHLIVE}'s inline codec matches the canonical one`, () => {
   const encode = archLiveCodec();
 
-  it.each(FIXTURES)("$name links to the same hash share.ts would produce, opening the editor", async (f) => {
-    // The plan token is share.ts's byte for byte; `&edit` after it opens the playground in edit
+  it.each(FIXTURES)("$name links to the same hash share-write.ts would produce, opening the editor", async (f) => {
+    // The plan token is share-write.ts's byte for byte; `&edit` after it opens the playground in edit
     // mode (a code pane's "Open in playground" is a request to change the plan).
     expect(
       await encode(f.source),
-      `The docs widget's inline \`playgroundUrl()\` no longer agrees with playground/src/share.ts. ` +
+      `The docs widget's inline \`playgroundUrl()\` no longer agrees with playground/src/share-write.ts. ` +
         `Its "Open in playground" button would mint a link the playground cannot read. Re-sync the ` +
         `copy in ${ARCHLIVE} (its deflate step is its own; base64url and the flag are the share subpath's).`,
     ).toBe(`${PLAYGROUND}/${setEditFlag(expectedHash(f), true)}`);

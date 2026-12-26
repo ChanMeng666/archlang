@@ -6,7 +6,7 @@
  * hold for that to be true, and NOTHING checked any of them: the SSR'd fallback has to swap
  * to a live editor on mount, an edit has to recompile, and "Open in Playground" has to mint
  * a link the playground can actually decode. The last one matters most: the `#z=` codec is
- * duplicated THREE times in this repo (playground/src/share.ts, scripts/gen-permalink.mjs
+ * duplicated THREE times in this repo (playground/src/share-write.ts, scripts/gen-permalink.mjs
  * and this component's inline copy), and `test/share-codec.test.ts` welds the copies by
  * extracting this one's body and evaluating it. That is a static check. This is the runtime
  * one — the real button, in the real bundle, decoded by the playground's real codec.
