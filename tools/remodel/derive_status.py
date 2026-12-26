@@ -124,6 +124,8 @@ def place(row):
 def wall_names(walls):
     """The walls of one storey, each with the name `impact` gives it."""
     rings = list(dict.fromkeys(w["id"].split("~")[0] for w in walls if w.get("ring") == "inner"))
+    # An exterior wall says which placed component it is of where the storey has more than one.
+    several = len({w.get("instance") for w in walls if w.get("ring") == "outer"}) > 1
     for wall in walls:
         if wall["source"] != "rooms":
             yield wall["id"], wall
@@ -138,6 +140,7 @@ def wall_names(walls):
             name += f" (courtyard {rings.index(ring) + 1})" if len(rings) > 1 else ""
         else:
             name = "the exterior wall derived from the rooms"
+            name += f" in {wall['instance']}" if several and "instance" in wall else ""
         yield name + (f" (run {run})" if run else ""), wall
 
 
