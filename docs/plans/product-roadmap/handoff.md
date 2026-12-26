@@ -7,7 +7,7 @@
 ## 1. 位置
 
 - **RM-D27（所有者）：** 阶段日期不挡任何卡的开工或合并，卡在真实依赖满足时开工。仍成立：铁律；每次发布要所有者对那一次的决定（`docs/agents/iron-laws.md` § Owner policies）；动铁律或 ADR 的设计裁定与主版本的依赖升级归所有者；CI 绿是合并证据。
-- 1.78.0 已发布（[RM-D440](rulings.md#rm-d440)，已用完）；#2429 起合入的（#2429、#2428、#2434、#2431、#2436）还没到用户手里：**下次发布要所有者新的决定**，按 RM-D386 的流程走（`npm run release:ship`）。 eval 暂不复测（RM-D185）；ArchCanvas 的核心升级由所有者暂缓。
+- 1.79.0 已发布（2026-12-26，[RM-D449](rulings.md#rm-d449)，已用完）；其后合入的还没到用户手里：**下次发布要所有者新的决定**，按 RM-D386 的流程走（`npm run release:ship`）。 eval 暂不复测（RM-D185）；ArchCanvas 的核心升级由所有者暂缓。
 
 ## 2. 下一步
 
@@ -21,14 +21,12 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 先做 | [RM9.593](cards.md#rm9-593)；[RM9.605](cards.md#rm9-605)（净面积，另行实施）；[RM9.587](cards.md#rm9-587)、[RM9.597](cards.md#rm9-597) | `src/`、`scripts/` |
-| 核心 | [RM9.600](cards.md#rm9-600)；[RM9.598](cards.md#rm9-598)（嵌入页余 7,575 字节）；[RM9.586](cards.md#rm9-586)、[RM9.590](cards.md#rm9-590) | `src/geometry/`、`src/analyze/` |
-| 检查 | [RM9.581](cards.md#rm9-581)、[RM9.594](cards.md#rm9-594) | `src/lint/` |
-| 3D | [RM9.584](cards.md#rm9-584)（先核 #2431 已修的楼梯） | `mesh/` |
-| MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后量）；[RM9.589](cards.md#rm9-589)、[RM9.585](cards.md#rm9-585)；[RM4.2](cards.md#rm4-2)、[RM7.1](cards.md#rm7-1) 余下 | `packages/mcp-worker/`、`src/export/` |
-| 命令行与编辑器 | [RM9.582](cards.md#rm9-582)、[RM9.583](cards.md#rm9-583)；[RM2.3](cards.md#rm2-3) 余下；[RM9.592](cards.md#rm9-592)、[RM9.595](cards.md#rm9-595) | `src/cli/`、`src/lsp.ts` |
-| 测试 | [RM9.599](cards.md#rm9-599)（vitest 4，安全提醒）；[RM9.603](cards.md#rm9-603)、[RM9.601](cards.md#rm9-601)、[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
-| 到期再做 | [RM9.340](cards.md#rm9-340)（2026-12-30 起） | `src/geometry/` |
+| 核心 | [RM9.340](cards.md#rm9-340) 余净空、3D；[RM9.613](cards.md#rm9-613)；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/geometry/`、`src/analyze/` |
+| 检查 | [RM9.581](cards.md#rm9-581)、[RM9.594](cards.md#rm9-594)；[RM9.612](cards.md#rm9-612) | `src/lint/` |
+| MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后量）；[RM4.2](cards.md#rm4-2)、[RM7.1](cards.md#rm7-1) 余下 | `packages/mcp-worker/`、`src/export/` |
+| 命令行与编辑器 | [RM9.595](cards.md#rm9-595)、[RM9.592](cards.md#rm9-592) | `src/cli/`、`src/lsp.ts` |
+| 其他新卡 | [RM9.607](cards.md#rm9-607)、[RM9.608](cards.md#rm9-608)、[RM9.609](cards.md#rm9-609)、[RM9.611](cards.md#rm9-611) | 见各卡 |
+| 测试 | [RM9.599](cards.md#rm9-599)（vitest 4，等 2.0 不再支持 Node 18）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 

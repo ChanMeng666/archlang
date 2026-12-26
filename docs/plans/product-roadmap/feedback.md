@@ -42,20 +42,20 @@
 
 | 线程 | 对方最后留言（UTC） | 我们最后答复 | 欠什么 | 卡 | 何时再去回复 |
 |---|---|---|---|---|---|
-| [#1909](https://github.com/ChanMeng666/archlang/issues/1909) 与现状图比较，gerontec | 12-26 10:11 | 12-26 | 已合，已随 1.76.0 发布：屋面与屋面窗的比较（#2093）、改名后墙的配对（#2114）、写明比了哪些楼层（#2121）；推导状态的设计稿（#2100）。逐层比较已随 1.78.0 发布，他用两栋真实住宅确认。欠推导状态的示范（#2455） | [RM9.381](cards.md#rm9-381)、[RM9.308](cards.md#rm9-308)、[RM9.309](cards.md#rm9-309)、[RM9.606](cards.md#rm9-606) | 12-24 [已告诉对方](https://github.com/ChanMeng666/archlang/issues/1909#issuecomment-8026272342)并贴设计稿。欠各楼层的比较（RM2.3）；落地才关 |
-| [#1980](https://github.com/ChanMeng666/archlang/issues/1980) 工业提升门，gerontec | 12-20（开帖） | 12-26 | 设计稿已合（#2089），问题已定（RM-D397）。所有者定现在就做（RM-D448），已在 issue 上说明；子句与平面在 #2457，之后是净空与 3D | [RM9.340](cards.md#rm9-340)（RM-D367） | 12-24 [已贴设计稿](https://github.com/ChanMeng666/archlang/issues/1980#issuecomment-8026272967)，请他按真门核对，12-26 [说明现在就做](https://github.com/ChanMeng666/archlang/issues/1980#issuecomment-8090486995)。发布后告诉他并关 |
+| [#1909](https://github.com/ChanMeng666/archlang/issues/1909) 与现状图比较，gerontec | 12-26 10:11 | 12-26 | 已合，已随 1.76.0 发布：屋面与屋面窗的比较（#2093）、改名后墙的配对（#2114）、写明比了哪些楼层（#2121）；推导状态的设计稿（#2100）。逐层比较已随 1.78.0 发布，他用两栋真实住宅确认。推导状态的示范已合（#2455） | [RM9.381](cards.md#rm9-381)、[RM9.308](cards.md#rm9-308)、[RM9.309](cards.md#rm9-309)、[RM9.606](cards.md#rm9-606) | 12-24 [已告诉对方](https://github.com/ChanMeng666/archlang/issues/1909#issuecomment-8026272342)并贴设计稿。欠各楼层的比较（RM2.3）；落地才关 |
+| [#1980](https://github.com/ChanMeng666/archlang/issues/1980) 工业提升门，gerontec | 12-20（开帖） | 12-26 | 设计稿已合（#2089），问题已定（RM-D397）。所有者定现在就做（RM-D448），已在 issue 上说明；子句与平面已合（#2457），欠净空与 3D，三步都发布后告诉他并关闭 | [RM9.340](cards.md#rm9-340)（RM-D367） | 12-24 [已贴设计稿](https://github.com/ChanMeng666/archlang/issues/1980#issuecomment-8026272967)，请他按真门核对，12-26 [说明现在就做](https://github.com/ChanMeng666/archlang/issues/1980#issuecomment-8090486995)。发布后告诉他并关 |
 | [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-24 | 设计稿已合（#2094），问题已定（RM-D397）。三步都已合到 `main`（#2174、#2190、#2200），已随 1.76.0 发布：`steps` 子句、平面图、高差读数与 3D | [RM9.410](cards.md#rm9-410)、[RM9.432](cards.md#rm9-432) | 12-24 [已告诉对方](https://github.com/ChanMeng666/archlang/discussions/1587#discussioncomment-20687594)写法与读数，请他按测量核对。已随 1.76.0 发布并告知 |
-| [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-04 | Plan JSON 带上 `keep`，他的编辑器要用（`dims` 已有，他在 PR 正文里确认） | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | 落地时 |
-| [讨论 #2060](https://github.com/ChanMeng666/archlang/discussions/2060) 按内净尺寸写房间，cweiske | 12-23 05:36 | 12-23 | 已给可用的写法，也答了他的长例子。欠净尺寸的语法 | [RM9.87](cards.md#rm9-87) | 落地时 |
+| [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-04 | Plan JSON 带上 `keep`，他的编辑器要用（`dims` 已有，他在 PR 正文里确认） | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | `keep` 随 #2453 合入，发布后告诉他 |
+| [讨论 #2060](https://github.com/ChanMeng666/archlang/discussions/2060) 按内净尺寸写房间，cweiske | 12-23 05:36 | 12-26 | 已给可用的写法，也答了他的长例子。净尺寸写法 `clear` 已随 1.79.0 发布并[告诉他](https://github.com/ChanMeng666/archlang/discussions/2060#discussioncomment-20768501) | [RM9.87](cards.md#rm9-87) | — |
 | [讨论 #1924](https://github.com/ChanMeng666/archlang/discussions/1924) 真实住宅展示，gerontec | 12-23 08:00 | 12-23 | 他已把两栋房子换到不含街名的网址：[archlang-houses](https://gerontec.github.io/archlang-houses/)。链接已合到 `main`（#2157） | [RM9.423](cards.md#rm9-423) | 12-23 已[告诉对方](https://github.com/ChanMeng666/archlang/discussions/1924#discussioncomment-20660335)两栋都已上线，并问 #1383 那张停车测试图里的街名要不要也换掉。对方答复前不改那两个文件 |
 
 ## 等对方
 
 | 线程 | 对方最后留言（UTC） | 我们最后答复 | 等什么 | 卡 |
 |---|---|---|---|---|
-| [#2332](https://github.com/ChanMeng666/archlang/issues/2332) 墙的自由端止于端点，LB-Mike | 12-25 23:34（#2435） | 12-26 | 对方的 PR #2435 已合（2026-12-26）；还没发布，发布后告诉对方 | [RM9.510](cards.md#rm9-510) |
+| [#2332](https://github.com/ChanMeng666/archlang/issues/2332) 墙的自由端止于端点，LB-Mike | 12-25 23:34（#2435） | 12-26 | 对方的 PR #2435 已合（2026-12-26）；已随 1.79.0 发布并[告诉对方](https://github.com/ChanMeng666/archlang/issues/2332#issuecomment-8093503488)，不欠 | [RM9.510](cards.md#rm9-510) |
 | [讨论 #1575](https://github.com/ChanMeng666/archlang/discussions/1575) 真实住宅的缺口清单，gerontec | 12-14（开帖） | 12-22 | 剩下的几项里哪一项最痛；其中单层 3D 导出已合（#2086），已随 1.76.0 发布 | [RM9.411](cards.md#rm9-411)、[RM9.412](cards.md#rm9-412) |
-| [#2458](https://github.com/ChanMeng666/archlang/issues/2458) 3D 事实行把门厅、地窖都数成房间，gerontec | 12-26 10:18（开帖） | 12-26 | 欢迎他提 PR，口径已定；到 2027-01-02 没有就由我们做 | [RM9.610](cards.md#rm9-610) |
+| [#2458](https://github.com/ChanMeng666/archlang/issues/2458) 3D 事实行把门厅、地窖都数成房间，gerontec | 12-26 10:18（开帖） | 12-26 | 他的 PR #2460 已审过，随它关闭 | [RM9.610](cards.md#rm9-610) |
 
 ## 已结
 
