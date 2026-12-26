@@ -18,7 +18,7 @@
  * of its report ({@link ScopeTrace.read}), which counts on. The maps are held by the caller of
  * {@link traceScopes} alone and go with it.
  */
-import type { ComponentDef, Statement } from "./ast.js";
+import type { Statement } from "./ast.js";
 import { exprChildren } from "./cursor.js";
 import { type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
 import type { ResolvedPlan } from "./ir.js";
@@ -36,8 +36,8 @@ export interface Binding {
   placed: boolean;
   /** The statement that made it: its `let`, `for`, `place` or call. */
   stmt: Statement;
-  /** The enclosing definition (caller for an argument), module path for a fallback, or neither at plan level. */
-  component: ComponentDef | string | undefined;
+  /** The file of that statement (the caller for an argument). Equal sources share a parsed statement. */
+  file: string | undefined;
   /** The import name under which the binding ran, including a parameter of that import. */
   alias: string | undefined;
   /** Every expression that gave it a value. */
@@ -209,7 +209,7 @@ export class ScopeTrace {
     expr: Expr | undefined,
     stmt: Statement,
     from: ScopeLike,
-    component: ComponentDef | string | undefined,
+    file: string | undefined,
     alias: string | undefined,
   ): void {
     if (this.exhausted) return;
@@ -226,7 +226,7 @@ export class ScopeTrace {
       const placed = stmt.kind === "place";
       // One unit for the import-specific list entry the comparison will index this binding under.
       if (alias !== undefined && !this.spend(1)) return;
-      b = { name, placed, stmt, component, alias, exprs: new Set(), values: [], sources: [], seq };
+      b = { name, placed, stmt, file, alias, exprs: new Set(), values: [], sources: [], seq };
       vars.set(name, b);
       this.open.bindings.push(b);
     }
@@ -244,11 +244,11 @@ export class ScopeTrace {
     params: readonly string[],
     call: Statement & { args: readonly Expr[] },
     from: ScopeLike,
-    component: ComponentDef | string | undefined,
+    file: string | undefined,
     alias: string | undefined,
   ): void {
     for (const [i, p] of params.entries())
-      this.bind(scope, p, scope.vars.get(p)!, call.args[i], call, from, component, alias);
+      this.bind(scope, p, scope.vars.get(p)!, call.args[i], call, from, file, alias);
   }
 
   /** The scope an imported component's names fall back to, once its module has run. */

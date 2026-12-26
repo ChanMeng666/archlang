@@ -52,7 +52,7 @@ import { type Edge, edgeEnd, edgeStart, loopWinding, PointInterner, pointKey } f
 import type { GridBox } from "../geometry/grid-index.js";
 import { circleCircle, lineCircleParams, meetLines, reverseArc } from "../geometry/intersect.js";
 import { distPointToSegment } from "../geometry/polygon.js";
-import { boxesMeet, type Curve, lineBox } from "./net-area.js";
+import { boxesMeet, lineBox } from "./net-area.js";
 import type { FacePiece } from "./wall-faces.js";
 import { pushAll } from "../many.js";
 
@@ -147,15 +147,6 @@ function directed(fp: FacePiece): DirectedEdge {
     edge = { t: "arc", arc: forward ? sub : reverseArc(sub) };
   }
   return { edge, box: edgeBox(edge), signed: piece.signed, from: fp };
-}
-
-/** The directed boundary of the entire empty floor. Winding sums over edges in any order,
- *  so an intersection needs neither connected components nor another walk of the rooms. */
-export function unassignedCurves(pieces: readonly FacePiece[]): Curve[] {
-  return pieces.map((p) => {
-    const { edge, box } = directed(p);
-    return { ...edge, box };
-  });
 }
 
 /**

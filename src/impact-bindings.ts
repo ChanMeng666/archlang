@@ -47,8 +47,8 @@ interface Group {
 /** One side: its source's bindings, and the trace of its resolution. */
 export interface BindingSide {
   groups: Map<string, Group>;
-  /** A repeated whole-file import shares both file and statements, but each alias has its own definition. */
-  groupOf: Map<Binding["component"], Map<Statement, Map<string, string>>>;
+  /** Source file first: two identical modules share the parser's statements, including their calls. */
+  groupOf: Map<string | undefined, Map<Statement, Map<string, string>>>;
   texts: Map<Statement, string>;
   trace: ScopeTrace;
   /** The storeys, by number (`undefined`: a plan with no `level`). */
@@ -94,6 +94,9 @@ export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<Componen
       }
     return out;
   });
+  // One module body per file on both sides, independent of which alias was declared first.
+  // Its lazy fallback uses the very same statements. Only executed calls split by import path.
+  const modules = new Map<string, number>();
   const many = new Set<string>();
   for (const side of sides) {
     const seen = new Set<string>();
@@ -102,6 +105,11 @@ export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<Componen
   for (const side of sides) {
     const turns = new Map<string, number>();
     for (const d of side.values()) {
+      if (d.def.wholeFile && d.def.file !== undefined) {
+        if (!modules.has(d.def.file)) modules.set(d.def.file, modules.size);
+        d.key = `module:${modules.get(d.def.file)}`;
+        continue;
+      }
       if (!many.has(d.def.name)) continue;
       const at = `${d.def.name}\u0001${d.def.file ?? ""}`;
       const n = turns.get(at) ?? 0;
@@ -122,7 +130,7 @@ export function bindingSide(
 ): BindingSide {
   const side: BindingSide = { groups: new Map(), groupOf: new Map(), texts: new Map(), trace, storeys };
   const bind = (
-    component: ComponentDef | undefined,
+    file: string | undefined,
     s: Statement,
     at: string,
     name: string,
@@ -138,36 +146,32 @@ export function bindingSide(
       topText: prev?.topText || (top ? text : ""),
       anyText: prev?.anyText || text,
     });
-    let statements = side.groupOf.get(component);
+    let statements = side.groupOf.get(file);
     if (!statements) {
       statements = new Map();
-      side.groupOf.set(component, statements);
-      // A named component may lazily run the module's top-level lets even when its
-      // whole-file import is never placed. That fallback runs once for the file.
-      if (component?.wholeFile && component.file && !side.groupOf.has(component.file))
-        side.groupOf.set(component.file, statements);
+      side.groupOf.set(file, statements);
     }
     const of = statements.get(s) ?? new Map<string, string>();
     statements.set(s, of.set(name, id));
   };
   // `at` is the path of the block a statement stands in; `up` the paths round it, innermost first.
   const walk = (body: readonly Statement[], at: string, up: readonly string[], within?: Defined): void => {
-    const component = within?.def;
+    const file = within?.def.file;
     const map = within?.map ?? plan.components;
     const count = new Map<string, number>();
     for (const s of body) {
       if (s.kind === "let") {
-        const text = component?.file === undefined ? letText(source, s) : "";
+        const text = file === undefined ? letText(source, s) : "";
         side.texts.set(s, text);
-        bind(component, s, at, s.name, `let:${keyOf(s.value)}`, text, at === "");
+        bind(file, s, at, s.name, `let:${keyOf(s.value)}`, text, at === "");
       } else if (s.kind === "assign") {
         const owner = up.find((p) => side.groups.has(`${p}\u0000${s.name}`)) ?? at;
-        bind(component, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
+        bind(file, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
       } else if (s.kind === "place" || s.kind === "instance") {
         const def = map.get(s.name);
         def?.params.forEach((p, k) => {
           const a = s.args[k];
-          bind(component, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
+          bind(file, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
         });
       }
       // A `zone` opens no scope: its bindings are those of the block it stands in.
@@ -177,13 +181,20 @@ export function bindingSide(
         const n = (count.get(kind) ?? 0) + (zone ? 0 : 1);
         count.set(kind, n);
         const inner = zone ? at : `${at}/${kind}#${n}`;
-        if (s.kind === "for") bind(component, s, inner, s.varName, `for:${keyOf(s.iter)}`, "", false);
+        if (s.kind === "for") bind(file, s, inner, s.varName, `for:${keyOf(s.iter)}`, "", false);
         walk(b, inner, zone ? up : [inner, ...up], within);
       }
     }
   };
   walk(plan.body, "", [""]);
-  for (const d of defs.values()) walk(d.def.body, `component ${d.key}`, [`component ${d.key}`], d);
+  const walked = new Set<string>();
+  for (const d of defs.values()) {
+    if (d.def.wholeFile) {
+      if (walked.has(d.key)) continue;
+      walked.add(d.key);
+    }
+    walk(d.def.body, `component ${d.key}`, [`component ${d.key}`], d);
+  }
   return side;
 }
 
@@ -359,15 +370,11 @@ export class BindingChanges {
   }
 
   /**
-   * Match calls on one storey. First keep the calls that still use the same import, in order.
-   * Then pair the rest in execution order: an import may have been renamed, split or combined.
-   * Unchanged alias order (including loops) needs no second index.
+   * Pair the same number of calls by position, even if one alias took the other's place.
+   * With insertions or removals keep surviving aliases first, then pair leftovers in order.
    */
   private align(xs: Binding[], ys: Binding[]): Array<Binding | undefined> {
-    const n = Math.min(xs.length, ys.length);
-    let i = 0;
-    while (i < n && xs[i]!.alias === ys[i]!.alias) i++;
-    if (i === n) return ys;
+    if (xs.length === ys.length) return ys;
     // Pay before retaining each index, match and used entry, including unmatched calls.
     if (!this.A.trace.spend(xs.length) || !this.B.trace.spend(2 * ys.length)) return [];
     const queues = new Map<Binding["alias"], { calls: Binding[]; next: number }>();
@@ -400,7 +407,7 @@ export class BindingChanges {
       let k = 0;
       for (const [, storey] of [...side.storeys].sort(([p], [q]) => (p ?? 0) - (q ?? 0))) {
         for (const x of storey.bindings) {
-          const id = side.groupOf.get(x.component)?.get(x.stmt)?.get(x.name);
+          const id = side.groupOf.get(x.file)?.get(x.stmt)?.get(x.name);
           if (id === undefined) continue;
           let levels = out.get(id);
           if (!levels) {

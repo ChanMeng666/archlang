@@ -124,8 +124,6 @@ interface ExpandCtx {
   frame?: Frame;
   /** The file the statements being expanded were written in (absent = compiled source). */
   file?: string;
-  /** The definition being expanded, for the trace. Whole-file aliases have distinct definitions. */
-  component?: ComponentDef | string | undefined;
   /** The name that brought this file in, through calls to its own helpers. */
   alias?: string | undefined;
   /** Grid snap, so a `place` origin lands on the module like every other coordinate. */
@@ -229,7 +227,6 @@ function moduleFallback(body: Statement[], file: string | undefined, diagnostics
           // Binding statements place, draw and keep nothing, so the other sinks are never read.
           ...ectx,
           frame: undefined,
-          component: file,
           alias: undefined,
           file,
           executedWhiles: new Set<string>(),
@@ -297,7 +294,7 @@ function enterComponent(
   if (from !== global) scope.setParent = from;
   const alias =
     file === undefined ? undefined : file === ectx.file ? ectx.alias : scopeTrace()?.importPath(ectx.alias, call.name);
-  return { scope, ctx: { ...ectx, file, component: comp, alias, plan, keepPlace: "component" } };
+  return { scope, ctx: { ...ectx, file, alias, plan, keepPlace: "component" } };
 }
 
 /** Elements counted so far in one resolution, and whether the cap was hit (sticky: once
@@ -547,7 +544,7 @@ function expandScopeFrame(
         // A function may call itself: add it to its own closure for recursion.
         if (v.t === "fn") v.closure.set(stmt.name, v);
         scope.vars.set(stmt.name, v);
-        trace?.bind(scope, stmt.name, v, stmt.value, stmt, scope, ectx.component, ectx.alias);
+        trace?.bind(scope, stmt.name, v, stmt.value, stmt, scope, ectx.file, ectx.alias);
         break;
       }
       case "assign": {
@@ -565,7 +562,7 @@ function expandScopeFrame(
         }
         const v = evalIn(stmt.value);
         owner.vars.set(stmt.name, v);
-        trace?.bind(owner, stmt.name, v, stmt.value, stmt, scope, ectx.component, ectx.alias);
+        trace?.bind(owner, stmt.name, v, stmt.value, stmt, scope, ectx.file, ectx.alias);
         break;
       }
       case "instance": {
@@ -619,7 +616,7 @@ function expandScopeFrame(
           });
         }
         const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);
-        trace?.args(childScope, comp.params, stmt, scope, ectx.component, ctx.alias);
+        trace?.args(childScope, comp.params, stmt, scope, ectx.file, ctx.alias);
         // A LEGACY bare call is TRANSPARENT to zones as it is to coordinates and ids: it
         // splices its body into the caller verbatim, so it pushes no zone segment. Only
         // its statements' spans differ — they belong to the file the component was
@@ -644,7 +641,7 @@ function expandScopeFrame(
         const first = out.length;
         const comp = components.get(stmt.name)!;
         const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);
-        trace?.args(childScope, comp.params, stmt, scope, ectx.component, ctx.alias);
+        trace?.args(childScope, comp.params, stmt, scope, ectx.file, ctx.alias);
         // **A `place`d instance IS a zone.** `as west` already names an addressable group
         // of elements with its own id namespace, which is exactly what a `zone` block
         // declares — so the instance pushes its own segment onto the zone frame and every
@@ -696,7 +693,7 @@ function expandScopeFrame(
           chargeSteps(1);
           const child = new Scope(scope);
           child.vars.set(stmt.varName, item);
-          trace?.bind(child, stmt.varName, item, stmt.iter, stmt, scope, ectx.component, ectx.alias);
+          trace?.bind(child, stmt.varName, item, stmt.iter, stmt, scope, ectx.file, ectx.alias);
           pushAll(out, expandScope(stmt.body, child, global, components, diagnostics, depth, ectx, zone));
         }
         break;
