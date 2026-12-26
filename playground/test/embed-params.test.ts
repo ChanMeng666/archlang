@@ -86,7 +86,7 @@ describe("embedCompileOptions", () => {
     expect(embedCompileOptions(null).noCache).toBe(true);
   });
 
-  // Card 3.19: the compiler chunk's `compile` (the door's, compileWithoutErrorCard) draws no card,
+  // Card 3.19: the compiler chunk's `compile` (the door's, compileDrawing) draws no card,
   // and embed.ts draws it with renderErrorSvg (error-card.ts). What the embed shows is still what
   // compile() draws under these options, card or drawing, for every theme key.
   it("the door's compile plus renderErrorSvg on an error is compile() under these options, byte for byte", () => {
@@ -142,6 +142,21 @@ describe("renderDecision", () => {
     latch = renderDecision(latch, [err("boom")]).hasGoodRender; // still typing
     expect(latch).toBe(true);
     expect(renderDecision(latch, [err("boom")]).showSvg).toBe(false);
+  });
+
+  it("draws a plan whose keeps were not checked under the notice, without latching", () => {
+    const first = renderDecision(false, [], "not checked");
+    expect(first).toEqual({ error: "not checked", showSvg: true, hasGoodRender: false });
+    // The check then finds an error: the card, not "the previous plan".
+    expect(renderDecision(first.hasGoodRender, [err("boom")])).toEqual({
+      error: "1 error: boom",
+      showSvg: true,
+      hasGoodRender: false,
+    });
+    expect(renderDecision(first.hasGoodRender, []).error).toBeNull();
+    // An earlier checked plan keeps the latch, and an error is said before the notice.
+    expect(renderDecision(true, [], "not checked").hasGoodRender).toBe(true);
+    expect(renderDecision(false, [err("boom")], "not checked").error).toBe("1 error: boom");
   });
 
   it("pluralises the count and quotes only the FIRST message", () => {
