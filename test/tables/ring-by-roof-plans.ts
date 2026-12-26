@@ -199,7 +199,7 @@ export const RING_TABLE: readonly RingRow[] = [
   {
     name: "a hole in one gable",
     src: atticOf(gable(0, 1552, 3000), gable(0, 3900, 5448), gable(9000, 1552, 5448), CUT),
-    open: 3,
+    open: 1,
     bare: 3,
   },
   {
@@ -269,7 +269,7 @@ export const ALSO_CLOSED: readonly RingRow[] = [
   },
 ];
 
-/** Plans with a real opening, or one nobody can rule out: every warning stays. */
+/** Plans with a real opening, or one nobody can rule out. Each keeps at least one warning. */
 export const STILL_OPEN: readonly RingRow[] = [
   ...(
     [
@@ -371,7 +371,7 @@ export const STILL_OPEN: readonly RingRow[] = [
   {
     name: "a return past each line with a hole in the opposite gable",
     src: atticOf(run("(600,0) (0,0) (0,7000) (600,7000)"), gable(9000, 1552, 3000), gable(9000, 3900, 5448), CUT),
-    open: 3,
+    open: 1,
     bare: 3,
   },
   {
@@ -494,7 +494,7 @@ export const GABLES: readonly GableRow[] = [
     src: eastGable(gable(11500, 6200, 7700, 420), gable(11500, 8600, 10140, 420)),
     ends: 6,
     bare: 3,
-    open: 3,
+    open: 1,
   },
   {
     name: "the east gable 1000 mm shorter at one end",

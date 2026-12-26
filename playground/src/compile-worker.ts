@@ -34,6 +34,7 @@
  */
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary } from "archlang";
 import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
+import { KEEP_MEASURES } from "./keep-measures-core.js";
 import { SITE_KEEPS_WAIT_MS, SITE_KEEPS_KEY, type SiteKeepReader, siteKeepsNow, soon } from "./site-keeps.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
@@ -357,7 +358,13 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   // The reader of `keep site …`, once loaded (site-keeps.ts); a source with none compiles the same
   // with or without it.
   const site = siteKeepsNow();
-  const { svg, errors, diagnostics, pages, ast, scene } = compile(req.source, opts, site, describeDoor.value?.captions);
+  const { svg, errors, diagnostics, pages, ast, scene } = compile(
+    req.source,
+    opts,
+    site,
+    describeDoor.value?.captions,
+    KEEP_MEASURES,
+  );
   const ok = errors.length === 0;
   const world = worldOptionsFor(req);
   const describes = describeDoor.value;
@@ -382,7 +389,9 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   // one), so without a theme the render's own list is the gutter's, compiled once
   // (playground/test/compile-worker.test.ts proves it over the examples).
   if (req.lintProfile !== null)
-    result.gutter = req.theme ? compile(req.source, { noCache: true, ...world }, site).diagnostics : result.diagnostics;
+    result.gutter = req.theme
+      ? compile(req.source, { noCache: true, ...world }, site, undefined, KEEP_MEASURES).diagnostics
+      : result.diagnostics;
   if (ok && ast)
     result.knobPlan = {
       grid: ast.grid,
@@ -399,7 +408,13 @@ export function sceneFor(
   req: Pick<CompileRequest, "source" | "theme" | "accessible" | "files">,
   level: number | null,
 ): Scene | null {
-  const { scene, pages } = compile(req.source, compileOptionsFor(req), siteKeepsNow(), describeDoor.value?.captions);
+  const { scene, pages } = compile(
+    req.source,
+    compileOptionsFor(req),
+    siteKeepsNow(),
+    describeDoor.value?.captions,
+    KEEP_MEASURES,
+  );
   const page = level === null ? undefined : pages?.find((p) => p.level === level);
   return (page ? page.scene : scene) ?? null;
 }
@@ -415,7 +430,13 @@ export function drawingFrames(
   req: Pick<CompileRequest, "source" | "theme" | "accessible" | "files">,
 ): DrawingFrame[] | null {
   const { annotate: _annotate, ...opts } = compileOptionsFor(req);
-  const { svg, errors, pages } = compile(req.source, { ...opts, drawingOnly: true }, siteKeepsNow());
+  const { svg, errors, pages } = compile(
+    req.source,
+    { ...opts, drawingOnly: true },
+    siteKeepsNow(),
+    undefined,
+    KEEP_MEASURES,
+  );
   if (errors.length > 0 || !svg) return null;
   const viewBoxOf = (s: string) => /^<svg\b[^>]*\sviewBox="([^"]+)"/.exec(s)?.[1];
   const frames: DrawingFrame[] = [];

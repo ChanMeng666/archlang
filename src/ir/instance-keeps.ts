@@ -6,7 +6,7 @@
  * Read once the storey has resolved, and only for an instance whose body wrote a keep. Step meter:
  * one step per group looked at and per element of the instance and of each instance nested in it,
  * charged before it is read; the index built from the answer is charged again where it is built
- * (`indexOf`, `src/keep.ts`). A nested instance's element is carried only when a keep names it or it
+ * (`indexOf`, `src/keep-measure.ts`). A nested instance's element is carried only when a keep names it or it
  * is a room (a message names what stands in one), so no plugin hook runs for the rest.
  *
  * An opening a keep names is read where it STANDS: the plan puts it on its host's line, or on the wall
