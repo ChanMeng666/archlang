@@ -54,7 +54,7 @@ const PNG_MAX_PIXELS = 1_000_000_000;
 
 /** What {@link renderPngFromSvg} throws, before drawing, for a picture over {@link PNG_MAX_PIXELS}. */
 class PngTooLargeError extends Error {
-  readonly code = "E_PNG_TOO_LARGE";
+  override readonly name = "PngTooLargeError";
 }
 
 /** Refuse a picture of `w` × `h` drawing units at `scale` pixels a unit when it is too large, naming a width that fits. */
@@ -70,7 +70,7 @@ function checkPngSize(w: number, h: number, scale: number): void {
 }
 
 /** Was the picture refused for its size ({@link PNG_MAX_PIXELS})? */
-export const isPngTooLarge = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === "E_PNG_TOO_LARGE";
+export const isPngTooLarge = (e: unknown): boolean => (e as Error | null)?.name === "PngTooLargeError";
 
 /** The four entities {@link import("../text-safe.js").xmlText} writes, plus numeric ones. */
 function unescapeXml(s: string): string {
@@ -96,8 +96,8 @@ export function svgTexts(svg: string): string[] {
 /**
  * Rasterize an already-rendered SVG string to a deterministic PNG
  * (`Uint8Array`) — the shared raster core. Requires the optional
- * `@resvg/resvg-js`; throws a clear, actionable error when it is absent, and one with the code
- * `E_PNG_TOO_LARGE` for a picture of more than a billion pixels. Used
+ * `@resvg/resvg-js`; throws a clear, actionable error when it is absent, and one
+ * that names a width that fits for a picture of more than a billion pixels. Used
  * both by {@link renderPng} (the Scene path) and to rasterize the opt-in error
  * card for `arch preview`/`md --error-svg`.
  */

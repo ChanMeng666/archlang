@@ -1,15 +1,8 @@
 /** exported readers (RM9.590) — `toIso` and `takeoffCsv` answer a source that cannot be drawn, and `preview --ascii` says what went wrong. */
 
 import { describe, expect, it, vi } from "vitest";
-import {
-  compile,
-  describe as describePlan,
-  renderSvg,
-  resolvePlan,
-  takeoffCsv,
-  takeoffSummary,
-  toIso,
-} from "../src/index.js";
+import { compile, describe as describePlan, resolvePlan, takeoffCsv, takeoffSummary, toIso } from "../src/index.js";
+import { renderSvg } from "../src/backends/svg.js";
 import { runArch } from "./helpers/cli.js";
 
 const broken = vi.hoisted(() => ({ text: undefined as string | undefined }));
@@ -40,7 +33,7 @@ describe("toIso with no storey", () => {
         expect(scene.nodes).toEqual([]);
         expect(JSON.stringify(scene)).not.toMatch(/"(width|height|refDim|margin)":null/);
         expect(scene.width).toBeGreaterThan(0);
-        expect(renderSvg(scene)).toMatch(/^<svg[^]*<\/svg>\s*$/);
+        expect(renderSvg(scene)).toMatch(/^<svg[\s\S]*<\/svg>\s*$/);
         expect(renderSvg(scene)).not.toMatch(/undefined|NaN/);
       }
   });

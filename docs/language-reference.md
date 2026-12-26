@@ -5945,6 +5945,10 @@ warning: `W_CJK_FONT_MISSING` when the CJK package was left out (e.g.
 `--omit=optional`), `W_GLYPH_UNSUPPORTED` for any other script (Thai, Arabic, …).
 SVG output is unaffected either way: it uses the viewer's own fonts.
 
+**PNG size.** A plan with no `paper` is drawn at one pixel per millimetre unless `--width` or
+`--scale` says otherwise. A PNG may hold 1,000,000,000 pixels. A larger one is refused with exit 3,
+and the message names a width that fits. The size is never changed for you.
+
 **Room outlines in DXF.** CLI and Playground plan exports put one closed `LWPOLYLINE` per
 room on the non-plotting layer `A-AREA`. Measure this layer alone for centreline areas. The
 drawing keeps its separate `A-FLOR` lines. Curves use DXF bulges. Join the group 1000 strings

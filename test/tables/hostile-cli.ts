@@ -136,7 +136,7 @@ export const WITH: Readonly<Record<string, (c: Ctx) => string[]>> = {
 /**
  * What a choice needs beside it, by `command flag=choice`. A PNG is drawn 400 pixels wide: at the
  * default of one pixel a millimetre a ring of 258 rooms, 70 m across, asked for a raster of 20 GB
- * which is refused (`E_PNG_TOO_LARGE`, card RM9.590). The largest ring of the table is 34 rooms, 27 × 30 m;
+ * which is refused (card RM9.590). The largest ring of the table is 34 rooms, 27 × 30 m;
  * its longest row is the chain of 64 rooms, 192 m.
  */
 export const WITH_CHOICE: Readonly<Record<string, readonly string[]>> = {

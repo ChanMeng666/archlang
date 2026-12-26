@@ -878,7 +878,7 @@ export const annotationOverlap: LintRule = {
       const pinned = room.labelAt !== undefined;
       const moveOr = movable.length > 0 ? `, or move ${byId}` : "";
       const tight = e.wall || e.outside;
-      const clearPoint = `\`label "${echoLabel(room) ?? "…"}" at (x,y)\``;
+      const clearPoint = `\`label "${echoLabel(room) ?? (room.label === "" ? "" : "…")}" at (x,y)\``;
       // AL6: the same report as data, beside the warning (`overprint-ref.ts`): the room's label, and
       // each thing under it with the texts of the label that thing is under (`parts`), as found.
       const about: OverprintItemJson & { text: string } = { kind: "room-label", room: room.id, text: labelText(room) };
@@ -1336,9 +1336,7 @@ function symbolWord(el: ResolvedElement): string {
     const f = el as RFurniture;
     const word = f.category.replace(/_/g, " ");
     const label = writtenLabel(f);
-    return label !== undefined && label.toLowerCase() !== word
-      ? `the ${word} "${echoName(label)}"`
-      : `the ${word}`;
+    return label !== undefined && label.toLowerCase() !== word ? `the ${word} "${echoName(label)}"` : `the ${word}`;
   }
   return el.kind === "elevator" ? "the lift" : `the ${el.kind}`;
 }
@@ -1351,8 +1349,7 @@ const symbolWithId = (el: ResolvedElement): string =>
  * A ground surface for a hint (SR7.71): the deck "Terrace", by its kind and the label it prints.
  * No id: an assigned one is no handle to edit by ({@link idAuthored}), and the label names the surface.
  */
-const groundWord = (g: ROutdoor): string =>
-  g.label ? `the ${g.surface} "${echoLabel(g)}"` : `the ${g.surface}`;
+const groundWord = (g: ROutdoor): string => (g.label ? `the ${g.surface} "${echoLabel(g)}"` : `the ${g.surface}`);
 
 /**
  * Did the author write this element's `id=`? Only then is the id quoted in a hint: an assigned

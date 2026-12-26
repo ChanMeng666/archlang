@@ -680,8 +680,7 @@ function indexOf(ctx: KeepStoreyCtx): StoreyIndex {
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const nameable = new Map(
     rooms.map(
-      (r) =>
-        [r.id, nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(nameOrId(r)).uses)] as const,
+      (r) => [r.id, nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(nameOrId(r)).uses)] as const,
     ),
   );
   return { byId, demolished, naming: makeNaming([...nameable.values()], ctx.namingLevel), nameable, rooms };
@@ -2012,10 +2011,7 @@ export function evaluateStacked(
       const byId = new Map(
         rooms.map(
           (r) =>
-            [
-              r.id,
-              nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(nameOrId(r)).uses),
-            ] as const,
+            [r.id, nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(nameOrId(r)).uses)] as const,
         ),
       );
       cached = { naming: makeNaming([...byId.values()]), byId };

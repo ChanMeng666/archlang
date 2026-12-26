@@ -133,7 +133,6 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["E_STALE_SOURCE", STALE],
 
   ["E_PNG_DEPENDENCY", DEP],
-  ["E_PNG_TOO_LARGE", RENDER],
   ["E_INPUT_TOO_LARGE", HOSTED],
   ["E_IMPORT_NOT_ARCH", ROOTED],
   ["E_IMPORT_OUTSIDE_ROOT", ROOTED],

@@ -793,7 +793,8 @@ export const tableNoSeat: LintRule = {
       const theTable = t.label ? `the ${spoken(t.category)} "${pieceName(t)}"` : `a ${spoken(t.category)}`;
       // An auto id is never quoted: naming the table renumbers nothing, quoting `table_6` would
       // break the moment an earlier piece is named (ADR 0029 §6).
-      const which = t._idAuthored === true ? `"${t.id}"` : `the ${spoken(t.category)}${t.label ? ` "${pieceName(t)}"` : ""}`;
+      const which =
+        t._idAuthored === true ? `"${t.id}"` : `the ${spoken(t.category)}${t.label ? ` "${pieceName(t)}"` : ""}`;
       const inRoom = r._idAuthored === true ? ` in ${r.id}` : "";
       out.push({
         severity: "warning",

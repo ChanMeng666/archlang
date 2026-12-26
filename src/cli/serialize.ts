@@ -441,6 +441,8 @@ export interface Rendered {
   diagnostics: Diagnostic[];
   /** Serialize/dependency error message (compile errors are in `diagnostics`). */
   error?: string;
+  /** {@link error} says the PNG asked for has too many pixels: a request to change (exit 3). */
+  tooLarge?: boolean;
   errorCode?: string;
   /** One-line notes for stderr: what the artifact left out (`-f json`, PS4.11 and #366). */
   notes?: string[];
@@ -552,7 +554,7 @@ export async function renderArtifact(
             : svg;
         return { bytes, diagnostics, levels };
       } catch (e) {
-        return { diagnostics, levels, ...drawFailure(e, diagnostics) };
+        return undrawn(e, diagnostics, levels);
       }
     }
     return { diagnostics, levels };
@@ -594,23 +596,26 @@ export async function renderArtifact(
     const bytes = await serialize(io, scene, svg, format, args, warnings);
     return { bytes, caption: scene.caption, levels, diagnostics: withWarnings() };
   } catch (e) {
-    return { diagnostics, levels, ...drawFailure(e, diagnostics) };
+    return undrawn(e, diagnostics, levels);
   }
 }
 
-/** The catalogued code of what a renderer threw, or `undefined` for a failure of its own. */
-export const drawFailureCode = (e: unknown): "E_PNG_DEPENDENCY" | "E_PNG_TOO_LARGE" | undefined =>
-  isPngTooLarge(e) ? "E_PNG_TOO_LARGE" : isOptionalDepError(e) ? "E_PNG_DEPENDENCY" : undefined;
-
 /**
- * A renderer's exception as {@link Rendered} reports it: a missing optional dependency and a PNG too
- * large to draw as their catalogued, self-correcting codes, anything else as its message.
+ * A renderer's exception as {@link Rendered} reports it: a missing optional dependency as its
+ * catalogued, self-correcting code, a PNG too large to draw as a request to change, anything else as
+ * its message.
  */
-function drawFailure(e: unknown, diagnostics: Diagnostic[]): Partial<Rendered> {
+export function drawFailure(e: unknown): Pick<Rendered, "error" | "errorCode" | "tooLarge"> {
   const error = (e as Error).message;
-  const errorCode = drawFailureCode(e);
-  if (errorCode === undefined) return { error };
-  return { diagnostics: [...diagnostics, { severity: "error", code: errorCode, message: error }], error, errorCode };
+  if (isPngTooLarge(e)) return { error, tooLarge: true };
+  return isOptionalDepError(e) ? { error, errorCode: "E_PNG_DEPENDENCY" } : { error };
+}
+
+/** What {@link renderArtifact} returns when the renderer threw: the plan's findings, and the missing dependency's. */
+function undrawn(e: unknown, diagnostics: Diagnostic[], levels: Rendered["levels"]): Rendered {
+  const f = drawFailure(e);
+  const dep: Diagnostic[] = f.errorCode ? [{ severity: "error", code: f.errorCode, message: f.error! }] : [];
+  return { diagnostics: [...diagnostics, ...dep], levels, ...f };
 }
 
 /** One file's result in a multi-file command (batch/md). */
@@ -696,16 +701,16 @@ export function perFileJson(r: PerFile): Record<string, unknown> {
 }
 
 /** Missing renderer, a picture size that is the request's to change, unexpected renderer failure, or ordinary source diagnostics. */
-export function renderFailure(r: Pick<Rendered, "error" | "errorCode">): ErrorKind {
+export function renderFailure(r: Pick<Rendered, "error" | "errorCode" | "tooLarge">): ErrorKind {
   if (!r.error) return "source";
-  if (r.errorCode === "E_PNG_TOO_LARGE") return "arguments";
+  if (r.tooLarge) return "arguments";
   return r.errorCode === "E_PNG_DEPENDENCY" ? "environment" : "internal";
 }
 
 /** Report a drawing the renderer did not make ({@link Rendered.error}), on stderr or as the `--json` reply, and give the exit code. */
 export function reportDrawFailure(
   io: CliIo,
-  r: Pick<Rendered, "error" | "errorCode">,
+  r: Pick<Rendered, "error" | "errorCode" | "tooLarge">,
   json: boolean | undefined,
   fields: Record<string, unknown>,
 ): number {

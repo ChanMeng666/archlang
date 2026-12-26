@@ -115,7 +115,9 @@ describe('a room written `label ""` reads as the same room with no label', () =>
 }
 `;
     expect(compile(src).errors).toEqual([]);
-    expect(JSON.stringify(renameOutcome(src, src.indexOf("bedroom_1") + 2, "kitchen_1"))).not.toContain("reads differently");
+    expect(JSON.stringify(renameOutcome(src, src.indexOf("bedroom_1") + 2, "kitchen_1"))).not.toContain(
+      "reads differently",
+    );
     expect(JSON.stringify(renameOutcome(src, src.indexOf("x9") + 1, "kitchen_1"))).toContain("reads differently");
   });
 });

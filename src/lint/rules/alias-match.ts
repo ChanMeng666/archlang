@@ -68,10 +68,9 @@ export const aliasMatch: LintRule = {
         ...at(r),
         // A room with no label is classified from its id, so its message names the room by where it
         // stands and leaves the id (and the word taken from it) to the hint (PS2.22).
-        message:
-          named
-            ? `Room "${label}" reads as ${inferred} only from the indirect term ${aliasWords} — its classification is a guess.`
-            : `${capFirst(placeOf(r))} reads as ${inferred} only from an indirect term in its id — its classification is a guess.`,
+        message: named
+          ? `Room "${label}" reads as ${inferred} only from the indirect term ${aliasWords} — its classification is a guess.`
+          : `${capFirst(placeOf(r))} reads as ${inferred} only from an indirect term in its id — its classification is a guess.`,
         hints: [
           `Add \`uses ${usesText}\` to state the room's function explicitly.`,
           ...(named ? [] : [`The term is ${aliasWords}, taken from the room's id \`${r.id}\`.`]),

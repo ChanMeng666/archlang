@@ -31,6 +31,7 @@ const INDIRECT: Record<string, string[]> = {
   "src/lint/coverage.ts": ["prints"],
   "src/opening-schedule.ts": ["prints"],
   "src/overlays/woflv-table.ts": ["prints"],
+  "src/repair.ts": ["prints"],
   "src/sheet-tables.ts": ["prints", "prints", "prints"],
   "src/suggest.ts": ["prints", "prints", "prints"],
 };
@@ -52,7 +53,7 @@ describe("RM9.53: every place the compiler reads a room's name with its id as th
       });
   }
 
-  it("no other place writes the fallback out: `label \"\"` has one reading", () => {
+  it('no other place writes the fallback out: `label ""` has one reading', () => {
     expect(raw).toEqual([]);
     expect(RAW.test("const name = r.label ?? r.id;")).toBe(true);
     expect(RAW.test("f.label || f.category")).toBe(true);

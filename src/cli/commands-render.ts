@@ -67,7 +67,7 @@ import {
   type Rendered,
   aggregateExit,
   aggregateKind,
-  drawFailureCode,
+  drawFailure,
   renderFailure,
   reportDrawFailure,
   compileToFile,
@@ -819,7 +819,7 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
       args,
     );
   } catch (e) {
-    return reportDrawFailure(io, { error: (e as Error).message, errorCode: drawFailureCode(e) }, args.json, { format });
+    return reportDrawFailure(io, drawFailure(e), args.json, { format });
   }
   if (target === "-") {
     io.stdout.write(bytes);

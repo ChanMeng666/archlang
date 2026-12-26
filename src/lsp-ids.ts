@@ -419,7 +419,7 @@ export function renameId(
     (named.node.label === undefined || index.unlabelled.some((s) => inside(s, target.decl.start)));
   if (target.kind === "room" && byId && readAs(old) !== readAs(newName))
     return {
-      refused: `this room ${named?.node.label === undefined ? "has no \`label\`" : "has an empty \`label\`"}, so its id is read for what the room is, and "${newName}" reads differently from "${old}"; give the room a \`label\` first`,
+      refused: `this room ${named?.node.label === undefined ? "has no `label`" : "has an empty `label`"}, so its id is read for what the room is, and "${newName}" reads differently from "${old}"; give the room a \`label\` first`,
     };
   const unseen = stray(index, source, old) ?? stray(index, source, newName);
   if (unseen !== undefined) return { refused: unseen };

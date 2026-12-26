@@ -98,7 +98,7 @@ describe("PNG backend (T6.3)", () => {
       [box(1e9, 1e9), 1],
       [box(100, 100), Number.POSITIVE_INFINITY],
     ] as const)
-      await expect(renderPngFromSvg(svg, { scale })).rejects.toMatchObject({ code: "E_PNG_TOO_LARGE" });
+      await expect(renderPngFromSvg(svg, { scale })).rejects.toThrow(/pixels, and a PNG may hold 1 000 000 000: /);
     // A thin page is measured by its area, not by its long side.
     await expect(renderPngFromSvg(box(200_000, 2))).resolves.toBeInstanceOf(Uint8Array);
   });
@@ -135,7 +135,7 @@ describe("PNG backend (T6.3)", () => {
       const r = await runArch([...args, "--json"]);
       expect(r.status, args.join(" ")).toBe(3);
       const j = JSON.parse(r.stdout);
-      expect(j).toMatchObject({ ok: false, code: "E_PNG_TOO_LARGE", error_kind: "arguments" });
+      expect(j).toMatchObject({ ok: false, error_kind: "arguments" });
       expect(j.error).toMatch(/pixels.*--width \d+/);
       expect(existsSync(out)).toBe(false);
     }
@@ -147,10 +147,7 @@ describe("PNG backend (T6.3)", () => {
     expect(b.status).toBe(3);
     const j = JSON.parse(b.stdout);
     expect(j.error_kind).toBe("arguments");
-    expect(j.results.map((r: { ok: boolean; code?: string }) => [r.ok, r.code])).toEqual([
-      [false, "E_PNG_TOO_LARGE"],
-      [true, undefined],
-    ]);
+    expect(j.results.map((r: { ok: boolean }) => r.ok)).toEqual([false, true]);
     const hint = /--width \d+/.exec(human.stderr)![0].split(" ");
     expect((await runArch(["compile", plan, "-f", "png", "-o", out, ...hint])).status).toBe(0);
     expect(existsSync(out)).toBe(true);
