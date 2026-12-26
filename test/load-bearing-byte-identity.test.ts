@@ -71,7 +71,7 @@ const BASELINE: [string, string][] = [
 
   ["examples/corner-cafe.arch", "b4a0a0bb538f7b4935e22becb42018e66f98c0e6e5bdde531960ae952ace802f"],
 
-  ["examples/courtyard-family.arch", "9e5c2e8070ce471d1aee76a90093dafae63214d750d9b9356d4722fa6d76dde3"],
+  ["examples/courtyard-family.arch", "9a369def14c2aa92f8eac06559d25f8ba5bdab6ca823389d498db5449d5b334c"], // RM9.613: a door onto a walled-in court is no entrance (was 9e5c2e80)
 
   ["examples/courtyard-house.arch", "8f4d344adb1126ebd2558ba7dcb2454bad530c6853e905c43a178bf99a846675"],
 

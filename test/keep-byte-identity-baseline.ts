@@ -427,7 +427,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-family.arch",
-    "9ffafd8433d3d3ecb915a345a218d2c491e149fcfb809ea87021605373fc7b80",
+    "c4f4afa816653cc794c8a1461ef8008bd02c045d896e7b5dd9806e868832341c", // RM9.613: a door onto a walled-in court is no entrance (was 9ffafd84)
     9450,
   ],
   [

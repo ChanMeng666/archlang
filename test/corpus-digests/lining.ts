@@ -29,7 +29,7 @@ export const LINING = digestTable("LINING", [
   ["7d1937ad56610b42e3b794ee1c494afb2075e42b8f4aee3c6595f82d81572402", "examples/corner-cafe.arch"],
 
   // RM9.299: fridge redrawn (was 80a67b37); RM9.299: bunk_bed and crib redrawn (was 366eb181)
-  ["63cd654c0115c426443b6921514baf4137267d4845fc17625f517f50378efe8a", "examples/courtyard-family.arch"],
+  ["7df21a04886498d572e050d912f35bf94309fff51e00e5e1ce75ee49bde3a4ce", "examples/courtyard-family.arch"],
 
   // RM9.299: fridge redrawn (was 158c2c9e)
   ["63781f772b2d9ffcb0ed654bc499ce5a90f5e165c3581fea734bb9b8f5df5505", "examples/courtyard-house.arch"],

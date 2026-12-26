@@ -393,7 +393,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was b4f029cb)
   ["fe622b2529d756202f873d47876ec9a00c80b7a2581fa0440646550fd9da84e1", "generic", "examples/corner-cafe.arch"],
   // RM9.21 (was 4608a8e2)
-  ["0f269c264f55cde7503812d9eb0f4ccac2eae02dbcae2e5b5a0d8befa24458d7", "generic", "examples/courtyard-family.arch"], // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 35e88fb3); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 0f269c26)
+  ["540f143d1530c4d5865f967c72e37508eb64eca7a3e70294fe0b8a176eda5d86", "generic", "examples/courtyard-family.arch"], // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 35e88fb3); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 0f269c26); RM9.613: a door onto a walled-in court is no entrance (was 0f269c26)
   // RM9.21 (was bf7e7dcc)
   ["c969c4080283f6ad2aa3950bbed15255885ebae47f91229235d52fabf1d57f92", "generic", "examples/courtyard-house.arch"],
   // RM9.21 (was 4129a5ea)
@@ -1890,7 +1890,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 685ec467)
   [
-    "f4579c0de0b045061f9aa928cca042e443e34797aee9e19174cc8fbff3c9fc8a", // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 4965f56b); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was f4579c0d)
+    "369df2d32469b9ec5bc80369b42d638b2be05a7922c171f9c7124736be8a8629", // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 4965f56b); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was f4579c0d); RM9.613: a door onto a walled-in court is no entrance (was f4579c0d)
     "cn-residential-advisory",
     "examples/courtyard-family.arch",
   ],
@@ -3510,7 +3510,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 391d7309)
   [
-    "38446787b3617cda9282f3be06964993974ff4b971079006ba7ae7a5844555c3", // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 71df2343); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 38446787)
+    "85cd20fadbf3b914ddff8bb7c5b580a7e0b92b00bf7911a0e2200c66728ee4e7", // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 71df2343); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 38446787); RM9.613: a door onto a walled-in court is no entrance (was 38446787)
     "us-residential-advisory",
     "examples/courtyard-family.arch",
   ],

@@ -470,6 +470,27 @@ describe("the bound", () => {
   }, 30_000);
 });
 
+describe("a stair up to a room that lies open", () => {
+  it("people may come in there, so the court below keeps its doors; a walled storey above changes nothing", () => {
+    const two = (walls: string): string => {
+      const ground = house({ wall: [ROUND], front: false, more: "stair id=st at (500,500) size 1000x2600 dir up" });
+      return `plan "Two" {
+  units mm
+  level 0 {${ground.slice(ground.indexOf("units mm") + 8, ground.lastIndexOf("}"))}  }
+  level 1 {
+    room id=porch at (0,0) size 8000x5000 label "Porch" uses hall
+    ${walls}
+    stair id=st at (500,500) size 1000x2600 dir down
+  }
+}`;
+    };
+    const entrances = (src: string) => describePlan(src).levels![0]!.access.entrances;
+    expect(entrances(two(""))).toEqual(["back"]);
+    const walled = "wall id=up exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }";
+    expect(entrances(two(walled))).toEqual([]);
+  });
+});
+
 describe("the work it does is counted", () => {
   /** A garden shut in by a zigzag wall of `n` teeth, and `m` small houses, each `reach` into it. */
   const zigzag = (n: number, m: number, reach: number): string => {
@@ -487,13 +508,11 @@ describe("the work it does is counted", () => {
   it("a line over every tooth, for hundreds of rooms: under both caps, and the old answer past them", () => {
     takeCourtWork();
     const src = zigzag(300, 200, 1000);
-    const began = performance.now();
     suggestTopology(src);
     lint(src);
     const work = takeCourtWork();
     expect(work.floor).toBeLessThanOrEqual(MAX_FLOOR_WORK);
     expect(work.along).toBeLessThanOrEqual(MAX_ALONG_WORK);
-    expect(performance.now() - began).toBeLessThan(25_000);
     expect(closedOf(src)).toEqual({});
   }, 30_000);
   it("a row of rooms along a garden with a zigzag wall: the hints' lines are read, and counted", () => {

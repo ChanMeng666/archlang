@@ -154,7 +154,7 @@ const STRIPPED: readonly (readonly [name: string, docs: number, sha: string])[] 
   ["classroom-block.arch", 1, "eb6fab36dd77abdbe53fe762d2e48b67c483cddf899b2c7760b902055e531f9c"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3ec412f7)
   ["clinic.arch", 1, "77840d9705a5ba8642fb714e954f8ba8e168dac98bedd4fbcb3fc5821328fbb1"],
   ["corner-cafe.arch", 1, "d7a7ad5f91f47e1a78c1124b220f0af2501b463cdfa01e52b707bccffe44cb9d"],
-  ["courtyard-family.arch", 1, "7cac40ba7cc212755ce85ff6860d15b69553520fffe2633b6807ba2aedb0e116"],
+  ["courtyard-family.arch", 1, "8c99b8c79ddae507f48327712061a654c3e1fe5b32c3df8801ea1c4c5d6622c7"], // RM9.613: a door onto a walled-in court is no entrance (was 7cac40ba)
   ["courtyard-house.arch", 1, "f51479709205c43ea5f73e568bb986d3e9f40edb3a0a19ba1b34cac91a8d212f"],
   ["furnished-flat.arch", 1, "12a1e2671a2b85c9a79d7341f967f1897037fa2dfbe6c58f6bc0fca98d3717f2"],
   ["gallery-l.arch", 1, "31d1d34a3e177faa0149e523bf224a27623a545dcf599c30bd997c367f11f2fc"],

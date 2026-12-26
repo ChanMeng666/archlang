@@ -33,7 +33,7 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["f2a2911ff356502193321fa1eda0ee192fcfcd6b9b1d90eefc2e194015b08f30", "examples/corner-cafe.arch"],
 
   // RM9.299: fridge redrawn (was 8d1fc383); RM9.299: bunk_bed and crib redrawn (was 0862fbce); net room stamps and basis note (was b6792cfa); SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was cef68fe0); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 52082cd9); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 878163e7); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 64fb062d); SR7.1 (was 6fdc202a; chains stand off the building, not the ground); SR7.37 (was a526e515; label mask); new example (RM8.5, the courtyard-family showcase); CV11-examples (was fbd2bd10): example source edited (hob landings added)
-  ["22673f9a13170528d02b15e545aaf75c6c60bb2c18615765e6ea4410e30ee46e", "examples/courtyard-family.arch"],
+  ["8d9447230de2f4663fcc95ed5a95c808daceb40327501a9025067996f9150e83", "examples/courtyard-family.arch"],
 
   // RM9.299: fridge redrawn (was 0faf6893); Net stamp precision (was 0faf6893). net room stamps and basis note (was dfa48b44); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was adaaed7c); CV13 (was 54e3c3c5): example source edited (chairs added); CV11-examples (was 042a55e6): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was 2819520d)
   ["ced11e08a1a80aaf45fa8744a19118c607437789336fb4c0b44c965c5a744f97", "examples/courtyard-house.arch"],
