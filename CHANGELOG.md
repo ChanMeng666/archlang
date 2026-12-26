@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Rooms of decimal sizes meet their edge in every direction (card RM9.616). A `strip left` or `strip up`, or a room placed `left-of` or `above` another, could be refused with `E_ROOMS_NOT_TILING`, because `x - w + w` is not always `x` in floating point. A plan that does not compile and has such an edge is now read again with its lengths as exact decimals, to a millionth of a millimetre, and that reading is kept unless it has more errors. There is no tolerance: rooms 0.000001 mm apart are still refused. A plan that compiled before is unchanged. A length that is no such decimal (`10000 / 3`) leaves the plan as it was.
 - Plan JSON keeps the order of an opening that `walls from rooms { open … }` derives among the written ones (card RM9.595). `walls_from_rooms` has a new optional `after_openings`, the number of `openings` rows the statement comes after, and `dropped` no longer lists `opening order` for it, except on a plan that `place`s a component at its root.
 - `impact` distinguishes bindings in two imported files even when their source text is identical. When a partition splits an unassigned floor in two, one warning carries over and only the extra warning is new (RM9.612).
 - The playground walk map includes terraces at floor level. Walking through a door onto a terrace could take the visitor beyond the edge of the map (RM9.612).

@@ -27,6 +27,7 @@
 import type { Point } from "./ast.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, closest, type DatumReader, POISON, type Value } from "./expr.js";
+import { farEdges } from "./decimal-reading.js";
 import { DIM_LENGTH } from "./dimension.js";
 import type { RAxis, RRoom } from "./ir.js";
 import { noteIdUse } from "./id-spans.js";
@@ -102,13 +103,14 @@ export function buildDatumTable(rooms: readonly RRoom[], axes: readonly RAxis[] 
     else {
       const { x, y } = r.at;
       const { w, h } = r.size;
+      const far = farEdges(r);
       lines.push([
         r.id,
         Object.freeze({
           top: y,
-          bottom: y + h,
+          bottom: far.y,
           left: x,
-          right: x + w,
+          right: far.x,
           cx: x + w / 2,
           cy: y + h / 2,
         }),

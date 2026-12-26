@@ -29,6 +29,7 @@ import type { Diagnostic, Span } from "../diagnostics.js";
 import type { Expr } from "../expr.js";
 import { evaluateIn } from "../evaluator.js";
 import { chargeSteps } from "../expr.js";
+import { farEdges } from "../decimal-reading.js";
 import { BY_SIZE, clearInputOf, refuseClear, type WallsToCome } from "../room-clear.js";
 import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { DerivedWallRow, ROpening, ROutdoor, RRoom, RVoid, RWall, RWallsFromRooms } from "../ir.js";
@@ -48,6 +49,7 @@ import {
   type RunPick,
   type TileCover,
   type TilePair,
+  type TileRect,
   type TileRoom,
   type TileWallSeg,
 } from "../room-tiling.js";
@@ -580,8 +582,7 @@ function checkClearRooms(
     const c = clearInputOf(r);
     if (c === undefined || excluded.has(r.id)) continue;
     const { x, y } = r.at;
-    const x1 = x + r.size.w;
-    const y1 = y + r.size.h;
+    const { x: x1, y: y1 } = farEdges(r);
     const lines = {
       left: [`v${x}`, y, y1],
       right: [`v${x1}`, y, y1],
@@ -728,10 +729,16 @@ function resolvePairs(
   return { pairs, clauses, bad };
 }
 
+/** The four edges of a rectangle ({@link farEdges}). */
+function rectLines(r: Parameters<typeof farEdges>[0]): TileRect {
+  const far = farEdges(r);
+  return { x0: r.at.x, y0: r.at.y, x1: far.x, y1: far.y };
+}
+
 /** A room as the derivation reads it. A circle's `poly` is its 48-gon: never read as a ring here. */
 function tileRoom(r: RRoom): TileRoom {
   if (r.circle) return { id: r.id, shape: "circle" };
-  if (!r.poly) return { id: r.id, rect: { x0: r.at.x, y0: r.at.y, x1: r.at.x + r.size.w, y1: r.at.y + r.size.h } };
+  if (!r.poly) return { id: r.id, rect: rectLines(r) };
   const parts = ringParts(r.poly);
   return parts ? { id: r.id, parts, ring: r.poly } : { id: r.id, shape: r.edges ? "arc" : "polygon" };
 }
@@ -739,12 +746,12 @@ function tileRoom(r: RRoom): TileRoom {
 function coverOfVoid(v: RVoid): TileCover {
   // A `polygon` void covers by its ring, as a polygon `outdoor` does.
   if (v.poly) return { kind: "void", poly: v.poly };
-  return { kind: "void", rect: { x0: v.at.x, y0: v.at.y, x1: v.at.x + v.size.w, y1: v.at.y + v.size.h } };
+  return { kind: "void", rect: rectLines(v) };
 }
 
 function coverOfOutdoor(o: ROutdoor): TileCover {
   if (o.poly) return { kind: "outdoor", poly: o.poly };
-  return { kind: "outdoor", rect: { x0: o.at.x, y0: o.at.y, x1: o.at.x + o.size.w, y1: o.at.y + o.size.h } };
+  return { kind: "outdoor", rect: rectLines(o) };
 }
 
 /**

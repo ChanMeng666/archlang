@@ -25,6 +25,7 @@ import {
   resolveLevelsImpl,
   resolveWith,
   siteExtras,
+  twoReadings,
 } from "./ir.js";
 import { siteKeepReader } from "./keep-site.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
@@ -51,10 +52,18 @@ export function resolveAll(
 
 /** Resolve a throwaway parsed plan, with the site keeps' reader, without inserting it or its storeys into any stage memo. */
 export function resolveAllUnmemoised(ast: PlanNode, registry: Registry, world: World): PlanResolution {
+  const both = (read: (before: number) => PlanResolution): PlanResolution => twoReadings(read(0), read);
   const blocks = levelBlocks(ast);
   if (blocks.length)
-    return resolveLevelsImpl(siteKeepReader, ast, blocks, registry, world, resolveImpl, makeLevelPlan, PLUGIN_CHECKS);
-  return { ...resolveImpl(ast, registry, world, siteExtras(siteKeepReader, PLUGIN_CHECKS)), levels: [] };
+    return both((before) =>
+      // biome-ignore format: one line per call, as the other entries write it
+      resolveLevelsImpl(siteKeepReader, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before, PLUGIN_CHECKS),
+    );
+  const extras = siteExtras(siteKeepReader, PLUGIN_CHECKS);
+  return both((stepsBefore) => ({
+    ...resolveImpl(ast, registry, world, stepsBefore === 0 ? extras : { ...extras, stepsBefore }),
+    levels: [],
+  }));
 }
 
 /**

@@ -8,6 +8,7 @@
  * import of this module (avoids an import cycle) and loading this module has no effect.
  */
 
+import { writtenDecimal } from "./decimal-reading.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Value } from "./expr.js";
 import { asStr, nonFinite, setBuiltinDispatch, typeName } from "./expr.js";
@@ -102,7 +103,7 @@ const BUILTINS: ReadonlyMap<string, BuiltinFn> = new Map<string, BuiltinFn>([
         e({ severity: "error", message: `"sqrt" of a negative number`, code: "E_DOMAIN", span: s });
         return num(0);
       }
-      return num(Math.sqrt(x), dimSqrt(dimOf(a[0])));
+      return num(writtenDecimal(Math.sqrt(x)), dimSqrt(dimOf(a[0])));
     },
   ],
   ["floor", (a, e, s) => (arity("floor", a, 1, e, s) ? num(Math.floor(n(a[0], e, s)), dimOf(a[0])) : num(0))],
