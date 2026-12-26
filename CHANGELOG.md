@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `dims auto rooms clear` keeps the room axis chain and prints the clear width and depth in millimetres below each rectangular room's area. `W_DIM_ROOM_CLEAR` reports rooms without four usable wall faces.
 - `schedule fixtures` draws a table of furniture and sanitary fittings by room, family and author label. The table counts aliases together and leaves out floor lamps. `describe --select schedule_fixtures` returns the rows with full labels, and Plan JSON preserves the switch (RM4.2).
 - `describe --facts depends`: the `constrains` of a keep in a component called without `place` names what the call's arguments and the conditions round it read, and no longer the component's parameters. Components that each place the next one twice are followed only where an instance stands: in a branch never taken, every further level doubled the time (RM2.3).
 - A document whose repeated id renames a wall (`W_JSON_RENAMED_ID`) carries the new name into the `keeps` that named that wall (RM2.3).
@@ -26,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - On a storey that draws no street or path, a door onto open air the storey's own walls close in on every side (a courtyard) is no entrance (card RM9.613), as `describe --facts egress` already read it. It leaves `access.entrances`, the caption's count and the ways every walk starts from, and its edge carries `closedGround`; the rooms round the court are still joined across it. A gap in the walls, a door or `opening` in a garden wall that leads outside, or a stair standing in the court keeps it a way in. `W_NO_ENTRANCE` and `W_ROOM_UNREACHABLE` name the court and what opens it, and `suggest` offers no entrance onto one. What lies over a storey below is read as a roof, as before. A court keeps its old answer where a room lies open to it, where the rooms its doors lead to lie open to the outside, or where the storey has too many walls or rooms to read.
+- CI uses a separate timing table to distribute test files across shards and start slow files first. Refreshing it leaves the tests selected by `check:quick` unchanged (RM9.618).
 - Joining walls for SVG output reuses shared endpoints (card RM7.1). On four plans the median speedup for the join alone was 1.02–1.18×, within the variation between runs. One plan with 705 coincident window cuts compiled in 545 ms, down from 1,188 ms. The SVG bytes are unchanged.
 - `W_GRID_SNAPPED` names a window written `at (x,y)` off the `grid`, as it does a door, each window of a row a `for` loop draws included (card RM9.581). The plan draws as before; `--strict` can fail where it passed.
 

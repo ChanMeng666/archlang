@@ -72,7 +72,7 @@ plan "Title" {
   paper A3 landscape  # sheet: A4|A3|A2|A1|A0, landscape|portrait (landscape default)
   scale 1:50  # drawing scale
   north up  # up|down|left|right|<deg ≥0, clockwise> (arrow exact; facings only snap to nearest side); `north|scale … hidden`, `title hidden`: no arrow, bar, box; facts stay, a freed band may fit a finer auto scale
-  dims auto all  # overall|rooms|walls|all
+  dims auto all  # overall|rooms|walls|all|rooms clear (inside W×D in mm)
   accTitle "…"  # a11y name → SVG <title> under `compile --accessible`
   accDescr "…"  # …and description → <desc>, replacing the derived caption. Both plan-level only (E_ACC_PLACEMENT)
   height 3000  # storey floor-to-floor; DRAWS NOTHING. Overridden per storey then per wall; E_HEIGHT_RANGE outside 0–100000, an opening `head` above its wall: E_OPENING_ABOVE_WALL. Defaults: 3000 storey, 2100 door head, 900/2100 window sill/head. `height <mm> clear <mm>`: a single-storey clear height (levels: E_CLEAR_SCOPE). `describe --json` reports `heights` (storey_height/elevation/per-wall) + `head`/`sill` on the openings, ONLY once a height clause is written
@@ -87,7 +87,7 @@ drawn size grows with the building. With it, every annotation is a fixed number 
 millimetres ON THE SHEET × the scale denominator. Write `paper` and omit `scale` to auto-fit the
 finest of 1:50 / 1:100 / 1:200 / 1:500 that fits; declare both and a plan too big for the sheet
 warns `W_SCALE_OVERFLOW` (your scale is never silently overridden). `describe --json`
-reports the result as `sheet`. Big plan? `paper A1` + `dims auto all` is the professional default.
+reports `sheet`. Large plans: `paper A1` + `dims auto all`.
 
 ## Elements
 
@@ -856,7 +856,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
 ## 4. Diagnostic catalog
 
 Every diagnostic carries a stable code and a `fix`. Look one up with `archlang explain <CODE>`.
-**196 errors** (abort rendering) · **138 warnings** (advisory; `validate --strict` fails on them too).
+**196 errors** (abort rendering) · **139 warnings** (advisory; `validate --strict` fails on them too).
 
 ### Errors
 
@@ -1080,6 +1080,7 @@ Every diagnostic carries a stable code and a `fix`. Look one up with `archlang e
 - `W_DIM_INSIDE` — A hand-written dimension line lands inside the building. **Fix:** Swap the two endpoints — the machine-applicable fix does it for you, but only when the swap actually moves the line out. Swapping mirrors the line across the segment being measured (negating the `offset` does the same thing), so it reaches the outside only when that segment is at the building's edge. A dimension whose measured run cuts THROUGH the plan reads inside either way and carries no automatic fix: measure along a facade instead, or raise the `offset` until the line clears the building.
 - `W_DIM_NO_WALL` — A `dim faces`/`dim clear` endpoint has no wall to measure to. **Fix:** Put the endpoint on the centerline of the wall the dimension runs into (the room-rectangle corner coordinate), or drop the `faces`/`clear` keyword and write the face coordinate yourself.
 - `W_DIM_OVERLAP` — Two hand-written dimensions are drawn on top of each other. **Fix:** Move one of them out a tier: raise the magnitude of its `offset` (keeping its sign, which is the side it reads on). The machine-applicable fix computes the smallest whole number of chain tiers that clears the other dimension's line and text.
+- `W_DIM_ROOM_CLEAR` — A clear room size is unavailable. **Fix:** Use wall centrelines or `dims auto rooms` for axes alone.
 - `W_DIM_TEXT_MISMATCH` — A hand-written dimension's number is not the span it measures. **Fix:** Decide which side is wrong. If the number is right, the endpoints are not on what it dimensions (a common cause is endpoints rounded to the grid off a jamb on an angled or curved wall): move them so they span the number. If the line is right, letter it with the measured span, or drop the `text` clause and the drawing prints the measured length. A fix rewrites a literal text to the span in the text's own unit and precision; it is `maybe-incorrect` (`archlang fix --unsafe`), because rewriting the text of a line drawn between the wrong points would bake the error in. No fix is offered for an interpolated text or a statement that draws more than one dimension.
 - `W_DIM_THICKNESS_UNPLACED` — A wall-thickness figure that `dims auto walls` or `dims auto all` would write is left out of the drawing: it would be printed over a room's label, and no other place for it is clear. **Fix:** Move a pinned label's `label "…" at (x,y)` point clear of the figure, or give an unpinned one a clear point, or move what stands along the wall, so a run of it reads clear (the hint names the rooms); or draw with `dims auto rooms` and state the thickness with a hand `dim` (`offset 0`, face to face) where it reads clear. There is no machine-applicable fix: where the figure or the label should go is a drafting decision.
 - `W_DOORWAY_BLOCKED` — A doorway's landing is blocked. **Fix:** Move the obstruction clear of the opening by the shortfall the warning quotes (`archlang repair` computes the smallest clearing shift), shrink it by that much on the axis facing the doorway (offered only where its `size`, with a new `at` when the hint quotes one, does that, and what is left is still a usable size: never a bed, a fixture its maker sizes, or a piece at a door from outside, whose clear floor is deeper), or move the door or opening along its wall so its landing misses it (an opening `open between` derives has the rooms' shared edge as its span, so there the piece moves). A fix, when one is found (maybe-incorrect), moves a door or an opening written at a literal position along its wall until its landing and swing are clear.

@@ -60,6 +60,11 @@ function closedSets(mod: Record<string, unknown>, source: string): Array<[string
   const out: Array<[string, readonly string[]]> = [];
   for (const [name, value] of Object.entries(mod)) {
     if (!/^[A-Z][A-Z0-9_]*$/.test(name)) continue;
+    // A mode may contain two words (`rooms clear`). Check every token the editor must colour.
+    if (value === ast.AUTO_DIMS_MODES) {
+      out.push([`${source}.${name}`, ast.AUTO_DIMS_MODES.flatMap((mode) => mode.split(" "))]);
+      continue;
+    }
     if (Array.isArray(value) && value.every((v) => typeof v === "string" && /^[a-zA-Z][\w-]*$/.test(v))) {
       out.push([`${source}.${name}`, value as readonly string[]]);
       continue;

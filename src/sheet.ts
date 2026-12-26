@@ -135,8 +135,9 @@ function chainReach(slot: number): number {
  */
 export function chainBand(mode: boolean | AutoDimsMode): [number, number] {
   if (!mode) return [0, 0];
-  const d = chainReach(mode === "walls" ? 0 : mode === "rooms" ? 1 : CHAIN_SLOTS - 1) * SHEET_MM.dimText;
-  return [d, mode === "overall" || mode === "rooms" ? 0 : d];
+  const rooms = mode === "rooms" || mode === "rooms clear";
+  const d = chainReach(mode === "walls" ? 0 : rooms ? 1 : CHAIN_SLOTS - 1) * SHEET_MM.dimText;
+  return [d, mode === "overall" || rooms ? 0 : d];
 }
 
 /** The dimension band reserved on each dimensioned side, in sheet mm. */
