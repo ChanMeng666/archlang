@@ -4,7 +4,7 @@
  * runs. Keep its timeout, result (including a cleanup callback), errors and cleanup metadata.
  */
 import { performance } from "node:perf_hooks";
-import { getFn, getHooks, setFn } from "@vitest/runner";
+import { getFn, getHooks, setFn } from "vitest/suite";
 import { VitestTestRunner } from "vitest/runners";
 import { COVERAGE_SHARE } from "./slow-tests-reporter.mjs";
 

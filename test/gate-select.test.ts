@@ -57,6 +57,7 @@ import {
   pins3d,
   PINS_3D_SECS,
   PIN_SECS,
+  PIN_SURFACES,
   planTests,
   playgroundNodeMissing,
   nodeMeets,
@@ -359,6 +360,51 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
       });
     return { dir, git, write, run };
   };
+
+  it("refuses a staged page over its cap and names the separate untracked file in the same run", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      const page = "docs/agents/commands.md";
+      write(page, "x".repeat(20_001));
+      git("add", page);
+      write("test/fixtures/new.txt", "new");
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stdout).toContain(`${page}: 20,001 of 20,000 bytes, 1 OVER`);
+      expect(r.stderr).toContain("over a size cap");
+      expect(r.stderr).toContain("git add test/fixtures/new.txt");
+      expect(r.stdout).not.toContain("▶");
+      expect(r.stdout.trimEnd()).toMatch(/check:quick EXIT=2$/);
+
+      git("add", "test/fixtures/new.txt");
+      const alone = run("--no-drift", "--no-tests");
+      expect(alone.status, alone.stdout).toBe(2);
+      expect(alone.stderr).toContain("over a size cap");
+      expect(alone.stderr).not.toContain("git add");
+      write(page, "x".repeat(20_000));
+      const fixed = run("--no-drift", "--no-tests");
+      expect(fixed.status, fixed.stdout + fixed.stderr).toBe(0);
+      expect(fixed.stderr).not.toContain("over a size cap");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("preserves a refusal if a later preflight check throws", () => {
+    const { dir, write, run } = repo();
+    try {
+      write("docs/agents/commands.md", "x".repeat(20_001));
+      write("package.json", JSON.stringify({ workspaces: ["pkgs/**"] }));
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain("unsupported workspaces glob");
+      expect(r.stderr.match(/over a size cap/g)).toHaveLength(1);
+      expect(r.stdout).not.toContain("▶");
+      expect(r.stdout.trimEnd()).toMatch(/check:quick EXIT=2$/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("reports independent preflight failures together before starting any step", () => {
     const { dir, write, run } = repo();
@@ -1542,6 +1588,8 @@ describe("corpusPins", () => {
   it("the real lint change reaches each surface and the clause-order change reaches its law", () => {
     const files = tracked();
     const guards = scanningGuards(ROOT, ["examples"], files);
+    const pins = new Set(files_(guards.filter((g: { pins: boolean }) => g.pins)));
+    for (const file of PIN_SURFACES.keys()) expect(pins.has(file), file).toBe(true);
     const related = nearestTests(ROOT, ["src/lint.ts"]);
     const cost = Object.fromEntries(surfaces.map((file) => [file, 4]));
     const got = corpusPins([...guards, ...cheap], [...related, ...Object.keys(prices)], PIN_SECS, {

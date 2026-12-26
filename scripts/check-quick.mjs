@@ -106,15 +106,22 @@ import { playgroundInputs } from "./import-closure.mjs";
 import { CODE, isTest, nearestTests as nearestTestsOf } from "./nearest-tests.mjs";
 import { checkQuickWorkspaces } from "./workspaces.mjs";
 
+// Keep refusals through a later exception (for example, an invalid workspace or tool manifest).
+// Print them once on exit, even if the rest of preflight could not finish.
+const problems = [];
+
 // The last line of every run, written synchronously so it follows everything a step printed. A thrown error
 // prints its trace first (Node's own report would come after the exit handlers).
 process.on("uncaughtException", (e) => {
   writeSync(2, `${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
-  process.exit(1);
+  process.exit(problems.length > 0 ? 2 : 1);
 });
 // `--only` is not the gate, and its last line must not read as the gate's.
 const ONLY = process.argv.includes("--only");
-process.on("exit", (code) => writeSync(1, `check:quick${ONLY ? " --only" : ""} EXIT=${code}\n`));
+process.on("exit", (code) => {
+  if (problems.length > 0) writeSync(2, `${problems.join("\n")}\n`);
+  writeSync(1, `check:quick${ONLY ? " --only" : ""} EXIT=${code}\n`);
+});
 
 // fileURLToPath decodes %20 etc., so a checkout under a path with spaces resolves correctly.
 // The long form: a Windows path can hold an 8.3 short name (`C:\Users\RUNNER~1`), and Vite loads no file from a path
@@ -177,15 +184,12 @@ function toolProblem() {
 
 // Try the lock even on a refusal, so a competing build is named too. holdDist frees only
 // our own lock on exit. No step, including a Biome fix, runs after a failed preflight.
-function preflight(problems) {
+function preflight() {
   const tools = toolProblem();
   if (tools) problems.push(tools);
   const dist = holdDist(ROOT, "check:quick");
   if (dist.stop !== undefined) problems.push(`\n✗ ${dist.stop}`);
-  if (problems.length > 0) {
-    console.error(problems.join("\n"));
-    process.exit(2);
-  }
+  if (problems.length > 0) process.exit(2);
   return dist;
 }
 
@@ -217,7 +221,7 @@ if (ONLY) {
     );
     process.exit(2);
   }
-  const dist = preflight([]);
+  const dist = preflight();
   const want = [...new Set(named)].sort();
   const report = mkdtempSync(join(tmpdir(), "check-quick-only-"));
   const out = join(report, "report.json");
@@ -323,7 +327,6 @@ const mine =
       })();
 
 const files = lines(git("ls-files", "--cached", "--others", "--exclude-standard")).map((f) => f.replace(/\\/g, "/"));
-const problems = [];
 try {
   alwaysGuards(files, ROOT);
 } catch (e) {
@@ -348,10 +351,7 @@ if (!LIST && caps.some((c) => c.left < 0)) {
 }
 
 // --list still requires the guards to exist, but needs no installed tools, build or lock.
-if (LIST && problems.length > 0) {
-  console.error(problems.join("\n"));
-  process.exit(2);
-}
+if (LIST && problems.length > 0) process.exit(2);
 
 const WORKSPACES = checkQuickWorkspaces(ROOT); // package.json `workspaces`, scripts/workspaces.mjs
 const DEV_ROOTS = /^(test|eval|dataset|scripts|bench)\//;
@@ -396,7 +396,7 @@ if (!LIST) {
         "(a gate stopped during its last step, size:embed, leaves it so).",
     );
   }
-  dist = preflight(problems);
+  dist = preflight();
 }
 
 const LINTABLE = /\.(ts|tsx|mts|cts|js|mjs|cjs|json|jsonc|css)$/;
