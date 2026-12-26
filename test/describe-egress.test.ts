@@ -117,7 +117,9 @@ suite("egress on one storey", () => {
     );
     const bed = row(e, "bed");
     expect(bed).toMatchObject({ hops: 2, second_route: true, must_pass: [] });
-    expect(routes(bed)).toEqual(["d1>living back>outside", "d2>hall front>outside"]);
+    expect(routes(bed)).toEqual(["d2>hall front>outside", "d1>living back>outside"]);
+    const raw = e.rooms.find((r) => r.id === "bed")!;
+    expect(raw.shortest_route).toBe(raw.routes[0]);
     // Take the back door away and the same two bedroom doors lead to one way out.
     const one = row(
       egress(
@@ -127,6 +129,19 @@ suite("egress on one storey", () => {
     );
     expect(one.second_route).toBe(false);
     expect(must(one)).toEqual(["door:d2", "room:hall", "door:front"]);
+  });
+
+  it("reads doors first even when an opening is written before the door", () => {
+    const e = egress(`plan "Exit order" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=hall at (0,0) size 6000x4000
+  opening id=gap at (1500,0) width 1200 wall shell
+  door id=front at (4500,0) width 900 wall shell
+}`);
+    expect(e.exits.map((exit) => exit.door)).toEqual(["front", "gap"]);
+    expect(routes(row(e, "hall"))).toEqual(["front>outside", "gap>outside"]);
+    expect(e.rooms[0]!.shortest_route).toBe(e.rooms[0]!.routes[0]);
   });
 
   it("shows both of the garage's own exits and reuses the shortest step", () => {
@@ -1242,6 +1257,10 @@ suite("describe --facts egress on the command line", () => {
       describe(EXAMPLE_FILES["two-storey.arch"]!, { world: EXAMPLES_WORLD, facts: ["egress"] }).egress,
     );
     expect(out.egress.rooms[0]).toMatchObject({ id: "hall", shortest_route: 0, next_must_pass: 0, routes: [0] });
+    const bed2 = out.egress.rooms.find((r) => r.id === "bed2" && r.level === 2);
+    expect(bed2).toMatchObject({ shortest_route: 6, next_must_pass: 12, routes: [6] });
+    expect([12, 7, 6, 1, 0].map((i) => out.egress.nodes[i]!.next_must_pass)).toEqual([7, 6, 1, 0, null]);
+    expect([6, 3, 0].map((i) => out.egress.steps[i]!.next)).toEqual([3, 0, null]);
     expect(out.egress.rooms.map((r) => r.level)).toEqual([1, 1, 1, 2, 2, 2, 2]);
   }, 30_000);
 });

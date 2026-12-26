@@ -1958,8 +1958,9 @@ drawing's work and is not in them.
 
 `describe(src, { facts: ["egress"] })` — `archlang describe plan.arch --facts egress --json` — adds
 `egress`: for every room of the building, what a person must pass to get outside by the drawn
-doors, and whether a second route exists that shares no door with the first. It is one fact for
-the whole building, since a route crosses storeys: it stands on the top-level summary only, never
+doors, and whether two routes share no door, opening or flight with each other (`second_route`).
+`shortest_route` may share a connector with each of them. Since a route can cross storeys,
+`egress` appears only on the top-level summary for the whole building, never
 on a `levels[]` entry, and `--level` and `--room` leave it whole. These are facts about the drawn
 door graph. Nothing is measured against a building code, and no row says whether a plan complies
 with one.
@@ -2048,8 +2049,12 @@ Balconies and decks that touch are one place. It is named by the first of them i
 and carries that slab's kind (`balcony` or `deck`), so `to` can name another slab of the group
 than the one the door opens onto.
 
-Turning or mirroring a plan preserves the fact, including the chosen routes. Ties follow
-source order, so rearranging the declarations can change the routes.
+Turning or mirroring a plan preserves the fact, including the chosen routes. Links are read
+storey by storey, doors first, then openings, then runs left by demolished walls. Shaft
+flights follow all storeys. The search for `shortest_route` starts outside and visits links
+in that order. In `routes` the shorter route comes first. On a tie, `shortest_route` comes
+first if it belongs to the pair. Any remaining tie is settled by the order of the two
+routes' first connectors in the link list.
 
 Here are the first room, first two nodes and first step from `examples/two-storey.arch`.
 The hall must pass door `front` (node 0) and reaches the outside in one step (step 0).

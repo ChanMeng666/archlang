@@ -2,7 +2,7 @@
  * EGRESS FACTS: `describe(src, { facts: ["egress"] })`. Opt-in (card RM1.2b, backlog M.16).
  *
  * For every room of the building: what a person must pass to get outside by the drawn doors, and
- * whether a second route exists that shares no door with the first. These are facts about the
+ * whether two routes share no connector with each other. These are facts about the
  * drawn door graph. They are measured against no code and say nothing of compliance.
  *
  * **The graph.** Its places are the rooms of every storey, each `outdoor balcony` or roof deck and
@@ -100,7 +100,7 @@ export interface EgressRoom {
   shortest_route: number | null;
   /** Index in `nodes` of the first compulsory node, or null with none or no route. */
   next_must_pass: number | null;
-  /** Is there a second route that shares no connector or flight with the first? */
+  /** Do two routes share no connector or flight with each other? `shortest_route` may share one with each. */
   second_route: boolean;
   /** Heads in `steps`: two connector-disjoint routes, else the shortest route, else none. */
   routes: number[];
@@ -461,8 +461,10 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
     if (second) {
       const a = blueRoute(place);
       const b = redRoute(place);
-      // Shorter first, then the first connector in source order.
-      const diff = lengths[a]! - lengths[b]! || blue[place]! - red[place]!;
+      // Shorter first. Break ties by the shortest-route head, then by first connector in link order.
+      const diff =
+        lengths[a]! - lengths[b]! ||
+        (a === shortest_route ? -1 : b === shortest_route ? 1 : blue[place]! - red[place]!);
       routes = diff <= 0 ? [a, b] : [b, a];
     } else {
       routes = [shortest_route];
