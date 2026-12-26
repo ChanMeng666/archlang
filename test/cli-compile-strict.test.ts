@@ -97,6 +97,17 @@ it.each(EXPORT_FORMATS)("a clean $id has identical bytes with and without --stri
   expect(readFileSync(join(cwd, "strict")).equals(bytes)).toBe(true);
 });
 
+it("streams only the drawing to stdout and keeps ordinary warnings on stderr", async () => {
+  const input = 'plan "Empty" {}';
+  const draw = await runArch(["compile", "-", "-o", "-"], { input });
+  expect(draw.status).toBe(0);
+  expect(draw.stdout).toContain("<svg");
+  expect(draw.stdout).not.toContain("W_EMPTY_PLAN");
+  expect(draw.stderr.match(/W_EMPTY_PLAN/g)).toHaveLength(1);
+  const quiet = await runArch(["compile", "-", "-o", "-", "--quiet"], { input });
+  expect(quiet).toEqual({ status: 0, stdout: draw.stdout, stderr: "" });
+});
+
 it("the default still draws P3, and strict refuses even a compile-only warning", async () => {
   const draw = await runArch(["compile", "-", "-o", "-"], { input: `plan "P3" { ${p3} }` });
   expect(draw.status).toBe(0);

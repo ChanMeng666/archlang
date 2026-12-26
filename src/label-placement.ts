@@ -88,7 +88,7 @@
 
 import type { Point } from "./ast.js";
 import type { CompileWork } from "./compile-work.js";
-import { add, length, mul, segmentRectangle, segmentsOfWall, sub } from "./geometry.js";
+import { add, capReach, length, mul, segmentRectangle, segmentsOfWall, sub } from "./geometry.js";
 import { arcTessellate } from "./geometry/arc.js";
 import type { BBox } from "./geometry/rect.js";
 import { overlap1d } from "./geometry/rect.js";
@@ -720,12 +720,20 @@ export function wallBands(ir: ResolvedPlan, clear: number): BBox[] {
 export function wallQuads(ir: ResolvedPlan): Point[][] {
   const quads: Point[][] = [];
   for (const w of ir.walls) {
+    const reach = capReach(w);
+    const half = w.thickness / 2;
     for (const s of segmentsOfWall(w)) {
+      // Square at every end but a free one, which stops on its last point.
+      const [back, on] = reach(s.index);
       // A CURVED edge is banded along its own tessellation rather than boxed whole: one
       // box round a quarter arc would claim the entire square it turns through, most of
       // which is the room the label is trying to sit in.
       const run = s.arc ? arcTessellate(s.arc) : [s.a, s.b];
-      for (let k = 0; k + 1 < run.length; k++) quads.push(segmentRectangle(run[k]!, run[k + 1]!, s.thickness));
+      const last = run.length - 2;
+      for (let k = 0; k <= last; k++)
+        quads.push(
+          segmentRectangle(run[k]!, run[k + 1]!, s.thickness, [k === 0 ? back : half, k === last ? on : half]),
+        );
     }
   }
   return quads;

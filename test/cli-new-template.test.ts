@@ -1,7 +1,7 @@
 /** new --template and --list — every listed plan is the shipped example, byte for byte, and compiles alone; bad calls exit 3. */
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { EXIT } from "../src/cli/io.js";
 import { compile, describe } from "../src/index.js";
@@ -58,6 +58,39 @@ suite("archlang new --template", () => {
       const named = await runArch(["new", "--template", "starter", ...extra]);
       expect(named.stdout).toBe((await runArch(["new", ...extra])).stdout);
     }
+  });
+
+  it("names the derived file in the output option's help", async () => {
+    const help = await runArch(["new", "--help"]);
+    expect(help.status).toBe(EXIT.OK);
+    expect(help.stdout).toContain("dir/plan.arch");
+  });
+
+  it("the built-in starter passes validate --strict without a warning", async () => {
+    const starter = await runArch(["new"]);
+    expect(starter.status).toBe(EXIT.OK);
+    const result = await runArch(["validate", "-", "--strict", "--json"], { input: starter.stdout });
+    expect(result.status).toBe(EXIT.OK);
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, strict: true, diagnostics: [] });
+  });
+
+  it.each([...new Set(["/", sep])])("treats a trailing %s as a directory and guards the derived file", async (end) => {
+    await withTmpDir(async (dir) => {
+      const folder = join(dir, "nested", "newdir");
+      const file = join(folder, "plan.arch");
+      const args = ["new", "-o", folder + end];
+      const first = await runArch([...args, "--json"]);
+      expect(first.status).toBe(EXIT.OK);
+      expect(JSON.parse(first.stdout)).toEqual({ ok: true, output: file });
+      expect(readFileSync(file, "utf8")).toContain('plan "New Plan"');
+      writeFileSync(file, "mine");
+      expect((await runArch(args)).status).toBe(EXIT.INTERNAL);
+      expect(readFileSync(file, "utf8")).toBe("mine");
+      const forced = await runArch([...args, "--force", "--template", "remodel"]);
+      expect(forced.status).toBe(EXIT.OK);
+      expect(forced.stdout).toContain("plan.arch");
+      expect(readFileSync(file).equals(readFileSync("examples/remodel.arch"))).toBe(true);
+    });
   });
 
   it("an unknown, empty or path-like name is a usage error that writes nothing", async () => {
