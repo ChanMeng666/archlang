@@ -764,7 +764,7 @@ Totals: 810 exports (264 values, 546 types), 493 flagged (67 values).
 | `ImpactKeeps` | type | none |
 | `ImpactLet` | type | none |
 | `ImpactOptions` | type | `test` |
-| `ImpactReport` | type | `src/cli`, `test` |
+| `ImpactReport` | type | `packages/mcp`, `src/cli`, `test` |
 | `ImpactStep` | type | none |
 | `ImpactTotals` | type | none |
 | `ImpactUnknown` | type | `test` |
