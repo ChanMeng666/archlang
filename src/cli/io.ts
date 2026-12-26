@@ -580,8 +580,9 @@ export const baseDirOf = (io: CliIo, input: string): string => (input === "-" ? 
 /** Bound the name a human note or a usage error echoes, before quoting or joining it. */
 export const displayName = (name: string): string => (name.length > 80 ? name.slice(0, 80) + "…" : name);
 
-/** The MCP vocabulary. A completed verdict (validate, score or a working link) can be false
- * without refusing the call. Ordinary refusals are source errors unless the caller says otherwise.
+/** The MCP vocabulary. A completed verdict (validate, score, a working link or a failed impact
+ * lock on resolved plans) can be false without refusing the call. Ordinary refusals are source
+ * errors unless the caller says otherwise.
  * Append the key only to the envelope, preserving the order of all existing fields. */
 export type ErrorKind = "arguments" | "source" | "environment" | "internal";
 
