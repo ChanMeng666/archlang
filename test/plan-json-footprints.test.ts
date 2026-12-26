@@ -160,7 +160,7 @@ const STRIPPED: readonly (readonly [name: string, docs: number, sha: string])[] 
   ["gallery-l.arch", 1, "31d1d34a3e177faa0149e523bf224a27623a545dcf599c30bd997c367f11f2fc"],
   ["garden-house.arch", 3, "1fee9ff8133e577f0ebfd6fefb4692e822a7492aa3b81bfc17a9885e11e14d7a"],
   ["garden-loft.arch", 1, "47a051e76824e50db40d002bca7d2a5007f0740a30fa186771b0fc5bc23de8e0"],
-  ["hexagon-pavilion.arch", 1, "352b2dab3678c48d2ec7f0a61c6f77206c8ef1b313efb85e741cf5e7503c77a0"],
+  ["hexagon-pavilion.arch", 1, "4921f6a4fd71c65e17ca17933e06661380ea176095766c2829c743a6eff5ba64"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 352b2dab).
   ["hillside-villa.arch", 3, "bc37d12f3ac1744a9e3694f445d98176c6defb24bb9d4e15ec34336e01b256dc"],
   ["imports.arch", 1, "9ffce3ae4d10a5839ecc13772019cce93bebbbe98f2bf32d83302755bc1db380"],
   ["knob-flat.arch", 1, "d648e5419fc6d7e7b6e9db8e26d75498edef745a7c41b72e39b414a8cd13f281"],

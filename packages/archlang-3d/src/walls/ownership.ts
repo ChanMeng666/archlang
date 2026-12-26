@@ -12,7 +12,15 @@
  * beside it, so the geometry stage can keep the sill and lintel under and over each cut.
  */
 import * as core from "@chanmeng666/archlang";
-import { joinWallSet, loopsToPolygons, type JoinedCut, type Point, type RWall } from "@chanmeng666/archlang";
+import {
+  type Arc,
+  type EdgeLoop,
+  joinWallSet,
+  loopsToPolygons,
+  type JoinedCut,
+  type Point,
+  type RWall,
+} from "@chanmeng666/archlang";
 
 export type { Point };
 
@@ -86,6 +94,146 @@ export function piecesOf(rings: readonly Ring[]): Piece[] {
 const pieceArea = (p: Piece): number =>
   Math.abs(signedArea(p.outer)) - p.holes.reduce((s, h) => s + Math.abs(signedArea(h)), 0);
 
+/** Two points this near (mm) are one point, two circles' centres too: the joinery fuses its vertices so (`SNAP_MM`). */
+const SAME_POINT_MM = 0.015;
+/** Two radii about one centre this near (mm) are one: float noise, far under any authored difference. */
+const SAME_RADIUS_MM = 1e-6;
+const TAU = 2 * Math.PI;
+
+/**
+ * Which circle an arc lies on, as a number: one for all arcs whose centres are within {@link SAME_POINT_MM} and whose
+ * radii are the same. A centre is the first one registered within that distance, wherever a cell's border falls, as
+ * the joinery reads it (`PointInterner`, which the core does not export), so arcs it merges are one circle here too.
+ */
+function circleIds(): (c: Arc) => number {
+  const cells = new Map<string, { p: Point; radii: Map<number, number> }[]>();
+  let centres = 0;
+  let circles = 0;
+  const order = new Map<Point, number>();
+  return ({ center, r }) => {
+    const [cx, cy] = [Math.floor(center.x / SAME_POINT_MM), Math.floor(center.y / SAME_POINT_MM)];
+    let found: { p: Point; radii: Map<number, number> } | undefined;
+    for (let i = cx - 1; i <= cx + 1; i++)
+      for (let j = cy - 1; j <= cy + 1; j++)
+        for (const c of cells.get(`${i} ${j}`) ?? []) {
+          if (Math.hypot(c.p.x - center.x, c.p.y - center.y) > SAME_POINT_MM) continue;
+          if (!found || (order.get(c.p) as number) < (order.get(found.p) as number)) found = c;
+        }
+    if (!found) {
+      found = { p: center, radii: new Map() };
+      order.set(center, centres++);
+      const key = `${cx} ${cy}`;
+      cells.set(key, [...(cells.get(key) ?? []), found]);
+    }
+    const k = Math.round(r / SAME_RADIUS_MM);
+    const id = found.radii.get(k) ?? found.radii.get(k - 1) ?? found.radii.get(k + 1) ?? circles++;
+    found.radii.set(k, id);
+    return id;
+  };
+}
+
+/**
+ * Cuts every arc at each arc end of `sets` that lies on it, so that loops which share a curve cut it into the
+ * same chords. The joinery ends an arc where a boundary turns off it: a straight wall that ends in a round one
+ * ends the arc of its own region and of the joined solid at its two corners, but the round wall's own arc runs
+ * on past both. Cut into chords each for itself, the two leave a sliver between them that no wall owns.
+ *
+ * An arc's points are sorted once a circle and found by bisection, so the work is the arcs' and the cuts' made.
+ */
+function cutAlike(sets: readonly (readonly EdgeLoop[])[]): (loops: readonly EdgeLoop[]) => EdgeLoop[] {
+  const circleOf = circleIds();
+  const angleOf = (c: Arc, p: Point): number => {
+    const t = Math.atan2(p.y - c.center.y, p.x - c.center.x);
+    return t < 0 ? t + TAU : t;
+  };
+  type End = { p: Point; t: number };
+  const circles = new Map<number, End[]>();
+  for (const loops of sets)
+    for (const loop of loops)
+      for (const e of loop) {
+        if (e.t !== "arc") continue;
+        const key = circleOf(e.arc);
+        const ends = circles.get(key) ?? [];
+        if (ends.length === 0) circles.set(key, ends);
+        for (const p of [e.arc.a, e.arc.b]) ends.push({ p, t: angleOf(e.arc, p) });
+      }
+  for (const [key, ends] of circles) {
+    ends.sort((a, b) => a.t - b.t || a.p.x - b.p.x || a.p.y - b.p.y);
+    const near = (a: End, b: End): boolean => Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y) <= SAME_POINT_MM;
+    const kept: End[] = [];
+    for (const e of ends) if (kept.length === 0 || !near(kept[kept.length - 1] as End, e)) kept.push(e);
+    // The first and the last can be one point, either side of the angle 0.
+    if (kept.length > 1 && near(kept[0] as End, kept[kept.length - 1] as End)) kept.pop();
+    circles.set(key, kept);
+  }
+  const cut = (arc: Arc): Arc[] => {
+    const ends = circles.get(circleOf(arc)) ?? [];
+    const size = Math.abs(arc.sweep);
+    const slack = SAME_POINT_MM / arc.r;
+    if (!(size > 2 * slack)) return [arc];
+    // The arc's lower end by angle, whichever way it runs: the ends past it are read upwards from there.
+    const from = angleOf(arc, arc.sweep > 0 ? arc.a : arc.b);
+    let lo = 0;
+    for (let hi = ends.length; lo < hi; ) {
+      const mid = (lo + hi) >> 1;
+      if ((ends[mid] as End).t <= from + slack) lo = mid + 1;
+      else hi = mid;
+    }
+    const inside: { p: Point; along: number }[] = [];
+    for (let i = 0; i < ends.length; i++) {
+      const { p } = ends[(lo + i) % ends.length] as End;
+      // Read about this arc's own centre: the end can come from an arc whose centre is up to SAME_POINT_MM off, and
+      // that much on a sweep of a whole number of the core's steps is one chord more on one side of the joint.
+      const past = angleOf(arc, p) - from;
+      const along = past < -slack ? past + TAU : past;
+      if (along >= size - slack) break;
+      if (along > slack) inside.push({ p, along });
+    }
+    if (inside.length === 0) return [arc];
+    if (arc.sweep < 0) inside.reverse();
+    const way = Math.sign(arc.sweep);
+    const stops = inside.map(({ p, along }) => ({ p, at: way > 0 ? along : size - along }));
+    let a = arc.a;
+    let done = 0;
+    return [...stops, { p: arc.b, at: size }].map(({ p, at }) => {
+      const piece: Arc = { ...arc, a, b: p, start: arc.start + way * done, sweep: way * (at - done) };
+      a = p;
+      done = at;
+      return piece;
+    });
+  };
+  return (loops) =>
+    loops.map((loop) =>
+      loop.flatMap((e): EdgeLoop => (e.t === "arc" ? cut(e.arc).map((arc) => ({ ...e, arc })) : [e])),
+    );
+}
+
+/** The joinery's answer for some walls: joined as solids, their openings stripped, and as drawn, with the cuts. */
+interface Joined {
+  walls: readonly RWall[];
+  solid: ReturnType<typeof joinWallSet>;
+  withCuts: ReturnType<typeof joinWallSet>;
+}
+
+function joinOf(walls: readonly RWall[]): Joined {
+  // Read through the namespace, never a named import: a named import of an export a 1.44 core
+  // lacks fails at link time, before `adaptPlan` can refuse with `E3D_CORE_TOO_OLD` (card A9).
+  const groups = [...new Set(walls.map((w) => core.hatchKey(core.hatchOf(w))))];
+  // Faces are wall INDICES, so two walls sharing an id (a placed component) never merge.
+  const faces = walls.map((_, i) => String(i));
+  const join = (set: readonly RWall[]) => {
+    const index = new Map(set.map((w, i) => [w, i] as const));
+    return joinWallSet(set, groups, { faceOf: (w) => String(index.get(w)), faces });
+  };
+  return { walls, solid: join(walls.map((w) => ({ ...w, openings: [] }))), withCuts: join(walls) };
+}
+
+/** Every loop of a joined set: the outline, the fills and each wall's share of them. */
+const loopsOf = (joined: Joined["solid"]): (readonly EdgeLoop[])[] => {
+  const r = joined?.result;
+  return [r?.outline ?? [], ...(r?.fills ?? []).map((f) => f.loops), ...(r?.split?.fills ?? []).map((f) => f.loops)];
+};
+
 /**
  * Every wall's owned region, in the order given. `walls` must be in the drawing's order
  * (`ResolvedPlan.walls` is): that order breaks the joinery's thickness ties.
@@ -95,27 +243,31 @@ export function wallOwnership(
   tessellate: (loops: Parameters<typeof loopsToPolygons>[0]) => Ring[] = loopsToPolygons,
 ): Ownership {
   if (walls.length === 0) return { owned: [], fillArea: 0, cuts: [], outline: [] };
-  // Read through the namespace, never a named import: a named import of an export a 1.44 core
-  // lacks fails at link time, before `adaptPlan` can refuse with `E3D_CORE_TOO_OLD` (card A9).
-  const groups = [...new Set(walls.map((w) => core.hatchKey(core.hatchOf(w))))];
-  // Faces are wall INDICES, so two walls sharing an id (a placed component) never merge.
-  const faces = walls.map((_, i) => String(i));
-  const solid = walls.map((w) => ({ ...w, openings: [] }));
-  const index = new Map(solid.map((w, i) => [w, i] as const));
-  const joined = joinWallSet(solid, groups, { faceOf: (w) => String(index.get(w)), faces });
-  const slotted = new Map(walls.map((w, i) => [w, i] as const));
-  const withCuts = joinWallSet(walls, groups, { faceOf: (w) => String(slotted.get(w)), faces });
+  return ownershipIn(joinOf(walls), tessellate);
+}
+
+/** {@link wallOwnership} of walls already joined. The solid's curves are cut at the corners of `beside`'s solid too. */
+function ownershipIn(
+  { walls, solid: joined, withCuts }: Joined,
+  tessellate: (loops: Parameters<typeof loopsToPolygons>[0]) => Ring[],
+  beside?: Joined,
+): Ownership {
+  const cutSolid = cutAlike([...loopsOf(joined), ...(beside ? loopsOf(beside.solid) : [])]);
+  const cutBody = cutAlike(loopsOf(withCuts));
   const fillArea = (joined?.result.fills ?? []).reduce(
-    (s, f) => s + tessellate(f.loops).reduce((t, r) => t + signedArea(r), 0),
+    (s, f) => s + tessellate(cutSolid(f.loops)).reduce((t, r) => t + signedArea(r), 0),
     0,
   );
-  const byFace = (fills: ReadonlyArray<{ face: string; loops: Parameters<typeof loopsToPolygons>[0] }>) => {
+  const byFace = (
+    fills: ReadonlyArray<{ face: string; loops: Parameters<typeof loopsToPolygons>[0] }>,
+    cut: ReturnType<typeof cutAlike>,
+  ) => {
     const m = new Map<number, Ring[]>();
-    for (const sf of fills) m.set(Number(sf.face), [...(m.get(Number(sf.face)) ?? []), ...tessellate(sf.loops)]);
+    for (const sf of fills) m.set(Number(sf.face), [...(m.get(Number(sf.face)) ?? []), ...tessellate(cut(sf.loops))]);
     return m;
   };
-  const rings = byFace(joined?.result.split?.fills ?? []);
-  const bodies = byFace(withCuts?.result.split?.fills ?? []);
+  const rings = byFace(joined?.result.split?.fills ?? [], cutSolid);
+  const bodies = byFace(withCuts?.result.split?.fills ?? [], cutBody);
   const owned = walls.map((wall, i) => {
     const pieces = piecesOf(rings.get(i) ?? []);
     return {
@@ -126,7 +278,7 @@ export function wallOwnership(
       area: pieces.reduce((s, p) => s + pieceArea(p), 0),
     };
   });
-  const outlineRings = tessellate(joined?.result.outline ?? []);
+  const outlineRings = tessellate(cutSolid(joined?.result.outline ?? []));
   const outline = piecesOf(outlineRings).map((p) => p.outer);
   return { owned, fillArea: Math.abs(fillArea), cuts: withCuts?.cuts ?? [], outline };
 }
@@ -197,7 +349,7 @@ export function measureJoints(
 ): MixedHeightJoint[] {
   const out: MixedHeightJoint[] = [];
   const { owned } = own;
-  const solo = new Map<number, OwnedWall>();
+  const solo = new Map<number, Joined>();
   for (let i = 0; i < owned.length; i++) {
     for (let j = i + 1; j < owned.length; j++) {
       const a = owned[i] as OwnedWall;
@@ -206,11 +358,14 @@ export function measureJoints(
       if (!a.pieces.some((p) => b.pieces.some((q) => piecesTouch(p, q)))) continue;
       const [lower, taller] = a.wall.height < b.wall.height ? [a, b] : [b, a];
       // The pair alone, in the drawing's order (a before b): the taller wall's share of it.
-      const pair = wallOwnership(a.index < b.index ? [a.wall, b.wall] : [b.wall, a.wall]);
-      const kept = pair.owned.find((o) => o.wall === taller.wall);
-      const alone = solo.get(taller.index) ?? wallOwnership([taller.wall]).owned[0];
+      const pair = joinOf(a.index < b.index ? [a.wall, b.wall] : [b.wall, a.wall]);
+      const single = solo.get(taller.index) ?? joinOf([taller.wall]);
+      solo.set(taller.index, single);
+      // Both on the same cuts: a round wall that the lower one ends in is cut at that joint in the pair, and cut
+      // elsewhere alone, and the difference of the chords is no notch.
+      const kept = ownershipIn(pair, loopsToPolygons, single).owned.find((o) => o.wall === taller.wall);
+      const alone = ownershipIn(single, loopsToPolygons, pair).owned[0];
       if (!alone || !kept) continue;
-      solo.set(taller.index, alone);
       if (!(alone.area - kept.area > NOTCH_MIN_MM2)) continue;
       const measured = standing?.(lower, taller, alone, kept);
       const lost = measured?.area ?? alone.area - kept.area;
