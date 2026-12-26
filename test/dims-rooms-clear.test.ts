@@ -100,7 +100,7 @@ it("never substitutes a bounding box for missing, divided or nonrectangular floo
   ]) {
     const c = draw(src);
     expect(sizes(c.scene!)).toEqual([]);
-    expect(c.warnings.map(w=>w.code)).toEqual(["W_DIM_ROOM_CLEAR"]);
+    expect(c.diagnostics.map(w=>w.code)).toEqual(["W_DIM_ROOM_CLEAR"]);
     expect(c.warnings[0]!.message).toContain("dims auto rooms");
     if(src.includes("between")) expect(c.warnings[0]!.message).toContain("2 rectangular rooms");
     expect(draw(axis(src)).warnings).toEqual([]);
@@ -121,10 +121,10 @@ it("round-trips both settings in fmt and Plan JSON and rejects orphan arguments"
   const bad = planFromJson({...planToJson(bedroom).json,dims_auto:"all clear"});
   expect(bad.diagnostics[0]!.code).toBe("E_JSON_SCHEMA");
   for(const m of ["all clear","walls clear","rooms\nclear","rooms clear clear"]) {
-    expect(compile(bedroom.replace("rooms clear",m)).errors[0]!.code).toBe("E_PARSE");
+    expect(compile(bedroom.replace("rooms clear",m)).diagnostics[0]!.code).toBe("E_PARSE");
   }
   const repeated = draw(bedroom.replace("rooms clear","rooms clear\n  dims auto rooms"));
-  expect(repeated.warnings[0]!.code).toBe("W_SETTING_REPEATED");
+  expect(repeated.diagnostics[0]!.code).toBe("W_SETTING_REPEATED");
   expect(sizes(repeated.scene!)).toEqual([]);
 });
 
