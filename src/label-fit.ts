@@ -179,6 +179,12 @@ import { pushAll } from "./many.js";
 
 type TextPrim = Extract<ScenePrim, { t: "text" }>;
 
+/** Shrink the optional size line with the area figure and keep its first line below the name. */
+function resizedStamp(area: TextPrim, size: number): TextPrim {
+  return area.block ? { ...area, size, block: { ...area.block, pitch: size * LABEL_LINE_PITCH } } : { ...area, size };
+}
+const stampDrop = (area: TextPrim): number => (area.block?.pitch ?? 0) / 2;
+
 /** Chords per curved path edge or circle quarter: enough that a WC bowl's area is within a
  *  percent of the true curve, which is far inside the 2 % trigger. */
 const ARC_STEPS = 8;
@@ -667,9 +673,12 @@ export function fitLabels(
           size: h.name,
           ...(lines ? { block: { lines, pitch } } : {}),
         };
-        const areaPrim: TextPrim = { ...area, size: h.area };
+        const areaPrim = resizedStamp(area, h.area);
         const nameAt = (p: Point): Point => ({ x: p.x, y: p.y - h.name * LABEL_NAME_RISE });
-        const areaAt = (p: Point): Point => ({ x: p.x, y: p.y + h.name * LABEL_AREA_DROP + mid * pitch });
+        const areaAt = (p: Point): Point => ({
+          x: p.x,
+          y: p.y + h.name * LABEL_AREA_DROP + mid * pitch + stampDrop(areaPrim),
+        });
         const nameBoxes = boxesOf(namePrim, { x: 0, y: 0 });
         const areaBoxes = boxesOf(areaPrim, { x: 0, y: 0 });
         // Wider or taller than the room's whole extent: it can stand clear nowhere. Only the
@@ -778,7 +787,10 @@ export function fitLabels(
     const pitch = form.name.block?.pitch ?? 0;
     const mid = form.name.block ? (form.name.block.lines.length - 1) / 2 : 0;
     const nameAt = (p: Point): Point => ({ x: p.x, y: p.y - size * LABEL_NAME_RISE });
-    const areaAt = (p: Point): Point => ({ x: p.x, y: p.y + size * LABEL_AREA_DROP + mid * pitch });
+    const areaAt = (p: Point): Point => ({
+      x: p.x,
+      y: p.y + size * LABEL_AREA_DROP + mid * pitch + stampDrop(form.area),
+    });
     const nameBoxes = boxesOf(form.name, { x: 0, y: 0 });
     const areaBoxes = boxesOf(form.area, { x: 0, y: 0 });
     const clearance = size * CLEARANCE;
@@ -1092,9 +1104,12 @@ export function fitLabels(
             size: h.name,
             ...(lines ? { block: { lines, pitch: linePitch } } : {}),
           };
-          const areaPrim: TextPrim = { ...areaNow, size: h.area };
+          const areaPrim = resizedStamp(areaNow, h.area);
           const nameAt = (p: Point): Point => ({ x: p.x, y: p.y - h.name * LABEL_NAME_RISE });
-          const areaAt = (p: Point): Point => ({ x: p.x, y: p.y + h.name * LABEL_AREA_DROP + mid * linePitch });
+          const areaAt = (p: Point): Point => ({
+            x: p.x,
+            y: p.y + h.name * LABEL_AREA_DROP + mid * linePitch + stampDrop(areaPrim),
+          });
           const nameBoxes = boxesOf(namePrim, { x: 0, y: 0 });
           const areaBoxes = boxesOf(areaPrim, { x: 0, y: 0 });
           const clearance = h.name * CLEARANCE;

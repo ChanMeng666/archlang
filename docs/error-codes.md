@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**196 errors** · **138 warnings**
+**196 errors** · **139 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -234,6 +234,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_DIM_INSIDE`](#w_dim_inside) | warning | A hand-written dimension line lands inside the building. |
 | [`W_DIM_NO_WALL`](#w_dim_no_wall) | warning | A `dim faces`/`dim clear` endpoint has no wall to measure to. |
 | [`W_DIM_OVERLAP`](#w_dim_overlap) | warning | Two hand-written dimensions are drawn on top of each other. |
+| [`W_DIM_ROOM_CLEAR`](#w_dim_room_clear) | warning | A clear room size is unavailable. |
 | [`W_DIM_TEXT_MISMATCH`](#w_dim_text_mismatch) | warning | A hand-written dimension's number is not the span it measures. |
 | [`W_DIM_THICKNESS_UNPLACED`](#w_dim_thickness_unplaced) | warning | A wall-thickness figure that `dims auto walls` or `dims auto all` would write is left out of the drawing: it would be printed over a room's label, and no other place for it is clear. |
 | [`W_DOORWAY_BLOCKED`](#w_doorway_blocked) | warning | A doorway's landing is blocked. |
@@ -4374,6 +4375,26 @@ dim (0,-100)->(4000,-100) offset -300 text "4000"   # warning: both in the same 
 ```arch static
 dim (0,-100)->(7000,-100) offset -600 text "7000"
 dim (0,-100)->(4000,-100) offset -300 text "4000"   # fixed: one tier each
+```
+
+## W_DIM_ROOM_CLEAR
+
+*warning* — A clear room size is unavailable.
+
+**Cause.** `dims auto rooms clear` prints a width and depth for a rectangular room bounded by four straight wall faces. A wall must reach inside the outline. Merely touching it does not count. A stepped face, a wall dividing the floor or openings covering an entire side leave no single size to print. A plan without rectangles warns once.
+
+**Fix.** Use wall centrelines or `dims auto rooms` for axes alone.
+
+```arch static
+dims auto rooms clear
+room at (0,0) size 4000x3000
+```
+
+**Fixed.**
+
+```arch static
+dims auto rooms
+room at (0,0) size 4000x3000
 ```
 
 ## W_DIM_TEXT_MISMATCH

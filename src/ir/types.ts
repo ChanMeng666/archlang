@@ -50,7 +50,7 @@ import type { Side } from "../algebra/d4.js";
 import type { ResolvedSheet } from "../sheet.js";
 import type { PaperOpeningTags } from "../opening-schedule.js";
 import type { FloorMaterial } from "../hatches.js";
-import type { ChromeHide } from "../ast.js";
+import type { AutoDimsMode, ChromeHide } from "../ast.js";
 
 export interface RBase {
   kind: ElementKind;
@@ -370,6 +370,8 @@ export interface RBoards {
 
 export interface RRoom extends RBase {
   kind: "room";
+  /** Face-to-face x and y spans in exact decimal millimetres, only for `dims auto rooms clear`. */
+  _clearSize?: readonly [string, string];
   /** `floor <pattern>`, read only by the drawing and the legend. Never reaches `describe()` or `lint()`. */
   floor?: FloorMaterial;
   /** `floor boards …`, read only by the drawing and the legend, as {@link RRoom.floor}. */
@@ -1253,7 +1255,7 @@ export interface ResolvedPlan {
    */
   siteBoundary?: Point[];
   /** `dims auto …` — synthesize dimension strings at scene-build (presentation only). */
-  autoDims?: "overall" | "rooms" | "walls" | "all";
+  autoDims?: AutoDimsMode;
   /**
    * Resolved positioning axes (定位轴线) in **label order** — `x` axes `1…n` left-to-right,
    * then `y` axes `A…` bottom-to-top. Absent when the plan declares no `axes` block (or

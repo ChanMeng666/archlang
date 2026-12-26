@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Write test/.durations.json, the table test/sequencer.ts balances `vitest --shard` by and check:quick's
-// test budgets read (scripts/gate-select.mjs), from {file: seconds} maps written by test/durations-reporter.ts:
-//   node scripts/gen-test-durations.mjs -o test/.durations.json [--median] [--drop <file>]... <run>...
+// Refresh only the CI sequencer's shard assignments and start order from three green runs:
+//   node scripts/gen-test-durations.mjs -o test/.ci.durations.json --median <run1> <run2> <run3>
+// The separate test/.durations.json prices check:quick picks and digest:preview jobs. A full refresh
+// of those estimates needs the owner's decision, even if every calibrated pick fits.
+// Both tables use {file: seconds} maps written by test/durations-reporter.ts.
 // A <run> is a map file, or a directory holding one run's maps (a `gh run download -D <dir>` of a PR run's
 // `test-durations-<n>` shard artifacts, or of nightly's `test-durations`), read recursively and joined.
 // Without --median the runs' rows replace the table's, a later run winning. With --median each file gets the
@@ -16,8 +18,8 @@
 // run directory holding the output, a file two of its maps time (a parent of several runs, which would read as
 // one) or some but not all of the Node 22 shard maps; and a `--drop` that names no row (a path with backslashes never does).
 // To merge part of a run on purpose, name its map files.
-// Not a drift artifact: a stale table costs balance, never correctness.
-// Writing the repo's own table (`-o test/.durations.json`) then checks that check:quick's budget picks
+// Neither table is a drift artifact. Only the CI table can be refreshed without affecting test selection.
+// Writing the quick gate's table (`-o test/.durations.json`) then checks that check:quick's budget picks
 // (`BUDGET_PICKS`, scripts/gate-select.mjs) still fit on the real tree, at the table and 1.3 times it, and exits 1
 // naming each pick that no longer does: the table is written, and the budget is the owner's call.
 // Each calibrated pick's price is printed at both scales, including estimates for missing rows.
@@ -138,6 +140,7 @@ function budgetCheck(root, table, written) {
     .split("\n")
     .map((f) => f.trim().replace(/\\/g, "/"))
     .filter(Boolean);
+  console.log("Checking check:quick budgets against test/.durations.json. CI sharding uses test/.ci.durations.json.");
   const misses = budgetMisses({
     ROOT: root,
     files,
@@ -171,9 +174,9 @@ function main(argv) {
     else inputs.push(argv[i]);
   }
   const root = process.cwd();
-  const repoTable = resolve(root, "test", ".durations.json");
+  const quickTable = resolve(root, "test", ".durations.json");
   if (check && !out && !useMedian && inputs.length === 0 && drop.length === 0) {
-    return budgetCheck(root, JSON.parse(readFileSync(repoTable, "utf8")), false);
+    return budgetCheck(root, JSON.parse(readFileSync(quickTable, "utf8")), false);
   }
   if (check || !out || inputs.length === 0 || drop.some((d) => !d)) {
     console.error(
@@ -211,7 +214,7 @@ function main(argv) {
   writeFileSync(out, `${JSON.stringify(table, null, 2)}\n`);
   console.log(`${runs.length} run(s)${useMedian ? ", median" : ""}: ${rows} rows, ${kept} kept, ${dropped} dropped`);
   console.log(`${Object.keys(table).length} files -> ${out}`);
-  return resolve(out) === repoTable ? budgetCheck(root, table, true) : 0;
+  return resolve(out) === quickTable ? budgetCheck(root, table, true) : 0;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
