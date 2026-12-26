@@ -137,6 +137,20 @@ it("names each stair in a multi-storey Plan JSON export and keeps the original i
   });
 });
 
+it("qualifies wall ids across storeys, and keeps a single storey's note local", async () => {
+  const wall = "wall id=shell exterior thickness 200 load_bearing { (0,0) (4000,0) (4000,3000) (0,3000) close }";
+  const input = `plan "Walls" { level 0 { ${wall} } level 1 { ${wall} } }`;
+  await withTmpDir(async (cwd) => {
+    const args = ["compile", "-", "-f", "json", "-o", "walls.json"];
+    const both = await runArch(args, { input, cwd });
+    expect(both.status).toBe(0);
+    expect(both.stderr).toContain("annotations: L0/shell, L1/shell (");
+    const one = await runArch([...args, "--level", "1"], { input, cwd });
+    expect(one.status).toBe(0);
+    expect(one.stderr).toContain("annotation: shell (");
+  });
+});
+
 describe("arch validate --graph", () => {
   let dir: string;
   beforeAll(() => {
