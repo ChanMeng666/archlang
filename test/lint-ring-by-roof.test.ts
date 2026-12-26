@@ -302,11 +302,14 @@ suite("what the warning says", () => {
     );
     expect(d!.hints![0]).toBe(
       "Carry the wall on to the line y 1551.7, where the roof comes down to the floor and closes the storey. A wall " +
-        "whose drawn end is within 100 mm of the line, or past it, counts as meeting the roof.",
+        "that ends within 100 mm plus half its own thickness of the line, or past it, counts as meeting the roof.",
     );
     expect(d!.fixes).toBeUndefined();
-    // Following the hint is quiet: 1652 is 100.3 mm inside, and the 400 mm wall is drawn 200 mm further.
+    // Following the hint is quiet: 1652 is 100.3 mm inside, and half of the 400 mm wall's thickness is allowed for.
     expect(of(atticOf(gable(0, 1652, 5348), gable(9000, 1652, 5348), ROOM))).toEqual([]);
+    // The hint's own limit, 100 mm plus half of 400: 299.3 mm inside is quiet, 300.3 mm is not.
+    expect(of(atticOf(gable(0, 1851, 5149), gable(9000, 1851, 5149), ROOM))).toEqual([]);
+    expect(of(atticOf(gable(0, 1852, 5148), gable(9000, 1852, 5148), ROOM))).not.toEqual([]);
   });
 
   it("ends on the line and a room past it: which room keeps the ring open", () => {
