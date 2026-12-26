@@ -19,7 +19,8 @@ import { openRunsStop } from "../analyze/storey-walk.js";
 import { roomTypeForUses } from "./room-types.js";
 import { buildInputGraph } from "./input-graph.js";
 
-/** An intended name that fits a room on more than one storey, where an id they use repeats. */
+/** An intended name that fits a room on more than one storey: an id or a label they share, or a room type
+ *  where an id they use repeats. */
 export interface AmbiguousRoom {
   /** The name as the intent writes it. */
   name: string;

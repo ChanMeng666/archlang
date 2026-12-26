@@ -234,6 +234,29 @@ suite("the boundary itself", () => {
       expect(codes(placed("(0,0) mirror x"))).toEqual([]);
     }, 30_000);
 
+    it("where it will stand on its wall's line, not where `at (x,y)` was written beside it", () => {
+      const M = MODEL_RANGE_MM;
+      /** A door written at `y` beside a wall at `wallY`, hung on the face towards the bound. */
+      const beside = (wallY: number, y: number): string =>
+        plan(
+          `wall id=w exterior thickness 200 { (0,${wallY}) (9000,${wallY}) }\ndoor barn at (4500,${y}) width 900 swing in`,
+        );
+      // Drawn to 190 mm past the wall's line: 40 mm past the bound, though written 290 mm short of the line.
+      expect(codes(beside(M - 150, M - 440))).toEqual(["E_OUT_OF_RANGE"]);
+      // Drawn 60 mm inside it, though 190 mm past the written point is not.
+      expect(codes(beside(M - 250, M - 150))).toEqual([]);
+      // To the millimetre, from either side.
+      for (const off of [-290, 100, 290]) {
+        expect(codes(beside(M - 190, Math.min(M, M - 190 + off)))).toEqual([]);
+        expect(codes(beside(M - 189, Math.min(M, M - 189 + off)))).toEqual(["E_OUT_OF_RANGE"]);
+      }
+    }, 30_000);
+
+    it("a centre past the range is that one report, whatever its size", () => {
+      for (const x of [MODEL_RANGE_MM + 1, digits(30), digits(308)])
+        expect(codes(plan(`${W}\n${R}\ndoor barn at (${x},0) width 900 wall w`))).toEqual(["E_OUT_OF_RANGE"]);
+    }, 30_000);
+
     it("every point it draws lies within what it is measured by, on a level, an upright and a sloped wall", () => {
       const walls = {
         level: "{ (0,0) (9000,0) }",

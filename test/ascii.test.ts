@@ -359,21 +359,25 @@ describe("ascii backend — a name takes the cells a terminal draws it in (card 
 }`;
   const draw = (src: string, cols: number, charset?: "ascii"): string[] =>
     renderAscii(sceneOf(src), { cols, charset }).trimEnd().split("\n");
+  /** A line's characters, a symbol with the selector that makes it an emoji (and a keycap) as one. */
+  const drawn = (line: string): string[] => line.match(/\p{Emoji}\ufe0f\u20e3?|./gsu) ?? [];
   /** The cells a line takes, by the engine's own scripts and not the table under test. */
   const width = (line: string): number => {
     let n = 0;
-    for (const ch of line)
-      n += /\p{M}|[\u200d\u1160-\u11ff]/u.test(ch)
-        ? 0
-        : /[\p{Script=Han}\p{Script=Hangul}\u3041-\u30ff\uff01-\uff60]|\p{Emoji_Presentation}/u.test(ch)
-          ? 2
-          : 1;
+    for (const ch of drawn(line))
+      n += /\p{Emoji}\ufe0f/u.test(ch)
+        ? 2
+        : /\p{M}|[\u200d\u1160-\u11ff]/u.test(ch)
+          ? 0
+          : /[\p{Script=Han}\p{Script=Hangul}\u3041-\u30ff\uff01-\uff60]|\p{Emoji_Presentation}/u.test(ch)
+            ? 2
+            : 1;
     return n;
   };
   /** What stands in each cell of a line: a wall glyph, nothing, or `#` for each cell a name covers. */
   const cells = (line: string, cols: number): string[] => {
     const out: string[] = [];
-    for (const ch of line)
+    for (const ch of drawn(line))
       if (ch === " " || "│┼─".includes(ch)) out.push(ch);
       else out.push(...new Array<string>(width(ch)).fill("#"));
     while (out.length < cols) out.push(" ");
@@ -401,6 +405,8 @@ describe("ascii backend — a name takes the cells a terminal draws it in (card 
     "full-width letters": "ＷＣ",
     "outside the BMP": "𠮷田",
     emoji: "🛏️🚿Bath",
+    "a narrow symbol made an emoji": "🛋️",
+    "a keycap": "1️⃣楼",
     "an accent written apart": "Cafe\u0301",
     "half-width kana": "ｷｯﾁﾝ",
   };
