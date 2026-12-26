@@ -13,7 +13,8 @@
  *
  * Every face is a plane, so its lowest point over the area is a corner of the part it covers; nothing is sampled.
  * One step meter for the whole `describe()`, lowest storey first, charged before each read: past it a door says
- * `budget`. A plan with no such door reads nothing.
+ * `budget`. A plan with no such door reads nothing. Handed to the summary with the opt-in facts
+ * (`src/describe/opt-in-facts.ts`), so the playground's `describe` does not carry the roof readers.
  */
 
 import type { Point } from "../ast.js";
@@ -85,8 +86,17 @@ function ownFaces(ir: ResolvedPlan): { pitched: Face[]; flat: Face[] } {
   };
 }
 
+/** The plan area an open panel is read over. */
+interface Floor {
+  ring: Point[];
+  /** Less area than this is rounding, mm². */
+  noise: number;
+  /** Where the height at a corner is read: there, but for a line on the line itself. */
+  on(p: Point): Point;
+}
+
 /** The rectangle the open panel lies over, or the strip along the wall face for a panel that lies over none. */
-function panelArea(door: RDoor): Point[] {
+function panelFloor(door: RDoor): Floor {
   const { d, n } = panelFrame(door);
   const near = door.host!.thickness / 2;
   const far = near + (door.lift!.depth || LINE_MM);
@@ -95,53 +105,61 @@ function panelArea(door: RDoor): Point[] {
     y: door.at.y + d.y * u + n.y * v,
   });
   const half = door.width / 2;
-  return [at(-half, near), at(half, near), at(half, far), at(-half, far)];
+  const on = (p: Point): Point => {
+    const past = (p.x - door.at.x) * n.x + (p.y - door.at.y) * n.y - near;
+    return { x: p.x - n.x * past, y: p.y - n.y * past };
+  };
+  return {
+    ring: [at(-half, near), at(half, near), at(half, far), at(-half, far)],
+    noise: VERTEX_EPS * 2 * (door.width + door.lift!.depth),
+    on: door.lift!.depth > 0 ? (p) => p : on,
+  };
 }
 
 const sizeOf = (ring: readonly Point[]): number => Math.abs(ringArea2(ring)) / 2;
 
 /** The parts of `faces` over `floor`: what only touches it is not over it. */
-function partsOver(faces: readonly Face[], floor: readonly Point[], noise: number): { face: Face; ring: Point[] }[] {
+function partsOver(faces: readonly Face[], floor: Floor): { face: Face; ring: Point[] }[] {
   charge(faces.length);
-  const b = polygonBounds(floor);
+  const b = polygonBounds(floor.ring);
   return faces.flatMap((face) => {
     const { box } = face;
     if (box.x >= b.x + b.w || b.x >= box.x + box.w || box.y >= b.y + b.h || b.y >= box.y + box.h) return [];
-    const ring = clipToConvex(face.ring, floor, charge);
-    return ring.length >= 3 && sizeOf(ring) > noise ? [{ face, ring }] : [];
+    const ring = clipToConvex(face.ring, floor.ring, charge);
+    return ring.length >= 3 && sizeOf(ring) > floor.noise ? [{ face, ring }] : [];
   });
 }
 
 /** Whether `parts` together leave none of `floor` out; those that lie over one another count once. */
-function coverAll(parts: readonly { ring: Point[] }[], floor: readonly Point[], noise: number): boolean {
+function coverAll(parts: readonly { ring: Point[] }[], floor: Floor): boolean {
   if (parts.length === 0) return false;
-  const whole = sizeOf(floor);
-  if (parts.some(({ ring }) => sizeOf(ring) >= whole - noise)) return true;
-  const { x, w } = polygonBounds(floor);
+  const whole = sizeOf(floor.ring);
+  if (parts.some(({ ring }) => sizeOf(ring) >= whole - floor.noise)) return true;
+  const { x, w } = polygonBounds(floor.ring);
   const left = [0];
   const cut = edges(
-    floor,
+    floor.ring,
     parts.map((p) => [p.ring]),
     false,
   );
   area(cut, parts.length + 1, x, x + w, [], () => 0, left);
-  return left[0]! <= noise;
+  return left[0]! <= floor.noise;
 }
 
 /** The lowest of `faces` over `floor`: `none` where no face is over it, `part` where some of it has none. */
-function lowest(faces: readonly Face[], floor: readonly Point[], noise: number): Top | "none" | "part" {
-  const all = partsOver(faces, floor, noise);
+function lowest(faces: readonly Face[], floor: Floor): Top | "none" | "part" {
+  const all = partsOver(faces, floor);
   if (all.length === 0) return "none";
   const lined = all.filter((p) => p.face.lined);
-  const under = coverAll(lined, floor, noise);
-  if (!under && !coverAll(all, floor, noise)) return "part";
+  const under = coverAll(lined, floor);
+  if (!under && !coverAll(all, floor)) return "part";
   // A roof's outer face is nowhere below its lining, so beside a lining over part of the area the roof may be read
   // over all of it.
   const best: Top = { z: Number.POSITIVE_INFINITY, to: "ceiling" };
   for (const { face, ring } of under ? lined : all) {
     charge(ring.length);
     for (const p of ring) {
-      const z = face.z(p);
+      const z = face.z(floor.on(p));
       if (z >= best.z) continue;
       best.z = z;
       best.to = face.lined ? "ceiling" : "roof";
@@ -151,16 +169,16 @@ function lowest(faces: readonly Face[], floor: readonly Point[], noise: number):
 }
 
 /** Whether a room of the storey above stands over `floor`. */
-function roomAbove(above: ResolvedPlan | undefined, floor: readonly Point[], noise: number): boolean {
+function roomAbove(above: ResolvedPlan | undefined, floor: Floor): boolean {
   if (!above) return false;
   chargeSteps(above.elements.length);
-  const b = polygonBounds(floor);
+  const b = polygonBounds(floor.ring);
   return above.elements.some((e) => {
     if (e.kind !== "room") return false;
     const { at, size } = e;
     if (at.x >= b.x + b.w || b.x >= at.x + size.w || at.y >= b.y + b.h || b.y >= at.y + size.h) return false;
-    const ring = clipToConvex(roomRing(e), floor, charge);
-    return ring.length >= 3 && sizeOf(ring) > noise;
+    const ring = clipToConvex(roomRing(e), floor.ring, charge);
+    return ring.length >= 3 && sizeOf(ring) > floor.noise;
   });
 }
 
@@ -179,34 +197,33 @@ function storeyReader(
   let layers: ReturnType<typeof layersDown> | undefined;
 
   /** What is above where no pitched roof is: the clear height, else the wall or a flat roof behind it. */
-  const plain = (door: RDoor, floor: readonly Point[], noise: number): Top | "part" | undefined => {
+  const plain = (door: RDoor, floor: Floor): Top | "part" | undefined => {
     if (clear) return clear;
     chargeSteps(ir.walls.length);
     const wall = ir.walls.find((w) => w.id === door.host!.wallId);
-    const roof = lowest(own!.flat, floor, noise);
+    const roof = lowest(own!.flat, floor);
     if (roof === "part") return roof;
     const written = wall && (wall._heightAuthored || ir._heightWritten) ? wall.height : undefined;
     return lower(level(written, "wall"), roof === "none" ? undefined : roof);
   };
 
   return (door) => {
-    const floor = panelArea(door);
-    const noise = VERTEX_EPS * 2 * (door.width + door.lift!.depth);
+    const floor = panelFloor(door);
     own ??= ownFaces(ir);
-    let top: Top | "none" | "part" | undefined = lowest(own.pitched, floor, noise);
+    let top: Top | "none" | "part" | undefined = lowest(own.pitched, floor);
     if (top === "none" && i > 0) {
       layers ??= layersDown(storeys.slice(0, i + 1), carried(i));
-      const { over, unread } = ceilingOver(layers, floor);
+      const { over, unread } = ceilingOver(layers, floor.ring);
       const faces = over.flatMap((c) =>
         surfacesOver(c).surfaces.flatMap((s) => s.patches.flatMap((p) => faceOf(p.ring, p.z, s.lined))),
       );
-      top = unread ? "part" : lowest(faces, floor, noise);
+      top = unread ? "part" : lowest(faces, floor);
       // The storey's own flat ceiling is under a roof carried up to it, as the clear heights read it.
       if (typeof top === "object") top = lower(top, clear);
     }
-    if (top === "none") top = plain(door, floor, noise);
+    if (top === "none") top = plain(door, floor);
     if (top === "part") return { headroom_omitted: "partly-covered" };
-    if (top && roomAbove(storeys[i + 1], floor, noise))
+    if (top && roomAbove(storeys[i + 1], floor))
       top = lower(top, clear ?? level(ir._heightWritten ? ir.storeyHeight : undefined, "wall"));
     if (!top) return { headroom_omitted: "no-height" };
     return {

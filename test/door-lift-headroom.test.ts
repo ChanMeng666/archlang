@@ -7,6 +7,7 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { describeWithoutClearHeights } from "../src/describe.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { describe as describePlan } from "../src/index.js";
 
@@ -227,7 +228,11 @@ suite("a placed hall, mirrored and turned", () => {
     // 4000 + (9000 - 3740) = 9260, less 3500.
     ["as drawn", "place hall() as a at (0,0)", shed(0, 0, 5550, 9000, "up")],
     ["mirrored across, door at the bottom", "place hall() as a at (0,0) mirror y", shed(0, -9000, 5550, 9000, "down")],
-    ["turned a quarter, door at the right", "place hall() as a at (0,0) rotate 90", shed(-9000, 0, 9000, 5550, "right")],
+    [
+      "turned a quarter, door at the right",
+      "place hall() as a at (0,0) rotate 90",
+      shed(-9000, 0, 9000, 5550, "right"),
+    ],
     [
       "turned three quarters, door at the left",
       "place hall() as a at (0,0) rotate 270",
@@ -270,6 +275,12 @@ suite("bounds and absence", () => {
   it("a door without `lift` gains nothing, and none is read for", () => {
     const src = plan(hall({ door: "head 3500" }) + GABLE);
     expect(describePlan(src).doors[0]).not.toHaveProperty("lift");
+  });
+
+  it("the playground's `describe`, which carries no roof reader, leaves the headroom keys out and nothing else", () => {
+    const src = plan(hall() + GABLE);
+    const lean = describeWithoutClearHeights(src).doors[0]!.lift;
+    expect(lean).toEqual({ kind: "standard", rises_mm: 0, overhead_depth_mm: 3500, clear_depth_mm: 8520 });
   });
 
   it("a storey past the budget says so, and what was read before it stands", () => {

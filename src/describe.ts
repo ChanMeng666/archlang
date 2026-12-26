@@ -121,7 +121,7 @@ import { type Adjacency, MAX_ADJACENCY_PLAN_STEPS, meteredAdjacency } from "./de
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { clearDepthRun, clearDepths } from "./describe/lift-depth.js";
-import { type LiftHeadroom, liftHeadrooms } from "./describe/lift-headroom.js";
+import type { LiftHeadroom } from "./describe/lift-headroom.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "./lint/plan-steps.js";
@@ -348,6 +348,9 @@ export interface OptInTarget {
 export interface OptInRun {
   /** The CLI will keep only this storey's opt-in analyses. */
   onlyLevel?: number;
+  /** What is above the open panel of each door that writes `lift`, by storey, lowest first. Always read, no option
+   *  names it: it is handed in with the rest because it reads the roofs as the clear heights do. */
+  liftHeadrooms(storeys: readonly ResolvedPlan[]): ReadonlyMap<RDoor, LiftHeadroom>;
   storey(ir: ResolvedPlan, access: SceneSummary["access"]): StoreyOptInFacts;
   /** Add the rest in place, in their order; returns the building's own (`egress`), which stands on the summary alone. */
   finish(target: OptInTarget): Pick<SceneSummary, "egress">;
@@ -1153,7 +1156,8 @@ export function describeSource(
  * `describe` (`src/describe-path.ts`), so that chunk does not carry the readers. Not part of the
  * package surface. The option type refuses them; asked for one anyway, it throws a
  * `RangeError` naming it, as `describe()` does for a bad `wastePct`: a caller's argument, never plan
- * source, and never a summary that leaves the fact out without a word.
+ * source, and never a summary that leaves the fact out without a word. One thing it leaves out unasked: a door that writes
+ * `lift` has none of the `headroom` keys here ({@link OptInRun.liftHeadrooms}), which no page of the playground shows.
  *
  * @internal
  */
@@ -1236,11 +1240,11 @@ export function summarizeResolved(
     plan: levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined,
   };
   const clear = clearDepthRun();
-  const headroom = liftHeadrooms(levels.length > 0 ? levels.map((l) => l.ir) : [ir]);
   // Spend once per storey, in level order, independently for each requested fact.
   // Keep the top copy in its original property position even when the CLI will
   // spread a higher storey over it. The CLI still uses every storey's base facts.
   const optIn = optInFacts?.(opts, plan, source);
+  const headroom = optIn?.liftHeadrooms(levels.length > 0 ? levels.map((l) => l.ir) : [ir]);
   const onlyLevel = optIn?.onlyLevel;
   let onlyIndex = onlyLevel === undefined ? undefined : -1;
   let topFacts: StoreyOptInFacts | undefined;
