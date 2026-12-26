@@ -10,7 +10,7 @@
 import type { DerivedWallRow, RoomPlacement, OpeningPlacement, FurniturePlacement } from "../ir.js";
 import type { CompassWord, FenceStyle, OutdoorKind, Point, RailSide, RouteKind, VerticalDir } from "../ast.js";
 import type { GrossAreaReason } from "../analyze/gross-area.js";
-import type { DoorKind, WallStatus, WindowKind } from "../grammar/tokens.js";
+import type { DoorKind, DoorLift, WallStatus, WindowKind } from "../grammar/tokens.js";
 import type { Diagnostic } from "../diagnostics.js";
 import type { AccessGraph, BBox } from "../analyze.js";
 import type { PaperOrientation, PaperSize } from "../sheet.js";
@@ -139,6 +139,22 @@ export interface DoorSummary {
    * drafting handedness and stays out, as above; `width` is still the one doorway.
    */
   slide?: "both";
+  /**
+   * Where a `garage` door's panel goes when it opens, present only on a door that writes `lift`.
+   * `rises_mm` is how far it goes up the wall above the head (absent on a `vertical` one with no `head` written:
+   * the default is no figure of the door's) and `overhead_depth_mm` how far it
+   * reaches into the room at that height: the panel alone, with no allowance for track or springs.
+   * `clear_depth_mm` runs from the inner wall face to the nearest wall face opposite, the least over
+   * the door's width; absent when no wall stands there, and `clear_depth_omitted` instead when the
+   * storey has too many `lift` doors and walls to measure (`MAX_CLEAR_DEPTH_READS`).
+   */
+  lift?: {
+    kind: DoorLift;
+    rises_mm?: number;
+    overhead_depth_mm: number;
+    clear_depth_mm?: number;
+    clear_depth_omitted?: "budget";
+  };
   /**
    * The landing of a turning stair the door stands on (`on <stair>.landing [<n>]`, card RM9.478):
    * the stair's id and the landing's number, counted from 1 as a person climbs. Absent on a door

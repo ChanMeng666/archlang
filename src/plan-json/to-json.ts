@@ -333,6 +333,12 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
             ? Math.min(atMicron(e.head - e.sill), hostWallHeight(e.host, ir.walls, ir.storeyHeight))
             : e.head;
       }
+      // Always beside its `head`, which `lift` needs. A door on a landing whose own height was cut to the wall's
+      // just above would come home with another depth, so it goes without: `on` is in `dropped` there already.
+      if (e.kind === "door" && e.lift && (e.lift.kind === "vertical" || base.head === e._head)) {
+        base.lift = e.lift.kind;
+        if (e.lift.kind === "high") base.lift_high = e.lift.rises;
+      }
       return { ...base, ...mark(e) };
     });
 

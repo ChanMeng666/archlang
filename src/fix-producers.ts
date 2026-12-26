@@ -18,7 +18,7 @@
 import type { DoorNode, ExprPoint, OpeningNode, Point, WindowNode } from "./ast.js";
 import type { FixSuggestion, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
-import type { DoorHinge } from "./grammar/tokens.js";
+import type { DoorClauseName, DoorHinge } from "./grammar/tokens.js";
 import type { WallLike } from "./geometry.js";
 import { distPointToSegment, length, segmentsOfWall, sub } from "./geometry.js";
 import { fmt3 as numStr } from "./num-format.js";
@@ -91,7 +91,7 @@ interface EmitOpts {
   hinge?: DoorHinge;
   /** Door clauses to LEAVE OUT of the rebuild (`E_DOOR_KIND_CLAUSE`'s fix deletes
    *  exactly the clause its kind has no meaning for, and nothing else). */
-  drop?: readonly ("hinge" | "swing" | "slide" | "open")[];
+  drop?: readonly DoorClauseName[];
   /** Replacement `open` text (doors only) — e.g. the clamped value `E_DOOR_OPEN_RANGE`
    *  quotes. Ignored when `open` is dropped or the node writes none. */
   open?: string;
@@ -135,6 +135,11 @@ function applyEmitOpts(node: OpeningLikeNode, opts: EmitOpts): OpeningLikeNode {
       delete d.swingBuildingSpan;
     }
     if (opts.drop?.includes("slide")) delete d.slide;
+    if (opts.drop?.includes("lift")) {
+      delete d.lift;
+      delete d.liftHigh;
+      delete d.liftSpan;
+    }
     if (opts.drop?.includes("open")) {
       delete d.open;
     } else if (opts.open !== undefined && d.open !== undefined) {
@@ -287,7 +292,7 @@ export function attachableWall(
  */
 export function doorKindClauseFix(
   node: DoorNode,
-  clause: "hinge" | "swing" | "slide" | "open",
+  clause: DoorClauseName,
 ): FixSuggestion[] | null {
   if (!node.span) return null;
   return [

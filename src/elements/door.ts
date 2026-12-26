@@ -1,6 +1,6 @@
 /**
  * `door [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [swing <dir>]
- *  [slide <dir>] [open <0..1>] [head <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing arc, or (for a non-hinged
+ *  [slide <dir>] [open <0..1>] [lift standard|high <mm>|vertical] [head <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing arc, or (for a non-hinged
  *  kind) opening + panels/track/cavity. The clauses after the placement come in any order
  *  (`src/clause-order.ts`). A re-printed statement (a fix, the hinge-flipped text) is built once
  *  per parse node and key per {@link ResolveCtx} (per wall set for the off-wall fix). A fix is
@@ -40,6 +40,7 @@ import {
   DOOR_HINGE_NEAR,
   DOOR_KIND_CLAUSES,
   DOOR_KINDS,
+  DOOR_LIFTS,
   DOOR_SLIDE_BOTH_KINDS,
   DOOR_SWING_BUILDING,
 } from "../grammar/tokens.js";
@@ -61,7 +62,7 @@ import {
   openingWidthFix,
   ownStatement,
 } from "../fix-producers.js";
-import { renderDoorPanels } from "./door-panels.js";
+import { overheadPanel, renderDoorPanels } from "./door-panels.js";
 import { openingCover } from "./glyph-lib.js";
 import {
   DOOR_HEAD,
@@ -70,7 +71,7 @@ import {
   openingHeightClauses,
   resolveOpeningHeights,
 } from "../datum.js";
-import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
+import { idAfterKind, isClause, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
 import { noteSnap, noteSquare } from "../ir/silent-accepts.js";
 import { fmtMessage } from "../num-format.js";
 import { landingClause, landingNote, settleLanding } from "./door-landing.js";
@@ -317,6 +318,48 @@ function leafSlab(s: DoorSwing, t: number): Point[] {
   return [s.hinge, s.leafEnd, add(add(s.hinge, mul(out, reach)), mul(across, t)), add(s.hinge, mul(across, t))];
 }
 
+/**
+ * What `lift` says of a `garage` door whose `head` is `head` as written (absent when it writes none, or a refused
+ * one), or `undefined` after an `E_DOOR_LIFT`. The default head is an assumption, and a depth drawn from it would
+ * look measured, so the two values that reach into the room need a written one.
+ */
+function resolveLift(n: DoorNode, head: number | undefined, id: string, ctx: ResolveCtx): RDoor["lift"] {
+  const kind = n.lift;
+  if (!kind) return undefined;
+  const refuse = (why: string, hint: string): undefined => {
+    ctx.diag({
+      severity: "error",
+      message: `Door "${id}" has \`lift ${kind}\`, ${why}`,
+      code: "E_DOOR_LIFT",
+      span: n.liftSpan ?? n.span,
+      hints: [hint],
+    });
+    return undefined;
+  };
+  const high = n.liftHigh === undefined ? 0 : evaluateIn(ctx, n.liftHigh);
+  if (n.liftHigh !== undefined && !(high > 0))
+    return refuse(
+      `but its length is ${fmtMessage(high)} mm: it must be more than 0`,
+      "Write how far the panel goes up above the head, or `lift standard` for one that turns level at the head.",
+    );
+  if (n.head === undefined) {
+    if (kind === "vertical") return { kind, depth: 0 };
+    return refuse(
+      "but writes no `head`, and the panel's depth into the room comes from it",
+      "Write the door's `head <mm>`, the height of its opening.",
+    );
+  }
+  // A refused `head` has its own error.
+  if (head === undefined) return undefined;
+  if (high >= head)
+    return refuse(
+      `but its length of ${fmtMessage(high)} mm is not below the door's \`head\` of ${fmtMessage(head)} mm`,
+      "Write a length below the `head`, or `lift vertical` for a panel that goes straight up the wall.",
+    );
+  const rises = kind === "vertical" ? head : high;
+  return { kind, rises, depth: head - rises };
+}
+
 /** Clamp `v` into `[0,1]`. */
 const clamp01 = (v: number): number => Math.min(Math.max(v, 0), 1);
 
@@ -427,6 +470,7 @@ export const door: ElementDef = {
     const swing: Pick<DoorNode, "swingInto" | "swingBuilding" | "swingBuildingSpan" | "swing"> = {};
     const slide: Pick<DoorNode, "slide" | "slideSpan"> = {};
     const open: Pick<DoorNode, "open"> = {};
+    const lift: Pick<DoorNode, "lift" | "liftHigh" | "liftSpan"> = {};
     const landing: Pick<DoorNode, "landing"> = {};
     const heights: OpeningHeightClauses = {};
     // `slide left|right` — which way the panel travels. Its byte span (or the zero-width point
@@ -537,6 +581,32 @@ export const door: ElementDef = {
           if (keep) open.open = v;
         },
       },
+      {
+        word: "lift",
+        rank: 6,
+        // On the line only, never before `=` or `(`, so a component or a binding named `lift` stays one. It is
+        // looked for (AF4) on a `garage` door alone, the kind that takes it; on any other it is read to be refused.
+        at: () =>
+          doorKind === "garage" ? isClause(ctx, "lift") : ctx.peek().value === "lift" && isClause(ctx, "lift"),
+        read(keep) {
+          const { start } = ctx.next();
+          const l: typeof lift = { lift: eatEnumValue(ctx, DOOR_LIFTS, "lift") };
+          if (l.lift === "high") {
+            const t = ctx.peek();
+            const end = ctx.peek(-1);
+            // `high` at the end of the line, or before the next clause (`lift high head 3500`).
+            if (t.line !== end.line || t.type === "rcurly" || (t.type === "ident" && ctx.peek(1).type === "number"))
+              ctx.failAt("Expected a length in mm after `lift high`: how far the panel goes up above the head", {
+                start,
+                end: end.end,
+              });
+            l.liftHigh = ctx.parseExpr();
+          }
+          if (!keep) return;
+          Object.assign(lift, l);
+          lift.liftSpan = { start, end: ctx.peek(-1).end };
+        },
+      },
       // The vertical datum: `head` only, last in the old order.
       ...openingHeightClauses(ctx, heights, { sill: false }, 7),
     ]);
@@ -556,7 +626,7 @@ export const door: ElementDef = {
     if (slide.slideSpan) Object.assign(node, slide);
     // A `double` door slides nothing, so it records no insertion point for one.
     else if (doorKind !== undefined && doorKind !== "double") node.slideSpan = { start: slideAt, end: slideAt };
-    Object.assign(node, open, heightsInOrder(heights));
+    Object.assign(node, open, lift, heightsInOrder(heights));
     return node;
   },
 
@@ -621,6 +691,7 @@ export const door: ElementDef = {
       ["swing", n.swing !== undefined || n.swingInto !== undefined || n.swingBuilding !== undefined],
       ["slide", n.slide !== undefined],
       ["open", n.open !== undefined],
+      ["lift", n.lift !== undefined],
     ];
     for (const [clause, present] of written) {
       if (!present || allowed[clause]) continue;
@@ -749,6 +820,7 @@ export const door: ElementDef = {
       n.span,
       n.landing !== undefined,
     );
+    const lift = allowed.lift ? resolveLift(n, heads._head, id, ctx) : undefined;
     const door: RDoor = {
       kind: "door",
       id,
@@ -774,6 +846,7 @@ export const door: ElementDef = {
               doorKind,
               slide: n.slide === "both" && !slideBoth ? "left" : (n.slide ?? "left"),
               open,
+              ...(lift ? { lift } : {}),
               ...(n.slideSpan ? { _slideSpan: n.slideSpan } : {}),
             }
           : {}),
@@ -785,14 +858,19 @@ export const door: ElementDef = {
 
   settle: settleLanding,
 
-  bounds: () => [],
+  /** Nothing, but for the overhead panel of a door that writes `lift`: as deep as its `head`, so it can pass the wall opposite. */
+  bounds(resolved): Point[] {
+    const d = resolved as RDoor;
+    return (d.lift && d.host && overheadPanel(d, segmentDirAt(d.host, d.at), d.host.thickness)) || [];
+  },
   /**
-   * Its centre and width: a door adds nothing to the bounds, but it is still geometry. A
+   * Its centre and width: a door adds nothing to the bounds, but it is still geometry. A `lift` adds its two lengths. A
    * `glazed_sliding` door draws jamb to jamb inside the wall's thickness, so it adds how far that
    * reaches, as `window.measures` does.
    */
   measures(resolved): number[] {
     const d = resolved as RDoor;
+    if (d.lift) return [d.at.x, d.at.y, d.width, d.lift.rises ?? 0, d.lift.depth];
     if (d.doorKind !== "glazed_sliding") return [d.at.x, d.at.y, d.width];
     const across = (d.host?.thickness ?? 0) / 2;
     const r = d.width / 2 + across;

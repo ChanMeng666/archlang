@@ -14,6 +14,8 @@ import type { WallSegment } from "../geometry.js";
 import { windowFacingPage, toCompass } from "../site.js";
 import { atMicron } from "../datum.js";
 import { fmt3 } from "../num-format.js";
+import type { NetAreaBand } from "../analyze/net-area.js";
+import { clearDepths } from "./lift-depth.js";
 import type { DoorSummary, OpeningSummary, WindowSummary } from "./types.js";
 
 /** Spreadable {@link DoorSummary.centreline_at}: the resolved point of an opening placed `between`. */
@@ -22,14 +24,16 @@ function centrelineAt(o: RDoor | ROpening): { centreline_at?: Point } {
 }
 
 /** One summary per door. `heights` is the plan's vertical-datum gate (`ir._heightsAuthored`), `floor` the
- *  storey's level, as the `stairs` fact measures it. */
+ *  storey's level, as the `stairs` fact measures it, `bands` its walls', read only for a door with `lift`. */
 export function doorSummaries(
   doorEls: readonly RDoor[],
   roomRects: Map<string, RoomBox>,
   tol: number,
   heights: boolean | undefined,
   floor: number,
+  bands: readonly NetAreaBand[],
 ): DoorSummary[] {
+  const depths = clearDepths(doorEls, bands);
   return doorEls.map((d) => {
     const { between, straddles } = connectorConnection(d, roomRects, tol);
     return {
@@ -41,6 +45,16 @@ export function doorSummaries(
       ...(d._relation ? { relation: relationText(d._relation) } : {}),
       ...(d.doorKind !== undefined ? { kind: d.doorKind } : {}),
       ...(d.slide === "both" ? { slide: "both" as const } : {}),
+      ...(d.lift
+        ? {
+            lift: {
+              kind: d.lift.kind,
+              ...(d.lift.rises !== undefined ? { rises_mm: atMicron(d.lift.rises) } : {}),
+              overhead_depth_mm: atMicron(d.lift.depth),
+              ...depths.get(d),
+            },
+          }
+        : {}),
       ...(d.on ? { on: { ...d.on } } : {}),
       ...(heights && d.sill !== undefined
         ? { sill: atMicron(d.sill), head: atMicron(d.head), level: atMicron(floor + d.sill) }

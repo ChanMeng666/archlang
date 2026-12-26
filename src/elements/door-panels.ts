@@ -84,6 +84,18 @@ export interface PanelCtx {
 const PANEL_PROJECTION_DEPTH = 0.5;
 const PANEL_PROJECTION_MAX_MM = 1200;
 
+/**
+ * The rectangle a `garage` door's open panel is drawn as: from the inner wall face, as wide as the door.
+ * With `lift` its depth is the written one, uncapped, so it may cross the wall opposite; `lift vertical` has none.
+ * A named exception to "heights draw nothing" (owner ruling RM-D397): this rectangle, on a door that writes `lift`.
+ */
+export function overheadPanel(dr: RDoor, dir: Point, thickness: number): Point[] | null {
+  const depth = dr.lift ? dr.lift.depth : Math.min(dr.width * PANEL_PROJECTION_DEPTH, PANEL_PROJECTION_MAX_MM);
+  if (dr.lift && depth === 0) return null;
+  const face = dr.swing === "in" ? normal(dir) : mul(normal(dir), -1);
+  return orientedRect(add(dr.at, mul(face, thickness / 2 + depth / 2)), dir, dr.width / 2, depth / 2);
+}
+
 /** The slide arrow on a `glazed_sliding` door's moving panel, as fractions of the wall thickness:
  *  its half-length (at most half the panel) and its head's length. Its head is as wide as the panel,
  *  and never wider than it is long. */
@@ -311,23 +323,23 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     //
     // The projection reaches `PANEL_PROJECTION_MAX_MM` at most, because it is drawn to be
     // read and not measured: a 5-metre double door would otherwise throw a 2.5-metre dashed
-    // band across the middle of the garage and bury the cars parked under it.
+    // band across the middle of the garage and bury the cars parked under it. A door that writes
+    // `lift` asks for the panel's own depth instead, whole ({@link overheadPanel}).
     case "garage": {
       const pt = 0.25 * t;
-      const depth = Math.min(w * PANEL_PROJECTION_DEPTH, PANEL_PROJECTION_MAX_MM);
-      const near = t / 2;
-      const projC = add(dr.at, mul(face, near + depth / 2));
       const nodes: SceneNode[] = [
         leaf(orientedRect(dr.at, d, hw, pt / 2)),
         rule(add(add(dr.at, mul(d, -hw)), mul(n, -pt)), add(add(dr.at, mul(d, -hw)), mul(n, pt))),
         rule(add(add(dr.at, mul(d, hw)), mul(n, -pt)), add(add(dr.at, mul(d, hw)), mul(n, pt))),
       ];
-      nodes.push({
-        layer: "doors",
-        prim: { t: "polygon", pts: orientedRect(projC, d, hw, depth / 2) },
-        paint: { fill: "none", stroke: theme.doorLeaf, width: sizes.thin, dash: dashedPattern(sizes) },
-        lineType: "dashed",
-      });
+      const over = overheadPanel(dr, d, t);
+      if (over)
+        nodes.push({
+          layer: "doors",
+          prim: { t: "polygon", pts: over },
+          paint: { fill: "none", stroke: theme.doorLeaf, width: sizes.thin, dash: dashedPattern(sizes) },
+          lineType: "dashed",
+        });
       return nodes;
     }
     // `hinged` and `double` never reach here (the caller draws their leaves and arcs from

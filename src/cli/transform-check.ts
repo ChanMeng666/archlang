@@ -166,6 +166,7 @@ const OPENING: ReadonlyArray<readonly [string, Rule]> = [
   ["head", "same"],
   ["sill", "same"],
   ["open", "same"],
+  ["lift.*", "same"],
   ["on.landing", "same"],
   ["host.*", skipOf("the wall segment an opening stands on")],
 ];
