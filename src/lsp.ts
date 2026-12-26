@@ -144,6 +144,8 @@ interface Analysis extends Names {
    *  an edit must never reach). A rename whose name is written in it, beyond the uses found there,
    *  is refused (AF27). */
   opaque: Span[];
+  /** The value declaration at a completion cursor, before its name comes into scope. */
+  initializing?: Span;
 }
 
 /** Whether every span in `e`, a checked plugin expression (`statementReads`), lies in `sp`,
@@ -195,7 +197,7 @@ function dropped(source: string, tokens: Token[], diagnostics: readonly Diagnost
   return out;
 }
 
-function analyze(source: string, registry: Registry): Analysis | undefined {
+function analyze(source: string, registry: Registry, completionAt?: number): Analysis | undefined {
   // The parse memo is keyed by registry, and `compile()` uses the core's own built-in one: passing the
   // documented copy would parse every version of the text twice.
   const { plan, diagnostics } = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
@@ -207,7 +209,9 @@ function analyze(source: string, registry: Registry): Analysis | undefined {
   // an opaque one's are: its span is refused instead (`rename`).
   const plugged = new Map<Statement, readonly Expr[]>();
   const opaque = dropped(source, tokens, diagnostics);
+  let initializing: Span | undefined;
   eachStatement(plan, (s) => {
+    if (completionAt !== undefined && s.kind === "let" && inSpan(s.span, completionAt)) initializing = s.span;
     if (s.kind === "error" && s.span) opaque.push(s.span);
     const p = pluginDefOf(registry, s.kind);
     if (!p) return;
@@ -218,7 +222,7 @@ function analyze(source: string, registry: Registry): Analysis | undefined {
     if (!ok && sp) opaque.push(sp);
   });
   const exprsOf = (s: Statement): readonly Expr[] => plugged.get(s) ?? statementExprs(s);
-  return { plan, tokens, opaque, ...resolveNames(plan, tokens, exprsOf, isBuiltin) };
+  return { plan, tokens, opaque, initializing, ...resolveNames(plan, tokens, exprsOf, isBuiltin) };
 }
 
 /** The name written at `offset` and what it means: an id, a label or a keyword spelt like a
@@ -691,17 +695,29 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
  * (see {@link stairBlockPlace}). The full set is returned mid-word too — both shipped clients
  * filter by the typed prefix themselves (VS Code's handler maps items 1:1 with no `filterText`,
  * and the playground's CodeMirror source anchors the popup at the matched word's start with a
- * `validFor` pattern), so narrowing here would only fight them.
+ * `validFor` pattern), so narrowing here would only fight them. An editor can request the
+ * identifier span with `onWord`, reusing this same tokenization for its replacement range.
  */
-export function completion(source: string, offset: number, registry: Registry = BUILTIN_REGISTRY): CompletionItem[] {
+export function completion(
+  source: string,
+  offset: number,
+  registry: Registry = BUILTIN_REGISTRY,
+  onWord?: (start: number, end: number) => void,
+): CompletionItem[] {
   const { tokens, comments } = lex(source);
   if (comments.some((c) => offset > c.span.start && offset <= c.span.end)) return [];
   const text = textAt(tokens, offset);
   if (text === "text") return [];
+  const caret = offset;
   // `s1.` with nothing after its dot is still the word `s1.landing` begins.
   if (source[offset - 1] === "." && tokens.some((t) => t.type === "ident" && t.end === offset - 1)) offset--;
   // Fixture and stair slots replace the general list. A schedule modifier is optional, so it adds one item.
   const anchor = completionAnchor(tokens, offset);
+  if (onWord) {
+    const token = tokens[anchor + 1];
+    const word = text ? wordAt(source, caret) : token?.type === "ident" && inTok(token, offset) ? token : undefined;
+    if (word) onWord(word.start, Math.max(word.end, caret));
+  }
   const place = text ? "clause" : stairBlockPlace(tokens, offset);
   if (!text) {
     if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
@@ -726,9 +742,12 @@ export function completion(source: string, offset: number, registry: Registry = 
     });
   for (const [name, sig] of Object.entries(BUILTIN_SIGS)) items.push({ label: name, kind: "function", detail: sig });
 
-  const a = analyze(source, registry);
+  const a = analyze(source, registry, caret);
   if (a) {
     for (const b of a.bindings) {
+      // A value cannot read itself in its initializer. A function can call itself in its body.
+      if ((b.kind === "let" || b.kind === "fn") && b.nameSpan.end >= offset) continue;
+      if (b.kind === "let" && inSpan(a.initializing, b.nameSpan.start)) continue;
       if (b.scope === undefined || inSpan(b.scope, offset)) {
         const kind: CompletionKind = b.kind === "component" ? "component" : b.kind === "fn" ? "function" : "variable";
         items.push({ label: b.name, kind, detail: b.detail });
