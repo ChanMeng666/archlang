@@ -201,6 +201,53 @@ describe("an end whose cap touches a wall keeps it, so no gap opens", () => {
   });
 });
 
+describe("the tip a mitre leaves out is nothing to close on (RM9.600)", () => {
+  // A 200 mm wall that turns 45 degrees at (2000,0): its outer faces meet at (2041.4,-100). The square cap of
+  // either run would have a corner past that, at (2100,-100) and at (2000,-141.4).
+  const BENT: W = { t: 200, pts: [[0, 0], [2000, 0], [3000, 1000]] }; // biome-ignore format: as above
+  const HALVES: W[] = [
+    { t: 200, pts: [[0, 0], [2000, 0]] }, // biome-ignore format: as above
+    { t: 200, pts: [[2000, 0], [3000, 1000]] }, // biome-ignore format: as above
+  ];
+  /** A wall of the same thickness coming down on the bend, its last point at y `end`: its cap reaches 100 mm further. */
+  const onto = (end: number, x = 2000): W => ({ t: 200, pts: [[x, -3000], [x, end]] }); // biome-ignore format: as above
+
+  it("a cap that stops 20 mm short of the drawn bend is free, and one that touches it is not", () => {
+    for (const bend of [[BENT], HALVES]) {
+      expect(freeOf([...bend, onto(-220)]).at(-1)).toBe("se");
+      expect(freeOf([...bend, onto(-201)]).at(-1)).toBe("se");
+      expect(freeOf([...bend, onto(-200)]).at(-1)).toBe("s-");
+      expect(freeOf([...bend, onto(-150)]).at(-1)).toBe("s-");
+    }
+  });
+
+  it("mirrored, turned and written from the other end", () => {
+    const each = (w: W, f: (p: Pt) => Pt): W => ({ ...w, pts: w.pts.map(f) });
+    for (const f of [([x, y]: Pt): Pt => [x, -y], ([x, y]: Pt): Pt => [-x, y], ([x, y]: Pt): Pt => [y, x]])
+      for (const bend of [BENT, { ...BENT, pts: [...BENT.pts].reverse() }]) {
+        expect(freeOf([each(bend, f), each(onto(-220), f)])[1]).toBe("se");
+        expect(freeOf([each(bend, f), each(onto(-190), f)])[1]).toBe("s-");
+      }
+  });
+
+  it("where a straight run turns into a curve", () => {
+    // The curve leaves (2000,0) at 45 degrees like the run above, so its cap there has the same corner.
+    const bowed: W = { t: 200, pts: [[0, 0], [2000, 0], [2000, 2000]], bows: [undefined, { r: 1414.3, dir: "cw" }] }; // biome-ignore format: as above
+    expect(freeOf([bowed, onto(-220)])[1]).toBe("se");
+    expect(freeOf([bowed, onto(-190)])[1]).toBe("s-");
+  });
+
+  it("a bend drawn with a bevel is met on the bevel", () => {
+    // 150 degrees back on itself: past the mitre limit, so the corner is cut between the two outer faces.
+    const sharp: W = { t: 200, pts: [[0, 0], [2000, 0], [268, 1000]] }; // biome-ignore format: as above
+    const at = (x: number): W => ({ t: 100, pts: [[4000, 0], [x, 0]] }); // biome-ignore format: as above
+    const reach = Math.max(...wallBand(hand(sharp), new PointInterner(), undefined, null).flat().map((e) => (e.t === "line" ? e.a.x : e.arc.a.x))); // biome-ignore format: as above
+    expect(reach).toBeGreaterThan(2000);
+    expect(freeOf([sharp, at(2020)])[1]).toBe("s-");
+    expect(freeOf([sharp, at(Math.ceil(reach) + 51)])[1]).toBe("se");
+  });
+});
+
 describe("every reader has the same end", () => {
   const stub = (t: number, how = ""): string =>
     plan(

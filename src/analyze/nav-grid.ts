@@ -19,8 +19,9 @@
 import { roundAway } from "../num-format.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { Point } from "../ast.js";
-import type { Edge } from "../geometry/band.js";
-import { hasClosingSegment } from "../geometry.js";
+import type { Edge, WallEndFace } from "../geometry/band.js";
+import { wallEndsOf, wallEndsOfPoints } from "../ir/side-tables.js";
+import { type CapReach, capReach, hasClosingSegment } from "../geometry.js";
 import type { RectEdge } from "../fixture-orientation.js";
 import { isBlockStair, type RVertical, verticalRect } from "../vertical.js";
 import {
@@ -479,21 +480,21 @@ function landingProbe(
 ): (p: Point, edge: Point) => boolean {
   const solid = solidFurniture(furniture as RFurniture[]).map((f) => rectOf(f));
   const holes = voids.map((v) => rectOf(v));
+  const reaches = walls.map(capReach);
   const inBox = (p: Point, rb: RoomBox): boolean =>
     rb.poly ? pointInPolygon(p.x, p.y, rb.poly) : pointInRect(p.x, p.y, rb);
   return (p, edge) => {
     // A stairwell may end exactly on the last riser. Test its own boundary
     // there and keep probing beyond it for walls, furniture and voids.
     if (atFoot ? !inBox(edge, rects[roomIndex]!) : rects.findIndex((rb) => inBox(p, rb)) !== roomIndex) return false;
-    for (const w of walls) {
+    for (const [wi, w] of walls.entries()) {
       const half = w.thickness / 2;
       const segs = hasClosingSegment(w) ? w.points.length : w.points.length - 1;
       for (let s = 0; s < segs; s++) {
         const a = w.points[s]!;
         const b = w.points[(s + 1) % w.points.length]!;
         const arc = w.arcs?.[s];
-        const d = arc ? distPointToArc(p, arc) : distPointToSeg(p.x, p.y, a.x, a.y, b.x, b.y);
-        if (d > half) continue;
+        if (!inWallBody(p, a, b, arc, half, reaches[wi]!(s))) continue;
         // A wall's band is floor where a door or opening is cut through THIS segment of it:
         // a connector hosted here, within half its width of it along the segment (arc
         // length on a curve). Another wall's door never opens this band.
@@ -1048,9 +1049,29 @@ export function navExtent(rooms: readonly RRoom[]): NavExtent | null {
 }
 
 /**
+ * Is `p` in the body of the wall segment `ab`: within half the wall's thickness of the centreline, and past
+ * an end of it no further than the wall runs on there (`reach`, {@link capReach})? A free end is drawn
+ * flush on its last point, so the floor past it is floor; at any other the body is round.
+ */
+function inWallBody(p: Point, a: Point, b: Point, arc: Arc | undefined, half: number, [back, on]: CapReach): boolean {
+  const d = arc ? distPointToArc(p, arc) : distPointToSeg(p.x, p.y, a.x, a.y, b.x, b.y);
+  if (!(d <= half)) return false;
+  if (back === half && on === half) return true;
+  if (arc) {
+    const at = (end: Point, runsOn: number): boolean => runsOn > 0 && Math.hypot(p.x - end.x, p.y - end.y) <= half;
+    return arcContainsRay(arc, p) || at(a, back) || at(b, on);
+  }
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  // A repeated end point is all end: it has a body only where the wall runs on there.
+  if (len === 0) return d <= Math.min(back, on);
+  const along = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len;
+  return along >= -back && along <= len + on;
+}
+
+/**
  * Rasterise walls as blocked cells so adjacent rooms don't leak into each other
  * across a shared partition: a cell is blocked when its CENTRE lies within half the wall
- * thickness of the centreline, or when the centreline itself passes through it (touches
+ * thickness of the centreline and not past a free end ({@link inWallBody}), or when the centreline itself passes through it (touches
  * its closed square). The centre test alone blocked nothing for a partition thinner than
  * a cell — an 80 mm wall on a lattice line of 100 mm cells has no cell centre within 40 mm
  * of it — so the walk leaked through a wall the drawing has (backlog C.1).
@@ -1093,12 +1114,14 @@ export function rasteriseWallSegments(ex: NavExtent, walls: readonly RWall[], bl
     // cells) — only then is the centreline cover consulted, and a thicker wall runs the
     // centre test alone, exactly as it always has.
     const thin = half < cell * Math.SQRT1_2;
+    const reach = capReach(w);
     const pts = w.points;
     const segCount = hasClosingSegment(w) ? pts.length : pts.length - 1;
     for (let i = 0; i < segCount; i++) {
       const a = pts[i]!;
       const b = pts[(i + 1) % pts.length]!;
       const arc = w.arcs?.[i];
+      const ends = reach(i);
       // The band's extent: a straight run spans its endpoints, a curve its endpoints
       // plus whichever axis extremes its sweep actually reaches (closed form).
       const span = arc ? arcExtremes(arc) : [a, b];
@@ -1114,8 +1137,7 @@ export function rasteriseWallSegments(ex: NavExtent, walls: readonly RWall[], bl
         for (let ix = ix0; ix <= ix1; ix++) {
           const cx = minX + (ix + 0.5) * cell;
           const cy = minY + (iy + 0.5) * cell;
-          const d = arc ? distPointToArc({ x: cx, y: cy }, arc) : distPointToSeg(cx, cy, a.x, a.y, b.x, b.y);
-          if (d <= half) block(iy * nx + ix);
+          if (inWallBody({ x: cx, y: cy }, a, b, arc, half, ends)) block(iy * nx + ix);
           else if (thin) {
             // The centreline itself passes through this cell (touches its closed square).
             const x0 = minX + ix * cell;
@@ -1549,7 +1571,7 @@ export function toExtentFrame(
     })),
     walls: plan.walls.map((w) => ({
       ...w,
-      points: w.points.map(p),
+      points: movedPoints(w.points, p),
       ...(w.arcs ? { arcs: w.arcs.map((a) => (a ? { ...a, center: p(a.center), a: p(a.a), b: p(a.b) } : a)) } : {}),
     })),
     doors: plan.doors.map((d) => (d._foot ? { ...at(d), _foot: at(d._foot) } : at(d))),
@@ -1558,6 +1580,26 @@ export function toExtentFrame(
     verticals: plan.verticals.map(run),
     voids: plan.voids.map(at),
   };
+}
+
+/** A wall's points moved by `p`, still known by what its two ends are drawn as, moved with them: a copy that
+ *  lost that would be read with a cap at each end. */
+function movedPoints(points: Point[], p: (q: Point) => Point): Point[] {
+  const out = points.map(p);
+  const ends = wallEndsOf({ points });
+  const face = (f: WallEndFace): WallEndFace => ({
+    ...f,
+    plus: p(f.plus),
+    minus: p(f.minus),
+    ...(f.via ? { via: f.via.map(p) } : {}),
+  });
+  if (ends)
+    wallEndsOfPoints.set(out, {
+      ...ends,
+      ...(ends.start ? { start: face(ends.start) } : {}),
+      ...(ends.end ? { end: face(ends.end) } : {}),
+    });
+  return out;
 }
 
 /** An empty {@link toExtentFrame} input, to move one list of elements on its own. */

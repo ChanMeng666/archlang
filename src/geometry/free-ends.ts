@@ -263,7 +263,7 @@ function capReader(
     return [f.plus![seg]!, f.minus![seg]!];
   };
 
-  /** Does `cap` stand on a segment's own part of a settled wall: between its faces, in its bend or on its cap? */
+  /** Does `cap` stand on a segment's own part of a wall as drawn: between its faces, in its bend or on its cap? */
   const onDrawn = (cap: readonly Point[], i: number): boolean => {
     const { wall, seg, s } = all[i]!;
     const [plus, minus] = facesOf(wall, seg);
@@ -311,17 +311,11 @@ function capReader(
       const far = mate.which === "start" ? subArc(s.arc, 0.5, 1) : subArc(s.arc, 0, 0.5);
       return meetsCurve(cap, e.at, far, half, [arcOffset(far, half), arcOffset(far, -half)]);
     }
-    if (s.arc) {
-      const [plus, minus] = facesOf(wall, seg);
-      if (convexMeet(cap, capOf(s, "start")) || convexMeet(cap, capOf(s, "end"))) return true;
-      const arcs = [plus, minus].flatMap((f) => (f.t === "arc" ? [f.arc] : []));
-      return meetsCurve(cap, e.at, s.arc, half, arcs);
-    }
-    if (convexMeet(cap, segmentRectangle(s.a, s.b, s.thickness))) return true;
-    // Only a bend or a corner takes a straight run's faces past its square caps.
-    if (segs[wall]!.length === 1 && !endsOf(wall)) return false;
-    const [plus, minus] = facesOf(wall, seg);
-    return plus.t === "line" && minus.t === "line" && convexMeet(cap, [plus.a, plus.b, minus.b, minus.a]);
+    // One straight run between square caps is the rectangle it is drawn as. Any other is read as it is drawn:
+    // at a bend or a corner its own square cap has tips that the mitre leaves out.
+    if (!s.arc && segs[wall]!.length === 1 && !endsOf(wall))
+      return convexMeet(cap, segmentRectangle(s.a, s.b, s.thickness));
+    return onDrawn(cap, i);
   };
 
   return (c, cap) => {

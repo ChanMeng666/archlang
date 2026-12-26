@@ -107,17 +107,26 @@ suite("the first drawing does not wait for describe()", () => {
     expect([jobReady({ ...aloud, accessible: false }), jobReady(aloud), desc()]).toEqual([true, false, ""]);
     // It waits so long and no longer, and a chunk that is late holds back one drawing, not each: they are drawn
     // without the sentence, and say that their facts, and so it, are owed.
-    const late = `data:text/javascript,await new Promise((r) => setTimeout(r, 1500))`;
+    // The chunk is held here until it is let go, so a drawing that waits for it outright never comes.
+    const held = globalThis as { __archlangHeld?: Promise<void> };
+    let letGo = (): void => {};
+    held.__archlangHeld = new Promise((r) => (letGo = r));
+    const late = "data:text/javascript,await globalThis.__archlangHeld";
     const slow = createCompileClient();
     const took = async (seq: number, describeWaitMs: number) => {
       const from = performance.now();
-      const got = await slow.run(req(src, { ...aloud, seq, describeUrl: late, describeWaitMs }));
+      const drawing = slow.run(req(src, { ...aloud, seq, describeUrl: late, describeWaitMs }));
+      const got = await Promise.race([drawing, tick(20_000).then(() => "still waiting for the chunk" as const)]);
+      if (typeof got === "string") throw new Error(got);
       expect([got?.whole, /<desc id="arch-desc"><\/desc>/.test(got?.svg ?? "")]).toEqual([null, true]);
       return performance.now() - from;
     };
-    expect(await took(1, 200)).toBeGreaterThanOrEqual(190);
-    expect(await took(2, 200)).toBeLessThan(1000);
+    expect(await took(1, 2000)).toBeGreaterThanOrEqual(1990);
+    // Were it waited for again it would be another 2000.
+    expect(await took(2, 2000)).toBeLessThan(1500);
+    letGo();
     await expect(loadDescribe(late)).rejects.toThrow(/published no describe/);
+    delete held.__archlangHeld;
     // The chunk never comes (nobody has said where it is): the drawing is there all the same.
     const first = await client.run(req(src, { paths: true }));
     expect(first?.svg).toBe(compile(src, compileOptionsFor(req(src))).svg);

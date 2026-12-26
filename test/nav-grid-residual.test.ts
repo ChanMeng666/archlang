@@ -244,3 +244,38 @@ describe("C.1 — a wall thinner than a cell still blocks (the centreline cover)
     expect(measured.reduce((n, c) => n + c.centrelineCover, 0)).toBe(0);
   });
 });
+
+describe("RM9.600 — the mask stops at a free wall end, as the drawing does", () => {
+  /** Lone walls standing free in a 6 m room, turned by whole and by 3-4-5 angles, thick enough to cover cells. */
+  const PLANTED: Record<string, string> = {
+    straight: "partition thickness 500 { (3000,1000) (3000,4000) }",
+    backwards: "partition thickness 500 { (3000,4000) (3000,1000) }",
+    oblique: "partition thickness 500 { (1000,1000) (4000,5000) }",
+    curve: "partition thickness 500 { (1500,3000) arc (4500,3000) radius 1800 }",
+    "three quarters of a circle": "partition thickness 400 { (3000,1500) arc (1500,3000) radius 1500 major }",
+    "a vertex before the end": "partition thickness 500 { (3000,1000) (3000,3850) (3000,4000) }",
+    "an end written twice": "partition thickness 500 { (3000,1000) (3000,4000) (3000,4000) }",
+    bent: "partition thickness 300 { (1000,1000) (4000,1000) (4000,4500) }",
+  };
+  const planOf = (wall: string): string => `plan "Free" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+  wall id=w ${wall}
+  room id=hall at (0,0) size 6000x6000 label "Hall"
+}`;
+
+  for (const [name, wall] of Object.entries(PLANTED)) {
+    it(name, () => {
+      const { ir, diagnostics } = resolvePlan(planOf(wall));
+      expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      const c = censusOf({ name, storey: 0, ir: ir! })!;
+      // Both ends are compared, not left out as a vertex is.
+      expect(c.freeEnds).toBe(2);
+      expect(c.inexplicable).toEqual([]);
+    });
+  }
+
+  it("free ends are compared in the shipped examples too", () => {
+    expect(measured.reduce((n, c) => n + c.freeEnds, 0)).toBeGreaterThan(0);
+  });
+});

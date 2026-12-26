@@ -7,6 +7,7 @@ import { distPointToWallSegment, segmentsOfWall } from "../../src/geometry.js";
 import { arcContainsRay } from "../../src/geometry/arc.js";
 import { loopBBox, loopsContain, PointInterner, wallBand, type EdgeLoop } from "../../src/geometry/band.js";
 import type { ResolvedPlan, RWall, RRoom } from "../../src/ir.js";
+import { wallEndsOf } from "../../src/ir/side-tables.js";
 import { MITER_LIMIT } from "../../src/scene.js";
 import type { World } from "../../src/world.js";
 
@@ -47,8 +48,10 @@ import type { World } from "../../src/world.js";
  * `MITER_LIMIT * h` from a vertex before it bevels. Away from a vertex the two predicates
  * are literally the same formula — distance to the same centreline against the same `h`.
  * So the disc radius is `MITER_LIMIT * h + cell`, read off those stated constants rather
- * than tuned, applied at every point of `w.points` (interior vertex, free end and closing
- * vertex alike).
+ * than tuned, applied at every point of `w.points` (interior vertex, capped end and closing
+ * vertex alike) but a FREE end. That one is drawn flush on its last point (ADR 0027), so there
+ * is no cap for the two shapes to disagree about, and the mask must stop where the drawing does:
+ * a disc there hid half a wall's thickness of blocked floor past every free end (RM9.600).
  *
  * BOUNDARY TIES. On the corpus's `thickness 100` walls (`h = 50`) laid on a 100 mm grid,
  * cell centres land at distance EXACTLY `50` from the centreline. The mask's `d <= half` is
@@ -131,15 +134,15 @@ function bandsOf(walls: readonly RWall[]): Band[] {
   });
 }
 
-/** Distance from `p` to a wall's centreline, arc-aware, through the same nearest-host rule
- *  every other consumer uses. Only ever used to SIZE a disagreement the mask comparison has
- *  already found, and to recognise a boundary tie — never to decide one. */
-function distToCentreline(p: { x: number; y: number }, w: RWall): number {
+/** Distance from `p` to the nearest DRAWN face of a wall, its end faces included: read off the
+ *  band's own edges, so a cell half a thickness past a flush end is not taken for one on a face.
+ *  Only ever used to SIZE a disagreement the mask comparison has already found, and to
+ *  recognise a boundary tie — never to decide one. */
+function distToFace(p: Point, loops: readonly EdgeLoop[]): number {
   let best = Infinity;
-  for (const s of segmentsOfWall(w)) {
-    const d = distPointToWallSegment(p, s);
-    if (d < best) best = d;
-  }
+  for (const loop of loops)
+    for (const e of loop)
+      best = Math.min(best, distPointToWallSegment(p, e.t === "line" ? e : { a: e.arc.a, b: e.arc.b, arc: e.arc }));
   return best;
 }
 
@@ -171,6 +174,8 @@ export interface Census {
    * like the vertex disc — never a residual.
    */
   centrelineCover: number;
+  /** Free wall ends, whose surroundings are compared like any run's. */
+  freeEnds: number;
   /** Disagreeing and NOT on a face. Every one of these is a finding. */
   inexplicable: Cell[];
 }
@@ -251,12 +256,31 @@ export function censusOf(s: Storey): Census | null {
   });
   const bands = bandsOf(walls);
 
+  const seen = new Uint8Array(ex.nx * ex.ny);
+  const out: Census = {
+    name: s.name,
+    storey: s.storey,
+    cells: 0,
+    examined: 0,
+    agree: 0,
+    onBoundary: 0,
+    maxOnBoundaryOffsetMm: 0,
+    centrelineCover: 0,
+    freeEnds: 0,
+    inexplicable: [],
+  };
+
   // Vertex discs, hashed into cell-sized buckets so the per-cell test is O(1).
   const discs = new Map<string, Array<{ x: number; y: number; r: number }>>();
   for (const w of walls) {
     const r = vertexRadius(w.thickness, ex.cell);
     const span = Math.ceil(r / ex.cell) + 1;
-    for (const p of w.points) {
+    const ends = wallEndsOf(w);
+    for (const [i, p] of w.points.entries()) {
+      if ((i === 0 && ends?.start?.free) || (i === w.points.length - 1 && ends?.end?.free)) {
+        out.freeEnds++;
+        continue;
+      }
       const bx = Math.floor(p.x / ex.cell);
       const by = Math.floor(p.y / ex.cell);
       for (let dy = -span; dy <= span; dy++) {
@@ -274,19 +298,6 @@ export function censusOf(s: Storey): Census | null {
       if (Math.hypot(x - d.x, y - d.y) <= d.r) return true;
     }
     return false;
-  };
-
-  const seen = new Uint8Array(ex.nx * ex.ny);
-  const out: Census = {
-    name: s.name,
-    storey: s.storey,
-    cells: 0,
-    examined: 0,
-    agree: 0,
-    onBoundary: 0,
-    maxOnBoundaryOffsetMm: 0,
-    centrelineCover: 0,
-    inexplicable: [],
   };
 
   for (const bd of bands) {
@@ -334,7 +345,7 @@ export function censusOf(s: Storey): Census | null {
           continue;
         }
         let residualMm = Infinity;
-        for (const w of walls) residualMm = Math.min(residualMm, Math.abs(distToCentreline(p, w) - w.thickness / 2));
+        for (const b of bands) residualMm = Math.min(residualMm, distToFace(p, b.loops));
         if (residualMm <= EPS_MM) {
           out.onBoundary++;
           if (residualMm > out.maxOnBoundaryOffsetMm) out.maxOnBoundaryOffsetMm = residualMm;
