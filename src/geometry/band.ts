@@ -1144,6 +1144,10 @@ interface CutFace {
   tail: Edge[];
 }
 
+/** The most segments a cut is followed over past one end of its host: more than any opening crosses, and few enough
+ *  that many wide openings on a wall of tiny arcs cost each a fixed amount. */
+const MAX_SEGMENTS_ACROSS = 32;
+
 /** Two arcs of one circle: the host's own faces run on over the second, and no wall is left across the hole. */
 const sameCircle = (a: Arc, b: Arc): boolean =>
   Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) + Math.abs(a.r - b.r) <= ON_LINE_MM;
@@ -1176,7 +1180,8 @@ function acrossArcs(segs: readonly WallSegment[], i: number, span: ArcOpeningSpa
 /**
  * The two faces, outer and inner, of a cut past the end of its host arc `segs[i]` (`step` −1: past its start).
  * `null` where the jamb stands on the host's own circle, or its line does not cross both faces of the arcs
- * after it: they turn away too sharply for a straight jamb, and the cut stays the host's own sector.
+ * after it: they turn away too sharply for a straight jamb. The cut then stays the host's own sector, as it
+ * does past {@link MAX_SEGMENTS_ACROSS}.
  */
 function pastEnd(
   segs: readonly WallSegment[],
@@ -1202,7 +1207,8 @@ function pastEnd(
   // What is left of the opening past the host's end; the arcs it runs over, and the one after them.
   let left = (span.half - end) * span.r;
   if (!(left > ON_LINE_MM)) return null;
-  for (let k = i + step; left > 0; k += step) {
+  for (let k = i + step, seen = 0, more = true; more; k += step) {
+    if (++seen > MAX_SEGMENTS_ACROSS) return null;
     if (ring) k = (k + n) % n;
     const s = segs[k];
     if (!s || k === i) break;
@@ -1211,6 +1217,7 @@ function pastEnd(
       break;
     }
     arcs.push(way(s.arc));
+    more = left > 0;
     left -= s.arc.r * Math.abs(s.arc.sweep);
   }
   if (arcs.every((a) => sameCircle(a, arcs[0]!))) return null;
@@ -1219,19 +1226,21 @@ function pastEnd(
   const points = [arcs[0]!.a, ...arcs.map((a) => a.b)];
   wallBand({ thickness: 2 * h, points, arcs, closed: false }, new PointInterner(), band, null);
   const line = { x: Math.cos(span.thc + dir * span.half), y: Math.sin(span.thc + dir * span.half) };
+  let used = 0; // the furthest arc a jamb stands on
   const follow = (faces: readonly Face[]): CutFace | null => {
     const first = faces[0]!;
     const turn = past(faceEnd(first), end);
     if (turn >= span.half) return { turn: span.half, tail: [] };
     const tail: Edge[] = [];
     let at = faceEnd(first);
-    for (const f of faces.slice(1)) {
+    for (const [k, f] of faces.entries()) {
+      if (k === 0) continue;
       if (f.t !== "arc") return null;
       tail.push({ t: "line", a: at, b: f.arc.a });
-      const last = f === faces[faces.length - 1];
-      const reach = last ? Math.max(Math.PI, Math.abs(f.arc.sweep)) : Math.abs(f.arc.sweep);
+      const reach = k === faces.length - 1 ? Math.max(Math.PI, Math.abs(f.arc.sweep)) : Math.abs(f.arc.sweep);
       const met = lineCircleParams(span.center, line, f.arc.center, f.arc.r)
-        .filter((d) => d > 0)
+        // Not where the line meets the arc again, further from the host's face than the opening is wide.
+        .filter((d) => d > 0 && Math.abs(d - span.r) <= h + 2 * span.half * span.r)
         .map((d) => ({ x: span.center.x + d * line.x, y: span.center.y + d * line.y }))
         .map((p) => ({ p, off: arcAngleOffset(f.arc, p) }))
         // A crossing at the face's own start may read as a whole turn on.
@@ -1239,6 +1248,7 @@ function pastEnd(
         .filter((m) => m.off <= reach)
         .sort((a, b) => a.off - b.off)[0];
       if (met) {
+        used = Math.max(used, k);
         tail.push({ t: "arc", arc: { ...f.arc, b: met.p, sweep: Math.sign(f.arc.sweep) * met.off } });
         return { turn, tail };
       }
@@ -1249,6 +1259,7 @@ function pastEnd(
   };
   const [plus, minus] = [follow(band.plus!), follow(band.minus!)];
   if (!plus || !minus) return null;
+  if (arcs.slice(0, used + 1).every((a) => sameCircle(a, arcs[0]!))) return null;
   const head = band.plus![0]!;
   return head.t === "arc" && head.arc.r > span.r ? [plus, minus] : [minus, plus];
 }

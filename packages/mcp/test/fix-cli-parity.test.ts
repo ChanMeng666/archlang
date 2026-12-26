@@ -167,6 +167,13 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
       '  room id=r1 at (0,0) size 5000x4000 label "Living" uses living',
       "  door id=d1 at (2000,5200) width 900 hinge left swing in",
     ].join("\n");
+    // The second plan is there for an error that `lint` raises and `compile` does not. Without it the two are one case.
+    const errorsOf = (src: string) => ({
+      compile: compile(src, { noCache: true }).errors.map((d) => d.code),
+      lint: lint(src).flatMap((d) => (d.severity === "error" ? [d.code] : [])),
+    });
+    expect(errorsOf(plan(body))).toEqual({ compile: [], lint: [] });
+    expect(errorsOf(plan(`${body}\n${LINT_ERROR}`))).toEqual({ compile: [], lint: ["E_STEP_LIMIT"] });
     const reason = "pass 1 would raise the error count 0 → 1; rolled back";
     for (const src of [plan(body), plan(`${body}\n${LINT_ERROR}`)]) {
       const { cli, mcp } = await both(src, false);
