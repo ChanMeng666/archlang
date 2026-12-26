@@ -105,7 +105,8 @@ import type { RDoor, ROpening, ResolvedPlan, RRoom, RWall } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
 import { piecesOf } from "../../vertical.js";
 import type { LintContext, LintRule } from "../context.js";
-import type { StepStop } from "../plan-steps.js";
+import { GAP_ACROSS, type GapPlace, gapPlaces } from "../gap-places.js";
+import { drawStorey, type StepStop } from "../plan-steps.js";
 import { FREE_PAIR_STEPS, pairAllowance, storeyAllowance } from "../storey-allowance.js";
 import { meterStorey, payReads } from "../storey-steps.js";
 import { capFirst } from "../../naming.js";
@@ -1781,28 +1782,41 @@ function squaredGap(p: Point, q: Point): number {
 /** One gap: the two shell ends either side of it. */
 type RingGap = [ShellEnd & { order: number }, ShellEnd & { order: number }];
 
+/** Some of the gaps, and how many of them stand where a wall would ({@link GapPlace}). */
+interface PairedEnds {
+  gaps: RingGap[];
+  placed: number;
+}
+
 /**
- * The allowed pairs of ends: the nearest two first, then the next nearest of those left. Squared
- * distances, so a turn or a mirror of the plan cannot change a tie; ties fall to source order.
+ * The allowed pairs of ends: those whose gap stands where a wall would first ({@link gapPlaces}), then the nearest
+ * two, then the next nearest of those left. Squared distances, so a turn or a mirror of the plan cannot change a tie; ties
+ * fall to source order.
  */
-function pairEnds(ends: readonly RingGap[0][], allowed: (p: RingGap[0], q: RingGap[0]) => boolean): RingGap[] {
-  const pairs: Array<{ a: number; b: number; d2: number }> = [];
+function pairEnds(
+  ends: readonly RingGap[0][],
+  allowed: (p: RingGap[0], q: RingGap[0]) => boolean,
+  placeOf: (a: number, b: number) => GapPlace,
+): PairedEnds {
+  const pairs: Array<{ a: number; b: number; d2: number; place: GapPlace }> = [];
   for (let a = 0; a < ends.length; a++) {
     for (let b = a + 1; b < ends.length; b++) {
       const p = ends[a]!;
       const q = ends[b]!;
-      if (allowed(p, q)) pairs.push({ a, b, d2: squaredGap(p.at, q.at) });
+      if (allowed(p, q)) pairs.push({ a, b, d2: squaredGap(p.at, q.at), place: placeOf(a, b) });
     }
   }
-  pairs.sort((p, q) => p.d2 - q.d2 || p.a - q.a || p.b - q.b);
+  pairs.sort((p, q) => p.place - q.place || p.d2 - q.d2 || p.a - q.a || p.b - q.b);
   const used = new Set<number>();
   const out: RingGap[] = [];
-  for (const { a, b } of pairs) {
+  let placed = 0;
+  for (const { a, b, place } of pairs) {
     if (used.has(a) || used.has(b)) continue;
     used.add(a).add(b);
     out.push([ends[a]!, ends[b]!]);
+    if (place !== GAP_ACROSS) placed++;
   }
-  return out.sort((p, q) => p[0].order - q[0].order || p[1].order - q[1].order);
+  return { gaps: out.sort((p, q) => p[0].order - q[0].order || p[1].order - q[1].order), placed };
 }
 
 const gapsLength = (gaps: readonly RingGap[]): number =>
@@ -1811,14 +1825,40 @@ const gapsLength = (gaps: readonly RingGap[]): number =>
 /**
  * The gaps the free ends leave. Two ends of one straight run are its length, never a gap, so
  * straight runs alone pair across runs. Otherwise each shell closes on its own ends, unless pairing
- * across shells comes to less in all: a shell in two pieces, or a wall standing in a shell's mouth,
- * has its gaps between the pieces, but a straight wall standing past the mouth has none to the shell.
+ * across shells leaves more of the gaps where a wall would stand, or as many and comes to less in all: a
+ * shell in two pieces, or a wall standing in a shell's mouth, has its gaps between the pieces, but a straight wall
+ * standing past the mouth has none to the shell.
  */
-function gapsBetween(ends: readonly RingGap[0][], straightShells: readonly boolean[]): RingGap[] {
-  const across = pairEnds(ends, (p, q) => p.shell !== q.shell || !straightShells[p.shell]);
-  if (straightShells.every(Boolean)) return across;
-  const own = pairEnds(ends, (p, q) => p.shell === q.shell && !straightShells[p.shell]);
-  return gapsLength(across) < gapsLength(own) - EPS ? across : own;
+function gapsBetween(
+  ends: readonly RingGap[0][],
+  straightShells: readonly boolean[],
+  placeOf: (a: number, b: number) => GapPlace = () => GAP_ACROSS,
+): RingGap[] {
+  const across = pairEnds(ends, (p, q) => p.shell !== q.shell || !straightShells[p.shell], placeOf);
+  if (straightShells.every(Boolean)) return across.gaps;
+  const own = pairEnds(ends, (p, q) => p.shell === q.shell && !straightShells[p.shell], placeOf);
+  if (across.placed !== own.placed) return across.placed > own.placed ? across.gaps : own.gaps;
+  return gapsLength(across.gaps) < gapsLength(own.gaps) - EPS ? across.gaps : own.gaps;
+}
+
+/** {@link gapsBetween} with the rooms left open read too, which only three ends or more can be paired by. Past the
+ *  step budget the ends are paired by distance alone, and the coverage report says so. */
+function shellGaps(ctx: LintContext, ends: readonly RingGap[0][], straight: readonly boolean[], open: readonly RRoom[]) {
+  if (ends.length < 3) return gapsBetween(ends, straight);
+  const run = drawStorey(ctx.building.planSteps, 0, () =>
+    gapsBetween(
+      ends,
+      straight,
+      gapPlaces(
+        ends,
+        open.map((r) => roomRing(ctx.roomRects.get(r.id)!)),
+      ),
+    ),
+  );
+  if (!run.stop) return run.value;
+  if (run.stop === "budget") ctx.skip("enclosure-budget", undefined, "point-tests");
+  else ctx.skip(run.stop);
+  return gapsBetween(ends, straight);
 }
 
 /** The last clause of every {@link exteriorRingOpen} message. */
@@ -1909,8 +1949,8 @@ function roofWords(
  * or the second reading of the walls pass the storey's budget nothing is dropped; where the plan's total stopped them
  * no gap of the storey is reported. The coverage report says so.
  *
- * One warning per gap, in source order, on the wall the gap's earlier end belongs to (one end with
- * no other end to pair it is named alone). The gap is quoted between centreline ends, the points
+ * One warning per gap, in source order, on the wall the gap's earlier end belongs to (where no gap is
+ * left to name, an end with no other end to pair it is named alone). The gap is quoted between centreline ends, the points
  * the source writes; the drawing shows it narrower by the walls' caps and bodies. Work is counted
  * before it runs (`openShells`, `MAX_GROSS_AREA_TESTS`); past the count the storey is filed as an
  * `enclosure-budget` skip. The slit scan is not in that count: it is `W_WALL_END_SHORT`'s own
@@ -1957,8 +1997,9 @@ export const exteriorRingOpen: LintRule = {
 
     const straight = shells.map(isStraightRun);
     const level = levelWords(ctx);
-    const gaps = gapsBetween(ends, straight);
-    const alone = gaps.length === 0 ? ends.filter((end) => !straight[end.shell]) : [];
+    const gaps = shellGaps(ctx, ends, straight, read.rooms);
+    const paired = new Set(gaps.flat());
+    const alone = ends.filter((end) => !paired.has(end) && !straight[end.shell]);
     if (gaps.length + alone.length === 0) return [];
 
     const met = ringByRoof(ctx, read);
@@ -1973,7 +2014,8 @@ export const exteriorRingOpen: LintRule = {
     const roof = typeof met === "string" || (met && "refused" in met) ? undefined : met;
     const open = (...es: ShellEnd[]): boolean =>
       !roof?.closed || es.some((e) => !roof.ends.get(endKey(e))?.reaches && !roof.interior.has(endKey(e)));
-    if (gaps.length === 0) {
+    const left = gaps.filter((gap) => open(...gap));
+    if (left.length === 0) {
       return alone
         .filter((end) => open(end))
         .map((end) => {
@@ -1987,7 +2029,6 @@ export const exteriorRingOpen: LintRule = {
           };
         });
     }
-    const left = gaps.filter((gap) => open(...gap));
     return left.map(([a, b]) => {
       // West or north end first, so the quoted wall reads the way a person writes one.
       const [p, q] = [a.at, b.at].sort((m, k) => Math.round(m.x) - Math.round(k.x) || m.y - k.y) as [Point, Point];
