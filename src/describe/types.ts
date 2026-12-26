@@ -153,7 +153,7 @@ export interface DoorSummary {
    * was measured to: a declared lining (`ceiling`), a pitched roof's outer face (`roof`), the storey's clear height
    * (`clear`) or the wall's written height (`wall`). `unlined`: some of the area has no lining declared under its roof, so the figure
    * is an upper limit. `headroom_omitted` stands instead of the figure: `no-height` (the plan writes none for what is above, or
-   * the door writes no `head`), `partly-covered` (only part of the area is under a declared roof that can be read) or
+   * the door writes no `head`), `partly-covered` (only part of the area is under a declared roof whose height can be read) or
    * `budget` (too many `lift` doors and roofs to measure).
    */
   lift?: {

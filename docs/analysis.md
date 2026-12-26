@@ -1824,22 +1824,27 @@ The jambs stand 1025 in from the outer wall faces, where the roof is 3000 + 1025
 | --- | --- |
 | `ceiling` | a declared lining (`roof … ceiling`) |
 | `roof` | the outer face of a pitched roof. Rafters and build-up are not in the plan, so `unlined: true` marks the figure as an upper limit. Also a flat roof's written top (`eaves`), where there is no `clear_height` and it is below the wall's written height, or no wall height is written |
-| `clear` | the storey's `clear_height` |
+| `clear` | the storey's `clear_height`; also before a roof whose `eaves` nobody wrote |
 | `wall` | the height of the door's wall, where it or its storey's `height` is written |
 
 - Where a lining covers only part of the area and the roof the rest, the lowest point of the two is taken, with
-  `unlined: true`.
+  `unlined: true`. A second roof that is lower than the lining is read the same way.
+- A roof counts over the whole area where the door is in a wall it follows, or that of a wing it runs into. Any
+  other `roof overhang` counts over its own walls' floor only: the eaves of the building next door are not above the panel.
 - Where a room of the storey above stands over the area, a roof or lining written on this storey is read no higher
-  than the storey's `clear_height`, or its written `height` without one (`headroom_to: "wall"`).
+  than the storey's `clear_height`, or its written `height` without one (`headroom_to: "wall"`). With neither
+  written there is no figure (`no-height`).
 - On an upper storey with no pitched roof of its own over the area, the roof of a storey below is read where it is
-  [carried up over it](#an-attic-under-a-lower-storeys-roof).
+  [carried up over it](#an-attic-under-a-lower-storeys-roof), within its walls. Here the storey's `clear_height` does not wait
+  for the roof to be missing: the lower of the two is read, as the `headroom` fact reads them.
 - The figure is negative where the lowest point is below the head.
 - It is the bare distance. What the panel, its track and its springs need is the maker's; a door with
   `rises_mm` more than `headroom_mm` cannot open, and no lint rule says so.
 
 `headroom_omitted` stands in place of the figure and says why there is none: `no-height` (the plan writes no height for
-what is above, or the door writes no `head`: the defaults are never measured from), `partly-covered` (only part
-of the area is under a declared roof, or a storey below's roof over it cannot be carried up) or `budget` (the doors and
+what is above, a roof's left-out `eaves` with no storey `height` among them, or the door writes no `head`: the defaults
+are never measured from), `partly-covered` (only part of the area is under a declared roof, or a storey below's roof over
+it cannot be carried up, or meets another roof there) or `budget` (the doors and
 roofs of the plan are more than one step budget reads; every later `lift` door then says so too).
 
 ### The step meter

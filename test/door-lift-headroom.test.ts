@@ -91,6 +91,14 @@ suite("what is above, the first the plan states", () => {
   it("no written height: the default of 3000 is no figure", () => {
     const low = "lift standard head 2200";
     expect(headrooms(plan(hall({ door: low }), ""))).toEqual([{ headroom_omitted: "no-height" }]);
+    // Nor are eaves nobody wrote, which stand at it; the storey's clear height is written.
+    const bare = "\n  roof overhang 300 ridge y pitch 45";
+    expect(headrooms(plan(hall({ door: low }) + bare, ""))).toEqual([{ headroom_omitted: "no-height" }]);
+    expect(headrooms(plan(`level 1 clear 2700 {\n${hall({ door: low })}${bare}\n}`, ""))).toEqual([to("clear", 500)]);
+    // With the storey's height written the eaves stand at that: 2900 + 1025 - 2200.
+    expect(headrooms(plan(hall({ door: low }) + bare, "height 2900"))).toEqual([roof(1725)]);
+    // A lining over the whole area is under its own roof, whatever that one's height: 2900 + 785 - 2200.
+    expect(headrooms(plan(`${hall({ door: low })}${bare} ceiling 2900`, ""))).toEqual([to("ceiling", 1485)]);
     // Nor is the default head, whatever is above.
     expect(headrooms(plan(hall({ door: "lift vertical" }) + GABLE))).toEqual([{ headroom_omitted: "no-height" }]);
   });
@@ -161,6 +169,64 @@ suite("over the whole area", () => {
     expect(headrooms(plan(hall() + `${GABLE} status demolish`))).toEqual([to("wall", 2275)]);
   });
 
+  it("a second roof lower than the lining is read beside it", () => {
+    // It rises to the door's wall from y 3000, inside the panel; the lining is at 3685 over the jamb.
+    const under = (eaves: string, height?: string): string =>
+      plan(
+        `${hall()}${GABLE} ceiling 2900\n  roof polygon (2000,0) (3500,0) (3500,3000) (2000,3000) rise up pitch 45 ${eaves}`,
+        height,
+      );
+    expect(headrooms(under("eaves 3600"))).toEqual([roof(100)]);
+    expect(headrooms(under("eaves 3700"))).toEqual([to("ceiling", 185)]);
+    // At a height nobody wrote it may be the lower one.
+    const walled = under("", "").replace("thickness 240", "thickness 240 height 5775");
+    expect(headrooms(walled)).toEqual([{ headroom_omitted: "no-height" }]);
+  });
+
+  /** A house and a garage of its own beside it, sharing the wall at x 6000: jambs at x 6450 and 9050. */
+  const beside = (ring: string, own: string, eaves = "ridge y pitch 45 eaves 3000"): string =>
+    plan(
+      `  wall id=house exterior thickness 240 { ${ring} close }
+  wall id=garage exterior thickness 240 { (6000,0) (9500,0) (9500,6000) (6000,6000) close }
+  room id=g at (6000,0) size 3500x6000
+  door garage id=gate at (7750,0) width 2600 wall garage lift standard head 2200
+  roof overhang 500 wall house ${eaves}
+  roof overhang 500 wall garage ${own}`,
+      "height 3000",
+    );
+
+  it("the eaves of the building next door are not above the panel", () => {
+    const box = "(0,0) (6000,0) (6000,8000) (0,8000)";
+    // The garage's outer faces are x 5880 and 9620: 3000 + 570 at both jambs. The house's eaves reach x 6620.
+    expect(headrooms(beside(box, "ridge y pitch 45 eaves 3000"))).toEqual([roof(1370)]);
+    expect(headrooms(beside(box, ""))).toEqual([to("wall", 800)]);
+    // The garage in the notch of an L: the house's flat top, at 2500, hangs over it at the side.
+    const ell = "(0,0) (6000,0) (6000,6000) (9500,6000) (9500,9000) (0,9000)";
+    expect(headrooms(beside(ell, "", "eaves 2500"))).toEqual([to("wall", 800)]);
+  });
+
+  it("a wing's roof run into the main one is of the same building, over either's floor", () => {
+    const wing = (more: string): string =>
+      plan(
+        `  wall id=main exterior thickness 240 { (0,0) (6000,0) (6000,9000) (0,9000) close }
+  wall id=wing exterior thickness 240 { (6000,3000) (12000,3000) (12000,7000) (6000,7000) close }
+  wall id=inside partition thickness 240 { (5400,0) (5400,9000) }
+  room id=a at (0,0) size 6000x9000
+  room id=b at (6000,3000) size 6000x4000
+  ${more}
+  roof overhang 300 wall main ridge y pitch 45 eaves 3000
+  roof overhang 300 wall wing ridge x pitch 45 eaves 3000`,
+        "height 3000",
+      );
+    // In the wing's gable, jambs at y 3700 and 6300, its outer faces at y 2880 and 7120: 3000 + 820.
+    const own = "door garage id=gate at (12000,5000) width 2600 wall wing lift standard head 2200";
+    expect(headrooms(wing(own))).toEqual([roof(1620)]);
+    // In a wall inside the main ring, where the wing's roof is the higher: jambs at y 4500 and 5500, 3000 + 1620. The
+    // main roof alone would be 3000 + 6120 - 5520 = 3600 at the lower face of that wall.
+    const inner = "door garage id=gate at (5400,5000) width 1000 wall inside lift vertical head 2200";
+    expect(headrooms(wing(inner))).toEqual([roof(2420)]);
+  });
+
   it("a flat roof behind a parapet is lower than the wall", () => {
     expect(headrooms(plan(`${hall({ wall: "height 6000" })}\n  roof overhang 300 eaves 4700`, ""))).toEqual([
       roof(1200),
@@ -206,6 +272,43 @@ suite("several storeys", () => {
     // Hips that rise past the upper floor are not carried up, so what is over the door is not known.
     const hip = "\n  roof overhang 300 edges eave eave eave eave pitch 45 eaves 4000";
     expect(headrooms(house(lower + hip, upper))).toEqual([{ headroom_omitted: "partly-covered" }]);
+  });
+
+  it("a room above at a height nobody wrote: its floor is above, and where is not known", () => {
+    const upper = hall({ n: "2", door: "" });
+    const none = [{ headroom_omitted: "no-height" }];
+    const bare = (one: string, words = ""): string =>
+      plan(`  level 1${words} {\n${one}\n  }\n  level 2 {\n${upper}\n  }`, "");
+    expect(headrooms(bare(`${hall({ n: "1", door: low })}${over} ceiling 3900`))).toEqual(none);
+    expect(headrooms(bare(hall({ n: "1", door: low, wall: "height 2900" })))).toEqual(none);
+    // The clear height is written.
+    expect(headrooms(bare(`${hall({ n: "1", door: low })}${over} ceiling 3900`, " clear 2700"))).toEqual([
+      to("clear", 500),
+    ]);
+  });
+
+  it("a carried roof and the storey's own clear height: the lower", () => {
+    const src = (clear: number): string =>
+      house(hall({ n: "1", door: "" }) + over, hall({ n: "2", door: "lift standard head 1500" })).replace(
+        "level 2 height 3000",
+        `level 2 height 3000 clear ${clear}`,
+      );
+    // The roof is 2025 above the floor over the jambs.
+    expect(headrooms(src(1900))).toEqual([to("clear", 400)]);
+    expect(headrooms(src(2700))).toEqual([roof(525)]);
+  });
+
+  it("where another roof stands against the carried one nothing is known", () => {
+    const one = `  wall id=a exterior thickness 240 { (0,0) (6000,0) (6000,9000) (0,9000) close }
+  wall id=b exterior thickness 240 { (6000,0) (10000,0) (10000,9000) (6000,9000) close }
+  room id=ra at (0,0) size 6000x9000
+  room id=rb at (6000,0) size 4000x9000
+  roof overhang 300 wall a ridge y pitch 45 eaves 2000
+  roof overhang 300 wall b ridge y pitch 45 eaves 2000`;
+    const two = `  wall id=u exterior thickness 240 { (0,0) (6000,0) (6000,9000) (0,9000) close }
+  room id=ru at (0,0) size 6000x9000
+  door garage id=gate at (6000,4500) width 2500 wall u lift vertical head 2100`;
+    expect(headrooms(house(one, two))).toEqual([{ headroom_omitted: "partly-covered" }]);
   });
 
   it("the top level repeats the lowest storey", () => {
