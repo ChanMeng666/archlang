@@ -325,13 +325,18 @@ function lineArcPoints(line: { a: Point; b: Point }, arc: Arc): Point[] {
   }));
 }
 
-/**
- * Register a split of `e` at `p`, unless `p` is one of `e`'s own endpoints.
- *
- * The endpoint test is by interned KEY, not by distance — the interner is the single
- * place a positional tolerance lives, and a second epsilon here is a second opinion
- * about how many vertices a junction has.
- */
+/** A crossing exactly at a registered endpoint already has its canonical object. When
+ * that point was registered no earlier point matched its coordinates within the fuse
+ * radius, and later registrations cannot win against it. Even a tiny difference must
+ * still go through the interner: a different, earlier neighbour may win there. */
+function exactEnd(e: Edge, p: Point): Point | undefined {
+  const a = edgeStart(e);
+  if (a.x === p.x && a.y === p.y) return a;
+  const b = edgeEnd(e);
+  return b.x === p.x && b.y === p.y ? b : undefined;
+}
+
+/** Register a split unless the interned point is one of the edge's own endpoints. */
 function addSplit(t: Tagged, p: Point, seen: Map<Tagged, Set<Point>>): void {
   // Compared by OBJECT IDENTITY, not by key. `p` is already interned and so are the
   // edge's own endpoints, so two points at the same position ARE the same object - and
@@ -519,7 +524,7 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
         // test grown by `SNAP_MM` is conservative: a candidate the interner could still
         // fuse onto an endpoint is inside it.
         if (!inGrownBox(raw, a.bbox) || !inGrownBox(raw, b.bbox)) continue;
-        const p = intern.get(raw);
+        const p = exactEnd(a.edge, raw) ?? exactEnd(b.edge, raw) ?? intern.get(raw);
         addSplit(a, p, seen);
         addSplit(b, p, seen);
       }
@@ -891,6 +896,7 @@ export function joinWalls(
   // with matching keys and probe distances throughout the join.
   const intern = new PointInterner(retraced ? RETRACE_PRECISION : 1);
 
+  const universe: Tagged[] = [];
   /**
    * Re-intern an incoming edge's endpoints through THIS call's interner.
    *
@@ -903,43 +909,37 @@ export function joinWalls(
    * call, seeded from the input, is the whole fix; it also frees the caller from having
    * to share one.
    */
-  const renorm = (e: Edge): Edge =>
-    e.t === "line"
-      ? { t: "line", a: intern.get(e.a), b: intern.get(e.b) }
-      : { t: "arc", arc: { ...e.arc, a: intern.get(e.arc.a), b: intern.get(e.arc.b) } };
+  const addLoop = (loop: EdgeLoop, kind: 0 | 1, owner: number, loopIndex: number): void => {
+    let first: Point | undefined;
+    let previous: Point | undefined;
+    for (let i = 0; i < loop.length; i++) {
+      const e = loop[i]!;
+      if (edgeIsNull(e)) {
+        previous = undefined;
+        continue;
+      }
+      // Bands and cuts share the very same input object at consecutive ends. A repeated
+      // query must return its first answer, even when that was a snap to another vertex.
+      // Check identity at the seam too: callers need not supply a closed loop.
+      const start = edgeStart(e);
+      const end = edgeEnd(e);
+      const a = previous && start === edgeEnd(loop[i - 1]!) ? previous : intern.get(start);
+      if (i === 0) first = a;
+      const b = first && end === edgeStart(loop[0]!) ? first : intern.get(end);
+      previous = b;
+      const edge: Edge = e.t === "line" ? { t: "line", a, b } : { t: "arc", arc: { ...e.arc, a, b } };
+      universe.push({ kind, owner, loopIndex, edgeIndex: i, edge, bbox: edgeBBox(edge), splits: [] });
+    }
+  };
 
   // Canonical universe: wall band edges first (by wall index, then loop, then edge),
   // then opening cuts. The tuple is the caller's, so a permuted input is a no-op.
-  const universe: Tagged[] = [];
   const wallsSorted = [...walls].sort((a, b) => a.index - b.index);
   const cutsSorted = [...cuts].sort((a, b) => a.index - b.index);
   for (const w of wallsSorted) {
-    for (let li = 0; li < w.loops.length; li++) {
-      const loop = w.loops[li]!;
-      for (let ei = 0; ei < loop.length; ei++) {
-        const e = loop[ei]!;
-        if (edgeIsNull(e)) continue;
-        const edge = renorm(e);
-        universe.push({
-          kind: 0,
-          owner: w.index,
-          loopIndex: li,
-          edgeIndex: ei,
-          edge,
-          bbox: edgeBBox(edge),
-          splits: [],
-        });
-      }
-    }
+    for (let li = 0; li < w.loops.length; li++) addLoop(w.loops[li]!, 0, w.index, li);
   }
-  for (const c of cutsSorted) {
-    for (let ei = 0; ei < c.loop.length; ei++) {
-      const e = c.loop[ei]!;
-      if (edgeIsNull(e)) continue;
-      const edge = renorm(e);
-      universe.push({ kind: 1, owner: c.index, loopIndex: 0, edgeIndex: ei, edge, bbox: edgeBBox(edge), splits: [] });
-    }
-  }
+  for (const c of cutsSorted) addLoop(c.loop, 1, c.index, 0);
   universe.sort(byTag);
   if (universe.length === 0) return empty;
 

@@ -3533,11 +3533,10 @@ triggers it, which is why `split` reads slightly higher "after" here. With a for
 before each call (all absolutes inflate), split read 14.2–16.3 ms before and 9.6–12.2 after.
 Compare shapes, not single cells.
 
-**What the split's pair scan actually does** (OPENING_HEAVY, per call): 4,000 edges, 7,600
-candidate pairs, and **every** candidate's boxes overlap: the grid hands out the true overlap
-set, with no false positives to remove. All 7,600 pairs are axis-aligned (6,400 vertical x
-horizontal, 1,200 collinear). 8,800 interner lookups. The scan's cost is the interner and the
-per-pair overhead, not the crossing arithmetic.
+**The split's pair scan before RM7.1** (OPENING_HEAVY, per call). Of 4,000 edges the grid
+paired 7,600 candidates, all with overlapping boxes. All 7,600 pairs were axis-aligned
+(6,400 vertical x horizontal, 1,200 collinear). The split made 8,800 interner lookups.
+RM7.1 removed all 8,800 on this input and kept the same pairs.
 
 **Landed 2026-10-03: the second round** (`src/geometry/joinery.ts`). Same algorithm, same
 iteration order, same emitted floats. Proven by `test/joinery-split-oracle.test.ts`, which keeps
@@ -3585,19 +3584,11 @@ not regenerated and must be on an idle machine.
   axis: **348,000** along x and **234,000** along y on OPENING_HEAVY (BALANCED: 167,010 and
   107,950 against 4,800). That is 30–46× the pair work to save the build. Not built. Only a
   two-dimensional structure could compete, and the grid is one.
-- *Skip re-interning a collinear pair's endpoints* (they are interned objects already). Measured
-  4–5 % of the split, inside the whole call's noise, and its exactness rests on an interner
-  invariant (`intern.get(p) === p` for an interned `p`), not on a local equality. Not landed.
 - *An explicit comparator for the chainer's `startKeys` sort.* The default `sort()` was a
   visible line in the profile (about 6 %), but an explicit code-unit comparator measured the same:
   the cost is the comparisons, not the comparator. Not landed.
 
-**Still open, if anyone returns to this.** After the round above, the profile is flat: GC (about
-17 %), the chainer's `startKeys` string sort, interner lookups (renormalising the universe plus
-the split's 8,800), and the classify probes' winding walks. None is a single hot spot; each
-needs an argument as careful as the ones above.
-
-**Looked at again on card RM7.1 (2026-12-25); nothing landed, and the profile is still flat.**
+**Earlier trials on card RM7.1 (2026-12-25).**
 Same cloud-VM method (an unminified bundle of `src/`, `toScene` on the `bench` OPENING_HEAVY and
 BALANCED plans, interleaved runs, ratios only; the machine was also running other work).
 `toScene` was about 37–39 ms median on OPENING_HEAVY on this machine; the 116.3 ms this entry
@@ -3609,14 +3600,36 @@ index and `chainLoops` at 3–6 % each.
   coordinates the answer never changes later, because any point registered afterwards has a later
   ordinal than the one first returned. It measured 0.92–0.99x on OPENING_HEAVY and 0.96x on
   BALANCED `toScene` (medians, three interleaved rounds), with a second map entry per coordinate.
-  Inside the run-to-run spread, like the skipped re-intern above. Not landed.
+  This fell within the run-to-run spread. We dropped the extra map.
 - *Skipping `Math.hypot` when the candidate's coordinates equal the query's.* Exact, and no
   measurable change: the lookups cost, not the distance.
 - *Fewer young-generation collections* (a larger semi-space, as a probe only): the minimum moved
   by under 5 %, so allocation is not a lever of the size the 24 % suggests.
 
-What is left is the same list as below, each a few per cent. A step of the size this entry was
-opened for is not inside the one algorithm any more.
+**Landed on RM7.1 (#2467).** An earlier trial skipped a second lookup only for collinear
+pairs and saved 4–5 % of the split. The join now reuses a registered endpoint at **any**
+crossing with exactly the same x and y. An earlier point within the fuse radius would have
+absorbed that endpoint when it was registered. A later point cannot outrank it. Even a small
+difference still requires a search, since a different point may win there. This matters for
+retraced faces whose corners can be less than 0.01 mm apart.
+
+Consecutive edges of a band or cut also reuse the answer for a shared input point, including
+at the seam. The check requires the same object. A null edge breaks the run, and an open
+loop keeps its own last endpoint. On OPENING_HEAVY this took input lookups from 8,000 to
+4,000 and crossing lookups from 8,800 to zero. That leaves 4,000 of 16,800 lookups inside
+the join, with the same SVG bytes.
+
+**The 3× target remains unmet.** Median speedups for `joinWalls` alone (old time divided
+by new, 60 interleaved calls per build) were **1.05×** on OPENING_HEAVY, **1.18×** on
+BALANCED, **1.09×** on `museum` and **1.02×** on `library`. All four were within the
+local run-to-run spread. The ranges of the five 12-call block medians overlapped for each
+plan. At the drawing limit, a single compile with 705 identical window cuts fell from
+1,188 to 545 ms. Both builds refused cut 706.
+
+In the new OPENING_HEAVY profile, `joinWalls` took 34.2 % of CPU samples across the
+whole uncached compile, down from 38.7 %. Classifying edges still took 13.5 % of the
+compile, splitting 6.6 %, chaining 3.9 % and grouping 2.5 %. Classification is now the
+largest part of the join.
 
 **The constraint, and it is the whole point of the item.** Any fix must stay **INSIDE the one
 algorithm**. Legitimate directions: an exact axis-aligned shortcut within the split phase,
