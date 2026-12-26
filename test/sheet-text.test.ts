@@ -157,7 +157,9 @@ suite("sheet text: the keys", () => {
     const keyed = new Set<string>([...Object.values(SHEET_WORDS), ...sheetTextKeys()]);
     const number = /^(?:[A-Z]\d+|\d+\.|\d+(?:\.\d+)?(?: m²(?: net)?| m)?|1:[\d.]+)$/;
     const rest = words.filter((t) => !authored.has(t) && !keyed.has(t) && !number.test(t));
-    expect(rest).toEqual(["brick x1.5 @22.5°", "casement window"]);
+    // The line of wall thicknesses is its three keys' words around the figures (card RM9.621).
+    const { wall_thickness: head, exterior, interior } = SHEET_WORDS;
+    expect(rest).toEqual([`${head}: ${exterior} 300.5 · ${interior} 100`, "brick x1.5 @22.5°", "casement window"]);
     const unknown = (t: string) => !authored.has(t) && !keyed.has(t) && !number.test(t) && !rest.includes(t);
     const cad = [
       ...dxfWords(everyWord("")),

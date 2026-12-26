@@ -9,6 +9,7 @@
  * rule reads is checked against the Scene the compiler draws.
  */
 
+import { noLine } from "./helpers/thickness-line.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, lint } from "../src/index.js";
@@ -168,7 +169,7 @@ suite("W_ANNOTATION_OVERLAP — a `dims auto` number over a symbol or a label", 
 });
 
 suite("the `dims auto` thickness figure keeps off a stair", () => {
-  const hall = `plan "h" {
+  const hall = noLine(`plan "h" {
   units mm
   grid 50
   dims auto all
@@ -177,7 +178,7 @@ suite("the `dims auto` thickness figure keeps off a stair", () => {
   door at (5000,4000) width 900 wall shell
   window at (3000,0) width 1200 wall shell
   stair id=st at (150,150) size 1000x3700 dir up
-}`;
+}`);
   it("letters the 300 figure beside its wall but not on the stair", () => {
     expect(of(hall, OVERLAP)).toEqual([]);
     const { ir } = resolvePlan(hall);

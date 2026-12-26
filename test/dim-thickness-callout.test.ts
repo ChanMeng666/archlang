@@ -20,6 +20,10 @@ import type { ElementDef } from "../src/registry.js";
 import { rectCorners, segmentsOfWall } from "../src/geometry.js";
 import { fmt2 } from "../src/num-format.js";
 import type { World } from "../src/world.js";
+import { dimTextPrim } from "../src/elements/dim.js";
+import { autoDimensions } from "../src/scene-drawn.js";
+import { sheetText } from "../src/sheet-text.js";
+import { noLine, thicknessLine } from "./helpers/thickness-line.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const examplesDir = join(__dirname, "..", "examples");
@@ -52,6 +56,11 @@ const example = (name: string): string => readFileSync(join(examplesDir, name), 
  *     chain (card SR7.38: the thickness of a skin is read across it from outside), else the
  *     one with floor under it, probed off the wall's own faces, so never the annotation band
  *     the chains live in.
+ *
+ * A figure whose number would stand on a room's floor gives way to one line of words outside the
+ * chains where there is room for it (card RM9.621, `test/dims-thickness-line.test.ts`). Where a figure
+ * stands when it stays is what is tested here, so the plans below are drawn with no place for that
+ * line (`noLine`), and the corpus sweep reads the layout itself (`autoDimensions`).
  *
  * The invariant at the top is stated over every shipped example, not over a fixture, because
  * that is the form the defect took: it was in twelve of them at once and nothing was looking.
@@ -124,7 +133,7 @@ suite("wall-thickness call-outs are never drawn in the poché", () => {
   it("is not vacuous — the shipped examples really do emit call-outs, and they really are too wide", () => {
     // If `dims auto all` (bungalow's mode) ever stops emitting these, the property above passes by drawing
     // nothing; this is the assertion that says so out loud.
-    const s = scene(example("bungalow.arch"));
+    const s = scene(noLine(example("bungalow.arch")));
     const thicknesses = ["200", "100"];
     const drawn = dimTexts(s).map((t) => t.value);
     for (const t of thicknesses) expect(drawn, `bungalow should call out a ${t} wall`).toContain(t);
@@ -173,7 +182,7 @@ suite("wall-thickness call-outs are never drawn in the poché", () => {
       "  window id=w at (1500,0) width 900 wall shell",
       "}",
     ].join("\n");
-    const s = scene(src);
+    const s = scene(noLine(src));
     const callout = dimTexts(s).filter((t) => t.value === "200");
     expect(callout).toHaveLength(1);
     const p = callout[0]!;
@@ -203,7 +212,7 @@ suite("wall-thickness call-outs are never drawn in the poché", () => {
       '  room id=c at (4000,3000) size 4000x3000 label "C" uses bedroom',
       "}",
     ].join("\n");
-    const s = scene(src);
+    const s = scene(noLine(src));
     const callout = dimTexts(s).filter((t) => t.value === "100");
     expect(callout).toHaveLength(1);
     // The spine's midpoint is x = 4000, which is exactly where `tee` lands.
@@ -393,14 +402,32 @@ function storeys(src: string, world?: World): { s: Scene; ir: ResolvedPlan }[] {
   return scenes.map((s, i) => ({ s, ir: irs[i]! }));
 }
 
+/**
+ * `s` with every `dims auto` figure where the layout puts it before one gives way to the line of
+ * words (card RM9.621): the stations themselves, on a plan wide enough to have that line whatever its words.
+ */
+function laidOut(s: Scene, ir: ResolvedPlan): Scene {
+  const { mm } = sheetText(ir.sheetText?.entries);
+  const nodes = autoDimensions(ir, s.sizes, BUILTIN_REGISTRY).map((dm) => ({
+    layer: "dims" as const,
+    prim: dimTextPrim(dm, s.sizes, mm),
+    paint: {},
+  }));
+  return { ...s, nodes: [...s.nodes.filter((n) => n.layer !== "dims"), ...nodes] };
+}
+
 suite("wall-thickness call-outs stay off doorways and fixtures", () => {
   // The agent-UX audit's plan: the "100" call-out sat in doorway `d_bed2` and the "200" on the
   // kitchen sink. Committed verbatim (under a header comment) so the defect stays reproducible.
   const audit = readFileSync(join(__dirname, "callout-fixtures", "agent-ux-flat.arch"), "utf8");
 
   it("moves the audit plan's call-outs out of doorway d_bed2 and off the kitchen sink", () => {
-    const { s, ir } = storeys(audit)[0]!;
+    const { s: drawn, ir } = storeys(audit)[0]!;
+    const s = laidOut(drawn, ir);
     const callouts = thicknessCallouts(s, ir);
+    // On the sheet both are off the floor, on the line.
+    expect(thicknessCallouts(drawn, ir)).toEqual([]);
+    expect(thicknessLine(drawn)).toEqual(["Wall thickness: exterior 200 · interior 100"]);
     expect(callouts.map((c) => c.value).sort()).toEqual(["100", "200"]);
 
     // "100" reads the hall's west partition, the wall `d_bed2` is hung in.
@@ -431,8 +458,12 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
   it("is not vacuous — the stations the audit found are caught by the same predicate", () => {
     // The audit's drawing put "100" at y = 4975 and "200" at x = 7775 (the midpoints of the
     // widest runs clear of WALLS only). Moved back there, each call-out must clash.
-    const { s, ir } = storeys(audit)[0]!;
+    const { s: drawn, ir } = storeys(audit)[0]!;
+    const s = laidOut(drawn, ir);
     const callouts = thicknessCallouts(s, ir);
+    // On the sheet both are off the floor, on the line.
+    expect(thicknessCallouts(drawn, ir)).toEqual([]);
+    expect(thicknessLine(drawn)).toEqual(["Wall thickness: exterior 200 · interior 100"]);
     const c100 = callouts.find((c) => c.value === "100")!;
     const c200 = callouts.find((c) => c.value === "200")!;
     expect(calloutClashes(atStation(c100, 4975), ir)).toEqual(["opening d_bed2 4600..5400"]);
@@ -468,7 +499,9 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
         for (const [i, { s, ir }] of storeys(readFileSync(join(abs, file), "utf8"), world).entries()) {
           const where = `${dir}/${file} storey ${i + 1}`;
           for (const hit of readingsInPoche(s)) offenders.push(`${where} in poché: ${hit}`);
-          for (const co of thicknessCallouts(s, ir)) {
+          const laid = laidOut(s, ir);
+          for (const hit of readingsInPoche(laid)) offenders.push(`${where} laid out in poché: ${hit}`);
+          for (const co of thicknessCallouts(laid, ir)) {
             seen++;
             const hits = calloutClashes(co, ir);
             if (hits.length > 0) offenders.push(`${where} "${co.value}": ${hits.join(", ")}`);
@@ -501,7 +534,7 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
       "  opening id=o2 on p at 3000 width 1600",
       "}",
     ].join("\n");
-    const s = scene(src);
+    const s = scene(noLine(src));
     expect(readingsInPoche(s)).toEqual([]);
     const c100 = dimTexts(s).filter((t) => t.value === "100");
     expect(c100).toHaveLength(1);
@@ -513,8 +546,8 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
   it("leaves a call-out that collides with nothing exactly where walls alone put it", () => {
     // The stability tier: an opening ELSEWHERE on the wall changes which run is widest once
     // openings block, but the wall-clear station is already clear, so it must not move.
-    const without = scene([...CALM, "}"].join("\n"));
-    const withDoor = scene([...CALM, "  door id=d on spine at 7200 width 800", "}"].join("\n"));
+    const without = scene(noLine([...CALM, "}"].join("\n")));
+    const withDoor = scene(noLine([...CALM, "  door id=d on spine at 7200 width 800", "}"].join("\n")));
     // The door (6800..7600) shortens the widest wall-clear run (2050..7900), so the widest run
     // clear of everything has a different midpoint: without the stability tier this moves.
     expect(calm100(without).x).toBeLessThan(6800);
@@ -525,8 +558,8 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
     // The number is written into room `a` (y < 3000), in the band y ≈ 2650..2950 off the
     // spine's face. A wardrobe against the spine at x 6700..7300 stands in that band, so it
     // blocks a run once furniture counts; the clear call-out at x 4975 must still stay put.
-    const without = scene([...CALM, "}"].join("\n"));
-    const withPiece = scene([...CALM, "  furniture wardrobe at (6700,2400) size 600x550", "}"].join("\n"));
+    const without = scene(noLine([...CALM, "}"].join("\n")));
+    const withPiece = scene(noLine([...CALM, "  furniture wardrobe at (6700,2400) size 600x550", "}"].join("\n")));
     expect(calm100(without).y).toBeLessThan(2950);
     expect(calm100(withPiece)).toEqual(calm100(without));
   });
@@ -535,7 +568,7 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
     // A plugin may REPLACE the built-in `furniture` kind (`createRegistry`); the call-out
     // must then avoid the footprint the plugin's `bounds()` reports, not the built-in one.
     const builtin = BUILTIN_REGISTRY.byKind.get("furniture")!;
-    const src = [...CALM, "  furniture wardrobe at (500,500) size 600x600", "}"].join("\n");
+    const src = noLine([...CALM, "  furniture wardrobe at (500,500) size 600x600", "}"].join("\n"));
     const at = (plugins: ElementDef[]) => {
       const out = compile(src, { noCache: true, plugins });
       expect(out.errors).toEqual([]);
@@ -573,7 +606,7 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
       "}",
     ];
     const run = (plugins: ElementDef[]) => {
-      const out = compile(blocked.join("\n"), { noCache: true, plugins });
+      const out = compile(noLine(blocked.join("\n")), { noCache: true, plugins });
       expect(out.errors).toEqual([]);
       expect(out.svg).not.toContain("NaN");
       return calm100(out.scene as Scene);

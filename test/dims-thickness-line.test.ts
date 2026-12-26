@@ -44,6 +44,8 @@ const OUTSIDE = ["200"];
 const chainFoot = (s: Scene): number =>
   Math.max(...s.nodes.flatMap((n) => (n.layer === "dims" && n.prim.t === "line" ? [n.prim.a.y, n.prim.b.y] : [])));
 
+const boxOf = (s: Scene) => textBox(lineOf(s)!.prim).box;
+
 /** What the line's box touches of everything else the page draws, the ground's fill aside. */
 function touched(s: Scene): string[] {
   const line = lineOf(s)!;
@@ -64,8 +66,9 @@ suite("the wall-thickness line of `dims auto` (RM9.621)", () => {
     const s = page(flat());
     expect(figures(s)).toEqual(OUTSIDE);
     expect(rows(s)).toEqual(["Wall thickness: exterior 200 · interior 100"]);
-    const { at, anchor } = lineOf(s)!.prim;
-    expect([at.x, anchor]).toEqual([-100, "start"]);
+    const { at, size } = lineOf(s)!.prim;
+    // From the building's outer face, clear of the overall row's tick there.
+    expect(boxOf(s).minX).toBeCloseTo(-100 + 0.6 * size, 6);
     expect(at.y).toBeGreaterThan(chainFoot(s));
     expect(touched(s)).toEqual([]);
   });
@@ -148,7 +151,7 @@ suite("the wall-thickness line of `dims auto` (RM9.621)", () => {
     const at = (xs: string): Scene => page(flat(`axes { x at ${xs} }`));
     const wide = at("0, 9000");
     expect(rows(wide)).toEqual(["Wall thickness: exterior 200 · interior 100"]);
-    expect(lineOf(wide)!.prim.at.x).toBeGreaterThan(0);
+    expect(boxOf(wide).minX).toBeGreaterThan(0);
     const narrow = at("0, 4500, 9000");
     expect(rows(narrow)).toEqual(["Wall thickness: exterior 200", "interior 100"]);
     for (const s of [wide, narrow]) expect(touched(s)).toEqual([]);
@@ -156,6 +159,70 @@ suite("the wall-thickness line of `dims auto` (RM9.621)", () => {
     expect(rows(dense)).toEqual([]);
     expect(figures(dense)).toEqual(["100", "200"]);
   });
+
+  it("is never crossed by a `y` axis: it takes the overall row, or the figures stay", () => {
+    // Card RM9.621, review round 1: the axis at 8000 ran through the words below the chains.
+    const at = (width: number, axes: string): Scene =>
+      page(
+        plan(
+          "paper A3 landscape",
+          "scale 1:100",
+          axes,
+          "dims auto all",
+          `wall exterior thickness 200 { (0,0) (${width},0) (${width},6000) (0,6000) close }`,
+          PARTITION,
+          'room at (0,0) size 4500x6000 label "Living"',
+          `room at (4500,0) size ${width - 4500}x6000 label "Bed"`,
+        ),
+      );
+    const words = ["Wall thickness: exterior 200 · interior 100"];
+    const crossed = "axes { y at 0, 6000, 8000 }";
+    // The control: with no axis there the line is where that axis would run.
+    const free = at(16000, "axes { y at 0, 6000 }");
+    expect(rows(free)).toEqual(words);
+    expect([boxOf(free).minY < 8000, boxOf(free).maxY > 8000]).toEqual([true, true]);
+    const long = at(16000, crossed);
+    expect(rows(long)).toEqual(words);
+    expect(boxOf(long).maxY).toBeLessThan(8000);
+    expect(touched(long)).toEqual([]);
+    // The overall row of a 9 m front has no room beside its own number.
+    const short = at(9000, crossed);
+    expect(rows(short)).toEqual([]);
+    expect(figures(short)).toEqual(["100", "200"]);
+  });
+
+  it("keeps its rows out of the axis bubbles under them", () => {
+    // Between axes 4.5 m apart the sixth name starts a sixth row, which reached the bubble: no line then.
+    const inner = [..."abcdef"].map(
+      (c, i) => `wall ${c.repeat(12)} thickness ${110 + i} { (600,${700 + i * 800}) (2600,${700 + i * 800}) }`,
+    );
+    const drawn = [0, 1, 2, 3, 4, 5, 6].map((n) => page(flat("axes { x at 0, 4500, 9000 }", ...inner.slice(0, n))));
+    expect(drawn.map((s) => rows(s).length)).toEqual([2, 2, 3, 3, 4, 4, 0]);
+    for (const s of drawn.slice(0, -1)) expect(touched(s)).toEqual([]);
+    expect(figures(drawn[6]!)).toEqual(expect.arrayContaining(["100", "110", "115", "200"]));
+  });
+
+  it("is not under a name the label passes lay out", () => {
+    // Card RM9.621, review round 1: on 16 of these lawns the name was printed over the words.
+    let both = 0;
+    const over: string[] = [];
+    for (let x = -100; x <= 2900; x += 500)
+      for (let w = 2000; w <= 9200; w += 1200)
+        for (const h of [1500, 2000, 2600]) {
+          const s = page(flat(`outdoor lawn at (${x},6100) size ${w}x${h} label "Garden"`));
+          const name = s.nodes.find((n) => n.prim.t === "text" && n.prim.value === "Garden");
+          if (!lineOf(s) || name?.prim.t !== "text") continue;
+          both++;
+          const [a, b] = [boxOf(s), textBox(name.prim).box];
+          if (
+            Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX) > 1 &&
+            Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY) > 1
+          )
+            over.push(`${w}x${h} at ${x}`);
+        }
+    expect(both).toBeGreaterThan(100);
+    expect(over).toEqual([]);
+  }, 30_000);
 
   it("goes under the drawing where the lot line takes its place below the chains", () => {
     const lot = "site { street south boundary (-3000,-3000) (12000,-3000) (12000,7450) (-3000,7450) }";
@@ -216,6 +283,19 @@ suite("the wall-thickness line of `dims auto` (RM9.621)", () => {
       }
     }
     expect(written).toBeGreaterThanOrEqual(15);
+  }, 30_000);
+
+  it("writes 1500 wall categories on one row, each measured once", () => {
+    // One group more on a row was the whole row measured again: `test/thickness-note.test.ts` counts it.
+    const walls = Array.from(
+      { length: 1500 },
+      (_, i) => `wall k${i} thickness 100 { (${i * 3000 + 600},1500) (${i * 3000 + 2400},1500) }`,
+    );
+    const room = 'room at (0,0) size 4500000x3000 label "Hall"';
+    const [row, ...more] = rows(page(plan("paper A0 landscape", "scale 1:1", "dims auto all", ...walls, room)));
+    expect(more).toEqual([]);
+    expect(row!.split(" · ")).toHaveLength(1500);
+    expect(row!.endsWith("k1499 100")).toBe(true);
   }, 30_000);
 
   it("answers a storey of 3000 wall categories, and leaves its figures where they were", () => {

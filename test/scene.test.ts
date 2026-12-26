@@ -152,22 +152,17 @@ describe("Scene IR", () => {
     const room = { minX: 0, minY: 0, maxX: 6000, maxY: 5000 };
     const insideX = (x: number) => x > room.minX + 1 && x < room.maxX - 1;
     const insideY = (y: number) => y > room.minY + 1 && y < room.maxY - 1;
-    // Wall-thickness call-outs legitimately sit ON their wall; the chains must not.
     const inside = dimLines(scene).filter(
       (p: any) => insideX(p.a.x) && insideX(p.b.x) && insideY(p.a.y) && insideY(p.b.y),
     );
-    // Only the two thickness call-outs (200 + 100) and their ticks may be inside.
-    const callOutTexts = dimTexts(scene).filter((p: any) => p.value === "200" || p.value === "100");
-    expect(callOutTexts.length).toBe(2);
-    // Every inside line belongs to a call-out: it is at most one wall thickness long.
-    for (const p of inside) {
-      expect(Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y)).toBeLessThanOrEqual(300);
-    }
-    // And no chain TEXT lands inside the building.
-    const insideText = dimTexts(scene).filter(
-      (p: any) => insideX(p.at.x) && insideY(p.at.y) && p.value !== "200" && p.value !== "100",
-    );
-    expect(insideText, "no chain number should sit inside the building").toEqual([]);
+    // Nor does a wall-thickness call-out: the two (200 + 100) give way to one line of words below
+    // the building (card RM9.621).
+    expect(inside).toEqual([]);
+    const words = dimTexts(scene).filter((p: any) => p.value === "Wall thickness: exterior 200 · interior 100");
+    expect(words).toHaveLength(1);
+    expect(words[0].at.y).toBeGreaterThan(5100);
+    const insideText = dimTexts(scene).filter((p: any) => insideX(p.at.x) && insideY(p.at.y));
+    expect(insideText, "no dimension number should sit inside the building").toEqual([]);
   });
 
   it("`dims auto all` chains the opening edges from the outer corner on each facade", () => {

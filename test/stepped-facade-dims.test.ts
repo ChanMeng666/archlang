@@ -311,7 +311,8 @@ suite("dims auto overall beside an arc-edged room: a bulge past a straight facad
       "h8100",
       "h8100",
       "hR2000",
-      "v200",
+      // The shell's own 200, off the room's floor (card RM9.621).
+      "hWall thickness: exterior 200",
       "v4000",
       "v4200",
     ]);

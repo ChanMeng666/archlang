@@ -30,7 +30,8 @@ export function partition(options = { roomAreas: true, drawingOnly: false }) {
     dxfSha256: sha256(files.original),
   };
   const expected: Expected = {
-    dimensions: Array.from({ length: 18 }, () => ["A-ANNO-DIMS", 0, true]),
+    // The chains. The two wall thicknesses, 200 and 100, are words below them, not dimensions (card RM9.621).
+    dimensions: Array.from({ length: 16 }, () => ["A-ANNO-DIMS", 0, true]),
     doors: [
       ["A-DOOR", "DOOR-HINGED-900", 2000, -8000, true],
       ["A-DOOR", "DOOR-HINGED-800", 4500, -4000, true],

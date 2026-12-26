@@ -4,9 +4,11 @@ import { sheetText } from "../src/sheet-text.js";
 import { thicknessRows } from "../src/thickness-note.js";
 
 const PLAIN = sheetText(undefined);
+/** One unit to a character. */
+const chars = (words: string): number => words.length;
 const wall = (category: string, thickness: number) => ({ category, thickness });
 const line = (walls: ReturnType<typeof wall>[], text = PLAIN): string =>
-  thicknessRows(walls, text, () => true).join("\n");
+  thicknessRows(walls, text, chars, Infinity).join("\n");
 
 suite("the wall-thickness line (RM9.621)", () => {
   it("names exterior and interior walls, exterior first however the plan orders them", () => {
@@ -30,11 +32,11 @@ suite("the wall-thickness line (RM9.621)", () => {
 
   it("starts a new row before a group that does not fit, never inside one", () => {
     const walls = [wall("exterior", 300), wall("partition", 100), wall("partition", 200), wall("parapet", 120)];
-    expect(thicknessRows(walls, PLAIN, (row) => row.length <= 40)).toEqual([
+    expect(thicknessRows(walls, PLAIN, chars, 40)).toEqual([
       "Wall thickness: exterior 300",
       "interior 100, 200 · parapet 120",
     ]);
-    expect(thicknessRows(walls, PLAIN, () => false)).toEqual([
+    expect(thicknessRows(walls, PLAIN, chars, 0)).toEqual([
       "Wall thickness: exterior 300",
       "interior 100, 200",
       "parapet 120",
@@ -53,5 +55,25 @@ suite("the wall-thickness line (RM9.621)", () => {
     expect(line([wall("exterior", 300.5), wall("partition", 100), wall("window", 80)], text)).toBe(
       "墙厚: 外墙 300,5 · 内墙 100 · window 80",
     );
+  });
+
+  it("fills a row to its last unit, and breaks one short of it", () => {
+    const walls = [wall("exterior", 300), wall("partition", 100)];
+    const whole = "Wall thickness: exterior 300 · interior 100";
+    expect(thicknessRows(walls, PLAIN, chars, whole.length)).toEqual([whole]);
+    expect(thicknessRows(walls, PLAIN, chars, whole.length - 1)).toHaveLength(2);
+  });
+
+  it("measures each group twice at most, however long the row grows", () => {
+    // 5000 categories on one row: measuring the row as it grew read 12,502,500 groups' words.
+    const walls = Array.from({ length: 5000 }, (_, i) => wall(`k${i}`, 100));
+    let read = 0;
+    const count = (words: string): number => {
+      read += words.length;
+      return 1;
+    };
+    const rows = thicknessRows(walls, PLAIN, count, Infinity);
+    expect(rows).toHaveLength(1);
+    expect(read).toBeLessThan(3 * rows[0]!.length);
   });
 });

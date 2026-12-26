@@ -658,6 +658,12 @@ function segmentBand(s: WallSegment): Bounds {
  *     keeps the number out of poché at the cost of a doorway or a fixture;
  *  4. otherwise (walls cross the segment end to end) the segment midpoint — a call-out has
  *     to go somewhere.
+ *
+ * Card AL5's re-station hands it `boxes`, everything else already drawn beside the wall (the labels,
+ * tags, bubbles, swings, symbols and other figures {@link restationThickness} collects), as blockers
+ * too: a box that reaches into the band the number is written in blocks the run it spans, as a piece
+ * of furniture does. Tiers 3 and 4 are then not taken, and there is `null` instead: a figure moved
+ * off a label is never moved into poché, a doorway or a symbol.
  */
 function thicknessStation(
   rep: { a: Point; b: Point; t: number },
@@ -667,66 +673,24 @@ function thicknessStation(
   side: Vec,
   openings: readonly FacadeOpening[],
   registry: Registry,
-): Point {
-  const { lo, hi, mid, blocked, extra, at } = stationRuns(rep, ir, reach, pad, side, openings, registry);
+  boxes?: readonly Box[],
+): Point | null {
+  const { lo, hi, mid, blocked, extra, stand, at } = stationRuns(rep, ir, reach, pad, side, openings, registry);
+  boxes?.forEach(stand);
   // Tier 1: the wall-clear station, kept when nothing else stands on it.
   const wallClear = widestFreeRun(lo, hi, blocked);
-  if (wallClear === null) return mid; // tier 4 — no run is clear of walls, so none is clear of all
+  if (wallClear === null) return boxes ? null : mid; // tier 4 — no run is clear of walls, so none is clear of all
   if (!extra.some((e) => e.lo < wallClear && wallClear < e.hi)) return at(wallClear);
   // Tier 2: clear of everything; tier 3: clear of walls alone.
   const allClear = widestFreeRun(lo, hi, [...blocked, ...extra]);
-  return at(allClear ?? wallClear);
-}
-
-/**
- * {@link thicknessStation}'s tiers 1 and 2 with everything else already drawn beside the wall as
- * blockers too (card AL5): a station clear of every crossing wall, opening, piece of furniture and
- * stair, and of every box in `boxes` (the labels, tags, bubbles, swings, symbols and other figures
- * {@link restationThickness} collects) that reaches into the band the number is written in, or
- * `null` when there is none. A box blocks the run it spans along the wall, widened by `pad` at
- * each end, as a piece of furniture does. Tiers 3 and 4 are not taken: a figure moved off a label
- * is never moved into poché, a doorway or a symbol instead.
- */
-function clearStation(
-  run: { a: Point; b: Point; t: number },
-  ir: ResolvedPlan,
-  reach: number,
-  pad: number,
-  side: Vec,
-  openings: readonly FacadeOpening[],
-  registry: Registry,
-  boxes: readonly Box[],
-): Point | null {
-  const { horiz, lo, hi, blocked, extra, bandLo, bandHi, at } = stationRuns(
-    run,
-    ir,
-    reach,
-    pad,
-    side,
-    openings,
-    registry,
-  );
-  for (const b of boxes) {
-    const xLo = horiz ? b.minY : b.minX;
-    const xHi = horiz ? b.maxY : b.maxX;
-    if (xHi <= bandLo || xLo >= bandHi) continue;
-    const aLo = (horiz ? b.minX : b.minY) - pad;
-    const aHi = (horiz ? b.maxX : b.maxY) + pad;
-    if (aHi <= lo || aLo >= hi) continue;
-    extra.push({ lo: Math.max(lo, aLo), hi: Math.min(hi, aHi) });
-  }
-  const wallClear = widestFreeRun(lo, hi, blocked);
-  if (wallClear === null) return null;
-  if (!extra.some((e) => e.lo < wallClear && wallClear < e.hi)) return at(wallClear);
-  const allClear = widestFreeRun(lo, hi, [...blocked, ...extra]);
-  return allClear === null ? null : at(allClear);
+  return boxes && allClear === null ? null : at(allClear ?? wallClear);
 }
 
 /**
  * What a station along `rep` is chosen from ({@link thicknessStation}): the run `[lo, hi]` along
  * the wall, the parts of it crossing walls take (`blocked`) and the parts openings, furniture and
- * stairs take (`extra`), the band across the wall the number is written in, and the point at a
- * distance along the wall.
+ * stairs take (`extra`), what adds the run a box takes to `extra` when it reaches into the band across
+ * the wall the number is written in (`stand`), and the point at a distance along the wall.
  */
 function stationRuns(
   rep: { a: Point; b: Point; t: number },
@@ -737,14 +701,12 @@ function stationRuns(
   openings: readonly FacadeOpening[],
   registry: Registry,
 ): {
-  horiz: boolean;
   lo: number;
   hi: number;
   mid: Point;
   blocked: { lo: number; hi: number }[];
   extra: { lo: number; hi: number }[];
-  bandLo: number;
-  bandHi: number;
+  stand: (box: Box) => void;
   at: (v: number) => Point;
 } {
   const horiz = rep.a.y === rep.b.y;
@@ -753,6 +715,10 @@ function stationRuns(
   const c = horiz ? rep.a.y : rep.a.x;
   const mid = { x: (rep.a.x + rep.b.x) / 2, y: (rep.a.y + rep.b.y) / 2 };
 
+  /** Take the run from `aLo` to `aHi`, widened by `pad` and clipped to the segment. */
+  const block = (taken: { lo: number; hi: number }[], aLo: number, aHi: number): void => {
+    if (aHi + pad > lo && aLo - pad < hi) taken.push({ lo: Math.max(lo, aLo - pad), hi: Math.min(hi, aHi + pad) });
+  };
   const blocked: { lo: number; hi: number }[] = [];
   // The walls as drawn: a demolished wall's dashes cross the number as a standing wall's poché does.
   for (const w of drawnView(ir).walls) {
@@ -770,22 +736,15 @@ function stationRuns(
       const crossHi = horiz ? band.maxY : band.maxX;
       // Only a band the number could actually reach into counts.
       if (crossHi < c - reach || crossLo > c + reach) continue;
-      const aLo = (horiz ? band.minX : band.minY) - pad;
-      const aHi = (horiz ? band.maxX : band.maxY) + pad;
-      if (aHi <= lo || aLo >= hi) continue;
-      blocked.push({ lo: Math.max(lo, aLo), hi: Math.min(hi, aHi) });
+      block(blocked, horiz ? band.minX : band.minY, horiz ? band.maxX : band.maxY);
     }
   }
   // Openings and furniture: the runs a doorway or a fixture takes.
   const extra: { lo: number; hi: number }[] = [];
-  const block = (aLo: number, aHi: number): void => {
-    if (aHi <= lo || aLo >= hi) return;
-    extra.push({ lo: Math.max(lo, aLo), hi: Math.min(hi, aHi) });
-  };
   const axis = horiz ? "h" : "v";
   for (const op of openings) {
     if (op.axis !== axis || op.line !== c) continue;
-    block(op.along - op.width / 2 - pad, op.along + op.width / 2 + pad);
+    block(extra, op.along - op.width / 2, op.along + op.width / 2);
   }
   // The band across the wall the number is written in: from the face to its far end.
   const out = horiz ? side.y : side.x;
@@ -793,6 +752,12 @@ function stationRuns(
   const tip = c + out * reach;
   const bandLo = Math.min(face, tip);
   const bandHi = Math.max(face, tip);
+  const stand = (box: Box): void => {
+    const [aLo, aHi, xLo, xHi] = horiz
+      ? [box.minX, box.maxX, box.minY, box.maxY]
+      : [box.minY, box.maxY, box.minX, box.maxX];
+    if (xHi > bandLo && xLo < bandHi) block(extra, aLo, aHi);
+  };
   // The footprint is whatever this compile's registry says the element covers, so a plugin that
   // replaces the kind is honoured; a footprint with a non-finite vertex (a plugin piece
   // resolved without a position or size) is not a footprint and blocks nothing. A STAIR, lift
@@ -803,25 +768,12 @@ function stationRuns(
     if (el.kind !== "furniture" && !isVertical(el)) continue;
     const def = registry.byKind.get(el.kind);
     if (!def) continue;
-    let aLo = Number.POSITIVE_INFINITY;
-    let aHi = Number.NEGATIVE_INFINITY;
-    let xLo = Number.POSITIVE_INFINITY;
-    let xHi = Number.NEGATIVE_INFINITY;
-    for (const p of def.bounds(el)) {
-      const along = horiz ? p.x : p.y;
-      const across = horiz ? p.y : p.x;
-      aLo = Math.min(aLo, along);
-      aHi = Math.max(aHi, along);
-      xLo = Math.min(xLo, across);
-      xHi = Math.max(xHi, across);
-    }
-    if (![aLo, aHi, xLo, xHi].every(Number.isFinite)) continue;
-    if (xHi <= bandLo || xLo >= bandHi) continue;
-    block(aLo - pad, aHi + pad);
+    const box = extentOfRing(def.bounds(el));
+    if (Object.values(box).every(Number.isFinite)) stand(box);
   }
 
   const at = (v: number): Point => (horiz ? { x: v, y: c } : { x: c, y: v });
-  return { horiz, lo, hi, mid, blocked, extra, bandLo, bandHi, at };
+  return { lo, hi, mid, blocked, extra, stand, at };
 }
 
 /**
@@ -915,7 +867,15 @@ function synthWallDims(
     // text and nothing else. It is decided first because the station avoids what stands on
     // that side.
     const onPlusSide = thicknessSide(rep.a, rep.b, rep.n, rep.t, rooms, chained);
-    const at = thicknessStation(rep, ir, reach, sizes.dimFont, onPlusSide ? rep.n : mul(rep.n, -1), openings, registry);
+    const at = thicknessStation(
+      rep,
+      ir,
+      reach,
+      sizes.dimFont,
+      onPlusSide ? rep.n : mul(rep.n, -1),
+      openings,
+      registry,
+    )!;
     dims.push(figureAt(rep, at, onPlusSide, text));
     thickness.push({ rep, plus: onPlusSide, reach, text, chained });
   }
@@ -940,24 +900,20 @@ const NOTE_ROWS = 6;
  * text outside the bottom chains. `undefined` when it has no clear place: the figures then stay.
  *
  * It stands under the outermost chain, measured from the bottom facade's outer face, else under the
- * whole drawing (a garden); where those are taken, or would make the page outgrow its paper
- * (`holds`), on the overall dimension's own row, one row left of its number. It starts at the building's corner, else just past the first
- * axis line there; a row runs no further than the next axis line or the drawing's edge, and a line too
- * wide for that is broken between groups.
- * It keeps off the lot line and everything drawn so far (`nodes`) but the ground's own floor
- * fill, which the chains cross too.
+ * whole drawing (a garden); where those are taken, or would make the page outgrow its paper, on the
+ * overall dimension's own row, one row left of its number. It starts at the building's corner, else
+ * just past the first axis line there; a row runs no further than the next axis line or the
+ * drawing's edge, and a line too wide for that is broken between groups.
+ * `holds` answers for a place: clear of what is drawn, and for the first four on the paper.
  *
- * Work: at most six places, each read against every axis and once against `nodes`; `holds` reads
- * them for at most four.
+ * Work: at most six places, each read once against the walls, the axes and everything drawn.
  */
 function thicknessBand(
   ir: ResolvedPlan,
   sizes: RenderSizes,
-  nodes: readonly SceneNode[],
-  lot: readonly Point[],
   b: Bounds,
   fill: string,
-  holds: (line: SceneNode) => boolean,
+  holds: (line: SceneNode, box: BBox, own: boolean) => boolean,
 ): SceneNode | undefined {
   const text = sheetText(ir.sheetText?.entries);
   const walls = dimensionedWalls(ir);
@@ -969,35 +925,28 @@ function thicknessBand(
   const wide = (row: string): number => Math.max(textWidth(row, f), inkWidth(row, f));
   /** The first axis line right of `x`, else the drawing's right edge. */
   const after = (x: number): number =>
-    (ir.axes ?? []).reduce((m, a) => (a.axis === "x" && a.pos > x && a.pos < m ? a.pos : m), Math.max(hi, b.maxX));
+    (ir.axes ?? []).reduce((m, a) => (a.axis === "x" && a.pos > x ? Math.min(m, a.pos) : m), Math.max(hi, b.maxX));
   for (const y of [under, Math.max(under, b.maxY + 1.6 * f), chain + 0.7 * f]) {
-    for (const start of [lo, after(lo - f) + f / 2]) {
+    for (const start of [lo, after(lo - f)]) {
       const own = y < under;
-      // On the overall row the line stands clear of the tick at the corner.
-      const x = own ? start + 0.6 * f : start;
+      const x = start + 0.6 * f; // clear of the overall row's tick, or of the axis line
       const room = after(x - 0.4 * f) - 0.2 * f - x;
-      const rows = thicknessRows(walls, text, (row) => wide(row) <= room);
+      const rows = thicknessRows(walls, text, wide, room);
       if (rows.length > (own ? 1 : NOTE_ROWS)) continue;
       const pitch = f * LABEL_LINE_PITCH;
+      const w = maxOf(rows.map(wide));
       const prim: Extract<ScenePrim, { t: "text" }> = {
         t: "text",
-        at: { x, y: y + ((rows.length - 1) * pitch) / 2 },
+        at: { x: x + w / 2, y: y + ((rows.length - 1) * pitch) / 2 },
         value: rows.join(" "),
         size: f,
-        anchor: "start",
+        anchor: "middle", // what the label passes box every text by
         baseline: "central",
         ...(rows.length > 1 ? { block: { lines: rows, pitch } } : {}),
       };
-      const w = maxOf(rows.map(wide));
       const box = bboxOf(textBox(prim, w).box);
       const line: SceneNode = { layer: "dims", prim, paint: { fill }, marginInk: true };
-      if (
-        w <= room &&
-        !nodes.some((n) => (n.layer !== "floor" || n.prim.t === "line") && primInkInside(n.prim, box)) &&
-        !lot.some((a, i) => primInkInside({ t: "line", a, b: lot[(i + 1) % lot.length]! }, box)) &&
-        (own || holds(line))
-      )
-        return line;
+      if (w <= room && holds(line, box, own)) return line;
     }
   }
   return undefined;
@@ -1027,7 +976,7 @@ interface Ink {
  * figure's candidates, in order:
  *
  *  1. the same wall and side, the station tiers re-run with everything below as blockers
- *     ({@link clearStation});
+ *     ({@link thicknessStation});
  *  2. the next-longest straight run of that thickness ({@link nextLongestRun}), on the side
  *     {@link thicknessSide} picks for it;
  *  3. the other side of each, only where floor stands under the station (probed as
@@ -1193,7 +1142,7 @@ function restationThickness(
       }
       const boxes: Box[] = beside.map((ink) => ink.box);
       for (let j = 0; j < figBoxes.length; j++) if (j !== k && figBoxes[j]) boxes.push(figBoxes[j]!.box);
-      const station = clearStation(r, ir, f.fig.reach, sizes.dimFont, side, openings, registry, boxes);
+      const station = thicknessStation(r, ir, f.fig.reach, sizes.dimFont, side, openings, registry, boxes);
       if (station === null) continue;
       // The other side only where it has floor, probed as `thicknessSide` probes it.
       if (!picked && !rooms.some((room) => pointInRoomBox(add(station, mul(side, r.t * 1.5)), room))) continue;
@@ -1760,11 +1709,18 @@ export function drawScene(
       return boxes.some((r) => pointInRoomBox(at, r)) ? null : dm;
     });
     if (outside.includes(null)) {
-      const line = thicknessBand(plan, sizes, nodes, lotLine ?? [], b, dimCtx.theme.dim, (more) => {
-        // A page that would outgrow its paper with the line below the chains does not get it there.
-        if (!paper) return true;
+      const line = thicknessBand(plan, sizes, b, dimCtx.theme.dim, (more, box, own) => {
         const drawn = [...nodes, more];
         drawAxes(drawn);
+        // Nothing drawn may touch it but the ground's own fill, which the chains cross too: no axis
+        // line or bubble, where the words leave them, and no edge of the lot.
+        if (
+          drawn.some((n) => n !== more && (n.layer !== "floor" || n.prim.t === "line") && primInkInside(n.prim, box)) ||
+          lotLine?.some((a, i) => primInkInside({ t: "line", a, b: lotLine[(i + 1) % lotLine.length]! }, box))
+        )
+          return false;
+        // A page that would outgrow its paper with the line below the chains does not get it there.
+        if (own || !paper) return true;
         const page = contentOf(chromeOf(drawn).margin);
         return page.w <= paper.w && page.h <= paper.h;
       });
