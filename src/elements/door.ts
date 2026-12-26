@@ -62,7 +62,7 @@ import {
   openingWidthFix,
   ownStatement,
 } from "../fix-producers.js";
-import { barnReach, overheadPanel, renderDoorPanels } from "./door-panels.js";
+import { overheadPanel, panelReach, renderDoorPanels } from "./door-panels.js";
 import { openingCover } from "./glyph-lib.js";
 import {
   DOOR_HEAD,
@@ -316,6 +316,18 @@ function leafSlab(s: DoorSwing, t: number): Point[] {
   const across = mul(sub(s.farJamb, s.hinge), k);
   const reach = Math.sqrt(Math.max(r * r - t * t, 0));
   return [s.hinge, s.leafEnd, add(add(s.hinge, mul(out, reach)), mul(across, t)), add(s.hinge, mul(across, t))];
+}
+
+/** The slab lies inside its quarter-disc. An axis extreme is strictly inside the swing
+ *  precisely when both radii project to the same side of the hinge on that axis. */
+function swingMeasures({ hinge, leafEnd, farJamb, radius }: DoorSwing): number[] {
+  const values = [hinge.x, hinge.y, leafEnd.x, leafEnd.y, farJamb.x, farJamb.y];
+  for (const axis of ["x", "y"] as const) {
+    const h = hinge[axis];
+    if (leafEnd[axis] > h && farJamb[axis] > h) values.push(h + radius);
+    if (leafEnd[axis] < h && farJamb[axis] < h) values.push(h - radius);
+  }
+  return values;
 }
 
 /**
@@ -871,26 +883,19 @@ export const door: ElementDef = {
     const at = standingPoint(d);
     return overheadPanel({ ...d, at }, segmentDirAt(d.host, at), d.host.thickness) ?? [];
   },
-  /**
-   * Its centre and width: a door adds nothing to the bounds, but it is still geometry. A `lift` adds its two lengths. A
-   * `glazed_sliding` door draws jamb to jamb inside the wall's thickness, so it adds how far that
-   * reaches, as `window.measures` does. A `barn` door hangs outside the wall and parks past the
-   * jamb, so it adds every point of its tracks and panels, from where it will stand: the range check
-   * comes before `settleOnLine` (`src/ir/groups.ts`) puts the door on its wall's line. A centre itself
-   * past the range is reported as it is, and nothing is worked out from it.
-   */
+  /** Check the written centre first. The drawing stands on the wall line, even though
+   *  the range check runs before settleOnLine. Keep these extents out of page sizing. */
   measures(resolved): number[] {
     const d = resolved as RDoor;
-    if (d.lift) return [d.at.x, d.at.y, d.width, d.lift.rises ?? 0, d.lift.depth];
-    if (d.doorKind === "barn" && d.host && Math.abs(d.at.x) <= MODEL_RANGE_MM && Math.abs(d.at.y) <= MODEL_RANGE_MM) {
-      const at = standingPoint(d);
-      const drawn = barnReach({ ...d, at }, segmentDirAt(d.host, at), d.host.thickness);
-      return [d.at.x, d.at.y, d.width, ...drawn.flatMap((p) => [p.x, p.y])];
-    }
-    if (d.doorKind !== "glazed_sliding") return [d.at.x, d.at.y, d.width];
-    const across = (d.host?.thickness ?? 0) / 2;
-    const r = d.width / 2 + across;
-    return [d.at.x, d.at.y, d.width, across, d.at.x - r, d.at.x + r, d.at.y - r, d.at.y + r];
+    const values = [d.at.x, d.at.y, d.width];
+    if (d.lift) values.push(d.lift.rises ?? 0, d.lift.depth);
+    if (!d.host || !values.every((v) => Math.abs(v) <= MODEL_RANGE_MM)) return values;
+    const at = standingPoint(d);
+    const placed = { ...d, at };
+    if (d.doorKind === undefined || d.doorKind === "hinged" || d.doorKind === "double")
+      return [...values, ...doorLeaves(placed).flatMap(swingMeasures)];
+    const drawn = panelReach(placed, segmentDirAt(d.host, at), d.host.thickness);
+    return [...values, ...drawn.flatMap((p) => [p.x, p.y])];
   },
 
   /**

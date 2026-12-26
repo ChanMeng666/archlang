@@ -34,7 +34,6 @@ const HAS_LABEL: Record<string, string[]> = {
   "src/lint/rules/annotations.ts": ["finds the surfaces that draw a figure"],
   "src/lsp-ids.ts": ["finds a room read by its id, with the empty labels beside it", "says which of the two it is"],
   "src/parser.ts": ["copies the field"],
-  "src/plan-json/check-graph.ts": ["indexes the rooms of a graph"],
   "src/plan-json/emit.ts": ["prints the source", "prints the source", "prints the source"],
   "src/plan-json/from-json.ts": ["checks the type", "checks the type", "checks the type"],
   "src/scene-build.ts": ["groups what a surface draws"],
