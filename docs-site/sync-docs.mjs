@@ -13,7 +13,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, w
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 // The README's permalink minter, reused rather than re-implemented: the `#z=` codec has
-// three implementations already (playground/src/share.ts, this one, and ArchLive.vue's
+// three implementations already (playground/src/share-write.ts, this one, and ArchLive.vue's
 // inline copy), welded by test/share-codec.test.ts. The home page's per-example links are
 // a fourth CONSUMER of that encoder, never a fourth copy of it.
 import { encodePlanHash, PLAYGROUND_ORIGIN } from "../scripts/gen-permalink.mjs";

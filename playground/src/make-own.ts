@@ -22,7 +22,7 @@
 import { agentPrompt, canonicalLine, doors, links, order } from "../../site-shared/doors.json";
 import { escapeHtml } from "./escape.js";
 import { CHAT_HOSTS } from "./llm-prompt.js";
-import { createShortLink, encodeSrc } from "./share.js";
+import { createShortLink, encodeSrc } from "./share-write.js";
 
 /**
  * The two most-asked questions, answered by a docs page each (not doors: no plan comes out). The
