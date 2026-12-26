@@ -142,6 +142,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `view-dom.ts` | The free camera's buttons (card CR4), browser-only DOM shared by both hosts of the replay: the single-file replay HTML (`viewer.ts`) and the playground's 3D preview tab. The presets and Reset (`ViewControl`), the storeys shown, the roof… | none |
 | `viewer-bundle.ts` | The viewer and the parts of three.js it uses as one minified browser script. Run by `tsup.config.ts` for `dist/viewer.iife.js`, and from the source tree by `html.ts` (this repository's tests and `npm run archlang3d`); never by an… | none |
 | `viewer.ts` | The replay viewer's browser code (card A3), bundled with three.js into the single HTML file `replay.ts` writes. It reads the payload the file carries and mounts it (`mountReplay`): `window.__seek(t)` renders the frame at `t` synchronously… | none |
+| `walk-outdoors.ts` | Where a visitor can step out onto an `outdoor` surface (card RM9.584): a terrace, a balcony, a landing before the door, level with the storey's floor as the displayed mesh builds it. The mesh is asked, not the plan, because only it says… | none |
 | `walk-route.ts` | A bounded, resumable A* search over walkable floor samples and real stair flights. | none |
 | `walk-stair.ts` | Continuous walking surface of one rendered stair, in plan µm. | none |
 | `walk.ts` | Eye-level navigation through a settled building. Collision and room queries use Scene3D's plan polygons (µm). Only the camera and the distances its host asks for are in mm. | none |
