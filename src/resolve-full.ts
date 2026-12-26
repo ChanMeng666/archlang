@@ -1,6 +1,7 @@
 /**
  * The resolver as every entry of the package runs it: with the reader of the site keeps
- * (`siteKeepReader`, `src/keep-site.ts`; ADR 0038) and the checks of a plugin's results
+ * (`siteKeepReader`, `src/keep-site.ts`; ADR 0038), the measures of every other keep
+ * (`KEEP_MEASURES`, `src/keep-measure.ts`) and the checks of a plugin's results
  * (`PLUGIN_CHECKS`, `src/plugin-shape-check.ts`) handed in.
  *
  * Apart because the playground's compiler and describe chunks take whole files
@@ -26,6 +27,7 @@ import {
   resolveWith,
   siteExtras,
 } from "./ir.js";
+import { KEEP_MEASURES } from "./keep-measure.js";
 import { siteKeepReader } from "./keep-site.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { BUILTIN_REGISTRY, type Registry } from "./registry.js";
@@ -37,7 +39,7 @@ export function resolve(
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
-  return resolveWith(siteKeepReader, ast, registry, world, PLUGIN_CHECKS);
+  return resolveWith(siteKeepReader, ast, registry, world, KEEP_MEASURES, PLUGIN_CHECKS);
 }
 
 /** {@link resolveAllWith} with the site keeps' reader: one resolved plan per storey, memoised. */
@@ -46,15 +48,25 @@ export function resolveAll(
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
 ): PlanResolution {
-  return resolveAllWith(siteKeepReader, ast, registry, world, PLUGIN_CHECKS);
+  return resolveAllWith(siteKeepReader, ast, registry, world, KEEP_MEASURES, PLUGIN_CHECKS);
 }
 
 /** Resolve a throwaway parsed plan, with the site keeps' reader, without inserting it or its storeys into any stage memo. */
 export function resolveAllUnmemoised(ast: PlanNode, registry: Registry, world: World): PlanResolution {
   const blocks = levelBlocks(ast);
   if (blocks.length)
-    return resolveLevelsImpl(siteKeepReader, ast, blocks, registry, world, resolveImpl, makeLevelPlan, PLUGIN_CHECKS);
-  return { ...resolveImpl(ast, registry, world, siteExtras(siteKeepReader, PLUGIN_CHECKS)), levels: [] };
+    return resolveLevelsImpl(
+      siteKeepReader,
+      ast,
+      blocks,
+      registry,
+      world,
+      resolveImpl,
+      makeLevelPlan,
+      KEEP_MEASURES,
+      PLUGIN_CHECKS,
+    );
+  return { ...resolveImpl(ast, registry, world, siteExtras(siteKeepReader, KEEP_MEASURES, PLUGIN_CHECKS)), levels: [] };
 }
 
 /**

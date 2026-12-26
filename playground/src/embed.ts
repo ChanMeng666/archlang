@@ -21,8 +21,9 @@ import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { LINK_TOO_LARGE_NOTICE, readShared, shareIdFromHash } from "./share.js";
 import { createSharedNotice, SHARED_PLAN_NOTICE_SHORT, shouldShowSharedNotice } from "./shared-notice.js";
 // The fallback plan for a hash-less embed: the canonical smallest complete plan,
-// imported verbatim (`?raw`) so it can never drift from examples/one-room.arch.
-import fallbackPlan from "../../examples/one-room.arch?raw";
+// imported verbatim (`?raw`) so it can never drift from examples/one-room.arch. `embed` makes it this page's
+// own copy: shared with the playground's list of examples, it would be a chunk, and a request, of its own.
+import fallbackPlan from "../../examples/one-room.arch?embed&raw";
 import { showSvgInStage } from "./viewer.js";
 import "@fontsource-variable/public-sans/wght.css";
 import "@fontsource/ibm-plex-mono/400.css";
