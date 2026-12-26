@@ -1,6 +1,6 @@
 /** RM4.2. The fixture schedule reads the same facts as describe().furniture. */
 import { expect, it } from "vitest";
-import { compile, describe, planFromJson, planToJson } from "../src/index.js";
+import { compile, describe, type FixtureScheduleRow, planFromJson, planToJson } from "../src/index.js";
 import { resolve, resolveAll } from "../src/resolve-full.js";
 import { describeRooms } from "../src/describe/select-rooms.js";
 import { storeyPassUnits } from "../src/draw-budget.js";
@@ -35,12 +35,13 @@ function text(src: string) {
 it("groups by room ID and non-empty label, disambiguating only the printed room names", () => {
   const data = describe(source);
   expect(data.diagnostics).toEqual([]);
-  expect(data.schedule_fixtures).toEqual([
+  const expected: FixtureScheduleRow[] = [
     { room: "e", family: "wc", label: "标准", count: 2 },
     { room: "e", family: "wc", count: 2 },
     { room: "w", family: "wc", label: "标准", count: 1 },
     { family: "total", label: "A & B", count: 1 },
-  ]);
+  ];
+  expect(data.schedule_fixtures).toEqual(expected);
   expect(describeRooms(data, ["w"]).schedule_fixtures).toEqual([{ room: "w", family: "wc", label: "标准", count: 1 }]);
   expect(data.furniture).toEqual(describe(off(source)).furniture);
   expect(data.furniture).toHaveLength(7);

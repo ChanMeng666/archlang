@@ -133,6 +133,7 @@ import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./descr
 import { siteBlock } from "./site-block.js";
 
 export type { OutdoorScheduleRow, ScheduleRow } from "./sheet-tables.js";
+export type { FixtureScheduleRow } from "./fixture-schedule.js";
 
 export type { VerticalKind } from "./vertical.js";
 export type { VerticalConnection, VerticalStop } from "./vertical-links.js";
