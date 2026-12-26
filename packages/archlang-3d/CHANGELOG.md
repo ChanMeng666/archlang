@@ -4,6 +4,20 @@
 
 ### Fixed
 
+- The walk goes out of a door onto a terrace, a balcony or a landing, and back in (card RM9.584). It counted the slab and
+  the rooms alone as floor, so every visitor stopped at the wall's outer face. `walkBuilding` with the displayed mesh
+  now takes what the mesh lays of an `outdoor` surface level with the storey's floor. A surface that went down to the
+  ground or along a terrain is not walked, nor are water, the treads of outdoor `steps` and their place where they lead
+  up or the plan gives no height; fences and a balcony's railing stop the visitor out there. Water, fences and such
+  steps now stop the visitor in a yard within the outer walls too, where the pool of a courtyard was crossed. A yard
+  within the walls whose ground is lower is still walked at the floor's height. A stair that climbs under a terrace
+  with no `void` stops under it, as under a room. Without a mesh the walk is as it was.
+- The wall under a dormer ends behind the boards that close the dormer's two sides, as a main wall does behind the
+  board under a wing's eaves (card RM9.584). It ended in their face, a patch of wall in each board. The same patch
+  stood under a wing's eaves of 25 mm or less, shallower than the board is thick: there the board goes over the main
+  wall as deep as the eaves, up to the face of the wing's own side wall. A plan without a dormer or such eaves builds
+  what it built. An opening that reaches a board keeps its head, and the wall beside it ends in the board, as before.
+  So does the wall at a dormer's side that lies on the line of a wing's eaves: that patch is still there.
 - A flight that runs beside a lower landing of its own stair carries a balustrade along it (card RM9.577). Where three
   flights lie side by side and are not all of one length, the third passes the landing between the first two, a
   storey's worth lower, and that stretch of its edge stood open: the edge counted as closed wherever a landing lay

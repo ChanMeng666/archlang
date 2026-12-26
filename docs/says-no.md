@@ -326,7 +326,7 @@ archlang impact plan.arch --set hall_d=1700 --lock r_main,w_main,d_front --json
 
 ```json
 {
-  "ok": true,
+  "ok": false,
   "keeps_broke": [
     {
       "keep": "fixed r_main.bottom at 3000",
@@ -360,12 +360,12 @@ archlang impact plan.arch --set hall_d=1700 --lock r_main,w_main,d_front --json
 }
 ```
 
-The living room shrank by 200 mm at its bottom edge, which the lock reports as
-`E_LOCKED_ELEMENT_CHANGED` (exit `2`); the window and the door stayed where they were, and the
-`keep` broke by the same 200 mm. The top-level `ok` is `true` because both versions of the plan
-resolved, so the comparison could be made; the exit code `2` comes from the lock, whose own `ok` is
-`false`. The full output also lists everything that moved and why. A lock is
-a check you run for one edit; see [Change one room](edit-one-room.md) for the whole loop.
+The living room shrank by 200 mm at its bottom edge. The window and the door stayed in place,
+and the `keep` broke by the same 200 mm. Both plans resolved, so the full report shows what
+moved and why. Resizing the locked room triggered `E_LOCKED_ELEMENT_CHANGED`. The CLI exits
+with code `2` and reports `false` for both `lock.ok` and the top-level `ok`.
+
+A lock checks one edit. See [Change one room](edit-one-room.md) for the whole loop.
 
 ## A keep that does not hold
 

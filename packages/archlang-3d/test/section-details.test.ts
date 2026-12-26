@@ -96,9 +96,9 @@ describe("a dormer's two sides (plan D)", () => {
     const boards = hull(of.solids, (s) => s.key === "L1/roof:roof_1:cheek");
     expect(tip).toBeCloseTo(1286.91, 2);
     for (const x of [2000, 2025, 5975, 6000]) {
-      const [front, back] = [at(boards, turn(x, 150)), at(boards, turn(x, Math.round(tip * 1000) / 1000))];
-      expect(front.low).toBeCloseTo(main(150), 1);
-      expect(front.top).toBeCloseTo(over(150), 1);
+      const [front, back] = [at(boards, turn(x, -150)), at(boards, turn(x, Math.round(tip * 1000) / 1000))];
+      expect(front.low).toBeCloseTo(main(-150), 1);
+      expect(front.top).toBeCloseTo(over(-150), 1);
       expect(back.low).toBeCloseTo(over(tip), 1);
       expect(back.top).toBeCloseTo(over(tip), 1);
     }
@@ -109,8 +109,11 @@ describe("a dormer's two sides (plan D)", () => {
     const { of, all } = collected(D);
     const west: View = { kind: "elevation", look: "right" };
     const [now, was] = [of, withRoofs(all) as CollectedMesh].map((o) => sectionView(o, west).bands) as [Band[], Band[]];
-    // Over the main roof's top, 1720 at y −150, and under the dormer's underside, behind the wall the front stands on.
+    // Over the main roof's top, 1720 at y −150, and under the dormer's underside: from the wall's outer face in, the
+    // wall under the dormer ends behind the board (card RM9.584).
     for (const [y, z] of [
+      [-100, 2000],
+      [100, 2300],
       [200, 2110],
       [400, 2410],
       [600, 2610],
