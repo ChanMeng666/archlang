@@ -224,6 +224,7 @@ export function panelReach(dr: RDoor, d: Point, t: number): Point[] {
       { x: fold.x + radius, y: fold.y + radius },
     ];
   }
+  if (dr.doorKind !== "barn" && dr.doorKind !== "pocket") return [];
   const pair = dr.slide === "both";
   return (pair ? slidingPair(dr, d) : [dr]).flatMap((leaf) => {
     if (dr.doorKind === "pocket") {

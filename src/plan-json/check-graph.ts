@@ -121,7 +121,7 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
   const missingRooms = new Set<string>();
   // Each label has one list of choices, even if the intent repeats it in many cases.
   // Keep the first spelling for the diagnostic. Exact ids have their own lists.
-  const ambiguous = new Map<number[], AmbiguousRoom>();
+  const ambiguous = new Map<readonly number[], AmbiguousRoom>();
 
   // Resolve an intent name → a room's index, or null with the name noted as missing or ambiguous.
   const resolveName = (name: string): number | null => {

@@ -39,7 +39,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve, join } from "node:path";
 import { renderGbnf } from "../scripts/gen-gbnf.js";
 import { compile, ROUTE_KINDS } from "../src/index.js";
-import { CORPUS_DIRS, corpusFiles } from "./helpers/corpus.js";
+import { extractArchBlocks } from "../src/markdown.js";
+import { CORPUS_DIRS, corpusFiles, walkFiles } from "./helpers/corpus.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -865,13 +866,17 @@ describe("gbnf grammar", () => {
 
   it("accepts each route and show route line, including the parking plan outside examples", () => {
     const files = corpusFiles({ dirs: [...CORPUS_DIRS, "test/site-fixtures"] });
-    const lines = files.flatMap((file) =>
-      readFileSync(file, "utf8")
+    const docs = [...walkFiles("docs", (name) => name.endsWith(".md")), "README.md", "spec.llm.md"];
+    const sources = files.map((file) => readFileSync(file, "utf8"));
+    for (const doc of docs)
+      for (const block of extractArchBlocks(readFileSync(doc, "utf8"))) sources.push(block.source);
+    const lines = sources.flatMap((source) =>
+      source
         .split("\n")
         .map((line) => line.trim())
         .filter((line) => /^(show\s+)?route\s/.test(line)),
     );
-    expect(lines.some((line) => line.startsWith("route "))).toBe(true);
+    expect(lines.filter((line) => line.startsWith("route ")).length).toBeGreaterThanOrEqual(3);
     expect(lines.some((line) => line.startsWith("show "))).toBe(true);
     for (const line of lines) {
       const src = P(line);
@@ -883,7 +888,7 @@ describe("gbnf grammar", () => {
     }
     const short = P("route ped (0,0)");
     expect([parses(short), accepts(rules, short)]).toEqual([false, false]);
-  });
+  }, 30_000);
 
   it("accepts a synthetic snippet exercising the v1.13 placement sugar", () => {
     const src = `# new-syntax smoke: strip / on-at-% / swing-into / anchor-inset

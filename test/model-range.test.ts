@@ -189,7 +189,10 @@ suite("the boundary itself", () => {
       );
     const check = (src: string, past?: string, id = "d") => {
       const { diagnostics, svg } = compile(src, { noCache: true });
-      expect(diagnostics.map((d) => d.code), src).toEqual(past ? ["E_OUT_OF_RANGE"] : []);
+      expect(
+        diagnostics.map((d) => d.code),
+        src,
+      ).toEqual(past ? ["E_OUT_OF_RANGE"] : []);
       if (past) {
         expect(diagnostics[0]!.message).toContain(`door "${id}" reaches ${past} mm`);
         expect(svg).toBe("");
@@ -235,13 +238,17 @@ suite("the boundary itself", () => {
       // A 3:4 slope. Hinge at (3600,y), open tip and far jamb only 720 and 540 mm
       // beyond y. The arc between them reaches y + 900.
       const slope = (y: number) =>
-        plan(`wall id=w exterior thickness 200 { (0,${y - 2700}) (4560,${y + 720}) }\ndoor id=d on w at 4950 width 900`);
+        plan(
+          `wall id=w exterior thickness 200 { (0,${y - 2700}) (4560,${y + 720}) }\ndoor id=d on w at 4950 width 900`,
+        );
       check(slope(33553532));
       check(slope(33553533), "33554433");
-      // The hinge sits 3000*cos(0.15) above y in magnitude and the chord spans
+      // The hinge sits at y + 3000*cos(0.15) and the chord spans
       // 6000*sin(0.15). Together 3862.942, where a tangent leaf would give 3900.
       const curve = (y: number) =>
-        plan(`wall id=w exterior thickness 200 { (-3000,${y}) arc (3000,${y}) radius 3000 }\ndoor id=d on w at 50% width 900`);
+        plan(
+          `wall id=w exterior thickness 200 { (-3000,${y}) arc (3000,${y}) radius 3000 }\ndoor id=d on w at 50% width 900`,
+        );
       check(curve(33550569));
       check(curve(33550570), "33554432.942");
     });

@@ -834,7 +834,7 @@ names no single room: written bare in the graph it fails the check and comes bac
 is `L<level>/<id>` (`L1/hall`, `L-1/store`): it is case-sensitive and takes an id, never a label. The report's
 connections name such a room the same way; an id only one storey uses stays bare, in `write` too. An exact id takes precedence over a label.
 If a label matches several rooms, even on one storey, the graph check returns all their ids in
-`ambiguous_rooms`, ordered by storey and then by source. Labels match regardless of case.
+`ambiguous_rooms`, ordered by storey and then by source. Labels match regardless of case. The report lists each ambiguous label once, using the first spelling in the graph.
 A room type still selects the first matching room on each storey. If several storeys match and
 one of those rooms has a repeated id, the type is ambiguous. Otherwise it selects the lowest match. Nodes stay
 rooms; a shaft contributes **one undirected edge per adjacent pair of its storeys**, between
