@@ -138,10 +138,6 @@ const contains = (sub) => (body) => {
   if (!body.includes(sub)) throw new Error(`body does not contain ${JSON.stringify(sub)}`);
 };
 
-const matches = (re) => (body) => {
-  if (!re.test(body)) throw new Error(`body does not match ${re}`);
-};
-
 const lacks = (re) => (body) => {
   if (re.test(body)) throw new Error(`body matches ${re}, expected no match`);
 };

@@ -33,10 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The playground keeps the drawing in place while plan facts load. When rooms and other spaces are counted separately, the row shows compact area figures where they fit. Focus or tap the counts for the full breakdown (RM9.622).
 - `totalAreaM2` checks a reported room overlap using the unrounded area covered by each measured group. A union of 4.001 m² now fails a 4 m² maximum even though the schedule still prints 4. Net-area rules also compare the measured floor before rounding, so a 4.998 m² bedroom triggers a 5 m² minimum warning. The net total check processes room pairs one at a time (RM9.607).
 - `W_STAIR_NO_VOID` reads the storeys a stair climbs past without a stop too: each whose floor covers the flight where it goes through is reported on that storey. Only the storey the stair arrives on was read, so a stair from level 1 to level 3 went through level 2's floor unreported. `--strict` can fail where it passed (RM9.608).
 - The playground now counts halls, entries, storage, utility spaces and garages separately from rooms, both on the selected storey and across all storeys in 3D. Where these spaces occur, the floor areas include them and say so (RM9.610).
+- The playground keeps the drawing in place while plan facts load. When rooms and other spaces are counted separately, the row shows compact area figures where they fit. Focus or tap the counts for the full breakdown (RM9.622).
 - Plan JSON keeps the order of an opening that `walls from rooms { open … }` derives among the written ones (card RM9.595). `walls_from_rooms` has a new optional `after_openings`, the number of `openings` rows the statement comes after, and `dropped` no longer lists `opening order` for it, except on a plan that `place`s a component at its root.
 - `impact` distinguishes bindings in two imported files even when their source text is identical. When a partition splits an unassigned floor in two, one warning carries over and only the extra warning is new (RM9.612).
 - The playground walk map includes terraces at floor level. Walking through a door onto a terrace could take the visitor beyond the edge of the map (RM9.612).
