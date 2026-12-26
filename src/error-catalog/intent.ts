@@ -108,10 +108,10 @@ export const INTENT_ENTRIES = defineEntries({
   ),
   E_KEEP_PLACEMENT: e(
     "A keep where it cannot be checked.",
-    "A `keep` sits inside a `component` (a `place`d instance, a bare call or an imported file), where it would be checked once per instance in the instance's own frame; or a `keep stacked` sits inside a `level` block or in a plan with fewer than two storeys (it compares storeys, so it belongs at the plan's root); or another form sits at the root of a multi-storey plan, where it measures no storey (refused once, with no level); or a `keep site …` sits inside a `level` block (it reads the whole lot and every storey, so it belongs at the plan's root).",
+    "A `keep stacked` or `keep site …` sits inside a `component`, or a keep in a `place`d component names an `axis` (a component's keeps are checked in each instance, in its own frame, and that has no storeys, lot or axes); or a `keep stacked` sits inside a `level` block or in a plan with fewer than two storeys (it compares storeys, so it belongs at the plan's root); or another form sits at the root of a multi-storey plan, where it measures no storey (refused once, with no level); or a `keep site …` sits inside a `level` block (it reads the whole lot and every storey, so it belongs at the plan's root).",
     "Move the keep into the plan (or the `level` block) whose geometry it reads; put a `keep stacked` at the root of a multi-storey plan, and a `keep site` at the plan's root, outside every `level`.",
-    'plan "K" {\n  units mm\n  component bay() { room id=r at (0,0) size 3000x3000\n    keep min clear r 2800 }\n  place bay() as w at (0,0)   # error: a keep inside a component\n}',
-    'plan "K" {\n  units mm\n  component bay() { room id=r at (0,0) size 3000x3000 }\n  place bay() as w at (0,0)\n  keep min clear w.r 2800   # fixed: the keep is at plan level\n}',
+    'plan "K" {\n  units mm\n  axes { x at 0 }\n  component bay() { room id=r at (0,0) size 3000x3000\n    keep align axis 1 r.left }\n  place bay() as w at (0,0)   # error: a placed component has no axis\n}',
+    'plan "K" {\n  units mm\n  axes { x at 0 }\n  component bay() { room id=r at (0,0) size 3000x3000\n    keep fixed r.left at 0 }\n  place bay() as w at (0,0)\n  keep align axis 1 w.r.left   # fixed: the keep on the axis is at plan level\n}',
   ),
   E_KEEP_SELF: e(
     "A keep compares something with itself.",

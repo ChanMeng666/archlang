@@ -11,10 +11,8 @@ import {
   describe,
   diagnosticRule,
   diagnosticToJson,
-  ERROR_CATALOG,
   extractArchBlocks,
   PNG_PREVIEW_WIDTH,
-  isOptionalDepError,
   renderPngFromSvg,
   rewriteMarkdown,
   strictDiagnostics,
@@ -69,7 +67,9 @@ import {
   type Rendered,
   aggregateExit,
   aggregateKind,
+  drawFailure,
   renderFailure,
+  reportDrawFailure,
   compileToFile,
   perFileJson,
   renderArtifact,
@@ -244,21 +244,9 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
       "`{level}` in -o names a storey's file, and this compile writes one drawing of no storey (no `level` blocks, or --view): name the file",
     );
 
-  if (r.error) {
-    // A serialize / missing-optional-dependency failure (compile succeeded). In
-    // --json carry the catalog code + fix so the agent knows exactly what to do.
-    if (args.json) {
-      const o: Record<string, unknown> = { ok: false, ...failureFields, error: r.error };
-      if (r.errorCode) {
-        o.code = r.errorCode;
-        const fix = ERROR_CATALOG[r.errorCode]?.fix;
-        if (fix) o.fix = fix;
-      }
-      emitJson(io, o, renderFailure(r));
-      return EXIT.INTERNAL;
-    }
-    return ioError(io, r.error, false, { format });
-  }
+  // A serialize / missing-optional-dependency failure (compile succeeded). In
+  // --json it carries the catalog code + fix so the agent knows exactly what to do.
+  if (r.error) return reportDrawFailure(io, r, args.json, failureFields);
 
   // Reported with the plan's own warnings, and as much a failure under `--strict`.
   if (jsonNotes.length > 0) r.diagnostics = [...jsonNotes, ...r.diagnostics];
@@ -626,6 +614,8 @@ async function cmdPreviewAscii(io: CliIo, args: Args, input: string): Promise<nu
   }
   const r = await renderArtifact(source, format, args, baseDirOf(io, input), pageSelect(args, "first"), undefined, io);
   if (r.badLevel) return unknownLevel(io, "preview", args.level!, r.levels);
+  // The plan compiled and the text renderer failed: its own message, never "your plan is wrong".
+  if (r.error) return reportDrawFailure(io, r, args.json, { format });
   if (r.bytes === undefined) {
     if (args.json)
       emitJson(io, { ok: false, format, diagnostics: r.diagnostics.map((d) => diagnosticToJson(source, d)) });
@@ -704,19 +694,7 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
   if (r.badTarget === "tooManyLevels") return tooManyLevels(io, "preview", r.levels);
   if (r.badLevel) return unknownLevel(io, "preview", args.level!, r.levels);
 
-  if (r.error) {
-    if (args.json) {
-      const o: Record<string, unknown> = { ok: false, format, error: r.error };
-      if (r.errorCode) {
-        o.code = r.errorCode;
-        const fix = ERROR_CATALOG[r.errorCode]?.fix;
-        if (fix) o.fix = fix;
-      }
-      emitJson(io, o, renderFailure(r));
-      return EXIT.INTERNAL;
-    }
-    return ioError(io, r.error, false, { format });
-  }
+  if (r.error) return reportDrawFailure(io, r, args.json, { format });
 
   if (r.bytes === undefined) {
     if (args.json)
@@ -841,19 +819,7 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
       args,
     );
   } catch (e) {
-    const message = (e as Error).message;
-    if (isOptionalDepError(e)) {
-      if (args.json) {
-        const fix = ERROR_CATALOG.E_PNG_DEPENDENCY?.fix;
-        emitJson(
-          io,
-          { ok: false, format, error: message, code: "E_PNG_DEPENDENCY", ...(fix ? { fix } : {}) },
-          "environment",
-        );
-        return EXIT.INTERNAL;
-      }
-    }
-    return ioError(io, message, args.json, { format }, "internal");
+    return reportDrawFailure(io, drawFailure(e), args.json, { format });
   }
   if (target === "-") {
     io.stdout.write(bytes);

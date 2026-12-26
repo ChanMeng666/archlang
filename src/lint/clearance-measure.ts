@@ -43,6 +43,7 @@ import { storedBehind } from "./reach-in-closet.js";
 import { approachColumns } from "./standing-columns.js";
 import { RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import { maxOf, minOf } from "../many.js";
+import { pieceName } from "../element-name.js";
 
 /** What {@link blockedApproach} finds. */
 export interface ApproachBlock {
@@ -151,7 +152,7 @@ export const cooksOn = (f: HobSource): boolean => hobRect(f) !== null;
 
 /** A cooking surface's name in a message: its label or word, or "<island>'s hob" for a drawn plate. */
 export const hobName = (f: Pick<RFurniture, "category" | "label">): string =>
-  isCookingSurface(f.category) ? (f.label ?? f.category) : `${f.label ?? f.category}'s hob`;
+  isCookingSurface(f.category) ? pieceName(f) : `${pieceName(f)}'s hob`;
 
 /** The room a piece stands in: its declared room, else the first room whose floor holds the
  *  footprint's centre; `null` when none does. */

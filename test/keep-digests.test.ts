@@ -45,6 +45,11 @@
  * `describe().keeps`, `compile().diagnostics` and exit code, gives main's old digest
  * `da04ce990baae33b4b2fd03d392030fdfbf90c9e425fefe45620ca2d7a46cc8d`. There is no
  * `AF7_MAIN` row for this plan, and its K3b digest still matches.
+ *
+ * Re-measured for RM2.3, `refused-placement`: `keep min clear r 2800` in its component `bay` is accepted, so
+ * `compile().diagnostics` and the `validate --json` view lose the one `E_KEEP_PLACEMENT` at bytes 100-121, with
+ * its hint. The plan's other four refusals, its null `describe().keeps` and its exit code are unchanged (was
+ * `7b35c19d`).
  */
 
 // The min-clear-joins drafting warning now quotes the net stamp (5.9 m², previously 6.0 m²).
@@ -70,7 +75,7 @@ const K3_DIGESTS: [string, string][] = [
   ["on-axis", "fa54ca816608e2c83b235ecf8327db9fad097880213b18db4f85be001d0b7934"], // AF7 (RM-D69): only added related notes (was 1a2d6ca6, AF7_MAIN)
   ["paper", "84a84bf733d5a2cae1774ada6bf54314ca9aac39b38bba1753a6eaf696d49be2"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was b676836d). RM9.528: what lights a room, stair arrivals and slides that fit (was e9c7b5c4). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was eb8f3fea)
   ["refused-limit", "8744e79cb97e882640c5f1feda1291407d108e8e1348b5b7075df6a2df182a9f"],
-  ["refused-placement", "7b35c19d6e7a9dac16ea52eb13ee4058a26f2dd392fd86ecb72bafd12f7fb133"], // round 1: a keep in a component is refused where it is written // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 8f764cae)
+  ["refused-placement", "a54c926667dd5d3c3e815c8150d0ab89373a4ee031be63c8aee78c22f5c356d2"], // RM2.3: a keep in a component is accepted (was 7b35c19d, see the header) // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 8f764cae)
   ["refused", "6cef484f7bdc41f15c34025e8e3b10b393a92d47c3581f1a0f51332d87b33cda"], // round 1: numbers through num-format // AF7 (RM-D69): only added related notes (was 99ea1ef2, AF7_MAIN) // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was b09fe496)
   ["single-storey-stacked", "48276ef85686d15aa6c05f90629dd4df8935276e3208cc394867f8688a05a48e"], // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was df3b4580)
   ["widen-after", "7ea57d2bd2eaa0ab397c06e206b200742ad44f0045b09d6e111f4fd5d5e8088b"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400)

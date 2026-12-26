@@ -22,6 +22,7 @@ import { meterStorey } from "../storey-steps.js";
 import { beyond, rectOf, type StairFacts, storeyStairs } from "../stair-facts.js";
 import { hasWalkGrid } from "./circulation-facts.js";
 import { lowParts, STAIR_HEADROOM_MM } from "./stairs.js";
+import { echoLabel } from "../../element-name.js";
 
 function matches(v: RStair, peer: RVertical): boolean {
   return (
@@ -201,7 +202,7 @@ function transfer(ctx: LintContext, from: RStair, to: RStair): Diagnostic[] {
   if (ctx.voids.some((v) => rectsOverlap(rectOf(v), zone)) || !wellClosed(from, ctx) || !fillsBox(to)) return [];
   if (!separated(ctx, head, foot)) return [];
   const room = arrivalRooms.length === 1 ? ctx.rooms.find((r) => r.id === arrivalRooms[0]) : undefined;
-  const where = room?.label ? `In "${room.label}" on` : "On";
+  const where = room?.label ? `In "${echoLabel(room)}" on` : "On";
   return [
     {
       code: "W_STAIR_NO_TRANSFER",

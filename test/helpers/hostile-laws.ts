@@ -151,23 +151,31 @@ export interface PlanWords {
   readonly wallCategories: ReadonlySet<string>;
   /** Every `let` the plan writes at its top level. */
   readonly lets: ReadonlySet<string>;
+  /** The parameters of the plan's components. */
+  readonly params: ReadonlySet<string>;
+  /** The label of every room and `outdoor`, on any storey, as resolved. */
+  readonly labels: ReadonlySet<string>;
 }
-const NO_WORDS: PlanWords = { wallCategories: new Set(), lets: new Set() };
+const NO_WORDS: PlanWords = { wallCategories: new Set(), lets: new Set(), params: new Set(), labels: new Set() };
 
 /** The {@link PlanWords} of a plan. */
 export function planWords(source: string): PlanWords {
   const had = WORDS.get(source);
   if (had) return had;
   const wallCategories = new Set<string>();
+  const labels = new Set<string>();
   const r = resolvePlan(source);
   const irs = r.levels.length > 0 ? r.levels.map((l) => l.ir) : r.ir ? [r.ir] : [];
   for (const ir of irs) {
-    for (const e of ir.elements) if (e.kind === "wall") wallCategories.add(e.category);
+    for (const e of ir.elements)
+      if (e.kind === "wall") wallCategories.add(e.category);
+      else if ((e.kind === "room" || e.kind === "outdoor") && e.label) labels.add(e.label);
     for (const w of ir.walls ?? []) wallCategories.add(w.category);
   }
   const lets = new Set<string>();
   for (const n of parse(source).plan?.body ?? []) if (n.kind === "let") lets.add(n.name);
-  const words = { wallCategories, lets };
+  const params = new Set([...(parse(source).plan?.components.values() ?? [])].flatMap((c) => c.params));
+  const words = { wallCategories, lets, params, labels };
   WORDS.set(source, words);
   return words;
 }
@@ -225,7 +233,8 @@ export interface IdSample {
 
 /**
  * The values of id fields that are no id of their plan. A field is an id field when at least
- * `minHits` of its values over all samples are plan ids; `rules` then says what else it may hold.
+ * `minHits` of its values over all samples are plan ids; `rules` then says what else it may hold, by
+ * the field with the one it stands in (`rows.name`) or, when no rule names that, by the field alone.
  */
 export function unknownIds(
   samples: readonly IdSample[],
@@ -238,7 +247,9 @@ export function unknownIds(
   for (const s of samples)
     for (const l of leaves(s.value, maps)) {
       if (s.ids.has(l.value)) hits.set(l.key, (hits.get(l.key) ?? 0) + 1);
-      else if (!rules[l.key.slice(l.key.lastIndexOf(".") + 1)]?.allows(l.value, s.ids, s.words ?? NO_WORDS)) {
+      else if (
+        !(rules[l.key] ?? rules[l.key.slice(l.key.lastIndexOf(".") + 1)])?.allows(l.value, s.ids, s.words ?? NO_WORDS)
+      ) {
         const list = misses.get(l.key) ?? [];
         if (list.length < 5) list.push(`${s.from}: ${l.key} = ${JSON.stringify(l.value.slice(0, 80))}`);
         misses.set(l.key, list);

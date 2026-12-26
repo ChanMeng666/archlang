@@ -25,6 +25,7 @@ import { type Registry, setReads } from "../registry.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";
 import { roofClauseOf } from "../id-spans.js";
+import { scopeTrace } from "../scope-trace.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeFrame } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
@@ -149,7 +150,7 @@ interface ExpandCtx {
   plan?: PlanSets | undefined;
   /** The keeps one resolution expands (ADR 0033), shared BY REFERENCE across every call. */
   keeps: KeepSink;
-  /** Where a `keep` met here stands: a component body refuses it (`E_KEEP_PLACEMENT`). */
+  /** Where a `keep` met here stands: a component body refuses the plan's own forms (`E_KEEP_PLACEMENT`). */
   keepPlace: KeepPlace;
   /** Set, shared BY REFERENCE, when a `for`, `if` or `while` expanded nothing because its
    *  iterable or condition was the error value (AF3): what it would have written is missing for
@@ -166,7 +167,7 @@ interface ModuleEnvs {
   builtins: Scope;
   /** Which `set` keys and words an element reads ({@link setReads}). */
   registry: Registry;
-  envs: Map<Statement[], { env: Env; sets: Scope["sets"] }>;
+  envs: Map<Statement[], { env: Env; sets: Scope["sets"]; scope: Scope }>;
 }
 
 /** One imported file being expanded. */
@@ -232,7 +233,7 @@ function moduleFallback(body: Statement[], file: string | undefined, diagnostics
         rootZoneFrame(),
       ),
     );
-    env = { env: scope.flatten(), sets: scope.sets };
+    env = { env: scope.flatten(), sets: scope.sets, scope };
     modules.envs.set(body, env);
     if (site) stepSite(site.span, site.file, site.frame);
   }
@@ -277,6 +278,7 @@ function enterComponent(
       // What the module bound, if it has run: never runs it (`squaredName`, `src/expr.ts`).
       fallback.peek = (name) => ectx.modules.envs.get(module.body)?.env.get(name);
       scope.fallback = fallback;
+      scopeTrace()?.module(fallback, () => ectx.modules.envs.get(module.body)?.scope);
     }
     if (plan?.file !== file) {
       if (module.sets.length > 0) {
@@ -377,8 +379,9 @@ export class Scope {
   }
 
   /** Flatten all visible bindings into a Map (child overrides parent). This is
-   *  the per-element env snapshot `resolve` evaluates expressions against. */
-  flatten(): Env {
+   *  the per-element env snapshot `resolve` evaluates expressions against. `charge` is false only for the
+   *  scope trace, which copies again what the resolution has just copied and charged. */
+  flatten(charge = true): Env {
     const m: Env = new Map();
     const chain: Scope[] = [];
     let copied = 0;
@@ -389,7 +392,7 @@ export class Scope {
       fallback ??= s.fallback;
     }
     // A binding copied is an evaluation step (`MAX_EVAL_STEPS`, `src/expr.ts`).
-    chargeSteps(copied);
+    if (charge) chargeSteps(copied);
     for (let i = chain.length - 1; i >= 0; i--) for (const [k, v] of chain[i]!.vars) m.set(k, v);
     if (fallback) setEnvFallback(m, fallback);
     return m;
@@ -484,6 +487,7 @@ function expandScopeFrame(
     diagnostics.push(stampProvenance(d, ectx.frame, ectx.file));
   };
   const out: Entry[] = [];
+  const trace = scopeTrace();
   /** Element/statement entries carry the same provenance, for resolve-time diagnostics. */
   const prov = {
     ...(ectx.frame ? { frame: ectx.frame } : {}),
@@ -535,6 +539,7 @@ function expandScopeFrame(
         // A function may call itself: add it to its own closure for recursion.
         if (v.t === "fn") v.closure.set(stmt.name, v);
         scope.vars.set(stmt.name, v);
+        trace?.bind(scope, stmt.name, v, stmt.value, stmt, scope);
         break;
       }
       case "assign": {
@@ -550,7 +555,9 @@ function expandScopeFrame(
           });
           break;
         }
-        owner.vars.set(stmt.name, evalIn(stmt.value));
+        const v = evalIn(stmt.value);
+        owner.vars.set(stmt.name, v);
+        trace?.bind(owner, stmt.name, v, stmt.value, stmt, scope);
         break;
       }
       case "instance": {
@@ -604,6 +611,7 @@ function expandScopeFrame(
           });
         }
         const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);
+        trace?.args(childScope, comp.params, stmt, scope);
         // A LEGACY bare call is TRANSPARENT to zones as it is to coordinates and ids: it
         // splices its body into the caller verbatim, so it pushes no zone segment. Only
         // its statements' spans differ — they belong to the file the component was
@@ -624,9 +632,11 @@ function expandScopeFrame(
         };
         const child = placeFrame(stmt, evalAt, diag, components, ectx, depth);
         if (!child) break;
+        trace?.place(child.prefix, stmt.at.x, stmt.at.y, scope, () => scope.flatten(false));
         const first = out.length;
         const comp = components.get(stmt.name)!;
         const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);
+        trace?.args(childScope, comp.params, stmt, scope);
         // **A `place`d instance IS a zone.** `as west` already names an addressable group
         // of elements with its own id namespace, which is exactly what a `zone` block
         // declares — so the instance pushes its own segment onto the zone frame and every
@@ -678,6 +688,7 @@ function expandScopeFrame(
           chargeSteps(1);
           const child = new Scope(scope);
           child.vars.set(stmt.varName, item);
+          trace?.bind(child, stmt.varName, item, stmt.iter, stmt, scope);
           pushAll(out, expandScope(stmt.body, child, global, components, diagnostics, depth, ectx, zone));
         }
         break;
@@ -746,6 +757,7 @@ function expandScopeFrame(
             ...prov,
             ...(bad.has(child) ? { poisoned: true as const } : {}),
           });
+          trace?.entry(out[out.length - 1]!, scope);
         }
         break;
       }
@@ -772,7 +784,7 @@ function expandScopeFrame(
       case "keep":
         // A declared invariant (ADR 0033): its values are evaluated here, in this scope, and the
         // record is measured once the storey has resolved. It yields no element.
-        expandKeep(stmt, ectx.keepPlace, (e) => keepValueOf(e, () => scope.flatten(), diag), diag, ectx.keeps);
+        expandKeep(stmt, ectx.keepPlace, (e) => keepValueOf(e, () => scope.flatten(), diag), diag, ectx.keeps, ectx);
         break;
       case "error":
         // A statement that failed to parse — already reported as a diagnostic at
@@ -795,6 +807,7 @@ function expandScopeFrame(
           defaults: scope.effectiveSet(stmt.kind, ectx.modules.registry),
           ...prov,
         });
+        trace?.entry(out[out.length - 1]!, scope);
     }
   }
   return out;

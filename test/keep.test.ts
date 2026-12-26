@@ -23,7 +23,7 @@ import { nodeIo, parseArgs } from "../src/cli/io.js";
 import { codesOf } from "../src/finish.js";
 import { gainedCodes } from "../src/furnish.js";
 import { link } from "../src/import.js";
-import { compile, describe, format, lint, planToJson, repair } from "../src/index.js";
+import { compile, describe, format, lint, repair } from "../src/index.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { residualSign, transformKeep } from "./helpers/keep-d4.js";
@@ -380,18 +380,6 @@ suite("keep · parsing", () => {
       expect(strip(keepNodes(out)), name).toEqual(strip(keepNodes(src)));
       expect(format(out), name).toBe(out);
     }
-  });
-});
-
-// ---- Plan JSON drops keeps (design §7; PS4.10, PS4.11) -------------------------------------
-
-suite("keep · Plan JSON drops keeps", () => {
-  it("an export of a plan with keeps carries none, and re-reads to the plan without them", () => {
-    const src = readFileSync(`${KEEP_CORPUS_DIR}/offset-fixed.arch`, "utf8");
-    const withKeeps = planToJson(src);
-    const without = planToJson(blankKeeps(src));
-    expect(JSON.stringify(withKeeps.json)).toBe(JSON.stringify(without.json));
-    expect(JSON.stringify(withKeeps.json)).not.toMatch(/"keeps?"/);
   });
 });
 
@@ -985,8 +973,10 @@ suite("keep · round-1 probes", () => {
     }
   });
 
-  it("a keep inside a component is refused where it is written, placed or not", () => {
-    const src = plan(`  component bay() {\n    room id=r at (0,0) size 3000x3000\n    keep min clear r 2800\n  }`);
+  it("a stacked keep inside a component is refused where it is written, placed or not", () => {
+    const src = plan(
+      `  component bay() {\n    room id=r at (0,0) size 3000x3000\n    keep stacked r on levels 1 2\n  }`,
+    );
     expect(parse(src).diagnostics.map((d) => d.code)).toEqual(["E_KEEP_PLACEMENT"]);
   });
 

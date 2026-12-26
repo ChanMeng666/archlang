@@ -654,12 +654,12 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
 });
 
 suite("a diagnostic that cannot be tied to one object", () => {
-  it("two copies from one statement: impact() calls the move unchanged; the list will not", () => {
+  it("two copies from one statement: impact() names each; the list will not tie one", () => {
     const after = set(row, "win_x", "6500");
-    // The warning moves from one copy to the other, and impact() keys both by the statement.
+    // The warning moves from one copy to the other, and impact() names the copy each is on (RM2.3).
     const r = impact(row, after);
-    expect(r.diagnostics.broke).toEqual([]);
-    expect(r.diagnostics.healed).toEqual([]);
+    expect(r.diagnostics.broke.map((d) => [d.code, d.element])).toEqual([["W_BEDROOM_NO_WINDOW", "room_2"]]);
+    expect(r.diagnostics.healed.map((d) => [d.code, d.element])).toEqual([["W_BEDROOM_NO_WINDOW", "room_3"]]);
     const l: List = diagnosticList(row, after);
     expect(l.compared).toBe(false);
     expect(l.new).toBe(null);
@@ -697,7 +697,7 @@ suite("a diagnostic that cannot be tied to one object", () => {
     ]);
   }, 60_000);
 
-  it("two partitions from one statement: the slit moves, impact() calls it unchanged; the list will not", () => {
+  it("two partitions from one statement: the slit moves, impact() names each; the list will not tie one", () => {
     const after = set(partitions, "short_i", "1");
     // The slit moves from the partition on x 2700 to the one on x 5400.
     const slit = (src: string) => lint(src).filter((d) => d.code === "W_WALL_END_SHORT");
@@ -705,7 +705,10 @@ suite("a diagnostic that cannot be tied to one object", () => {
     expect(slit(partitions)[0]!.message).toContain("on the line x 2700");
     expect(slit(after)[0]!.message).toContain("on the line x 5400");
     const r = impact(partitions, after);
-    expect([r.diagnostics.broke, r.diagnostics.healed]).toEqual([[], []]);
+    expect([r.diagnostics.broke, r.diagnostics.healed].map((ds) => ds.map((d) => [d.code, d.element]))).toEqual([
+      [["W_WALL_END_SHORT", "partition_3"]],
+      [["W_WALL_END_SHORT", "partition_2"]],
+    ]);
     const l: List = diagnosticList(partitions, after);
     expect(l.compared).toBe(false);
     expect(l.new).toBe(null);

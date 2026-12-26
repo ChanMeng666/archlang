@@ -1,5 +1,5 @@
 # Two bedrooms from one `for` statement, and one window moved by win_x from one to the other.
-# impact() names each copy by the statement, so the move reads as nothing changed.
+# impact() names the copy each warning is on: the move is one new, and one healed.
 plan "Row" {
   units mm
   let win_x = 3500

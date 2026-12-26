@@ -22,6 +22,7 @@ import { fileClosets, storedBehind } from "../reach-in-closet.js";
 import { cite } from "../rule-ref.js";
 import { shrinkWords } from "../shrink-hint.js";
 import { approachColumns } from "../standing-columns.js";
+import { pieceName } from "../../element-name.js";
 
 /**
  * Furniture parked in a doorway's straight approach (the clear landing on each side of the
@@ -73,7 +74,7 @@ export const doorwayBlocked: LintRule = {
         out.push(columnBlocks(ctx, d, blocker, hit, () => true));
         continue;
       }
-      const gn = blocker.label ?? blocker.category;
+      const gn = pieceName(blocker);
       out.push(
         cite(ctx.rules, "doorwayLandingMm", {
           severity: "warning",
@@ -116,7 +117,7 @@ export const doorwayBlocked: LintRule = {
         out.push(columnBlocks(ctx, o, blocker, hit, counts));
         continue;
       }
-      const gn = blocker.label ?? blocker.category;
+      const gn = pieceName(blocker);
       const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
       const name = openingName(ctx, o);
       out.push(
@@ -199,7 +200,7 @@ function columnBlocks(
       derived
         ? `The opening is derived by \`open between\` and spans the rooms' shared edge: write \`width\` and \`at\` on it, or a \`door\` in its place, where it misses the column.`
         : `Move the ${what} along its wall (\`on <wall> at <pos>\`)${c.kind === "door" && c.on ? ", within the edge of the landing it stands on," : ""} so its landing misses the column.`,
-      ...(piece ? [`"${piece.label ?? piece.category}" stands in the approach too.`] : []),
+      ...(piece ? [`"${pieceName(piece)}" stands in the approach too.`] : []),
     ],
     ...fixesFrom(
       doorwayMoveFix(
@@ -236,7 +237,7 @@ function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
   )!;
   if (stands.blocked) return wideColumnBlocks(ctx, o, columns, stands.stretch);
   const blocker = pieces[block.inside[0]!]!;
-  const gn = blocker.label ?? blocker.category;
+  const gn = pieceName(blocker);
   const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
   const others = block.inside.filter((i) => i < pieces.length).length - 1;
   const more = [

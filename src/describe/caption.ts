@@ -25,6 +25,7 @@ import { fmt2 } from "../num-format.js";
 import { r2 } from "./shared.js";
 import type { RoomSummary, SceneSummary } from "./types.js";
 import type { SceneNode } from "../scene.js";
+import { nameOrId } from "../element-name.js";
 
 /** How many rooms to name in a caption before collapsing the rest to "and N more". */
 const CAPTION_ROOM_CAP = 8;
@@ -157,7 +158,7 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
           ? `${fmt2(r.net_area_m2)} m²${r.net_area_m2 === r.area_m2 ? "" : " net"}`
           : area(r.area_m2, basis?.walled.has(r.id));
       // `label ""` draws no name (`room.render`), so the room goes by its id here too.
-      return `${r.label || r.id} (${figure})`;
+      return `${nameOrId(r)} (${figure})`;
     });
     const more = s.rooms.length - shown.length;
     list = `: ${parts.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;

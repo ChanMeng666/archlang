@@ -241,8 +241,8 @@ list is never a pass.
   statement makes several elements, read over the same elements `impact()` names diagnostics by
   (`resolvePlan()`'s, walls included): `example/changes/row.arch`, two bedrooms from one `for`,
   and `example/changes/partitions.arch`, two partitions from one `for`, one of which stops 80 mm
-  short of the shell (`W_WALL_END_SHORT`); `impact()` names both copies by the statement, so a
-  move from one to the other reads as unchanged. The walls of `walls from rooms` share their
+  short of the shell (`W_WALL_END_SHORT`). The list reads spans alone, which both copies share, and
+  refuses; `impact()` itself knows the copy each finding was raised on (RM2.3). The walls of `walls from rooms` share their
   statement too. `same-span`: its draft returns it twice at one span. `renumbered`: an id the
   resolver assigned names a different statement in each draft (read from the statement's text):
   `room_3` moves to another room when a room written ahead of it appears or goes, and

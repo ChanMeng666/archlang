@@ -88,7 +88,9 @@ import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-ar
 import { chargeOutdoorSchedule, measureRoomUnions } from "./sheet-tables.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
-import { closeIdScope, idSpanOf, openIdScope, openReach } from "./id-spans.js";
+import { scopeTrace } from "./scope-trace.js";
+import { ownedSpan } from "./diagnostic-owner.js";
+import { closeIdScope, idSpanOf, notingIds, openIdScope, openReach } from "./id-spans.js";
 import {
   evaluateKeeps,
   evaluateStacked,
@@ -98,7 +100,14 @@ import {
   memoisedBySiteKeeps,
   type SiteKeepReader,
   type KeepResult,
+  type KeepRecord,
   type KeepSink,
+  noteKeepIds,
+  type StoreyRooms,
+  indexedRooms,
+  storeyRooms,
+  type WallScan,
+  wallScan,
   type StackedStorey,
   violationOf,
 } from "./keep.js";
@@ -119,9 +128,11 @@ import type { Entry, ElementBudget } from "./ir/expand.js";
 import { edgeRoomProbes } from "./vertical.js";
 import { barriersOf, wallAtEdge } from "./wall-band.js";
 import { MAX_ELEMENTS, rootZoneFrame, Scope, expandScope, keepValueOf, stampProvenance } from "./ir/expand.js";
+import { instanceKeepPlan } from "./ir/instance-keeps.js";
 import type { InstanceBody, KeepState } from "./ir/side-tables.js";
 import {
   ceilingOfIr,
+  droppedForErrorValue,
   datumElevationOfIr,
   datumTablesOfIr,
   droppedForErrorValueOfIr,
@@ -1004,6 +1015,10 @@ function keepsBeforeOf(k: KeepState | undefined): Pick<ResolveExtras, "keepsBefo
   return { keepsBefore: k.count, ...(k.limited ? { keepsLimited: true } : {}) };
 }
 
+/** Why a compass word names nothing inside a placed component. */
+const placedCompassWhy = (component: string): string =>
+  `inside the placed component "${component}" a datum names the component's own frame, not the compass`;
+
 /** Keep results in the order their records were made: by the record's own place (`seq`), since a
  *  `for` loop makes several records of one statement and the node cannot tell them apart. */
 function inSourceOrder(results: KeepResult[]): KeepResult[] {
@@ -1273,6 +1288,7 @@ function resolveBody(
   const errorValue = { skipped: false };
   const keepSink: KeepSink = { list: [], count: extras.keepsBefore ?? 0, limited: extras.keepsLimited === true };
   openReach();
+  scopeTrace()?.start();
   const entries = expandScope(
     ast.body,
     globalScope,
@@ -1372,7 +1388,10 @@ function resolveBody(
   const entryOf = new Map<ResolvedElement, Entry>();
   const pushDiag = (d: Diagnostic): Diagnostic => {
     chargeSteps(DIAGNOSTIC_STEPS);
-    const out = activeEntry ? stampProvenance(d, activeEntry.frame, activeEntry.file) : d;
+    const e = activeEntry;
+    const out = e
+      ? stampProvenance(d.span ? { ...d, span: ownedSpan(d.span, { id: planId(e) }) } : d, e.frame, e.file)
+      : d;
     diagSink.push(out);
     if (activeEntry) ownerOf.set(out, activeEntry);
     return out;
@@ -1673,7 +1692,7 @@ function resolveBody(
   const datumOpts = (grp: ResolveGroup): TableReaderOpts => {
     const north = ast.north;
     const compassWhy = grp.frame
-      ? `inside the placed component "${grp.frame.component}" a datum names the component's own frame, not the compass`
+      ? placedCompassWhy(grp.frame.component)
       : typeof north === "object"
         ? `the plan's \`north\` is a bearing of ${fmt3(north.deg)} degrees`
         : `the plan's \`north\` is \`${north}\``;
@@ -1775,6 +1794,10 @@ function resolveBody(
       () => idDeclsOf(grp, groups, registry),
       () => activeEntry?.file,
     );
+    // An instance's keeps are read in its own names, so they are noted in its scope (the plan's own, as
+    // they are measured). One written in a module has spans no edit of this source could use.
+    if (grp.frame && notingIds())
+      for (const rec of keepSink.list) if (rec.frame === grp.frame && rec.file === undefined) noteKeepIds(rec.node);
     ctx.walls = grpWalls;
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
     ctx.rooms = grpRooms;
@@ -2929,6 +2952,7 @@ function resolveBody(
   if (paper && "stampAreas" in paper && paper.stampAreas) stampAreasOf.set(ir, paper.stampAreas);
   if (paper?.openingTags) openingTagsOfIr.set(ir, paper.openingTags);
   datumTablesOfIr.set(ir, datumTables);
+  scopeTrace()?.finish(ir, [...ir.elements, ...ir.walls], (e) => entryOf.get(e));
   if (grounds) groundOfIr.set(ir, grounds);
   if (stepsGrounds) stepsGroundOfIr.set(ir, stepsGrounds);
   if (landings && landings.size > 0) lowerLandingsOfIr.set(ir, landings);
@@ -2966,9 +2990,31 @@ function resolveBody(
   if (stackedSink.list.length > 0) keepState.stacked = stackedSink.list;
   if (keepSink.list.length > 0 && !extras.probe) {
     const north = ast.north;
-    const results = evaluateKeeps(keepSink.list, {
-      ir,
+    let walls: WallScan | undefined;
+    const common = {
       snap,
+      scan: () => (walls ??= wallScan(ir)),
+      ...(extras.level ? { level: extras.level.level } : {}),
+      ...((extras.storeyCount ?? 1) > 1 && extras.level ? { namingLevel: extras.level.level } : {}),
+      diag: (d: Diagnostic, rec: KeepRecord) => {
+        chargeSteps(DIAGNOSTIC_STEPS);
+        diagnostics.push(stampProvenance(d, rec.frame, rec.file));
+      },
+    };
+    const gone = droppedForErrorValue(ir);
+    // The keeps by the frame they are measured in: the plan's own, then each instance's (PS4.8).
+    const byFrame = new Map<Frame | undefined, KeepRecord[]>([[undefined, []]]);
+    for (const [seq, rec] of keepSink.list.entries()) {
+      rec.seq = seq;
+      const list = byFrame.get(rec.frame);
+      if (list) list.push(rec);
+      else byFrame.set(rec.frame, [rec]);
+    }
+    const results = evaluateKeeps(byFrame.get(undefined)!, {
+      ...common,
+      ir,
+      demolished: (ir.drawn?.walls ?? []).filter((w) => w.status === "demolish"),
+      gone,
       authored: keepState.authored ?? authoredOf(),
       placeOf: (instance) => placeOfInstance(instance),
       compass: {
@@ -2978,13 +3024,52 @@ function resolveBody(
             ? `the plan's \`north\` is a bearing of ${fmt3(north.deg)} degrees`
             : `the plan's \`north\` is \`${north}\``,
       },
-      ...(extras.level ? { level: extras.level.level } : {}),
-      ...((extras.storeyCount ?? 1) > 1 && extras.level ? { namingLevel: extras.level.level } : {}),
-      diag: (d) => {
-        chargeSteps(DIAGNOSTIC_STEPS);
-        diagnostics.push(d);
-      },
     });
+    byFrame.delete(undefined);
+    if (byFrame.size > 0) {
+      const groupOf = new Map(groups.map((g) => [g.frame, g] as const));
+      // Every instance with another inside it, one that drew nothing itself among them.
+      const nesting = new Set<Frame>();
+      for (const g of groups)
+        for (let f = g.frame?.parent; f !== undefined && !nesting.has(f); f = f.parent) nesting.add(f);
+      let openings: Map<string, ResolvedElement> | undefined;
+      const inPlan = (id: string): ResolvedElement | undefined => {
+        if (!openings) {
+          chargeSteps(ir.elements.length + 1);
+          openings = new Map();
+          for (const e of ir.elements)
+            if ((e.kind === "door" || e.kind === "window" || e.kind === "opening") && !openings.has(e.id))
+              openings.set(e.id, e);
+        }
+        return openings.get(id);
+      };
+      let rooms: StoreyRooms | undefined;
+      const storey = (): StoreyRooms => {
+        if (!rooms) {
+          chargeSteps(ir.elements.length + 1);
+          rooms = indexedRooms(storeyRooms(ir.elements, common.namingLevel));
+        }
+        return rooms;
+      };
+      for (const [frame, records] of byFrame) {
+        // An instance that drew nothing has no group: its keeps then name nothing that is there.
+        const grp = groupOf.get(frame) ?? { frame, entries: [] };
+        const { prefix, component } = frame!;
+        const own = instanceKeepPlan(grp, groups, placed, dropped, carry, records, nesting.has(frame!), inPlan);
+        chargeSteps(gone.length);
+        for (const r of evaluateKeeps(records, {
+          ...common,
+          ir: own,
+          demolished: own.demolished,
+          gone: gone.flatMap((id) => (id.startsWith(`${prefix}.`) ? [id.slice(prefix.length + 1)] : [])),
+          instance: { frame: frame!, storey },
+          authored: (id) => own.authored.has(id),
+          compass: { aliases: false, why: placedCompassWhy(component) },
+        }))
+          results.push(r);
+      }
+      inSourceOrder(results);
+    }
     // A single-storey plan's keeps that read the lot (ADR 0038): the plan's, measured here, after
     // its one storey. In a `level` block they were refused at expansion, so none reaches this.
     const all = keepSink.list.some((r) => isSiteKeep(r.node))
@@ -3009,7 +3094,7 @@ function resolveBody(
     for (const r of all) {
       if (r.grade === "hard" && !r.holds) {
         chargeSteps(DIAGNOSTIC_STEPS);
-        diagnostics.push(violationOf(r));
+        diagnostics.push(stampProvenance(violationOf(r), r.frame, r.file));
       }
     }
     keepState.results = all;

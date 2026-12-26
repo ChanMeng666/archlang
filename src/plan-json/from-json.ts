@@ -44,6 +44,7 @@ import { type KindsWith, kindsWith } from "../elements/facets.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
 import { ROOM_TYPES } from "./room-type-uses.js";
 import type { PointJson, PlanJson } from "./types.js";
+import { validateKeep } from "./keep-json-read.js";
 import { pure } from "../pure.js";
 
 /**
@@ -380,6 +381,13 @@ function validateRows(
   rows("columns", validateColumn);
   rows("outdoor", validateOutdoor);
   rows("fences", validateFence);
+  if (o.keeps !== undefined) {
+    if (!Array.isArray(o.keeps)) val.err(`${base}/keeps`, "expected an array");
+    else
+      o.keeps.forEach((k, i) => {
+        validateKeep(k, `${base}/keeps/${i}`, val);
+      });
+  }
 }
 
 /** `site` — a required `street` word and an optional `hemisphere`, both from the closed

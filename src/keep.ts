@@ -4,7 +4,8 @@
  *
  * A keep is a control statement. It is expanded with the body it sits in ({@link expandKeep}: its
  * values evaluated on the step meter, its placement and caps checked), then measured once, after
- * its storey has finished resolving, against the resolved plan in plan coordinates
+ * its storey has finished resolving, against the resolved plan in plan coordinates, or, written in a
+ * component's body, once in each `place`d instance against that instance in its own frame
  * ({@link evaluateKeeps}); a `stacked` keep is measured after the last storey
  * ({@link evaluateStacked}). It reads, it never writes: nothing is moved, snapped, re-hosted or
  * re-tried, and the results live in a side table beside the resolved plan (`ir.ts`), never on an
@@ -29,13 +30,16 @@
  * faces; the ids and datums as written go in `hints[0]`.
  */
 
+import { COMPONENT_KEEP_REFUSED, isSiteKeep, mayStandInComponent } from "./keep-forms.js";
 import { noteIdUse, notingIds } from "./id-spans.js";
 import { idToken } from "./identity.js";
 import type { CompassWord, KeepGrade, KeepNode, KeepRef, NorthDir, Point } from "./ast.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
+import { type Frame, tp } from "./frame.js";
 import { chargeSteps, closest, stepSite } from "./expr.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import { arcExtremes } from "./geometry/arc.js";
+import { cellsFilled, type GridBox, GridIndex } from "./geometry/grid-index.js";
 import { pointInPolygon } from "./geometry/polygon.js";
 import type { RColumn, RRoom, RVoid, ResolvedElement, ResolvedPlan, RWall } from "./ir.js";
 import {
@@ -52,10 +56,11 @@ import { axisRead, COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.j
 import { keepFormText, keepRefText } from "./statement-print-placed.js";
 import { boardedFlight, isVertical } from "./vertical.js";
 import { classifyLabelUses } from "./vocabulary.js";
-import { droppedForErrorValue } from "./ir/side-tables.js";
 import { kindsWith } from "./elements/facets.js";
+import { droppedForErrorValue } from "./ir/side-tables.js";
 import { hasColumnBox } from "./plugin-shape.js";
 import { maxOf, minOf } from "./many.js";
+import { nameOrId } from "./element-name.js";
 
 /** Most keeps one plan may declare: 12 × the 80 that would pin every edge of the largest example. */
 export const MAX_KEEPS = 1_000;
@@ -103,6 +108,13 @@ export interface KeepRecord {
   mm?: number;
   /** The evaluated levels (`stacked`). */
   levels?: number[];
+  /** The `place`d instance whose body wrote it (PS4.8): the keep is measured in that instance's own
+   *  frame. Absent in the plan's body and in a bare component call, which has the caller's frame. */
+  frame?: Frame;
+  /** The file its spans are measured in, when that is not the compiled source. */
+  file?: string;
+  /** Its place among the plan's keeps, when it is measured in a list of its instance's own. */
+  seq?: number;
 }
 
 /** Every keep one resolution expanded, and the plan-wide cap's state (shared by reference). */
@@ -127,6 +139,8 @@ export type KeepPlace =
 
 const MESSAGE_TAIL = " A keep moves nothing.";
 
+export { isSiteKeep };
+
 export function refsOf(n: KeepNode): KeepRef[] {
   switch (n.form) {
     case "align":
@@ -149,10 +163,6 @@ export function refsOf(n: KeepNode): KeepRef[] {
       return [];
   }
 }
-
-/** Whether a keep reads the lot (ADR 0038): measured once for the plan, after its last storey. */
-export const isSiteKeep = (n: KeepNode): boolean =>
-  n.form === "site-setback" || n.form === "site-coverage" || n.form === "site-far";
 
 /** A keep's grade: as written, else `hard`, or `advisory` for one that reads the lot (ADR 0038). */
 export const keepGradeOf = (n: KeepNode): KeepGrade => n.grade ?? (isSiteKeep(n) ? "advisory" : "hard");
@@ -195,6 +205,7 @@ export function expandKeep(
   evalNum: (e: import("./expr.js").Expr) => number | undefined,
   diag: (d: Diagnostic) => void,
   sink: KeepSink,
+  from?: { frame?: Frame; file?: string },
 ): void {
   // Charged before anything is allocated, and whether or not a refusal or the cap then drops it
   // (R13): one step per target and level.
@@ -203,12 +214,21 @@ export function expandKeep(
   const text = (): string => `keep ${keepFormText(node)}`;
   const refuse = ({ code }: { code: string }, message: string, hint: () => string): void =>
     diag({ severity: "error", code, message, ...(span ? { span } : {}), hints: [hint()] });
-  if (place === "component") {
+  if (place === "component" && !mayStandInComponent(node)) {
     refuse(
       { code: "E_KEEP_PLACEMENT" },
-      "A keep inside a component would be checked once per instance in its own frame; write it in the plan",
+      COMPONENT_KEEP_REFUSED,
       () =>
-        `\`${text()}\` sits in a component body (a \`place\`d or called component, or an imported file); move it to the plan or storey that places the component`,
+        `\`${text()}\` sits in a component body (a \`place\`d or called component, or an imported file); move it to the plan's root`,
+    );
+    return;
+  }
+  if (from?.frame && refsOf(node).some((r) => r.t === "axis")) {
+    refuse(
+      { code: "E_KEEP_PLACEMENT" },
+      "A placed component is measured in its own frame, which has no positioning axis",
+      () =>
+        `\`${text()}\` names an axis of the plan; write it in the plan or storey that places \`${from.frame!.prefix}\`, with its ids under \`${from.frame!.prefix}.\``,
     );
     return;
   }
@@ -265,7 +285,11 @@ export function expandKeep(
     }
     seen.add(k);
   }
-  const rec: KeepRecord = { node };
+  const rec: KeepRecord = {
+    node,
+    ...(from?.frame ? { frame: from.frame } : {}),
+    ...(from?.file !== undefined ? { file: from.file } : {}),
+  };
   if (node.form === "offset" || node.form === "min-clear" || node.form === "fixed") {
     const mm = evalNum(node.mm);
     if (mm === undefined) return;
@@ -399,6 +423,10 @@ export interface KeepResult {
   grade: KeepGrade;
   /** The storey it was measured on, on a multi-storey plan (absent for a `stacked` keep). */
   level?: number;
+  /** The `place`d instance it was measured in (its dotted path), when a component's body wrote it
+   *  (PS4.8). Its `targets` are then the component's own names, and its lengths and directions are in
+   *  the component's own frame. */
+  instance?: string;
   /** The targets as written. */
   targets: string[];
   holds: boolean;
@@ -457,7 +485,14 @@ export interface KeepResult {
   /** Internal, read by {@link violationOf}: on a broken hard keep, where each element it names was
    *  placed (AF7), in the compiled source only. Never in a serialised row. */
   placed?: RelatedSpan[];
+  /** Internal: the instance's frame and the file the statement stands in ({@link KeepRecord}). */
+  frame?: Frame;
+  file?: string;
 }
+
+/** The plan-wide id of an element `id` a keep names: under its instance, for a component's keep. */
+export const planIdOf = (r: Pick<KeepResult, "instance">, id: string): string =>
+  r.instance === undefined ? id : `${r.instance}.${id}`;
 
 const FORM_WORDS: Record<KeepNode["form"], string> = {
   align: "align",
@@ -475,7 +510,7 @@ const FORM_WORDS: Record<KeepNode["form"], string> = {
 /** The form word of a keep as `describe()` prints it. */
 export const keepFormWord = (n: KeepNode): string => FORM_WORDS[n.form];
 
-/** The `W_KEEP_VIOLATED` diagnostic of a broken hard keep. */
+/** The `W_KEEP_VIOLATED` diagnostic of a broken hard keep, before its provenance is stamped. */
 export function violationOf(r: KeepResult): Diagnostic {
   return {
     severity: "warning",
@@ -495,7 +530,7 @@ export function violationOf(r: KeepResult): Diagnostic {
  * root statement and per instance, so two elements of one instance are one note and `east.shell`
  * beside `west.shell` are two (as are `east.inner` and `west.inner`, whose one `place` statement is in
  * the component body: two notes there, each naming its instance). A keep is written only in the
- * compiled source (a component body refuses one), so a
+ * compiled source (one in a component body is measured per instance, `src/ir/instance-keeps.ts`), so a
  * statement that came in through an `import` gets no note (AF1's same-file rule): a root element
  * with a `file`. An instance whose `place` is in a module is noted at the nearest enclosing `place`
  * in the compiled source (`p1.inner` at `place pair() as p1`, "`p1` placed here"), and two
@@ -530,7 +565,17 @@ function placedSpans(ix: StoreyIndex, node: KeepNode, placeOf: KeepStoreyCtx["pl
 
 /** What measuring one storey's keeps needs from the resolver. */
 export interface KeepStoreyCtx {
-  ir: ResolvedPlan;
+  ir: Pick<ResolvedPlan, "elements" | "walls" | "axes">;
+  /** Its `status demolish` walls (B3a): drawn, and in no measure. */
+  demolished: readonly RWall[];
+  /** The ids the error value took (AF3), as this frame names them. */
+  gone: readonly string[];
+  /** Set for the keeps of one `place`d instance: its frame, and the storey's rooms. A message names a
+   *  room as the plan shows it, and a clear span, the same length in every frame, is read in plan
+   *  coordinates, where the walls that cut it may be the plan's or another instance's. */
+  instance?: { frame: Frame; storey(): StoreyRooms };
+  /** The walls a clear span is cut by: the whole storey's, scanned once. */
+  scan(): WallScan;
   snap(v: number): number;
   /** Whether `id` is an element id the author wrote (never an auto id). */
   authored(id: string): boolean;
@@ -545,7 +590,7 @@ export interface KeepStoreyCtx {
   /** The storey a message names an unlabelled room on: set only when the plan has two or more. */
   namingLevel?: number;
   /** Report (and charge) one diagnostic. */
-  diag(d: Diagnostic): void;
+  diag(d: Diagnostic, rec: KeepRecord): void;
 }
 
 /**
@@ -582,15 +627,104 @@ interface Line {
 
 type Refusal = { code: string; message: string; hint: string };
 
+/** A storey's rooms, and how a message names each and a point beside them. */
+export interface StoreyRooms {
+  naming: Pick<Naming, "phrase" | "placeAt">;
+  nameable: ReadonlyMap<string, NameableRoom>;
+  /** The room whose floor holds `p`, if any (its own shape, never its bbox, for a polygon). */
+  roomAt(p: Point): RRoom | undefined;
+  roomById: ReadonlyMap<string, RRoom>;
+}
+
+const holdsPoint = (r: RRoom, p: Point): boolean => {
+  if (r._unplaced) return false;
+  if (r.poly && r.poly.length >= 3) return pointInPolygon(p.x, p.y, r.poly);
+  return p.x > r.at.x && p.x < r.at.x + r.size.w && p.y > r.at.y && p.y < r.at.y + r.size.h;
+};
+
+/** Read off every element of the storey: charged by the caller. */
+export function storeyRooms(elements: readonly ResolvedElement[], level: number | undefined): StoreyRooms {
+  const rooms = elements.filter((e): e is RRoom => e.kind === "room");
+  const nameable = new Map(
+    rooms.map(
+      (r) => [r.id, nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(nameOrId(r)).uses)] as const,
+    ),
+  );
+  return {
+    naming: makeNaming([...nameable.values()], level),
+    nameable,
+    roomAt: (p) => rooms.find((r) => holdsPoint(r, p)),
+    roomById: new Map(rooms.map((r) => [r.id, r])),
+  };
+}
+
+/** The same answers for many instances of one storey: each asks about its own few points, so the rooms are
+ *  indexed once, and every room a query reads is charged. */
+export function indexedRooms(s: StoreyRooms): StoreyRooms {
+  const rooms = [...s.roomById.values()].filter((r) => !r._unplaced);
+  const boxOf = (r: RRoom): GridBox => ({
+    minX: r.at.x,
+    minY: r.at.y,
+    maxX: r.at.x + r.size.w,
+    maxY: r.at.y + r.size.h,
+  });
+  chargeSteps(rooms.length + 1);
+  const boxes = rooms.map(boxOf);
+  const extent = boxes.reduce((n, b) => n + (b.maxX - b.minX) + (b.maxY - b.minY), 0);
+  const grid = new GridIndex<number>(extent / Math.max(1, 2 * boxes.length));
+  for (const [i, b] of boxes.entries()) {
+    chargeSteps(cellsFilled(b, grid.cellSize));
+    grid.insert(b, i);
+  }
+  return {
+    ...s,
+    roomAt: (p) => {
+      let first = rooms.length;
+      const at = { minX: p.x, minY: p.y, maxX: p.x, maxY: p.y };
+      chargeSteps(1);
+      grid.forEachBucket(
+        at,
+        (bucket) => {
+          for (const i of bucket) {
+            if (i >= first) continue;
+            chargeSteps(1 + (rooms[i]!.poly?.length ?? 0));
+            if (holdsPoint(rooms[i]!, p)) first = i;
+          }
+        },
+        chargeSteps,
+      );
+      return rooms[first];
+    },
+  };
+}
+
+/** The names of an instance's rooms and points as the plan shows them, asked for by its local ones. */
+function namesInPlan({
+  frame: f,
+  storey,
+}: NonNullable<KeepStoreyCtx["instance"]>): Pick<StoreyIndex, "naming" | "nameable" | "roomAt" | "nameOf"> {
+  const { naming, nameable, roomAt } = storey();
+  const names = nameable.get.bind(nameable);
+  return {
+    nameable: { get: (id) => names(`${f.prefix}.${id}`) },
+    naming: { phrase: (r) => naming.phrase(r), placeAt: (p) => naming.placeAt(tp(f, p)) },
+    // A door of the component can open into a room of the plan, or of another instance.
+    roomAt: (p) => roomAt(tp(f, p)),
+    nameOf: names,
+  };
+}
+
 /** The storey's index of elements by id, built once and charged once (R13). */
 interface StoreyIndex {
   byId: Map<string, ResolvedElement>;
   /** The storey's `status demolish` walls (B3a), by id: drawn, but in no analysis, so a keep
    *  naming one is refused by name rather than as an element that could not be placed. */
   demolished: Set<string>;
-  naming: Naming;
-  nameable: Map<string, NameableRoom>;
-  rooms: RRoom[];
+  naming: StoreyRooms["naming"];
+  nameable: Pick<StoreyRooms["nameable"], "get">;
+  /** The storey's room under a point of this frame, and how `nameOf` names that room by its own id. */
+  roomAt(p: Point): RRoom | undefined;
+  nameOf(id: string): NameableRoom | undefined;
 }
 
 const EDGE_ORDER = ["left", "top", "right", "bottom"] as const;
@@ -675,37 +809,31 @@ function indexOf(ctx: KeepStoreyCtx): StoreyIndex {
   const byId = new Map<string, ResolvedElement>();
   for (const e of ir.elements) if (!byId.has(e.id)) byId.set(e.id, e);
   for (const w of ir.walls) if (!byId.has(w.id)) byId.set(w.id, w);
-  const demolished = new Set((ir.drawn?.walls ?? []).filter((w) => w.status === "demolish").map((w) => w.id));
-  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
-  const nameable = new Map(
-    rooms.map(
-      (r) =>
-        [r.id, nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(r.label ?? r.id).uses)] as const,
-    ),
-  );
-  return { byId, demolished, naming: makeNaming([...nameable.values()], ctx.namingLevel), nameable, rooms };
+  const demolished = new Set(ctx.demolished.map((w) => w.id));
+  const named = ctx.instance ? namesInPlan(ctx.instance) : storeyRooms(ir.elements, ctx.namingLevel);
+  return { byId, demolished, nameOf: (id) => named.nameable.get(id), ...named };
 }
 
 function roomPhrase(ix: StoreyIndex, r: RRoom): string {
-  if (r.label !== undefined) return `"${r.label}"`;
+  if (r.label) return `"${r.label}"`;
   const n = ix.nameable.get(r.id);
   return n ? ix.naming.phrase(n) : "an unlabelled room";
 }
 
-/** The room whose floor holds `p`, if any (its own shape, never its bbox, for a polygon). */
-function roomAtPoint(ix: StoreyIndex, p: Point): RRoom | undefined {
-  return ix.rooms.find((r) => {
-    if (r._unplaced) return false;
-    if (r.poly && r.poly.length >= 3) return pointInPolygon(p.x, p.y, r.poly);
-    return p.x > r.at.x && p.x < r.at.x + r.size.w && p.y > r.at.y && p.y < r.at.y + r.size.h;
-  });
+/** The room under a point of this frame, as the plan names it. */
+function roomUnder(ix: StoreyIndex, p: Point): { room: RRoom; id: string; phrase: string } | undefined {
+  const r = ix.roomAt(p);
+  if (!r) return undefined;
+  const n = ix.nameOf(r.id);
+  return {
+    room: r,
+    id: r.id,
+    phrase: r.label ? `"${r.label}"` : n ? ix.naming.phrase(n) : "an unlabelled room",
+  };
 }
 
 function wallPhrase(ix: StoreyIndex, s: WallSegment): string {
-  const roomAt = (p: Point): { id: string; phrase: string } | undefined => {
-    const r = roomAtPoint(ix, p);
-    return r ? { id: r.id, phrase: roomPhrase(ix, r) } : undefined;
-  };
+  const roomAt = (p: Point) => roomUnder(ix, p);
   const place = (p: Point): string => ix.naming.placeAt(p);
   // Read at the run's midpoint; where neither face probe lands in a room there (two rooms meet
   // at the middle of the run), at its quarter points, each as a short run of the same wall.
@@ -738,14 +866,13 @@ function openingPhrase(ix: StoreyIndex, el: { kind: string; at: Point; host: Wal
     const len = Math.hypot(dx, dy);
     if (len > 0) {
       const off = s.thickness / 2 + 50;
-      const a = roomAtPoint(ix, { x: el.at.x - (dy / len) * off, y: el.at.y + (dx / len) * off });
-      const b = roomAtPoint(ix, { x: el.at.x + (dy / len) * off, y: el.at.y - (dx / len) * off });
-      if (a && b && a !== b) return `the ${el.kind} between ${roomPhrase(ix, a)} and ${roomPhrase(ix, b)}`;
+      const a = roomUnder(ix, { x: el.at.x - (dy / len) * off, y: el.at.y + (dx / len) * off });
+      const b = roomUnder(ix, { x: el.at.x + (dy / len) * off, y: el.at.y - (dx / len) * off });
+      // Rooms, not ids: two rooms of one id (`E_DUP_ID`) are two.
+      if (a && b && a.room !== b.room) return `the ${el.kind} between ${a.phrase} and ${b.phrase}`;
       const one = a ?? b;
       if (one)
-        return el.kind === "window"
-          ? `the window of ${roomPhrase(ix, one)}`
-          : `the exterior ${el.kind} into ${roomPhrase(ix, one)}`;
+        return el.kind === "window" ? `the window of ${one.phrase}` : `the exterior ${el.kind} into ${one.phrase}`;
     }
   }
   return `the ${el.kind} ${ix.naming.placeAt(el.at)}`;
@@ -1091,14 +1218,18 @@ function largest(rs: readonly KeepResidual[]): KeepResidual | undefined {
 }
 
 /** A refusal reported at the keep. */
-function refuseAt(ctx: KeepStoreyCtx, node: KeepNode, r: Refusal): void {
-  ctx.diag({
-    severity: "error",
-    code: r.code,
-    message: r.message,
-    ...(node.span ? { span: node.span } : {}),
-    hints: [r.hint],
-  });
+function refuseAt(ctx: KeepStoreyCtx, rec: KeepRecord, r: Refusal): void {
+  const { node } = rec;
+  ctx.diag(
+    {
+      severity: "error",
+      code: r.code,
+      message: r.message,
+      ...(node.span ? { span: node.span } : {}),
+      hints: [r.hint],
+    },
+    rec,
+  );
 }
 
 const NOTHING_MOVED = (target: string): string =>
@@ -1112,17 +1243,13 @@ const NOTHING_MOVED = (target: string): string =>
 export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx): KeepResult[] {
   const out: KeepResult[] = [];
   let ix: StoreyIndex | undefined;
-  let scan: WallScan | undefined;
-  const gone = droppedForErrorValue(ctx.ir);
+  const { gone } = ctx;
+  const frame = ctx.instance?.frame;
   for (const [seq, rec] of records.entries()) {
     const node = rec.node;
-    stepSite(node.span);
-    // The language service's reference index (RM9.53): a no-op in every compile.
-    if (notingIds())
-      for (const r of refsOf(node)) {
-        if (r.t === "room") noteIdUse("room", r.room, r.span);
-        else if (r.t === "el") noteIdUse("", r.id, r.span);
-      }
+    stepSite(node.span, rec.file, frame);
+    // An instance's were noted as its group resolved (`noteKeepIds`), in that group's scope.
+    if (!frame && rec.file === undefined) noteKeepIds(node);
     // A keep naming an element the error value took (AF3) is not measured, and says nothing:
     // that element's own report is the one report, and it has no line to read.
     if (gone.length > 0 && namesGone(node, gone)) continue;
@@ -1134,6 +1261,7 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
       form: FORM_WORDS[node.form],
       grade: keepGradeOf(node),
       ...(ctx.level !== undefined ? { level: ctx.level } : {}),
+      ...(frame ? { instance: frame.prefix } : {}),
       targets: refsOf(node).map(keepRefText),
     };
     let r: Omit<KeepResult, keyof typeof base> | Refusal;
@@ -1153,7 +1281,7 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
         r = measureOffset(ix, ctx, node, rec.mm!, text);
         break;
       case "min-clear":
-        r = measureMinClear(ix, ctx, node, rec.mm!, text, () => (scan ??= wallScan(ctx.ir)));
+        r = measureMinClear(ix, ctx, node, rec.mm!, text, ctx.scan);
         break;
       case "stacked":
         // Never reaches a storey: refused at expansion everywhere but the root.
@@ -1165,22 +1293,54 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
         continue;
     }
     if (isRefusal(r)) {
-      refuseAt(ctx, node, r);
+      refuseAt(ctx, rec, r);
       continue;
     }
-    const placed = !r.holds && base.grade === "hard" ? placedSpans(ix, node, ctx.placeOf) : undefined;
+    if (!r.holds && frame) {
+      const turned = frameHint(r, frame);
+      if (turned) r.hints = [...r.hints!, turned];
+    }
+    // An instance's broken keep points at its own `place` (the provenance stamp), so it notes no
+    // element; one written in a module has no span a note of the compiled source could stand beside.
+    const placed =
+      !r.holds && base.grade === "hard" && !frame && rec.file === undefined
+        ? placedSpans(ix, node, ctx.placeOf)
+        : undefined;
     out.push({
       ...base,
       ...r,
+      ...(rec.frame ? { frame: rec.frame } : {}),
+      ...(rec.file !== undefined ? { file: rec.file } : {}),
       ...(rec.mm !== undefined ? { value: rec.mm, valueH: halfOf(rec.mm) } : {}),
       ...(placed ? { placed } : {}),
-      seq,
+      seq: rec.seq ?? seq,
     });
   }
   return out;
 }
 
-type Measured = Omit<KeepResult, "node" | "keep" | "form" | "grade" | "level" | "targets">;
+/** The language service's reference index (RM9.53): a no-op in every compile. */
+export function noteKeepIds(node: KeepNode): void {
+  if (!notingIds()) return;
+  for (const r of refsOf(node)) {
+    if (r.t === "room") noteIdUse("room", r.room, r.span);
+    else if (r.t === "el") noteIdUse("", r.id, r.span);
+  }
+}
+
+/** For an instance that is turned or mirrored: that the words are the component's own, and which way
+ *  the difference runs on the page. A clear span has no one way to run. */
+function frameHint(r: Measured, f: Frame): string | undefined {
+  if (f.a === 1 && f.d === 1) return undefined;
+  const own = `Directions and lengths are in component "${f.component}"'s own frame`;
+  if (r.axis !== "x" && r.axis !== "y") return `${own}, which \`${f.prefix}\` turns or mirrors on the page.`;
+  const s = Math.sign(r.h);
+  const [dx, dy] = r.axis === "x" ? [f.a * s, f.c * s] : [f.b * s, f.d * s];
+  const way = dx > 0 ? "right" : dx < 0 ? "left" : dy > 0 ? "down" : "up";
+  return `${own}: on the page, where \`${f.prefix}\` is placed, the difference runs ${way}.`;
+}
+
+type Measured = Omit<KeepResult, "node" | "keep" | "form" | "grade" | "level" | "instance" | "targets">;
 
 function measureAlign(
   ix: StoreyIndex,
@@ -1713,6 +1873,11 @@ function widestFree(lo: number, hi: number, cuts: readonly [number, number][]): 
   return Math.max(best, hi - at);
 }
 
+/** An instance's room as it stands in the plan. */
+function roomInPlan({ frame, storey }: NonNullable<KeepStoreyCtx["instance"]>, id: string): RRoom | undefined {
+  return storey().roomById.get(`${frame.prefix}.${id}`);
+}
+
 function measureMinClear(
   ix: StoreyIndex,
   ctx: KeepStoreyCtx,
@@ -1746,7 +1911,12 @@ function measureMinClear(
       hint: `\`${ref.id}\` in \`${text}\`; only a rectangular room's span is measured`,
     };
   }
-  const { across, down, clear, skipped, reasons, why } = clearSpan(r, scan());
+  const { across, down, clear, skipped, reasons, why } = clearSpan(
+    ctx.instance ? (roomInPlan(ctx.instance, ref.id) ?? r) : r,
+    scan(),
+  );
+  // The room was read on the page; a copy turned a quarter has its own x running down it.
+  const [alongX, alongY] = ctx.instance && ctx.instance.frame.a === 0 ? [down, across] : [across, down];
   const want = halfOf(mm);
   const h = clear - want;
   const out: Measured = {
@@ -1765,7 +1935,7 @@ function measureMinClear(
     if (why.oblique) said.push(`${fmt3(why.oblique)} oblique`);
     out.message = `This keep holds a clear span of at least ${mmText(want)} mm in ${roomPhrase(ix, r)}; its clear span is ${mmText(clear)} mm, ${mmText(-h)} mm short.${MESSAGE_TAIL}`;
     out.hints = [
-      `The keep names \`${ref.id}\`; residual ${mmText(h)} mm (+ is margin): clear ${mmText(across)} mm across x and ${mmText(down)} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
+      `The keep names \`${ref.id}\`; residual ${mmText(h)} mm (+ is margin): clear ${mmText(alongX)} mm across x and ${mmText(alongY)} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
       `Nothing was moved: the walls and \`${ref.id}\` stand where their own statements put them.`,
     ];
   }
@@ -2011,10 +2181,7 @@ export function evaluateStacked(
       const byId = new Map(
         rooms.map(
           (r) =>
-            [
-              r.id,
-              nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(r.label ?? r.id).uses),
-            ] as const,
+            [r.id, nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(nameOrId(r)).uses)] as const,
         ),
       );
       cached = { naming: makeNaming([...byId.values()]), byId };
@@ -2023,7 +2190,7 @@ export function evaluateStacked(
     const { naming, byId } = cached;
     if (el.kind === "room") {
       const r = el as RRoom;
-      if (r.label !== undefined) return `"${r.label}"`;
+      if (r.label) return `"${r.label}"`;
       const n = byId.get(r.id);
       return n ? naming.phrase(n) : "the room";
     }
@@ -2180,6 +2347,9 @@ export interface KeepSummary {
   form: string;
   grade: KeepGrade;
   level?: number;
+  /** The `place`d instance it was checked in, when a component's body wrote it: `targets` are then the
+   *  component's own names, and `residual_mm` is in its own frame. */
+  instance?: string;
   targets: string[];
   holds: boolean;
   /** 0 on a `site coverage` or `site far` row, whose residual is a ratio and no length: such a row
