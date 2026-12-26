@@ -576,7 +576,10 @@ suite("a dimension", () => {
     );
     // In local plan coordinates the radius runs from (2000,0) to (2000,2000)
     // and the diameter from (7000,0) to (9000,0). DXF y points up.
-    const readings = dims(dxf).map((d) => [str(d, 1), num(d, 13), num(d, 23), num(d, 14), num(d, 24), num(d, 50)]);
+    const figures = dims(dxf);
+    // The last R2000 is a straight span with a text override. Its prefix cannot decide the type.
+    expect(str(figures[4]!, 70)).toBe("160");
+    const readings = figures.map((d) => [str(d, 1), num(d, 13), num(d, 23), num(d, 14), num(d, 24), num(d, 50)]);
     expect(readings).toEqual([
       ["R2000", 10000, -3000, 10000, -5000, 270],
       ["\\U+03C62000", 5000, -3000, 3000, -3000, 180],
@@ -605,7 +608,9 @@ suite("a dimension", () => {
         expect(figures).toHaveLength(1);
         const dim = figures[0]!;
         expect([num(dim, 11), num(dim, 21)]).toEqual([x, y]);
-        const text = blocks(dxf).get(str(dim, 2)!)!.ents.filter((e) => e.type === "TEXT");
+        const text = blocks(dxf)
+          .get(str(dim, 2)!)!
+          .ents.filter((e) => e.type === "TEXT");
         expect(text.map((e) => [str(e, 1), num(e, 11), num(e, 21)])).toEqual([["300", x, y]]);
       }
     }
