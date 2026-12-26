@@ -35,7 +35,7 @@ import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./intent-feasibility.js";
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
 import { fmt2, plainDigits, roundAway } from "./num-format.js";
-import { chargeSteps, withStepMeter } from "./expr.js";
+import { chargeSteps, tryChargeSteps, withStepMeter } from "./expr.js";
 import { storeyClearSpans } from "./clear-spans.js";
 import { pure } from "./pure.js";
 import { parse, parseUnmemoised } from "./parser.js";
@@ -46,8 +46,9 @@ import { lex } from "./lexer.js";
 import { NULL_WORLD, type World } from "./world.js";
 import { DEFAULT_TOL, pointInRoomBox, roomBox } from "./analyze/rooms.js";
 import { rectOf } from "./analyze/size-rect.js";
-import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
-import { checkRoomOverlaps, CUT_SHORT } from "./ir/checks.js";
+import { memoRoomNetAreaMm2, roomKey, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
+import { roomUnion } from "./analyze/room-union.js";
+import { roomAreaMm2, roomExtent } from "./geometry/room-ring.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
 import type { RDoor, ResolvedPlan, RFurniture, RRoofWindow, RRoom, RWindow } from "./ir/types.js";
 import type { CompassLetter, SiteFacts, SymbolicFacing } from "./site.js";
@@ -2428,8 +2429,8 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
 
 /** How a net reading compares with an area band (AF31). `undetermined`: what is known of the figure
  *  allows either side of a bound. For a room, the printed net figure (0.01 m²) is within its own
- *  rounding (0.005 m²) of the minimum; for a plan's total, judged before any rounding, some rooms
- *  overlap by an amount the plan's work limits left unmeasured. */
+ *  rounding (0.005 m²) of the minimum; for a plan's total, judged before any rounding, rooms share
+ *  floor the work limits left unmeasured, and the bound is between the least and the most it can be. */
 export type NetVerdict = "within" | "outside" | "undetermined" | "unmeasured";
 
 /** One checked number and what it reads (AF31): the band is judged on this basis only. */
@@ -2509,58 +2510,155 @@ interface AreaRange {
   hi: number;
 }
 
+/** Floor whose net area is known: one room, or an overlapping component measured as one. */
+interface KnownFloor {
+  net: number;
+  rooms: RRoom[];
+}
+
+/** Shared floor under this many mm² is float noise along an edge two rooms only touch at. */
+const TOUCH_MM2 = 1e-3;
+
+/** Every pair of `rooms` whose boxes share floor, however little: `W_ROOM_OVERLAP` leaves out an
+ *  overlap of 1 mm. Taken along the axis with fewer candidates, which are counted and charged before
+ *  any is read; `undefined` when the step budget refuses them. */
+function boxPairs(rooms: readonly RRoom[]): [a: RRoom, b: RRoom, shared: number][] | undefined {
+  const along = (lo: "minX" | "minY", hi: "maxX" | "maxY") => {
+    const items = rooms.map((room) => ({ room, box: roomExtent(room) })).sort((a, b) => a.box[lo] - b.box[lo]);
+    let pairs = 0;
+    // Sorted by where they start, the ones starting before `end` are a run: find its last.
+    const ends = items.map(({ box }, i) => {
+      let from = i + 1;
+      let to = items.length;
+      while (from < to) {
+        const mid = (from + to) >>> 1;
+        if (items[mid]!.box[lo] < box[hi]) from = mid + 1;
+        else to = mid;
+      }
+      pairs += from - i - 1;
+      return from;
+    });
+    return { items, ends, pairs };
+  };
+  if (!tryChargeSteps(4 * rooms.length * (1 + Math.ceil(Math.log2(rooms.length + 1))))) return undefined;
+  const x = along("minX", "maxX");
+  const y = along("minY", "maxY");
+  const { items, ends, pairs } = x.pairs <= y.pairs ? x : y;
+  if (!tryChargeSteps(pairs)) return undefined;
+  const out: [RRoom, RRoom, number][] = [];
+  for (const [i, a] of items.entries())
+    for (let j = i + 1; j < ends[i]!; j++) {
+      const b = items[j]!;
+      const w = Math.min(a.box.maxX, b.box.maxX) - Math.max(a.box.minX, b.box.minX);
+      const h = Math.min(a.box.maxY, b.box.maxY) - Math.max(a.box.minY, b.box.minY);
+      if (w > 0 && h > 0) out.push([a.room, b.room, w * h]);
+    }
+  return out;
+}
+
+/** The floor two rooms share, in mm², or the most it can be (`box`, their boxes') when the step
+ *  budget refuses to measure it. */
+function sharedFloor(a: RRoom, b: RRoom, box: number): number {
+  const isBox = (r: RRoom) => !r.poly && !r.circle && !r.edges;
+  if (isBox(a) && isBox(b)) return box;
+  // With no wall given, the union's net floor is its whole floor.
+  const both = roomUnion([a, b], () => [], tryChargeSteps)?.netMm2;
+  return both === undefined ? box : Math.min(box, roomAreaMm2(a) + roomAreaMm2(b) - both);
+}
+
 /**
- * One storey's net floor before any rounding, from the measurements its printed total adds up
- * rounded: each overlapping component's union, and each other room's own net area, charged in the
- * order `describe()` charges them so the same rooms are omitted. Overlapping rooms whose union the
- * plan's work limits refused are printed as a row sum that counts the shared floor again: their
- * floor is at least the largest room's and at most that sum. `undefined` when a net area is omitted.
+ * One storey's net floor before any rounding, each part of it counted once. It starts from what the
+ * printed total adds up rounded: each measured overlapping component and each other room, in the
+ * order `describe()` charges them, so the same rooms are omitted (`undefined`). The printed total
+ * counts floor twice where an overlap is too thin for `W_ROOM_OVERLAP` or its union was refused.
+ * Here those that share floor are measured together. Past the step budget their floor is at least
+ * the largest one's, and at least the sum less what each two share, and at most the sum.
  */
 function storeyNetRange(ir: ResolvedPlan): AreaRange | undefined {
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const union = ir._roomUnions?.all;
-  if (union && union.netMm2 === undefined) return undefined;
+  if (union && union.net === undefined) return undefined;
   const bands = storeyNetAreaBands(ir.walls);
   const nets = withNetAreaBudget(() => rooms.map((r) => memoRoomNetAreaMm2(r, bands)));
-  const apart = new Map<RRoom, number>();
+  const floorOf = new Map<RRoom, KnownFloor>();
+  const byArea = new Map<object, KnownFloor & { seen: Set<string> }>();
   for (const [i, r] of rooms.entries()) {
-    const net = nets[i];
-    if (net === undefined) return undefined;
-    if (!union?.covered.has(r.id)) apart.set(r, net);
-  }
-  let lo = union?.netMm2 ?? 0;
-  let hi = lo;
-  // The overlapping components among the rest, under a meter of their own. When that runs out, any
-  // of the rest may overlap any other.
-  const left = [...apart.keys()];
-  const found = withStepMeter(0, () => {
-    const clusters = checkRoomOverlaps(left, [])?.(left) ?? [];
-    return CUT_SHORT.has(clusters) ? undefined : clusters;
-  });
-  for (const cluster of ("value" in found ? found.value : undefined) ?? [left]) {
-    let most = 0;
-    for (const r of cluster) {
-      const net = apart.get(r)!;
-      most = Math.max(most, net);
-      hi += net;
-      apart.delete(r);
+    const own = nets[i];
+    if (own === undefined) return undefined;
+    const area = union?.covered.get(r.id);
+    if (!area) {
+      floorOf.set(r, { net: own, rooms: [r] });
+      continue;
     }
-    lo += most;
+    let floor = byArea.get(area);
+    if (!floor) {
+      floor = { net: area.netMm2!, rooms: [], seen: new Set() };
+      byArea.set(area, floor);
+    }
+    // Coincident rooms of one component are one floor: read it once.
+    const key = roomKey(r);
+    if (floor.seen.has(key)) continue;
+    floor.seen.add(key);
+    floor.rooms.push(r);
+    floorOf.set(r, floor);
   }
-  for (const net of apart.values()) {
-    lo += net;
-    hi += net;
+
+  // Which floors meet: each one's group, and what is shared across a group's floors.
+  const groupOf = new Map<KnownFloor, { floors: KnownFloor[]; shared: number }>();
+  for (const f of floorOf.values()) if (!groupOf.has(f)) groupOf.set(f, { floors: [f], shared: 0 });
+  const range = { lo: 0, hi: 0 };
+  const most = (floors: readonly KnownFloor[]) => floors.reduce((n, f) => Math.max(n, f.net), 0);
+  const sum = (floors: readonly KnownFloor[]) => floors.reduce((n, f) => n + f.net, 0);
+  const pairs = boxPairs([...floorOf.keys()]);
+  if (!pairs) {
+    // Any of them may share floor with any other.
+    const all = [...groupOf.keys()];
+    return { lo: most(all), hi: sum(all) };
   }
-  return { lo, hi };
+  for (const [a, b, box] of pairs) {
+    const fa = floorOf.get(a)!;
+    const fb = floorOf.get(b)!;
+    if (fa === fb) continue;
+    const shared = sharedFloor(a, b, box);
+    if (shared <= TOUCH_MM2) continue;
+    let [into, from] = [groupOf.get(fa)!, groupOf.get(fb)!];
+    if (into !== from) {
+      if (into.floors.length < from.floors.length) [into, from] = [from, into];
+      for (const f of from.floors) {
+        into.floors.push(f);
+        groupOf.set(f, into);
+      }
+      into.shared += from.shared;
+    }
+    into.shared += shared;
+  }
+  for (const { floors, shared } of new Set(groupOf.values())) {
+    const whole =
+      floors.length === 1
+        ? floors[0]!.net
+        : roomUnion(
+            floors.flatMap((f) => f.rooms),
+            () => bands,
+            tryChargeSteps,
+          )?.netMm2;
+    const added = sum(floors);
+    range.lo += whole ?? Math.max(most(floors), added - shared);
+    range.hi += whole ?? added;
+  }
+  return range;
 }
 
 /** The plan's net floor against a band: judged once over every storey's unrounded floor, to the
- *  whole mm² {@link exactTotalFloorArea} is, so no room's or storey's rounding reaches the verdict. */
+ *  whole mm² {@link exactTotalFloorArea} is, so no room's or storey's rounding reaches the verdict.
+ *  The storeys share one step budget, whatever their number. */
 function netTotalVerdict(irs: readonly ResolvedPlan[], min: number, max: number): NetVerdict {
   let lo = 0;
   let hi = 0;
+  let used = 0;
   for (const ir of irs) {
-    const range = storeyNetRange(ir);
+    const read = withStepMeter(used, () => storeyNetRange(ir));
+    used = read.used;
+    const range = "value" in read ? read.value : undefined;
     if (!range) return "unmeasured";
     lo += range.lo;
     hi += range.hi;

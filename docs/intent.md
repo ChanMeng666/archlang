@@ -416,9 +416,12 @@ same number read net falls short, so `holds` is `false`: a brief that meant 12 m
 A `totalAreaM2` band carries `net_total`, the plan's net floor and its verdict, the same way, but
 that verdict is judged before any rounding. `net_m2` is the printed total, a sum of rooms each
 rounded to 0.01 m², so close to a bound it can read on the other side of it: four rooms of
-21.73576 m² print 86.96 and cover 86.94304 m², which is `outside` a minimum of 86.95. The total is
-`undetermined` only where rooms overlap by an amount past the plan's work limits, and `unmeasured`
-where a room has no net area; neither lets `holds` be `true`.
+21.73576 m² print 86.96 and cover 86.94304 m², which is `outside` a minimum of 86.95. Floor that
+rooms share counts once in it, even where they overlap by too little for `W_ROOM_OVERLAP`. Where
+measuring the shared floor would pass the plan's work limits, the total is known only as a range,
+and a bound inside that range is `undetermined`. Where `describe()` gives no net total (a room, or
+overlapping rooms together, too costly to measure net) it is `unmeasured`. With either verdict
+`holds` is `false`.
 For gross internal area and room dimensions, `reads` identifies the requested measure. Only `clearSpanMm` checks the shorter clear span.
 `scope` is left out under `--stage`, and the human-readable output does not show it.
 

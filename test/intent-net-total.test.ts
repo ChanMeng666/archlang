@@ -234,9 +234,93 @@ suite("the other ways a total is added up", () => {
   });
 });
 
+/** Rooms as written, with the mm² they cover worked out beside them. */
+const cover = (rooms: string) => `plan "P" {\n${rooms}\n}`;
+
+suite("shapes that are no rectangle, and sums that are no whole number", () => {
+  it("seven rooms of a seventh of 10 m meet 40 m² exactly", () => {
+    const w = 10_000 / 7;
+    // Added as floats the seven do not come to 40,000,000: only rounding the sum once reads them right.
+    expect(Array.from({ length: 7 }, () => w * 4000).reduce((n, a) => n + a, 0)).not.toBe(40_000_000);
+    const src = cover(
+      `let w = 10000 / 7\n${Array.from({ length: 7 }, (_, i) => `room at (${i} * w, 0) size w x 4000`).join("\n")}`,
+    );
+    expect(around(src, 40_000_000)).toEqual(EXACT);
+  });
+
+  it("a circle, a half-disc and a slanted room, apart and overlapping", () => {
+    const disc = "room id=c circle at (0,0) radius 2000";
+    const half = "room id=h polygon (8000,0) arc (12000,0) radius 2000 cw (10000,0)";
+    // Two slanted rooms sharing a whole edge: they touch, and nothing is taken off.
+    const slant = (id: string, x: number) =>
+      `room id=${id} polygon (${x},5000) (${x + 3001},5000) (${x + 4003},8000) (${x + 1002},8000)`;
+    const square = "room id=q at (0,0) size 5000x5000";
+    const quarter = Math.PI * 1_000_000;
+    const slants = [slant("s", 0), slant("t", 3001)];
+    expect(around(cover([disc, half, ...slants].join("\n")), Math.round(6 * quarter) + 2 * 3001 * 3000)).toEqual(EXACT);
+    expect(around(cover([disc, square].join("\n")), Math.round(3 * quarter) + 25_000_000)).toEqual(EXACT);
+  });
+
+  it("two L-shaped rooms that lock together touch and share nothing", () => {
+    const src = cover(
+      [
+        "room id=a polygon (0,0) (6001,0) (6001,2003) (2003,2003) (2003,6001) (0,6001)",
+        "room id=b polygon (2003,2003) (6001,2003) (6001,0) (8009,0) (8009,6001) (2003,6001)",
+      ].join("\n"),
+    );
+    expect(around(src, 8009 * 6001)).toEqual(EXACT);
+  });
+});
+
+suite("floor shared by too little for W_ROOM_OVERLAP is still counted once", () => {
+  const thin: Rect[] = [
+    [0, 0, 5000, 10_000],
+    [4999, 0, 9999, 10_000],
+  ];
+
+  it("two rooms 1 mm into each other cover 99.99 m², not the 100 printed", () => {
+    const { net, scope, result } = read(plan({ rooms: thin }), { min: 100 });
+    expect(result.diagnostics.map((d) => d.code)).not.toContain("W_ROOM_OVERLAP");
+    expect(net).toEqual({ net_m2: 100, verdict: "outside" });
+    expect([result.ok, scope.holds]).toEqual([true, false]);
+    expect(netMm2({ rooms: thin })).toBe(99_990_000);
+    expect(around(plan({ rooms: thin }), 99_990_000)).toEqual(EXACT);
+  });
+
+  it("rooms a grid snapped 1 mm into each other", () => {
+    const src = 'plan "P" {\ngrid 1\nfor i in 0..4 { room at (i * 2500.5, 0) size 2500.5x4000 }\n}';
+    // Halves round away from zero: starts 0, 2501, 5001, 7502, each 2501 wide.
+    const rooms = [0, 2501, 5001, 7502].map((x): Rect => [x, 0, x + 2501, 4000]);
+    expect(describe(src).rooms.map((r) => r.floor_polygon[0]!.x)).toEqual(rooms.map((r) => r[0]));
+    expect(netMm2({ rooms })).toBe(10_003 * 4000);
+    expect(around(src, 10_003 * 4000)).toEqual(EXACT);
+    expect(read(src, { min: (4 * 2501 * 4000) / 1_000_000 }).scope.holds).toBe(false);
+  });
+
+  it("a strip that lies under a partition was never net floor, so nothing is taken off", () => {
+    const s: Storey = {
+      shell: { at: [0, 0, 9999, 10_000], t: 200 },
+      parts: [{ a: [5000, 0], b: [5000, 10_000], t: 100 }],
+      rooms: thin,
+    };
+    expect(netMm2(s)).toBe(9699 * 9800);
+    expect(around(plan(s), netMm2(s))).toEqual(EXACT);
+  });
+
+  it("a room 1 mm into one of an overlapping pair, and a chain of thin overlaps", () => {
+    const pair: Rect[] = [
+      [0, 0, 5003, 5003],
+      [4000, 0, 9001, 5003],
+    ];
+    const s: Storey = { rooms: [...pair, [9000, 0, 12_000, 5003], [11_999, 1, 15_000, 5003]] };
+    expect(netMm2(s)).toBe(11_999 * 5003 + 3001 * 5002 + 1);
+    expect(around(plan(s), netMm2(s))).toEqual(EXACT);
+  });
+});
+
 suite("what was not measured is never credited", () => {
-  const pile = (n: number) =>
-    Array.from({ length: n }, (_, i) => `room id=r${i} at (${i},${i}) size 4000x3000`).join("\n");
+  const pile = (n: number, x = 0) =>
+    Array.from({ length: n }, (_, i) => `room id=r${x}_${i} at (${x + i},${i}) size 4000x3000`).join("\n");
 
   const FAR = "room id=far at (20000,0) size 1000x1000";
   const reader = (src: string, printed: number) => (band: { min?: number; max?: number }) => {
@@ -245,29 +329,68 @@ suite("what was not measured is never credited", () => {
     return [net.verdict, scope.holds];
   };
 
-  it("an overlap whose union was refused is known only between its largest room and its row sum", () => {
-    // Each storey has half the plan's allowance, so the union of 250 distinct rooms of 12 m² is
-    // refused and the printed total is their row sum. With the far room and the upper storey the
-    // floor is at least 12 + 1 + 1 m² and at most 3000 + 1 + 1; it is really 14 + 249 × 6999 mm².
-    const at = reader(
-      `plan "P" {\nlevel 1 {\n${pile(250)}\n${FAR}\n}\nlevel 2 {\nroom id=t at (0,0) size 1000x1000\n}\n}`,
-      3002,
-    );
-    expect(at({ min: 14 })).toEqual(["within", true]);
-    expect(at({ min: 14.000001 })).toEqual(["undetermined", false]);
-    expect(at({ min: 100 })).toEqual(["undetermined", false]);
-    expect(at({ min: 3002 })).toEqual(["undetermined", false]);
-    expect(at({ min: 3002.000001 })).toEqual(["outside", false]);
-    expect(at({ max: 3002 })).toEqual(["within", true]);
-    expect(at({ max: 3001 })).toEqual(["undetermined", false]);
-    expect(at({ max: 13.9 })).toEqual(["outside", false]);
+  it("an overlap the storey's share of the allowance refused is measured here", () => {
+    // Each storey has half the plan's allowance, so describe() prints the row sum of 250 distinct
+    // rooms. They cover 12 m² and 6999 mm² for each step; the far room and the upper one are 1 m² each.
+    const src = `plan "P" {\nlevel 1 {\n${pile(250)}\n${FAR}\n}\nlevel 2 {\nroom id=t at (0,0) size 1000x1000\n}\n}`;
+    expect(describe(src).totals.net_floor_area_m2).toBe(3001);
+    expect(around(src, 14_000_000 + 249 * 6999)).toEqual(EXACT);
   }, 30_000);
 
-  it("past the limit on naming the overlaps too, any room may overlap any other", () => {
+  it("past the step budget the floor is known only between its largest room and its row sum", () => {
+    // It is really 13 m² + 649 × 6999 mm².
     const at = reader(`plan "P" {\n${pile(650)}\n${FAR}\n}`, 7801);
-    expect(at({ min: 12 })).toEqual(["within", true]);
-    expect(at({ min: 12.000001 })).toEqual(["undetermined", false]);
+    expect(at({ min: 13 })).toEqual(["within", true]);
+    expect(at({ min: 13.000001 })).toEqual(["undetermined", false]);
+    expect(at({ min: 100 })).toEqual(["undetermined", false]);
+    expect(at({ min: 7801 })).toEqual(["undetermined", false]);
     expect(at({ min: 7801.000001 })).toEqual(["outside", false]);
+    expect(at({ max: 7801 })).toEqual(["within", true]);
+    expect(at({ max: 7800 })).toEqual(["undetermined", false]);
+    expect(at({ max: 12.9 })).toEqual(["outside", false]);
+  }, 30_000);
+
+  it("a measured overlap beside a refused one, and two refused ones", () => {
+    const pair = "room id=p at (20000,0) size 5000x4000\nroom id=q at (24000,0) size 5000x4000";
+    const one = reader(`plan "P" {\n${pair}\n${pile(650)}\n}`, 7836);
+    expect([one({ min: 48 }), one({ min: 48.000001 })]).toEqual([
+      ["within", true],
+      ["undetermined", false],
+    ]);
+    expect(one({ max: 47.9 })).toEqual(["outside", false]);
+    const two = reader(`plan "P" {\n${pile(650)}\n${pile(650, 20_000)}\n}`, 15_600);
+    expect([two({ min: 24 }), two({ min: 24.000001 })]).toEqual([
+      ["within", true],
+      ["undetermined", false],
+    ]);
+  }, 30_000);
+
+  it("the storeys share one step budget, so the work does not grow with their number", () => {
+    // Alone, the top storey's 250 rooms are measured (about 2.9 million of the 5 million steps), and
+    // each pile below compares 210,925 pairs. After eleven of them the budget no longer covers it.
+    const piles = (n: number) =>
+      Array.from({ length: n }, (_, k) => `level ${k + 1} { for i in 0..650 { room at (i,i) size 4000x3000 } }`);
+    const src = (n: number) => `plan "P" {\n${[...piles(n), `level ${n + 1} {\n${pile(250)}\n}`].join("\n")}\n}`;
+    const top = 12 + (249 * 6999) / 1_000_000;
+    expect(read(src(1), { min: 12 + top }).verdict).toBe("within");
+    expect(read(src(11), { min: 12 * 12 }).verdict).toBe("within");
+    expect(read(src(11), { min: 11 * 12 + top }).verdict).toBe("undetermined");
+  }, 30_000);
+
+  it("an overlap whose outline was measured and whose net floor was refused is unmeasured", () => {
+    const walls = Array.from({ length: 250 }, (_, i) => {
+      const y = 100 + i * 30;
+      return `wall partition thickness 4 { (0,${y}) (9000,${y}) }`;
+    });
+    const pair = "room id=a at (0,0) size 5000x9000\nroom id=b at (4000,0) size 5000x9000";
+    const src = `plan "P" {\nlevel 1 {\n${pair}\n${walls.join("\n")}\n}\nlevel 2 {\nroom id=t at (0,0) size 1000x1000\n}\n}`;
+    const s = describe(src).levels![0]!;
+    // Each room has its net area and the outline is counted once: only the union's net is missing.
+    expect(s.rooms.every((r) => r.net_area_m2 !== undefined)).toBe(true);
+    expect(s.totals.floor_area_m2).toBe(81);
+    expect("net_floor_area_m2" in s.totals).toBe(false);
+    const { net, scope } = read(src, { min: 1 });
+    expect([net, scope.holds]).toEqual([{ verdict: "unmeasured" }, false]);
   }, 30_000);
 
   it("a net area past the net-area limits leaves the total unmeasured, on any storey", () => {

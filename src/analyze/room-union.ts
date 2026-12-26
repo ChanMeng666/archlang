@@ -30,7 +30,8 @@ export interface UnionArea {
 /** Union contributions for measured components. The net union covers only measured
  * components; disjoint and fallback rooms contribute their usual rounded rows. */
 export interface MeasuredRooms extends UnionArea {
-  covered: Set<string>;
+  /** Each covered room's id, with its own component's area. */
+  covered: Map<string, UnionArea>;
 }
 
 export function outlineRoomTotal<T extends { id: string }>(
