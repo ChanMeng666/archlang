@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The playground now counts halls, entries, storage, utility spaces and garages separately from rooms, both on the selected storey and across all storeys in 3D. Where these spaces occur, the floor areas include them and say so (RM9.610).
 - `impact` distinguishes bindings in two imported files even when their source text is identical. When a partition splits an unassigned floor in two, one warning carries over and only the extra warning is new (RM9.612).
 - The playground walk map includes terraces at floor level. Walking through a door onto a terrace could take the visitor beyond the edge of the map (RM9.612).
 - Plan JSON export notes distinguish plugin elements on different storeys by level, including when the same id occurs on both (RM9.612).

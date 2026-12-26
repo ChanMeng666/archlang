@@ -52,7 +52,9 @@ function townhouseFacts(level: number): string {
   const t = describeLevel(describe(TOWNHOUSE), level).totals;
   const lines = TOWNHOUSE.split(/\r\n|\r|\n/).length - (/[\r\n]$/.test(TOWNHOUSE) ? 1 : 0);
   expect(t.net_floor_area_m2, "every townhouse storey has a net area").toBeDefined();
-  return `${lines} lines of ArchLang → ${t.rooms} rooms · ${t.net_floor_area_m2} m² (net) · level ${level}`;
+  expect(t.rooms).toBe(4);
+  const kinds = level === 1 ? "hall, entry" : "hall";
+  return `${lines} lines of ArchLang → 3 rooms · 1 other space (${kinds}) · floor area ${t.net_floor_area_m2} m² (net, all spaces) · floor area ${t.floor_area_m2} m² (to wall centre lines, all spaces) · level ${level}`;
 }
 
 /** The storey buttons, in strip order. */

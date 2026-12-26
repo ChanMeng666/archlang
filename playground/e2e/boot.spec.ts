@@ -130,8 +130,20 @@ test.describe("boot", { tag: "@prod" }, () => {
       // The facts line was written again, for the plan the compile drew…
       await expect(page.locator("#facts")).not.toHaveText(served ?? "");
       await expect(page.locator("#facts")).toHaveText(
-        /^\d+ lines of ArchLang → [1-9]\d* rooms? · \d+(\.\d+)? m² \((net|centreline)\)$/,
+        "74 lines of ArchLang → 4 rooms · 1 other space (hall) · floor area 72.48 m² (net, all spaces) · floor area 80 m² (to wall centre lines, all spaces)",
       );
+      const line = page.locator("#facts .facts-line");
+      if (size.width === 390) {
+        expect(await line.evaluate((el) => el.childNodes[1]?.textContent)).toBe("4 rooms · 1 other space");
+        expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await line.click();
+        await expect(line).toBeFocused();
+        expect(
+          await line.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
+        ).toBe(true);
+        await expect(line.locator("span").last()).toBeInViewport({ ratio: 1 });
+        await expect(line).toBeInViewport({ ratio: 1 });
+      }
       // …and the stage did not move or change size.
       expect(await stage.boundingBox(), "the stage box after the first compile").toEqual(before);
     });

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { replayFacts, stripAt } from "@chanmeng666/archlang-3d";
 import { describe as describeSuite, expect, it } from "vitest";
 import { describe, describeLevel } from "../../src/index.js";
 import {
@@ -111,8 +112,9 @@ describeSuite("against describe() of the shipped examples", () => {
     const src = example("garden-house");
     const whole = describe(src);
     const upper = describeLevel(whole, 2);
-    expect(factsLine(src, upper, 2)).toMatch(
-      new RegExp(`→ ${upper.totals.rooms} rooms · ${upper.totals.net_floor_area_m2} m² \\(net\\) · level 2$`),
+    expect(upper.totals.rooms).toBe(5);
+    expect(factsLine(src, upper, 2)).toBe(
+      `${sourceLines(src)} lines of ArchLang → 4 rooms · 1 other space (hall) · floor area ${upper.totals.net_floor_area_m2} m² (net, all spaces) · floor area ${upper.totals.floor_area_m2} m² (to wall centre lines, all spaces) · level 2`,
     );
   });
 
@@ -124,7 +126,10 @@ describeSuite("against describe() of the shipped examples", () => {
     const rooms = levels.reduce((n, l) => n + l.totals.rooms, 0);
     const net = Math.round(levels.reduce((n, l) => n + l.totals.net_floor_area_m2!, 0) * 100) / 100;
     const line = factsLineAll(src, levels);
-    expect(line).toBe(`${sourceLines(src)} lines of ArchLang → ${rooms} rooms · ${net} m² (net) · all 3 storeys`);
+    expect(rooms).toBe(12);
+    expect(line).toBe(
+      `${sourceLines(src)} lines of ArchLang → 9 rooms · 3 other spaces (halls, entry) · floor area ${net} m² (net, all spaces) · floor area 166.92 m² (to wall centre lines, all spaces) · all 3 storeys`,
+    );
     // describe()'s own top-level totals are the lowest storey's: the combined line is more.
     expect(rooms).toBeGreaterThan(whole.totals.rooms);
     expect(line).not.toMatch(/level \d/);
@@ -135,5 +140,131 @@ describeSuite("against describe() of the shipped examples", () => {
     const rotunda = d.rooms.find((r) => r.floor_circle)!;
     expect(sizeText(rotunda)).toBe(`⌀ ${Math.round(2 * rotunda.floor_circle!.r)} mm (centreline)`);
     for (const r of d.rooms.filter((x) => !x.floor_circle)) expect(sizeText(r)).toMatch(/^~\d+ × \d+ mm \(extent\)$/);
+  });
+});
+
+describeSuite("rooms and other spaces (RM9.610)", () => {
+  // The four storeys of #2458, as in the replay test. The 200 mm perimeter takes
+  // 100 mm off each side of each storey, so the net area is (75 − 4 × 0.2) × 2.8.
+  const floors = [
+    "circulation storage storage utility utility",
+    "bedroom circulation bath bath kitchen storage storage storage",
+    "bedroom bedroom bedroom circulation circulation kitchen storage storage storage",
+    "bedroom bedroom circulation",
+  ];
+  const house = [
+    'plan "House" { units mm',
+    ...floors.flatMap((floor, i) => {
+      const cells = floor.split(" ");
+      const w = cells.length * 3000;
+      return [
+        `level ${i + 1} {`,
+        `wall exterior thickness 200 { (0,0) (${w},0) (${w},3000) (0,3000) close }`,
+        ...cells.map((use, j) => `room at (${3000 * j},0) size 3000x3000 uses ${use}`),
+        "}",
+      ];
+    }),
+    "}",
+  ].join("\n");
+  const flat = (...cells: string[]) =>
+    ['plan "Flat" { units mm', ...cells.map((c, i) => `room at (${i * 1000},0) size 1000x1000 ${c}`), "}"].join("\n");
+  const mixed = flat("uses storage kitchen", "uses storage utility", "uses hall circulation");
+  const inferred = flat('label "Hall"', 'label "Entry"', 'label ""', 'label "书房"');
+  const garages = flat("uses garage", "uses storage", "uses garage");
+  const single = flat("uses garage", "uses utility", "uses storage", "uses entry", "uses circulation", "uses bath");
+  const plain = flat("uses kitchen storage", 'label ""');
+  const repeated = `plan "Repeat" { units mm
+    component bay() { room id=r at (0,0) size 1000x1000 label "门厅" uses entry }
+    place bay() as west at (0,0)
+    place bay() as east at (4000,0) rotate 90 mirror x
+    for i in 0..2 { room at (i*1000,3000) size 1000x1000 label "门厅" uses hall }
+  }`;
+  const crowded = `plan "No net total" { units mm
+    level 1 {
+      for i in 0..600 { wall partition thickness 10 { (i * 30 + 10, 100) (i * 30 + 10, 200) } }
+      room at (0,0) size 20000x1000 uses storage
+    }
+    level 2 { room at (0,0) size 2000x1000 uses living }
+  }`;
+
+  it("counts the reporter's four floors once each", () => {
+    expect(factsLineAll(house, describe(house).levels!)).toBe(
+      "39 lines of ArchLang → 10 rooms · 15 other spaces (halls, storage, utility) · floor area 207.76 m² (net, all spaces) · floor area 225 m² (to wall centre lines, all spaces) · all 4 storeys",
+    );
+  });
+
+  it("requires every use to qualify and counts hall plus circulation as one hall", () => {
+    expect(factsLine(mixed, describe(mixed), null)).toBe(
+      "5 lines of ArchLang → 1 room · 2 other spaces (hall, storage, utility) · floor area 3 m² (net, all spaces) · floor area 3 m² (to wall centre lines, all spaces)",
+    );
+  });
+
+  it("accepts inferred uses and keeps rooms with no use", () => {
+    const d = describe(inferred);
+    expect(d.rooms.map((r) => r.uses)).toEqual([["hall"], ["entry"], [], []]);
+    expect(factsLine(inferred, d, null)).toBe(
+      "6 lines of ArchLang → 2 rooms · 2 other spaces (hall, entry) · floor area 4 m² (net, all spaces) · floor area 4 m² (to wall centre lines, all spaces)",
+    );
+  });
+
+  it("omits both zero rooms and the word other for spaces alone", () => {
+    expect(factsLine(garages, describe(garages), null)).toBe(
+      "5 lines of ArchLang → 3 spaces (storage, garages) · floor area 3 m² (net, all spaces) · floor area 3 m² (to wall centre lines, all spaces)",
+    );
+  });
+
+  it("orders the kinds on a single floor without level blocks", () => {
+    expect(factsLine(single, describe(single), null)).toBe(
+      "8 lines of ArchLang → 1 room · 5 other spaces (hall, entry, storage, utility, garage) · floor area 6 m² (net, all spaces) · floor area 6 m² (to wall centre lines, all spaces)",
+    );
+  });
+
+  it("counts repeated labels, placed rooms and loop iterations separately", () => {
+    expect(factsLine(repeated, describe(repeated), null)).toBe(
+      "6 lines of ArchLang → 4 spaces (halls, entries) · floor area 4 m² (net, all spaces) · floor area 4 m² (to wall centre lines, all spaces)",
+    );
+  });
+
+  it("uses only the centreline sum if one storey lacks a net figure", () => {
+    const d = describe(crowded);
+    expect(factsLineAll(crowded, d.levels!)).toBe(
+      "7 lines of ArchLang → 1 room · 1 other space (storage) · floor area 22 m² (to wall centre lines, all spaces) · all 2 storeys",
+    );
+    expect(factsLine(crowded, describeLevel(d, 1), 1)).toBe(
+      "7 lines of ArchLang → 1 space (storage) · floor area 20 m² (to wall centre lines, all spaces) · level 1",
+    );
+  });
+
+  it("keeps every byte when all the spaces are rooms, including on a selected storey", () => {
+    expect(factsLine(plain, describe(plain), null)).toBe("4 lines of ArchLang → 2 rooms · 2 m² (net)");
+    const d = describe(crowded);
+    expect(factsLine(crowded, describeLevel(d, 2), 2)).toBe("7 lines of ArchLang → 1 room · 2 m² (net) · level 2");
+    const rooms = crowded.replace("uses storage", "uses bedroom");
+    expect(factsLineAll(rooms, describe(rooms).levels!)).toBe(
+      "7 lines of ArchLang → 2 rooms · 22 m² (centreline) · all 2 storeys",
+    );
+  });
+
+  it("matches the replay's actual counts, kind words and area labels on the same plans and views", () => {
+    for (const source of [house, mixed, inferred, garages, single, plain, repeated, crowded, example("townhouse")]) {
+      const d = describe(source);
+      expect(d.ok).toBe(true);
+      const storeys = d.levels?.map((l) => l.level) ?? [1];
+      const check = (line: string, view: number | "all") => {
+        const facts = replayFacts(source, { storeys, view });
+        if (!facts) throw new Error(`No replay facts for ${view} of ${d.plan}`);
+        const items = stripAt(facts, [], 1);
+        const counts = items.filter((i) => i.id === "rooms" || i.id === "other-spaces");
+        const areas = items.filter((i) => i.id === "area-net" || i.id === "area-centre");
+        // A rooms-only playground line has always shown just one area in its shorter wording.
+        const expected = [...counts, ...(facts.otherSpaces ? areas : [])].map((i) => i.text).join(" · ");
+        const body = line.split(" → ")[1]!.replace(/ · (level -?\d+|all \d+ storeys)$/, "");
+        expect(facts.otherSpaces ? body : body.split(" · ")[0]).toBe(expected);
+      };
+      if (d.levels) {
+        check(factsLineAll(source, d.levels), "all");
+        d.levels.forEach((l, i) => check(factsLine(source, l, l.level), i + 1));
+      } else check(factsLine(source, d, null), "all");
+    }
   });
 });
