@@ -1614,6 +1614,10 @@ const PARSE_ERRORS: { note: string; src: string }[] = [
     src: plan(`  schedule doors`),
   },
   {
+    note: "only the rooms chain can carry clear sizes",
+    src: plan(`  dims auto all clear`),
+  },
+  {
     note: "a size is WxH — `size 4000` alone is not one",
     src: plan(`  room id=r1 at (0,0) size 4000`),
   },

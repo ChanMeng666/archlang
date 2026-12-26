@@ -158,6 +158,7 @@ export function sheetExtents(
     }
     return cachedTags;
   };
+  if (autoDims === "rooms clear") chargeSteps(rooms.length);
   const sized = autoDims === "rooms clear" ? rooms.filter((r) => r._clearSize) : undefined;
   const pins = rooms.filter((room) => room.labelAt !== undefined);
   // Only an outlying pin can make sheet fit depend on the note. Reuse this decision at every scale.
@@ -182,6 +183,7 @@ export function sheetExtents(
     }
     const ext = (x: number, y: number): void => extendBounds(b, x, y);
     if (sized) {
+      chargeSteps(sized.length);
       for (const r of sized) textInkPoints(roomStampPrim(r, roomLabelAnchor(r), sizes, wording, ""), ext);
     }
     for (const dm of dims) {
