@@ -460,8 +460,7 @@ function spans(roof: RingByRoof, gap: GapEnds): boolean {
     gap.every((e) => {
       const other = roof.ends.get(endKey(e));
       return other?.reaches && !other.short && other.line === met.line;
-    }) &&
-    roof.pieces.some(({ points: [p, q] }) => p![axis] === at && q![axis] === at && p![o] <= lo && q![o] >= hi)
+    }) && roof.pieces.some(({ points: [p, q] }) => p![axis] === at && q![axis] === at && p![o] <= lo && q![o] >= hi)
   );
 }
 
