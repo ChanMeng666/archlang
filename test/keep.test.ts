@@ -23,7 +23,7 @@ import { nodeIo, parseArgs } from "../src/cli/io.js";
 import { codesOf } from "../src/finish.js";
 import { gainedCodes } from "../src/furnish.js";
 import { link } from "../src/import.js";
-import { compile, describe, format, lint, planToJson, repair } from "../src/index.js";
+import { compile, describe, format, lint, repair } from "../src/index.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { residualSign, transformKeep } from "./helpers/keep-d4.js";
@@ -973,8 +973,10 @@ suite("keep · round-1 probes", () => {
     }
   });
 
-  it("a keep inside a component is refused where it is written, placed or not", () => {
-    const src = plan(`  component bay() {\n    room id=r at (0,0) size 3000x3000\n    keep min clear r 2800\n  }`);
+  it("a stacked keep inside a component is refused where it is written, placed or not", () => {
+    const src = plan(
+      `  component bay() {\n    room id=r at (0,0) size 3000x3000\n    keep stacked r on levels 1 2\n  }`,
+    );
     expect(parse(src).diagnostics.map((d) => d.code)).toEqual(["E_KEEP_PLACEMENT"]);
   });
 

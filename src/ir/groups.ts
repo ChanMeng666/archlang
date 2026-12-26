@@ -106,7 +106,7 @@ export function deepestFirst(groups: readonly ResolveGroup[]): ResolveGroup[] {
  * `undefined` when `d` is not a descendant of `ancestor`. Walking the chain per
  * (group, descendant) pair is quadratic in the nesting, which place depth keeps small.
  */
-function relativeFrame(ancestor: Frame, d: Frame): Frame | undefined {
+export function relativeFrame(ancestor: Frame, d: Frame): Frame | undefined {
   const chain: Frame[] = [];
   let f: Frame | undefined = d;
   for (; f && f !== ancestor; f = f.parent) chain.push(f);

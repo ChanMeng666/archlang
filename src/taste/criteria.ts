@@ -35,7 +35,7 @@ import { segmentsOfWall } from "../geometry.js";
 import { type LatticePoint, latticeArea2, minAreaRect, minRectCost } from "../geometry/min-rect.js";
 import type { RDoor, ResolvedPlan, RFurniture, ROpening, ROutdoor, RRoofWindow, RRoom } from "../ir.js";
 import { keepStateOfIr } from "../ir/side-tables.js";
-import type { KeepResult } from "../keep.js";
+import { type KeepResult, planIdOf } from "../keep.js";
 import { definingItems } from "../lint/defining.js";
 import { capFirst, makeNaming, type NameableRoom, sizeWords } from "../naming.js";
 import { polygonLabelPoint, rectRing } from "../geometry/polygon.js";
@@ -2309,8 +2309,11 @@ function r39Kept(s: TasteStorey, work: Work): R39Kept {
   keeps.forEach((k, i) => {
     work.n++;
     if (k.node.form !== "equal" || !k.holds) return;
-    const byRoom = named[k.node.measure];
-    for (const t of k.targets) {
+    // A component's keep names its own rooms and measures: a quarter-turn stands its widths down the page.
+    const quarter = k.frame !== undefined && k.frame.a === 0;
+    const byRoom = named[quarter ? (k.node.measure === "width" ? "depth" : "width") : k.node.measure];
+    for (const own of k.targets) {
+      const t = planIdOf(k, own);
       work.n++;
       const list = byRoom.get(t);
       if (list === undefined) byRoom.set(t, [i]);
@@ -2334,7 +2337,8 @@ function r39Kept(s: TasteStorey, work: Work): R39Kept {
           work.n++;
           if (walked.has(i)) continue;
           walked.add(i);
-          for (const t of keeps[i]!.targets) {
+          for (const own of keeps[i]!.targets) {
+            const t = planIdOf(keeps[i]!, own);
             work.n++;
             if (cls.has(t)) continue;
             cls.set(t, c);

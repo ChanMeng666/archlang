@@ -466,6 +466,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `intent-feasibility.ts` | Infeasibility of a brief's stated numbers: the arithmetic that makes "this brief is impossible" checkable, before any plan exists. | none |
 | `intent.ts` | The intent channel — author-time checking of a brief's INTENT against a plan. | charges the step meter |
 | `ir.ts` | Intermediate representation + `resolve(ast)`. | charges the step meter |
+| `keep-forms.ts` | Which keep forms are the whole plan's. A leaf, read by the parser and the resolver, so parsing one never loads the measures (`src/keep.ts`). | none |
 | `keep-mm.ts` | A keep's half-lattice count as the number a fact carries. Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads one. | none |
 | `keep-refs.ts` | The ids a `keep` reads, for `describe --facts keeps` and `impact`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `keep-rows.ts` | A keep's result as the rows of `validate --json` (`src/keep-validate.ts`), `impact` and (through `src/keep-summary.ts`) `describe()`: the numbers a row prints and what a site keep adds to it (ADR 0038). Apart because the playground's… | none |
@@ -888,6 +889,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `checks.ts` | The resolver's cross-element checks, run once every coordinate is final: the number domain (`E_NON_FINITE`, `E_OUT_OF_RANGE`; the element is dropped), the drawn sizes a plan's settings scale (a hatch tile, the heaviest pen), the empty… | none |
 | `expand.ts` | Expansion, the first stage of `resolve()`: a plan body (`let`, assignment, `set`, `for`/`if`/ `while`, component calls, `place`d instances, `strip`, `zone`, `keep`) flattened into the element stream ({@link Entry}) the resolver works on… | charges the step meter |
 | `groups.ts` | Resolution groups and the per-element bookkeeping around them: the expanded stream partitioned by `place` frame (one group per instance, the root last), an instance's view of its descendants, the pre-charge for wall-deriving statements… | none |
+| `instance-keeps.ts` | What the keeps a component's body wrote are measured against (plan-soundness PS4.8): one `place`d instance as its own group resolved it, in its LOCAL frame and names, with what its nested instances drew carried into that frame. | charges the step meter |
 | `shared-statements.ts` | Which statements of a multi-storey plan are drawn on more than one storey (RM9.524). | none |
 | `sheet.ts` | The sheet, decided in `resolve()`: the two extents a fit is measured on, the storey as drawn ({@link drawnView}), the `paper` + scale resolved into a {@link ResolvedSheet}, and its reports (`W_SCALE_OVERFLOW`, `W_DRAWING_OVERFLOW`, and… | none |
 | `side-table-reads.ts` | What `describe()`, Plan JSON, `repair()` and the tests read of the side tables (`./side-tables.ts`, which `src/ir.ts` writes). Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing reads… | none |

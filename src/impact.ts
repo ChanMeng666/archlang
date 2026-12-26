@@ -221,7 +221,7 @@ import { isPluginElement } from "./ir/side-tables.js";
 import { lex } from "./lexer.js";
 import type { ResolvedLevel } from "./ir.js";
 import { keepResultsOf } from "./ir/side-table-reads.js";
-import type { KeepAt, KeepResult } from "./keep.js";
+import { type KeepAt, type KeepResult, planIdOf } from "./keep.js";
 import { mmNumber } from "./keep-mm.js";
 import { keepResidualNumber } from "./keep-rows.js";
 import { keepHalfOf } from "./keep-summary.js";
@@ -437,6 +437,8 @@ export interface KeepImpact {
   /** Which keep of this text on its storey it is, from 1 in source order (a `for` loop's repeats
    *  are told apart by it; the match key with the storey and the text). */
   occurrence: number;
+  /** The `place`d instance it was checked in, when a component's body wrote it. */
+  instance?: string;
   /** The reported residual in mm on each side it exists on (`before` absent when added,
    *  `after` absent when removed). */
   residual_mm: { before?: number; after?: number };
@@ -2573,7 +2575,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
   ): Array<{ key: string; base: string; n: number; r: KeepResult }> => {
     const seen = new Map<string, number>();
     return (rs ?? []).map((r) => {
-      const base = `${r.level ?? ""}\u0000${r.keep}`;
+      const base = `${r.level ?? ""}\u0000${r.instance ?? ""}\u0000${r.keep}`;
       const n = seen.get(base) ?? 0;
       seen.set(base, n + 1);
       return { key: `${base}\u0000${n}`, base, n, r };
@@ -2590,7 +2592,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
     const out: string[] = [];
     const levels = r.levels ?? [r.level];
     for (const ref of keepRefsOf(r.node)) {
-      const name = ref.t === "axis" ? `axis ${ref.label}` : ref.t === "room" ? ref.room : ref.id;
+      const name = ref.t === "axis" ? `axis ${ref.label}` : planIdOf(r, ref.t === "room" ? ref.room : ref.id);
       if (out.includes(name)) continue;
       const moved =
         ref.t === "axis"
@@ -2633,6 +2635,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
       grade,
       ...(r.level !== undefined ? { level: r.level } : {}),
       occurrence: x.n + 1,
+      ...(r.instance !== undefined ? { instance: r.instance } : {}),
       residual_mm: residual,
       ...(r.ratio ? { unit: "ratio" as const } : {}),
       ...(unknown ? { unknown } : {}),
@@ -2737,7 +2740,8 @@ function keepLine(k: KeepImpact, named: string): string {
   const grade = typeof k.grade === "string" ? k.grade : `${k.grade.before} → ${k.grade.after}`;
   const level = k.level !== undefined ? `, level ${k.level}` : "";
   const occurrence = k.occurrence > 1 ? `, occurrence ${k.occurrence}` : "";
-  return `  keep ${named} (${grade}${level}${occurrence}): ${residual}${where}${others}${outsideNote}`;
+  const instance = k.instance !== undefined ? `, in ${k.instance}` : "";
+  return `  keep ${named} (${grade}${level}${instance}${occurrence}): ${residual}${where}${others}${outsideNote}`;
 }
 
 // ---------------------------------------------------------------------------------------

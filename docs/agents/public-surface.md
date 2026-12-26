@@ -1165,7 +1165,7 @@ Totals: 812 exports (265 values, 547 types), 494 flagged (68 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `measuredKeeps` | value | `packages/mcp` |
+| `measuredKeeps` | value | `packages/mcp`, `test` |
 
 ## `src/refactor.ts`
 

@@ -4867,8 +4867,15 @@ the four kinds stay in the report below.
 | `accTitle`, `accDescr` | the accessible title and description |
 | `extension` | an element of a plugin's own kind (`planToJson(src, { plugins })`): one row per kind and storey, `text` its keyword, `ids` its elements; the document has no row for it. A plugin that replaces a built-in kind is treated as that kind: reported under its row when the kind is not projected, otherwise projected from the built-in's resolved shape, which only a replacement that keeps the built-in's `resolve` is sure to have |
 
-**Where a keep may stand.** In the plan or a `level` block, inside `for`, `if` and `zone`. Not
-inside a `component` (it would be checked once per instance, in its own frame): `E_KEEP_PLACEMENT`.
+**Where a keep may stand.** In the plan or a `level` block, inside `for`, `if` and `zone`, or in
+a `component`. A keep in a component is checked once in each `place`d instance, against that
+instance alone: its names are the component's own (`r.left`, not `west.r.left`), and so are its
+directions and lengths, whichever way the instance is turned or mirrored. `min clear` counts every
+wall of the storey that cuts the room. The warning and the `keeps` row name the `instance`; where an
+instance is turned or mirrored the hint says which way the difference runs on the page. Each instance
+counts toward the limit of 1,000. In a component called without `place` the keep is checked in the
+plan that calls it. A component's keep cannot read an `axis` when placed, nor be `stacked` or `site`:
+`E_KEEP_PLACEMENT`.
 `stacked` compares storeys, so it sits at the root of a multi-storey plan; every other form sits
 in the storey it measures. Refusals are compile errors: `E_KEEP_TARGET` (unknown, auto-id'd or
 unplaced target, undeclared axis, missing level), `E_KEEP_MEASURE` (no such measure: a polygon or

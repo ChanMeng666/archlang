@@ -1,0 +1,386 @@
+/**
+ * A `keep` in a component's body (plan-soundness PS4.8, ADR 0033): checked once in each `place`d
+ * instance, in the component's own frame, and reported on that instance. The oracle is the body
+ * compiled as a plan of its own: an instance measures what that plan measures, under every frame.
+ */
+import { describe as suite, expect, it } from "vitest";
+import {
+  compile,
+  describe,
+  impact,
+  lint,
+  nextDiagnostic,
+  measuredKeeps,
+  parse,
+  planFromJson,
+  planToJson,
+} from "../src/index.js";
+import { rename } from "../src/lsp.js";
+import { blankKeeps } from "./helpers/keep-harness.js";
+
+/** One keep of each form a component may write, some broken, on a body that is not symmetric. */
+const BODY = `    wall id=s exterior thickness 200 { (0,0) (5000,0) (5000,3000) (0,3000) close }
+    wall id=p partition thickness 100 { (3000,0) (3000,3000) }
+    wall id=o partition thickness 100 { (0,4000) (3000,5000) }
+    wall id=o2 partition thickness 100 { (0,4600) (3000,5600) }
+    room id=r at (0,0) size 3000x3000 label "Den"
+    room id=q at (3000,0) size 2000x2400 label "Nook"
+    door id=d at (3000,1000) width 800 wall partition hinge left swing in
+    window id=n at (1000,0) width 1200 wall exterior
+    furniture sofa id=f at (300,300) size 1800x800
+    keep align r.right q.left p
+    keep align r.bottom q.bottom
+    keep fixed r.left at 100
+    keep fixed q.bottom at 2400
+    keep offset d from r.top 900
+    keep offset q.right from r.left 5250 soft
+    keep offset f from r.left 1200
+    keep offset o2 from o 500
+    keep equal width r q
+    keep equal depth r q advisory
+    keep equal width d n
+    keep min clear q 1900
+    keep min clear r 2000
+`;
+const placed = (places: string, body = BODY, rest = "") =>
+  `plan "P" {\n  component bay() {\n${body}  }\n${places}\n${rest}}\n`;
+const FRAMES = ["", " rotate 90", " rotate 180", " rotate 270", " mirror x", " mirror y"].flatMap((f) =>
+  f.includes("mirror") ? [f, `${f} rotate 90`] : [f],
+);
+const keeps = (src: string) => describe(src).keeps ?? [];
+const broken = (src: string) => compile(src).diagnostics.filter((d) => d.code === "W_KEEP_VIOLATED");
+const errors = (src: string) => compile(src).diagnostics.filter((d) => d.severity === "error");
+
+suite("a component's keeps, against the body compiled as a plan", () => {
+  const alone = `plan "P" {\n${BODY}}\n`;
+  const want = keeps(alone);
+
+  it("the oracle has thirteen keeps, of both verdicts", () => {
+    expect(errors(alone)).toEqual([]);
+    expect(want).toHaveLength(13);
+    expect(want.filter((k) => !k.holds).length).toBeGreaterThanOrEqual(6);
+    expect(want.filter((k) => k.holds).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each(FRAMES)("`place …%s`: the same residuals, each named by its instance", (frame) => {
+    const src = placed(`  place bay() as u at (-7000,12000)${frame.replace(/( mirror .)( rotate 90)/, "$2$1")}`);
+    expect(errors(src)).toEqual([]);
+    expect(keeps(src)).toEqual(
+      want.map(({ keep, form, grade, ...rest }) => ({ keep, form, grade, instance: "u", ...rest })),
+    );
+    expect(broken(src).map((d) => [d.instance, d.component])).toEqual(
+      want.filter((k) => !k.holds && k.grade === "hard").map(() => ["u", "bay"]),
+    );
+  });
+
+  it("says which way the difference runs on the page only where the instance is turned", () => {
+    // `r.left` stands 100 left of where the keep holds it, in the component's own frame.
+    const way = (frame: string) =>
+      broken(
+        placed(
+          `  place bay() as u at (9000,9000)${frame}`,
+          "    room id=r at (0,0) size 3000x3000\n    keep fixed r.left at 100\n",
+        ),
+      )[0]!.hints!.at(-1);
+    expect(way("")).toMatch(/^Nothing was moved/);
+    expect(way(" rotate 90")).toMatch(/the difference runs up\.$/);
+    expect(way(" rotate 180")).toMatch(/the difference runs right\.$/);
+    expect(way(" rotate 270")).toMatch(/the difference runs down\.$/);
+    expect(way(" mirror x")).toMatch(/the difference runs right\.$/);
+    expect(way(" mirror y")).toMatch(/the difference runs left\.$/);
+  });
+
+  it("draws and reads as the plan without its keeps", () => {
+    const src = placed("  place bay() as u at (0,0)\n  place bay() as v at (9000,0) mirror x");
+    const bare = blankKeeps(src);
+    expect(compile(src).svg).toBe(compile(bare).svg);
+    expect(lint(src)).toEqual(lint(bare));
+    const { keeps: _, ...rest } = describe(src);
+    // The report counts the keeps' own warnings; every other fact is the bare plan's.
+    const facts = (d: object) => JSON.stringify({ ...d, diagnostics: 0, warnings: 0, summary: 0 });
+    expect(facts(rest)).toBe(facts(describe(bare)));
+  });
+});
+
+suite("which instance", () => {
+  const two = (w: string, e: string) =>
+    `plan "P" {
+  component bay(w) {
+    room id=r at (0,0) size w x 3000
+    keep fixed r.right at 4000
+  }
+  place bay(${w}) as west at (0,0)
+  place bay(${e}) as east at (9000,0)
+}
+`;
+
+  it("one statement, two instances: only the one that breaks it is reported, at its own `place`", () => {
+    const src = two("4000", "4500");
+    const [d, ...more] = broken(src);
+    expect(more).toEqual([]);
+    expect(d).toMatchObject({ instance: "east", component: "bay" });
+    expect(src.slice(d!.span!.start, d!.span!.end)).toBe("keep fixed r.right at 4000");
+    expect(d!.relatedSpans!.map((r) => src.slice(r.span.start, r.span.end))).toEqual([
+      "place bay(4500) as east at (9000,0)",
+    ]);
+    expect(keeps(src).map((k) => [k.instance, k.holds, k.residual_mm])).toEqual([
+      ["west", true, 0],
+      ["east", false, 500],
+    ]);
+    expect(nextDiagnostic({ diagnostics: compile(src).diagnostics })).toMatchObject({ instance: "east" });
+  });
+
+  it("the message names the room where the plan shows it", () => {
+    const [w, e] = broken(two("4500", "4500"));
+    expect(w!.message).toContain("the room on the left of the plan");
+    expect(e!.message).toContain("the room on the right of the plan");
+  });
+
+  it("a broken soft keep of an instance is next, with its instance", () => {
+    const src = two("4000", "4500").replace("at 4000\n", "at 4000 soft\n");
+    expect(broken(src)).toEqual([]);
+    expect(nextDiagnostic({ diagnostics: [], keeps: measuredKeeps(src)! })).toMatchObject({
+      code: "W_KEEP_VIOLATED",
+      instance: "east",
+    });
+  });
+
+  it("impact tells the instances apart", () => {
+    const r = impact(two("4000", "4000"), two("4000", "4500"));
+    expect(r.keeps!.broke).toMatchObject([
+      { instance: "east", occurrence: 1, residual_mm: { before: 0, after: 500 }, changed: ["east.r"] },
+    ]);
+    expect(r.keeps!.unchanged_count).toBe(1);
+    expect(r.summary.join("\n")).toContain("(hard, in east)");
+  });
+
+  it("two storeys that place one component each measure their own", () => {
+    const src = `plan "P" {
+  component bay(w) {
+    room id=r at (0,0) size w x 3000
+    keep fixed r.right at 4000
+  }
+  level 1 { place bay(4000) as u at (0,0) }
+  level 2 { place bay(4200) as u at (0,0) }
+}
+`;
+    expect(keeps(src).map((k) => [k.level, k.instance, k.residual_mm])).toEqual([
+      [1, "u", 0],
+      [2, "u", 200],
+    ]);
+    expect(broken(src).map((d) => [d.level, d.instance])).toEqual([[2, "u"]]);
+  });
+});
+
+suite("scope", () => {
+  it("a nested instance is read by its local name; the plan's own ids are not", () => {
+    const nest = (target: string) => `plan "P" {
+  component leaf() {
+    room id=r at (0,0) size 2000x1000
+    column id=c at (0,0) size 200x200
+    door id=d at (500,0) width 800 wall w hinge left swing in
+    wall id=w partition thickness 100 { (0,0) (2000,0) }
+  }
+  component pair() {
+    place leaf() as a at (0,0)
+    place leaf() as b at (3000,500) rotate 90
+    keep offset ${target} from a.r.left 1000
+  }
+  place pair() as u at (10000,10000) mirror x
+  room id=root at (0,0) size 3000x3000
+}
+`;
+    expect(errors(nest("b.r.left"))).toEqual([]);
+    // Turned a quarter, `leaf`'s 1000 of depth runs left of its origin: 2000 to 3000.
+    expect(keeps(nest("b.r.left"))).toMatchObject([{ instance: "u", residual_mm: 1000 }]);
+    // Its door stands at (500,0) of the leaf, so 3000 across.
+    expect(keeps(nest("b.d"))).toMatchObject([{ instance: "u", residual_mm: 2000 }]);
+    const [d, ...more] = errors(nest("root.left"));
+    expect(more).toEqual([]);
+    expect(d).toMatchObject({ code: "E_KEEP_TARGET", instance: "u" });
+  });
+
+  it("reads through an instance that draws nothing itself", () => {
+    const src = `plan "P" {
+  component leaf() { room id=r at (0,0) size 2000x1000 }
+  component mid() { place leaf() as b at (0,300) }
+  component top() {
+    place mid() as a at (200,0) rotate 90
+    keep fixed a.b.r.right at 0
+    keep min clear a.b.r 1000
+  }
+  place top() as u at (0,0)
+}
+`;
+    expect(errors(src)).toEqual([]);
+    // (0,300) turned a quarter is (-300,0): the leaf's near edge stands at 200 - 300.
+    expect(keeps(src).map((k) => [k.residual_mm, k.measured_mm])).toEqual([
+      [-100, undefined],
+      [0, 1000],
+    ]);
+  });
+
+  it("min clear counts the plan's walls that cut the room, as the same keep at plan level does", () => {
+    const src = `plan "P" {
+  component bay() {
+    room id=r at (0,0) size 4000x3000
+    keep min clear r 2800
+  }
+  place bay() as u at (0,0) rotate 90
+  wall exterior thickness 400 { (0,0) (0,4000) }
+  keep min clear u.r 2800
+}
+`;
+    const [a, b] = keeps(src);
+    expect(a).toMatchObject({ instance: "u", measured_mm: 2800, residual_mm: 0 });
+    expect(b).toMatchObject({ measured_mm: 2800, residual_mm: 0 });
+  });
+
+  it("a loop's passes and an `if` in the body are each measured, in order", () => {
+    const src = placed(
+      "  place bay() as u at (0,0)\n  place bay() as v at (9000,0)",
+      `    room id=r at (0,0) size 3000x3000
+    for i in 0..2 { keep fixed r.right at 3000 - 100 * i }
+    if 1 > 2 { keep fixed r.right at 1 }
+`,
+      "  keep fixed u.r.left at 0\n",
+    );
+    expect(keeps(src).map((k) => [k.instance, k.residual_mm])).toEqual([
+      ["u", 0],
+      ["u", 100],
+      ["v", 0],
+      ["v", 100],
+      [undefined, 0],
+    ]);
+  });
+
+  it("a bare call's keep is the caller's: plan names, plan coordinates, no instance", () => {
+    const src = `plan "P" {
+  axes { x at 0, 4000 }
+  component bay() {
+    room id=r at (4000,0) size 3000x3000
+    keep align axis 2 r.left
+    keep fixed r.right at 7100
+  }
+  bay()
+}
+`;
+    expect(errors(src)).toEqual([]);
+    expect(keeps(src).map((k) => ["instance" in k, k.residual_mm])).toEqual([
+      [false, 0],
+      [false, -100],
+    ]);
+    expect(broken(src)[0]).not.toHaveProperty("instance");
+  });
+
+  it("a component nobody places checks nothing", () => {
+    const src = placed("  room id=x at (0,0) size 3000x3000");
+    expect(errors(src)).toEqual([]);
+    expect("keeps" in describe(src)).toBe(false);
+  });
+});
+
+suite("refusals", () => {
+  const refused = (keep: string, plan = "") =>
+    errors(
+      `plan "P" {\n${plan}  component bay() {\n    room id=r at (0,0) size 3000x3000\n    room at (0,3000) size 3000x3000\n    ${keep}\n  }\n  place bay() as u at (0,0)\n  place bay() as v at (9000,0)\n}\n`,
+    ).map((d) => [d.code, d.instance]);
+
+  it.each(["keep stacked r on levels 1 2", "keep site coverage max 50%"])("%s, once, where it is written", (k) => {
+    expect(refused(k)).toEqual([["E_KEEP_PLACEMENT", undefined]]);
+  });
+  it.each<[string, string]>([
+    ["keep align axis 1 r.left", "E_KEEP_PLACEMENT"],
+    ["keep fixed nobody.left at 0", "E_KEEP_TARGET"],
+    ["keep fixed u.r.left at 0", "E_KEEP_TARGET"],
+    ["keep fixed room_2.left at 0", "E_KEEP_TARGET"],
+    ["keep fixed r.west at 0", "E_DATUM_COMPASS"],
+    ["keep fixed r at 0", "E_KEEP_MEASURE"],
+    ["keep min clear r 0", "E_KEEP_VALUE"],
+  ])("%s, once for each instance", (k, code) => {
+    expect(refused(k, "  north up\n  axes { x at 0 }\n")).toEqual([
+      [code, "u"],
+      [code, "v"],
+    ]);
+  });
+
+  it("every instance counts toward the limit of keeps", () => {
+    const src = placed(
+      "  for i in 0..2 { place bay() as u at (0,0) }",
+      "    room id=r at (0,0) size 3000x3000\n    for i in 0..1001 { keep fixed r.left at 0 }\n",
+    );
+    expect(errors(src).map((d) => d.code)).toContain("E_KEEP_LIMIT");
+  });
+});
+
+suite("what reads a plan's keeps", () => {
+  it("Plan JSON holds them in the component's body, and they come back measured alike", () => {
+    const src = placed("  place bay() as u at (0,0)\n  place bay() as v at (9000,0) rotate 90 mirror x");
+    const p = planToJson(src);
+    expect("droppedKeeps" in p).toBe(false);
+    expect("keeps" in p.json!).toBe(false);
+    expect(p.json!.components!.map((c) => [c.body.keeps!.length, c.variants])).toEqual([[13, undefined]]);
+    const back = planFromJson(p.json);
+    expect(back.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(keeps(back.source!)).toEqual(keeps(src));
+    expect(compile(back.source!).svg).toBe(compile(src).svg);
+  });
+
+  it("instances whose keeps differ are variants", () => {
+    const src = `plan "P" {
+  component bay(k) {
+    room id=r at (0,0) size 3000x3000
+    keep fixed r.right at k
+  }
+  place bay(3000) as u at (0,0)
+  place bay(3100) as v at (9000,0)
+}
+`;
+    const { json } = planToJson(src);
+    expect(json!.instances!.map((i) => i.variant)).toEqual([undefined, 1]);
+    expect(keeps(planFromJson(json).source!).map((k) => k.residual_mm)).toEqual([0, -100]);
+  });
+
+  it("`--facts depends` reads the instance's own elements, and claims nothing across frames", () => {
+    const src = `plan "P" {
+  let W = 3000
+  component bay() {
+    room id=r at (0,0) size 3000x3000
+    keep fixed r.left at 0
+    keep fixed r.left at 0
+  }
+  place bay() as u at (W,0)
+  keep fixed u.r.left at 3000
+}
+`;
+    const rows = describe(src, { facts: ["depends"] }).depends!.keeps!;
+    expect(rows.map((k) => [k.instance, k.constrains, k.redundant?.by, k.conflicts])).toEqual([
+      ["u", ["W"], undefined, undefined],
+      ["u", ["W"], ["keep fixed r.left at 0 (in u)"], undefined],
+      [undefined, ["W"], undefined, undefined],
+    ]);
+  });
+
+  it("renaming a component's room renames its keep, and the plan's room of that name leaves it", () => {
+    const src = `plan "P" {
+  component bay() {
+    room id=main at (0,0) size 3000x3000 label "Bay"
+    keep fixed main.left at 0
+  }
+  room id=main at (9000,0) size 3000x3000 label "Shed"
+  place bay() as u at (0,0)
+  place bay() as v at (4000,0)
+}
+`;
+    const apply = (at: number) => {
+      const edits = [...rename(src, at, "hall")!].sort((a, b) => b.span.start - a.span.start);
+      return edits.reduce((s, e) => s.slice(0, e.span.start) + e.newText + s.slice(e.span.end), src);
+    };
+    const inBody = apply(src.indexOf("main at (0,0)"));
+    expect(inBody).toContain("keep fixed hall.left at 0");
+    expect(inBody).toContain("room id=main at (9000,0)");
+    const inPlan = apply(src.indexOf("main at (9000,0)"));
+    expect(inPlan).toContain("keep fixed main.left at 0");
+    expect(parse(inPlan).diagnostics).toEqual([]);
+  });
+});

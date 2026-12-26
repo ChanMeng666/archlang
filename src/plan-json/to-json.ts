@@ -901,7 +901,12 @@ export function planToJson(
   // The keeps each storey's document holds, one row for each one measured there.
   let carriedKeeps = 0;
   const keepsOf = (s: ResolvedPlan): KeepJson[] => {
-    const rows = (keepResultsOf(s, []) ?? []).flatMap((r) => keepToJson(r, carriedOf.get(s) !== undefined) ?? []);
+    const c = carriedOf.get(s);
+    const rows = (keepResultsOf(s, []) ?? []).flatMap((r) =>
+      r.instance === undefined ? (keepToJson(r, c !== undefined) ?? []) : [],
+    );
+    // A component's keeps are in the body of the instance they were measured in.
+    carriedKeeps += c?.keeps ?? 0;
     carriedKeeps += rows.length;
     return rows;
   };
@@ -1016,6 +1021,8 @@ export function planToJson(
 export interface CarriedInstances {
   components: ComponentJson[];
   instances: InstanceJson[];
+  /** How many measured keeps the bodies hold, one per instance they were measured in. */
+  keeps: number;
 }
 
 /**
@@ -1054,6 +1061,16 @@ function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnos
       `the plan nests a \`place\` ("${nested.name}"), and Plan JSON's component record holds one level of instances`,
     );
   const bodies = instanceBodiesOf(ir);
+  // The keeps a component's body wrote, as each instance measured them (PS4.8).
+  const keepsIn = new Map<string, KeepJson[]>();
+  let kept = 0;
+  for (const r of keepResultsOf(ir, []) ?? []) {
+    const k = r.instance === undefined ? undefined : keepToJson(r, false);
+    if (!k) continue;
+    const list = keepsIn.get(r.instance!);
+    if (list) list.push(k);
+    else keepsIn.set(r.instance!, [k]);
+  }
   // One record per component, in the order first placed. Instances that resolve to other bodies
   // (other arguments) are its `variants`, in the order first placed, and each such instance says
   // which (`variant`, counted from 1); the first body needs no number.
@@ -1067,7 +1084,9 @@ function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnos
       return refuse(
         `component "${p.component}" comes in through an \`import\`, and Plan JSON carries only a component written in the compiled file`,
       );
-    const body = bodyJson(ir, own.local);
+    const keeps = keepsIn.get(p.name) ?? [];
+    kept += keeps.length;
+    const body = bodyJson(ir, own.local, keeps);
     const key = placedKey(body);
     let seen = keysOf.get(p.component);
     if (seen === undefined) {
@@ -1091,7 +1110,7 @@ function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnos
       ...(p.mirror ? { mirror: p.mirror } : {}),
     });
   }
-  return { components, instances };
+  return { components, instances, keeps: kept };
 }
 
 /**
@@ -1106,7 +1125,7 @@ function placedKey(body: PlanBodyJson): string {
 
 /** One instance's LOCAL elements as a {@link PlanBodyJson}: projected exactly as the root is
  *  (they carry no `_instance`, so their relational clauses are kept as written). */
-function bodyJson(ir: ResolvedPlan, local: readonly ResolvedElement[]): PlanBodyJson {
+function bodyJson(ir: ResolvedPlan, local: readonly ResolvedElement[], keeps: KeepJson[]): PlanBodyJson {
   const walls = local.filter((e): e is RWall => e.kind === "wall" && e.points.length > 0);
   const j = resolvedToJson({ ...ir, elements: [...local], walls, drawn: undefined, instances: undefined });
   return {
@@ -1119,5 +1138,6 @@ function bodyJson(ir: ResolvedPlan, local: readonly ResolvedElement[]): PlanBody
     ...(j.columns ? { columns: j.columns } : {}),
     ...(j.outdoor ? { outdoor: j.outdoor } : {}),
     ...(j.fences ? { fences: j.fences } : {}),
+    ...(keeps.length > 0 ? { keeps } : {}),
   };
 }

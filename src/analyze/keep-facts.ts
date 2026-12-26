@@ -71,7 +71,7 @@ import type { KeepGrade, KeepRef, PlanNode, Statement } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { type Expr, tryChargeSteps } from "../expr.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
-import { isSiteKeep, type KeepResult } from "../keep.js";
+import { isSiteKeep, type KeepResult, planIdOf } from "../keep.js";
 import { mmNumber } from "../keep-mm.js";
 import { keepHalfOf } from "../keep-summary.js";
 import { keepRefsOf } from "../keep-refs.js";
@@ -94,6 +94,9 @@ export interface KeepFact {
   /** The keep as `arch fmt` prints it, without `keep` and the grade. */
   keep: string;
   level?: number;
+  /** The `place`d instance it was checked in, when a component's body wrote it (`targets` are then the
+   *  component's own names). */
+  instance?: string;
   /** Its `targets`, and what `implied`, `redundant`, `redundant_by_weaker` and `conflicts` quote, did not
    *  fit in the budget: `targets` is empty and those are absent, which does not say there is none. */
   omitted?: "budget";
@@ -568,8 +571,11 @@ export function keepFacts(
 
   for (const r of keeps) {
     const node = r.node;
-    const lv = r.level ?? "";
-    const label = `keep ${r.keep}`;
+    // A component's keep names its own elements, on its own axes: its nodes are its instance's alone, so
+    // nothing is claimed between it and a keep of the plan or of another instance.
+    const lv = r.instance === undefined ? (r.level ?? "") : `${r.level ?? ""}@${r.instance}`;
+    const origin = r.instance === undefined ? "origin" : `origin@${r.instance}`;
+    const label = `keep ${r.keep}${r.instance === undefined ? "" : ` (in ${r.instance})`}`;
     const rank = GRADE_RANK[r.grade];
     const refs = keepRefsOf(node);
     const st = storeyOf(r.level);
@@ -587,10 +593,10 @@ export function keepFacts(
               : [];
     const valueNames = namesIn(valueExprs);
     for (const n of valueNames) own.add(n);
-    for (const n of conditions.get(spanKey(node.span, undefined) ?? "") ?? []) own.add(n);
+    for (const n of conditions.get(spanKey(node.span, r.file) ?? "") ?? []) own.add(n);
     const idsOf = (ref: KeepRef): string[] => (ref.t === "room" ? [ref.room] : ref.t === "el" ? [ref.id] : []);
     for (const ref of refs) if (ref.t === "axis") for (const n of axisNamesOf(ref.label)) own.add(n);
-    const targetIds = refs.flatMap(idsOf);
+    const targetIds = refs.flatMap(idsOf).map((id) => planIdOf(r, id));
     const onStoreys = node.form === "stacked" ? (r.levels ?? []).map((l) => storeyOf(l)) : [st];
     const reached = [withChains(own)];
     for (const s of onStoreys) if (s) reached.push(indexOn(s).closure(targetIds));
@@ -616,7 +622,7 @@ export function keepFacts(
     const lineNode = (ref: KeepRef): string => {
       if (ref.t === "axis") return `axis|${ref.label}`;
       if (ref.t === "room") return `${lv}|${ref.room}.${COMPASS_DATUM_ALIASES[ref.word] ?? ref.word}`;
-      const isWall = ix?.walls.has(ref.id) === true && !ix.others.has(ref.id);
+      const isWall = ix?.walls.has(planIdOf(r, ref.id)) === true && !ix.others.has(planIdOf(r, ref.id));
       return isWall ? `${lv}|${ref.id}#${ref.segment ?? 0}` : `${lv}|${ref.id}@${axisWord}`;
     };
     const equations: { eq: Equation; text: string[]; axis: string }[] = [];
@@ -659,7 +665,7 @@ export function keepFacts(
       case "fixed":
         if (literalValue)
           equations.push({
-            eq: eq(lineNode(node.datum), `origin|${axisWord}`, keepHalfOf(r.value!)),
+            eq: eq(lineNode(node.datum), `${origin}|${axisWord}`, keepHalfOf(r.value!)),
             text: [keepRefText(node.datum)],
             axis: axisWord,
           });
@@ -698,6 +704,7 @@ export function keepFacts(
     const row: KeepFact = {
       keep: r.keep,
       ...(r.level !== undefined ? { level: r.level } : {}),
+      ...(r.instance !== undefined ? { instance: r.instance } : {}),
       targets: r.targets,
       constrains,
       ...(constrainsOmitted ? { constrains_omitted: "budget" as const } : {}),
@@ -806,6 +813,7 @@ function ordered(r: KeepFact): KeepFact {
   const {
     keep,
     level,
+    instance,
     omitted,
     targets,
     constrains,
@@ -824,6 +832,7 @@ function ordered(r: KeepFact): KeepFact {
   return {
     keep,
     ...(level !== undefined ? { level } : {}),
+    ...(instance !== undefined ? { instance } : {}),
     ...(omitted ? { omitted } : {}),
     targets,
     constrains,

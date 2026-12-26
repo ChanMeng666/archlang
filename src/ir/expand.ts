@@ -149,7 +149,7 @@ interface ExpandCtx {
   plan?: PlanSets | undefined;
   /** The keeps one resolution expands (ADR 0033), shared BY REFERENCE across every call. */
   keeps: KeepSink;
-  /** Where a `keep` met here stands: a component body refuses it (`E_KEEP_PLACEMENT`). */
+  /** Where a `keep` met here stands: a component body refuses the plan's own forms (`E_KEEP_PLACEMENT`). */
   keepPlace: KeepPlace;
   /** Set, shared BY REFERENCE, when a `for`, `if` or `while` expanded nothing because its
    *  iterable or condition was the error value (AF3): what it would have written is missing for
@@ -772,7 +772,7 @@ function expandScopeFrame(
       case "keep":
         // A declared invariant (ADR 0033): its values are evaluated here, in this scope, and the
         // record is measured once the storey has resolved. It yields no element.
-        expandKeep(stmt, ectx.keepPlace, (e) => keepValueOf(e, () => scope.flatten(), diag), diag, ectx.keeps);
+        expandKeep(stmt, ectx.keepPlace, (e) => keepValueOf(e, () => scope.flatten(), diag), diag, ectx.keeps, ectx);
         break;
       case "error":
         // A statement that failed to parse — already reported as a diagnostic at
