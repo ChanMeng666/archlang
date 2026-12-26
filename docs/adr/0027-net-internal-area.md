@@ -260,10 +260,12 @@ as touching, not columns.
   standing walls beside it too, as they are drawn: it ran into them. A standing end never looks at a demolished
   wall. On the storey below a standing wall meets the standing walls, and a demolished one any.
 - A wall written twice, from the same end, from the other, or again in parts, is one wall and closes nothing
-  on itself.
+  on itself. A demolished wall and a standing
+  one on the same line are two walls.
 - A Scene carries, as plain data, which ends keep their cap for a wall it does not join them with (the storey
   below, a standing wall beside a demolished one), so a copy of it joins as it was drawn.
 - `W_WALL_END_SHORT` reports the same ends with the same figures: `wallGapMm` is measured from where the cap
   stood, so the slit on the drawing is longer than the figure by half the wall's thickness at each free end.
-- Up to 64 wall segments a storey, as many on the one below and as many standing beside demolished ends, the search charges nothing; past that it is charged to the evaluation
-  step meter.
+- Up to 64 wall segments a storey, as many on the one below and as many standing beside demolished ends, the
+  search charges nothing. Past that it is charged to the evaluation step meter, and so is a storey with more
+  than 64 that looks at a smaller one.

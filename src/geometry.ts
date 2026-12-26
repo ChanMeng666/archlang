@@ -660,8 +660,8 @@ export class WallGrid {
 
 /**
  * Outer wall faces and the supplied rectangles. Sheet fit keeps its square caps.
- * For `describe().bbox_outer`, use the resolved faces at two-wall corners only.
- * Bends within a wall and the analytic extrema of arcs keep their own measurements.
+ * For `describe().bbox_outer`, a straight end is read at its resolved face: a two-wall corner's, or a free end's
+ * own end point. Bends within a wall and the analytic extrema of arcs keep their own measurements.
  */
 export function outerFaceBounds(
   walls: readonly WallLike[],

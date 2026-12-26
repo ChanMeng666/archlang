@@ -33,8 +33,9 @@
  * Step meter: up to {@link SCAN_SEGMENTS} segments every end reads every segment, a fixed bound that
  * charges nothing. Past it a tree of the segments' boxes answers (`./box-tree.ts`) and is charged with each
  * segment then tested, at `RING_READS_PER_STEP` reads a step, before the reads are made. The storey below and
- * the standing walls beside are read the same way, each under the same bound of its own, and only for an end
- * nothing in its own set meets.
+ * the standing walls beside are read the same way, and only for an end nothing in its own set meets. Each is
+ * read free only where it and the walls that ask are both within the bound, so the ends of a large storey
+ * over a small one are charged too.
  */
 
 import type { Point } from "../ast.js";
@@ -146,8 +147,11 @@ interface First {
   back: boolean;
 }
 
-/** For each wall, the first one written over the same line from either end: itself, unless a copy. */
-function firstOfEach(walls: readonly CornerWall[]): First[] {
+/**
+ * For each wall, the first one written over the same line from either end: itself, unless a copy. A wall taken
+ * down is no copy of one that stands in its place: they are walls of two sets, each with its own ends.
+ */
+function firstOfEach(walls: readonly EndWall[]): First[] {
   const seen = new Map<string, First>();
   const r = (v: number): number => Math.round(v / SAME_MM);
   return walls.map((w, wall) => {
@@ -161,7 +165,7 @@ function firstOfEach(walls: readonly CornerWall[]): First[] {
     // Backwards, the segment that leaves a point is the one that arrived at it; the last one stays the last.
     const behind = points.map((_, k) => `${points[n - 1 - k]} ${curve(k === n - 1 ? k : n - 2 - k, -1)}`).join(" ");
     const back = behind < ahead;
-    const key = `${w.thickness}|${w.closed}|${w._derived?.open !== undefined}|${back ? behind : ahead}`;
+    const key = `${w.thickness}|${w.closed}|${w._derived?.open !== undefined}|${w.status === "demolish"}|${back ? behind : ahead}`;
     const first = seen.get(key);
     if (first) return { wall: first.wall, back: back !== first.back };
     seen.set(key, { wall, back });
@@ -216,7 +220,8 @@ const SAME_WAY = 1e-9;
 /**
  * Asks of one cap after another whether it touches a wall of `walls`. `own`: the ends asked about are these
  * walls' own, and the walls are read as drawn with every cap on but where `endsOf` gives a face. Without it
- * they are another set, whose ends are settled, and each is read as it is drawn.
+ * they are another set, whose ends are settled, and each is read as it is drawn; `asking` is then how many
+ * segments the walls that ask have.
  */
 function capReader(
   walls: readonly CornerWall[],
@@ -224,6 +229,7 @@ function capReader(
   endsOf: (wall: number) => WallEnds | null | undefined,
   intern: PointInterner,
   own: boolean,
+  asking = 0,
 ): (c: Cap, cap: readonly Point[]) => boolean {
   const all = segs.flatMap((of, wall) => of.map((s, seg) => ({ wall, seg, s })));
   // A segment's band and its caps lie within √2 of half its thickness of its line, and a bend's mitre
@@ -237,7 +243,7 @@ function capReader(
   });
   let near: (box: GridBox, hit: (i: number) => boolean) => boolean;
   let payTouch = (): void => {};
-  if (all.length <= SCAN_SEGMENTS) {
+  if (Math.max(all.length, asking) <= SCAN_SEGMENTS) {
     near = (box, hit) => boxes.some((b, i) => boxesMeet(b, box) && hit(i));
   } else {
     const pay = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
@@ -325,7 +331,7 @@ function capReader(
 }
 
 /** A {@link capReader} of another set of walls, whose ends are settled, built when an end first asks it. */
-function readerOf(others: readonly CornerWall[]): ReturnType<typeof capReader> {
+function readerOf(others: readonly EndWall[], asking: number): ReturnType<typeof capReader> {
   let reader: ReturnType<typeof capReader> | undefined;
   return (c, cap) => {
     if (others.length === 0) return false;
@@ -335,6 +341,7 @@ function readerOf(others: readonly CornerWall[]): ReturnType<typeof capReader> {
       (i) => wallEndsOf(others[i]!),
       new PointInterner(),
       false,
+      asking,
     );
     return reader(c, cap);
   };
@@ -343,13 +350,13 @@ function readerOf(others: readonly CornerWall[]): ReturnType<typeof capReader> {
 /** The walls of other sets that an end can meet, resolved: each has the ends it is drawn with. */
 export interface OtherWalls {
   /** The exterior walls of the storey right below. */
-  below?: readonly CornerWall[];
+  below?: readonly EndWall[];
   /** The standing walls of its own storey, for a set of demolished ones. */
-  beside?: readonly CornerWall[];
+  beside?: readonly EndWall[];
 }
 
 /** A wall as {@link wallEndFaces} reads it: `_capped` names the ends an earlier reading kept for another set. */
-export type EndWall = CornerWall & { _capped?: WallEnds["kept"] };
+export type EndWall = CornerWall & { status?: string; _capped?: WallEnds["kept"] };
 
 /**
  * Each wall's end faces, by index into `walls`: the corner another wall's end makes with it
@@ -388,11 +395,10 @@ export function wallEndFaces(
     const e = ends[0]!;
     if (ends.every((o) => o === e || sameCap(e, o))) caps.push({ e, ends: new Map(ends.map((o) => [o.wall, o])) });
   }
-  if (caps.length === 0) return corners;
-
   const meets = capReader(walls, segs, (i) => corners?.[i], intern, true);
-  const meetsBelow = readerOf(below);
-  const meetsBeside = readerOf(beside);
+  const asking = segs.reduce((n, of) => n + of.length, 0);
+  const meetsBelow = readerOf(below, asking);
+  const meetsBeside = readerOf(beside, asking);
   const out: Array<WallEnds | undefined> = corners ? [...corners] : walls.map(() => undefined);
   let any = corners !== null;
   for (const c of caps) {

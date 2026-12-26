@@ -11,6 +11,7 @@ import { costedBoxTree } from "../src/geometry/box-tree.js";
 import { wallCorners } from "../src/geometry/corners.js";
 import { wallEndFaces } from "../src/geometry/free-ends.js";
 import { boxesMeet } from "../src/geometry/grid-index.js";
+import { convexMeet } from "../src/geometry/polygon.js";
 import { compile, describe as describePlan, joinWallSet, lint, resolvePlan, toDxf } from "../src/index.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { drawnView } from "../src/ir/sheet.js";
@@ -688,5 +689,124 @@ describe("against the written line, whatever the walls", () => {
       expect(loopsContain(loops, past(on(0), on(step))), JSON.stringify(w)).toBe(false);
       expect(loopsContain(loops, past(on(1), on(1 - step))), JSON.stringify(w)).toBe(false);
     }
+  });
+});
+
+describe("free ends, as reviewed at the merge", () => {
+  const codes = (src: string, code: string): string[] =>
+    lint(src)
+      .filter((d) => d.code === code)
+      .map((d) => d.message);
+  /** Which ends of the drawn walls of one storey stop flush, by the wall's id. */
+  const endsOn = (src: string, level = 0): Record<string, string> => {
+    const r = resolveAll(parse(src).plan!);
+    expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const ir = r.levels[level]?.ir ?? r.ir;
+    return Object.fromEntries(
+      drawnView(ir).walls.map((w) => {
+        const e = wallEndsOf(w);
+        return [w.id, `${e?.start?.free ? "s" : "-"}${e?.end?.free ? "e" : "-"}`];
+      }),
+    );
+  };
+  const storeys = (...bodies: string[]): string =>
+    plan(bodies.map((b, i) => `level ${i} "L${i}" {\n    ${b}\n  }`).join("\n  "));
+  const steps = (src: string): number => evaluationSteps(resolveAll(parse(src).plan!));
+
+  it("a free end is not an end that meets a wall: an open shell and a slit are both reported", () => {
+    const ring = plan(
+      `wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) (0,1000) }\n  room id=r at (100,100) size 7800x5800 label "Living" uses living`,
+    );
+    expect(codes(ring, "W_EXTERIOR_RING_OPEN")).toEqual([expect.stringContaining("their ends stop 1000 mm apart")]);
+    const slit = plan(
+      "wall partition thickness 100 { (0,0) (4000,0) }\n  wall partition thickness 100 { (4130,0) (8000,0) }",
+    );
+    expect(codes(slit, "W_WALL_END_SHORT")).toEqual([expect.stringContaining("ends 30 mm short")]);
+  });
+
+  it("a new wall and a demolished one on one line below are two walls, in either order", () => {
+    // The partition ends on both; only the demolished one is of its set, and runs under the upper wall's end.
+    const line = "{ (0,0) (4000,0) }";
+    const now = `wall id=n exterior thickness 200 status new ${line}`;
+    const was = `wall id=d exterior thickness 200 status demolish ${line}`;
+    const met = "wall id=x partition thickness 200 status demolish { (4000,0) (4000,3000) }";
+    const above = `wall id=u exterior thickness 200 status demolish ${line}`;
+    for (const [a, b] of [
+      [now, was],
+      [was, now],
+    ])
+      expect(endsOn(storeys([a, b, met].join("\n    "), above), 1)).toEqual({ u: "s-" });
+  });
+
+  it("a cap over a storey below is found where that wall's faces share a point", () => {
+    const low = "wall exterior thickness 200 { (0,0) (1000,0) (1000,200) (0,200) }";
+    expect(endsOn(storeys(low, "wall id=u partition thickness 100 { (3000,100) (1120,100) }"), 1)).toEqual({ u: "s-" });
+    const p = { x: 0, y: 0 };
+    const q = { x: 10, y: 0 };
+    const o = { x: 10, y: 10 };
+    const over = [{ x: 5, y: 1 }, { x: 20, y: 1 }, { x: 20, y: 5 }]; // biome-ignore format: as above
+    expect([convexMeet([p, q, o], over), convexMeet([p, p, q, o], over)]).toEqual([true, true]);
+    const clear = over.map((c) => ({ x: c.x + 10, y: c.y }));
+    expect([convexMeet([p, q, o], clear), convexMeet([p, p, q, o], clear)]).toEqual([false, false]);
+  });
+
+  it("the ends of a large set over, or beside, a small one are charged", () => {
+    const stubs = (n: number, how: string, x = 0): string =>
+      Array.from({ length: n }, (_, i) => `wall ${how} { (${x + i * 500},0) (${x + i * 500},3000) }`).join("\n    ");
+    // The same walls below, read (exterior) and not (partition): the difference is what reading them costs.
+    const below = (n: number): number => {
+      const cost = (how: string) =>
+        steps(storeys(stubs(20, `${how} thickness 100`, 200000), stubs(n, "partition thickness 100")));
+      return cost("exterior") - cost("partition");
+    };
+    expect(below(40)).toBe(below(20));
+    expect(below(200) - below(20)).toBeGreaterThanOrEqual(180);
+    // Demolished walls that ask, and the standing walls beside them: few of each, many standing, many asking.
+    const beside = (asks: number, stand: number): number => {
+      const cost = (how: string) =>
+        steps(
+          plan(
+            `${stubs(asks, `partition thickness 100${how}`)}\n    ${stubs(stand, "partition thickness 100", 200000)}`,
+          ),
+        );
+      return cost(" status demolish") - cost("");
+    };
+    expect(beside(20, 40)).toBe(beside(20, 20));
+    const alone = steps(plan(stubs(300, "partition thickness 100", 200000)));
+    const with1 = steps(
+      plan(
+        `${stubs(1, "partition thickness 100 status demolish")}\n    ${stubs(300, "partition thickness 100", 200000)}`,
+      ),
+    );
+    const none = steps(plan(stubs(1, "partition thickness 100 status demolish"))) - steps(plan(""));
+    // One demolished wall pays for an index of the whole crowd it stands beside.
+    expect(with1 - alone - none).toBeGreaterThan(10);
+  });
+
+  it("a whole curve and its two halves are one wall as long as it is written", () => {
+    const w = (pts: string): string => `wall partition thickness 200 { ${pts} }`;
+    const halves = [w("(0,0) arc (2000,2000) radius 2000 cw"), w("(2000,2000) arc (0,4000) radius 2000 cw")];
+    const whole = w("(0,0) arc (0,4000) radius 2000 cw");
+    // Half a ring between two radii, square on at both ends. The halves keep the caps that close them on each
+    // other, and those leave the curve by a sliver.
+    const ring = (Math.PI / 2) * (2100 ** 2 - 1900 ** 2);
+    for (const set of [[whole], halves, [whole, ...halves], [...halves, whole]]) {
+      const loops = joinWallSet(wallsOf(plan(set.join("\n  "))), [])!.result.outline;
+      expect(loops.length, set.join()).toBe(1);
+      expect(Math.abs(areaOf(loops) - ring), set.join()).toBeLessThan(set.length > 1 ? 200 : 0.001);
+      const { minX, minY, maxY } = loopBBox(loops[0]!);
+      expect([minX, minY, maxY].map((v) => Math.round(v) + 0), set.join()).toEqual([0, -100, 4100]);
+    }
+  });
+
+  it("a scene saved as JSON writes the DXF of the scene itself", () => {
+    const curve = "wall id=c partition thickness 200 { (3000,2000) arc (4000,3000) radius 1000 cw }";
+    const src = storeys(
+      `wall id=a exterior thickness 200 { (0,0) (4000,0) }\n    ${curve}`,
+      "wall id=u exterior thickness 200 { (0,0) (4000,0) (4000,3000) }\n    wall id=v partition thickness 100 status demolish { (0,2000) (3000,2000) }",
+    );
+    for (const { scene } of compile(src).pages!)
+      for (const opts of [{}, { loadBearingLayer: true }])
+        expect(toDxf(JSON.parse(JSON.stringify(scene)), opts)).toBe(toDxf(scene, opts));
   });
 });
