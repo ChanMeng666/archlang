@@ -48,13 +48,13 @@ const plurals = new Map([
  * Count each space once, and each of its kinds once (hall and circulation are one kind).
  * Read only describe()'s uses, which already include any inference from a label.
  *
- * A split line keeps its counts between the prefix and detail so the narrow
- * layout can show them alone. An ordinary line stays a single text node.
+ * The full line joins the prefix, counts, kinds and detail. A short version of
+ * the same areas fits beside the counts at intermediate widths.
  *
  * @param {string} source
  * @param {readonly Storey[]} storeys
  * @param {number | null | "all"} level
- * @returns {[string, string, string]}
+ * @returns {{parts: [string, string, string, string], areas: string}}
  */
 export function factsParts(source, storeys, level) {
   let rooms = 0;
@@ -93,7 +93,7 @@ export function factsParts(source, storeys, level) {
     centre = Math.round(centre * 100) / 100;
     if (net !== undefined) net = Math.round(net * 100) / 100;
   }
-  if (!other) return ["", `${prefix}${roomText} · ${areaText(net, centre)}${where}`, ""];
+  if (!other) return { parts: ["", `${prefix}${roomText} · ${areaText(net, centre)}${where}`, "", ""], areas: "" };
 
   const words = [];
   for (const [kind, many] of plurals) {
@@ -103,8 +103,9 @@ export function factsParts(source, storeys, level) {
   const spaces = `${other} ${plain ? "other " : ""}space${other === 1 ? "" : "s"}`;
   const count = plain ? `${roomText} · ${spaces}` : spaces;
   const netText = net === undefined ? "" : `floor area ${net} m² (net, all spaces) · `;
-  const detail = ` (${words.join(", ")}) · ${netText}floor area ${centre} m² (to wall centre lines, all spaces)${where}`;
-  return [prefix, count, detail];
+  const detail = ` · ${netText}floor area ${centre} m² (to wall centre lines, all spaces)${where}`;
+  const areas = `all spaces · ${net === undefined ? "" : `${net} m² net, `}${centre} m² centreline`;
+  return { parts: [prefix, count, ` (${words.join(", ")})`, detail], areas };
 }
 
 /**
@@ -114,7 +115,7 @@ export function factsParts(source, storeys, level) {
  * @param {number | null} level
  */
 export function factsLine(source, summary, level) {
-  return factsParts(source, [summary], level).join("");
+  return factsParts(source, [summary], level).parts.join("");
 }
 
 /**
@@ -123,5 +124,5 @@ export function factsLine(source, summary, level) {
  * @param {readonly Storey[]} levels
  */
 export function factsLineAll(source, levels) {
-  return factsParts(source, levels, "all").join("");
+  return factsParts(source, levels, "all").parts.join("");
 }
