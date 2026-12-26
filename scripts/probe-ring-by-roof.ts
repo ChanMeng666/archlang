@@ -29,6 +29,9 @@ interface Trial {
   rooms: Box[];
   lines: Line[];
   cuts: Box[];
+  /** The generated attic exterior walls all have this thickness. */
+  thickness: number;
+  holes: [P, P][];
   tags: string[];
 }
 
@@ -106,6 +109,7 @@ function attic({ rnd, ri, pick }: Dice): Trial {
     return Math.round(d === "full" ? M : b0 - d - (d ? 0 : 0.5));
   };
   const walls: string[] = [];
+  const holes: [P, P][] = [];
   const th = pick([100, 200, 400]);
   const posts = [pick([0, 0, 0, 0, -100, 500]), pick([L, L, L, L, L + 100, L - 500, L + 1500])];
   if (rnd() < 0.3) posts.splice(1, 0, Math.round(L / 2));
@@ -124,6 +128,17 @@ function attic({ rnd, ri, pick }: Dice): Trial {
       walls.push(
         `wall exterior thickness ${th} { ${p(u, a)} ${p(u, h)} }`,
         `wall exterior thickness ${th} { ${p(u, h + w)} ${p(u, b)} }`,
+      );
+      holes.push(
+        k
+          ? [
+              [u, h],
+              [u, h + w],
+            ]
+          : [
+              [h, u],
+              [h + w, u],
+            ],
       );
       tags.push("hole");
     } else if (r < 0.25) {
@@ -216,7 +231,7 @@ ${contents.map((w) => `    ${w}\n`).join("")}${ownText}  }
 }
 `;
 
-  return { src, W, H, rooms: rooms.map((r) => r.b), lines: twin ? [] : lines, cuts: own, tags };
+  return { src, W, H, rooms: rooms.map((r) => r.b), lines: twin ? [] : lines, cuts: own, thickness: th, holes, tags };
 }
 
 // Two wings meet the eaves. The bar connecting them lies well inside.
@@ -274,6 +289,8 @@ function terrace({ pick, ri }: Dice): Trial {
       [v, a, r, m],
       [l, m, r, n],
     ],
+    thickness: 200,
+    holes: [],
     tags: [room ? "terrace" : "deck", missing ? "missing cheek" : "walled"],
   };
 }
@@ -329,11 +346,18 @@ ${cheeks === "none" ? "" : `    wall exterior thickness 200 { (${l},${a}) (${l},
       { axis: 1, at: H - y, up: -1, lo: -t / 2, hi: W + t / 2 },
     ],
     cuts: [[l, a, r, m]],
+    thickness: 200,
+    holes: [
+      [
+        [c, from],
+        [c, to],
+      ],
+    ],
     tags: ["deck over a gap", cheeks],
   };
 }
 
-function flood({ src, W, H, rooms, lines, cuts }: Trial): number {
+function flood({ src, W, H, rooms, lines, cuts, thickness }: Trial, patches: [P, P][] = []): number {
   // The grid. Walls as drawn: the body, and a square cap of half the thickness past each segment's end.
   const ir = resolvePlan(src).levels[1]!.ir;
   const X0 = -2500,
@@ -384,21 +408,13 @@ function flood({ src, W, H, rooms, lines, cuts }: Trial): number {
     }
     if (!w.closed) ends.push({ at: [ps[0]!.x, ps[0]!.y], h }, { at: [ps[ps.length - 1]!.x, ps[ps.length - 1]!.y], h });
   }
+  for (const [a, b] of patches) band(a, b, thickness / 2, thickness / 2);
   // Block the roof line except where it meets a terrace or a roof of the attic itself.
   for (const l of lines) {
     const o = (1 - l.axis) as 0 | 1;
     for (let u = l.lo; u < l.hi; u += G) {
       const q: P = l.axis ? [u + G / 2, l.at] : [l.at, u + G / 2];
-      if (
-        cuts.some(
-          (r) =>
-            q[o] >= r[o]! &&
-            q[o] <= r[o + 2]! &&
-            r[l.axis]! <= l.at + (l.up > 0 ? 100 : 0) &&
-            r[l.axis + 2]! >= l.at - (l.up > 0 ? 0 : 100),
-        )
-      )
-        continue;
+      if (cuts.some((r) => q[o] >= r[o]! && q[o] <= r[o + 2]! && cutsLine(r, l))) continue;
       band(l.axis ? [u, l.at] : [l.at, u], l.axis ? [u + G, l.at] : [l.at, u + G], G * 0.51, 0);
     }
     for (const e of ends) {
@@ -436,8 +452,70 @@ function flood({ src, W, H, rooms, lines, cuts }: Trial): number {
   return worst;
 }
 
+/** Exact centreline ends in the three forms of the warning. A wording change needs a new reading. */
+function reported(message: string): P[] {
+  const axis = /apart on the line ([xy]) (-?\d+), [xy] (-?\d+)–(-?\d+),/.exec(message);
+  if (axis)
+    return [axis[3], axis[4]].map(
+      (v): P => (axis[1] === "x" ? [Number(axis[2]), Number(v)] : [Number(v), Number(axis[2])]),
+    );
+  const pair = /apart from \((-?\d+), (-?\d+)\) to \((-?\d+), (-?\d+)\)/.exec(message);
+  if (pair)
+    return [
+      [Number(pair[1]), Number(pair[2])],
+      [Number(pair[3]), Number(pair[4])],
+    ];
+  const end = /a run stops at \((-?\d+), (-?\d+)\)/.exec(message);
+  if (end) return [[Number(end[1]), Number(end[2])]];
+  throw Error(`unreadable gap: ${message}`);
+}
+
+/** Both caps of a missing pair must reach one unbroken interval. A solitary end the
+ * original floor allows to go must still meet a line at that point. */
+function spanned(trial: Trial, [a, other]: P[]): boolean {
+  if (!a) return false;
+  const b = other ?? a;
+  return trial.lines.some((l) => {
+    const o = l.axis === 1 ? 0 : 1;
+    const from = Math.min(a[o], b[o]);
+    const to = Math.max(a[o], b[o]);
+    return (
+      (!other || from < to) &&
+      from >= l.lo &&
+      to <= l.hi &&
+      [a, b].every((p) => l.up * (p[l.axis] - l.at) <= trial.thickness / 2 + 100) &&
+      !trial.cuts.some((r) => r[o]! <= to && r[o + 2]! >= from && cutsLine(r, l))
+    );
+  });
+}
+
+function cutsLine(r: Box, l: Line): boolean {
+  return r[l.axis]! <= l.at + (l.up > 0 ? 100 : 0) && r[l.axis + 2]! >= l.at - (l.up > 0 ? 0 : 100);
+}
+
+/** Below the old floor, require evidence for each missing pair and each generated hole. */
+function checkHoles(trial: Trial, bare: P[][], kept: P[][], fail: (why: string) => never) {
+  const same = (p: P[], q: P[]) => p.length === q.length && p.every(([x, y]) => q.some(([u, v]) => x === u && y === v));
+  if (!trial.holes.length) fail("no hole to bridge");
+  for (const hole of trial.holes) {
+    if (!kept.some((p) => same(hole, p))) fail(`missing hole ${hole}`);
+  }
+  const missing = [...bare];
+  for (const pair of kept) {
+    const i = missing.findIndex((p) => same(p, pair));
+    if (i < 0) fail(`changed endpoints ${pair}`);
+    missing.splice(i, 1);
+  }
+  for (const pair of missing) {
+    if (!spanned(trial, pair)) fail(`missing gap off the uninterrupted eaves ${pair}`);
+  }
+  const left = flood(trial, trial.holes);
+  if (!(left < 0.1)) fail(`${left} m² outside after filling only the generated holes`);
+}
+
 function run(generate: (dice: Dice) => Trial, seed: number, count: number) {
   const dice = random(seed);
+  const bridged: number[] = [];
   const stats = { seed, count, bareQuiet: 0, closedQuiet: 0, openWarns: 0, staysThoughClosed: 0, frames: 0 };
   const code = "W_EXTERIOR_RING_OPEN";
   for (let i = 0; i < count; i++) {
@@ -449,9 +527,10 @@ function run(generate: (dice: Dice) => Trial, seed: number, count: number) {
     if (compile(src, { noCache: true }).errors.length) fail("did not compile");
     const bareSaid = lint(src.replace("height 2570 slab", "slab")).filter((d) => d.code === code);
     const bare = bareSaid.length;
-    const got = lint(src).filter((d) => d.code === code).length;
+    const said = lint(src).filter((d) => d.code === code);
+    const got = said.length;
     // An end that stands at a gap alone on the eaves, with nothing but eaves to the wall it faces: the roof closes
-    // that stretch whatever else is open (card RM9.615). Only so many may go.
+    // that stretch whatever else is open (card RM9.615). Below that floor, prove each exception separately.
     const onEaves = bareSaid.filter((d) => {
       const at = /a run stops at \((-?\d+), (-?\d+)\)/.exec(d.message);
       return at && trial.lines.some((l) => l.up * (Number(at[1 + l.axis]) - l.at) <= 300);
@@ -472,12 +551,21 @@ function run(generate: (dice: Dice) => Trial, seed: number, count: number) {
       if (moved.length !== got) fail("frame difference");
     }
     if (open) {
-      if (got === 0 || got < bare - onEaves) fail(`lost warning with ${outside} m² outside`);
+      if (got === 0) fail(`lost warning with ${outside} m² outside`);
+      if (got < bare - onEaves) {
+        checkHoles(
+          trial,
+          bareSaid.map((d) => reported(d.message)),
+          said.map((d) => reported(d.message)),
+          fail,
+        );
+        bridged.push(i);
+      }
       stats.openWarns++;
     } else if (got) stats.staysThoughClosed++;
     else stats.closedQuiet++;
   }
-  console.log(stats);
+  console.log({ ...stats, bridged });
 }
 for (const seed of [10007, 20007, 30007]) run(attic, seed, 1500);
 run(terrace, 40007, 300);
