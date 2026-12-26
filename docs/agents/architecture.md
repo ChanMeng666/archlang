@@ -68,7 +68,8 @@ source (.arch)
   the DXF numbers them and the PDF draws them after everything else (RM-D241). `describe()` and Plan JSON report heights only when
   the source authored one, gated by the single whole-plan flag `ResolvedPlan._heightsAuthored`.
   One clause is a named exception (RM-D397): `door garage … lift` draws its open panel as deep as the `head` says
-  (`overheadPanel`, `src/elements/door-panels.ts`); its clear depth is `src/describe/lift-depth.ts`.
+  (`overheadPanel`, `src/elements/door-panels.ts`); its clear depth is `src/describe/lift-depth.ts`,
+  the headroom above it `src/describe/lift-headroom.ts`.
   Elevation accumulates the storeys below. **The view measures nothing**: `describe()` never
   imports `src/view/`, and `src/view/` uses no `Math.cos/sin/tan/atan` (not exactly rounded across
   platforms). A view refuses (exit 3) rather than falling back to the plan.

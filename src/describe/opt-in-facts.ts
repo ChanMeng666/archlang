@@ -26,6 +26,7 @@ import { clearanceFacts } from "../lint/clearance-facts.js";
 import { shaftNeighbours } from "../lint/shaft-neighbours.js";
 import { type StairRoofReading, stairStepFacts } from "../lint/stair-step-facts.js";
 import { analysisMeter } from "./analysis-meter.js";
+import { liftHeadrooms } from "./lift-headroom.js";
 import type { SceneSummary } from "./types.js";
 import { wallFacts } from "./walls.js";
 
@@ -221,5 +222,5 @@ export const optInFacts =
       const run = unread ? { omitted: "budget" as const } : analysisMeter()(() => readers.egress(storeys));
       return { egress: "value" in run ? run.value : { ...run, exits: [], rooms: [], nodes: [], steps: [] } };
     };
-    return { ...(onlyLevel === undefined ? {} : { onlyLevel }), storey, finish };
+    return { ...(onlyLevel === undefined ? {} : { onlyLevel }), liftHeadrooms, storey, finish };
   };

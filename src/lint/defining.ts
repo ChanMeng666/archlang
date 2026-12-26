@@ -694,3 +694,5 @@ function ownBudget(b: LintContext["building"]): LintContext["building"] {
 /** Marks a context {@link pasteSet} built to re-lint a set with its pieces standing: a hint a
  *  rule quotes inside that run is not verified again. */
 const VERIFYING = Symbol("pasteSet verifying");
+/** Is `ctx` such a copy? Its findings are compared by code and message ({@link said}), so nothing reads its hints. */
+export const isVerifying = (ctx: LintContext): boolean => VERIFYING in ctx;
