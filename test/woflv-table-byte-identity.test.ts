@@ -50,10 +50,10 @@ const BASELINE: [string, string, string][] = [
     "examples/aquarium.arch",
     // RM9.520: two openings on arcs move 21 mm onto them (was d8653a51) — DXF
     // RM9.536: no line across a doorway; extents and view (was d8653a51) — DXF
-    // RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was 136f783e) — DXF
-    "6a95383d368eb741b9350c00544f85336dc58e5236bcfa96f43778b389b7228e",
-    // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 407c70af) — PDF
-    "8de962ad3847dd2ce8203532b9f0050ee253fa90636808b795d580b35feaca39",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a95383d). RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was 136f783e) — DXF
+    "2bfc74526387cea96606f483a44ec6ed7874e173d1a1add18aaba8a608156584",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8de962ad). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 407c70af) — PDF
+    "50374c89b5530ac64031df87692bbbe636665510e6f8deb873c74dc57a2d08c3",
   ],
   [
     "examples/attached.arch",
@@ -66,37 +66,37 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/bungalow.arch",
     // RM9.299: fridge redrawn (was 0bb34a44) — DXF
-    // RM9.536: no line across a doorway; extents and view (was f79a98bc) — DXF
-    "a4258db3f38eb7855853fdf422b4019bcc8b0bd9d13560160b6d4430296aeda0",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was a4258db3). RM9.536: no line across a doorway; extents and view (was f79a98bc) — DXF
+    "34b2eb1214881bb2e5a4a5a18e6b0482e6470428b451f06b8d0ef8e647d3ab3c",
     // RM9.299: fridge redrawn (was 3ace0f04) — PDF
-    // RM9.535: no box round a doorway, page at most 14,400 pt (was 4c668b99) — PDF
-    "82e34066840ea95445dbd73062c3beeeb7dd629ef44d7ca4f9480eecf8224be6",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 82e34066). RM9.535: no box round a doorway, page at most 14,400 pt (was 4c668b99) — PDF
+    "570674ec585969bd0ffae6b6bc68eedaf7a8ed477f42dcca3f7eab635397f163",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 6db17038)
   [
     "examples/classroom-block.arch",
     // RM9.536: no line across a doorway; extents and view (was 3f4240d6) — DXF
-    "677bee6f49196d53a0e8bb9f267ff66ff34a4c9315d8d76352a16d6c51d8e644", // RM9.510: a free wall end stops on its last point (was 68631ad3). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 711a467c)
+    "1072b3105690730536374014f0c56ae4b04a0382b82ffb61b6ca127fe8eafaaf", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 677bee6f). RM9.510: a free wall end stops on its last point (was 68631ad3). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 711a467c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was d14627e5) — PDF
-    "bde7296aad68c09ca768028c25d685190b74cf31df67d1dd4823bc7e81da5424", // RM9.510: a free wall end stops on its last point (was 41d644f0) — PDF. RM9.542: its first pupil pan stands 25 mm along its wall (was d0171c4a) — PDF
+    "74de1752e50b67b44c84f487117a4fcc8e4e8c8cf80211444463e22656ae0941", // RM9.621: the wall-thickness figures leave the floor for one line of words (was bde7296a). RM9.510: a free wall end stops on its last point (was 41d644f0) — PDF. RM9.542: its first pupil pan stands 25 mm along its wall (was d0171c4a) — PDF
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was de258ee2)
   [
     "examples/clinic.arch",
-    // RM9.536: no line across a doorway; extents and view (was bb0307e8) — DXF
-    "59d01525322eeb34393a5150c34ce6652350bf968ec4b69b6a24949d7f668c11",
-    // RM9.535: no box round a doorway, page at most 14,400 pt (was 3c5998d1) — PDF
-    "cfd55eb8722117fece7f040a3e59eeaa3d3afb6346a3f44de743d6986c24e3ba",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59d01525). RM9.536: no line across a doorway; extents and view (was bb0307e8) — DXF
+    "b738781160ca76c718cdc90879e714c623ca022425e8e2bd935c8d1c324d66ea",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was cfd55eb8). RM9.535: no box round a doorway, page at most 14,400 pt (was 3c5998d1) — PDF
+    "183aa11822d46285dd04e11eb26c5bbc11b0274e058407a21b59abd3f92776dd",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 391bd7f8)
   [
     "examples/corner-cafe.arch",
     // RM9.299: fridge redrawn (was 27dd0fd3) — DXF
-    // RM9.536: no line across a doorway; extents and view (was 8714677b) — DXF
-    "d6989ed47c426edbb1a8dc45b63ecf5912db155f113978457964661a81bc8b8e",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was d6989ed4). RM9.536: no line across a doorway; extents and view (was 8714677b) — DXF
+    "85e40620ab570150e00977f5ea890effc5f088a9bb94cf7d33f905585fa4d0ba",
     // RM9.299: fridge redrawn (was 4d62c3ac) — PDF
-    // RM9.535: no box round a doorway, page at most 14,400 pt (was 782d5e56) — PDF
-    "5c74bf284479aa8d5df8c5ff2f682a784c4e25a8b7cc069e9a83fa65a4cb430f",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5c74bf28). RM9.535: no box round a doorway, page at most 14,400 pt (was 782d5e56) — PDF
+    "25abf0982e2f68f39b781ab5dbb966163a8cfa921dc4dcad1b15ee249423ac9d",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 7cb88d18)
   [
@@ -114,11 +114,11 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/courtyard-house.arch",
     // RM9.299: fridge redrawn (was 7b3ad1aa) — DXF
-    // RM9.536: no line across a doorway; extents and view (was d2b9ae69) — DXF
-    "95762716621bd2e9e9e6ed2c6127c1659ed2ae010ebccdd3da633dacfad67773",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 95762716). RM9.536: no line across a doorway; extents and view (was d2b9ae69) — DXF
+    "59e69dc110e6415f1d425d8adf0db8a0e7618a88071665169e927879a2be0919",
     // RM9.299: fridge redrawn (was ca7a1f2e) — PDF
-    // RM9.535: no box round a doorway, page at most 14,400 pt (was 5a476288) — PDF
-    "fd0bb52d1abd14128ac71e1fd301745d493f266a0e9db12011df8511603f61f6",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was fd0bb52d). RM9.535: no box round a doorway, page at most 14,400 pt (was 5a476288) — PDF
+    "d7a89827e8c0f923b92bf26f634628494e1992962b6b2e886d8e62a9361a4b3b",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was acff856f)
   [
@@ -134,10 +134,10 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "examples/gallery-l.arch",
-    // RM9.536: no line across a doorway; extents and view (was 26e63719) — DXF
-    "5e0e27da5ef74b1f3465f9f7f518f735c5990bb746b744c3be814c42e766bed5",
-    // RM9.535: no box round a doorway, page at most 14,400 pt (was c4e0ffab) — PDF
-    "685f64dc55dbd40a307ac063de8f4346ea7147a931821924c32f3097e4788271",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5e0e27da). RM9.536: no line across a doorway; extents and view (was 26e63719) — DXF
+    "e9d69105cd99e0cdfa73ed8e3ff83299c56290f12e0a03b91b028a4234fc1812",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 685f64dc). RM9.535: no box round a doorway, page at most 14,400 pt (was c4e0ffab) — PDF
+    "051167d177830ec4b9267072179fb9083d46c72c80efaf9c2fbed492cdb209ac",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 2e40bb92)
   [
@@ -153,10 +153,10 @@ const BASELINE: [string, string, string][] = [
     "examples/garden-loft.arch",
     // RM9.299: fridge redrawn (was 7a20fc59) — DXF
     // RM9.536: no line across a doorway; extents and view (was 3741f49d) — DXF
-    "191f627b59f75d8e2a7649ec0662fc522ee4fa0c56277a0e6206124ae8eac66f", // RM9.438: example source edited (was 59f7f50c)
+    "78152d211f15a03ac4d7d2470b2df0df59bf5706b5da96de85a118143520bd6a", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 191f627b). RM9.438: example source edited (was 59f7f50c)
     // RM9.299: fridge redrawn (was db621a31) — PDF
     // RM9.535: no box round a doorway (was 9cc264ef) — PDF
-    "300d7cdf33056c15216588031272d48637b4d2dfe30959c8ce145742b317a320", // RM9.438: example source edited (was b5455276)
+    "53bd43ceb57ba22b1505f78b388a36c106bd87e94fbac0fc2f7b737a21d70aab", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 300d7cdf). RM9.438: example source edited (was b5455276)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 8cb4971d)
   [
@@ -173,11 +173,11 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: dishwasher, dryer, fridge redrawn (was 1e309ce0) — DXF
     // RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9) — DXF
     // RM9.536: no line across a doorway; extents and view (was e738f4c9) — DXF
-    // RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was 3388ee7a) — DXF
-    "10a4032953afc663713fe81cef93199050513aa6a7d15b3cd6a54d4fa0c1243e",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 10a40329). RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was 3388ee7a) — DXF
+    "34947a39c16cb9ae4dec54493904def263c17008c7f5b51ced1c2096e9576919",
     // RM9.299: dishwasher, dryer, fridge redrawn (was 78b27ced) — PDF
-    // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was de2f9466) — PDF
-    "db05432cd073e794e2acde3fc418daba87f948febefc0cfef83a9f901010d172",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was db05432c). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was de2f9466) — PDF
+    "f99436e79b1dc4e2f9990ebe0863269453adf28c11b2da2b53959752a54fe304",
   ],
   [
     "examples/imports.arch",
@@ -189,60 +189,60 @@ const BASELINE: [string, string, string][] = [
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 130c8716)
   [
     "examples/knob-flat.arch",
-    // RM9.536: no line across a doorway; extents and view (was 6e320719) — DXF
-    "3bc5c9cdbd0f1976493401a2b6caea46cdf15ab836746a38e4be63c9f684151e",
-    // RM9.535: no box round a doorway (was f2e23293) — PDF
-    "5fdee4246ca2837655d44750ef70f9d9a81dcaca1f44562720a843a41a499622",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 3bc5c9cd). RM9.536: no line across a doorway; extents and view (was 6e320719) — DXF
+    "4ce3a95da48f03caa13dad0a01d2c599bf59e1cd8d317e106f1be3e17573ae31",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5fdee424). RM9.535: no box round a doorway (was f2e23293) — PDF
+    "41f1b45ff27b2dc54f3663a44c929dc97409eed77b8baa9bd202333cf8f96e77",
   ],
   [
     "examples/laneway-house.arch",
     // RM9.299: fridge redrawn (was 4f1ee650) — DXF
-    // RM9.536: no line across a doorway; extents and view (was 2b51d133) — DXF
-    "e54d9b5312daf4f6ac98de5f3253eb6ff0cae70711df972c5522c9cea1acd81f",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was e54d9b53). RM9.536: no line across a doorway; extents and view (was 2b51d133) — DXF
+    "4afb26d34069f88d812161bc644b06512101668c5a236ed701628de59ce48404",
     // RM9.299: fridge redrawn (was d0b1de8f) — PDF
-    // RM9.535: no box round a doorway (was 283753f6) — PDF
-    "af9b42e6b098e79917cc6fc98af5df8ae770d4d0561970cddfb1c1b864dc54a0",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was af9b42e6). RM9.535: no box round a doorway (was 283753f6) — PDF
+    "f7be4c8b2b8ce4f027ccacd03b193145ddeb82e59a0541b59f4250257f0d903a",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 1b97494c)
   [
     "examples/library.arch",
     // RM9.299: fridge redrawn (was e80db5cf) — DXF
     // RM9.536: no line across a doorway; extents and view (was 85ab7bee) — DXF
-    "87ef0458e5c60246a5ba9602d101c5b85d1bcb51543fb0eda74ff1045daf49b5", // RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
+    "7cea85d470531b0f0e66b1a7b5997151897a669985fc268ddcc45142f6e0c85e", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87ef0458). RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
     // RM9.299: fridge redrawn (was 3e3cf9ab) — PDF
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was b420e738) — PDF
-    "d9b01361181b752ba1e0a31642e8345547b53995d275012084600bf12cbb827f", // RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
+    "17e9b954901e589b2bc101fb0275db4e97712db3c3dfc059ea40d7722f70c523", // RM9.621: the wall-thickness figures leave the floor for one line of words (was d9b01361). RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
   ],
   [
     "examples/materials.arch",
     // RM9.536: no line across a doorway; extents and view (was dc163494) — DXF
-    "f5b1092ec1420ca0f12da0d0e1549aca8f7315287d0f40268eec0e2e25d6829e", // RM9.424: the corner of two walls is mitred (was bbe38da7)
+    "23b36765e34e195b05b44cab7234995296ea631d56d1bf4c5e9968ad3bddc065", // RM9.621: the wall-thickness figures leave the floor for one line of words (was f5b1092e). RM9.424: the corner of two walls is mitred (was bbe38da7)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 86d35b75) — PDF
-    "84f8f9e30fb9a7783ce587295951cb17d3bd8a07fb52c38962417c78abb58ad4", // RM9.424: the corner of two walls is mitred (was 52b38313)
+    "21f49422ac0d83903b793f9cc0ae37efb0ab4d033aa9b20a99a27d8312559a20", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 84f8f9e3). RM9.424: the corner of two walls is mitred (was 52b38313)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 25c88a53)
   [
     "examples/museum-wing.arch",
-    // RM9.536: no line across a doorway; extents and view (was dc855079) — DXF
-    "ee6babc7ddbd3e250a4389ee11adf3e6ec332af9a2bbab9c5b449a7cfe9ac494",
-    // RM9.535: no box round a doorway, page at most 14,400 pt (was c6f479fe) — PDF
-    "eee55566be8f997eafbf98efd7b1357bab2062943f9b613778163595ef9e2b2d",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was ee6babc7). RM9.536: no line across a doorway; extents and view (was dc855079) — DXF
+    "301184bc1022ac6f3f625d7eef1259ad5ed10ae6077a2beb3f71df99321500ec",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was eee55566). RM9.535: no box round a doorway, page at most 14,400 pt (was c6f479fe) — PDF
+    "ed19303d07a600c7a97251b537ab0d32ae8c29a9cd7ca0790312fe2c84b6cb5a",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 1d60cb2c)
   [
     "examples/museum-wings.arch",
-    // RM9.536: no line across a doorway; extents and view (was 1d234ef9) — DXF
-    "a319a0cc02b18ac6af77e0d7af46a37182f658e57247848b36f2d65ab8984f0b",
-    // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 1fabfde5) — PDF
-    "5c193b797f524afcc8aec6aad422d5f77dfbcbb3a32929ad75e4c69243c0cbc3",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was a319a0cc). RM9.536: no line across a doorway; extents and view (was 1d234ef9) — DXF
+    "01e0d34d7b87ce8c7ee7fd3e91ecbf99d90bbf0491526ce9d630cd6d5c884ce2",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5c193b79). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 1fabfde5) — PDF
+    "19bd5a14f2caec1d5b15037b0dbab4eacd756e32d62ab25e21fd76b0d0a0680e",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 0406c541)
   [
     "examples/museum.arch",
-    // RM9.536: no line across a doorway; extents and view (was cd1321f0) — DXF
-    "5360b7f0db17793453d873898f54b537afc9d761eaf996908ff62ba43aff71cb",
-    // RM9.535: no box round a doorway, page at most 14,400 pt (was 81bbf59d) — PDF
-    "d3a71c6435f8f41b30cffa52bd09fe5682cbf90a6499be41c735586dd38b2cc7",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5360b7f0). RM9.536: no line across a doorway; extents and view (was cd1321f0) — DXF
+    "af7a8a15175bca126207d85e521f448e750dfae1c9bc4729c65fdeab2ce2d567",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was d3a71c64). RM9.535: no box round a doorway, page at most 14,400 pt (was 81bbf59d) — PDF
+    "95a7db6bacb163a7e04f8d84d7e777b22b9b8d28823d1dcdd04cec0a059c897b",
   ],
   [
     "examples/one-room.arch",
@@ -262,11 +262,11 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/practice-office.arch",
     // RM9.299: fridge redrawn (was 8ebd88a1) — DXF
-    // RM9.536: no line across a doorway; extents and view (was d3314251) — DXF
-    "2ce07ace391c440f55e5108f9ebb3eac4b964446ba82aec901ade6962026509a",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2ce07ace). RM9.536: no line across a doorway; extents and view (was d3314251) — DXF
+    "45a349e8634f4c6b47a36be994fb3f6d453018172a2bef5d2e13e3be4a683119",
     // RM9.299: fridge redrawn (was 5ef5c481) — PDF
-    // RM9.535: no box round a doorway, page at most 14,400 pt (was 32de14c9) — PDF
-    "600d939d138d176b079c85dad2d4e9ae4ee437c6bafa19a92c1e5e081506eac8",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 600d939d). RM9.535: no box round a doorway, page at most 14,400 pt (was 32de14c9) — PDF
+    "89e3442bb4b5ec017ae96af432ca58bf7c52e9a1b182808055529b9d181f0417",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 96c5fe07)
   [
@@ -290,10 +290,10 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "examples/sheet-notes.arch",
-    // RM9.536: no line across a doorway; extents and view (was 4369e301) — DXF
-    "0170e0ba5d95a0cf504ce39562df751a22664a857213eb65d9d0d57d2d28ecd7",
-    // RM9.535: no box round a doorway, page at most 14,400 pt (was b783c5ae) — PDF
-    "024cc64aa2024f82592a41a03676ef67818cd161d7a20b996e1e53b16bb6a7a2",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0170e0ba). RM9.536: no line across a doorway; extents and view (was 4369e301) — DXF
+    "5dcc0d0c3d068e08cf27654c1f55a195094ec89bb0c474fa8378ec01d63d3e30",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 024cc64a). RM9.535: no box round a doorway, page at most 14,400 pt (was b783c5ae) — PDF
+    "e8e6b236631b1e41be478caf044926a9667cad4aa581fe7d11037e918a65d391",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 7286de06)
   [
@@ -351,10 +351,10 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "examples/turning-stair.arch",
-    // RM9.536: no line across a doorway; extents and view (was 680f5ac4) — DXF
-    "63546cc2dda536c11e7a1b784955dc5ee65f1d55342c93f4f045f77ecb9e30d3",
-    // RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
-    "d72f4e7e3d35d6b5ba6b277406f5484ae01586771cbc0ea66ddf0c6414dac419",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 63546cc2). RM9.536: no line across a doorway; extents and view (was 680f5ac4) — DXF
+    "0d8f41391d2bf7da33030aa7ec8cb78e57d837501df11102441dd8e3a58a4711",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was d72f4e7e). RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
+    "84cc0e25423c9fee415ce6399217cd885f865f7b5fe09e0d38c6f79899661bf2",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 8f59ae9a)
   [
@@ -370,10 +370,10 @@ const BASELINE: [string, string, string][] = [
     "examples/two-storey.arch",
     // RM9.299: fridge redrawn (was f63da5fe) — DXF
     // RM9.536: no line across a doorway; extents and view (was fddd7b21) — DXF
-    "44071e0b5bf168b81fd21bb847d447a58bc6ffadcf52870ce42a2e7ddabc4b9e", // RM9.438: example source edited (was 5eb468fd)
+    "9dd2f8afabe9b24ba450e4488b6e4e7c88b6f38e2f73ad31ca7dbb5f90623125", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 44071e0b). RM9.438: example source edited (was 5eb468fd)
     // RM9.299: fridge redrawn (was b3ec0d78) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 54e86b1f) — PDF
-    "fecf06921ca4cab2800951135a4e1c63f7363029cd1b450d507b96b3732e3f56", // RM9.438: example source edited (was 0eec74a0)
+    "f512f14dd8e705b5538c3c457ecfcf299b9be01eb009790be6a35031a72e1b92", // RM9.621: the wall-thickness figures leave the floor for one line of words (was fecf0692). RM9.438: example source edited (was 0eec74a0)
   ],
   [
     "test/fixtures/roof-planes/entry-canopy.arch",
@@ -658,10 +658,10 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "inline:woflv-turning-stair-roof",
-    // RM9.536: no line across a doorway; extents and view (was 680f5ac4) — DXF
-    "63546cc2dda536c11e7a1b784955dc5ee65f1d55342c93f4f045f77ecb9e30d3",
-    // RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
-    "d72f4e7e3d35d6b5ba6b277406f5484ae01586771cbc0ea66ddf0c6414dac419",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was 63546cc2). RM9.536: no line across a doorway; extents and view (was 680f5ac4) — DXF
+    "0d8f41391d2bf7da33030aa7ec8cb78e57d837501df11102441dd8e3a58a4711",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words (was d72f4e7e). RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
+    "84cc0e25423c9fee415ce6399217cd885f865f7b5fe09e0d38c6f79899661bf2",
   ],
 ];
 

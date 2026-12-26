@@ -54,15 +54,15 @@ const SHARED = [
 describe("pageMap", () => {
   it("riverside-house: two A3 sheets at one scale, whose corners differ", () => {
     expect(SHEETS).toEqual([
-      { x: -7650, y: -10390, w: 29700, h: 42000, sheet: 100 },
-      { x: -7762.5, y: -12850, w: 29700, h: 42000, sheet: 100 },
+      { x: -7650, y: -10127.5, w: 29700, h: 42000, sheet: 100 },
+      { x: -7762.5, y: -12750, w: 29700, h: 42000, sheet: 100 },
     ]);
     expect(AT_20.map((p) => [p.w, p.h, p.sheet])).toEqual([
       [22300, 23824, 20],
       [16500, 11560, 20],
     ]);
     const k = STAGE_MAX_SIDE / 42000;
-    expect(pageMap(SHEETS[0], SHEETS[1])).toEqual({ ratio: 1, dx: -112.5 * k, dy: -2460 * k });
+    expect(pageMap(SHEETS[0], SHEETS[1])).toEqual({ ratio: 1, dx: -112.5 * k, dy: -2622.5 * k });
     expect(pageMap(SHEETS[0], SHEETS[0])).toEqual({ ratio: 1, dx: 0, dy: 0 });
   });
 
@@ -78,7 +78,7 @@ describe("pageMap", () => {
   });
 
   it("takes a sheet whose scale is not known (the built-in drawing) at the other's", () => {
-    expect(pageMap(page("-7650 -10390 29700 42000", undefined), SHEETS[1])).toEqual(pageMap(SHEETS[0], SHEETS[1]));
+    expect(pageMap(page("-7650 -10127.5 29700 42000", undefined), SHEETS[1])).toEqual(pageMap(SHEETS[0], SHEETS[1]));
   });
 
   // The pages one document draws at one scale differ in size where a drawing grows past its paper

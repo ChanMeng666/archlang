@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="420mm" height="297mm" viewBox="-15412.5 -6910 42000 29700" font-family="Georgia, 'Times New Roman', serif">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="420mm" height="297mm" viewBox="-15412.5 -6810 42000 29700" font-family="Georgia, 'Times New Roman', serif">
 <defs><pattern id="poche" patternUnits="userSpaceOnUse" width="120" height="120" patternTransform="rotate(45)"><rect width="120" height="120" fill="#e7ded0"/><line x1="0" y1="0" x2="0" y2="120" stroke="#b9a98f" stroke-width="13.86"/></pattern></defs>
-<rect x="-15412.5" y="-6910" width="42000" height="29700" fill="#faf7f2"/>
+<rect x="-15412.5" y="-6810" width="42000" height="29700" fill="#faf7f2"/>
 <g id="A-FLOR" inkscape:groupmode="layer" inkscape:label="A-FLOR">
 <polygon points="0,0 12000,0 12000,8000 6000,8000 6000,14000 0,14000" fill="#fffdf9"/>
 <polygon points="6000,8000 12000,8000 12000,9000 6000,14000" fill="#fffdf9"/>
@@ -157,17 +157,10 @@
 <line x1="12065.15" y1="-1634.85" x2="12234.85" y2="-1465.15" stroke="#3c6b8a" stroke-width="19.8"/>
 <line x1="-234.85" y1="-1634.85" x2="-65.15" y2="-1465.15" stroke="#3c6b8a" stroke-width="19.8"/>
 <text x="6000" y="-1725" font-size="250" fill="#3c6b8a" text-anchor="middle" dominant-baseline="central" transform="rotate(0 6000 -1725)">12300</text>
-<line x1="5900" y1="9250" x2="6100" y2="9250" stroke="#3c6b8a" stroke-width="19.8"/>
-<line x1="5984.85" y1="9334.85" x2="5815.15" y2="9165.15" stroke="#3c6b8a" stroke-width="19.8"/>
-<line x1="6184.85" y1="9334.85" x2="6015.15" y2="9165.15" stroke="#3c6b8a" stroke-width="19.8"/>
-<text x="6457.5" y="9250" font-size="250" fill="#3c6b8a" text-anchor="middle" dominant-baseline="central" transform="rotate(0 6457.5 9250)">200</text>
-<line x1="150" y1="7000" x2="-150" y2="7000" stroke="#3c6b8a" stroke-width="19.8"/>
-<line x1="65.15" y1="6915.15" x2="234.85" y2="7084.85" stroke="#3c6b8a" stroke-width="19.8"/>
-<line x1="-234.85" y1="6915.15" x2="-65.15" y2="7084.85" stroke="#3c6b8a" stroke-width="19.8"/>
-<text x="507.5" y="7000" font-size="250" fill="#3c6b8a" text-anchor="middle" dominant-baseline="central" transform="rotate(0 507.5 7000)">300</text>
+<text x="3332.5" y="16050" font-size="250" fill="#3c6b8a" text-anchor="middle" dominant-baseline="central">Wall thickness: exterior 300 · interior 200</text>
 </g>
 <g><polygon points="12959.85,-3195 12734.85,-2475 12959.85,-2632.5 13184.85,-2475" fill="#3a3a3a" transform="rotate(0 12959.85 -2745)"/><text x="12959.85" y="-3403" font-size="260" fill="#3a3a3a" text-anchor="middle" dominant-baseline="central">N</text></g>
-<g><rect x="-13912.5" y="19910" width="1000" height="140" fill="#3a3a3a"/><rect x="-12912.5" y="19910" width="1000" height="140" fill="none" stroke="#3a3a3a" stroke-width="19.8"/><text x="-13912.5" y="20250" font-size="200" fill="#3a3a3a" text-anchor="start" dominant-baseline="central">0</text><text x="-11912.5" y="20250" font-size="200" fill="#3a3a3a" text-anchor="middle" dominant-baseline="central">2 m</text></g>
-<g><rect x="21687.5" y="19910" width="3400" height="1380" fill="none" stroke="#3a3a3a" stroke-width="19.8"/><text x="21857.5" y="20140" font-size="152" fill="#9a8d78" dominant-baseline="central">PROJECT</text><text x="24917.5" y="20140" font-size="190" fill="#3a3a3a" text-anchor="end" dominant-baseline="central">Polygon rooms</text><text x="21857.5" y="20600" font-size="152" fill="#9a8d78" dominant-baseline="central">DRAWN BY</text><text x="24917.5" y="20600" font-size="190" fill="#3a3a3a" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="21687.5" y1="20370" x2="25087.5" y2="20370" stroke="#3a3a3a" stroke-width="9.9"/><text x="21857.5" y="21060" font-size="152" fill="#9a8d78" dominant-baseline="central">SCALE</text><text x="24917.5" y="21060" font-size="190" fill="#3a3a3a" text-anchor="end" dominant-baseline="central">1:100</text><line x1="21687.5" y1="20830" x2="25087.5" y2="20830" stroke="#3a3a3a" stroke-width="9.9"/></g>
-<text x="-14912.5" y="22540" font-size="250" fill="#3a3a3a" dominant-baseline="central">Room areas net of walls (* room outline)</text>
+<g><rect x="-13912.5" y="20010" width="1000" height="140" fill="#3a3a3a"/><rect x="-12912.5" y="20010" width="1000" height="140" fill="none" stroke="#3a3a3a" stroke-width="19.8"/><text x="-13912.5" y="20350" font-size="200" fill="#3a3a3a" text-anchor="start" dominant-baseline="central">0</text><text x="-11912.5" y="20350" font-size="200" fill="#3a3a3a" text-anchor="middle" dominant-baseline="central">2 m</text></g>
+<g><rect x="21687.5" y="20010" width="3400" height="1380" fill="none" stroke="#3a3a3a" stroke-width="19.8"/><text x="21857.5" y="20240" font-size="152" fill="#9a8d78" dominant-baseline="central">PROJECT</text><text x="24917.5" y="20240" font-size="190" fill="#3a3a3a" text-anchor="end" dominant-baseline="central">Polygon rooms</text><text x="21857.5" y="20700" font-size="152" fill="#9a8d78" dominant-baseline="central">DRAWN BY</text><text x="24917.5" y="20700" font-size="190" fill="#3a3a3a" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="21687.5" y1="20470" x2="25087.5" y2="20470" stroke="#3a3a3a" stroke-width="9.9"/><text x="21857.5" y="21160" font-size="152" fill="#9a8d78" dominant-baseline="central">SCALE</text><text x="24917.5" y="21160" font-size="190" fill="#3a3a3a" text-anchor="end" dominant-baseline="central">1:100</text><line x1="21687.5" y1="20930" x2="25087.5" y2="20930" stroke="#3a3a3a" stroke-width="9.9"/></g>
+<text x="-14912.5" y="22640" font-size="250" fill="#3a3a3a" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>
