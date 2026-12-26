@@ -339,7 +339,7 @@ export type ShaftArrivalSeed = readonly [roomId: string, clearWidthMm: number | 
  * entered straight from the arriving run, as a room behind a front door is) and at the run's
  * width, and the exterior is NOT a source. Its exterior connectors (doors onto a balcony) stay
  * walkable THROUGH, so a room reached by stepping out of one room onto the balcony and in by
- * another door is reached, as `reachFrom` (`./analyze/reach-from.ts`)'s `exterior: false` reads it. `edges` and
+ * another door is reached, as `reachFrom` (`./reach-from.ts`)'s `exterior: false` reads it. `edges` and
  * `entrances` are the same either way: they are the storey's doors, whatever is reached by them.
  * Without `arrivals` this is exactly the graph it always was.
  */

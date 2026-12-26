@@ -19,7 +19,8 @@
  * (no page of the playground but the embed asks for the card, and the embed draws it with
  * `renderErrorSvg`, which a broken plan loads). Nor is `describe()` (card RM9.285), which the embed
  * page never runs: it is `src/describe-path.ts`'s, and nothing `compile()` reaches may import
- * `src/describe.ts` (the caption both write is `src/describe/caption.ts`). The playground imports this file itself
+ * `src/describe.ts`, nor may this entry reach `src/describe/caption.ts`, the caption of both: a compile is
+ * handed what writes it, which the playground takes from `describe()`'s chunk (RM9.510). The playground imports this file itself
  * (`archlang/compile-path`, vite.config.js), since `dist/index.js` does not export `compileWithoutErrorCard`.
  * `dist/compile-path.js` holds no code and is left out of the npm tarball (`files` in
  * package.json). Nothing changes for a consumer of `dist/index.js`, which exports the same values

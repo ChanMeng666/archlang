@@ -798,6 +798,16 @@ describe("free ends, as reviewed at the merge", () => {
     const none = steps(plan(stubs(1, "partition thickness 100 status demolish"))) - steps(plan(""));
     // One demolished wall pays for an index of the whole crowd it stands beside.
     expect(with1 - alone - none).toBeGreaterThan(10);
+    // Three hundred that ask pay for their asking, beside however few.
+    expect(beside(300, 3) - beside(20, 3)).toBeGreaterThanOrEqual(280);
+  });
+
+  it("walls with no end to ask about pay for no index", () => {
+    const box = (i: number): string =>
+      `wall partition thickness 100 { (${i * 2000},0) (${i * 2000 + 1000},0) (${i * 2000 + 1000},1000) (${i * 2000},1000) close }`;
+    const boxes = (n: number): number => steps(plan(Array.from({ length: n }, (_, i) => box(i)).join("\n  ")));
+    // Ten of them are few enough to be read without an index, so ten more, 80 segments in all, cost what the ten did.
+    expect(boxes(20) - boxes(10)).toBe(boxes(10) - boxes(0));
   });
 
   it("a whole curve and its two halves are one wall as long as it is written", () => {

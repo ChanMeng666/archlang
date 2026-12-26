@@ -471,6 +471,14 @@ describe("bbox_outer at straight wall ends (RM9.460)", () => {
     const body = walls.join("\n  ");
     expect(size(source(body))).toEqual({ w: 3100, h: 4100 });
     expect(size(source([...walls].reverse().join("\n  ")))).toEqual({ w: 3100, h: 4100 });
+    // A wall written again, either way round, is no third owner of a tip.
+    const back = "wall exterior thickness 200 { (3000,1000) (2000,0) }";
+    for (const more of [...walls, back])
+      for (const k of [0, 1, 2, 3])
+        expect(size(source([...walls.slice(0, k), more, ...walls.slice(k)].join("\n  "))), `${more} at ${k}`).toEqual({
+          w: 3100,
+          h: 4100,
+        });
     const turned = `component unit() {\n  ${body}\n  }\n  place unit() as u at (0,0) rotate 90`;
     expect(size(source(turned))).toEqual({ w: 4100, h: 3100 });
   });

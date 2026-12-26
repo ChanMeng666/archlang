@@ -658,6 +658,12 @@ export class WallGrid {
   }
 }
 
+/** Do two straight segments run between the same two points, either way round? To 1e-6 mm, as copies of a wall are told. */
+const sameRun = (s: WallSegment, t: WallSegment): boolean => {
+  const on = (p: Point, q: Point): boolean => Math.abs(p.x - q.x) <= 1e-6 && Math.abs(p.y - q.y) <= 1e-6;
+  return (on(s.a, t.a) && on(s.b, t.b)) || (on(s.a, t.b) && on(s.b, t.a));
+};
+
 /**
  * Outer wall faces and the supplied rectangles. Sheet fit keeps its square caps.
  * For `describe().bbox_outer`, a straight end is read at its resolved face: a two-wall corner's, or a free end's
@@ -672,20 +678,22 @@ export function outerFaceBounds(
   // A mitre shares each tip by identity between two end faces (cornerOf).
   // Wait for both walls so the diagonal's copy cannot put a floating-point
   // overshoot back into the box. A vertical face fixes x, a horizontal one y.
-  const pending = new Map<Point, Point>();
+  // A copy of a wall shares its tips too, on the same segment: it is no second owner, before the pair or after.
+  const pending = new Map<Point, { x: number; y: number; s: WallSegment; met: boolean }>();
   const take = (s: WallSegment, cap: Point, tip?: Point): void => {
     if (!tip) {
       extendBounds(b, cap.x, cap.y);
       return;
     }
     const other = pending.get(tip);
+    if (other && (other.met || sameRun(other.s, s))) return;
     const x = s.a.x === s.b.x ? cap.x : (other ?? tip).x;
     const y = s.a.y === s.b.y ? cap.y : (other ?? tip).y;
     if (other) {
       extendBounds(b, x, y);
-      pending.delete(tip);
+      other.met = true;
     } else {
-      pending.set(tip, { x, y });
+      pending.set(tip, { x, y, s, met: false });
     }
   };
 
@@ -713,7 +721,7 @@ export function outerFaceBounds(
   // Unpaired tips (shortened square ends and bevels) keep their drawn coordinates.
   // A bevel passes through the other wall's tip and its own midpoint, already
   // covered by the two faces. At most four tips per wall, bounded by MAX_ELEMENTS.
-  for (const p of pending.keys()) extendBounds(b, p.x, p.y);
+  for (const [p, { met }] of pending) if (!met) extendBounds(b, p.x, p.y);
   for (const r of rects) {
     extendBounds(b, r.x, r.y);
     extendBounds(b, r.x + r.w, r.y + r.h);

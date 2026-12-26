@@ -89,6 +89,7 @@ const FULL_COMPILE_ONLY = [
   "src/fixture-layers.ts",
   "src/geometry/rings-adjacent.ts",
   "src/ir/side-table-reads.ts",
+  "src/lint/plan-steps.ts",
   "src/num-format-ratio.ts",
   "src/elements/fixture-families.ts",
   "src/elements/roof-dormer-exterior.ts",

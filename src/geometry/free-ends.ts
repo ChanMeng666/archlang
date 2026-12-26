@@ -401,7 +401,8 @@ export function wallEndFaces(
     const e = ends[0]!;
     if (ends.every((o) => o === e || sameCap(e, o))) caps.push({ e, ends: new Map(ends.map((o) => [o.wall, o])) });
   }
-  const meets = capReader(walls, segs, (i) => corners?.[i], intern, true);
+  // Built, and charged, only where an end asks: closed walls and copies have none.
+  const meets = caps.length > 0 ? capReader(walls, segs, (i) => corners?.[i], intern, true) : () => false;
   const asking = segs.reduce((n, of) => n + of.length, 0);
   const meetsBelow = readerOf(below, asking);
   const meetsBeside = readerOf(beside, asking);
