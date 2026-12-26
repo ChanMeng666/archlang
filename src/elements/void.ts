@@ -450,6 +450,43 @@ export const voidEl: ElementDef = {
       // One outline (no seam between the pieces), then each piece crossed by its diagonals: a
       // cross over the ring's box would run outside an L.
       const out: SceneNode[] = [node({ t: "polygon", pts: v.poly.map((p) => ({ ...p })) })];
+      const how = ((globalThis as any).VOID_CROSS ?? (globalThis as any).process?.env?.VOID_CROSS);
+      const cells = voidPieces(v).map((p) => ({ x0: p.at.x, y0: p.at.y, x1: p.at.x + p.size.w, y1: p.at.y + p.size.h }));
+      if (how === "A" && cells.length > 1) {
+        const box = polygonBounds(v.poly);
+        const c = rectCorners(box.x, box.y, box.w, box.h);
+        for (const [a, b] of [[c[0]!, c[2]!], [c[1]!, c[3]!]] as const) {
+          const spans: [number, number][] = [];
+          for (const k of cells) {
+            const t = (lo: number, hi: number, o: number, d: number): [number, number] => { const u = (lo - o) / d; const w = (hi - o) / d; return u < w ? [u, w] : [w, u]; };
+            const [p, q] = [t(k.x0, k.x1, a.x, b.x - a.x), t(k.y0, k.y1, a.y, b.y - a.y)];
+            const [f, g] = [Math.max(p[0], q[0]), Math.min(p[1], q[1])];
+            if (g - f > 1e-9) spans.push([f, g]);
+          }
+          spans.sort((m, n) => m[0] - n[0]);
+          const run: [number, number][] = [];
+          for (const sp of spans) { const l = run[run.length - 1]; if (l && sp[0] <= l[1] + 1e-9) l[1] = Math.max(l[1], sp[1]); else run.push([...sp]); }
+          const at = (t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+          for (const [f, g] of run) out.push(node({ t: "line", a: at(f), b: at(g) }));
+        }
+        return [...out, ...railNodesOf(v, ctx)];
+      }
+      if (how === "B" && cells.length > 1) {
+        const xs = [...new Set(cells.flatMap((k) => [k.x0, k.x1]))].sort((m, n) => m - n);
+        const ys = [...new Set(cells.flatMap((k) => [k.y0, k.y1]))].sort((m, n) => m - n);
+        const has = (i: number, j: number) => cells.some((k) => k.x0 <= xs[i]! && k.x1 >= xs[i + 1]! && k.y0 <= ys[j]! && k.y1 >= ys[j + 1]!);
+        let best = 0; let kept: { x0: number; y0: number; x1: number; y1: number }[] = [];
+        for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) for (let m = i; m < xs.length - 1; m++) for (let n = j; n < ys.length - 1; n++) {
+          let full = true;
+          for (let p = i; p <= m && full; p++) for (let q = j; q <= n && full; q++) full = has(p, q);
+          if (!full) continue;
+          const r = { x0: xs[i]!, y0: ys[j]!, x1: xs[m + 1]!, y1: ys[n + 1]! };
+          const area = (r.x1 - r.x0) * (r.y1 - r.y0);
+          if (area > best) { best = area; kept = [r]; } else if (area === best) kept.push(r);
+        }
+        for (const r of kept) { const c = rectCorners(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); out.push(node({ t: "line", a: c[0]!, b: c[2]! }), node({ t: "line", a: c[1]!, b: c[3]! })); }
+        return [...out, ...railNodesOf(v, ctx)];
+      }
       for (const p of voidPieces(v)) {
         const c = rectCorners(p.at.x, p.at.y, p.size.w, p.size.h);
         out.push(node({ t: "line", a: c[0]!, b: c[2]! }), node({ t: "line", a: c[1]!, b: c[3]! }));
