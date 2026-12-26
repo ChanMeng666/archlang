@@ -38,7 +38,7 @@ const gapsOf = (src: string): string[] =>
 
 suite("against gaps known from how the plan was built", () => {
   it("each warning names one gap, and each gap of the outline has its warning", () => {
-    const seen = { plans: 0, pairs: 0, alone: 0, outer: 0, silent: 0 };
+    const seen = { plans: 0, pairs: 0, alone: 0, outer: 0, silent: 0, noOne: 0 };
     for (let seed = 0; seed < 900; seed++) {
       const plan = openShellPlan(seed);
       if (!plan?.walls.length) continue;
@@ -68,6 +68,7 @@ suite("against gaps known from how the plan was built", () => {
         // Two ends inside may face each other across a third opening, or make a missing corner.
         const inside = ends.every((e) => !outer.some((g) => g.has(key(e))));
         expect(one || inside, `${why}: at one gap`).toBe(true);
+        if (!one) seen.noOne++;
         const [p, q] = ends as [P, P];
         for (const k of [0, 1] as const) {
           if (p[k] !== q[k]) continue;
@@ -89,9 +90,37 @@ suite("against gaps known from how the plan was built", () => {
     }
     expect(seen.plans).toBeGreaterThan(800);
     expect(seen.silent).toBeLessThan(200);
+    expect(seen.noOne).toBeLessThanOrEqual(2);
     expect(seen.pairs).toBeGreaterThan(1000);
     expect(seen.alone).toBeGreaterThan(400);
     expect(seen.outer).toBeGreaterThan(1000);
+  }, 30_000);
+
+  it("with one cell of the floor in no room: at most today's count named wrong, missed or named twice", () => {
+    const seen = { plans: 0, pairs: 0, wrong: 0, missed: 0, twice: 0 };
+    for (let seed = 0; seed < 700; seed++) {
+      const plan = openShellPlan(seed, true);
+      if (!plan?.walls.length) continue;
+      const warnings = said(plan.src).map((d) => named(d.message).map(key));
+      if (warnings.length === 0) continue;
+      seen.plans++;
+      seen.pairs += warnings.filter((w) => w.length > 1).length;
+      const outer = plan.outer.map((g) => new Set(g.map(key)));
+      const all = [...outer, ...plan.inner.map((g) => new Set(g.map(key)))];
+      seen.wrong += warnings.filter((w) => !all.some((g) => w.every((p) => g.has(p)))).length;
+      for (const g of outer) {
+        const there = warnings.filter((w) => w.every((p) => g.has(p))).length;
+        if (there > 1) seen.twice++;
+        if ([...g].some((p) => plan.free.has(p)) && !warnings.flat().some((p) => g.has(p))) seen.missed++;
+      }
+    }
+    // Nearness alone names 171 wrong and misses 292 of them. Among what is left are walls that stand only round the
+    // cell, whose ends the rule is not given.
+    expect(seen.plans).toBeGreaterThan(200);
+    expect(seen.pairs).toBeGreaterThan(400);
+    expect(seen.wrong).toBeLessThanOrEqual(65);
+    expect(seen.missed).toBeLessThanOrEqual(70);
+    expect(seen.twice).toBe(0);
   }, 30_000);
 
   it("turned and mirrored, the same gaps", () => {
@@ -164,6 +193,89 @@ suite("the L-shaped attic", () => {
       "(0, 1552)",
       "9000 mm apart on the line y 5448, x 0–9000",
       "900 mm apart on the line x 4500, y 3600–4500",
+    ]);
+  });
+});
+
+suite("a gap in front of floor that is in no room", () => {
+  const wall = (points: string, kind = "exterior", thickness = 200) =>
+    `wall ${kind} thickness ${thickness} { ${points} }`;
+  const room = (id: string, at: string, size: string) => `room id=${id} at (${at}) size ${size} uses storage`;
+  const SHUT_BEHIND = wall("(0,0) (0,4000) (6000,4000) (6000,0)");
+  const SIDES = [room("a", "0,0", "2500x4000"), room("b", "3500,0", "2500x4000")];
+  const PLANS: Record<string, { body: string[]; spans: number[] }> = {
+    "a front door's gap into a hall": {
+      body: [
+        wall("(5400,0) (10000,0) (10000,8000) (0,8000) (0,0) (4600,0)"),
+        wall("(4400,0) (4400,8000)", "partition", 100),
+        wall("(5600,0) (5600,8000)", "partition", 100),
+        room("l", "0,0", "4400x8000"),
+        room("r", "5600,0", "4400x8000"),
+      ],
+      spans: [800],
+    },
+    "an open front, floor between the rooms": { body: [SHUT_BEHIND, ...SIDES], spans: [6000] },
+    "a hall with a gap at each end": {
+      body: [
+        wall("(4600,0) (0,0) (0,8000) (4600,8000)"),
+        wall("(5400,0) (10000,0) (10000,8000) (5400,8000)"),
+        room("l", "0,0", "4400x8000"),
+        room("r", "5600,0", "4400x8000"),
+      ],
+      spans: [800, 800],
+    },
+    "rooms that face each other nowhere": {
+      body: [
+        wall("(0,0) (0,5000) (6000,5000) (6000,0)"),
+        room("a", "0,0", "2500x2000"),
+        room("b", "3500,3000", "2500x2000"),
+      ],
+      spans: [6000],
+    },
+    "two halls": {
+      body: [
+        wall("(0,0) (0,4000) (9000,4000) (9000,0)"),
+        room("a", "0,0", "2000x4000"),
+        room("m", "3500,0", "2000x4000"),
+        room("b", "7000,0", "2000x4000"),
+      ],
+      spans: [9000],
+    },
+    "two sheds, each open to the other": {
+      body: [
+        wall("(8000,0) (0,0) (0,6000) (8000,6000)"),
+        wall("(14000,0) (22000,0) (22000,6000) (14000,6000)"),
+        room("a", "0,0", "8000x6000"),
+        room("b", "14000,0", "8000x6000"),
+      ],
+      spans: [6000, 6000],
+    },
+  };
+
+  it.each(Object.entries(PLANS))("%s", (_name, { body, spans }) => {
+    const src = `plan "F" {\n  units mm\n  ${body.join("\n  ")}\n}\n`;
+    expect(compile(src).errors).toEqual([]);
+    const read = (ds: ReturnType<typeof said>) => ds.map((d) => Number(/stop (\d+) mm apart/.exec(d.message)?.[1]));
+    expect(read(said(src))).toEqual(spans);
+    const world = makeVirtualWorld({ "s.arch": src });
+    for (const turn of ["rotate 90", "rotate 180", "rotate 270", "mirror x", "rotate 90 mirror x"]) {
+      const placed = `plan "T" {\n  units mm\n  import "s.arch" as s\n  place s() as g at (1300,-700) ${turn}\n}\n`;
+      expect(read(said(placed, { world })), turn).toEqual(spans);
+    }
+  });
+
+  it("names the front, and not the edge between the hall and a room", () => {
+    const { body } = PLANS["a front door's gap into a hall"]!;
+    expect(gapsOf(`plan "F" {\n  units mm\n  ${body.join("\n  ")}\n}\n`)).toEqual([
+      "800 mm apart on the line y 0, x 4600–5400",
+    ]);
+  });
+
+  it("a deck there is out of doors: each front runs to the wall behind", () => {
+    const deck = "outdoor deck at (2500,0) size 1000x4000";
+    expect(gapsOf(`plan "D" {\n  units mm\n  ${[SHUT_BEHIND, ...SIDES, deck].join("\n  ")}\n}\n`)).toEqual([
+      "(0, 0)",
+      "(6000, 0)",
     ]);
   });
 });

@@ -87,7 +87,7 @@ import {
 import { faceCover, roomInFace } from "../../analyze/face-cover.js";
 import { boxesMeet } from "../../analyze/net-area.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { chargeSteps } from "../../expr.js";
+import { chargeSteps, MAX_EVAL_STEPS } from "../../expr.js";
 import {
   distPointToSegment,
   distPointToWallSegment,
@@ -108,14 +108,14 @@ import { piecesOf } from "../../vertical.js";
 import { ownedSpan } from "../../diagnostic-owner.js";
 import type { LintContext, LintRule } from "../context.js";
 import { type GapEnds, type OrderedEnd, type PlacedGaps, placeGaps } from "../gap-places.js";
-import { drawStorey, type StepStop } from "../plan-steps.js";
+import { drawStorey, MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "../plan-steps.js";
 import { FREE_PAIR_STEPS, pairAllowance, storeyAllowance } from "../storey-allowance.js";
 import { meterStorey, payReads } from "../storey-steps.js";
 import { DOOR_HEAD } from "../../datum.js";
 import { capFirst } from "../../naming.js";
 import type { EnclosureBudgetCap } from "../coverage.js";
 import { mm } from "../measure.js";
-import { endKey, groundOnWay, MEETS_ROOF_MM, type RingByRoof, ringByRoof } from "../ring-by-roof.js";
+import { airRings, endKey, groundOnWay, MEETS_ROOF_MM, onEaves, type RingByRoof, ringByRoof } from "../ring-by-roof.js";
 import { cite } from "../rule-ref.js";
 import { maxOf, minOf } from "../../many.js";
 
@@ -1833,32 +1833,36 @@ function gapsBetween(ends: readonly RingGap[0][], straightShells: readonly boole
 }
 
 /**
- * {@link placeGaps} over the storey's open shells, drawn from the plan's steps and not noted to the analysis tally: `undefined` where nearness alone pairs the
- * ends ({@link gapsBetween}). Past the budget, which the coverage report says, and
- * where no end stands at a gap of a room's outline, the ends are paired as they always were.
+ * {@link placeGaps} over the storey's open shells: `undefined` where nearness alone pairs the ends
+ * ({@link gapsBetween}). That is where no end stands at a gap of a room's outline, and past `steps`, which the
+ * coverage report says ({@link gapSteps}).
  */
 function placedGaps(
   ctx: LintContext,
+  steps: PlanSteps,
   ends: readonly RingGap[0][],
   straight: readonly boolean[],
   open: readonly RRoom[],
 ): PlacedGaps | undefined {
   const tall = new Set(ctx.ir.walls.filter((w) => w.category === "exterior" && w.height >= DOOR_HEAD).map((w) => w.id));
-  const run = drawStorey(ctx.building.planSteps, 0, () => {
+  const run = drawStorey(steps, 0, () => {
     const rings = open.map((r) => roomRing(ctx.roomRects.get(r.id)!));
     const segs = ctx.wallSegs.filter((s) => tall.has(s.wallId) && s.thickness > 0);
-    const gaps = placeGaps(ends, straight, rings, segs);
+    const gaps = placeGaps(ends, straight, rings, segs, airRings(ctx));
     return gaps.found ? gaps : undefined;
   });
   if (!run.stop) return run.value;
-  skipPlaced(ctx, run.stop);
+  skipPlaced(ctx);
 }
 
+/** What placing a storey's gaps may take: its share of the plan's lint steps, at most one storey's meter, so that the
+ *  storeys together stay under that total and no other rule is left short by it (as `landingQuotes` in `./clearances.ts`). */
+const gapSteps = (ctx: LintContext): PlanSteps => ({
+  left: Math.min(MAX_EVAL_STEPS, Math.floor(MAX_LINT_PLAN_STEPS / (ctx.ir._storeyCount ?? 1))),
+});
+
 /** The gaps were not placed whole: the coverage report says which count ran out. */
-function skipPlaced(ctx: LintContext, stop: StepStop): void {
-  if (stop === "budget") ctx.skip("enclosure-budget", undefined, "point-tests");
-  else ctx.skip(stop);
-}
+const skipPlaced = (ctx: LintContext): void => ctx.skip("enclosure-budget", undefined, "point-tests");
 
 /** The last clause of every {@link exteriorRingOpen} message. */
 const NO_SHELL = "so the shell encloses no floor and counts in no gross internal area";
@@ -1996,7 +2000,8 @@ export const exteriorRingOpen: LintRule = {
 
     const straight = shells.map(isStraightRun);
     const level = levelWords(ctx);
-    const placed = placedGaps(ctx, ends, straight, read.rooms);
+    const steps = gapSteps(ctx);
+    const placed = placedGaps(ctx, steps, ends, straight, read.rooms);
     const byNearness = () => {
       const gaps = gapsBetween(ends, straight);
       return { gaps, alone: gaps.length === 0 ? ends.filter((end) => !straight[end.shell]) : [] };
@@ -2019,14 +2024,11 @@ export const exteriorRingOpen: LintRule = {
     const reaches = (e: ShellEnd): boolean => roof?.ends.get(endKey(e))?.reaches === true;
     const along = (e: ShellEnd, points: readonly Point[]): boolean => {
       const met = roof?.ends.get(endKey(e));
-      return (
-        met?.reaches === true &&
-        points.every((p) => Math.abs(p[met.line.axis] - met.line.at) <= e.wall.thickness / 2 + MEETS_ROOF_MM)
-      );
+      return met?.reaches === true && points.every((p) => onEaves(met, p, e.wall.thickness / 2 + MEETS_ROOF_MM));
     };
     const indoors = (e: ShellEnd, to: Point): boolean => roof?.closed === true && !groundOnWay(roof.air, e, to);
     const settled = placed
-      ? drawStorey(ctx.building.planSteps, 0, () =>
+      ? drawStorey(steps, 0, () =>
           placed.settle({
             open,
             reaches,
@@ -2036,7 +2038,7 @@ export const exteriorRingOpen: LintRule = {
           }),
         )
       : undefined;
-    if (settled?.stop) skipPlaced(ctx, settled.stop);
+    if (settled?.stop) skipPlaced(ctx);
     const { gaps, alone } = settled && !settled.stop ? settled.value : (near ?? byNearness());
     const singles = alone
       .filter((end) => open(end))

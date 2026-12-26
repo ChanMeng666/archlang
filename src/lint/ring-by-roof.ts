@@ -150,6 +150,17 @@ export function groundOnWay(air: readonly Point[][], { at, wall }: ShellEnd, to:
   });
 }
 
+/** The outlines of a storey's open-air ground: its `outdoor` surfaces and its rooms open to the sky. */
+export function airRings(ctx: Pick<LintContext, "ir" | "rooms">): Point[][] {
+  return [...outdoorsOf(ctx.ir).map(outdoorRing), ...ctx.rooms.filter(isOpenAir).map((r) => roomRing(r))];
+}
+
+/** Does `p` stand on the roof line an end meets, within `off` of it, and no further than that past where the line ends? */
+export function onEaves({ line: { axis, at }, roof: { box } }: EndAtRoof, p: Point, off: number): boolean {
+  const [u, lo, hi] = axis === "y" ? [p.x, box[0], box[2]] : [p.y, box[1], box[3]];
+  return Math.abs(p[axis] - at) <= off && u >= lo - off && u <= hi + off;
+}
+
 /** One end of one wall. */
 export const endKey = (e: Pick<ShellEnd, "wall" | "which">): string => `${e.wall.id}|${e.which}`;
 
@@ -436,8 +447,7 @@ export function ringByRoof(
   const interior = new Set<string>();
   const run = meterStorey(ctx.building.planSteps, used, () => {
     charge(ctx.ir.elements.length + ctx.rooms.length);
-    const [ground, sky] = [outdoorsOf(ctx.ir), ctx.rooms.filter(isOpenAir)];
-    const air = [...ground.map(outdoorRing), ...sky.map((r) => roomRing(r))];
+    const air = airRings(ctx);
     const cutting = new Set<readonly Point[]>();
     const pieces = piecesOfRoof(open, roofs, air, ends, cutting);
     const inside = pieces.length && open.rooms.length > 1 ? insideEnds(open, air, cutting, ends, interior) : undefined;

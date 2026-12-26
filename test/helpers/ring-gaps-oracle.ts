@@ -39,24 +39,32 @@ function dice(seed: number): () => number {
   };
 }
 
-/** A plan with one outline that touches itself nowhere, or `undefined` for a draw that is none. */
-export function openShellPlan(seed: number): OpenShellPlan | undefined {
+/**
+ * A plan with one outline that touches itself nowhere, or `undefined` for a draw that is none. With `spare`, one cell
+ * of the floor is written as no room, and no wall stands between it and the rooms beside it: a gap in front of it is
+ * followed round the outline like any other, though the rooms may touch nowhere.
+ */
+export function openShellPlan(seed: number, spare = false): OpenShellPlan | undefined {
   const rnd = dice(seed);
   const [nx, ny] = [1 + Math.floor(rnd() * 3), 1 + Math.floor(rnd() * 2)];
   const cells = new Set<string>();
   for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) if (rnd() < 0.85) cells.add(`${x},${y}`);
   if (cells.size === 0) return;
+  const bare = spare ? [...cells][Math.floor(rnd() * cells.size)] : undefined;
+  if (spare && cells.size < 3) return;
   // One wall or none per edge, but for the edges a hole or a missing end is cut from.
   const units: Unit[] = [];
   const [solid, whole] = [0.35 + 0.45 * rnd(), 0.3 + 0.4 * rnd()];
-  const edge = (a: P, d: P, inside: boolean): void => {
+  const edge = (a: P, d: P, inside: boolean, open = false): void => {
     const r = rnd();
     const kept =
       r < solid ? [1, 1, 1] : r < solid + (1 - solid) * whole ? [0, 0, 0] : [0, 0, 0].map(() => +(rnd() < 0.5));
-    kept.forEach((wall, i) => {
-      const at = (k: number): P => [a[0] + d[0] * UNIT * k, a[1] + d[1] * UNIT * k];
-      units.push({ a: at(i), b: at(i + 1), inside, wall: wall === 1 });
-    });
+    kept
+      .map((k) => (open ? 0 : k))
+      .forEach((wall, i) => {
+        const at = (k: number): P => [a[0] + d[0] * UNIT * k, a[1] + d[1] * UNIT * k];
+        units.push({ a: at(i), b: at(i + 1), inside, wall: wall === 1 });
+      });
   };
   for (const c of cells) {
     const [x, y] = c.split(",").map(Number) as P;
@@ -65,8 +73,9 @@ export function openShellPlan(seed: number): OpenShellPlan | undefined {
     if (!has(0, -1)) edge([l, t], [1, 0], false);
     if (!has(0, 1)) edge([r, b], [-1, 0], false);
     if (!has(-1, 0)) edge([l, b], [0, -1], false);
-    edge([r, t], [0, 1], has(1, 0));
-    if (has(0, 1)) edge([r, b], [-1, 0], true);
+    const toBare = (i: number, j: number): boolean => has(i, j) && [c, `${x + i},${y + j}`].includes(bare ?? "");
+    edge([r, t], [0, 1], has(1, 0), toBare(1, 0));
+    if (has(0, 1)) edge([r, b], [-1, 0], true, toBare(0, 1));
   }
   // Follow the outline round.
   const rim = units.filter((u) => !u.inside);
@@ -131,7 +140,13 @@ export function openShellPlan(seed: number): OpenShellPlan | undefined {
   const src = `plan "Open" {
   units mm
 ${walls.map(([a, b]) => `  wall exterior thickness 200 { (${key(a)}) (${key(b)}) }`).join("\n")}
-${[...cells].map((c, i) => `  room id=r${i} at (${c.split(",").map((n) => Number(n) * CELL)}) size ${CELL}x${CELL} label "R${i}" uses storage`).join("\n")}
+${[...cells]
+  .filter((c) => c !== bare)
+  .map(
+    (c, i) =>
+      `  room id=r${i} at (${c.split(",").map((n) => Number(n) * CELL)}) size ${CELL}x${CELL} label "R${i}" uses storage`,
+  )
+  .join("\n")}
 }
 `;
   return { src, outer, inner, free, walls };

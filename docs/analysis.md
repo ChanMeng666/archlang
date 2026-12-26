@@ -2696,11 +2696,13 @@ as a piece of exterior wall between the outermost wall ends that reach it:
 - The gaps are dropped only when the walls and those lines leave no room of the storey outside. With a hole in a
   gable, or a room that runs on past the line, the roof drops nothing: the warnings are those the
   walls give without it. One stretch is dropped whatever else is open: from the end of a straight wall, along the
-  line all the way, to the face of another wall, as between a gable and an open annex. The roof never adds one.
+  line all the way and no further than the roof goes, to the face of another wall, as between a gable and an open
+  annex. The roof never adds one.
 - Each gap is one warning, read off the outlines of the rooms left open: a stretch no exterior wall stands along,
-  followed round corners and from room to room. A cross wall that ends on an open side does not cut it in two, and
-  is named as the end of a gap only where it stops short inside. Where the far side of a gap is another wall's face,
-  the one free end is named alone.
+  followed round corners, from room to room and across floor that is in no room, such as a hall left without a `room`.
+  Ground is taken as such floor where rooms stand round it with no exterior wall along it and no open-air surface on
+  it. A cross wall that ends on an open side does not cut it in two, and is named as the end of a gap only where it
+  stops short inside. Where the far side of a gap is another wall's face, the one free end is named alone.
 - A line is read only where its roof is the ceiling of the rooms over its ring, and not where another roof stands
   over the floor at the line (a dormer may be open there), or where a storey's `height` is not written. A
   [wall dormer](language-reference.md#roof--the-eaves-projection-line-v129) of that same roof does not stop it:
@@ -2738,7 +2740,7 @@ attic of issue #1733 beside a wing, its gables 3940 mm long:
 |---|---|---|
 | both gables | 2 | 0: the roof closes the two gaps |
 | one straight gable, the other missing | 0: no gap to pair | 0: nothing for the roof to drop |
-| both, with a 900 mm hole in one | 2 | 2 |
+| both, with a 900 mm hole in one | 3 | 3: the hole keeps the storey open, so the two gaps at the eaves stay |
 | both, one end 1000 mm shorter | 2 | 2: that end is 1258.3 mm inside the line, too far for a distance to be given |
 
 `describe()` reads `no-closed-exterior-ring` in every row, since it counts written walls alone. Where a gable

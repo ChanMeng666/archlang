@@ -4,17 +4,20 @@
  * wall to the other. So the gaps are read first, off the rooms left open, and the ends are given to them:
  *
  *  1. **An open run** is outline of those rooms that no exterior wall backs and no other of them faces, followed
- *     round corners and from room to room. Each run is one gap, however many walls end on it.
+ *     round corners and from room to room. Each run is one gap, however many walls end on it. Floor that is written
+ *     in no room carries a gap on too: the runs round one stretch of it, with no exterior wall along it and no
+ *     open-air ground on it, are one **group** ({@link acrossFloor}).
  *  2. An end belongs to the run it stands at, or to the first one its wall passes on the way back from the end (a
  *     gable carried on past the room). An end that stands at none and has floor on both sides of the line it
  *     points along is **inside**.
- *  3. The ends of one run pair with each other, the nearest first, and never along a stretch of wall. Ends inside pair with
+ *  3. The ends of one group pair with each other, the nearest first, and never along a stretch of wall. Ends inside pair with
  *     the end they point at, then with one they make a corner with. A run one end stands at, whose far side is a wall's face, is that end's alone.
  *  4. Pairs of one run on one line are one gap: a cross wall ending on the eaves does not cut them in two. A run
  *     that turns a corner past a named gap is the same gap, and so is an inside end that points out at one.
  *
  * Bounded: charged to the caller's step meter before each read. Every edge is read against every edge and exterior
- * segment once, every open piece against every other, and a pair of ends against the segments only when neither is taken.
+ * segment once, every open piece against every other, a pair of ends against the segments only when neither is taken,
+ * and three sight lines from each piece that has something before it against every edge and segment and each other.
  */
 
 import { edgeWallCover } from "../analyze/edge-cover.js";
@@ -48,6 +51,9 @@ interface Piece {
   room: number;
   run: number;
 }
+
+/** A straight stretch of a room's edge, the floor on the same side of every one. */
+type Stretch = Pick<Piece, "a" | "b">;
 
 const INSIDE = -1;
 const LOOSE = -2;
@@ -86,17 +92,22 @@ function headingOf({ wall, which }: ShellEnd): Point | null {
 
 /** Where along the ray from `p` along `d` the piece is crossed, or `Infinity`. Its ends count, `slack` past them. */
 function along(p: Point, d: Point, { a, b }: Pick<Piece, "a" | "b">, slack: number): number {
-  const side = (v: Point): number => (v.x - p.x) * -d.y + (v.y - p.y) * d.x;
-  const far = (v: Point): number => (v.x - p.x) * d.x + (v.y - p.y) * d.y;
-  const [s, t] = [side(a), side(b)];
+  const s = (a.x - p.x) * -d.y + (a.y - p.y) * d.x;
+  const t = (b.x - p.x) * -d.y + (b.y - p.y) * d.x;
   if (Math.min(s, t) > slack || Math.max(s, t) < -slack) return Number.POSITIVE_INFINITY;
-  const at = Math.abs(t - s) <= EPS ? Math.min(far(a), far(b)) : far(a) + ((far(b) - far(a)) * -s) / (t - s);
+  const u = (a.x - p.x) * d.x + (a.y - p.y) * d.y;
+  const v = (b.x - p.x) * d.x + (b.y - p.y) * d.y;
+  const at = Math.abs(t - s) <= EPS ? Math.min(u, v) : u + ((v - u) * -s) / (t - s);
   return at >= -slack ? at : Number.POSITIVE_INFINITY;
 }
 
 /** The open runs of the rooms' outlines, as pieces (step 1 of the module header). `reach`: how far off a wall's line,
  *  or from the edge of the room beyond it, a room's edge may stand. */
-function openRuns(rings: readonly (readonly Point[])[], segs: readonly WallSegment[], reach: number): Piece[] {
+function openRuns(
+  rings: readonly (readonly Point[])[],
+  segs: readonly WallSegment[],
+  reach: number,
+): { pieces: Piece[]; walled: Stretch[] } {
   const edges: Array<Piece & { len: number }> = [];
   rings.forEach((ring, room) => {
     charge(3 * ring.length);
@@ -111,6 +122,7 @@ function openRuns(rings: readonly (readonly Point[])[], segs: readonly WallSegme
   const straight = segs.filter((s) => !s.arc);
   const curved = segs.filter((s) => s.arc);
   const pieces: Piece[] = [];
+  const walled: Stretch[] = [];
   for (const { a, b, room, len } of edges) {
     charge(2 * segs.length + edges.length);
     const [ux, uy] = [(b.x - a.x) / len, (b.y - a.y) / len];
@@ -120,8 +132,15 @@ function openRuns(rings: readonly (readonly Point[])[], segs: readonly WallSegme
       curved.some((s) =>
         [a, mid, b].every((p) => distPointToWallSegment(p, s) <= s.thickness / 2 + WALL_BODY_SLACK_MM + EPS),
       )
-    )
+    ) {
+      walled.push({ a, b });
       continue;
+    }
+    const at = (t: number): Point => (t === 0 ? a : t === len ? b : { x: a.x + ux * t, y: a.y + uy * t });
+    // Longer than a wall is thick: the cap of one that only comes to the edge is no wall along it.
+    for (const [lo, hi] of taken)
+      if (Math.min(hi, len) - Math.max(lo, 0) > 2 * reach)
+        walled.push({ a: at(Math.max(lo, 0)), b: at(Math.min(hi, len)) });
     for (const o of edges) {
       // The edge of a room on the far side runs the other way, no further off than a wall between the two.
       if ((o.b.x - o.a.x) * ux + (o.b.y - o.a.y) * uy > -o.len * (1 - 1e-9)) continue;
@@ -133,7 +152,6 @@ function openRuns(rings: readonly (readonly Point[])[], segs: readonly WallSegme
     }
     charge(taken.length * (2 + Math.ceil(Math.log2(taken.length + 1))));
     taken.sort((s, t) => s[0] - t[0]);
-    const at = (t: number): Point => (t === 0 ? a : t === len ? b : { x: a.x + ux * t, y: a.y + uy * t });
     let from = 0;
     for (const [lo, hi] of [...taken, [len, len] as const]) {
       // A sliver at a corner is the walls' own bodies, and would join the runs either side of the corner.
@@ -159,34 +177,153 @@ function openRuns(rings: readonly (readonly Point[])[], segs: readonly WallSegme
       }
     }
   for (let i = 0; i < pieces.length; i++) root(i);
-  return pieces;
+  return { pieces, walled };
+}
+
+/** What a look from `p` along `d` comes to first, how far off and which of `list`; `Infinity` and -1 for none. */
+function firstOn(p: Point, d: Point, list: readonly Stretch[]): { at: number; i: number } {
+  const near = { at: Number.POSITIVE_INFINITY, i: -1 };
+  for (let i = 0; i < list.length; i++) {
+    const at = along(p, d, list[i]!, 0);
+    if (at > ON_MM && at < near.at) [near.at, near.i] = [at, i];
+  }
+  return near;
+}
+
+/** Which side of the line from `a` to `b` the point is on, by sign. */
+const sideOf = (a: Point, b: Point, v: Point): number => (b.x - a.x) * (v.y - a.y) - (b.y - a.y) * (v.x - a.x);
+/** Do the two stretches cross, each strictly between the other's ends? */
+const cross = (p: Stretch, q: Stretch): boolean =>
+  sideOf(p.a, p.b, q.a) * sideOf(p.a, p.b, q.b) < 0 && sideOf(q.a, q.b, p.a) * sideOf(q.a, q.b, p.b) < 0;
+
+/** The sets of `n` things that have been joined, each by its lowest number. */
+function joined(n: number): { root: (i: number) => number; join: (i: number, j: number) => void } {
+  const up = Array.from({ length: n }, (_, i) => i);
+  const root = (i: number): number => {
+    let r = i;
+    while (up[r] !== r) r = up[r]!;
+    up[i] = r;
+    return r;
+  };
+  const join = (i: number, j: number): void => {
+    const [r, s] = [root(i), root(j)];
+    up[Math.max(r, s)] = Math.min(r, s);
+  };
+  return { root, join };
+}
+
+/**
+ * The group of each run, by the number of a run in it: runs joined over floor that is in no room. And the pieces that
+ * stand on such floor (`indoor`), which are no part of the storey's outline; `between`: those whose floor has more than one run on it. With one
+ * it may be the ground a gap looks over to the house next door. Each open piece,
+ * and each stretch of the rooms' edges an exterior wall backs (`backed`), looks straight out from its middle and near both
+ * ends, as far as the first wall, room or open-air ground (`air`). Two that see each other, or whose looks cross, stand
+ * round the same ground. That ground is floor, and the runs on it are joined, unless a wall backs an edge on it (an
+ * exterior wall has the outdoors past it) or a look finds open-air ground. An open piece's look
+ * that nothing stops is out of doors. A curved wall is read by its chord.
+ */
+function acrossFloor(
+  pieces: readonly Piece[],
+  backed: readonly Stretch[],
+  rings: readonly (readonly Point[])[],
+  segs: readonly WallSegment[],
+  air: readonly (readonly Point[])[],
+  reach: number,
+): { groupOf: (run: number) => number; indoor: Piece[]; between: Piece[] } {
+  const runs = joined(pieces.length);
+  const edges = (ring: readonly Point[]) => ring.map((a, i) => ({ a, b: ring[(i + 1) % ring.length]! }));
+  const corners = [...rings, ...air].reduce((n, r) => n + r.length, 0);
+  charge(4 * (corners + segs.length));
+  const grounds = air.flatMap(edges);
+  const solid = [...rings.flatMap(edges), ...segs];
+  const [lo, hi] = [
+    { x: Number.POSITIVE_INFINITY, y: Number.POSITIVE_INFINITY },
+    { x: Number.NEGATIVE_INFINITY, y: Number.NEGATIVE_INFINITY },
+  ];
+  for (const { a, b } of solid)
+    for (const p of [a, b]) {
+      [lo.x, lo.y] = [Math.min(lo.x, p.x), Math.min(lo.y, p.y)];
+      [hi.x, hi.y] = [Math.max(hi.x, p.x), Math.max(hi.y, p.y)];
+    }
+  const faces: Stretch[] = [...pieces, ...backed];
+  const ground = joined(faces.length);
+  const outdoors = new Set<number>();
+  const looks: Array<Stretch & { of: number }> = [];
+  faces.forEach(({ a, b }, of) => {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const out = { x: (b.y - a.y) / len, y: (a.x - b.x) / len };
+    const furthest = (out.x > 0 ? hi.x : lo.x) * out.x + (out.y > 0 ? hi.y : lo.y) * out.y;
+    // Nothing of the storey stands before it.
+    if (a.x * out.x + a.y * out.y >= furthest - reach) return;
+    // Past the wall that backs it, and past the edge of a room on that wall's far side.
+    const off = of < pieces.length ? 0 : 2 * reach;
+    const inset = Math.min(reach, len / 4) / len;
+    for (const t of [inset, 0.5, 1 - inset]) {
+      charge(2 * corners);
+      const from = { x: a.x + (b.x - a.x) * t + out.x * off, y: a.y + (b.y - a.y) * t + out.y * off };
+      const [x, y] = [from.x + out.x * ON_MM, from.y + out.y * ON_MM];
+      if (off > 0 && rings.some((r) => pointInPolygon(x, y, r))) continue;
+      charge(3 * (solid.length + grounds.length + faces.length));
+      const met = firstOn(from, out, solid).at;
+      if (met === Number.POSITIVE_INFINITY && off === 0) continue;
+      const stop = Math.min(met, hi.x - lo.x + hi.y - lo.y);
+      if (firstOn(from, out, grounds).at < stop || air.some((r) => pointInPolygon(x, y, r))) outdoors.add(of);
+      const seen = firstOn(from, out, faces);
+      if (seen.at <= stop + EPS) ground.join(of, seen.i);
+      looks.push({ a: from, b: { x: from.x + out.x * stop, y: from.y + out.y * stop }, of });
+      if (of >= pieces.length) outdoors.add(of);
+    }
+  });
+  charge(4 * looks.length * looks.length);
+  for (let i = 0; i < looks.length; i++)
+    for (let j = 0; j < i; j++) if (cross(looks[i]!, looks[j]!)) ground.join(looks[i]!.of, looks[j]!.of);
+  const outside = new Set([...outdoors].map(ground.root));
+  const round = new Map<number, Set<Piece>>();
+  for (const { of } of looks) {
+    const on = ground.root(of);
+    if (of < pieces.length && !outside.has(on)) round.set(on, (round.get(on) ?? new Set()).add(pieces[of]!));
+  }
+  const grouped = [...round.values()].map((on) => [...on]);
+  const between = grouped.filter((on) => on.some((p) => p.run !== on[0]!.run));
+  for (const on of between) for (const p of on) runs.join(on[0]!.run, p.run);
+  return { groupOf: runs.root, indoor: grouped.flat(), between: between.flat() };
 }
 
 /**
  * The gaps `ends` stand at, in the outlines (`rings`) of the rooms left open. `straight`: which shells are one straight
- * line, whose two ends are its length and never a gap. `segs`: the exterior walls'. Charged as it is asked.
+ * line, whose two ends are its length and never a gap. `segs`: the exterior walls'. `air`: the outlines of the
+ * open-air ground. Charged as it is asked.
  */
 export function placeGaps(
   ends: readonly OrderedEnd[],
   straight: readonly boolean[],
   rings: readonly (readonly Point[])[],
   segs: readonly WallSegment[],
+  air: readonly (readonly Point[])[],
 ): PlacedGaps {
   const reach = segs.reduce((m, s) => Math.max(m, Math.min(s.thickness, THICKEST_MM)), 0) / 2 + WALL_BODY_SLACK_MM;
-  const pieces = openRuns(rings, segs, reach);
+  const { pieces, walled: backed } = openRuns(rings, segs, reach);
+  const { groupOf, indoor, between } = acrossFloor(pieces, backed, rings, segs, air, reach);
   const flat = segs.filter((s) => !s.arc);
   const corners = rings.reduce((n, r) => n + r.length, 0);
   const headings = ends.map(headingOf);
-  const inRoom = (x: number, y: number): boolean => rings.some((r) => pointInPolygon(x, y, r));
+  /** Is there floor here: a room, or, from its edge on, floor that is in none? */
+  const floorAt = (x: number, y: number): boolean =>
+    rings.some((r) => pointInPolygon(x, y, r)) ||
+    between.some(({ a, b }) => {
+      const at = (x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y);
+      return at >= 0 && at <= squared(a, b) && distPointToSegment({ x, y }, a, b) <= 1.5 * reach;
+    });
+  const floorEdge = new Set(between);
 
   /** The run an end belongs to (step 2). */
   const runOf = ends.map((e, k): number => {
-    charge(2 * corners + 2 * pieces.length);
+    charge(2 * corners + 2 * pieces.length + 2 * between.length);
     const [d, h] = [headings[k], e.wall.thickness / 2 + WALL_BODY_SLACK_MM];
     if (d) {
       const [x, y] = [e.at.x + d.x * h, e.at.y + d.y * h];
-      const onRun = pieces.some((p) => distPointToSegment(e.at, p.a, p.b) <= ON_MM);
-      if (!onRun && inRoom(x - d.y * h, y + d.x * h) && inRoom(x + d.y * h, y - d.x * h)) return INSIDE;
+      const onRun = pieces.some((p) => !floorEdge.has(p) && distPointToSegment(e.at, p.a, p.b) <= ON_MM);
+      if (!onRun && floorAt(x - d.y * h, y + d.x * h) && floorAt(x + d.y * h, y - d.x * h)) return INSIDE;
     }
     let best: { run: number; off: number } | undefined;
     const take = (from: readonly Piece[], within: number): void => {
@@ -213,11 +350,21 @@ export function placeGaps(
     charge(2 * flat.length);
     return mergedLength(edgeWallCover(p, q, flat, 0, { halfGap: 0, slack: WALL_BODY_SLACK_MM })) > WALLED_MM;
   };
+  /** Does the line between the two run along the edge of a room and floor that is in none? */
+  const inside = ({ at: p }: ShellEnd, { at: q }: ShellEnd): boolean => {
+    charge(2 * indoor.length);
+    const len = Math.sqrt(squared(p, q)) || 1;
+    const [ux, uy] = [(q.x - p.x) / len, (q.y - p.y) / len];
+    return indoor.some(({ a, b }) => {
+      if ([a, b].some((v) => Math.abs((v.x - p.x) * uy - (v.y - p.y) * ux) > 1.5 * reach)) return false;
+      const [s, t] = [a, b].map((v) => (v.x - p.x) * ux + (v.y - p.y) * uy) as [number, number];
+      return Math.min(len, Math.max(s, t)) - Math.max(0, Math.min(s, t)) > 4 * reach;
+    });
+  };
   /** Does a wall cross the line between the two? */
   const crossed = (p: Point, q: Point): boolean => {
     charge(flat.length);
-    const side = (a: Point, b: Point, v: Point): number => (b.x - a.x) * (v.y - a.y) - (b.y - a.y) * (v.x - a.x);
-    return flat.some(({ a, b }) => side(p, q, a) * side(p, q, b) < 0 && side(a, b, p) * side(a, b, q) < 0);
+    return flat.some((s) => cross(s, { a: p, b: q }));
   };
   /** Does the wall of end `k`, carried straight on, reach `to` within its own body? */
   const pointsAt = (k: number, to: Point): boolean => {
@@ -242,37 +389,50 @@ export function placeGaps(
   const pairs: Array<[number, number]> = [];
   const pairUp = (ks: readonly number[], fits: (a: number, b: number) => boolean): void => {
     charge(ks.length * ks.length);
-    const near: Array<{ a: number; b: number; d2: number }> = [];
+    const near: Array<{ a: number; b: number; d2: number; over: number }> = [];
     ks.forEach((a, i) => {
       for (const b of ks.slice(i + 1)) {
         const [p, q] = [ends[a]!, ends[b]!];
         if (p.wall.id === q.wall.id && straight[p.shell]) continue;
-        near.push({ a, b, d2: squared(p.at, q.at) });
+        near.push({ a, b, d2: squared(p.at, q.at), over: Number(runOf[a] !== runOf[b]) });
       }
     });
     charge(near.length * Math.ceil(Math.log2(near.length + 1)));
-    near.sort((p, q) => p.d2 - q.d2 || p.a - q.a || p.b - q.b);
+    near.sort((p, q) => p.d2 - q.d2 || p.over - q.over || p.a - q.a || p.b - q.b);
     for (const { a, b } of near) {
       if (taken.has(a) || taken.has(b) || !fits(a, b) || walled(ends[a]!.at, ends[b]!.at)) continue;
       taken.add(a).add(b);
       pairs.push([a, b]);
     }
   };
-  const byRun = new Map<number, number[]>();
-  runOf.forEach((run, k) => {
-    const key = Math.max(run, INSIDE);
-    const known = byRun.get(key);
+  const inGroup = runOf.map((run) => (run >= 0 ? groupOf(run) : run));
+  const byGroup = new Map<number, number[]>();
+  inGroup.forEach((group, k) => {
+    const key = Math.max(group, INSIDE);
+    const known = byGroup.get(key);
     if (known) known.push(k);
-    else byRun.set(key, [k]);
+    else byGroup.set(key, [k]);
   });
-  const inner = byRun.get(INSIDE) ?? [];
+  const inner = byGroup.get(INSIDE) ?? [];
   const free = (a: number, b: number): boolean => !crossed(ends[a]!.at, ends[b]!.at);
-  for (const [run, ks] of byRun) if (run !== INSIDE) pairUp(ks, () => true);
+  const clear = (a: number, b: number): boolean => runOf[a] === runOf[b] || free(a, b);
+  for (const [group, ks] of byGroup) {
+    if (group === INSIDE) continue;
+    // No wall is missing between a room and floor that is in none, but one shell's own two ends may be closed there (a
+    // shed with its open side to another), and so may ends that found no other.
+    pairUp(ks, (a, b) => (ends[a]!.shell === ends[b]!.shell || !inside(ends[a]!, ends[b]!)) && clear(a, b));
+    if (indoor.length)
+      pairUp(
+        ks.filter((k) => !taken.has(k)),
+        clear,
+      );
+  }
   pairUp(inner, (a, b) => pointsAt(a, ends[b]!.at) && pointsAt(b, ends[a]!.at) && free(a, b));
   const rest = (): number[] => inner.filter((k) => !taken.has(k));
   pairUp(rest(), (a, b) => (pointsAt(a, ends[b]!.at) || pointsAt(b, ends[a]!.at)) && free(a, b));
   pairUp(rest(), (a, b) => {
     const at = cornerOf(a, b);
+    charge(flat.length);
     // A corner some wall already stands at is where each of the two gaps ends.
     if (!at || flat.some((s) => distPointToSegment(at, s.a, s.b) <= s.thickness / 2)) return false;
     return !crossed(ends[a]!.at, at) && !crossed(ends[b]!.at, at);
@@ -282,7 +442,7 @@ export function placeGaps(
   /** The ends no other was found for. Of a straight wall with both ends at one run, nothing says which is wrong. */
   const single = ends.flatMap((e, k) => {
     if (taken.has(k) || (runOf[k] === LOOSE && straight[e.shell])) return [];
-    const same = straight[e.shell] && ends.some((o, j) => j !== k && o.shell === e.shell && runOf[j] === runOf[k]);
+    const same = straight[e.shell] && ends.some((o, j) => j !== k && o.shell === e.shell && inGroup[j] === inGroup[k]);
     return same && runOf[k] !== INSIDE ? [] : [k];
   });
 
@@ -296,7 +456,7 @@ export function placeGaps(
     const stay = pairs.filter(([a, b]) => open(ends[a]!, ends[b]!));
     const kept = new Set(stay);
     const dropped = new Set(pairs.filter((p) => !kept.has(p)).flat());
-    const named = new Set(stay.map(([a]) => runOf[a]!).filter((run) => run >= 0));
+    const named = new Set(stay.flatMap(([a, b]) => [runOf[a]!, runOf[b]!]).filter((run) => run >= 0));
     const used = new Set<number>();
     const gaps: GapEnds[] = [];
     for (const [a, b] of stay) {
@@ -304,20 +464,21 @@ export function placeGaps(
       used.add(a).add(b);
       let [lo, hi] = [a, b];
       const more: number[] = [];
-      const run = runOf[a]!;
-      if (run >= 0) {
-        // Step 4: on past each side of the gap, to the next end of the run on the same line.
+      const group = inGroup[a]!;
+      if (group >= 0) {
+        // Step 4: on past each side of the gap, to the next end of the group on the same line.
         const [p, q] = [ends[a]!.at, ends[b]!.at];
         const len = Math.sqrt(squared(p, q));
         const at = ({ x, y }: Point): number => ((x - p.x) * (q.x - p.x) + (y - p.y) * (q.y - p.y)) / (len || 1);
         const off = ({ x, y }: Point): number =>
           Math.abs((x - p.x) * (q.y - p.y) - (y - p.y) * (q.x - p.x)) / (len || 1);
-        charge(8 * byRun.get(run)!.length + 2 * stay.length);
-        const line = byRun
-          .get(run)!
+        charge(8 * byGroup.get(group)!.length + 2 * stay.length);
+        const line = byGroup
+          .get(group)!
           .filter((k) => !used.has(k) && !dropped.has(k) && off(ends[k]!.at) <= WALL_BODY_SLACK_MM)
           .sort((j, k) => at(ends[j]!.at) - at(ends[k]!.at) || j - k);
-        const joins = (j: number, k: number): boolean => !walled(ends[j]!.at, ends[k]!.at);
+        const joins = (j: number, k: number): boolean =>
+          !walled(ends[j]!.at, ends[k]!.at) && !inside(ends[j]!, ends[k]!);
         const chain = [a, b];
         for (const k of line.filter((k) => at(ends[k]!.at) > len)) {
           if (!joins(chain.at(-1)!, k)) break;
@@ -349,7 +510,7 @@ export function placeGaps(
       if (!open(e)) continue;
       if (run >= 0) {
         charge(2 * pieces.length);
-        const own = pieces.filter((p) => p.run === run);
+        const own = pieces.filter((p) => groupOf(p.run) === inGroup[k]);
         if (named.has(run) || !own.some((p) => left(p.room))) continue;
         // From a straight wall's end to a wall's face, all along the eaves: the roof closes it.
         const eaves =
