@@ -133,6 +133,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `checks-panel.ts` / `checks-overlay.ts` | the Checks layer (lazy): the review rings over the drawing and their findings list, over the drawing in view mode, docked in the Checks tab in edit mode |
 | `level-switcher.ts` / `levels.ts` | the one storey switcher, on the stage under Plan \| 3D |
 | `compiler.ts` / `describe-core.ts` | separate chunks for drawing and describing a plan. The main page loads the drawing code on first use or when idle, and the describing code once a plan is drawn (the facts follow the drawing). The embed loads only the drawing code. |
+| `keep-measures-core.ts` / `keep-measures-page.ts` | what checks a plan's `keep` statements, in a chunk of its own. The main page loads it with the drawing code; the embed loads it for a plan that writes a `keep`. |
 | `compile-worker.ts` | the compile job (`runCompileJob`: compile, describe, lint for one render request) and its client (`createCompileClient`): a module Web Worker, one request in flight and one waiting, an 8 s watchdog, and the page as fallback (card MP6) |
 | `facts-line.js` | the facts line's words, plain JavaScript so `scripts/gen-static.mjs` writes the same line into the served page from Node |
 | `edit-mode.ts` | edit mode, loaded on first entry: the editor, diagnostics, Describe (the Facts tab), Lint (Repair, Suggest) and Intent (the Checks tab) |
@@ -143,7 +144,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `interact.ts` | hover-room tooltip + click-to-source (`data-span`) |
 | `source-mark.ts` / `mark-span.ts` / `mark-live.ts` | the marked statement: the editor's band and caret rule (lazy, with edit mode); the pure caret-to-span pick, import scan and line-ending map; and its one state, outline and width on the drawing (lazy: the first click on a shape, or edit mode) |
 | `actions.ts` | header actions: **Format**, **Finish** (core `finish()`, one undo step, log in the Checks tab's Lint section) and Saved (More); **Repair furniture**; Share's copy-link, **Embed**, Copy SVG / PNG and the downloads (GLB through the 3D chunk and `glb-export.ts`); the sheet's **Open in Claude / ChatGPT** and **Copy for LLM** |
-| `llm-prompt.ts` | builds the **Copy for LLM** payload (source + `describe()` facts + diagnostics) and the short chat prompt and chat-host URL of **Open in Claude / ChatGPT** |
+| `llm-prompt-text.ts` / `llm-prompt.ts` | the **Copy for LLM** payload (source + `describe()` facts + diagnostics), loaded with `describe()`; the short chat prompt and chat-host URL of **Open in Claude / ChatGPT** |
 | `make-own.ts` | the Make-your-own sheet (lazy): the doors from `site-shared/doors.json`, "Continue this plan with your AI" (the chat links, their note, **Copy for LLM**), the two top asks |
 | `glb-note.ts` | the GLB note's words beside Share → GLB (startup-safe: no writer, no three.js) |
 | `embed-snippets.ts` | the Embed dialog's iframe and Markdown snippets (an example's hosted drawing, or a plain link) |

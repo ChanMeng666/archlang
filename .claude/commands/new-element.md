@@ -75,7 +75,7 @@ check is a gap: say so in the PR.
 ### Sets built from, or held to, `KIND_FACETS`
 
 `CROPPED` (`src/cli/review.ts`), `SHELL_KINDS` (`src/furnish.ts`), `STACKED_KINDS`
-(`src/keep.ts`), `UNPROJECTED_KINDS` (`src/plan-json/to-json.ts`), `OPENING_KINDS` (`src/plan-json/from-json.ts`) and the label
+(`src/keep-measure.ts`), `UNPROJECTED_KINDS` (`src/plan-json/to-json.ts`), `OPENING_KINDS` (`src/plan-json/from-json.ts`) and the label
 fallback of `elementLabelOf` (`src/scene-build.ts`) are built from the table: write the row, not
 the set. `VERTICAL_KINDS` (`src/vertical.ts`, a public tuple) and `STYLE_KEYS` (`src/theme.ts`,
 whose key order feeds the generated spec) are held to it by `test/element-facets.test.ts`.
