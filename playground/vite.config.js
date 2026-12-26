@@ -1,7 +1,14 @@
 import { defineConfig } from "vite";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { coreFiles, describeFiles, firstUseFiles, lintFiles, siteKeepsFiles } from "./scripts/core-files.mjs";
+import {
+  coreFiles,
+  describeFiles,
+  firstUseFiles,
+  keepMeasuresFiles,
+  lintFiles,
+  siteKeepsFiles,
+} from "./scripts/core-files.mjs";
 
 /** The built core's directory, as rolldown spells module ids (forward slashes). */
 const CORE_DIST = `${resolve(__dirname, "../dist").replace(/\\/g, "/")}/`;
@@ -20,6 +27,17 @@ const CORE_FILES = coreFiles(
   (rel) => existsSync(CORE_DIST + rel),
 );
 const isCompiler = (id) => id === CORE_DOOR || (id.startsWith(CORE_DIST) && CORE_FILES.has(id.slice(CORE_DIST.length)));
+// What measures a plan's keeps but the site's (src/keep-measures-path.ts, card RM9.627) and the
+// playground's door to it (src/keep-measures-core.ts), in one `keep-measures` chunk: the compiler
+// takes it as an argument, so the embed page loads it only for a source that writes a keep.
+const KEEP_MEASURES_FILES = keepMeasuresFiles(
+  (rel) => readFileSync(CORE_DIST + rel, "utf8"),
+  (rel) => existsSync(CORE_DIST + rel),
+  CORE_FILES,
+);
+const KEEP_MEASURES_DOOR = resolve(__dirname, "src/keep-measures-core.ts").replace(/\\/g, "/");
+const isKeepMeasures = (id) =>
+  id === KEEP_MEASURES_DOOR || (id.startsWith(CORE_DIST) && KEEP_MEASURES_FILES.has(id.slice(CORE_DIST.length)));
 // `describe()`'s built files beyond the compiler's (card RM9.285: src/describe-path.ts) and the
 // playground's door to them (src/describe-core.ts), in one `describe` chunk: the page
 // loads it once a plan is drawn, so no first drawing waits for it (compilerPathBudget,
@@ -27,7 +45,7 @@ const isCompiler = (id) => id === CORE_DOOR || (id.startsWith(CORE_DIST) && CORE
 const DESCRIBE_FILES = describeFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
-  CORE_FILES,
+  new Set([...CORE_FILES, ...KEEP_MEASURES_FILES]),
 );
 const DESCRIBE_DOOR = resolve(__dirname, "src/describe-core.ts").replace(/\\/g, "/");
 const isDescribe = (id) =>
@@ -42,7 +60,7 @@ const isDescribe = (id) =>
 const FIRST_USE_FILES = firstUseFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
-  new Set([...CORE_FILES, ...DESCRIBE_FILES]),
+  new Set([...CORE_FILES, ...KEEP_MEASURES_FILES, ...DESCRIBE_FILES]),
 );
 const FIX_TEXT_DOOR = resolve(__dirname, "src/fix-text.ts").replace(/\\/g, "/");
 const isFixText = (id) =>
@@ -55,7 +73,7 @@ const isFixText = (id) =>
 const SITE_KEEPS_FILES = siteKeepsFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
-  new Set([...CORE_FILES, ...DESCRIBE_FILES, ...FIRST_USE_FILES]),
+  new Set([...CORE_FILES, ...KEEP_MEASURES_FILES, ...DESCRIBE_FILES, ...FIRST_USE_FILES]),
 );
 const SITE_KEEPS_DOOR = resolve(__dirname, "src/site-keeps-core.ts").replace(/\\/g, "/");
 const isSiteKeeps = (id) =>
@@ -70,7 +88,7 @@ const isSiteKeeps = (id) =>
 const LINT_FILES = lintFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
-  new Set([...CORE_FILES, ...DESCRIBE_FILES, ...FIRST_USE_FILES, ...SITE_KEEPS_FILES]),
+  new Set([...CORE_FILES, ...KEEP_MEASURES_FILES, ...DESCRIBE_FILES, ...FIRST_USE_FILES, ...SITE_KEEPS_FILES]),
 );
 const LINT_DOOR = resolve(__dirname, "src/lint-core.ts").replace(/\\/g, "/");
 const isLint = (id) => id === LINT_DOOR || (id.startsWith(CORE_DIST) && LINT_FILES.has(id.slice(CORE_DIST.length)));
@@ -183,13 +201,15 @@ export default defineConfig({
       // neither: it rides the `fix-text` chunk, which no first use waits for (card RM9.447).
       // e2e/startup-chunks.baseline.json measures the paths.
       "archlang/error-catalog": resolve(__dirname, "../dist/error-catalog.js"),
-      // The compiler door's build entry (src/compile-path.ts, card 3.19): `compileWithoutErrorCard`,
+      // The compiler door's build entry (src/compile-path.ts, card 3.19): `compileDrawing`,
       // which `dist/index.js` does not export, so the compiler chunk carries no error card and no
       // catalogue fix column. A core file (scripts/core-files.mjs), likewise before the bare name.
       "archlang/compile-path": resolve(__dirname, "../dist/compile-path.js"),
       // The site keeps' reader (src/site-keeps-path.ts): a lazy chunk of its own, loaded with the
       // first source that writes `keep site` (src/site-keeps-core.ts), likewise before the bare name.
       "archlang/site-keeps-path": resolve(__dirname, "../dist/site-keeps-path.js"),
+      // What measures the other keeps (src/keep-measures-path.ts, card RM9.627), likewise.
+      "archlang/keep-measures-path": resolve(__dirname, "../dist/keep-measures-path.js"),
       // The describe door's build entry (src/describe-path.ts, card RM9.285), likewise.
       "archlang/describe-path": resolve(__dirname, "../dist/describe-path.js"),
       // The PDF door's build entry (src/pdf-path.ts, backlog U.18), likewise: the exporter in a
@@ -260,6 +280,7 @@ export default defineConfig({
             { name: "preload-helper", test: (id) => id.includes("vite/preload-helper") },
             { name: "pdfkit", test: (id) => PDF_MODULES.test(id) },
             { name: "compiler", test: (id) => isCompiler(id.replace(/\\/g, "/")) },
+            { name: "keep-measures", test: (id) => isKeepMeasures(id.replace(/\\/g, "/")) },
             { name: "describe", test: (id) => isDescribe(id.replace(/\\/g, "/")) },
             { name: "fix-text", test: (id) => isFixText(id.replace(/\\/g, "/")) },
             { name: "site-keeps-core", test: (id) => isSiteKeeps(id.replace(/\\/g, "/")) },

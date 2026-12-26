@@ -160,6 +160,27 @@ export function lintFiles(read, exists, loaded) {
   return entryFiles(LINT_ENTRY, "the lint chunk", read, exists, loaded);
 }
 
+/** The build entry whose imports beyond the compiler chunk are the `keep-measures` chunk (src/keep-measures-path.ts). */
+export const KEEP_MEASURES_ENTRY = "keep-measures-path.js";
+
+/**
+ * The built core's files that make the playground's `keep-measures` chunk (card RM9.627): the entry
+ * itself, which its door (playground/src/keep-measures-core.ts) imports, and the chunks it imports,
+ * transitively, that are not the compiler chunk's. It names `KEEP_MEASURES`, what measures a plan's
+ * keeps, which the compiler chunk's `compile` takes as an argument: the main page's callers import
+ * the door statically, the embed page dynamically, for a source that writes a keep. The `describe`
+ * and `lint` chunks, whose resolver hands it in itself, import this chunk. Pure over `read`/`exists`.
+ *
+ * @param {(rel: string) => string} read the text of a file under dist/, by its relative path
+ * @param {(rel: string) => boolean} exists whether that file exists
+ * @param {ReadonlySet<string>} compiler the compiler chunk's files ({@link coreFiles})
+ * @returns {Set<string>} the relative paths, the entry first; empty when there is no build
+ */
+export function keepMeasuresFiles(read, exists, compiler) {
+  const files = entryFiles(KEEP_MEASURES_ENTRY, "the keep-measures chunk", read, exists, compiler);
+  return exists("index.js") ? new Set([KEEP_MEASURES_ENTRY, ...files]) : files;
+}
+
 /** The build entry whose imports beyond the compiler, describe and fix-text chunks are the `site-keeps` chunk (src/site-keeps-path.ts). */
 export const SITE_KEEPS_ENTRY = "site-keeps-path.js";
 

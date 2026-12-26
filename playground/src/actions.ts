@@ -7,6 +7,7 @@
  */
 import type { Scene } from "archlang";
 import { compile } from "./compiler.js";
+import { KEEP_MEASURES } from "./keep-measures-core.js";
 import { copyText, TextNotReady } from "./copy-text.js";
 import { worldFor } from "./lib-world.js";
 import { siteKeepsNow } from "./site-keeps.js";
@@ -382,7 +383,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     const source = getSource();
     // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
     const world = worldFor(source);
-    const { diagnostics } = compile(source, world, siteKeepsNow());
+    const { diagnostics } = compile(source, world, siteKeepsNow(), undefined, KEEP_MEASURES);
     const prompt = ({ describe }: Describes, texts: FixText | undefined) =>
       buildLlmPrompt({
         source,
