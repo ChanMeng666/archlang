@@ -4,12 +4,10 @@
  */
 
 import type { Point } from "../chrome-layout.js";
-import { EDGE_NOISE_MM, sameEdge } from "../edge-key.js";
 import type { Run } from "../opening-relation.js";
 
-/** Does `p` lie on the run? An opening's centre was put on its wall's line, which is its run's
- *  within float noise (`src/edge-key.ts`). */
+/** Does `p` lie on the run? Exactly: an opening's centre was put on its run's line. */
 export const standsOn = (p: Point, r: Run): boolean => {
   const [c, t] = r.vertical ? [p.x, p.y] : [p.y, p.x];
-  return sameEdge(c, r.c) && r.r0 <= t + EDGE_NOISE_MM && t <= r.r1 + EDGE_NOISE_MM;
+  return c === r.c && r.r0 <= t && t <= r.r1;
 };

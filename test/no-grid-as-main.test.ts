@@ -2,9 +2,7 @@
  * With no `grid`, a stored coordinate or length is the double the source evaluates to, bit for bit
  * (cards RM1.5a/b, second review): nothing takes "float noise" off it. A reading that rounded one
  * value and not the value it must meet turned plans that draw into errors, so these plans are held
- * to what `main` gives them: the sums stay sums (`8191.999999999999`, `6600.000000000001`). Rooms
- * placed left of or above another keep their sums too; that such a sum and the edge it misses by a step
- * are one line is held in `test/edge-key.test.ts` (RM9.595).
+ * to what `main` gives them: the sums stay sums (`8191.999999999999`, `6600.000000000001`).
  */
 
 import { describe, expect, it } from "vitest";
@@ -49,26 +47,11 @@ describe("a strip whose shared edges are sums a few ulps off a whole", () => {
     ]);
   });
 
-  it("left and up tile too: each room keeps `x − w`, and ends on the edge it stands against (RM9.595)", () => {
-    // `x − w + w` is not `x` in doubles, so the sum missed the edge by one step and the rooms were
-    // refused as not tiling. The position and the size are what they were.
-    const [p0, p1] = [-A, -A - 1638.4];
-    const p2 = p1 - 819.2;
-    expect(p2 - 2000 + 2000).not.toBe(p2);
-    expect(codes(strip("left", "(0,0)", "5734.4"))).toEqual([]);
-    expect(boxes(strip("left", "(0,0)", "5734.4"))).toEqual([
-      [p0, 0, A, 3000],
-      [p1, 0, 1638.4, 3000],
-      [p2, 0, 819.2, 3000],
-      [p2 - 2000, 0, 2000, 3000],
-    ]);
-    expect(codes(strip("up", "(0,0)", "5734.4"))).toEqual([]);
-    expect(boxes(strip("up", "(0,0)", "5734.4"))).toEqual([
-      [0, p0, 3000, A],
-      [0, p1, 3000, 1638.4],
-      [0, p2, 3000, 819.2],
-      [0, p2 - 2000, 3000, 2000],
-    ]);
+  it("left and up are what main gives them: refused, since a difference and its sum do not meet", () => {
+    // Not this card's: `main` refuses these two as well (x − w + w is not x in doubles). Held
+    // here so a change to either direction is seen.
+    expect(codes(strip("left", "(0,0)", "5734.4"))).toEqual(["E_ROOMS_NOT_TILING"]);
+    expect(codes(strip("up", "(0,0)", "5734.4"))).toEqual(["E_ROOMS_NOT_TILING"]);
   });
 
   it("an origin off the lattice and a first room written as a product tile", () => {

@@ -17,7 +17,6 @@ import {
   type SideWord,
   type TileRoom,
 } from "../room-tiling.js";
-import { sameEdge } from "../edge-key.js";
 import { rectOf, type Run, sharedRun, type OnRun, relationText, legalText } from "../opening-relation.js";
 import { standsOn } from "./stands-on.js";
 
@@ -85,7 +84,7 @@ export function relationalClause(
   const meets = datum !== undefined && datum.vertical !== run.vertical;
   let anchor: OnRun["anchor"] = { end: "r0", word: "start" };
   if (from === "end") anchor = { end: "r1", word: "end" };
-  else if (meets && sameEdge(datum.c, run.r0)) anchor = { end: "r0", word: from! };
-  else if (meets && sameEdge(datum.c, run.r1)) anchor = { end: "r1", word: from! };
+  else if (meets && datum.c === run.r0) anchor = { end: "r0", word: from! };
+  else if (meets && datum.c === run.r1) anchor = { end: "r1", word: from! };
   return `${relationText({ ...r, at: undefined })} at ${legalText(anchor, t, run)}`;
 }

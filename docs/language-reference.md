@@ -1278,9 +1278,7 @@ plan "Two rooms" {
 ```
 
 **The rooms must tile one connected floor, exactly.** Every decision is made on the resolved
-coordinates. Edges within 0.000001 mm of each other are one line, since a sum of decimal sizes can miss the
-edge it should land on by that little; any other gap or overlap counts, however small. Each failure
-refuses, naming the rooms:
+coordinates with no tolerance, and each failure refuses, naming the rooms:
 
 | Condition | Code |
 |---|---|
