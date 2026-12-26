@@ -67,7 +67,7 @@ const BASELINE: [string, string][] = [
   ["examples/corner-cafe.arch", "cdfb12f06735991267901e11586042aa437322bbda0cdbe06fa58f8f8be7db11"],
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 8754 to 10553, for the index's columns (was c306fb6e)
-  ["examples/courtyard-family.arch", "fffad0e2a91a821e9683a3979cc91eea8c6336d1964095d73c0750398f190c76"], // RM9.299: fridge redrawn (was f11e589b) — lint work on the new marks 8726 → 8754. RM9.299: bunk_bed and crib redrawn (was b5a0fd53)
+  ["examples/courtyard-family.arch", "b5e7a0b132593bb79e4c23273ae1bb574744084b0f8c5bb1672e806f09857c92"], // RM9.299: fridge redrawn (was f11e589b) — lint work on the new marks 8726 → 8754. RM9.299: bunk_bed and crib redrawn (was b5a0fd53); RM9.613: a door onto a walled-in court is no entrance (was fffad0e2)
 
   // RM9.299: fridge redrawn (was f3d6ea5f) — lint work on the new marks 6056 → 6094
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 6094 to 7568, for the index's columns (was 305a1d90)

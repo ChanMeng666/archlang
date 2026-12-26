@@ -277,7 +277,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `error-status.ts` | The status line of a plan with errors, which the page and the embed both show. Apart from the notice's rules (notice-core.ts), which only the page reads (card RM9.598, `embedPathBudget`). | none |
 | `escape.ts` | Minimal HTML-escaping for the innerHTML the playground panels build by hand. | none |
 | `examples.ts` | Playground example plans. | none |
-| `facts-strip.ts` | The facts line under the drawing: one plain sentence of how much source drew how much plan, "57 lines of ArchLang → 3 rooms · 45.05 m² (net)", computed from the source and describe()'s totals of the storey on screen (room-facts.ts… | none |
+| `facts-strip.ts` | The facts line under the drawing: one plain sentence of how much source drew how much plan, "57 lines of ArchLang → 3 rooms · 45.05 m² (net)", computed from the source and describe()'s rooms and totals of the storey on screen. Under the… | none |
 | `first-edits.ts` | Edit mode's side of the page's first-edit events (telemetry.ts, card RM9.117): where the plan in the editor came from (a bundled plan word for word, by its `examples/` basename or a sample's name; the plan this visit's link opened… | none |
 | `fix-text.ts` | `diagnosticToJson`, with the catalogue's fix column it attaches (`src/error-catalog-fixes.ts`, about 23 KB gzip): what the prompt of Copy for LLM, and of a chat link's copy, says for a plan with diagnostics. actions.ts reaches it through… | none |
 | `gallery.ts` | The plan gallery (ruling PG-D2): the header's one way to choose a plan. A disclosure (`<details id="gallery">`) whose summary names the plan on screen (`▦ Furnished Flat ▾`) and whose panel is a grid of thumbnail cards, grouped as… | none |
@@ -690,6 +690,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `walk-ways.ts` | The ways in a walk is judged from, for the lint rules that walk a storey. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `wall-ends.ts` | **Wall ends as drawn**: the outline a wall's end is drawn with, and whether a drawn end touches another wall ({@link isFreeWallEnd}). Read by the open-shell reading (`./open-shell.ts`, where a shell end is defined), the enclosure rules… | none |
 | `wall-faces.ts` | **Walled faces** — the closed regions of floor a storey's wall bodies enclose, and how much of each one the rooms cover (plan-soundness PS2.4: `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`). | none |
+| `walled-courts.ts` | The open air a storey's own walls close in (card RM9.613): a door onto it is no way into the building. | none |
 | `woflv.ts` | `describe --facts woflv` (card RM9.75, owner ruling RM-D189): per room, the floor under each clear-height band of `describe --facts headroom` and the area the German Wohnflächenverordnung counts of it (WoFlV §4 Nr. 1–2: floor with a clear… | charges the step meter |
 
 ## `src/backends/`
