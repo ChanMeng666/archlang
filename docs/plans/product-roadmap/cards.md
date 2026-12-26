@@ -6458,7 +6458,8 @@ place body() as g at (-400,0)
 
 - 读 `describe()` 给的 `uses`。其他空间是 `circulation`、`hall`、`entry`、`storage`、`utility`、`garage`；有几种用途的，全在这几种里才算；没有用途的仍算房间。
 - 括号里只列图里有的，顺序固定。有其他空间时，两个面积都写明是全部空间。
-- 只改 `packages/archlang-3d/src/replay/facts.ts` 与 `strip.ts` 和它们的测试。
+- 报告人的 PR [#2460](https://github.com/ChanMeng666/archlang/pull/2460) 只改 3D 回放的那一行（`packages/archlang-3d/src/replay/facts.ts` 与 `strip.ts`）。
+- 余下由我们做：playground 自己那行（`playground/src/room-facts.ts`）也把它们都叫房间，用同一口径。
 
 **验收。** 没有其他空间的方案逐字节不变；报告人的房子、多种用途、没有用途、只有其他空间、单层各一例，期望值手写。
 
