@@ -30,7 +30,7 @@ import type {
   WallArcNode,
   WallNode,
 } from "./ast.js";
-import type { Expr } from "./expr.js";
+import { type Expr, wasBracketed } from "./expr.js";
 import { concat, type Doc, group, hardline, indent, join, line } from "./doc.js";
 import { segmentExprText, segmentSelectText } from "./segment-select.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
@@ -52,8 +52,11 @@ export type LeafStatement = Exclude<Statement, { kind: "for" | "while" | "if" | 
 function sizeStr(size: { w: Expr; h: Expr }): string {
   // A `WxH` literal when both are plain numbers; `<expr> x <expr>` otherwise.
   if (size.w.t === "num" && size.h.t === "num") return `${numStr(size.w.value)}x${numStr(size.h.value)}`;
-  return `${exprStr(size.w)} x ${exprStr(size.h)}`;
+  return `${sideStr(size.w)} x ${sideStr(size.h)}`;
 }
+
+/** One side of a size, in parentheses where the author wrote a sum or a product in them (RM9.594). */
+const sideStr = (e: Expr): string => (wasBracketed(e) ? `(${exprStr(e)})` : exprStr(e));
 
 /**
  * A board size, with any width that is not a plain number kept in parentheses
@@ -64,7 +67,7 @@ function sizeStr(size: { w: Expr; h: Expr }): string {
  */
 function boardsSizeStr(size: { w: Expr; h: Expr }): string {
   if (size.w.t === "num") return sizeStr(size);
-  return `(${exprStr(size.w)}) x ${exprStr(size.h)}`;
+  return `(${exprStr(size.w)}) x ${sideStr(size.h)}`;
 }
 
 /**

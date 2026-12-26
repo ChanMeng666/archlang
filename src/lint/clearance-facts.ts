@@ -24,6 +24,7 @@ import type { DeclaredObstacle } from "../furniture-relation.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/door-rects.js";
 import type { ResolvedLevel, ResolvedPlan, RDoor, RFurniture, ROpening } from "../ir.js";
 import {
+  columnsInApproach,
   blockedApproach,
   cooksOn,
   curvedNear,
@@ -356,7 +357,7 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
     if (c.kind === "door" && c.doorKind === "garage") return { ...base, approach: null, unmeasured: "garage" };
     const raised = c.kind === "door" && c.on !== undefined;
     const area = doorLandingRect(c, depth);
-    const parts = area && approachColumns(ctx).inside(area);
+    const parts = area && columnsInApproach(ctx, c, area);
     if (raised && (area === null || (parts?.length === 0 && !approachColumns(ctx).unread())))
       return { ...base, approach: null, unmeasured: "landing" };
     if (area === null) return { ...base, approach: null, unmeasured: "host" };

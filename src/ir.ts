@@ -1814,6 +1814,7 @@ function resolveBody(
     // The thicknesses the group's wall-deriving statement will use, read at most once a group and
     // only for a room written by its clear size (ADR 0039): one step per entry, before the scan.
     let toCome: WallsToCome | null | undefined;
+    if (budget.capped) ctx.pastElementLimit = true;
     ctx.wallsToCome = () => {
       if (toCome !== undefined) return toCome ?? undefined;
       chargeSteps(grp.entries.length + 1);
