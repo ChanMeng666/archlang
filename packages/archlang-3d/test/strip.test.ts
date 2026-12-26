@@ -313,10 +313,13 @@ describe("rooms and other spaces (#2458)", () => {
   it("a plan with no other space keeps its facts and its line", () => {
     const { facts, texts } = line(plan([...uses("living", 1), ...uses("bath", 1)]));
     expect(facts).not.toHaveProperty("otherSpaces");
-    expect(texts.slice(0, 3)).toEqual([
+    expect(texts).toEqual([
       "2 rooms",
-      `floor area ${facts.areaNet} m² (net)`,
+      "floor area 16.24 m² (net)",
       "floor area 18 m² (to wall centre lines)",
+      "0 doors",
+      "0 windows",
+      `${facts.warnings} warnings`, // the lint rules' count, which a new rule may change
     ]);
   });
 
