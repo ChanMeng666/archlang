@@ -6451,6 +6451,17 @@ place body() as g at (-400,0)
 
 **验收。** 只动这一个示例；没列出的锁定值动了就停下。
 
+<a id="rm9-610"></a>
+### RM9.610 · 3D 事实行把房间和其他空间分开数（#2458） — `todo`（先等报告人的 PR 到 2027-01-02） · P3 · 0.5 日 · sonnet · 依赖 无
+
+3D 图下那行字把每个 `room` 都叫房间：报告人的房子显示 25 间，其中 15 间是门厅、地窖、柴棚。口径已在 [#2458](https://github.com/ChanMeng666/archlang/issues/2458#issuecomment-8090672864) 上定好。
+
+- 读 `describe()` 给的 `uses`。其他空间是 `circulation`、`hall`、`entry`、`storage`、`utility`、`garage`；有几种用途的，全在这几种里才算；没有用途的仍算房间。
+- 括号里只列图里有的，顺序固定。有其他空间时，两个面积都写明是全部空间。
+- 只改 `packages/archlang-3d/src/replay/facts.ts` 与 `strip.ts` 和它们的测试。
+
+**验收。** 没有其他空间的方案逐字节不变；报告人的房子、多种用途、没有用途、只有其他空间、单层各一例，期望值手写。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无
 
