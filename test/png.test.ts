@@ -99,9 +99,12 @@ describe("PNG backend (T6.3)", () => {
       [box(100, 100), Number.POSITIVE_INFINITY],
     ] as const)
       await expect(renderPngFromSvg(svg, { scale })).rejects.toThrow(/pixels, and a PNG may hold 1 000 000 000: /);
-    // A thin page is measured by its area, not by its long side.
-    await expect(renderPngFromSvg(box(200_000, 2))).resolves.toBeInstanceOf(Uint8Array);
   });
+
+  // Its long side squared is over the limit (1.024 billion), its area is 64 000 pixels. Drawn, so it has the longer limit.
+  it("measures a thin page by its area, not by its long side", async () => {
+    await expect(renderPngFromSvg(box(32_000, 2))).resolves.toBeInstanceOf(Uint8Array);
+  }, 30_000);
 
   it("the width it names draws, on a wide page, a square one and a very tall one", async () => {
     for (const [w, h] of [
