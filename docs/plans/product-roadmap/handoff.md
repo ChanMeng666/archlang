@@ -15,13 +15,13 @@
 
 [3D 可选展示](v3.md#presentation-3d)（RM-D376、377）暂缓。先保加载、低端电脑与手机流畅。
 
-核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63、AF97–103](v3.md#agent-design) · [空间复查分工 RM-D444](design/spatial-review.md) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
+核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63、AF97–103](v3.md#agent-design) · [空间复查分工 RM-D444](design/spatial-review.md) · [GR5 验收](design/gr5-replay.md) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
 **第二波已收尾（2026-12-26，[RM-D442](rulings.md#rm-d442)），下一阶段在新窗口开始。** 七十多张卡合入，余项在各卡“余下”行。沿用只用 Claude（[RM-D436](rulings.md#rm-d436)）、协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 排重（草稿 PR 即认领）。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 先做 | [RM9.604](cards.md#rm9-604)；[RM9.593](cards.md#rm9-593)；[RM9.587](cards.md#rm9-587)、[RM9.597](cards.md#rm9-597) | `src/`、`scripts/` |
+| 先做 | [RM9.593](cards.md#rm9-593)；[RM9.605](cards.md#rm9-605)（净面积，另行实施）；[RM9.587](cards.md#rm9-587)、[RM9.597](cards.md#rm9-597) | `src/`、`scripts/` |
 | 核心 | [RM9.600](cards.md#rm9-600)；[RM9.598](cards.md#rm9-598)（嵌入页余 7,575 字节）；[RM9.586](cards.md#rm9-586)、[RM9.590](cards.md#rm9-590) | `src/geometry/`、`src/analyze/` |
 | 检查 | [RM9.581](cards.md#rm9-581)、[RM9.594](cards.md#rm9-594) | `src/lint/` |
 | 3D | [RM9.584](cards.md#rm9-584)（先核 #2431 已修的楼梯） | `mesh/` |
