@@ -19,6 +19,7 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { noLine } from "./helpers/thickness-line.js";
 import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -536,7 +537,8 @@ suite("Ruling B: the thickness figures read the tangent leaves too (review round
 
   it("the door's swing moves the figure along the north wall's floor side", () => {
     const figure = (src: string) => {
-      const n = compile(src, { noCache: true }).scene!.nodes.find(
+      // Where the line of words (card RM9.621) has no place, so the figure is drawn.
+      const n = compile(noLine(src), { noCache: true }).scene!.nodes.find(
         (x) => x.layer === "dims" && x.prim.t === "text" && x.prim.value === "250",
       );
       return n?.prim.t === "text" ? n.prim.at : undefined;
