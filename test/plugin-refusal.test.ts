@@ -22,12 +22,14 @@ import {
   type ParseCtx,
   type ResolveCtx,
 } from "../src/index.js";
+import { compileWithoutErrorCard } from "../src/compile-memo.js";
+import { compileWithWalks } from "../src/compile-walks.js";
 import { link } from "../src/import.js";
 import { clearResolveCache } from "../src/ir.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { isPluginElement } from "../src/ir/side-tables.js";
 import { parse } from "../src/parser.js";
-import { pluginShapeGaps } from "../src/plugin-shape.js";
+import { pluginShapeGaps } from "../src/plugin-shape-check.js";
 import { BUILTIN_REGISTRY, createRegistry } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";
 
@@ -65,6 +67,40 @@ const errors = (src: string, plugins: ElementDef[]): (string | undefined)[] =>
     .map((d) => d.code);
 /** The same with the warnings: a refusal must bring no follow-on of either kind. */
 const reports = (src: string, plugins: ElementDef[]): (string | undefined)[] => run(src, plugins).map((d) => d.code);
+
+suite("the playground's compile takes no plugins (RM9.598)", () => {
+  const SRC = plan("  room id=a at (0,0) size 3000x3000\n  column id=k at (100,100) size 300x300");
+
+  // It carries no checks of a plugin's results, so it must never read one: a malformed element there would
+  // throw, or draw unchecked.
+  it.each([
+    ["compileWithoutErrorCard", compileWithoutErrorCard],
+    ["compileWithWalks", compileWithWalks],
+  ] as const)("%s resolves with the built-ins, whatever plugins it is handed", (_, entry) => {
+    let asked = 0;
+    const plugins = [
+      altered("room", (r) => {
+        asked++;
+        return { kind: r.kind, id: r.id };
+      }),
+    ];
+    expect(compile(SRC, { plugins, noCache: true }).diagnostics.map((d) => d.code)).toContain("E_PLUGIN_SHAPE");
+    expect(asked, "the plugin is live").toBeGreaterThan(0);
+    asked = 0;
+    const got = entry(SRC, { plugins, noCache: true });
+    expect(asked).toBe(0);
+    expect(got.errors).toEqual([]);
+    expect(got.svg).toBe(compile(SRC, { noCache: true }).svg);
+    // And memoised: the answer is the plain compile's, never kept for one that has plugins.
+    entry(SRC, { plugins });
+    expect(compile(SRC, { plugins }).errors.length).toBeGreaterThan(0);
+  });
+
+  it("the checks reach every storey of a building, its paper probe included", () => {
+    const tower = `plan "T" {\n  units mm\n  paper A3 landscape\n  level 0 { room id=a at (0,0) size 3000x3000 }\n  level 1 { room id=b at (0,0) size 3000x3000 }\n}`;
+    for (const only of ["a", "b"]) expect(errors(tower, [shapeless("room", only)]), only).toContain("E_PLUGIN_SHAPE");
+  });
+});
 
 suite("a refused room is refused, never unknown", () => {
   const ROOMS = `  room id=a at (0,0) size 3000x3000\n  room id=c at (3000,0) size 3000x3000\n`;

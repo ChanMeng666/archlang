@@ -271,6 +271,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `embed-snippets.ts` | The snippets the Embed dialog offers, built from the playground's base URL and a `#z=` share hash. Pure so it can be unit-tested; the dialog lives in embed-dialog.ts. | none |
 | `embed.ts` | Chrome-less embed page. Renders an ArchLang plan from the URL hash — the same `#z=` share codec the main playground writes — so a floor plan can be dropped into any blog / Confluence / GitHub-Pages via a single <iframe>. Client-side only… | none |
 | `error-card.ts` | The error card the embed shows for a plan that is broken on first load (embed.ts), behind one dynamic import, so the embed path does not carry the card's renderer and the catalogue's fix column it prints (card 3.19, `embedPathBudget` in… | none |
+| `error-status.ts` | The status line of a plan with errors, which the page and the embed both show. Apart from the notice's rules (notice-core.ts), which only the page reads (card RM9.598, `embedPathBudget`). | none |
 | `escape.ts` | Minimal HTML-escaping for the innerHTML the playground panels build by hand. | none |
 | `examples.ts` | Playground example plans. | none |
 | `facts-strip.ts` | The facts line under the drawing: one plain sentence of how much source drew how much plan, "57 lines of ArchLang → 3 rooms · 45.05 m² (net)", computed from the source and describe()'s totals of the storey on screen (room-facts.ts… | none |
@@ -327,6 +328,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `room-index.ts` | The rooms from the keyboard (card PG.1): a "Rooms" control in the drawing's bottom-right corner that lists the storey's rooms, each a button that opens the room's facts card (room-card.ts), the same card a click on the room opens. The… | none |
 | `samples.ts` | Playground-only sample plans: plans the gallery offers that are NOT shipped examples. | none |
 | `save-data.ts` | Whether the browser asks to spare data (Save-Data, or a 2g connection): the playground then fetches nothing ahead of a use (ruling MP-D4). The one copy of the rule: main.ts's idle import and the header actions' warm-up (actions.ts, card… | none |
+| `share-write.ts` | What writes a share link: the `#z=` encoder, the short-link request and the hash's mode flags. The reading side is `share.ts`, which the embed page loads; it never loads this file (card RM9.598). | none |
 | `share.ts` | URL-hash share codec — the single source of truth for round-tripping a plan's source through the address bar with no backend. Shared by the main playground (`main.js`) and the chrome-less embed page (`embed.js`) so a `#z=` link works… | none |
 | `shared-notice.ts` | The shared-plan notice — the one piece of UI that exists because a `#z=` link is THIRD-PARTY CONTENT. | none |
 | `shell.ts` | The header's own behaviour: the Source toggle, the two menus, Share and More (⋯), and the Make-your-own dialog. Part of the startup chunk, so it holds no compiler, no editor and no doors (the sheet's body is make-own.ts, loaded on its… | none |
@@ -505,7 +507,8 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `pipeline.ts` | The one `compile()` pipeline: parse → link → resolve → render. | none |
 | `plan-json.ts` | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |
 | `plan-units.ts` | Where a length changes unit. In: {@link planLen} takes a millimetre length into a plan's unit, on the unit's lattice; {@link planTol} and {@link planTol2} take a rounding allowance, unrounded. Out: {@link mmOf} and {@link mm2Of} take a… | none |
-| `plugin-shape.ts` | The resolved shape a plugin's result must have when it names a built-in kind (RM9.287, RM-D331). | none |
+| `plugin-shape-check.ts` | The resolved shape a plugin's result must have when it names a built-in kind (RM9.287, RM-D331). | none |
+| `plugin-shape.ts` | What the core itself asks of a plugin's resolved element: whether a `column` has the built-in's rectangle, and the value tests that reads. The full check of a plugin's result (`E_PLUGIN_SHAPE`) is `plugin-shape-check.ts`, which no drawing… | none |
 | `pure.ts` | `pure(() => value)` returns `value`, built once at module load exactly as written. It marks a top-level constant whose initializer has no effect outside the value it builds, but whose shape a bundler cannot prove that of: a spread… | none |
 | `refactor.ts` | Named refactorings that keep what a plan means (card AF16): a rewrite of the text that is kept only when the drawing, `describe()`, `lint()` and the compiler's diagnostics come out the same. | none |
 | `registry-register.ts` | Adding a plugin's elements, themes, hatches and back ends to a registry. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
@@ -515,7 +518,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `repair-origin.ts` | What a placed piece's surroundings look like measured from its own component's origin, for `repair()`. | none |
 | `repair.ts` | `repair(source)` — an explicit, opt-in source-to-source corrector. | none |
 | `reroll.ts` | `reroll(source)` — detect a run of ≥3 CONSECUTIVE statements in arithmetic progression and offer a proven-equivalent `for` loop (Szalinski, PLDI 2020, `uwplse/szalinski` `src/solve.rs`, minus the e-graph — fit an AP over sorted… | none |
-| `resolve-full.ts` | The resolver as every entry of the package runs it: with the reader of the site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038) handed in. | none |
+| `resolve-full.ts` | The resolver as every entry of the package runs it: with the reader of the site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038) and the checks of a plugin's results (`PLUGIN_CHECKS`, `src/plugin-shape-check.ts`) handed in. | none |
 | `resolve-plan.ts` | A source parsed, linked and resolved, for every reading of a plan but its drawing. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and `compile()` runs these steps itself (`src/pipeline.ts`). | none |
 | `room-clear.ts` | A room written by its clear size (`clear <W>x<D>`, ADR 0039): what the room resolver assumed about each edge's wall when it turned the tape reading into the centreline rectangle, kept beside the resolved room so `walls from rooms` can… | none |
 | `room-datums.ts` | The datum table (ADR 0028 §1): what one resolution group's rooms and grid axes expose as lines, frozen after every room is placed and before any wall resolves. | charges the step meter |
@@ -620,6 +623,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `door-pairs.ts` | A pair of door leaves written by hand is one doorway (RM1.3c, ruling RM-D137): two hinged `door`s on one straight run of wall, each hinged on its outer jamb, whose leaves close onto one shared latch jamb. A person passes through it as… | none |
 | `dormer-at-wing.ts` | Where a wall dormer of the main roof ends under, crosses or stands in the part of that roof a wing takes away (card RM9.461): three planes over one floor, and the highest of them is the roof. {@link dormersAtWings} works out, for one face… | none |
 | `dwelling.ts` | Does the plan read as a dwelling? (plan-soundness PS2.18.) | none |
+| `edge-cover.ts` | How much of a room edge the walls back: the runs one edge's walls cover ({@link edgeWallCover}) and the widest gap round an arc-edged ring ({@link largestPerimeterGapEdges}). Apart from `analyze.ts` because the playground's compiler chunk… | none |
 | `edge-ids.ts` | The doors one access edge stands for. Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads them. | none |
 | `egress-walk.ts` | The way out of a storey (`describe({ facts: ["egress"] })`, card RM1.2b), and where a new door on a room's edge would open onto closed ground. Neither a drawing nor the default summary reads either, so they stay out of `analyze.ts`, which… | charges the step meter |
 | `egress.ts` | EGRESS FACTS: `describe(src, { facts: ["egress"] })`. Opt-in (card RM1.2b, backlog M.16). | charges the step meter |

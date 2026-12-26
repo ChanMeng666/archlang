@@ -17,7 +17,8 @@ import {
   type PanZoom,
   type ViewTransform,
 } from "../src/pan-zoom.js";
-import { parseViewBox, STAGE_MAX_SIDE, stageBox, stageFrame } from "../src/stage-size.js";
+import { STAGE_MAX_SIDE, stageBox } from "../src/stage-size.js";
+import { parseViewBox, stageFrame } from "../src/stage-frame.js";
 import { adoptInStage, type Page, pageMap, showPage } from "../src/storey-view.js";
 
 type Box = { x: number; y: number; w: number; h: number };
