@@ -2707,8 +2707,9 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   does not change them.
 - The walls and those lines must leave no room of the storey outside. A hole in a gable can keep the storey
   open even when the roof closes both eaves. The check tries bridging the reported holes between straight ends
-  that face each other on the same horizontal or vertical line. It keeps the warnings for those holes. If the
-  bridges close the storey, it drops the warnings for gaps spanned by one uninterrupted stretch of the roof line.
+  that face each other along a gable perpendicular to the eaves. It keeps the warnings for those holes. If the
+  bridges leave the gables at the eaves whole and close the storey, it drops the warnings for gaps spanned by
+  one uninterrupted stretch of the roof line. A slit reported by `W_WALL_END_SHORT` is never bridged.
   A room that still runs past the line keeps the warnings. The roof also closes a gap from the end of a straight
   wall along the eaves to the face of another wall, as between a gable and an open annex, only as far as the roof
   goes. The roof never makes the count higher. It can change which end a warning names. A gap that runs to the eaves, whose far side
@@ -2719,8 +2720,8 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   it. What stands across a court or a porch, seen through a gap, does not count against it. A court with rooms open to
   it on every side reads as such floor too, unless a surface is drawn there: the plan holds nothing that tells the two
   apart. A cross wall that ends on an open side does not cut it in two, and is named as the end of a gap only where it
-  stops short inside. Where a gap continues round a corner past the pair of ends, the same warning can name the
-  free end on the next side. Where the far side of a gap is another wall's face, the one free end is named alone.
+  stops short inside. Where a gap continues round a corner past the pair of ends, the same warning can name
+  the adjacent free ends. The outline must turn between the pair and each such end. Where the far side of a gap is another wall's face, the one free end is named alone.
 - A line is read only where its roof is the ceiling of the rooms over its ring, and not where another roof stands
   over the floor at the line (a dormer may be open there), or where a storey's `height` is not written. A
   [wall dormer](language-reference.md#roof--the-eaves-projection-line-v129) of that same roof does not stop it:

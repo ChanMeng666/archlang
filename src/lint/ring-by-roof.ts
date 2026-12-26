@@ -464,6 +464,32 @@ function spans(roof: RingByRoof, gap: GapEnds): boolean {
   );
 }
 
+/** All straight stretches on a gable at the eaves must join after bridging the named holes.
+ * A second break may never have reached the pairing, e.g. one beyond an inset room, or
+ * between overlapping caps. In that case leave the warnings as they stood. */
+function joinedGables(ctx: LintContext, lines: Map<number, [number, number][]>, axis: FloorLine["axis"], holes: readonly RWall[]): boolean {
+  const o = axis === "x" ? "y" : "x";
+  const take = (a: Point, b: Point) => {
+    if (a[o] === b[o]) lines.get(a[o])?.push([Math.min(a[axis],b[axis]), Math.max(a[axis],b[axis])]);
+  };
+  charge(2 * (ctx.wallSegs.length + holes.length) + lines.size);
+  for (const s of ctx.wallSegs) {
+    if (s.category === "exterior" && !s.arc && s.thickness > 0) take(s.a, s.b);
+  }
+  for (const h of holes) take(h.points[0]!, h.points[1]!);
+  for (const intervals of lines.values()) {
+    if (intervals.length < 2) continue;
+    charge(intervals.length * (1 + Math.ceil(Math.log2(intervals.length + 1))));
+    intervals.sort(([a], [b]) => a - b);
+    let end = intervals[0]![1];
+    for (const [lo,hi] of intervals) {
+      if (lo > end) return false;
+      end = Math.max(end,hi);
+    }
+  }
+  return true;
+}
+
 /**
  * A hole in a gable keeps the storey open. Ask the same whole-storey question once more with only
  * the reported, straight, facing holes bridged by thin lines. Keep those warnings. Only a gap spanned
@@ -474,21 +500,32 @@ export function eavesBesideHoles(
   ctx: LintContext,
   roof: RingByRoof,
   gaps: readonly GapEnds[],
-  turns: ReadonlyMap<OrderedEnd, Point>,
+  turns: ReadonlyMap<OrderedEnd, readonly Point[]>,
 ): Set<ShellEnd> | OpenShellsRefused | undefined {
   if (!roof.pieces.length) return;
-  chargeSteps(gaps.length);
-  const holes: RWall[] = [];
+  chargeSteps(3 * gaps.length);
+  const gables = { x: new Map<number, [number, number][]>(), y: new Map<number, [number, number][]>(), };
+  const facing: RWall[] = [];
   const eaves = new Set<ShellEnd>();
   for (const gap of gaps) {
     const [a, b] = gap;
     if (turns.has(a)) continue;
-    if (spans(roof, gap)) eaves.add(a);
-    else if (gap.length === 2 && faces(a, b.at) && faces(b, a.at)) {
-      holes.push({ ...roof.pieces[0]!, id: `hole|${holes.length}`, thickness: LINE_MM, points: [a.at, b.at] });
+    if (spans(roof, gap)) {
+      eaves.add(a);
+      const { axis } = roof.ends.get(endKey(a))!.line;
+      const o = axis === "x" ? "y" : "x";
+      charge(gap.length);
+      for (const e of gap) gables[axis].set(e.at[o], []);
+    } else if (gap.length === 2 && faces(a, b.at) && faces(b, a.at)) {
+      facing.push({ ...roof.pieces[0]!, id: `hole|${facing.length}`, thickness: LINE_MM, points: [a.at, b.at] });
     }
   }
-  if (!holes.length || !eaves.size) return;
+  if (!facing.length || !eaves.size) return;
+  // A gable runs across the eaves. Two returns facing along an open high side are not a gable.
+  const holes = facing.filter(({ points: [a,b] }) => a!.x === b!.x ? gables.y.size : gables.x.size);
+  if (!holes.length) return;
+  for (const axis of ["x", "y"] as const)
+    if (gables[axis].size && !joinedGables(ctx, gables[axis], axis, holes)) return;
   chargeSteps(ctx.ir.walls.length + roof.pieces.length + holes.length + ctx.rooms.length);
   const trial = roomsOutside([...ctx.ir.walls, ...roof.pieces, ...holes], ctx.rooms);
   if ("refused" in trial) return trial;

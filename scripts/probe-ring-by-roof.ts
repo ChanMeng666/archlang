@@ -456,14 +456,16 @@ function reported(message: string): P[] {
   throw Error(`unreadable gap: ${message}`);
 }
 
-/** Independently of the lint reader, test both drawn caps against one unbroken interval of one generated line. */
-function spanned(trial: Trial, [a, b]: P[]): boolean {
-  if (!a || !b) return false;
+/** Both caps of a missing pair must reach one unbroken interval. A solitary end the
+ * original floor allows to go must still meet a line at that point. */
+function spanned(trial: Trial, [a, other]: P[]): boolean {
+  if (!a) return false;
+  const b = other ?? a;
   return trial.lines.some((l) => {
     const o = l.axis === 1 ? 0 : 1;
     const from = Math.min(a[o], b[o]);
     const to = Math.max(a[o], b[o]);
-    return from < to && from >= l.lo && to <= l.hi &&
+    return (!other || from < to) && from >= l.lo && to <= l.hi &&
       [a, b].every((p) => l.up * (p[l.axis] - l.at) <= trial.thickness / 2 + 100) &&
       !trial.cuts.some((r) => r[o]! <= to && r[o + 2]! >= from && cutsLine(r, l));
   });
@@ -473,7 +475,7 @@ function cutsLine(r: Box, l: Line): boolean {
   return r[l.axis]! <= l.at + (l.up > 0 ? 100 : 0) && r[l.axis + 2]! >= l.at - (l.up > 0 ? 0 : 100);
 }
 
-/** A shorter list than the old floor allows needs evidence for each missing pair and each generated hole. */
+/** Below the old floor, require evidence for each missing pair and each generated hole. */
 function checkHoles(trial: Trial, bare: P[][], kept: P[][], fail: (why: string) => never) {
   const same = (p: P[], q: P[]) => p.length === q.length && p.every(([x, y]) => q.some(([u, v]) => x === u && y === v));
   if (!trial.holes.length) fail("no hole to bridge");
@@ -510,7 +512,7 @@ function run(generate: (dice: Dice) => Trial, seed: number, count: number) {
     const said = lint(src).filter((d) => d.code === code);
     const got = said.length;
     // An end that stands at a gap alone on the eaves, with nothing but eaves to the wall it faces: the roof closes
-    // that stretch whatever else is open (card RM9.615). Only so many may go.
+    // that stretch whatever else is open (card RM9.615). Below that floor, prove each exception separately.
     const onEaves = bareSaid.filter((d) => {
       const at = /a run stops at \((-?\d+), (-?\d+)\)/.exec(d.message);
       return at && trial.lines.some((l) => l.up * (Number(at[1 + l.axis]) - l.at) <= 300);

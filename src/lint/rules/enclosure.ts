@@ -2081,9 +2081,10 @@ export const exteriorRingOpen: LintRule = {
       const span = Math.sqrt(squaredGap(p, q));
       const stmt = `wall exterior thickness ${mm(a.wall.thickness)} { (${mm(p.x)},${mm(p.y)}) (${mm(q.x)},${mm(q.y)}) }`;
       const axial = Math.abs(p.x - q.x) < EPS || Math.abs(p.y - q.y) < EPS;
-      const turn = placedEnds?.turns.get(a);
-      const continuation = turn
-        ? ` The same gap continues round the corner to the wall end at (${mm(turn.x)}, ${mm(turn.y)}).`
+      const turns = placedEnds?.turns.get(a);
+      // The placement pass paid for each of these coordinates before collecting the ends.
+      const continuation = turns
+        ? ` The same gap continues round the corner to the wall end${turns.length === 1 ? "" : "s"} at ${turns.map((p) => `(${mm(p.x)}, ${mm(p.y)})`).join(" and ")}.`
         : "";
       const { said, hints } = roofWords(ctx, [a, b, ...more], roof);
       return {
@@ -2095,8 +2096,8 @@ export const exteriorRingOpen: LintRule = {
           message: `The exterior walls do not close: their ends stop ${mm(span)} mm apart ${runWords(p, q)}, centreline to centreline${level}. No wall joins them, ${NO_SHELL}.${continuation}${said}`,
           hints: [
             ...hints,
-            turn
-              ? "Close the gap along the room outline, following it round the corner to the free end."
+            turns
+              ? "Close the gap along the room outline, following it round the corner."
               : axial
                 ? `Draw the missing run, e.g. \`${stmt}\`, or carry one wall on to meet the other.`
                 : "Carry the walls on until their ends meet.",
