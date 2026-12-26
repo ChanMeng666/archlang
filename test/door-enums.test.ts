@@ -95,7 +95,9 @@ const IMPORTERS = FILES.filter(
  * furniture `side` and a `north` bearing, and those legitimately keep their own lists.
  */
 function copyLines(text: string): string[] {
-  const sets = [...Object.values(DOOR_ENUMS), DOOR_LIFTS, DOOR_HINGE_NEAR, DOOR_KINDS, DOOR_SWING_BUILDING].map((v) => [...v]);
+  const sets = [...Object.values(DOOR_ENUMS), DOOR_LIFTS, DOOR_HINGE_NEAR, DOOR_KINDS, DOOR_SWING_BUILDING].map((v) => [
+    ...v,
+  ]);
   const patterns = sets.map((v) => new RegExp(`"${v.join('"\\s*[|,]\\s*"')}"|\\b${v.join("\\|")}\\b`));
   return (
     text

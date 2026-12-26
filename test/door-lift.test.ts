@@ -113,13 +113,27 @@ suite("the drawing", () => {
     ]);
   });
 
-  it("gains no hand: a mirrored instance states the same symmetry as the plain one", () => {
-    const door = (how: string, clause: string) =>
-      describePlan(placed(how).replace("lift high 1000", clause), { facts: ["symmetry"] }).symmetry;
-    for (const clause of ["lift high 1000", "lift vertical", "lift standard"])
-      expect(JSON.stringify(door(" mirror x", clause)?.groups ?? null), clause).toBe(
-        JSON.stringify(door("", clause)?.groups ?? null),
-      );
+  it("gains no hand: a hall with its door in the middle keeps its mirror line, and only that one", () => {
+    // Door centred on the top wall: the drawing maps onto itself left to right, and top to bottom does not.
+    const full = (c: string) => describePlan(door(c), { facts: ["symmetry"] }).symmetry?.layers.full;
+    for (const c of ["head 3500 lift high 1000", "lift vertical", "head 3500 lift standard"]) {
+      expect(full(c)?.group, c).toBe("D1");
+      expect(full(c)?.elements, c).toEqual([{ rotate: 0 }, { rotate: 0, mirror: "x" }]);
+    }
+  });
+
+  it("two doors facing each other are alike only when their panels are drawn alike", () => {
+    const pair = (a: string, b: string) =>
+      describePlan(
+        plan(
+          `${HALL}\n  door garage at (2775,120) width 3000 wall shell ${a}\n  door garage at (2775,8880) width 3000 wall shell ${b}`,
+        ),
+        { facts: ["symmetry"] },
+      ).symmetry?.layers.full?.group;
+    expect(pair("head 3500 lift standard", "head 3500 lift standard")).toBe("D2");
+    expect(pair("head 3500 lift standard", "head 3500 lift high 900")).toBe("D1");
+    expect(pair("head 3500 lift vertical", "lift vertical")).toBe("D2");
+    expect(pair("head 3500", "lift vertical")).toBe("D1");
   });
 
   it("a room on neither face or on both: the side falls back as it does without the clause", () => {

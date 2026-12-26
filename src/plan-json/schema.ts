@@ -22,7 +22,14 @@ import {
   VERTICAL_DIRS,
 } from "../ast.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
-import { DOOR_ENUMS, DOOR_KINDS, DOOR_LIFTS, DOOR_SWING_BUILDING, WALL_STATUSES, WINDOW_KINDS } from "../grammar/tokens.js";
+import {
+  DOOR_ENUMS,
+  DOOR_KINDS,
+  DOOR_LIFTS,
+  DOOR_SWING_BUILDING,
+  WALL_STATUSES,
+  WINDOW_KINDS,
+} from "../grammar/tokens.js";
 import { MAX_HEIGHT } from "../datum.js";
 import { SEGMENT_SELECT_RE } from "./segment-select-text.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
@@ -464,7 +471,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             type: "number",
             exclusiveMinimum: 0,
             maximum: MAX_HEIGHT,
-            description: "With `lift: high` only: how far the panel goes up the wall above `head`, in mm. Less than `head`.",
+            description:
+              "With `lift: high` only: how far the panel goes up the wall above `head`, in mm. Less than `head`.",
           },
           sill: {
             type: "number",

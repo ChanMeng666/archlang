@@ -290,10 +290,7 @@ export function attachableWall(
  *
  * Returns `null` without a span to write into.
  */
-export function doorKindClauseFix(
-  node: DoorNode,
-  clause: DoorClauseName,
-): FixSuggestion[] | null {
+export function doorKindClauseFix(node: DoorNode, clause: DoorClauseName): FixSuggestion[] | null {
   if (!node.span) return null;
   return [
     {

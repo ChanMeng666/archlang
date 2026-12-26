@@ -92,7 +92,8 @@ function clearDepth(door: RDoor, bands: readonly NetAreaBand[]): number | undefi
         for (let i = 1; i < ts.length; i++) {
           const m = pointAt(e, (ts[i - 1]! + ts[i]!) / 2);
           // A wall that only touches the edge of the strip, as a side wall flush with the jamb does, is not in it.
-          if (Math.abs(m.x * d.x + m.y * d.y - at) > half - SNAP_MM || m.x * n.x + m.y * n.y <= face + SNAP_MM) continue;
+          if (Math.abs(m.x * d.x + m.y * d.y - at) > half - SNAP_MM || m.x * n.x + m.y * n.y <= face + SNAP_MM)
+            continue;
           for (const t of [ts[i - 1]!, ts[i]!]) {
             const p = pointAt(e, t);
             const v = Math.max(face, p.x * n.x + p.y * n.y);
@@ -135,6 +136,9 @@ export function clearDepths(doors: readonly RDoor[], bands: readonly NetAreaBand
   }
   for (const d of lifting) {
     const mm = read ? clearDepth(d, bands) : undefined;
-    run.done.set(d, !read ? { clear_depth_omitted: "budget" } : mm === undefined ? {} : { clear_depth_mm: atMicron(mm) });
+    run.done.set(
+      d,
+      !read ? { clear_depth_omitted: "budget" } : mm === undefined ? {} : { clear_depth_mm: atMicron(mm) },
+    );
   }
 }

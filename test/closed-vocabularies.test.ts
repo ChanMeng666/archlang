@@ -32,7 +32,14 @@
 
 import { describe, expect, it } from "vitest";
 import * as ast from "../src/ast.js";
-import { DOOR_ENUMS, DOOR_HINGE_NEAR, DOOR_KINDS, DOOR_LIFTS, DOOR_SWING_BUILDING, KEYWORDS } from "../src/grammar/tokens.js";
+import {
+  DOOR_ENUMS,
+  DOOR_HINGE_NEAR,
+  DOOR_KINDS,
+  DOOR_LIFTS,
+  DOOR_SWING_BUILDING,
+  KEYWORDS,
+} from "../src/grammar/tokens.js";
 import * as sheet from "../src/sheet.js";
 
 /** Every word `KEYWORDS` can highlight, in any category. */
