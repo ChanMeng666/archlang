@@ -13,7 +13,8 @@ import type { Doubt } from "./joinery-settle.js";
 import { type Around, type KeptJoin, type Owned, inputsOf } from "./joinery-keep.js";
 import type { JoineryWall } from "./joinery.js";
 
-const sameNumbers = (a: Float64Array, b: Float64Array): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
+const sameNumbers = (a: Float64Array, b: Float64Array): boolean =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
 
 /**
  * Whether a point is within the classification's reach of a band edge of one of `walls`, by the edges' boxes:
@@ -71,9 +72,15 @@ export const recalling =
       const x = join.ends[at]!;
       const y = join.ends[at + 1]!;
       let column = columns.get(x);
-      if (!column) columns.set(x, (column = new Map()));
+      if (!column) {
+        column = new Map();
+        columns.set(x, column);
+      }
       let p = column.get(y);
-      if (!p) column.set(y, (p = { x, y }));
+      if (!p) {
+        p = { x, y };
+        column.set(y, p);
+      }
       return p;
     };
     const out: Owned[] = [];

@@ -1553,7 +1553,8 @@ export function drawScene(
   for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work, keptJoins)) {
     nodes.push({ ...pushed, layer: "wallFill" });
   }
-  for (const pushed of lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work, keptJoins)) nodes.push(pushed);
+  for (const pushed of lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work, keptJoins))
+    nodes.push(pushed);
   // A `retaining` wall's soil band (BW15.5), every marked wall in source order but a demolished one,
   // which holds no soil (RM-D210). Its pattern is in the scene's list, so the SVG defines it, but not
   // in the legend's: the band has no legend row (RM-D205).

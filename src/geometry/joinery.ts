@@ -1045,7 +1045,8 @@ export function joinWalls(
         budget.left === SETTLE_WORK &&
         beside.get(face)?.length === ownedEdges &&
         classified.every(
-          (c) => counts(c.plus, c.plusFace) === (c.plus !== null) && counts(c.minus, c.minusFace) === (c.minus !== null),
+          (c) =>
+            counts(c.plus, c.plusFace) === (c.plus !== null) && counts(c.minus, c.minusFace) === (c.minus !== null),
         );
       splitFills.push({
         group,
