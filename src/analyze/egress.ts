@@ -51,6 +51,7 @@ import { roomUses } from "./room-uses.js";
 import { type EgressEnd, egressWalk } from "./egress-walk.js";
 import type { UseKind } from "../ast.js";
 import { chargeSteps } from "../expr.js";
+import { storeyGroundOf } from "./ground-walk.js";
 import { wallFaces } from "./wall-faces.js";
 import type { ResolvedPlan, RRoom } from "../ir.js";
 import { isVertical, type RVertical, verticalsOf } from "../vertical.js";
@@ -246,9 +247,12 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
     const on = c.levels.map((l) => levelIndex.get(l)!).sort((x, y) => x - y);
     for (const [k, si] of on.entries()) for (let j = 0; j < k; j++) below[si]!.push(on[j]!);
   }
+  // So does a door onto a court of the storey's own walls, which `access` calls no way in (RM9.613).
+  const inCourt = (s: (typeof storeys)[number], e: AccessEdge): boolean =>
+    e.closedGround !== undefined && storeyGroundOf(s.ir).courts;
   const fromBelow: boolean[] = [];
   storeys.forEach((_, si) => {
-    fromBelow[si] = below[si]!.some((lo) => fromBelow[lo] || storeys[lo]!.edges.some((e) => e.exterior));
+    fromBelow[si] = below[si]!.some((lo) => fromBelow[lo] || storeys[lo]!.edges.some((e) => e.exterior || inCourt(storeys[lo]!, e)));
   });
 
   // Links: each storey's connectors, as they are walked toward the outside.

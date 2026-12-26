@@ -20,7 +20,7 @@
 
 import { EXTERIOR_NODE } from "../../analyze.js";
 import { accessDigraph } from "../../analyze/access-graph.js";
-import { storeyGroundOf, groundName } from "../../analyze/ground-walk.js";
+import { groundName, storeyGroundOf } from "../../analyze/ground-walk.js";
 import { isPrivateBedroom, roomUses } from "../../analyze/room-uses.js";
 import { reachFrom } from "../../analyze/reach-from.js";
 import { storeyWalkDigraph } from "../../analyze/storey-walk.js";
@@ -29,7 +29,7 @@ import { opensOntoNoFloor } from "../../analyze/connector-checks.js";
 import { edgeNames } from "../edge-names.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { LintContext, LintRule } from "../context.js";
-import { openGround } from "../ground-hint.js";
+import { closedGroundWords, OPEN_COURT, openGround } from "../ground-hint.js";
 import { capFirst } from "../../naming.js";
 import { missedDoorHints } from "../missed-doors.js";
 import { hasWayIn } from "./per-room.js";
@@ -89,9 +89,13 @@ export const reachability: LintRule = {
         .edges.filter((e) => e.closedGround !== undefined && e.between.includes(id))
         .map((e) => {
           const what = e.kind === "opening" ? "opening" : "door";
-          const open = openGround(storeyGroundOf(ctx.ir), new Set([e.closedGround!]));
+          const ground = storeyGroundOf(ctx.ir);
+          const onto = `Its ${what} ${edgeNames(e, (n) => `"${n}"`)} opens onto ${closedGroundWords(ground, e.closedGround!, (n) => `"${n}"`)}, `;
+          if (ground.courts)
+            return `${onto}walled in on every side: ${OPEN_COURT}, or put a door in an \`exterior\` wall that faces the outside.`;
+          const open = openGround(ground, new Set([e.closedGround!]));
           return (
-            `Its ${what} ${edgeNames(e, (n) => `"${n}"`)} opens onto the closed ground of "${groundName(e.closedGround!)}", ` +
+            onto +
             `shut off from the street or path the plan draws${open === null ? " by the building itself: put a door in an `exterior` wall the street or path reaches." : `: ${open}.`}`
           );
         });

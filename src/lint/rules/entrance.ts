@@ -24,14 +24,14 @@
  */
 
 import { type AccessEdge, EXTERIOR_NODE, type StoreyGround } from "../../analyze.js";
-import { groundName, storeyGroundOf } from "../../analyze/ground-walk.js";
+import { storeyGroundOf } from "../../analyze/ground-walk.js";
 import { edgeNames } from "../edge-names.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { capFirst } from "../../naming.js";
 import type { RVertical } from "../../vertical.js";
 import { escalatorTravel, roomToward, type VerticalConnection, type VerticalStop } from "../../vertical-links.js";
 import type { LintContext, LintRule } from "../context.js";
-import { openGround } from "../ground-hint.js";
+import { closedGroundWords, OPEN_COURT, openGround } from "../ground-hint.js";
 
 /** What the warning says: the storey's fact, and in the hint the ids to act on. */
 interface Gap {
@@ -43,6 +43,9 @@ const ADD_DOOR = "Add a `door` (or a cased `opening`) on an `exterior` wall.";
 
 /** The same, where some of the exterior walls face closed ground. */
 const ADD_DOOR_OUT = "Add a `door` (or a cased `opening`) on an `exterior` wall the street or path reaches.";
+
+/** The same, where some of the exterior walls face a court the storey's walls close in. */
+const ADD_DOOR_FREE = "Add a `door` (or a cased `opening`) on an `exterior` wall that faces the outside.";
 
 /** A plan of one storey, or a building no storey of which is reached from outside. */
 const NO_WAY_IN: Gap = {
@@ -175,7 +178,7 @@ function waterGap(water: readonly AccessEdge[], level: number | undefined): Gap 
 
 /**
  * A plan (or storey `level`) whose doors to the outside open onto ground barriers close off from the
- * street or path it draws (`AccessEdge.closedGround`, RM1.3e), and onto water if onto anything else.
+ * street or path it draws (`AccessEdge.closedGround`, RM1.3e) or its walls close in (RM9.613), and onto water if onto anything else.
  */
 function closedGap(
   closed: readonly AccessEdge[],
@@ -190,11 +193,17 @@ function closedGap(
       : `${closed.length + others} doors to the outside ${others > 0 ? "" : "all "}open`;
   const list = closed.map(
     (e) =>
-      `${edgeNames(e, (id) => `\`${id}\``)} ${e.leaves ? "open" : "opens"} onto the closed ground of \`${groundName(e.closedGround!)}\``,
+      `${edgeNames(e, (id) => `\`${id}\``)} ${e.leaves ? "open" : "opens"} onto ${closedGroundWords(ground, e.closedGround!, (id) => `\`${id}\``)}`,
   );
+  const inside = `, so there is no way into the building${level === undefined ? "" : " on this storey"}.`;
+  if (ground.courts)
+    return {
+      message: `${where}'s ${doors} onto ${others > 0 ? "water or " : ""}open ground the storey's walls close in${inside}`,
+      hint: `${list.join("; ")}, walled in on every side: ${OPEN_COURT}. Or: ${ADD_DOOR_FREE}`,
+    };
   const open = openGround(ground, new Set(closed.map((e) => e.closedGround!)));
   return {
-    message: `${where}'s ${doors} onto ground ${others > 0 ? "that is water or " : ""}shut off from the street or path the plan draws, so there is no way into the building${level === undefined ? "" : " on this storey"}.`,
+    message: `${where}'s ${doors} onto ground ${others > 0 ? "that is water or " : ""}shut off from the street or path the plan draws${inside}`,
     hint: `${list.join("; ")}, shut in on every side${open === null ? " by the building itself. " : `: ${open}. Or: `}${ADD_DOOR_OUT}`,
   };
 }
