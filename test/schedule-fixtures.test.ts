@@ -145,6 +145,24 @@ it("reserves the table on paper and charges its nodes and rows before drawing", 
   expect(units(src) - units(off(src))).toBeGreaterThanOrEqual(drawn);
 });
 
+it("fits or warns for 200 rooms and 4,800 pieces at the storey element limit", () => {
+  const rooms = Array.from(
+    { length: 200 },
+    (_, i) => `room id=r${i} at (${i * 6000},0) size 6000x3000 label "同名"
+    for j in 0..24 { furniture wc at (${i * 6000}+j*200,0) size 200x400 label "洁具{j}" in r${i} }`,
+  );
+  const src = `plan "Full" { paper A3 landscape scale 1:100 schedule fixtures
+    ${rooms.join("\n")}
+  }`;
+  const result = compile(src, { noCache: true });
+  expect(result.errors).toEqual([]);
+  expect(result.diagnostics.map((d) => d.code)).toEqual(["W_SCALE_OVERFLOW"]);
+  expect(result.svg).toContain(">4800</text>");
+  const rows = describe(src).schedule_fixtures!;
+  expect(rows).toHaveLength(4800);
+  expect(rows.at(-1)).toEqual({ room: "r199", family: "wc", label: "洁具23", count: 1 });
+}, 30_000);
+
 it("groups before clipping, limits drawn text and meters expanded labels", () => {
   const label = "室".repeat(60_000);
   const src = (n: number) => `plan "Long" {
@@ -155,5 +173,8 @@ it("groups before clipping, limits drawn text and meters expanded labels", () =>
   expect(describe(two).schedule_fixtures?.map((r) => r.label)).toEqual([label + "0", label + "1"]);
   expect(text(two).filter((w) => w.startsWith("室") && w.endsWith("..."))).toHaveLength(2);
   expect(compile(two).svg.length).toBeLessThan(60_000);
-  expect(compile(src(100), { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_STEP_LIMIT");
+  // The normal evaluator can afford 50 interpolations. Reading each expanded label as
+  // a grouping key is the extra work that crosses the budget.
+  expect(compile(off(src(50)), { noCache: true }).errors).toEqual([]);
+  expect(compile(src(50), { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_STEP_LIMIT");
 }, 30_000);
