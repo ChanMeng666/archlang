@@ -430,7 +430,7 @@ describe("repair rounds a half-step from the component's own origin", () => {
 
   it("on a fractional grid, where the way into the plan is not exact", () => {
     // A 25.4 mm grid (an inch): the table stands 12.7 mm past a grid line of its component. In the
-    // second room the root reads that half as 27.499999999999996 steps, and what a plan with no
+    // second room the root's own sums read that half as slightly under one, and what a plan with no
     // `place` gets does not change here, so only the first is compared with the root.
     for (const [w, want] of [
       [2032, 685.8],
@@ -438,16 +438,9 @@ describe("repair rounds a half-step from the component's own origin", () => {
     ] as const) {
       const body = `room id=q at (0,0) size ${w}x1905 uses bedroom
     furniture table id=t in q anchor top inset -609.6 size 685.8x508`;
-      const inch = (src: string): string => src.replaceAll("grid 100", "grid 25.4");
       const line = [`furniture id=t table at (${want}, 0) size 685.8x508 in q`];
       if (w === 2032) expect(written(repair(inch(atRoot(body))).source)).toEqual(line);
-      for (const [x, y] of [
-        [0, 0],
-        [-508, -508],
-        [-25.4 * 27, 25.4],
-        [-25.4 * 397, -25.4 * 211],
-        [25.4 * 1003, 25.4 * 777],
-      ])
+      for (const [x, y] of [[0, 0], [-508, -508], ...INCHES])
         for (const frame of FRAMES) {
           const where = `(${x},${y})${frame}`;
           const r = repair(inch(at(body, where)));
@@ -455,6 +448,140 @@ describe("repair rounds a half-step from the component's own origin", () => {
           expect(repair(r.source).source, where).toBe(r.source);
         }
     }
+  });
+});
+
+/** A plan on a 25.4 mm grid (an inch), and grid points of it whose sums a double does not hold. */
+const inch = (src: string): string => src.replaceAll("grid 100", "grid 25.4");
+const INCHES: [number, number][] = [
+  [76.2, 0],
+  [0, 6350],
+  [6350, 6350],
+  [-25.4 * 27, 25.4],
+  [-25.4 * 397, -25.4 * 211],
+  [25.4 * 1003, 25.4 * 777],
+];
+
+/**
+ * RM9.604, the review of #2442: a placed coordinate is a rounded sum, 330.2 for 254 + 76.2, so a tie, an
+ * equality or a grid line read off the plan depended on where the component stood. Each comparison is
+ * made on coordinates measured from the instance's own origin (`src/repair-origin.ts`).
+ */
+describe("repair reads a placed piece from its component's origin", () => {
+  const plan = (body: string, grid: number, where: string, more = ""): string =>
+    `plan "P" {\n  grid ${grid}\n  component body() {\n    ${body}\n  }\n  place body() as g at ${where}\n  ${more}\n}`;
+  const ROOM_Q = "room id=q at (0,0) size 2540x2540 uses bedroom";
+  /** One answer: what is written, each change measured from (x, y), and what is left. */
+  const answer = (source: string, [x, y]: [number, number]) => {
+    const r = repair(source);
+    const again = repair(r.source);
+    expect(again.source, source).toBe(r.source);
+    expect(again.changes, source).toEqual([]);
+    expectTrue(r);
+    const mm = (v: number): number => Math.round(v * 1000) / 1000 + 0;
+    return {
+      lines: written(r.source),
+      changes: r.changes.map((c) => [
+        c.id,
+        c.kind,
+        c.via,
+        mm(c.from.x - x),
+        mm(c.from.y - y),
+        mm(c.to.x - x),
+        mm(c.to.y - y),
+      ]),
+      left: r.unresolved.map((u) => u.id),
+    };
+  };
+
+  // [what, the component, what an unturned instance writes, or null when it leaves the pieces as they are]
+  const TIES: [string, string, string[] | null][] = [
+    [
+      "an equal overlap on both axes",
+      `${ROOM_Q}
+    furniture table id=a at (0,0) size 508x508
+    furniture table id=t at (254,254) size 508x508`,
+      ["furniture id=a table at (0, 0) size 508x508", "furniture id=t table at (508, 254) size 508x508"],
+    ],
+    [
+      "a move out to a grid line, and a half-step written on the other axis",
+      `${ROOM_Q}
+    furniture table id=a at (0,0) size 508x127
+    furniture table id=t in q anchor top-left inset 12.7 size 508x254`,
+      ["furniture id=a table at (0, 0) size 508x127", "furniture id=t table at (25.4, 127) size 508x254 in q"],
+    ],
+    [
+      "two pieces on one centre",
+      `wall id=w exterior thickness 300 { (0,0) (3500,0) (3500,3900) (0,3900) close }
+    room id=r at (0,0) size 3500x3900
+    furniture chair id=f0 in r centered size 1000x900
+    furniture chair id=f1 in r centered size 1500x800`,
+      null,
+    ],
+  ];
+  for (const [what, body, want] of TIES)
+    it(`answers alike wherever it stands: ${what}`, () => {
+      for (const frame of FRAMES) {
+        const here = answer(plan(body, 25.4, `(0,0)${frame}`), [0, 0]);
+        if (frame === "" && want) expect(here.lines).toEqual(want);
+        if (!want) expect([here.changes, here.left], frame).toEqual([[], ["g.f1"]]);
+        else expect(here.changes, frame).toHaveLength(1);
+        for (const origin of INCHES)
+          expect(answer(plan(body, 25.4, `(${origin})${frame}`), origin), `${origin}${frame}`).toEqual(here);
+      }
+    });
+
+  it("beside a second instance and pieces of the plan's own, the last one placed too", () => {
+    const [, body, want] = TIES[0]!;
+    for (const [x, y] of INCHES) {
+      const r = repair(
+        plan(body, 25.4, `(${x},${y})`, "wall id=far partition thickness 100 { (50800,50800) (55880,50800) }"),
+      );
+      expect(written(r.source), `${x},${y}`).toEqual(want);
+      const two = repair(
+        `plan "P" {\n  grid 25.4\n  component k() {\n    room id=z at (0,0) size 2540x2540\n  }\n  component body() {\n    ${body}\n  }\n  place k() as first at (50800,50800)\n  place body() as g at (${x},${y})\n}`,
+      );
+      expect(written(two.source), `${x},${y}`).toEqual(want);
+    }
+  });
+
+  it("still tells near neighbours apart, by a thousandth of a millimetre", () => {
+    // Off the grid: an overlap counts past 1 mm, and the shorter of two overlaps is the way out.
+    const near = (t: string): string => `room id=q at (0,0) size 2540x2540 uses bedroom
+    furniture table id=a at (0,0) size 508x508
+    furniture table id=t at ${t} size 508x508`;
+    const cases: [string, string][] = [
+      ["(507.001,0)", "(507.001, 0)"], // 0.999 mm over: left
+      ["(506.999,0)", "(508, 0)"], // 1.001 mm over: moved
+      ["(254.001,254)", "(508, 254)"], // x is the shorter way
+      ["(254,254.001)", "(254, 508)"], // y is
+    ];
+    for (const [from, to] of cases)
+      for (const [x, y] of [
+        [0, 0],
+        [0.1, 0.7],
+        [76.2, 330.2],
+        [-12345.678, 9876.543],
+        [2000000.1, -2000000.3],
+      ]) {
+        const lines = written(repair(plan(near(from), 0, `(${x},${y})`)).source);
+        expect(lines[1]!.replaceAll(", ", ","), `${from} at (${x},${y})`).toContain(
+          `at ${to.replaceAll(", ", ",")} size`,
+        );
+      }
+  });
+
+  it("leaves a plan with no `place` on its own numbers", () => {
+    // The same tie, written at the coordinates the component stands at: what the root does with it is
+    // what it did before, a different answer at each place included.
+    const body = (x: number): string => `plan "P" {
+  grid 25.4
+  room id=q at (${x},0) size 2540x2540 uses bedroom
+  furniture table id=a at (${x},0) size 508x508
+  furniture table id=t at (${x + 254},254) size 508x508
+}`;
+    expect(written(repair(body(0)).source)[1]).toBe("furniture id=t table at (508, 254) size 508x508");
+    expect(written(repair(body(76.2)).source)[1]).toBe("furniture id=t table at (330.2, 508) size 508x508");
   });
 });
 

@@ -90,7 +90,6 @@ import {
   pointInRoomBox,
   RECT_EDGES,
   type RectEdge,
-  type RoomBox,
   rotateForBackEdge,
   roomBox,
   type BBox,
@@ -110,7 +109,7 @@ import { type ArrivingRun, arrivalRuns } from "./vertical-links.js";
 import { rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
 import { wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
-import { segmentsOfWall, doorLeaves, type DoorSwing } from "./geometry.js";
+import { segmentsOfWall, doorLeaves, type DoorSwing, type WallSegment } from "./geometry.js";
 import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { pointInPolygon } from "./geometry/polygon.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
@@ -125,6 +124,7 @@ import { defaultFootprint, orientationMatters, isUnderlay } from "./fixtures-cat
 import { backsOntoWall, collidesInPlan, requiresWall } from "./fixtures-catalog-facts.js";
 import { type Frame, makeFrame, transformDeg, transformRect, tryTransformElement } from "./frame.js";
 import { inverse } from "./frame-inverse.js";
+import { type OriginView, SAME_MM, tidy, viewFrom, viewsOf } from "./repair-origin.js";
 import type { ResolvedLevel, ResolvedPlan, RWall, RColumn, RDoor, RRoom, ROpening, RFurniture, RVoid } from "./ir.js";
 import { keepResultsOf } from "./ir/side-table-reads.js";
 import type {
@@ -626,40 +626,15 @@ function computeSwingPush(
   return { dx: best.dx, dy: best.dy };
 }
 
-/**
- * How far (mm) from the middle of a grid step a coordinate still counts as standing on it. Only float
- * noise is that small: a placed coordinate is a sum of numbers under 2^25 (`MODEL_RANGE_MM`), where a
- * double is good to 7.5e-9. With the three decimals the formatter keeps, a coordinate off the middle
- * is off it by 5e-4. A finer one inside the bound still goes to one of the two steps equally near it.
- */
-const HALF_STEP_TOL_MM = 1e-6;
-
-/** `v` on the grid as {@link snapToGrid} puts it, but a half-step goes in the direction `away`
- *  (+1/-1) instead of away from the plan's zero; `away` 0 is a statement written on the plan. */
-function nearestStep(v: number, grid: number, away: number): number {
-  const below = Math.floor(v / grid);
-  if (away === 0 || Math.abs(v / grid - below - 0.5) * grid > HALF_STEP_TOL_MM) return snapToGrid(v, grid);
-  return (away > 0 ? below + 1 : below) * grid;
-}
-
-/** Per plan axis, the direction (+1/-1) that leads a piece whose low corner is `at` away from the
- *  zero its statement's numbers are measured from; 0 when they are measured from the plan's own. */
-function awayFromOwnZero(at: Point, size: { w: number; h: number }, own: OwnFrame | undefined): Point {
-  if (!own) return { x: 0, y: 0 };
-  const written = transformRect(own.toOwn, at, size).at;
-  const [x, y] = [written.x < 0 ? -1 : 1, written.y < 0 ? -1 : 1];
-  const { a, b, c, d } = own.toPlan;
-  return { x: a * x + b * y, y: c * x + d * y };
-}
-
 /** Move a fixture declared `in <room>` whose footprint has drifted out of that room
  *  back inside it — fully inside when it fits, else centred. Closed-form; null when it
  *  already sits in the room, measured by the same {@link rectInRoomBox} predicate the
  *  `W_FIXTURE_WRONG_ROOM` lint uses, so what repair clears is exactly what lint flags.
  *
- *  It is the one move that rounds to the NEAREST grid step, and a half-step goes away from zero:
- *  the zero of the frame the piece's statement is written in ({@link nearestStep}). The moves that
- *  round outward keep their direction wherever zero is. */
+ *  It is the one move that rounds to the NEAREST grid step, and a half-step goes away from zero
+ *  ({@link snapToGrid}), so it is worked out in the frame the statement is written in: read on the plan,
+ *  a turn or a mirror would send the same half the other way. The moves that round outward keep their
+ *  direction. */
 function computeWrongRoomPush(
   fr: BBox,
   room: BBox,
@@ -667,16 +642,23 @@ function computeWrongRoomPush(
   own: OwnFrame | undefined,
 ): { dx: number; dy: number } | null {
   if (rectInRoomBox(fr, room)) return null;
+  if (!own) return pushIntoRoom(fr, room, grid);
+  const push = pushIntoRoom(ownRect(own, fr), ownRect(own, room), grid);
+  const { a, b, c, d } = own.toPlan;
+  return push && { dx: a * push.dx + b * push.dy, dy: c * push.dx + d * push.dy };
+}
+
+/** {@link computeWrongRoomPush} for a piece outside the room, both in the frame it is written in. */
+function pushIntoRoom(fr: BBox, room: BBox, grid: number): { dx: number; dy: number } | null {
   const fitX = fr.w <= room.w ? Math.min(Math.max(fr.x, room.x), room.x + room.w - fr.w) : room.x + (room.w - fr.w) / 2;
   const fitY = fr.h <= room.h ? Math.min(Math.max(fr.y, room.y), room.y + room.h - fr.h) : room.y + (room.h - fr.h) / 2;
-  const away = awayFromOwnZero({ x: fitX, y: fitY }, fr, own);
-  const snap = (v: number, lo: number, hi: number, dir: number): number => {
+  const snap = (v: number, lo: number, hi: number): number => {
     if (grid <= 0) return v;
-    const r = nearestStep(v, grid, dir);
+    const r = snapToGrid(v, grid);
     return Math.min(Math.max(r, lo), hi); // keep inside after snapping
   };
-  const newX = snap(fitX, room.x, room.x + Math.max(0, room.w - fr.w), away.x);
-  const newY = snap(fitY, room.y, room.y + Math.max(0, room.h - fr.h), away.y);
+  const newX = snap(fitX, room.x, room.x + Math.max(0, room.w - fr.w));
+  const newY = snap(fitY, room.y, room.y + Math.max(0, room.h - fr.h));
   if (newX === fr.x && newY === fr.y) return null;
   return { dx: newX - fr.x, dy: newY - fr.y };
 }
@@ -690,20 +672,25 @@ function computeOverlapPush(
   fr: BBox,
   others: Array<{ id: string; rect: BBox }>,
   grid: number,
+  own: OwnFrame | undefined,
 ): { dx: number; dy: number; hitId: string } | { ambiguous: true; hitId: string } | null {
+  // A placed piece's boxes come without the error of their placing; what is worked out from them here
+  // is rid of its own, so equal centres and equal overlaps are equal in a turned component too.
+  const exact = own ? tidy : (v: number): number => v;
   let worst: { id: string; o: BBox; ox: number; oy: number; area: number } | null = null;
   for (const other of others) {
-    const { ox, oy } = rectOverlapAmounts(fr, other.rect);
+    const over = rectOverlapAmounts(fr, other.rect);
+    const [ox, oy] = [exact(over.ox), exact(over.oy)];
     if (ox <= 1 || oy <= 1) continue;
     const area = ox * oy;
     if (!worst || area > worst.area) worst = { id: other.id, o: other.rect, ox, oy, area };
   }
   if (!worst) return null;
   const { id, o, ox, oy } = worst;
-  const cxF = fr.x + fr.w / 2,
-    cyF = fr.y + fr.h / 2;
-  const cxO = o.x + o.w / 2,
-    cyO = o.y + o.h / 2;
+  const cxF = exact(fr.x + fr.w / 2),
+    cyF = exact(fr.y + fr.h / 2);
+  const cxO = exact(o.x + o.w / 2),
+    cyO = exact(o.y + o.h / 2);
   // Push along the smaller overlap; on a tie use the axis whose centres differ.
   const useX = ox < oy || (ox === oy && cxF !== cxO);
   if (useX) {
@@ -741,7 +728,8 @@ interface FixCtx {
   /** Take the comparisons of the curves near a piece's back ({@link isAgainstWall}). */
   pay: (reads: number) => boolean;
   room?: BBox;
-  /** The frame the piece's statement is written in, when a `place` carried it. */
+  /** The frame the piece's statement is written in, when a `place` carried it. The piece and every
+   *  box and wall here are then measured from that instance's origin ({@link viewsOf}). */
   own?: OwnFrame;
   earlier: Array<{ id: string; rect: BBox }>;
   walls: RWall[];
@@ -801,7 +789,7 @@ function nextFix(fr: BBox, ctx: FixCtx): NextFix {
       };
   }
 
-  const over = computeOverlapPush(fr, ctx.earlier, ctx.grid);
+  const over = computeOverlapPush(fr, ctx.earlier, ctx.grid, ctx.own);
   if (over && "ambiguous" in over)
     return {
       ambiguous: `sits exactly on "${over.hitId}" — separate them manually`,
@@ -1109,6 +1097,13 @@ interface OwnFrame {
   component: string;
 }
 
+/** A box measured from an instance's origin along the plan's axes ({@link viewsOf}), in the
+ *  instance's own frame: what its statements would write. */
+function ownRect(own: OwnFrame, b: BBox): BBox {
+  const { at, size } = transformRect({ ...own.toOwn, tx: 0, ty: 0 }, b, b);
+  return { x: tidy(at.x), y: tidy(at.y), ...size };
+}
+
 /** The own frames of a storey's instances: the ones its elements were carried through, so a corner
  *  sent there and back is the corner `resolve` will put the piece at. */
 function ownFramesOf(ir: ResolvedPlan): Map<string, OwnFrame> {
@@ -1139,6 +1134,8 @@ function ownWallsOf(walls: readonly RWall[], frames: ReadonlyMap<string, OwnFram
       else out.set(path, [local as RWall]);
     }
   }
+  // Already in the frame; what is left to do is to take the error of the way there off.
+  for (const [path, list] of out) out.set(path, viewFrom({ x: 0, y: 0 }).walls(list));
   return out;
 }
 
@@ -1390,14 +1387,20 @@ function hardConflictsOf(
   columns: readonly ColumnPart[] = [],
   /** Is the footprint in the reach-in closet the door or opening leads into, where it blocks no one? */
   stored: (c: RDoor | ROpening, r: BBox) => boolean = () => false,
+  /** What each piece's comparisons are made on ({@link viewsOf}). */
+  viewOf: ReturnType<typeof viewsOf> = viewsOf({}),
 ): Map<string, HardConflict> {
   const out = new Map<string, HardConflict>();
   const rect = (f: RFurniture): BBox => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
+  const overlapSeen = (f: RFurniture, b: BBox): boolean => {
+    const view = viewOf(f);
+    return rectsOverlap(view.rect(rect(f)), view.rect(b));
+  };
   for (let i = 0; i < furniture.length; i++)
     for (let j = i + 1; j < furniture.length; j++) {
       const a = furniture[i]!;
       const b = furniture[j]!;
-      if (!collidesInPlan(a.category, b.category) || !rectsOverlap(rect(a), rect(b))) continue;
+      if (!collidesInPlan(a.category, b.category) || !overlapSeen(a, rect(b))) continue;
       const [p, q] = a.id < b.id ? [a.id, b.id] : [b.id, a.id];
       out.set(`overlap|${p}|${q}`, { refs: [p, q], would: (me) => `overlap "${me === p ? q : p}"` });
     }
@@ -1415,47 +1418,64 @@ function hardConflictsOf(
   }
   for (const [f, c] of short ? [] : drawn)
     out.set(`column|${c.id}|${f.id}`, { refs: [f.id], would: () => `push it into column "${c.id}"` });
-  const segs = walls.flatMap((w) => segmentsOfWall(w));
-  const openings = walls.flatMap((w) => w.openings);
-  for (const f of furniture)
-    if (segs.some((s) => wallIntrusionDepth(rect(f), s, openings) > SLACK_MM))
+  let read: { walls: RWall[]; segs: WallSegment[]; openings: RWall["openings"] } | undefined;
+  for (const f of furniture) {
+    const view = viewOf(f);
+    const seen = view.walls(walls);
+    if (read?.walls !== seen)
+      read = { walls: seen, segs: seen.flatMap((w) => segmentsOfWall(w)), openings: seen.flatMap((w) => w.openings) };
+    const { segs, openings } = read;
+    const fr = view.rect(rect(f));
+    if (segs.some((s) => wallIntrusionDepth(fr, s, openings) > SLACK_MM))
       out.set(`wall|${f.id}`, { refs: [f.id], would: () => "push it into a wall" });
+  }
   // A door on a stair landing stands above the pieces on the floor.
   for (const d of [...doors.filter((d) => !d.on), ...cased]) {
     // A `garage` door is a vehicle door, not a pedestrian doorway: its car is no blocker (PS2.65).
     const landing = isGarageDoor(d) ? null : doorLandingRect(d, DEFAULT_RULESET.doorwayLandingMm);
     const leaves = d.kind === "door" ? doorLeaves(d) : [];
     // A cased opening wider than a doorway blocks only while it keeps no doorway's width clear.
-    const open =
-      d.kind === "opening" &&
-      openingBlock(
-        d,
-        DEFAULT_RULESET.doorwayLandingMm,
-        furniture.filter((f) => !isServiceCounter(f.category) && !stored(d, rect(f))).map(rect),
-      )?.blocked === false;
+    const open = d.kind === "opening" && opensClear(d, furniture, (r) => stored(d, r), viewOf(d));
     for (const f of furniture) {
       if (
         landing &&
         !open &&
         !(d.kind === "opening" && isServiceCounter(f.category)) &&
-        rectsOverlap(landing, rect(f)) &&
+        overlapSeen(f, landing) &&
         !stored(d, rect(f))
       )
         out.set(`doorway|${d.id}|${f.id}`, {
           refs: [f.id],
           would: () => `block the clear approach through ${d.kind} "${d.id}"`,
         });
-      if (leaves.some((swing) => sectorIntersectsRect(swing, rect(f), DEFAULT_RULESET.swingClearanceMm)))
+      const view = viewOf(f);
+      const fr = view.rect(rect(f));
+      if (leaves.some((leaf) => sectorIntersectsRect(view.swing(leaf), fr, DEFAULT_RULESET.swingClearanceMm)))
         out.set(`swing|${d.id}|${f.id}`, { refs: [f.id], would: () => `put it in door "${d.id}"'s swing` });
     }
   }
   for (const f of furniture)
     for (const z of stairs)
-      if (zoneReads(z, f.category) && rectsOverlap(rect(f), z.rect)) {
+      if (zoneReads(z, f.category) && overlapSeen(f, z.rect)) {
         const s = z.sf.v.id;
         out.set(`stair|${s}|${f.id}`, { refs: [f.id], would: () => `put it on stair "${s}"` });
       }
   return out;
+}
+
+/** Does the cased opening keep a doorway's width of its approach clear of the storey's furniture? */
+function opensClear(
+  o: ROpening,
+  furniture: readonly RFurniture[],
+  stored: (r: BBox) => boolean,
+  view: OriginView,
+): boolean {
+  const rects = furniture
+    .filter((f) => !isServiceCounter(f.category))
+    .map((f) => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }))
+    .filter((r) => !stored(r))
+    .map(view.rect);
+  return openingBlock(view.hosted(o), DEFAULT_RULESET.doorwayLandingMm, rects)?.blocked === false;
 }
 
 /**
@@ -1507,7 +1527,7 @@ export function sourceConflicts(source: string, opts: AnalyzeOptions = {}, withS
       return storedBehind(ctx, c, r);
     };
     const stairs = floors.get(st.level) ?? [];
-    for (const [k, c] of hardConflictsOf(furniture, st.ir.walls, doors, cased, stairs, columns, stored))
+    for (const [k, c] of hardConflictsOf(furniture, st.ir.walls, doors, cased, stairs, columns, stored, viewsOf(st.ir)))
       conflicts.set(`${level}|${k}`, { ...c, level });
   }
   // A broken hard keep (ADR 0033, `W_KEEP_VIOLATED`) counts in the no-worse law as every
@@ -1558,7 +1578,7 @@ function culpritsOf(before: SourceConflicts, after: SourceConflicts): Map<string
 /** Each piece of a source, keyed `${level}|${resolved id}`, with its footprint; and each
  *  storey's rooms and walls, keyed by level. */
 interface Homes {
-  pieces: Map<string, { rect: BBox; level: string; room?: string }>;
+  pieces: Map<string, { rect: BBox; level: string; room?: string; view: OriginView }>;
   storeys: Map<string, { rooms: RRoom[]; walls: RWall[] }>;
 }
 
@@ -1569,6 +1589,7 @@ function homesOf(source: string): Homes {
     levels.length > 0 ? levels.map((l) => ({ level: l.level, ir: l.ir })) : ir ? [{ ir }] : [];
   for (const st of storeys) {
     const level = `${st.level ?? ""}`;
+    const viewOf = viewsOf(st.ir);
     out.storeys.set(level, {
       rooms: st.ir.elements.filter((e): e is RRoom => e.kind === "room"),
       walls: st.ir.walls,
@@ -1579,6 +1600,7 @@ function homesOf(source: string): Homes {
       out.pieces.set(`${level}|${f.id}`, {
         rect: { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h },
         level,
+        view: viewOf(f),
         ...(f.room !== undefined ? { room: f.room } : {}),
       });
     }
@@ -1647,16 +1669,20 @@ function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
     const st = before.storeys.get(a.level);
     if (!b || !st || (b.rect.x === a.rect.x && b.rect.y === a.rect.y)) continue;
     const to = `moving it to (${a.rect.x},${a.rect.y}) would`;
-    if (onSomeFloor(b.rect, st.rooms) && !onSomeFloor(a.rect, st.rooms)) {
+    // One view for both: the piece's, from the origin of its instance.
+    const { view } = b;
+    const [was, is] = [view.rect(b.rect), view.rect(a.rect)];
+    const rooms = st.rooms.map(view.room);
+    if (onSomeFloor(was, rooms) && !onSomeFloor(is, rooms)) {
       out.set(k, `${to} put it on floor no room covers — left in place; adjust manually`);
       continue;
     }
     // The one move meant to cross a wall: a piece standing outside the room it declares, put
     // back on that room's floor ("moved into its declared room").
-    const declared = a.room !== undefined ? st.rooms.find((r) => r.id === a.room && !r.circle) : undefined;
-    if (declared && !rectInRoomBox(b.rect, roomBox(declared)) && rectInRoomBox(a.rect, roomBox(declared))) continue;
+    const declared = a.room !== undefined ? rooms.find((r) => r.id === a.room && !r.circle) : undefined;
+    if (declared && !rectInRoomBox(was, roomBox(declared)) && rectInRoomBox(is, roomBox(declared))) continue;
     const centre = (r: BBox): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-    const w = wallCrossed(centre(b.rect), centre(a.rect), st.walls);
+    const w = wallCrossed(centre(was), centre(is), view.walls(st.walls));
     if (w) out.set(k, `${to} carry it through ${wallPhraseOf(w)} — left in place; adjust manually`);
   }
   return out;
@@ -2428,16 +2454,12 @@ function repairStorey(
   // every piece but a service counter, which stands across one as its servery hatch. One wider
   // than a doorway is cleared only when it is blocked as the input stands (`openingBlock`): a
   // table beside an open-plan join that leaves a doorway's width of it clear is not moved.
-  const counted = ir.elements
-    .filter((e): e is RFurniture => e.kind === "furniture" && !isServiceCounter(e.category))
-    .map((f) => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }));
-  const countedAt = (o: ROpening): BBox[] => counted.filter((r) => !storedBehind(lintCtx, o, r));
+  const viewOf = viewsOf(ir);
+  const standing = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
   const openingLandings = ir.elements
     .filter((e): e is ROpening => e.kind === "opening")
     .filter(
-      (o) =>
-        o.width <= DOORWAY_WIDTH_MM ||
-        openingBlock(o, DEFAULT_RULESET.doorwayLandingMm, countedAt(o))?.blocked !== false,
+      (o) => o.width <= DOORWAY_WIDTH_MM || !opensClear(o, standing, (r) => storedBehind(lintCtx, o, r), viewOf(o)),
     )
     .flatMap(landingOf);
   // What a reach-in closet holds, where it stands at `r`, is kept out of the approach on the other side of the wall
@@ -2465,7 +2487,7 @@ function repairStorey(
   // One furniture statement can resolve to zero pieces (an untaken `if` branch), one, or
   // many (a `for` body, a twice-instantiated component). Only the one-instance case has a
   // single position to rewrite; the rest are reported, never guessed at.
-  const irFurniture = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
+  const irFurniture = standing;
   const byStatement = new Map<string, RFurniture[]>();
   for (const rf of irFurniture) {
     const k = instKey(rf.span, rf.category);
@@ -2476,6 +2498,8 @@ function repairStorey(
   const frames = ownFramesOf(ir);
   let ownWalls: Map<string, RWall[]> | undefined;
   /** Built when the first `flush` piece of a component asks: nothing else reads the walls. */
+  /** The view a piece's comparisons are made in. */
+  const viewFor = (own: OwnFrame | undefined): OriginView => viewOf(own ? { _instance: own.path } : {});
   const wallsSeenBy = (own: OwnFrame): RWall[] => {
     ownWalls ??= ownWallsOf(walls, frames);
     return ownWalls.get(own.path) ?? [];
@@ -2555,11 +2579,9 @@ function repairStorey(
     const f = site.f;
     /** A box of the plan in the frame the statement is written in. */
     const written = (b: BBox): BBox => {
-      if (!own) return b;
-      const { at, size } = transformRect(own.toOwn, b, b);
-      return { ...at, ...size };
+      return own ? ownRect(own, viewFor(own).rect(b)) : b;
     };
-    const ownRect = written(base.rect);
+    const size = written(base.rect);
     const p: Piece = {
       site,
       f,
@@ -2581,8 +2603,8 @@ function repairStorey(
               f.place,
               own && rf.room ? rf.room.slice(own.path.length + 1) : (rf.room ?? ""),
               written(roomRects.get(rf.room ?? "") ?? base.rect),
-              ownRect.w,
-              ownRect.h,
+              size.w,
+              size.h,
               (f.place.mode === "anchor" ? litNum(f.place.inset) : 0) ?? 0,
               f.place.flush ? (own ? wallsSeenBy(own) : walls) : [],
             ),
@@ -2688,37 +2710,66 @@ function repairStorey(
    *  ({@link collidesInPlan}, the predicate `W_FURNITURE_OVERLAP` reads), at its live position —
    *  what the piece yields to. A sofa does not yield to the rug under it, nor a wall-hung TV to
    *  the sideboard under it: lint reads neither pair as an overlap, so the mover must not either. */
-  const earlierThan = (ord: number, category: string): Array<{ id: string; rect: BBox }> =>
+  const earlierThan = (ord: number, category: string, view: OriginView): Array<{ id: string; rect: BBox }> =>
     occupants
       .filter((o) => o.ord < ord && collidesInPlan(category, o.category))
-      .map((o) => ({ id: o.ref, rect: rectOfOccupant(o) }));
+      .map((o) => ({ id: o.ref, rect: view.rect(rectOfOccupant(o)) }));
+  /** What {@link nextFix} reads round a piece of `category` standing at `at` on the plan, in the view
+   *  of the instance that draws it. */
+  const around = (
+    own: OwnFrame | undefined,
+    at: BBox,
+    ord: number,
+    category: string,
+    room: BBox | undefined,
+  ): Omit<FixCtx, "category" | "rotate" | "pay" | "isFreeAt"> => {
+    const view = viewFor(own);
+    return {
+      ...(room ? { room: view.rect(room) } : {}),
+      ...(own ? { own } : {}),
+      earlier: earlierThan(ord, category, view),
+      walls: view.walls(walls),
+      landings: landingsFor(category, at).map(view.rect),
+      swings: swings.map(view.swing),
+      grid,
+      stairs: own ? stairs.map((z) => ({ ...z, rect: view.rect(z.rect) })) : stairs,
+    };
+  };
 
   /** The room a piece belongs to: the one it declares, else the one whose floor holds its centre
    *  where the input has it (first in element order). Read to break a snap tie toward a free side. */
-  const homeOf = (p: Piece): RoomBox | undefined => {
+  const homeOf = (p: Piece): RRoom | undefined => {
     const rooms = roomEls.filter((r) => !r.circle);
     const declared = irFurniture[p.ord]!.room;
-    const c = { x: p.orig.x + p.w / 2, y: p.orig.y + p.h / 2 };
-    const at =
-      declared !== undefined ? rooms.find((r) => r.id === declared) : rooms.find((r) => pointInRoomBox(c, roomBox(r)));
-    return at ? roomBox(at) : undefined;
+    if (declared !== undefined) return rooms.find((r) => r.id === declared);
+    const view = viewFor(p.own);
+    const o = view.rect({ x: p.orig.x, y: p.orig.y, w: p.w, h: p.h });
+    const c = { x: o.x + o.w / 2, y: o.y + o.h / 2 };
+    return rooms.find((r) => pointInRoomBox(c, roomBox(view.room(r))));
   };
-  /** Would `p` at footprint `r` stand clear of every other piece it can collide with
+  /** Would `p` at footprint `r` (in its own view) stand clear of every other piece it can collide with
    *  ({@link collidesInPlan}), and inside its room? */
   const freeFor =
     (p: Piece) =>
     (r: BBox): boolean => {
-      const home = homeOf(p);
+      const at = homeOf(p);
+      const view = viewFor(p.own);
+      const home = at && roomBox(view.room(at));
       return (
         occupants.every(
-          (o) => o.ord === p.ord || !collidesInPlan(p.f.category, o.category) || !rectsOverlap(r, rectOfOccupant(o)),
+          (o) =>
+            o.ord === p.ord ||
+            !collidesInPlan(p.f.category, o.category) ||
+            !rectsOverlap(r, view.rect(rectOfOccupant(o))),
         ) &&
         (home === undefined || rectInRoomBox(r, home))
       );
     };
   /** Does `p` at its live position stand on the stair floor it reads? */
-  const onStair = (p: Piece): boolean =>
-    stairs.some((z) => zoneReads(z, p.f.category) && rectsOverlap(rectOfPiece(p), z.rect));
+  const onStair = (p: Piece): boolean => {
+    const view = viewFor(p.own);
+    return stairs.some((z) => zoneReads(z, p.f.category) && rectsOverlap(view.rect(rectOfPiece(p)), view.rect(z.rect)));
+  };
 
   // Shared by every pass: past it, a piece among many curves is left where it stands.
   let curveReads = MAX_CURVE_READS;
@@ -2733,19 +2784,13 @@ function repairStorey(
     for (let i = 0; i < pieces.length; i++) {
       const p = pieces[i]!;
       if (p.stuck) continue;
-      const fr = rectOfPiece(p);
-      const fix = nextFix(fr, {
+      const at = rectOfPiece(p);
+      const view = viewFor(p.own);
+      const fix = nextFix(view.rect(at), {
+        ...around(p.own, at, p.ord, p.f.category, p.room),
         category: p.f.category,
         rotate: p.rotate,
         pay: payCurves,
-        ...(p.room ? { room: p.room } : {}),
-        ...(p.own ? { own: p.own } : {}),
-        earlier: earlierThan(p.ord, p.f.category),
-        walls,
-        landings: landingsFor(p.f.category, fr),
-        swings,
-        grid,
-        stairs,
         isFreeAt: freeFor(p),
       });
       if (fix === null) continue;
@@ -2754,7 +2799,7 @@ function repairStorey(
         p.stuck = true;
         continue;
       }
-      const next = { x: p.cur.x + fix.dx, y: p.cur.y + fix.dy };
+      const next = view.moved(p.cur, fix.dx, fix.dy, p.orig);
       const key = `${next.x},${next.y}`;
       const back = p.trail.indexOf(key);
       if (back >= 0) {
@@ -2837,7 +2882,9 @@ function repairStorey(
   // Only a piece that actually moved is planned: re-pointing an untouched `in <room>`
   // placement at its own snapped coordinate would be a gratuitous rewrite.
   const snap = (v: number): number => snapToGrid(v, grid);
-  const writes = pieces.map((p) => (p.cur.x === p.orig.x && p.cur.y === p.orig.y ? null : planWrite(p, snap)));
+  const writes = pieces.map((p) =>
+    p.cur.x === p.orig.x && p.cur.y === p.orig.y ? null : planWrite(p, snap, viewFor(p.own)),
+  );
   pieces.forEach((p, i) => {
     const w = writes[i];
     if (w) p.cur = w.target;
@@ -2853,12 +2900,13 @@ function repairStorey(
   // is left alone, exactly as a scripted position is.
   for (const p of pieces) {
     if (p.f.rotate !== undefined && litNum(p.f.rotate) === null) continue;
+    const view = viewFor(p.own);
     const verdict = orientationVerdict(
-      rectOfPiece(p),
+      view.rect(rectOfPiece(p)),
       p.f.category,
       p.rotate,
-      walls,
-      polyRoomEls,
+      view.walls(walls),
+      polyRoomEls.map(view.room),
       p.f.facing !== undefined ? (deg) => ownDeg(p.own, deg) : undefined,
     );
     if (verdict === null) continue;
@@ -2881,13 +2929,23 @@ function repairStorey(
     (p) => !p.turn && (p.cur.x !== p.orig.x || p.cur.y !== p.orig.y) && isLoungeSeat(p.f.category),
   );
   if (movedSeats.length > 0) {
-    const seatSegs = walls.flatMap((w) => segmentsOfWall(w));
-    const seatCuts = wallCutsOf(ir.elements);
+    const hosted = ir.elements.filter((e): e is RDoor | ROpening => e.kind === "door" || e.kind === "opening");
+    let read: { walls: RWall[]; segs: WallSegment[]; cuts: ReturnType<typeof wallCutsOf> } | undefined;
     for (const p of movedSeats) {
+      const view = viewFor(p.own);
+      const seen = view.walls(walls);
+      if (read?.walls !== seen)
+        read = {
+          walls: seen,
+          segs: seen.flatMap((w) => segmentsOfWall(w)),
+          cuts: wallCutsOf(p.own ? hosted.map(view.hosted) : ir.elements),
+        };
+      const { segs: seatSegs, cuts: seatCuts } = read;
+      const box = view.rect(rectOfPiece(p));
       const seat = {
         category: p.f.category,
-        at: p.cur,
-        size: { w: p.w, h: p.h },
+        at: { x: box.x, y: box.y },
+        size: { w: box.w, h: box.h },
         rotate: p.rotate,
         ...(irFurniture[p.ord]!._mirror ? { _mirror: true as const } : {}),
       };
@@ -2898,7 +2956,7 @@ function repairStorey(
       const why =
         canonicalFixture(p.f.category) === "sofa_l"
           ? "an L-sofa's fronts are inside its box, and half a turn would move its open quadrant; turn or move it by hand"
-          : hitsWall(rectOfPiece(p), walls)
+          : hitsWall(box, seen)
             ? "it still stands in a wall where repair left it; move it by hand"
             : p.f.rotate !== undefined && litNum(p.f.rotate) === null
               ? "its `rotate` is an expression, which repair does not rewrite; turn it by hand"
@@ -2983,36 +3041,30 @@ function repairStorey(
       why === undefined
         ? (v.ambiguous ?? `${v.problem} — repair's fixpoint ended before it could be placed; adjust manually`)
         : `${v.problem} — ${why}`;
-    const fix = nextFix(fr, {
+    const view = viewFor(own);
+    const fix = nextFix(view.rect(fr), {
+      ...around(own, fr, o.ord, o.category, o.room),
       category: o.category,
       rotate: o.rotate,
       pay: payCurves,
-      ...(o.room ? { room: o.room } : {}),
-      ...(own ? { own } : {}),
-      earlier: earlierThan(o.ord, o.category),
-      walls,
-      landings: landingsFor(o.category, fr),
-      swings,
-      grid,
-      stairs,
     });
     if (fix !== null) {
       note(o.id, say(fix), spanOf(o.id, o.span));
       continue;
     }
     const verdict = orientationVerdict(
-      fr,
+      view.rect(fr),
       o.category,
       o.rotate,
-      walls,
-      polyRoomEls,
+      view.walls(walls),
+      polyRoomEls.map(view.room),
       rf._facing !== undefined ? (deg) => ownDeg(own, deg) : undefined,
     );
     if (verdict === null) continue;
     note(o.id, say(verdict), spanOf(o.id, o.span));
   }
   // No pass moves a piece off a column, so each one drawn into a column is reported, moved or not.
-  const standing =
+  const columnsStanding =
     columnParts(
       ir.elements.filter((e): e is RColumn => e.kind === "column"),
       walls,
@@ -3020,11 +3072,11 @@ function repairStorey(
       ownAllowance(),
     ) ?? [];
   const take = ownAllowance();
-  for (const o of standing.length > 0 ? occupants : []) {
+  for (const o of columnsStanding.length > 0 ? occupants : []) {
     if (isUnderlay(o.category)) continue;
-    if (!take(pairReads(standing.length))) break;
+    if (!take(pairReads(columnsStanding.length))) break;
     const r = rectOfOccupant(o);
-    const [first, ...more] = new Set(standing.filter((p) => intoColumn(r, p)).map((p) => p.column));
+    const [first, ...more] = new Set(columnsStanding.filter((p) => intoColumn(r, p)).map((p) => p.column));
     if (first !== undefined)
       note(
         o.id,
@@ -3078,18 +3130,19 @@ interface PlannedWrite {
  * room's edges and the `inset` are all read there, as `resolve` reads them, and the result is
  * carried back to the plan by the instance's frame.
  */
-function planWrite(p: Piece, snap: (v: number) => number): PlannedWrite {
+function planWrite(p: Piece, snap: (v: number) => number, view: OriginView): PlannedWrite {
   const own = p.own;
-  const cur = own ? transformRect(own.toOwn, p.cur, p) : { at: p.cur, size: { w: p.w, h: p.h } };
+  const there = own ? ownRect(own, view.rect(rectOfPiece(p))) : rectOfPiece(p);
+  const cur = { at: { x: there.x, y: there.y }, size: { w: there.w, h: there.h } };
   const onPlan = (at: Point): Point => {
     if (!own) return at;
     const to = transformRect(own.toPlan, at, cur.size).at;
     // An axis the move leaves alone reads as it did: the way there and back is not exact.
-    const settle = (v: number, was: number): number => (Math.abs(v - was) <= 1e-6 ? was : v);
+    const settle = (v: number, was: number): number => (Math.abs(v - was) <= SAME_MM ? was : v);
     return { x: settle(to.x, p.orig.x), y: settle(to.y, p.orig.y) };
   };
   if (p.place && p.f.place && p.f.place.mode === "anchor") {
-    const i = insetForTarget(p.place, cur.at, (v) => v, own ? 1e-6 : 0);
+    const i = insetForTarget(p.place, cur.at, (v) => v, own ? SAME_MM : 0);
     if (i !== null) {
       // The `inset` is what the source carries, so round IT and read the position back
       // out of the placement's own linear model (`coord = base + coef * inset`, the
