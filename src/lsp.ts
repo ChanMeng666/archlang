@@ -718,8 +718,7 @@ export function completion(
   }
   const place = text ? "clause" : stairBlockPlace(tokens, offset);
   if (!text) {
-    if (isIdentTok(tokens[anchor], "schedule"))
-      return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
+    if (isIdentTok(tokens[anchor], "schedule")) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
     if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
     if (place === "piece") return [...STAIR_PIECE_ITEMS];
     const refs = referenceItems(source, tokens, anchor, offset);

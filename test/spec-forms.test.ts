@@ -636,6 +636,13 @@ const POSITIVE: Snippet[] = [
     ),
   },
   {
+    keyword: "schedule",
+    note: "`fixtures` subject, beside `rooms`",
+    src: plan(
+      `  paper A3\n  schedule fixtures\n  schedule rooms\n  room id=b at (0,0) size 3000x3000\n  furniture wc in b centered label "Guest"`,
+    ),
+  },
+  {
     keyword: "notes",
     note: "one or more strings; repeats append",
     src: plan(
@@ -1659,8 +1666,11 @@ describe("spec.llm.md — every documented form compiles", () => {
     expect(PARSE_ERRORS.length).toBeGreaterThan(3);
   });
 
-  it("no snippet copied from a grammar line fails to compile", () => {
-    const broken = POSITIVE.map((s) => ({ s, errors: errorsOf(s.src) })).filter((r) => r.errors.length > 0);
+  // Keep every snippet and the full failure report, with one test per grammar line.
+  const keywords = [...new Set(POSITIVE.map((s) => s.keyword))];
+  it.each(keywords)("every snippet copied from the %s grammar line compiles", (keyword) => {
+    const snippets = POSITIVE.filter((s) => s.keyword === keyword);
+    const broken = snippets.map((s) => ({ s, errors: errorsOf(s.src) })).filter((r) => r.errors.length > 0);
     const report = broken
       .map(({ s, errors }) => {
         const e = errors[0]!;

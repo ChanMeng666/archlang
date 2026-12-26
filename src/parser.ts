@@ -1551,7 +1551,7 @@ class Parser {
    * a respelling; an unknown word fails with the available list plus a `closest()`
    * did-you-mean, spanned on the OFFENDING WORD rather than the keyword. Repeating the
    * statement is idempotent (declarative), never a duplicate error, and each subject is
-   * its own flag, so `schedule rooms`, `schedule openings` and `schedule outdoor` compose.
+   * its own flag, so the tables can be combined in any order.
    */
   private parseScheduleSetting(plan: PlanNode): void {
     this.next();

@@ -560,8 +560,7 @@ it beside the family and count on the sheet. For example, two beds in the same r
 An uncatalogued piece such as `furniture hammock at … label "Hammock"` still draws a
 rectangle with its label inside when it fits.
 
-An unlabelled
-word that is close to a catalogued kind (`furniture grand_pianno`) raises `W_UNKNOWN_FURNITURE`,
+An unlabelled word that is close to a catalogued kind (`furniture grand_pianno`) raises `W_UNKNOWN_FURNITURE`,
 which names the kind it is near and offers it as a fix that `archlang fix --unsafe` applies (plain
 `archlang fix` leaves it, since the word may be a piece of your own and the kind names the auto id; the fix
 re-prints the whole statement in canonical form, so comments inside a multi-line statement are

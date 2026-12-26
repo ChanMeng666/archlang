@@ -95,7 +95,12 @@ export const CONSTRUCTS = [
     "sheet-tables-—-room-schedule-legend",
     (f) =>
       Boolean(
-        f.plan.schedule || f.plan.openingSchedule || f.plan.outdoorSchedule || f.plan.fixtureSchedule || f.plan.legend || f.plan.notes?.length,
+        f.plan.schedule ||
+          f.plan.openingSchedule ||
+          f.plan.outdoorSchedule ||
+          f.plan.fixtureSchedule ||
+          f.plan.legend ||
+          f.plan.notes?.length,
       ),
   ],
   ["level", "Levels (storeys)", "levels-—-a-multi-storey-building-v1-21", (f) => f.kinds.has("level")],

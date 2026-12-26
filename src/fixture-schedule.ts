@@ -1,6 +1,7 @@
 /**
  * The per-storey FIXTURE SCHEDULE. Read the three furniture facts that describe() reports,
  * before drawing or measuring the sheet. No spatial search or clearance measurements.
+ * The step meter charges one scan, the expanded key lengths and each distinct row before insertion.
  */
 import type { FurnitureSummary } from "./describe/types.js";
 import { FAMILY_OF } from "./elements/fixtures-glyphs.js";

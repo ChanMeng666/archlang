@@ -1808,8 +1808,8 @@ export interface AxesNode {
 /**
  * What a `schedule <subject>` statement tabulates: `rooms` (the ROOM SCHEDULE),
  * `openings` (door and window tags plus the DOOR & WINDOW SCHEDULE), `fixtures`
- * (the FIXTURE SCHEDULE) or `outdoor` (the
- * OUTDOOR SCHEDULE of the named ground surfaces). The keyword takes an
+ * (the FIXTURE SCHEDULE) or `outdoor` (the OUTDOOR SCHEDULE of the named ground
+ * surfaces). The keyword takes an
  * explicit subject so the surface grows without a second keyword or a respelling. An
  * unrecognised subject is a parse error with a did-you-mean over this list, never a
  * silently ignored word. The subjects are independent opt-ins: a plan may write any of them.
