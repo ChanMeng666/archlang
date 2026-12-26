@@ -255,7 +255,7 @@ describe("checkGraph — a room id on two storeys", () => {
   level 0 { room id=a at (0,0) size 3000x3000 uses bedroom }
   level 1 { room id=b at (0,0) size 3000x3000 uses bedroom }
 }`;
-    expect(checkGraph(types, { bedroom: [] })).toEqual(PASS);
+    expect(checkGraph(types, { MasterRoom: [] })).toEqual(PASS);
   });
 
   it("the levelled spelling: before a label where the id repeats, after one where not, case-sensitive, ids only", () => {

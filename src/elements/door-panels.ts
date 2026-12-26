@@ -276,7 +276,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     // re-closed the gap — the reason a cased `opening` dropped its own.
     case "barn": {
       const { track, panel } = barnLeaf(dr, d, t, lap);
-      return [unseen(...track), leaf(panel)];
+      return [unseen(track[0], track[1]), leaf(panel)];
     }
     // Two folding leaves pivoting off the jamb on the slide side. Exact kinematics:
     // panel 1 turns `open × 90°` off the wall about the fixed pivot A, the fold point

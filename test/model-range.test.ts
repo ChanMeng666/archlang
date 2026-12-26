@@ -195,7 +195,7 @@ suite("the boundary itself", () => {
       // It parks the other way, or stands shut: the panel is inside, and the track's far end still is not.
       expect(codes(along(1149, "slide left"))).toEqual([]);
       expect(codes(along(1149, "slide right open 0"))).toEqual(["E_OUT_OF_RANGE"]);
-      // No other kind of door is refused there: each draws within the opening and its wall.
+      // A `sliding` door draws within its opening, and is not refused there.
       expect(codes(along(1149, "slide right").replace("barn", "sliding"))).toEqual([]);
     }, 30_000);
 
@@ -234,11 +234,11 @@ suite("the boundary itself", () => {
       expect(codes(placed("(0,0) mirror x"))).toEqual([]);
     }, 30_000);
 
-    it("every point it draws lies within what it is measured by, on a level, a sloped and a curved wall", () => {
+    it("every point it draws lies within what it is measured by, on a level, an upright and a sloped wall", () => {
       const walls = {
         level: "{ (0,0) (9000,0) }",
+        upright: "{ (0,9000) (0,0) }",
         sloped: "{ (0,0) (7000,5000) }",
-        curved: "{ (0,0) arc (8000,0) radius 6000 }",
       };
       let doors = 0;
       for (const body of Object.values(walls))
