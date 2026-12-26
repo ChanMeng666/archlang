@@ -1,0 +1,2946 @@
+[
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 416,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 408,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 408,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        146
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 768,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 760,
+      "client": 615,
+      "scroll": 615,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 681
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 760,
+      "client": 615,
+      "scroll": 615,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 681
+    },
+    "fonts": [
+      [
+        "DejaVu Sans",
+        192
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 1120,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 487,
+      "client": 440,
+      "scroll": 440,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 487,
+      "client": 440,
+      "scroll": 440,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "DejaVu Sans",
+        190
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 390,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 382,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 648
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 382,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 648
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        146
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 415,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 407,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 407,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        146
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 440,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 432,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 432,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        146
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 452,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 444,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 444,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        146
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 463,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 455,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 455,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        146
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 464,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 456,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 456,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        146
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 475,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 467,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 467,
+      "client": 201,
+      "scroll": 201,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        146
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 476,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 468,
+      "client": 440,
+      "scroll": 440,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 468,
+      "client": 440,
+      "scroll": 440,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans",
+        190
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 1028,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 469,
+      "client": 440,
+      "scroll": 440,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 469,
+      "client": 440,
+      "scroll": 440,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "DejaVu Sans",
+        190
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 1084,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 480,
+      "client": 440,
+      "scroll": 440,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 480,
+      "client": 440,
+      "scroll": 440,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "DejaVu Sans",
+        190
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 1100,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 483,
+      "client": 440,
+      "scroll": 440,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 483,
+      "client": 440,
+      "scroll": 440,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "DejaVu Sans",
+        190
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 1260,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 534,
+      "client": 440,
+      "scroll": 440,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 534,
+      "client": 440,
+      "scroll": 440,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "DejaVu Sans",
+        190
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "fallback",
+    "width": 1440,
+    "immediate": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 714,
+      "client": 615,
+      "scroll": 615,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loading",
+      "publicSans": false,
+      "mono": false,
+      "box": 714,
+      "client": 615,
+      "scroll": 615,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "DejaVu Sans",
+        192
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 416,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 408,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 408,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 768,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 760,
+      "client": 570,
+      "scroll": 570,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 681
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 760,
+      "client": 570,
+      "scroll": 570,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 681
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        191
+      ],
+      [
+        "DejaVu Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 1120,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 487,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 487,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        189
+      ],
+      [
+        "DejaVu Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 390,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 382,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 382,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 415,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 407,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 407,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 440,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 432,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 432,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 452,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 444,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 444,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 463,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 455,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 455,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 464,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 456,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 456,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 475,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 467,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 467,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 476,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 468,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 468,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        189
+      ],
+      [
+        "DejaVu Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 1028,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 469,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 469,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        189
+      ],
+      [
+        "DejaVu Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 1084,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 480,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 480,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        189
+      ],
+      [
+        "DejaVu Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 1100,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 483,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 483,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        189
+      ],
+      [
+        "DejaVu Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 1260,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 591,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 591,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        189
+      ],
+      [
+        "DejaVu Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "linux",
+    "phase": "swapped",
+    "width": 1440,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 771,
+      "client": 570,
+      "scroll": 570,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 771,
+      "client": 570,
+      "scroll": 570,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        191
+      ],
+      [
+        "DejaVu Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 416,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 408,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 408,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 768,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 760,
+      "client": 584,
+      "scroll": 584,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 681
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 760,
+      "client": 584,
+      "scroll": 584,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 681
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        193
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 1120,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 487,
+      "client": 414,
+      "scroll": 414,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 487,
+      "client": 414,
+      "scroll": 414,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        191
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 390,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 382,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 382,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 415,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 407,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 407,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 440,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 432,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 432,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 452,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 444,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 444,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 463,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 455,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 455,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 464,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 456,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 456,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 475,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 467,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 467,
+      "client": 203,
+      "scroll": 203,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 476,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 468,
+      "client": 414,
+      "scroll": 414,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 468,
+      "client": 414,
+      "scroll": 414,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 664
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        191
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 1028,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 469,
+      "client": 414,
+      "scroll": 414,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 469,
+      "client": 414,
+      "scroll": 414,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        191
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 1084,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 480,
+      "client": 414,
+      "scroll": 414,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 480,
+      "client": 414,
+      "scroll": 414,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        191
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 1100,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 483,
+      "client": 414,
+      "scroll": 414,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 483,
+      "client": 414,
+      "scroll": 414,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        191
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 1260,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 591,
+      "client": 414,
+      "scroll": 414,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 591,
+      "client": 414,
+      "scroll": 414,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        191
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "spacing",
+    "phase": "normal",
+    "width": 1440,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 771,
+      "client": 584,
+      "scroll": 584,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 771,
+      "client": 584,
+      "scroll": 584,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 765
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        193
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 416,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 408,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 408,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 768,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 760,
+      "client": 572,
+      "scroll": 572,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 682
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 760,
+      "client": 572,
+      "scroll": 572,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 682
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        191
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 1120,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 487,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 766
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 487,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 766
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        189
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 390,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 382,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 382,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 415,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 407,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 407,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 440,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 432,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 432,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 452,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 444,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 444,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 463,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 455,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 455,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 464,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 456,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 456,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 475,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 467,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 467,
+      "client": 200,
+      "scroll": 200,
+      "after": "\" …\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "fonts": [
+      [
+        "DejaVu Sans Mono",
+        1
+      ],
+      [
+        "IBM Plex Mono",
+        145
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 476,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 468,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 468,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 665
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        189
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 1028,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 469,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 766
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 469,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 766
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        189
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 1084,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 480,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 766
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 480,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 766
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        189
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 1100,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 483,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 766
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 483,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 766
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        189
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 1260,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 592,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 766
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 592,
+      "client": 406,
+      "scroll": 406,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        true,
+        true,
+        true
+      ],
+      "height": 34,
+      "stage": 766
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        189
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  },
+  {
+    "mode": "scale",
+    "phase": "normal",
+    "width": 1440,
+    "immediate": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 772,
+      "client": 572,
+      "scroll": 572,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 766
+    },
+    "settled": {
+      "state": "loaded",
+      "publicSans": true,
+      "mono": true,
+      "box": 772,
+      "client": 572,
+      "scroll": 572,
+      "after": "\" · all spaces · 72.48 m² net, 80 m² centreline …\" / \"\"",
+      "clipped": [
+        false,
+        false,
+        true
+      ],
+      "height": 34,
+      "stage": 766
+    },
+    "fonts": [
+      [
+        "Public Sans Thin",
+        191
+      ],
+      [
+        "Liberation Sans",
+        1
+      ]
+    ]
+  }
+]
