@@ -21,6 +21,7 @@ import {
   HERE,
   VERSION,
   emitJson,
+  endsInSeparator,
   ioError,
   usageError,
   usageErrorFor,
@@ -50,6 +51,7 @@ export function cmdManifest(args: Args, io: CliIo): number {
 const STARTER = `plan "New Plan" {
   units mm
   grid 50
+  paper A4 landscape
   scale 1:50
   north up
 
@@ -106,9 +108,10 @@ export function cmdNew(args: Args, io: CliIo): number {
 /** Write `source` where the call asks: a new file, a `--json` string, or stdout. */
 function writeTemplate(args: Args, io: CliIo, source: string, what: string): number {
   if (args.o && args.o !== "-") {
-    const target = resolvePath(args.o);
+    const output = endsInSeparator(args.o) ? args.o + "plan.arch" : args.o;
+    const target = resolvePath(output);
     if (existsSync(target) && !args.force) {
-      return ioError(io, `${args.o} already exists (use --force to overwrite)`, args.json);
+      return ioError(io, `${output} already exists (use --force to overwrite)`, args.json);
     }
     try {
       writeOutput(target, source);
@@ -116,7 +119,7 @@ function writeTemplate(args: Args, io: CliIo, source: string, what: string): num
       return ioError(io, (e as Error).message, args.json);
     }
     if (args.json) emitJson(io, { ok: true, output: target });
-    else if (!args.quiet) io.stdout.write(`✓ wrote ${what} to ${args.o}\n`);
+    else if (!args.quiet) io.stdout.write(`✓ wrote ${what} to ${output}\n`);
     return EXIT.OK;
   }
   if (args.json) emitJson(io, { ok: true, template: source });

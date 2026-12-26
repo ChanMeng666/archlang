@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runArch } from "./helpers/cli.js";
+import { withTmpDir } from "./helpers/tmp.js";
 
 /**
  * CLI integration for the T3 structured-IO commands: `arch ast`,
@@ -117,6 +118,25 @@ describe("arch compile --from-json", () => {
   }, 30000);
 });
 
+it("names each stair in a multi-storey Plan JSON export and keeps the original ids in --json", async () => {
+  const input = `plan "Floors" {
+    level 0 { stair id=st at (0,0) size 1000x3000 dir up }
+    level 1 { stair id=st at (0,0) size 1000x3000 dir up }
+    level 2 { stair id=st at (0,0) size 1000x3000 dir up }
+  }`;
+  await withTmpDir(async (cwd) => {
+    const args = ["compile", "-", "-f", "json"];
+    const text = await runArch([...args, "-o", "floors.json"], { input, cwd });
+    expect(text.status).toBe(0);
+    expect(text.stderr).toContain("leaves out 3 stairs: L0/st, L1/st, L2/st (");
+    const json = await runArch([...args, "--json"], { input, cwd });
+    expect(json.status).toBe(0);
+    expect(JSON.parse(json.stdout).dropped).toEqual(
+      expect.arrayContaining([0, 1, 2].map((level) => ({ clause: "stair", level, count: 1, ids: ["st"] }))),
+    );
+  });
+});
+
 describe("arch validate --graph", () => {
   let dir: string;
   beforeAll(() => {
@@ -180,6 +200,35 @@ describe("arch validate --graph", () => {
     const p = await run(["validate", "-", "--graph", join(dir, "proto.json"), "--json"], TWO_ROOM);
     expect(JSON.parse(p.stdout).graph.missing_rooms).toEqual(["__proto__"]);
   }, 30000);
+
+  it("rejects a non-string neighbour at its zero-based position, also under input_graph", async () => {
+    const file = join(dir, "bad-neighbour.json");
+    const args = ["validate", "-", "--graph", file];
+    writeFileSync(file, '{"a":["b",42]}');
+    const human = await run(args, TWO_ROOM);
+    expect(human.status).toBe(3);
+    expect(human.stderr).toContain('--graph: ["a"][1] must be a string');
+    writeFileSync(file, '{"input_graph":{"客厅":[null,"a"]}}');
+    const json = await run([...args, "--json"], TWO_ROOM);
+    expect(json.status).toBe(3);
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      ok: false,
+      error_kind: "arguments",
+      error: '--graph: input_graph["客厅"][0] must be a string',
+    });
+    writeFileSync(file, JSON.stringify({ ["x".repeat(60_000)]: [false] }));
+    const long = await run(args, TWO_ROOM);
+    expect(long.status).toBe(3);
+    expect(long.stderr).toContain('…"][0] must be a string');
+    expect(long.stderr.length).toBeLessThan(160);
+    writeFileSync(file, '{"input_graph":{"a":["b"]}}');
+    const fixed = await run([...args, "--json"], TWO_ROOM);
+    expect(fixed.status).toBe(0);
+    expect(JSON.parse(fixed.stdout)).toMatchObject({
+      ok: true,
+      graph: { ok: true, missing_rooms: [], missing_connections: [], extra_connections: [] },
+    });
+  });
 
   it("is a usage error (exit 3) when the graph file cannot be parsed", async () => {
     writeFileSync(join(dir, "broken.json"), "{ not json");
