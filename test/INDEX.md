@@ -900,7 +900,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/tools-turning-space.test.ts` — The turning-space sample (`tools/turning-space/`, card RM1.7): the largest circle on a room's free floor against assumed diameters, from public facts only. Imports `src/fixtures-catalog-facts.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
 - `test/train-handover.test.ts` — scripts/train-handover.mjs and .github/workflows/train.yml: where a train member's code runs, what it can reach, and where the token is. Imports `test/helpers/tmp.ts`.
 - `test/transform-seam.test.ts` — ElementDef.transform — the seam. Imports `src/elements/defs.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/resolve-full.ts`.
-- `test/undrawable-readers.test.ts` — exported readers (RM9.590) — `toIso` and `takeoffCsv` answer a source that cannot be drawn, and `preview --ascii` says what went wrong. Imports `src/backends/ascii.ts`, `src/index.ts`, `test/helpers/cli.ts`.
+- `test/undrawable-readers.test.ts` — exported readers (RM9.590) — `toIso` and `takeoffCsv` answer a source that cannot be drawn, and `preview --ascii` says what went wrong. Imports `src/backends/ascii.ts`, `src/backends/svg.ts`, `src/index.ts`, `test/helpers/cli.ts`.
 - `test/unified-diff.test.ts` — unifiedDiff. Imports `src/index.ts`.
 - `test/union.test.ts` — rectUnionOutline; wall rendering — clean joins; wall materials; hatch as data (T3.5); wall joinery — no geometry engine is consulted; wall joinery — a registere… Imports `src/geometry/union.ts`, `src/index.ts`.
 - `test/unit-seam-inventory.test.ts` — The inventory's sort (`scripts/unit-seam-inventory.ts`): one literal per rule, read back by its text, so a rule that stops matching, or starts matching its neighbour, fails by name.

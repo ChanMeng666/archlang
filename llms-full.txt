@@ -833,7 +833,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
 
 **`archlang context`** — print the full bundled agent context (spec + workflow + CLI + errors)
   - input: none → output: the full agent context (llms-full.txt), one --section of it, the one-screen --level starter, or --for topics of the spec
-  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 230 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 230 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 61 KB; errors = the diagnostic catalog, 105 KB) · `--for <topic,…>` print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling · `--json` structured result on stdout, messages on stderr
+  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 230 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 230 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 61 KB; errors = the diagnostic catalog, 104 KB) · `--for <topic,…>` print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling · `--json` structured result on stdout, messages on stderr
   - example: `archlang context` — the cold-start bundle: spec + workflow + CLI reference + every diagnostic
 
 **`archlang new`** (aliases: `init`) — scaffold a starter .arch, or copy a shipped example
@@ -856,7 +856,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
 ## 4. Diagnostic catalog
 
 Every diagnostic carries a stable code and a `fix`. Look one up with `archlang explain <CODE>`.
-**196 errors** (abort rendering) · **138 warnings** (advisory; `validate --strict` fails on them too).
+**195 errors** (abort rendering) · **138 warnings** (advisory; `validate --strict` fails on them too).
 
 ### Errors
 
@@ -975,7 +975,6 @@ Every diagnostic carries a stable code and a `fix`. Look one up with `archlang e
 - `E_PLACE_REF` — Furniture placed in an unknown or unplaced room. **Fix:** Reference an existing room, and fix the placement error of the room it names.
 - `E_PLUGIN_SHAPE` — A plugin resolved a statement to a built-in kind without that kind's shape. **Fix:** Return the built-in kind's whole resolved shape from the plugin's `resolve` (calling the built-in `resolve` and adding to its result is the simplest way), or give the element a kind of the plugin's own.
 - `E_PNG_DEPENDENCY` — PNG/PDF export needs an optional dependency that is not installed. **Fix:** Render to SVG or DXF (zero-dependency), or render PNG or PDF where the optional renderer `@resvg/resvg-js` is installed (the CLI's `--install` fetches it).
-- `E_PNG_TOO_LARGE` — The PNG asked for has more pixels than one may hold. **Fix:** Set a width in pixels (`--width 4000`) or a smaller `--scale`, or render to SVG, which has no pixels.
 - `E_RANGE_LIMIT` — Range too large. **Fix:** Use a smaller range, or restructure to avoid materializing it.
 - `E_RATE_LIMITED` — This address sent more requests than the host answers per minute. **Fix:** Wait a minute and retry, or compile where there is no limit, with the CLI or the stdio MCP server.
 - `E_RECURSION` — Component recursion too deep. **Fix:** Add a base case so the recursion terminates.

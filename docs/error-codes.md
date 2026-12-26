@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**196 errors** · **138 warnings**
+**195 errors** · **138 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -132,7 +132,6 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`E_PLACE_REF`](#e_place_ref) | error | Furniture placed in an unknown or unplaced room. |
 | [`E_PLUGIN_SHAPE`](#e_plugin_shape) | error | A plugin resolved a statement to a built-in kind without that kind's shape. |
 | [`E_PNG_DEPENDENCY`](#e_png_dependency) | error | PNG/PDF export needs an optional dependency that is not installed. |
-| [`E_PNG_TOO_LARGE`](#e_png_too_large) | error | The PNG asked for has more pixels than one may hold. |
 | [`E_RANGE_LIMIT`](#e_range_limit) | error | Range too large. |
 | [`E_RATE_LIMITED`](#e_rate_limited) | error | This address sent more requests than the host answers per minute. |
 | [`E_RECURSION`](#e_recursion) | error | Component recursion too deep. |
@@ -2379,24 +2378,6 @@ furniture at (1000,1000) r 400   # `furniture` replaced by a plugin whose resolv
 
 ```arch static
 archlang preview plan.arch --install   # fetches @resvg/resvg-js, then renders the PNG
-```
-
-## E_PNG_TOO_LARGE
-
-*error* — The PNG asked for has more pixels than one may hold.
-
-**Cause.** A PNG may hold 1,000,000,000 pixels, which takes about 8 GB of memory to draw. A plan with no `paper` is drawn at one pixel per millimetre unless a width or a scale is set, so a plan 70 m across asks for about five times that. Nothing is drawn, and the size is never changed for you.
-
-**Fix.** Set a width in pixels (`--width 4000`) or a smaller `--scale`, or render to SVG, which has no pixels.
-
-```arch static
-archlang compile plan.arch -f png                # error: a plan 70 m across, at 1 pixel per mm
-```
-
-**Fixed.**
-
-```arch static
-archlang compile plan.arch -f png --width 4000   # fixed: 4000 pixels wide
 ```
 
 ## E_RANGE_LIMIT
