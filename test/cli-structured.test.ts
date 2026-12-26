@@ -194,6 +194,20 @@ describe("arch validate --graph", () => {
     expect(j.graph.missing_rooms).toContain("ghost");
   }, 30000);
 
+  it("fails a connection to a shared label until an exact id is given", async () => {
+    const source = TWO_ROOM.replaceAll('label "A"', 'label "Den"').replaceAll('label "B"', 'label "DEN"');
+    const path = join(dir, "shared.json");
+    writeFileSync(path, '{"Den":["b"]}');
+    const args = ["validate", "-", "--graph", path];
+    const bad = await run([...args, "--json"], source);
+    expect(bad.status).toBe(2);
+    expect(JSON.parse(bad.stdout).graph.ambiguous_rooms).toEqual([{ name: "Den", write: ["a", "b"] }]);
+    expect((await run(args, source)).stderr).toContain('graph: "Den" matches 2 rooms. Write a or b');
+    const fixed = await run(["validate", "-", "--graph", join(dir, "match.json"), "--json"], source);
+    expect(fixed.status).toBe(0);
+    expect(JSON.parse(fixed.stdout).graph.ok).toBe(true);
+  }, 30_000);
+
   it("names a room id two storeys use, as data and in words (RM9.549)", async () => {
     const twice =
       'plan "P" { level 0 { room id=a at (0,0) size 3000x3000 } level 1 { room id=a at (0,0) size 3000x3000 } }';
@@ -202,7 +216,7 @@ describe("arch validate --graph", () => {
     const j = JSON.parse(r.stdout);
     expect(j.graph.ambiguous_rooms).toEqual([{ name: "a", write: ["L0/a", "L1/a"] }]);
     const human = await run(["validate", "-", "--graph", join(dir, "extra.json")], twice);
-    expect(human.stderr).toContain('graph: room "a" is on 2 storeys; write L0/a or L1/a');
+    expect(human.stderr).toContain('graph: "a" matches 2 rooms. Write L0/a or L1/a');
   }, 30000);
 
   it("is a usage error (exit 3) when a room's value is not an array, and keeps a room named `__proto__`", async () => {

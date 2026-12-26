@@ -38,7 +38,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve, join } from "node:path";
 import { renderGbnf } from "../scripts/gen-gbnf.js";
-import { compile } from "../src/index.js";
+import { compile, ROUTE_KINDS } from "../src/index.js";
+import { extractArchBlocks } from "../src/markdown.js";
+import { CORPUS_DIRS, corpusFiles, walkFiles } from "./helpers/corpus.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -706,6 +708,13 @@ const AGREEMENT: [string, string][] = [
   ["outdoor rect + polygon", P(`  outdoor lawn at (0,0) size 8000x6000 polygon (0,0) (1,0) (0,1)`)],
   ["outdoor polygon, two points", P(`  outdoor lawn polygon (0,0) (9000,0)`)],
   ["outdoor rail, no edge", P(`  outdoor balcony at (0,0) size 4000x1600 rail`)],
+  ["route with id and label", P('route id=walk ped (0,0) (100,100) (200,100) label "入口"')],
+  ["route in a component", P("component path() { route veh (0,0) (10,0) }")],
+  ["show route in a component", P("component path() { show route fire }")],
+  ["route with id after kind", P("route service id=pipe (0,0) (1,1)")],
+  ["unknown route kind", P("show route bus")],
+  ["show and route split across lines", P("show\nroute fire")],
+  ["route kind on the next line", P("show route\nfire")],
   // —— fence: the style word LEADS, and the body takes no `arc` ——————————
   ["fence bare", P(`  fence { (0,0) (9000,0) }`)],
   ["fence styled", P(`  fence picket { (0,0) (9000,0) (9000,6000) close }`)],
@@ -856,6 +865,32 @@ describe("gbnf grammar", () => {
       });
     }
   });
+
+  it("accepts each route and show route line, including the parking plan outside examples", () => {
+    const files = corpusFiles({ dirs: [...CORPUS_DIRS, "test/site-fixtures"] });
+    const docs = [...walkFiles("docs", (name) => name.endsWith(".md")), "README.md", "spec.llm.md"];
+    const sources = files.map((file) => readFileSync(file, "utf8"));
+    for (const doc of docs)
+      for (const block of extractArchBlocks(readFileSync(doc, "utf8"))) sources.push(block.source);
+    const lines = sources.flatMap((source) =>
+      source
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => /^(show\s+)?route\s/.test(line)),
+    );
+    expect(lines.filter((line) => line.startsWith("route ")).length).toBeGreaterThanOrEqual(3);
+    expect(lines.some((line) => line.startsWith("show "))).toBe(true);
+    for (const line of lines) {
+      const src = P(line);
+      expect([parses(src), accepts(rules, src)], line).toEqual([true, true]);
+    }
+    for (const kind of ROUTE_KINDS) {
+      const src = P(`show route ${kind}\nroute ${kind} (0,0) (100,100)`);
+      expect([parses(src), accepts(rules, src)], kind).toEqual([true, true]);
+    }
+    const short = P("route ped (0,0)");
+    expect([parses(short), accepts(rules, short)]).toEqual([false, false]);
+  }, 30_000);
 
   it("accepts a synthetic snippet exercising the v1.13 placement sugar", () => {
     const src = `# new-syntax smoke: strip / on-at-% / swing-into / anchor-inset

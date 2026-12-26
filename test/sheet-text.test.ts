@@ -99,7 +99,7 @@ suite("sheet text: the keys", () => {
     // row (RM9.146): a roof window over the ground floor draws it.
     const every = (head: string): string =>
       everyWord(head)
-        .replace("  schedule openings\n", "  schedule openings\n  schedule outdoor\n")
+        .replace("  schedule openings\n", "  schedule openings\n  schedule outdoor\n  schedule fixtures\n")
         .replace('label "Living"', 'label "Living" floor tile')
         .replace("wall id=pa partition thickness 100 {", "wall id=pa partition thickness 100 status new load_bearing {")
         .replace(

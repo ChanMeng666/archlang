@@ -9,6 +9,7 @@
  * Step meter: charges nothing (it runs no code).
  */
 
+import type { FixtureSchedule } from "../fixture-schedule.js";
 import type {
   CompassWord,
   ElementKind,
@@ -1274,6 +1275,8 @@ export interface ResolvedPlan {
   /** `schedule outdoor` — draw the OUTDOOR SCHEDULE of the named ground surfaces.
    *  Presentation only, copied from the AST, absent unless the plan opts in. */
   outdoorSchedule?: boolean;
+  /** Derived once per storey, shared by sheet fit, drawing, budget and describe(). */
+  fixtureTable?: FixtureSchedule;
   /**
    * @deprecated Never set and never read: the measured frames are internal, beside the IR
    * (`openingTagsOf`, `src/ir/side-tables.ts`). Kept on the type only because removing a member
