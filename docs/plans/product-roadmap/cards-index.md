@@ -455,7 +455,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.507 | DXF 读回再严一点（#2355、#2359） | `done` | 依赖 RM9.349 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-507) |
 | RM9.508 | 很大的房间不应让程序抛错 | `done` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-508) |
 | RM9.509 | `impact`、锁、收据与 MCP 说明的评审余项 | `done` | 依赖 RM9.504 | RM-D433 RM-D438 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-509) |
-| RM9.510 | 墙的自由端止于写下的端点（#2332） | `todo` | 依赖无；作者是 LB-Mike | RM-D430 RM-D443 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-510) |
+| RM9.510 | 墙的自由端止于写下的端点（#2332） | `done` | 依赖无；作者是 LB-Mike | RM-D430 RM-D443 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-510) |
 | RM9.511 | DXF 读回与导出说法的余项（#2362） | `done` | 依赖 RM9.507 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-511) |
 | RM9.512 | 本地检查先跑便宜的、不漏该跑的、不与文档构建相撞 | `done` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-512) |
 | RM9.513 | `impact` 的回复要随改动长，不随重复的文字长 | `done` | 依赖 RM9.506 | RM-D427 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-513) |
@@ -547,6 +547,8 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.599 | 测试工具升到 vitest 4（三条安全提醒） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-599) |
 | RM9.600 | 墙的自由端缩短之后的读法（#2435） | `todo` | 依赖 RM9.510 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-600) |
 | RM9.601 | 锁定值共用表的余项 | `todo` | 依赖 RM9.579 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-601) |
+| RM9.602 | 会话门提前量体积和 3D 锁定值 | `done` | 依赖 RM9.573 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-602) |
+| RM9.603 | 会话门怎样挑锁定值测试，和耗时表的刷新 | `todo` | 依赖 RM9.602 | RM-D444 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-603) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `done` | 依赖无 | RM-D245 RM-D300 RM-D437 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |

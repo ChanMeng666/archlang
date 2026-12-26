@@ -21,13 +21,13 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 先做 | [RM9.598](cards.md#rm9-598)（嵌入页只剩 70 字节）；[RM9.593](cards.md#rm9-593)；[RM9.587](cards.md#rm9-587)、[RM9.597](cards.md#rm9-597) | `src/`、`scripts/` |
-| 核心 | [RM9.510](cards.md#rm9-510)（#2435，等作者改三处），后 [RM9.600](cards.md#rm9-600)；[RM9.586](cards.md#rm9-586)、[RM9.590](cards.md#rm9-590) | `src/geometry/`、`src/analyze/` |
+| 先做 | [RM9.593](cards.md#rm9-593)；[RM9.587](cards.md#rm9-587)、[RM9.597](cards.md#rm9-597) | `src/`、`scripts/` |
+| 核心 | [RM9.600](cards.md#rm9-600)；[RM9.598](cards.md#rm9-598)（嵌入页余 7,575 字节）；[RM9.586](cards.md#rm9-586)、[RM9.590](cards.md#rm9-590) | `src/geometry/`、`src/analyze/` |
 | 检查 | [RM9.581](cards.md#rm9-581)、[RM9.594](cards.md#rm9-594) | `src/lint/` |
 | 3D | [RM9.584](cards.md#rm9-584) | `mesh/` |
 | MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后量）；[RM9.589](cards.md#rm9-589)、[RM9.585](cards.md#rm9-585)；[RM4.2](cards.md#rm4-2)、[RM7.1](cards.md#rm7-1) 余下 | `packages/mcp-worker/`、`src/export/` |
 | 命令行与编辑器 | [RM9.582](cards.md#rm9-582)、[RM9.583](cards.md#rm9-583)；[RM2.3](cards.md#rm2-3) 余下；[RM9.592](cards.md#rm9-592)、[RM9.595](cards.md#rm9-595) | `src/cli/`、`src/lsp.ts` |
-| 测试 | [RM9.599](cards.md#rm9-599)（vitest 4，安全提醒）；[RM9.601](cards.md#rm9-601)、[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
+| 测试 | [RM9.599](cards.md#rm9-599)（vitest 4，安全提醒）；[RM9.603](cards.md#rm9-603)、[RM9.601](cards.md#rm9-601)、[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 | 到期再做 | [RM9.340](cards.md#rm9-340)（2026-12-30 起） | `src/geometry/` |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
