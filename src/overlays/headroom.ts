@@ -15,7 +15,8 @@
  * pen on `A-ROOF`, as an `edges` roof draws its hips without the option. It is a fact of the declared heights, so it
  * waits for the same opt-in (RM-D188), lining or no lining; no headroom label stands across it. On a storey above
  * that the roof is carried up to, it is drawn too, over the rooms read under that roof, and so is the ridge of a wing
- * whose roof runs into it, up to where its own storey ends it. It is drawn from inner wall face to inner wall face, and
+ * whose roof runs into it, up to where its own storey ends it, over the floor in no room too, as far as the storey's
+ * exterior walls. It is drawn from inner wall face to inner wall face, and
  * broken at every text and stair on the page (`src/overlays/ridge-line.ts`).
  *
  * Only the headroom lines, their labels and the ridges are drawn; nothing else moves. They are appended after every node
@@ -49,8 +50,9 @@
  * ridges' cuts, then the lines', then the obstacles (each wall band piece, an arc's tessellation piece by piece, and
  * each node on the page) and the label places. Past it the ridges and lines are drawn whole and the storey is named as
  * one whose labels are missing. Every drawn point lies inside a room, at most
- * 1 mm outside one (a 0.00 m line, drawn at its true place where the room stops that near it) or on a ridge
- * inside its roof's outline on its own storey, so inside the drawing's bounds and their margin.
+ * 1 mm outside one (a 0.00 m line, drawn at its true place where the room stops that near it), on a ridge
+ * inside its roof's outline on its own storey, or on a wing's ridge between two exterior walls, so inside the drawing's
+ * bounds and their margin.
  */
 
 import type { Point } from "../ast.js";
@@ -65,7 +67,8 @@ import { ceilingOf } from "../ir/side-table-reads.js";
 import { pushAll } from "../many.js";
 import { fmtMessage } from "../num-format.js";
 import { roomRing } from "../geometry/room-ring.js";
-import { arcExtremes, arcSteps } from "../geometry/arc.js";
+import { arcExtremes, arcSteps, arcTessellate } from "../geometry/arc.js";
+import { segmentsOfWall } from "../geometry.js";
 import { arcFromPrimitive } from "../geometry/arc-primitive.js";
 import { roofLine } from "../elements/roof.js";
 import { standingRoof } from "../elements/standing-roof.js";
@@ -278,14 +281,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
     read.set(i, held);
     return held;
   };
-  const ridges = irs.map((ir, i) => [
-    ...ridgesOf(ir, surfacesOn(i)),
-    ...carriedRidges(
-      measured[i]!,
-      ir.elements.filter((e): e is RRoom => e.kind === "room"),
-      surfacesOn,
-    ),
-  ]);
+  const ridges = irs.map((ir, i) => [...ridgesOf(ir, surfacesOn(i)), ...carriedRidges(measured[i]!, ir, surfacesOn)]);
   // A storey with no line and no ridge has nothing to read for.
   const sharing = measured.filter((rooms, i) => ridges[i]!.length > 0 || rooms.some((m) => m.lines?.length)).length;
   const share = MAX_HEADROOM_LABEL_WORK / Math.max(1, sharing);
@@ -673,24 +669,30 @@ function ridgesOf(ir: ResolvedPlan, joined: ReturnType<typeof roofValleys>["surf
  * ridge along two rooms' shared edge is drawn once. It stops where the carried surface does, at the ring's
  * centreline box, not at the eaves outline its own storey draws it to: past that box the measurement has no surface.
  * Over that box the ridge of each wing run into the roof (`joinedOf`) goes on to where its own storey ends it, at the
- * main roof (`joined`, by storey).
+ * main roof (`joined`, by storey), and over the floor in no room between the storey's exterior walls
+ * ({@link betweenWalls}; card RM9.623): `ridgeCutter` ends it at the inner face of a wall it meets.
  * A room past the measurement's budget is not read under a roof, so the work here is that of rooms the
- * measurement charged, one pass over each ring for the roof and one for each wing whose ridge reaches the room's box.
+ * measurement charged, one pass over each ring for the roof and one for each wing whose ridge reaches the room's box,
+ * and one over the storey's exterior walls for each wing.
  */
 function carriedRidges(
   measured: readonly HeadroomMeasure[],
-  rooms: readonly RRoom[],
+  ir: ResolvedPlan,
   surfacesOn: (storey: number) => ReturnType<typeof roofValleys>["surfaces"],
 ): { a: Point; b: Point }[] {
+  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  let outer: (readonly [Point, Point])[] | undefined;
+  /** The main roofs each wing has been read between the walls under: a link between two houses runs into two. */
+  const walled = new Map<RRoof, Set<RRoof>>();
   const by = new Map<RRoof, { along: "x" | "y"; at: number; spans: [number, number][] }>();
   measured.forEach((m, k) => {
     const ring = roomRing(rooms[k]!);
     const extent = boxOf(ring);
     const over = (m.under ?? []).flatMap((c) => [
-      { roof: c.roof, box: c.box, ridge: ridgeOf(c.roof.surfaces) },
-      ...wingsIn(c).map((roof) => ({ roof, box: c.box, ridge: ridgeOf(surfacesOn(c.from).get(roof)) })),
+      { roof: c.roof, box: c.box, ridge: ridgeOf(c.roof.surfaces), main: undefined },
+      ...wingsIn(c).map((roof) => ({ roof, box: c.box, ridge: ridgeOf(surfacesOn(c.from).get(roof)), main: c.roof })),
     ]);
-    for (const { roof, box, ridge } of over) {
+    for (const { roof, box, ridge, main } of over) {
       if (!ridge) continue;
       const [a, b] = ridge;
       const along = a.y === b.y ? "x" : a.x === b.x ? "y" : undefined;
@@ -698,14 +700,22 @@ function carriedRidges(
       const across = along === "x" ? "y" : "x";
       const at = a[across];
       // Kept before a room its ridge misses is passed over: the ridges are drawn in the order their roofs are first read.
+      const ax = along === "x" ? 0 : 1;
+      const lo = Math.max(Math.min(a[along], b[along]), box[ax]!);
+      const hi = Math.min(Math.max(a[along], b[along]), box[ax + 2]!);
       const held = by.get(roof) ?? { along, at, spans: [] };
+      if (main && !walled.get(roof)?.has(main)) {
+        walled.set(roof, (walled.get(roof) ?? new Set()).add(main));
+        outer ??= exteriorLines(ir);
+        for (const [p, q] of betweenWalls(outer, along, at)) {
+          const [u, v] = [Math.max(p, lo), Math.min(q, hi)];
+          if (v > u) held.spans.push([u, v]);
+        }
+      }
       by.set(roof, held);
       // On the room's edge it may still be the room's.
       if (at < (along === "x" ? extent.minY : extent.minX) || at > (along === "x" ? extent.maxY : extent.maxX))
         continue;
-      const ax = along === "x" ? 0 : 1;
-      const lo = Math.max(Math.min(a[along], b[along]), box[ax]!);
-      const hi = Math.min(Math.max(a[along], b[along]), box[ax + 2]!);
       const cuts: number[] = [];
       ring.forEach((p, i) => {
         const q = ring[(i + 1) % ring.length]!;
@@ -734,6 +744,44 @@ function carriedRidges(
           along === "x" ? { a: { x: u, y: at }, b: { x: v, y: at } } : { a: { x: at, y: u }, b: { x: at, y: v } },
         );
   }
+  return out;
+}
+
+/** The lines of the storey's exterior walls, an arc as the pieces it is drawn in. */
+const exteriorLines = (ir: ResolvedPlan): (readonly [Point, Point])[] =>
+  ir.walls.flatMap((w) =>
+    w.category !== "exterior"
+      ? []
+      : segmentsOfWall(w).flatMap((s) => {
+          const run = s.arc ? arcTessellate(s.arc) : [s.a, s.b];
+          return run.slice(1).map((q, k) => [run[k]!, q] as const);
+        }),
+  );
+
+/**
+ * The stretches of the line `at` along `along` that stand between the storey's exterior walls: an odd number of them on
+ * its either hand, by the even-odd rule. Inside a closed ring that is its inside, a courtyard's ring a hole; two walls
+ * left open, an attic's gables, hold what is between them as far as both run. One pass over the lines and a sort.
+ */
+function betweenWalls(lines: readonly (readonly [Point, Point])[], along: "x" | "y", at: number): [number, number][] {
+  const across = along === "x" ? "y" : "x";
+  /** Where the line's lesser hand (0) or its greater (1) passes an end of a wall there. */
+  const ends: { t: number; hand: 0 | 1 }[] = [];
+  for (const [p, q] of lines) {
+    const [a, b] = p[across] <= q[across] ? [p, q] : [q, p];
+    const meets = a[across] < at && b[across] >= at;
+    const m = meets ? a[along] + ((at - a[across]) * (b[along] - a[along])) / (b[across] - a[across]) : 0;
+    if (meets) ends.push({ t: a[along], hand: 0 }, { t: m, hand: 0 }, { t: m, hand: 1 }, { t: b[along], hand: 1 });
+    else for (const { [along]: t } of [a, b]) ends.push({ t, hand: a[across] < at ? 0 : 1 });
+  }
+  ends.sort((p, q) => p.t - q.t);
+  const out: [number, number][] = [];
+  const odd = [false, false];
+  ends.forEach(({ t, hand }, i) => {
+    odd[hand] = !odd[hand];
+    const next = ends[i + 1]?.t ?? t;
+    if (odd[0] && odd[1] && next > t) out.push([t, next]);
+  });
   return out;
 }
 

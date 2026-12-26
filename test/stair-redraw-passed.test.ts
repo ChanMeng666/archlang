@@ -104,7 +104,7 @@ const voidAt =
     boxes.map((b, i) => `void id=v${level}_${i} ${at(turn(b))}`).join("\n    ");
 const asIs: Turn = (b) => b;
 
-describe("a stair redrawn longer, on the storeys its climb passes", { timeout: 30_000 }, () => {
+describe("a stair redrawn longer, on the storeys its climb passes", () => {
   // Drawn 3600 long, 14 risers up two storeys: the climb meets level 2's floor at y 5938. Drawn 6580 long at its foot,
   // 25 risers, it meets it at y 7289, and at its head at y 4309.
   it("lengthens the void it passes with it, where the longer flight goes through past its end", () => {

@@ -20,6 +20,7 @@ import { makeVirtualWorld } from "../src/world.js";
 import { isRidge } from "./helpers/roof-storeys-law.js";
 import { edited } from "./tables/room-past-roof-plans.js";
 import { GABLE_ATTIC, STAIRS_ATTIC, WING_ATTIC } from "./tables/roof-storeys-plans.js";
+import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
 
 type World = ReturnType<typeof makeVirtualWorld>;
 const ON = { overlays: ["headroom"], noCache: true } as const;
@@ -400,6 +401,112 @@ suite("what it costs", () => {
       on.pages!.forEach((p, i) => {
         const own = p.scene.nodes.filter((n) => !isRidge(n) && n.layerName !== "A-CLNG-HGHT");
         expect(own).toEqual(plain.pages![i]!.scene.nodes);
+      });
+    }
+  });
+});
+
+suite("a wing's ridge over the floor in no room (card RM9.623)", () => {
+  // The reported attic: its room starts at y 7500, past the valley's end at y 7369, under none of the wing's ridge.
+  const cut = WING_ATTIC.replace(
+    "room id=attic at (0,6200) size 11500x3940",
+    "room id=attic at (0,7500) size 11500x2640",
+  );
+
+  it("is drawn whether or not a room of the attic reaches under it", () => {
+    const [wing, ...more] = ridges(cut, 3).filter(([a, , b]) => a === b);
+    expect(more).toEqual([]);
+    expect(wing).toEqual(ridges(WING_ATTIC, 3).find(([a, , b]) => a === b));
+    expect(wing!.slice(0, 2)).toEqual([8700, 6200]);
+  });
+
+  /**
+   * A house 10000 × 8000 and a wing on x 2000 to 7000 against its wall on y 3000, one pitch, the eaves of both at one
+   * height, so the wing's ridge, 2500 + 400 in from its eaves, meets the main slope 2900 in from the main roof's: on
+   * y 5500. The attic's room starts at y 6000, past that end.
+   */
+  const plan = (walls: string): string => `plan "Attic" {
+  units mm
+  level 1 "Upper floor" height 2600 {
+    wall id=main exterior thickness 300 { (0,3000) (10000,3000) (10000,11000) (0,11000) close }
+    wall id=wing exterior thickness 300 { (2000,-2000) (7000,-2000) (7000,3000) (2000,3000) close }
+    roof overhang 400 wall main ridge x pitch 40 eaves 2500
+    roof overhang 400 wall wing ridge y pitch 40 eaves 2500
+  }
+  level 2 "Attic" height 4000 {
+    ${walls}
+    room id=attic polygon (0,6000) (10000,6000) (10000,9000) (0,9000) uses living
+  }
+}
+`;
+  const ring = (...pts: string[]): string => `wall exterior thickness 300 { ${pts.join(" ")} close }`;
+  const BOX = ring("(0,4000)", "(10000,4000)", "(10000,9000)", "(0,9000)");
+  /** Each attic's walls, and where its wing's ridge, on x 4500, runs. */
+  const SIDES = ["(0,4000) (10000,4000)", "(10000,4000) (10000,9000)", "(10000,9000) (0,9000)", "(0,9000) (0,4000)"];
+  /** The ring as four walls, those in `gone` demolished. */
+  const without = (...gone: number[]): string =>
+    SIDES.map((s, i) => `wall exterior thickness 300${gone.includes(i) ? " status demolish" : ""} { ${s} }`).join(
+      "\n    ",
+    );
+  const BEARING = (pts: string): string => `wall partition thickness 200 load_bearing { ${pts} }`;
+  const CASES: [string, string, [number, number][]][] = [
+    ["a ring: from its inner face", BOX, [[4150, 5500]]],
+    ["gables alone: as far as both run", GABLES([0, 4000], [10000, 4600]), [[4600, 5500]]],
+    ["no exterior wall", "", []],
+    ["a ring that stops short of the wing", ring("(0,6000)", "(10000,6000)", "(10000,9000)", "(0,9000)"), []],
+    [
+      "a ring with a corner cut off beside the ridge",
+      ring("(0,4000)", "(4000,4000)", "(4000,6000)", "(10000,6000)", "(10000,9000)", "(0,9000)"),
+      [],
+    ],
+    [
+      "a court under the ridge: a hole",
+      `${BOX}\n    ${ring("(4000,4500)", "(5000,4500)", "(5000,5000)", "(4000,5000)")}`,
+      [
+        [4150, 4350],
+        [5150, 5500],
+      ],
+    ],
+    [
+      "a corner of the ring on the ridge's line",
+      ring("(0,4000)", "(4500,4000)", "(10000,4000)", "(10000,9000)", "(0,9000)"),
+      [[4150, 5500]],
+    ],
+    ["the wall across it demolished: as far as the side walls run", without(0), [[4000, 5500]]],
+    ["the wall past its far end demolished", without(2), [[4150, 5500]]],
+    ["a side wall demolished: open on that hand", without(3), []],
+    ["every wall demolished", without(0, 1, 2, 3), []],
+    [
+      "a load-bearing wall inside, across it: no end",
+      `${BOX}\n    ${BEARING("(0,4800) (10000,4800)")}`,
+      [[4150, 5500]],
+    ],
+    [
+      "one beside it, between two gables",
+      `${GABLES([0, 4000], [10000, 4600])}\n    ${BEARING("(3000,4000) (3000,9000)")}`,
+      [[4600, 5500]],
+    ],
+  ];
+  function GABLES(...ends: [number, number][]): string {
+    return ends.map(([x, y]) => `wall exterior thickness 300 { (${x},${y}) (${x},9000) }`).join("\n    ");
+  }
+
+  it.each(TURNS)("runs between the inner faces of the storey's exterior walls, %s", (_name, turn) => {
+    for (const [name, walls, want] of CASES) {
+      const strokesOf = ridges(turnedPlan(plan(walls), turn), 2);
+      const sorted = (l: number[][]): number[][] =>
+        l
+          .map(([a, b, c, d]) => (a! < c! || (a === c && b! < d!) ? [a!, b!, c!, d!] : [c!, d!, a!, b!]))
+          .sort((p, q) => p[0]! - q[0]! || p[1]! - q[1]!);
+      const [ux, uy] = turn(1, 0);
+      const wing = strokesOf.filter(([a, b, c, d]) => (ux === 0 ? b === d : a === c) && uy !== undefined);
+      const expected = want.map(([u, v]) => [...turn(4500, u), ...turn(4500, v)].map((n) => n + 0));
+      const [got, exp] = [sorted(wing), sorted(expected)];
+      expect(got.length, name).toBe(exp.length);
+      got.forEach((l, i) => {
+        l.forEach((n, j) => {
+          expect(n, name).toBeCloseTo(exp[i]![j]!, 2);
+        });
       });
     }
   });
