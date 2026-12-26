@@ -44,6 +44,7 @@ import {
   EXIT,
   asciiCharset,
   baseDirOf,
+  displayName,
   hasErrors,
   makeNodeWorld,
   nodeIo,
@@ -259,10 +260,20 @@ const LISTED_ONLY: Partial<Record<PlanJsonDroppedClause, keyof PlanJson>> = {
 /** At most this many ids in a note; `--json` carries them all. */
 const NOTE_IDS = 5;
 
-const idList = (ids: string[]): string =>
-  ids.length > NOTE_IDS
-    ? `${ids.slice(0, NOTE_IDS).join(", ")} and ${fmt3(ids.length - NOTE_IDS)} more`
-    : ids.join(", ");
+function idList(rows: PlanJsonDropped[]): string {
+  const shown: string[] = [];
+  let total = 0;
+  for (const row of rows) {
+    if (!row.ids) continue;
+    // Each storey already lists distinct ids. The same id on another storey is another element.
+    total += row.ids.length;
+    if (shown.length === NOTE_IDS) continue;
+    const prefix = rows.length > 1 && row.level !== undefined && LISTED_ONLY[row.clause] ? `L${fmt3(row.level)}/` : "";
+    for (let i = 0; i < row.ids.length && shown.length < NOTE_IDS; i++) shown.push(prefix + displayName(row.ids[i]!));
+  }
+  const more = total - shown.length;
+  return total ? `: ${shown.join(", ")}${more ? ` and ${fmt3(more)} more` : ""}` : "";
+}
 
 /** A clause Plan JSON carries since RM3.1 ({@link CarriedClause}), which `planToJson` never reports. */
 const isCarried = (clause: PlanJsonDroppedClause): clause is CarriedClause =>
@@ -279,11 +290,10 @@ export function droppedNotes(rows: PlanJsonDropped[]): string[] {
       throw new Error(`internal: Plan JSON carries \`${clause}\` (RM3.1), so planToJson must not report it as dropped`);
     const of = rows.filter((r) => r.clause === clause);
     const count = of.reduce((n, r) => n + r.count, 0);
-    const ids = [...new Set(of.flatMap((r) => r.ids ?? []))];
     const texts = of.flatMap((r) => (r.text !== undefined ? [`\`${r.text}\``] : []));
     const [lacks, one, many] = DROPPED_WORDS[clause];
     const counted = `${fmt3(count)} ${count === 1 ? one : many}`;
-    const named = ids.length > 0 ? `: ${idList(ids)}` : "";
+    const named = idList(of);
     // The document does carry the ids; what it cannot say is that the resolver made them.
     if (clause === "auto id")
       return [
