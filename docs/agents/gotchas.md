@@ -180,7 +180,7 @@ the GitHub proxy): `docs/agents/cloud.md`.
 - **`vitest -u` (run only on a decision under the owner's RM-D400) on `test/fixture-byte-identity.test.ts`** is scoped
   `-u -t "re-blessed when redrawn"`; confirm group 1 is untouched in the diff.
 - **`compile()`'s memo is `src/compile-drawing.ts`**: move an old branch's edit there. Parsed
-  plans are cached by source, also under `noCache`: `clearCache()` before comparing compilers.
+  plans are cached by source, `noCache` too: `clearCache()` before comparing compilers.
 
 ## Tooling & process
 

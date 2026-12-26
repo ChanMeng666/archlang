@@ -212,6 +212,12 @@ suite("every other opening on a curve is cut as before", () => {
       0,
       false,
     ),
+    "an opening over more tiny arcs than the cut follows": `plan "P" {
+  units mm
+  grid 0
+  wall id=w exterior thickness 200 { (0,0) ${Array.from({ length: 80 }, (_, i) => `arc (${(i + 1) * 100},0) radius ${4000 + (i % 2)} ${i % 2 ? "ccw" : "cw"}`).join(" ")} }
+  opening id=o at (4050,0) width 7000 wall w
+}`,
     "a turn so sharp that the jamb's line misses a face": source(
       {
         from: [-6000, 3100],
