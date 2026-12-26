@@ -57,6 +57,7 @@ import {
   pins3d,
   PINS_3D_SECS,
   PIN_SECS,
+  PIN_SURFACES,
   planTests,
   playgroundNodeMissing,
   nodeMeets,
@@ -359,6 +360,72 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
       });
     return { dir, git, write, run };
   };
+
+  it("refuses a staged page over its cap and names the separate untracked file in the same run", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      const page = "docs/agents/commands.md";
+      write(page, "x".repeat(20_001));
+      git("add", page);
+      write("test/fixtures/new.txt", "new");
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stdout).toContain(`${page}: 20,001 of 20,000 bytes, 1 OVER`);
+      expect(r.stderr).toContain("over a size cap");
+      expect(r.stderr).toContain("git add test/fixtures/new.txt");
+      expect(r.stdout).not.toContain("▶");
+      expect(r.stdout.trimEnd()).toMatch(/check:quick EXIT=2$/);
+
+      git("add", "test/fixtures/new.txt");
+      const alone = run("--no-drift", "--no-tests");
+      expect(alone.status, alone.stdout).toBe(2);
+      expect(alone.stderr).toContain("over a size cap");
+      expect(alone.stderr).not.toContain("git add");
+      write(page, "x".repeat(20_000));
+      const fixed = run("--no-drift", "--no-tests");
+      expect(fixed.status, fixed.stdout + fixed.stderr).toBe(0);
+      expect(fixed.stderr).not.toContain("over a size cap");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("preserves a refusal if a later preflight check throws", () => {
+    const { dir, write, run } = repo();
+    try {
+      write("docs/agents/commands.md", "x".repeat(20_001));
+      write("package.json", JSON.stringify({ workspaces: ["pkgs/**"] }));
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain("unsupported workspaces glob");
+      expect(r.stderr.match(/over a size cap/g)).toHaveLength(1);
+      expect(r.stdout).not.toContain("▶");
+      expect(r.stdout.trimEnd()).toMatch(/check:quick EXIT=2$/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("reports independent preflight failures together before starting any step", () => {
+    const { dir, write, run } = repo();
+    try {
+      write("package.json", JSON.stringify({ exports: { ".": { types: "./dist/core.d.ts" } } }));
+      write("package-lock.json", JSON.stringify({ packages: { "node_modules/vitest": { version: "0" } } }));
+      write("scripts/new.mjs", "export const x = 1;");
+      write(".git/archlang-dist.lock", JSON.stringify({ name: "docs:build", pid: process.pid, since: Date.now() }));
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain("git add");
+      expect(r.stderr).toContain("scripts/new.mjs");
+      expect(r.stderr).toContain("package-lock.json pins 0");
+      expect(r.stderr).toContain("./dist/core.d.ts is missing");
+      expect(r.stderr).toContain(`docs:build (process ${process.pid}`);
+      expect(r.stdout).toBe("check:quick EXIT=2\n");
+      expect(run("--list").status).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("a new file outside git's index: names the command, for a fixture no generator reads too", () => {
     const { dir, git, write, run } = repo();
@@ -1496,6 +1563,45 @@ describe("corpusPins", () => {
   it("keeps looking past a test too dear for what is left", () => {
     expect(files_(corpusPins(guards, ["test/a.test.ts", "test/b.test.ts"], 5, durations))).toEqual(["test/b.test.ts"]);
   });
+
+  const surfaces = [
+    "test/keep-digests.test.ts",
+    "test/nav-grid-residual.test.ts",
+    "packages/archlang-3d/test/browser-safety.test.ts",
+    "test/block-stair-frames.test.ts",
+    "test/plan-json-dropped.test.ts",
+  ];
+  const cheap = Array.from({ length: 4000 }, (_, i) => ({ file: `test/cheap-${i}.test.ts`, pins: true }));
+  const prices = Object.fromEntries(cheap.map(({ file }) => [file, 0.1]));
+  for (const file of surfaces) {
+    it(`keeps ${file} ahead of cheaper pins, only when reached and within budget`, () => {
+      const all = [...cheap, { file, pins: true }];
+      const related = all.map((g) => g.file);
+      const table = { ...prices, [file]: 4 };
+      expect(files_(corpusPins(all, related, 4, table))).toEqual([file]);
+      expect(files_(corpusPins(all, related, 3.9, table))).not.toContain(file);
+      expect(files_(corpusPins(all, related.slice(0, -1), 4, table))).not.toContain(file);
+      expect(files_(corpusPins(all, related, 4.1, table))).toEqual([file, cheap[0]!.file]);
+    });
+  }
+
+  it("the real lint change reaches each surface and the clause-order change reaches its law", () => {
+    const files = tracked();
+    const guards = scanningGuards(ROOT, ["examples"], files);
+    const pins = new Set(files_(guards.filter((g: { pins: boolean }) => g.pins)));
+    for (const file of PIN_SURFACES.keys()) expect(pins.has(file), file).toBe(true);
+    const related = nearestTests(ROOT, ["src/lint.ts"]);
+    const cost = Object.fromEntries(surfaces.map((file) => [file, 4]));
+    const got = corpusPins([...guards, ...cheap], [...related, ...Object.keys(prices)], PIN_SECS, {
+      ...prices,
+      ...cost,
+    });
+    expect(files_(got)).toEqual(expect.arrayContaining(surfaces));
+    const clause = "test/clause-order-byte-identity.test.ts";
+    const named = (s: number) => files_(namedTests(["src/clause-order.ts"], files, { [clause]: s }));
+    expect(named(NAMED_MAX_SECS)).toContain(clause);
+    expect(named(NAMED_MAX_SECS + 0.1)).not.toContain(clause);
+  }, 30_000);
 
   it("finds keep-digests among the example pins of the real tree", () => {
     const keep = scanningGuards(ROOT, ["examples"], tracked()).filter(
