@@ -24,6 +24,18 @@
   says how many are other spaces, and of which kinds. For a program that reads the strip: `StripItem.id` has the new
   value `"other-spaces"`, and a plan with other spaces only has no `"rooms"` item.
 
+### Fixed
+
+- The walk crosses a corridor with no `room` that stands over the site's water: a lake drawn under the whole house, a
+  stream that comes in through a wall. Since 0.17.0 such water stopped the visitor in the corridor, as a courtyard's pool
+  does, though the preview roofs it. Water is the site's when more than a tenth of it lies past the walls, or it lies
+  under half of a room or for the most part under rooms: the reading by which the assumed roof stays on. A pool within
+  the walls stops the visitor as before (card RM9.608).
+- No wall shows in the board that closes a dormer's side on the line of a wing's eaves (card RM9.608). 0.17.0 mended the
+  dormer's other sides and left this one. The wall ends behind the board and the board goes on over it.
+- The README says how a yard on lower ground is walked: the preview lays a yard within the walls at the storey's floor,
+  and the walk follows it there. The entry on terraces under 0.17.0 gave this as the walk's own doing (card RM9.608).
+
 ## [0.17.0] - 2026-12-26
 
 Beside core 1.79.0 a wall end that nothing meets stops at its last point, where it ran on by half the wall's thickness,

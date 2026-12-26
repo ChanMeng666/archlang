@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `W_STAIR_NO_VOID` reads the storeys a stair climbs past without a stop too: each whose floor covers the flight where it goes through is reported on that storey. Only the storey the stair arrives on was read, so a stair from level 1 to level 3 went through level 2's floor unreported. `--strict` can fail where it passed (RM9.608).
 - `impact` distinguishes bindings in two imported files even when their source text is identical. When a partition splits an unassigned floor in two, one warning carries over and only the extra warning is new (RM9.612).
 - The playground walk map includes terraces at floor level. Walking through a door onto a terrace could take the visitor beyond the edge of the map (RM9.612).
 - Plan JSON export notes distinguish plugin elements on different storeys by level, including when the same id occurs on both (RM9.612).

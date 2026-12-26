@@ -356,7 +356,7 @@ outdoor surfaces the mesh lays at floor level. A terrace on the map adds no room
 Two known limits of the walk, both on a stair that climbs past a storey it does not stop on:
 
 - On a storey it passes that draws no `void` over the stair, nothing guards the stair: a visitor on that storey is
-  not stopped at it.
+  not stopped at it. `lint` reports such a floor (`W_STAIR_NO_VOID`).
 - `WalkPose.level` is the storey the climb starts on or the one it arrives at, never one it passes.
 
 In a browser, `writeGlb` comes from `./glb` and returns the same bytes, with no file system

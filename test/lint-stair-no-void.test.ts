@@ -227,6 +227,174 @@ suite("W_STAIR_NO_VOID", () => {
     for (const d of [0, 7381.3]) expect(of(shift(witness, d)), `offset ${d}`).toEqual([]);
   });
 
+  suite("on a storey the climb passes, which does not draw it (card RM9.608)", () => {
+    /** Levels 1 to n, each `h` high, the stair `up` on the first and coming down on the last; `mid` on those between. */
+    const past = (up: string, down: string, mid: string[] = [], { n = 3, h = 2700 as number | null } = {}): string =>
+      plan(
+        ...Array.from({ length: n }, (_, i) => {
+          const lines = i === 0 ? [DOOR, up] : i === n - 1 ? [down, topWell(down)] : mid;
+          return level(i + 1, `R${i + 1}`, ...lines).replace(" {", h === null ? " {" : ` height ${h} {`);
+        }),
+      );
+    /** The stairwell over a stop's pieces, so the last storey says nothing. */
+    const topWell = (down: string): string =>
+      [...down.matchAll(/at \((\d+),(\d+)\) size (\d+)x(\d+)/g)]
+        .map(([at], i) => `    void id=top${i} ${at}`)
+        .join("\n");
+    // Ten treads of 200 mm up y 4800 to 2800 and a last riser, a landing, and 8 risers more: 19 up 5400 mm. Riser 10 is
+    // the first over level 2's floor at 2700 (9.5 risers up), and stands at 9 treads, y 3000: the line read is y 3001.
+    const long = (dir: string): string =>
+      [
+        `    stair id=s dir ${dir} width 900 {`,
+        "      flight at (500,2800) size 900x2000 risers 11",
+        "      landing at (500,1900) size 900x900",
+        "      flight at (500,400) size 900x1500 risers 8",
+        "    }",
+      ].join("\n");
+    const straight = (dir: string): string => `    stair id=s at (500,900) size 900x3600 dir ${dir}`;
+    const found = (src: string): Array<number | undefined> => of(src).map((d) => d.level);
+    const where = (d: Diagnostic, src: string): string => src.slice(d.span!.start, d.span!.end);
+
+    it("reports it there, at the stair below, and a void where it goes through the floor clears it", () => {
+      const src = past(straight("up"), straight("down"));
+      const [d, ...rest] = of(src);
+      expect(rest).toEqual([]);
+      expect(d!.level).toBe(2);
+      expect(where(d!, src)).toBe(straight("up").trim());
+      expect(d!.message).toBe(
+        "No void opens on level 2 over the flight that climbs past it from level 1 to level 3: this storey's floor covers the flight where it goes through, so a person climbing it meets the floor.",
+      );
+      expect(d!.hints).toEqual([
+        "Draw a `void` on level 2 over `s` as level 1 draws it, across its whole width where it goes through the floor (over all its pieces, never the box round a turning stair).",
+      ]);
+      const fixed = past(straight("up"), straight("down"), ["    void id=v at (500,900) size 900x3600"]);
+      expect(codes(fixed)).toEqual(codes(src).filter((c) => c !== CODE));
+    });
+
+    it("reads the riser that reaches the floor, to the millimetre", () => {
+      // 13 treads of 3600 / 13 mm, 14 risers up 5400: riser 7 is level with 2700, six treads up, y 4500 - 1661.5.
+      for (const [y, h, want] of [
+        [2839, 100, []],
+        [2840, 100, [2]],
+        [2739, 100, [2]],
+        [2740, 100, []],
+        [900, 1900, [2]],
+      ] as const) {
+        const src = past(straight("up"), straight("down"), [`    void id=v at (500,${y}) size 900x${h}`]);
+        expect(found(fine(src)), `${y}`).toEqual(want);
+      }
+      // Half its width is not enough, nor a strip that leaves 100 mm.
+      for (const v of ["at (500,900) size 450x3600", "at (600,900) size 800x3600"])
+        expect(found(past(straight("up"), straight("down"), [`    void id=v ${v}`])), v).toEqual([2]);
+    });
+
+    it("counts the risers a flight writes, and each storey's own height", () => {
+      const [up, down] = [long("up"), long("down")];
+      expect(found(past(up, down))).toEqual([2]);
+      const read = (h: number, v: string): Array<number | undefined> => found(fine(past(up, down, [v], { h })));
+      expect(read(2700, "    void id=v at (500,2990) size 900x20")).toEqual([]);
+      expect(read(2700, "    void id=v at (500,2890) size 900x100")).toEqual([2]);
+      // The same share of the climb whatever the height: the storeys are equal.
+      expect(read(3300, "    void id=v at (500,2990) size 900x20")).toEqual([]);
+      // Level 1 lower than level 2: 2300 of 5000 mm, 8.74 risers, so the ninth, y 3200.
+      const uneven = (v: string): string => past(up, down, [v]).replace("height 2700", "height 2300");
+      expect(found(fine(uneven("    void id=v at (500,3190) size 900x20")))).toEqual([]);
+      expect(found(fine(uneven("    void id=v at (500,2990) size 900x20")))).toEqual([2]);
+    });
+
+    it("reports every storey a climb passes, each where it goes through that one", () => {
+      const src = past(straight("up"), straight("down"), [], { n: 5 });
+      expect(found(src)).toEqual([2, 3, 4]);
+      expect(new Set(of(src).map((d) => d.message)).size).toBe(3);
+      // Only the lower half is open on all three: the climb goes through level 2 there, and past it on 3 and 4.
+      expect(
+        found(past(straight("up"), straight("down"), ["    void id=v at (500,2900) size 900x1600"], { n: 5 })),
+      ).toEqual([3, 4]);
+    });
+
+    it("reads a turning stair on the flight that goes through, and a winder landing as a whole", () => {
+      // 1600 mm: 6 treads, 7 risers; the landing; 1500 mm: 5 treads, 6 risers. Of 13 up two storeys, the seventh, the
+      // step onto the landing, is the first over level 2: the head of the first flight, y 2000.
+      expect(found(past(block("up"), block("down")))).toEqual([2]);
+      expect(found(past(block("up"), block("down"), ["    void id=v at (3000,2000) size 1000x300"]))).toEqual([]);
+      expect(found(past(block("up"), block("down"), ["    void id=v at (1500,1000) size 1500x1000"]))).toEqual([2]);
+      const wind = (dir: "up" | "down"): string => block(dir).replace("size 1000x1000", "size 1000x1000 winders 3");
+      // Two lines more, 15 risers: the eighth is the first across the landing.
+      expect(found(past(wind("up"), wind("down")))).toEqual([2]);
+      // Any void on the landing leaves it unsaid; one beside it does not.
+      expect(found(past(wind("up"), wind("down"), ["    void id=v at (3500,1000) size 500x500"]))).toEqual([]);
+      expect(found(past(wind("up"), wind("down"), ["    void id=v at (3000,2000) size 1000x1600"]))).toEqual([2]);
+    });
+
+    it("with no height written, says it only where no void opens on the stair at all", () => {
+      const read = (...mid: string[]) => found(past(straight("up"), straight("down"), mid, { h: null }));
+      expect(read()).toEqual([2]);
+      expect(read("    void id=v at (500,900) size 900x300")).toEqual([]);
+      expect(read("    void id=v at (3000,900) size 900x300")).toEqual([2]);
+    });
+
+    it("says nothing where the storey has no floor there, or the climb does not pass it", () => {
+      const open = past(straight("up"), straight("down")).replace(
+        shell("R2", "circulation hall"),
+        '    room id=hall at (2000,0) size 4000x5000 label "R2" uses hall',
+      );
+      expect(open).toContain("(2000,0)");
+      expect(found(open)).toEqual([]);
+      // A storey that draws the stair is arrived at; the storeys over the last stop are not passed.
+      const drawn = past(straight("up"), straight("down"), [
+        straight("up"),
+        "    void id=v at (500,900) size 900x3600",
+      ]);
+      expect(found(drawn)).toEqual([]);
+      // No climb: the lower stop comes down.
+      expect(found(past(straight("down"), straight("down")))).toEqual([]);
+    });
+
+    it("reads the same turned and mirrored, and a component placed twice as two stairs", () => {
+      const placed = (turn: string, v = ""): string =>
+        plan(
+          "  component up() {\n    stair id=s at (0,0) size 900x3600 dir up\n  }",
+          "  component down() {\n    stair id=s at (0,0) size 900x3600 dir down\n    void id=w at (0,0) size 900x3600\n  }",
+          "  component well() {\n    void id=v at (0,1800) size 900x200\n  }",
+          ...[1, 2, 3].map(
+            (n) =>
+              `  level ${n} height 2700 {\n    room id=r at (-5000,-5000) size 20000x20000 uses hall\n${["a", "b"]
+                .map((id, i) => {
+                  const part = n === 1 ? "up" : n === 3 ? "down" : v;
+                  return part ? `    place ${part}() as ${id} at (${1000 + 5000 * i},1000) ${turn}` : "";
+                })
+                .join("\n")}\n  }`,
+          ),
+        );
+      for (const turn of ["", "rotate 90", "rotate 180", "rotate 270", "mirror x", "mirror y"]) {
+        expect(found(placed(turn)), turn).toEqual([2, 2]);
+        expect(found(placed(turn, "well")), `${turn}, open`).toEqual([]);
+      }
+    });
+
+    it("has one count of work for the whole plan, charged before it runs", () => {
+      const src = past(straight("up"), straight("down"), [], { n: 5 });
+      const run = (left?: number): { skips: string[]; found: number } => {
+        const { ir, levels } = resolvePlan(src);
+        const storeys = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm);
+        const skips: string[] = [];
+        let n = 0;
+        if (left !== undefined) storeys[0]!.building!.passing!.left = left;
+        for (const storey of storeys) {
+          const ctx = buildLintContext(storey.ir, DEFAULT_RULESET, LINT_RULES, storey.building);
+          ctx.skip = (reason) => void skips.push(reason);
+          n += stairNoVoid.check(ctx).length;
+        }
+        return { skips, found: n };
+      };
+      expect(run()).toEqual({ skips: [], found: 3 });
+      expect(run(0)).toEqual({ skips: Array(5).fill("stair-budget"), found: 0 });
+      // Storeys 1 and 2 ask about one climb each, and 2 reads its floor (a room and a wall): what is left stops 3.
+      const paid = 2 + resolvePlan(src).levels[1]!.ir.elements.length + resolvePlan(src).levels[1]!.ir.walls.length;
+      expect(run(paid)).toEqual({ skips: Array(3).fill("stair-budget"), found: 1 });
+    });
+  });
+
   it("counts its work: per arriving flight, one test per void piece and one per element and wall read for floor", () => {
     // n stairs, each from level 1 to level 2, and m voids on level 2 (none over a flight). Each head
     // band is open, and its first point read is on the floor: one footprint read per flight.
