@@ -454,3 +454,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D443 | #2435 要不要抬一个画图工作量上限 | 所有者同意（2026-12-26）： | §6.166 |  |  | [↗](rulings.md#rm-d443) |
 | RM-D444 | 怎样采纳本次跨产品的 47 项建议 | 所有者决定（2026-12-26） | §6.167 |  |  | [↗](rulings.md#rm-d444) |
 | RM-D445 | `check:quick` 的两个秒数上限能否随新的耗时表再抬（RM9.603） | 所有者同意（2026-12-26）： | §6.167 |  |  | [↗](rulings.md#rm-d445) |
+| RM-D446 | 怎样处理 GR5 复核发现的净面积问题 | 所有者决定（2026-12-26） | §6.168 |  |  | [↗](rulings.md#rm-d446) |

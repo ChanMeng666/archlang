@@ -445,6 +445,7 @@
     {"id":"RM-D442","question":"这一阶段何时停","ruling":"所有者决定（2026-12-25）：","section":"§6.166","anchor":"rm-d442","supersedes":[],"supersededBy":[]},
     {"id":"RM-D443","question":"#2435 要不要抬一个画图工作量上限","ruling":"所有者同意（2026-12-26）：","section":"§6.166","anchor":"rm-d443","supersedes":[],"supersededBy":[]},
     {"id":"RM-D444","question":"怎样采纳本次跨产品的 47 项建议","ruling":"所有者决定（2026-12-26）","section":"§6.167","anchor":"rm-d444","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D445","question":"`check:quick` 的两个秒数上限能否随新的耗时表再抬（RM9.603）","ruling":"所有者同意（2026-12-26）：","section":"§6.167","anchor":"rm-d445","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D445","question":"`check:quick` 的两个秒数上限能否随新的耗时表再抬（RM9.603）","ruling":"所有者同意（2026-12-26）：","section":"§6.167","anchor":"rm-d445","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D446","question":"怎样处理 GR5 复核发现的净面积问题","ruling":"所有者决定（2026-12-26）","section":"§6.168","anchor":"rm-d446","supersedes":[],"supersededBy":[]}
   ]
 }
