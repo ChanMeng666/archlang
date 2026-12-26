@@ -540,6 +540,8 @@ suite("review round 1: the second reading is exact, whole and its own", () => {
       parse: (ctx) => ({ kind: "probe", id: "", line: ctx.eatKeyword("probe").line }) as never,
       idPrefix: () => "probe",
       resolve(_node, ctx) {
+        // Cold each time, or the second reading would only find what the first left in the memo.
+        clearCache();
         compile(inner);
         seen.push(JSON.stringify(describePlan(inner)));
         // The outer reading is back when the nested one is done.
