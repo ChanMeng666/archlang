@@ -1215,7 +1215,9 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["haus_winders", "97951d72cedc9b9f0bd6c9d28cdeb7abdce7896254b670fc3e65d3dc3fe4388c"],
   ["hillside-villa", "27e69e008405d222d7c029d42f5a175822e5647ef1e7d8b03acb43611dad8634"],
   ["two-storey", "219a308e5336b45345d28e92920e922f1d5f7f96a69a2448027de4ac1ab88f46"],
-  ["veranda", "3c2b9adf09fd2003ac2925a97b421a4384513421fe5609ac58b9375271ce1e01"],
+  // RM9.608, decided on #2490: the south view's veranda eave is one line, drawn before as itself and a second copy of its
+  // upper end (was 3c2b9adf).
+  ["veranda", "b8c99865d23f33f83327e3b1a19f2a63dcf4b938e20cdff1ac38cd0677fdb623"],
 ];
 /** The two with a pitched roof, as a sheet that falls back draws them: their digests before the roof was drawn. */
 const FALLBACK_PINS: typeof PINS = [
