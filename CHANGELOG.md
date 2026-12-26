@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `impact` distinguishes bindings in two imported files even when their source text is identical. When a partition splits an unassigned floor in two, one warning carries over and only the extra warning is new (RM9.612).
+- The playground walk map includes terraces at floor level. Walking through a door onto a terrace could take the visitor beyond the edge of the map (RM9.612).
+- Plan JSON export notes distinguish plugin elements on different storeys by level, including when the same id occurs on both (RM9.612).
 - `preview --review` rings, and `impact` names, the very copy of a repeated statement a finding is on: each room or piece of a `for` body or a component placed twice, where it rang none and listed the copies. A room overlap rings both rooms, whatever their labels (RM2.3).
 - `impact` compares bindings by value and by scope (PS4.7): a component's `let` in one placed instance no longer holds the other's elements, a block's `let W` no longer holds what reads the plan's `W`, and `0 * W` or a loop's first `i * W` holds nothing. An argument written differently at a `place` is the `why` of what it moved, where the chain read `unexplained` (RM2.3).
 - `impact` knows the floor of a `W_FLOOR_UNASSIGNED` by its shape: one finding when another room comes to stand beside the same floor first, where it read one broken and one healed, and two when the floors are different ones, though they sit on one wall (RM2.3).

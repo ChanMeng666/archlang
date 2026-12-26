@@ -1,12 +1,12 @@
 /** Plan-aligned locator for the walk. The marker moves without rebuilding the plan. */
-import type { Ring3, WalkFloor, WalkPose } from "@chanmeng666/archlang-3d";
+import type { WalkFloor, WalkPose } from "@chanmeng666/archlang-3d";
 import { iconButton } from "./stage3d.js";
 import type { followRoute } from "./walk-follow.js";
+import { mapFloor, ringPath } from "./walk-plan.js";
 import "./styles/walk-map.css";
 
 const svg = <T extends keyof SVGElementTagNameMap>(tag: T) =>
   document.createElementNS("http://www.w3.org/2000/svg", tag);
-const ringPath = (ring: Ring3) => "M" + ring.map(([x, y]) => `${x / 1000},${y / 1000}`).join("L") + "Z";
 const key = (level: number, id: string) => level + "/" + id;
 const degrees = (r: number) => (r * 180) / Math.PI;
 type Room = { floor: WalkFloor; id: string; name: string; pose?: WalkPose };
@@ -113,6 +113,7 @@ export function walkMap(
   let rooms: Room[] = [];
   let building: WalkFloor[] = [];
   let displayed: WalkFloor | undefined;
+  let extent: WalkFloor["extent"];
   let pose: WalkPose | undefined;
   let active: string | undefined;
   let room: string | null = null;
@@ -225,12 +226,16 @@ export function walkMap(
     regions.clear();
     labels.length = 0;
     labelScale = 0;
+    const map = mapFloor(floor);
+    extent = map.extent;
+    // All top triangles have the same winding. Overlapping surfaces must stay filled.
+    if (map.outdoor) layer(map.outdoor, "hairline").setAttribute("fill-rule", "nonzero");
     for (const f of level.floors) {
       const region = layer([f.polygon.outer, ...(f.polygon.holes ?? [])].map(ringPath).join(""), "paper");
       region.classList.add("atlas-room");
       regions.set(key(level.level, f.id), region);
     }
-    const { x, z, width, depth } = floor.extent;
+    const { x, z, width, depth } = extent;
     for (const { outer } of floor.furniture) {
       if (outer.some(([u, v]) => u >= x * 1000 && u <= (x + width) * 1000 && v >= z * 1000 && v <= (z + depth) * 1000))
         layer(ringPath(outer), "hairline");
@@ -291,7 +296,7 @@ export function walkMap(
     if (!w || !h) return;
     const current = displayed.level.level === pose.level;
     const angle = rotate && current ? -degrees(pose.yaw) : 0;
-    const { x, z, width, depth } = displayed.extent;
+    const { x, z, width, depth } = extent;
     const [px, , pz] = pose.position;
     const center = (rotate && current) || (current && zoom > 1);
     const cx = center ? px : x + width / 2,

@@ -2153,7 +2153,8 @@ function pairFindings(
  * Pair the findings about a piece of floor (`W_FLOOR_UNASSIGNED`) by that floor's shape: the warning sits
  * on a room beside it, and another room can come to stand there first while the floor stays. The same shape
  * in the same place first; then the floors that share the most, when that is at least half of the larger.
- * One that finds no such partner is another floor, whatever it sits on, and is paired with nothing.
+ * On a split or join the new wall takes some area, so even the larger piece can miss half. Count
+ * disjoint pieces wholly inside the original together for that test, still pairing only one of them.
  *
  * Bound: every pair of one storey's floors (at most `MAX_ENCLOSURE_FACES` a side) costs one step, and
  * measuring a pair whose boxes meet what `sharedFloor` counts, off one `MAX_EVAL_STEPS` for the report.
@@ -2168,19 +2169,34 @@ function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[];
     left -= n;
     return left > 0;
   };
-  const near: Array<{ x: Finding; y: Finding; by: number }> = [];
+  const contained = new Map<Finding, number>();
+  const near: Array<{ x: Finding; y: Finding; by: number; whole?: Finding }> = [];
   for (const x of same.a) {
     if (!x.floor) continue;
     for (const y of heads.get(x.head) ?? []) {
       if (!admit(1)) break;
       const s = sharedFloor(x.floor, y.floor!, admit);
       const [p, q] = [x.floor.area, y.floor!.area];
-      if (s !== undefined && 2 * s >= Math.max(p, q)) near.push({ x, y, by: s / (p + q - s) });
+      if (s === undefined || s <= 0) continue;
+      const by = s / (p + q - s);
+      if (2 * s >= Math.max(p, q)) near.push({ x, y, by });
+      else {
+        const small = Math.min(p, q);
+        // Allow only round-off in the boundary integral (as in net-area.ts). A crossing face
+        // contributes nothing, even if its box fits. The pair step above pays for the candidate.
+        if (small - s > 1e-9 * small + 1e-3 || !admit(1)) continue;
+        const whole = p > q ? x : y;
+        contained.set(whole, (contained.get(whole) ?? 0) + s);
+        near.push({ x, y, by, whole });
+      }
     }
   }
   near.sort((m, n) => n.by - m.by);
   const taken = new Set<Finding>();
-  for (const { x, y } of near) if (!taken.has(x) && !taken.has(y)) taken.add(x).add(y);
+  for (const { x, y, whole } of near) {
+    if (whole && 2 * contained.get(whole)! < whole.floor!.area) continue;
+    if (!taken.has(x) && !taken.has(y)) taken.add(x).add(y);
+  }
   return {
     a: same.a.filter((x) => !taken.has(x)),
     b: same.b.filter((y) => !taken.has(y)),
