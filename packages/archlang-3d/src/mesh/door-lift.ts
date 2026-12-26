@@ -8,8 +8,9 @@
  * never higher than the turn: one that rises 0 stays under the head's height. One joint is at `rises` over the
  * panel's foot, which stops at the turn, so no section of an open panel is tilted.
  *
- * On the way one section can lie across the turn, its foot on the wall and its top on the level. The sections past
- * it begin at its top, so the panel stays in one piece.
+ * Every joint keeps its distance along the path, so the panel moves evenly and stays in one piece. On the way one
+ * section can lie across the turn, its foot on the wall and its top on the level: it takes the straight line between
+ * the two, drawn that much shorter (`share`), where a rigid one would push the sections past it ahead in jerks.
  *
  * A leaf with no three.js and no core import. Lengths are µm.
  */
@@ -50,6 +51,8 @@ export interface LiftPose {
   up: number;
   /** 0 upright, a quarter turn (π/2) level, its top the end further into the room. */
   tilt: number;
+  /** How much of its height is drawn: 1, and down to √½ for the section across the turn. */
+  share: number;
 }
 
 /**
@@ -71,17 +74,14 @@ export function liftPoses(
   const gone = Math.min(1, Math.max(0, t)) * (face - closed + height);
   const into = Math.min(face, closed + gone);
   const travel = Math.max(0, gone - (face - closed));
-  /** How much further in the sections past the turn are than the length along the path. */
-  let ahead = 0;
   return sections.map(([foot, top]) => {
     const low = foot + travel;
     const high = top + travel;
-    if (high <= turn) return { into, up: low, tilt: 0 };
-    if (low >= turn) return { into: into + low - turn + ahead, up: turn, tilt: Math.PI / 2 };
+    if (high <= turn) return { into, up: low, tilt: 0, share: 1 };
+    if (low >= turn) return { into: into + low - turn, up: turn, tilt: Math.PI / 2, share: 1 };
     const under = turn - low;
-    const reach = Math.sqrt((top - foot) ** 2 - under ** 2);
-    ahead = reach - (high - turn);
-    return { into, up: low, tilt: Math.atan2(reach, under) };
+    const past = high - turn;
+    return { into, up: low, tilt: Math.atan2(past, under), share: Math.sqrt(past ** 2 + under ** 2) / (top - foot) };
   });
 }
 

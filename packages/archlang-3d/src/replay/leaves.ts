@@ -50,7 +50,11 @@ export function leafMotion(o: Opening, index: number, sash?: Sash) {
  * A section of the panel of a door that writes `lift` (card RM9.340), along the path `mesh/door-lift.ts` gives.
  * Heights are over the panel's foot, where the node's group stands. `thickness` is the host wall's, µm.
  */
-export function sectionMotion(o: Opening, index: number, thickness: number): ReturnType<typeof leafMotion> {
+export function sectionMotion(
+  o: Opening,
+  index: number,
+  thickness: number,
+): (t: number) => ReturnType<ReturnType<typeof leafMotion>> & { share?: number } {
   const sections = liftSections(o) ?? [];
   const foot = sections[index]?.[0] ?? 0;
   const [nx, nz] = intoRoom(o);
@@ -61,10 +65,10 @@ export function sectionMotion(o: Opening, index: number, thickness: number): Ret
   const pivot = point(o.jambs[0]).addScaledVector(into, closed / 1000);
   pivot.y = foot / 1000;
   return (t) => {
-    const pose = liftPoses(o, sections, thickness, t)[index] ?? { into: closed, up: foot, tilt: 0 };
+    const pose = liftPoses(o, sections, thickness, t)[index] ?? { into: closed, up: foot, tilt: 0, share: 1 };
     const slide = into.clone().multiplyScalar((pose.into - closed) / 1000);
     slide.y = (pose.up - foot) / 1000;
-    return { pivot, axis: hinge, angle: pose.tilt, slide };
+    return { pivot, axis: hinge, angle: pose.tilt, slide, share: pose.share };
   };
 }
 
@@ -74,6 +78,22 @@ export function sectionMotion(o: Opening, index: number, thickness: number): Ret
  */
 export function leafRuns(n: Pick<MeshNode, "kind" | "part" | "shells">): number[] | undefined {
   return n.kind === "door" && !n.part && n.shells.length > 1 ? n.shells.map((s) => s.indices.length) : undefined;
+}
+
+/** Draw a node's leaves in `g`, one after the other as `runs` counts them: `add` draws a run, and what it adds is that leaf's. */
+export function addLeaves(
+  g: Group,
+  indices: readonly number[],
+  runs: readonly number[],
+  add: (run: number[]) => void,
+): void {
+  let from = 0;
+  for (const [leaf, count] of runs.entries()) {
+    const start = g.children.length;
+    add(indices.slice(from, from + count));
+    for (const part of g.children.slice(start)) part.userData.leaf = leaf;
+    from += count;
+  }
 }
 
 // Jambs are in micrometres. Cache the segment in the walker's millimetres.
@@ -106,7 +126,7 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
       level: number;
       o: Opening;
       distance: ReturnType<typeof doorDistance>;
-      parts: { obj: Object3D; at: ReturnType<typeof leafMotion> }[];
+      parts: { obj: Object3D; at: ReturnType<typeof sectionMotion> }[];
       manual?: boolean;
       near: boolean;
       value: number;
@@ -176,9 +196,14 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
       moving ||= p.value !== end;
       const t = p.value * p.value * (3 - 2 * p.value);
       for (const { obj, at } of p.parts) {
-        const { pivot, angle, slide, axis } = at(t);
+        const { pivot, angle, slide, axis, share } = at(t);
         obj.setRotationFromAxisAngle(axis, angle);
-        obj.position.copy(pivot).applyAxisAngle(axis, angle).negate().add(pivot).add(slide);
+        obj.position.copy(pivot);
+        if (share !== undefined) {
+          obj.scale.y = share;
+          obj.position.y *= share;
+        }
+        obj.position.applyAxisAngle(axis, angle).negate().add(pivot).add(slide);
       }
     }
     return { moving, changed };

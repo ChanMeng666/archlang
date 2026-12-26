@@ -4,12 +4,13 @@
  * and the three open positions. Every expected coordinate is worked out by hand from the plan beside it, in mm, and
  * the open positions are read off the built shells, moved.
  */
-import { Group, Object3D, Vector3 } from "three";
+import { Group, Mesh, type Object3D, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, buildScene3D, type Mesh3D, type Scene3D, validateScene3D } from "../src/index.js";
 import { intoRoom, liftPoses, liftSections, MAX_LIFT_SECTIONS } from "../src/mesh/door-lift.js";
-import { checkScene, checkShells, writeGlb } from "../src/node.js";
-import { doorLeaves, leafRuns } from "../src/replay/leaves.js";
+import { checkScene, checkShells, replayPayload, writeGlb } from "../src/node.js";
+import { replayGeometry } from "../src/replay/batches.js";
+import { addLeaves, doorLeaves, leafRuns } from "../src/replay/leaves.js";
 import { sha256 } from "../../../test/helpers/digest.js";
 import { EXAMPLE_FILES, EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 import { PIN_GENERATOR } from "./pins.js";
@@ -23,6 +24,33 @@ const hall = (clauses: string): string => `plan "Lift" {
   door garage id=gate at (2775,120) width 3500 wall shell ${clauses}
 }
 `;
+
+/** The hall as a component, placed. */
+const placed = (how: string, clauses = "lift high 1200 head 3500"): string => `plan "P" {
+  units mm
+  height 8000
+  component hall() {
+    wall id=shell exterior thickness 240 { (120,120) (5430,120) (5430,8880) (120,8880) close }
+    room id=g at (120,120) size 5310x8760 label "Hall"
+    door garage id=gate at (2775,120) width 3500 wall shell ${clauses}
+  }
+  place hall() as p at (20000,20000) ${how}
+}
+`;
+/** The hall's walls turned about the origin onto a 3-4-5 slope: (u,v) at (0.8u - 0.6v, 0.6u + 0.8v). */
+const slanted = (clauses: string): string => `plan "S" {
+  units mm
+  height 8000
+  wall id=shell exterior thickness 240 { (24,168) (4272,3354) (-984,10362) (-5232,7176) close }
+  door garage id=gate at (2148,1761) width 3500 wall shell ${clauses}
+}
+`;
+/** The id of a plan's one door. */
+function doorId(src: string): string {
+  const r = adaptPlan(src, { world: WORLD });
+  if (!r.ok) throw new Error(JSON.stringify(r.refusal));
+  return r.scene.levels[0]!.openings[0]!.id;
+}
 
 function built(source: string, id = "gate") {
   const r = adaptPlan(source, { world: WORLD });
@@ -53,7 +81,7 @@ function sectionsAt({ level, o, wall, node }: ReturnType<typeof built>, t: numbe
       const [x, y, z] = [positions[3 * k]!, positions[3 * k + 2]!, positions[3 * k + 1]!];
       const across = (x - jx) * nx + (y - jy) * ny;
       // From the foot of the street face, 20 mm outside the wall's centreline: turned, then set down at the pose.
-      const [a, h] = [across + 20_000, z - base - foot];
+      const [a, h] = [across + 20_000, (z - base - foot) * pose.share];
       const [c, s] = [Math.cos(pose.tilt), Math.sin(pose.tilt)];
       const into = pose.into + a * c + h * s;
       return [
@@ -193,28 +221,12 @@ describe("the open panel", () => {
 
   it("goes into the room from every side, turned, mirrored and with the wall written either way round", () => {
     // The hall's own door in each frame: the inner face and the panel's end across the wall, by hand.
-    const placed = (how: string): string => `plan "P" {
-  units mm
-  height 8000
-  component hall() {
-    wall id=shell exterior thickness 240 { (120,120) (5430,120) (5430,8880) (120,8880) close }
-    room id=g at (120,120) size 5310x8760 label "Hall"
-    door garage id=gate at (2775,120) width 3500 wall shell lift high 1200 head 3500
-  }
-  place hall() as p at (20000,20000) ${how}
-}
-`;
     const reversed = hall("lift high 1200 head 3500").replace(
       "(120,120) (5430,120) (5430,8880) (120,8880)",
       "(120,120) (120,8880) (5430,8880) (5430,120)",
     );
-    const id = (src: string): string => {
-      const r = adaptPlan(src, { world: WORLD });
-      if (!r.ok) throw new Error(JSON.stringify(r.refusal));
-      return r.scene.levels[0]!.openings[0]!.id;
-    };
     const legs = (src: string) => {
-      const at = sectionsAt(built(src, id(src)), 1);
+      const at = sectionsAt(built(src, doorId(src)), 1);
       return { up: box(at.slice(0, 2).flat()), level: box(at.slice(2).flat()) };
     };
     const flat = legs(reversed);
@@ -290,15 +302,23 @@ describe("the way there", () => {
     const { o, wall } = b;
     const sections = liftSections(o)!;
     const turn = o.head + o.lift!.rises;
-    let last = Number.NEGATIVE_INFINITY;
     let tilted = 0;
+    // In by half the wall and half the leaf, then the panel's height along the path.
+    const whole = 140_000 + o.head;
     for (let k = 0; k <= 400; k++) {
       const poses = liftPoses(o, sections, wall.thickness, k / 400);
       const top = (i: number): number[] => {
-        const [p, length] = [poses[i]!, sections[i]![1] - sections[i]![0]];
+        const [p, length] = [poses[i]!, (sections[i]![1] - sections[i]![0]) * poses[i]!.share];
         return [p.into + length * Math.sin(p.tilt), p.up + length * Math.cos(p.tilt)];
       };
       for (const [i, p] of poses.entries()) {
+        // Even: every joint is as far along the path as the door is open, so none jumps ahead or waits.
+        const along = p.into + 20_000 + p.up - sections[i]![0];
+        expect(along).toBeCloseTo((whole * k) / 400, 3);
+        // Drawn whole, but for the section across the turn: its two ends are never nearer than √½ of it.
+        if (p.tilt === 0 || p.tilt === Math.PI / 2) expect(p.share).toBe(1);
+        else expect(p.share).toBeGreaterThanOrEqual(Math.SQRT1_2 - 1e-9);
+        expect(p.share).toBeLessThanOrEqual(1);
         if (i > 0) {
           expect(p.into).toBeCloseTo(top(i - 1)[0]!, 3);
           expect(p.up).toBeCloseTo(top(i - 1)[1]!, 3);
@@ -310,10 +330,6 @@ describe("the way there", () => {
       const bent = poses.filter((p) => p.tilt > 1e-6 && p.tilt < Math.PI / 2 - 1e-6).length;
       expect(bent).toBeLessThanOrEqual(1);
       tilted += bent;
-      // The panel's foot never turns back.
-      const foot = poses[0]!.into + poses[0]!.up;
-      expect(foot).toBeGreaterThan(last);
-      last = foot;
     }
     expect(tilted > 0).toBe(!clauses.includes("vertical"));
     const ends = [0, 1].map((t) => liftPoses(o, sections, wall.thickness, t));
@@ -324,61 +340,130 @@ describe("the way there", () => {
   });
 });
 
-/** The preview's own objects, as `mount.ts` makes them: one a leaf in a group at the panel's foot, and the controls. */
+/**
+ * The preview's own objects, by the code `mount.ts` draws them with: the payload's runs, one object a leaf
+ * (`addLeaves`), its geometry from `replayGeometry`, in a group at the panel's foot; and the controls.
+ */
 function preview(mesh: Mesh3D, scene: Scene3D, storeys: ReturnType<typeof built>["r"]["storeys"]) {
+  const drawn = new Map(
+    replayPayload(mesh, {
+      title: "L",
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"></svg>',
+    }).nodes.map((n) => [n.key, n]),
+  );
   const groups = new Map(
     mesh.nodes.map((n) => {
-      const parts = (leafRuns(n) ?? [0]).map((_, leaf) => Object.assign(new Object3D(), { userData: { leaf } }));
-      return [n.key, { g: new Group().add(...parts) }] as const;
+      const g = new Group();
+      const node = drawn.get(n.key);
+      if (node && (n.kind === "door" || n.kind === "window")) {
+        const add = (run: number[]) => void g.add(new Mesh(replayGeometry(node.positions, run, 0)));
+        const runs = leafRuns(n);
+        if (runs) addLeaves(g, node.indices, runs, add);
+        else add(node.indices);
+      }
+      return [n.key, { g }] as const;
     }),
   );
   return { groups, controls: doorLeaves(mesh, scene.levels, groups, storeys) };
+}
+/** An object's own vertices, mm (plan x, plan y, height), where it stands. */
+function vertices(obj: Object3D): Point[] {
+  obj.updateMatrix();
+  const at = (obj as Mesh).geometry.getAttribute("position");
+  return Array.from({ length: at.count }, (_, k): Point => {
+    const v = new Vector3().fromBufferAttribute(at, k).applyMatrix4(obj.matrix);
+    return [v.x, v.z, v.y];
+  });
+}
+/** The same corners, whatever their order and however often each is drawn. */
+function sameCorners(got: Point[], want: Point[], what: string): void {
+  const far = (from: Point[], to: Point[]) =>
+    Math.max(...from.map((p) => Math.min(...to.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])))));
+  expect(far(got, want), what).toBeLessThan(0.05);
+  expect(far(want, got), what).toBeLessThan(0.05);
 }
 /** Nobody walks: the doors follow a click, for `ms` of the opening's 420. */
 const step = (controls: ReturnType<typeof preview>["controls"], ms: number) =>
   controls.update(undefined, false, true, ms);
 
 describe("the preview", () => {
-  it.each(["lift standard head 3500", "lift high 1200 head 3500", "lift vertical head 3500"])(
-    "%s: a click sends every section along the path, and another brings it back",
-    (clauses) => {
-      for (const src of [
-        hall(clauses),
-        hall(clauses).replace(
-          "(120,120) (5430,120) (5430,8880) (120,8880)",
-          "(120,120) (120,8880) (5430,8880) (5430,120)",
-        ),
-      ]) {
-        const b = built(src);
-        const { groups, controls } = preview(b.mesh, b.scene, b.r.storeys);
-        const parts = groups.get(b.node.key)!.g.children;
-        expect(parts).toHaveLength(b.node.shells.length);
-        const moved = () =>
-          b.node.shells.map(({ positions: p }, i) => {
-            parts[i]!.updateMatrix();
-            return Array.from({ length: p.length / 3 }, (_, k): Point => {
-              const v = new Vector3(p[3 * k]! / 1000, p[3 * k + 1]! / 1000, p[3 * k + 2]! / 1000);
-              v.applyMatrix4(parts[i]!.matrix);
-              return [v.x, v.z, v.y];
-            });
-          });
-        expect(controls.toggle(b.node.key)).toBe("gate · Open");
-        // Half the time is half the way (3t² − 2t³ at ½), and the rest of it the rest.
-        for (const [ms, t, moving] of [
-          [210, 0.5, true],
-          [210, 1, false],
-        ] as const) {
-          expect(step(controls, ms).moving).toBe(moving);
-          const want = sectionsAt(b, t);
-          for (const [i, s] of moved().entries()) near(box(s), box(want[i]!));
-        }
-        // With motion reduced the preview steps by 2000 ms (`presentation.ts`): closed at once.
-        controls.toggle(b.node.key);
-        expect(step(controls, 2000).moving).toBe(false);
-        for (const p of parts) expect([p.position.length(), p.quaternion.w]).toEqual([0, 1]);
+  const REVERSED = [
+    "(120,120) (5430,120) (5430,8880) (120,8880)",
+    "(120,120) (120,8880) (5430,8880) (5430,120)",
+  ] as const;
+  /** The same door on walls that run every way: the hinge and the way in are the door's own. */
+  const FRAMES: Record<string, (clauses: string) => string> = {
+    "as written": hall,
+    "the wall written the other way round": (c) => hall(c).replace(...REVERSED),
+    "rotate 90": (c) => placed("rotate 90", c),
+    "rotate 180": (c) => placed("rotate 180", c),
+    "rotate 270": (c) => placed("rotate 270", c),
+    "mirror x": (c) => placed("mirror x", c),
+    "mirror y": (c) => placed("mirror y", c),
+    "a slanted wall": slanted,
+  };
+  it.each(
+    Object.keys(FRAMES).flatMap((f) =>
+      ["lift standard head 3500", "lift high 1200 head 3500", "lift vertical head 3500"].map((c) => [c, f] as const),
+    ),
+  )("%s, %s: a click sends every section along the path, and another brings it back", (clauses, frame) => {
+    const src = FRAMES[frame]!(clauses);
+    const b = built(src, doorId(src));
+    const { groups, controls } = preview(b.mesh, b.scene, b.r.storeys);
+    const parts = groups.get(b.node.key)!.g.children;
+    expect(parts).toHaveLength(b.node.shells.length);
+    expect(controls.toggle(b.node.key)).toBe(`${b.o.id} · Open`);
+    // Half the time is half the way (3t² − 2t³ at ½), and the rest of it the rest.
+    for (const [ms, t, moving] of [
+      [210, 0.5, true],
+      [210, 1, false],
+    ] as const) {
+      expect(step(controls, ms).moving).toBe(moving);
+      const want = sectionsAt(b, t);
+      for (const [i, part] of parts.entries()) sameCorners(vertices(part), want[i]!, `section ${i} at ${t}`);
+    }
+    // With motion reduced the preview steps by 2000 ms (`presentation.ts`): closed at once.
+    controls.toggle(b.node.key);
+    expect(step(controls, 2000).moving).toBe(false);
+    for (const p of parts) expect([p.position.length(), p.quaternion.w, p.scale.y]).toEqual([0, 1, 1]);
+  });
+
+  it("opens a door in a slanted wall square to it, by hand", () => {
+    const b = built(slanted("lift high 1200 head 3500"));
+    const { groups, controls } = preview(b.mesh, b.scene, b.r.storeys);
+    controls.toggle(b.node.key);
+    step(controls, 420);
+    // Back on the hall's own axes, where the figures are the straight hall's.
+    const back = (parts: Object3D[]) =>
+      box(parts.flatMap(vertices).map(([x, y, z]): Point => [0.8 * x + 0.6 * y, 0.8 * y - 0.6 * x, z]));
+    const parts = groups.get(b.node.key)!.g.children;
+    near(back(parts.slice(0, 2)), [
+      [1025, 4525],
+      [240, 280],
+      [3500, 4700],
+    ]);
+    near(back(parts.slice(2)), [
+      [1025, 4525],
+      [240, 2540],
+      [4660, 4700],
+    ]);
+  });
+
+  it("draws each leaf's own solid in each object", () => {
+    for (const src of [hall("lift high 1200 head 3500"), hall("slide both").replace("garage", "barn")]) {
+      const b = built(src);
+      const parts = preview(b.mesh, b.scene, b.r.storeys).groups.get(b.node.key)!.g.children;
+      expect(parts.map((p) => p.userData.leaf)).toEqual(b.node.shells.map((_, i) => i));
+      for (const [i, { positions: p, indices }] of b.node.shells.entries()) {
+        const solid = Array.from(
+          { length: p.length / 3 },
+          (_, k): Point => [p[3 * k]! / 1000, p[3 * k + 2]! / 1000, p[3 * k + 1]! / 1000],
+        );
+        sameCorners(vertices(parts[i]!), solid, `leaf ${i}`);
+        expect((parts[i] as Mesh).geometry.index!.count).toBe(indices.length);
       }
-    },
-  );
+    }
+  });
 
   it("splits a panel into its sections and a pair into its two leaves, and nothing else", () => {
     const { mesh, node } = built(hall("lift high 1200 head 3500"));

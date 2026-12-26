@@ -69,7 +69,7 @@ import type { ReplayPayload } from "./payload.js";
 import type { Mesh3D } from "../mesh/types.js";
 import { presentation, type Presentation, type PresentationOptions } from "./presentation.js";
 import { type Inspection, inspectionLayer } from "./inspection.js";
-import { leafRuns } from "./leaves.js";
+import { addLeaves, leafRuns } from "./leaves.js";
 import { aimRay } from "./pick.js";
 import type { WalkPose } from "./walk.js";
 import { stripAt } from "./strip.js";
@@ -414,13 +414,7 @@ export function mountReplay(
     const runs = leafCounts.get(n.key);
     if (runs) {
       // The leaves of a pair, or a lifting panel's sections, share one element id but move each on their own.
-      let from = 0;
-      for (const [leaf, count] of runs.entries()) {
-        const start = g.children.length;
-        add(n.indices.slice(from, from + count), theme.colors.door ?? furniture, false, 1);
-        for (const part of g.children.slice(start)) part.userData.leaf = leaf;
-        from += count;
-      }
+      addLeaves(g, n.indices, runs, (run) => add(run, theme.colors.door ?? furniture, false, 1));
     } else if (n.groups) {
       // A T0 piece (visual-assets V1): one mesh per material slot, coloured from the one palette
       // the GLB writer reads too; `body` keeps the kind's own colour.
