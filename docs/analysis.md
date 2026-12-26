@@ -2035,10 +2035,11 @@ piece, is `<wall>#2`.
 | `exits[]` | Each way out: `door`, `kind` (`door` or `opening`), `door_kind` on a door (`hinged` when it writes none; `garage`, `sliding`, ...), `room` (or the courtyard a gate lets out of), and `level` on a plan with levels. |
 | `rooms[].uses` | The room's `uses`, else what its label says: filter on it for the rooms you ask about. |
 | `rooms[].hops` | Doors, openings and flights on the shortest route outside: a count, not a distance. `null` with no route. |
-| `rooms[].must_pass` and `nodes[].must_pass` | `[i]` points to the nearest compulsory node in `nodes`. Follow its own `must_pass` to continue. `[]` ends the chain and is also used for a room with no route. |
+| `rooms[].shortest_route` | Index into `steps` for a route of length `hops`, or `null` with no route. |
+| `rooms[].next_must_pass` and `nodes[].next_must_pass` | Index of the nearest compulsory node in `nodes`. Follow its own `next_must_pass` to continue. `null` ends the chain and is also used for a room with no route. |
 | `nodes[]` | Each place and connector on a reported route, excluding the outside itself. A node has a `kind` and an `id`. A plan with storeys gives it a `level`, or `levels` for the two ends of one stair or escalator flight. |
 | `rooms[].second_route` | A reachable room has two routes that share no door, opening or flight exactly when the **whole** compulsory chain contains no such link. The routes can still share a place, such as a hall. |
-| `rooms[].routes` | Indices into `steps` for two such routes, or one shortest route, or `[]` if there is no route. Neither route of a pair has to be shortest. |
+| `rooms[].routes` | Indices into `steps` for two such routes, or one shortest route, or `[]` if there is no route. A room with two direct exits uses them as its pair. In general, neither route of a pair has to be shortest. |
 | `steps[]` | `via` indexes the connector in `nodes`, `to` indexes the destination in `nodes`, and `next` indexes the remaining route in `steps`. At the exit both `to` and `next` are `null`. |
 | `rooms[].no_route` | With no route: `"lift-only"` when a lift would lead out, else `"no-way-out"`. |
 | `not_walked[]` | What the graph leaves out, with a `reason`: `lift`; `on-one-storey` (a stair, lift or escalator drawn on one storey only); `ambiguous` (a connector touching three or more rooms); `onto-roof`; `no-ground-drawn`; `enclosure-not-read`; `onto-unwalkable-ground`; `joins-nothing`; and `stop-in-no-room` (a stair's stop that stands in no room: the stair is walked between its stops, and the stop is joined to nothing it stands on). Absent when empty. |
@@ -2047,14 +2048,35 @@ Balconies and decks that touch are one place. It is named by the first of them i
 and carries that slab's kind (`balcony` or `deck`), so `to` can name another slab of the group
 than the one the door opens onto.
 
+Turning or mirroring a plan preserves the fact, including the chosen routes. Ties follow
+source order, so rearranging the declarations can change the routes.
+
+Here are the first room, first two nodes and first step from `examples/two-storey.arch`.
+The hall must pass door `front` (node 0) and reaches the outside in one step (step 0).
+
+```json
+{
+  "rooms": [
+    { "id": "hall", "level": 1, "uses": ["hall"], "hops": 1,
+      "shortest_route": 0, "next_must_pass": 0, "second_route": false, "routes": [0] }
+  ],
+  "nodes": [
+    { "kind": "door", "id": "front", "level": 1, "next_must_pass": null },
+    { "kind": "room", "id": "hall", "level": 1, "next_must_pass": 0 }
+  ],
+  "steps": [{ "via": 0, "to": null, "next": null }]
+}
+```
+
 **Reading a complete list.** Indices start at zero and belong to this one result. Use the
 index even when two storeys have rooms with the same name. The compulsory chain follows
 the immediate dominators in the reversed graph rooted at the outside. Each points to the
 next thing that every way out must pass, which may be several doors away. A route follows
 actual steps and can include optional crossings.
 
-In `examples/two-storey.arch`, bedroom `bed2` on level 2 has `must_pass: [12]` and
-`routes: [6]`. The chain visits nodes 12, 7, 6, 1 and 0 in order, giving door `d_bed2`,
+In `examples/two-storey.arch`, bedroom `bed2` on level 2 has `next_must_pass: 12`,
+`shortest_route: 6` and `routes: [6]`. The chain visits nodes 12, 7, 6, 1 and 0 in order,
+giving door `d_bed2`,
 room `landing`, the flight of `stair` between levels 1 and 2, room `hall` and door `front`.
 The route visits steps 6, 3 and 0. Both bedrooms reuse the steps from the landing.
 
@@ -2065,14 +2087,14 @@ import { readFileSync } from "node:fs";
 
 function expand({ nodes, steps }, room) {
   const must_pass = [];
-  let ref = room.must_pass;
-  while (ref.length) {
-    const { must_pass: next, ...node } = nodes[ref[0]];
+  let ref = room.next_must_pass;
+  while (ref !== null) {
+    const { next_must_pass: next, ...node } = nodes[ref];
     must_pass.push(node);
     ref = next;
   }
 
-  const routes = room.routes.map(head => {
+  function routeOf(head) {
     const route = [];
     for (let i = head; i !== null; i = steps[i].next) {
       const { via, to } = steps[i];
@@ -2084,8 +2106,9 @@ function expand({ nodes, steps }, room) {
       route.push(step);
     }
     return route;
-  });
-  return { ...room, must_pass, routes };
+  }
+  const shortest_route = room.shortest_route === null ? null : routeOf(room.shortest_route);
+  return { ...room, must_pass, shortest_route, routes: room.routes.map(routeOf) };
 }
 
 const { egress } = JSON.parse(readFileSync(0, "utf8"));
@@ -2105,7 +2128,8 @@ at most one step per place, and identical tails are stored once. Expanding every
 can still take quadratic space on a long chain. Expand just the rooms you need.
 
 Graph walks and output share the building's step budget. Each list item is charged before
-allocation, including space for names and indices. Past the budget `egress` is `{ "omitted": "budget", "exits": [], "rooms": [] }`
+allocation, including space for names and indices. Past the budget `egress` is
+`{ "omitted": "budget", "exits": [], "rooms": [], "nodes": [], "steps": [] }`
 and the rest of the summary is unchanged. A storey with more walls than its walled regions are
 read for (more than 2,000 wall segments, 1,600 places where walls meet or 400 closed regions)
 gives `"omitted": "enclosure"` the same way: what is outside cannot be told there, so no row is

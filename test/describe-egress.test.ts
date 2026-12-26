@@ -32,21 +32,21 @@ const egress = (src: string): EgressFacts => {
 };
 /** Read only the public indices, so every old assertion still checks the full lists. */
 function expand(e: EgressFacts, room: EgressRoom) {
-  const must_pass: Omit<EgressNode, "must_pass">[] = [];
-  let ref = room.must_pass;
-  while (ref.length) {
-    const { must_pass: next, ...node } = e.nodes![ref[0]]!;
-    if (next.length && next[0] >= ref[0]) throw new Error("cyclic dominator chain");
+  const must_pass: Omit<EgressNode, "next_must_pass">[] = [];
+  let ref = room.next_must_pass;
+  while (ref !== null) {
+    const { next_must_pass: next, ...node }: EgressNode = e.nodes[ref]!;
+    if (next !== null && next >= ref) throw new Error("cyclic dominator chain");
     must_pass.push(node);
     ref = next;
   }
-  const routes = room.routes.map((head) => {
+  const routeOf = (head: number) => {
     const route: { via: string; kind: string; to_kind: string; to?: string; level?: number }[] = [];
     for (let i: number | null = head; i !== null; ) {
-      const step: EgressStep = e.steps![i]!;
+      const step: EgressStep = e.steps[i]!;
       if (step.next !== null && step.next >= i) throw new Error("cyclic route");
-      const link = e.nodes![step.via]!;
-      const to = step.to === null ? undefined : e.nodes![step.to]!;
+      const link = e.nodes[step.via]!;
+      const to = step.to === null ? undefined : e.nodes[step.to]!;
       route.push({
         via: link.id,
         kind: link.kind,
@@ -56,8 +56,9 @@ function expand(e: EgressFacts, room: EgressRoom) {
       i = step.next;
     }
     return route;
-  });
-  return { ...room, must_pass, routes };
+  };
+  const shortest_route = room.shortest_route === null ? null : routeOf(room.shortest_route);
+  return { ...room, must_pass, shortest_route, routes: room.routes.map(routeOf) };
 }
 const expanded = (e: EgressFacts) => e.rooms.map((r) => expand(e, r));
 type FullRoom = ReturnType<typeof expand>;
@@ -126,6 +127,34 @@ suite("egress on one storey", () => {
     );
     expect(one.second_route).toBe(false);
     expect(must(one)).toEqual(["door:d2", "room:hall", "door:front"]);
+  });
+
+  it("shows both of the garage's own exits and reuses the shortest step", () => {
+    const e = egress(EXAMPLE_FILES["showcase/drafting-sheets.arch"]!);
+    const garage = row(e, "r_garage");
+    expect(garage).toMatchObject({ hops: 1, second_route: true, next_must_pass: null });
+    expect(routes(garage)).toEqual(["d_garage>outside", "d_garage_side>outside"]);
+    const raw = e.rooms.find((r) => r.id === garage.id)!;
+    expect(raw.shortest_route).toBe(raw.routes[0]);
+  });
+
+  it("keeps the one-hop exit when both routes of the pair take two hops", () => {
+    const e = egress(`plan "Three exits" {
+  units mm
+  room id=A at (0,0) size 4000x4000
+  room id=X at (4000,0) size 4000x4000
+  room id=Y at (8000,0) size 4000x4000
+  walls from rooms exterior 200 partition 100
+  door id=dA on A.left at center width 900
+  door id=d1 between A and X at center width 900
+  door id=d2 between X and Y at center width 900
+  door id=dX on X.top at center width 900
+  door id=dY on Y.right at center width 900
+}`);
+    const x = row(e, "X");
+    expect(x).toMatchObject({ hops: 1, second_route: true, next_must_pass: null });
+    expect(x.shortest_route).toEqual([{ via: "dX", kind: "door", to_kind: "outside" }]);
+    expect(routes(x)).toEqual(["d1>A dA>outside", "d2>Y dY>outside"]);
   });
 
   it("counts two doors into one room as two routes, and still names the room", () => {
@@ -495,7 +524,7 @@ suite("egress: what is no way out", () => {
       { facts: ["egress"] },
     );
     expect(s.access.open_runs_omitted).toBe("budget");
-    expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [] });
+    expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [], nodes: [], steps: [] });
   }, 30_000);
 
   it("does not leave by an upstairs door with nothing drawn outside it", () => {
@@ -723,15 +752,17 @@ suite("egress laws", () => {
   /** Every claim of a row, checked against the row's own routes. */
   const check = (e: EgressFacts, where: string): void => {
     const link = (s: { via: string; kind: string }): string => `${s.kind}:${s.via}`;
-    const nodes = e.nodes!;
-    const steps = e.steps!;
+    const nodes = e.nodes;
+    const steps = e.steps;
     expect(steps.length, where).toBeLessThanOrEqual(3 * nodes.length);
     expect(new Set(steps.map((s) => JSON.stringify(s))).size, where).toBe(steps.length);
     const walked = new Set(steps.flatMap((s) => [s.via, s.to]));
     for (const [i, node] of nodes.entries()) {
       if (node.kind !== "room") expect(walked.has(i), where).toBe(true);
-      expect(node.must_pass.length).toBeLessThanOrEqual(1);
-      for (const parent of node.must_pass) {
+      expect("must_pass" in node).toBe(false);
+      const parent = node.next_must_pass;
+      if (parent !== null) {
+        expect(Number.isInteger(parent)).toBe(true);
         expect(parent).toBeGreaterThanOrEqual(0);
         expect(parent).toBeLessThan(i);
       }
@@ -742,7 +773,10 @@ suite("egress laws", () => {
       if (s.next !== null) expect(s.next).toBeLessThan(i);
     }
     for (const room of e.rooms) {
-      expect(room.must_pass.length).toBeLessThanOrEqual(1);
+      expect("must_pass" in room).toBe(false);
+      if (room.next_must_pass !== null) expect(Number.isInteger(room.next_must_pass)).toBe(true);
+      if (room.shortest_route !== null) expect(Number.isInteger(room.shortest_route)).toBe(true);
+      if (room.routes.length === 1) expect(room.shortest_route).toBe(room.routes[0]);
       const r = expand(e, room);
       const paths = room.routes.map((head) => {
         const path = new Set<number>();
@@ -758,14 +792,15 @@ suite("egress laws", () => {
         // Compare node indices, so even a flight used in opposite directions would count.
         const common = [...paths[0]!].filter((n) => paths[1]!.has(n));
         const required: number[] = [];
-        for (let ref = room.must_pass; ref.length; ref = nodes[ref[0]]!.must_pass) required.push(ref[0]);
+        for (let ref = room.next_must_pass; ref !== null; ref = nodes[ref]!.next_must_pass) required.push(ref);
         expect(common, where).toEqual(required);
       }
       const at = `${where} ${r.level ?? ""} ${r.id}`;
       expect(r.second_route, at).toBe(r.routes.length === 2);
       expect(r.hops === null, at).toBe(r.routes.length === 0);
+      expect(r.shortest_route?.length ?? null, at).toBe(r.hops);
       expect(r.no_route !== undefined, at).toBe(r.hops === null);
-      for (const rt of r.routes) {
+      for (const rt of r.shortest_route === null ? r.routes : [...r.routes, r.shortest_route]) {
         expect(rt.at(-1)!.to_kind, at).toBe("outside");
         expect(
           rt.slice(0, -1).every((s) => s.to_kind !== "outside"),
@@ -912,6 +947,7 @@ suite("egress laws", () => {
       const from = `room:${r.level ?? ""}|${r.id}`;
       const d = dist(from);
       expect(r.hops, at).toBe(d === -1 ? null : d);
+      expect(r.shortest_route?.length ?? -1, at).toBe(d);
       if (d === -1) {
         expect(r.must_pass, at).toEqual([]);
         expect(r.routes, at).toEqual([]);
@@ -930,7 +966,7 @@ suite("egress laws", () => {
       expect([...said].sort(), at).toEqual([...cut].sort());
       // No single link cuts the room off exactly when it is shown two routes, each a walk of this graph.
       expect(r.second_route, at).toBe(!links.some((l) => cut.includes(l.key)));
-      for (const rt of r.routes) {
+      for (const rt of r.shortest_route === null ? r.routes : [...r.routes, r.shortest_route]) {
         let p = from;
         for (const step of rt) {
           const q = step.to_kind === "outside" ? "OUT" : `${step.to_kind}:${step.level ?? ""}|${step.to}`;
@@ -1163,7 +1199,7 @@ suite("egress laws", () => {
     const src = wide(40, 2);
     const s = describe(src, { facts: ["egress"] });
     expect(s.ok).toBe(true);
-    expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [] });
+    expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [], nodes: [], steps: [] });
     const { egress: _e, ...rest } = s;
     expect(JSON.stringify(rest)).toBe(JSON.stringify(describe(src)));
   }, 30_000);
@@ -1176,7 +1212,7 @@ suite("egress laws", () => {
     ]);
     const s = describe(src, { facts: ["egress"] });
     expect(s.ok).toBe(true);
-    expect(s.egress).toEqual({ omitted: "enclosure", exits: [], rooms: [] });
+    expect(s.egress).toEqual({ omitted: "enclosure", exits: [], rooms: [], nodes: [], steps: [] });
     const { egress: _e, ...rest } = s;
     expect(JSON.stringify(rest)).toBe(JSON.stringify(describe(src)));
   }, 30_000);
@@ -1205,6 +1241,7 @@ suite("describe --facts egress on the command line", () => {
     expect(out.egress).toEqual(
       describe(EXAMPLE_FILES["two-storey.arch"]!, { world: EXAMPLES_WORLD, facts: ["egress"] }).egress,
     );
+    expect(out.egress.rooms[0]).toMatchObject({ id: "hall", shortest_route: 0, next_must_pass: 0, routes: [0] });
     expect(out.egress.rooms.map((r) => r.level)).toEqual([1, 1, 1, 2, 2, 2, 2]);
   }, 30_000);
 });

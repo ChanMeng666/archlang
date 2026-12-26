@@ -30,13 +30,13 @@
  * room (the stair is walked between its stops; the stop is joined to nothing it stands on, so a
  * stair outside is no route here).
  *
- * **Must pass** ({@link EgressRoom.must_pass}). Follow immediate dominators toward the outside
+ * **Must pass** ({@link EgressRoom.next_must_pass}). Follow immediate dominators toward the outside
  * in the reversed graph rooted there. A connector is a node like a room, including each flight
  * separately. The two independent spanning trees share exactly the dominators on their paths
  * from a given room. Thus the pair shares no connector iff the chain holds no connector. Even
- * then the two routes may cross the same hall. With a compulsory connector show one shortest
- * route instead. Each of the three trees supplies at most one step per place, shared by every
- * room that takes the same way from there.
+ * then the two routes may cross the same hall. A third tree gives every reachable room a
+ * shortest route, even when neither route of the pair is shortest. Each tree supplies at most
+ * one step per place, shared by every room that takes the same way from there.
  *
  * **Bounded by the step meter**, including graph walks, path compression and printed items.
  * Charge names and space for keys and indices before allocation. Past the budget the fact is
@@ -74,8 +74,8 @@ export interface EgressNode {
   id: string;
   level?: number;
   levels?: [number, number];
-  /** Index in `nodes` of the next compulsory node, or empty when only the outside remains. */
-  must_pass: [] | [number];
+  /** Index in `nodes` of the next compulsory node, or null when only the outside remains. */
+  next_must_pass: number | null;
 }
 
 /** A shared route suffix. Indices are zero-based within this building's fact. */
@@ -96,8 +96,10 @@ export interface EgressRoom {
   uses: UseKind[];
   /** Connectors and flights on the shortest route outside, a count and no distance; `null` when there is none. */
   hops: number | null;
-  /** Index in `nodes` of the first compulsory node. Empty with none or no route. */
-  must_pass: [] | [number];
+  /** Head in `steps` of a route of length `hops`, or null if unreachable. */
+  shortest_route: number | null;
+  /** Index in `nodes` of the first compulsory node, or null with none or no route. */
+  next_must_pass: number | null;
   /** Is there a second route that shares no connector or flight with the first? */
   second_route: boolean;
   /** Heads in `steps`: two connector-disjoint routes, else the shortest route, else none. */
@@ -141,10 +143,10 @@ export interface EgressFacts {
   omitted?: "budget" | "enclosure";
   exits: EgressExit[];
   rooms: EgressRoom[];
-  /** Places and links used by the reported routes, excluding outside itself. Absent only on omission. */
-  nodes?: EgressNode[];
-  /** Routes shared across rooms, with each suffix written once. Absent only on omission. */
-  steps?: EgressStep[];
+  /** Places and links used by the reported routes, excluding outside itself. */
+  nodes: EgressNode[];
+  /** Routes shared across rooms, with each suffix written once. */
+  steps: EgressStep[];
   /** Present only when something is not walked. */
   not_walked?: EgressNotWalked[];
 }
@@ -282,7 +284,7 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
   });
 
   // What is outside cannot be told on a storey whose walls are past `wallFaces`' caps: no row is given.
-  if (unread) return { omitted: "enclosure", exits: [], rooms: [] };
+  if (unread) return { omitted: "enclosure", exits: [], rooms: [], nodes: [], steps: [] };
 
   // Links: one per pair of adjacent stops of every shaft. A shaft drawn on one storey joins nothing.
   const joined = new Set(connections.map((c) => c.id));
@@ -357,6 +359,20 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
   const withLifts = links.some((l) => l.kind === "elevator") ? towardOut(() => true) : shortest;
 
   const { idom, blue, red, blocked } = routeTrees(P, links, walk, at);
+  // Take a place's own two exits when it has them. Truncating the two paths here
+  // preserves independence: each new exit can only be used from this place. BFS
+  // picked the first exit in link order. Scan backwards to keep the second.
+  const outside = at[OUT]!;
+  chargeSteps(outside.length);
+  for (let k = outside.length - 1; k >= 0; k--) {
+    const i = outside[k]!;
+    const p = other(i, OUT);
+    const first = shortest.next[p]!;
+    if (i === first) continue;
+    red[p] = P + first;
+    blue[p] = P + i;
+  }
+
   // Emit only nodes on reported routes. A dead-end courtyard can reach the street by going
   // back through its only door, but no route from a room needs to enter it. We write routes
   // from the exit back, so each mandatory successor is already in the table when we need it.
@@ -368,14 +384,14 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
     const item = n < P ? places[n]! : links[n - P]!;
     chargeItem(item.id);
     const d = idom[n]!;
-    const must_pass: EgressNode["must_pass"] = d === OUT ? [] : [index[d]!];
+    const next_must_pass = d === OUT ? null : index[d]!;
     index[n] = nodes.length;
     const kind = item.kind as EgressNode["kind"];
     if ("upper" in item && item.upper !== undefined) {
       const levels: [number, number] = [storeys[item.storey]!.level!, storeys[item.upper]!.level!];
-      nodes.push({ kind, id: item.id, levels, must_pass });
+      nodes.push({ kind, id: item.id, levels, next_must_pass });
     } else {
-      nodes.push({ kind, id: item.id, ...levelOf(item.storey), must_pass });
+      nodes.push({ kind, id: item.id, ...levelOf(item.storey), next_must_pass });
     }
     return index[n]!;
   };
@@ -431,14 +447,16 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
       return {
         ...base,
         hops: null,
-        must_pass: [],
+        shortest_route: null,
+        next_must_pass: null,
         second_route: false,
         routes: [],
         no_route: withLifts.dist[place] === -1 ? "no-way-out" : "lift-only",
       };
     }
     const second = !blocked[place];
-    chargeSteps(second ? 24 : 12);
+    chargeSteps(second ? 36 : 24);
+    const shortest_route = shortestRoute(place);
     let routes: number[];
     if (second) {
       const a = blueRoute(place);
@@ -447,9 +465,10 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
       const diff = lengths[a]! - lengths[b]! || blue[place]! - red[place]!;
       routes = diff <= 0 ? [a, b] : [b, a];
     } else {
-      routes = [shortestRoute(place)];
+      routes = [shortest_route];
     }
-    return { ...base, hops, must_pass: nodes[index[place]!]!.must_pass, second_route: second, routes };
+    const next_must_pass = nodes[index[place]!]!.next_must_pass;
+    return { ...base, hops, shortest_route, next_must_pass, second_route: second, routes };
   });
 
   const exits: EgressExit[] = [];
