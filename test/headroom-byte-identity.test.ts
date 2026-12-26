@@ -111,11 +111,11 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was fbc79fae)
   ["28c6e60ebfc68af7bdd2f2b8e7c02385475c9f950ce916c99b3e383830c43a91", "examples/tiny-house.arch"], // RM9.438: example source edited (was 8a24f719)
 
-  // RM9.299: fridge redrawn (was 83127768)
-  ["2529c5a94b356292bbe3b5f77fbd94631b0765561cc017743434e7058082a298", "examples/townhouse.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 2529c5a9). RM9.299: fridge redrawn (was 83127768)
+  ["5732b854a8ed1c35eeba615a5df8f6c26d52a0884b37f78dabc297fafac64514", "examples/townhouse.arch"],
 
-  // RM9.458: `depends` lists what a room in a `strip` reads (`on`, `params`); owner agreed 2026-12-24 (was adec7405)
-  ["f04a006fb8fdc282128dbde843987d0b833d5a529344707690ad203954024109", "examples/transit-hall.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was f04a006f). RM9.458: `depends` lists what a room in a `strip` reads (`on`, `params`); owner agreed 2026-12-24 (was adec7405)
+  ["9d686bd230a52082ed76ee0def284f07565a30491f105d11d910f17afc889478", "examples/transit-hall.arch"],
 
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was 6d5968b4)
   ["af0ce49cf6b6ba7dd2709d02c05e861ec4b9d0b0f8b62f9738bbc8209eb896b2", "examples/turning-stair.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was f011d7f1). RM9.516: a default sill is marked `sill_default` (was c3d992e1)

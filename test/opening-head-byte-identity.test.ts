@@ -111,10 +111,11 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 0accdf67)
   ["ec10f5de8b75384742e2c6c9c64fa38a7cb15bca9d109a4daadbcd0347dc4365", "examples/tiny-house.arch"], // RM9.438: example source edited (was d508c37f)
 
-  // RM9.299: fridge redrawn (was 8f91b7a5)
-  ["6f52194202a8c941f1d16d6f3db71ec3914bf2f2e04ac5a6058cd92e1580896c", "examples/townhouse.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 6f521942). RM9.299: fridge redrawn (was 8f91b7a5)
+  ["955304e9f402768c7ebee824d4cab193ae5eb62e6963965cd4d4621a5f8c31dd", "examples/townhouse.arch"],
 
-  ["2db4b6089eae0182b5ec66642585d58dd41e04baf5c001e1bf392e609bcfdd1e", "examples/transit-hall.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 2db4b608)
+  ["4816772b4abc085e4a5bd666459aa9c881e7108c4e2ff9e901f381021ccd5c91", "examples/transit-hall.arch"],
 
   ["80599b4f34839c93863bd2d2b77a2bb34f0b97490827e30cb90c449af2720813", "examples/turning-stair.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 03c4351a). RM9.516: a default sill is marked `sill_default` (was 0deabf13)
 

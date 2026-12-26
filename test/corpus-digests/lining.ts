@@ -13,7 +13,8 @@ import { digestTable } from "../helpers/digest-table.js";
 export const LINING = digestTable("LINING", [
   ["b8a82cbd0301b1ca519eb0dd79dd587c1bc180e44ae7d75e88f3542568ff620b", "examples/accessible.arch"],
 
-  ["3efc2062be88a0c585022d36e439185e366d5cd5559566fe6ce6f8628ffb267b", "examples/aquarium.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 254623ea)
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 254623ea)
+  ["3efc2062be88a0c585022d36e439185e366d5cd5559566fe6ce6f8628ffb267b", "examples/aquarium.arch"],
 
   ["c693164adf32ccbf35c4b674c58d7d1d162f7eef6a5538c9ab52780aee053e1d", "examples/attached.arch"],
 
@@ -23,7 +24,8 @@ export const LINING = digestTable("LINING", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was d6fe58ce). RM9.510: a free wall end stops on its last point (was 7904b7f2); RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 1711960d)
   ["e653ac593895454b1ca74f6f092c0c42bb03246c93cdbcc78c3c8cb2cfa8787b", "examples/classroom-block.arch"],
 
-  ["a515bca8fc57db0588e71963ffc56cb1c8d649b580b84f7f3381cd4bf7d8a18b", "examples/clinic.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 22b3cccc)
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 22b3cccc)
+  ["a515bca8fc57db0588e71963ffc56cb1c8d649b580b84f7f3381cd4bf7d8a18b", "examples/clinic.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7d1937ad). RM9.299: fridge redrawn (was dd8e14eb)
   ["02d868813aab589969ca5dc8e9bc33c33ef029a6f6ea0b0dc22c5611d86ed566", "examples/corner-cafe.arch"],
@@ -37,7 +39,8 @@ export const LINING = digestTable("LINING", [
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 2102abf1); RM9.299: the bidet redrawn (was 5156cf3a); RM9.299: vanity redrawn (was 51043567)
   ["906c22fc8a5d389a3f21860c4526c98af7f5de75eb1cf672cab2438fc59dfd6d", "examples/furnished-flat.arch"],
 
-  ["027e021741dcb71eed525a479ff848a7b6c2473087b868679e75d21def66c956", "examples/gallery-l.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0fbfb78a)
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0fbfb78a)
+  ["027e021741dcb71eed525a479ff848a7b6c2473087b868679e75d21def66c956", "examples/gallery-l.arch"],
 
   // RM9.299: dryer, fridge redrawn (was 99b22d07); RM9.299: the bicycle redrawn (was a8fffe66)
   ["f3b6080d66c225aa5f1b51f5646ed717d467966d2d402b1854c3a22b64a363c6", "examples/garden-house.arch"],
@@ -53,7 +56,8 @@ export const LINING = digestTable("LINING", [
 
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 
-  ["94e5a639465349fddf454731a98250940a2e0560a277d553098d6bd7b622add3", "examples/knob-flat.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 971f1173)
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 971f1173)
+  ["94e5a639465349fddf454731a98250940a2e0560a277d553098d6bd7b622add3", "examples/knob-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was b41de9ad). RM1.5b: the north arrow's last decimal rounds a half away from zero (was 69c717a3); RM9.299: fridge redrawn (was 0b88dc17)
   ["f94c3d08ad434329c9611135026549978238c536d19f9bb506b445e8e01177f9", "examples/laneway-house.arch"],
@@ -64,12 +68,14 @@ export const LINING = digestTable("LINING", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was cd0820f0). RM9.424: the corner of two walls is mitred (was 346d7bc0); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was f767bb99)
   ["c259ff46ada5dcf2b1ad74d2e8c06670714ff4f431dd2a778eb52e8452fa51bc", "examples/materials.arch"],
 
-  ["60249789d0aad38db9667763baa80703e654eaa27ec04cbe7797effdb8edee70", "examples/museum-wing.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 65d55eba)
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 65d55eba)
+  ["60249789d0aad38db9667763baa80703e654eaa27ec04cbe7797effdb8edee70", "examples/museum-wing.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 13bb7efc). RM1.3c: museum-wings' two main leaves are one doorway (was 1b2c2360)
   ["36f7275339aa5858b5dc0deb55116d62d2dcdcce242c9389850eed2e1d942010", "examples/museum-wings.arch"],
 
-  ["6aac2425b1f06db570d86dba918f6561402c3ada20120e6e384cac475823d1e0", "examples/museum.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2e078836)
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2e078836)
+  ["6aac2425b1f06db570d86dba918f6561402c3ada20120e6e384cac475823d1e0", "examples/museum.arch"],
 
   ["acea3068233d3e12346d31d042ca44773ed9b42247eed137e2249a66dc6ddf74", "examples/one-room.arch"],
 
@@ -84,7 +90,8 @@ export const LINING = digestTable("LINING", [
   // RM9.299: fridge redrawn (was 6e7210d0)
   ["b4ace808ae1e6111abb58479acb03aa37244b90862e6abe3f49c72d343f9e8ef", "examples/remodel.arch"],
 
-  ["6a34971756147b4fe45b8e3d55cb3042647d04f407b86e05e3253ab7e48a108f", "examples/sheet-notes.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fdcaf7c6)
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was fdcaf7c6)
+  ["6a34971756147b4fe45b8e3d55cb3042647d04f407b86e05e3253ab7e48a108f", "examples/sheet-notes.arch"],
 
   // RM9.299: fridge redrawn (was 9db92264)
   ["801ad2e1649925be60fa04c8a80d3c028c4eaaa7d06cd2551726c9916d86d03f", "examples/studio.arch"],
@@ -98,10 +105,11 @@ export const LINING = digestTable("LINING", [
   // RM9.438: example source edited (was 4de50ecb); RM9.299: fridge redrawn (was d73c648e)
   ["734bc34c4508bf0a31866bfcee55e16079bdd4ecbc30d291ff9f81a7cdc2a3a8", "examples/tiny-house.arch"],
 
-  // RM9.299: fridge redrawn (was 77db1a84)
-  ["7ee57d72949aa420b79e966f7198dbdada7a6a8aa432ba2ff1668e534ea4929c", "examples/townhouse.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 7ee57d72). RM9.299: fridge redrawn (was 77db1a84)
+  ["765857097ee47db819a92bc87a6fdc26d382b09547bd25faf91d39cf0d28ef49", "examples/townhouse.arch"],
 
-  ["e18a890bfc13c69f158f962c443a28ed9be57230f6bee6e6e9fa8fd38404a73d", "examples/transit-hall.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was e18a890b)
+  ["b347225087e65d3732e8afe9e42d67ad5bf173d766f9f867f6ac61942bb33ab8", "examples/transit-hall.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 82a8d684). RM9.516: a default sill is marked `sill_default` (was 492ef9ef)
   ["c27b91f47124d338b1ca263ad869a15f92a2d82f2ca6f117344264592b8b493d", "examples/turning-stair.arch"],

@@ -110,11 +110,11 @@ export const FAMILIES = digestTable("FAMILIES", [
   // RM9.438: example source edited (was dbec06b2); RM9.299: fridge redrawn (was 13e89953). net room stamps and basis note (was 299fef3d); CV11-examples (was 1183ede6): example source edited (hob landings added)
   ["0fae2ba82d8bfe2e36b911bd5a9b962e01b536851dadfc3744c15b34fb1bdcf1", "examples/tiny-house.arch"],
 
-  // RM9.299: fridge redrawn (was 5c60b7f2). net room stamps and basis note (was e175ea40); SR7.38 (was c0376570; thickness figure outside its unchained wall); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV13 (was 3b76fb02): example source edited (chairs added); CV08 (was 067489db): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was d33a7ae4); CV11-examples (was d53b3a4b): example source edited (hob landings added)
-  ["3002260c528705a30212687a1bc698e1a9aa4404fa540714ef3920e12dfdb443", "examples/townhouse.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 3002260c). RM9.299: fridge redrawn (was 5c60b7f2). net room stamps and basis note (was e175ea40); SR7.38 (was c0376570; thickness figure outside its unchained wall); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV13 (was 3b76fb02): example source edited (chairs added); CV08 (was 067489db): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was d33a7ae4); CV11-examples (was d53b3a4b): example source edited (hob landings added)
+  ["8e8429e4cb0760bfc432a6738c36a4feab7931994476ecd80af2de1cb01e8218", "examples/townhouse.arch"],
 
-  // net room stamps and basis note (was 7d968036)
-  ["75a5e8795ec8380af2cd726a5118d7a882f709a68e335ba9ef39fb9d5c41961d", "examples/transit-hall.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 75a5e879). net room stamps and basis note (was 7d968036)
+  ["5d98737871b66cccb852aeab1b54785257422d20f5b5279d395a7dc9a5b2af8c", "examples/transit-hall.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6293536e). RM9.516: a default sill is marked `sill_default` (was 6daebc95). net room stamps and basis note (was bb52787a); SR7.38 (was 6e3014ee; thickness figure outside its unchained wall); RM1.3a, see test/byte-identity-baseline.ts; RM1.2a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 9914c01d)
   ["05234c660b5cf193d7b578c59b73b1d6d5b83067966e249d58a9eef58caa22a0", "examples/turning-stair.arch"],

@@ -470,7 +470,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
   ],
   [
     "examples/townhouse.arch",
-    "557fa3c7ef301b9b2f777d1e7b01591fca721384c59aedd44b195d2377123553", // RM9.299: fridge redrawn (was 1778079d). net room stamps and basis note (was f53bf75d); SR7.38 (was 53ab5829; thickness figure outside its unchained wall); RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV13 (was 2cdbb29b): example source edited (chairs added); CV08 (was e741d25e): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b5f2d17b)
+    "8b9c038ca7a240396ead72511b841954523fb8b899caf9672c1062dce2e22e4a", // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 557fa3c7). RM9.299: fridge redrawn (was 1778079d). net room stamps and basis note (was f53bf75d); SR7.38 (was 53ab5829; thickness figure outside its unchained wall); RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV13 (was 2cdbb29b): example source edited (chairs added); CV08 (was e741d25e): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b5f2d17b)
     "472a5c8b60c55b709fe3c96b77a6de995d789129afdc843e4aaf009f7fbe4568", // CV13 (was 6173926c): example source edited (chairs added); CV08 (was 5ef67caa): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was 8953b691)
     [
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.
@@ -490,7 +490,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
   ],
   [
     "examples/transit-hall.arch",
-    "68cfbc569dd2e4387ed3e438477d92824602b323cdf345cf4deb8d8f6a5537d8", // net room stamps and basis note (was 14ed0b47)
+    "e826ac6b1d75c80f8f5d1d979604da7d392be31ae705f957ce23a33defc4b0db", // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 68cfbc56). net room stamps and basis note (was 14ed0b47)
     "523c0f5bac7ee09915107b0595039e1c4d8b3378b4269636527e638ed6efdb16",
     [
       [

@@ -335,19 +335,19 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/townhouse.arch",
     // RM9.299: fridge redrawn (was 7461e840) — DXF
-    // RM9.536: no line across a doorway; extents and view (was d4179a71) — DXF
-    "8775f6cd87d9c6239cf4696a43f674d276bac9e6555f2d408499e233e1b8428f",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8775f6cd). RM9.536: no line across a doorway; extents and view (was d4179a71) — DXF
+    "b1e5e7db22300f45624294d1caa2ce2d89dbae63a23cc5a60a3b17c2800b74e2",
     // RM9.299: fridge redrawn (was 2c7d98cb) — PDF
-    // RM9.535: no box round a doorway, page at most 14,400 pt (was 71383548) — PDF
-    "fb67d6960935bb60ab621aff2b936685bd0f4eface3bb1b024ae707b7047761d",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was fb67d696). RM9.535: no box round a doorway, page at most 14,400 pt (was 71383548) — PDF
+    "424b49b5e52710251175352be25ec524e05a35abb128eda3026ba267ab751256",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 0d50b0b1)
   [
     "examples/transit-hall.arch",
-    // RM9.536: no line across a doorway; extents and view (was f9348ac0) — DXF
-    "609c78c1200551f320216441ddf0df328ba8498248a29220f699858c2551534e",
-    // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 772616a7) — PDF
-    "8dc72a9a30c255bd52873869df68303a1aeef7a7b7ca2ef19723e2e59653aacc",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 609c78c1). RM9.536: no line across a doorway; extents and view (was f9348ac0) — DXF
+    "80b62e6468684b12b959d9d7401f3f99d0591734ca1c54e01da8c35556108912",
+    // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8dc72a9a). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 772616a7) — PDF
+    "4dc4a45d3f392f1c31719fc5ea5b4def831dd6df6f2bdd765242b0689a0e08d6",
   ],
   [
     "examples/turning-stair.arch",
@@ -675,7 +675,7 @@ const worldOf = (name: string) => {
  * Every row's PDF pages without their compression (`pdfContent`), in table order: one digest for all, so a row
  * above that moves for its content moves this one too. Measured on the tree whose rows are above (RM9.384).
  */
-const PDF_CONTENT = "380817efeabd8b4f2937b8931fffb944b492af66b591536ec67c0e0c421cac76"; // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+const PDF_CONTENT = "5c9d034814b8d6128f4beba803ddee0963f452625c56f47dbb8c3aa679592380"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {

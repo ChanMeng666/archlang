@@ -962,7 +962,8 @@ suite("a stair with both its ends in one room is read as it was", () => {
   const PINNED: ReadonlyArray<[string, string]> = [
     ["garden-house.arch", "e01686a5e4f5e98210db8e60a23d56c56abe932db7e6fb3735b9baabd8e15048"],
     ["hillside-villa.arch", "fbdde8f5037677f5e506da4cfa48930d0c2f9347fb75d115a1357a3a8c2337dc"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
-    ["townhouse.arch", "8e4277dcde810b51a9788e99736fbe52cbd573008381e4288f8eae136833c63c"],
+    // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8e4277dc)
+    ["townhouse.arch", "0cfb237de00fc3f1ac71cd55a8401c261f9d57dfea5284da6e2196e855218eef"],
     ["turning-stair.arch", "8a7dbb755ef79afdd7f531ed979373aa78b1bd8a5429b6245d3f95e57d21bcf7"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9c4345e2). RM9.516: a default sill is marked `sill_default` (was 4e85972b)
     ["two-storey.arch", "f000161f29cf41e5b45d49e07e0a7c43e44cdcf75ddcf1f18fc93ce44f960b35"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 676ef234). RM9.516: a default sill is marked `sill_default` (was 3f2be5c3)
   ];

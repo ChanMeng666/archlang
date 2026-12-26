@@ -37,8 +37,10 @@ export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: st
   ["examples/terrace-row.arch", "1beaa0371ac33df7edd07f40b8e3b739dab7bc8515c768405b5baaacf759930f"],
   ["examples/themed.arch", "9e4d8403096d85c2409837c8390efadf5cdd5fffacc7014aba7a588acaba91cd"],
   ["examples/tiny-house.arch", "5bcc005520f83275eab67ecd74cc8507f6fc1a50a1f6f3ec6b855aa77bc8b72e"],
-  ["examples/townhouse.arch", "d4179a7158339fd62a3725babeb4d644ef13392f3c347b9e5d99aee16ec919f4"],
-  ["examples/transit-hall.arch", "f9348ac08b7e7c97975ffe804e2ee1bbedda72f8dbf379d362b2c4d61e1d0eb0"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was d4179a71)
+  ["examples/townhouse.arch", "e5db60a67d1e41ed86d006ac04df22cd425999968f59aff359e9ec0fa0044c45"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was f9348ac0)
+  ["examples/transit-hall.arch", "4c84e86bf9d61e4af08c838d7ccba1a085f50cbdf628fe319855d2ab5a90609a"],
   ["examples/turning-stair.arch", "136e18ea2f0e097899f0ba42e13be68c0482d1a9426de51097a9e75069f4cbf7"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 680f5ac4)
   ["examples/two-bed.arch", "22963798c6c6ac22c27ac563dbfd0c258212687435c7a5115f7b7dff8da15f3c"],
   ["examples/two-storey.arch", "5812f588cbcfa1a3ddfd03966676db6d4aa2304df32a0f1f13dc4f466fb10907"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fddd7b21)
