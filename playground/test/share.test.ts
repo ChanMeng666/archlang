@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { compile, describe as describePlan } from "archlang";
 import { levelFromHash, linkLevel, linkLevelNote, selectPage, shortLinkLevel, withLinkLevel } from "../src/levels.js";
 import { describe, expect, it, vi } from "vitest";
+import { b64urlToBytes, srcFromHash } from "../src/share.js";
 import {
-  b64urlToBytes,
   bytesToB64url,
   encodeSrc,
   has3dFlag,
@@ -11,9 +11,8 @@ import {
   set3dFlag,
   setEditFlag,
   shareableHref,
-  srcFromHash,
   updateHash,
-} from "../src/share.js";
+} from "../src/share-write.js";
 import { KEYS } from "../src/storage.js";
 import { supportsDeflateRaw } from "./helpers.js";
 

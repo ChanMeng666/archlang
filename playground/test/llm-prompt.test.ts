@@ -13,7 +13,7 @@ import {
   MAX_CHAT_URL,
 } from "../src/llm-prompt.js";
 import { EXAMPLES } from "../src/examples.js";
-import { encodeSrc } from "../src/share.js";
+import { encodeSrc } from "../src/share-write.js";
 import { supportsDeflateRaw } from "./helpers.js";
 
 const STUDIO = `plan "Studio" {

@@ -231,7 +231,7 @@ function syncScroll(): void {
 // base64url(deflate-raw(utf8)) — the playground's `#z=` share scheme. The base64url step and
 // the edit flag are the core's `archlang/share` subpath (the same ones the playground reads);
 // the deflate step is this widget's own `CompressionStream` call, because an encoder's output is
-// its implementation's (the share subpath holds no encoder; playground/src/share.ts keeps its own).
+// its implementation's (the share subpath holds no encoder; playground/src/share-write.ts keeps its own).
 //
 // TWO CONSTRAINTS ON EDITS HERE. (1) test/share-codec.test.ts extracts this body by
 // its `async function playgroundUrl` anchor and loads it as a scratch ES module (with `source`,
@@ -242,7 +242,7 @@ function syncScroll(): void {
 //
 // `&edit` after the plan opens the playground in edit mode, the source beside the drawing:
 // a reader who presses "Open in playground" under a code pane came to change it. The
-// playground reads the plan out of the hash either way (`hasEditFlag`, playground/src/share.ts).
+// playground reads the plan out of the hash either way (`hasEditFlag`, playground/src/share-write.ts).
 async function playgroundUrl(): Promise<string> {
   const base = "https://playground.archlang.uk/";
   const utf8 = new TextEncoder().encode(source.value);

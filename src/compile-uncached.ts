@@ -16,6 +16,7 @@ import type { CompileWork } from "./compile-work.js";
 import { compileUncachedWithoutErrorCard, type StoreyLayer } from "./pipeline.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 import { siteKeepReader } from "./keep-site.js";
+import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { toIso } from "./view/iso.js";
 import { captionsIn } from "./describe/caption.js";
 import { SPOKEN } from "./describe/spoken.js";
@@ -52,6 +53,7 @@ export function compileUncached(source: string, opts: CompileOptions, work?: Com
     circulationWalks,
     IN_WORDS,
     siteKeepReader,
+    PLUGIN_CHECKS,
   );
   if (result.errors.length > 0 && opts.onError === "svg") {
     // Opt-in only: a broken plan yields a self-describing error card instead of

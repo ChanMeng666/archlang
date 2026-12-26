@@ -27,7 +27,8 @@ import { expect, type Page, test } from "@playwright/test";
 // The PLAYGROUND's canonical decoder, run here in Node: whatever the docs button mints must
 // come back through it. Requires Node ≥21.2 for `DecompressionStream("deflate-raw")`; the
 // e2e-docs CI job pins Node 22.
-import { hasEditFlag, srcFromHash } from "../../playground/src/share.js";
+import { srcFromHash } from "../../playground/src/share.js";
+import { hasEditFlag } from "../../playground/src/share-write.js";
 import { describe } from "../../src/index.js";
 import { factsText } from "../.vitepress/theme/facts-text.js";
 import {

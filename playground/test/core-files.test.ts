@@ -33,6 +33,34 @@ const reexported = (text: string, side: "exported" | "imported" = "exported") =>
       .filter((n) => n && !n.startsWith("type ")),
   );
 
+describe("the embed page's own modules (RM9.598)", () => {
+  /** The files of `playground/src` that `entry` imports statically, itself included. */
+  const reachSrc = (entry: string): Set<string> => {
+    const seen = new Set<string>();
+    const todo = [entry];
+    for (let f = todo.pop(); f !== undefined; f = todo.pop()) {
+      if (seen.has(f)) continue;
+      seen.add(f);
+      const text = readFileSync(join(REPO, "playground/src", f), "utf8");
+      for (const m of text.matchAll(/^(?:import|export)\s+(?!type\s)(?:[^;]*?\sfrom\s*)?"\.\/([^"]+)\.js";/gm)) {
+        const js = `${m[1]}.js`;
+        todo.push(existsSync(join(REPO, "playground/src", js)) ? js : `${m[1]}.ts`);
+      }
+    }
+    return seen;
+  };
+
+  it("hold what reads a link and shows a drawing, not what writes a link, words a notice or frames a sheet", () => {
+    const embed = reachSrc("embed.ts");
+    const page = reachSrc("main.ts");
+    for (const f of ["share.ts", "stage-size.js", "error-status.ts"]) expect(embed, f).toContain(f);
+    for (const f of ["share-write.ts", "stage-frame.js", "notice-core.ts"]) {
+      expect(page, `${f}: the page reads it, so the name is not stale`).toContain(f);
+      expect(embed.has(f), `embed.ts statically reaches ${f}`).toBe(false);
+    }
+  });
+});
+
 describe("coreFiles (vite.config.js's compiler chunk)", () => {
   it("is index.js, compile-path.js and compile-path.js's imports, transitively, and nothing else", () => {
     const files = {

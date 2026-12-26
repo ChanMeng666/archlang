@@ -47,16 +47,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
-import {
-  b64urlToBytes,
-  bytesToB64url,
-  encodeSrc,
-  hasEditFlag,
-  LINK_INFLATE_CAP_BYTES,
-  readHash,
-  setEditFlag,
-  srcFromHash,
-} from "../playground/src/share.js";
+import { b64urlToBytes, LINK_INFLATE_CAP_BYTES, readHash, srcFromHash } from "../playground/src/share.js";
+import { bytesToB64url, encodeSrc, hasEditFlag, setEditFlag } from "../playground/src/share-write.js";
 import { decodePayload } from "../playground/worker/share-core.js";
 import { decodePlanHash, encodePlanHash, PLAYGROUND_ORIGIN } from "../src/cli/share-codec.mjs";
 import {

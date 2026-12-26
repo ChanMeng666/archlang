@@ -62,7 +62,7 @@ import {
 import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
-import { hookGaps, pluginShapeGaps, pluginShapeMessage, type ShapeGap } from "./plugin-shape.js";
+import type { PluginChecks, ShapeGap } from "./plugin-shape-check.js";
 import type { World } from "./world.js";
 import { NULL_WORLD } from "./world.js";
 import { idToken } from "./identity.js";
@@ -144,7 +144,6 @@ import {
   stampDerived,
   stepsOf,
   wallEndsOfPoints,
-  thawed,
   yieldedWalls,
 } from "./ir/side-tables.js";
 import { drawnLotLine, lotLinePages } from "./lot-line.js";
@@ -270,31 +269,12 @@ const RESOLVE_CACHE_MAX = 32;
  * `el` marked as a plugin's shape (`_plugin`, RM9.287). Its object is the plugin's: an extensible
  * one is marked in place; a frozen or sealed one is listed beside the IR instead
  * (`frozenPluginElements`). One the core has a field of its own to write on is a writable copy by
- * then ({@link stampable}, RM9.311).
+ * then (`stampable`, `src/plugin-shape-check.ts`, RM9.311).
  */
 function markedPlugin<T extends ResolvedElement>(el: T): T {
   if (Object.isExtensible(el)) el._plugin = true;
   else frozenPluginElements.add(el);
   return el;
-}
-
-/** `el` as the core may write on it: a frozen plugin element that `e` gives a field to is copied
- *  (RM9.311), and every other one stays the plugin's own object, which it may look itself up by.
- *  `rewalled`: the built-in `rewall` runs on it. The writes are those of the resolve loop below:
- *  zone, file, `_placement` (`markPlacement`), `_idAuthored`, a derived rail; and what `settleLanding`
- *  writes on a door on a stair landing. */
-function stampable<T extends ResolvedElement>(el: T, e: Entry, rewalled: boolean): T {
-  const k = el.kind;
-  const written =
-    e.zone !== undefined ||
-    e.file !== undefined ||
-    k === "wall" ||
-    k === "room" ||
-    k === "furniture" ||
-    ((k === "door" || k === "window" || k === "opening") && (e.idAuthored || el._placement !== "relational")) ||
-    (k === "door" && el._landing !== undefined) ||
-    (k === "outdoor" && (e.idAuthored || (rewalled && el.railDerived)));
-  return written ? thawed(el) : el;
 }
 
 /** Per-level synthetic PlanNodes, memoized so the resolve memo above can hit. */
@@ -323,6 +303,12 @@ export function clearResolveCache(): void {
 interface ResolveExtras {
   /** The reader of a single-storey plan's site keeps ({@link resolveAllWith}); a storey has none. */
   siteReader?: SiteKeepReader;
+  /**
+   * What holds a plugin's results to their shape (`PLUGIN_CHECKS`, `src/plugin-shape-check.ts`; RM9.287),
+   * handed in as the reader is. Absent only from the playground's compile, which drops `plugins`
+   * (`compileWithoutErrorCard`), so no plugin's result is ever read unchecked.
+   */
+  pluginChecks?: PluginChecks;
   /**
    * On the lowest storey of a multi-storey plan whose root writes a site keep: the identity of the
    * reader the plan was handed (0 for none). The plan's keep rows are recorded beside that storey's
@@ -429,17 +415,18 @@ export function resolveWith(
   ast: PlanNode,
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
+  checks?: PluginChecks,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
   // The single-storey path returns the memoized result OBJECT itself (not a copy) — the
   // stage-memo contract is identity, not just equality (`test/stage-cache.test.ts`).
-  if (levelBlocks(ast).length === 0) return resolveCached(ast, registry, world, siteExtras(site));
-  const { ir, diagnostics } = resolveAllWith(site, ast, registry, world);
+  if (levelBlocks(ast).length === 0) return resolveCached(ast, registry, world, siteExtras(site, checks));
+  const { ir, diagnostics } = resolveAllWith(site, ast, registry, world, checks);
   return { ir, diagnostics };
 }
 
-/** The extras of a single-storey plan's one resolution: the site keeps' reader, when there is one. */
-export const siteExtras = (site: SiteKeepReader | undefined): ResolveExtras | undefined =>
-  site ? { siteReader: site } : undefined;
+/** The extras of a single-storey plan's one resolution: the site keeps' reader and the plugin checks, where handed in. */
+export const siteExtras = (site: SiteKeepReader | undefined, checks?: PluginChecks): ResolveExtras | undefined =>
+  site || checks ? { ...(site ? { siteReader: site } : {}), ...(checks ? { pluginChecks: checks } : {}) } : undefined;
 
 /**
  * Resolve a plan, honouring `level` blocks: one {@link ResolvedPlan} per storey.
@@ -462,21 +449,25 @@ export const siteExtras = (site: SiteKeepReader | undefined): ResolveExtras | un
  * package passes it (`resolveAll`, `src/resolve-full.ts`); with `undefined` a site keep is read by
  * nothing and its row says so (`evaluateSiteKeeps`, `src/keep.ts`). It is part of the memo's key only
  * for a plan whose site keeps were read (`memoisedBySiteKeeps`): any other plan has one resolution, the same object.
+ *
+ * `checks` is `PLUGIN_CHECKS` (`src/plugin-shape-check.ts`), handed in for the same reason. It is no part of
+ * the memo's key: every entry that takes plugins passes it, and the built-ins never meet it.
  */
 export function resolveAllWith(
   site: SiteKeepReader | undefined,
   ast: PlanNode,
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
+  checks?: PluginChecks,
 ): PlanResolution {
   const blocks = levelBlocks(ast);
   if (blocks.length === 0) {
-    const { ir, diagnostics } = resolveCached(ast, registry, world, siteExtras(site));
+    const { ir, diagnostics } = resolveCached(ast, registry, world, siteExtras(site, checks));
     return { ir, diagnostics, levels: [] };
   }
   const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}`;
   return memoisedBySiteKeeps(levelsCache, RESOLVE_CACHE_MAX, key, site, () =>
-    resolveLevelsImpl(site, ast, blocks, registry, world),
+    resolveLevelsImpl(site, ast, blocks, registry, world, resolveCached, levelPlanFor, checks),
   );
 }
 
@@ -602,6 +593,7 @@ export function resolveLevelsImpl(
   world: World,
   resolveStorey = resolveCached,
   storeyPlan = levelPlanFor,
+  pluginChecks?: PluginChecks,
 ): PlanResolution {
   const stampOf = (b: LevelNode): LevelStamp => ({ level: b.level, ...(b.name !== undefined ? { name: b.name } : {}) });
   const shared: Diagnostic[] = [];
@@ -641,6 +633,7 @@ export function resolveLevelsImpl(
         stepsBefore: probeSteps,
         adviceBefore: probeAdvice,
         probe: true,
+        ...(pluginChecks ? { pluginChecks } : {}),
         ...keepsBeforeOf(probeKeeps),
         ...wallsBelowOf(probes[probes.length - 1]?.ir),
       });
@@ -744,6 +737,7 @@ export function resolveLevelsImpl(
     const extras: ResolveExtras = {
       level: stampOf(b),
       storeyCount: blocks.length,
+      ...(pluginChecks ? { pluginChecks } : {}),
       ...(sheet ? { sheet, openingTags: extents[i]!.tagsAt(sheet.denom) } : {}),
       elevation: elevationOf(heightsBelow),
       heightsAuthored,
@@ -1157,8 +1151,8 @@ function resolveCached(
   world: World,
   extras?: ResolveExtras,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
-  // Extras that hold the reader alone are a plain plan's: its key is the one it has with none.
-  const { siteReader, ...rest } = extras ?? {};
+  // Extras that hold the reader and the plugin checks alone are a plain plan's: its key is the one it has with none.
+  const { siteReader, pluginChecks: _checks, ...rest } = extras ?? {};
   const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${extrasKey(Object.keys(rest).length > 0 ? rest : undefined)}`;
   return memoisedBySiteKeeps(resolveCache, RESOLVE_CACHE_MAX, key, siteReader, () =>
     resolveImpl(ast, registry, world, extras),
@@ -1600,6 +1594,7 @@ function resolveBody(
     poisonHits++; // error value: passed on (the wall's own report)
     if (wallsShort === "refusal") refusalHits++;
   };
+  const checks = extras.pluginChecks;
   /** Each plugin result refused, by statement and fault (RM9.311): the one report it has, and how
    *  many more elements of that statement it stands for. */
   const shapeReports = new Map<string, { d: Diagnostic; more: number }>();
@@ -1621,7 +1616,7 @@ function resolveBody(
       return;
     }
     const span = e.node.span;
-    const message = pluginShapeMessage(kind, gaps);
+    const message = checks!.pluginShapeMessage(kind, gaps);
     const key = JSON.stringify([e.file, span, message]);
     const held = shapeReports.get(key);
     if (held) held.more++;
@@ -1718,7 +1713,7 @@ function resolveBody(
     const deriver = owner?.yieldsWalls ? owner : registry.byKind.get(el.kind);
     if (deriver?.yieldsWalls && deriver.yieldsWalls !== BUILTIN_REGISTRY.byKind.get(deriver.kind)?.yieldsWalls) {
       const list = deriver.yieldsWalls(source) ?? [];
-      const gaps = hookGaps("yieldsWalls", list, chargeSteps, keepsBuiltinBounds, registered);
+      const gaps = checks?.hookGaps("yieldsWalls", list, chargeSteps, keepsBuiltinBounds, registered);
       if (gaps) return gaps;
       checkedWalls.set(el, list);
     }
@@ -1743,7 +1738,7 @@ function resolveBody(
       def,
       plugin
         ? (v) => {
-            const gaps = hookGaps("transform", v, chargeSteps, keepsBuiltinBounds, registered);
+            const gaps = checks?.hookGaps("transform", v, chargeSteps, keepsBuiltinBounds, registered);
             return !gaps || reject(gaps);
           }
         : undefined,
@@ -1865,10 +1860,10 @@ function resolveBody(
           // it (RM9.287, RM-D331): one missing is refused here, at the statement, and the element
           // is left out of the plan. `ctx.group()` never sees it. A refused wall or room is
           // recorded as one, so what names it or stands on it follows its report (RM9.311).
-          const shape = plugin ? pluginShapeGaps(r, def.kind, chargeSteps, keepsBuiltinBounds) : null;
-          if (!shape && plugin) {
+          const shape = plugin ? (checks?.pluginShapeGaps(r, def.kind, chargeSteps, keepsBuiltinBounds) ?? null) : null;
+          if (!shape && plugin && checks) {
             const rewalled = early.includes(i) && def.rewall === BUILTIN_REGISTRY.byKind.get("outdoor")!.rewall;
-            r = markedPlugin(stampable(r, e, rewalled));
+            r = markedPlugin(checks.stampable(r, e, rewalled));
           }
           // Openings need a declared provider's walls now. Prepare only those
           // walls on a copy, using one prepaid dependency list for this pass.
@@ -2434,7 +2429,7 @@ function resolveBody(
       if (def?.yieldsElements && def.yieldsElements !== BUILTIN_REGISTRY.byKind.get(el.kind)?.yieldsElements) {
         const saved = currentStepSite();
         stepSite(e.node.span, e.file, e.frame);
-        const gaps = hookGaps("yieldsElements", kids, chargeSteps, keepsBuiltinBounds, registered);
+        const gaps = checks?.hookGaps("yieldsElements", kids, chargeSteps, keepsBuiltinBounds, registered);
         if (gaps) {
           activeEntry = e;
           refuseShape(e, el.kind, gaps, !!e.poisoned);

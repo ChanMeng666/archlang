@@ -12,7 +12,7 @@ import { worldFor } from "./lib-world.js";
 import { siteKeepsNow } from "./site-keeps.js";
 import { exampleNameFor } from "./examples.js";
 import { buildChatPrompt, buildLlmPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
-import { createShortLink, encodeSrc, set3dFlag, shareableHref, updateHash } from "./share.js";
+import { createShortLink, encodeSrc, set3dFlag, shareableHref, updateHash } from "./share-write.js";
 import { closeMenu as closeMenuAnimated } from "./menu-motion.js";
 import { COPY_FAILED, type FlashOpts, undoable } from "./notice-core.js";
 import { mountSnapshots } from "./snapshots.js";
