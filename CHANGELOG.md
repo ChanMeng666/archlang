@@ -42,10 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It refuses a different package format before checking the fields of this one. When a positive
   `tries` allowance falls short, it reports the requested and allowed position counts.
 - The remodel example now flags a possible match when a 200 mm wall changes id and one end shifts 10 mm sideways. It previously listed one wall as demolished and the other as new (RM9.612).
-
-### Fixed
-
 - In the playground, Paths explains why it has no walk to draw on the selected storey. Long lines wrap in the phone editor. In plans with imports, local shapes and room cards still jump to their source. Library shapes leave the caret in place. Room cards explain when a room comes from an imported file or the drawing is out of date.
+- A column in the doorway or within 1 mm of either face of a straight,
+  axis-aligned wall can narrow a pedestrian door.
+  The doorway clearance and walk now use the widest uninterrupted span left at
+  the threshold. An exit with furniture inside also accounts for that column
+  when reporting how much width remains. The same column can trigger both
+  `W_PATH_TOO_NARROW` for the passage width and `W_DOORWAY_BLOCKED` for
+  the clear floor needed in front of the door (RM9.503).
 
 ## [1.80.0] - 2026-12-27
 

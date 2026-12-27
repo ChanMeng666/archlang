@@ -42,11 +42,12 @@ import {
   EXTERIOR_NODE,
   roomBox,
 } from "../../analyze.js";
-import { buildDoorAccessGraph, connectorClearWidth, leavesOf } from "../../analyze/access-graph.js";
+import { accessDigraph, buildDoorAccessGraph, connectorClearWidth, leavesOf } from "../../analyze/access-graph.js";
 import { storeyGroundOf } from "../../analyze/ground-walk.js";
 import { storeyWalkDigraph } from "../../analyze/storey-walk.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
 import { edgeConnector, narrowerLeaf } from "../../analyze/door-pair-spans.js";
+import { WALK_COLUMN } from "../../analyze/door-column-width.js";
 import { edgeNames } from "../edge-names.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
@@ -565,12 +566,12 @@ function pinchPieces(
       .map((f) => ({ f, d: distPointToRect(p, { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }) }))
       .sort((a, b) => a.d - b.d);
     const first = near[0]!;
-    if (first.f.category === "column" || first.d > min / 2) continue;
+    if (WALK_COLUMN in first.f || first.d > min / 2) continue;
     // The place is a cell's centre, so the two sides of one gap can read a cell apart.
     const other = near[1];
     const pair =
       other &&
-      other.f.category !== "column" &&
+      !(WALK_COLUMN in other.f) &&
       other.d <= min / 2 &&
       first.d + other.d < min &&
       facing(first.f, other.f, p);
@@ -830,7 +831,7 @@ function clearingWidth(e: AccessEdge, ctx: LintContext): number {
   // A `double` door passes through one leaf: both leaves must be the passable width.
   const need =
     e.kind === "door" ? edgeLeaves(e, ctx) * passableDoorWidthMm(ctx.rules) : Math.ceil(ctx.rules.minPathClearWidthMm);
-  if (e.on && need <= e.nominalWidth) return e.nominalWidth;
+  if (need <= e.nominalWidth && (e.on || shared(ctx).columnGaps?.has(e.doorId))) return e.nominalWidth;
   const grid = ctx.ir.grid;
   return grid > 0 ? Math.ceil(need / grid) * grid : need;
 }
@@ -929,12 +930,14 @@ function bottleneckDoors(
 /**
  * A connector at the width the walk read it at: an unequal pair of leaves of which furniture leaves
  * only the narrower one is that leaf's (`NavGrid.narrowLeaf`, cards RM9.519 and RM9.541), which the
- * edge's own width, the wider leaf's, does not show. Every other edge is itself.
+ * edge's own width, the wider leaf's, does not show. A column at the threshold can limit
+ * either leaf reading. The access graph itself keeps the door's intrinsic estimate.
  */
 function asRead(ctx: LintContext, e: AccessEdge): AccessEdge {
-  if (!shared(ctx).grid?.narrowLeaf?.has(e.doorId)) return e;
-  const clear = narrowerLeaf(e, connectorsById(ctx))?.clear;
-  return clear !== undefined && clear < e.estimatedClearWidth ? { ...e, estimatedClearWidth: clear } : e;
+  const { grid, columnGaps } = shared(ctx);
+  const leaf = grid?.narrowLeaf?.has(e.doorId) ? narrowerLeaf(e, connectorsById(ctx))?.clear : undefined;
+  const clear = Math.min(leaf ?? e.estimatedClearWidth, columnGaps?.get(e.doorId) ?? Infinity);
+  return clear < e.estimatedClearWidth ? { ...e, estimatedClearWidth: clear } : e;
 }
 
 /**
@@ -953,6 +956,46 @@ function endConnectorsAt(ctx: LintContext, roomId: string, width: number): Acces
   if (mine.length === 0) return null;
   if (Math.round(maxOf(mine.map((e) => e.estimatedClearWidth))) !== width) return null;
   return mine.filter((e) => Math.round(e.estimatedClearWidth) === width);
+}
+
+/**
+ * A door between two halls can hold a bedroom-to-bath route without touching either end room.
+ * Find a column pinch on one indoor way that carries the reading. It must be the same doorway
+ * on every such way if taking it out disconnects the rooms. Never infer that from width alone.
+ * One adjacency list per storey, at most two linear searches per matching route.
+ */
+function columnOnRoute(ctx: LintContext) {
+  const gaps = shared(ctx).columnGaps;
+  if (!gaps) return undefined;
+  const widths = new Set([...gaps.values()].map(Math.round));
+  const edges = ctx
+    .access()
+    .edges.filter((e) => !e.exterior)
+    .map((e) => asRead(ctx, e));
+  const graph = accessDigraph(
+    ctx.rooms.map((r) => r.id),
+    edges,
+  );
+  return (from: string, to: string, width: number): string | undefined => {
+    if (!widths.has(width)) return undefined;
+    // null means connected without a matching column pinch, undefined means disconnected.
+    const cross = (without?: string): string | null | undefined => {
+      const reached = new Map<string, string | null>([[from, null]]);
+      for (const [room, via] of reached) {
+        if (room === to) return via;
+        for (const { to: next, w: e } of graph.out(room)) {
+          if (reached.has(next) || e.doorId === without) continue;
+          const clear = Math.round(e.estimatedClearWidth);
+          if (clear < width) continue;
+          const pinch = clear === width && gaps.get(e.doorId) === e.estimatedClearWidth;
+          reached.set(next, pinch ? e.doorId : via);
+        }
+      }
+      return undefined;
+    };
+    const door = cross();
+    return door && cross(door) === undefined ? door : undefined;
+  };
 }
 
 /** One candidate set's identity: its connector ids, sorted. The ONE key this module uses. */
@@ -993,9 +1036,11 @@ const setKey = (set: readonly AccessEdge[]): string =>
  */
 function attributeBottlenecks(
   ctx: LintContext,
-  widthOf: ReadonlyMap<string, number>,
+  { widthOf, sealed }: { widthOf: ReadonlyMap<string, number>; sealed: ReadonlyMap<string, number> },
   warnedRooms: readonly string[],
   view: View,
+  /** Where a column sets the width on the door path, for identifying repeat reports only. */
+  columnPinches: Map<string, string>,
   /** The run's measures, when the caller shares one count across two views (PS0.10). */
   measures?: { left: number; storeys: number },
   /** What the reading this re-measures went round, and the rooms it did not cross. */
@@ -1026,12 +1071,24 @@ function attributeBottlenecks(
         : { ...e, estimatedClearWidth: Number.POSITIVE_INFINITY },
     );
   const tree = bottleneckDoors(ctx, widthOf, edges);
+  const gaps = shared(ctx).columnGaps;
   const candidates = new Map<string, AccessEdge[][]>();
   for (const roomId of warnedRooms) {
     const w = widthOf.get(roomId);
     if (w === undefined) continue;
     const path = tree(roomId)?.filter((e) => doorIds.has(e.doorId));
     const atW = (path ?? []).filter((e) => Math.round(e.estimatedClearWidth) === w);
+    // The walk and its widest door path agree. Keep the identity of the obstruction even
+    // when widening a leaf would not clear it. Never treat a post as proof of a widening fix.
+    if (gaps && atW.length && atW.every((e) => gaps.get(e.doorId) === e.estimatedClearWidth)) {
+      // In a chain of tied doors, the room owns the last one. A room farther down the
+      // chain listed first must not retire the earlier door's warning as well.
+      columnPinches.set(roomId, atW.at(-1)!.doorId);
+      continue;
+    }
+    // A blocked room participates only in recognising a seal. A measured zero can instead
+    // be a leaf no wider than its allowance, for which widening is still worth trying.
+    if (sealed.has(roomId)) continue;
     const under = (path ?? []).filter((e) => e.estimatedClearWidth < min);
     const own = edges.filter(
       (e) => doorIds.has(e.doorId) && e.between.includes(roomId) && Math.round(e.estimatedClearWidth) === w,
@@ -1454,12 +1511,11 @@ export const pathTooNarrow: LintRule = {
     const flights = narrowArrivals(ctx, min);
     const roomById = new Map(rooms.map((r) => [r.id, r]));
     const out: Diagnostic[] = [];
-    // One warning per room: entrance-walk pinches first, then a key route's pinch on a
-    // from-room not already flagged (dedupe deterministically — rooms, then routes).
+    // Entrance walks first, then key routes. A room's column pinch does not account
+    // for a still narrower place on a route starting there.
     const warned = new Set<string>();
     // One warning per bottleneck OPENING too. A walk or route whose pinch is connectors that
-    // an earlier warning already named is the same defect and is withdrawn; it still counts
-    // as warned, so the set of warnings is always a subset of the one-per-room set above.
+    // an earlier warning already named is the same defect and still counts as warned.
     const reported = new Set<string>();
     const already = (doors: readonly AccessEdge[] | null): boolean =>
       doors?.every((e) => reported.has(e.doorId)) ?? false;
@@ -1497,9 +1553,20 @@ export const pathTooNarrow: LintRule = {
     // What the measured walk from the main entrance does not reach (a seal, or no route at all).
     const unreached = new Set(rooms.filter((r) => !facts.walk.has(r.id)).map((r) => r.id));
     const blockedOf = (id: string) => (own.has(id) ? seals.full : seals.walk).get(id);
+    // A fully covered door admits no seed, so its zero is in blocked rather than rooms.
+    // Only a zero on the door path too can identify the same seal in another room.
+    const hasGaps = shared(ctx).columnGaps !== undefined;
     const warnedIn = (fs: ReadonlyMap<string, { bottleneckClearWidthMm: number }>, seal: ReadonlyMap<string, number>) =>
-      rooms.filter((r) => !seal.has(r.id) && (fs.get(r.id)?.bottleneckClearWidthMm ?? min) < min).map((r) => r.id);
-    const widths = (c: CirculationModel) => new Map(c.rooms.map((rc) => [rc.roomId, rc.bottleneckClearWidthMm]));
+      rooms
+        .filter((r) =>
+          seal.has(r.id) ? hasGaps && seal.get(r.id) === 0 : (fs.get(r.id)?.bottleneckClearWidthMm ?? min) < min,
+        )
+        .map((r) => r.id);
+    const widths = (c: CirculationModel, sealed: ReadonlyMap<string, number>) => {
+      const widthOf = new Map(c.rooms.map((rc) => [rc.roomId, rc.bottleneckClearWidthMm]));
+      if (hasGaps) for (const [id, w] of sealed) if (w === 0) widthOf.set(id, 0);
+      return { widthOf, sealed };
+    };
     // ONE count of re-measures for both views (MAX_ATTRIBUTION_MEASURES per run). The walk from the
     // main entrance is attributed first: its pinches are what PS0.10 judges. The rooms judged by
     // their own door alone take what is left in the full view, and a room neither can afford gets
@@ -1517,19 +1584,22 @@ export const pathTooNarrow: LintRule = {
       if (widened === undefined) widened = readingsWithRunsWidened(ctx, min, walk, measures);
       return (widened?.get(roomId) ?? 0) >= min;
     };
+    const columnPinches = new Map<string, string>();
     const namedWalk = attributeBottlenecks(
       ctx,
-      widths(circ),
+      widths(circ, seals.walk),
       warnedIn(facts.walk, seals.walk).filter((id) => !own.has(id) && !(emptied && reachIn.has(id))),
       walk,
+      columnPinches,
       measures,
     );
     const namedEmpty = emptied?.model
       ? attributeBottlenecks(
           ctx,
-          widths(emptied.model),
+          widths(emptied.model, seals.walk),
           warnedIn(facts.walk, seals.walk).filter((id) => reachIn.has(id)),
           walk,
+          columnPinches,
           measures,
           emptied.ground,
         )
@@ -1538,9 +1608,10 @@ export const pathTooNarrow: LintRule = {
       own.size > 0
         ? attributeBottlenecks(
             ctx,
-            widths(circFull),
+            widths(circFull, seals.full),
             warnedIn(facts.full, seals.full).filter((id) => own.has(id)),
             full,
+            columnPinches,
             measures,
           )
         : null;
@@ -1638,6 +1709,14 @@ export const pathTooNarrow: LintRule = {
         (u) => u.roomId === id && (u.reason === "no_threshold" || u.reason === "unreachable"),
       ) ?? false;
     for (const r of rooms) {
+      const columnDoor = columnPinches.get(r.id);
+      if (columnDoor !== undefined) {
+        if (reported.has(columnDoor)) {
+          warned.add(r.id);
+          continue;
+        }
+        reported.add(columnDoor);
+      }
       const wayIn = blockedOf(r.id);
       if (wayIn !== undefined) {
         warned.add(r.id);
@@ -1745,15 +1824,29 @@ export const pathTooNarrow: LintRule = {
                   ],
       });
     }
+    const routeDoor = circ.routes.length ? columnOnRoute(ctx) : undefined;
     for (const rt of circ.routes) {
-      if (rt.bottleneckClearWidthMm >= min || warned.has(rt.fromRoomId)) continue;
+      const w = rt.bottleneckClearWidthMm;
+      if (w >= min) continue;
+      if (warned.has(rt.fromRoomId)) {
+        if (!columnPinches.has(rt.fromRoomId) || w >= (factOf(rt.fromRoomId)?.bottleneckClearWidthMm ?? 0)) continue;
+      }
       const from = roomById.get(rt.fromRoomId);
       if (!from) continue;
       const to = roomById.get(rt.toRoomId);
       warned.add(rt.fromRoomId);
-      // A route through an end room's connectors that an earlier warning already named.
-      const w = rt.bottleneckClearWidthMm;
-      if (already(endConnectorsAt(ctx, rt.toRoomId, w)) || already(endConnectorsAt(ctx, rt.fromRoomId, w))) continue;
+      // A tighter door after a column may have no widening hint. If the destination
+      // already warned at this width and has just one connector that passes it, both
+      // readings necessarily cross that door.
+      const ends = endConnectorsAt(ctx, rt.toRoomId, w);
+      if (already(ends) || already(endConnectorsAt(ctx, rt.fromRoomId, w))) continue;
+      if (hasGaps && ends?.length === 1 && warned.has(rt.toRoomId) && factOf(rt.toRoomId)?.bottleneckClearWidthMm === w)
+        continue;
+      const id = routeDoor?.(rt.fromRoomId, rt.toRoomId, w);
+      if (id !== undefined) {
+        if (reported.has(id)) continue;
+        reported.add(id);
+      }
       const gap = openRunPinch(ctx, walk, rt.toRoomId, w, min, rt.fromRoomId);
       if (gap && !firstOf(gap)) continue;
       out.push({
