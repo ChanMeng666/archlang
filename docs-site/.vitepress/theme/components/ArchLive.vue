@@ -289,6 +289,13 @@ const initialHref = example?.href
   ? `${example.href}&${PLAYGROUND_EDIT_FLAG}`
   : served?.querySelector(".archlive-open")?.getAttribute("href");
 const openHref = ref(initialHref ?? srcUrl());
+// Apply the selection to every kind of edit link, including the synchronous one
+// shown before compression completes. Leave the plan encoder independent of the view.
+const editHref = computed(() => {
+  const n = Number(props.level);
+  const valid = Number.isSafeInteger(n) && String(n) === String(props.level);
+  return valid ? `${openHref.value}&level=${n}` : openHref.value;
+});
 let hrefTimer: ReturnType<typeof setTimeout> | undefined;
 let hrefTicket = 0;
 async function refreshHref(): Promise<void> {
@@ -393,7 +400,7 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
           <!-- `plan-open`: a control, not a prose link, so doc-pages.css's prose-link rules leave it be. -->
           <a
             class="archlive-open plan-open"
-            :href="openHref"
+            :href="editHref"
             target="_blank"
             rel="noopener"
             @pointerenter="refreshHref"

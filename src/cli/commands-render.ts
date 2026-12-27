@@ -37,6 +37,7 @@ import {
   RESIDENT,
   baseDirOf,
   defaultOut,
+  echoList,
   emitDiagnosticsHuman,
   emitJson,
   endsInSeparator,
@@ -950,7 +951,7 @@ async function renderBlock(
   const error = !valid
     ? "level= needs a whole storey number, for example level=2"
     : r.levels.length
-      ? `level="${level}" is not a storey of this plan`
+      ? `level="${level}" is not a storey of this plan (its levels are ${echoList(r.levels)})`
       : `level="${level}" cannot be drawn because this plan has no level blocks`;
   if (!args.json) io.stderr.write(`error: block ${b.index + 1}: ${error}\n`);
   return { ...r, error };

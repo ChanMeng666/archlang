@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyFixes, compile, describe as describePlan, lint } from "../src/index.js";
+import { applyFixes, compile, describe as describePlan, lint, lintWithCoverage } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import type { RDim } from "../src/ir.js";
 import { format } from "../src/format.js";
@@ -301,6 +301,23 @@ describe("W_DIM_OVERLAP — two hand dims drawn on top of each other", () => {
       expect(over(fixed)).toEqual([]);
     },
   );
+
+  it("reports the single-storey hint limit without dropping the remaining collisions", () => {
+    const crowded = (n: number) => {
+      const dims = "dim (0,0)->(9000,0) offset 400\n".repeat(n);
+      const result = lintWithCoverage(`plan "Crowded" { ${dims} }`);
+      const warnings = result.diagnostics.filter((d) => d.code === "W_DIM_OVERLAP");
+      expect(warnings).toHaveLength(n - 1);
+      const family = result.coverage!.families.find((f) => f.family === "annotation")!;
+      return { warnings, skips: family.skipped?.filter((s) => s.reason === "hint-budget") ?? [] };
+    };
+    expect(crowded(3).skips).toEqual([]);
+    const { warnings, skips } = crowded(200);
+    expect(skips).toEqual([expect.objectContaining({ why: expect.stringContaining("offset search") })]);
+    expect(warnings[0]!.fixes).toHaveLength(1);
+    expect(warnings.at(-1)).not.toHaveProperty("fixes");
+    expect(warnings.at(-1)!.hints![0]).toContain("reached its step limit");
+  }, 30_000);
 
   it("reserves the one safe edit of a shared statement on both storeys", () => {
     const src = `plan "Paired" {

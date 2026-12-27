@@ -97,7 +97,7 @@ Each `lint` warning code has one, declared by its rule; `explain` returns it as 
 The command-line tool `archlang` (the npm package `@chanmeng666/archlang`, installed separately; CLI reference: https://archlang.uk/cli) also has these commands, which no MCP tool serves:
 
 - `archlang batch`: render many .arch files in one call, concurrently
-- `archlang md`: render every ```arch block in a Markdown file and rewrite to image links
+- `archlang md`: render Markdown arch fences as image links, drawing the lowest storey by default. Put level=2 on a fence to select a declared storey. A missing level, including level=1 on a plan without level blocks, is an error (exit 3)
 - `archlang preview`: render a PNG you can look at (zero-install where the optional binary is present)
 - `archlang watch`: recompile on save (interactive)
 - `archlang takeoff`: quantities as csv or md
