@@ -450,6 +450,9 @@
     {"id":"RM-D447","question":"要拆的墙接在保留的墙后面时，虚线从哪里画起（RM9.600）","ruling":"所有者同意（2026-12-26）：","section":"§6.169","anchor":"rm-d447","supersedes":[],"supersededBy":[]},
     {"id":"RM-D448","question":"#1980 工业提升门何时开始做（RM9.340）","ruling":"所有者决定（2026-12-26）：","section":"§6.169","anchor":"rm-d448","supersedes":[],"supersededBy":[]},
     {"id":"RM-D449","question":"要不要发 1.79.0","ruling":"所有者同意（2026-12-26）：","section":"§6.169","anchor":"rm-d449","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D450","question":"#2453 让两份 ADR 的两句话过时，要不要改（RM2.3）","ruling":"所有者同意（2026-12-26）：","section":"§6.169","anchor":"rm-d450","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D450","question":"#2453 让两份 ADR 的两句话过时，要不要改（RM2.3）","ruling":"所有者同意（2026-12-26）：","section":"§6.169","anchor":"rm-d450","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D451","question":"弧墙上的门用径向还是平行门框（RM9.625，#2500）","ruling":"受托（2026-12-27）：","section":"§6.169","anchor":"rm-d451","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D452","question":"ADR 0027 要不要写明保留方头的墙端（RM9.609）","ruling":"受托（2026-12-27，同一句话）：","section":"§6.169","anchor":"rm-d452","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D453","question":"vitest 4 什么时候升（RM9.599）","ruling":"受托（2026-12-27，同一句话）：","section":"§6.169","anchor":"rm-d453","supersedes":[],"supersededBy":[]}
   ]
 }

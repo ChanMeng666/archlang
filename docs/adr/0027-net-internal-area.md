@@ -258,7 +258,9 @@ as touching, not columns.
   is as long as it.
 - Standing and demolished walls are read as two sets, as for corners, but a demolished end looks at the
   standing walls beside it too, as they are drawn: it ran into them. A demolished end that carries on in line
-  from a standing wall's own end stops on that end: the dashes begin where the standing wall stops. One that runs
+  from a standing wall's own end stops on that end: the dashes begin where the standing wall stops. That holds
+  for a free standing end; one that keeps its cap, such as for an exterior wall of the storey below, is drawn half
+  its thickness into the demolished wall, and the demolished end keeps its own cap. One that runs
   into a standing wall's side still keeps its cap (owner ruling, 2026-12-26). A standing end never looks
   at a demolished wall. On the storey below a standing wall meets the standing walls, and a demolished one any.
 - A wall written twice, from the same end, from the other, or again in parts, is one wall and closes nothing
