@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EXIT } from "../src/cli/io.js";
+import { buildManifest } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 
 /** EH1.18: `impact` cannot compare a broken side, so it exits 2. AF6: `fmt` refuses one, still verbatim, and exits 2 too. */
@@ -158,16 +159,19 @@ describe("command usage before opening files", () => {
   });
 
   it("single-file commands refuse a second file in either order, even ahead of a read failure", async () => {
-    for (const cmd of ["validate", "compile", "describe", "fmt", "markdown", "import", "fix", "reroll"]) {
-      const flags = cmd === "fmt" || cmd === "reroll" ? ["--write", "--json"] : ["--json"];
-      for (const files of [
-        ["good.arch", "bad.arch"],
-        ["bad.arch", "good.arch"],
-        ["missing.arch", "good.arch"],
-      ]) {
-        const err = await refuse([cmd, ...files, ...flags]);
-        expect(err).toContain("one file");
-        expect(err).toContain(files[1]!);
+    for (const command of buildManifest("0.0.0").commands) {
+      if (command.input === "none" || ["batch", "diff", "explain"].includes(command.name)) continue;
+      for (const cmd of [command.name, ...(command.aliases ?? [])]) {
+        const flags = cmd === "fmt" || cmd === "reroll" ? ["--write", "--json"] : ["--json"];
+        for (const files of [
+          ["good.arch", "bad.arch"],
+          ["bad.arch", "good.arch"],
+          ["missing.arch", "good.arch"],
+        ]) {
+          const err = await refuse([cmd, ...files, ...flags]);
+          expect(err).toContain("one file");
+          expect(err).toContain(files[1]!);
+        }
       }
     }
   });

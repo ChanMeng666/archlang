@@ -43,7 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extra files on single-file commands, invalid render sizes, counts and character sets, and invalid
   completion offsets. `fmt` and `reroll` reject `--write` on stdin. `transform`, `finish`, `fix`, `repair`
   and `new` reject `-o -` with `--json`, and `repair --json` also rejects a named output. Backups keep
-  the original bytes, and `fix` stops counting passes when the text stays the same (RM9.639).
+  the original bytes. CLI and MCP `fix` count only edits that change the text and stop when a pass
+  leaves it unchanged. For values starting with `-` other than negative numbers or a lone `-`, use
+  `--flag=value` (for example, `--out=-draft.svg`). Passing these values as separate arguments now
+  exits with code 3. Empty `--facts`, `--select`, `--room`, `--zone` and `--code` values also exit
+  with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
+  (RM9.639).
 
 ## [1.80.0] - 2026-12-27
 

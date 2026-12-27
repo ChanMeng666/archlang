@@ -94,8 +94,7 @@ export function cmdNew(args: Args, io: CliIo): number {
       all.map((t) => t.name),
     );
     const mean = hint === null ? "" : `did you mean "${hint}"? `;
-    const what = name === "" ? "--template needs a name" : `unknown template "${name}"`;
-    const reason = `${what} (${mean}\`${CLI_NAME} new --list\` prints them all)`;
+    const reason = `unknown template "${name}" (${mean}\`${CLI_NAME} new --list\` prints them all)`;
     if (args.json) {
       emitJson(io, { ok: false, error: reason }, "arguments");
       return EXIT.USAGE;

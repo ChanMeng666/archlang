@@ -227,8 +227,10 @@ export interface Args {
   valueError?: string;
   /** Value-taking flags given more than once (the last value stands): `edit` refuses them. */
   repeatedFlags?: string[];
-  /** Tokens that look like flags but this command does not accept — `main` exits 3 on any. */
+  /** Rejected tokens, including the `--flag=` marker for an empty number. */
   unknownFlags?: string[];
+  /** First actual unknown option for spelling suggestions, excluding empty-number markers. */
+  firstUnknownFlag?: string;
 }
 
 /** How a flag token is parsed: which {@link Args} field it fills, and with what. */
@@ -346,13 +348,27 @@ export function allowedFlags(command: ManifestCommand): string[] {
   return names.flatMap((n) => [n, ...Object.keys(FLAG_KEYS[n]?.forms?.[command.name] ?? {}).map((w) => `${n}=${w}`)]);
 }
 
+/** A separate option-looking word stays an option. Show how to pass it literally instead. */
+function missingValue(name: string, next: string | undefined, command?: ManifestCommand): string {
+  const reason = name === "--overlay" ? "--overlay needs a name" : `${name} needs a value`;
+  if (next === undefined) return reason;
+  const flag = name.startsWith("--") ? name : command?.flags.find((f) => f.alias === name)?.flag;
+  if (!flag) return reason;
+  // Keep the example short and avoid suggesting a shell command with unquoted metacharacters.
+  const example = /^[\w./-]{1,80}$/.test(next) ? next : "-name";
+  return `${reason}. Write \`${flag}=${example}\` for a value that starts with \`-\``;
+}
+
 /** Render options are shared by several commands. Transform's decimal --scale is a separate key. */
 function invalidValue(key: keyof Args, name: string, raw: string, value: string | number): string | undefined {
   if (typeof value === "string") {
     if (key === "charset" && raw !== "ascii" && raw !== "unicode")
       return `${name} needs ascii or unicode, got "${displayName(raw)}"`;
-    // Empty paths from shell expansion or --flag= must not reach the filesystem.
-    if (raw === "" && ["o", "graph", "intent", "brief", "against", "section"].includes(key))
+    // An empty path or filter can silently skip a check or hide its diagnostics.
+    if (
+      raw === "" &&
+      ["o", "graph", "intent", "brief", "against", "section", "facts", "select", "room", "zone", "code"].includes(key)
+    )
       return `${name} needs a value`;
     if (raw === "" && key === "template") return `--template needs a name (\`${CLI_NAME} new --list\` prints them all)`;
     return undefined;
@@ -405,21 +421,22 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
           // A trailing --for already has a dedicated exit-3 response with the available topics.
           if (raw === undefined && spec.key === "contextFor") res.contextFor = "";
           else {
-            res.valueError ??= name === "--overlay" ? "--overlay needs a name" : `${name} needs a value`;
+            res.valueError ??= missingValue(name, raw, command);
             // Direct command callers also check for an own property (e.g. --expected-hash).
             bag[spec.key] = undefined;
           }
           continue;
         }
         if (eq < 0) i++;
-        const value = spec.kind === "number" ? Number(raw) : raw;
-        res.valueError ??= invalidValue(spec.key, name, raw, value);
         // `--level=` and `--level ""`: `Number("")` is 0, which would write storey 0 unasked.
         if (spec.kind === "number" && raw.trim() === "") {
+          res.valueError ??= `${name} needs a value`;
           res.unknownFlags ??= [];
           res.unknownFlags.push(`${name}=`);
           continue;
         }
+        const value = spec.kind === "number" ? Number(raw) : raw;
+        res.valueError ??= invalidValue(spec.key, name, raw, value);
         const prev = base?.repeatable === true ? bag[spec.key] : undefined;
         if (base?.repeatable !== true && Object.hasOwn(bag, spec.key)) {
           res.repeatedFlags ??= [];
@@ -434,6 +451,7 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
     if (a !== "-" && a.startsWith("-")) {
       res.unknownFlags ??= [];
       res.unknownFlags.push(a);
+      res.firstUnknownFlag ??= a;
     } else res._.push(a);
   }
   return res;
