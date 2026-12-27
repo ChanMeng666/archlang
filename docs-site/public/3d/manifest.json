@@ -857,18 +857,18 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "defec0d86654a6548d545039ee1cc5517836e47f240e0786f5f8afd15049ff51",
+          "frameSha256": "d1f4bd274fe73bc33b96e0869d8be39629ce50e1c4cac1dedc45c318f12fafb4",
           "webpQuality": 0.9,
           "environment": {
-            "platform": "win32",
+            "platform": "linux",
             "arch": "x64",
-            "chromium": "156.0.8078.4"
+            "chromium": "156.0.8078.79"
           }
         }
       ],
       "glb": {
-        "sha256": "bf6784280539e9a636cdd64ec5a7a42a2ea9dc8c3a575604df0d6ba4b97952ff",
-        "contentSha256": "5ec7748e5ad438cc6287e90201ef20c147be72053040aa07d484a0f60b1f9316",
+        "sha256": "5272e84a254e5c37abbc65868a490ed646dad842ed9ed2c9b2f3051294f0a271",
+        "contentSha256": "41ad27cad6fdb0af8241ea1c9b44d8da17a75630492169de3ba12dd9bae0073e",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -879,33 +879,33 @@
         "width": 1600,
         "height": 1131,
         "sheet": true,
-        "sha256": "b7f458a4410c0fb9e8066a04622c8e48edb2ee5d80f39dcfed3de3784b0a6703",
-        "pixelsSha256": "2e6bd332e80ca92dbf49e4b50eb67bff6eeef248ea12cb9b9ca133b339367413"
+        "sha256": "ed185d8a33400255fa65c5d36837b6a5934cbcd2ce5544e20f2928d3fc5c44df",
+        "pixelsSha256": "660b037d8d86ac2298d3addf2de286003f36ed175c777a20cb72d4b7105e0152"
       },
       "files": [
         {
           "path": "library.poster.webp",
-          "bytes": 95390,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 95354,
+          "archlang": "1.80.0",
+          "archlang3d": "0.18.0"
         },
         {
           "path": "library.poster.png",
-          "bytes": 285979,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 285589,
+          "archlang": "1.80.0",
+          "archlang3d": "0.18.0"
         },
         {
           "path": "library.glb",
-          "bytes": 690692,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 683396,
+          "archlang": "1.80.0",
+          "archlang3d": "0.18.0"
         },
         {
           "path": "library.plan.png",
-          "bytes": 160644,
-          "archlang": "1.79.0",
-          "archlang3d": "0.17.0"
+          "bytes": 160566,
+          "archlang": "1.80.0",
+          "archlang3d": "0.18.0"
         }
       ]
     },
