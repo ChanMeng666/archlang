@@ -3007,10 +3007,12 @@ below the bottom chains, which lists every wall thickness of the storey:
 
 `Wall thickness: exterior 200 · interior 100, 150`
 
-Exterior walls come first, then `partition` walls as "interior", then any other
-category by the name you gave it. Sloped and curved walls are listed too; a wall
-marked `status demolish` is not. The line starts at the building's left corner, or
-just past the first axis line there, and breaks at a `·` when it does not fit before
+Exterior walls come first. The next group, "interior", lists both `partition` and
+`interior` walls. Each group lists a thickness once, even when two values round to
+the same figure. Other categories follow in source order under the names you gave
+them. The line includes sloped and curved walls and omits walls marked `status demolish`.
+It starts at the building's left corner or just past the first axis line there.
+It breaks at a `·` when it does not fit before
 the next axis line. In a garden that fills the place below the chains it goes under
 the drawing. On a `paper` sheet with no height left for it, it stands at the left end of the
 overall dimension's row instead, so it never makes the page outgrow its paper and

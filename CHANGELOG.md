@@ -109,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exits with code 3. Empty `--facts`, `--select`, `--room`, `--zone` and `--code` values also exit
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
+- The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
 
 ## [1.80.0] - 2026-12-27
 
