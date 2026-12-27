@@ -10,7 +10,7 @@ import { compile } from "./compiler.js";
 import { KEEP_MEASURES } from "./keep-measures-core.js";
 import { copyText, TextNotReady } from "./copy-text.js";
 import { worldFor } from "./lib-world.js";
-import { siteKeepsNow } from "./site-keeps.js";
+import { siteKeepsNow, terrainUnchecked } from "./site-keeps.js";
 import { exampleNameFor } from "./examples.js";
 import { buildChatPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
 import { createShortLink, encodeSrc, set3dFlag, shareableHref, updateHash } from "./share-write.js";
@@ -381,17 +381,19 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   /**
    * The full paste-ready prompt (source + facts + diagnostics) for the current plan: the text, or,
    * while `describe()`, or the fix texts of a plan with diagnostics, are not in yet, a promise of it.
-   * Either way it is the plan as it is now.
+   * A survey that could not be checked cannot supply a complete prompt.
    */
-  function llmPrompt(): string | Promise<string> {
+  function llmPrompt(): string | Promise<string> | undefined {
     const source = getSource();
     // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
     const world = worldFor(source);
-    const { diagnostics } = compile(source, world, siteKeepsNow(), undefined, KEEP_MEASURES);
+    const site = siteKeepsNow();
+    const { diagnostics, ast } = compile(source, world, site, undefined, KEEP_MEASURES);
+    if (terrainUnchecked(ast, site)) return undefined;
     const prompt = ({ describe, llmPromptText }: Describes, texts: FixText | undefined) =>
       llmPromptText({
         source,
-        facts: describe(source, world, siteKeepsNow()),
+        facts: describe(source, world, site),
         diagnostics: texts ? (diagnostics ?? []).map((d) => texts.diagnosticToJson(source, d)) : [],
       });
     const core = getCore();
@@ -410,6 +412,10 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   async function copyPrompt(): Promise<boolean> {
     try {
       const prompt = llmPrompt();
+      if (prompt === undefined) {
+        flash("Couldn't copy the prompt because terrain checks did not load. Reload the page to try again.");
+        return false;
+      }
       const copied = copyText(prompt);
       if (typeof prompt === "string") await copied;
       else {

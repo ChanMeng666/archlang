@@ -7,7 +7,7 @@
  * Held here: handed the reader, the two playground entries give `compile()`'s and `describe()`'s
  * results byte for byte over the same plans; handed none, no site keep is ever said to hold (each
  * row is `holds: false`, `unknown: ["not-loaded"]`, and one written `hard` is reported as not
- * checked), while the drawing, the errors and every plan with no site keep are what they were; and
+ * checked), while the drawing, the errors and every plan with no site keep or terrain are what they were; and
  * the files those two build entries reach hold neither the reader nor the wrappers that hand it in.
  */
 import { readFileSync } from "node:fs";
@@ -133,7 +133,40 @@ suite("through the memos, in either order, each entry gets its own answer", () =
     }
   });
 
-  it("a plan with no site keep has one result and one resolution, whoever asks", () => {
+  it.each(["bare", "full"])("a survey keeps checked and unchecked results apart, %s first", (first) => {
+    const outside = "  site { terrain { tri (0,0,0) (4000,0,0) (0,4000,0) } }";
+    for (const src of [plan(outside, HOUSE), plan(outside, "  level 1 {", HOUSE, "  }", "  level 2 {", HOUSE, "  }")]) {
+      clearCache();
+      const bare = () => compileWithoutErrorCard(src);
+      if (first === "bare") expect(bare().diagnostics).toEqual([]);
+      const read = compile(src);
+      expect(read.diagnostics.map((d) => d.code)).toEqual(["W_TERRAIN_MISSES_PLAN"]);
+      expect(bare().diagnostics).toEqual([]);
+      expect(bare().svg).toBe(read.svg);
+      expect(compileWithoutErrorCard(src, {}, siteKeepReader)).toBe(read);
+    }
+  });
+
+  it("a reader arriving after the preview measures the ground on both storeys", () => {
+    const src = plan(
+      "  site { street north terrain { tri (0,0,0) (4000,0,400) (0,4000,0) } }",
+      "  level 1 { wall id=a exterior thickness 100 { (0,0) (4000,0) } }",
+      "  level 2 { wall id=b exterior thickness 100 { (2000,1000) (1000,1000) } }",
+    );
+    clearCache();
+    const bare = compileWithoutErrorCard(src);
+    expect(bare.errors).toEqual([]);
+    const facts = describeWithoutClearHeights(src, {}, siteKeepReader);
+    // z = x / 10, including the two boundary vertices on the first floor.
+    expect(facts.levels?.map((l) => l.heights?.walls[0]?.ground_at)).toEqual([
+      [0, 400],
+      [200, 100],
+    ]);
+    expect(json(facts)).toBe(json(describe(src)));
+    expect(compiled(bare)).toBe(compiled(compile(src)));
+  });
+
+  it("a plan with no site keep or survey has one result and one resolution, whoever asks", () => {
     for (const src of [plan(LOT, HOUSE), storeys(), plan(LOT, HOUSE, "  keep fixed h.left at 0")]) {
       clearCache();
       const bare = compileWithoutErrorCard(src);
@@ -295,7 +328,7 @@ suite("the site keeps' reader is on no path that only draws or describes", () =>
     (entry) => {
       const files = reach(entry);
       expect(files).toContain("src/keep.ts");
-      for (const f of ["src/keep-site.ts", "src/analyze/site-metrics.ts", "src/resolve-full.ts"])
+      for (const f of ["src/keep-site.ts", "src/terrain.ts", "src/analyze/site-metrics.ts", "src/resolve-full.ts"])
         expect(files, f).not.toContain(f);
     },
   );
@@ -303,5 +336,7 @@ suite("the site keeps' reader is on no path that only draws or describes", () =>
   it("the compiler's entry does not reach the rows no compile reads, and the reader's own entry reaches the reader", () => {
     expect(reach("src/compile-path.ts")).not.toContain("src/keep-rows.ts");
     expect(reach("src/site-keeps-path.ts")).toContain("src/keep-site.ts");
+    expect(reach("src/site-keeps-path.ts")).toContain("src/terrain.ts");
+    expect(reach("src/keep-measures-path.ts")).toContain("src/keep-clear.ts");
   });
 });

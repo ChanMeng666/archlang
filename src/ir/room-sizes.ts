@@ -1,11 +1,11 @@
 /**
  * The second line of a rectangular room's stamp (`dims auto rooms clear`).
  * The step meter pays for the storey scans, cuts, open lengths, coverage sorts
- * and stamps. wallScan and roomWallCuts meter their own searches.
+ * and stamps. wallBodies and roomWallCuts meter their own searches.
  */
 import type { Diagnostic } from "../diagnostics.js";
 import { chargeSteps, DIAGNOSTIC_STEPS } from "../expr.js";
-import { type FaceRun, halfOf, roomWallCuts, runAxis, wallScan, type WallScan } from "../keep.js";
+import { type FaceRun, halfOf, roomWallCuts, runAxis, wallBodies, type WallScan } from "../keep.js";
 import { fmtHalfLattice } from "../num-format.js";
 import { sortSteps } from "../room-tiling.js";
 import type { ResolvedElement, RRoom, RWall } from "./types.js";
@@ -124,7 +124,7 @@ export function dimensionRooms(
   let missed = 0;
   for (const r of elements) {
     if (!isRectRoom(r)) continue;
-    scan ??= wallScan({ walls: walls.filter((w) => w.status !== "demolish" && !w._derived?.open?.whole) }, "faces");
+    scan ??= wallBodies({ walls: walls.filter((w) => w.status !== "demolish" && !w._derived?.open?.whole) }, "faces");
     const runs: FaceRun[] = [];
     const s = roomWallCuts(r, scan, runs);
     chargeSteps(2 * runs.length);

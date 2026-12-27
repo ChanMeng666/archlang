@@ -143,6 +143,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A distant part of the opening outside the roof no longer hides the headroom reading.
 - When neither pocket fits, `W_POCKET_RUN` gives both shortfalls. It suggests reversing a single leaf
   only when the opposite run is long enough.
+- The embed page loads less JavaScript for ordinary drawings. It loads terrain checks and joined
+  wall measurements on demand and shows a notice if a survey could not be checked (RM9.662).
 - Equal areas round alike on room and outdoor labels. A room with no wall deduction
   at exactly 9.45 m² reads 9.5 regardless of its proportions. A 9.075 m² room
   reads 9.08 in the schedule, `describe`, Plan JSON and quantities.
