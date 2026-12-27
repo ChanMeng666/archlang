@@ -1386,6 +1386,7 @@ export function drawScene(
   const netMm2 = (room: RRoom) => (areas ? areas.get(room) : stampAreas?.get(room.id));
   let stampNeedsNote = false;
   const roomsById = new Map(rooms.map((r) => [r.id, r]));
+  const curvedCovers = new Map<string, SceneNode>();
   const baseCtx: RenderCtx = {
     theme,
     sizes,
@@ -1483,6 +1484,9 @@ export function drawScene(
     } else {
       pushAll(nodes, rendered);
     }
+    const cover = nodes[groupStart];
+    if ((el.kind === "door" || el.kind === "opening") && el.jambs === "parallel" && cover?.prim.t === "path")
+      curvedCovers.set(el.id, cover);
     drawnElements.push({ el, from: groupStart, to: nodes.length });
     // Pushed in ELEMENT order, so a plan with no ground produces exactly the group list
     // (and therefore the bytes) it would with no ground support at all.
@@ -1582,7 +1586,7 @@ export function drawScene(
   for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work, keptJoins)) {
     nodes.push({ ...pushed, layer: "wallFill" });
   }
-  pushAll(nodes, lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work, keptJoins));
+  pushAll(nodes, lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work, keptJoins, curvedCovers));
   // A `retaining` wall's soil band (BW15.5), every marked wall in source order but a demolished one,
   // which holds no soil (RM-D210). Its pattern is in the scene's list, so the SVG defines it, but not
   // in the legend's: the band has no legend row (RM-D205).

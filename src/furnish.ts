@@ -31,7 +31,8 @@
  * reported. The gate does not count `W_ROOM_MISSING_DEFINING`, which every partial state of a
  * room raises; a use is judged on its finished pieces instead. Nor `W_HOB_NO_LANDING`
  * ({@link NAMED_NOT_GATED}): a kitchen whose hob no layout lands both sides keeps its layout, and
- * its note in `unresolved` names the code. A defining piece the stage's own
+ * its note in `unresolved` names the code. A bed against a window likewise stays in the room,
+ * with `W_BED_HEAD_AT_WINDOW` in its note. A defining piece the stage's own
  * candidates cannot place is tried once more with the lint's placement search (the statement the
  * rule's hint quotes); a use whose defining piece neither places is left out whole, and reported.
  *
@@ -206,7 +207,7 @@ export const MAX_ROOM_AREA_M2 = 100;
 const JUDGED_BY_PIECES = "W_ROOM_MISSING_DEFINING";
 
 /**
- * The code the gate does not count, and names instead (product roadmap RM9.6, coverage class
+ * The hob code the gate does not count, and names instead (product roadmap RM9.6, coverage class
  * CV11): `W_HOB_NO_LANDING`, a hob without a worktop either side (NKBA guideline 17). The stage
  * lays a kitchen out as it always has and then tries the hob between two worktops (the CV-F1
  * upgrade, {@link landingItems}); in a kitchen whose layout would raise the code it also tries that
@@ -217,6 +218,11 @@ const JUDGED_BY_PIECES = "W_ROOM_MISSING_DEFINING";
  * would empty a kitchen the stage furnished before.
  */
 export const NAMED_NOT_GATED = "W_HOB_NO_LANDING";
+
+/** The search tries every position for the 1500 mm bed, including those by
+ * windows, before the 900 mm bed. Keep the selected bed and name the advice
+ * in its room's note (RM9.347). Only the hob has an upgrade. */
+const BED_HEAD_ADVICE = "W_BED_HEAD_AT_WINDOW";
 
 /** The default ruleset and the universal advisory profiles: a position is pruned by the strictest
  *  of them. The rule: the never-worse law holds under these, never under a jurisdiction's
@@ -462,7 +468,9 @@ export function furnishStage(
     checks++;
     const after = codesOf(candidate);
     measured = after;
-    const gained = gainedCodes(before, after).filter((c) => c !== JUDGED_BY_PIECES && c !== NAMED_NOT_GATED);
+    const gained = gainedCodes(before, after).filter(
+      (c) => c !== JUDGED_BY_PIECES && c !== NAMED_NOT_GATED && c !== BED_HEAD_ADVICE,
+    );
     if (gained.length > 0) return gained;
     if (after.errors) return ["E_PARSE"];
     for (const k of sourceConflicts(candidate, env).conflicts.keys())
@@ -477,7 +485,14 @@ export function furnishStage(
     const out = render(texts);
     const was = before;
     before = codesOf(out);
-    if (gainedCodes(was, before).includes(NAMED_NOT_GATED))
+    const gained = gainedCodes(was, before);
+    if (gained.includes(BED_HEAD_ADVICE))
+      note(
+        room,
+        `the bed in ${said(room)} has its head against a window. The room keeps the bed. Move its headboard to a solid stretch of wall if possible (\`${BED_HEAD_ADVICE}\`).`,
+        [BED_HEAD_ADVICE],
+      );
+    if (gained.includes(NAMED_NOT_GATED))
       note(
         room,
         `the hob in ${said(room)} lacks the landing worktop NKBA guideline 17 asks on one side or both — no layout furnish tries stands enough counter against each side, so the room keeps its first layout, and \`${NAMED_NOT_GATED}\` says what to add`,

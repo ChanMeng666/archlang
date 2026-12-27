@@ -1648,7 +1648,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
           declined.set(s.suggestion, s.reason);
         }
-        if (report.applied.length === 0) break;
+        if (report.output === current) break; // Even an accepted edit can replace text with itself.
         // The re-check compiles alone, as `archlang fix`'s does, so the count before is compile's alone too:
         // with lint's in it, an error only lint raises (a fixture check past its meter, `E_STEP_LIMIT`) hid
         // one the pass added. Lint's errors are read after the last pass.
@@ -1665,11 +1665,18 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           stopReason = `pass ${pass + 1} would break a hard keep (W_KEEP_VIOLATED ${keepsBefore} → ${keepsAfter}); rolled back`;
           break;
         }
+        const before = current;
         current = report.output;
         kept = after;
         passes++;
-        for (const f of report.applied)
+        for (const f of report.applied) {
+          // A productive pass can also contain no-ops. Spans refer to the pre-pass text.
+          const unchanged = f.edits.every(
+            ({ span, newText }) => span.end - span.start === newText.length && before.startsWith(newText, span.start),
+          );
+          if (unchanged) continue;
           applied.push({ code: codeOf.get(f), title: f.title, applicability: f.applicability });
+        }
       }
       // Unless the fourth pass was kept, `current` is what the last pass read, so its diagnostics stand, as
       // the CLI's do (a fresh compile need not return the same fix objects once a memo has evicted them).

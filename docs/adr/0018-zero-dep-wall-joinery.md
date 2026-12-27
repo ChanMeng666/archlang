@@ -50,7 +50,10 @@ The algorithm is closed form and zero-dependency, in three modules:
   circle–circle, whichever the pair of faces needs), bevelled past `MITER_LIMIT · h` so the
   fill and the stroke agree about where a spike stops. A curved face stays a real arc, at
   `r ± t/2`, never a polyline. `openingCut` produces the volume an opening removes: a
-  rotated rectangle on a straight host, an annular sector with **radial** jambs on a curve.
+  rotated rectangle on a straight host. On a curve a window cuts an annular sector with **radial**
+  jambs, its width an arc length on the centreline. A door with a straight leaf or a cased opening
+  cuts the part of the wall between two **parallel** jambs, its width apart, square to the wall at
+  the opening’s centre.
 - **`geometry/intersect.ts`** — the closed-form meets and the half-open ray crossings the
   above needs, with no epsilon nudging.
 - **`geometry/joinery.ts`** — `joinWalls`: split every edge at every mutual crossing,

@@ -61,7 +61,8 @@ const writesTheWord = (src: string): boolean => {
 const WRITER_DXF = new Map<string, string>([
   ["examples/accessible.arch", "4a07fa48ed8186ebc6acc0038123fe42eaddaecb220f34a13b67bfe5d5592a25"],
 
-  ["examples/aquarium.arch", "2d2c232ba200916afef564179c85b8b7c297c3a0490fdbbcf1b7bdaaf0c34f49"],
+  // RM9.641 DXF with RM9.630 parallel jambs (was 2d2c232b).
+  ["examples/aquarium.arch", "104295d87a8a3c544f74c3ec025fba56884836542d3386933808d2dbd566c259"],
 
   ["examples/attached.arch", "87db96c9b6bd5309300754500c6f345fd6c5af20403e167ff2d0ce3aa824b08d"],
 
@@ -73,7 +74,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/corner-cafe.arch", "3567b9f4d0b3bbebf7a1adb1a1d8df3cf5e9ca8a95544d703790818eafbcd972"],
 
-  ["examples/courtyard-family.arch", "ace09f300bf24695fd917c0449cd3579b023f26d90a2bd5626e41f60314cfae6"],
+  // RM9.641 DXF with RM9.347 the moved bedroom window (was ace09f30).
+  ["examples/courtyard-family.arch", "99697b65201b803c1cfa0946bad6b060de34cae3a717f494724195f15f3f7316"],
 
   ["examples/courtyard-house.arch", "f930237e12e55dbd897bcad7a221f0def8de68b6e41dfdf3f556b7febb5983c5"],
 
@@ -85,16 +87,19 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/garden-loft.arch", "c33a8483fdc6f2ea87ea8a2296025adc33021d347f2ca2727169462819af60dd"],
 
-  ["examples/hexagon-pavilion.arch", "2ed63973bb5d8f66aa34d9b8bf0614d5aa9d179cba977ca3626c4f8820885422"],
+  // RM9.641 DXF with RM9.630 parallel jambs (was 2ed63973).
+  ["examples/hexagon-pavilion.arch", "6c674bd338d90061c67498bab36f900195754bb4aa83e0c301f9296b8e736d78"],
 
   ["examples/hillside-villa.arch", "882eab9e2a6dcd9360cbc0db5ab7f6660941585d68edc0ecdee06ea894e732bb"],
 
-  ["examples/knob-flat.arch", "0ba889ec84034373dd58f2b94dd33559e25c124288d9073c17a6f60042c2ab27"],
+  // RM9.641 DXF with RM9.347 the moved bedroom window (was 0ba889ec).
+  ["examples/knob-flat.arch", "e8033363a15825989bac5785a295520eb48000720bba9cbedcca552f2c78140f"],
 
   ["examples/laneway-house.arch", "a96ac40e26fe617cc38f21e6dec4b1a039550be9cc118709f73ed3d0da112e0d"],
 
   // RM9.641: live automatic wall thickness (was cce24d5d) — DXF
-  ["examples/library.arch", "489b634f16c810a3f16c3b37f40f747c30b24f8d830948b17aee0a7b5fcb523e"],
+  // RM9.641 DXF with RM9.630 parallel jambs (was 489b634f).
+  ["examples/library.arch", "2adaef0b60fed4a25db6d342a4e7b9cf892c2bfa1d786d7c63a8d26bd4ca3b7e"],
 
   ["examples/materials.arch", "4f9c63d9477a5b7f63a499852bda4e573850096b4398b8cfa4430d42be5b402b"],
 
@@ -118,7 +123,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/showcase/city-apartment.arch", "adc17e462c3229bf187e113f9e6a17d8d9b77c2c394b0884732fc73e7933fc5a"],
 
-  ["examples/showcase/courtyard-home.arch", "666559db5e13c1714a76351c5c88e4454a0aecd79dbda00ad53df6abce71c18d"],
+  // RM9.641 DXF with RM9.630 parallel jambs (was 666559db).
+  ["examples/showcase/courtyard-home.arch", "118161d25473f863323b6b8f24b746c2cd988597ca00b64e6e1b0af8170c34de"],
 
   ["examples/showcase/drafting-sheets.arch", "d35be4754f6ad272c56f95195b732d20c4ba1f616857e5997c81b45786e1df07"],
 
@@ -169,7 +175,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/showcase/kit-of-parts.inline.arch", "5c6af3165fd1373fced94e04ea1a0426e5482888ed0036f7f5e0e2d946b7a32a"],
 
-  ["examples/showcase/library-pavilion.arch", "6d267b84346b704f113f4112cd82f161d96f38dbf428ffa6b8dda84e57e94ec0"],
+  // RM9.641 DXF with RM9.630 parallel jambs (was 6d267b84).
+  ["examples/showcase/library-pavilion.arch", "6d47aed024dfb7ff58f5a4ab55d6342554c6f1b30aa38b20bdb253e3f0c369dd"],
 
   ["examples/showcase/renovation.arch", "03f349c2a6c90e5034f0df6860e11907b228cce5e1fa9f04a7562e5932da5fbf"],
 
@@ -285,7 +292,8 @@ const BASELINE: [string, string][] = [
   // Keep a blank line between digest rows (corpus-digests.test.ts).
   ["examples/accessible.arch", "e7a38f246ff6d2f558f12ba37a01667105eefc28cb65ff40c3d373a2e3af4ec3"],
 
-  ["examples/aquarium.arch", "2fb68fd6404a97d45175d912d4f88836e2c5e42be5d8acb89271b6a3c968e44c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2ad1bf70)
+  // RM9.630: parallel jambs on curved doorways (was 2fb68fd6).
+  ["examples/aquarium.arch", "8c1d60fcb28e18dd6bb51f860a0c1dd55686345f29b9c606430edf909b25b90c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2ad1bf70)
 
   ["examples/attached.arch", "80e743735f2cfcb2ef2e2e00b237f0843afb987c82459d830cddad1f67296fac"],
 
@@ -297,7 +305,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/corner-cafe.arch", "f92e57907d3980dd3912457f7370c07d09d7bb4cfc4944febbe315d82d84869c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was b4a0a0bb)
 
-  ["examples/courtyard-family.arch", "9a369def14c2aa92f8eac06559d25f8ba5bdab6ca823389d498db5449d5b334c"], // RM9.613: a door onto a walled-in court is no entrance (was 9e5c2e80)
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 9a369def).
+  ["examples/courtyard-family.arch", "02277f8994af8a20673850a33f2b5bf4fb8483a9add886c2f09a9ffbfe4a9596"], // RM9.613: a door onto a walled-in court is no entrance (was 9e5c2e80)
 
   ["examples/courtyard-house.arch", "915c4fda130e49722d05e161e4fcee628c2903edc53dc09bacc6fe296e4868cd"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8f4d344a)
 
@@ -309,13 +318,15 @@ const BASELINE: [string, string][] = [
 
   ["examples/garden-loft.arch", "87be3e2caf9f61f306e3199ed78200e68580f68005ee545225d36a812a56657f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 19dbd5f0)
 
-  ["examples/hexagon-pavilion.arch", "c3d472840a7655bd24c379eb1e76ac80c11147ec8df74bc1650208d187dc9cb7"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
+  // RM9.630: parallel jambs on curved doorways (was c3d47284).
+  ["examples/hexagon-pavilion.arch", "245ea89ef253deeabe505f2146bd279b5f5efb0056c2ef3c7ae1407f7ade82a3"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
 
   ["examples/hillside-villa.arch", "b00f94c8f7048a4de815958c2232a105e6ce6fc4662237e8c226baa7429f6302"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
-  ["examples/knob-flat.arch", "dd2049d0c5f20cd24b03cf4ecd9deb802a1f6666b4a632447c5b33ecf01ec732"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6067e76c)
+  // RM9.347: knob-flat bedroom window moved to the right wall (was dd2049d0).
+  ["examples/knob-flat.arch", "85826f6570b69efb2a7ba511737e4f57fe4e2ba7f50560965fc834b00af08cb5"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6067e76c)
 
   ["examples/laneway-house.arch", "250d412adcabab3e79cc0b0217e730b8b6dcfc7017c575e77b29105442792acf"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was ee2ecc1c). RM1.5b: a printed negative half rounds away from zero (was ddfbcd18)
 
@@ -325,7 +336,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/lib/furniture.arch", "6aafcd726095ba99cf2fbad59e5c2d00134dfe88d24a1dba72aad7a369eef6b5"],
 
-  ["examples/library.arch", "9565a27535ef1db953637be0491483d211e1432be99535fa54560e2f8aaca598"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8065ddde)
+  // RM9.630: parallel jambs on curved doorways (was 9565a275).
+  ["examples/library.arch", "f8f15fe0e4c9bfb6c7f3d35ab98f7a399fefe1e350f6ec7c99c53da51f6bced8"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8065ddde)
 
   ["examples/materials.arch", "40000fd0849430d45de57c5e1d89da02e7fdb0b379e2c5675b7be62f85058f69"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1f8b3a84)
 
@@ -351,7 +363,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/city-apartment.arch", "279b10fcee6ab68657e2ee37104679b5834c2f063ac84762ddfe3487b4783a4e"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 291d151f)
 
-  ["examples/showcase/courtyard-home.arch", "871f53627f9b0ead1936bdfb35df75d79cca4d12da0611cd6ba2e3940292a7b9"], // RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
+  // RM9.630: parallel jambs on curved doorways (was 871f5362).
+  ["examples/showcase/courtyard-home.arch", "7a6fe088979b7ffa4db85e475f76e9475ddb52bcfb6856142bc89c67a41db751"], // RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
 
   ["examples/showcase/drafting-sheets.arch", "8e2c61fb0127a8472575973c2628ed0e42931488970544ea2297348f44b50f3b"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0089e632). RM9.516: a default sill is marked `sill_default` (was 7a4a5c1b)
 
@@ -409,7 +422,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/lib/kitchens.arch", "e151ccbbe1b53fad18d20cf67f787c7ea1d8e5d5581555cce800617a30b1a10b"],
 
-  ["examples/showcase/library-pavilion.arch", "fb7a8f7d0e48a5b00dde85bc512d86bb396aaca18c9a5c2f743ac37cdcaf7d40"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
+  // RM9.630: parallel jambs on curved doorways (was fb7a8f7d).
+  ["examples/showcase/library-pavilion.arch", "40a7b19f1de1ef61066f39a89c708fb3042b92f9f46d7f29d8b7eb8304179972"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
 
   ["examples/showcase/renovation.arch", "9e21738ef864e3e0a5305f79a87c755b7a8081d24dace2d30c010eb846ce1e33"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2df7495e). RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1c88ff29). RM9.516: a default sill is marked `sill_default` (was 9d1ababe)
 

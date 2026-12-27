@@ -30,8 +30,6 @@ import remodel from "../../examples/remodel.arch?raw";
 import turningStair from "../../examples/turning-stair.arch?raw";
 import gardenHouse from "../../examples/garden-house.arch?raw";
 import museum from "../../examples/museum.arch?raw";
-import aquarium from "../../examples/aquarium.arch?raw";
-import library from "../../examples/library.arch?raw";
 import transitHall from "../../examples/transit-hall.arch?raw";
 import clinic from "../../examples/clinic.arch?raw";
 import practiceOffice from "../../examples/practice-office.arch?raw";
@@ -46,6 +44,7 @@ import knobFlat from "../../examples/knob-flat.arch?raw";
 import accessible from "../../examples/accessible.arch?raw";
 import themed from "../../examples/themed.arch?raw";
 import materials from "../../examples/materials.arch?raw";
+import { LARGE_EXAMPLES } from "./large-examples.js";
 
 // ───────────────────────────────────────────────────────────────────────────────
 // THE SOURCE TABLE. One literal, uniformly-shaped row per preset:
@@ -377,7 +376,7 @@ const EXAMPLE_ROWS = [
 ] as const;
 
 /**
- * The showcase plans' sources (`examples/showcase/`, card SR2), each a chunk of its own that the
+ * The showcase sources and two large top-level plans, each a chunk of its own that the
  * first pick of its plan loads ({@link exampleSource}), never this module: the example sources
  * ride the first use's path (actions.ts imports this module), whose budget
  * (`e2e/startup-chunks.baseline.json`, firstUsePathBudget) has room for none of them, and a
@@ -396,9 +395,15 @@ const SHOWCASE_FILES = import.meta.glob<string>(
 );
 
 /** Basename -> its source loader: the plan's own file, as the static pages publish it (gen-static.mjs). */
-const LAZY_SOURCES: Record<string, () => Promise<string>> = Object.fromEntries(
-  Object.entries(SHOWCASE_FILES).map(([path, load]) => [path.slice(path.lastIndexOf("/") + 1, -".arch".length), load]),
-);
+const LAZY_SOURCES: Record<string, () => Promise<string>> = {
+  ...LARGE_EXAMPLES,
+  ...Object.fromEntries(
+    Object.entries(SHOWCASE_FILES).map(([path, load]) => [
+      path.slice(path.lastIndexOf("/") + 1, -".arch".length),
+      load,
+    ]),
+  ),
+};
 
 /**
  * The bundled library modules for compiling a source that may `import` (libs.ts, card SR8.2):
@@ -406,7 +411,7 @@ const LAZY_SOURCES: Record<string, () => Promise<string>> = Object.fromEntries(
  */
 export { libFilesFor } from "./libs.js";
 
-/** The showcase sources loaded so far, by basename: an unedited one is then an example word for word. */
+/** The deferred sources loaded so far, by basename: an unedited one is then an example word for word. */
 const LOADED: Record<string, string> = {};
 
 /**
@@ -435,8 +440,6 @@ const SOURCES: Record<string, string> = {
   "turning-stair": turningStair,
   "garden-house": gardenHouse,
   museum,
-  aquarium,
-  library,
   "transit-hall": transitHall,
   clinic,
   "practice-office": practiceOffice,
@@ -481,12 +484,24 @@ export const EXAMPLE_GROUPS: readonly ExampleGroup[] = (() => {
 
 /**
  * Flat label → source map (insertion order = gallery order), for lookup by a card's label. Only
- * the presets whose source is in this module: a showcase plan's loads on request
+ * the presets whose source is in this module: other plans load on request
  * ({@link exampleSource}), and an empty string here would open an empty plan in its place.
  */
 export const EXAMPLES: Record<string, string> = Object.fromEntries(
   EXAMPLE_GROUPS.flatMap((g) => g.items.filter((i) => SOURCES[i.name] !== undefined).map((i) => [i.label, i.source])),
 );
+
+/** On the dev server or without Web Crypto, compare a link or draft to the
+ * two deferred top-level sources directly, as when both were bundled. */
+export async function matchLargeExample(src: string): Promise<string | undefined> {
+  await Promise.allSettled(
+    Object.keys(LARGE_EXAMPLES).map(async (name) => {
+      const label = exampleLabelForName(name);
+      if (label) await exampleSource(label);
+    }),
+  );
+  return exampleLabelFor(src);
+}
 
 /** The `examples/` basename whose source is exactly `src`, if `src` is an unedited preset. */
 export function exampleNameFor(src: string): string | undefined {
@@ -494,7 +509,7 @@ export function exampleNameFor(src: string): string | undefined {
   const lf = (s: string) => s.replace(/\r\n?/g, "\n");
   const want = lf(src);
   for (const [name] of EXAMPLE_ROWS) {
-    // A showcase plan not loaded yet has no text to match, so it matches nothing (not even "").
+    // A deferred plan not loaded yet has no text to match, so it matches nothing (not even "").
     const known = SOURCES[name] ?? LOADED[name];
     if (known !== undefined && lf(known) === want) return name;
   }
@@ -513,8 +528,8 @@ export function exampleLabelFor(src: string): string | undefined {
 }
 
 /**
- * The source of the preset labelled `label`: at once for a top-level example ({@link EXAMPLES}),
- * on its first request for a showcase plan ({@link LAZY_SOURCES}); undefined for no example.
+ * The source of the preset labelled `label`: at once for an eager example ({@link EXAMPLES}),
+ * on its first request for a deferred plan ({@link LAZY_SOURCES}); undefined for no example.
  */
 export async function exampleSource(label: string): Promise<string | undefined> {
   const name = EXAMPLE_ROWS.find(([, l]) => l === label)?.[0];

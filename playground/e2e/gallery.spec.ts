@@ -18,6 +18,7 @@ import {
   setEditorSource,
   shareHash,
   waitForPlan,
+  watchStatus,
 } from "./fixtures.js";
 
 /**
@@ -165,6 +166,72 @@ test.describe("plan gallery", () => {
     // The hash carries the plan picked, as it did for the old picker (a `#z=` token, no flag).
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#z=[A-Za-z0-9_-]+$/);
   });
+
+  test("a refused library download restores the drawing's card and offers a retry", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    await page.goto("/");
+    await waitForPlan(page);
+    const before = await page.locator(".pz-stage svg").innerHTML();
+    const status = await watchStatus(page);
+    const chunk = /\/assets\/library-[\w-]+\.js(?:\?.*)?$/;
+    await page.route(chunk, (route) => route.abort());
+    const failed = page.waitForRequest(chunk);
+    await openGallery(page);
+    await planCard(page, ROWS.find((r) => r.name === "library")!.label).click();
+    await failed;
+    await status.expectFlash("The plan did not load. Try again or reload the page");
+    await waitForPlan(page);
+    await expectPlanNamed(page, DEFAULT_PLAN.label);
+    await expect(page.locator("#planName")).toHaveText(splitLabel(DEFAULT_PLAN.label).name);
+    expect(await page.locator(".pz-stage svg").innerHTML()).toBe(before);
+    expect(errors).toEqual([]);
+  });
+
+  for (const [name, next] of [
+    ["courtyard-home", "another pick"],
+    ["aquarium", "an edit"],
+  ] as const) {
+    test(`a late ${name} download cannot replace ${next}`, async ({ page }) => {
+      await gotoEdit(page);
+      const chunk = new RegExp(`/assets/${name}-[\\w-]+\\.js(?:\\?.*)?$`);
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(chunk, async (route) => {
+        await held;
+        await route.continue();
+      });
+      const requested = page.waitForRequest(chunk);
+      const label = ROWS.find((r) => r.name === name)!.label;
+      const editing = next === "an edit";
+      const expected = editing ? { neutral: "Edited plan" } : "Two-bed flat";
+      try {
+        await openGallery(page);
+        await planCard(page, label).click();
+        await requested;
+        await expectPlanNamed(page, label);
+        if (editing) await setEditorSource(page, SIMPLE_PLAN);
+        else await pickPlan(page, "Two-bed flat");
+        await expectPlanNamed(page, expected);
+      } finally {
+        release();
+      }
+      // Join the very same module fetch. The superseded pick no longer holds data-rendering.
+      await page.evaluate(async (url) => {
+        await import(url);
+      }, (await requested).url());
+      await waitForPlan(page);
+      await expectPlanNamed(page, expected);
+      if (editing) {
+        await expect(page.locator(".cm-content")).toContainText('label "Main"');
+        await expect(page.locator(".pz-stage svg")).toContainText("Main");
+      } else {
+        await expect(page.locator('.pz-stage svg [data-arch-id="r_bed2"]').first()).toBeAttached();
+      }
+    });
+  }
 
   // Card RM9.265: the fade's animation does not run under reduced motion, so its end never came and
   // the class stayed on the drawing for good.

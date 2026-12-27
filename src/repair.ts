@@ -694,8 +694,15 @@ function computeOverlapPush(
     cyF = exact(fr.y + fr.h / 2);
   const cxO = exact(o.x + o.w / 2),
     cyO = exact(o.y + o.h / 2);
-  // Push along the smaller overlap; on a tie use the axis whose centres differ.
-  const useX = ox < oy || (ox === oy && cxF !== cxO);
+  // Keep the micron comparison for the 1 mm cutoff. On a tie, root statements
+  // historically chose the shorter push on the original millimetre coordinates.
+  // A placed component keeps its own frame's tie, independent of its translation.
+  let useX = ox < oy || (ox === oy && cxF !== cxO);
+  if (!own && ox === oy) {
+    const x = Math.min(fr.x + fr.w, o.x + o.w) - Math.max(fr.x, o.x);
+    const y = Math.min(fr.y + fr.h, o.y + o.h) - Math.max(fr.y, o.y);
+    if (x !== y) useX = x < y;
+  }
   if (useX) {
     if (cxF === cxO) return { ambiguous: true, hitId: id };
     const newX = cxF > cxO ? snapOut(fr.x + ox, +1, grid) : snapOut(fr.x - ox, -1, grid);

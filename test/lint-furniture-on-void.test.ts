@@ -337,6 +337,7 @@ suite("W_FURNITURE_ON_VOID", () => {
       "stair-no-transfer",
       "stair-dir-mismatch",
       "door-onto-void",
+      "bed-head-at-window",
     ]);
     expect(LINT_RULES[at]!.codes).toEqual([CODE]);
   });

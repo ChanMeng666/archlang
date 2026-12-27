@@ -2132,8 +2132,14 @@ commands, native DXF `ARC` entities — so a curve is never drawn faceted at any
 the poché *fill* is tessellated (a fill has to be a polygon for every backend), at a fixed
 7.5° step. A curved wall goes through the same joinery every other wall does, in closed
 form, so an arc plan's output does not depend on anything being installed. A doorway on a
-curve is a **real hole**: the solid is severed and the jambs run radially, as an architect
-draws them.
+curve is a **real hole**: a hinged or double door or a cased opening has parallel jambs
+square to the wall at its centre, exactly `width` apart on both faces. The width must be less
+than twice the radius minus the wall thickness (`E_ARC_DOORWAY_WIDTH`).
+Windows on a single arc retain their radial cut. Across a smooth join between two arcs,
+the cut follows the adjoining faces up to the jambs, including for a window.
+The host circle remains the fallback at sharp turns, where a jamb misses a face,
+and beyond the 32-segment search. At a turn greater than 45 degrees the cut
+can leave a strip of the adjoining wall across the opening.
 
 **What declines rather than guesses.** `furniture … against wall <id>` on an arc segment
 raises [`E_FURN_AGAINST`](error-codes.md): a curve has no single back direction, so place
@@ -2561,7 +2567,7 @@ and architrave. A corner means the run **ends** there and the wall goes somewher
 else, so a wall's free end, a redundant collinear vertex, a partition teeing into a
 run that carries straight past it, and a **tangent** arc/straight hand-over are none
 of them corners. On a curve the nib is an **arc length**, not a chord, measured at
-the wall's centreline between the radial jambs.
+the narrow face for parallel jambs and at the centreline for radial window jambs.
 
 The same holds where a wall **tees into or crosses** the run, or meets it at a corner, for
 doors, windows and cased openings alike: a jamb must leave at least the larger of 100 mm and
@@ -3008,10 +3014,12 @@ below the bottom chains, which lists every wall thickness of the storey:
 
 `Wall thickness: exterior 200 · interior 100, 150`
 
-Exterior walls come first, then `partition` walls as "interior", then any other
-category by the name you gave it. Sloped and curved walls are listed too; a wall
-marked `status demolish` is not. The line starts at the building's left corner, or
-just past the first axis line there, and breaks at a `·` when it does not fit before
+Exterior walls come first. The next group, "interior", lists both `partition` and
+`interior` walls. Each group lists a thickness once, even when two values round to
+the same figure. Other categories follow in source order under the names you gave
+them. The line includes sloped and curved walls and omits walls marked `status demolish`.
+It starts at the building's left corner or just past the first axis line there.
+It breaks at a `·` when it does not fit before
 the next axis line. In a garden that fills the place below the chains it goes under
 the drawing. On a `paper` sheet with no height left for it, it stands at the left end of the
 overall dimension's row instead, so it never makes the page outgrow its paper and
@@ -5226,9 +5234,11 @@ Both trail every clause the statement already had, and `sill` precedes `head`:
 Only a window takes a `sill`. A cased opening starts at the floor, and so does a door, unless it
 stands [on a stair landing](#a-door-on-a-stair-landing), whose height the stair gives. On a window, `sill 0` *is* legal
 and means a floor-length window — it is the one height that may be zero. Heights draw nothing, but
-two lint rules read this one:
-[`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door) and
-[`W_FURNITURE_OVER_WINDOW`](error-codes.md#w_furniture_over_window).
+the sill matters to [`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door),
+[`W_FURNITURE_OVER_WINDOW`](error-codes.md#w_furniture_over_window),
+[`W_BED_HEAD_AT_WINDOW`](error-codes.md#w_bed_head_at_window),
+[`W_HOB_UNDER_WINDOW`](error-codes.md#w_hob_under_window) and the checks for an opening
+[above a lining](error-codes.md#w_opening_above_lining) or [above a roof](error-codes.md#w_opening_above_roof).
 
 ### Elevation, and why it accumulates
 
@@ -5911,7 +5921,7 @@ warnings and the residential-advisory profiles. For example, `finish` can add
 window. Running `lint` then reports `W_OPENING_NOT_DIMENSIONED`.
 
 An increase in a checked count normally rules out a change. The furnishing stage
-handles two warnings separately.
+handles three warnings separately.
 
 - `W_ROOM_MISSING_DEFINING` is checked by use on the finished set of pieces. If a
   dining table cannot fit in a kitchen-diner, `finish` can keep the kitchen and
@@ -5921,6 +5931,9 @@ handles two warnings separately.
 - `W_HOB_NO_LANDING` can occur if `finish` finds no layout with a worktop on
   each side of the hob. `finish` keeps the kitchen and names the code in the room's
   `unresolved` note.
+- `W_BED_HEAD_AT_WINDOW` can be new when `finish` keeps a bed with its head
+  against a window. This is allowed only if the `unresolved` note for the same
+  room on the same storey names that code.
 
 `finish` lists rejected sheet statements in `unresolved` with the `codes` they would
 have raised. It writes the rest. If `dims auto all` fails the check, `finish` tries

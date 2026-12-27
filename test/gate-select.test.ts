@@ -920,6 +920,8 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
       expect(r.status, r.stderr).toBe(1);
       expect(r.stderr).toContain("✗ size:embed");
       expect(r.stderr).toContain("a raise is the owner's");
+      expect(r.stderr).toContain("chunk and marker");
+      expect(r.stderr).toContain("load it on demand");
       expect(r.stdout).not.toContain("check:quick passed");
 
       // Another version of a package builds another `dist/` from the same source.
@@ -2015,6 +2017,51 @@ describe("planTests: what the gate runs for a change set", () => {
       picked: string[];
       total: number;
     };
+
+  it("wakes release-compat beyond the cap for a widened public output through type re-exports", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gate-public-"));
+    const compat = "test/release-compat.test.ts";
+    const output = "src/result.ts";
+    try {
+      copyGate(dir);
+      mkdirSync(join(dir, "src"));
+      writeFileSync(join(dir, compat), "");
+      writeFileSync(join(dir, "src/index.ts"), 'export type { Result } from "./api.js";');
+      writeFileSync(join(dir, "src/api.ts"), 'export type { Result } from "./result.js";');
+      writeFileSync(join(dir, "src/private.ts"), "export type Private = number;");
+      const before = "export interface Result { depth: number | null }";
+      writeFileSync(join(dir, output), before);
+      const git = gitIn(dir);
+      git("init", "-q");
+      git("add", "src");
+      writeFileSync(join(dir, output), before.replace("number | null", "number | null | string"));
+      const run = (changed: string[], gone: string[] = []) =>
+        plan(changed, ["test/near.test.ts", compat], {
+          ROOT: dir,
+          files: [...ALWAYS_GUARDS, compat],
+          max: 1,
+          gone,
+        }).picked;
+      const changed = execFileSync("git", ["diff", "--name-only"], { cwd: dir, encoding: "utf8" }).trim().split("\n");
+      expect(changed).toEqual([output]);
+      expect(run(changed)).toEqual(expect.arrayContaining(["test/near.test.ts", compat]));
+      expect(run(["src/index.ts"])).toContain(compat);
+      expect(run(["src/private.ts"])).not.toContain(compat);
+      rmSync(join(dir, output));
+      expect(run([], [output])).toContain(compat);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("keeps release-compat when the MCP compile format changes and the nearest 20 slots are full", () => {
+    const compat = "test/release-compat.test.ts";
+    const near = Array.from({ length: 20 }, (_, i) => `test/near-${i}.test.ts`);
+    const changed = ["packages/mcp/src/tools.ts", "packages/mcp/capabilities.md"];
+    const p = plan(changed, [...near, compat], { files: [...ALWAYS_GUARDS, compat] });
+    expect(p.extras).toContainEqual(expect.objectContaining({ file: compat, rule: "wakeRules" }));
+    expect(p.picked).toEqual(expect.arrayContaining([...near, compat]));
+  }, 30_000);
 
   it("caps own + guards + nearest at --max and puts the extras beyond it", () => {
     const related = Array.from({ length: 30 }, (_, i) => `test/near-${i}.test.ts`);

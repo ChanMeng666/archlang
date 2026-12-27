@@ -1,0 +1,106 @@
+/**
+ * A doorway across two arcs of different radius is open in 3D too (card RM9.628): the core's cut now goes right
+ * through the wall there, and this package builds the wall from the joinery the cut went into.
+ */
+import { compile, describe as facts, toDxf } from "@chanmeng666/archlang";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { adaptPlan, buildMesh, validateScene3D } from "../src/index.js";
+
+type XY = [number, number];
+const inside = (ring: readonly XY[], [x, y]: XY): boolean => {
+  let odd = false;
+  ring.forEach(([ax, ay], i) => {
+    const [bx, by] = ring[(i + 1) % ring.length]!;
+    if (ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) odd = !odd;
+  });
+  return odd;
+};
+
+describe("an opening across two arcs of different radius", () => {
+  it("reports the same width between jambs in the description, schedule, DXF and 3D", () => {
+    const src =
+      'plan "P" { units mm grid 0 wall id=w exterior thickness 300 { (-1000,0) arc (1000,0) radius 1000 cw } door id=d on w at 50% width 900 schedule openings }';
+    const c = compile(src);
+    expect(c.errors).toEqual([]);
+    expect(facts(src).doors[0]!.width).toBe(900);
+    const labels = c.scene!.nodes.flatMap((n) => (n.prim.t === "text" ? [n.prim.value] : []));
+    expect(labels.slice(-5)).toEqual(["D01", "exterior", "900", "hinged", "left"]);
+    const lines = [...toDxf(c.scene!).matchAll(/A-WALL-EXTR\n100\nAcDbLine\n10\n(-?\d+)\n20\n[^\n]+\n11\n\1\n/g)];
+    expect(lines.map((m) => Number(m[1])).sort((a, b) => a - b)).toEqual([-450, 450]);
+    const p = adaptPlan(src);
+    if (!p.ok) throw Error(JSON.stringify(p));
+    const [a, b] = p.scene.levels[0]!.openings[0]!.jambs;
+    expect(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1000).toBe(900);
+  });
+
+  it("retains the six parallel portal linings of hexagon-pavilion", () => {
+    const plan = adaptPlan(readFileSync(new URL("../../../examples/hexagon-pavilion.arch", import.meta.url), "utf8"));
+    if (!plan.ok) throw new Error(JSON.stringify(plan));
+    const mesh = buildMesh(plan.scene);
+    for (const n of mesh.nodes.filter((n) => n.kind === "opening" && n.part === "lining")) {
+      for (const shell of n.shells) {
+        const radii: number[] = [];
+        for (let k = 0; k < shell.positions.length; k += 3) {
+          const r = Math.hypot(shell.positions[k]! / 1000 - 8500, shell.positions[k + 2]! / 1000 - 7000);
+          radii.push(r);
+        }
+        // The mesh tessellates the faces with a 2 mm chord tolerance.
+        expect(Math.abs(Math.min(...radii) - 2400)).toBeLessThan(2.001);
+        expect(Math.abs(Math.max(...radii) - 3600)).toBeLessThan(2.001);
+      }
+    }
+    expect(
+      [...new Set(mesh.nodes.filter((n) => n.kind === "opening" && n.part === "lining").map((n) => n.id))].sort(),
+    ).toEqual(["p_n", "p_ne", "p_nw", "p_s", "p_se", "p_sw"]);
+  });
+
+  it("keeps the head on both faces at midspan as well as at its ends", () => {
+    const p = adaptPlan(
+      'plan "P" { units mm wall id=w exterior thickness 200 { (-3000,0) arc (3000,0) radius 3000 cw } opening id=o on w at 50% width 2000 head 2100 }',
+    );
+    if (!p.ok) throw new Error(JSON.stringify(p));
+    const shells = buildMesh(p.scene).nodes.find((n) => n.id === "o" && n.part === "lining")!.shells;
+    expect(shells).toHaveLength(3);
+    const head = shells.find((s) => s.positions.every((v, i) => i % 3 !== 1 || v > 2000000))!;
+    const middle: number[] = [];
+    for (let i = 0; i < head.positions.length; i += 3) {
+      const x = head.positions[i]! / 1000,
+        y = head.positions[i + 2]! / 1000;
+      const r = Math.hypot(x, y);
+      expect(Math.min(Math.abs(r - 2900), Math.abs(r - 3100))).toBeLessThan(2.001);
+      if (Math.abs(x) < 200) middle.push(r);
+    }
+    expect(middle.some((r) => r > 3098)).toBe(true);
+    expect(middle.some((r) => r < 2901)).toBe(true);
+  });
+
+  // Radius 2900 then 6000, and the other way round: the skin stood at the outer face, then at the inner one.
+  const walls = [
+    { run: ["-2900,0", "0,-2900", "6000,3100"], radii: [2900, 6000], far: 6000 },
+    { run: ["-6000,3100", "0,-2900", "2900,0"], radii: [6000, 2900], far: 2900 },
+  ];
+  for (const { run, radii, far } of walls)
+    for (const kind of ["door", "window", "opening"])
+      it(`leaves no wall in the ${kind}'s hole, radius ${radii.join(" then ")}`, () => {
+        const r = adaptPlan(`plan "P" {
+  units mm
+  grid 0
+  wall id=w exterior thickness 300 { (${run[0]}) arc (${run[1]}) radius ${radii[0]} cw arc (${run[2]}) radius ${radii[1]} cw }
+  ${kind} id=o at (0,-2900) width 900 wall w
+}`);
+        if (!r.ok) throw new Error(JSON.stringify(r));
+        expect(validateScene3D(r.scene)).toEqual([]);
+        const body = r.scene.levels[0]!.walls[0]!.body;
+        // Across the second arc's wall, 400 mm on from the middle: inside the hole, where the skin was 14 mm thick at one face. 700 mm on: past its jamb.
+        const across = (run: number): XY[] =>
+          [-146, -70, 0, 70, 146].map((v) => {
+            const th = -Math.PI / 2 + run / far;
+            return [(far + v) * Math.cos(th) * 1000, (far - 2900 + (far + v) * Math.sin(th)) * 1000];
+          });
+        const solid = (p: XY): boolean => body.some((b) => inside(b.outer as XY[], p));
+        expect(across(400).map(solid)).toEqual([false, false, false, false, false]);
+        expect(across(700).map(solid)).toEqual([true, true, true, true, true]);
+        expect(buildMesh(r.scene).nodes.length).toBeGreaterThan(2);
+      });
+});
