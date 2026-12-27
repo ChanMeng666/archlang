@@ -33,6 +33,7 @@ import {
 } from "../vertical-links.js";
 import { roomBox, EXTERIOR_NODE, type AccessEdge, type AccessGraph, type BBox, type RoomBox } from "../analyze.js";
 import { rectOf } from "./size-rect.js";
+import { doorColumnWidths, WALK_COLUMN } from "./door-column-width.js";
 import { roomUses } from "./room-uses.js";
 import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
 import { pointInRect } from "../geometry/rect.js";
@@ -1263,6 +1264,8 @@ function buildGrid(
     at: Point;
     between: [string, string];
     clear: number;
+    /** Uninterrupted span between the jambs after columns, independent of the width probed. */
+    columnGap?: number;
     /** The width its threshold is probed across, where wider than `clear`: a pair of leaves' whole span. */
     span?: number;
     /** The width it is probed across where furniture leaves less than `clear` of its middle: a `double` door's whole span. */
@@ -1433,6 +1436,7 @@ function buildGrid(
   // connector order changes the result.
   const before: NavGrid = { ...g, free: wasFree };
   for (const c of connectors) {
+    if (c.columnGap === 0) continue; // No point of this threshold is open, even to the smallest body.
     const ai = roomIndexById.get(c.between[0]);
     const bi = roomIndexById.get(c.between[1]);
     if (ai === undefined || bi === undefined) continue; // exterior / unknown endpoint
@@ -1497,7 +1501,7 @@ function buildGrid(
     const spots = (end: 0 | -1): Point[] => ways.flat().map((p) => centreOf(g, end === 0 ? p.from : p.cells.at(-1)!));
     const own =
       c.narrower && readsLeaves(g) && ([0, -1] as const).some((end) => c.narrower!.isLeft(spots(end), bodyRadius));
-    const clear = own ? c.narrower!.clear : c.clear;
+    const clear = Math.min(own ? c.narrower!.clear : c.clear, c.columnGap ?? Infinity);
     if (own && c.id !== undefined) noteNarrowLeaf(g, c.id);
     for (const paths of ways) {
       for (const p of paths) apply(p.cells, clear);
@@ -1734,6 +1738,15 @@ export function buildNav(
   const roomIndexById = new Map<string, number>(rooms.map((r, i) => [r.id, i]));
   const rects = rooms.map((r) => roomBox(r));
   const connectorById = new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c]));
+  // walkSolids reserves the column reads before handing us the parts. Limit the stamp only:
+  // a gap at one jamb is not a narrower opening centred on the original midpoint.
+  const posts = doors.length ? furniture.filter((f) => WALK_COLUMN in f).map(rectOf) : [];
+  const gap = posts.length ? doorColumnWidths(posts) : undefined;
+  const columnGap = (e: AccessEdge): number | undefined => {
+    if (!gap || e.kind !== "door") return undefined;
+    const d = edgeConnector(e, connectorById);
+    return d?.kind === "door" && d.doorKind !== "garage" ? gap(d) : undefined;
+  };
   /** Where an edge's doorway is centred: a pair of leaves', on the whole pair (RM1.3c). */
   const atOf = (e: AccessEdge | undefined): Point | undefined => e && edgeConnector(e, connectorById)?.at;
   /** Which axis a connector's straight host runs along — the axis its threshold spans. */
@@ -1768,6 +1781,7 @@ export function buildNav(
       at: atOf(e)!,
       between: e.between,
       clear: e.estimatedClearWidth,
+      columnGap: columnGap(e),
       span: pairSpan(e, connectorById),
       beside: doubleSpan(e, connectorById),
       doorway: e.nominalWidth,
@@ -1925,6 +1939,11 @@ export function buildNav(
       if (foot) feet.set(foot.run, ks);
     }
     if (ks.length === 0) continue; // that doorway is sealed by furniture; the others may not be
+    if (edge && clear !== undefined && gap) {
+      const left = columnGap(edge);
+      if (left === 0) continue;
+      clear = Math.min(clear, left ?? Infinity);
+    }
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);
     for (const k of ks) {

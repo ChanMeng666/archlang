@@ -139,9 +139,8 @@ export interface DoorwayFact {
   kind: "door" | "opening";
   door_kind?: string;
   width_mm: number;
-  /** The clear width the access graph carries (a door's active leaf less the leaf-and-stop
-   *  allowance; an opening's full width): what `W_PATH_TOO_NARROW` weighs. Absent when the
-   *  connector joins no two spaces. */
+  /** The access graph's clear width (an active leaf less its allowance, or a full opening),
+   *  limited at a door by the uninterrupted span between columns as on the walk. */
   clear_width_mm?: number;
   /** `null` when the approach is not measured: a vehicle door (`"garage"`), a door on a stair landing,
    *  above the furniture and with no column in it (`"landing"`), or no straight orthogonal host (`"host"`). */
@@ -346,7 +345,9 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
     }
   const unread = () => (approachColumns(ctx).unread() ? { columns_unread: true as const } : {});
   const one = (c: RDoor | ROpening): DoorwayFact => {
-    const cw = clear.get(c.id);
+    let cw = clear.get(c.id);
+    if (cw !== undefined && c.kind === "door" && c.host && !c.host.arc && c.doorKind !== "garage")
+      cw = Math.min(cw, approachColumns(ctx).gap(c) ?? cw);
     const base = {
       id: c.id,
       kind: c.kind,

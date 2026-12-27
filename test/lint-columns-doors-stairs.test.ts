@@ -4,7 +4,7 @@
  */
 import { describe as suite, expect, it } from "vitest";
 
-import { compile, lint } from "../src/index.js";
+import { applyFixes, compile, describe, lint } from "../src/index.js";
 import { lintWithCoverage } from "../src/lint.js";
 
 const at = (height: number, ...body: string[]): string =>
@@ -28,6 +28,95 @@ const TURNS = ["", "rotate 90", "rotate 180", "mirror x", "mirror y"];
 const SHELL = "wall id=n exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
 const FLOOR = "room id=a at (0,0) size 6000x4000";
 const HALL = "wall id=n exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }";
+
+suite("a column at a door jamb (RM9.503)", () => {
+  const door = "door id=d on n at 3000 width 1000 swing out";
+  const post = (x: number, y = 100, w = 350) => `column at (${x},${y}) size ${w}x300`;
+  const plan = (...posts: string[]) => one(SHELL, FLOOR, door, ...posts);
+  const widths = (src: string) => {
+    const facts = describe(ok(src), { facts: ["clearances"] });
+    return [facts.clearances!.doorways[0]!.clear_width_mm, facts.circulation!.rooms[0]!.bottleneckClearWidthMm];
+  };
+
+  // Jambs at 2500 and 3500. The door alone passes 940. A post flush with the inside
+  // face, taking 350 from either end, leaves 650. A post against the outside of a jamb takes none.
+  it.each([
+    [2500, 650],
+    [3150, 650],
+    [2150, 940],
+    [3500, 940],
+    [3501, 940],
+  ])("reads the uninterrupted span with the post at x = %i", (x, clear) => {
+    const src = plan(post(x));
+    expect(widths(src)).toEqual([clear, clear]);
+    const walk = found(src, "W_PATH_TOO_NARROW");
+    expect(walk.map((d) => d.message)).toEqual(clear < 700 ? [expect.stringContaining("650 mm")] : []);
+    if (clear === 940) expect(found(src, "W_DOORWAY_BLOCKED")).toEqual([]);
+  });
+
+  it.each(["rotate 90", "mirror x", "rotate 270 mirror y"])("follows both jambs through %s", (how) => {
+    for (const x of [2500, 3150]) expect(widths(placed(how, SHELL, FLOOR, door, post(x)))).toEqual([650, 650]);
+  });
+
+  it("keeps a column upstairs out of the identical doorway below", () => {
+    const level = (n: number, body: string) => `level ${n} { ${SHELL}\n ${FLOOR}\n ${door}\n ${body} }`;
+    const src = one(level(1, ""), level(2, post(3150)));
+    const facts = describe(ok(src), { facts: ["clearances"] });
+    expect(facts.levels!.map((l) => l.clearances!.doorways[0]!.clear_width_mm)).toEqual([940, 650]);
+    expect(found(src, "W_DOORWAY_BLOCKED").map((d) => d.level)).toEqual([2]);
+  });
+
+  it("keeps the longest gap, without adding separated gaps or deducting a leaf twice", () => {
+    expect(widths(plan(post(2900, -100, 200)))).toEqual([400, 400]);
+    expect(widths(plan(post(2500, 100, 100), post(3400, 100, 100)))).toEqual([800, 800]);
+    expect(widths(plan(post(2500, 100, 300), post(2700, 100, 100)))).toEqual([700, 700]);
+    expect(found(plan(post(2500, 100, 300)), "W_PATH_TOO_NARROW")).toEqual([]);
+    expect(widths(plan(post(2500, 100, 301)))).toEqual([699, 699]);
+    expect(widths(plan(post(2500, 101)))).toEqual([940, 940]);
+    expect(widths(plan(post(2500, 100, 30)))).toEqual([940, 940]);
+  });
+
+  it("keeps the entrance wide and limits the carve into the next room", () => {
+    const src = one(
+      SHELL,
+      "room id=a at (0,0) size 6000x2000",
+      "room id=b at (0,2000) size 6000x2000",
+      "wall id=i partition thickness 200 { (0,2000) (6000,2000) }",
+      "door id=entry on n at 3000 width 1200 swing out",
+      "door id=d on i at 3000 width 1000 swing out",
+      post(2500, 2100),
+    );
+    const facts = describe(ok(src), { facts: ["clearances"] });
+    expect(facts.clearances!.doorways.map((d) => d.clear_width_mm)).toEqual([1140, 650]);
+    expect(facts.circulation!.rooms.map((r) => r.bottleneckClearWidthMm)).toEqual([1140, 650]);
+  });
+
+  it("does not seed a walk through a completely covered entrance", () => {
+    const facts = describe(ok(plan(post(2500, 100, 1000))), { facts: ["clearances"] });
+    expect(facts.clearances!.doorways[0]!.clear_width_mm).toBe(0);
+    expect(facts.circulation!.blocked).toEqual([{ roomId: "a", widestWayInMm: 0 }]);
+  });
+
+  it.each([350, 351])("the offered shift clears the post of width %i and restores the walk", (w) => {
+    const src = plan(post(2500, 100, w));
+    const [warning] = found(src, "W_DOORWAY_BLOCKED");
+    expect(warning!.hints?.join(" ")).toContain(`longest span clear of columns is ${1000 - w} mm`);
+    const fixed = applyFixes(src, [warning!.fixes![0]!], { maxApplicability: "maybe-incorrect" });
+    expect(fixed.output).toContain(`on n at ${3000 + w} width 1000`);
+    expect(widths(fixed.output)).toEqual([940, 940]);
+    expect(lint(fixed.output)).toEqual([]);
+  });
+
+  it("counts a post and a seat on opposite sides of a wide exit together", () => {
+    // [2100,3900] less [2100,2450] and [3600,3900] leaves 1150. Each alone leaves over 1200.
+    const exit = (y: number) =>
+      one(SHELL, FLOOR, door.replace("1000", "1800"), post(2100), `furniture sofa at (3600,${y}) size 500x400`);
+    const [warning] = found(exit(500), "W_EXIT_APPROACH_BLOCKED");
+    expect(warning!.message).toContain("leaves 1150 mm");
+    expect(warning!.hints![0]).toContain("514 mm");
+    expect(found(exit(1014), "W_EXIT_APPROACH_BLOCKED")).toEqual([]);
+  });
+});
 
 suite("a leaf in a slanted wall (RM9.503)", () => {
   // A door in a wall at 45 degrees: its 1000 mm leaf sweeps the wedge between the wall and its normal.

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A column reaching the face of a straight, axis-aligned wall can narrow a door.
+  The doorway clearance and walk now use the widest uninterrupted span left at
+  the threshold. An exit with furniture inside also accounts for that column
+  when reporting how much width remains (RM9.503).
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

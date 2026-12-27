@@ -229,6 +229,7 @@ function columnBlocks(
   const what = c.kind === "door" ? "door" : "opening";
   const name = c.kind === "door" ? "Doorway" : capitalise(openingName(ctx, c));
   const derived = c.kind === "opening" && c._derived;
+  const span = c.kind === "door" && !c.host?.arc ? approachColumns(ctx).gap(c) : null;
   return cite(ctx.rules, "doorwayLandingMm", {
     severity: "warning",
     code: "W_DOORWAY_BLOCKED",
@@ -236,6 +237,9 @@ function columnBlocks(
     message: `${name} is blocked — the approach needs ${mm(depth)} mm clear on each side but a column leaves ${mm(gap)} mm (${mm(short)} mm short).`,
     hints: [
       `Column "${column.id}" stands in it: whether a column can move is not in the plan.`,
+      ...(span !== null && span < c.width
+        ? [`At the wall, the longest span clear of columns is ${mm(span)} mm of the ${mm(c.width)} mm doorway.`]
+        : []),
       derived
         ? `The opening is derived by \`open between\` and spans the rooms' shared edge: write \`width\` and \`at\` on it, or a \`door\` in its place, where it misses the column.`
         : `Move the ${what} along its wall (\`on <wall> at <pos>\`)${c.kind === "door" && c.on ? ", within the edge of the landing it stands on," : ""} so its landing misses the column.`,
