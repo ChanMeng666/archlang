@@ -146,12 +146,15 @@ function relationTravels(e: RDoor | RWindow | ROpening): boolean {
 }
 
 /**
- * The openings the way back would stand in another wall. The document writes an opening's point and
- * its wall's CATEGORY, so where two walls of one category pass the point (a drum touching a straight
- * wall), the nearest, first in the resolver's order, takes it. Asked with the resolver's own lookup
- * over the walls it would hold, one index per frame: the plan's own openings against the storey's
- * walls as drawn, which stand in that order already, and those of a CARRIED instance against its
- * body's. The point asked is the one the row writes, not the one on the wall's line (`settleOnLine`). An instance the document flattens is left to the `place` row.
+ * Openings that would move to another wall or be rejected on import. The document writes an
+ * opening's point and its wall's category. If the category names a demolished wall by id, the
+ * compiler rejects the opening. Where two walls of one category pass the point (a drum touching
+ * a straight wall), the nearest wins, with ties broken in resolver order.
+ *
+ * Use the resolver's lookup at the point the row writes, before `settleOnLine` projects it onto
+ * the wall. Build one index per frame. Check the plan's own openings against the storey's walls
+ * as drawn and a carried instance's openings against its body's walls. The `place` row covers
+ * flattened instances.
  */
 function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): string[] {
   const { elements, walls } = drawnView(storey);
