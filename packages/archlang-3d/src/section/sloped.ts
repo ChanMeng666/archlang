@@ -1328,7 +1328,7 @@ function prepareBand(
   const pairs = pairsOf(ctx, polys, plan.section, crossings);
   // A single kind of slope is responsible for the split and the added moving work.
   // Attribute the still stretches separately, including when they are replayed from the cache.
-  let mover = polys[0] && plan.all[polys[0].m.solid]?.s.kind;
+  let mover: Solid["kind"] | undefined = polys[0] && plan.all[polys[0].m.solid]?.s.kind;
   let stair = false;
   const tracks = polys.reduce((n, p) => {
     const kind = plan.all[p.m.solid]?.s.kind;
