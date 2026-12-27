@@ -1,6 +1,6 @@
 // Run from the checkout after npm run build. Only the caller supplies priorities.
 import { fileURLToPath } from "node:url";
-import { entrances, inventoryTrials, minGainM2, scan, windows } from "./cases.mjs";
+import { areaTrials, entrances, inventoryTrials, minGainM2, scan, windows } from "./cases.mjs";
 import { choose, measure, search } from "./compare.mjs";
 
 const spareBath = (row) => row.bathLossM2;
@@ -38,6 +38,7 @@ export function replay() {
     },
     inventory: { trials: inventory, choice: choose(counterexample, { penalty: (r) => r.penalty }, true) },
     span: scan(),
+    area: areaTrials(),
   };
 }
 
