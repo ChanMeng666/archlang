@@ -68,7 +68,7 @@ import { isPluginElement } from "../ir/side-tables.js";
 import { instancePlacesOf } from "../ir/side-table-reads.js";
 import { lex, type Token } from "../lexer.js";
 import { splitDatum } from "../room-datums.js";
-import { listSteps, type StatementIndex } from "./depends.js";
+import { listSteps, reserveRoofHosts, type StatementIndex } from "./depends.js";
 import { walkExprs } from "./statement-reads.js";
 
 /** How a position was written (the module header says what each means). */
@@ -586,9 +586,7 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex): ProvenanceFac
   const elements: ProvenanceEntry[] = [];
   /** The room each strip line made: a strip's rooms resolve in its own order. */
   const roomOfLine = new Map<StripNode, string[]>();
-  // The resolved list is already paid for and retained whole. Reserve its print cost
-  // before optional detail, even if that detail belongs to an earlier element.
-  for (const r of ir.elements) if (r.kind === "roof" && r._wallRing) tryChargeSteps(listSteps(r._wallRing.ids));
+  reserveRoofHosts(ir, statements);
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls") continue;
     const prefix = (id: string): string => (e._instance ? `${e._instance}.${id}` : id);

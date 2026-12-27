@@ -580,7 +580,9 @@ function referenceSlot(
 ): "rooms" | "walls" | "roofWalls" | "on" | "landings" | "against" | null {
   const t = tokens[anchor];
   // A list may wrap. Walk back only across the id/comma pairs, never across a point.
-  let start = anchor;
+  // At the shared endpoint of punctuation and an id the punctuation is complete.
+  const next = tokens[anchor + 1];
+  let start = next?.end === offset && (next.type === "comma" || next.type === "lparen") ? anchor + 1 : anchor;
   while (tokens[start]?.type === "comma" && tokens[start - 1]?.type === "ident") start -= 2;
   if (tokens[start]?.type === "lparen" && isIdentTok(tokens[start - 1], "wall")) return "roofWalls";
   if (!t || t.type !== "ident" || source.slice(t.end, offset).includes("\n")) return null;

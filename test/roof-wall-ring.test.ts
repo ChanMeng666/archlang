@@ -19,6 +19,9 @@ import { allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.
 import { isRidge } from "./helpers/roof-storeys-law.js";
 import { THREE_STAIRS } from "./tables/stair-under-roof-plans.js";
 import { planeOf, zAt } from "../src/geometry/roof-plane.js";
+import { dependsFacts, indexStatements, listSteps } from "../src/analyze/depends.js";
+import { provenanceFacts, indexProvenance } from "../src/analyze/placement-written.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { offsetSupport } from "../src/elements/roof.js";
 
 const digest = (s: string) => allStoreysDigestWithDiagnostics({ compile, describe, lint }, s);
@@ -52,27 +55,38 @@ const code = (s: string) =>
     .map((d) => d.code);
 
 // Measured with src/ archived from e3d43f617 before adding the selector. These include compile diagnostics.
-it("keeps inferred, named, wrapped and followed selectors and legacy errors", () => {
-  const p = (wall: string, tail: string) => `plan "Legacy" { units mm\n${wall}\nroof overhang 400${tail}\n}`;
-  const w = "wall id=w exterior thickness 400 { (0,0) (4485,0) }";
-  for (const tail of [" wall ring", "", "\nwall ring", "\n" + w])
-    expect(digest(p(single, tail))).toBe("faa297113897ba4b2be86e6a6023e188eac974f17d8d6d88492a432f9812fce7");
-  expect(digest(p(w + "\n" + court, ""))).toBe("41451f3b51800bee9da200ec7a4a46b981d3915f03dbb451000d46343f3aeb74");
-  expect(digest(p(w, " wall w"))).toBe("612b4982eae2066c66a94d403c2cc40309a78285cc81c63b316ca72a91ab39f9");
-  expect(digest(p(w, ""))).toBe("a925ce714aef064ba7ca12d73e06fafbf4b6e3fa4fb5bc664e3ea9e26cb28b90");
-  expect(digest(p(single, " wall missing"))).toBe("d2ca09f551fe036e0fbe7e5225869cd3d070dd0df4e2b43ea66577d0a9492da3");
-  expect(digest(p(single, " wall"))).toBe("feaea1c7acfc37714ff638a1b84ad359808b97e1cce8e124a20bc8e520dcaae2");
+const legacy = (wall: string, tail: string) => `plan "Legacy" { units mm\n${wall}\nroof overhang 400${tail}\n}`;
+const openWall = "wall id=w exterior thickness 400 { (0,0) (4485,0) }";
+it.each([" wall ring", "", "\nwall ring", "\n" + openWall])("preserves the closed ring followed by %s", (tail) => {
+  expect(digest(legacy(single, tail))).toBe("faa297113897ba4b2be86e6a6023e188eac974f17d8d6d88492a432f9812fce7");
+});
+
+it("keeps the inferred courtyard and the legacy error payloads", () => {
+  expect(digest(legacy(openWall + "\n" + court, ""))).toBe(
+    "41451f3b51800bee9da200ec7a4a46b981d3915f03dbb451000d46343f3aeb74",
+  );
+  expect(digest(legacy(openWall, " wall w"))).toBe("612b4982eae2066c66a94d403c2cc40309a78285cc81c63b316ca72a91ab39f9");
+  expect(digest(legacy(openWall, ""))).toBe("a925ce714aef064ba7ca12d73e06fafbf4b6e3fa4fb5bc664e3ea9e26cb28b90");
+  expect(digest(legacy(single, " wall missing"))).toBe(
+    "d2ca09f551fe036e0fbe7e5225869cd3d070dd0df4e2b43ea66577d0a9492da3",
+  );
+  expect(digest(legacy(single, " wall"))).toBe("feaea1c7acfc37714ff638a1b84ad359808b97e1cce8e124a20bc8e520dcaae2");
+});
+
+const base = readFileSync("test/fixtures/roof-planes/measured-living-room.arch", "utf8");
+const split = readFileSync("test/tables/measured-living-room-split.arch", "utf8");
+
+it("delegates both parenthesised singleton selectors, including the second storey", () => {
+  const spell = (wrap: boolean) => base.replace(/wall (ring[12])/g, wrap ? "wall ($1)" : "wall $1  ");
+  expect(digest(spell(true))).toBe(digest(spell(false)));
 });
 
 it("keeps the measured openings on both storeys and matches the 420 mm planes byte for byte", () => {
-  const base = readFileSync("test/fixtures/roof-planes/measured-living-room.arch", "utf8");
-  const split = readFileSync("test/tables/measured-living-room-split.arch", "utf8");
-  const spell = (wrap: boolean) => base.replace(/wall (ring[12])/g, wrap ? "wall ($1)" : "wall $1  ");
-  expect(digest(spell(true))).toBe(digest(spell(false)));
   const geometry = (s: string) =>
     resolved(s).levels.map((l) => surface(l.ir.elements.find((e): e is RRoof => e.kind === "roof")!));
-  expect(geometry(base)).toHaveLength(2);
-  expect(geometry(uniform(split))).toEqual(geometry(base));
+  const expected = geometry(base);
+  expect(expected).toHaveLength(2);
+  expect(geometry(uniform(split))).toEqual(expected);
   const facts = describe(split, { facts: ["depends", "headroom"] });
   expect(facts.ok).toBe(true);
   for (const i of [1, 2]) {
@@ -177,6 +191,8 @@ roof overhang 400 wall (a,b)`);
 
 it("points at the join, never bridges a gap or silently takes the court", () => {
   const broken = source(pitch, mixed + "\n" + court).replace("(0,7540) (0,0)", "(0,7540) (0,1)");
+  expect(code(broken.replace("units mm", "units mm grid 5"))).toEqual([]);
+  expect(code(broken.replace("units mm", "units mm grid 1"))).toContain("E_ROOF_WALL");
   const d = compile(broken).diagnostics.find((d) => d.code === "E_ROOF_WALL")!;
   expect(d.message).toMatch(/ww.*wn.*\(0,1\).*\(0,0\).*endpoint.*order/);
   expect(broken.slice(d.span!.start, d.span!.end)).toBe("wn");
@@ -237,6 +253,63 @@ it("keeps the last host in analysis, placement, editing and loss reporting", () 
     .reduce((text, { span, newText }) => text.slice(0, span.start) + newText + text.slice(span.end), s);
   expect(surface(roof(edited))).toBe(surface(roof(s)));
   expect(roof(edited)._wallRing?.ids[3]).toBe("westWall");
+});
+
+it("reserves every host before optional dependency and placement detail", () => {
+  const { plan, ir } = resolved(source(""));
+  const index = indexStatements(plan!);
+  const steps = MAX_EVAL_STEPS - listSteps(ids);
+  const deps = dependsFacts(ir!, index, { steps });
+  const placement = provenanceFacts(ir!, indexProvenance(plan!, index), { steps, indexed: "paid" });
+  expect(deps.elements.find((e) => e.kind === "roof")).toMatchObject({ omitted: "budget", on: [], hostWallIds: ids });
+  expect(placement.elements.find((e) => e.kind === "roof")).toMatchObject({ omitted: "budget", hostWallIds: ids });
+});
+
+it("resolves two independently placed circuits by qualified id", () => {
+  const s = plan(`component part() {\n${mixed}\n}
+place part() as left at (0,0)
+place part() as right at (10000,0) rotate 90 mirror x
+roof overhang 400 wall (left.wn,left.we,left.ws,left.ww)
+roof overhang 400 wall (right.wn,right.we,right.ws,right.ww)`);
+  const roofs = resolved(s).ir!.elements.filter((e): e is RRoof => e.kind === "roof");
+  expect(roofs.map((r) => r._wallRing!.ids)).toEqual(["left", "right"].map((name) => ids.map((id) => name + "." + id)));
+  expect(code(s.replace("right.ww)", "left.ww)"))).toContain("E_ROOF_WALL");
+});
+
+it("uses the local face for the ceiling limit, dormer depth and opening warnings", () => {
+  const east = source("rise left pitch 45 eaves 1000 ceiling 1415");
+  expect(code(east)).toEqual([]);
+  expect(code(east.replace("1415", "1416"))).toContain("E_ROOF_CEILING");
+  const dormer = source("ridge x pitch 45 eaves 1200 dormer down 500 2500 eaves 1540 pitch 10");
+  expect(code(dormer)).toContain("E_ROOF_DORMER");
+  expect(code(dormer.replace("1540", "1550"))).toEqual([]);
+  const win = source("ridge y pitch 45 eaves 1250 ceiling 1300", mixed + "\nwindow on ww at 2500 width 1000 head 2000");
+  const warnings = (s: string) =>
+    lint(s)
+      .map((d) => d.code)
+      .filter((c) => c === "W_OPENING_ABOVE_LINING" || c === "W_OPENING_ABOVE_ROOF");
+  expect(warnings(win).sort()).toEqual(["W_OPENING_ABOVE_LINING", "W_OPENING_ABOVE_ROOF"]);
+  const lower = win.replace("head 2000", "head 1200");
+  expect(code(lower)).toEqual([]);
+  expect(warnings(lower)).toEqual([]);
+});
+
+it("distinguishes the whole support from one shared wall or a matching polygon", () => {
+  const g = source("ridge x pitch 45 eaves 1200 ceiling 1300");
+  const other =
+    "wall id=aa exterior thickness 200 { (4485,0) (4485,3100) (0,3100) (0,0) }\nroof overhang 410 wall (wn,aa) ridge x pitch 42 eaves 1500";
+  for (const [extra, conflict] of [
+    [other, false],
+    [`${over} ridge x pitch 37 eaves 1600`, true],
+  ] as const) {
+    const s = g.replace(over, extra + "\n" + over);
+    expect(code(s)).toEqual([]);
+    expect(lint(s).some((d) => d.code === "W_ROOF_CONFLICT")).toBe(conflict);
+  }
+  const s = source("");
+  expect(impact(s, s.replace(over, polygon)).changed.find((e) => e.kind === "roof")?.detail).toBe(
+    "no longer follows a wall",
+  );
 });
 
 it("bounds repeated selectors and a long missing id", () => {

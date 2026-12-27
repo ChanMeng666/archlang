@@ -22,10 +22,10 @@ export const supportOf = (r: RRoof, walls: ReadonlyMap<string, RWall>): RoofSupp
 export function transformRing(ring: RoofWallRing, t: TransformCtx): RoofWallRing {
   chargeSteps(ring.ids.length + 2 * ring.points.length);
   const names = new Map<string, string>();
+  const prefix = t.nsId("").length;
   for (const id of ring.ids) {
-    const full = t.nsId(id);
-    chargeSteps(full.length);
-    names.set(id, full);
+    chargeSteps(prefix + id.length);
+    names.set(id, t.nsId(id));
   }
   return {
     ids: [...names.values()],
@@ -70,7 +70,7 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]>, ctx: ResolveCtx
   const byId = ctx.roofWallIndex?.() ?? indexRoofWalls(ctx.walls);
   const walls: RWall[] = [];
   const seen = new Map<string, number>();
-  const fail = (i: number, message: string, code = "E_ROOF_WALL" as "E_ROOF_WALL" | "E_ROOF_CURVED") => {
+  const fail = (i: number, message: string, code: "E_ROOF_WALL" | "E_ROOF_CURVED" = "E_ROOF_WALL") => {
     ctx.diag({ severity: "error", code, span: refs[i]!.span, message });
     return null;
   };
@@ -88,7 +88,7 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]>, ctx: ResolveCtx
       w.points.length < 2 ||
       same(w.points[0]!, w.points[w.points.length - 1]!)
     )
-      return fail(i, `${name} must be a standing, open exterior wall. List whole paths without ‘close’.`);
+      return fail(i, `${name} must be a standing, open exterior wall. List whole paths without \`close\`.`);
     chargeSteps(w.points.length);
     if (wallHasArc(w)) return fail(i, `${name} has an arc. Use a roof polygon for a curved wall.`, "E_ROOF_CURVED");
     seen.set(id, i);

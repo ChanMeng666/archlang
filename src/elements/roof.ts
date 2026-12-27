@@ -1287,7 +1287,7 @@ export const roof: ElementDef = {
         node.wall = ref.value;
       }
       if (list) ctx.eat("rparen");
-      if (ctx.peek().value === "wall" && wallClauseAt(ctx))
+      if ((list || ctx.peek(1).type === "lparen") && wallClauseAt(ctx))
         ctx.fail("A roof takes one wall selector. Put the ids in one ordered list.", ctx.peek());
     }
     // Contextual lookahead keeps the expected list of unrelated bad overhang tails stable.

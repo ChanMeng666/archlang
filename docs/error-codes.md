@@ -149,7 +149,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`E_ROOF_POLY_DEGENERATE`](#e_roof_poly_degenerate) | error | `roof polygon` outline has fewer than 3 effective vertices. |
 | [`E_ROOF_SELF_INTERSECT`](#e_roof_self_intersect) | error | The roof outline crosses itself. |
 | [`E_ROOF_SIDE`](#e_roof_side) | error | A `roof`'s side words or `verge` do not fit its ridge. |
-| [`E_ROOF_WALL`](#e_roof_wall) | error | `roof overhang … wall <id>` names a wall that cannot carry a roof. |
+| [`E_ROOF_WALL`](#e_roof_wall) | error | The walls named by `roof overhang` do not form one usable ring. |
 | [`E_ROOF_WINDOW_FACE`](#e_roof_window_face) | error | A `roof_window`'s footprint does not lie in one face of its roof. |
 | [`E_ROOF_WINDOW_HOST`](#e_roof_window_host) | error | A `roof_window` has no roof with declared planes to sit in. |
 | [`E_ROOMS_NOT_TILING`](#e_rooms_not_tiling) | error | `walls from rooms`, or a `wall … around`, meets rooms that do not tile one connected floor. |
@@ -2707,11 +2707,11 @@ roof overhang 500 ridge x pitch 35 eaves 2400 up eaves 3000   # fixed: the side 
 
 ## E_ROOF_WALL
 
-*error* — `roof overhang … wall <id>` names a wall that cannot carry a roof.
+*error* — The walls named by `roof overhang` do not form one usable ring.
 
-**Cause.** The named wall is not declared in this plan, it is not a closed ring, or it is marked `status demolish`. An overhang is offset from a loop; an open polyline has no inside to be outside of, and a demolished wall holds no roof.
+**Cause.** A single wall must exist, stand and close. Two or more must be distinct open exterior walls on this storey. They must form one simple loop in list order.
 
-**Fix.** Check the id, give the wall a `close` so its points form a ring, or name a wall that stays.
+**Fix.** Check the ids. Use `close` for a single ring. For a list, correct the endpoints or order so the ends match exactly. Keep thickness constant along straight runs.
 
 ```arch static
 wall id=w1 exterior thickness 200 { (0,0) (8000,0) }

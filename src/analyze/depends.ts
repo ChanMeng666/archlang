@@ -73,7 +73,7 @@ import { hasStatementRow } from "../cursor.js";
 import { statementBodies } from "../cursor-walk.js";
 import type { Span } from "../diagnostics.js";
 
-import { type Expr, tryChargeSteps, withStepMeter } from "../expr.js";
+import { currentSteps, type Expr, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "../expr.js";
 import type {
   DerivedWallRow,
   RFurniture,
@@ -298,6 +298,21 @@ export const listSteps = (xs: Iterable<string>): number => {
   return n;
 };
 
+/** The resolved lists are already paid for and retained whole. Reserve their print
+ * cost before optional detail, even if that detail belongs to an earlier element.
+ * A preceding storey may already have spent the budget. In that case no further
+ * optional list can fit, but the roof still points to the same complete support. */
+export function reserveRoofHosts(ir: ResolvedPlan, index: StatementIndex): void {
+  if (index.plugin("roof")) return;
+  for (const r of ir.elements) {
+    if (r.kind !== "roof" || !r._wallRing) continue;
+    if (!tryChargeSteps(listSteps(r._wallRing.ids))) {
+      tryChargeSteps(MAX_EVAL_STEPS - currentSteps());
+      return;
+    }
+  }
+}
+
 /** What JSON prints of a contact beside its room and edge: `{"room":"","edge":""},`. */
 const CONTACT_CHARS = 22;
 
@@ -406,9 +421,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
     const names = new Set(exprs.flatMap((x) => [...namesOfWidth(x).names]));
     return { names, steps: listSteps(names) };
   };
-  // The resolved list is already paid for and retained whole. Reserve its print cost
-  // before optional detail, even if that detail belongs to an earlier element.
-  for (const r of ir.elements) if (r.kind === "roof" && r._wallRing) tryChargeSteps(listSteps(r._wallRing.ids));
+  reserveRoofHosts(ir, index);
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls") continue;
     const on = new Set<string>();

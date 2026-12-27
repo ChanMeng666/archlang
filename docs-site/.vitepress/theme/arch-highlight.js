@@ -62,10 +62,13 @@ export function highlightArch(source) {
   let m;
   // Where an `id=<name>` binding stands: 1 after `id`, 2 after its `=`. The name that follows is the
   // author's, whatever word it spells (`room id=section`), as in the TextMate grammar.
+  let walls = false;
   let id = 0;
   TOKEN.lastIndex = 0; // module-level and /g — never trust the cursor a prior call left
   while ((m = TOKEN.exec(source)) !== null) {
     const gap = source.slice(last, m.index);
+    if (/[){}]/.test(gap)) walls = false;
+    else if (id === 3 && gap.includes("(")) walls = true;
     out += esc(gap);
     const binding = /[^ \t]/.test(gap) ? 0 : id;
     id = 0;
@@ -77,8 +80,8 @@ export function highlightArch(source) {
       if (binding === 1 && m[4] === "=") id = 2;
     } else if (m[5]) {
       const w = m[5];
-      if (w === "id" && binding !== 2) id = 1;
-      if (binding === 2) out += esc(w);
+      if (!walls && binding !== 2) id = w === "id" ? 1 : w === "wall" ? 3 : 0;
+      if (binding === 2 || walls) out += esc(w);
       else if (CONTROL.has(w)) out += span("keyword", w);
       else if (ELEMENT.has(w)) out += span("typename", w);
       else if (ATTR.has(w)) out += span("propertyname", w);

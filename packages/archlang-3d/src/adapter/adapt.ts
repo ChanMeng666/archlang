@@ -106,7 +106,7 @@ export function authoredSlabs(
 }
 
 /**
- * Whether any storey keeps a flat roof that follows a wall: written `roof overhang`, without a slope and not
+ * Whether a roof names a list (including a pitched roof), or any storey keeps a flat roof that follows a wall: written `roof overhang`, without a slope and not
  * `status demolish`. The parsed statement tells the form, found by its span as in {@link writtenHeights}; where
  * two files of one plan give two roofs the same span, a `roof polygon` may count too, which costs a question and
  * changes no answer.
@@ -118,7 +118,8 @@ export function followsWall(plan: PlanNode | undefined, storeys: readonly Storey
   if (!flat.length && !storeys.some((s) => s.ir.elements.some((e) => e.kind === "roof"))) return false;
   const at = new Set(flat.map((r) => (r.span ? `${r.span.start}:${r.span.end}` : "")));
   // Nothing says how a roof without its span was written, so the core is asked.
-  if (at.has("")) return true;
+  // Imported roofs may have no matching local statement. Ask the public report in that case too.
+  if (at.has("") || plan?.imports.length) return true;
   const seen = new Set<object>();
   const work: unknown[] = [plan];
   while (work.length > 0) {
@@ -134,8 +135,8 @@ export function followsWall(plan: PlanNode | undefined, storeys: readonly Storey
 }
 
 /**
- * Per storey (by level number, in `levels` order), the wall each `roof overhang` follows, by the roof's id
- * (card RM9.417), read from the core's public `describe()` (`depends`: a roof's `hostWallId`, the wall the
+ * Per storey (by level number, in `levels` order), the wall or ordered walls each `roof overhang` follows, by the roof's id
+ * (card RM9.417), read from the core's public `describe()` (`depends`: a roof's `hostWallIds` or `hostWallId`, the walls the
  * plan names or the core infers). The resolved plan's own copy is an underscore field, outside the core's
  * promise (ADR 0031), so it is not read, and the roof's ring alone cannot tell: it may run parallel to more
  * walls than one. A `roof polygon` follows none. Called only where {@link followsWall} says so

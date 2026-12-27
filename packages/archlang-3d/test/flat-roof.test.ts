@@ -1,6 +1,6 @@
 /** Where a flat roof lies (card RM9.417, #2062): on what carries it, a taller wall going through.
  * Heights below are the plans' own numbers, read back off the mesh. */
-import { describe as describePlan } from "@chanmeng666/archlang";
+import { describe as describePlan, makeVirtualWorld } from "@chanmeng666/archlang";
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type Scene3D, validateScene3D } from "../src/index.js";
 import { checkShells } from "../src/node.js";
@@ -104,6 +104,16 @@ describe("listed roof support", () => {
       roof.walls![3] = bad;
       expect(JSON.stringify(validateScene3D(scene))).toContain("/roofs/0/walls/3");
     }
+  });
+  it("reads a pitched circuit from an imported, reflected module", () => {
+    const world = makeVirtualWorld({ "m.arch": `plan "Module" { units mm\n${listed} ridge x pitch 37 eaves 1250\n}` });
+    const r = adaptPlan(
+      'plan "Placed" { units mm\nimport "m.arch" as m\nplace m() as h at (10000,10000) rotate 90 mirror x\n}',
+      { world },
+    );
+    if (!r.ok) throw new Error(r.refusal.message);
+    expect(validateScene3D(r.scene)).toEqual([]);
+    expect(r.scene.levels[0]!.roofs[0]!.walls).toEqual(["h.n", "h.e", "h.s", "h.w"]);
   });
   it("keeps the full circuit and fractional outline beside pitched planes", () => {
     const { scene } = built(source(" ridge x pitch 37 eaves 1250 ceiling 1340"));
