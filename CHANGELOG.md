@@ -98,6 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A rectangle overlap of exactly 1 mm on the 0.001 mm grid no longer triggers `W_ROOM_OVERLAP` or changes the floor total. Polygon room areas retain their precision far from the plan origin.
 - The NOTES line limit counts a supplementary character such as 𠀀 once. The sheet still wraps the text at its drawn width.
 - `describe --select` suggests one complete `--facts` list. `impact - --against -` rejects two stdin operands before reading input (exit 3).
+- In the repository only: `check:quick` selects `release-compat` for changes to TypeScript reachable from the public core entry or the test itself, including MCP tools. `size:embed` now reports forbidden startup markers even below budget.
 
 ## [1.80.0] - 2026-12-27
 
