@@ -73,6 +73,9 @@ export const SHEET_WORDS = {
   load_bearing: "load-bearing (annotation only)",
   floor: "floor",
   notes: "NOTES",
+  // RM9.621: the `dims auto` line of wall thicknesses, which shares `exterior`.
+  wall_thickness: "Wall thickness",
+  interior: "interior",
   area_basis: "Room areas net of walls (* room outline)",
   net: "net",
   up: "UP",

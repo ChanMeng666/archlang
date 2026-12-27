@@ -1,5 +1,6 @@
 /**
- * `check:quick` fails a branch's own test that is slow and takes vitest's default limit (RM9.591): Windows runners
+ * `check:quick` fails a branch's own test that is slow and takes vitest's default limit (RM9.591), or takes half or
+ * more of a limit it was given (RM9.629): Windows runners
  * are several times slower, PR CI runs few Windows tests, and `main` went red on such a test twice in a day.
  */
 import { spawnSync } from "node:child_process";
@@ -12,6 +13,7 @@ import CoverageHooks from "../scripts/coverage-hooks.mjs";
 import SlowTestsReporter, {
   defaultLimitReport,
   nearLimitReport,
+  OWN_LIMIT_SHARE,
   SLOW_MS,
   slowTestsReport,
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -53,7 +55,7 @@ function runChild(dir: string, ...flags: string[]) {
     // The link first: a recursive delete must not follow it.
     unlinkSync(join(dir, "node_modules"));
   }
-  const rows = JSON.parse(readFileSync(out, "utf8")) as { file: string; test: string; ms: number }[];
+  const rows = JSON.parse(readFileSync(out, "utf8")) as { file: string; test: string; ms: number; limit?: number }[];
   return { rows, said: readFileSync(summary, "utf8") };
 }
 
@@ -74,6 +76,7 @@ describe("the slow tests vitest reports", () => {
   it("the default written out", slow, 5000);
   it("a number", slow, 60_000);
   it("near its own", slow, 2200);
+  it("past half of its own", () => new Promise((done) => setTimeout(done, 3300)), 6000);
   it("an option", { timeout: 60_000 }, slow);
   it("none at all", slow, 0);
   it.each([1])("row %i: { timeout: 60_000 } is only its name", slow);
@@ -92,8 +95,10 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
         ["test/a.test.ts", "group > no limit"],
         ["test/a.test.ts", "group > the default written out"],
         ["test/a.test.ts", "group > near its own"],
+        ["test/a.test.ts", "group > past half of its own"],
         ["test/a.test.ts", "group > row 1: { timeout: 60_000 } is only its name"],
       ]);
+      expect(rows.map((r) => r.limit)).toEqual([undefined, undefined, 2200, 6000, undefined]);
       // The nightly's section, after what the summary held: the one test near its limit, and the run stayed green.
       expect(said).toMatch(/^before\n.* limit: 1\n\n- \d+ % of 2\.2 s: `test\/a\.test\.ts > group > near its own`\n/);
       expect(said).toContain("On the default limit and over 2.5 s: 0\n");
@@ -270,6 +275,58 @@ describe("teardown", () => {
     const row = (file: string, ms: number, limit: number) => ({ file, test: "x", ms, limit });
     const text = nearLimitReport([row("a.test.ts", 45_000, 60_000), row("b.test.ts", 5363, 5000)]) as string;
     expect(text).toContain("limit: 2\n\n- 107 % of 5 s: `b.test.ts > x`\n- 75 % of 60 s: `a.test.ts > x`\n");
+  });
+
+  it("a test that takes half or more of the limit it was given is a row with that limit, on the line too (RM9.629)", async () => {
+    await withTmpDir((dir) => {
+      const out = join(dir, "out.json");
+      vi.stubEnv("SLOW_TESTS_OUT", out);
+      vi.stubEnv("NEAR_LIMIT_SUMMARY", "");
+      const task = (name: string, duration: number, timeout: number) => ({
+        name,
+        type: "test",
+        timeout,
+        result: { duration },
+      });
+      const tasks = [
+        // #2507's test: 18.9 s of 30 s on Linux, 36.2 s on the train's Windows leg.
+        task("walled courts", 18_900, 30_000),
+        task("on the line", 15_000, 30_000),
+        task("under it", 14_999, 30_000),
+        task("quick, on a short limit", 600, 1000),
+        task("no limit at all", 60_000, 0),
+        task("an endless one", 60_000, Number.POSITIVE_INFINITY),
+        task("the default", 2600, 5000),
+      ];
+      try {
+        const reporter = new SlowTestsReporter();
+        reporter.onInit({ config: { root: dir, testTimeout: 5000 } });
+        reporter.onFinished([{ filepath: join(dir, "x.test.ts"), tasks }] as never);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      const rows = JSON.parse(readFileSync(out, "utf8")) as { test: string; limit?: number }[];
+      expect(rows.map((r) => [r.test, r.limit])).toEqual([
+        ["walled courts", 30_000],
+        ["on the line", 30_000],
+        ["quick, on a short limit", 1000],
+        ["the default", undefined],
+      ]);
+    });
+    // Windows took 1.8 times Linux's time at the 95th percentile, so a test under the line passes there up to
+    // that ratio, not always: the 99th percentile was 2.37.
+    expect(OWN_LIMIT_SHARE * 1.8).toBeLessThan(1);
+  });
+
+  it("says the share of its limit such a test used, and to shrink it before raising the limit (RM9.629)", () => {
+    const near = { file: "test/w.test.ts", test: "x", ms: 18_900, limit: 30_000 };
+    const text = slowTestsReport([near]) as string;
+    expect(text).toContain("test/w.test.ts > x (18.9 s of its 30 s limit, 63 %)");
+    expect(text.indexOf("make each do less")).toBeGreaterThan(0);
+    expect(text.indexOf("make each do less")).toBeLessThan(text.indexOf("Raise a limit only"));
+    expect(text).not.toContain("Give each its own limit");
+    const both = slowTestsReport([{ file: "test/d.test.ts", test: "y", ms: 1700 }, near]) as string;
+    for (const part of ["y (1.7 s)", "Give each its own limit", "63 %"]) expect(both).toContain(part);
   });
 
   it("names file, test and time, and the limit to write; nothing for no row", () => {

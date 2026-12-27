@@ -1,5 +1,6 @@
 /** `dims auto` measures the plan after the demolition: no chain, radius or thickness figure reads a wall that comes out (RM9.544). */
 
+import { noLine } from "./helpers/thickness-line.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan } from "../src/index.js";
 import type { Scene } from "../src/scene.js";
@@ -54,7 +55,7 @@ describe("dims auto reads only the walls that stay", () => {
   it("a thickness figure still keeps off the dashes of a wall that comes out", () => {
     // Across the middle of the longest 200 wall, where the figure stands with nothing in the way.
     const at = (gone: string) => {
-      const s = compile(house("all", gone), { noCache: true }).scene as Scene;
+      const s = compile(noLine(house("all", gone)), { noCache: true }).scene as Scene;
       return s.nodes.flatMap((n) =>
         n.layer === "dims" && n.prim.t === "text" && n.prim.value === "200" ? [n.prim.at] : [],
       );

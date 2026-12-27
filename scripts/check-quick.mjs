@@ -8,7 +8,10 @@
  * not the version `package-lock.json` pins (`wrongTools`), a new file `git add` has not seen (`unseenFiles`), and a `docs:build` already using `dist/` (`scripts/dist-lock.mjs`).
  * It also measures each changed page that has a size cap (`scripts/byte-caps.mjs`): one over it is refused, the
  * others are printed with what is left. An added line the nightly secret scan is likely to take for a key is named, with what
- * to do, and fails nothing (`scripts/digest-rows.mjs`). A `dist/` built from another `src/` is named before the typechecks that read it, and again when one fails.
+ * to do, and fails nothing (`scripts/digest-rows.mjs`).
+ * Where a typecheck reads the core through `dist/`, a `dist/` that is missing or was built from another `src/` is refused too
+ * (`scripts/dist-fresh.mjs`): it would fail minutes later on errors no source has (RM9.629). `npm run build` clears it, and
+ * step 5 then reuses that build.
  *
  * What it runs, all on the files this branch changed (against the merge base with origin/main,
  * plus uncommitted and untracked files), the cheap checks first:
@@ -18,8 +21,8 @@
  *      reads test/workspace-seams.allow.ts).
  *   3. tsc: `tsconfig.json` (src) or `tsconfig.dev.json` (src + test/eval/dataset/scripts/bench),
  *      whichever the changes need, and `typecheck` in each changed workspace. The last two resolve the
- *      core through `dist/`: without it the gate stops at once and says to run `npm run build` (only
- *      step 5 builds, after everything else has run).
+ *      core through `dist/`: without it, or with one built from another `src/`, the gate stops at once and
+ *      says to run `npm run build` (only step 5 builds, after everything else has run).
  *      When a file under `src/` changed, the offline golden gate too (`npm run eval:ci`, about 3 s, no network,
  *      nothing written): a new lint rule moves a golden's warning count, which no test here reads (RM9.591).
  *   4. The tests, in up to three vitest runs: the cheap whole-tree and text guards; the test files this branch
@@ -51,9 +54,11 @@
  *      named test and up to 15 seconds of those its name starts). The ones that do not fit are named at the end.
  *      All of it is in `scripts/gate-select.mjs`.
  *      A changed module that decides the core's geometry also runs the 3D package's tests that hold a pinned value
- *      (`pins3d`; within 100 recorded seconds, the ones left out named at the end; RM9.602).
+ *      (`pins3d`; within 100 recorded seconds, the ones left out named at the end; RM9.602), and so does a changed module
+ *      of the package's own `src/`, for those of them that import it (RM9.629).
  *      Then a test file the branch changed fails the gate when one of its tests took over 1.5 s under
- *      vitest's default limit, as that one passes the limit on Windows (`scripts/slow-tests-reporter.mjs`, RM9.591).
+ *      vitest's default limit, or half or more of a limit it was given, as that one passes the limit on Windows
+ *      (`scripts/slow-tests-reporter.mjs`, RM9.591, RM9.629).
  *   5. When a changed file is part of the built playground (`scripts/import-closure.mjs`, read off the imports):
  *      `size:embed`, CI's own measure of its three paths, which fails over a budget and warns under 500 bytes of headroom.
  *      It reuses a `dist/` recorded as built from this source: 7 s, else 36 s (2026-12, four cores; RM9.602).
@@ -371,6 +376,8 @@ if (codeChanged.some((f) => DEV_ROOTS.test(f))) {
 } else if (codeChanged.some((f) => f.startsWith("src/"))) {
   typechecks.push({ name: "tsc (src)", cmd: "npx", args: ["tsc", "--noEmit"] });
 }
+// Every workspace's typecheck reads the core's built types, `packages/web-component`'s too: its own imports map to
+// `src/`, but a test of its loads the MCP package's source, which takes `@chanmeng666/archlang/link` from `dist/`.
 for (const ws of WORKSPACES) {
   if (codeChanged.some((f) => f.startsWith(`${ws}/`))) {
     typechecks.push({ name: `typecheck ${ws}`, cmd: "npm", args: ["-w", ws, "run", "typecheck"], needsBuild: true });
@@ -396,6 +403,10 @@ if (!LIST) {
       `\n✗ check:quick: no build (${missing[0]} is missing), so "${unbuilt.name}" cannot resolve the core; run \`npm run build\` first ` +
         "(a gate stopped during its last step, size:embed, leaves it so).",
     );
+  } else if (unbuilt) {
+    // One built from another tree fails that typecheck minutes from now, on errors no source has.
+    const state = distState(ROOT);
+    if (state === "behind") problems.push(`\n✗ check:quick: ${distNote(state)}`);
   }
   dist = preflight();
 }
@@ -453,7 +464,7 @@ const EXTRA_LABELS = {
     "text guards woken by their own inputs (catalogue, fix-text modules, .gitleaksignore paths, docs-flags pages)",
   wakeRules: "tests this kind of change has failed in CI",
   handTests: "tests whose expectations are written by hand (snapshots, and tests named after a changed module)",
-  pins3d: `the 3D package's pins, built from the core's geometry (within ${PINS_3D_SECS}s of recorded time)`,
+  pins3d: `the 3D package's pins this change can move (within ${PINS_3D_SECS}s of recorded time)`,
   corpusPins: `corpus pins reachable from src/ (within ${PIN_SECS}s of recorded time)`,
 };
 if (!flag("--no-tests")) {
@@ -482,7 +493,7 @@ if (!flag("--no-tests")) {
   }
   if (unrun3d.length > 0) {
     unrunNotes.push(
-      `NOT run, ${unrun3d.length} more test${unrun3d.length === 1 ? "" : "s"} of the 3D package that pin${unrun3d.length === 1 ? "s" : ""} what this change to the core's geometry can move (${PINS_3D_SECS}s budget). ` +
+      `NOT run, ${unrun3d.length} more test${unrun3d.length === 1 ? "" : "s"} of the 3D package that pin${unrun3d.length === 1 ? "s" : ""} what this change can move (${PINS_3D_SECS}s budget). ` +
         "CI runs them; `npm run check:quick -- --only <file>...` runs them here:\n" +
         unrun3d.map((g) => `    - ${g.file} (${g.secs}s recorded)`).join("\n"),
     );
@@ -590,8 +601,6 @@ if (LIST) {
 }
 
 // ---- 4. run ----------------------------------------------------------------------------------
-const behind = unbuilt ? distNote(distState(ROOT)) : undefined;
-if (behind !== undefined) console.error(`\n! check:quick: ${behind}`);
 const started = Date.now();
 const failed = [];
 const slowDir = mkdtempSync(join(tmpdir(), "check-quick-slow-"));
@@ -604,7 +613,7 @@ for (const s of steps) {
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   if (status === 0) console.log(`✓ ${s.name} (${secs}s)`);
   else {
-    failed.push({ name: s.name, status, why: s.onFail ?? (s.needsBuild ? behind : undefined) });
+    failed.push({ name: s.name, status, why: s.onFail });
     console.error(`\n✗ ${s.name} failed (${secs}s); the steps after it still run`);
   }
   if (!s.slowTests) continue;
@@ -622,7 +631,7 @@ for (const s of steps) {
 }
 rmSync(slowDir, { recursive: true, force: true });
 if (slow.length > 0)
-  failed.push({ name: "slow tests with no limit of their own", status: 1, why: slowTestsReport(slow) });
+  failed.push({ name: "tests too slow for their time limit", status: 1, why: slowTestsReport(slow) });
 const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
 for (const note of unrunNotes) console.log(`\n${note}`);
 if (tableNote) console.log(`\n! ${tableNote}`);
