@@ -629,7 +629,7 @@ function factOf(r: StairRoofRead, levelOf: (c: { from: number }) => number, cap:
     return r.omitted === "roof-outline" || r.omitted === "roof-not-carried"
       ? { under_roof_omitted: r.omitted }
       : { under_roof: { omitted: r.omitted } };
-  if (cap === "slab-above-too-thick") return { under_roof: { omitted: cap } };
+  if (cap === "slab-above-too-thick") return { clear_height_omitted: cap };
   // Under a roof read by its faces there is no one line to measure from.
   const past = !("past" in r)
     ? r.below
