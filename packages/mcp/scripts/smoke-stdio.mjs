@@ -4,22 +4,28 @@
  * Keep the same process alive across a source error and a successful compile.
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 const pkg = new URL("../", import.meta.url);
 const root = new URL("../../", pkg);
 const read = (dir, path) => readFileSync(new URL(path, dir), "utf8");
+const canonical = (url) => realpathSync.native(fileURLToPath(url));
 const client = new Client({ name: "archlang-stdio-smoke", version: "0" });
 const options = { timeout: 5_000 };
+const stderr = Buffer.alloc(1024);
+let stderrBytes = 0;
 let stage = "local build";
-let protocolError;
+let failure;
 // The SDK reports stray stdout here and can still resolve the next request.
-client.onerror = (error) => {
-  protocolError ??= `${stage}: ${error}`;
-};
+function fail(error) {
+  failure ??= `${stage}: ${error}`.slice(0, 300);
+}
+client.onerror = fail;
 
 async function compile(source) {
   const call = await client.callTool({ name: "compile", arguments: { source } }, undefined, options);
@@ -27,8 +33,12 @@ async function compile(source) {
   return JSON.parse(call.content[0].text);
 }
 
-async function smoke() {
+function localBuild() {
   assert(process.argv.length === 2, "usage: node packages/mcp/scripts/smoke-stdio.mjs");
+  assert(
+    typeof import.meta.resolve === "function",
+    "import.meta.resolve is unavailable. Use Node 18.19+ on 18.x, or Node 20.6 or later.",
+  );
   const shim = JSON.parse(read(pkg, "package.json"));
   const core = JSON.parse(read(root, "package.json"));
   const bin = shim.bin?.["archlang-mcp"];
@@ -36,13 +46,14 @@ async function smoke() {
   const entry = new URL(bin, pkg);
   const library = new URL(core.exports["."].import, root);
   assert(existsSync(entry) && existsSync(library), "missing bin or core, run npm run mcp:build");
-  assert(import.meta.resolve(core.name) === library.href, "the shim must resolve this checkout's core");
+  const resolved = canonical(import.meta.resolve(core.name));
+  assert(resolved === canonical(library), "the shim must resolve this checkout's core");
+  return { entry, shim };
+}
 
+async function smoke(transport, shim) {
   stage = "initialize";
-  await client.connect(
-    new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(entry)], stderr: "ignore" }),
-    options,
-  );
+  await client.connect(transport, options);
   const info = client.getServerVersion();
   assert(info?.name === "archlang" && info.version === shim.version, "wrong server name or package version");
 
@@ -76,12 +87,60 @@ async function smoke() {
   assert(spec.length > 0 && contents[0]?.uri === uri && contents[0].text === spec, "expected the built spec");
 }
 
-try {
-  await smoke().finally(() => client.close());
-  assert(!protocolError, "invalid stdio");
-  console.log("smoke-stdio: OK (initialize, tools/list, source error, SVG, archlang://spec)");
-} catch (error) {
-  const message = protocolError ?? `${stage}: ${error}`;
-  console.error(`smoke-stdio: ${message.slice(0, 300)}`);
+async function run() {
+  const { entry, shim } = localBuild();
+  // StdioClientTransport hides the exit status and may kill a stuck bin itself. Use the
+  // SDK's stream transport with the child's pipes so we can observe shutdown through EOF.
+  const child = spawn(process.execPath, [fileURLToPath(entry)], { env: getDefaultEnvironment(), windowsHide: true });
+  const transport = new StdioServerTransport(child.stdout, child.stdin);
+  child.on("error", fail);
+  child.stdin.on("error", fail);
+  child.stdout.on("error", fail);
+  child.stderr.on("error", fail);
+  child.stderr.on("data", (chunk) => {
+    if (stderrBytes < stderr.length) chunk.copy(stderr, stderrBytes);
+    stderrBytes += chunk.length;
+  });
+  // The SDK consumes complete lines. A partial line stays buffered even after a valid reply.
+  let partial = false;
+  child.stdout.on("data", (chunk) => {
+    partial = chunk.at(-1) !== 0x0a;
+  });
+  const closed = new Promise((resolve) => {
+    child.once("close", (code, signal) => {
+      if (code !== 0) fail(signal ? `bin killed by ${signal}` : `bin exited with code ${code}`);
+      if (partial) fail("unterminated stdout at EOF");
+      // Reject an outstanding request immediately if the bin died mid-exchange.
+      resolve(client.close());
+    });
+  });
+  try {
+    await smoke(transport, shim);
+    stage = "shutdown";
+  } catch (error) {
+    fail(error);
+  } finally {
+    child.stdin.end();
+    const timer = setTimeout(() => {
+      fail("bin did not close within 2 s of stdin EOF");
+      child.kill("SIGKILL");
+      // A descendant can keep the pipes open even after the bin has exited.
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }, 2_000);
+    await closed;
+    clearTimeout(timer);
+  }
+}
+
+await run().catch(fail);
+if (failure) {
+  console.error(`smoke-stdio: ${failure}`);
+  if (stderrBytes) {
+    const suffix = stderrBytes > stderr.length ? " (truncated)" : "";
+    console.error(`bin stderr${suffix}: ${JSON.stringify(stderr.toString("utf8", 0, stderrBytes))}`);
+  }
   process.exitCode = 1;
+} else {
+  console.log("smoke-stdio: OK (initialize, tools/list, source error, SVG, archlang://spec)");
 }
