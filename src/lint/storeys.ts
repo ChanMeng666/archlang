@@ -6,7 +6,6 @@
  */
 
 import type { PlanNode, Point } from "../ast.js";
-import { atMicron } from "../datum.js";
 import { DEFAULT_TOL } from "../analyze.js";
 import { buildingGround, onFootprint } from "../analyze/storey-walk.js";
 import { roofLitRooms } from "../analyze/daylight.js";
@@ -15,7 +14,6 @@ import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
 import { datumElevationOf } from "../ir/side-table-reads.js";
-import { siteBlock } from "../site-block.js";
 import { storeyOverBasement } from "../terrain.js";
 import { verticalsOf } from "../vertical.js";
 import { arrivalRuns, roomsArrivedIn, verticalConnections, verticalReach } from "../vertical-links.js";
@@ -156,7 +154,6 @@ export function buildingContexts(
     return ir && building && { ir, building };
   };
   levels.forEach((l, i) => {
-    const atGroundEntrance = grounded(l.level);
     out.set(l.level, {
       multiStorey: true,
       storeyCount: levels.length,
@@ -179,21 +176,8 @@ export function buildingContexts(
       ...(roofed >= 0 && i > roofed ? { underRoofs: levels.slice(0, i + 1).map((b) => b.ir) } : {}),
       ...(i > 0 && l.level > 0
         ? {
-            lawnInAir: (p: Point, spend: (n: number) => boolean) => {
-              // A roof garden needs the very next floor below, even when level numbers skip.
-              // A hillside entrance can put this floor at grade, but never bridge a storey of air
-              // above a more distant roof. Only that case needs to look any further down.
-              const ground = siteBlock(l.ir)?.ground;
-              if (ground !== undefined && atMicron(ground) === atMicron(datumElevationOf(l.ir) ?? l.ir.elevation))
-                return false;
-              const hillside = ground === undefined && atGroundEntrance;
-              for (let j = i - 1; j >= 0; j--) {
-                if (!spend(footprintCost[j]!)) return false;
-                if (onFootprint(p, levels[j]!.ir)) return j !== i - 1;
-                if (!hillside) return true;
-              }
-              return false;
-            },
+            lawnInAir: (p: Point, spend: (n: number) => boolean) =>
+              levels.slice(0, i).every((b, j) => spend(footprintCost[j]!) && !onFootprint(p, b.ir)),
           }
         : {}),
       shaftNeighbours: neighbours[i]!,
@@ -202,7 +186,7 @@ export function buildingContexts(
       reachableLevels: reach.reachable,
       landedShafts: reach.landed?.get(l.level) ?? new Set<string>(),
       connections,
-      grounded: atGroundEntrance,
+      grounded: grounded(l.level),
       roofDoors: ground.notWayIn(l.level),
       bareRoofDoors: ground.ontoBareRoof(l.level),
     });

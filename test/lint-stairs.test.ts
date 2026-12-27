@@ -6,12 +6,9 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { type Diagnostic, describe as describePlan, lint, lintCoverage, resolvePlan } from "../src/index.js";
-import { DEFAULT_RULESET, LINT_PROFILES, LINT_RULES } from "../src/lint.js";
-import { buildLintContext } from "../src/lint/context.js";
-import { lintStoreys } from "../src/lint/storeys.js";
-import { stairNoLanding } from "../src/lint/rules/stairs.js";
-import { groundWork, MAX_STAIR_WORK, minimumRun, storeyStairs } from "../src/lint/stair-facts.js";
+import { type Diagnostic, describe as describePlan, lint, lintCoverage } from "../src/index.js";
+import { DEFAULT_RULESET, LINT_PROFILES } from "../src/lint.js";
+import { groundWork, MAX_STAIR_WORK, minimumRun } from "../src/lint/stair-facts.js";
 import { resolveRuleset } from "../src/lint/ruleset.js";
 
 const of = (src: string, code: string, profile?: string): Diagnostic[] =>
@@ -365,89 +362,14 @@ suite("W_STAIR_NO_LANDING", () => {
     const heads = (src: string) => of(src, "W_STAIR_NO_LANDING").filter((d) => d.message.includes("at its head"));
     expect(heads(lawnAt(1, [low(0, 2000)]))).toHaveLength(1);
     expect(heads(lawnAt(0, [low(-1, 2000)]))).toEqual([]);
-    // A roof garden sits on the next storey down, even with a gap in the numbering (RM9.289).
+    // The room two storeys down reaches under the lawn: a roof garden.
     const under = storey(0, hall("wide", 0));
-    expect(heads(lawnAt(2, [low(0, 0)]))).toEqual([]);
-    expect(heads(lawnAt(2, [under, low(1, 0)]))).toEqual([]);
-    const gap = lawnAt(2, [under, low(1, 2000)]);
-    expect(heads(gap).map((d) => d.level)).toEqual([2]);
-    expect(heads(gap.replace("lawn", "paving"))).toEqual([]);
-    expect(heads(gap.replace("lawn", "deck"))).toEqual([]);
+    expect(heads(lawnAt(2, [under, low(1, 2000)]))).toEqual([]);
     expect(heads(lawnAt(2, [storey(0, hall("wide", 2000)), low(1, 2000)]))).toHaveLength(1);
     // The lowest storey's own lawn, at the foot.
     const foot = lawnAt(1, [low(0, 2000).replace("outdoor paving", "outdoor lawn")]);
     expect(of(foot, "W_STAIR_NO_LANDING").filter((d) => d.message.includes("at its foot"))).toEqual([]);
     expect(heads(lawnAt(1, [low(0, 2000)]))[0]!.hints![0]).toContain("Draw `paving`, a `deck` or another firm surface");
-  });
-
-  it("reads a hillside entrance, a written grade and the roof directly under the landing (RM9.289)", () => {
-    const entrance = `wall id=w exterior thickness 200 { (2000,0) (2000,4000) }
-    door id=d on w at 800 width 800`;
-    const hillside = (settings = "", door = entrance, lower = "") => `plan "Hillside" {
-  units mm
-  ${settings}
-  level 0 height 2500 {
-    room at (2000,0) size 3000x4000 label "厅" uses hall
-    ${lower}
-  }
-  level 1 height 2700 {
-    room at (2000,0) size 3000x4000 label "厅" uses hall
-    outdoor paving at (0,3800) size 1000x1500
-    stair id=s at (0,1000) size 1000x2800 dir up
-  }
-  level 2 {
-    room at (2000,0) size 3000x4000 label "" uses hall
-    ${door}
-    outdoor lawn at (0,0) size 2000x1000
-    stair id=s at (0,1000) size 1000x2800 dir down
-  }
-}`;
-    const check = (src: string, depth: 0 | 1000) => {
-      const summary = describePlan(src, { facts: ["clearances"] });
-      expect(summary.ok, src).toBe(true);
-      expect(summary.levels![2]!.clearances!.stairs![0]!.landings).toEqual([
-        { end: "head", need_mm: 1000, clear_mm: depth, by: depth ? null : { kind: "no-floor" } },
-      ]);
-      expect(of(src, "W_STAIR_NO_LANDING").map((d) => d.level)).toEqual(depth ? [] : [2]);
-    };
-    check(hillside(), 1000);
-    check(hillside("", ""), 0);
-    check(hillside("", entrance, "room at (0,0) size 1000x1000"), 0);
-    check(hillside().replace("lawn", "planting"), 0);
-    check(hillside("site { ground 5200 }", ""), 1000);
-    const fraction = hillside("site { ground 5200.0004 }", "").replace("height 2500", "height 2500.0004");
-    check(fraction, 1000);
-    check(fraction.replace("ground 5200.0004", "ground 5200.0006"), 0);
-    check(hillside("site { ground 5199 }"), 0);
-    check(hillside("datum level 1\n  site { street west ground 2700 }", ""), 1000);
-    check(hillside("datum level 1\n  site { ground 2701 }", ""), 0);
-  });
-
-  it("looks through the landing at the shape below, including a courtyard and an open wall", () => {
-    const above = (below: string) => `plan "Footprint" {
-  level 0 {
-    ${below}
-  }
-  level 1 {
-    room at (3000,0) size 3000x4000
-    outdoor lawn at (0,0) size 1000x1000
-    stair id=s at (0,1000) size 1000x2800 dir down
-  }
-}`;
-    const open = "wall exterior thickness 100 { (-500,-500) (2000,-500) (2000,2000) (-500,2000) }";
-    const shell = open.replace(" }", " close }");
-    const court = "wall exterior thickness 100 { (0,0) (1000,0) (1000,1000) (0,1000) close }";
-    const notch = "room polygon (0,0) (500,0) (2000,0) (2000,2000) (1000,2000) (1000,300) (0,300)";
-    for (const [below, count] of [
-      [open, 1],
-      [shell, 0],
-      [shell + "\n    " + court, 1],
-      [notch, 1],
-    ] as const) {
-      const src = above(below);
-      expect(describePlan(src).ok, src).toBe(true);
-      expect(of(src, "W_STAIR_NO_LANDING"), below).toHaveLength(count);
-    }
   });
 
   it("an exterior stair from paving up to a balcony has its landings on both", () => {
@@ -800,38 +722,6 @@ suite("the counted work", () => {
     const sawtooth = `  outdoor paving polygon (0,90000) (1000,90000) ${saw}`;
     expect(refusedAtBudget(1, onPaving, 1998, { count: 999 })).toBe(false);
     expect(refusedAtBudget(1, onPaving, 1998, { count: 999, first: sawtooth })).toBe(true);
-  });
-
-  it("charges the footprint below each lawn before reading it and declines the whole storey over budget", {
-    timeout: 30_000,
-  }, () => {
-    // 1000 heads × (3 for room, surface and landing + 4 ring edges + 18 cover work +
-    // 1 storey + 1 wall element + 1973 wall points) = 2,000,000. No wall stands under the lawn.
-    const read = (points: number, surface: string) => {
-      const zigzag = Array.from({ length: points }, (_, i) => `(${i * 50},${-1000 - (i % 2) * 100})`);
-      const src = `plan "Footprint" {
-  level 0 {
-    wall exterior thickness 10 { ${zigzag.join(" ")} }
-  }
-  level 1 {
-    room at (2000,0) size 3000x4000
-    outdoor ${surface} at (0,0) size 1000x1000
-    ${"stair at (0,1000) size 1000x2800 dir down\n".repeat(1000)}
-  }
-}`;
-      const { ir, levels, diagnostics } = resolvePlan(src);
-      expect(diagnostics).toEqual([]);
-      const upper = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm)[1]!;
-      const ctx = buildLintContext(upper.ir, DEFAULT_RULESET, LINT_RULES, upper.building);
-      const skipped: string[] = [];
-      ctx.skip = (reason) => void skipped.push(reason);
-      const facts = storeyStairs(ctx);
-      if (!facts) expect(stairNoLanding.check(ctx)).toEqual([]);
-      return { left: facts?.left, skipped };
-    };
-    expect(read(1973, "lawn")).toEqual({ left: 0, skipped: [] });
-    expect(read(1974, "lawn")).toEqual({ left: undefined, skipped: ["stair-budget"] });
-    expect(read(1974, "paving")).toEqual({ left: 1_975_000, skipped: [] });
   });
 
   it("an interior stair is judged whatever ground lies round the building (the 2026-11-29 review's 37-gon lawn)", () => {

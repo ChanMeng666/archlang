@@ -3846,14 +3846,9 @@ Both halves matter, and both are invisible from the syntax:
   ground, so the answer is still the garage.
 - **Not an obstacle.** It contributes nothing to the navigation grid, and to only one
   clearance measure: a stair landing that stands on no room's floor stands on walkable
-  ground, as deep as that ground covers the middle half of the flight's width.
-  [`W_STAIR_NO_LANDING`](error-codes.md#w_stair_no_landing) reads the last surface drawn
-  where they overlap. Water and planting beds cannot carry a landing. Above the lowest
-  storey, on levels numbered above 0, a lawn counts if the landing's middle lies over the
-  footprint of the storey immediately below or the floor matches the site's
-  [ground level](#the-datum-storey-and-the-ground-level) to the nearest 0.001 mm. With no
-  `ground` written, a storey with a ground entrance can also have a hillside lawn where
-  no lower storey reaches under the landing's middle.
+  ground, as deep as that ground covers the middle half of the flight's width
+  (`W_STAIR_NO_LANDING`; every kind but `water`, the surface drawn last deciding where they
+  overlap).
 
 What a door opens onto does decide whether it is a way in. A door onto `water` is not one. Nor is a
 door onto ground closed off from the street, on a storey that draws a street or a path. No kind is
@@ -5231,9 +5226,8 @@ plan "Datum" {
 `describe --json` reports `elevation` `-2510`, `0` and `2660` on the three storeys, and
 `ground` `-450` on each. Each form opens the `heights` block on its own, and only the forms you
 write appear: a plan with neither describes exactly as it did. Neither draws anything or moves
-`--view`. In the core, `describe()` and two lint checks read them. One measures the riser of an
-`outdoor` surface's [`steps`](#entrance-steps). The other counts a lawn at the stated ground level
-as floor for a [stair landing](error-codes.md#w_stair_no_landing). The levels written on `archlang3d`'s
+`--view`, and in the core only `describe()` reads them, and `lint()` for one rule: the riser of an `outdoor` surface's
+[`steps`](#entrance-steps). The levels written on `archlang3d`'s
 sections, elevations and roof plans are measured from the `datum level` storey too. The 3D
 preview, `archlang3d`'s per-storey `elevation_mm` included, stays measured from the lowest floor. `site { ground -450 }` needs no `street`; a `street` or a `hemisphere` brings that
 block's own lint rule ([`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing)),

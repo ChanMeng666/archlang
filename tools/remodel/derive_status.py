@@ -375,7 +375,7 @@ def derive(before_path, after_path, tolerances):
     def runs_along(wall, other, level):
         # A planned wall marked `status demolish` keeps nothing standing; an as-built one was there all the same.
         found = shared(wall, other.wall_lines(level, other is after),
-                       max(UNREPORTED_MM, tolerances.get("wall", 0)))
+                       max(UNREPORTED_MM, tolerances.get("wall", 0)), max_drift=UNREPORTED_MM)
         return [dict(name=name, shared_mm=round(mm)) for name, mm in found.items() if mm > UNREPORTED_MM]
 
     def listed(lies_on):

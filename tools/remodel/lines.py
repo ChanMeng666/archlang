@@ -4,6 +4,9 @@ from bisect import bisect_left, bisect_right
 
 # Two lines this close to parallel, and near each other, are one line.
 PARALLEL = math.sin(math.radians(2))
+# A 10 mm survey difference over a 200 mm wall is 5% of its length. Keep this bound
+# on direction even for the shortest pieces and the largest translation tolerance.
+MAX_SURVEY_SINE = 1 / 20
 
 
 def arc(a, b, how):
@@ -89,7 +92,7 @@ def beside(a, b, c, d, r):
             continue
         ends = sorted(((least - start) / slope, (most - start) / slope))
         low, high = max(low, ends[0]), min(high, ends[1])
-    return (low, high, abs(across), abs(along)) if low <= high else None
+    return (low, high, abs(across)) if low <= high else None
 
 
 def within(a, b, c, d, r):
@@ -150,7 +153,7 @@ def indexed_wall(name, wall):
         yield (name, length), piece
 
 
-def shared(wall, lines, r):
+def shared(wall, lines, r, *, max_drift):
     """Name to the length, in mm, over which `wall` runs along that part, within r of it."""
     length, line = wall_line(wall)
     total = {}
@@ -160,15 +163,14 @@ def shared(wall, lines, r):
             run = beside(a, b, c, d, r)
             if not run:
                 continue
-            # Turning a 200 mm wall by 2 degrees moves its end only 7 mm. Also leave the
-            # pairing open when even the full shorter length drifts sideways by at most r.
-            # A crossing must still run further along than across, however large r is.
-            sine, cosine = run[2], run[3]
-            if sine <= PARALLEL or (sine < cosine and sine * min(length, other) <= r):
+            # r clips the shared run. A larger r must never turn a crossing into a match.
+            # Beyond two degrees, bound the sideways drift over the whole shorter wall.
+            sine = run[2]
+            if sine <= PARALLEL or (sine <= MAX_SURVEY_SINE and sine * min(length, other) <= max_drift):
                 runs.setdefault(name, []).append(run)
         for name, found in runs.items():
             done = 0
-            for low, high, _, _ in sorted(found):
+            for low, high, _ in sorted(found):
                 total[name] = total.get(name, 0) + max(0, high - max(low, done))
                 done = max(done, high)
     return total

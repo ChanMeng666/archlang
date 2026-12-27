@@ -50,8 +50,7 @@ export const NON_DWELLING_LANDING_MM = 1200;
 /**
  * The most counted work the stair rules spend on one storey before they decline it (`stair-budget`
  * coverage skip), charged BEFORE the work: one unit per (landing, wall piece / opening / void / room /
- * outdoor surface) the landing measure reads, each footprint test under a lawn (storey, elements,
- * room corners and wall points), one per ring edge near a landing off every room and
+ * outdoor surface) the landing measure reads, one per ring edge near a landing off every room and
  * {@link groundWork} for measuring the ground it stands on, and one per (door, stair) and per (door or opening, stair) pair the swing and
  * side-entry rules compare. A count, never a time. The busiest shipped plan spends a few hundred;
  * three hundred stairs, doors and walls on one storey about two hundred thousand.
@@ -533,7 +532,6 @@ function landingBlock(
     if (!inRoom) {
       const near = groundNear(l, clear, ground);
       const soft = softGround(near, p, ctx.building, meter);
-      if (meter.over) return null;
       const g = groundDepth(l, clear, near, meter, soft);
       // Past the budget the storey is declined as a whole (`storeyStairs`), so what is returned is not read.
       if (g === "none") return { depth: 0, what: { noFloor: true } };
@@ -566,9 +564,9 @@ function groundNear(l: Landing, depth: number, ground: readonly ROutdoor[]): ROu
 }
 
 /**
- * Water, planting and a lawn in the air cannot support a landing (RM9.36, RM9.289).
- * A written ground at this floor is direct evidence. Otherwise ask about the roof or hillside
- * at the landing's middle. Doors read the wider {@link groundWalkable}.
+ * Which of the surfaces `near` a landing support none (RM9.36): `water`, a `planting` bed, and a `lawn` that hangs
+ * in the air, one drawn on a storey above the ground whose landing (its middle, `p`) lies over no lower storey
+ * ({@link BuildingContext.lawnInAir}). Doors read the wider {@link groundWalkable}.
  */
 function softGround(
   near: readonly ROutdoor[],
