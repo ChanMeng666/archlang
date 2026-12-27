@@ -397,8 +397,8 @@ export function arcPieceCount(sweep: number): number {
  * `arc`: the ONE rule the joinery's cut (`openingCut`, `./band.ts`) and every drawing of a door,
  * window or opening on a curve read, so the drawn jambs stand exactly on the cut's jambs.
  *
- * The opening spans its width by ARC LENGTH on the wall's centreline (`r`), so its half-angle is
- * `width / 2 / r`, capped at π, about the angle `thc` of `at`. `th0` is the jamb behind on the
+ * Radial jambs use half the centreline arc length divided by `r`, capped at π.
+ * Parallel jambs use the chord half-angle at each radius (`jambHalf`). `th0` is the jamb behind on the
  * run (the one `hinge left` names) and `th1` the one ahead: `dir` is the way the angle grows along
  * the run, `+1` for a clockwise (`sweep > 0`) arc.
  */

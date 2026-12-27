@@ -559,9 +559,11 @@ function wallsAndOpenings(
       cut: ring(outer),
       centre: umPoint(at),
       jambs,
-      ...(op.jambs ? { jambForm: op.jambs } : {}),
+      // Radial is the existing window representation. Only serialize the override
+      // or a compound cut which needs its host circle as well.
+      ...(op.jambs === "parallel" ? { jambForm: op.jambs } : {}),
       ...(op.jambs === "radial" && hosted?.host?.arc && cut.loop.length > 4
-        ? { hostCircle: { c: umPoint(hosted.host.arc.center), r: um(hosted.host.arc.r) } }
+        ? { jambForm: op.jambs, hostCircle: { c: umPoint(hosted.host.arc.center), r: um(hosted.host.arc.r) } }
         : {}),
       ...(leaves.length > 0 ? { leaves } : {}),
       width: um(op.width),

@@ -9,8 +9,8 @@ import { type Arc, arcAngleOffset, arcContainsRay, type JambForm, jambHalf } fro
 /**
  * The along-run interval (arc length from the arc's start) an opening centred at `at`
  * voids on this curve, or `null` when it is not on this arc at all — radially off the
- * band, or outside its sweep. Its width is measured along the arc, which is how `at
- * <pos>` walks a curved host in the first place.
+ * band, or outside its sweep. Stations always walk the centreline. For
+ * parallel jambs, project the chord at the requested radius back to those stations.
  */
 export function arcOpeningVoid(
   arc: Arc,

@@ -1097,6 +1097,7 @@ function narrowScale(o: OnRun): number {
   return o.el.jambs === "parallel" && o.seg.arc ? 1 - o.seg.thickness / (2 * o.seg.arc.r) : 1;
 }
 
+/** Project the second opening onto the first opening's run. */
 function alongOf(p: OnRun, q: OnRun): { lo: number; hi: number } {
   if (sameSeg(p.seg, q.seg)) return { lo: q.lo, hi: q.hi };
   const u = unitOf(sub(p.seg.b, p.seg.a))!;
