@@ -1033,7 +1033,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       .boolean()
       .optional()
       .describe(
-        "Fail, with diagnostics and no output, on a compile or lint warning anywhere in the plan or an export warning on a storey it renders.",
+        "Fail on unexpected warnings (compile or lint anywhere, export on rendered storeys). Return diagnostics without output.",
       ),
     source: z.string().optional().describe('ArchLang source (a `plan "…" { … }`). Provide this OR plan_json.'),
     plan_json: z
@@ -1380,13 +1380,13 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Validate (parse + resolve + lint)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Validate (parse + resolve + lint)" },
       description:
-        'Check a plan in one pass without returning a drawing (parse, resolve and lint). `strict:true` makes advisory warnings fail too. `graph` checks `{ room: [neighbours] }` via doors, cased openings, stairs and lifts. Write `L1/hall` for a repeated id. A mismatch or shared label fails the check. Use an id from `graph.ambiguous_rooms[].write`. Optional `intent` (a brief, such as { "rooms": 2, "roomsInclude": [{ "concept": "bath" }] }; its schema: `archlang://intent-schema`) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score; `intent.measures` gives figures. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a broken `soft` keep, a profile-only warning, then the lowest taste score), or null when nothing is left; its `see`, when present, names the `reference` topics that teach its code. A broken hard `keep` is `W_KEEP_VIOLATED` in `diagnostics`. Returns { ok, diagnostics, graph?, intent?, next }. ' +
+        'Check a plan in one pass without returning a drawing (parse, resolve and lint). `strict:true` fails on unexpected warnings. `graph` checks `{ room: [neighbours] }` via doors, cased openings, stairs and lifts. Write `L1/hall` for a repeated id. A mismatch or shared label fails the check. Use an id from `graph.ambiguous_rooms[].write`. Optional `intent` (a brief, such as { "rooms": 2, "roomsInclude": [{ "concept": "bath" }] }; its schema: `archlang://intent-schema`) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score; `intent.measures` gives figures. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a broken `soft` keep, a profile-only warning, then the lowest taste score), or null when nothing is left; its `see`, when present, names the `reference` topics that teach its code. A broken hard `keep` is `W_KEEP_VIOLATED` in `diagnostics`. Returns { ok, diagnostics, graph?, intent?, next }. ' +
         "Use it as the gate before export; `lint` lists the warnings alone, `describe` the facts, and `score` measures a brief without failing. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "strict": true }. ' +
         '`ok:false` without `error_kind` is the verdict: the plan does not pass, and `next` names what to fix first. `ok:false` with `error_kind` "arguments" means the call was wrong and no verdict is given: a malformed intent (`intentErrors`) or an unknown profile or taste (`error`, with the real names). The same call returns the same result, so change the plan or the call before calling again.',
       inputSchema: {
         source: z.string().describe("ArchLang source."),
-        strict: z.boolean().optional().describe("Advisory warnings fail too."),
+        strict: z.boolean().optional().describe("Fail on unexpected warnings."),
         graph: z.record(z.string(), z.array(z.string())).optional().describe("The intended room graph."),
         intent: z.record(z.string(), z.any()).optional().describe("A brief's intent JSON; gating assertions fail."),
         profile: z

@@ -1353,6 +1353,12 @@ describe("validate tool", () => {
     const client = await connect();
     const source =
       'plan "A" { expect W_ROOM_TOO_SMALL reason "Store" room id=a at (0,0) size 1500x2000 walls from rooms exterior 100 partition 100 door on a.bottom at center width 800 }';
+    const listed = (await client.listTools()).tools;
+    expect(listed.find((t) => t.name === "validate")?.description).toContain("fails on unexpected warnings");
+    for (const name of ["compile", "validate"]) {
+      const strict = listed.find((t) => t.name === name)?.inputSchema.properties?.strict;
+      expect(strict).toMatchObject({ description: expect.stringContaining("unexpected warnings") });
+    }
     for (const tool of ["validate", "compile"]) {
       expect(await call(client, tool, { source, strict: true })).toMatchObject({
         ok: true,

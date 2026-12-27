@@ -349,7 +349,7 @@ export interface LintContext {
    * carries no `_file`, so the returned object is exactly `{ span }` and every existing
    * plan's diagnostics are byte-identical.
    */
-  at(el: DiagnosticSite, ownerLevel?: number, earlier?: string): { span?: Diagnostic["span"]; file?: string };
+  at(el: DiagnosticSite, ownerLevel?: number, pairedWith?: string): { span?: Diagnostic["span"]; file?: string };
   /**
    * The linear part of the frame that carried `el` into plan coordinates: the D4 element
    * of its `place` instance, composed through every enclosing `place`, or the identity for
@@ -603,7 +603,7 @@ export function buildLintContext(
       return n ? naming.phrase(n, { noun }) : "an unlabelled room";
     },
     placeAt: (p) => namingOf().naming.placeAt(p),
-    at: (el, level, earlier) => ({
+    at: (el, level, pairedWith) => ({
       ...(el.span
         ? {
             span:
@@ -612,7 +612,7 @@ export function buildLintContext(
                 : ownedSpan(el.span, {
                     id: el.id,
                     ...(level !== undefined ? { level } : {}),
-                    ...(earlier !== undefined ? { earlier } : {}),
+                    ...(pairedWith !== undefined ? { pairedWith } : {}),
                   }),
           }
         : {}),

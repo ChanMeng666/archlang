@@ -18,8 +18,8 @@ export interface DiagnosticOwner {
   id?: string;
   /** The id of the other element it names, for one about two (`W_ROOM_OVERLAP`). */
   other?: string;
-  /** Earlier member of a lint pair. Only the later member owns the warning. */
-  earlier?: string;
+  /** The non-owning member of a lint pair, regardless of declaration order. */
+  pairedWith?: string;
   /** For a finding about a piece of floor, which only sits on an element beside it: that floor. */
   floor?: FloorShape;
 }

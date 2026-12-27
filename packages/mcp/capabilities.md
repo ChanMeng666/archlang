@@ -66,7 +66,7 @@ Each `lint` warning code has one, declared by its rule; `explain` returns it as 
 
 `compile` returns `svg`, `txt`, `json`, `png` on the npm server (`png` only where its optional renderer is installed), and `svg`, `txt`, `json` on the hosted server.
 
-`compile` also accepts `strict`. Fail, with diagnostics and no output, on a compile or lint warning anywhere in the plan or an export warning on a storey it renders.
+`compile` also accepts `strict`. Fail on unexpected warnings (compile or lint anywhere, export on rendered storeys). Return diagnostics without output.
 
 ## What it does not do
 

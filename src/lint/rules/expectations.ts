@@ -4,7 +4,7 @@
  * All match state belongs to this invocation, including for a memoised resolution.
  * Silent profiles share MAX_EVAL_STEPS. Before each pass the step meter charges
  * two reads per storey and element for setup, plus one per selected rule. The
- * rules draw their metered geometry work from the same remaining allowance.
+ * rules draw their metered geometry and navigation cells from the same allowance.
  */
 import { echoName } from "../../element-name.js";
 import type { SkipNote } from "../coverage.js";
@@ -38,7 +38,14 @@ interface Unit extends ExpectedWarning {
   ordinal: number;
   matched: boolean;
   last?: Diagnostic[];
-  later?: string;
+  primary?: string;
+}
+
+function pairHint(primary: string, code: string, otherCode?: string): string {
+  const owner = `Only "${echoName(primary)}" receives this pair's warning.`;
+  if (otherCode === code) return `${owner} It already has an expect prefix.`;
+  if (otherCode) return `${owner} It predicts ${otherCode}. Choose which warning to expect there.`;
+  return `Put the prefix on "${echoName(primary)}", the element that receives this pair's warning.`;
 }
 
 /** The rules' primary id, unique after expansion on its own storey. A stair passing
@@ -93,9 +100,9 @@ export function checkExpectations(
       const owner = ownerOfSpan(d.span);
       if (!owner?.id || owner.floor) continue;
       const byId = owners.get(owner.level ?? d.level);
-      if (owner.earlier !== undefined) {
-        const partner = byId?.get(owner.earlier);
-        if (partner && partner.prefix.code === d.code) partner.later ??= owner.id;
+      if (owner.pairedWith !== undefined) {
+        const partner = byId?.get(owner.pairedWith);
+        if (partner && partner.prefix.code === d.code) partner.primary ??= owner.id;
       }
       const u = byId?.get(owner.id);
       if (!u || u.element._file !== d.file || u.prefix.code !== d.code || u.last === findings) continue;
@@ -146,13 +153,13 @@ export function checkExpectations(
       else floors.delete(n.level);
     }
   }
-  for (const { element, prefix, matched, level, ordinal, later } of units) {
+  for (const { element, prefix, matched, level, ordinal, primary } of units) {
     if (matched) continue;
     if (!pending.get(prefix.code)?.has(level)) {
       incomplete.add(prefix.code);
       continue;
     }
-    const partner = later === undefined ? undefined : owners.get(level)?.get(later);
+    const otherCode = primary === undefined ? undefined : owners.get(level)?.get(primary)?.prefix.code;
     // One prepaid diagnostic, even when both lint and taste asked for profiles.
     const diagnostic: Diagnostic = {
       severity: "warning",
@@ -162,15 +169,7 @@ export function checkExpectations(
       ...(level !== undefined ? { level } : {}),
       ...(element._instance !== undefined ? { instance: element._instance } : {}),
       message: `Expected ${prefix.code} on ${element.kind} "${echoName(element.id)}" (expectation ${ordinal}), but no built-in ruleset reported it on this element.`,
-      ...(later !== undefined
-        ? {
-            hints: [
-              partner
-                ? `Only the later element "${echoName(later)}" owns this pair's warning. It already has an expect prefix.`
-                : `Only the later element owns this pair's warning. Put the prefix on "${echoName(later)}".`,
-            ],
-          }
-        : {}),
+      ...(primary !== undefined ? { hints: [pairHint(primary, prefix.code, otherCode)] } : {}),
     };
     for (const report of reports.values()) report.push(diagnostic);
   }

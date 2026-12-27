@@ -26,7 +26,7 @@ import {
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { storeyAllowance } from "../src/lint/storey-allowance.js";
-import { LINT_RULES } from "../src/lint.js";
+import { lintWork, LINT_RULES } from "../src/lint.js";
 import { parse } from "../src/parser.js";
 import { runArch } from "./helpers/cli.js";
 
@@ -244,6 +244,46 @@ describe("the primary reporting unit", () => {
     expect(misses(after)).toEqual([]);
   });
 
+  it("points a swing collision to the first door, even when it predicts a different warning", () => {
+    const wall = "wall id=t partition thickness 100 { (0,2000) (6000,2000) }";
+    const first = "door id=d double on t at 2000 width 1800 swing in";
+    const second = "door id=e on t at 700 width 900 hinge left swing in";
+    const note = 'expect W_SWING_OBSTRUCTED reason "pair"';
+    const other = 'expect W_DOOR_NEAR_CORNER reason "position"';
+    const before = plan(`${wall} ${first} ${note} ${second}`);
+    const after = plan(`${wall} ${note} ${first} ${second}`);
+    expect(compile(before).errors).toEqual([]);
+    expect(matches(before)).toEqual([]);
+    expect(misses(before)).toMatchObject([{ hints: [expect.stringContaining('"d"')] }]);
+    expect(compile(after).errors).toEqual([]);
+    expect(matches(after)).toMatchObject([{ code: "W_SWING_OBSTRUCTED" }]);
+    expect(misses(after)).toEqual([]);
+    const occupied = before.replace(first, `${other} ${first}`);
+    const hint = misses(occupied).find((d) => d.span?.start === occupied.indexOf(note))!.hints![0];
+    expect(hint).toContain('"d"');
+    expect(hint).toContain("W_DOOR_NEAR_CORNER");
+    expect(hint).not.toContain("already has an expect prefix");
+  });
+
+  it("points to the door whose leaf blocks the doorway in either declaration order", () => {
+    const source = readFileSync("test/defect-corpus/clearances/leaf-across-doorway.arch", "utf8");
+    const note = 'expect W_LEAF_ACROSS_DOORWAY reason "pair"';
+    const front = "door id=d_front";
+    const bed = "door id=d_bed";
+    const reversed = source.replace(/(  door id=d_front[^\n]*)\n(  door id=d_bed[^\n]*)/, "$2\n$1");
+    expect(reversed.indexOf(bed)).toBeLessThan(reversed.indexOf(front));
+    for (const pair of [source, reversed]) {
+      const before = pair.replace(bed, `${note} ${bed}`);
+      const after = pair.replace(front, `${note} ${front}`);
+      expect(compile(before).errors).toEqual([]);
+      expect(matches(before)).toEqual([]);
+      expect(misses(before)).toMatchObject([{ hints: [expect.stringContaining('"d_front"')] }]);
+      expect(compile(after).errors).toEqual([]);
+      expect(matches(after)).toMatchObject([{ code: "W_LEAF_ACROSS_DOORWAY" }]);
+      expect(misses(after)).toEqual([]);
+    }
+  });
+
   it("marks only the first finding on a two-sided pocket door", () => {
     const source = plan(
       'wall id=w partition thickness 100 {(0,0)(1400,0)} expect W_POCKET_RUN reason "niche" door pocket on w at 700 width 1000 slide both',
@@ -316,6 +356,57 @@ describe("any built-in ruleset, one pass each", () => {
       }
     } finally {
       for (const spy of checks) spy.mockRestore();
+    }
+  });
+
+  const walks = (size: number, codes: string[]) =>
+    plan(
+      codes
+        .map(
+          (warning, i) =>
+            `level ${i + 1} {
+      expect ${warning} reason "walk"
+      room id=r at (0,0) size ${size}x${size}
+      walls from rooms exterior 100 partition 100
+      door on r.bottom at center width 1200
+    }`,
+        )
+        .join("\n"),
+    );
+  const walkCodes = ["W_PATH_TOO_NARROW", "W_CIRCUITOUS_PATH"];
+
+  it("charges navigation cells across rules, levels and profiles", () => {
+    const cells = 500 * 500; // 50 m square at the 100 mm grid pitch
+    const source = walks(50000, [...walkCodes, ...walkCodes]);
+    // Four reported grids are independent. Dispatch also takes steps, so
+    // fewer than twenty more grids fit in the shared probe allowance.
+    const additional = lintWork(source).navCells - 4 * cells;
+    expect(additional).toBe((Math.ceil(MAX_EVAL_STEPS / cells) - 1) * cells);
+  });
+
+  it.each(walkCodes)("refuses an unaffordable %s grid before building it", (warning) => {
+    const cells = 40 * 40;
+    const rule = LINT_RULES.find((r) => r.codes.includes(warning))!;
+    const original = rule.check;
+    let reserved = false;
+    const spy = vi.spyOn(rule, "check").mockImplementation((ctx) => {
+      const budget = ctx.building.planSteps;
+      if (!reserved && budget) {
+        reserved = true;
+        expect(storeyAllowance(budget).take(budget.left - cells + 1)).toBe(true);
+      }
+      return original(ctx);
+    });
+    try {
+      const result = lintWithCoverage(walks(4000, [warning]));
+      expect(reserved).toBe(true);
+      expect(spy.mock.calls[0]![0].work.navCells).toBe(cells);
+      expect(result.diagnostics).toEqual([]);
+      expect(result.coverage?.families.flatMap((f) => f.skipped ?? [])).toContainEqual(
+        expect.objectContaining({ reason: "plan-budget", codes: [miss, warning] }),
+      );
+    } finally {
+      spy.mockRestore();
     }
   });
 

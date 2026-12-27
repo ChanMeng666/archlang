@@ -16,6 +16,8 @@
  * `lint/ruleset.ts` (re-exported here, so the public surface is unchanged).
  */
 
+import type { NavStats } from "./analyze/nav-grid.js";
+import { noteAnalysisSteps } from "./analysis-steps.js";
 import { checkExpectations, expectUnfulfilled } from "./lint/rules/expectations.js";
 import { resolvePlan } from "./resolve-full.js";
 import { roomUses } from "./analyze/room-uses.js";
@@ -178,6 +180,10 @@ export function lintWork(source: string, opts: LintOptions = {}): LintWork {
   return work;
 }
 
+// Unwind just the rule requesting an unaffordable grid. No partial circulation
+// result can enter a cache or stand in for an empty walk.
+const gridRefused = Symbol("grid refused");
+
 /** {@link lintWithCoverage}, counting the rules' work into `work`. */
 function lintRun(
   source: string,
@@ -224,13 +230,23 @@ function lintRun(
         tol: probe.tolMm,
         storeys: lintStoreys(ir, levels, probe.tolMm, { plan, roofs: roofsAbove, planSteps }),
       };
-    return building.storeys.flatMap((st) => {
-      const checks = checksFor(st.level);
-      if (!checks.length) return [];
-      const ds = lintStorey(st.ir, probe, st.building, notes, work, st.level, runtime, checks);
-      if (st.level !== undefined) for (const d of ds) d.level = st.level;
-      return ds;
-    });
+    const stats: NavStats = work;
+    stats.reserveNavCells = (cells) => {
+      if (cells > planSteps.left) throw gridRefused;
+      planSteps.left -= cells;
+      noteAnalysisSteps(cells);
+    };
+    try {
+      return building.storeys.flatMap((st) => {
+        const checks = checksFor(st.level);
+        if (!checks.length) return [];
+        const ds = lintStorey(st.ir, probe, st.building, notes, work, st.level, runtime, checks);
+        if (st.level !== undefined) for (const d of ds) d.level = st.level;
+        return ds;
+      });
+    } finally {
+      delete stats.reserveNavCells;
+    }
   });
   if (unchecked && out.coverage) {
     notes.length = reported;
@@ -534,8 +550,13 @@ function lintOne(
         ...(all ? {} : { codes: held }),
       });
     if (all) continue;
-    for (const d of rule.check(ctx))
-      if (held.length === 0 || !held.includes(d.code ?? "")) out.push(withFixProvenance(d));
+    try {
+      for (const d of rule.check(ctx))
+        if (held.length === 0 || !held.includes(d.code ?? "")) out.push(withFixProvenance(d));
+    } catch (err) {
+      if (err !== gridRefused) throw err;
+      ctx.skip("plan-budget");
+    }
   }
   return out;
 }

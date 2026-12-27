@@ -3008,6 +3008,9 @@ dimensions (`W_DIM_OVERLAP`) or two rooms sharing an unwalled boundary
 A prefix on the earlier one cannot match that pair. A miss names its target by id
 and points out the later id when the pair was reported. For a piece of furniture
 overlapping a column, the furniture receives the warning.
+For two colliding door swings, `W_SWING_OBSTRUCTED` belongs to the **first**
+door in declaration order. For `W_LEAF_ACROSS_DOORWAY`, put the prefix on the
+door whose open leaf blocks the other doorway, whichever door was written first.
 
 The first matching warning stays in the report. Its `expectation.span` points back to the
 prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
