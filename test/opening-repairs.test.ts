@@ -1,7 +1,7 @@
 /** RM9.657: paste each end or width into the source that failed, then check the actual opening. */
 import { describe, expect, it } from "vitest";
 import { compile, type Diagnostic } from "../src/index.js";
-import { AF9_PLANS, fuzzRun, openingsOf, paste, plan } from "./helpers/opening-moves.js";
+import { AF9_PLANS, af9Fixes, judgeFix, openingsOf, paste, plan } from "./helpers/opening-moves.js";
 
 const walls = "walls from rooms exterior 200 partition 100";
 const pair = (h: number, stmt: string) =>
@@ -62,14 +62,24 @@ describe("an offset with no datum", () => {
     repairs(blocked, datum, "at 1000", ["at 1000 from end"]);
   });
 
-  it("lands every legal shift of the bare offset in AF9's former two-error fixture", () => {
-    const src = AF9_PLANS.nopos.replace("b width", "b at 600 width");
-    const result = fuzzRun([{ name: "offset", src }], 16);
-    // At 600 and the three positive shifts both ends fit. The three negative shifts hit the ring.
-    expect(result.cases).toBe(7);
-    expect(result.byCode).toEqual({ E_OPENING_DATUM: 8 });
-    expect(result.failures).toEqual([]);
-    expect(result.wrong).toBe(0);
+  // The original AF9 offset and its ±50, ±150 and ±400 mm shifts. The three smaller offsets hit the ring.
+  it.each([200, 450, 550, 600, 650, 750, 1000])("checks both ends of the AF9 offset at %i mm", (mm) => {
+    const base = AF9_PLANS.nopos.replace("b width", "b at 600 width");
+    const src = base.replace("at 600", `at ${mm}`);
+    refusal(src, datum);
+    const fixes = af9Fixes(src);
+    expect(fixes.map(({ d }) => d.code)).toEqual(mm < 600 ? [] : [datum, datum]);
+    for (const { d, f } of fixes) {
+      expect(judgeFix(src, d, f, base)).toMatchObject({
+        gone: true,
+        fewerErrors: true,
+        landed: true,
+        sameRooms: true,
+        settled: true,
+        errors: [],
+        newWarnings: [],
+      });
+    }
   });
 
   it("quotes a binding named axis as an expression and never copies a huge name", () => {
