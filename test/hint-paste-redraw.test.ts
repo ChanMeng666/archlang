@@ -269,19 +269,20 @@ describe("W_PATH_TOO_NARROW: furniture first, and no wider door where the doors 
 
 describe("a redraw moves the landing with its risers (RM9.645)", () => {
   const code = "W_STAIR_RISER_TOO_HIGH";
+  const run = (dir: string) => `stair id=s dir ${dir} width 1000 {
+    flight at (0,1000) size 1000x500
+    landing at (0,0) size 1000x1000
+    flight at (1000,0) size 2400x1000
+  }`;
   const door = (height: number, wall: number, extra = "") => `plan "Door" {
   height ${height}
   wall id=m exterior thickness 200 height ${wall} { (-500,-100) (1500,-100) }
   ${extra}
-  stair id=s dir up width 1000 {
-    flight at (0,1000) size 1000x500
-    landing at (0,0) size 1000x1000
-    flight at (1000,0) size 2400x1000
-  }
+  ${run("up")}
   door at (500,-100) width 800 wall m on s.landing
 }`;
   const edit = (src: string, flight: number): [string, string] => {
-    const hint = only(src, code).hints![0]!;
+    const hint = only(src, code).hints!.join(" ");
     expect(hint).toContain(`Redraw flight ${flight} `);
     const match = /from `([^`]+)` to `([^`]+)`/.exec(hint)!;
     expect(src).toContain(match[1]!);
@@ -302,6 +303,22 @@ describe("a redraw moves the landing with its risers (RM9.645)", () => {
     const [from, to] = edit(src, flight);
     expect(to).toContain(flight === 2 ? "2660x1000" : "1000x700");
     settles(src, src.replace(from, to), code);
+  });
+
+  it("uses the written door height and the whole climb past a storey", () => {
+    // 1500 + 4/14 of 2500 would fit, but the climb is 3000. Moving the second flight
+    // puts the head at 1500 + 3/14 of 3000 instead, below the 2250 mm wall.
+    const src = `plan "Split" {
+  level 0 height 2500 {
+    wall id=m exterior thickness 200 height 2250 { (-500,-100) (1500,-100) }
+    ${run("up")}
+    door at (500,-100) width 800 wall m head 1500 on s.landing
+  }
+  level 1 height 500 { wall interior thickness 100 { (10000,0) (11000,0) } }
+  level 2 { ${run("down")} }
+}`;
+    const [from, to] = edit(src, 2);
+    settles(src, src.replaceAll(from, to), code);
   });
 
   it("checks the second door too and withholds a size when the other end is blocked", () => {

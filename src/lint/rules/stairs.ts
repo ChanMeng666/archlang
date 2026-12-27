@@ -1468,6 +1468,10 @@ function withVoids(v: RStair, { redrawn, voids, asIs, many, back: atEnd }: Fitte
   return parts.join("");
 }
 
+/** An unread block might put a landing door above its wall. Never quote such an edit. */
+const withhold = (v: RStair, plan: Fitted): boolean =>
+  plan.room === false || (isBlockStair(v) && plan.room === "unread");
+
 /** What a hint opens on where no end of `v` has room for the run it needs. */
 function noRoom(v: RStair, { redrawn, leavesVoid, many, door, room }: Fitted): string {
   if (isBlockStair(v) && (door || room === "unread"))
@@ -1532,10 +1536,10 @@ function redrawText(v: RStair, { redrawn, many }: Pick<Fitted, "redrawn" | "many
  *  one climb's: where the stair climbs on past this one, the other climb keeps its own. */
 function redrawnOn(v: RStair, ctx: LintContext): string {
   const near = ctx.building.shaftNeighbours?.get(v.id);
-  if (writesRisers(v) && near?.above?.run.kind === "stair" && near.above.run.dir === "up")
+  if (!writesRisers(v)) return "on every storey it is drawn on";
+  if (near?.above?.run.kind === "stair" && near.above.run.dir === "up")
     return `on every storey it is drawn on, the \`risers\` only on level ${ctx.ir.level} where this climb starts`;
-  const on = [near?.below, near?.above].some((s) => s?.run.kind === "stair" && s.run.dir === "up");
-  return writesRisers(v) && on
+  return near?.below?.run.kind === "stair" && near.below.run.dir === "up"
     ? "on every storey it is drawn on, the `risers` only on the two storeys this climb joins"
     : "on every storey it is drawn on";
 }
@@ -1568,8 +1572,7 @@ export function steepRedraw(v: RStair, ctx: LintContext, rise: number): { text: 
   if (writesRisers(v)) {
     const plan = fittedRedraw(v, ctx, risersOwed(rise, ctx.rules), limits);
     if (plan === null) return null;
-    if (plan.room === false || (isBlockStair(v) && plan.room === "unread"))
-      return { text: noRoom(v, plan), room: false };
+    if (withhold(v, plan)) return { text: noRoom(v, plan), room: false };
     return {
       text: `${redrawText(v, plan)}${withVoids(v, plan)} ${redrawnOn(v, ctx)}, so it climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}${caveat(ctx, plan)}`,
       room: true,
@@ -1602,8 +1605,7 @@ export function steepRedraw(v: RStair, ctx: LintContext, rise: number): { text: 
   }
   const plan = fittedRedraw(v, ctx, fewestRisers(rise, max), limits);
   if (plan === null) return isBlockStair(v) ? null : noLength;
-  if (plan.room === false || (isBlockStair(v) && plan.room === "unread"))
-    return { text: noRoom(v, plan), room: false };
+  if (withhold(v, plan)) return { text: noRoom(v, plan), room: false };
   return {
     text: `${redrawText(v, plan)}${withVoids(v, plan)} on every storey it is drawn on, so it draws ${plan.treads} treads and climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}: long enough for the going limit and for the riser the drawing implies (${NOMINAL_GOING}; the ruleset's \`stairDrawnMaxRiseMm\` is ${limitMm(max)})${caveat(ctx, plan)}`,
     room: true,
@@ -1719,7 +1721,7 @@ export const stairRiserTooHigh: LintRule = {
           ? writesRisers(v)
             ? `Write more \`risers\` on the flights of \`${v.id}\`, each long enough for its treads, on every storey that draws this climb, or correct the storey \`height\` if it is wrong`
             : `Lengthen ${block ? `the flights of \`${v.id}\`` : `\`${v.id}\` along its flight`} on every storey it is drawn on (every ${TREAD_GOING_MM} mm of a flight's run draws one more tread), or correct the storey \`height\` if it is wrong`
-          : plan.room === false || (block && plan.room === "unread")
+          : withhold(v, plan)
             ? `${noRoom(v, plan)}${block ? "" : ", or draw it as one block stair turned at a landing"}, or correct the storey \`height\` if it is wrong`
             : `${redrawText(v, plan)}${withVoids(v, plan)} ${redrawnOn(v, ctx)}, so it draws ${plan.treads} treads and climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}${caveat(ctx, plan)}, or correct the storey \`height\` if it is wrong`;
       out.push(

@@ -938,7 +938,11 @@ describe("a stair's written `width` is the width the walk arrives at, and the cl
 
 describe("exact shaft boundaries (RM9.645)", () => {
   it.each(["stair", "escalator"])("accepts exactly half the %s and equal lift coordinates", (kind) => {
-    for (const [offset, sign] of [[0, 1], [10000000, 1], [0, -1]] as const) {
+    for (const [offset, sign] of [
+      [0, 1],
+      [10000000, 1],
+      [0, -1],
+    ] as const) {
       const at = (x: number) => offset + sign * x;
       for (const delta of [-0.001, 0, 0.001]) {
         // Integer tenths: 6456 - 2226 = 4230, half of 8460. Move a micron each way.

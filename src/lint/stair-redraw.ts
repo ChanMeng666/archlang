@@ -223,8 +223,9 @@ function moved(v: RStair, moves: readonly PieceMove[], counted?: readonly RStair
   const to = <P extends PieceAt>(p: P): P => {
     const m = moves.find((x) => samePiece(x.from, p));
     if (!m) return p;
-    const count = recount && m.risers ? { risers: m.risers.to } : {};
-    return { ...p, at: m.to.at, size: m.to.size, ...count };
+    const piece = { ...p, at: m.to.at, size: m.to.size };
+    if (!recount || !m.risers) return piece;
+    return isBlockStair(v) ? { ...piece, risers: m.risers.to } : { ...piece, _risers: m.risers.to };
   };
   return isBlockStair(v) ? { ...v, flights: v.flights.map(to) } : to(v);
 }
@@ -361,7 +362,8 @@ function storeyWith(
   skip: LintContext["skip"],
 ): LintContext {
   const near = ctx.building.shaftNeighbours?.get(v.id);
-  const stop = <N extends ShaftStop>(s: N): N => (s.run.kind === "stair" ? { ...s, run: moved(s.run, moves, counted) } : s);
+  const stop = <N extends ShaftStop>(s: N): N =>
+    s.run.kind === "stair" ? { ...s, run: moved(s.run, moves, counted) } : s;
   // The climbs past the storey are not this stair's to change, and their count is the run's own.
   const { stairRoofs, passing: _, ...rest } = ctx.building;
   const under = (): ReturnType<NonNullable<typeof stairRoofs>> => {
@@ -415,7 +417,8 @@ function doorsFit(ctx: LintContext, v: RStair, steps: PlanSteps): boolean | null
     if (d.on?.stair !== v.id || !d.host) continue;
     const sill = landingRise(below[d.on.landing - 1]!, rise, total);
     const height = d._head ?? DOOR_HEAD;
-    const head = sill + (rise === storeyHeight ? height : atMicron(height));
+    const own = landingRise(below[d.on.landing - 1]!, storeyHeight, total);
+    const head = sill + (rise === storeyHeight ? height : atMicron(own + height - own));
     if (landingAboveWall(head, tops.get(d.host.wallId) ?? storeyHeight, storeyHeight)) return false;
   }
   return true;
@@ -673,6 +676,9 @@ export function redrawReader(ctx: LintContext, all: readonly DrawnStair[]): Redr
       const steps = pairReads(readsOf(stop, moves.length + STRIPS_OF_VOID));
       if (run.reads-- <= 0 || steps > run.steps.left) return "unread";
       run.steps.left -= steps;
+      const drawn = moved(stop.v, moves, stop.counted);
+      const fits = doorsFit(stop.ctx, drawn, run.steps);
+      if (!fits) return fits === null ? "unread" : "door";
       const hole = withVoid ? voidOver(stop, moves) : null;
       if (hole) room.voids.push(hole.move);
       const clear = clears(hole ? [...moves, hole.read] : moves, stop, beside);
@@ -685,9 +691,6 @@ export function redrawReader(ctx: LintContext, all: readonly DrawnStair[]): Redr
       pushAll(room.voids, passed.voids);
       room.tight ||= passed.tight;
       const voids = hole ? grownVoids(stop, hole) : stop.ctx.voids;
-      const drawn = moved(stop.v, moves, stop.counted);
-      const fits = doorsFit(stop.ctx, drawn, run.steps);
-      if (!fits) return fits === null ? "unread" : "door";
       const then = findings(stop, drawn, moves, voids, run.steps);
       if (then === null) return "unread";
       if (then.size === 0) continue;

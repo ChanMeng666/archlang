@@ -522,6 +522,7 @@ suite("the side of the riser and the interior of a polygon well (RM9.645)", () =
     ${middle ? "" : floor}
   }
 }`);
+    };
     for (const middle of [false, true]) {
       // Ten treads: riser 6 is 1400 mm from the foot. Both probes run 1 mm before a riser.
       const line = middle ? 2401 : 1001;
@@ -536,7 +537,8 @@ suite("the side of the riser and the interior of a polygon well (RM9.645)", () =
       const gap = `${point(1499, 1000)} ${point(1499, line + 1)} ${point(1501, line + 1)} ${point(1501, 1000)}`;
       expect(read(cut(line).replace("(1000,1000)", `(1000,1000) ${gap}`), middle)).toEqual(hit);
       expect(read(`void ${rect(1000, line, 1000, 1000)}`, middle)).toEqual(hit);
-      expect(read(`void ${rect(1000, line - 500, 1000, 500)}\n    void ${rect(1000, line, 1000, 500)}`, middle)).toEqual(hit);
+      const touching = `void ${rect(1000, line - 500, 1000, 500)}\n    void ${rect(1000, line, 1000, 500)}`;
+      expect(read(touching, middle)).toEqual(hit);
     }
   });
 });

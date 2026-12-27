@@ -1272,7 +1272,8 @@ suite("headroom on either slope at the exact limit (RM9.645)", () => {
   it.each([false, true])("uses unrounded millimetres, far eave %s", (far) => {
     for (const delta of [-0.001, 0, 0.001]) {
       // At 45° the rise from y = -100 or 8100 to the nearer corner is 2750 + delta.
-      const y = far ? 4950 - delta : 2650 + delta;
+      const near = 2650 + delta;
+      const y = far ? 8000 - near - 500 : near;
       const run = `stair id=s at (1000,${y}) size 3000x500 dir`;
       const src = `plan "Limit" {
   level -1 height 2500 {
@@ -1283,7 +1284,8 @@ suite("headroom on either slope at the exact limit (RM9.645)", () => {
   level 1 { ${run} down }
 }`;
       expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-      expect(lint(src).filter((d) => d.code === LOW), String(y)).toHaveLength(delta < 0 ? 1 : 0);
+      expect(underRoof(src, 1).s).toMatchObject({ head_at_most_mm: 2000 + delta });
+      expect(ofCodes(src).map((d) => d.code)).toEqual(delta < 0 ? [LOW] : []);
     }
   });
 });
