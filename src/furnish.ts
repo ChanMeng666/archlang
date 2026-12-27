@@ -769,7 +769,11 @@ export function furnishStage(
         const uses = new Set(first.map((p) => p.use));
         const families = new Set(first.flatMap((p) => servedBy(wordOf(p))));
         const held = (i: FurnishItem): boolean => [i.category, ...(i.or ?? [])].some((w) => families.has(familyOf(w)));
-        if (opts.upgrade === false || upgrades === 0 || ![...uses].every((u) => definingItems(u).every(held)))
+        if (
+          opts.upgrade === false ||
+          (upgrades === 0 && budget === 0) ||
+          ![...uses].every((u) => definingItems(u).every(held))
+        )
           return null;
         const zone = wcWorld([], wcSrc);
         const kitchens = groups.filter((g) => uses.has(g.use) && landingItems(g.items) !== null);
@@ -872,8 +876,8 @@ export function furnishStage(
           for (const way of [lay(true), layRunFirst()])
             if (way?.landed && !ways.some((w) => same(w, way.got))) ways.push(way.got);
         }
-        for (const [k, got] of ways.entries()) {
-          if (k === 0) upgrades--;
+        for (const got of ways) {
+          if (upgrades > 0) upgrades--;
           else if (budget > 0) budget--;
           else break;
           if (refusal(render(got.map((p) => p.text))) === null && !exceeds(measured, accepted)) return got;
@@ -883,7 +887,10 @@ export function furnishStage(
 
       // Keep proposals local until we know which one to settle. Both searches draw from
       // the same room budget and measure against the same previously accepted rooms.
-      const propose = (site: Site): { pieces: Placed[]; dropped: Dropped[]; blocking?: string[] } => {
+      const landless = (codes: FurnishCodes): boolean => gainedCodes(before, codes).includes(NAMED_NOT_GATED);
+      const propose = (
+        site: Site,
+      ): { pieces: Placed[]; dropped: Dropped[]; blocking?: string[]; landless?: boolean } => {
         // First proposal: use by use, the first candidate of every piece that clears the room's
         // geometry. A use whose required piece has no position is left out whole.
         const first: Placed[] = [];
@@ -906,8 +913,10 @@ export function furnishStage(
         budget--;
         let blocking = refusal(render(first.map((p) => p.text)));
         if (blocking === null) {
-          const landed = upgradeOf(site, first, measured, gainedCodes(before, measured).includes(NAMED_NOT_GATED));
-          return { pieces: landed ?? first, dropped: absent };
+          // A refused upgrade changes measured. Compare the proposal we actually keep.
+          const accepted = measured;
+          const upgraded = upgradeOf(site, first, accepted, landless(accepted));
+          return { pieces: upgraded ?? first, dropped: absent, landless: landless(upgraded ? measured : accepted) };
         }
 
         // Refused: place the pieces one at a time, each kept only when the plan stays no worse.
@@ -956,16 +965,20 @@ export function furnishStage(
           budget--;
           if (refusal(render(kept.map((p) => p.text))) === null) codes = measured;
         }
-        const upgraded =
-          codes !== null && gainedCodes(before, codes).includes(NAMED_NOT_GATED)
-            ? upgradeOf(site, kept, codes, true)
-            : null;
-        return { pieces: upgraded ?? kept, dropped };
+        const upgraded = codes && landless(codes) ? upgradeOf(site, kept, codes, true) : null;
+        return {
+          pieces: upgraded ?? kept,
+          dropped,
+          landless: codes ? landless(upgraded ? measured : codes) : undefined,
+        };
       };
       let result = propose(site);
-      if (site.hasNamed && site.hasUnnamed && budget > 0 && result.dropped.some((d) => hasRun(d.use))) {
+      const missing = result.dropped.some((d) => hasRun(d.use));
+      if (site.hasNamed && site.hasUnnamed && budget > 0 && (missing || result.landless)) {
         const previous = propose(siteOf(null, true));
-        if (previous.pieces.some((p) => hasRun(p.use))) result = previous;
+        // Keep the edge order on a tie. Only a measured, landed kitchen can replace
+        // one that already fits, and leaving the kitchen out never counts as landing it.
+        if (previous.pieces.some((p) => hasRun(p.use)) && (missing || previous.landless === false)) result = previous;
       }
       const { pieces, dropped, blocking } = result;
       if (pieces.length > 0) {

@@ -1,4 +1,5 @@
 /** Kitchen runs on partly named or derived walls (ADR 0025 §5). */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { codesOf } from "../src/finish.js";
 import { furnishCheckBound, furnishStage } from "../src/furnish.js";
@@ -34,6 +35,20 @@ describe("the backing is measured across each piece", () => {
       ]);
       expect(r.unresolved).toEqual([]);
     });
+
+  it("retains both hob landings when only the original mixed-wall layout has them", async () => {
+    const src = readFileSync("tools/editor-host/example/changes/partitions.arch", "utf8");
+    const r = await checkedKitchen(src);
+    expect(r.changes.filter((c) => c.room === "b").map((c) => c.text)).toEqual([
+      "furniture kitchen_sink against b.right offset 500 in b",
+      "furniture counter against wall shell segment 2 offset 5050 side left in b",
+      "furniture stove against wall shell segment 2 offset 4450 side left in b",
+      "furniture counter against wall shell segment 2 offset 3850 side left in b",
+      "furniture fridge against wall shell segment 2 offset 3250 side left in b",
+    ]);
+    expect(r.unresolved.filter((u) => u.room === "b")).toEqual([]);
+    expect(codesOf(r.source, {}, new Map()).codes.has("W_HOB_NO_LANDING")).toBe(false);
+  });
 
   it("joins three reversed collinear segments, even across the first piece", async () => {
     const src = kitchen(3200, [wall(3200, 1500), wall(300, 0), wall(1500, 300)].join("\n  "));
