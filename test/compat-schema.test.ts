@@ -30,6 +30,7 @@ it("checks the schema applied to the whole object when the trigger is present", 
   tightening(bound(1), bound(2), { a: 0, b: 1 }, "/dependentSchemas/a");
   tightening(first, { dependentSchemas: { a: false } }, { a: 0, b: 1 }, "/dependentSchemas/a");
   expect(diff({}, { dependentSchemas: { a: true } })).toEqual([]);
+  expect(diff({}, { dependentSchemas: { a: { required: ["a"] } } })).toEqual([]);
 });
 
 it("a dependency on a previously forbidden key cannot affect an old document", () => {
@@ -65,7 +66,9 @@ it("recognises optional decimal parts on either side of a ratio without acceptin
   const whole = ratio(/^\d+:\d+$/);
   const decimal = ratio(/^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/);
   tightening(decimal, whole, { scale: "1.5:75.75" }, "/scale");
-  expect(diff(whole, ratio(/^\d+:\d+(?:\.\d+)?$/))).toEqual([]);
+  const half = ratio(/^\d+:\d+(?:\.\d+)?$/);
+  tightening(half, whole, { scale: "1:50.5" }, "/scale");
+  tightening(decimal, half, { scale: "1.5:75" }, "/scale");
   expect(diff(whole, ratio(/^\d+:\d+\.\d+$/))).toEqual([expect.stringContaining("changed pattern")]);
 });
 
@@ -85,15 +88,20 @@ it("keeps type restrictions when a union replaces a type or a type replaces a un
   const str = { type: "string" };
   const union = { anyOf: [str, { type: "number" }] };
   tightening(union, str, 42, "type");
+  tightening({ items: true }, { items: { anyOf: [str] } }, [1], "/items/anyOf");
   tightening({ properties: { item: true } }, { properties: { item: { anyOf: [str] } } }, { item: 1 }, "/item/anyOf");
 });
 
-it("a wider pattern under not or oneOf can take inputs away", () => {
+it("a wider pattern under not, oneOf or a capped contains can take inputs away", () => {
   const a = { pattern: "^a$" };
   const ab = { pattern: "^a(?:b)?$" };
-  for (const nest of [(s: object) => ({ not: s }), (s: object) => ({ oneOf: [s, { const: "ab" }] })]) {
-    expect(ajv.validate(nest(a), "ab")).toBe(true);
-    expect(ajv.validate(nest(ab), "ab")).toBe(false);
+  for (const [nest, witness] of [
+    [(s: object) => ({ not: s }), "ab"],
+    [(s: object) => ({ oneOf: [s, { const: "ab" }] }), "ab"],
+    [(s: object) => ({ contains: s, maxContains: 1 }), ["a", "ab"]],
+  ] as const) {
+    expect(ajv.validate(nest(a), witness)).toBe(true);
+    expect(ajv.validate(nest(ab), witness)).toBe(false);
     expect(diff(nest(a), nest(ab))).toEqual([expect.stringContaining("cannot prove")]);
   }
 });

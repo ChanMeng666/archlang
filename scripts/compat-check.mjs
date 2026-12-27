@@ -54,6 +54,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { gunzipSync } from "node:zlib";
 import ts from "typescript";
 
@@ -1054,15 +1055,22 @@ export function compareTypeSurfaces(oldS, newS) {
 const asSet = (v) => new Set(Array.isArray(v) ? v : v === undefined ? [] : [v]);
 const show = (v) => JSON.stringify(v);
 
-// Inclusion proof for flat, anchored patterns: skipping the new optional groups must
-// recover the old sequence of literal characters and digit runs. Never strip groups
-// inside arbitrary regexes (especially negative lookaheads), or infer inclusion from samples.
+// A flat sequence of literals, anchors, digit runs and optional non-capturing
+// groups. Match entire tokens in order. Skipping only NEW optional groups must
+// recover the old pattern. Never do this inside arbitrary regexes (a negative
+// lookahead reverses the result), or infer inclusion from sample matches.
 function patternCovers(before, after) {
   if (after === before || after === "") return true;
-  const optional = /\(\?:(?:\\[.d]|\[0-9\]|[\w:+/-])+\)\?/g;
-  // A placeholder must itself be a complete atom, never part of an escape or a class.
-  const flat = /^\^(?:\\d\+|\[0-9\]\+|[\w#:/-])+\$$/;
-  return flat.test(after.replaceAll(optional, "#")) && after.replaceAll(optional, "") === before;
+  if (before === undefined) return false;
+  const atom = /(\(\?:(?:\\d\+|\[0-9\]\+|\\\.|[\w:/-])+\)\?)|\\d\+|\[0-9\]\+|[\w:^$/-]/y;
+  let i = 0;
+  while (atom.lastIndex < after.length) {
+    const match = atom.exec(after);
+    if (!match) return false;
+    if (before.startsWith(match[0], i)) i += match[0].length;
+    else if (!match[1]) return false;
+  }
+  return i === before.length;
 }
 
 const MIN_KEYS = ["minimum", "exclusiveMinimum", "minLength", "minItems", "minProperties"];
@@ -1076,13 +1084,13 @@ const acceptsTypes = (o, n) => {
 // public-field walk below cannot supply one: it allows optional additions even
 // when a new branch constrains a key that used to accept anything. Check every
 // assertion on the NEW side, declining unfamiliar changes.
-function covers(o, n) {
-  if (n === true || o === false || show(o) === show(n)) return true;
+function covers(o, n, trigger) {
+  if (n === true || o === false || isDeepStrictEqual(o, n)) return true;
   if (n === false) return false;
   return Object.entries(n).every(([key, value]) => {
     if (["title", "description", "$comment", "examples", "default"].includes(key)) return true;
     if (key === "type") return acceptsTypes(o.type, value);
-    if (key === "required") return value.every((r) => o.required?.includes(r));
+    if (key === "required") return value.every((r) => r === trigger || o.required?.includes(r));
     if (key === "properties")
       return Object.entries(value).every(([k, v]) =>
         covers(Object.hasOwn(o.properties ?? {}, k) ? o.properties[k] : true, v),
@@ -1103,7 +1111,9 @@ function covers(o, n) {
 function coversChoices(o, choices) {
   // Each old branch needs a home, irrespective of position. With no previous
   // anyOf, at least one new alternative must already follow from the old schema.
-  return (o.anyOf ?? [o]).every((old) => choices.some((next) => covers(old, next)));
+  if (!o.anyOf) return choices.some((next) => covers(o, next));
+  const unchanged = new Set(choices.map(show));
+  return o.anyOf.every((old) => unchanged.has(show(old)) || choices.some((next) => covers(old, next)));
 }
 
 function triggerPossible(o, key) {
@@ -1113,7 +1123,7 @@ function triggerPossible(o, key) {
 /** Additive-only diff of two JSON schemas (the root `$id` included); `name` labels the findings. */
 export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
   const out = [];
-  const walk = (o, n, p, positive = true) => {
+  const walk = (o, n, p, under) => {
     if (o === true) o = {};
     if (n === true) n = {};
     if (!o || typeof o !== "object") return;
@@ -1125,8 +1135,8 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
     if (p === path && typeof o.$id === "string" && o.$id !== n.$id) {
       out.push({ surface, kind: "changed $id", name, path: `${p}/$id`, old: show(o.$id), new: show(n.$id) });
     }
-    // Inside a negation or an exclusive choice, even widening a branch can lose inputs.
-    if (!positive) {
+    // Here even widening a branch can lose inputs (for instance, one more item may match).
+    if (under) {
       for (const key of ["pattern", "dependentRequired", "dependentSchemas", "anyOf"]) {
         if (show(o[key]) !== show(n[key])) {
           out.push({
@@ -1134,7 +1144,7 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
             kind: `changed ${key}`,
             name,
             path: p || "/",
-            why: "cannot prove compatibility under not or oneOf",
+            why: `cannot prove compatibility under ${under}`,
           });
         }
       }
@@ -1170,7 +1180,7 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
         out.push({ surface, kind: `tightened ${key}`, name, path: p || "/", old: show(o[key]), new: show(n[key]) });
       }
     }
-    if (positive && n.pattern !== undefined && !patternCovers(o.pattern, n.pattern)) {
+    if (!under && n.pattern !== undefined && !patternCovers(o.pattern, n.pattern)) {
       out.push({
         surface,
         kind: "changed pattern",
@@ -1208,7 +1218,7 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
     for (const r of asSet(n.required)) {
       if (!oReq.has(r)) out.push({ surface, kind: "new required property", name, path: `${p}/${r}` });
     }
-    for (const [trigger, deps] of Object.entries(n.dependentRequired ?? {})) {
+    for (const [trigger, deps] of Object.entries(under ? {} : (n.dependentRequired ?? {}))) {
       if (!triggerPossible(o, trigger)) continue;
       const known = asSet(o.dependentRequired?.[trigger]);
       for (const r of deps) {
@@ -1223,10 +1233,10 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
         }
       }
     }
-    for (const [trigger, schema] of Object.entries(n.dependentSchemas ?? {})) {
+    for (const [trigger, schema] of Object.entries(under ? {} : (n.dependentSchemas ?? {}))) {
       if (!triggerPossible(o, trigger)) continue;
       const old = Object.hasOwn(o.dependentSchemas ?? {}, trigger) ? o.dependentSchemas[trigger] : true;
-      if (!covers(old, schema) && !covers(o, schema)) {
+      if (!covers(old, schema, trigger) && !covers(o, schema, trigger)) {
         out.push({
           surface,
           kind: "tightened dependent schema",
@@ -1246,16 +1256,20 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
             name,
             path: `${p}/${k}`,
           });
-        } else walk(v, n[key][k], `${p}/${k}`, positive);
+        } else walk(v, n[key][k], `${p}/${k}`, under);
       }
     }
     for (const key of ["items", "additionalProperties", "not", "contains"]) {
-      if (o[key] && typeof o[key] === "object") walk(o[key], n[key], `${p}/${key}`, positive && key !== "not");
+      const before = o[key] ?? (key === "items" || key === "additionalProperties" ? true : undefined);
+      if ((before === true && typeof n[key] === "object") || typeof before === "object") {
+        const capped = key === "contains" && n.maxContains !== undefined;
+        walk(before, n[key], `${p}/${key}`, under ?? (capped ? "maxContains" : key === "not" ? key : undefined));
+      }
     }
     if (o.additionalProperties !== false && n.additionalProperties === false) {
       out.push({ surface, kind: "closed additionalProperties", name, path: p || "/" });
     }
-    if (positive && Array.isArray(n.anyOf) && !coversChoices(o, n.anyOf)) {
+    if (!under && Array.isArray(n.anyOf) && !coversChoices(o, n.anyOf)) {
       out.push({
         surface,
         kind: "tightened anyOf",
@@ -1277,7 +1291,7 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
         });
       } else
         o[key].forEach((b, i) => {
-          walk(b, n[key][i], `${p}/${key}[${i}]`, positive && key !== "oneOf");
+          walk(b, n[key][i], `${p}/${key}[${i}]`, under ?? (key === "oneOf" ? key : undefined));
         });
     }
   };
