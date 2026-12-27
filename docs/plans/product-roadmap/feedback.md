@@ -42,6 +42,7 @@
 
 | 线程 | 对方最后留言（UTC） | 我们最后答复 | 欠什么 | 卡 | 何时再去回复 |
 |---|---|---|---|---|---|
+| [#2500](https://github.com/ChanMeng666/archlang/issues/2500) 弧墙上的门框，LB-Mike | 12-26 | 12-27 | 已定用平行门框（RM-D451），[已告诉他](https://github.com/ChanMeng666/archlang/issues/2500#issuecomment-8105984433)还没做。他提醒弧形门扇仍该沿半径，已写进新规则的措辞 | [RM9.630](cards.md#rm9-630) | 实现发布后告诉他并关闭 |
 | [#1980](https://github.com/ChanMeng666/archlang/issues/1980) 工业提升门，gerontec | 12-20（开帖） | 12-26 | 设计稿已合（#2089），问题已定（RM-D397）。所有者定现在就做（RM-D448），已在 issue 上说明；子句与平面（#2457）、净空（#2469）、3D（#2470）都已合，发布后告诉他并关闭 | [RM9.340](cards.md#rm9-340)（RM-D367） | 12-24 [已贴设计稿](https://github.com/ChanMeng666/archlang/issues/1980#issuecomment-8026272967)，请他按真门核对，12-26 [说明现在就做](https://github.com/ChanMeng666/archlang/issues/1980#issuecomment-8090486995)。发布后告诉他并关 |
 | [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-24 | 设计稿已合（#2094），问题已定（RM-D397）。三步都已合到 `main`（#2174、#2190、#2200），已随 1.76.0 发布：`steps` 子句、平面图、高差读数与 3D | [RM9.410](cards.md#rm9-410)、[RM9.432](cards.md#rm9-432) | 12-24 [已告诉对方](https://github.com/ChanMeng666/archlang/discussions/1587#discussioncomment-20687594)写法与读数，请他按测量核对。已随 1.76.0 发布并告知 |
 | [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-04 | Plan JSON 带上 `keep`（已合 #2453，未发布），他的编辑器要用（`dims` 已有，他在 PR 正文里确认） | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | `keep` 随 #2453 合入，发布后告诉他 |
