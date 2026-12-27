@@ -9,10 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- A failed `keep` now explains that the check leaves the layout unchanged. Overlap warnings
-  name the affected dimension in millimetres. With accessibility on, the playground describes
-  unnamed rooms and entrances in words and labels automatic dimensions with their units,
-  including on the Paths layer.
+- Failed or unmeasured keeps now say that nothing in the plan was moved. Warnings name
+  automatic dimensions in millimetres and quote the section marks they cover. With
+  accessibility on, the playground describes unnamed rooms and entrances in words and
+  labels automatic dimensions with their units, including on the Paths layer.
 
 ## [1.80.0] - 2026-12-27
 

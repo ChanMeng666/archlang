@@ -226,7 +226,7 @@ test.describe("the first drawing does not wait for describe()", () => {
   });
 });
 
-/** More's a11y switch: the `<desc>` it writes is `describe()`'s caption, in the same chunk (RM9.510). */
+/** More's a11y switch loads the spoken `<desc>` with the describe chunk (RM9.510). */
 test.describe("an accessible drawing asked for before describe() is in", () => {
   const desc = (page: Page) => page.locator(".pz-stage svg desc");
   const says = (page: Page) => page.locator("#statusText");

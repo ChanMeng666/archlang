@@ -5,7 +5,7 @@
  *
  * @internal Not part of the package surface (`src/index.ts` does not export it).
  */
-import { chunkOptions, memoised, unspoken } from "./compile-memo.js";
+import { chunkOptions, memoised } from "./compile-memo.js";
 import { captionsIn } from "./describe/caption.js";
 import { SPOKEN } from "./describe/spoken.js";
 import type { SiteKeepReader } from "./keep.js";
@@ -18,11 +18,10 @@ import type { CompileOptions, CompileResult } from "./types.js";
 export const playgroundCaptions = () => captionsIn(SPOKEN);
 const IN_WORDS = playgroundCaptions();
 
-/** `compileWithoutErrorCard`, with a `"circulation"` overlay drawn when asked for. Shares `compile()`'s memo
- *  when both have the same words ({@link unspoken}).
+/** `compileWithoutErrorCard`, with a `"circulation"` overlay drawn when asked for. Uses the same spoken
+ *  captions and memo as `compile()`.
  *  `site` measures the plan's site keeps, as there. */
 export function compileWithWalks(source: string, opts: CompileOptions = {}, site?: SiteKeepReader): CompileResult {
-  const captions = opts.accessible ? IN_WORDS : undefined;
   return memoised(
     source,
     chunkOptions(opts, ["headroom", "woflv"]),
@@ -34,11 +33,11 @@ export function compileWithWalks(source: string, opts: CompileOptions = {}, site
         undefined,
         undefined,
         circulationWalks,
-        captions,
+        IN_WORDS,
         site,
         KEEP_MEASURES,
       ),
-    unspoken(opts, captions),
+    "",
     site,
   );
 }

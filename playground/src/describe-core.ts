@@ -20,13 +20,13 @@
  * type refuses them). Read from the build entry itself (`archlang/describe-path`, vite.config.js),
  * since `dist/index.js` does not export it.
  */
-import { captionsIn, compileWithWalks, describeWithoutClearHeights } from "archlang/describe-path";
+import { compileWithWalks, describeWithoutClearHeights, playgroundCaptions } from "archlang/describe-path";
 import { buildLlmPrompt } from "./llm-prompt-text.js";
 
 export { compileWithWalks, describeLevel, describeWithoutClearHeights as describe } from "archlang/describe-path";
 
 /** What writes an accessible drawing's caption, for `compiler.ts`'s `compile`. */
-export const captions = captionsIn();
+export const captions = playgroundCaptions();
 
 /** The paste-ready prompt, which prints `describe()`'s facts (llm-prompt-text.ts), for the header actions. */
 export const llmPromptText = buildLlmPrompt;

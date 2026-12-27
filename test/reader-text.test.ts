@@ -1,7 +1,7 @@
 /** RM9.15: one drawing, from the agent's source references to the reader's words. */
 import { describe as suite, expect, it } from "vitest";
 import { compileDrawing } from "../src/compile-path.js";
-import { captionsIn, compileWithWalks } from "../src/describe-path.js";
+import { compileWithWalks, playgroundCaptions } from "../src/describe-path.js";
 import { captionsIn as plainCaptions } from "../src/describe/caption.js";
 import { compile, describe, diagnosticOverprint, diagnosticToJson, lint } from "../src/index.js";
 import { KEEP_MEASURES } from "../src/keep-measure.js";
@@ -20,7 +20,7 @@ const dense = `plan "Checks" {
   keep fixed room_key.left at 100
 }`;
 const accessible = { accessible: true, annotate: true };
-const words = captionsIn();
+const words = playgroundCaptions();
 const preview = (source: string) => compileDrawing(source, accessible, undefined, words, KEEP_MEASURES);
 const overlap = "W_ANNOTATION_OVERLAP";
 const blocked = ["W_SWING_OBSTRUCTED", "W_DOORWAY_BLOCKED"];
@@ -34,13 +34,13 @@ suite("a section mark across two dimensions and a desk in a doorway", () => {
   it("names the dimensions and their units, retaining the section id and action for the editor", () => {
     const ds = lint(dense);
     expect(ds.map((d) => d.code)).toEqual([...blocked, ...collisions]);
-    expect(ds.map((d) => d.message).join("\n")).not.toMatch(/_key|CutKey|dims auto/);
+    expect(ds.map((d) => d.message).join("\n")).not.toMatch(/_key|dims auto/);
     const marks = ds.slice(2);
     expect(marks.map((d) => d.message)).toEqual([
-      "The figure 3000 mm is printed over a section mark.",
-      "The figure 3200 mm is printed over a section mark.",
-      "The dimension line for 3000 mm runs through a section mark.",
-      "The dimension line for 3200 mm runs through a section mark.",
+      'The figure 3000 mm is printed over the mark of section "CutKey".',
+      'The figure 3200 mm is printed over the mark of section "CutKey".',
+      'The dimension line for 3000 mm runs through the mark of section "CutKey".',
+      'The dimension line for 3200 mm runs through the mark of section "CutKey".',
     ]);
     expect(describe(dense).sections?.map((s) => s.id)).toEqual(["CutKey"]);
     for (const [i, d] of marks.entries()) {
@@ -57,6 +57,37 @@ suite("a section mark across two dimensions and a desk in a doorway", () => {
     }
   });
 
+  it("quotes both printed section names under the same numbers and lines", () => {
+    const two = dense.replace("  furniture", "  section B (-700,1500)->(4700,1500) look north\n  furniture");
+    expect(compile(two).errors).toEqual([]);
+    const marks = lint(two).filter((d) => d.code === overlap);
+    const names = 'the mark of section "CutKey" and the mark of section "B"';
+    expect(marks.map((d) => d.message)).toEqual([
+      `The figure 3000 mm is printed over ${names}.`,
+      `The figure 3200 mm is printed over ${names}.`,
+      `The dimension line for 3000 mm runs through ${names}.`,
+      `The dimension line for 3200 mm runs through ${names}.`,
+    ]);
+    for (const d of marks) {
+      expect(diagnosticOverprint(d)?.over).toEqual([
+        { kind: "section-mark", id: "CutKey" },
+        { kind: "section-mark", id: "B" },
+      ]);
+    }
+  });
+
+  it("reports an unavailable measurement without implying that the keep was checked", () => {
+    const c = compileDrawing(dense);
+    expect(c.errors).toEqual([]);
+    expect(c.diagnostics.map((d) => [d.code, d.message])).toEqual([
+      [
+        "W_KEEP_VIOLATED",
+        "This keep was not checked: what measures it is not loaded here, so nothing is known of it. Nothing in the plan was moved.",
+      ],
+    ]);
+    expect(c.svg).toBe(compile(dense).svg);
+  });
+
   it("states what failed and leaves the wall where it was drawn", () => {
     const c = compile(dense);
     expect(c.errors).toEqual([]);
@@ -64,7 +95,7 @@ suite("a section mark across two dimensions and a desk in a doorway", () => {
       { code: "W_KEEP_VIOLATED", span: { start: 359, end: 390 }, severity: "warning" },
     ]);
     expect(c.diagnostics[0]!.message).toBe(
-      "This keep holds the left edge of the room at x 100; it is at x 0, 100 mm left of that. This check leaves the layout unchanged.",
+      "This keep holds the left edge of the room at x 100; it is at x 0, 100 mm left of that. Nothing in the plan was moved.",
     );
     expect(c.diagnostics[0]!.hints?.[0]).toContain("room_key.left");
     const holding = compile(dense.replace("left at 100", "left at 0"));
@@ -106,7 +137,12 @@ suite("a section mark across two dimensions and a desk in a doorway", () => {
     expect(descOf(plain().svg)).toBe(summary.caption);
     const off = compileDrawing(dense, { annotate: true }, undefined, words, KEEP_MEASURES);
     expect(off.svg).not.toMatch(/<desc|aria-label=/);
-    expect(off.scene!.nodes.some((n) => n.spoken !== undefined)).toBe(false);
+    expect(off.scene!.nodes.filter((n) => n.spoken).map((n) => n.spoken)).toEqual(
+      lengths.map((n) => `Dimension ${n} millimetres`),
+    );
+    const pending = compileDrawing(dense, { annotate: true }, undefined, undefined, KEEP_MEASURES);
+    expect(pending.scene!.nodes.some((n) => n.spoken !== undefined)).toBe(false);
+    expect(pending.svg).toBe(off.svg);
     expect(dimensions(compileDrawing(dense, { accessible: true }, undefined, words, KEEP_MEASURES).svg)).toEqual([]);
   });
 });

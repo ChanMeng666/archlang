@@ -33,9 +33,6 @@ export function compileDrawing(
   captions?: Captions,
   keeps?: KeepMeasures,
 ): CompileResult {
-  // The playground annotates every preview for click-to-source. Only its accessible SVG
-  // needs spoken dimensions, even after the describe chunk has loaded.
-  if (!opts.accessible) captions = undefined;
   return memoised(
     source,
     chunkOptions(opts, ["circulation", "headroom", "woflv"]),

@@ -243,10 +243,10 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     const text = (rel: string) => readFileSync(join(SRC, rel), "utf8");
     const door = reexported(text("describe-core.ts"), "imported");
     expect(door).toContain("describeWithoutClearHeights");
-    // `captionsIn` is called here and published as `captions` (RM9.510), not re-exported.
-    expect(text("describe-core.ts")).toMatch(/^export const captions = captionsIn\(\);$/m);
+    // `playgroundCaptions` is called here and published as `captions` (RM9.510), not re-exported.
+    expect(text("describe-core.ts")).toMatch(/^export const captions = playgroundCaptions\(\);$/m);
     expect(reexported(readFileSync(join(REPO, "src/describe-path.ts"), "utf8")).sort()).toEqual(
-      ["captionsIn", ...door].sort(),
+      ["playgroundCaptions", ...door].sort(),
     );
     expect(text("describe-core.ts")).toMatch(/^export\s*\{[^}]*\}\s*from\s*"archlang\/describe-path";$/m);
     /** The playground modules `entry` imports or re-exports statically, transitively. */

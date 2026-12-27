@@ -113,9 +113,11 @@ suite("a thickness figure over a piece: the report that remains", () => {
   it("names the piece and the room it stands in, and the detail says so", () => {
     const [d, ...rest] = overlaps(GALLEY);
     expect(rest).toEqual([]);
-    expect(d!.message).toBe(
-      'The wall-thickness figure 300 that `dims auto all` writes beside its wall is printed over the counter in "Kitchen", so the two overprint each other on the drawing.',
+    expect(d!.message).toBe('The wall-thickness figure 300 mm is printed over the counter in "Kitchen".');
+    expect(d!.hints?.[0]).toContain(
+      "Automatic dimensions label each wall thickness once, on the longest straight wall of that thickness,",
     );
+    expect(d!.hints?.[0]).not.toContain("dims auto all");
     expect(diagnosticOverprint(d!)).toEqual({
       subject: { kind: "dim-thickness", room: "r_k", text: "300" },
       over: [{ kind: "symbol", id: "run" }],
@@ -304,14 +306,13 @@ const TABLE = "  furniture table at (2400,1100) size 1200x800";
 /** A room east of the drum whose label is pinned on the call-out. */
 const annex = (at: string) => `  room id=r_annex at (6200,1500) size 3000x3000 label "Annex" at ${at} uses storage`;
 const figureOf = (src: string): Diagnostic => overlaps(src).find((d) => d.message.startsWith("The radius call-out"))!;
-const RADIUS = "The radius call-out R3000 that `dims auto overall` draws from the arc's centre is printed over";
-const TWO = "so the two overprint each other on the drawing.";
+const RADIUS = "The radius call-out R3000 mm is printed over";
 
 suite("a figure's report says where the pieces under it are, and only the pieces", () => {
   it("a piece and the labels of the figure's own room: the room after the whole list, as before", () => {
     const d = figureOf(pavilion("(3000,1500)", TABLE));
     expect(d.message).toBe(
-      `${RADIUS} the table, the name "Pavilion" and the area figure (26.4 m²) of "Pavilion" in "Pavilion", ${TWO}`,
+      `${RADIUS} the table, the name "Pavilion" and the area figure (26.4 m²) of "Pavilion" in "Pavilion".`,
     );
     expect(diagnosticOverprint(d)).toEqual({
       subject: { kind: "dim-radius", room: "r_pav", text: "R3000" },
@@ -327,7 +328,7 @@ suite("a figure's report says where the pieces under it are, and only the pieces
     // the figure stands in is the table's, so it follows the table and never reads as the annex's.
     const d = figureOf(pavilion("(3000,4300)", `${TABLE}\n${annex("(3000,1500)")}`));
     expect(d.message).toBe(
-      `${RADIUS} the table in "Pavilion", the name "Annex" and the area figure (9.0 m²) of "Annex", ${TWO}`,
+      `${RADIUS} the table in "Pavilion", the name "Annex" and the area figure (9.0 m²) of "Annex".`,
     );
     expect(diagnosticOverprint(d)).toEqual({
       subject: { kind: "dim-radius", room: "r_pav", text: "R3000" },
@@ -341,7 +342,7 @@ suite("a figure's report says where the pieces under it are, and only the pieces
   it("the labels of two rooms and no piece: no room, each label names its own", () => {
     const d = figureOf(pavilion("(3000,1350)", annex("(3000,1700)")));
     expect(d.message).toBe(
-      `${RADIUS} the name "Pavilion", the area figure (26.4 m²) of "Pavilion" and the name "Annex", ${TWO}`,
+      `${RADIUS} the name "Pavilion", the area figure (26.4 m²) of "Pavilion" and the name "Annex".`,
     );
     // One entry per room; the annex's area figure is clear of the call-out.
     expect(diagnosticOverprint(d)).toEqual({

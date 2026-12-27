@@ -480,8 +480,8 @@ export const FORM_WORDS: Record<KeepNode["form"], string> = {
 /** The form word of a keep as `describe()` prints it. */
 export const keepFormWord = (n: KeepNode): string => FORM_WORDS[n.form];
 
-/** A keep checks a condition, even when its measurement is unavailable. */
-export const KEEP_LAYOUT_NOTE = " This check leaves the layout unchanged.";
+/** Neither a failed keep nor an unavailable measurement moves any part of the plan. */
+export const KEEP_LAYOUT_NOTE = " Nothing in the plan was moved.";
 
 /** The `W_KEEP_VIOLATED` diagnostic of a broken hard keep, before its provenance is stamped. */
 export function violationOf(r: KeepResult): Diagnostic {

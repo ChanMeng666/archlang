@@ -361,7 +361,7 @@ export const openingNotDimensioned: LintRule = {
       if (!el) continue;
       const why =
         m.reason === "curve"
-          ? "it sits on a curved wall, and a chain measures along x or y, so a curve has no coordinate to tick (`dims auto` gives the curve an R call-out instead)"
+          ? "it sits on a curved wall, and a chain measures along x or y, so a curve has no coordinate to tick (the drawing shows the radius instead)"
           : m.reason === "angled"
             ? "it sits on an angled wall, and the facade chains measure along x or y only"
             : "its wall is not the building's outer outline there (a courtyard or a recessed face), so no facade chain runs past it";
@@ -373,7 +373,7 @@ export const openingNotDimensioned: LintRule = {
         severity: "warning",
         code: "W_OPENING_NOT_DIMENSIONED",
         ...at(el),
-        message: `${capFirst(named)} is on no \`dims auto all\` chain: ${why}.`,
+        message: `${capFirst(named)} is not on any automatic dimension chain: ${why}.`,
         hints: [
           `Dimension it by hand: a \`dim\` from the nearest corner to each jamb of ${openingClauseOf(el) ? `the opening ${openingClauseOf(el)} derives` : `"${el.id}"`} states the position the auto chains cannot.`,
         ],

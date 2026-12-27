@@ -49,8 +49,8 @@ suite("a chain number over a section mark", () => {
 
   it("reports the number its cut stroke crosses and the one under its name, naming the mark", () => {
     expect(ds.map((d) => d.message)).toEqual([
-      "The figure 3000 of a `dims auto all` chain is printed over the mark of section A, so the two overprint each other on the drawing.",
-      "The figure 3200 of a `dims auto all` chain is printed over the mark of section A, so the two overprint each other on the drawing.",
+      'The figure 3000 mm is printed over the mark of section "A".',
+      'The figure 3200 mm is printed over the mark of section "A".',
     ]);
     for (const d of ds)
       expect(d.hints).toEqual([
@@ -88,9 +88,7 @@ suite("a chain number over a section mark", () => {
 suite("a chain number over a ground surface's label", () => {
   it("reports the number on the deck's name, which the placer could not clear", () => {
     const ds = overlaps(DECK(-500, 250));
-    expect(ds.map((d) => d.message)).toEqual([
-      'The figure 350 of a `dims auto all` chain is printed over the name "Deck" of the deck, so the two overprint each other on the drawing.',
-    ]);
+    expect(ds.map((d) => d.message)).toEqual(['The figure 350 mm is printed over the name "Deck" of the deck.']);
     expect(ds[0]!.hints).toEqual([
       'A chain number sits outside the building\'s outer faces. Shorten the name of the deck "Deck", or move or resize it so that it has clear ground beside the chain for its label (the label placer moves it there when it can).',
     ]);
@@ -104,7 +102,7 @@ suite("a chain number over a ground surface's label", () => {
   it("reports the number on the deck's area figure, naming that part (card SR7.71b)", () => {
     const ds = overlaps(DECK(-500, 250, 800));
     expect(ds.map((d) => d.message)).toEqual([
-      'The figure 400 of a `dims auto all` chain is printed over the area figure (0.2 m²) of the deck "Deck", so the two overprint each other on the drawing.',
+      'The figure 400 mm is printed over the area figure (0.2 m²) of the deck "Deck".',
     ]);
     expect(diagnosticOverprint(ds[0]!)).toEqual({
       subject: { kind: "dim-chain", text: "400" },

@@ -938,8 +938,8 @@ export const annotationOverlap: LintRule = {
       // A section mark or a ground surface's text is in no room: "in" goes right after the pieces.
       const mixed = where !== "" && (nb.over.some((l) => l.room !== floor) || nb.marks.length + nb.ground.length > 0);
       const leaderWords = nb.leaders.map((r) => `the leader of ${ctx.nameOf(r)}`);
-      // The section's name is also its id. Keep it in the hint and the overprint record.
-      const markWords = sectionMarks(nb.marks.length);
+      // Quote the name the reader sees on the section mark. The editor gets the full id in overprint.
+      const markWords = nb.marks.map((m) => `the mark of section "${echoName(m.name)}"`);
       const groundWords = nb.ground.map((g) =>
         g.isName
           ? `the name "${echoName(g.prim.value)}" of the ${g.el.surface}`
@@ -985,7 +985,7 @@ export const annotationOverlap: LintRule = {
       const move = moves.length > 0 ? `${moves[0]![0]!.toUpperCase()}${listOf(moves).slice(1)}` : "";
       const why = {
         thickness:
-          "The drawing places the thickness beside a straight wall, preferably clear of crossings, openings, furniture and stairs.",
+          "Automatic dimensions label each wall thickness once, on the longest straight wall of that thickness, at a run no crossing wall, opening, piece of furniture or stair stands on. This wall has no such run.",
         radius: "The `R` call-out is lettered halfway along the line from the arc's centre to its midpoint.",
         diameter: "The `φ` call-out is lettered at the circle's centre.",
         chain: "A chain number sits outside the building's outer faces.",
@@ -1045,7 +1045,7 @@ export const annotationOverlap: LintRule = {
       const grounds = [...new Set(ln.ground.map((g) => g.el))];
       const things = listOf([
         ...ln.hits.map(symbolWord),
-        ...sectionMarks(ln.marks.length),
+        ...ln.marks.map((m) => `the mark of section "${echoName(m.name)}"`),
         ...ln.ground.map((g) =>
           g.isName
             ? `the name "${echoName(g.prim.value)}" of the ${g.el.surface}`
@@ -1254,7 +1254,6 @@ export const thicknessUnplaced: LintRule = {
       return [];
     }
     const wording = sheetText(ir.sheetText?.entries);
-    const setting = `\`dims auto ${ir.autoDims}\``;
     const out: Diagnostic[] = [];
     for (const u of drawn.layout.unplaced) {
       const wall = ir.walls.find((w) => w.id === u.run.wallId);
@@ -1281,7 +1280,7 @@ export const thicknessUnplaced: LintRule = {
         severity: "warning",
         code: "W_DIM_THICKNESS_UNPLACED",
         ...(wall ? ctx.at(wall) : {}),
-        message: `The wall-thickness figure ${value} that ${setting} writes is not drawn: where it would stand it is printed over ${labelsOf}, and ${runs} other place for it, on a side with floor, clear of everything drawn there (labels, tags, symbols, walls, door swings and other figures).`,
+        message: `The wall-thickness figure ${value} mm is not drawn: where it would stand it is printed over ${labelsOf}, and ${runs} other place for it, on a side with floor, clear of everything drawn there (labels, tags, symbols, walls, door swings and other figures).`,
         hints: [
           `${first.charAt(0).toUpperCase()}${first.slice(1)}; or draw with \`dims auto rooms\` and state the ${value} thickness with a hand \`dim\` (\`offset 0\`, face to face) where it reads clear.`,
         ],
@@ -1307,9 +1306,6 @@ const FIGURE_KIND: Readonly<Record<ReturnType<typeof callOutKind>, OverprintKind
   diameter: "dim-diameter",
   chain: "dim-chain",
 };
-
-/** Section marks as one item in a list of things under a dimension. */
-const sectionMarks = (n: number): string[] => (n === 0 ? [] : [n === 1 ? "a section mark" : `${n} section marks`]);
 
 /** A drawn symbol in an overprint: its kind and the id `describe()` lists it by (AL6). */
 const symbolItem = (el: ResolvedElement): OverprintItemJson => ({ kind: "symbol", id: el.id });

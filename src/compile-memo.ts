@@ -26,8 +26,8 @@ export { chunkOptions, clearCompileCache, memoised, unspoken } from "./compile-d
  * drawn; and without plugins (card RM9.598): `opts.plugins` is dropped, as no page of the playground hands any,
  * so a plugin's keyword is an unknown one, and the chunk does not carry the checks of their results.
  * The playground hands in the spoken caption and dimension labels from the describe chunk
- * (`src/describe-path.ts`) for its accessibility switch. Only an accessible drawing uses them, and
- * without them an accessible drawing's `<desc>` is empty. Every other field, and every result of a plan without an error, that overlay or `view`, is `compile()`'s. Not part of the package surface (`src/index.ts` does not export it): the
+ * (`src/describe-path.ts`). An annotated Scene carries the dimension labels. Without the chunk,
+ * an accessible drawing has no fallback for its `<desc>`. Every other field, and every result of a plan without an error, that overlay or `view`, is `compile()`'s. Not part of the package surface (`src/index.ts` does not export it): the
  * playground's compiler chunk serves `compileDrawing`, which it wraps, so that chunk does not carry the
  * card's renderer and the catalogue's fix column, and the playground's embed, the one caller that
  * shows the card, draws it with `renderErrorSvg`, which a broken plan loads (`playground/src/embed.ts`).

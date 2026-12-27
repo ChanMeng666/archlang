@@ -10,7 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.621, round 3, on the round 2 commit 63e9b422: seven plans whose room name goes back once the thickness figure beside it has left the floor. No step count moved.
+ * Taken: RM9.15 on 493105c02 with the approved wording: three radius overlap warnings on two plans now state mm. Restoring the former text reproduces each old digest. Both step counts are unchanged.
+ * Before that: RM9.621, round 3, on the round 2 commit 63e9b422: seven plans whose room name goes back once the thickness figure beside it has left the floor. No step count moved.
  * Before that: RM9.621: the wall-thickness figures leave the floor for one line, on main a647d5ef. The seven moved plans where a name moved too keep their old digests (PR #2498).
  * Before that: RM9.581 (PR #2466), the owner's decision A on the PR: a window's `at` the grid moves is reported (three plans, 64 steps each), and a door hint names only what goes with the other doors' (rerun-row6).
  * Before that: RM9.510 (PR #2435): a free wall end stops on its last point; 10 rows move, no step count does.
@@ -749,7 +750,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
-    "b7f201c6e659aa5245f87ec6b8e018d29204c8554f0b4550a63fa12abeeb20d4",
+    // RM9.15: mm in the warning for the radius figure and leader over the label (was b7f201c6).
+    "7fda7a8e2d26d5bd25c245a8dc795031ecc9cb213775fa7abce30293859e514c",
     68,
   ],
   [
@@ -759,7 +761,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-piece.arch",
-    "e1382a621f7348d919ead999ea7dfc3be5ef2205aac71f4c19c03c904b3e1e59",
+    // RM9.15: mm in the warning for the radius figure over the table (was e1382a62).
+    "8eb1cd7fcc644af08b302d6151d691e96cb9049b1b6fcf0bd205eddeb51dad8b",
     82,
   ],
   [
