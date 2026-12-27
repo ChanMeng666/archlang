@@ -118,7 +118,7 @@ export function resolveNames(
   /** Whether a component's body is, which may run before a `let` that hides a built-in has. */
   let inComponent = false;
 
-  /** A binding whose name is the token `i`; a dotted one (`E_DOTTED_DECL`) binds its last part. */
+  /** A binding at token `i`. Recovery uses the final part of `west.main` and the full width of `axis_3` for `axis.3`. */
   const bind = (name: string, i: number, kind: Binding["kind"], detail: string, scope?: Span): Binding => {
     const end = tokens[i]!.end;
     return { name, nameSpan: { start: end - name.length, end }, kind, detail, scope };

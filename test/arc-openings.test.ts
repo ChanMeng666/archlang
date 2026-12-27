@@ -362,7 +362,10 @@ suite("a door on a curve hangs on the cut's jambs, drawn and measured alike (car
       'plan "P" { units mm grid 0 wall id=w exterior thickness 300 { (-2900,0) arc (0,-2900) radius 2900 cw }  window id=g on w at 2000 width 1200 }',
     );
     expect(out.errors).toEqual([]);
-    expect(sha256(out.svg + toDxf(out.scene!))).toBe(
+    // RM9.641 omits the window mask and keeps precise ARC angles. Check the
+    // live writer against INT-3 (69f8900c3) as well as the historical pair.
+    expect(sha256(toDxf(out.scene!))).toBe("7d4fbb6940ee7fe8081ad01861fed690d8c8781f118a3bf34e25b63b05a159f7");
+    expect(sha256(out.svg + beforeWindowCovers(out.scene!, toDxf))).toBe(
       "d96037487844aa947a62320bff00abb6dc03c50098147dab2125e14a69fc6afb",
     );
   });

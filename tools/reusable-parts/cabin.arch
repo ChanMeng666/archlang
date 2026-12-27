@@ -27,6 +27,6 @@ plan "Lakeside cabin" {
   door id=d_front on hall.top at 3000 from hall.left width 1000 swing inward
   door id=d_wash between hall and wash at 900 from wash.top width 800 swing into wash
   door id=d_sleep between hall and sleep at 700 from sleep.left width 800 swing into sleep
-  window id=w_main on sleep.right at center width 1200
+  window id=w_main on sleep.bottom at center width 1200
   keep min clear wash 1700
 }

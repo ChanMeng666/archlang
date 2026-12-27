@@ -97,12 +97,13 @@ describe("PNG backend (T6.3)", () => {
     const plan = 'plan "P" { paper A4 room at (0,0) size 4000x3000 }';
     const { svg } = compile(plan, { width: 1 });
     expect(svg).toContain('width="1" height="0.71"');
-    const viewport = new Resvg(svg!);
-    expect(checkPngSize(viewport, 32_000)).toEqual([32_000, 22_720]);
-    expect(checkPngSize(new Resvg(box(40_000, 25_000)), 1)).toEqual([40_000, 25_000]);
-    expect(() => checkPngSize(new Resvg(box(40_001, 25_000)), 1)).toThrow(/40 001 × 25 000/);
+    // Match the exporter. Reading all host fonts seven times can dominate this viewport check.
+    const viewport = (source: string) => new Resvg(source, { font: { loadSystemFonts: false } });
+    expect(checkPngSize(viewport(svg!), 32_000)).toEqual([32_000, 22_720]);
+    expect(checkPngSize(viewport(box(40_000, 25_000)), 1)).toEqual([40_000, 25_000]);
+    expect(() => checkPngSize(viewport(box(40_001, 25_000)), 1)).toThrow(/40 001 × 25 000/);
     // The other direction: rounding down before zoom would admit an oversized picture.
-    expect(() => checkPngSize(new Resvg(box(1.1, 1)), 31_000)).toThrow(/34 100 × 31 000/);
+    expect(() => checkPngSize(viewport(box(1.1, 1)), 31_000)).toThrow(/34 100 × 31 000/);
     for (const [source, zoom, expected] of [
       [svg!, 320, [320, 227]],
       [compile(plan).svg!, 0.5, [561, 397]],
@@ -110,7 +111,7 @@ describe("PNG backend (T6.3)", () => {
     ] as const) {
       const bytes = Buffer.from(await renderPngFromSvg(source, { scale: zoom }));
       expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual(expected);
-      expect(checkPngSize(new Resvg(source), zoom)).toEqual(expected);
+      expect(checkPngSize(viewport(source), zoom)).toEqual(expected);
     }
   });
 
