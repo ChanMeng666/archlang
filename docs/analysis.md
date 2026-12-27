@@ -3443,6 +3443,9 @@ emission order wins:
 | `taste` | the lowest-scoring assessable taste criterion below 1 | `--taste <profile>` |
 | `info` | an informational compile-channel warning (`W_GRID_SNAPPED`: the drawing already is what it draws) | always |
 
+A warning marked by [an expectation](#expected-warnings) is skipped before ranking.
+A missed expectation enters the `drafting` tier.
+
 One exception holds inside the `validity` tier: a door-swing shortfall that comes first yields to the first stair-safety warning or to a finding of an earlier authoring stage (`validate --stage`), so a WC door 85 mm short is not named before a stair with no landing.
 
 ```

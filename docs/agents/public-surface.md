@@ -917,7 +917,6 @@ Totals: 815 exports (266 values, 549 types), 489 flagged (66 values).
 | `LINT_CODE_STAGES` | value | `test` |
 | `lint` | value | `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 | `lintCoverage` | value | `test` |
-| `lintForValidation` | value | `packages/mcp`, `src/cli`, `test` |
 | `lintWithCoverage` | value | `test`, `tools` |
 
 ## `src/lint/clearance-facts.ts`
@@ -1411,6 +1410,7 @@ Totals: 815 exports (266 values, 549 types), 489 flagged (66 values).
 | --- | --- | --- |
 | `TASTE_BUDGET` | value | `test` |
 | `TasteOptions` | type | none |
+| `lintForValidation` | value | `packages/mcp`, `src/cli`, `test` |
 | `taste` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/taste/profiles.ts`

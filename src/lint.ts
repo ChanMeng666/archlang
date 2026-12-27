@@ -182,7 +182,7 @@ function lintRun(
   source: string,
   opts: LintOptions,
   work: LintWork,
-  defaults?: Diagnostic[],
+  additional?: Map<string, Diagnostic[]>,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   // Ruleset cascade: defaults → named profile → explicit per-call overrides.
   // A misspelt profile is refused, never run as the defaults (`E_UNKNOWN_PROFILE`).
@@ -204,10 +204,13 @@ function lintRun(
   // A caller override is not itself a built-in profile. It cannot stand in for the
   // unmodified profile if a declaration remains unresolved.
   const reports = new Map<string | undefined, Diagnostic[]>();
-  if (defaults) {
-    pushAll(defaults, run());
-    stampRuleProfile(defaults, null);
-    reports.set(undefined, defaults);
+  if (additional) {
+    for (const [name, diagnostics] of additional) {
+      if (diagnostics.length) continue; // validateProfile rejected it
+      pushAll(diagnostics, run(name));
+      stampRuleProfile(diagnostics, name);
+      reports.set(name, diagnostics);
+    }
   }
   reports.set(opts.ruleset ? "<custom>" : opts.profile || undefined, out.diagnostics);
   checkExpectations(ir, levels, reports, run);
@@ -295,19 +298,14 @@ function lintResolved(
   };
 }
 
-/** Validation ranks default warnings and displays a selected profile. Share their
- * complete runs so neither is probed again, even for a stale declaration. */
-export function lintForValidation(
-  source: string,
-  opts: Pick<LintOptions, "world" | "profile"> = {},
-): {
-  lint: Diagnostic[];
-  profileLint?: Diagnostic[];
-} {
-  if (!opts.profile) return { lint: lint(source, opts) };
-  const defaults: Diagnostic[] = [];
-  const selected = lintRun(source, opts, newLintWork(), defaults);
-  return { lint: defaults, profileLint: selected.diagnostics };
+/** The ordinary default report with any additional reports explicitly requested by
+ * validation or scoring. Only these reports escape. Silent probes are never shared
+ * with a consumer. A selected profile can also be the taste advisory profile. */
+export function lintWithProfiles(source: string, opts: Pick<LintOptions, "world">, names: (string | undefined)[]) {
+  const profiles = new Map<string, Diagnostic[]>();
+  for (const name of names) if (name !== undefined && !profiles.has(name)) profiles.set(name, validateProfile(name));
+  const base = lintRun(source, opts, newLintWork(), profiles);
+  return { ...base, profiles };
 }
 
 /** {@link lintWithCoverage}'s report alone; `null` when no rule ran: the plan does not resolve, or

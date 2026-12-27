@@ -805,9 +805,10 @@ function expandScopeFrame(
       default:
         // An element: snapshot the scope's visible bindings + active set-defaults.
         if (!spend(stmt)) break;
-        // Reserve the expanded declaration, index entries, export id and one possible miss
-        // before retaining the element. The reason is never copied per use.
-        if (stmt.expectation) chargeSteps(4 + DIAGNOSTIC_STEPS);
+        // Reserve the declaration, unit, owner and group entries, export id, one
+        // possible miss and a slot/mark in each of at most three explicit reports
+        // (default, validation and taste). The source reason is shared.
+        if (stmt.expectation) chargeSteps(5 + DIAGNOSTIC_STEPS + 3 * 2);
         out.push({
           node: stmt,
           env: scope.flatten(),

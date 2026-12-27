@@ -32,7 +32,7 @@ import type { SceneSummary } from "../describe.js";
 import { describe } from "../describe-full.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
-import { lint, LINT_PROFILES, lintWithCoverage } from "../lint.js";
+import { LINT_PROFILES, lintWithProfiles } from "../lint.js";
 import { fmtPermyriad } from "../num-format-exact.js";
 import type { World } from "../world.js";
 import { adviceOf } from "./advice.js";
@@ -111,8 +111,38 @@ export function taste(source: string, opts: TasteOptions = {}): TasteReport {
   return tasteWithBudget(source, opts, TASTE_BUDGET);
 }
 
+function advisoryName(name?: string): string | undefined {
+  return name !== undefined && Object.hasOwn(LINT_PROFILES, name) ? name : undefined;
+}
+
+/** Validate with default and optional named lint and taste profiles in one run.
+ * Ranking, scoring and the strict verdict each retain their own inputs (ADR 0041). */
+export function lintForValidation(
+  source: string,
+  opts: { world?: World; profile?: string; taste?: string } = {},
+): { lint: Diagnostic[]; profileLint?: Diagnostic[]; taste?: TasteReport } {
+  const { world, profile, taste } = opts;
+  const reports = lintWithProfiles(source, { world }, [profile, advisoryName(taste)]);
+  return {
+    lint: reports.diagnostics,
+    ...(profile !== undefined ? { profileLint: reports.profiles.get(profile)! } : {}),
+    ...(taste !== undefined
+      ? { taste: scoreFromReports(source, { world, profile: taste }, TASTE_BUDGET, reports) }
+      : {}),
+  };
+}
+
 /** @internal {@link taste} under an explicit budget, so the `taste-budget` skip is testable. */
 export function tasteWithBudget(source: string, opts: TasteOptions, budget: number): TasteReport {
+  return scoreFromReports(source, opts, budget);
+}
+
+function scoreFromReports(
+  source: string,
+  opts: TasteOptions,
+  budget: number,
+  reports?: ReturnType<typeof lintWithProfiles>,
+): TasteReport {
   const profileName = opts.profile ?? "generic";
   // By own key, as `lint()` reads its profiles: `constructor` is a property every object inherits, not a profile.
   const profile = Object.hasOwn(TASTE_PROFILES, profileName) ? TASTE_PROFILES[profileName] : undefined;
@@ -124,7 +154,7 @@ export function tasteWithBudget(source: string, opts: TasteOptions, budget: numb
   if (!ir) return emptyReport(profileName);
 
   const summary = describe(source, world);
-  const linted = lintWithCoverage(source, world);
+  const linted = reports ?? lintWithProfiles(source, world, [advisoryName(profileName)]);
   const storeys = storeysOf(summary, ir, levels);
 
   // The validity cap: codes, never message text; the layer comes from the rule that declares it.
@@ -222,7 +252,7 @@ export function tasteWithBudget(source: string, opts: TasteOptions, budget: numb
       codes: validityCodes,
       drafting: { warnings: draftingWarnings, codes: draftingCodes },
     },
-    advisory: advisoryOf(source, world, profileName, linted.diagnostics),
+    advisory: advisoryOf(linted.profiles.get(profileName) ?? [], linted.diagnostics),
     coverage: {
       rooms: roomCount,
       classified: roomCount - unclassified.length,
@@ -246,13 +276,7 @@ export function tasteWithBudget(source: string, opts: TasteOptions, budget: numb
  * (`generic`). They are advice from an advisory code and never cap the score (design §6 Q2:
  * otherwise a profile would turn advisory code into gating by the back door).
  */
-function advisoryOf(
-  source: string,
-  world: { world?: World },
-  profile: string,
-  base: readonly Diagnostic[],
-): TasteAdvisory[] {
-  if (!Object.hasOwn(LINT_PROFILES, profile)) return [];
+function advisoryOf(selected: readonly Diagnostic[], base: readonly Diagnostic[]): TasteAdvisory[] {
   const samePlace = (a: Diagnostic, b: Diagnostic): boolean =>
     a.code === b.code &&
     a.file === b.file &&
@@ -260,7 +284,10 @@ function advisoryOf(
     a.span?.start === b.span?.start &&
     a.span?.end === b.span?.end;
   const out: TasteAdvisory[] = [];
-  for (const d of lint(source, { ...world, profile })) {
+  for (const d of selected) {
+    // Misses are appended to every selected run together. They already count as
+    // default drafting warnings and cannot be profile-only, even in a large loop.
+    if (d.code === "W_EXPECT_UNFULFILLED") continue;
     if (d.severity !== "warning" || d.code === undefined || base.some((b) => samePlace(b, d))) continue;
     const row = out.find((a) => a.code === d.code);
     if (row) row.warnings++;

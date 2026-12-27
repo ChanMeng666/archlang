@@ -1073,6 +1073,13 @@ written in, so a door in it opens as it does when that file is compiled alone:
 
 ## Elements
 
+**Expected warnings.** Write `expect <CODE> reason "…"` immediately before one
+element in the same block. The quoted reason must contain a non-whitespace character.
+For example, put `expect W_ROOM_TOO_SMALL reason "Meter cupboard"` before a small
+room. The [warning stays in the report](analysis.md#expected-warnings).
+A second prefix, a group such as `walls from rooms`, a code for a different kind
+of element or a `correctness` warning is a source error.
+
 **Clause order.** In `room`, `furniture`, `door`, `window`, `opening` and `outdoor` (and a room
 inside a `strip`), the clauses after the placement come in any order, each at most once:
 `furniture bed at (500,500) rotate 90 label "Bed" size 1500x2000` is the same piece as the line

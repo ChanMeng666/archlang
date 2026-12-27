@@ -4691,14 +4691,19 @@ furniture sofa at (1200,500) size 1800x900   # fixed: the exit's approach is cle
 **Fix.** Remove the obsolete expect prefix or check its code and target.
 
 ```arch static
-expect W_DIM_INSIDE reason "Space is tight"
-dim (0,0)->(3000,0) offset 500
+expect W_ROOM_DISCONNECTED reason "Meter cupboard"
+room id=a at (0,0) size 1500x2000
+walls from rooms exterior 100 partition 100
+door on a.bottom at center width 800
 ```
 
 **Fixed.**
 
 ```arch static
-dim (0,0)->(3000,0) offset 500
+expect W_ROOM_TOO_SMALL reason "Meter cupboard"
+room id=a at (0,0) size 1500x2000
+walls from rooms exterior 100 partition 100
+door on a.bottom at center width 800
 ```
 
 ## W_EXTERIOR_DOOR_ONTO_ROOF

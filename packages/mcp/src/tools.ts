@@ -1420,20 +1420,24 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         coreNamespace as {
           lintForValidation?: (
             s: string,
-            opts: { profile?: string },
-          ) => { lint: Diagnostic[]; profileLint?: Diagnostic[] };
+            opts: { profile?: string; taste?: string },
+          ) => { lint: Diagnostic[]; profileLint?: Diagnostic[]; taste?: ReturnType<typeof taste> };
         }
       ).lintForValidation;
-      const { lint: lintDiags, profileLint } = together
-        ? together(source, { profile })
-        : { lint: lint(source), profileLint: profile !== undefined ? lint(source, { profile }) : undefined };
+      const score = errorCount(compiled.diagnostics) === 0 ? tasteProfile : undefined;
+      const {
+        lint: lintDiags,
+        profileLint,
+        taste: tasteReport,
+      } = together
+        ? together(source, { profile, taste: score })
+        : {
+            lint: lint(source),
+            profileLint: profile !== undefined ? lint(source, { profile }) : undefined,
+            taste: score !== undefined ? taste(source, { profile: score }) : undefined,
+          };
       const all = [...diagnostics, ...(profileLint ?? lintDiags)];
       const errs = errorCount(all);
-      // A plan with compile errors is never scored.
-      const tasteReport =
-        tasteProfile !== undefined && errorCount(compiled.diagnostics) === 0
-          ? taste(source, { profile: tasteProfile })
-          : undefined;
       // A broken `hard` keep is a diagnostic already; a broken `soft` one is only in what was measured.
       const keeps = measuredKeeps?.(source);
       const nextInput: NextInput = {

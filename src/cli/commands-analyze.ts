@@ -864,13 +864,17 @@ export function cmdValidate(args: Args, io: CliIo): number {
     const keeps = ir ? keepResultsOf(ir, levels) : undefined;
     // `--profile` lints under the named advisory ruleset too, and its warnings are the ones
     // reported (as `lint --profile` reports them); the default run still ranks `next`.
-    const { lint: lintDiags, profileLint } = lintForValidation(source, { world, profile: args.profile });
+    const {
+      lint: lintDiags,
+      profileLint,
+      taste: tasteReport,
+    } = lintForValidation(source, {
+      world,
+      profile: args.profile,
+      // Taste feeds next only. A plan with compile errors is never scored.
+      taste: resolved.diagnostics.some((d) => d.severity === "error") ? undefined : args.taste,
+    });
     const diags = [...diagnostics, ...(profileLint ?? lintDiags)];
-    // `--taste` feeds `next` its taste tier only; a plan with compile errors is never scored.
-    const tasteReport =
-      args.taste !== undefined && !resolved.diagnostics.some((d) => d.severity === "error")
-        ? taste(source, { profile: args.taste, world })
-        : undefined;
     const nextInput: NextInput = {
       diagnostics,
       lint: lintDiags,

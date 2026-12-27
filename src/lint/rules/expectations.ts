@@ -2,6 +2,8 @@
  * ADR 0041. Resolution prepaid one declaration and possible miss per expansion. Only
  * dimensions pool these declarations, on exactly the keys the emitting rules use.
  * All match state belongs to this invocation, including for a memoised resolution.
+ * Before each extra ruleset, charge the step meter one step per storey and resolved
+ * element. A probe also uses the same plan and rule budgets as an explicit run.
  */
 import { noteAnalysisSteps } from "../../analysis-steps.js";
 import { chargeSteps } from "../../expr.js";
@@ -109,16 +111,16 @@ export function checkExpectations(
   if (!remaining) return;
   for (const { element, prefix, matched, level, ordinal } of units) {
     if (matched) continue;
-    for (const report of reports.values()) {
-      report.push({
-        severity: "warning",
-        code: "W_EXPECT_UNFULFILLED",
-        span: { ...prefix.span },
-        ...(element._file !== undefined ? { file: element._file } : {}),
-        ...(level !== undefined ? { level } : {}),
-        ...(element._instance !== undefined ? { instance: element._instance } : {}),
-        message: `Expected ${prefix.code} on ${element.kind} (expectation ${ordinal}), but no built-in ruleset reported it.`,
-      });
-    }
+    // One prepaid diagnostic, even when both lint and taste asked for profiles.
+    const diagnostic: Diagnostic = {
+      severity: "warning",
+      code: "W_EXPECT_UNFULFILLED",
+      span: { ...prefix.span },
+      ...(element._file !== undefined ? { file: element._file } : {}),
+      ...(level !== undefined ? { level } : {}),
+      ...(element._instance !== undefined ? { instance: element._instance } : {}),
+      message: `Expected ${prefix.code} on ${element.kind} (expectation ${ordinal}), but no built-in ruleset reported it.`,
+    };
+    for (const report of reports.values()) report.push(diagnostic);
   }
 }

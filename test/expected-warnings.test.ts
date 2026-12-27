@@ -14,6 +14,7 @@ import {
   lint,
   lintForValidation,
   lintReport,
+  lintWithCoverage,
   LINT_PROFILE_NAMES,
   makeVirtualWorld,
   planFromJson,
@@ -49,6 +50,8 @@ describe("expect syntax", () => {
     ["expect W_ROOM_TOO_SMALL reason 42", "42"],
     ['expect W_ROOM_TOO_SMALL reason ""', '""'],
     ['expect W_ROOM_TOO_SMALL reason " 　"', '" 　"'],
+    ['expect W_ENTRANCE_INTO_PRIVATE reason "x" opening', "opening"],
+    ['expect W_CORRIDOR_DRAWN_INSIDE reason "x" opening', "opening"],
     [prefix, "}"],
     ...["expect", "place", "for", "level", "component", "walls from rooms", "door", "zone", "let"].map((word) => [
       `${prefix} ${word}`,
@@ -72,6 +75,7 @@ describe("expect syntax", () => {
     const [d] = compile(source).diagnostics;
     expect(d).toMatchObject({ severity: "error", code: "E_PARSE" });
     expect(source.slice(d!.span!.start, d!.span!.end)).toBe(token);
+    if (token === "expect") expect(d!.span!.start).toBe(source.lastIndexOf("expect"));
     expect(lint(source)).toEqual([]);
   });
 
@@ -184,6 +188,8 @@ describe("the primary reporting unit", () => {
     expect(misses(pair).map((d) => d.span?.start)).toEqual([pair.indexOf(overlap)]);
     const copies = plan(`for i in 0..3 { ${overlap} ${dim} }`);
     expect(lint(copies).map((d) => d.code)).toEqual([miss]);
+    const calls = plan(`component draw(){ ${overlap} ${dim} } draw() draw()`);
+    expect(lint(calls).map((d) => d.code)).toEqual([miss]);
   });
 
   it("marks only the first finding on a two-sided pocket door", () => {
@@ -209,6 +215,15 @@ describe("the primary reporting unit", () => {
 });
 
 describe("any built-in ruleset, one pass each", () => {
+  it("keeps a coverage skip visible and leaves the expectation outstanding", () => {
+    const input = plan('expect W_STAIR_UNMATCHED reason "future" stair id=s at (500,900) size 900x3600 dir up');
+    const result = lintWithCoverage(input);
+    expect(result.diagnostics).toMatchObject([{ code: miss }]);
+    expect(result.coverage?.families.flatMap((f) => f.skipped ?? [])).toContainEqual(
+      expect.objectContaining({ reason: "single-storey" }),
+    );
+  });
+
   it("reuses complete runs, stops at a hit, and never leaks a probe", () => {
     const spy = vi.spyOn(LINT_RULES[0]!, "check");
     try {
@@ -222,6 +237,15 @@ describe("any built-in ruleset, one pass each", () => {
       spy.mockClear();
       expect(lintForValidation(stale, { profile: uk }).profileLint).toMatchObject([{ code: miss }]);
       expect(spy).toHaveBeenCalledTimes(LINT_PROFILE_NAMES.length + 1);
+      spy.mockClear();
+      const scored = lintForValidation(stale, { profile: uk, taste: "us-residential-advisory" });
+      expect(scored.taste?.validity.warnings).toBe(0);
+      expect(scored.taste?.validity.drafting).toMatchObject({ warnings: 1, codes: [miss] });
+      expect(scored.taste?.advisory).toEqual([]);
+      expect(spy).toHaveBeenCalledTimes(LINT_PROFILE_NAMES.length + 1);
+      spy.mockClear();
+      expect(taste(profiled, { profile: uk }).validity.warnings).toBe(0);
+      expect(spy).toHaveBeenCalledTimes(2);
     } finally {
       spy.mockRestore();
     }
@@ -282,6 +306,26 @@ describe("strict, next, scoring and evaluation", () => {
     const ok = await runArch(args, { input: three });
     expect(ok.status).toBe(0);
     expect(JSON.parse(ok.stdout)).toMatchObject({ next: null, diagnostics: [{ code }, { code }, { code }] });
+  });
+
+  it("still fails unsatisfied graph and intent assertions with only a marked warning", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "arch-expect-"));
+    const intent = join(dir, "brief.json");
+    const graph = join(dir, "graph.json");
+    writeFileSync(intent, JSON.stringify({ rooms: 2 }));
+    writeFileSync(graph, JSON.stringify({ a: ["b"], b: ["a"] }));
+    for (const [name, path] of [
+      ["graph", graph],
+      ["intent", intent],
+    ] as const) {
+      const r = await runArch(["validate", "-", "--json", "--strict", "--" + name, path], { input: small });
+      expect(r.status, r.stderr).toBe(2);
+      expect(JSON.parse(r.stdout)).toMatchObject({
+        ok: false,
+        [name]: { ok: false },
+        diagnostics: [{ code, expectation: expect.anything() }],
+      });
+    }
   });
 
   it("score --taste still caps the assessable flat at 0.5", async () => {
