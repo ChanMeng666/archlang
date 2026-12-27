@@ -111,6 +111,24 @@ it("measures again even when the package and the order agree", () => {
   });
 }, 30_000);
 
+it("refuses another format before interpreting its fields as version 1", () => {
+  const format = "editor-host-handoff/2";
+  for (const given of [
+    JSON.stringify({ format, drafts: [] }),
+    JSON.stringify({ format, drafts: [[[[[[[["source"]]]]]]]] }),
+    edited((p) => {
+      p.format = format;
+      p.next.positions.step = null;
+    }),
+  ]) {
+    expect(receive(given, sent, host)).toEqual({
+      answer: "refused",
+      reason: { code: "wrong-format" },
+      mayWrite: false,
+    });
+  }
+});
+
 it("names a missing part on either side, and rebuilds nothing", () => {
   for (const field of Object.keys(JSON.parse(text))) {
     const given = edited((p) => delete p[field]);
@@ -222,6 +240,19 @@ it("counts every position as a try", () => {
   expect(ask(22)).toMatchObject({ answer: "refused", reason: { code: "tries-exhausted" }, mayWrite: false });
   expect(ask(23)).toMatchObject({ answer: "next-draft", change: { x: 4100 } });
 }, 30_000);
+
+it("names the number of positions needed and lets one try cover one position and its checks", () => {
+  const ask = (to: number) => {
+    const job = { ...right, next: { ...nextTask, positions: { from: 4100, to, step: 50 } } };
+    return receive(pack(job), order(job), { installed: tool, permit: { ...host.permit, tries: 1 } });
+  };
+  expect(ask(4150)).toMatchObject({
+    answer: "refused",
+    reason: { code: "tries-exhausted", positions: 2, tries: 1 },
+    mayWrite: false,
+  });
+  expect(ask(4100)).toMatchObject({ answer: "next-draft", change: { x: 4100 } });
+});
 
 it("answers unknown for a request or a task with a gap both sides agree on", () => {
   const ask = (kept: object, next: object) => {
@@ -374,6 +405,12 @@ it("hands over through handTo() without the host's own variables", async () => {
     delete process.env.EDITOR_HOST_SECRET;
   }
 }, 120_000);
+
+it("reports the child's exit even when the package does not fit in the pipe", () => {
+  const execArgv = ["--import", "data:text/javascript,process.exit(7)"];
+  const large = handTo(text + " ".repeat(4_000_000), sent, host.permit, { execArgv });
+  expect(large).toMatchObject({ answer: "unknown", reason: { code: "no-answer", found: "exit 7" }, mayWrite: false });
+});
 
 it("answers when the second process does not", () => {
   const stopped = handTo(text, sent, host.permit, { execArgv: ["--import", "data:text/javascript,process.exit(7)"] });

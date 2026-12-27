@@ -42,9 +42,46 @@ describe("the e2e script (card RM8.8b item 6)", () => {
         "--exclude",
         FRAME_BUDGET,
         "--reporter=verbose",
-        "packages/archlang-3d/e2e/keyframes.e2e.ts",
+        "e2e/keyframes.e2e.ts",
       ],
     ]);
+  });
+
+  it("passes a test name verbatim to both passes, even when it looks like a file filter", () => {
+    const name = String.raw`exports\s+each storey`;
+    expect(e2ePasses(["-t", name], FILES)).toEqual([
+      ["run", "--config", "vitest.e2e.config.ts", "--exclude", FRAME_BUDGET, "-t", name],
+      ["run", "--config", "vitest.e2e.config.ts", "-t", name, FRAME_BUDGET],
+    ]);
+    for (const flag of ["-t", "--testNamePattern", "--test-name-pattern"]) {
+      expect(e2ePasses(["e2e/glb", flag, "frame-budget"], FILES)).toEqual([
+        ["run", "--config", "vitest.e2e.config.ts", "--exclude", FRAME_BUDGET, flag, "frame-budget", "e2e/glb"],
+      ]);
+    }
+  });
+
+  it("matches partial paths from the repository root and sends package paths to vitest", () => {
+    expect(e2ePasses(["-t", "exports", "./packages/archlang-3d/e2e/glb"], FILES)).toEqual([
+      ["run", "--config", "vitest.e2e.config.ts", "--exclude", FRAME_BUDGET, "-t", "exports", "e2e/glb"],
+    ]);
+    expect(e2ePasses(["packages\\archlang-3d\\e2e\\frame-bud", "--testNamePattern=glb"], FILES)).toEqual([
+      ["run", "--config", "vitest.e2e.config.ts", "--testNamePattern=glb", FRAME_BUDGET],
+    ]);
+    expect(e2ePasses(["packages/archlang-3d/e2e/"], FILES)).toEqual([
+      ["run", "--config", "vitest.e2e.config.ts", "--exclude", FRAME_BUDGET, "e2e/"],
+      ["run", "--config", "vitest.e2e.config.ts", FRAME_BUDGET],
+    ]);
+    expect(e2ePasses(["--pass=suite", "packages/archlang-3d/e2e/frame-bud", "-t", "glb"], FILES)).toEqual([]);
+    expect(e2ePasses(["packages/elsewhere/e2e/glb"], FILES)).toEqual([]);
+    expect(e2ePasses(["--testNamePattern=-roof", "--pass=suite", "packages/archlang-3d/e2e/glb"], FILES)).toEqual([
+      ["run", "--config", "vitest.e2e.config.ts", "--exclude", FRAME_BUDGET, "--testNamePattern=-roof", "e2e/glb"],
+    ]);
+  });
+
+  it("rejects a missing test name before vitest can take a file filter for the name", () => {
+    expect(() => e2ePasses(["glb", "-t"], FILES)).toThrow("-t needs a test name pattern");
+    expect(() => e2ePasses(["-t=", "glb"], FILES)).toThrow("-t needs a test name pattern");
+    expect(() => e2ePasses(["--testNamePattern", "--pass=suite"], FILES)).toThrow("needs a test name pattern");
   });
 
   it("the frame budget's filter runs its pass alone; a filter selecting both runs both", () => {
