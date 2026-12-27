@@ -34,6 +34,7 @@ import { COMPONENT_KEEP_REFUSED, isSiteKeep, mayStandInComponent } from "./keep-
 import { noteIdUse, notingIds } from "./id-spans.js";
 import { idToken } from "./identity.js";
 import type { CompassWord, KeepGrade, KeepNode, KeepRef, NorthDir, Point } from "./ast.js";
+import type { diag as makeDiagnostic } from "./diag.js";
 import type { Diagnostic, RelatedSpan } from "./diagnostics.js";
 import type { Frame } from "./frame.js";
 import { chargeSteps, stepSite } from "./expr.js";
@@ -49,6 +50,11 @@ import { keepFormText, keepRefText } from "./statement-print-placed.js";
 import { classifyLabelUses } from "./vocabulary.js";
 import { maxOf, minOf } from "./many.js";
 import { nameOrId } from "./element-name.js";
+
+// The compiler and describe entries both load this module. Keep diag.ts off their
+// startup paths (RM9.500), but check the same catalogue and retain the wire order
+// severity, code, message, optional span, hints, optional relatedSpans.
+type KeepError = Extract<Parameters<typeof makeDiagnostic>[0], `E_KEEP_${string}`>;
 
 /** Most keeps one plan may declare: 12 × the 80 that would pin every edge of the largest example. */
 export const MAX_KEEPS = 1_000;
@@ -182,7 +188,7 @@ export function expandKeep(
   chargeSteps(targetCount(node));
   const span = node.span;
   const text = (): string => `keep ${keepFormText(node)}`;
-  const refuse = ({ code }: { code: string }, message: string, hint: () => string): void =>
+  const refuse = ({ code }: { code: KeepError }, message: string, hint: () => string): void =>
     diag({ severity: "error", code, message, ...(span ? { span } : {}), hints: [hint()] });
   if (place === "component" && !mayStandInComponent(node)) {
     refuse(
@@ -484,7 +490,7 @@ export const keepFormWord = (n: KeepNode): string => FORM_WORDS[n.form];
 export function violationOf(r: KeepResult): Diagnostic {
   return {
     severity: "warning",
-    code: "W_KEEP_VIOLATED",
+    code: "W_KEEP_VIOLATED" satisfies Parameters<typeof makeDiagnostic>[0],
     message: r.message!,
     ...(r.node.span ? { span: r.node.span } : {}),
     hints: r.hints!,
@@ -1157,7 +1163,7 @@ export function evaluateSiteKeeps(
       if (frame.boundaryWritten) continue;
       diag({
         severity: "error",
-        code: "E_KEEP_TARGET",
+        code: "E_KEEP_TARGET" satisfies KeepError,
         message: "This keep reads the lot, and the plan declares no site boundary",
         ...(node.span ? { span: node.span } : {}),
         hints: [`\`keep ${text}\` needs \`site { boundary (x,y) (x,y) (x,y) … }\`, the lot line it measures against`],

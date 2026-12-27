@@ -6,6 +6,7 @@
  * which shows a drawing and no keep's verdict, loads this with a source that writes one (card RM9.627).
  */
 import type { KeepNode, KeepRef, Point } from "./ast.js";
+import type { diag as makeDiagnostic } from "./diag.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
 import { type Frame, tp } from "./frame.js";
 import { chargeSteps, closest, stepSite } from "./expr.js";
@@ -170,7 +171,13 @@ interface Line {
   text: string;
 }
 
-type Refusal = { code: string; message: string; hint: string };
+// compileWithWalks loads this file on the describe path, where diag.ts must
+// stay a type-only dependency. A refusal gets its span only when reported.
+type MeasureError = Extract<
+  Parameters<typeof makeDiagnostic>[0],
+  "E_KEEP_TARGET" | "E_KEEP_MEASURE" | "E_DATUM_COMPASS"
+>;
+type Refusal = { code: MeasureError; message: string; hint: string };
 
 /** The names of an instance's rooms and points as the plan shows them, asked for by its local ones. */
 function namesInPlan({
@@ -1127,7 +1134,7 @@ export function evaluateStacked(
     chargeSteps(1 + 4 * levels.length);
     const text = keepFormText(node);
     const target = node.target;
-    const refuse = ({ code }: { code: string }, message: string, hint: string): void =>
+    const refuse = ({ code }: { code: MeasureError }, message: string, hint: string): void =>
       diag({ severity: "error", code, message, ...(node.span ? { span: node.span } : {}), hints: [hint] });
     if (target.t !== "el" || target.segment !== undefined) {
       refuse(
