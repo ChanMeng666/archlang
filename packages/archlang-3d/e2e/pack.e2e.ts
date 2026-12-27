@@ -9,7 +9,7 @@
  *   - the declarations name nothing of the core's that the peer floor does not export (`scripts/core-names.ts`).
  * The tarball installed into an empty project is `scripts/prove-pack.ts` (needs the registry).
  */
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { dirname, join } from "node:path";
@@ -38,6 +38,19 @@ describe("npm pack (what the first publish would send)", () => {
   // npm 10 and 11 print an array of packages, npm 12 an object keyed by package name.
   const packs = Object.values(JSON.parse(out) as Record<string, { files: Array<{ path: string }> }>);
   const files = packs[0]?.files.map((f) => f.path) ?? [];
+
+  it("runs the stair elevation checks against both built packages (AF102)", () => {
+    // CI builds the core before this suite. The build above supplies the 3D package in this same job.
+    const script = join(PKG, "../../tools/stair-elevations/check.mjs");
+    const report = execFileSync(process.execPath, [script], { cwd: PKG, encoding: "utf8" });
+    expect(report.match(/^L-2\/n .*$/gm)).toEqual([
+      "L-2/n  wall top 2800 -> -2800  mesh wall top at corners -3000",
+      "L-2/n  wall top 3080 -> -2520  mesh wall top at corners -2720",
+      "L-2/n  wall top 3080 -> -2800  mesh wall top at corners -3000",
+      "L-2/n  wall top 5600 -> 0  mesh wall top at corners -200",
+    ]);
+    expect(report).toContain("crowded  section A budget-omitted (E3D_VIEW_TOO_LARGE)");
+  });
 
   it("carries every exported file, the bin and the notices", () => {
     const published = Object.values(pkg.exports).flatMap((e) => [e.types, e.import]);

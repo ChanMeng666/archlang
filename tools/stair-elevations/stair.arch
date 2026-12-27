@@ -1,0 +1,40 @@
+plan "One stair" {
+  units mm
+  datum level 0
+  let rise = 5600
+  let middle = 2800
+  section A (8700,-1000)->(8700,9000) look west
+  section B (9430,-1000)->(9430,9000) look west
+
+  level -2 height (rise - middle) slab 200 {
+    wall id=n exterior thickness 300 { (6850,750) (12150,750) (12150,8150) (6850,8150) close }
+    room id=r at (7000,900) size 5000x7100
+    stair id=st dir up width 1000 {
+      flight at (8300,2000) size 1000x3600 risers 14
+      landing at (8300,900) size 2260x1100
+      flight at (9560,2000) size 1000x3600 risers 14
+    }
+    door id=front at (9430,750) width 900 wall n on st.landing swing inward
+    window id=w at (8500,8150) width 700 wall n sill 800 head 2200
+    opening id=pass at (9430,8150) width 900 wall n head 2300
+  }
+
+  level -1 height middle slab 200 {
+    wall id=n exterior thickness 300 { (6850,750) (12150,750) (12150,8150) (6850,8150) close }
+    room id=r at (7000,900) size 5000x7100
+    void id=v at (8300,900) size 2260x4700
+    window id=w at (8500,8150) width 700 wall n
+  }
+
+  level 0 height 2800 slab 200 {
+    wall id=n exterior thickness 300 { (6850,750) (12150,750) (12150,8150) (6850,8150) close }
+    room id=r at (7000,900) size 5000x7100
+    stair id=st dir down width 1000 {
+      flight at (8300,2000) size 1000x3600 risers 14
+      landing at (8300,900) size 2260x1100
+      flight at (9560,2000) size 1000x3600 risers 14
+    }
+    void id=v at (8300,900) size 2260x4700
+    window id=w at (8500,8150) width 700 wall n
+  }
+}
