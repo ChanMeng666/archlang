@@ -5144,7 +5144,8 @@ beside `--level`, `--view`, `--review`, `--ascii`, a `{level}` file name and any
 
 Every format works per level (`-f svg|dxf|txt|json|pdf|png` each write `<stem>.L<level>.<ext>`);
 a multi-page PDF is deliberately not built — one file per storey is one drawing per sheet.
-`md` and `batch` render the lowest storey. Diagnostics aggregate across storeys and each
+`batch` renders the lowest storey. `md` does the same unless a fence names a storey
+with `level=`, as in `arch level=2`. Diagnostics aggregate across storeys and each
 carries a `level`, so `lint`/`validate` gate on the whole building while still saying which
 floor a warning is about; `archlang repair` walks into every level and tags its changes the same
 way.
@@ -6201,8 +6202,25 @@ where the optional renderer is absent it reports the catalogued `E_PNG_DEPENDENC
 `archlang batch …`, and embed plans in Markdown with `archlang md doc.md` (renders each
 fenced `arch` block to an image link; `--keep-source` keeps each block's source after its
 image, folded; `--in-place` updates the file itself, each block kept folded under its image, and a
-rerun changes only the images whose plan changed). `archlang manifest --json` prints this whole CLI
-surface — commands, flags, formats, lint profiles, error codes — as structured data.
+rerun changes only the images whose plan changed).
+
+To draw a particular storey, write `level=` after `arch` on the opening fence. The number
+names a declared `level`, so `level=-1` can select a basement. This fence draws the study
+on level 2 in both `archlang md` and the live example below. Omit `level=` to draw the hall.
+
+```arch level=2
+plan "Two floors" {
+  level 1 { room at (0,0) size 3000x3000 label "Entry hall" }
+  level 2 { room at (0,0) size 5000x4000 label "Loft study" }
+}
+```
+
+If that level is missing, `md` reports the block and exits with status 3. A single-storey
+plan without `level` blocks has no numbered storey, so even `level=1` fails. Remove the
+flag to draw it. The live example also reports the missing storey.
+
+`archlang manifest --json` prints the CLI commands, flags, formats, lint profiles and
+error codes as structured data.
 
 To read that surface rather than parse it: `archlang help` lists every command,
 `archlang <cmd> --help` prints one command's flags and worked examples, and

@@ -5,8 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FORMAT_LIST } from "../src/cli/io.js";
-import { extractArchBlocks, rewriteMarkdown } from "../src/index.js";
+import { compile, describe as describePlan, extractArchBlocks, rewriteMarkdown } from "../src/index.js";
 import { keepSourceReplacement } from "../src/markdown.js";
+import { levelOf } from "../packages/markdown/src/render.js";
+import { liveLevelAttr, livePage } from "../docs-site/.vitepress/theme/live-level.js";
 import { runArch } from "./helpers/cli.js";
 
 /**
@@ -91,6 +93,83 @@ function writeDoc(): { dir: string; doc: string } {
   writeFileSync(doc, MD_DOC, "utf8");
   return { dir, doc };
 }
+
+describe("Markdown storeys", () => {
+  const src = `plan "Same" {
+    level -1 { room at (0,0) size 3000x3000 label "下层" }
+    level 2 { room at (0,0) size 5000x4000 label "上层" }
+  }`;
+  const fence = (flags: string) => ["~~~arch" + flags, src, "~~~", ""].join("\n");
+
+  it.each([false, true])("draws the requested page, keeping default image bytes (in-place %s)", async (inPlace) => {
+    const { dir, doc } = writeDoc();
+    const flags = [' title="a level=2 plan"', ' level="2" level=-1', " level=-1", ""];
+    writeFileSync(doc, flags.map(fence).join("\n"));
+    const args = ["md", doc, "--json", ...(inPlace ? ["--in-place"] : ["--keep-source"])];
+    const result = await run(args);
+    expect(result.status, result.stdout).toBe(0);
+    const drawn = compile(src);
+    expect(drawn.errors).toEqual([]);
+    expect(drawn.pages![1]!.svg).toContain("上层");
+    const stem = join(dir, inPlace ? "doc" : "doc.out");
+    const image = (i: number) => readFileSync(`${stem}-${i}.svg`, "utf8");
+    expect([1, 2, 3, 4].map(image)).toEqual([drawn.svg, drawn.pages![1]!.svg, drawn.svg, drawn.svg]);
+    expect(readFileSync(stem + ".md", "utf8")).toContain(fence(flags[1]!));
+    if (inPlace) expect(JSON.parse((await run(args)).stdout)).toMatchObject({ changed: false, updated_images: [] });
+  });
+
+  it("reports a bad level per block, never overwrites its source and bounds the error text", async () => {
+    const { dir, doc } = writeDoc();
+    const md = ["9", "", "02", "x".repeat(60000)].map((v) => fence(" level=" + v)).join("\n");
+    writeFileSync(doc, md);
+    const r = await run(["md", doc, "--json", "--in-place"]);
+    expect(r.status).toBe(3);
+    const { images } = JSON.parse(r.stdout);
+    expect(images).toHaveLength(4);
+    for (const row of images)
+      expect(row).toMatchObject({ ok: false, error_kind: "arguments", error: expect.any(String) });
+    expect(images[0].error).toBe('level="9" is not a storey of this plan (its levels are -1, 2)');
+    expect(r.stdout.length).toBeLessThan(2000);
+    expect(readFileSync(doc, "utf8")).toBe(md);
+    expect(existsSync(join(dir, "doc-1.svg"))).toBe(false);
+  });
+
+  it("bounds the list of storeys in an unknown level error", async () => {
+    const { doc } = writeDoc();
+    const levels = Array.from({ length: 23 }, (_, i) => `level ${i} { room at (0,0) size 1000x1000 }`);
+    writeFileSync(doc, fence(" level=42").replace(src, `plan "Tower" { ${levels.join("\n")} }`));
+    const r = await run(["md", doc, "--json"]);
+    expect(r.status).toBe(3);
+    expect(JSON.parse(r.stdout).images[0].error).toContain("18, 19, … (+3 more)");
+  });
+
+  it("reports a level on a flat plan to the terminal, leaving the fence intact", async () => {
+    const { doc } = writeDoc();
+    const flat = fence(" level=1").replace(src, 'plan "Flat" { room at (0,0) size 2000x2000 }');
+    writeFileSync(doc, flat);
+    const r = await run(["md", doc]);
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain('block 1: level="1" cannot be drawn because this plan has no level blocks');
+    expect(readFileSync(doc, "utf8")).toBe(flat);
+  });
+
+  it("passes a safe level to ArchLive and selects matching artwork and facts", () => {
+    const result = compile(src);
+    const summary = describePlan(src);
+    expect(summary.ok).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(liveLevelAttr(levelOf(["[Plan", "level=2]"]))).toBe("");
+    expect(liveLevelAttr(levelOf(["level='2'"]))).toBe(' level="2"');
+    expect(liveLevelAttr(levelOf(['level="><b>']))).toBe(' level=""');
+    expect(livePage(result, result.pages)?.svg).toBe(result.svg);
+    expect(livePage(result, result.pages, "-1")?.svg).toContain("下层");
+    expect(livePage(result, result.pages, "2")?.svg).toContain("上层");
+    expect(livePage(summary, summary.levels, 2)?.totals.floor_area_m2).toBe(20);
+    expect(livePage(summary, summary.levels)?.totals.floor_area_m2).toBe(9);
+    expect(livePage(result, result.pages, "9")).toBeUndefined();
+    expect(livePage(result, undefined, "0")).toBeUndefined();
+  });
+});
 
 /**
  * `arch md` routes `-f` through the one shared `parseFormat`, so an unknown id gets

@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { getHooks } from "vitest/suite";
@@ -54,6 +54,21 @@ describe("scripts/dist-fresh.mjs", { timeout: 30_000 }, () => {
     put("src/b.ts", "new", 50);
     expect(distState(root)).toBe("behind");
   });
+
+  it.each(["site-shared/deep/note.ts", "packages/markdown/src/render.ts"])(
+    "checks the time and content of bundled input %s outside src",
+    (file) => {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      put(file, "first", 300);
+      expect(distState(root)).toBe("behind");
+      noteReading(root);
+      stamp(root);
+      expect(distState(root)).toBe("fresh");
+      put(file, "changed", 100);
+      expect(distState(root)).toBe("behind");
+      expect(distNote(distState(root))).toContain(file.startsWith("site-shared/") ? "site-shared/" : file);
+    },
+  );
 
   it("the root tsconfig counts for both the mtime fallback and the recorded build", () => {
     put("tsconfig.json", "{}", 300);

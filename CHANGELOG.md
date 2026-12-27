@@ -55,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `W_PATH_TOO_NARROW` for the passage width and `W_DOORWAY_BLOCKED` for
   the clear floor needed in front of the door (RM9.503).
 - Correction to the `describe --facts headroom` entry in 1.75.0 (RM9.139). Under another storey, the roof lining is capped at the reported `clear_height`. When that figure is missing, the storey's written `height` now limits the bands and lines. If the slab above leaves no clear height and no `clear` was written, the room is omitted with `slab-above-too-thick`. The headroom overlay and WoFlV areas use the same measurement. The overlay names unmeasured indoor rooms on roofed storeys and keeps the note pointing to a blocking roof. Arriving stairs use the same limit under another floor.
+- `archlang md` and the docs site's live examples honor `level=2` on an ArchLang fence. A missing storey is reported. Omitting the option still draws the lowest storey. The markdown-it render hook receives the selected storey as `context.level`.
+- `W_DIM_OVERLAP` checks other hand-written `dim` lines and proposed moves before suggesting an offset. It does not check `dims auto` chains. The PDF dependency fix names `pdfkit`.
+- When checking ground cut off from a street or path exceeds its budget, `describe` reports `access.closed_ground_omitted` and lint coverage records `closed-ground-budget`. Walkable ground still counts as open in that case.
 
 ## [1.80.0] - 2026-12-27
 

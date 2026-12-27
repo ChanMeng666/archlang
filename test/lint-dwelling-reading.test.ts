@@ -82,12 +82,20 @@ describe("dwellingReading", () => {
       expect(dwellingReading([...house("Hall"), room(w)]), w).toBe("non-residential");
   });
 
-  it("reads the first-contact plans: the café and the clinic are non-residential, the homes are not", () => {
-    const rooms = (f: string) =>
-      describePlan(read(FIRST_CONTACT, f)).rooms.map((r) => ({ id: r.id, label: r.label, uses: r.uses as UseKind[] }));
-    for (const f of ["1-apartment.arch", "2-house.arch", "3-studio.arch", "5-townhouse.arch"])
-      expect(dwellingReading(rooms(f)), f).toBe("dwelling");
-    for (const f of ["4-cafe.arch", "6-clinic.arch"]) expect(dwellingReading(rooms(f)), f).toBe("non-residential");
+  it.each([
+    ["1-apartment.arch", "dwelling"],
+    ["2-house.arch", "dwelling"],
+    ["3-studio.arch", "dwelling"],
+    ["5-townhouse.arch", "dwelling"],
+    ["4-cafe.arch", "non-residential"],
+    ["6-clinic.arch", "non-residential"],
+  ] as const)("reads the first-contact plan %s as %s", (f, reading) => {
+    const rooms = describePlan(read(FIRST_CONTACT, f)).rooms.map((r) => ({
+      id: r.id,
+      label: r.label,
+      uses: r.uses as UseKind[],
+    }));
+    expect(dwellingReading(rooms), f).toBe(reading);
   });
 
   it("is lint-only: describe() reports no reading", () => {
@@ -228,7 +236,7 @@ describe("the non-dwelling reason", () => {
     // RM9.199 `curved-room-under-roof`, `overlapping-roofs` and `roof-line-budget`, RM9.298 `stair-roof-unclear`, RM9.534 `door-void-budget`,
     // RM9.355 `roof-outline`.
     // The roof pair comparison adds roof-conflict-budget, RM9.438 `curved-front-wall`, RM9.377 `unsized-column` and `front-budget`, RM9.470 `furniture-budget`, RM9.151 `plan-budget`, RM9.480 `landing-door`, RM9.469 `column-budget`, RM9.290 `roof-not-carried`, RM9.572 `stair-roof-height`, RM9.543 `open-run-budget` and `way-around-budget`.
-    expect(reasons.slice(-37)).toEqual([
+    expect(reasons.slice(-38)).toEqual([
       "non-dwelling",
       "annotation-budget",
       "no-bed",
@@ -266,6 +274,7 @@ describe("the non-dwelling reason", () => {
       "stair-roof-height",
       "open-run-budget",
       "way-around-budget",
+      "closed-ground-budget",
     ]);
     expect(reasons).toContain("no-dwelling"); // PS2.14's reserved reason, still distinct
     expect(SKIP_WHY["non-dwelling"]).toBe("the plan reads as non-residential");
