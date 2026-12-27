@@ -43,7 +43,6 @@ const retry = (why) => missing(why, "Run the full comparison again on both store
 const clipped = (s) => (s?.length > 96 ? `${s.slice(0, 95)}…` : s);
 const covered = (part, level) =>
   part?.status === "compared" && part.before.includes(level) && part.after.includes(level);
-const location = (element) => element?.span ?? null;
 
 // The receipt separates the number measured from what the plan still promises in writing.
 function roomRows(checked, change) {
@@ -106,7 +105,7 @@ function groundRows(change, ground) {
       level: 1,
       id: "shell",
       source: "Client brief, item 2",
-      span: location(wall),
+      span: wall?.span ?? null,
       fields: "impact.lock, wall.material",
       basis: "explicit lock on the lowest storey",
       measured: wall?.material ?? null,
@@ -118,7 +117,7 @@ function groundRows(change, ground) {
       level: 1,
       id: "link",
       source: "Client brief, item 3",
-      span: location(door),
+      span: door?.span ?? null,
       fields: "door.host.wallId, door.at, door.width",
       basis: "opening centre and jambs in plan mm",
       expected: { host: "mid", y: 4000, width: 900 },
@@ -197,36 +196,40 @@ function diagnostics(record, coverage) {
     state,
     count: toHandle.length,
     findings: toHandle.slice(0, 8).map(({ stage, code, severity, level }) => ({ stage, code, severity, level })),
-    ...(!record.drawing.drawn
-      ? failed("cannot draw")
-      : !record.check.ran || !coverage
-        ? missing(record.check.reason ?? "no coverage", "Run lint with coverage on this version.")
-        : cut
-          ? retry(cut.reason)
-          : met),
+    complete: record.check.ran && Boolean(coverage) && !cut,
+    ...(!record.check.ran || !coverage
+      ? missing(record.check.reason ?? "no coverage", "Resolve any compile errors and run lint with coverage.")
+      : cut
+        ? retry(cut.reason)
+        : {}),
   };
 }
 
 async function assess(pins, presented, { version, rules, compare, check }, receipt) {
   const { source, revision } = presented;
-  const world = core.makeVirtualWorld(presented.imports ?? {});
   const parsed = !core.parse(source).diagnostics.some((d) => d.severity === "error");
-  let lint, change, facts;
-  const record = runRevision(revision, source, {
-    compile: (s) => core.compile(s, { world }),
-    lint: check
-      ? (s) => {
-          lint = core.lintWithCoverage(s, { world });
-          return lint.diagnostics;
-        }
-      : null,
-  });
+  // Share the compiler's answers within one reading only. The reader opens a fresh world
+  // for the delivery, even when the text of the entry point has not changed.
+  let compiled, lint, change, facts, world;
   const reader = coreReader(
     {
       ...core,
+      compile(s, opts) {
+        const drawing = core.compile(s, opts);
+        if (s === source) compiled = drawing;
+        return drawing;
+      },
+      lint(s, opts) {
+        const findings = core.lintWithCoverage(s, opts);
+        if (s === source) lint = findings;
+        return findings.diagnostics;
+      },
       describe(s, opts) {
         const summary = core.describe(s, { ...opts, facts: ["provenance"] });
-        if (s === source) facts = summary;
+        if (s === source) {
+          facts = summary;
+          world = opts.world;
+        }
         return summary;
       },
       impact(a, b, opts) {
@@ -238,22 +241,29 @@ async function assess(pins, presented, { version, rules, compare, check }, recei
   );
   const open = check ? reader : () => ({ tools: { name: coreTools(core, version).name } });
   const checked = await recheck({ ...pins, presented, open, rules, receipt });
-  const ground = change?.ok && core.resolvePlan(source, { world }).levels[0];
+  const record = runRevision(revision, source, {
+    compile: () => compiled ?? core.compile(source, { world: core.makeVirtualWorld(presented.imports ?? {}) }),
+    lint: lint ? () => lint.diagnostics : null,
+  });
+  const ground = change?.ok && world && core.resolvePlan(source, { world }).levels[0];
   const rows = [...roomRows(checked, change), ...groundRows(change, ground), ...desks(change, facts)];
   const findings = diagnostics(record, lint?.coverage);
   const matches = checked.selection === "matches" && revision === pins.revision;
   const current = checked.original === "intact" && !checked.pins.length && checked.inputs === "as-declared";
-  const versionCheck = !matches
-    ? failed(revision !== pins.revision ? "revision" : "source or imports")
-    : !current
-      ? missing("unconfirmed inputs, tool or rules", "Recheck the sealed request with its files and tool.")
-      : met;
+  const versionCheck =
+    !Number.isSafeInteger(revision) || revision < 1
+      ? missing("no delivery revision", "Reopen the file with its recorded revision.")
+      : !matches
+        ? failed(revision !== pins.revision ? "revision" : "source or imports")
+        : !current
+          ? missing("unconfirmed inputs, tool or rules", "Recheck the sealed request with its files and tool.")
+          : met;
   const qualified =
     parsed &&
     current &&
     matches &&
     checked.next === "continue" &&
-    findings.status === "satisfied" &&
+    findings.complete &&
     rows.every((r) => r.status === "satisfied");
   const comparison = checked.fresh?.comparison;
   return {
@@ -278,6 +288,7 @@ async function assess(pins, presented, { version, rules, compare, check }, recei
       parsed,
       diagnostics: findings,
       agreement: checked.next,
+      reasons: checked.reasons.slice(0, 4).map(clipped),
       preview: {
         ground: change?.ok ? change.changed.length : null,
         upper: covered(change?.coverage?.other_storeys, 2)
@@ -340,7 +351,7 @@ export async function choose(draft, version = installedVersion()) {
     }
     const back = typeof files?.source === "string" ? await assess(pins, structuredClone(files), tools) : null;
     const readback = back?.result ?? missing("delivery not read", "Reopen the saved plan and its imports.");
-    const stale = typeof now.receipt === "object";
+    const stale = now.receipt !== "none" && now.receipt !== "confirmed";
     const ready = canSave === true && !stale && now.result.qualified && readback.qualified === true;
     const adopt = ready && source !== parent;
     return {

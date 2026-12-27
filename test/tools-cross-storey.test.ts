@@ -118,6 +118,19 @@ it("reads the comparison's budget refusal even when all the objects are still th
   expect(report.ready).toBe(false);
 });
 
+it("one millimetre short violates the measurement while the written minimum still stands", async () => {
+  const { report } = await review(parent.replace("4500", "4499"));
+  expect(row(report.checked, "west-clear")).toMatchObject({ status: "violated", measured: 4319 });
+  expect(row(report.checked, "written-minimum")).toMatchObject({ status: "satisfied", measured: "held" });
+  expect(report.checked.diagnostics.findings).toContainEqual({
+    code: "W_KEEP_VIOLATED",
+    stage: "compile",
+    severity: "warning",
+    level: 1,
+  });
+  expect(report.ready).toBe(false);
+});
+
 it("refuses the weaker written condition even though the real clear span still meets the original", async () => {
   const { report } = await review(parent.replace("4320", "4000"));
   only(report.checked, ["written-minimum"]);
@@ -205,9 +218,10 @@ it("checks the dependency actually delivered even when the entry file still matc
 });
 
 it("keeps parse, drawing, checks, save capability and readback separate", async () => {
-  const unchecked = await review(moved, { check: false });
+  const unchecked = await review(moved, { check: false, read: () => ({ source: moved }) });
+  expect(unchecked.report.readback.version).toMatchObject({ status: "unverified", reason: "no delivery revision" });
   expect(unchecked.report).toMatchObject({
-    checked: { parsed: true, diagnostics: { state: "unchecked" }, agreement: "ask" },
+    checked: { parsed: true, diagnostics: { state: "unchecked", complete: false }, agreement: "ask" },
     canSave: true,
     read: true,
     ready: false,
@@ -236,6 +250,7 @@ it.each([
   expect(judge({ expect: code, profile: null, rule: null }, lintReport(source), lintReport(moved))).toEqual([]);
   const { report } = await review(source);
   for (const item of [report.checked, report.readback]) {
+    expect(item.diagnostics).toMatchObject({ complete: true, state: "needs-attention" });
     expect(item.diagnostics.findings).toContainEqual({ stage: "lint", code, severity: "warning", level: 1 });
     expect(row(item, "door-opening")).toMatchObject({ status: "violated", measured: { jambs } });
   }
