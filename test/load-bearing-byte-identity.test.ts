@@ -32,6 +32,8 @@
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
+import { sha256 } from "./helpers/digest.js";
+import { beforeWindowCovers } from "./helpers/dxf-projection.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, toDxf } from "../src/index.js";
 import { parse } from "../src/parser.js";
@@ -54,12 +56,237 @@ const writesTheWord = (src: string): boolean => {
   return walk(parse(src, BUILTIN_REGISTRY).plan);
 };
 
+// RM9.641: pin the actual DXF separately. The original combined pins below
+// still check every byte of the other surfaces and the reconstructed old DXF.
+const WRITER_DXF = new Map<string, string>([
+  ["examples/accessible.arch", "4a07fa48ed8186ebc6acc0038123fe42eaddaecb220f34a13b67bfe5d5592a25"],
+
+  ["examples/aquarium.arch", "2d2c232ba200916afef564179c85b8b7c297c3a0490fdbbcf1b7bdaaf0c34f49"],
+
+  ["examples/attached.arch", "87db96c9b6bd5309300754500c6f345fd6c5af20403e167ff2d0ce3aa824b08d"],
+
+  ["examples/bungalow.arch", "2b7eff835b4fe2be3cbe96f0dc380c78a6ec106c2bc02597c84a047879453f97"],
+
+  ["examples/classroom-block.arch", "ef7b58294d71f438da85d0dd10d078d4d5be0881da58f5a0959714516b0a216c"],
+
+  ["examples/clinic.arch", "fe27010793ad5a5454866d5c31ab11f1bcb91ef22f310091c0aa904b8ca49b0d"],
+
+  ["examples/corner-cafe.arch", "3567b9f4d0b3bbebf7a1adb1a1d8df3cf5e9ca8a95544d703790818eafbcd972"],
+
+  ["examples/courtyard-family.arch", "ace09f300bf24695fd917c0449cd3579b023f26d90a2bd5626e41f60314cfae6"],
+
+  ["examples/courtyard-house.arch", "f930237e12e55dbd897bcad7a221f0def8de68b6e41dfdf3f556b7febb5983c5"],
+
+  ["examples/furnished-flat.arch", "9875c7fc733dff9a960c5d571548e8aafcde1c9f26c968ede5b67bdc18dd96a0"],
+
+  ["examples/gallery-l.arch", "0c9ab0a801a05b6dc8fe13f52b4a0207cbf9c1fb6291d1302291926ca89b21f6"],
+
+  ["examples/garden-house.arch", "463415831bc49125ef8e925d0ffb5632b4dffb311a3d074e58ff6e0ffb902f85"],
+
+  ["examples/garden-loft.arch", "c33a8483fdc6f2ea87ea8a2296025adc33021d347f2ca2727169462819af60dd"],
+
+  ["examples/hexagon-pavilion.arch", "2ed63973bb5d8f66aa34d9b8bf0614d5aa9d179cba977ca3626c4f8820885422"],
+
+  ["examples/hillside-villa.arch", "882eab9e2a6dcd9360cbc0db5ab7f6660941585d68edc0ecdee06ea894e732bb"],
+
+  ["examples/knob-flat.arch", "0ba889ec84034373dd58f2b94dd33559e25c124288d9073c17a6f60042c2ab27"],
+
+  ["examples/laneway-house.arch", "a96ac40e26fe617cc38f21e6dec4b1a039550be9cc118709f73ed3d0da112e0d"],
+
+  // RM9.641: live automatic wall thickness (was cce24d5d) — DXF
+  ["examples/library.arch", "489b634f16c810a3f16c3b37f40f747c30b24f8d830948b17aee0a7b5fcb523e"],
+
+  ["examples/materials.arch", "4f9c63d9477a5b7f63a499852bda4e573850096b4398b8cfa4430d42be5b402b"],
+
+  ["examples/museum-wing.arch", "7a6173b41a4185aeb07452c7036903b678ef56caccf6ed08125233e6c1de439f"],
+
+  ["examples/museum.arch", "018f4f8bd3370933d8eab4a505f16b137f5dabda4a395f195356adf5a3868034"],
+
+  ["examples/one-room.arch", "9001616f03793fb96d74229a21bf24f87c813febf07dd7c7e58c3903d732c588"],
+
+  ["examples/parametric.arch", "61856ff1c5e406020fb39f652d1432caa93cebc85c9c8415dad44bfe67b50a60"],
+
+  ["examples/practice-office.arch", "e317e5763b5e5605b1d29ab3e31d780e118653ae4921280c161c0eb916a00bfc"],
+
+  ["examples/relational.arch", "f8cfc4caa2b244e39c3b31683152c2137dba24bf53aed5e2e2961bae096296f3"],
+
+  ["examples/remodel.arch", "ef8c2db2a90076c8ebf5e707a7d0c41471d9b11a732d3be6d1d109d485d930be"],
+
+  ["examples/sheet-notes.arch", "b5e2e203332659fe82cdb570f6dbf93c36e7dfecdc18e098ec3e1b938d82a2d3"],
+
+  ["examples/showcase/cafe-bakery.arch", "7b8c0e6ca57a54bc681733ebac068aac827aa244b5232baaaa1e6b095ada2be6"],
+
+  ["examples/showcase/city-apartment.arch", "adc17e462c3229bf187e113f9e6a17d8d9b77c2c394b0884732fc73e7933fc5a"],
+
+  ["examples/showcase/courtyard-home.arch", "666559db5e13c1714a76351c5c88e4454a0aecd79dbda00ad53df6abce71c18d"],
+
+  ["examples/showcase/drafting-sheets.arch", "d35be4754f6ad272c56f95195b732d20c4ba1f616857e5997c81b45786e1df07"],
+
+  [
+    "examples/showcase/drafting-sheets.blueprint.arch",
+    "d35be4754f6ad272c56f95195b732d20c4ba1f616857e5997c81b45786e1df07",
+  ],
+
+  ["examples/showcase/drafting-sheets.dark.arch", "d35be4754f6ad272c56f95195b732d20c4ba1f616857e5997c81b45786e1df07"],
+
+  [
+    "examples/showcase/drafting-sheets.materials.arch",
+    "ba87400658a23ddc45d5172f2d3ba48f8ec6aec3ec737437b36a02f565c68da9",
+  ],
+
+  ["examples/showcase/drafting-sheets.mono.arch", "d35be4754f6ad272c56f95195b732d20c4ba1f616857e5997c81b45786e1df07"],
+
+  [
+    "examples/showcase/drafting-sheets.presentation.arch",
+    "15545967e5233bc153abd6cf08c502bbc11b68ef972188723af7812b32e12f23",
+  ],
+
+  [
+    "examples/showcase/drafting-sheets.rendered.arch",
+    "258cc7f8ff6326d0e05a04f21fe5305ca578ba27da5ef9ac92d18a4d98e569a8",
+  ],
+
+  [
+    "examples/showcase/drafting-sheets.theme-from.arch",
+    "d35be4754f6ad272c56f95195b732d20c4ba1f616857e5997c81b45786e1df07",
+  ],
+
+  [
+    "examples/showcase/drafting-sheets.theme-override.arch",
+    "a4049377d2f8cd88aa7ab48c32b4da30f87a9431a00ab9097917c6eba0675f1d",
+  ],
+
+  ["examples/showcase/ferry-terminal.arch", "92599ea8e888e7a1b39ec1cb460367ad369888ac27396f8e48c06af066348fcf"],
+
+  // RM9.641: live automatic wall thickness (was 0316cb91) — DXF
+  ["examples/showcase/first-room.arch", "392099891139307a941a385d14040db63c670eb42c03d637e254109b80363ec2"],
+
+  ["examples/showcase/garden-cottage.arch", "c4a547c9760b860bcef06e5dde0f4520eb5aa72aff5c213e4d687a3287169e46"],
+
+  ["examples/showcase/garden-courtyard.arch", "b12eecab086f21e7f983d354e787b6100a78cc5719497c368153d7124ac840a3"],
+
+  ["examples/showcase/health-centre.arch", "564423784b355c79527e92f70ee69f643b9676139a3f66cc3350e36b1affa5ee"],
+
+  ["examples/showcase/kit-of-parts.inline.arch", "5c6af3165fd1373fced94e04ea1a0426e5482888ed0036f7f5e0e2d946b7a32a"],
+
+  ["examples/showcase/library-pavilion.arch", "6d267b84346b704f113f4112cd82f161d96f38dbf428ffa6b8dda84e57e94ec0"],
+
+  ["examples/showcase/renovation.arch", "03f349c2a6c90e5034f0df6860e11907b228cce5e1fa9f04a7562e5932da5fbf"],
+
+  ["examples/showcase/riverside-house.arch", "dff507c9fc3ff07a65d02e00b1c801695d400893beea8b68b10f88474984c589"],
+
+  ["examples/showcase/row-houses.arch", "f1a302341ab02ab310d2121ef8420703a83ca76b0188973b04f669977abd957f"],
+
+  ["examples/showcase/studio-office.arch", "f89bf464ef2901f1b21674869ce046ef2ce343c1d75eaa021494188fa7ebe433"],
+
+  ["examples/studio.arch", "79603849dcb37db666f2623d4162ae257670a1d6e042394d1f7a76c8e2bf4284"],
+
+  ["examples/terrace-row.arch", "9786749a447f2b9cbbee43ca0958afb56cdad428311c3bc012cb1f952726c3d4"],
+
+  ["examples/themed.arch", "e450ff5017abb00266103d2db5db7e8de3e31b990b15cd6abd0d19fe7abf161a"],
+
+  ["examples/tiny-house.arch", "26a3b005759d2b80e5523edf5474ce519da66f74d72e72139b8a6b986533ac83"],
+
+  // RM9.641: live automatic wall thickness (was 889ac50a) — DXF
+  ["examples/townhouse.arch", "e94c661b084601e343bf5f70cfb1e1d0c02528c783f1a847656a501815a9d973"],
+
+  ["examples/transit-hall.arch", "d4619c11415c87f5031af655da0d1edace1ccb0382c919702997185a3f94c994"],
+
+  // RM9.641: live automatic wall thickness (was e60cdf2c) — DXF
+  ["examples/turning-stair.arch", "c80bf8a1979e69f16f11daf5100a246dc07817518bf4645f6153fd68112f8b83"],
+
+  ["examples/two-bed.arch", "0c73e4483aaa32b9213f6b6bcc9a691ac5c1e55f96deb674ad67c19b20672e57"],
+
+  ["examples/two-storey.arch", "8154f1080e6101bb390b944aeaf84c979f0c179bf52397e0bfae8f276b6907bb"],
+
+  ["test/fixtures/axes-grid.arch", "6f07ee9b8d66b7f114e2faf30134f9910eb7fa63cf0b1ff65703f7e8c18701e2"],
+
+  [
+    "test/fixtures/corner-window/corner-window.arch",
+    "540480f564d8afb086fa4ccedbed27d9a45e65bcb915508b375a6dcfdc795f20",
+  ],
+
+  ["test/fixtures/dense-office.arch", "a31bca25b34346e02e8ccf432bfeecc72c02f6684e349068e8ec7aa65ac7c708"],
+
+  ["test/fixtures/diff-a.arch", "fb4390c7bec60edcd080394c7cf75fda5039bb136a1df7f290b5a7116a963693"],
+
+  ["test/fixtures/diff-b.arch", "fa5c0d40a2102a06adf5464e27573d808f9d68d1b85cedab502a4af8e50b8c00"],
+
+  ["test/fixtures/diff-circ-a.arch", "171838c08f9b57513e7ef8c6f66394baf8be399db517831a3920c877dabb8c70"],
+
+  ["test/fixtures/diff-circ-b.arch", "cf71057cdc67e78fbccf11aa3fce90ce4fec0c92b064b76b5c695cc35c5788cc"],
+
+  ["test/fixtures/gaps/gaps.arch", "5367cbe718681d12651ab9f07977e97992f642d11711dea0241b72894029c3df"],
+
+  ["test/fixtures/lock-before.arch", "d371c7eb03ab30aacd538cf493afbf4d561d3886b759fb0052f8cfad84536e72"],
+
+  ["test/fixtures/lock-partition-moved.arch", "764099e8f5f17aa82387aedbf525016b4254d35ca63affbeda89e4618b9a959f"],
+
+  ["test/fixtures/lock-window-moved.arch", "abfb426baae031535a50b98dca65a216fd13edecd16ac6f830297b3e08bc98fb"],
+
+  ["test/fixtures/roof-planes/entry-canopy.arch", "54c0bef52369a434ffa41aba1f2ee2aba10b460af686f180e181d1ad3ba28507"],
+
+  ["test/fixtures/roof-planes/gable-room.arch", "356697a7d822f412eda4ebfd108fd175416d4c91be809fe613f236972872ed35"],
+
+  [
+    "test/fixtures/roof-planes/measured-living-room.arch",
+    "d5a57490fa7909a828b0611a15f5fcc7ae3983ca13be01ef6e0fae5807f0667e",
+  ],
+
+  ["test/fixtures/schedule-sheet.arch", "70f6d3207487f0ff0feded7835d69bf5e867796b99ebcbed6a2e4ac5486a876d"],
+
+  ["test/fixtures/section/marks.arch", "8c545cccfbedc48adf80db2e34caf7db41a38d2deab067d194f4d6bccdd15349"],
+
+  // RM9.641: live automatic wall thickness (was 77a5310a) — DXF
+  ["test/fixtures/sheet-text/sheet-text.arch", "322794f1dfbd90ebee495d2b3a238676833f41e3b42d87c8985a9b6fc3144a1f"],
+
+  // RM9.641: live automatic wall thickness (was 419fe9a5) — DXF
+  ["test/fixtures/storeys-eaves-overflow.arch", "7b6020bef6b83c606ae392162de0a21361550dbf787d4193a2e6c86e36b284fc"],
+
+  ["test/fixtures/wall-closure/annex-garage.arch", "09f58922c9e96b481865bd5ab4b08d4a9dc25e67d10edb696efa7def9617a417"],
+
+  ["test/fixtures/wall-closure/annex-porch.arch", "0877e2e3a701ff18a783e6363d22f3c87cef5d7829101029b655d5cd28bbe398"],
+
+  [
+    "test/fixtures/wall-closure/not-boundary-wall.arch",
+    "97690709cdc4d10e004d569e415a16a743cd5b3dc12f3daf03da794b44f12822",
+  ],
+
+  ["test/fixtures/wall-closure/not-fence.arch", "1d76e69dd84afea0971523c8605e45a40cac1e9390d13edb5c4225ff68a01688"],
+
+  [
+    "test/fixtures/wall-closure/not-free-standing.arch",
+    "c0007ffd40cf6a592d9cba8a2857e211bef88c5b5f07bc914e7fd318501491af",
+  ],
+
+  [
+    "test/fixtures/wall-closure/not-garden-wall.arch",
+    "cf79408af4ddb32e2d7ebc6d3b9ea0fd1a56204267ec7679e219d483554f3098",
+  ],
+
+  ["test/fixtures/wall-closure/not-parapet.arch", "73e69413a3505896528f15147ca58064c74420a6aaa0de686d4daaa93e5c0b4f"],
+
+  [
+    "test/fixtures/wall-closure/not-roof-terrace.arch",
+    "217388f54aeb5ce63da231f88e0efc857adfa2e06f28a536bbb9168b406deef5",
+  ],
+
+  ["test/fixtures/wall-closure/open-ring.arch", "c872ae73ddc5f0f3339ffaa625551c77708f0bac01045de9f12a4a33a7ee39a4"],
+
+  ["test/fixtures/window-kinds/window-kinds.arch", "c5731d99435c51a654a6bad160948a2e9a889974b49c25fc63a1af314c86cc73"],
+
+  ["test/stair-facts-fixtures/haus_winders.arch", "c1b06f20f55198e223eca3c63499c6eedd2ff06d8f32380acc187b5062551403"],
+
+  ["inline:load-bearing-other-head-clauses", "e0ce24dddb872cba4af95c4b6f7232d26e9e4d02ca850ac0187c4a404f574742"],
+]);
+
 /** Measured at `192bbca6c` (see the header). */
 const BASELINE: [string, string][] = [
   // Keep a blank line between digest rows (corpus-digests.test.ts).
   ["examples/accessible.arch", "e7a38f246ff6d2f558f12ba37a01667105eefc28cb65ff40c3d373a2e3af4ec3"],
 
-  ["examples/aquarium.arch", "2fb68fd6404a97d45175d912d4f88836e2c5e42be5d8acb89271b6a3c968e44c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2ad1bf70)
+  // RM9.630: parallel jambs on curved doorways (was 2fb68fd6).
+  ["examples/aquarium.arch", "8c1d60fcb28e18dd6bb51f860a0c1dd55686345f29b9c606430edf909b25b90c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2ad1bf70)
 
   ["examples/attached.arch", "80e743735f2cfcb2ef2e2e00b237f0843afb987c82459d830cddad1f67296fac"],
 
@@ -71,7 +298,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/corner-cafe.arch", "f92e57907d3980dd3912457f7370c07d09d7bb4cfc4944febbe315d82d84869c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was b4a0a0bb)
 
-  ["examples/courtyard-family.arch", "9a369def14c2aa92f8eac06559d25f8ba5bdab6ca823389d498db5449d5b334c"], // RM9.613: a door onto a walled-in court is no entrance (was 9e5c2e80)
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 9a369def).
+  ["examples/courtyard-family.arch", "02277f8994af8a20673850a33f2b5bf4fb8483a9add886c2f09a9ffbfe4a9596"], // RM9.613: a door onto a walled-in court is no entrance (was 9e5c2e80)
 
   ["examples/courtyard-house.arch", "915c4fda130e49722d05e161e4fcee628c2903edc53dc09bacc6fe296e4868cd"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8f4d344a)
 
@@ -83,13 +311,15 @@ const BASELINE: [string, string][] = [
 
   ["examples/garden-loft.arch", "87be3e2caf9f61f306e3199ed78200e68580f68005ee545225d36a812a56657f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 19dbd5f0)
 
-  ["examples/hexagon-pavilion.arch", "c3d472840a7655bd24c379eb1e76ac80c11147ec8df74bc1650208d187dc9cb7"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
+  // RM9.630: parallel jambs on curved doorways (was c3d47284).
+  ["examples/hexagon-pavilion.arch", "245ea89ef253deeabe505f2146bd279b5f5efb0056c2ef3c7ae1407f7ade82a3"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
 
   ["examples/hillside-villa.arch", "b00f94c8f7048a4de815958c2232a105e6ce6fc4662237e8c226baa7429f6302"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
-  ["examples/knob-flat.arch", "dd2049d0c5f20cd24b03cf4ecd9deb802a1f6666b4a632447c5b33ecf01ec732"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6067e76c)
+  // RM9.347: knob-flat bedroom window moved to the right wall (was dd2049d0).
+  ["examples/knob-flat.arch", "85826f6570b69efb2a7ba511737e4f57fe4e2ba7f50560965fc834b00af08cb5"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6067e76c)
 
   ["examples/laneway-house.arch", "250d412adcabab3e79cc0b0217e730b8b6dcfc7017c575e77b29105442792acf"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was ee2ecc1c). RM1.5b: a printed negative half rounds away from zero (was ddfbcd18)
 
@@ -99,7 +329,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/lib/furniture.arch", "6aafcd726095ba99cf2fbad59e5c2d00134dfe88d24a1dba72aad7a369eef6b5"],
 
-  ["examples/library.arch", "9565a27535ef1db953637be0491483d211e1432be99535fa54560e2f8aaca598"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8065ddde)
+  // RM9.630: parallel jambs on curved doorways (was 9565a275).
+  ["examples/library.arch", "f8f15fe0e4c9bfb6c7f3d35ab98f7a399fefe1e350f6ec7c99c53da51f6bced8"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8065ddde)
 
   ["examples/materials.arch", "40000fd0849430d45de57c5e1d89da02e7fdb0b379e2c5675b7be62f85058f69"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1f8b3a84)
 
@@ -125,7 +356,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/city-apartment.arch", "279b10fcee6ab68657e2ee37104679b5834c2f063ac84762ddfe3487b4783a4e"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 291d151f)
 
-  ["examples/showcase/courtyard-home.arch", "871f53627f9b0ead1936bdfb35df75d79cca4d12da0611cd6ba2e3940292a7b9"], // RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
+  // RM9.630: parallel jambs on curved doorways (was 871f5362).
+  ["examples/showcase/courtyard-home.arch", "7a6fe088979b7ffa4db85e475f76e9475ddb52bcfb6856142bc89c67a41db751"], // RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
 
   ["examples/showcase/drafting-sheets.arch", "8e2c61fb0127a8472575973c2628ed0e42931488970544ea2297348f44b50f3b"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0089e632). RM9.516: a default sill is marked `sill_default` (was 7a4a5c1b)
 
@@ -183,7 +415,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/lib/kitchens.arch", "e151ccbbe1b53fad18d20cf67f787c7ea1d8e5d5581555cce800617a30b1a10b"],
 
-  ["examples/showcase/library-pavilion.arch", "fb7a8f7d0e48a5b00dde85bc512d86bb396aaca18c9a5c2f743ac37cdcaf7d40"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
+  // RM9.630: parallel jambs on curved doorways (was fb7a8f7d).
+  ["examples/showcase/library-pavilion.arch", "40a7b19f1de1ef61066f39a89c708fb3042b92f9f46d7f29d8b7eb8304179972"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
 
   ["examples/showcase/renovation.arch", "9e21738ef864e3e0a5305f79a87c755b7a8081d24dace2d30c010eb846ce1e33"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2df7495e). RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1c88ff29). RM9.516: a default sill is marked `sill_default` (was 9d1ababe)
 
@@ -325,7 +558,18 @@ suite("`wall … load_bearing`: the byte-identity law", () => {
       const src = ROWS.get(row);
       expect(src).toBeDefined();
       expect(writesTheWord(src!)).toBe(false);
-      expect(loadBearingLawDigest(API, src!)).toBe(digest);
+      const current = WRITER_DXF.get(row);
+      const pages: string[] = [];
+      const api: LoadBearingLawApi = {
+        ...API,
+        toDxf(scene, options) {
+          if (!current) return toDxf(scene, options);
+          pages.push(toDxf(scene, options));
+          return beforeWindowCovers(scene, (copy) => toDxf(copy, options));
+        },
+      };
+      expect(loadBearingLawDigest(api, src!)).toBe(digest);
+      if (current) expect(sha256(pages.join("\n\u0000\n"))).toBe(current);
     },
     30_000,
   );

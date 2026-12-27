@@ -56,9 +56,9 @@ export function lotLinePages(storeys: readonly LotStorey[]): boolean[] {
  *
  * Read by `toScene()` (the page's bounds and its `C-PROP` polygon) and by the checks that measure
  * a storey's drawing (`checkDrawnSizes` and the `lineWeight` pen, `src/ir/checks.ts`), so a size is
- * refused only on a drawing that draws it. The shared sheet's drawn extent (`drawingFits`,
- * `W_DRAWING_OVERFLOW`) and the drawing budget still count the lot on every storey: both are upper
- * bounds, which a smaller drawing keeps.
+ * refused only on a drawing that draws it. The drawing budget and ordinary sheet fit reserve
+ * the lot on every storey. At extreme enlargements, the physical size check in `src/ir/sheet.ts`
+ * uses {@link lotLinePages} to measure the lot only on the pages that draw it.
  */
 export function drawnLotLine(ir: LotStorey): readonly Point[] | undefined {
   return lotLineOffIr.has(ir) ? undefined : ir.siteBoundary;

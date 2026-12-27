@@ -538,7 +538,7 @@ export function cadTurnOf(dir: Point): CadTurn {
 
 /**
  * A wall as {@link Scene.walls} carries it: what the joinery reads (band, hatch, the
- * openings cut through it — each only its `at`/`width`) plus the `category` and the written
+ * openings cut through it — position, width, segment and parallel jambs where applicable) plus the `category` and the written
  * `status` an export classifies by. Plain data with no id, so two plans that draw the same walls
  * carry the same walls (in statement order, which may differ), with one exception: `_derived`,
  * present only on a derived wall, as `{ from }`, with an empty `open` on an `open between` run,

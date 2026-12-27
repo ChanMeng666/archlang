@@ -103,6 +103,7 @@ Two classes from `evidence.md` §3 have no cases, because no core lint rule can 
 | `W_ACCESSIBLE_WC_SIDE_WALL` | PS2.74 |
 | `W_EXIT_APPROACH_BLOCKED` | PS2.69 |
 | `W_BED_UNDERSIZED` | PS2.67 |
+| `W_BED_HEAD_AT_WINDOW` | product-roadmap RM9.347 |
 | `W_WALL_END_SHORT` | issue #346 (G5) |
 | `W_FURNITURE_ON_STAIR` | issue #364 (G9) |
 | `W_EXTERIOR_RING_OPEN` | issues #346, #370 (H1) |

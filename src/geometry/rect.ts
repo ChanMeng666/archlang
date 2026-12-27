@@ -44,11 +44,28 @@ export function mergedLength(intervals: Array<[number, number]>): number {
   return total + (ce - cs);
 }
 
+/** Scale the start and extent separately. Authored thousandths and their sums are exact
+ * integers throughout the model range. Keep finer inputs fractional. */
+function microns(mm: number): number {
+  const scaled = mm * 1000;
+  const whole = Math.round(scaled);
+  // A placement may add or reflect several coordinates. Allow 0.00002 µm
+  // (about three ulps at the model limit) for those operations, including
+  // cancellation back near zero. A 0.001 mm change is 50,000 times larger.
+  return Math.abs(scaled - whole) <= 0.00002 ? whole : scaled;
+}
+
+const depthMm = (hi: number, lo: number): number => (hi - lo) / 1000;
+
+function axisDepth(a: number, w: number, b: number, v: number): number {
+  const x = microns(a);
+  const y = microns(b);
+  return depthMm(Math.min(x + microns(w), y + microns(v)), Math.max(x, y));
+}
+
 /** Signed per-axis overlap amounts of two rects (negative when separated). */
 export function rectOverlapAmounts(a: BBox, b: BBox): { ox: number; oy: number } {
-  const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-  const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-  return { ox, oy };
+  return { ox: axisDepth(a.x, a.w, b.x, b.w), oy: axisDepth(a.y, a.h, b.y, b.h) };
 }
 
 /** Do two axis-aligned rects overlap by more than 1 mm on both axes? */
@@ -62,14 +79,12 @@ export function rectsOverlap(a: BBox, b: BBox): boolean {
  * loop over every pair counts, in O(n log n) — or `undefined` if a coordinate is not finite (the
  * argument below needs finite values; the caller then counts pairs itself).
  *
- * The derivation, float for float. With `hi = x + w` (the same sum `rectOverlapAmounts`
- * forms), `ox = fl(min(hiA, hiB) − max(xA, xB))`. Rounding is monotone, so `ox` is the least of
- * the four `fl(hi − lo)` and `ox > 1` holds exactly when all four do. Two of them are the boxes'
- * own widths: a box with `fl(hi − x) ≤ 1` (likewise in y) overlaps nothing, so only the m boxes
- * that pass both are counted. For those, "A ends within 1 of B's start", `Lx(A,B) =
- * !(fl(hiA − xB) > 1)`, cannot hold both ways: `fl(r) ≤ 1` means `r ≤ 1 + 2⁻⁵³` and `fl(r) > 1`
- * means `r > 1 + 2⁻⁵³`, and the two cross differences sum to the two own widths. So the pairs
- * that fail on x are exactly the ORDERED pairs with `Lx`, and by inclusion–exclusion
+ * Use exactly the endpoints of axisDepth in microns. Subtraction and division by 1000
+ * are monotone, even for fractional microns, so the depth is the least of the four
+ * depthMm(hi, lo) values. All four must exceed 1. Discard boxes failing their own test
+ * on either axis. Among the m survivors, Lx(A,B) = depthMm(hiA, xB) ≤ 1 implies xB > xA
+ * (A passed its own test), so Lx cannot hold both ways. Pairs that fail on x are exactly
+ * the ORDERED pairs with Lx, and by inclusion–exclusion
  *
  *   overlapping = C(m,2) − #Lx − #Ly + #(Lx(A,B) ∧ Ly(A,B)) + #(Lx(A,B) ∧ Ly(B,A))
  *
@@ -85,13 +100,15 @@ export function countOverlappingRectPairs(boxes: readonly BBox[]): number | unde
   const ly: number[] = [];
   const hy: number[] = [];
   for (const b of boxes) {
-    const x1 = b.x + b.w;
-    const y1 = b.y + b.h;
-    if (!(Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(x1) && Number.isFinite(y1))) return undefined;
-    if (!(x1 - b.x > 1 && y1 - b.y > 1)) continue;
-    lx.push(b.x);
+    const x = microns(b.x);
+    const y = microns(b.y);
+    const x1 = x + microns(b.w);
+    const y1 = y + microns(b.h);
+    if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(x1) && Number.isFinite(y1))) return undefined;
+    if (!(depthMm(x1, x) > 1 && depthMm(y1, y) > 1)) continue;
+    lx.push(x);
     hx.push(x1);
-    ly.push(b.y);
+    ly.push(y);
     hy.push(y1);
   }
   const m = lx.length;
@@ -138,9 +155,9 @@ export function countOverlappingRectPairs(boxes: readonly BBox[]): number | unde
     const ha = hx[a]!;
     const va = hy[a]!;
     const la = ly[a]!;
-    cutX[a] = firstTrue(sortedLx, (l) => !(ha - l > 1));
-    cutY[a] = firstTrue(sortedLy, (l) => !(va - l > 1));
-    cutHy[a] = firstTrue(sortedHy, (h) => h - la > 1);
+    cutX[a] = firstTrue(sortedLx, (l) => !(depthMm(ha, l) > 1));
+    cutY[a] = firstTrue(sortedLy, (l) => !(depthMm(va, l) > 1));
+    cutHy[a] = firstTrue(sortedHy, (h) => depthMm(h, la) > 1);
     notX += m - cutX[a]!;
     notY += m - cutY[a]!;
   }

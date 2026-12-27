@@ -37,6 +37,15 @@
       "twin": "../defect-corpus/daylight/bedroom-no-window.clean.arch"
     },
     {
+      "id": "clearances/bed-head-at-window",
+      "column": "opt-in",
+      "profile": null,
+      "expect": "W_BED_HEAD_AT_WINDOW",
+      "rule": "bedHeadSillMm",
+      "plan": "../defect-corpus/clearances/bed-head-at-window.arch",
+      "twin": "../defect-corpus/clearances/bed-head-at-window.clean.arch"
+    },
+    {
       "id": "space-not-enclosed/fa-no-wall-living-bedrooms",
       "column": "opt-in",
       "profile": null,

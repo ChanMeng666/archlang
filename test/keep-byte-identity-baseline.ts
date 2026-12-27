@@ -10,7 +10,30 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: INT-2 on 18aa49025. RM9.15 and RM9.631 affect disjoint plans. All evaluation counts stay fixed.
+ * Taken: INT-4 on 56546c60a with 65fe2c6c1. The bed-head warning and the stair void fix (six townhouses) or window warning span (one house) combine with unchanged step counts.
+ * Before that: RM9.347 on 602a73bee with the second review changes. Only test/plans/plan-soundness/repro/family-apartment.arch moves (was a75b03d2de52e5bd2cef2780a76b9fa15992595e19ad721fc1dc4054ad3d2893).
+ * The Bedroom 3 hint puts the bed clear of the window. Restoring the old placement in both copies of the hint recovers the full payload byte for byte. The step count stays at 769.
+ * Before that: RM9.347 at cc4c431f0, including main 6a41b3b2f. The bed-head warning changes 26 rows. Two bedroom windows moved in courtyard-family and knob-flat. Only courtyard-family gains one step.
+ * Before that: INT-4 on 57e71436f with f5d83762a. Retain row notes on the two overlapping radius plans and earlier drawing changes.
+ * Before that: INT-4 on 57e71436f with f5d83762a. RM9.630 parallel jambs and RM9.15 radius wording both affect radius-over-label and radius-over-piece. Their step counts remain 68 and 82.
+ * Before that: RM9.630 on 573967d5e: parallel jambs on curved doorways change the drawings, with identical step counts.
+ * Before that: RM1.4c on d35e7cd7e: the existing W_GRID_SNAPPED highlights only the written window coordinates in the bungalow, house and clinic. No step count moved.
+ * RM9.528 (with RM9.529, RM9.530, RM9.569) on the fifth integration branch; agreed by the coordinator. Slides past a window are offered only where the piece fits, and a missing piece's hint says no position tried was clear. No drawing and no step count moves.
+ * RM9.567 with the third integration's rows, on their merge; both changes applied to the old payload give this value. The stair's foot is read in the living room.
+ * RM9.568 merged into wave 2 integration C, same 351 inputs; decided by the coordinator. Resolution steps are unchanged.
+ * RM9.572 merged into wave 2 integration C, same 351 inputs; decided by the coordinator. Resolution steps are unchanged.
+ * RM9.567 on main e5718fcb with the RM9.532 branch (11969404) merged; agreed by the reviewer of 9dc171e9. These two rows only, with the generator's values; the rows that branch moves or adds are its own to take. Resolution steps are unchanged.
+ * RM9.532 on main e5718fcb merged, same 351 inputs; decided by the coordinator (branch review of 9db3d1da). Resolution steps are unchanged.
+ * RM1.2f on main 52e2fce26 with #2401 merged, same 351 inputs; decided by the coordinator (option A of the branch review). Resolution steps are unchanged.
+ * RM1.3c on main 1.76.0 (76ef572a) merged, same 351 inputs; decided by the coordinator (#2388). Resolution steps are unchanged.
+ * RM9.460 on d62fe01a2, same 351 inputs. Resolution steps are unchanged.
+ * RM9.424 on main 7edd65b6, same 351 inputs. Checked again by the generator with trains to #2254 and #2207 merged: these two rows and no other. The corner of two walls is mitred: only the drawings move. Resolution steps are unchanged.
+ * RM9.458 on 3cb6886dd, same 351 inputs; decided by the coordinator (#2231). Resolution steps are unchanged.
+ * RM9.438 on 122e3b685, same 351 inputs (RM-D390). Resolution steps are unchanged.
+ * RM9.367 on 138fa273e, same 351 inputs (RM-D390). Match curve call-outs before drawing.
+ * RM9.376 on 5992e43c5. Only eval/goldens/compact-studio.arch changes (was 661e65e7).
+ * RM9.299 kitchen review 1 on cf9e926fe. Only the drawings move. Resolution steps are unchanged.
+ * Before that: INT-2 on 18aa49025. RM9.15 and RM9.631 affect disjoint plans. All evaluation counts stay fixed.
  * Before that: RM9.631 on c46b0d14a (#2515): W_STAIR_NO_VOID catalogue fix on intermediate storeys in validate --json only.
  * Before that: RM9.15 on 493105c02, reason clarified on d93f8df85. Three radius overlap warnings on two plans
  * replace "that `dims auto overall` draws from the arc's centre" with "mm" after R3000.
@@ -405,7 +428,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/aquarium.arch",
-    "2dd4d0abdcf4a6a7e56b8aca2026d09ef6d300e5360e4196a297fd10316097d8",
+    "416512587441914458e9b40b18164b238a8505f5fef031764de412a82f7eee0e",
     3350,
   ],
   [
@@ -435,8 +458,9 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-family.arch",
-    "c4f4afa816653cc794c8a1461ef8008bd02c045d896e7b5dd9806e868832341c", // RM9.613: a door onto a walled-in court is no entrance (was 9ffafd84)
-    9450,
+    // RM9.613: a door onto a walled-in court is no entrance (was 9ffafd84)
+    "2a10bbf612d0b192c607093a7d5f51df278259986daef66c25bc93c15c65ee37",
+    9451,
   ],
   [
     "examples/courtyard-house.arch",
@@ -465,7 +489,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hexagon-pavilion.arch",
-    "738fd3490f03ce0ce2b5f618f416c0194a81d1230e464a590e363065fd58bc0c", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 04a6f432).
+    // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 04a6f432).
+    "e1356ae8c80576344b5f8302e2016d1dfebfe33e211e6a92320355165026551c",
     1010,
   ],
   [
@@ -480,7 +505,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/knob-flat.arch",
-    "c03a8fc04862b53ab1fd74d2b1cb69427fd010b7162552537286f20ce207d8ad",
+    "dfc9fafce7141fd67e37107f72014c22e0d22349273629420ad6a4fb68a5355e",
     1002,
   ],
   [
@@ -490,7 +515,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/library.arch",
-    "fc16fa570419ff55e6378745b300ec134f1bde165104667349511b2b375c52b0",
+    "a29916b2beb62d220da32f9078f15c74b53d32a625e82c82034d529ff3e69b7c",
     2777,
   ],
   [
@@ -615,7 +640,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/bungalow.arch",
-    "b8abf5d9d54b8a13f4a8dda5a12d8e0b4cb053e9fbbb64809e4f1682c821ffcd",
+    "3bc118ac9a97c5032feb8c5dc378508bac640c72049e4f567cd4fee698dc908c",
     657,
   ],
   [
@@ -759,12 +784,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     // "that `dims auto overall` draws from the arc's centre" with "mm" after R3000.
     // The figure drops ", so the two overprint each other on the drawing".
     // The leader drops ", so they overprint each other on the drawing".
-    "7fda7a8e2d26d5bd25c245a8dc795031ecc9cb213775fa7abce30293859e514c",
+    // RM9.630: parallel jambs on the curved doorway (was 7fda7a8e).
+    "47ab1df9917345d24a90b71d475ba9b247201e9aa278a2b694640389e452ffa2",
     68,
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-label.clean.arch",
-    "bf6a77e5b447ec29ed8129d22f58edc4ebfef36182e9d9edbcfa4e9aa4a1039b",
+    "073d2943bbacebe58c8c1511562e2ebb5defc02a03be0a5451bbe7951089a6af",
     68,
   ],
   [
@@ -772,12 +798,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     // RM9.15 (was e1382a62): the figure over the table replaces
     // "that `dims auto overall` draws from the arc's centre" with "mm" after R3000
     // and drops ", so the two overprint each other on the drawing".
-    "8eb1cd7fcc644af08b302d6151d691e96cb9049b1b6fcf0bd205eddeb51dad8b",
+    // RM9.630: parallel jambs on the curved doorway (was 8eb1cd7f).
+    "ead557bde1d8332562443de15e3f5ae6d3b43859ec104313013b999e7cbd66ec",
     82,
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-piece.clean.arch",
-    "0829754926f96711a7a68190f8a98c3e0d6375fb114b9ea3f5d6d6c41c07fde8",
+    "9bc754e3f25e071fb9a29ee4dc5ed679b774a9c6cd4ec2d6816ce6b669ba7e77",
     82,
   ],
   [
@@ -1592,12 +1619,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.arch",
-    "7f6dc68c50d6ff2adcd28b62a8be7310dc916e4b725e819c37ccf62ced0ccf18",
+    "36fb6c17ec94ef61e3a9b9a8ffad3ee21e91ca8009e7fdc9ab43c78114aa9fa0",
     143,
   ],
   [
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.clean.arch",
-    "be84d56a0c5c1ffd6de1e180478c7e5554775c5f509d13b81577fa44c1a52d62",
+    "dd7ef1d78ab698385cf9b0531a5a2aa7151036a07d6090bf2fc3940d68a7d104",
     143,
   ],
   [
@@ -1902,12 +1929,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/1-apartment.arch",
-    "5b1814257db65b4ec3903c3f1ed2f3de635e492e8c6cafa8e46d1243d3f0f7e7",
+    "13f0a438b3ca698641d4cd16266d79b19ba90ff4ae4a7cbb70cee85f5fe30a05",
     1518,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/2-house.arch",
-    "d237318ea6e0f74f311d55bbdd87d3dac68b4bd8033006dca703e6fdb2c59a45",
+    "5c1670e701332da534752b203320c0f7c1d9f284186d015246a66815bf9252c8",
     4980,
   ],
   [
@@ -1922,7 +1949,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/5-townhouse.arch",
-    "8d3f97a27cb2455b626509bf7be1ad0be7c4ece8cac1316c8de0b148d18b46e9",
+    // RM9.347 bed-head warning and RM9.631 stair void guidance (was 8d3f97a2 and 812bcf95).
+    "ea50e7c92564e32965989073a34686614330bd2d5772faf61f3fba4fc38f39d0",
     5274,
   ],
   [
@@ -1937,7 +1965,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/2-house.arch",
-    "68dc17931c0f0a2be24be8396ae469454f38e323a2fe4c465f938aefa33f2204",
+    "93583e1079a5902fcff45af10c8ad45db0a58cf95e2b213de5142b13a8c9fe18",
     4603,
   ],
   [
@@ -1962,17 +1990,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/1-apartment.arch",
-    "f21bd9175341b159f6836928eb68fdbcf74821853c8a3678829ab7aa52e566dd",
+    "ef4f658a74ccdeadf28138f31ee880e577864d7c791f6e053239e907c22fdaf6",
     1453,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/2-house.arch",
-    "d3999871f929af2215b871337bdb32901f141a06fc2848b1d7818d8f727633d4",
+    "86a34578a44cfe276e7441d0e1dca58ab09376851504ee304fbd2a879abc46c3",
     4147,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/3-studio.arch",
-    "c8b00e11e9a19af42d41556b75573826e88f7708cbc98cf4162cf09d322e7926",
+    "82c2c98a6b737e8bfe8adfaeac80f78d563abfb37d45e260268081d50d77e410",
     924,
   ],
   [
@@ -1982,7 +2010,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/5-townhouse.arch",
-    "42fdf6c9d82e93bf23a15c65344253784caa3d7af76740297ca6d21f450bd684",
+    // RM9.347 bed-head warning and RM9.631 stair void guidance (was 42fdf6c9 and a2b4ffd0).
+    "afcd70bffd3cbafc0e503e1496378ac5a6d316c1ad7c972fc02e4e4acb31ba83",
     3706,
   ],
   [
@@ -1992,12 +2021,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/1-apartment.arch",
-    "a28d6f020c5e78dbacd12f7a5bd66e74e52e34d72c6d03e125ae69600bf2ddf2",
+    "20605a532a3408f0619079d9ec7d989d7b5edcaaaacb2e1f55431eddc1a0be1b",
     1901,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/2-house.arch",
-    "9ea09745d8eef19af8b85578a172a446968d3dd7255701ebdd26645dfc86e68c",
+    "a41157bccd1005afc8706f09bd101975f4a26c283618395ac72c2b1c289a1b3b",
     3250,
   ],
   [
@@ -2012,7 +2041,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/5-townhouse.arch",
-    "afafe31f564eb965f2c990b7afec3785b5873a2df8c05ae92ea5901443cc3661",
+    // RM9.347 bed-head warning and RM9.631 stair void guidance (was afafe31f and 06bb95bb).
+    "01200d31ee84bf368a90bfe25cedd2ff6f4607b916d8b494a629384fe84c57b2",
     5106,
   ],
   [
@@ -2022,7 +2052,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/1-apartment.arch",
-    "70ddef654b1623cca7b9bc30a5c0bd40d3eb3079fef8a19a96c87679608163a5",
+    "e4476b6246baed721a75faf05ca00eafd96983479a883f5f6cd00590319c48d8",
     1717,
   ],
   [
@@ -2032,7 +2062,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/3-studio.arch",
-    "50fc29aac97386f1087289d63d8a1a6a1262daf5ebb8644cf7dffcaee1d9553e",
+    "5aaa8f6387cdfd0e255c1b1fb205a4cd2fd877a1b7ebd98d217db5d8644407fc",
     813,
   ],
   [
@@ -2042,7 +2072,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/5-townhouse.arch",
-    "837c10e6e624e159a40acd1cf8c757aaba2a080493463cdaf2cde1b8d0d1b70e",
+    // RM9.347 bed-head warning and RM9.631 stair void guidance (was 837c10e6 and 294f4612).
+    "3cd1b783d664b7e43e30070194a46b870a520c17a861975fe5bea06a54c5efff",
     5512,
   ],
   [
@@ -2057,12 +2088,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/2-house.arch",
-    "fb7121f181915d9d24d39e6a97ac7e0e00e9fe4b21b5f3c846428af4ead0eb12",
+    // RM9.347 bed-head warning and RM1.4c window coordinate span (was b206c3ae and dbcb9a0b).
+    "685b1b2bd0053d1b3053b1e8e5f5977eeaefe2c35cab81d939813b941f0cc9dc",
     982,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/3-studio.arch",
-    "fe018b8ee2a6bfbdf820f50c64dcc23e734ddebceaa051c4df00f5d0d840cb63",
+    "178728c4d53317603c357d99b1432d297ef36df0ede82a199282a2f490289dd1",
     341,
   ],
   [
@@ -2072,12 +2104,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch",
-    "503cd15e108f4c13515e9d820ce4c330a28c18fac4cfd6fc130d9b4ef76aebd7",
+    // RM9.347 bed-head warning and RM9.631 stair void guidance (was 503cd15e and 26e882ce).
+    "b2abc6e85fec5e82219d1df0fa2b8b9e0a1f46ac4f6e1a9bfed0f23bde36c925",
     1702,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/6-clinic.arch",
-    "e068a65a2f61166c638ab1488e84b2743beb545df88ca6d257a78ab08055b38e",
+    "159c1c370fd5071a662b2bf8e99afa60f5eb72b1f90fdd58a28c72d4d5562a6f",
     786,
   ],
   [
@@ -2087,12 +2120,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch",
-    "a47245e23925d0733606a3903615757c192847620b0180e056a8ea525a4a8abd",
+    "441a6420a01d9992345ed87aaa8740a23327c8aa8f75474af6c874da41936cfa",
     4837,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/3-studio.arch",
-    "92bac7cfba3570133224f1d8b25710d6298a97e64f77be0ad67f0a6a8f68eb73",
+    "e00e27fd48243f93a331a08aa15e1ded57fbe0add664024701cda2448e47e04a",
     1122,
   ],
   [
@@ -2114,12 +2147,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/1-apartment.arch",
     // RM9.138: the balcony keeps no rail along its wall. Grid 100 draws the 250 wall 300 thick and the
     // balcony 200 off its centreline, which is on the face with half a grid step. Same steps (was 54ed62e1).
-    "b23c6177245f60719364f045b2eaf6b54b513df145fe584cfd6fb5f6db290e8f",
+    "7960e303c165b6dc01dfa582b099c8acf85d575a0bbdf8f94929f651b4234dd5",
     2148,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/2-house.arch",
-    "41653d992d16a3f2120a99fee1b9353798ea79996fb2493f497d6ed0b90f695f",
+    "5e674239d4a69b7a2d8acd1e62478018961eb412b7c4f7cff5b067e72f73ddb9",
     4929,
   ],
   [
@@ -2134,7 +2167,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/5-townhouse.arch",
-    "1b7335aaf896f1091373b0b519e95ae8b0a621e882338094f1bd37dc69dfc9b7",
+    // RM9.347 bed-head warning and RM9.631 stair void guidance (was 1b7335aa and 185b76e9).
+    "98a7d8ca7709eae14c50fe65d162882da6bc021b608b4672e6c11b8348a9cdff",
     5252,
   ],
   [
@@ -2174,7 +2208,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/family-apartment.arch",
-    "a75b03d2de52e5bd2cef2780a76b9fa15992595e19ad721fc1dc4054ad3d2893",
+    "c7bd33312abb561b53d02a480fc506ca5e61d59db94361722706d05243e9c9c5",
     769,
   ],
   [
@@ -2184,12 +2218,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/widen-after.arch",
-    "2ec83df0c69a451d9c1d03d5dace631d1d4104f15fb221a99e8241de18274fa5",
+    "7b7025e07149a1d7f969a06864a2343cc2f0e88164ead5c7e26b8d995354580e",
     143,
   ],
   [
     "test/plans/plan-soundness/repro/widen-before.arch",
-    "0232a3d74ce5c43c34b4bafba678d9f88bd5698b8b48a2328f10612526fc7b02",
+    "535abc254cc3db305285c92fc9478b76c8ae4c8b9a876e9607a4e85c8457d123",
     143,
   ],
 ];
