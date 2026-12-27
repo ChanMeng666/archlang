@@ -2331,7 +2331,7 @@ Broke (3):
   W_ROOM_DISCONNECTED on b: Room "Bed" has no door or opening — it can't be entered.
   W_ROOM_OUTSIDE_SHELL on b: Room "Bed" has 2 m² of its floor outside the building's walls, …
 Healed (0): none
-Unchanged diagnostics: 1
+Unchanged diagnostics: 2
 ```
 
 **What a lock lets pass.** A lock (`--lock`, `lock`) holds an element's place, size, host, swing and
