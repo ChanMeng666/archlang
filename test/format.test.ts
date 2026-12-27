@@ -9,7 +9,7 @@
 import { exampleNames, libNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { compile, format, formatChecked } from "../src/index.js";
+import { compile, format, formatChecked, type FormatResult } from "../src/index.js";
 import { trimBlanksEnd } from "../src/doc.js";
 import { parse } from "../src/parser.js";
 import { readsBack } from "../src/format.js";
@@ -599,7 +599,11 @@ describe("semantic read-back (RM9.632)", () => {
   it("the lazy Format entry reports invalid input and returns canonical text on success", () => {
     const invalid = 'plan "P" {';
     expect(format(invalid, { checked: true })).toMatchObject({ parsed: false, refusal: "parse", formatted: invalid });
-    expect(format(plan("grid 0"), { checked: true })).toEqual({
+    const source = plan("grid 0");
+    const plain: string = format(source);
+    const checked: FormatResult = format(source, { checked: true });
+    expect(plain).toBe('plan "P" {\n  units mm\n}\n');
+    expect(checked).toEqual({
       parsed: true,
       diagnostics: [],
       formatted: 'plan "P" {\n  units mm\n}\n',
