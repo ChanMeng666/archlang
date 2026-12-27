@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs hook with no type declarations.
-import { decide, generatedArtifacts, RULES, verdict } from "../.claude/hooks/local-gate.mjs";
+import { decide, generatedArtifacts, redMainExit, RULES, verdict } from "../.claude/hooks/local-gate.mjs";
 import { renderGeneratedArtifacts } from "../scripts/gen-generated-artifacts.js";
 import { GENERATED_ARTIFACTS_JSON, GENERATORS } from "../scripts/generators.js";
 
@@ -32,6 +32,23 @@ afterAll(() => {
 });
 
 describe(".claude/hooks/local-gate.mjs", () => {
+  it("joins continued lines before reading options, launchers and split names", async () => {
+    for (const line of ["\\\n", "\\\r\n"]) {
+      expect.soft(check("np" + line + "m run ch" + line + "eck")).toBe("npm run check");
+      expect.soft(check("npx -w pkg " + line + " tsx scripts/e2e.ts")).toBe("e2e / bench");
+      expect.soft(check("cmd /c pn" + line + "pm tsx scripts/e2e.ts")).toBe("e2e / bench");
+      expect.soft(check("npm run check -- " + line + " --prefix " + other)).toBe("npm run check");
+      expect.soft(check("npm --pre" + line + "fix " + other + " run check")).toBeNull();
+      expect.soft(check("echo 'npm run ch" + line + "eck'")).toBeNull();
+      expect.soft(check("echo literal \\" + line + "npm run check")).toBe("npm run check");
+      const input = { tool_name: "Bash", tool_input: { command: "g" + line + "h pr mer" + line + "ge 21" } };
+      const blocked = await redMainExit(input, here, () => ({
+        redMainHook: (call: typeof input) => (call.tool_input.command === "gh pr merge 21" ? 2 : 0),
+      }));
+      expect.soft(blocked).toBe(2);
+    }
+  });
+
   it("blocks heavy suites run in this repository", () => {
     expect(check("npx vitest run test/keep.test.ts")).toBe("vitest");
     expect(check("timeout 200 npx vitest run a.test.ts $(git grep -l foo -- 'test/*.ts')")).toBe("vitest");
@@ -556,6 +573,9 @@ describe(".claude/hooks/local-gate.mjs RULES", () => {
   });
 
   describe("filtered-update", () => {
+    it("reads a continued flag before the early option check", () => {
+      expect(ruleOf("Bash", "npx vitest run --up\\\ndate -t x test/a.test.ts")).toBe("filtered-update");
+    });
     it("refuses a filtered -u, and -u on fixture-byte-identity, even under #allow-local-heavy", () => {
       for (const command of [
         'npx vitest run -u -t "multi-level" test/snapshot.test.ts #allow-local-heavy owner',

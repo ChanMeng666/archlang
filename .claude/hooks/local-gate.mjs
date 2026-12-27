@@ -180,11 +180,34 @@ function dropHereStrings(command) {
   return out + command.slice(from);
 }
 
-/** Invocations, not mentions: heredoc bodies dropped, every quoted string emptied, a continued line joined. */
-const bareOf = (command) =>
-  dropHereStrings(dropHeredocs(command))
-    .replace(QUOTED, '""')
-    .replace(/[\\`]\r?\n/g, "  ");
+/** Join escaped newlines before both tokenization and fast checks. A pair of backslashes
+ * leaves a literal backslash. Single quotes and shell comments keep their newlines. */
+function joinLines(text) {
+  if (!text.includes("\n")) return text;
+  let quote = "";
+  let start = 0;
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (!quote && c === "#" && (i === 0 || /[\s;|&()]/.test(text[i - 1]))) {
+      const end = text.indexOf("\n", i);
+      if (end === -1) break;
+      i = end;
+    } else if (quote !== "'" && (c === "\\" || c === "`")) {
+      const end = text[i + 1] === "\r" ? i + 2 : i + 1;
+      if (text[end] === "\n") {
+        out += text.slice(start, i);
+        start = end + 1;
+        i = end;
+      } else if (text[i + 1] === c || text[i + 1] === '"' || text[i + 1] === "'") i++;
+    } else if (c === quote) quote = "";
+    else if (!quote && (c === "'" || c === '"')) quote = c;
+  }
+  return out + text.slice(start);
+}
+
+/** Invocations, not mentions: heredoc bodies dropped and every quoted string emptied. */
+const bareOf = (command) => dropHereStrings(dropHeredocs(command)).replace(QUOTED, '""');
 
 /**
  * The simple commands of `text`, best effort, each `{ at, words, orBefore }`: `at` is where its
@@ -500,7 +523,9 @@ export function launched(command) {
  * executor briefs alone (a blocked call is never routed through a wrapper).
  */
 export function verdict(command, cwd, hookRepo, depth = 0) {
-  if (!command || command.includes("#allow-local-heavy")) return null;
+  if (!command) return null;
+  command = joinLines(command);
+  if (command.includes("#allow-local-heavy")) return null;
   // Match invocations, not mentions: drop heredoc bodies and quoted strings first.
   const bare = bareOf(command);
   const hit = HEAVY.find(([re]) => re.test(bare));
@@ -947,6 +972,8 @@ export function decide(input, hookRepo, env = process.env) {
     hookRepo,
     env,
   };
+  if (SHELLS.includes(call.tool) && typeof call.input.command === "string")
+    call.input = { ...call.input, command: joinLines(call.input.command) };
   for (const rule of RULES) {
     if (!rule.tools.includes(call.tool)) continue;
     const reason = rule.check(call);
@@ -961,10 +988,10 @@ export function decide(input, hookRepo, env = process.env) {
  * warns and lets the call run, and never costs the rules above. `load` replaces the import in tests.
  */
 export async function redMainExit(input, hookRepo, load = () => import("./red-main-gate.mjs")) {
-  const command = String(input?.tool_input?.command ?? "");
+  const command = joinLines(String(input?.tool_input?.command ?? ""));
   if (!SHELLS.includes(input?.tool_name) || !/\bgh\b/i.test(command) || !/\bmerge\b/.test(command)) return 0;
   try {
-    return (await load()).redMainHook(input, hookRepo);
+    return (await load()).redMainHook({ ...input, tool_input: { ...input.tool_input, command } }, hookRepo);
   } catch (e) {
     process.stderr.write(`local-gate.mjs: the red-main gate did not load (${e?.message ?? e}); not checking main.\n`);
     return 0;

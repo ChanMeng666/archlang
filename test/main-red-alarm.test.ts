@@ -41,6 +41,11 @@ interface Scene {
   reds?: number[];
   /** Number of initial 502s from the issue list or the list of failed jobs. */
   issuesErrors?: number;
+  extra?: Array<{ number: number; user: { login: string }; body: string; pull_request?: object }>;
+  deleted?: number[];
+  nullData?: number[];
+  closed?: number[];
+  read?: number[];
   jobsErrors?: number;
 }
 
@@ -59,7 +64,7 @@ async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "not
     issues: {
       listForRepo: () => {
         if (issuesErrors-- > 0) badGateway();
-        return lists === null ? [] : [issue];
+        return [...(lists === null ? [] : [issue]), ...(o.extra ?? [])];
       },
       listComments: () => comments,
       createLabel: async () => {},
@@ -71,7 +76,8 @@ async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "not
         did = "opened";
         return { data: { number: 6 } };
       },
-      update: async () => {
+      update: async ({ issue_number }: { issue_number: number }) => {
+        o.closed?.push(issue_number);
         did = "closed";
       },
     },
@@ -85,6 +91,9 @@ async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "not
         ];
       },
       getWorkflowRun: async ({ run_id }: { run_id: number }) => {
+        o.read?.push(run_id);
+        if (o.nullData?.includes(run_id)) return { data: null };
+        if (o.deleted?.includes(run_id)) throw Object.assign(new Error("gone"), { status: 404 });
         const run = runs[run_id] ?? (run_id === 9 ? { status: "completed", conclusion } : undefined);
         if (!run) throw new Error("HTTP 502");
         return { data: { id: run_id, run_number: run_id, head_sha: "a".repeat(40), ...run } };
@@ -118,6 +127,11 @@ describe("main-red.yml: a red run", () => {
     const yml = workflow("main-red.yml").replaceAll("\r", "");
     expect(yml).toContain("\nconcurrency:\n  group: main-red\n  queue: max\n");
     expect(yml).not.toContain("cancel-in-progress: true");
+    expect(yml).not.toMatch(/^\s*cancel-in-progress:\s*true\b/m);
+    expect(yml).toContain(
+      "https://github.blog/changelog/2026-05-07-github-actions-concurrency-groups-now-allow-larger-queues",
+    );
+    expect(yml).toMatch(/^ {4}timeout-minutes: [1-9]\d?$/m);
   });
 
   it("retries a 502 listing issues before deciding whether to open or comment", async () => {
@@ -168,6 +182,53 @@ describe("main-red.yml: a red run", () => {
 });
 
 describe("main-red.yml: a green run closes the issue", () => {
+  it("closes all eligible bot issues and considers each issue independently", async () => {
+    const issue = (number: number, run: number) => ({
+      number,
+      user: BOT,
+      body: "<!-- archlang-main-red -->\n" + url(run),
+    });
+    const extra = [
+      issue(6, 2),
+      issue(7, 10),
+      issue(8, 3),
+      { ...issue(9, 1), user: { login: "someone" } },
+      { ...issue(10, 1), pull_request: {} },
+    ];
+    const closed: number[] = [];
+    await alarm({ step: CODE, extra, runs: { 1: red, 2: green, 10: red, 3: red }, closed });
+    expect(closed).toEqual([5, 6, 8]);
+    closed.length = 0;
+    await alarm({ step: CODE, extra, runs: { 2: green, 10: green, 3: green }, closed });
+    expect(closed).toEqual([6, 7, 8]);
+  });
+
+  it("ignores deleted historical runs but requires a current green and checks surviving reds", async () => {
+    expect(await closes({ step: CODE, deleted: [1] })).toBe(true);
+    expect(await closes({ step: CODE, deleted: [9], runs: { 1: green } })).toBe(false);
+    expect(await closes({ step: CODE, nullData: [1] })).toBe(false);
+    expect(
+      await closes({ step: CODE, deleted: [1], comments: [{ user: BOT, body: url(10) }], runs: { 10: red } }),
+    ).toBe(false);
+  });
+
+  it("reads only run links on this repository and host, including attempts", async () => {
+    const read: number[] = [];
+    const comments = [
+      {
+        user: BOT,
+        body: [
+          url(2).replace("owner", "other"),
+          url(3).replace("repo", "repo-fork"),
+          url(4).replace("github.com", "elsewhere.test"),
+          url(5).replace("owner/repo", "Owner/Repo") + "/attempts/2",
+        ].join(" "),
+      },
+    ];
+    expect(await closes({ step: RECORDS, runs: { 1: green, 5: green }, comments, read })).toBe(true);
+    expect(read.sort()).toEqual([1, 5, 9]);
+  });
+
   it("compares push run numbers even when ids and completion order disagree", async () => {
     const newer = { 1: { ...red, run_number: 10 } };
     expect(await closes({ step: CODE, runs: newer })).toBe(false);

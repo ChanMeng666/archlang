@@ -296,18 +296,20 @@ function rollout(which: (method: string) => string | null, instructions = "archl
 }
 
 it.each([null, ""])(
-  "fails normally when an old Worker has no build ID (%s), sharing one rollout wait across RPCs",
+  "fails normally when an old Worker has no build ID (%s), with a bounded rollout wait per RPC",
   async (id) => {
     vi.useFakeTimers();
     const calls = rollout(() => id);
     const result = smoke.run();
-    await vi.advanceTimersByTimeAsync(120_000);
+    await vi.advanceTimersByTimeAsync(360_000);
     const { exit, log } = await result;
     expect(exit).toBe(1);
     expect(log).toContain("FAIL  /mcp initialize");
     expect(log).toContain("the live Worker has no build ID yet");
     expect(log).toContain("3/6 checks passed");
-    expect(calls).toHaveLength(27); // 25 for initialize, then one each for tools/list and tools/call.
+    expect(calls).toHaveLength(75);
+    for (const rpc of ["initialize", "tools/list", "tools/call"])
+      expect(calls.filter((c) => c === rpc)).toHaveLength(25);
   },
 );
 
@@ -320,6 +322,8 @@ it.each(["initialize", "tools/list", "tools/call"])("refuses a stale %s at an id
   const { exit, log } = await result;
   expect(exit).toBe(1);
   expect(log).toContain(otherId);
+  expect(log).toContain("line endings");
+  expect(log).toContain("dependencies");
   expect(log).toContain(buildId);
   expect(log).toContain("5/6 checks passed");
 });
@@ -344,9 +348,23 @@ it("limits stale responses even if the wall clock moves back during the rollout"
   const result = smoke.run();
   await vi.advanceTimersByTimeAsync(60_000);
   vi.setSystemTime(Date.now() - 60_000);
-  await vi.advanceTimersByTimeAsync(120_000);
+  await vi.advanceTimersByTimeAsync(300_000);
   expect((await result).exit).toBe(1);
-  expect(calls).toHaveLength(27);
+  expect(calls).toHaveLength(75);
+});
+
+it("gives each RPC its full window even after the drawing checks", async () => {
+  vi.useFakeTimers();
+  const attempts = new Map<string, number>();
+  const calls = rollout((rpc) => {
+    const n = (attempts.get(rpc) ?? 0) + 1;
+    attempts.set(rpc, n);
+    return n === 25 ? buildId : "f".repeat(64);
+  });
+  const result = smoke.run();
+  await vi.advanceTimersByTimeAsync(360_000);
+  expect((await result).exit).toBe(0);
+  expect(calls).toHaveLength(75);
 });
 
 it("a matching build cannot mask invalid MCP instructions", async () => {

@@ -18,7 +18,7 @@
  * likewise retries a wrong status or `Location`. A 200 whose BODY fails its assertion is a real
  * failure and is never retried on the expected build. During an MCP rollout the previous Worker
  * can still answer more than 50s after deployment. Retry stale RPCs and drawings 5s apart for
- * up to 120s. The three RPCs share one wait for the full build. Drawings keep their core-only pins.
+ * up to 120s. Each RPC has its own wait for the full build. Drawings keep their core-only pins.
  *
  * Exit codes: 0 all checks passed · 1 at least one check failed · 2 bad usage.
  */
@@ -39,6 +39,8 @@ const ATTEMPTS = 6;
 const RETRY_MS = 5000;
 /** How long the previous Worker may answer: as long as deploy-bridge.mjs's ARRIVE_CAP_MS. */
 const STUDIO_CAP_MS = 120_000;
+const MCP_HTTP_MS = 15_000;
+const MCP_WAITS = Math.floor(STUDIO_CAP_MS / RETRY_MS);
 const DOCS_SCRIPT_TIMEOUT_MS = 15_000;
 
 // ---------------------------------------------------------------------------
@@ -192,15 +194,17 @@ function trace(page, url, attempt, res) {
   );
 }
 
-async function fetchOk(url, init = {}, { page, timeoutMs } = {}) {
+async function fetchOk(url, init = {}, { page, timeoutMs, deadline } = {}) {
   let last = "no attempt made";
   let ray = "";
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    const budget = deadline === undefined ? timeoutMs : Math.min(timeoutMs, deadline - Date.now());
+    if (budget <= 0) throw new Error(`${last} (request deadline reached) at ${url}`);
     try {
       const res = await fetch(url, {
         redirect: "follow",
         ...init,
-        ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
+        ...(budget ? { signal: AbortSignal.timeout(budget) } : {}),
         headers: { "user-agent": "archlang-smoke/1", ...(init.headers ?? {}) },
       });
       const body = res.status === 200 ? await res.text() : undefined;
@@ -232,11 +236,11 @@ function docsPage(path, ...assertions) {
   return checkedRoute(path, [...assertions, docsScripts], path);
 }
 
-function checkedRoute(path, assertions, tracePage) {
+function checkedRoute(path, assertions, tracePage, timeoutMs) {
   return {
     name: path,
     run: async (base) => {
-      const { res, body } = await fetchOk(base + path, {}, { page: tracePage });
+      const { res, body } = await fetchOk(base + path, {}, { page: tracePage, timeoutMs });
       const ctx = { base, path, notes: [] };
       for (const assert of assertions) await assert(body, res, ctx);
       return ctx.notes;
@@ -729,7 +733,7 @@ async function shortLinkChecks() {
 // ---------------------------------------------------------------------------
 
 /** A JSON-RPC POST to /mcp, with the Accept header Streamable HTTP requires. */
-function mcpCall(worker, name, method, params, ...assertions) {
+function mcpCall(buildId, name, method, params, ...assertions) {
   return {
     name,
     run: async (base) => {
@@ -740,25 +744,30 @@ function mcpCall(worker, name, method, params, ...assertions) {
       };
       // Each stateless POST can reach a different edge. Only judge its reply once the
       // upload matches. A node predating this header can never prove the new build.
-      for (;;) {
-        const { res, body } = await fetchOk(`${base}/mcp`, init, { timeoutMs: 15_000 });
+      const end = Date.now() + STUDIO_CAP_MS;
+      let reportedMissing = false;
+      for (let attempt = 0; ; attempt++) {
+        const { res, body } = await fetchOk(`${base}/mcp`, init, {
+          timeoutMs: MCP_HTTP_MS,
+          deadline: end + MCP_HTTP_MS,
+        });
         const live = res.headers.get("x-archlang-worker-build");
-        if (live === worker.id) {
+        if (live === buildId) {
           const ctx = { base, path: "/mcp", notes: [] };
           for (const assert of assertions) await assert(body, res, ctx);
           return ctx.notes;
         }
         if (live && !/^[0-9a-f]{64}$/.test(live)) throw new Error("invalid Worker build ID");
         const why = live ? `the live Worker serves build ${live}` : "the live Worker has no build ID yet";
-        const reason = `${why}, expected ${worker.id}`;
-        if (worker.deadline === undefined || (!live && !worker.reportedMissing)) {
+        const reason =
+          `${why}, expected ${buildId}` +
+          (live ? ". Different line endings or dependencies can change the local Worker build." : "");
+        if (attempt === 0 || (!live && !reportedMissing)) {
           process.stdout.write(`  WAIT  ${name} — ${reason}\n`);
-          if (!live) worker.reportedMissing = true;
+          if (!live) reportedMissing = true;
         }
         // Cap attempts as well as elapsed time, even if the system clock moves back.
-        worker.deadline ??= Date.now() + STUDIO_CAP_MS;
-        if (worker.waitsLeft === 0 || Date.now() + RETRY_MS > worker.deadline) throw new Error(reason);
-        worker.waitsLeft--;
+        if (attempt >= MCP_WAITS || Date.now() + RETRY_MS > end) throw new Error(reason);
         await sleep(RETRY_MS);
       }
     },
@@ -783,11 +792,15 @@ async function checkStudio(base, svgPath, want, deployed, kind = SVG_KIND) {
   let last;
   for (let attempt = 1; ; attempt++) {
     if (attempt > 1) {
-      if (Date.now() + RETRY_MS > end)
+      if (attempt > MCP_WAITS + 1 || Date.now() + RETRY_MS > end)
         throw new Error(`${last} on attempt ${attempt - 1}, after ${STUDIO_CAP_MS / 1000}s`);
       await sleep(RETRY_MS);
     }
-    const { body, res } = await fetchOk(base + svgPath, { cache: "no-cache" });
+    const { body, res } = await fetchOk(
+      base + svgPath,
+      { cache: "no-cache" },
+      { timeoutMs: MCP_HTTP_MS, deadline: end + MCP_HTTP_MS },
+    );
     contentType(kind.type)(body, res);
     header("cache-control", "max-age=300")(body, res);
     header("etag", '"')(body, res);
@@ -808,6 +821,7 @@ async function checkStudio(base, svgPath, want, deployed, kind = SVG_KIND) {
     let bytes;
     try {
       copy = await fetch(new URL(pinned, base).href, {
+        signal: AbortSignal.timeout(MCP_HTTP_MS),
         redirect: "manual",
         headers: { "user-agent": "archlang-smoke/1" },
       });
@@ -876,13 +890,13 @@ async function mcpChecks() {
   const studio = readFileSync(join(ROOT, "examples", "studio.arch"), "utf8");
   const svgPath = `/svg/${encodePlanHash(studio)}`;
   const dxfPath = `/dxf/${encodePlanHash(studio)}`;
-  const worker = { id: builtWorkerId(), waitsLeft: Math.floor(STUDIO_CAP_MS / RETRY_MS) };
-  process.stdout.write(`smoke: expected Worker build SHA-256 ${worker.id}\n`);
+  const buildId = builtWorkerId();
+  process.stdout.write(`smoke: expected Worker build SHA-256 ${buildId}\n`);
   return [
     // The root README is markdown for agents, not a search result.
-    route("/", contentType("text/markdown"), header("x-robots-tag", "noindex")),
+    checkedRoute("/", [contentType("text/markdown"), header("x-robots-tag", "noindex")], undefined, MCP_HTTP_MS),
     mcpCall(
-      worker,
+      buildId,
       "/mcp initialize",
       "initialize",
       { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "archlang-smoke", version: "1" } },
@@ -896,7 +910,7 @@ async function mcpChecks() {
         ctx.notes.push(`server ${r.serverInfo.version}, protocol ${r.protocolVersion}`);
       },
     ),
-    mcpCall(worker, "/mcp tools/list", "tools/list", {}, (body, _res, ctx) => {
+    mcpCall(buildId, "/mcp tools/list", "tools/list", {}, (body, _res, ctx) => {
       const names = (rpcResult(body).tools ?? []).map((t) => t.name);
       for (const need of ["compile", "describe", "lint", "validate", "link", "read_me"]) {
         if (!names.includes(need)) throw new Error(`tools/list lacks ${need} (has ${names.join(", ")})`);
@@ -920,7 +934,7 @@ async function mcpChecks() {
     },
     // The URL an agent is given is the one that was just checked: `link` names it, at this origin.
     mcpCall(
-      worker,
+      buildId,
       "/mcp link names the DXF download",
       "tools/call",
       { name: "link", arguments: { source: studio } },
