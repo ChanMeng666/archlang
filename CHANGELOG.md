@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The compiler now checks the codes for `keep` errors and warnings and intent violations against the diagnostic catalogue at build time. Their messages and JSON field order are unchanged.
 - In the repository only: Biome now rejects descending selector specificity in the playground stylesheets and the `<arch-plan>` demo. Their base styles now precede the more specific rules.
 - The text output of `archlang context --for rules,start` now suggests an optional `score --taste` review for multi-storey or residential plans after `lint` is clean and before delivery.
+- The walk map keeps the terrace in view and says when outdoor surfaces could only be drawn in part. Revisiting a storey reuses its clipped surfaces.
+- `impact` reports an incomplete comparison of unassigned floors when it cannot trace the empty floor across a split or join.
+- The fix for `W_STAIR_NO_VOID` now says where to open the floor on a storey the stair passes without stopping.
 
 ## [1.80.0] - 2026-12-27
 

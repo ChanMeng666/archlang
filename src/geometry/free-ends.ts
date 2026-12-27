@@ -20,7 +20,7 @@
  * **Standing walls beside a demolished one.** A wall taken down ran into the walls that stay, so its ends look
  * at them too, as they are drawn. A standing wall never looks at a demolished one. But an end that carries on in
  * line from a standing wall's own free end stops on that end ({@link carriesOn}): the dashes begin where it stops.
- * The standing end has to be FREE for that, which ADR 0027's sentence does not say: one that keeps its cap, such as
+ * As ADR 0027 § Free ends specifies, the standing end must be free. One that keeps its cap, such as
  * for an exterior wall of the storey below that starts under that cap, is drawn half its thickness into the
  * demolished wall. The demolished end then runs into it as into any other wall, and keeps its own cap.
  *

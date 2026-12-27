@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `WalkFloor.outdoorFaces()` reuses its first clipping result. The optional `outdoorOmission()` returns the bounds of all candidate dry tops in µm when the locator could not draw them all.
+
 ## [0.18.0] - 2026-12-27
 
 The peer range stays `^1.76.0`. What changes though the plan does not: the facts line of a replay in a plan with halls,
