@@ -11,6 +11,7 @@ import { describeLevel, describe as describePlan } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
 import { sha256 } from "../../../test/helpers/digest.js";
 import { adaptPlan, buildMesh, type Mesh3D, partShell, prism, type Shell, t0LocalParts } from "../src/index.js";
+import { overlapArea, overlapTest, overlapWith } from "../src/scene3d/overlap.js";
 import { openEdges, signedVolume as volume } from "../src/node.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 import { inside, type V3 } from "./probe.js";
@@ -530,3 +531,158 @@ describe("Mesh3D determinism and budget", () => {
  * arrays from f100a6fd5 reproduces the old mesh (8,396 triangles, now 8,700).
  */
 const LANEWAY_MESH_SHA256 = "5dd84e1430e71d0c44a81a33a572474e8e59d96705b12cf4a26e9a187f84dc32";
+
+describe("floor overlap area and separation (RM9.644)", () => {
+  const plan = (rooms: string) =>
+    adapted(`plan "Rooms" {
+    wall exterior thickness 100 { (0,0) (4000,0) }
+    ${rooms}
+  }`);
+  function finish(mesh: Mesh3D, id: string, base: number, area: number) {
+    const floor = mesh.nodes.find((n) => n.key === `L1/floor:${id}`);
+    if (!floor) throw new Error(`missing floor ${id}`);
+    const ys = floor.shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1));
+    expect(new Set(ys)).toEqual(new Set([base, base + 5000]));
+    expect(floor.shells.reduce((sum, s) => sum + volume(s), 0) / 5000 / 1e6).toBeCloseTo(area, 4);
+  }
+
+  it("compares the integer intersection with 1 cm² before rounding the warning", () => {
+    const shared = overlapWith();
+    const over = overlapTest();
+    for (const [x, area, lift] of [
+      [1990.001, 99_990_000, 0],
+      [1990, 100_000_000, 0],
+      [1989.999, 100_010_000, 500],
+    ] as const) {
+      const r = plan(`room id=a at (0,0) size 2000x2550
+        room id=b at (${x},2540) size 3000x2000`);
+      const [a, b] = r.scene.levels[0]!.floors.map((f) => f.polygon);
+      expect(overlapArea(a!, b!)).toBe(area);
+      expect(shared(b!, a!)).toBe(area);
+      expect(over(a!, b!)).toBe(lift > 0);
+      expect(r.warnings.map((w) => w.message)).toEqual(
+        lift
+          ? [
+              "Rooms a and b overlap by 100 mm²; b's floor is lifted 0.5 mm above a's so the two never draw in the same plane.",
+            ]
+          : [],
+      );
+      const mesh = buildMesh(r.scene);
+      finish(mesh, "a", 0, 5_100_000);
+      finish(mesh, "b", lift, 6_000_000);
+      expect(mesh.assumptions.filter((a) => a.rule === "floor-overlap-lift").map((a) => [a.id, a.value])).toEqual(
+        lift ? [["b", 0.5]] : [],
+      );
+    }
+  });
+
+  it("accepts a straight extra vertex but respects holes and notches", () => {
+    const box = {
+      outer: [
+        [0, 0],
+        [50, 0],
+        [100, 0],
+        [100, 100],
+        [0, 100],
+      ] as Array<[number, number]>,
+    };
+    expect(overlapArea(box, box)).toBe(10000);
+    expect(
+      overlapArea(box, {
+        ...box,
+        holes: [
+          [
+            [20, 20],
+            [80, 20],
+            [80, 80],
+            [20, 80],
+          ],
+        ],
+      }),
+    ).toBe(6400);
+    expect(
+      overlapArea(box, {
+        outer: [
+          [0, 0],
+          [100, 0],
+          [100, 50],
+          [50, 50],
+          [50, 100],
+          [0, 100],
+        ],
+      }),
+    ).toBe(7500);
+  });
+
+  it("reports the built difference for each pair of a three-way stack", () => {
+    const r = plan(`room id=a at (0,0) size 2000x2000
+      room id=b at (1000,0) size 2000x2000
+      room id=c at (1500,0) size 2000x2000`);
+    const mesh = buildMesh(r.scene);
+    for (const [id, base] of [
+      ["a", 0],
+      ["b", 500],
+      ["c", 1000],
+    ] as const)
+      finish(mesh, id, base, 4_000_000);
+    expect(mesh.assumptions.filter((a) => a.rule === "floor-overlap-lift").map((a) => [a.id, a.value])).toEqual([
+      ["b", 0.5],
+      ["c", 1],
+    ]);
+    expect(r.warnings.map((w) => w.message)).toEqual([
+      "Rooms a and b overlap by 2000000 mm²; b's floor is lifted 0.5 mm above a's so the two never draw in the same plane.",
+      "Rooms a and c overlap by 1000000 mm²; c's floor is lifted 1 mm above a's so the two never draw in the same plane.",
+      "Rooms b and c overlap by 3000000 mm²; c's floor is lifted 0.5 mm above b's so the two never draw in the same plane.",
+    ]);
+  });
+});
+
+describe("window rails in short cuts (RM9.644)", () => {
+  it("leaves visible glass, including with an inside face and projecting trim", () => {
+    for (const room of ["", "room id=r at (0,0) size 3000x2400"]) {
+      for (const [height, rail] of [
+        [20, 9.5],
+        [39, 19],
+        [40, 19.5],
+        [80, 39.5],
+        [81, 40],
+        [1200, 40],
+      ] as const) {
+        const { scene } = adapted(`plan "W" {
+          wall id=w exterior thickness 100 { (0,0) (3000,0) }
+          ${room}
+          window id=x on w at 1500 width 600 sill 900 head ${900 + height}
+        }`);
+        const mesh = buildMesh(scene);
+        const parts = mesh.nodes.filter((n) => n.kind === "window");
+        const bounds = (s: Shell) => {
+          const y = s.positions.filter((_, i) => i % 3 === 1).map((v) => v / 1000 - 900);
+          return [Math.min(...y), Math.max(...y)];
+        };
+        for (const s of parts.flatMap((n) => n.shells)) {
+          const [from, to] = bounds(s);
+          expect(from).toBeGreaterThanOrEqual(0);
+          expect(to).toBeLessThanOrEqual(height);
+        }
+        const glass = parts.find((n) => n.key === "L1/window:x:glass");
+        expect(glass?.shells.map(bounds)).toEqual([[0, height]]);
+        expect(volume(glass!.shells[0]!) / 1e9).toBeCloseTo(600 * height * 16, 3);
+        const frame = parts.find((n) => n.key === "L1/window:x:frame");
+        expect(frame?.shells.map(bounds)).toEqual([
+          [0, height],
+          [0, height],
+          [0, rail],
+          [height - rail, height],
+        ]);
+        expect(frame?.shells.some((s) => inside(s, [1500000, 900000 + height * 500, 0]))).toBe(false);
+        expect(mesh.assumptions.filter((a) => a.rule === "window-rails-reduced").map((a) => [a.id, a.value])).toEqual(
+          rail < 40 ? [["x", rail]] : [],
+        );
+        expect(mesh.assumptions.filter((a) => a.rule === "window-trim-omitted").map((a) => a.id)).toEqual(
+          room && rail < 20 ? ["x"] : [],
+        );
+        if (room && height >= 80) expect(parts.map((n) => n.part)).toContain("sill");
+      }
+    }
+  });
+});

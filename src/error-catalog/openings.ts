@@ -60,7 +60,7 @@ export const OPENINGS_ENTRIES = defineEntries({
   E_HEIGHT_RANGE: e(
     "A height is outside the range a storey can be built at.",
     "A `height`, `slab`, `clear`, `sill` or `head` clause, or a `roof`'s `eaves`, `ceiling` or `flat`, evaluated to a number no building has: zero or negative, not finite, or above 100 m. A clause value must lie in (0, 100 m]; a roof plane's derived height must lie in [−100 m, 100 m] (the lower bound is a terrain's ground bound): a steep `pitch` over a wide span or a long `overhang` is refused at its `pitch`, and a lining that a `slope` lifts past 100 m at its `slope`. A wall or a head at zero is not a low one, it is a missing one. A window `sill` of exactly 0 is the one exception and is legal — it means a floor-length window. **The range guards the ENDS, not the units:** heights are millimetres like every other number in the language, so `height 3` is three millimetres, is inside the range, and is accepted — the compiler will not guess that three metres was meant, because that would put a number in the datum the author never wrote.",
-    "Write the height in millimetres, or drop the clause (the fix does exactly that, unless the statement draws several elements from a computed height): a `height`, `sill` or `head` then inherits its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill — and a storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix: lower the clause value, or the `pitch` or `overhang` that derives the height.",
+    "Write the height in millimetres. Dropping a `height`, `sill` or `head` clause restores its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill. For an opening, the automatic fix can drop a lone height clause if the defaults fit. A storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix. Lower the clause value or the `pitch` or `overhang` that determines it.",
     "wall id=w1 exterior thickness 200 height 0 { (0,0) (4000,0) close }   # error: a wall with no height",
     "wall id=w1 exterior thickness 200 height 2700 { (0,0) (4000,0) close }   # fixed: 2700 mm",
   ),
@@ -73,7 +73,7 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   E_DATUM_LEVEL: e(
     "A `datum level` names no storey of the plan.",
-    "`datum level <n>` says which storey's finished floor is ±0, and `describe().heights[].elevation` is then measured from it. It must name a `level` the plan declares; a single-storey plan has no `level` blocks, and its one storey is already its datum. Like any error, it stops the compile until the line is fixed.",
+    "`datum level <n>` sets the finished floor of a declared `level` to ±0. `describe()` reports the lowest storey's elevation in `heights.elevation` and each declared storey's in `levels[i].heights.elevation`. Even a single `level` block can serve as the datum. With no `level` blocks, the only floor is already at ±0.",
     "Name a declared storey (its number, as its `level` header writes it), or delete the line.",
     'datum level 3   # error: the plan has no level 3\n  level 0 "Ground" { }\n  level 1 "Upper" { }',
     'datum level 1   # fixed: the upper storey is ±0\n  level 0 "Ground" { }\n  level 1 "Upper" { }',
@@ -102,7 +102,7 @@ export const OPENINGS_ENTRIES = defineEntries({
   E_OPENING_ABOVE_WALL: e(
     "An opening's head is above the wall it is cut in.",
     "A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head.",
-    "Lower the `head` to the wall's height (the fix does exactly that where the statement draws one opening), or raise the wall with `wall … height`.",
+    "Keep the `head` at or below the wall top and above the `sill`, or raise the wall with `wall … height`. The automatic fix can lower a written `head` to the wall top only for a single opening with a valid sill below that height.",
     "wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }\n  door id=d on w1 at 50% width 900 head 2400   # error: head above a 2200 wall",
     "wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }\n  door id=d on w1 at 50% width 900 head 2100   # fixed: the head is under the wall top",
   ),

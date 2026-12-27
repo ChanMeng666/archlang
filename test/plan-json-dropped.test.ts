@@ -5,7 +5,15 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { compile, planFromJson, planToJson, type PlanJsonDropped, type PlanJsonDroppedClause } from "../src/index.js";
+import {
+  compile,
+  describe as describePlan,
+  lint,
+  planFromJson,
+  planToJson,
+  type PlanJsonDropped,
+  type PlanJsonDroppedClause,
+} from "../src/index.js";
 import { cmdCompile } from "../src/cli/commands-render.js";
 import { type Args, makeNodeWorld, nodeIo, parseArgs } from "../src/cli/io.js";
 import { renderArtifact } from "../src/cli/serialize.js";
@@ -612,4 +620,93 @@ describe("the list cannot fall behind the language", () => {
     const kinds = BUILTIN_DEFS.map((d) => d.kind).sort();
     expect(kinds).toEqual([...PROJECTED, ...UNPROJECTED_KINDS].sort());
   });
+});
+
+describe("losing a wall pin or an explicit zone (RM9.648)", () => {
+  const wall = "wall id=w partition thickness 100 { (0,0) (4000,0) }";
+  const door = "door id=d at (2000,0) width 900 wall exterior";
+  const run = (body: string) => {
+    const src = `plan "p" {\n${body}\n}`;
+    const out = planToJson(src);
+    expect(out.json, JSON.stringify(out.diagnostics)).toBeDefined();
+    const read = planFromJson(JSON.parse(JSON.stringify(out.json)));
+    expect(read.diagnostics).toEqual([]);
+    const view = (s: string) => {
+      const drawing = compile(s);
+      expect(drawing.svg).toBeTruthy();
+      const facts = describePlan(s);
+      expect(facts.ok).toBe(true);
+      return { svg: drawing.svg, facts, warnings: drawing.diagnostics.map((d) => d.code) };
+    };
+    const before = view(src);
+    const after = view(read.source!);
+    const messages = (s: string) => lint(s).map(({ span: _span, ...rest }) => rest);
+    expect(messages(read.source!)).toEqual(messages(src));
+    return { dropped: out.dropped, before, after };
+  };
+
+  it.each(["door", "window", "opening"])("reports an unhosted %s that gains the partition", (kind) => {
+    const warning = `W_${kind.toUpperCase()}_OFF_WALL`;
+    for (const y of [0, 150, 151, 10000]) {
+      const { dropped, before, after } = run(`${wall}\n${kind} id=d at (2000,${y}) width 900 wall exterior`);
+      expect(dropped).toEqual([{ clause: "opening host", count: 1, ids: ["d"] }]);
+      expect(before.warnings).toEqual([warning]);
+      // The nearest segment hosts even outside its 150 mm on-wall tolerance.
+      expect(after.warnings).toEqual(y <= 150 ? [] : [warning]);
+      expect(after.svg).not.toBe(before.svg);
+      if (kind === "window") {
+        expect(before.facts.windows[0]!.facing).toBe(y === 10000 ? "S" : "E");
+        expect(after.facts.windows[0]!.facing).toBe(y <= 150 ? "N" : "S");
+      } else {
+        expect(before.facts.access.edges[0]!.hostWallId).toBeUndefined();
+        expect(after.facts.access.edges[0]!.hostWallId).toBe("w");
+      }
+    }
+  });
+
+  it("keeps no host without walls, and the same host with a satisfied pin", () => {
+    for (const body of [door, `${wall}\n${door.replace("exterior", "partition")}`]) {
+      const { before, after, dropped } = run(body);
+      expect(dropped).toBeUndefined();
+      expect(after).toEqual(before);
+    }
+  });
+
+  it("checks each local point and reports the qualified ids only on the affected floor", () => {
+    const src = `plan "p" {
+      component c() { ${wall} ${door} }
+      level 1 { ${wall} ${door.replace("exterior", "partition")} }
+      level 2 { place c() as a at (0,0) place c() as b at (10000,0) rotate 90 mirror x }
+    }`;
+    const out = planToJson(src);
+    expect(out.dropped?.filter((r) => r.clause === "opening host")).toEqual([
+      { clause: "opening host", count: 2, level: 2, ids: ["a.d", "b.d"] },
+    ]);
+  });
+
+  it.each(["place first", "zone first", "place only"])(
+    "records one explicit zone with the first label intact, %s",
+    (order) => {
+      const place = "place c() as a at (2000,0)";
+      const zone = 'zone a "庭院" { room id=b at (0,0) size 1000x1000 } zone a "Later" {}';
+      const lines =
+        order === "place only" ? place : order === "place first" ? `${place}\n${zone}` : `${zone}\n${place}`;
+      const { before, after, dropped } = run(`component c() { room id=r at (0,0) size 1000x1000 }\n${lines}`);
+      expect(before.svg).toBe(after.svg);
+      if (order === "place only") {
+        expect(dropped).toBeUndefined();
+        expect(after.facts).toEqual(before.facts);
+        return;
+      }
+      expect(dropped).toEqual([{ clause: "zone", count: 1, ids: ["a"] }]);
+      const first = before.facts.zones![0]!;
+      expect(first.label).toBe(order === "zone first" ? "庭院" : undefined);
+      expect(first.rooms).toEqual(order === "zone first" ? ["b", "a.r"] : ["a.r", "b"]);
+      expect(first.floor_area_m2).toBe(2);
+      expect(after.facts).toEqual({
+        ...before.facts,
+        zones: [{ id: "a", path: "a", rooms: ["a.r"], room_count: 1, floor_area_m2: 1 }],
+      });
+    },
+  );
 });

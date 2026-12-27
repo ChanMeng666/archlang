@@ -47,6 +47,7 @@ export const ROOM_TYPE_TO_USE: Readonly<Record<RoomType, UseKind | null>> = /* @
 
 /** The `uses` tag(s) a `room_type` implies (empty for `Room` / unknown). */
 export function usesForRoomType(roomType: string): UseKind[] {
-  const u = (ROOM_TYPE_TO_USE as Record<string, UseKind | null | undefined>)[roomType];
+  if (!Object.hasOwn(ROOM_TYPE_TO_USE, roomType)) return [];
+  const u = ROOM_TYPE_TO_USE[roomType as RoomType];
   return u ? [u] : [];
 }

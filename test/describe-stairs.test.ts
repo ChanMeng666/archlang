@@ -55,6 +55,82 @@ ${height === null ? "" : `  height ${height}\n`}  wall id=shell exterior thickne
   }
 }`;
 
+suite("continuous floor at a stair landing", () => {
+  it.each([
+    "circle at (4000,4000) radius 3000",
+    "polygon (1000,1000) (7000,1000) (7000,4000) arc (1000,4000) radius 3000 cw",
+  ])("reads the true curve of room %s, including a shortfall of one millimetre", (shape) => {
+    // The farther side of the band is x=5326. The circle ends there at
+    // y=4000 + sqrt(3000² - 1326²) = 6691.045... mm.
+    for (const [y, clear] of [
+      [3690, 1000],
+      [3691, 1000],
+      [3692, 999],
+    ] as const) {
+      const src = `plan "Round" {
+  room ${shape}
+  stair at (4576,${y}) size 1000x2000 dir up
+}`;
+      const d = describe(src, { facts: ["clearances"] });
+      expect(d.ok).toBe(true);
+      expect(d.clearances!.stairs![0]!.landings[0]!.clear_mm).toBe(clear);
+      const ds = lint(src).filter((d) => d.code === "W_STAIR_NO_LANDING");
+      expect(ds.map((d) => d.message)).toEqual(clear === 1000 ? [] : [expect.stringContaining("1 mm short")]);
+    }
+  });
+
+  it("finds the first gap between the curve and a deck inside the band", () => {
+    // The deck covers x >= 5500. Where it meets the circle the floor reaches
+    // y = 4000 + sqrt(3000² - 1500²) = 6598.076... mm, 998 mm from the step.
+    const src = `plan "Round" {
+  room circle at (4000,4000) radius 3000
+  stair at (5050,3600) size 1000x2000 dir up
+  outdoor deck at (5500,5600) size 1500x1400
+}`;
+    const clear = (plan: string) =>
+      describe(plan, { facts: ["clearances"] }).clearances!.stairs![0]!.landings[0]!.clear_mm;
+    expect(clear(src)).toBe(998);
+    expect(clear(src.replace("5500", "5490"))).toBe(1000);
+  });
+
+  it("stops at the split between two circular floors", () => {
+    const src = `plan "Pair" {
+  room circle at (2200,4000) radius 3000
+  room circle at (5800,4000) radius 3000
+  stair at (3500,3600) size 1000x2000 dir up
+}`;
+    // Both circles meet at x=4000, y=4000 + sqrt(3000² - 1800²) = 6400.
+    expect(describe(src, { facts: ["clearances"] }).clearances!.stairs![0]!.landings[0]!.clear_mm).toBe(800);
+  });
+
+  it.each([400, 500, 600, 999, 1000])("measures %i mm from either end of the flight", (depth) => {
+    for (const dir of ["up", "down"]) {
+      const up = dir === "up";
+      const src = `plan "Floor" {
+  room at (0,${up ? 0 : 1000 - depth}) size 4000x${(up ? 4000 : 3000) + depth} label "厅"
+  stair at (1000,1000) size 1000x3000 dir ${dir}
+}`;
+      const d = describe(src, { facts: ["clearances"] });
+      expect(d.ok).toBe(true);
+      expect(d.clearances!.stairs![0]!.landings).toEqual([
+        { end: up ? "foot" : "head", need_mm: 1000, clear_mm: depth, by: depth < 1000 ? { kind: "no-floor" } : null },
+      ]);
+      const messages = lint(src)
+        .filter((x) => x.code === "W_STAIR_NO_LANDING")
+        .map((x) => x.message);
+      expect(messages).toEqual(
+        depth === 1000
+          ? []
+          : [
+              expect.stringContaining(
+                `the floor ends ${depth} mm past the ${up ? "bottom" : "top"} step, where a landing as long as the flight is wide needs 1000 mm (${1000 - depth} mm short)`,
+              ),
+            ],
+      );
+    }
+  });
+});
+
 suite("describe --facts stairs: real stairs", () => {
   it("a straight flight: examples/two-storey, the riser on the storey it climbs from only", () => {
     const s = stairsOf(EXAMPLE_FILES["two-storey.arch"]!, { world: EXAMPLES_WORLD });

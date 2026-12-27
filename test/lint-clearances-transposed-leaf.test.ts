@@ -5,7 +5,7 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { applyFixes, type Diagnostic, lint } from "../src/index.js";
+import { applyFixes, compile, type Diagnostic, lint } from "../src/index.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../src/fixtures-catalog.js";
 
 const of = (src: string, code: string, profile?: string): Diagnostic[] =>
@@ -72,6 +72,20 @@ suite("W_FOOTPRINT_TRANSPOSED (PS2.11c)", () => {
     const fixed = applyFixes(src, ds[0]!.fixes!, { maxApplicability: "maybe-incorrect" }).output;
     expect(fixed).toContain("size 400x700");
     expect(of(fixed, T)).toEqual([]);
+  });
+
+  it("keeps a leading decimal separate from size when the swap prints whole millimetres", () => {
+    const src = lounge("furniture wc against wall shell segment 3 offset 2500 size.7mx.4m in r");
+    expect(compile(src).diagnostics).toEqual([]);
+    const ds = of(src, T);
+    expect(ds).toHaveLength(1);
+    const fixes = ds[0]!.fixes!;
+    expect(fixes[0]!.applicability).toBe("maybe-incorrect");
+    const fixed = applyFixes(src, fixes, { maxApplicability: "maybe-incorrect" }).output;
+    expect(fixed).toBe(src.replace("size.7mx.4m", "size 400x700"));
+    expect(compile(fixed).diagnostics).toEqual([]);
+    const before = lint(src).map((d) => d.code);
+    expect(lint(fixed).map((d) => d.code)).toEqual(before.filter((c) => c !== T));
   });
 
   it("the fix is written from the size as drawn on the grid, and only when that is the catalogue's", () => {
