@@ -23,5 +23,6 @@
  * tarball (`files` in package.json). Nothing changes for a consumer of `dist/index.js`, which exports
  * the same values from the same code.
  */
+export { closedGroundNote } from "../site-shared/closed-ground-note.js";
 export { compileWithWalks, playgroundCaptions } from "./compile-walks.js";
 export { describeLevel, describeWithoutClearHeights } from "./describe.js";

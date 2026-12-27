@@ -139,6 +139,9 @@ export interface AccessGraph {
   /** The street/path check ran out of work. Doors onto walkable ground still count as ways in,
    *  even where barriers might shut that ground off. Water is still checked. */
   closed_ground_omitted?: "budget";
+  /** With no street or path drawn, the wall or floor work limit left courtyard access
+   *  uncertain. A door onto a courtyard can still count as an entrance. */
+  walled_courts_omitted?: "budget";
 }
 
 /**
@@ -314,6 +317,7 @@ export function buildDoorAccessGraph(
   // Reading the edges above triggers the lazy ground check only for doors that need it.
   const omitted = ground.closedGroundOmitted;
   if (omitted) graph.closed_ground_omitted = omitted;
+  if (ground.walledCourtsOmitted) graph.walled_courts_omitted = ground.walledCourtsOmitted;
   return graph;
 }
 

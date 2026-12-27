@@ -93,6 +93,8 @@ export interface CriterionResult {
 
 export interface TasteCriterionDef {
   id: string;
+  /** Which storeys supply the entrance facts this criterion uses, if any. */
+  entrances?: "lowest" | "building";
   weight: number;
   /** An upper bound on the work {@link judge} counts; charged before it runs. */
   cost(storeys: readonly TasteStorey[]): number;
@@ -255,6 +257,7 @@ function depthsOf(s: TasteStorey, work: Work): Map<string, number | null> {
 
 const R3: TasteCriterionDef = {
   id: "R3",
+  entrances: "lowest",
   weight: 1,
   // names (V) + depths (access nodes) + the use scan (V) + the pairs (P·B), per judged storey.
   cost: (storeys) =>
@@ -515,6 +518,7 @@ function totalDepths(s: TasteStorey, work: Work): Map<string, number> {
 
 const R14: TasteCriterionDef = {
   id: "R14",
+  entrances: "lowest",
   weight: 1,
   // names (V) + the graph and walks ((V + 2)·(V + 1 + 2E) bounds E + (V + 1 + 2E) + V + V·(V + 1
   // + 2E)) + the ranks (V²) + the common-room scan (V), on the one judged storey.
@@ -2147,6 +2151,7 @@ function r38Pick(storeys: readonly TasteStorey[], work: Work): Array<{ s: TasteS
  */
 const R38: TasteCriterionDef = {
   id: "R38",
+  entrances: "building",
   weight: 1,
   // Per storey: the rooms twice (the dwelling reading, the plan-wide counts); with a way in, the
   // rooms twice more (the names, the use map), the edges three times (the opening scan, the door
