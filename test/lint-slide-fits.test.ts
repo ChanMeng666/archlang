@@ -54,6 +54,23 @@ door pocket on w at 800 width 900 slide left`);
     expect(other!.fixes).toBeUndefined();
   });
 
+  it("quotes the same whole-millimetre deficits in the message and hint on either side", () => {
+    const src = pocket(1500).replace("at 800", "at 502.1");
+    // 950 required, 52.1 and 547.9 available, rounded down as in the message.
+    for (const [side, short, other] of [
+      ["left", 898, 403],
+      ["right", 403, 898],
+    ] as const) {
+      const [d] = runs(src.replace("slide left", `slide ${side}`));
+      expect(d!.message).toContain(`(${short} mm short)`);
+      expect(d!.hints?.[0]).toContain(`The ${side} run is ${short} mm short`);
+      expect(d!.hints?.[0]).toContain(`run is ${other} mm short.`);
+    }
+    const [almost] = runs(pocket(2199.9));
+    expect(almost!.hints?.[0]).toContain("the right run is 1 mm short");
+    expect(almost!.fixes).toBeUndefined();
+  });
+
   it.each([2200, 2201])("the quoted reversal and the edit both clear the warning at %i mm", (length) => {
     const src = pocket(length);
     const [d] = runs(src);

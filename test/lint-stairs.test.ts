@@ -238,6 +238,58 @@ suite("W_STAIR_NO_LANDING", () => {
     `The stair in the middle of the plan has no landing at its foot: the floor ends ${mm} mm past the bottom step, where a landing as long as the flight is wide needs 1000 mm (${1000 - mm} mm short).`;
   const landing = (src: string) => describePlan(src, { facts: ["clearances"] }).clearances!.stairs![0]!.landings[0];
 
+  const passage = (second: string, connector = "opening", width = 1400) => `plan "Passage" {
+  room id=a at (100,100) size 4000x4700
+  room id=b ${second} size 4000x3200
+  wall id=w partition thickness 100 { (100,4850) (4100,4850) }
+  ${connector} at (2100,4850) width ${width} wall w
+  stair at (1600,1100) size 1000x3000 dir up
+}`;
+
+  it("continues the floor through a cased opening between rooms drawn to either face or to the centreline", () => {
+    const faces = passage("at (100,4900)");
+    const centre = passage("at (100,4850)").replace("x4700", "x4750");
+    for (const src of [faces, centre, passage("below a gap 100"), passage("below a gap 100", "opening", 500)]) {
+      expect(landing(src)).toEqual({ end: "foot", need_mm: 1000, clear_mm: 1000, by: null });
+      expect(of(src, "W_STAIR_NO_LANDING")).toEqual([]);
+    }
+  });
+
+  it("counts only the clear width and wall thickness, leaving closed leaves solid", () => {
+    // The step is at 4100. The two faces are 700 and 800 mm away.
+    const gap = passage("below a gap 101");
+    expect(landing(gap)).toMatchObject({ clear_mm: 800, by: { kind: "no-floor" } });
+    expect(of(gap, "W_STAIR_NO_LANDING")[0]!.message).toContain("200 mm short");
+    for (const src of [passage("below a gap 100", "opening", 499), passage("at (100,4900)", "door")]) {
+      expect(landing(src)).toMatchObject({ clear_mm: 700, by: { kind: "wall", id: "w" } });
+      expect(of(src, "W_STAIR_NO_LANDING")[0]!.message).toContain("300 mm short");
+    }
+  });
+
+  it("uses the actual jambs and faces on a sloping partition", () => {
+    // A 3:4 slope puts the faces of this 120 mm wall 75 mm each side vertically.
+    const src = `plan "Oblique" {
+  room polygon (100,100) (4100,100) (4100,6275) (100,3275)
+  room polygon (100,3425) (4100,6425) (4100,8100) (100,8100)
+  wall id=w partition thickness 120 { (100,3350) (4100,6350) }
+  opening at (2100,4850) width 1400 wall w
+  stair at (1600,1100) size 1000x3000 dir up
+}`;
+    expect(landing(src)?.clear_mm).toBe(1000);
+    expect(of(src, "W_STAIR_NO_LANDING")).toEqual([]);
+    expect(landing(src.replace("width 1400", "width 600"))?.by).toMatchObject({ kind: "wall" });
+  });
+
+  it("still declines a curved wall even at a cased opening", () => {
+    const src = passage("at (100,4900)")
+      .replace("(100,4850) (4100,4850)", "(100,5050) arc (4100,5050) radius 10100 cw")
+      .replace("opening at (2100,4850) width 1400 wall w", "opening on w at 50% width 1400");
+    expect(landing(src)?.clear_mm).toBeNull();
+    expect(of(src, "W_STAIR_NO_LANDING")).toEqual([]);
+    const stairs = lintCoverage(src)!.families.find((f) => f.family === "stairs")!;
+    expect(stairs.skipped?.map((s) => s.reason)).toContain("curved-landing-wall");
+  });
+
   it("measures joined rooms, stopping at the first gap even if there is floor at the midpoint", () => {
     const floor = (extra: string) => `plan "Floor" {
   room at (0,0) size 4000x4400 label "厅"

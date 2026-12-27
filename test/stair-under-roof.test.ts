@@ -207,6 +207,15 @@ suite("a stair and its void", () => {
     const read = stairsUnderRoof(upper, carrier(storeys)(1), arriving, undefined, storeys, cells);
     expect(read.get(arriving[0]!.v)).toMatchObject({ pastBy: "void", byVoid: [{ mm: 500 }] });
 
+    // Only the distant arm runs outside the roof. The cell over the stair is covered.
+    const arm = "void polygon (1000,2000) (9000,2000) (9000,4000) (5000,4000) (5000,3000) (1000,3000)";
+    expect(findings(src(arm))).toEqual([`${LOW}@s`]);
+    expect(underRoof(src(arm), 1).s).toEqual(height);
+    // The cell that overlaps the stair itself runs outside the roof in this version.
+    const partial = "void at (1000,2000) size 8000x1000";
+    expect(underRoof(src(partial), 1).s).toEqual({ omitted: "partly-uncovered" });
+    expect(findings(src(partial))).toEqual([]);
+
     // A separate low opening, and an L whose box overlaps but whose cells only touch.
     for (const hole of [
       "void at (1000,2000) size 3000x1000\n    void at (1000,500) size 3000x1400",

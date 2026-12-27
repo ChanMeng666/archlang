@@ -30,8 +30,8 @@
  * `roof-outline`, the reason `describe --facts headroom` gives a room there (`settledOver`). One two carried
  * roofs stand over (`overlapping-ceilings`), and one some of which no single carried surface covers, outside the
  * roof's ring, by another roof's eaves or under another roof (`partly-uncovered`), are named, not measured. The
- * run's VOID includes the whole opening if any of its cells overlaps the run. All its cells count for
- * the line ({@link StairUnderRoof.past}) and for what covers it, never for the heights.
+ * roof must cover the run and the cells of a void that overlap it. Only the floor-line check
+ * ({@link StairUnderRoof.past}) reads the rest of that opening. Heights use the run alone.
  *
  * Every ring read is charged to the caller's step meter before it runs, as the carried record charges its own.
  *
@@ -405,25 +405,29 @@ function covered(layers: RoofLayers, c: CarriedRoof, box: PlanBox): boolean {
 }
 
 /** The boxes of the run that climbs to `a`, and of the voids over it. */
-function regionOf(a: StairArrival, voids: readonly RVoid[]): { pieces: readonly BBox[]; holes: BBox[] } {
+function regionOf(a: StairArrival, voids: readonly RVoid[]) {
   const pieces = piecesOf(a.run);
   charge(voids.length);
   const cells = voids.reduce((n, v) => n + (v.parts?.length ?? 1), 0);
-  charge(pieces.length + 2 * cells);
+  charge(pieces.length + 3 * cells);
   charge(pieces.length * cells);
   // A redraw supplies the cells separately (voidPieces), with the same id as their opening.
   // A cut introduced by another corner must not detach the low end of that opening.
   const over = new Set<string>();
+  const holes: BBox[] = [];
   const parts = voids.flatMap((v) =>
     (v.parts ?? [v]).map(({ at, size }) => {
       const box = { x: at.x, y: at.y, w: size.w, h: size.h };
-      if (!over.has(v.id) && pieces.some((p) => shares(boxOf(p), boxOf(box)))) over.add(v.id);
+      if (pieces.some((p) => shares(boxOf(p), boxOf(box)))) {
+        over.add(v.id);
+        holes.push(box);
+      }
       return { id: v.id, box };
     }),
   );
-  const holes: BBox[] = [];
-  for (const { id, box } of parts) if (over.has(id)) holes.push(box);
-  return { pieces, holes };
+  const lineHoles: BBox[] = [];
+  for (const { id, box } of parts) if (over.has(id)) lineHoles.push(box);
+  return { pieces, holes, lineHoles };
 }
 
 /** The last flight of a climb, the edge it ends on and that edge as a segment, across the flight's width. */
@@ -444,8 +448,8 @@ export function readStairUnderRoof(
   voids: readonly RVoid[],
   cap: number,
 ): StairUnderRoof | { omitted: StairUnderRoofOmitted } | undefined {
-  const { pieces, holes: holesUsed } = regionOf(a, voids);
-  const region = [...pieces, ...holesUsed];
+  const { pieces, holes, lineHoles } = regionOf(a, voids);
+  const region = [...pieces, ...holes];
   let c: CarriedRoof | undefined;
   let outlined = false;
   for (const r of region) {
@@ -467,7 +471,7 @@ export function readStairUnderRoof(
   const lines = joined ? joined.lines.filter((l) => l.axis === (slope ? "y" : "x")) : c.lines;
   const pastOf = (rs: readonly BBox[]): PastLine[] =>
     lines.map((line) => ({ line, mm: reachPast(c, line, rs) })).filter((p) => p.mm > 0);
-  const [byStair, byVoid] = [pastOf(pieces), pastOf(holesUsed)];
+  const [byStair, byVoid] = [pastOf(pieces), pastOf(lineHoles)];
   const past = lines.filter((l) => [...byStair, ...byVoid].some((p) => p.line === l));
   // The head edge, across the flight's width, centred as the flight is drawn.
   const { flight, edge, head } = headOf(a.run);
@@ -572,7 +576,7 @@ export function readStairUnderRoof(
       : {}),
     ...(wingLined ? { wingLined } : {}),
     landsAlong,
-    voidExtends: holesUsed.some((h) => h.x < span[0] || h.y < span[1] || h.x + h.w > span[2] || h.y + h.h > span[3]),
+    voidExtends: holes.some((h) => h.x < span[0] || h.y < span[1] || h.x + h.w > span[2] || h.y + h.h > span[3]),
     wider: before > 0 || after > 0 || length(along) > breadth,
     wallBound: lo > section.lo || hi < section.hi || length(1 - square) > breadth,
     across,
