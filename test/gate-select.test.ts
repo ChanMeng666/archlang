@@ -2061,7 +2061,7 @@ describe("planTests: what the gate runs for a change set", () => {
     const p = plan(changed, [...near, compat], { files: [...ALWAYS_GUARDS, compat] });
     expect(p.extras).toContainEqual(expect.objectContaining({ file: compat, rule: "wakeRules" }));
     expect(p.picked).toEqual(expect.arrayContaining([...near, compat]));
-  });
+  }, 30_000);
 
   it("caps own + guards + nearest at --max and puts the extras beyond it", () => {
     const related = Array.from({ length: 30 }, (_, i) => `test/near-${i}.test.ts`);

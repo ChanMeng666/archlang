@@ -53,6 +53,7 @@
  *      tests whose expectations are written by hand, the snapshots and those named after a changed module that the
  *      rules above left out (`handTests`; within 60 recorded seconds, and besides them each changed module's nearest
  *      named test and up to 15 seconds of those its name starts). The ones that do not fit are named at the end.
+ *      `release-compat` runs beyond the cap for changes to .ts files reached from the public core entry or the test itself, including MCP tools.
  *      All of it is in `scripts/gate-select.mjs`.
  *      A changed module that decides the core's geometry also runs the 3D package's tests that hold a pinned value
  *      (`pins3d`; within 100 recorded seconds, the ones left out named at the end; RM9.602), and so does a changed module
