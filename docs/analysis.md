@@ -1632,11 +1632,15 @@ Opt-in like `stairs`; without `--facts` the key is absent and every other byte o
 storey's plan, each labelled with its height where a label fits. It also draws the roof's ridge, which
 has no label: on the roof's own storey, and on each storey above that the roof covers, over the rooms
 read under it. The overlay names omitted and `unlined` rooms with `W_HEADROOM_NOT_DRAWN` and changes no figure here.
-For `no-lining` and `slab-above-too-thick`, the overlay skips rooms that read as open to the sky
-(a terrace, a deck, a “Roof garden”). It names the others, including a “Winter garden”, if another room
-on the storey was measured under a finished roof lining, even within a single height band.
-For `no-lining` a hint quotes a known `clear_height` because
+For `no-lining`, the overlay skips rooms that read as open to the sky (a terrace, a deck, a “Roof garden”).
+It names the others, including a “Winter garden”, if another room on the storey was measured under a
+finished roof lining, even within a single height band. A hint quotes a known `clear_height` because
 that figure alone cannot tell you whether the storey's flat ceiling covers the room.
+
+For `slab-above-too-thick`, the overlay also names a terrace, veranda or deck when a lining's
+bounding box overlaps the room's box or a roof is carried up to the room from below. Without either,
+the open-air room is skipped. The hint suggests raising this level's `height` or reducing the `slab`
+on the level above. A known `clear` on this level restores the measurement but leaves `W_STOREY_TOO_LOW`.
 
 If no room was measured under a finished lining, the overlay still warns when the storey has a standing
 roof plane of its own or a roof carried up to a room from below. Bands under a carried roof's outer
@@ -1644,8 +1648,10 @@ surface give only upper limits, so this rule still applies. Even a pitched entra
 to warn that the hall is unmeasured. An eaves outline alone is insufficient. When an outline hides a
 roof below, the warning still identifies the outline (`roof-outline`), even under a slab that leaves
 no clear height. A lower roof that cannot be carried up keeps its `roof-not-carried` note too.
-Alongside the `no-lining` warnings, every round room or room with an arc edge that is not open air is named for its shape (`curved-room`).
-Otherwise a curved room is named only where a lining's box or a lower roof reaches it.
+The slab check comes before the shape check. A round room or a room with an arc edge therefore
+reads `slab-above-too-thick` when the slab prevents measurement. Otherwise, on a roofed storey with
+no measured lining, the overlay names each indoor curved room for its shape (`curved-room`).
+In other cases it names a curved room where a lining's box or a lower roof reaches it.
 
 Once the measurement runs out of steps, the remaining rooms read `budget`. The overlay warns about the budget
 where a lining's box or a lower roof may reach the room. It cannot tell which of those rooms lack a lining.
@@ -1791,8 +1797,9 @@ high the roof stands above the room.
   A roof on the room's own storey with planes and no lining ordinarily gives `no-lining`.
   If an eaves outline hides a roof that would otherwise be carried up, `roof-outline` takes the place
   of `no-lining` or `slab-above-too-thick` and `W_HEADROOM_NOT_DRAWN` points to the outline.
-  Other reasons such as `curved-room` keep their place. Where an unwritten storey height prevents
-  the carry, the outline hides no roof. A `polygon` roof does not carry.
+  The outline leaves a `curved-room` result alone. When a slab prevents measurement, even a round
+  room skips the shape check, so the blocking outline can replace the slab reason there too.
+  Where an unwritten storey height prevents the carry, the outline hides no roof. A `polygon` roof does not carry.
 - **The 0 m line.** Where the surface meets the floor, reported at its true position when the room
   reaches to within 1 mm of it. Floor past it is `no_headroom_m2`.
 - **Another roof at the eaves.** Where another roof of the lower storey stands against part of the

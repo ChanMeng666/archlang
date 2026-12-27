@@ -425,7 +425,48 @@ ${extra}}
     expect(room(written, "upper").bands!.under_1_m2).toBe(22.5);
   });
 
-  it("warns across the roofed storey for a thick slab, skipping open air and an outline alone", () => {
+  it("names a covered terrace when a slab prevents measurement and explains which levels to edit", () => {
+    const src = UNDER(1900)
+      .replace("slab 200", "slab 1900")
+      .replace("size 5300x4800", 'size 5300x4800 label "Covered terrace"');
+    expect(warnings(src)).toMatchObject([
+      {
+        level: 1,
+        message: expect.stringContaining('room "Covered terrace"'),
+        hints: [
+          expect.stringContaining("slab-above-too-thick"),
+          expect.stringContaining(
+            "Raise this level's `height` or reduce the `slab` on the level above. A known `clear`",
+          ),
+        ],
+      },
+    ]);
+    // All three edits restore the measurement. An explicit clear leaves the slab conflict.
+    const clear = src.replace("height 1900", "height 1900 clear 1750");
+    expect(compile(clear).diagnostics.map((d) => d.code)).toContain("W_STOREY_TOO_LOW");
+    for (const plan of [src.replace("height 1900", "height 2500"), src.replace("slab 1900", "slab 200"), clear]) {
+      expect(room(plan, "upper").floor_m2).toBe(22.5);
+      expect(warnings(plan)).toEqual([]);
+    }
+    const bareRoof = src.replace(" ceiling 800 slope 3/4", "");
+    expect(warnings(bareRoof).map((d) => d.level)).toEqual([2]);
+    // The lining ends at x = 5000. Just touching its box still leaves the deck uncovered.
+    const deck = src
+      .replace("Covered terrace", "Deck")
+      .replace("at (-150,-150) size 5300x4800", "at (5000,0) size 1500x1500");
+    expect(warnings(deck)).toEqual([]);
+    expect(warnings(deck.replace("(5000,0)", "(4999,0)"))).toMatchObject([{ level: 1 }]);
+  });
+
+  it("checks a slab before room curvature", () => {
+    const src = UNDER(1900).replace("at (-150,-150) size 5300x4800", "circle at (2500,2250) radius 1500");
+    const thick = src.replace("slab 200", "slab 1901");
+    expect(room(src, "upper").omitted).toBe("curved-room");
+    expect(room(thick, "upper").omitted).toBe("slab-above-too-thick");
+    expect(warnings(thick)).toMatchObject([{ level: 1, message: expect.stringContaining("slab") }]);
+  });
+
+  it("warns across the roofed storey for a thick slab, skipping uncovered open air and an outline alone", () => {
     const src = UNDER(1900)
       .replace("slab 200", "slab 1901")
       .replace(
@@ -461,10 +502,27 @@ ${extra}}
     expect(page.svg).not.toContain("A-CLNG-HGHT");
     expect(warnings(thick)).toMatchObject([{ level: 2, message: expect.stringContaining("slab") }]);
 
+    // There is no lining on this level. Both a carried lining and a carried outer roof cover the veranda.
+    const veranda = thick.replace(
+      "room id=loft at (-150,-150) size 5300x4800",
+      'room id=loft at (-150,-150) size 5300x4800 label "Veranda"',
+    );
+    for (const plan of [veranda, veranda.replace(" ceiling 800 slope 3/4", "")]) {
+      expect(warnings(plan).filter((w) => w.level === 2)).toMatchObject([
+        { message: expect.stringContaining('room "Veranda" on level 2: the slab above leaves no clear height') },
+      ]);
+    }
+
     // An outline that blocks the lower roof still points to the offending statement.
     for (const roof of ["roof overhang 300", "roof polygon (-400,-400) (5500,-400) (5500,5000) (-400,5000)"]) {
       const outlined = thick.replace("    room id=loft", `    ${roof}\n    room id=loft`);
       expect(middle(outlined)).toEqual({ id: "loft", omitted: "roof-outline" });
+      const round = outlined.replace(
+        "room id=loft at (-150,-150) size 5300x4800",
+        "room id=loft circle at (2500,2250) radius 1500",
+      );
+      expect(middle(round).omitted).toBe("roof-outline");
+      expect(middle(round.replace("slab 901", "slab 200")).omitted).toBe("curved-room");
       const warning = warnings(outlined).find((w) => w.level === 2)!;
       expect(warning.hints).toEqual([expect.stringContaining("roof-outline"), expect.stringContaining("no planes")]);
       const { span } = warning.relatedSpans![0]!;

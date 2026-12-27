@@ -256,7 +256,8 @@ function heightAt(p: Rectangle, u: number): number {
 }
 
 interface Storey {
-  /** The clear height of the storey when one stands above it (C5): no point reads higher. */
+  /** The reported clear height or the written height below another floor (C5), else infinity.
+   *  A slab leaving no clear height omits the room before this record or the curvature check is needed. */
   cap: number;
   patches: Patch[];
   /** Regions two patches share with positive area. */

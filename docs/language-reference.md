@@ -6357,14 +6357,17 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
   leaves out (`omitted` in `describe`), or draws with its 0.00 m lines only
   (its `unlined`), is named by [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn).
-  For `no-lining` and `slab-above-too-thick`, the overlay skips rooms that read as open to the sky.
-  It warns if another room on the storey was measured under a finished roof lining, even if no contour
-  crosses that room. For `no-lining` a hint quotes the storey's clear height when known. If no room was
-  measured under a lining, the overlay names indoor rooms with either reason and each indoor
-  `curved-room` when a standing roof has planes on the storey or a roof is
-  carried up to a room from below. Bands under the outer surface alone give only upper limits.
-  A level height or eaves outline alone does not count. On a storey with a measured lining, a curved
-  room is named only where a lining's box or a lower roof reaches it.
+  For `no-lining`, the overlay skips rooms that read as open to the sky. It names indoor rooms if
+  another room on the storey was measured under a finished roof lining, even without a contour.
+  A hint quotes the storey's clear height when known. For `slab-above-too-thick`, the overlay also
+  names open-air rooms such as a covered terrace where a lining's bounding box overlaps the room's
+  box or a lower roof is carried up to it. A slab that prevents measurement takes precedence over
+  `curved-room`.
+  If no room was measured under a lining, the overlay names indoor rooms with any of these three
+  reasons when a standing roof has planes on the storey or a roof is carried up to a room from below.
+  Bands under the outer surface alone give only upper limits. A level height or eaves outline alone
+  does not count. On a storey with a measured lining, a curved room is named only where a lining's
+  box or a lower roof reaches it.
   For `roof-outline` and `roof-not-carried`, a note points to the roof even if the slab above also
   prevents measurement. The drawn content is otherwise
   unchanged (only a DXF's handle seed and layer count, and a PDF's font subset and offsets, follow
