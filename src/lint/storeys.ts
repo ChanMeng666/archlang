@@ -184,7 +184,8 @@ export function buildingContexts(
               // A hillside entrance can put this floor at grade, but never bridge a storey of air
               // above a more distant roof. Only that case needs to look any further down.
               const ground = siteBlock(l.ir)?.ground;
-              if (ground !== undefined && ground === atMicron(datumElevationOf(l.ir) ?? l.ir.elevation)) return false;
+              if (ground !== undefined && atMicron(ground) === atMicron(datumElevationOf(l.ir) ?? l.ir.elevation))
+                return false;
               const hillside = ground === undefined && atGroundEntrance;
               for (let j = i - 1; j >= 0; j--) {
                 if (!spend(footprintCost[j]!)) return false;

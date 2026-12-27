@@ -415,6 +415,9 @@ suite("W_STAIR_NO_LANDING", () => {
     check(hillside("", entrance, "room at (0,0) size 1000x1000"), 0);
     check(hillside().replace("lawn", "planting"), 0);
     check(hillside("site { ground 5200 }", ""), 1000);
+    const fraction = hillside("site { ground 5200.0004 }", "").replace("height 2500", "height 2500.0004");
+    check(fraction, 1000);
+    check(fraction.replace("ground 5200.0004", "ground 5200.0006"), 0);
     check(hillside("site { ground 5199 }"), 0);
     check(hillside("datum level 1\n  site { street west ground 2700 }", ""), 1000);
     check(hillside("datum level 1\n  site { ground 2701 }", ""), 0);

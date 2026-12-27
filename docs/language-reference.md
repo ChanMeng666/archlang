@@ -3846,9 +3846,14 @@ Both halves matter, and both are invisible from the syntax:
   ground, so the answer is still the garage.
 - **Not an obstacle.** It contributes nothing to the navigation grid, and to only one
   clearance measure: a stair landing that stands on no room's floor stands on walkable
-  ground, as deep as that ground covers the middle half of the flight's width
-  (`W_STAIR_NO_LANDING`; every kind but `water`, the surface drawn last deciding where they
-  overlap).
+  ground, as deep as that ground covers the middle half of the flight's width.
+  [`W_STAIR_NO_LANDING`](error-codes.md#w_stair_no_landing) reads the last surface drawn
+  where they overlap. Water and planting beds cannot carry a landing. Above the lowest
+  storey, on levels numbered above 0, a lawn counts if the landing's middle lies over the
+  footprint of the storey immediately below or the floor matches the site's
+  [ground level](#the-datum-storey-and-the-ground-level) to the nearest 0.001 mm. With no
+  `ground` written, a storey with a ground entrance can also have a hillside lawn where
+  no lower storey reaches under the landing's middle.
 
 What a door opens onto does decide whether it is a way in. A door onto `water` is not one. Nor is a
 door onto ground closed off from the street, on a storey that draws a street or a path. No kind is
