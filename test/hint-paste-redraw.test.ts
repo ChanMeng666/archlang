@@ -376,3 +376,170 @@ describe("a redraw moves the landing with its risers (RM9.645)", () => {
     expect(codes(src.replaceAll(from, to))).toContain("W_STAIR_NO_LANDING");
   });
 });
+
+describe("alternatives for a block stair (RM9.645)", () => {
+  const steep = "W_STAIR_TOO_STEEP";
+  const high = "W_STAIR_RISER_TOO_HIGH";
+  const loop = (height: number, extra = "") => `plan "Lengths" {
+  height ${height}
+  for i in 0..2 {
+    stair dir up width 1000 {
+      flight at (i*6000,1000) size 1000x(1120+i*280)
+      landing at (i*6000,0) size 1000x1000
+      flight at (i*6000+1000,0) size 1400x1000
+    }
+  }
+  ${extra}
+}`;
+  const door = `wall id=m exterior thickness 200 { (-500,-100) (1500,-100) }
+  door at (500,-100) width 800 wall m on stair_1.landing`;
+
+  it.each([2800, 3000])("gives the unchecked runs of each iteration at height %i", (height) => {
+    const src = loop(height);
+    const ds = all(src);
+    expect(ds.map((d) => d.code)).toEqual([height === 2800 ? high : steep, high]);
+    const [one, two] = ds.map((d) => {
+      const hint = d.hints![0]!;
+      expect(hint).toContain("was not checked");
+      expect(hint).not.toContain("landing door");
+      return hint;
+    });
+    const first = /from 1120 mm to (\d+) mm/.exec(one!)![1]!;
+    const next = /from 1400 mm to (\d+) mm/.exec(two!)![1]!;
+    const last = /flight 2 .*?from 1400 mm to (\d+) mm/.exec(one!)![1]!;
+    expect([first, next, last]).toEqual([height === 2800 ? "1260" : "1540", "1540", "1540"]);
+    // Interpolate the two hinted first flights and use the longer second run for both.
+    const pasted = src
+      .replace("(1120+i*280)", `(${first}+i*${Number(next) - Number(first)})`)
+      .replace("1400x1000", `${last}x1000`);
+    expect(all(pasted)).toEqual([]);
+    const guarded = all(loop(height, door));
+    expect(guarded).toHaveLength(2);
+    for (const d of guarded) {
+      expect(d.hints![0]).toContain("landing door");
+      expect(d.hints![0]).toContain("was not checked");
+      expect(d.hints![0]).not.toMatch(/Lengthen|Redraw/);
+    }
+  });
+
+  it("runs out of room checks without mistaking a different stair's door for its own", () => {
+    const src = loop(
+      2800,
+      `wall id=m exterior thickness 200 { (-6500,-100) (-4500,-100) }
+  door at (-5500,-100) width 800 wall m on other.landing
+  stair id=other dir up width 1000 {
+    flight at (-6000,1000) size 1000x1680
+    landing at (-6000,0) size 1000x1000
+    flight at (-5000,0) size 1680x1000
+  }`,
+    )
+      .replace("0..2", "0..201")
+      .replaceAll("i*6000", "i*4200")
+      .replace("(1120+i*280)", "1120");
+    const ds = all(src);
+    expect(ds).toHaveLength(201);
+    const hint = ds[0]!.hints![0]!;
+    expect(hint).toContain("was not checked");
+    const first = /from 1120 mm to (\d+) mm/.exec(hint)![1]!;
+    const last = /from 1400 mm to (\d+) mm/.exec(hint)![1]!;
+    expect(all(src.replace("1000x1120", `1000x${first}`).replace("1400x1000", `${last}x1000`))).toEqual([]);
+  });
+
+  it("keeps the counted alternative when reducing the count would lower the landing onto a wall", () => {
+    const src = `plan "Counted" {
+  height 2800
+  wall interior thickness 100 height 1100 { (0,500) (1000,500) }
+  stair id=s dir up width 1000 {
+    flight at (0,1000) size 1000x1080 risers 6
+    landing at (0,0) size 1000x1000
+    flight at (1000,0) size 1540x1000 risers 8
+  }
+}`;
+    const [blocked, keep] = only(src, steep).hints!;
+    expect(blocked).toContain("Make room");
+    expect(codes(src.replace("risers 6", "risers 5"))).toContain("W_STAIR_NO_LANDING");
+    const length = /from 1080 mm to at least (\d+) mm/.exec(keep!)![1]!;
+    expect(length).toBe("1100");
+    settles(src, src.replace("1080", length), steep);
+  });
+
+  it.each([false, true])("keeps a zero-cost count on a fixed flight, middle %s", (middle) => {
+    const src = `plan "Fixed" {
+  height ${middle ? 4300 : 3000}
+  wall interior thickness 100 { (0,3450) (1000,3450) }
+  wall interior thickness 100 { ${middle ? "(2400,2240) (3400,2240)" : "(2460,0) (2460,1000)"} }
+  stair id=s dir up width 1000 {
+    flight at (0,1000) size 1000x1100 risers 6
+    landing at (0,0) size 1000x1000
+    flight at (1000,0) size 1400x1000 risers 6
+    ${middle ? "landing at (2400,0) size 1000x1000\n    flight at (2400,1000) size 1000x1180 risers 6" : ""}
+  }
+}`;
+    const hint = only(src, steep).hints![0]!;
+    const edits = [...hint.matchAll(/from `([^`]+)` to `([^`]+)`/g)];
+    expect(edits.map((m) => m[2])).toEqual([
+      "flight at (0,1000) size 1000x1320 risers 7",
+      "flight at (1000,0) size 1400x1000 risers 7",
+    ]);
+    let fixed = src;
+    for (const [, before, after] of edits) {
+      expect(fixed).toContain(before!);
+      fixed = fixed.replace(before!, after!);
+    }
+    settles(src, fixed, steep);
+  });
+
+  it("separates a shared component before editing a single climb", () => {
+    const block = `stair id=s dir up width 1000 {
+    flight at (0,1000) size 1000x1320 risers 7
+    landing at (0,0) size 1000x1000
+    flight at (1000,0) size 1600x1000 risers 6
+  }`;
+    const down = block.replace("dir up", "dir down");
+    const plan = (defs: string, first: string, second: string, last: string) => `plan "Shared" {
+  ${defs}
+  level 0 height 3000 { ${first} }
+  level 1 height 2800 {
+    wall interior thickness 100 height 1450 { (0,500) (1000,500) }
+    ${second}
+  }
+  level 2 { ${last} }
+}`;
+    const up = "place go() as p at (0,0)";
+    const src = plan(
+      `component go() { ${block} }\n  component arrive() { ${down} }`,
+      up,
+      up,
+      "place arrive() as p at (0,0)",
+    );
+    const hint = only(src, high).hints![0]!;
+    expect(hint).toContain("out of the shared `component`");
+    expect(hint).toContain("only on level 0");
+    const [, after, before] = /flight 2 .*?write `(risers \d+)` for `(risers \d+)`/.exec(hint)!;
+    expect(codes(src.replace(before!, after!))).toContain("W_STAIR_NO_LANDING");
+    settles(src, plan("", block.replace(before!, after!), block, down), high);
+  });
+
+  it.each([
+    ["2850", "W_OPENING_ABOVE_ROOF"],
+    ["3200 ceiling 2850", "W_OPENING_ABOVE_LINING"],
+    ["2958", ""],
+  ])("rechecks the raised door at eaves %s", (eaves, warning) => {
+    const src = `plan "Door" {
+  height 3000
+  wall id=m exterior thickness 200 { (-500,-100) (5000,-100) (5000,5000) (-500,5000) close }
+  roof overhang 300 ridge x pitch 30 eaves ${eaves}
+  stair id=s dir up width 1000 {
+    flight at (0,1000) size 1000x500
+    landing at (0,0) size 1000x1000
+    flight at (1000,0) size 2400x1000
+  }
+  door at (500,-100) width 800 wall m head 2100 on s.landing
+}`;
+    expect(codes(src.replace("1000x500", "1000x700"))).toEqual(warning ? [warning] : []);
+    const hint = only(src, high).hints![0]!;
+    const [, before, after] = /from `([^`]+)` to `([^`]+)`/.exec(hint)!;
+    expect(after).toContain(warning ? "2660x1000" : "1000x700");
+    settles(src, src.replace(before!, after!), high);
+  });
+});

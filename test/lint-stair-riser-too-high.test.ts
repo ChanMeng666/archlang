@@ -385,7 +385,11 @@ ${pieces.map(([x, y, w, h], i) => `    ${i % 2 === 0 ? "flight" : "landing"} at 
       expect(refused(src)).toEqual([]);
       expect(lint(src).map((d) => d.code)).not.toContain("W_STAIR_NO_LANDING");
       const [d] = stairWarnings(src);
-      expect(d!.hints![0]).toMatch(/^Lengthen the flights of `s` to at least \d+ mm between them/);
+      expect(d!.code).toBe("W_STAIR_TOO_STEEP");
+      expect(d!.hints![0]).toBe(
+        "Replan `s` to meet both the going and riser limits, or correct the storey `height` if it is wrong; the riser and going limits come from the lint profile (`--profile`).",
+      );
+      expect(d!.hints!.join(" ")).not.toMatch(/\d+ mm/);
       expect(d!.hints!.join(" ")).not.toContain("Redraw");
     }
     // The premise: the fourth flight as the hint quoted it before, at 1260 mm, takes the foot's landing.
@@ -562,5 +566,54 @@ suite("straight flights beyond the block search (RM9.645)", () => {
     const ds = lint(src, { ruleset: { stairDrawnMaxRiseMm: 10 } });
     expect(ds.map((d) => d.code)).toEqual(["W_STAIR_TOO_STEEP"]);
     expect(ds[0]!.hints![0]).not.toMatch(/\d+ mm|1000x/);
+  });
+});
+
+suite("runs quoted for both stair limits (RM9.645)", () => {
+  it.each([16500, 16501])("does not fall back to the going alone after 64 block trials at %i", (height) => {
+    const block = (run: number) => `plan "Tall" {
+  height ${height}
+  stair id=s dir up width 1000 {
+    flight at (0,1000) size 1000x${run}
+    landing at (0,0) size 1000x1000
+    flight at (1000,0) size ${run}x1000
+  }
+}`;
+    for (const run of [500, 1400]) {
+      const src = block(run);
+      expect(compile(src).diagnostics).toEqual([]);
+      const ds = lint(src);
+      expect(ds.map((d) => d.code)).toEqual(["W_STAIR_TOO_STEEP"]);
+      const hint = ds[0]!.hints![0]!;
+      if (run === 500) {
+        expect(hint).toContain("meet both the going and riser limits");
+        expect(hint).not.toMatch(/\d+ mm|size/);
+      } else {
+        // Starting at 12 risers leaves 63 or exactly 64 more to try.
+        const pasted = pasteHint(src, hint);
+        expect(compile(pasted).diagnostics).toEqual([]);
+        expect(lint(pasted)).toEqual([]);
+      }
+    }
+  });
+
+  it.each([
+    [875, 729],
+    [876, 730],
+  ] as const)("rounds the pitch minimum up before testing the run at height %i", (height, run) => {
+    const src = `plan "Pitch" {
+  height ${height}
+  stair id=s at (0,0) size 600x650 dir up
+}`;
+    const opts = { profile: "uk-residential-advisory" };
+    expect(compile(src).diagnostics).toEqual([]);
+    const ds = lint(src, opts);
+    expect(ds.map((d) => d.code)).toEqual(["W_STAIR_TOO_STEEP"]);
+    const hint = ds[0]!.hints![0]!;
+    expect(hint).toContain(`to \`size 600x${run}\``);
+    const pasted = pasteHint(src, hint);
+    expect(compile(pasted).diagnostics).toEqual([]);
+    expect(lint(pasted, opts)).toEqual([]);
+    expect(lint(src.replace("650", String(run - 1)), opts).map((d) => d.code)).toContain("W_STAIR_TOO_STEEP");
   });
 });

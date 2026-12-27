@@ -21,6 +21,7 @@
 
 import type { Point } from "../ast.js";
 import { atMicron, DOOR_HEAD } from "../datum.js";
+import { standingRoof } from "../elements/standing-roof.js";
 import { landingAboveWall } from "../elements/door-landing.js";
 import { drawnRisers, landingRise, risersBelow } from "../stair-rise.js";
 import { maxOf, pushAll } from "../many.js";
@@ -30,8 +31,8 @@ import type { Side } from "../algebra/d4.js";
 import { type BBox, rectsOverlap } from "../geometry/rect.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
-import type { ResolvedPlan, RStair, RVoid } from "../ir.js";
-import { isBlockStair, piecesOf, type RVertical, verticalsOf } from "../vertical.js";
+import type { RDoor, ResolvedPlan, RStair, RVoid } from "../ir.js";
+import { isBlockStair, isVertical, piecesOf, type RVertical } from "../vertical.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./context.js";
 import type { PassingClimb } from "./passing-climbs.js";
 import { climbRise, climbsTo, type ShaftStop } from "./shaft-neighbours.js";
@@ -78,6 +79,8 @@ interface RedrawRun {
   quoted: Map<string, readonly PieceMove[]>;
   /** By statement: the stairs it draws, one per id, on the first storey each is on. Made once. */
   drawn?: Map<string, Array<{ v: RStair; ir: ResolvedPlan }>>;
+  /** Stair ids with a landing door on any of their stops, indexed with the statements. */
+  landingDoors: Set<string>;
   /** What was answered for a statement that draws several, by its first stair. */
   answers: Map<string, Map<string, unknown>>;
 }
@@ -91,6 +94,7 @@ function runOf(ctx: LintContext): RedrawRun {
     passing: MAX_PASSING_WORK,
     others: new Map<ResolvedPlan, LintContext>(),
     quoted: new Map(),
+    landingDoors: new Set<string>(),
     answers: new Map(),
   };
   RUNS.set(ctx.work, run);
@@ -144,9 +148,8 @@ export interface DrawnStair {
   ctx: LintContext;
 }
 
-/** The stairs `v`'s statement draws, `v` first: a loop's, or a component's placed more than once. The stops of one
- *  shaft are one stair. */
-export function stairsOf(ctx: LintContext, v: RStair): DrawnStair[] {
+/** Index the stairs and landing doors together. The stops of one shaft are one stair. */
+function drawnBy(ctx: LintContext, v: RStair): readonly { v: RStair; ir: ResolvedPlan }[] {
   const run = runOf(ctx);
   if (!run.drawn) {
     run.drawn = new Map();
@@ -155,7 +158,15 @@ export function stairsOf(ctx: LintContext, v: RStair): DrawnStair[] {
     const irs = [...levels].sort((a, b) => a - b).map((level) => storeyAt?.(level)?.ir);
     const seen = new Set<string>();
     for (const ir of [ctx.ir, ...irs])
-      for (const x of ir ? verticalsOf(ir) : []) {
+      for (const x of ir?.elements ?? []) {
+        if (x.kind === "door") {
+          const on = (x as RDoor).on;
+          if (on && run.steps.left > 0) {
+            run.steps.left--;
+            run.landingDoors.add(on.stair);
+          }
+        }
+        if (!isVertical(x)) continue;
         const key = x.kind === "stair" ? doorStatement(x) : undefined;
         if (x.kind !== "stair" || key === undefined || seen.has(x.id)) continue;
         seen.add(x.id);
@@ -164,14 +175,25 @@ export function stairsOf(ctx: LintContext, v: RStair): DrawnStair[] {
         l.push({ v: x, ir: ir! });
       }
   }
-  const drawn = run.drawn.get(doorStatement(v) ?? "") ?? [];
+  return run.drawn.get(doorStatement(v) ?? "") ?? [];
+}
+
+/** The stairs `v`'s statement draws, `v` first: a loop's, or a component's placed more than once. */
+export function stairsOf(ctx: LintContext, v: RStair): DrawnStair[] {
   const out: DrawnStair[] = [{ v, ctx }];
-  for (const o of drawn) {
+  for (const o of drawnBy(ctx, v)) {
     if (o.v.id === v.id) continue;
     const on = o.ir === ctx.ir || o.ir.level === undefined ? ctx : storeyOf(ctx, o.ir.level);
     if (on) out.push({ v: o.v, ctx: on });
   }
   return out;
+}
+
+/** Can editing this statement move a landing door? No need to build contexts for the other storeys. */
+export function hasLandingDoor(ctx: LintContext, v: RStair): boolean {
+  const drawn = drawnBy(ctx, v);
+  const { landingDoors } = runOf(ctx);
+  return landingDoors.has(v.id) || (landingDoors.size > 0 && drawn.some((o) => landingDoors.has(o.v.id)));
 }
 
 /** What this run has answered for the statement of `all`, where it draws several: the answer is one for them all. */
@@ -411,6 +433,7 @@ function doorsFit(ctx: LintContext, v: RStair, steps: PlanSteps): boolean | null
   const rise = climbRise(v, ctx.ir, ctx.building.shaftNeighbours?.get(v.id));
   const below = risersBelow(v);
   const total = drawnRisers(v);
+  const raised: RDoor[] = [];
   const tops = new Map<string, number>();
   for (const wall of walls) if (wall._heightAuthored) tops.set(wall.id, wall.height!);
   for (const d of ctx.doors) {
@@ -420,8 +443,28 @@ function doorsFit(ctx: LintContext, v: RStair, steps: PlanSteps): boolean | null
     const own = landingRise(below[d.on.landing - 1]!, storeyHeight, total);
     const head = sill + (rise === storeyHeight ? height : atMicron(own + height - own));
     if (landingAboveWall(head, tops.get(d.host.wallId) ?? storeyHeight, storeyHeight)) return false;
+    if (d._head !== undefined && sill > (d.sill ?? 0)) raised.push({ ...d, sill, head });
   }
-  return true;
+  if (!raised.length) return true;
+  // Only doors that would rise can newly cross a plane. Use the openings rule's
+  // own width, lining and carried-roof tests, on the redraw's meter.
+  const rule = ctx.lintRules.find((r) => r.codes.includes("W_OPENING_ABOVE_ROOF"));
+  if (!rule) return true;
+  const read = 2 * ctx.ir.elements.length + raised.length;
+  if (read > steps.left) return null;
+  steps.left -= read;
+  const elements = [...ctx.ir.elements.filter(standingRoof), ...raised];
+  let short = false;
+  const hits = rule.check({
+    ...ctx,
+    ir: { ...ctx.ir, elements },
+    doors: raised,
+    building: { ...ctx.building, planSteps: steps },
+    skip: (reason) => {
+      if (reason.endsWith("budget")) short = true;
+    },
+  });
+  return short ? null : hits.length === 0;
 }
 
 /** What the stair rules say of a storey redrawn so, counted by code and place, with what they could not judge;
@@ -619,7 +662,7 @@ export interface Room {
 
 /** What reads the redrawings of the stairs one statement draws. */
 export interface RedrawReader {
-  /** The {@link Room} for a redrawing that raises nothing new, `"door"` for a door above its wall,
+  /** The {@link Room} for a redrawing that raises nothing new, `"door"` for a door above its wall, roof or lining,
    *  `null` for another obstruction, and `"unread"` past
    *  {@link MAX_REDRAW_READS}. `each` holds the moves of every stair, in {@link stairsOf}'s order; `withVoid` lets
    *  the voids above grow with them. */

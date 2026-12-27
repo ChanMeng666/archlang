@@ -510,8 +510,8 @@ suite("the side of the riser and the interior of a polygon well (RM9.645)", () =
     const point = (x: number, y: number) => (swap ? `(${y},${x})` : `(${x},${y})`);
     const size = (w: number, h: number) => (swap ? `${h}x${w}` : `${w}x${h}`);
     const rect = (x: number, y: number, w: number, h: number) => `at ${point(x, y)} size ${size(w, h)}`;
-    const run = `stair id=s ${rect(1000, 1000, 1000, 2800)} dir`;
-    const read = (hole: string, middle: boolean) => {
+    const read = (hole: string, middle: boolean, y = 1000) => {
+      const run = `stair id=s ${rect(1000, y, 1000, 2800)} dir`;
       const floor = `room at (0,0) size 6000x6000 label ""
     ${hole}`;
       return levels(`plan "Well" {
@@ -531,6 +531,14 @@ suite("the side of the riser and the interior of a polygon well (RM9.645)", () =
       const hit = [middle ? 0 : 1];
       expect(read(cut(line), middle)).toEqual([]);
       expect(read(cut(line + 1), middle)).toEqual([]);
+      // At arrival -3000 + 4001.1 is just under 1001.1, yet these two cells
+      // belong to the same polygon. A real outside edge still closes the band.
+      const seam = cut(line + 0.1)
+        .replace("(1000,1000)", point(1000, -3000))
+        .replace(point(2000, 1000), point(2000, -3000));
+      expect(read(seam, middle, 1000.1)).toEqual([]);
+      expect(read(`void ${rect(1000, line + 0.1 - 1e-7, 1000, 1000)}`, middle, 1000.1)).toEqual(hit);
+      expect(read(`void ${rect(1000, line + 0.1 - 0.001, 1000, 1000)}`, middle, 1000.1)).toEqual([]);
       // The last 2 mm have a cell on one side only. A true outside edge is closed too.
       expect(read(cut(line, 1998), middle)).toEqual(hit);
       // A 2 mm notch right in the middle reaches beyond the line.

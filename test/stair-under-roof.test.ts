@@ -1289,3 +1289,34 @@ suite("headroom on either slope at the exact limit (RM9.645)", () => {
     }
   });
 });
+
+suite("the headroom needed for a move or turn (RM9.645)", () => {
+  // 1750 + 4100 - 2500 = 3350 mm at the ridge, 3100 across a centred 500 mm head.
+  const plan = (y: number, size: string) => `plan "Move" {
+  level 0 height 2500 {
+    wall exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+    roof overhang 300 ridge x pitch 45 eaves 1750
+    stair id=s at (1000,${y}) size ${size} dir up
+  }
+  level 1 { stair id=s at (1000,${y}) size ${size} dir down }
+}`;
+
+  it.each([
+    ["3000x500", 3100, "Move `s`", 3750, "3000x500"],
+    ["3000x500", 3350, "Turn it", 4000, "500x3000"],
+    ["500x3000", 3350, "Move `s`", 4000, "500x3000"],
+  ] as const)("reaches the limit for %s at %i mm", (size, limit, action, y, turned) => {
+    const src = plan(2650, size);
+    const fixed = plan(y, turned);
+    for (const s of [src, fixed]) expect(compile(s).diagnostics).toEqual([]);
+    // The same dust must count the same way in the advice and after following it.
+    const opts = { ruleset: { stairHeadroomMm: limit + 1e-9 } };
+    const ds = lint(src, opts);
+    expect(ds.map((d) => d.code)).toEqual([LOW]);
+    expect(ds[0]!.hints![0]).toContain(action);
+    expect(lint(fixed, opts)).toEqual([]);
+    const higher = { ruleset: { stairHeadroomMm: limit + 0.001 } };
+    expect(ofCodes(src, higher)[0]!.hints![0]).not.toContain(action);
+    expect(findings(fixed, higher)).toEqual([`${LOW}@s`]);
+  });
+});
