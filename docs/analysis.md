@@ -1800,8 +1800,10 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   and the wing's lining does not rise above this floor. The wing's outer roof may do so, but how high the ceiling under
   it is, nobody has said. `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read this surface too, and say nothing about a
   stretch that stays a junction. With `--overlay headroom` the wing's ridge is drawn on over the main roof's floor to
-  where the valleys meet, as on its own storey. Over floor in no room it is drawn too, between this storey's exterior
-  walls and as far as their inner faces; a wall with `status demolish` does not count.
+  where the valleys meet, as on its own storey. Over floor in no room it is drawn too, where a room on
+  the ridge's line shows that floor to be inside: within the closed exterior ring round both, or, between exterior walls
+  drawn open (two gables), up to the first exterior wall across the way. It ends at the wall's inner face. A wall with
+  `status demolish` does not count, and with one more open exterior wall to one side the ridge is drawn in the rooms alone.
   On a main house 10 m × 8 m with 300 mm walls, both roofs at 45°, `eaves 1500` for the main one and `eaves 2600` for
   a wing 5 m wide, the storey `height 2600`, the attic has 24.01 m² from 2 m, 21.70 m² from 1 to 2 m and 17.70 m²
   under 1 m.

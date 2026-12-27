@@ -167,6 +167,76 @@ describe("a stair redrawn longer, on the storeys its climb passes", () => {
     expect(grown).toBeGreaterThan(0);
   });
 
+  // Drawn short of the flight at both ends, a void grown to take in the longer one opens floor at both.
+  const INSET: Box = [2000, 4100, 900, 2000];
+  /** What stands on the 3000 mm of floor the longer void would open at the far end, and nowhere else. */
+  const IN_THE_WAY: Array<[string, (t: Turn) => string]> = [
+    ["a sofa", (t) => `furniture sofa ${at(t([1900, 6300, 1000, 3500]))}`],
+    ["a sofa over its edge", (t) => `furniture sofa ${at(t([2850, 8000, 1000, 1000]))}`],
+    ["a rug", (t) => `furniture rug ${at(t([1900, 9000, 1000, 800]))}`],
+    ["a wall", (t) => wall(t, [1000, 9000, 3000, 0])],
+    ["a wall in from one side", (t) => wall(t, [1000, 9000, 1400, 0])],
+    ["a column", (t) => `column ${at(t([2300, 8000, 300, 300]))}`],
+    [
+      "a door beside it",
+      (t) => {
+        const [x, y] = t([1950, 9000, 0, 0]);
+        return `${wall(t, [1950, 8000, 0, 2000])}\n    door at (${x},${y}) width 800 wall wall_way`;
+      },
+    ],
+    ["the landing of another stair", (t) => `stair id=other ${at(t([2000, 9500, 900, 2400]))} dir down`],
+  ];
+  function wall(t: Turn, b: Box): string {
+    const [x, y, w, h] = t(b);
+    return `wall id=wall_way partition thickness 100 { (${x},${y}) (${x + w},${y + h}) }`;
+  }
+  /** The void a hint quotes for `level`, as a box. */
+  const voidIn = (hint: string, level: number): Box | undefined => {
+    const m = hint.match(
+      new RegExp(`on level ${level} from \`[^\`]+\` to \`at \\((\\d+),(\\d+)\\) size (\\d+)x(\\d+)\``),
+    );
+    return m ? (m.slice(1).map(Number) as Box) : undefined;
+  };
+
+  it.each(TURNS)("opens no floor something stands on, at either end of the void, %s", (name, turn) => {
+    const far = turn([2000, 7300, 900, 3000]);
+    const over = ([x, y, w, h]: Box): boolean =>
+      x < far[0] + far[2] && x + w > far[0] && y < far[1] + far[3] && y + h > far[1];
+    let [free, read] = [0, 0];
+    for (const [what, clutter] of [["nothing", () => ""] as (typeof IN_THE_WAY)[number], ...IN_THE_WAY]) {
+      const src = building(turn, { mid: (n, t) => `${voidAt(INSET)(n, t)}\n    ${clutter(t)}` });
+      const hint = all(src)
+        .flatMap((d) => (HINTED.includes(d.code!) ? (d.hints ?? []) : []))
+        .find((h) => h.startsWith("Redraw `s`"));
+      if (!hint) continue;
+      read++;
+      const grown = voidIn(hint, 2);
+      if (what === "nothing") free += grown && over(grown) ? 1 : 0;
+      else expect(grown !== undefined && over(grown), `${name}, ${what}: ${hint}`).toBe(false);
+      const [before, after] = [count(src), count(paste(src, hint))];
+      for (const [code, n] of after) expect(n, `${name}, ${what}: ${code}`).toBeLessThanOrEqual(before.get(code) ?? 0);
+    }
+    expect(read).toBeGreaterThan(4);
+    // A half turn climbs the other way: its longer void grows at that end, or at none.
+    if (name.endsWith("turned 0")) expect(free).toBe(1);
+  });
+
+  it.each(TURNS)("reads the void of the storey it arrives on the same way, over all its width, %s", (name, turn) => {
+    // The void is twice as wide as the flight, and a sofa on level 1 keeps the longer one from growing at its foot.
+    const src = (clutter: string): string =>
+      building(turn, { mid: voidAt([2000, 1000, 900, 9000]) })
+        .replace(/void id=top .*/, `void id=top ${at(turn([2000, 4000, 1800, 3600]))}\n    ${clutter}`)
+        .replace("dir up", `dir up\n    furniture sofa ${at(turn([1900, 8000, 1000, 1500]))}`);
+    const grown = turn([2000, 1020, 1800, 6580]);
+    // A half turn climbs the other way, from the sofa's end.
+    if (!/void/.test(hintOf(src("")) ?? "")) return expect(name).toMatch(/90|180/);
+    expect(voidIn(settles(src(""), name), 3)).toEqual(grown);
+    for (const x of [3400, 2850]) {
+      const plan = src(`furniture sofa ${at(turn([x, 1200, 900, 900]))}`);
+      expect(voidIn(hintOf(plan), 3), `${name}, sofa at ${x}`).toBeUndefined();
+    }
+  });
+
   it("reads every storey passed: each void grows where its own floor needs it", () => {
     // Three storeys of 2200 to climb, met a third and two thirds of the way up: at y 4493 and 3108, then 7600 and 4800.
     const src = building(asIs, {
@@ -210,6 +280,27 @@ describe("a stair redrawn longer, on the storeys its climb passes", () => {
     const wide = turning("void id=v at (2000,4000) size 900x900");
     expect(all(wide).filter((d) => d.code === NO_VOID)).toEqual([]);
     expect(hintOf(wide)).not.toContain("`void`");
+  });
+});
+
+describe("a flight redrawn longer", () => {
+  it("never goes through a wall, whatever its void does", () => {
+    // Both ends 300 mm from an exterior wall's line, in a room as deep as the flight and that.
+    const src = `plan "P" {
+  units mm
+${[1, 2]
+  .map(
+    (n) => `  level ${n} height 2700 {
+    room id=r${n} at (0,0) size 4000x3000 uses hall
+    walls from rooms exterior 200 partition 100
+    stair id=s at (1500,300) size 900x2400 dir ${n === 1 ? "up" : "down"}
+    ${n === 1 ? "door on r1.right at center width 900" : "void id=top at (1500,300) size 900x2400"}
+  }`,
+  )
+  .join("\n")}
+}
+`;
+    expect(hintOf(src)).toContain("Make room for `s` first");
   });
 });
 

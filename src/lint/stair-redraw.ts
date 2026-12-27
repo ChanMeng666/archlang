@@ -4,7 +4,8 @@
  * the void of the storey above short of the flight's new head. So a redrawing is quoted only when, on every
  * storey the stair is drawn on, the stair rules themselves say nothing of it that they do not say today. On a storey
  * the climb passes, which does not draw it, that is `W_STAIR_NO_VOID` alone: where the longer climb goes through its
- * floor (card RM9.623).
+ * floor (card RM9.623). A void that grows with the stair is held on its storey to the rules that read a void, over all
+ * the floor it opens: at both ends, where it was drawn short of the flight at both.
  *
  * Each storey is read with that stair alone on it: the other stairs are passed over, except as something a grown
  * end may come too near, and under the roof of a storey below as redrawn. A stair that an earlier hint of the run
@@ -226,20 +227,47 @@ function climbing(v: RStair, moves: readonly PieceMove[]): RStair {
   return { ...to, flights: to.flights.map((f) => ({ ...f, risers: risers(f) ?? f.risers })) };
 }
 
-/** The floor a move adds, and the edge it adds it at. */
-function added({ from, to }: PieceMove): { strip: BBox; edge: Side } | null {
-  const [a, b] = [rectOf(from), rectOf(to)];
-  if (b.y < a.y) return { strip: { ...b, h: a.y - b.y }, edge: "top" };
-  if (b.x < a.x) return { strip: { ...b, w: a.x - b.x }, edge: "left" };
-  if (b.h > a.h) return { strip: { ...b, y: a.y + a.h, h: b.h - a.h }, edge: "bottom" };
-  if (b.w > a.w) return { strip: { ...b, x: a.x + a.w, w: b.w - a.w }, edge: "right" };
-  return null;
+/** Floor a move adds, and the edge it adds it at. */
+interface Strip {
+  strip: BBox;
+  edge: Side;
 }
 
-/** The middle half of `r` across the run of a flight that grows at `edge`: a flank wall drawn a little into the
- *  flight is not in its way, as the landings are read. */
-const middle = (r: BBox, edge: Side): BBox =>
-  edge === "top" || edge === "bottom" ? { ...r, x: r.x + r.w / 4, w: r.w / 2 } : { ...r, y: r.y + r.h / 4, h: r.h / 2 };
+/** All the floor a move adds, a strip for each edge that moves out: a flight grows at one end, a void that takes in a
+ *  flight at up to four. Together they are `to` less `from`, no part of it twice. */
+function added({ from, to }: PieceMove): Strip[] {
+  const [a, b] = [rectOf(from), rectOf(to)];
+  const [right, bottom] = [b.x + b.w - (a.x + a.w), b.y + b.h - (a.y + a.h)];
+  const out: Strip[] = [];
+  if (b.y < a.y) out.push({ strip: { ...b, h: a.y - b.y }, edge: "top" });
+  if (bottom > 0) out.push({ strip: { ...b, y: a.y + a.h, h: bottom }, edge: "bottom" });
+  if (b.x < a.x) out.push({ strip: { ...a, x: b.x, w: a.x - b.x }, edge: "left" });
+  if (right > 0) out.push({ strip: { ...a, x: a.x + a.w, w: right }, edge: "right" });
+  return out;
+}
+
+const upright = (edge: Side): boolean => edge === "top" || edge === "bottom";
+
+/** A void grown to take in a flight: that flight's width, and how it runs. */
+interface GrownVoid extends PieceMove {
+  takesIn: { width: number; along: "x" | "y" };
+}
+
+/** The part of `strip` nothing may stand in. A flank wall drawn a little into a flight is not in its way, as the landings
+ *  are read: of a flight that is the middle half across its run, and of a void all but the quarter of the flight's
+ *  width along each flank. */
+function kept({ strip, edge }: Strip, m: PieceMove | GrownVoid): BBox | null {
+  if (!("takesIn" in m))
+    return upright(edge)
+      ? { ...strip, x: strip.x + strip.w / 4, w: strip.w / 2 }
+      : { ...strip, y: strip.y + strip.h / 4, h: strip.h / 2 };
+  const [at, size] = m.takesIn.along === "y" ? (["x", "w"] as const) : (["y", "h"] as const);
+  const whole = rectOf(m.to);
+  const flank = m.takesIn.width / 4;
+  const lo = Math.max(strip[at], whole[at] + flank);
+  const hi = Math.min(strip[at] + strip[size], whole[at] + whole[size] - flank);
+  return hi > lo ? { ...strip, [at]: lo, [size]: hi - lo } : null;
+}
 
 /** What is lengthened beside the stair that is read, by stair id. */
 type Beside = ReadonlyMap<string, readonly PieceMove[]>;
@@ -252,7 +280,7 @@ const besideNow = (x: RVertical, beside: Beside): BBox[] => {
 /** The floor `pass` deep past the edge `p` grows at, over the middle half of the flight. */
 const past = (p: PieceAt, edge: Side, pass: number): BBox => {
   const r = rectOf(p);
-  return beyond(r, edge, pass, (edge === "top" || edge === "bottom" ? r.w : r.h) / 2);
+  return beyond(r, edge, pass, (upright(edge) ? r.w : r.h) / 2);
 };
 
 /** Does a wall, a piece of furniture, a column or another stair stand in `r` on this storey? */
@@ -266,18 +294,19 @@ function stands(r: BBox, { ctx, v }: Stop, beside: Beside): boolean {
   );
 }
 
-/** The reads {@link clears} makes of a storey for each move: the added floor, the way past the end before and after,
- *  and up to four strips beside the flight, each against all that stands there. */
-const READS_PER_MOVE = 7;
-const readsOf = ({ ctx }: Stop, moves: number): number =>
-  READS_PER_MOVE * moves * (ctx.wallSegs.length + ctx.furniture.length + ctx.columns.length + ctx.verticals.length);
+/** The reads {@link clears} makes of a storey for each strip a move adds: that floor, the way past the end before and
+ *  after, and up to four strips beside it, each against all that stands there. A flight adds one, a void up to four. */
+const READS_PER_STRIP = 7;
+const STRIPS_OF_VOID = 4;
+const readsOf = ({ ctx }: Stop, strips: number): number =>
+  READS_PER_STRIP * strips * (ctx.wallSegs.length + ctx.furniture.length + ctx.columns.length + ctx.verticals.length);
 
 /** Is the way beside the floor a move adds left narrower than `pass`, on a side where the flight as it is leaves
  *  that much? */
-function besideTight({ strip, edge }: { strip: BBox; edge: Side }, from: PieceAt, stop: Stop, beside: Beside): boolean {
+function besideTight({ strip, edge }: Strip, from: PieceAt, stop: Stop, beside: Beside): boolean {
   const pass = stop.ctx.rules.minPathClearWidthMm;
   const old = rectOf(from);
-  const sides: readonly Side[] = edge === "top" || edge === "bottom" ? ["left", "right"] : ["top", "bottom"];
+  const sides: readonly Side[] = upright(edge) ? ["left", "right"] : ["top", "bottom"];
   return sides.some((side) => {
     const along = (r: BBox): BBox => beyond(r, side, pass, side === "left" || side === "right" ? r.h : r.w);
     return stands(along(strip), stop, beside) && !stands(along(old), stop, beside);
@@ -289,25 +318,25 @@ function besideTight({ strip, edge }: { strip: BBox; edge: Side }, from: PieceAt
 function clears(moves: readonly PieceMove[], stop: Stop, beside: Beside): boolean | "tight" {
   const pass = stop.ctx.rules.minPathClearWidthMm;
   let tight = false;
-  for (const m of moves) {
-    const add = added(m);
-    if (!add) continue;
-    const { strip, edge } = add;
-    const floor = middle(strip, edge);
-    if (stands(floor, stop, beside)) return false;
-    // Nor may it take the way past the grown end of a stair lengthened beside it.
-    const taken = stop.ctx.verticals.some(
-      (x) =>
-        x.id !== stop.v.id &&
-        (beside.get(x.id) ?? []).some((o) => {
-          const theirs = added(o);
-          return theirs !== null && rectsOverlap(floor, past(o.to, theirs.edge, pass));
-        }),
-    );
-    if (taken) return false;
-    if (stands(past(m.to, edge, pass), stop, beside) && !stands(past(m.from, edge, pass), stop, beside)) return false;
-    tight ||= besideTight(add, m.from, stop, beside);
-  }
+  for (const m of moves)
+    for (const add of added(m)) {
+      const { edge } = add;
+      const floor = kept(add, m);
+      if (floor && stands(floor, stop, beside)) return false;
+      // Nor may it take the way past the grown end of a stair lengthened beside it.
+      const taken =
+        floor !== null &&
+        stop.ctx.verticals.some(
+          (x) =>
+            x.id !== stop.v.id &&
+            (beside.get(x.id) ?? []).some((o) =>
+              added(o).some((theirs) => rectsOverlap(floor, past(o.to, theirs.edge, pass))),
+            ),
+        );
+      if (taken) return false;
+      if (stands(past(m.to, edge, pass), stop, beside) && !stands(past(m.from, edge, pass), stop, beside)) return false;
+      tight ||= besideTight(add, m.from, stop, beside);
+    }
   return tight ? "tight" : true;
 }
 
@@ -424,12 +453,20 @@ function otherVoid(stop: Stop, moves: readonly PieceMove[]): boolean {
   });
 }
 
+/** A void to lengthen: as the hint gives it, as {@link clears} reads it, and the void itself. */
+interface Grown {
+  move: VoidMove;
+  read: GrownVoid;
+  hole: RVoid;
+}
+
 /** The void over the flight that arrives at `stop`, or passes it, grown to take in the flight as redrawn. */
-function voidOver(stop: Stop, moves: readonly PieceMove[]): { move: VoidMove; hole: RVoid } | null {
+function voidOver(stop: Stop, moves: readonly PieceMove[]): Grown | null {
   if (stop.level === undefined || !("climb" in stop || arrives(stop))) return null;
   for (const m of moves) {
     // More risers on the same run move no head, and still move where the climb goes through a floor it passes.
-    if (!("climb" in stop) && !added(m)) continue;
+    const [end] = added(m);
+    if (!("climb" in stop) && !end) continue;
     const old = rectOf(m.from);
     const hole = stop.ctx.voids.find((h) => rectsOverlap(rectOf(h), old) && !ringPiece(stop.ctx, h));
     if (!hole) continue;
@@ -441,8 +478,10 @@ function voidOver(stop: Stop, moves: readonly PieceMove[]): { move: VoidMove; ho
     };
     if (samePiece(to, hole)) continue;
     const from = { at: hole.at, size: hole.size };
+    const along = (end ? upright(end.edge) : old.h >= old.w) ? "y" : "x";
     return {
       hole,
+      read: { from, to, takesIn: { width: along === "y" ? old.w : old.h, along } },
       move: { level: stop.level, from, to, ...(hole._instance === undefined ? {} : { instance: hole._instance }) },
     };
   }
@@ -450,8 +489,61 @@ function voidOver(stop: Stop, moves: readonly PieceMove[]): { move: VoidMove; ho
 }
 
 /** The storey's voids with that one grown. */
-const grownVoids = ({ ctx }: Stop, { hole, move }: { move: VoidMove; hole: RVoid }): RVoid[] =>
+const grownVoids = ({ ctx }: Stop, { hole, move }: Grown): RVoid[] =>
   ctx.voids.map((h) => (h === hole ? { ...h, ...move.to } : h));
+
+/** The rules that read a void for what stands on it, opens on it, or steps off a stair onto it. */
+const ON_VOID: ReadonlySet<string> = new Set(["W_FURNITURE_ON_VOID", "W_DOOR_ONTO_VOID", "W_STAIR_HEAD_VOID"]);
+
+/** What {@link ON_VOID} says of a storey's voids that is not the stair's own to say ({@link findings}), with `hole` as it
+ *  is or grown, and the stair redrawn by `moves`; `null` where a rule ran short, or past the run's steps. */
+function onVoids(
+  { ctx, v }: Stop,
+  grown: Grown | null,
+  moves: readonly PieceMove[],
+  steps: PlanSteps,
+): Map<string, number> | null {
+  const pieces = ctx.verticals.reduce((n, x) => n + piecesOf(x).length, 0);
+  const cost = pairReads(
+    ctx.ir.elements.length + (ctx.furniture.length + 2 * ctx.connectors.length + pieces) * (ctx.voids.length + pieces),
+  );
+  if (cost > steps.left) return null;
+  steps.left -= cost;
+  let short = false;
+  const { hole, move } = grown ?? {};
+  const elements = hole
+    ? ctx.ir.elements.map((e) => (e.kind === "void" && e.id === hole.id ? { ...(e as RVoid), ...move!.to } : e))
+    : ctx.ir.elements;
+  const on: LintContext = {
+    ...ctx,
+    ir: { ...ctx.ir, elements },
+    voids: grown ? grownVoids({ ctx, v }, grown) : ctx.voids,
+    skip: (reason) => {
+      if (reason.endsWith("budget")) short = true;
+    },
+    work: newLintWork(),
+  };
+  const drawn = ctx.verticals.map((x) => (x.id === v.id && x.kind === "stair" ? moved(x, moves) : x));
+  const out = new Map<string, number>();
+  for (const rule of ctx.lintRules) {
+    if (!rule.codes.some((c) => ON_VOID.has(c))) continue;
+    // A doorway beside the flight opens onto the flight. The facts of the landings are kept by the list of runs.
+    const heads = rule.codes.includes("W_STAIR_HEAD_VOID");
+    for (const d of rule.check(heads ? on : { ...on, verticals: drawn })) {
+      if (heads && d.span?.start === v.span?.start) continue;
+      const key = `${d.code} ${d.span?.start ?? ""}`;
+      out.set(key, (out.get(key) ?? 0) + 1);
+    }
+  }
+  return short ? null : out;
+}
+
+/** Does the storey say more of its voids with `hole` grown than it says today ({@link onVoids})? */
+function spoils(stop: Stop, grown: Grown, moves: readonly PieceMove[], steps: PlanSteps): boolean | null {
+  const now = onVoids(stop, null, [], steps);
+  const then = now && onVoids(stop, grown, moves, steps);
+  return now && then && [...then].some(([k, n]) => n > (now.get(k) ?? 0));
+}
 
 /** Room for a redrawing: the voids to lengthen with it (none, when it fits as it is), and whether it leaves a way
  *  beside a stair {@link besideTight}. */
@@ -490,11 +582,13 @@ export function redrawReader(ctx: LintContext, all: readonly DrawnStair[]): Redr
       if (!then) continue;
       const hole = withVoid ? voidOver(p, moves) : null;
       if (!hole) return null;
-      const steps = pairReads(readsOf(p, 1));
+      const steps = pairReads(readsOf(p, STRIPS_OF_VOID));
       if (steps > run.steps.left) return "unread";
       run.steps.left -= steps;
-      const clear = clears([hole.move], p, beside);
+      const clear = clears([hole.read], p, beside);
       if (!clear) return null;
+      const spoilt = spoils(p, hole, moves, run.steps);
+      if (spoilt !== false) return spoilt === null ? "unread" : null;
       const still = covers(p, moves, grownVoids(p, hole), run);
       if (still !== false) return still === null ? "unread" : null;
       out.tight ||= clear === "tight";
@@ -507,13 +601,15 @@ export function redrawReader(ctx: LintContext, all: readonly DrawnStair[]): Redr
     const room: Room = { voids: [], tight: false };
     stops[i] ??= stopsOf(all[i]!);
     for (const stop of stops[i]!) {
-      const steps = pairReads(readsOf(stop, moves.length + 1));
+      const steps = pairReads(readsOf(stop, moves.length + STRIPS_OF_VOID));
       if (run.reads-- <= 0 || steps > run.steps.left) return "unread";
       run.steps.left -= steps;
       const hole = withVoid ? voidOver(stop, moves) : null;
       if (hole) room.voids.push(hole.move);
-      const clear = clears(hole ? [...moves, hole.move] : moves, stop, beside);
+      const clear = clears(hole ? [...moves, hole.read] : moves, stop, beside);
       if (!clear) return null;
+      const spoilt = hole !== null && spoils(stop, hole, moves, run.steps);
+      if (spoilt !== false) return spoilt === null ? "unread" : null;
       room.tight ||= clear === "tight";
       const passed = readPassed(stop, moves, withVoid, beside);
       if (passed === null || passed === "unread") return passed;

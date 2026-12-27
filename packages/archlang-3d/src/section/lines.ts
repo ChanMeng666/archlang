@@ -293,12 +293,24 @@ const JOG_UM = 10;
 const DOT_UM = 100;
 
 /**
- * How much of `[a, b]` a slit's closing passed over at a height (`RawBand.shut`): the cells of the band start there
+ * Reads how much of `[a, b]` a slit's closing passed over at a height (`RawBand.shut`): the cells of the band start there
  * where the next band's do not, so that much of a line between the two is the closing. Under about 1.1 degrees it is
- * more than `DOT_UM` (card RM9.623).
+ * more than `DOT_UM` (card RM9.623). The stretches stand along the view, none over another, and are asked for in that
+ * order, so all the askings of a height together pass over `shut` once.
  */
-const shutIn = (shut: ReadonlyArray<readonly [Um, Um]> = [], a: Um, b: Um): Um =>
-  shut.reduce((n, [u, v]) => n + Math.max(0, Math.min(b, v) - Math.max(a, u)), 0);
+function shutAlong(shut: ReadonlyArray<readonly [Um, Um]> = []): (a: Um, b: Um) => Um {
+  let i = 0;
+  return (a, b) => {
+    while (i < shut.length && shut[i]![1] <= a) i++;
+    let n = 0;
+    for (let k = i; k < shut.length && shut[k]![0] < b; k++) {
+      n += Math.max(0, Math.min(b, shut[k]![1]) - Math.max(a, shut[k]![0]));
+      // The last one read may run on into the next stretch asked for.
+      i = k;
+    }
+    return n;
+  };
+}
 
 /**
  * Every line of a view in which a sloping foot moves some bands (card DS15), in `linesOf`'s order. As `linesOf`,
@@ -367,12 +379,13 @@ export function footedLines(raw: RawEnvelope, sameArc?: SameArc): ViewLine[] {
     // line. Two that touch are one, if as short.
     const runsOn = (m: ViewLine, l: ViewLine): boolean =>
       m.kind === l.kind && m.cls === l.cls && m.u1 === l.u0 && Math.abs(m.d1 - l.d0) <= FLUSH_UM;
+    const [shutBelow, shutAbove] = [shutAlong(below?.shut?.top), shutAlong(above?.shut?.foot)];
     for (let n = 0; n < here.length; ) {
       let end = n + 1;
       while (end < here.length && runsOn(here[end - 1] as ViewLine, here[end] as ViewLine)) end++;
       const run = here.slice(n, end);
       const [from, to] = [(run[0] as ViewLine).u0, (run[run.length - 1] as ViewLine).u1];
-      const closed = (): Um => Math.max(shutIn(below?.shut?.top, from, to), shutIn(above?.shut?.foot, from, to));
+      const closed = (): Um => Math.max(shutBelow(from, to), shutAbove(from, to));
       if (!moves || (to - from > short && to - from - closed() > short)) for (const l of run) level.push(l);
       n = end;
     }
