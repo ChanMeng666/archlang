@@ -467,6 +467,8 @@
     {"id":"RM-D464","question":"3D 网格导出的精度（RM9.644）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d464","supersedes":[],"supersededBy":[]},
     {"id":"RM-D465","question":"兼容检查认不出的 schema 改动（RM9.661）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d465","supersedes":[],"supersededBy":[]},
     {"id":"RM-D466","question":"平屋顶在多道外墙上的高度（RM9.202a）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d466","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D467","question":"`gzip` 增长门这次取不取（RM0.7b）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d467","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D467","question":"`gzip` 增长门这次取不取（RM0.7b）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d467","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D468","question":"要不要发 1.81.0","ruling":"所有者同意（2026-12-28）：","section":"§6.169","anchor":"rm-d468","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D469","question":"扣掉墙体的房间标注取整几次（ADR 0027、RM-D463 留下的一问）","ruling":"所有者同意（2026-12-28）：","section":"§6.169","anchor":"rm-d469","supersedes":[],"supersededBy":[]}
   ]
 }

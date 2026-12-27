@@ -645,6 +645,8 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.664 | 检查与提示的余项（第四阶段） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-664) |
 | RM9.665 | 流程与测试脚本的余项（第四阶段） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-665) |
 | RM9.666 | 3D 的余项（第四阶段） | `todo` | 依赖 RM9.630 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-666) |
+| RM9.667 | 扣掉墙体的房间标注只取整一次 | `todo` | 依赖 RM9.651 | RM-D469 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-667) |
+| RM9.668 | 3D 立面与剖面：坡屋顶和斜放的栅栏让真实的房子超限（#2545，SunboX） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-668) |
 
 ## Closed cards (tombstones)
 
