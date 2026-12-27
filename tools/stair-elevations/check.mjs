@@ -97,7 +97,7 @@ function check(name, src, { bottom, middle, riser, landing, head }) {
   const plan = compile(src);
   assert.deepEqual(plan.errors, []);
   const resolved = resolvePlan(src);
-  const facts = describe(src, { facts: ["stairs"] });
+  const facts = describe(src, { facts: ["stairs", "provenance"] });
   assert.ok(facts.ok);
   const { diagnostics, coverage } = lintWithCoverage(src);
   assert.deepEqual(
@@ -166,6 +166,12 @@ function check(name, src, { bottom, middle, riser, landing, head }) {
     const wall = ir.walls[0];
     assert.deepEqual([wall.id, wall.height, storey.walls[0].height / 1000], ["n", top - z, top - z]);
     // Join by owner within this level. An opening on a landing is still hosted on the departure level.
+    const hosts = facts.levels[i].provenance.elements.filter((e) => e.hostWallId !== undefined);
+    assert.deepEqual(
+      hosts.map((e) => e.id),
+      level === -2 ? ["front", "pass", "w"] : ["w"],
+    );
+    for (const entry of hosts) assert.equal(entry.hostWallId, wall.id, entry.id);
     const cuts = wall.openings.map((o) => [o.ownerId, o.sill, o.head]);
     const openings = storey.openings.map((o) => [o.id, o.host, o.sill / 1000, o.head / 1000]);
     const expected =
