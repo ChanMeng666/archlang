@@ -7,7 +7,7 @@
  * being TYPED, so it does not parse: the ids are read off the tokens, never the AST.
  */
 import { describe, expect, it } from "vitest";
-import { completion } from "../src/index.js";
+import { compile, completion } from "../src/index.js";
 
 const HEAD = [
   'plan "Ref" {',
@@ -81,6 +81,22 @@ describe("RM9.53 — reference completion", () => {
       'plan "S" {\n  room id=outer at (0,0) size 1x1\n  component x(\n    a,\n    b\n  ) {\n    room id=inner at (0,0) size 1x1\n    door between ';
     expect(completion(sig, sig.length).map((i) => i.label)).toEqual(["inner"]);
   });
+
+  it.each([" { component c()", " {\ncomponent c()", " { component\nc(\n)\n"])(
+    "keeps component ids private across %j with a complete or partial last statement",
+    (header) => {
+      const head = `plan "P"${header} { room id=lo at (0,0) size 3000x3000 }
+room id=bay at (0,0) size 3000x3000`;
+      const start = `${head}\nfurniture chair in `;
+      const src = `${start}bay centered size 400x400\n}`;
+      expect(compile(src).errors).toEqual([]);
+      expect(completion(src, start.length).map((i) => i.label)).toEqual(["bay"]);
+      expect(labelsAfter("furniture chair in ", head)).toEqual(["bay"]);
+      expect(compile(src.replace("in bay", "in lo")).diagnostics.map((d) => d.code)).toContain("E_PLACE_REF");
+      const inside = head.replace("3000x3000 }", "3000x3000\nfurniture chair in lo centered size 400x400 }");
+      expect(completion(inside, inside.indexOf("lo centered")).map((i) => i.label)).toEqual(["lo"]);
+    },
+  );
 
   it("a half-typed `wall` reads no category from the next line", () => {
     const head = 'plan "H" {\n  wall\n  room id=a at (0,0) size 3000x3000';

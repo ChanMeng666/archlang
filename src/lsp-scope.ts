@@ -16,7 +16,7 @@
  * first, so a `let` renamed here may be one it reads, which nothing says.
  */
 
-import type { ComponentDef, PlanNode, Statement } from "./ast.js";
+import type { ComponentDef, ForNode, PlanNode, Statement } from "./ast.js";
 import { exprChildren } from "./cursor.js";
 import { eachExpr, statementBodies } from "./cursor-walk.js";
 import type { Span } from "./diagnostics.js";
@@ -28,6 +28,8 @@ export interface Binding {
   nameSpan: Span;
   kind: "let" | "fn" | "component" | "param" | "loopvar";
   detail: string;
+  /** Parameters of a value-function or component, in declaration order. */
+  params?: string[];
   /** Block this binding is visible in; undefined = plan-wide (global). */
   scope?: Span;
   /** The binding this one is renamed with: one read may mean either ({@link rootOf}). */
@@ -79,6 +81,17 @@ export function tokenFrom(tokens: Token[], offset: number): number {
     else hi = mid;
   }
   return lo;
+}
+
+/** The loop variable starts after the body's opening brace. The iterable can have braces
+ * of its own (an if-expression). Work back from the first statement or an empty body's
+ * closing brace, including a body still open at EOF. */
+function loopBody(tokens: Token[], loop: ForNode): Span {
+  const last = tokens[tokenFrom(tokens, loop.span!.end) - 1]!;
+  const closed = last.type === "rcurly" && last.start >= (loop.body.at(-1)?.span?.end ?? 0);
+  const end = closed ? last.start : tokens.at(-1)!.start;
+  const first = loop.body[0]?.span?.start ?? end;
+  return { start: tokens[tokenFrom(tokens, first) - 1]!.end, end };
 }
 
 /** Every binding and every name read in `plan`; `exprsOf` gives a statement's expressions, and
@@ -180,7 +193,8 @@ export function resolveNames(
         const isFn = v.t === "fnlit";
         const sig = isFn ? fnSig(s.name, v.params) : s.name;
         const b = add(bind(s.name, at + 1, isFn ? "fn" : "let", `let ${sig} = …`, scope));
-        if (!isFn && atCursor(s.span)) initializing = b;
+        if (isFn) b.params = v.params;
+        else if (atCursor(s.span)) initializing = b;
         if (isFn) expr(v.body, block(block(from, new Map([[s.name, b]])), params(v.params, at + 2, s.name, s.span)));
         else expr(v, from);
         // A storey's `let` may not take a plan-level name either: it runs in the same scope.
@@ -207,7 +221,7 @@ export function resolveNames(
       if (s.kind === "zone") walk(s.body, from, scope, storey);
       else if (s.kind === "while") walk(s.body, block(from), s.span);
       else if (s.kind === "for") {
-        const b = add(bind(s.varName, at + 1, "loopvar", `for ${s.varName} in …`, s.span));
+        const b = add(bind(s.varName, at + 1, "loopvar", `for ${s.varName} in …`, loopBody(tokens, s)));
         walk(s.body, block(from, new Map([[s.varName, b]])), s.span);
       } else if (s.kind === "if" && s.span) {
         // The `}` after the last statement of the first block parts the two.
@@ -219,11 +233,12 @@ export function resolveNames(
     }
   };
 
-  for (const c of plan.components.values())
-    components.set(
-      c.name,
-      bind(c.name, tokenFrom(tokens, c.span!.start) + 1, "component", `component ${fnSig(c.name, c.params)}`),
-    );
+  for (const c of plan.components.values()) {
+    const at = tokenFrom(tokens, c.span!.start) + 1;
+    const b = bind(c.name, at, "component", `component ${fnSig(c.name, c.params)}`);
+    b.params = c.params;
+    components.set(c.name, b);
+  }
 
   walk(plan.body, root);
   if (deferredError) orderedFrom = bindings.length;

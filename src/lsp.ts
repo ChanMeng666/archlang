@@ -25,7 +25,7 @@ import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
 import { parse } from "./parser.js";
 import { exprChildren, statementReads } from "./cursor.js";
-import { eachStatement, statementExprs } from "./cursor-walk.js";
+import { eachStatement, nodeAt, statementExprs } from "./cursor-walk.js";
 import {
   type Binding,
   fnSig,
@@ -55,6 +55,8 @@ import { eachIdName, idDefinition, renameId, type RenameOutcome } from "./lsp-id
 const SETTING_KW: Record<string, string> = {
   units: "Drawing units (only `mm`).",
   grid: "Snap module in mm; 0 disables snapping.",
+  height: "The building's default floor-to-floor storey height in mm. A `level` may override it.",
+  level: "One storey, with its own complete drawing of walls, rooms, dimension chains, axes, schedule and title block.",
   scale: "Drawing scale, e.g. `scale 1:50`.",
   north: "North orientation: up | down | left | right | <degrees>.",
   title: `Title block (${TITLE_FIELDS.join(" / ")}).`,
@@ -197,12 +199,11 @@ function dropped(source: string, tokens: Token[], diagnostics: readonly Diagnost
   return out;
 }
 
-function analyze(source: string, registry: Registry, cursor?: Span): Analysis | undefined {
+function analyze(source: string, registry: Registry, cursor?: Span, tokens = lex(source).tokens): Analysis | undefined {
   // The parse memo is keyed by registry, and `compile()` uses the core's own built-in one: passing the
   // documented copy would parse every version of the text twice.
   const { plan, diagnostics } = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
   if (!plan) return undefined;
-  const tokens = lex(source).tokens;
   const ids = new Set<unknown>();
   eachStatement(plan, (s) => ids.add((s as { id?: unknown }).id));
   // A plugin statement's expressions are read through its `reads` (`pluginDefOf`), and none of
@@ -238,6 +239,16 @@ function wordAt(source: string, offset: number): { value: string; start: number;
   return start < end ? { value: source.slice(start, end), start, end } : undefined;
 }
 
+/** Visibility for a completion or a call that the parser has not finished reading.
+ * Earlier passes can bind a name written below the cursor. */
+function visible(a: Analysis, i: number, caret: number, offset = caret): boolean {
+  const b = a.bindings[i]!;
+  if (i >= a.orderedFrom && (b.kind === "let" || b.kind === "fn") && b.nameSpan.end >= caret) return false;
+  return b !== a.initializing && (!b.scope || inSpan(b.scope, offset));
+}
+
+const scopeSize = (b: Binding): number => (b.scope ? b.scope.end - b.scope.start : Infinity);
+
 /** What the word at `offset` means, to show it. In text that was not read (a statement being typed),
  *  the binding of its name in the innermost block around it; an id is still none. */
 function bindingAt(a: Analysis, source: string, offset: number): Occurrence | undefined {
@@ -247,10 +258,9 @@ function bindingAt(a: Analysis, source: string, offset: number): Occurrence | un
   if (!tok) return undefined;
   const i = tokenFrom(a.tokens, tok.start);
   if (a.tokens[i - 1]?.type === "equals" && isIdentTok(a.tokens[i - 2], "id")) return undefined;
-  const size = (b: Binding): number => (b.scope ? b.scope.end - b.scope.start : Infinity);
   let to: Binding | undefined;
   for (const b of a.bindings)
-    if (b.name === tok.value && (!b.scope || inSpan(b.scope, offset)) && (!to || size(b) < size(to))) to = b;
+    if (b.name === tok.value && (!b.scope || inSpan(b.scope, offset)) && (!to || scopeSize(b) < scopeSize(to))) to = b;
   return to && { span: { start: tok.start, end: tok.end }, to };
 }
 
@@ -285,6 +295,21 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
     for (const p of def.params ?? [])
       lines.push(`- \`${p.name}\` — ${p.doc}${p.default ? ` (default ${p.default})` : ""}`);
     return { contents: lines.join("\n\n"), span };
+  }
+  if (word === "in" || word === "height" || word === "level") {
+    const { stmt } = nodeAt(a.plan, tok.start);
+    // A plan setting is outside the statement list. A wall's height and an id named
+    // `level` are not plan keywords.
+    if (word === "height" && stmt && stmt.kind !== "error") return null;
+    if (word === "level" && stmt?.span?.start !== tok.start) return null;
+    const partial = stmt?.kind === "error" && stmt.span && a.tokens[tokenFrom(a.tokens, stmt.span.start)];
+    if (word === "in" && (stmt?.kind === "furniture" || (partial && isIdentTok(partial, "furniture")))) {
+      const doc =
+        stmt.kind === "furniture" && !stmt.place
+          ? "`in <room>` declares the room that owns the fixture."
+          : "With `centered` or `anchor`, the room named by `in <room>` both positions and owns the fixture.";
+      return { contents: `**in** — ${doc}`, span };
+    }
   }
   if (Object.hasOwn(SETTING_KW, word)) return { contents: `**${word}** — ${SETTING_KW[word]}`, span };
   if (Object.hasOwn(CONTROL_KW, word)) return { contents: `**${word}** — ${CONTROL_KW[word]}`, span };
@@ -429,13 +454,13 @@ function opensStairBlock(tokens: Token[], i: number): boolean {
 }
 
 /**
- * Where `offset` stands in a block `stair`: `piece`, where a `flight` or `landing` goes next (just
+ * At plan level, inside a block, or in a block `stair`: `piece`, where a `flight` or `landing` goes next (just
  * inside the `{`, or after a piece's dimensions, or in the word that starts one); `clause`, inside
- * a piece, where only an expression's words are of use; `null` outside a block. Its own scan of the
+ * a piece, where only an expression's words are of use; `null` elsewhere. Its own scan of the
  * tokens, because `inTok` reads a cursor just after any token as still typing it, and just after a
  * `{` or a dimension nothing is being typed.
  */
-function stairBlockPlace(tokens: Token[], offset: number): "piece" | "clause" | null {
+function completionPlace(tokens: Token[], offset: number): "piece" | "clause" | "plan" | null {
   const stack: boolean[] = [];
   let open = -1;
   let anchor = -1;
@@ -448,7 +473,7 @@ function stairBlockPlace(tokens: Token[], offset: number): "piece" | "clause" | 
       open = i;
     } else if (t.type === "rcurly") stack.pop();
   }
-  if (stack[stack.length - 1] !== true) return null;
+  if (stack[stack.length - 1] !== true) return stack.length === 1 ? "plan" : null;
   let piece = -1;
   let size = -1;
   let parens = 0;
@@ -492,9 +517,9 @@ const DERIVED_WALL_CATEGORIES = ["exterior", "partition"] as const;
  * Every authored room and wall id and every wall category word in `tokens`, with the body it is
  * visible in, and the body enclosing `offset`. Read off the TOKENS, not the AST: completion runs on
  * the source being typed, which mostly does not parse. A `component` body and a `level` body are
- * each their own id space: a `{` owned by a statement starting with that word, where the owner is
- * the head of the `{`'s line, of the line before for a `{` opening its line, or of the line of the
- * `(` a `)` just before the `{` closes (a signature split over lines). A declaration is the
+ * each their own id space. A component signature ends in the `)` before the `{`, wherever
+ * `component NAME (` began. A level starts on the brace's line or the preceding line, or
+ * the line of a parenthesised header expression. A declaration is the
  * statement's shape, wherever it stands on its line: `room id=<a>`, `wall id=<w>`, `wall <category>
  * id=<w>` or `wall <category> thickness`, the category on the `wall`'s own line; never after `set`
  * or `against`. One pass, so the cost is linear in the tokens.
@@ -520,8 +545,9 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
     } else if (t.type === "lcurly") {
       const before = opener.get(i - 1);
       const owner = before !== undefined ? heads[before]! : heads[i] === i ? (i > 0 ? heads[i - 1]! : -1) : heads[i]!;
-      const opens = owner >= 0 && (isIdentTok(tokens[owner], "component") || isIdentTok(tokens[owner], "level"));
-      stack.push(opens ? i : current);
+      const component =
+        before !== undefined && isIdentTok(tokens[before - 2], "component") && isIdentTok(tokens[before - 1]);
+      stack.push(component || isIdentTok(tokens[owner], "level") ? i : current);
     } else if (t.type === "rcurly") stack.pop();
     else if (heads[i] === i && isIdentTok(t, "stair")) {
       stair = idAt(tokens, i + 1);
@@ -690,7 +716,7 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
  * A schedule subject offers its optional modifier alongside the next statement. In a `furniture` category slot it
  * returns the fixture vocabulary and nothing else (see {@link closesFurniturePrefix}), and in a
  * block `stair` its two pieces, or inside a piece the words of an expression, and no statement
- * (see {@link stairBlockPlace}). The full set is returned mid-word too — both shipped clients
+ * (see {@link completionPlace}). The full set is returned mid-word too — both shipped clients
  * filter by the typed prefix themselves (VS Code's handler maps items 1:1 with no `filterText`,
  * and the playground's CodeMirror source anchors the popup at the matched word's start with a
  * `validFor` pattern), so narrowing here would only fight them. An editor can request the
@@ -716,7 +742,7 @@ export function completion(
     const word = text ? wordAt(source, caret) : token?.type === "ident" && inTok(token, offset) ? token : undefined;
     if (word) onWord(word.start, Math.max(word.end, caret));
   }
-  const place = text ? "clause" : stairBlockPlace(tokens, offset);
+  const place = text ? "clause" : completionPlace(tokens, offset);
   const isSchedule = (i: number) => isIdentTok(tokens[i], "schedule") && tokens[i - 1]?.type !== "equals";
   if (!text) {
     if (isSchedule(anchor)) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
@@ -743,7 +769,10 @@ export function completion(
     for (const [subject, label] of Object.entries(SCHEDULE_MODIFIERS))
       if (isIdentTok(tokens[anchor], subject)) items.push({ label, kind: "keyword" });
   }
-  for (const kw of Object.keys(SETTING_KW)) items.push({ label: kw, kind: "keyword", doc: SETTING_KW[kw] });
+  for (const kw of Object.keys(SETTING_KW)) {
+    if ((kw === "height" || kw === "level") && place !== "plan") continue;
+    items.push({ label: kw, kind: "keyword", doc: SETTING_KW[kw] });
+  }
   for (const kw of Object.keys(CONTROL_KW)) items.push({ label: kw, kind: "keyword", doc: CONTROL_KW[kw] });
   for (const def of registry.order)
     items.push({
@@ -757,18 +786,18 @@ export function completion(
   // A recovered statement ends at its last token. Keep the gap to the caret on this line.
   let start = caret;
   while (source[start - 1] === " " || source[start - 1] === "\t") start--;
-  const a = analyze(source, registry, { start, end: caret });
+  const a = analyze(source, registry, { start, end: caret }, tokens);
   if (a) {
+    const locals = new Map<string, CompletionItem>();
     for (let i = 0; i < a.bindings.length; i++) {
       const b = a.bindings[i]!;
-      // Source order matters within this pass. Earlier passes may be written below the cursor.
-      if (i >= a.orderedFrom && (b.kind === "let" || b.kind === "fn") && b.nameSpan.end >= caret) continue;
-      if (b === a.initializing) continue;
-      if (b.scope === undefined || inSpan(b.scope, offset)) {
-        const kind: CompletionKind = b.kind === "component" ? "component" : b.kind === "fn" ? "function" : "variable";
-        items.push({ label: b.name, kind, detail: b.detail });
-      }
+      if (!visible(a, i, caret, offset)) continue;
+      // An inner loop shadows the outer name only inside the loop body.
+      if (locals.has(b.name) && b.kind !== "loopvar") continue;
+      const kind: CompletionKind = b.kind === "component" ? "component" : b.kind === "fn" ? "function" : "variable";
+      locals.set(b.name, { label: b.name, kind, detail: b.detail });
     }
+    for (const item of locals.values()) items.push(item);
   }
   // De-dup by label (in-scope bindings can repeat keyword names harmlessly), among what may stand
   // here: a parameter `title` is no keyword where only an expression goes.
@@ -868,6 +897,19 @@ export function renameOutcome(
   return null;
 }
 
+/** Literal whole-word matches, even inside a string's interpolation. Compiling the name
+ * into a regexp can throw for a long identifier. Ids also respect Unicode word boundaries
+ * in plugin text, where an adjacent code point can occupy two UTF-16 units. */
+function* wordStarts(text: string, name: string, unicode = false): Generator<number> {
+  if (!name) return;
+  const left = unicode ? /[\p{L}\p{N}_]$/u : /\w$/;
+  const right = unicode ? /^[\p{L}\p{N}_]/u : /^\w/;
+  for (let i = text.indexOf(name); i >= 0; i = text.indexOf(name, i + name.length)) {
+    const end = i + name.length;
+    if (!left.test(text.slice(Math.max(0, i - 2), i)) && !right.test(text.slice(end, end + 2))) yield i;
+  }
+}
+
 /**
  * Why an element id `name` cannot be renamed for the plan's plugin statements: one declares it
  * among the ids it reads (`reads().ids`, which carry no position to edit), or it is written in
@@ -882,8 +924,7 @@ function pluginHolds(a: Analysis, source: string, registry: Registry, name: stri
   });
   if (declared !== undefined)
     return `the plugin statement \`${declared}\` reads the id "${name}", and where it writes it is not known`;
-  const word = new RegExp(`(?<![\\p{L}\\p{N}_])${name}(?![\\p{L}\\p{N}_])`, "u");
-  return a.opaque.some((sp) => word.test(source.slice(sp.start, sp.end)))
+  return a.opaque.some((sp) => !wordStarts(source.slice(sp.start, sp.end), name, true).next().done)
     ? `"${name}" is written in text that is not read: a statement that does not parse, a setting a later one overrides, or a plugin statement whose references are unknown`
     : undefined;
 }
@@ -902,12 +943,11 @@ function renameBinding(
   if (root.mixed) return null;
   // The name written in text that was not read, or in a plugin statement whose expressions are
   // unknown (a string's `{…}` included), and no use found there, may be a use that cannot be
-  // edited: refuse the whole rename rather than leave one bound to nothing (AF27). An identifier is
-  // word characters, so `\b` bounds it.
+  // edited: refuse the whole rename rather than leave one bound to nothing (AF27).
   if (a.opaque.length > 0) {
     const read = new Set(a.occurrences.map((o) => o.span.start));
-    for (const m of source.matchAll(new RegExp(`\\b${target.name}\\b`, "g")))
-      if (!read.has(m.index) && a.opaque.some((sp) => sp.start <= m.index && m.index < sp.end)) return null;
+    for (const at of wordStarts(source, target.name))
+      if (!read.has(at) && a.opaque.some((sp) => sp.start <= at && at < sp.end)) return null;
   }
 
   const starts = new Set<number>();
@@ -1039,23 +1079,39 @@ export function refactorActions(source: string, range: Span, opts: RerollOptions
   }));
 }
 
+/** A parsed call has an occurrence in the correct namespace. During recovery only
+ * a statement call or `place NAME(` can name a component. In an expression take the
+ * innermost visible binding, including a non-function that hides an outer function. */
+function calleeBinding(a: Analysis, token: Token): Binding | undefined {
+  const found = occurrenceAt(a, token.start);
+  if (found || !a.opaque.some((sp) => inSpan(sp, token.start))) return found?.to;
+  const { stmt } = nodeAt(a.plan, token.start);
+  const component =
+    stmt?.span?.start === token.start || isIdentTok(a.tokens[tokenFrom(a.tokens, token.start) - 1], "place");
+  let nearest: Binding | undefined;
+  for (let i = 0; i < a.bindings.length; i++) {
+    const b = a.bindings[i]!;
+    if (b.name !== token.value || (b.kind === "component") !== component || !visible(a, i, token.start)) continue;
+    if (!nearest || scopeSize(b) < scopeSize(nearest)) nearest = b;
+  }
+  return nearest;
+}
+
 /** Signature help for an enclosing `callee(…)` at `offset`, or null. */
 export function signatureHelp(
   source: string,
   offset: number,
   registry: Registry = BUILTIN_REGISTRY,
 ): SignatureResult | null {
-  const a = analyze(source, registry);
-  if (!a) return null;
   // Walk tokens before the cursor, tracking open calls and the active argument.
   // A comma inside an array (`lists` open) parts its items, not the arguments.
-  const stack: { callee?: string; commas: number; lists: number }[] = [];
+  const stack: { callee?: Token; commas: number; lists: number }[] = [];
   let prev: Token | undefined;
-  for (const t of a.tokens) {
+  const tokens = lex(source).tokens;
+  for (const t of tokens) {
     if (t.start >= offset) break;
     const top = stack[stack.length - 1];
-    if (t.type === "lparen")
-      stack.push({ callee: prev && prev.type === "ident" ? prev.value : undefined, commas: 0, lists: 0 });
+    if (t.type === "lparen") stack.push({ callee: prev?.type === "ident" ? prev : undefined, commas: 0, lists: 0 });
     else if (t.type === "rparen") stack.pop();
     else if (top && t.type === "lbracket") top.lists++;
     else if (top && t.type === "rbracket" && top.lists > 0) top.lists--;
@@ -1065,17 +1121,17 @@ export function signatureHelp(
   const top = stack[stack.length - 1];
   if (!top?.callee) return null;
 
-  const comp = a.plan.components.get(top.callee);
-  if (comp)
-    return { label: `component ${fnSig(comp.name, comp.params)}`, params: comp.params, activeParameter: top.commas };
-  const fn = a.bindings.find((b) => b.name === top.callee && b.kind === "fn");
-  if (fn) {
-    const m = /\(([^)]*)\)/.exec(fn.detail);
-    const params = m?.[1] ? m[1].split(",").map((s) => s.trim()) : [];
-    return { label: fn.detail.replace(/ = …$/, ""), params, activeParameter: top.commas };
+  const a = analyze(source, registry, top.callee, tokens);
+  if (!a) return null;
+  const binding = calleeBinding(a, top.callee);
+  if (binding) {
+    const { params } = binding;
+    if (!params) return null;
+    const kind = binding.kind === "component" ? "component" : "let";
+    return { label: `${kind} ${fnSig(binding.name, params)}`, params: [...params], activeParameter: top.commas };
   }
-  if (isBuiltin(top.callee)) {
-    const sig = BUILTIN_SIGS[top.callee]!;
+  if (isBuiltin(top.callee.value)) {
+    const sig = BUILTIN_SIGS[top.callee.value]!;
     const m = /\(([^)]*)\)/.exec(sig);
     const params = m?.[1] ? m[1].split(",").map((s) => s.trim()) : [];
     return { label: sig, params, activeParameter: Math.min(top.commas, Math.max(0, params.length - 1)) };
