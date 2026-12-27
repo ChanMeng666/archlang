@@ -14,6 +14,12 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-27
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.80.0`.**
+
 ## [0.65.0] - 2026-12-26
 
 ### Added

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.80.0] - 2026-12-27
+
 ### Added
 
 - `dims auto rooms clear` keeps the room axis chain and prints the clear width and depth in millimetres below each rectangular room's area. `W_DIM_ROOM_CLEAR` reports rooms without four usable wall faces.

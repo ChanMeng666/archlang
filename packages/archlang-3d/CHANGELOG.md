@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-27
+
 ### Added
 
 - When the walk has a mesh, the optional `WalkFloor.outdoorFaces()` gives the locator dry outdoor tops at floor
