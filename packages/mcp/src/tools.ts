@@ -56,7 +56,7 @@ import type { webcrypto } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson } from "./canonical-json.js";
 import { jsonBytesOver } from "./json-bytes.js";
-import playgroundLibs from "./playground-libs.json" with { type: "json" };
+import libraryPayloads from "./playground-libs.json" with { type: "json" };
 import {
   compilePngSentence,
   fitPngWidth,
@@ -279,7 +279,7 @@ export interface LinkUnavailable {
 }
 
 // Built by scripts/gen-mcp-playground-libs.ts from the same modules as the CLI. No user files.
-const playground = makeVirtualWorld(playgroundLibs);
+const playground = makeVirtualWorld(libraryPayloads);
 
 /** The share-link minter, `@chanmeng666/archlang/link`. */
 export type PlanLinksModule = typeof import("@chanmeng666/archlang/link");
@@ -1864,8 +1864,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         noCache: true,
         world: {
           read(path) {
+            const payload = playground.read(path);
+            if (payload === null) return null;
             imported = true;
-            return playground.read(path);
+            return link.decodePlanHash(payload);
           },
         },
       });

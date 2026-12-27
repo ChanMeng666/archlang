@@ -28,7 +28,7 @@ import {
   rankFixes,
 } from "@chanmeng666/archlang";
 import { PNG_MAX_WIDTH, PNG_MIN_WIDTH } from "../src/png.js";
-import { decodePlanHash, PLAYGROUND_ORIGIN, planLinks } from "@chanmeng666/archlang/link";
+import { decodePlanHash, PLAYGROUND_ORIGIN, planLinks, playgroundLibs } from "@chanmeng666/archlang/link";
 import { describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
 // @ts-expect-error plain repository example outside the TypeScript program
@@ -1494,7 +1494,11 @@ const payloadOf = (url: unknown): string => /^#z=([A-Za-z0-9_-]+)/.exec(new URL(
 
 describe("link tool", () => {
   it("bundles exactly the CLI Playground modules and resolves only those modules", async () => {
-    expect(readFileSync(new URL("../src/playground-libs.json", import.meta.url), "utf8")).toBe(playgroundLibraryJson());
+    const packed = readFileSync(new URL("../src/playground-libs.json", import.meta.url), "utf8");
+    expect(packed).toBe(playgroundLibraryJson());
+    const payloads = JSON.parse(packed) as Record<string, string>;
+    const modules = Object.fromEntries(Object.entries(payloads).map(([path, z]) => [path, decodePlanHash(z)]));
+    expect(modules).toEqual(playgroundLibs());
     const client = await connect();
     const source = 'plan "p" { import "lib/bathrooms.arch": bathroom }';
     expect(await call(client, "link", { source })).toEqual({
