@@ -133,7 +133,10 @@ jobs:
                 for (const run_id of listed) {
                   // Only run_number orders pushes of this workflow. Neither id nor finish time does.
                   const run = await runById(run_id);
-                  if (run === deleted) continue; // A deleted run cannot be re-run. Other read failures still hold the issue.
+                  if (run === deleted) {
+                    if (records) return core.info(`records run ${wr.id} cannot clear deleted run ${run_id}; #${open.number} stays open`);
+                    continue;
+                  }
                   if (!Number.isSafeInteger(run?.run_number))
                     return core.warning(`cannot order run ${run_id}; #${open.number} stays open`);
                   if (succeeded(run) || (!records && run.run_number < wr.run_number)) continue;

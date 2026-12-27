@@ -209,10 +209,15 @@ describe("pure cores", () => {
     expect(reviewOf([pin, gone, at(`reviewed ${A}`, 3)])).toBe(A);
     expect(withdrawalRefusal([pin, gone, at(`reviewed ${A}`, 3)], A, "it")).toBeNull();
     expect(reviewOf([pin, at(`withdrawn ${A}`, 1)])).toBeNull();
+    const edited = { ...gone, includesCreatedEdit: true };
+    expect(reviewOf([pin, edited, at(`reviewed ${A}`, 3)])).toBeNull();
     // Withdrawing the newest pin never brings an older SHA's back; withdrawing the older leaves the newest.
     const two = [pin, at(`reviewed ${B}`, 3)];
     expect(reviewOf([...two, at(`withdrawn ${B}`, 4)])).toBeNull();
     expect(reviewOf([...two, at(`withdrawn ${A}`, 4)])).toBe(B);
+    // A later reference to an old pin cannot make an unreadable first line less strict.
+    expect(reviewOf([...two, at(`withdrawn ???\nSee ${A}`, 4)])).toBeNull();
+    expect(reviewOf([...two, at(`withdrawn ${A} and ${B}`, 4)])).toBeNull();
     // Read generously: a reason after it, any case, blanks, backticks, the start of the SHA.
     for (const body of [
       `withdrawn ${A}: B1 found`,
@@ -771,6 +776,22 @@ describe("pure cores", () => {
     }
   });
 
+  it("requires fresh member approvals for every pin named or held by a train withdrawal", () => {
+    for (const body of [
+      "withdrawn",
+      `withdrawn ${M}`,
+      `withdrawn ${H}`,
+      `withdrawn ${A}, ${C}`,
+      `withdrawn\n${A}\n${C}`,
+      `withdrawn ${A} ${M}`,
+    ]) {
+      const f = facts();
+      f.train.comments = [owner(body), owner("reviewed " + H)];
+      const why = msgs(landVerdict(f));
+      for (const n of [1, 2]) expect(why, body).toContain(`member #${n}'s pin was withdrawn on the train`);
+    }
+  });
+
   it("a Benchmark-only failure lands, with the note; CI still running is pending, never green", () => {
     const bench = refusedBy((f) => {
       f.ciRun = ciRun({ head_sha: H, head_branch: rec.branch, conclusion: "failure" });
@@ -1069,7 +1090,7 @@ function fakeGh(
     if (a === "pr" && b === "comment") {
       const p = r.prs[Number(args[2])] as Pr;
       const i = args.indexOf("--body");
-      if (i >= 0) (p.comments as unknown[]).push(owner(args[i + 1] as string));
+      if (i >= 0) (p.comments as unknown[]).push(owner(args[i + 1] as string, "OWNER", NOW().toISOString()));
       return ok("");
     }
     if (a === "pr" && b === "list") return ok([]);
@@ -1741,7 +1762,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       expect(j.built().code).toBe(0);
       expect(j.check().code).toBe(0);
       const gh = (args: string[]) =>
-        args[1] === "create" ? { status: 1, stdout: "", stderr: "HTTP 502" } : j.fake.gh(args);
+        args[1] === "create" ? { status: 1, stdout: "", stderr: "HTTP 422" } : j.fake.gh(args);
       const res = j.run(j.second, ["--open", j.ready], { gh });
       expect(res.code).toBe(1);
       const { body } = JSON.parse(readFileSync(j.ready, "utf8"));
@@ -2313,6 +2334,8 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     const write = fakeGh(r);
     expect(go(["--land", "99"], write, /^pr merge /, 1)).toBe(1);
     expect(write.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
+    expect(err.join("\n")).toContain("could not confirm a merge");
+    expect(err.join("\n")).not.toContain("did not merge");
     expect(err.join("\n")).toContain("nothing was cleaned up");
   });
 
@@ -2372,9 +2395,43 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(fake.shapesOk()).toEqual([]);
     expect(go(["1", "--dry-run"], fake)).toBe(2);
     expect(err.join("\n")).toContain("was withdrawn");
-    (r.prs[1]!.comments as unknown[]).push(owner("reviewed " + pin));
+    (r.prs[1]!.comments as unknown[]).push(owner("reviewed " + pin, "OWNER", NOW().toISOString()));
     expect(go(["1", "--dry-run"], fake), err.join("\n")).toBe(0);
   });
+
+  it.each(["unreadable", "typo", "train", "two pins", "edited"] as const)(
+    "carries withdrawals through abandon and rebuild (%s)",
+    async (kind) => {
+      const { r, go, err } = flakyTrain();
+      r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
+      r.pr(3, "feat/c", { "src/c.ts": "export const c = 3;\n" });
+      const fake = fakeGh(r);
+      const members = ["1", "2", "3"];
+      expect(go(members, fake), err.join("\n")).toBe(0);
+      await yieldToEventLoop();
+      const first = r.prs[1]!.headRefOid;
+      const second = r.prs[2]!.headRefOid;
+      const target = {
+        unreadable: "",
+        typo: M,
+        train: r.prs[99]!.headRefOid,
+        "two pins": `${first}\r\n- \`${second.slice(0, 12).toUpperCase()}\``,
+        edited: first,
+      }[kind];
+      r.prs[99]!.comments = [
+        {
+          ...owner("withdrawn " + target, "OWNER", "2026-01-01T00:00:00Z"),
+          includesCreatedEdit: kind === "edited",
+        },
+      ];
+      if (kind === "edited") r.prs[1]!.comments = [owner("reviewed " + first, "OWNER", "2026-01-02T00:00:00Z")];
+      expect(go(["--abandon", "99"], fake), err.join("\n")).toBe(0);
+      const held = kind === "two pins" ? ["1", "2"] : kind === "edited" ? ["1"] : members;
+      expect(go([...members, "--dry-run"], fake), err.join("\n")).toBe(2);
+      expect(fake.calls.filter((c) => c[1] === "comment").map((c) => c[2])).toEqual(held);
+      for (const n of members) expect(err.join("\n").includes(`#${n}: its head was withdrawn`)).toBe(held.includes(n));
+    },
+  );
 
   it("checks for a withdrawal arriving during close before deleting the train", async () => {
     const { r, go, err } = await builtTrain();
@@ -2409,10 +2466,12 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
   });
 
   it("does not close or delete a train on a failed withdrawal copy", async () => {
-    const { r, go } = await builtTrain();
+    const { r, go, err } = await builtTrain();
     const fake = fakeGh(r);
     r.prs[99]!.comments = [owner("withdrawn " + r.prs[1]!.headRefOid)];
     expect(go(["--abandon", "99"], fake, /^pr comment /, 1)).toBe(1);
+    expect(err.join("\n")).toContain(`withdrawn ${r.prs[1]!.headRefOid}`);
+    expect(err.join("\n")).toContain(`reviewed ${r.prs[1]!.headRefOid}`);
     expect(r.prs[99]!.state).toBe("OPEN");
     expect(r.git(r.origin, "rev-parse", "refs/heads/" + BRANCH)).toBe(r.prs[99]!.headRefOid);
   });
@@ -2448,34 +2507,49 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(fake.shapesOk()).toEqual([]);
   });
 
-  it("never adopts a different PR after a create timeout", () => {
-    const { r, go, err } = flakyTrain();
-    const fake = fakeGh(r);
-    const gh = (a: string[]) => {
-      const res = fake.gh(a);
-      if (a[1] === "create") return { status: 1, stderr: "context deadline exceeded", stdout: "" };
-      if (a[1] === "list")
-        return {
-          ...res,
-          stdout: JSON.stringify([{ ...r.prs[99], headRefOid: A, url: "https://github.com/o/r/pull/99" }]),
-        };
-      return res;
-    };
-    expect(go(["1"], fake, /$^/, 0, { gh })).toBe(1);
-    expect(fake.calls.filter((c) => c[1] === "list")).toHaveLength(4);
-    expect(err.join("\n")).toContain("could not confirm");
-    expect(err.join("\n")).not.toContain("git push origin --delete");
-  });
+  it.each(["context deadline exceeded", "HTTP 502", "read: connection reset by peer"])(
+    "never adopts a different PR after %s",
+    (stderr) => {
+      const { r, go, err } = flakyTrain();
+      const fake = fakeGh(r);
+      const gh = (a: string[]) => {
+        const res = fake.gh(a);
+        if (a[1] === "create") return { status: 1, stderr, stdout: "" };
+        if (a[1] === "list")
+          return {
+            ...res,
+            stdout: JSON.stringify([{ ...r.prs[99], headRefOid: A, url: "https://github.com/o/r/pull/99" }]),
+          };
+        return res;
+      };
+      expect(go(["1"], fake, /$^/, 0, { gh })).toBe(1);
+      expect(fake.calls.filter((c) => c[1] === "list")).toHaveLength(4);
+      expect(err.join("\n")).toContain("could not confirm");
+      expect(err.join("\n")).toMatch(/check GitHub before retrying/i);
+      expect(err.join("\n")).not.toContain("was not created");
+      expect(err.join("\n")).not.toContain("git push origin --delete");
+    },
+  );
 
-  it("does not claim an unconfirmed merge failed or clean it up after a timeout", async () => {
+  it.each(["ETIMEDOUT", "unexpected EOF"])("does not report failure or clean up after %s", async (stderr) => {
     const { r, go, err } = await builtTrain();
-    const fake = fakeGh(r, { merge: () => ({ status: 1, stderr: "ETIMEDOUT" }) });
+    const fake = fakeGh(r, { merge: () => ({ status: 1, stderr }) });
     expect(go(["--land", "99"], fake)).toBe(1);
     expect(fake.calls.filter((c) => c[1] === "view" && c[4] === "state,mergeCommit")).toHaveLength(4);
     expect(fake.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
     expect(err.join("\n")).toContain("could not confirm a merge");
+    expect(err.join("\n")).toMatch(/check GitHub before retrying/i);
     expect(err.join("\n")).toContain("nothing was cleaned up");
     expect(r.git(r.origin, "rev-parse", "refs/heads/" + BRANCH)).toBe(r.prs[99]!.headRefOid);
+  });
+
+  it("asks for verification if a merge and its confirmation both lose the connection", async () => {
+    const { r, go, err } = await builtTrain();
+    const fake = fakeGh(r, { merge: () => ({ status: 1, stderr: "HTTP 502" }) });
+    expect(go(["--land", "99"], fake, /^pr view 99 --json state,mergeCommit$/, 4)).toBe(1);
+    expect(fake.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
+    expect(err.join("\n")).toMatch(/check GitHub before retrying/i);
+    expect(err.join("\n")).not.toContain("did not merge");
   });
 
   it("a merge timeout waits for the committed state and never repeats the write", async () => {

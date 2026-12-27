@@ -45,6 +45,8 @@ interface Scene {
   deleted?: number[];
   nullData?: number[];
   closed?: number[];
+  failClose?: number;
+  failures?: string[];
   read?: number[];
   jobsErrors?: number;
 }
@@ -77,6 +79,7 @@ async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "not
         return { data: { number: 6 } };
       },
       update: async ({ issue_number }: { issue_number: number }) => {
+        if (o.failClose === issue_number) throw new Error("write failed");
         o.closed?.push(issue_number);
         did = "closed";
       },
@@ -113,7 +116,14 @@ async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "not
   const github = { rest, paginate: async (list: (args: unknown) => unknown[], args: unknown) => list(args) };
   const wr = { id: 9, run_number: 9, head_sha: "b".repeat(40), conclusion, html_url: url(9) };
   const context = { repo: { owner: "owner", repo: "repo" }, payload: { workflow_run: wr } };
-  const core = { info: () => {}, warning: () => {} };
+  const core = {
+    info: () => {},
+    warning: () => {},
+    setFailed: (error: string) => {
+      if (!o.failures) throw new Error(error);
+      o.failures.push(error);
+    },
+  };
   const immediate = (resume: () => void) => resume();
   await new AsyncFunction("github", "context", "core", "setTimeout", SCRIPT)(github, context, core, immediate);
   return did;
@@ -201,10 +211,24 @@ describe("main-red.yml: a green run closes the issue", () => {
     closed.length = 0;
     await alarm({ step: CODE, extra, runs: { 2: green, 10: green, 3: green }, closed });
     expect(closed).toEqual([6, 7, 8]);
+    closed.length = 0;
+    const failures: string[] = [];
+    await alarm({
+      step: CODE,
+      extra,
+      runs: { 1: green, 2: green, 10: green, 3: green },
+      closed,
+      failClose: 6,
+      failures,
+    });
+    expect(failures).toEqual(["could not resolve #6: write failed"]);
+    expect(closed).toEqual([5, 7, 8]);
   });
 
   it("ignores deleted historical runs but requires a current green and checks surviving reds", async () => {
     expect(await closes({ step: CODE, deleted: [1] })).toBe(true);
+    expect(await closes({ step: RECORDS, deleted: [1] })).toBe(false);
+    expect(await closes({ deleted: [1] })).toBe(false);
     expect(await closes({ step: CODE, deleted: [9], runs: { 1: green } })).toBe(false);
     expect(await closes({ step: CODE, nullData: [1] })).toBe(false);
     expect(

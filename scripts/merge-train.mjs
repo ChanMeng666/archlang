@@ -32,7 +32,8 @@
  *      the same people takes that approval back: the SHA neither boards nor lands at any tier, and a later
  *      head needs its own approval, a low-tier one too ({@link withdrawalRefusal}). A withdrawal of a member
  *      pin on the train requires a later review on the member PR. On a refused landing or abandonment,
- *      copy outstanding withdrawals to the member so a rebuild also sees them. Otherwise a low-tier PR (`classify()` of
+ *      copy outstanding withdrawals to the affected members. A train-head or unidentifiable withdrawal
+ *      holds all members. A rebuild without either step reads only member reviews. Otherwise a low-tier PR (`classify()` of
  *      `scripts/risk-tier.mjs` over what it changed since its merge base with `main`) needs none. The train
  *      merges exactly that SHA; at landing each member's head must still be it, its tier is recomputed,
  *      the pin must be in the train head, and the train PR merges with `--match-head-commit <train head>`.
@@ -331,29 +332,34 @@ export const isGhRead = (args) =>
   (args[0] === "pr" && (args[1] === "view" || args[1] === "list"));
 
 const TRANSIENT_GH =
-  /\bETIMEDOUT\b|\bHTTP 5\d\d\b|\bstatus code:? 5\d\d\b|\btimeout\b|\btimed out\b|context deadline exceeded|connection reset|unexpected EOF|error connecting to|Something went wrong while executing your query/i;
+  /\bETIMEDOUT\b|\bHTTP 5\d\d\b|\bstatus code:? 5\d\d\b|\btimeout\b|\btimed out\b|context deadline exceeded|connection (?:reset|closed|aborted)|\b(?:ECONNRESET|EPIPE|EOF)\b|broken pipe|error connecting to|Something went wrong while executing your query/i;
 
 /** Whether `gh`'s stderr names an error a repeated read may not meet: a 5xx, a timeout, a dropped connection. */
 export const isTransientGh = (stderr) => TRANSIENT_GH.test(String(stderr ?? ""));
 
-const ghTimedOut = (stderr) => /\b(?:timeout|timed out|ETIMEDOUT)\b|context deadline exceeded/i.test(stderr);
-
 const FIRST_LINE_REVIEW = /^reviewed ([0-9a-f]{40})[ \t]*$/;
 /**
- * A withdrawal only ever refuses, so its first line is read generously: any case, blanks or backticks around
- * it, seven or more leading characters of the SHA, text after it. One that starts with the word and names no
- * SHA that way is still a withdrawal ({@link withdrawalsOf}: `hex` null).
+ * A trusted comment starting with "withdrawn" holds every SHA it names, including short
+ * forms and lists spanning multiple lines. An unreadable withdrawal still holds (hex null).
  */
 const WITHDRAWN_LINE = /^[\s`]*withdrawn/i;
-const WITHDRAWN_SHA = /^[\s`]*withdrawn[\s`:]+([0-9a-f]{7,40})(?![0-9a-z])/i;
+const FIRST_PIN = /^[\s`]*withdrawn[\s`:]+[0-9a-f]{7,40}(?![0-9a-z])/i;
+const WITHDRAWN_SHA = /(?<![0-9a-z])[0-9a-f]{7,40}(?![0-9a-z])/gi;
 
 const isNewer = (a, b) => a.at > b.at || (a.at === b.at && a.i > b.i);
 
-/** The owner's and collaborators' comments as `{ at, i, body }`, line ends normalised. */
+/** Trusted comments. An edit can turn an older comment into a withdrawal after approval. */
 const reviewerComments = (comments) =>
   (Array.isArray(comments) ? comments : []).flatMap((c, i) =>
     REVIEWERS.includes(c?.authorAssociation) && typeof c?.body === "string"
-      ? [{ at: Date.parse(c.createdAt ?? "") || 0, i, body: c.body.replace(/\r\n?/g, "\n") }]
+      ? [
+          {
+            at: Date.parse(c.createdAt ?? "") || 0,
+            i,
+            body: c.body.replace(/\r\n?/g, "\n"),
+            edited: c.includesCreatedEdit || c.lastEditedAt,
+          },
+        ]
       : [],
   );
 
@@ -364,12 +370,21 @@ const approvalsOf = (comments) =>
     return m ? [{ at, i, sha: m[1] }] : [];
   });
 
-/** Every withdrawal, `{ at, i, hex, line }`: `hex` the SHA or its start, null when the line names none. */
-const withdrawalsOf = (comments) =>
-  reviewerComments(comments).flatMap(({ at, i, body }) => {
-    const line = body.trimStart().split("\n")[0];
+/** A withdrawal of unknown edit time cannot be superseded by creation time. */
+const withdrawalsOf = (comments, { trainPins = false } = {}) =>
+  reviewerComments(comments).flatMap(({ at, i, body, edited }) => {
+    const line = body.trimStart().split("\n", 1)[0].trim();
     if (!WITHDRAWN_LINE.test(line)) return [];
-    return [{ at, i, hex: WITHDRAWN_SHA.exec(line)?.[1].toLowerCase() ?? null, line: line.trim() }];
+    const pins = body.match(WITHDRAWN_SHA) ?? [];
+    // On this PR preserve the original hold for an unclear first line, even if the
+    // explanation mentions a previously approved SHA. Train members can be listed below it.
+    if (!pins.length || (!trainPins && !FIRST_PIN.test(line))) pins.push(null);
+    return pins.map((hex) => ({
+      at: edited ? Infinity : at,
+      i,
+      hex: hex?.toLowerCase() ?? null,
+      line,
+    }));
   });
 
 /**
@@ -713,16 +728,29 @@ export function renderBody({ rec, law, focusText, partial = [], cap = FOCUS_CAP 
 }
 
 /** Latest trusted withdrawal of each prefix. Unknown order cannot establish a later review. */
-function trainWithdrawals(comments) {
+function trainWithdrawals(comments, rec) {
   const times = new Map();
-  for (const { hex, at } of withdrawalsOf(comments))
-    if (hex !== null) times.set(hex, Math.max(times.get(hex) ?? 0, at || Infinity));
-  return (pin) => {
-    let last = 0;
-    if (times.size)
-      for (let length = 7; length <= pin.length; length++) last = Math.max(last, times.get(pin.slice(0, length)) ?? 0);
-    return last;
-  };
+  for (const { hex, at } of withdrawalsOf(comments, { trainPins: true }))
+    times.set(hex, Math.max(times.get(hex) ?? 0, at || Infinity));
+  // A short prefix can hold several pins. Anything left over, including a train-head
+  // prefix or an unreadable withdrawal, must survive a rebuild on every member.
+  const unassigned = new Set(times.keys());
+  const pins = new Map();
+  if (times.size) {
+    for (const { pinned } of rec.members) {
+      let last = 0;
+      for (let length = 7; length <= pinned.length; length++) {
+        const prefix = pinned.slice(0, length);
+        if (!times.has(prefix)) continue;
+        if (!rec.head.startsWith(prefix)) unassigned.delete(prefix);
+        last = Math.max(last, times.get(prefix));
+      }
+      pins.set(pinned, last);
+    }
+  }
+  let all = 0;
+  for (const hex of unassigned) all = Math.max(all, times.get(hex));
+  return (pin) => Math.max(all, pins.get(pin) ?? 0);
 }
 
 const reapproved = (comments, pin, last) => approvalsOf(comments).some((a) => a.sha === pin && a.at > last);
@@ -755,7 +783,7 @@ export function landVerdict(f) {
   // A train review approves only its own head. Keep member withdrawals separate so such a review
   // can never erase them. Timestamps across PRs can tie or be missing: neither proves a later pin.
   if (!Array.isArray(train?.comments)) refuse("member", "cannot read withdrawals on the train");
-  const onTrain = trainWithdrawals(train?.comments);
+  const onTrain = trainWithdrawals(train?.comments, rec);
   const tiered = [];
   for (const m of rec.members) {
     const v = f.members?.[m.number];
@@ -1604,13 +1632,17 @@ export function main(argv, opts = {}) {
   }
 
   // A write may have reached GitHub even if the client timed out. Never send it twice.
-  function confirmWrite(read, confirmed) {
-    let value = read();
-    for (let i = 1; i < 4 && !confirmed(value); i++) {
-      sleep(memberPoll.intervalMs);
-      value = read();
+  function confirmWrite(read, confirmed, help = "Check GitHub before retrying.") {
+    try {
+      let value = read();
+      for (let i = 1; i < 4 && !confirmed(value); i++) {
+        sleep(memberPoll.intervalMs);
+        value = read();
+      }
+      return value;
+    } catch (error) {
+      throw new Stop(1, [`could not confirm the write: ${error.message}`, help]);
     }
-    return value;
   }
 
   /** Push the train's branch and open its PR; returns `{ number, url }`. */
@@ -1658,9 +1690,9 @@ export function main(argv, opts = {}) {
           created.stdout = found.url;
           created.status = 0;
           log(`confirmed the train PR #${num} after an inconclusive create`);
-        } else if (ghTimedOut(created.stderr)) {
+        } else {
           throw new Stop(1, [
-            `pushed ${branch} (${head}) but could not confirm the train PR after a timeout; check GitHub before retrying. The branch was kept.`,
+            `pushed ${branch} (${head}) but could not confirm the train PR (${created.stderr.trim()}). Check GitHub before retrying. The branch was kept.`,
           ]);
         }
       }
@@ -1785,7 +1817,7 @@ export function main(argv, opts = {}) {
   // Copy only a trusted withdrawal for a recorded member, never arbitrary train comment text.
   function carryWithdrawals(repo, train, rec) {
     if (!Array.isArray(train?.comments)) throw new Stop(2, ["cannot read train withdrawals"]);
-    const lastFor = trainWithdrawals(train.comments);
+    const lastFor = trainWithdrawals(train.comments, rec);
     for (const m of rec.members) {
       const last = lastFor(m.pinned);
       if (!last) continue;
@@ -1795,7 +1827,13 @@ export function main(argv, opts = {}) {
         rec.repo.toLowerCase() !== repo.toLowerCase()
       )
         throw new Stop(2, ["cannot verify the train for copying withdrawals"]);
-      const pr = viewPr(m.number, BUILD_FIELDS);
+      const help = `Verify #${m.number} and its pin. Post \`withdrawn ${m.pinned}\` if missing before retrying. Answer it there with \`reviewed ${m.pinned}\` only after re-review.`;
+      let pr;
+      try {
+        pr = viewPr(m.number, BUILD_FIELDS);
+      } catch (error) {
+        throw new Stop(1, [error.message, help]);
+      }
       if (
         pr?.number !== m.number ||
         pr.isCrossRepository !== false ||
@@ -1803,7 +1841,7 @@ export function main(argv, opts = {}) {
         ownerRepo(pr).toLowerCase() !== repo.toLowerCase() ||
         !Array.isArray(pr.comments)
       )
-        throw new Stop(2, [`cannot verify member #${m.number} for copying withdrawals`]);
+        throw new Stop(2, [`cannot verify member #${m.number} for copying withdrawals`, help]);
       if (reapproved(pr.comments, m.pinned, last)) continue;
       const body = `withdrawn ${m.pinned}\n\nCarried from train #${args.pr}.`;
       // A previous refusal may already have posted it. A later withdrawal after a re-review
@@ -1814,13 +1852,18 @@ export function main(argv, opts = {}) {
         return withdrawalsOf(comments).some((w) => w.hex === m.pinned && (!newest || !isNewer(newest, w)));
       };
       if (held(pr.comments)) continue;
-      gh(["pr", "comment", String(m.number), "--body", body]);
-      const confirmed = confirmWrite(() => {
-        const { comments } = viewPr(m.number, "comments");
-        return held(comments) || reapproved(comments, m.pinned, last);
-      }, Boolean);
-      if (!confirmed)
-        throw new Stop(1, [`could not confirm the withdrawal on #${m.number}; check it before rebuilding`]);
+      const copy = gh(["pr", "comment", String(m.number), "--body", body], { ok: "any" });
+      if (copy.status !== 0)
+        throw new Stop(1, [`could not copy the withdrawal to #${m.number}: ${copy.stderr.trim()}`, help]);
+      const confirmed = confirmWrite(
+        () => {
+          const { comments } = viewPr(m.number, "comments");
+          return held(comments) || reapproved(comments, m.pinned, last);
+        },
+        Boolean,
+        help,
+      );
+      if (!confirmed) throw new Stop(1, [`could not confirm the withdrawal on #${m.number}`, help]);
       log(`carried the withdrawal of ${m.pinned} to #${m.number}`);
     }
   }
@@ -1971,8 +2014,8 @@ export function main(argv, opts = {}) {
       m.status === 0 || isTransientGh(m.stderr) ? confirmWrite(readState, (pr) => pr?.state === "MERGED") : readState();
     if (after?.state !== "MERGED") {
       throw new Stop(1, [
-        ghTimedOut(m.stderr)
-          ? `could not confirm a merge of #${n} after the timeout; it reads ${after?.state}. Check GitHub before retrying.`
+        isTransientGh(m.stderr)
+          ? `could not confirm a merge of #${n} (${m.stderr.trim()}). It reads ${after?.state}. Check GitHub before retrying.`
           : `#${n} did not merge (gh exited ${m.status}: ${m.stderr.trim()}); it reads ${after?.state}.`,
         "nothing was cleaned up: no branch deleted, no comment posted, the worktree kept",
       ]);
@@ -2089,7 +2132,9 @@ export function main(argv, opts = {}) {
       if (!Array.isArray(comments)) throw new Stop(2, ["cannot read train withdrawals; nothing deleted"]);
       if (record) carryWithdrawals(repo, { ...train, comments }, record);
       else if (withdrawalsOf(comments).length)
-        throw new Stop(2, ["cannot identify the train's withdrawals; nothing deleted"]);
+        throw new Stop(2, [
+          "cannot identify the train's withdrawals; restore the train record and retry before rebuilding",
+        ]);
     };
     save(train.comments);
     if (train.state === "OPEN") {

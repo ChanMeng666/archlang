@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- In the repository, a merge train checks its final artifact list even in a dry run and flags regenerated TypeScript for review. A refused landing or an abandonment copies outstanding member withdrawals from the train to the member PRs, so rebuilding cannot reuse a withdrawn approval. The local gate recognizes more ways to launch heavy tests. The main-branch alarm checks push order and the latest attempt before closing each resolved issue. MCP smoke verifies the full Worker build on each RPC, including deployments that leave the drawing version unchanged.
+- In the repository, a merge train checks its final artifact list even in a dry run and flags regenerated TypeScript for review. Before rebuilding, use `--abandon` to copy outstanding train withdrawals to the affected member PRs. A refused `--land` also attempts this copy. A direct rebuild reads only the member PRs. The main-branch alarm checks push order and the latest attempt before closing each resolved issue. MCP smoke verifies the full Worker build on each RPC, including deployments that leave the drawing version unchanged.
 
 ## [1.80.0] - 2026-12-27
 
