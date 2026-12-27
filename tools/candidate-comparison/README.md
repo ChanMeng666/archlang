@@ -11,8 +11,10 @@ node tools/candidate-comparison/replay.mjs
 
 The script takes no arguments. It reads the five files in [example](example), uses the
 public package root and prints JSON to stdout. It makes no network requests and writes
-nothing. Exit 1 means the two paths disagree about an eligible candidate or a fixture
-could not be read. An unexpected argument gives exit 2.
+nothing. Exit 1 means the two paths disagree about an eligible candidate, a fixture
+could not be read, or an area comparison or coverage report has a nonempty `unknown`
+list. For an area gap the script still prints the JSON with the reason. An unexpected
+argument gives exit 2.
 
 ## Reading the replay
 
@@ -154,6 +156,8 @@ Read `area` in the replay output. In [transfer.arch](example/transfer.arch) the 
 wall axes enclose 12000 × 8000 mm. The outside walls are 240 mm thick, so the shared
 wall runs 7760 mm between their inside faces. The partition is 120 mm thick. Its door
 moves with it. The net area calculation deducts the entire wall band across the doorway.
+It does not deduct columns or stairs. A column in the 300 × 5000 mm strip below
+still leaves a reported transfer of 1.50 m².
 
 | Run | Partition x (mm) | West net (m²) | East net (m²) | West change (m²) |
 | --- | ---: | ---: | ---: | ---: |

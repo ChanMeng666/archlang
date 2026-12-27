@@ -49,7 +49,9 @@ export function main(args, out, err, run = replay) {
   }
   const report = run();
   out(JSON.stringify(report, null, 2));
-  return [report.window, report.hall].some((r) => r.falseDrops.length || r.falseAccepts.length) ? 1 : 0;
+  const disagreement = [report.window, report.hall].some((r) => r.falseDrops.length || r.falseAccepts.length);
+  const areaGap = Object.values(report.area ?? {}).some((trial) => trial.unknown.length > 0);
+  return disagreement || areaGap ? 1 : 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

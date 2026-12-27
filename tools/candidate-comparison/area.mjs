@@ -66,8 +66,8 @@ function pair(source) {
   const [{ level, rooms }] = net.levels;
   if (rooms.length !== 2) return "expected two rooms";
   const { ir } = resolvePlan(source);
-  if (!ir || ir.elements.length > 16 || ir.walls.length !== 2)
-    return "expected a shell and one partition in a small plan";
+  if (!ir || ir.walls.length !== 2) return "expected a shell and one partition in a small plan";
+  if (ir.elements.length > 16) return "expected at most 16 resolved elements";
   const shell = ir.walls.find((w) => w.closed);
   const wall = ir.walls.find((w) => !w.closed);
   const outer = shell && !shell.arcs && rectangle(shell.points);

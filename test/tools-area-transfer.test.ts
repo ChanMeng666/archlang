@@ -1,10 +1,12 @@
 /** The offline shared-wall replay measures strips between actual faces and counts each storey's floor once. */
-import { expect, it } from "vitest";
-import { compile, describe } from "../src/index.js";
+import { expect, it, vi } from "vitest";
+import { compile, describe, resolvePlan } from "../src/index.js";
 // @ts-expect-error plain JavaScript recipe, outside the TypeScript project
 import { compareAreas, netCoverage } from "../tools/candidate-comparison/area.mjs";
 // @ts-expect-error plain JavaScript recipe
 import { areaTrials } from "../tools/candidate-comparison/cases.mjs";
+// @ts-expect-error plain JavaScript recipe
+import { main } from "../tools/candidate-comparison/replay.mjs";
 
 const plan = (body: string) => `plan "Areas" {\nunits mm\n${body}\n}`;
 const shell = "wall exterior thickness 240 { (0,0) (12000,0) (12000,5240) (0,5240) close }";
@@ -126,31 +128,112 @@ wall partition thickness 120 { (6000,0) (6000,5240) }
 room id=a at (0,0) size 4500x5240
 room id=c at (4500,0) size 1500x5240
 room id=b at (6000,0) size 6000x5240`);
-const stacked = plan(`level 1 {\n${shell}\nroom id=a at (0,0) size 12000x5240\n}
-level 2 {\n${shell}\nroom id=a at (0,0) size 12000x5240\n}`);
+const level = (n: number) => `level ${n} {\n${shell}\nroom id=a at (0,0) size 12000x5240\n}`;
+const stacked = plan(`${level(1)}\n${level(2)}`);
+const threeLevels = plan(`${level(1)}\n${level(2)}\n${level(3)}`);
 
 it.each([
-  ["third room", middle],
-  ["different partition", after.replace("thickness 120", "thickness 140")],
-  ["different exterior", after.replace("thickness 240", "thickness 200")],
-  ["new outline", after.replaceAll("5240", "5400")],
-  ["open shell", after.replace(" close", "")],
-  ["wrong wall", after.replace("(4800,0) (4800,5240)", "(4500,0) (4500,5240)")],
-  ["renamed", after.replace("id=b ", "id=c ")],
-  ["positional", after.replace("id=b ", "")],
-  ["levels", stacked],
-  ["curve", after.replace("at (0,0) size 4800x5240", "circle at (2400,2620) radius 2400")],
+  ["third room", middle, "after: expected one or two rooms per storey"],
+  ["different partition", after.replace("thickness 120", "thickness 140"), "wall thickness changed"],
+  ["different exterior", after.replace("thickness 240", "thickness 200"), "wall thickness changed"],
+  ["new outline", after.replaceAll("5240", "5400"), "outer contour changed"],
+  ["open shell", after.replace(" close", ""), "after: expected a closed rectangle and a straight wall"],
+  [
+    "wrong wall",
+    after.replace("(4800,0) (4800,5240)", "(4500,0) (4500,5240)"),
+    "after: expected one rectangular floor",
+  ],
+  ["renamed", after.replace("id=b ", "id=c "), "missing or changed room mapping"],
+  ["positional", after.replace("id=b ", ""), "after: expected an explicit id and a rectangular room"],
+  ["levels", stacked, "after: expected a single storey"],
+  [
+    "curve",
+    after.replace("at (0,0) size 4800x5240", "circle at (2400,2620) radius 2400"),
+    "after: expected one rectangular floor",
+  ],
   [
     "concavity",
     after.replace("at (0,0) size 4800x5240", "polygon (0,0) (4800,0) (4800,5240) (2000,5240) (2000,4000) (0,4000)"),
+    "after: expected one rectangular floor",
   ],
-])("leaves a gap for %s instead of assigning an area", (_, edited) => {
+])("leaves a gap for %s instead of assigning an area", (_, edited, reason) => {
   expect(describe(edited).ok).toBe(true);
-  for (const result of [compareAreas(before, edited), compareAreas(edited, before)]) {
-    expect(result.unknown).toHaveLength(1);
+  const forward = compareAreas(before, edited);
+  const reverse = compareAreas(edited, before);
+  expect(forward.unknown).toEqual([reason]);
+  expect(reverse.unknown).toEqual([reason.replace("after: ", "before: ")]);
+  for (const result of [forward, reverse]) {
     expect(result.rows).toEqual([]);
     expect(result).not.toHaveProperty("deltaM2");
   }
+});
+
+it("rejects matching positional ids when neither draft names its rooms", () => {
+  const anonymous = (source: string) => source.replace("id=a ", "").replace("id=b ", "");
+  const a = anonymous(before);
+  const b = anonymous(after);
+  expect(describe(a).rooms.map((r) => r.id)).toEqual(["room_1", "room_2"]);
+  expect(describe(b).rooms.map((r) => r.id)).toEqual(["room_1", "room_2"]);
+  expect(compareAreas(a, b)).toEqual({ rows: [], unknown: ["before: expected an explicit id and a rectangular room"] });
+});
+
+it("admits two storeys and withholds both totals for three", () => {
+  expect(netCoverage(stacked).unknown).toEqual([]);
+  expect(netCoverage(threeLevels)).toEqual({
+    unknown: ["expected at most two storeys"],
+    rowSumM2: null,
+    coveredM2: null,
+  });
+});
+
+it("admits 128-character room ids and refuses 129", () => {
+  const named = (n: number) => before.replace("id=a ", `id=${"a".repeat(n)} `);
+  expect(netCoverage(named(128))).toMatchObject({ unknown: [], coveredM2: 58.2 });
+  expect(netCoverage(named(129))).toEqual({
+    unknown: ["room id exceeds 128 characters"],
+    rowSumM2: null,
+    coveredM2: null,
+  });
+});
+
+it("counts resolved elements up to 16 and reports the 17th", () => {
+  const extra = (n: number) =>
+    after.replace(door, `${door}\nfor i in 0..${n} {\ncolumn at (100+i*250,500) size 100x100\n}`);
+  const allowed = extra(11);
+  const over = extra(12);
+  expect(resolvePlan(allowed).ir?.elements).toHaveLength(16);
+  expect(resolvePlan(over).ir?.elements).toHaveLength(17);
+  expect(compareAreas(before, allowed).rows).toMatchObject([{ deltaM2: 1.5 }, { deltaM2: -1.5 }]);
+  expect(compareAreas(before, over)).toEqual({ rows: [], unknown: ["after: expected at most 16 resolved elements"] });
+});
+
+it("keeps the full wall-band transfer when a column and stair occupy the strip", () => {
+  const occupied = (s: string) =>
+    s.replace(
+      door,
+      `${door}
+column at (4650,500) size 100x100
+stair id=t at (4500,3000) size 700x1700 dir up width 700`,
+    );
+  expect(compareAreas(occupied(before), occupied(after))).toMatchObject({
+    unknown: [],
+    rows: [{ deltaM2: 1.5 }, { deltaM2: -1.5 }],
+  });
+});
+
+it("prints the area gap and exits 1 even when candidate selection agrees", () => {
+  const agreed = { falseDrops: [], falseAccepts: [] };
+  const area = areaTrials();
+  const out = vi.fn();
+  const run = (trials: object) => main([], out, vi.fn(), () => ({ window: agreed, hall: agreed, area: trials }));
+  expect(run(area)).toBe(0);
+  const missing = compareAreas(before, middle);
+  expect(run({ ...area, forward: missing })).toBe(1);
+  expect(JSON.parse(out.mock.calls[1]![0]).area.forward.unknown).toEqual([
+    "after: expected one or two rooms per storey",
+  ]);
+  expect(run({ ...area, overlap: netCoverage(threeLevels) })).toBe(1);
+  expect(JSON.parse(out.mock.calls[2]![0]).area.overlap.unknown).toEqual(["expected at most two storeys"]);
 });
 
 it("subtracts the common floor once per storey, including only the positive part of a partial overlap", () => {
@@ -187,7 +270,7 @@ for i in 0..${n} {
   wall partition thickness 10 { (i * 30 + 10,95) (i * 30 + 10,205) }
 }`);
   expect(netCoverage(source)).toMatchObject({
-    unknown: [expect.stringContaining(reason)],
+    unknown: [`net floor omitted: ${reason}`],
     coveredM2: null,
     rowSumM2: null,
   });
@@ -217,14 +300,14 @@ it("cross-checks face strips against the unrounded clear span on the same upper 
   expect(moved.unknown).toEqual([]);
   expect(moved.rows[0].deltaM2).toBeCloseTo(0.304, 12);
   expect(moved.deltaM2).toBe(0);
-  expect(compareAreas(before, pair(180)).unknown).toHaveLength(1);
+  expect(compareAreas(before, pair(180)).unknown).toEqual(["after: expected one rectangular floor"]);
 });
 
 it("withholds coverage for a cut floor and never copies a long label into the report", () => {
   const split = plan(`room id=a at (0,0) size 4000x5000
 wall partition thickness 100 { (2000,0) (2000,5000) }`);
   expect(describe(split).ok).toBe(true);
-  expect(netCoverage(split)).toMatchObject({ coveredM2: null, unknown: [expect.stringContaining("rectangular")] });
+  expect(netCoverage(split)).toMatchObject({ coveredM2: null, unknown: ["expected one rectangular floor"] });
   const withLabel = after.replace("East", "廊".repeat(60000));
   const result = compareAreas(before, withLabel);
   expect(result.rows).toMatchObject([{ deltaM2: 1.5 }, { deltaM2: -1.5 }]);
