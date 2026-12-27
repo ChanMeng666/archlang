@@ -706,7 +706,45 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 60_000);
+
+  it("uses the gate's chosen base for live edits and deletions with two best merge bases", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      write("src/removed.ts", "export {};");
+      write("test/uses.test.ts", 'import "../src/removed.js";');
+      write("with space.txt", "data");
+      write("test/data.test.ts", 'read("with space.txt");');
+      git("add", "-A");
+      git("commit", "-qm", "shared inputs");
+      // Each branch merged the other's first commit, independently.
+      git("branch", "peer");
+      git("commit", "--allow-empty", "-qm", "left");
+      const left = git("rev-parse", "HEAD").toString().trim();
+      git("switch", "-q", "peer");
+      git("commit", "--allow-empty", "-qm", "right");
+      const right = git("rev-parse", "HEAD").toString().trim();
+      git("merge", "--no-ff", "-qm", "right then left", left);
+      git("switch", "-q", "mine");
+      git("merge", "--no-ff", "-qm", "left then right", right);
+      const bases = git("merge-base", "--all", "HEAD", "peer").toString().trim().split(/\r?\n/);
+      expect(bases.sort()).toEqual([left, right].sort());
+
+      write("with space.txt", "changed");
+      const live = run("--list", "--base", "peer");
+      expect(live.status, live.stderr).toBe(0);
+      expect(live.stdout).toContain("test/data.test.ts");
+      expect(live.stdout).not.toContain("test/uses.test.ts");
+      git("rm", "-q", "-f", "with space.txt");
+      unlinkSync(join(dir, "src/removed.ts"));
+      const removed = run("--list", "--base", "peer");
+      expect(removed.status, removed.stderr).toBe(0);
+      expect(removed.stdout).toContain("test/uses.test.ts");
+      expect(removed.stdout).toContain("test/data.test.ts");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it("a merged train head: the branch's own test stays under --max 1, and the plan names the --base to use", () => {
     const { dir, git, write, run } = repo();

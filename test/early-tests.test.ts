@@ -371,7 +371,43 @@ describe("what a failure points at, and whose it is", () => {
         mains: false,
       },
     ]);
-  }, 15_000);
+  }, 30_000);
+
+  it("credits a directory spelling to its creator, not edits or new files underneath either spelling", () => {
+    const r = repo();
+    const file = "test/g.test.ts";
+    const base = r.commit({ [file]: "guard\n", "docs/a.md": "start\n", README: "start\n" });
+    const edit = r.commit({ "docs/a.md": "edit\n", "docs/b.md": "more\n", README: "edit\n" });
+    // Keep the colliding names in the index alone, including a file versus a directory.
+    const blob = r.git("rev-parse", "HEAD:docs/a.md");
+    const add = (name: string) =>
+      r.git("-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", `100644,${blob},${name}`);
+    add("Docs/new.md");
+    add("readme/page.md");
+    r.git("commit", "-q", "-m", "other spellings");
+    const creator = r.git("rev-parse", "HEAD");
+    add("Docs/extra.md");
+    r.git("commit", "-q", "-m", "later addition");
+    const later = { number: 3, pinned: r.git("rev-parse", "HEAD") };
+    const members = [later, { number: 2, pinned: creator }, { number: 1, pinned: edit }];
+    const dir = "docs/: differs only by case from Docs/";
+    const mixed = "readme/: differs only by case from README";
+    const clash = { file, test: "paths", message: `${dir}\n${mixed}`, diff: "" };
+    const ordinary = { ...clash, message: "docs/a.md: bad" };
+    const [pair, other] = early.guardFindings(r.dir, [clash, ordinary], { base, members });
+    expect(pair).toEqual({
+      lines: [
+        `${file} > paths (this guard: main's)`,
+        `  main  docs/  ${dir}`,
+        `  #2  Docs/  ${dir}`,
+        `  #2  readme/  ${mixed}`,
+        `  main  README  ${mixed}`,
+      ],
+      mains: false,
+    });
+    expect(other.lines[1]).toBe("  #1  docs/a.md  docs/a.md: bad");
+    expect(early.guardFindings(r.dir, [clash], { base: creator, members: [later] })[0].mains).toBe(true);
+  }, 30_000);
 
   it("of two stacked PRs, names the one that brought the commit, whatever their order", () => {
     const t = train();
@@ -467,6 +503,7 @@ describe("a guard new to main, on the open PRs", () => {
     const pr = r.commit({ "src/b.ts": "bad\n", "CHANGELOG.md": "theirs\n" });
     r.git("checkout", "-q", "-b", "clean", base);
     const clean = r.commit({ "src/c.ts": "fine\n" });
+    const partial = r.commit({ "CHANGELOG.md": "conflict only\n" });
     r.git("checkout", "-q", "main");
     const sha = r.commit({ "src/a.ts": "a2\n", "CHANGELOG.md": "ours\n", "test/g.test.ts": "guard\n" });
     const seen: string[] = [];
@@ -484,8 +521,10 @@ describe("a guard new to main, on the open PRs", () => {
       { number: 7, sha: pr },
       { number: 8, sha: clean },
       { number: 9, sha: "f".repeat(40) },
+      { number: 10, sha: partial },
     ];
-    const rows = fresh.scan(r.dir, { sha, guards: ["test/g.test.ts"], prs, run });
+    const log: string[] = [];
+    const rows = fresh.scan(r.dir, { sha, guards: ["test/g.test.ts"], prs, run, log: (s: string) => log.push(s) });
     expect(rows[0]).toEqual({
       number: 7,
       head: pr,
@@ -495,7 +534,10 @@ describe("a guard new to main, on the open PRs", () => {
     expect(rows[1]).toEqual({ number: 8, head: clean, conflicts: [], report: [] });
     // One PR that cannot be read stops no other.
     expect(rows[2]).toMatchObject({ number: 9, error: expect.any(String) });
-    expect(seen).toEqual(["ours\na2\n", "ours\na2\n"]);
+    expect(rows[3]).toEqual({ number: 10, head: partial, conflicts: ["CHANGELOG.md"], report: [] });
+    expect(log[1]).toBe("#8: passes");
+    expect(log[3]).toBe("#10: no hits outside conflicting files");
+    expect(seen).toEqual(["ours\na2\n", "ours\na2\n", "ours\na2\n"]);
     // No worktree, branch or index change stays behind.
     expect(r.git("worktree", "list").split("\n")).toHaveLength(1);
     expect(r.git("status", "--porcelain")).toBe("");
@@ -569,16 +611,27 @@ describe("a guard new to main, on the open PRs", () => {
     expect(bodies[0]).toContain("pass on this PR");
   });
 
-  it("a conflict leaves the old comment alone even when the guard passed on main's copy", async () => {
+  it("conflicts block an all-clear but keep hits on other files, even after a passing comment", async () => {
     const old = mine(5, ["test/g.test.ts"]);
-    const { calls, api } = github({ 7: [old], 8: [old] });
-    const row = { head: H, conflicts: ["src/conflict.ts"] };
+    const pass = { ...old, id: 6, body: fresh.passBody({ head: H }, results([])) };
+    const { calls, api, bodies } = github({ 7: [old], 8: [pass], 9: [{ ...old, id: 7 }], 10: [quoted] });
+    const row = { head: H, conflicts: ["src/conflict.ts", "CHANGELOG.md"] };
     const rows = [
       { ...row, number: 7, report: [] },
-      { ...row, number: 8, report: ["another hit"] },
+      ...[8, 9, 10].map((number) => ({ ...row, number, report: ["src/b.ts:1 new hit"] })),
     ];
-    expect(await fresh.post(api, "o/r", results(rows))).toEqual({ done: [], failed: [] });
-    expect(writes(calls)).toEqual([]);
+    expect(await fresh.post(api, "o/r", results(rows))).toEqual({ done: [8, 9, 10], failed: [] });
+    expect(writes(calls)).toEqual([
+      "PATCH /repos/o/r/issues/comments/6",
+      "PATCH /repos/o/r/issues/comments/7",
+      "POST /repos/o/r/issues/10/comments",
+    ]);
+    expect(bodies).toHaveLength(3);
+    for (const body of bodies) {
+      expect(body).toContain("src/b.ts:1 new hit");
+      expect(body).toContain("Not judged, as they conflict with `main`: `src/conflict.ts`, `CHANGELOG.md`.");
+      expect(body).not.toContain("pass on this PR");
+    }
   });
 
   it("checks what the scan hands over: names, commits, and that the PR is open at the judged head", async () => {

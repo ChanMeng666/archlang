@@ -2,7 +2,7 @@
  * The nearest tests to a set of changed files, by import distance: the graph `check:quick`
  * (`scripts/check-quick.mjs`) runs its local test pass on, shared with the nightly mutant sampler
  * (`scripts/mutants.mjs`), which runs the nearest tests of the one file it mutated. Zero
- * dependencies, plain Node. Only the quick gate includes deletions from its branch diff by default.
+ * dependencies, plain Node. The quick gate supplies the deletions from its branch diff.
  *
  * `nearestTests(ROOT, changed, deleted)` returns the changed test files, then the tests that import a changed
  * file (or open a changed doc or data file by name; a `README.md` or `CHANGELOG.md` only by a path
@@ -10,14 +10,14 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, join, posix } from "node:path";
+import { join, posix } from "node:path";
 
 export const TEST_DIRS = /^(test|playground\/test|packages\/[^/]+\/test|editors\/vscode\/test)\//;
 export const isTest = (f) => TEST_DIRS.test(f) && f.endsWith(".test.ts");
 export const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
 
 // NUL-delimited paths keep non-ASCII names literal on both sides of an import.
-const gitPaths = (ROOT, ...args) =>
+export const gitPaths = (ROOT, ...args) =>
   execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean);
 
 // Static and regex-based on purpose: it only RANKS tests for a local run, CI runs them all.
@@ -77,20 +77,7 @@ function readsGeneric(ROOT, t, text, f, name) {
   return false;
 }
 
-/**
- * The quick gate passes only live paths. Read its other diff against the same merge base, including
- * unstaged deletions and the old name of a rename. Other callers rank only the inputs they supply.
- */
-function quickDeletions(ROOT) {
-  if (basename(process.argv[1] ?? "") !== "check-quick.mjs") return [];
-  const i = process.argv.indexOf("--base", 2);
-  const base = (i >= 0 && process.argv[i + 1]) || "origin/main";
-  const diff = ["--merge-base", "--no-renames", "--name-only", "--diff-filter=D"];
-  const gone = gitPaths(ROOT, "diff", ...diff, "-z", base, "--");
-  return gone.filter((f) => !f.startsWith(".claude/worktrees/") && !existsSync(join(ROOT, f)));
-}
-
-export function nearestTests(ROOT, changed, deleted = quickDeletions(ROOT)) {
+export function nearestTests(ROOT, changed, deleted = []) {
   const gone = new Set(deleted);
   const touched = [...changed, ...gone];
   const tracked = gitPaths(ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard").filter(
