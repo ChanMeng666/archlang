@@ -749,15 +749,21 @@ otherwise leaves the first layout as it was.
   - A room whose only pieces are declared `in` it but stand outside it is named in
     `unresolved` as holding no piece on its floor, with `W_FIXTURE_WRONG_ROOM`, and is not
     filled: fix the piece's position or its `in` first.
-- **Relative placement.** A services fixture is written `against wall <id> offset …`; a
-  free-standing piece `in <room> anchor … flush size WxH rotate …`. Never `at (x,y)`.
+- **Relative placement.** A services fixture names its wall with `against wall <id> offset …`
+  when it can. Without a writable wall id, as under `walls from rooms`, a kitchen run uses
+  the room edge instead, for example `furniture kitchen_sink against k.top offset 500 in k`.
+  The offset measures to the centre from the left end of a horizontal edge or the top of a
+  vertical edge. There is no `side`. Each piece needs a wall across its full width. Several
+  segments on the edge line can support one piece if their thicknesses agree and none of
+  that span is declared `open between`. A WC, basin or bath on an unnamed wall keeps its
+  anchor. Free-standing pieces also use `in <room> anchor …`. The stage never writes `at (x,y)`.
 - **Never worse.** A room's pieces are kept only when the plan still compiles and raises no
   diagnostic it did not have, `W_HOB_NO_LANDING` aside: a kitchen is kept even where no layout
   lands its hob both sides, and then its note in `unresolved` names that code (above). Otherwise
   the next position is tried. When a required piece has no
   position, the room is left empty and named in `unresolved` with the code that blocked it. An
   optional piece that does not fit is left out.
-- **Scope.** Rectangular rooms, and polygons whose every edge is horizontal or vertical: in those a piece stands only where an anchor or a named wall can say, on the outermost runs and the corners that are vertices of the ring, never against a notch edge. A circle or a slanted polygon is reported in `unresolved` and left as it is. A room
+- **Scope.** Rectangular rooms, and polygons whose every edge is horizontal or vertical: a piece stands only on an outermost run or at a corner that is a vertex of the ring. A kitchen can name a polygon edge only when it identifies one run. A circle or a slanted polygon is reported in `unresolved` and left as it is. A room
   of a placed component is reported too: furnish the component, or write the piece yourself where
   the instance is placed, `furniture rug in u1.bed anchor center size 800x600 rotate 0`.
 - **Voids, lifts and escalators.** A piece keeps off the storey's own `void`s, lift shafts and
