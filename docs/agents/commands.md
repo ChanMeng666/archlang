@@ -98,9 +98,9 @@ job map is in the `ci.yml` comments. See [which tests pin each part](ci-pins.md)
   `gh issue list -l ci-red` is the first thing a session checks. While `main` is red (its newest decisive
   `ci.yml` push run failed; `scripts/main-red.mjs`), the train (build and `--land`) and the hook
   `.claude/hooks/red-main-gate.mjs` (a `gh pr merge` into this repository) refuse to merge, naming the run.
-  The merge that is the fix declares it: `--fixes-red-main` on the train (`fixes_red_main=true` in `train.yml`), the comment `#fixes-red-main` at
-  the end of the `gh pr merge` command line. Both warn and proceed if `gh` cannot answer.
-  The hook allows 3 s for `gh` and 2 s each for up to two `git remote` reads.
+  For the fix, use `--fixes-red-main` on the train (`fixes_red_main=true` in `train.yml`) or end
+  the `gh pr merge` command with the comment `#fixes-red-main`. Both warn and proceed if `gh` cannot answer.
+  The hook allows 3 s for `gh` and 2 s per `git remote` read (up to two).
   The train allows 34 s per check (four 5 s reads and 2, 4, 8 s waits).
 - **apt caches.** The E2E legs' system-deps step follows the apt mirror; every apt install sits between
   the `apt-debs` restore and save steps (`.github/actions/apt-debs`; `apt-cache-warm.yml` keeps them warm
