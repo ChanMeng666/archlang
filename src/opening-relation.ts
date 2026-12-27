@@ -653,10 +653,10 @@ function positionOnRun(
 ): OnRun | DatumRefusal | undefined {
   const start = { end: "r0", word: "start" } as const;
   const skeleton = (text: string, title: string): PosEdit[] => (clause ? [{ ...atEdit(clause, text), title }] : []);
-  const ends = (v: number) => [
-    { word: "start", c: run.r0 + v },
-    { word: "end", c: run.r1 - v },
-  ];
+  const ends = (v: number, alts: DatumRefusal["alts"] = []) => {
+    alts.push({ word: "start", c: run.r0 + v }, { word: "end", c: run.r1 - v });
+    return alts;
+  };
   switch (pos.kind) {
     case "default":
       if (kind === "window") return { c: (run.r0 + run.r1) / 2, anchor: start };
@@ -750,13 +750,12 @@ function positionOnRun(
           const e = met && runEndMet(met, run);
           if (e) alts.push({ word: `${room}.${side}`, c: at(e) });
         }
-        alts.push(...ends(v));
         return {
           refused: datumDiag(
             `\`${pos.from.datum}\` runs parallel to the ${runWord}, so an offset cannot be measured from it: name an edge that meets one of its ends, or write \`from start|end\``,
             pos.from.span,
           ),
-          alts,
+          alts: ends(v, alts),
           span: pos.from.span,
         };
       }
@@ -1063,9 +1062,7 @@ function placeOnRun(
       edits.push({ ...edit, title });
     }
     if (offset)
-      placed.refused.hints = edits.length
-        ? edits.map((e) => e.title)
-        : ["Neither end fits. Check the offset and width."];
+      placed.refused.hints = edits.length ? edits.map((e) => e.title) : ["Neither end fits this offset and width."];
     ctx.diag({
       ...placed.refused,
       code: "E_OPENING_DATUM",
@@ -1213,13 +1210,13 @@ function placeOnRun(
       hint = movesHint(positions.length ? positions : [{ s: legal }], c, where, run, placed.anchor);
     } else {
       const max = fittingWidth(j.fault, ctx.grid);
-      hint = "No width fits here. Move the opening or wall.";
+      hint = "No width fits here. Move a wall.";
       if (max > 0) {
         const text = `width ${plainDigits(max)}`;
         if (kind !== "window" && activeLeafWidth({ ...ctx.leaf, width: max }) < MIN_DOOR_WIDTH_MM)
-          hint = `At most ${numStr(max)} mm fits here, too narrow for a ${MIN_DOOR_WIDTH_MM} mm passage.`;
+          hint = `Only ${numStr(max)} mm fits here (passage below ${MIN_DOOR_WIDTH_MM} mm).`;
         else {
-          hint = `The widest opening at this centre is \`${text}\`.`;
+          hint = `The widest fit here is \`${text}\`.`;
           if (clause && ctx.widthSpan && ownStatement(ctx)) moves.push({ span: ctx.widthSpan, text, title: hint });
         }
       }
