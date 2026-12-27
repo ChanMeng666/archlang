@@ -247,13 +247,21 @@ function cmdContextFor(io: CliIo, args: Args, wanted: string): number {
     return usageError(io, found.hint);
   }
   if (args.json) emitJson(io, { ok: true, topics: found.topics });
-  else
+  else {
     io.stdout.write(
       found.topics
         .flatMap((t) => [t.text, ...(t.signature ? [renderSignature(t.topic, t.signature)] : [])])
         .map((text) => `${text.replace(/\n+$/, "")}\n`)
         .join("\n"),
     );
+    // Only the two-topic introduction gets review advice. The JSON topics stay verbatim.
+    if (found.topics.length === 2 && found.topics.every(({ topic }) => topic === "rules" || topic === "start")) {
+      io.stdout.write(
+        "\nFor multi-storey or residential plans, consider running " +
+          `\`${CLI_NAME} score --taste generic plan.arch --json\` once after \`lint\` is clean and before delivery.\n`,
+      );
+    }
+  }
   return EXIT.OK;
 }
 

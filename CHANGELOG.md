@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The text output of `archlang context --for rules,start` now suggests an optional `score --taste` review for multi-storey or residential plans after `lint` is clean and before delivery.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
