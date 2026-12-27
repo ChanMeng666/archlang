@@ -225,7 +225,8 @@ export const dimOverlap: LintRule = {
     const search = storeyAllowance(ctx.building.planSteps);
     // Check the rounded source edit, both on its own and with the other edits. Each retry
     // jumps past the blocker. Charge a whole scan before building even one candidate.
-    const freeTier = (b: Band, other: Band, sign: 1 | -1): number | null => {
+    const cutShort = "The offset search reached its step limit. Check the remaining hand-written dimensions by eye.";
+    const freeTier = (b: Band, other: Band, sign: 1 | -1): number | "budget" | null => {
       let k = tiersPast(b, other, size);
       const off = b.dm.offset;
       const dir = Math.sign(off);
@@ -245,7 +246,7 @@ export const dimOverlap: LintRule = {
         }
         k = Math.max(k + 1, tiersPast(b, hit, size));
       }
-      return null;
+      return "budget";
     };
     /** The first dimension each one is drawn over. */
     const over = new Map<RDim, Band>();
@@ -271,16 +272,19 @@ export const dimOverlap: LintRule = {
         const sOther = offsetSign(ctx, other.dm);
         const proposed =
           sLater === null ? null : shared(later) ? retier(later, other, size, sLater) : freeTier(later, other, sLater);
-        const newOffset = proposed && Math.abs(proposed) <= MODEL_RANGE_MM ? proposed : null;
+        const newOffset =
+          typeof proposed === "number" && proposed !== 0 && Math.abs(proposed) <= MODEL_RANGE_MM ? proposed : null;
         const d: Diagnostic = {
           severity: "warning",
           code: "W_DIM_OVERLAP",
           ...ctx.at(later.dm),
           message: `The dimension from ${pointWords(later.dm.from)} to ${pointWords(later.dm.to)} is drawn over the one from ${pointWords(other.dm.from)} to ${pointWords(other.dm.to)} — both land in the same chain tier (\`offset ${fmt2((sLater ?? 1) * later.dm.offset)}\` and \`offset ${fmt2((sOther ?? 1) * other.dm.offset)}\`), so their lines and texts collide.`,
           hints: [
-            newOffset === null
-              ? "No free tier was verified. Move the dimension to a clear margin or change its endpoints."
-              : `Move one of them out a tier — \`offset ${fmt2(newOffset)}\` clears the other's line and text.`,
+            proposed === "budget"
+              ? cutShort
+              : newOffset === null
+                ? "No free tier was verified. Move the dimension to a clear margin or change its endpoints."
+                : `Move one of them out a tier — \`offset ${fmt2(newOffset)}\` clears the other's line and text.`,
           ],
           // Offered only when the colliding dim was written in the diagnostic's own source, and
           // measured where it was written (`ctx.at` names its `file`, `RelatedSpan.file`).
@@ -320,7 +324,7 @@ export const dimOverlap: LintRule = {
       if (!search.take(drawn.length * (2 + reserved.length))) {
         for (const d of reports) {
           delete d.fixes;
-          d.hints = ["No free tier was verified. Move the dimensions to clear margins or give them separate offsets."];
+          d.hints = [cutShort];
         }
         continue;
       }
@@ -347,6 +351,7 @@ export const dimOverlap: LintRule = {
         for (const m of siblings) reserved.push(m.now);
       }
     }
+    if (search.refused.has("budget")) ctx.skip("hint-budget");
     if (search.refused.has("plan-budget")) ctx.skip("plan-budget");
     return out;
   },

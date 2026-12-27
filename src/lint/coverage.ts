@@ -104,7 +104,8 @@ export type LintSkipReason =
   | "no-main-entrance"
   /** The lint run spent its count of quoted fixture sets to re-lint (`MAX_HINT_VERIFICATIONS`,
    *  `src/lint/defining.ts`), so a later room's hint quotes none (PS2.17). For a door or opening,
-   *  the search for a checked position along its wall ran out of steps. */
+   *  the search for a checked position along its wall ran out of steps. For a hand-written dimension,
+   *  the search for a verified offset reached its storey allowance. */
   | "hint-budget"
   /** The plan reads as a building people do not live in (`dwellingReading`,
    *  `src/analyze/dwelling.ts`: a café or clinic label; or, with no bedroom or living room, an
@@ -466,9 +467,11 @@ export function foldCoverage(
               ? "too many moves along a wall or door changes to check, so later ones are not offered"
               : n.reason === "hint-budget" && (family === "stairs" || family === "circulation")
                 ? "too many ways to lengthen a stair or clear a walk to check, so later hints name less"
-                : n.cap
-                  ? ENCLOSURE_CAP_WHY[n.cap]
-                  : SKIP_WHY[n.reason],
+                : n.reason === "hint-budget" && family === "annotation"
+                  ? "the step limit stopped the offset search, so some overlapping dimensions have no suggested move"
+                  : n.cap
+                    ? ENCLOSURE_CAP_WHY[n.cap]
+                    : SKIP_WHY[n.reason],
           ...(n.cap ? { cap: n.cap } : {}),
           ...(whole ? { codes: [...(n.codes ?? rules.find((r) => r.name === n.rule)?.codes ?? [])] } : {}),
           ...(n.room ? { rooms: [], roomIds: [] } : {}),

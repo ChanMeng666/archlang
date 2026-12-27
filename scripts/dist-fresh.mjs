@@ -8,7 +8,7 @@
  *   node scripts/dist-fresh.mjs --reading  note what a build is about to read (the start of `npm run build`)
  *   node scripts/dist-fresh.mjs --stamp    record that note as what `dist/` was built from (its end)
  *
- * The record is a digest of `src/`, `tsup.config.ts`, `tsconfig.json` and the installed versions of tsup and its esbuild, kept in this worktree's git directory: no commit, no
+ * The record is a digest of `src/`, `site-shared/`, the Markdown renderer, `tsup.config.ts`, `tsconfig.json` and the installed versions of tsup and its esbuild, kept in this worktree's git directory: no commit, no
  * package holds it. It is taken before the build, so a source edited while tsup runs reads "behind". Without a
  * record as new as the build (a `dist/` copied in, a bare `tsup`), file times decide: a source newer than the build is
  * "behind". That is wrong for a file rewritten with the same text, and it cannot tell for a `dist/` copied without
@@ -22,11 +22,16 @@ import { fileURLToPath } from "node:url";
 
 const BUILT = "dist/index.d.ts";
 
+const filesIn = (dir) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath ?? e.path, e.name));
+
 const sources = (root) =>
   [
-    ...readdirSync(join(root, "src"), { recursive: true, withFileTypes: true })
-      .filter((e) => e.isFile())
-      .map((e) => join(e.parentPath ?? e.path, e.name)),
+    ...filesIn(join(root, "src")),
+    ...(existsSync(join(root, "site-shared")) ? filesIn(join(root, "site-shared")) : []),
+    join(root, "packages/markdown/src/render.ts"),
     join(root, "tsup.config.ts"),
     join(root, "tsconfig.json"),
   ]

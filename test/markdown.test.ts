@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { FORMAT_LIST } from "../src/cli/io.js";
 import { compile, describe as describePlan, extractArchBlocks, rewriteMarkdown } from "../src/index.js";
 import { keepSourceReplacement } from "../src/markdown.js";
-import { levelOf } from "../packages/markdown/src/markdown-it.js";
+import { levelOf } from "../packages/markdown/src/render.js";
 import { liveLevelAttr, livePage } from "../docs-site/.vitepress/theme/live-level.js";
 import { runArch } from "./helpers/cli.js";
 
@@ -128,10 +128,19 @@ describe("Markdown storeys", () => {
     expect(images).toHaveLength(4);
     for (const row of images)
       expect(row).toMatchObject({ ok: false, error_kind: "arguments", error: expect.any(String) });
-    expect(images[0].error).toContain('level="9"');
+    expect(images[0].error).toBe('level="9" is not a storey of this plan (its levels are -1, 2)');
     expect(r.stdout.length).toBeLessThan(2000);
     expect(readFileSync(doc, "utf8")).toBe(md);
     expect(existsSync(join(dir, "doc-1.svg"))).toBe(false);
+  });
+
+  it("bounds the list of storeys in an unknown level error", async () => {
+    const { doc } = writeDoc();
+    const levels = Array.from({ length: 23 }, (_, i) => `level ${i} { room at (0,0) size 1000x1000 }`);
+    writeFileSync(doc, fence(" level=42").replace(src, `plan "Tower" { ${levels.join("\n")} }`));
+    const r = await run(["md", doc, "--json"]);
+    expect(r.status).toBe(3);
+    expect(JSON.parse(r.stdout).images[0].error).toContain("18, 19, … (+3 more)");
   });
 
   it("reports a level on a flat plan to the terminal, leaving the fence intact", async () => {

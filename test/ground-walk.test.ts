@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { describe as describePlan, lint, lintWithCoverage, resolvePlan, suggestTopology } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
 import { storeyGroundOf } from "../src/analyze/ground-walk.js";
 import { openGround } from "../src/lint/ground-hint.js";
 import { closedGroundWork } from "./helpers/ground-work.js";
@@ -673,12 +674,16 @@ describe("the work is counted and bounded", () => {
           (_, i) => `outdoor lawn at (${-1900 + (i % 100) * 110},${5200 + Math.floor(i / 100) * 90}) size 200x150`,
         ).join("\n  "),
     });
-  it("reports the street fallback once, on the storey that exceeded its ground budget", () => {
+  const yards = () => {
     const body = (n: number) => {
       const src = strips(n);
       return src.slice(src.indexOf("units mm") + "units mm".length, src.lastIndexOf("}"));
     };
-    const src = `plan "Yards" { units mm\n level 0 { ${body(20)} } level 2 { ${body(200)} } }`;
+    return `plan "Yards" { units mm\n level 0 { ${body(20)} } level 2 { ${body(200)} } }`;
+  };
+
+  it("reports the street fallback once, on the storey that exceeded its ground budget", () => {
+    const src = yards();
     const summary = describePlan(src);
     expect(summary.ok, JSON.stringify(summary.diagnostics)).toBe(true);
     expect(summary.access).not.toHaveProperty("closed_ground_omitted");
@@ -690,6 +695,17 @@ describe("the work is counted and bounded", () => {
       (f.skipped ?? []).filter((s) => s.reason === "closed-ground-budget").map((s) => [f.family, f.status, s.levels]),
     );
     expect(notes).toEqual([["reachability", "partial", [2]]]);
+  });
+
+  it("names the affected storey in human describe output, respecting --level", async () => {
+    const human = async (...args: string[]) => {
+      const result = await runArch(["describe", "-", ...args], { input: yards() });
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout.split("\n").filter((line) => line.includes("street or path check"));
+    };
+    expect(await human()).toEqual([expect.stringContaining("Access on level 2:")]);
+    expect(await human("--level", "2")).toEqual([expect.stringContaining("even behind a barrier")]);
+    expect(await human("--level", "0")).toEqual([]);
   });
 
   it("past the cap no ground is closed, and no more than the cap is spent", () => {
