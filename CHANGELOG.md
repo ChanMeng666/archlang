@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added an offline example in `tools/candidate-comparison` that checks window positions and entry layouts against the original requirements before ranking them. It also compares clear spans with centreline widths at 13 partition positions.
 - The [cross-storey review example](tools/cross-storey/README.md) shows which parts of a two-storey edit remain unchecked and verifies the delivered plan against the recorded choice.
 - The offline example in `tools/dishwasher-door` compares a dishwasher's closed and open footprints with furniture, door swings and route lines. Supply the door travel in millimetres or get `unknown` for the open state. It adds no lint rule.
+- An offline example in [tools/solver-host](tools/solver-host/README.md) checks the same two-room layout from a script, an existing plan and a host's own objects. It reopens Plan JSON and DXF files and shows when the host can keep its own checks and skip the conversion.
 
 ### Changed
 
