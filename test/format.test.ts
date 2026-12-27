@@ -9,7 +9,7 @@
 import { exampleNames, libNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { compile, format } from "../src/index.js";
+import { compile, format, formatChecked } from "../src/index.js";
 import { trimBlanksEnd } from "../src/doc.js";
 import { parse } from "../src/parser.js";
 import { planFromJson, planToJson } from "../src/plan-json.js";
@@ -434,4 +434,53 @@ describe("`style <kind> { … }` round-trips through the formatter", () => {
       expect(compile(once, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
     }
   });
+});
+
+describe("fmt keeps references and theme layers (RM9.632)", () => {
+  const plan = (...lines: string[]) => ['plan "P" {', ...lines, "}"].join("\n");
+  const roundTrip = (src: string) => {
+    const once = formatChecked(src);
+    expect(once.parsed).toBe(true);
+    expect(formatChecked(once.formatted)).toEqual(once);
+    const before = compile(src);
+    expect(before.diagnostics).toEqual([]);
+    expect(before.svg).not.toBe("");
+    const after = compile(once.formatted);
+    expect(after.diagnostics).toEqual([]);
+    expect(after.svg).toBe(before.svg);
+    return { text: once.formatted, svg: after.svg };
+  };
+
+  it.each(["swing: (out)", "swing: (out), hinge: (right)", "hinge: (right), swing: (out)"])(
+    "keeps %s distinct from literal door settings",
+    (args) => {
+      const wall = "wall id=w exterior thickness 100 { (0,0) (5000,0) }";
+      const door = "door on w at center width 800";
+      const set = `set door(${args})`;
+      const { text, svg } = roundTrip(plan('let out = "in"', 'let right = "left"', set, wall, door));
+      expect(text).toContain(set);
+      expect(svg).toBe(compile(plan(wall, `${door} swing in hinge left`)).svg);
+      expect(svg).not.toBe(compile(plan(wall, `${door} swing out`)).svg);
+    },
+  );
+
+  it("still prints literal defaults as bare words", () => {
+    const set = "set door(swing: out, hinge: right)";
+    const { text } = roundTrip(
+      plan(set, "wall id=w exterior thickness 100 { (0,0) (5000,0) }", "door on w at center width 800"),
+    );
+    expect(text).toContain(set);
+  });
+
+  const from = 'theme from "#123456"';
+  const base = "theme blueprint";
+  const keys = 'theme { background: "#ef1234" }';
+  for (const layers of [[from], [base], [keys], [from, keys], [keys, from], [base, from], [from, base, keys]]) {
+    it(`prints the authored layers of ${layers.join(" + ")}`, () => {
+      const { text, svg } = roundTrip(plan(...layers, "room id=r at (0,0) size 2000x3000"));
+      expect(text.includes(from)).toBe(layers.includes(from));
+      expect(text.includes(base)).toBe(layers.includes(base));
+      expect(svg.includes('fill="#ef1234"')).toBe(layers.includes(keys));
+    });
+  }
 });

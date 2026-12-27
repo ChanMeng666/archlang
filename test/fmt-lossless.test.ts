@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, format, lint, repair } from "../src/index.js";
+import { compile, describe as describePlan, format, formatChecked, lint, repair } from "../src/index.js";
 import { lex } from "../src/lexer.js";
 import { fmtSource, plainDigits } from "../src/num-format.js";
 import { fmtLiteral } from "../src/num-format-literal.js";
@@ -206,5 +206,103 @@ describe("only format() prints losslessly", () => {
     // …and the swap inside format() never leaks: a later repair still prints 3 dp.
     format(src);
     expect(repair(src).source).toBe(r.source);
+  });
+});
+
+describe("keep boundaries after settings move to the header (RM9.632)", () => {
+  const room = "room id=r at (0,0) size 2000x3000";
+  const roundTrip = (...lines: string[]) => {
+    const src = ['plan "P" {', ...lines, "}"].join("\n");
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    // A refused second pass would also return the same text.
+    expect(formatChecked(once.formatted)).toEqual(once);
+    const before = compile(src);
+    expect(before.svg, src).not.toBe("");
+    expect(compile(once.formatted).svg).toBe(before.svg);
+    const after = describePlan(once.formatted);
+    expect(after.keeps).toEqual(describePlan(src).keeps);
+    return { text: once.formatted, after };
+  };
+
+  it.each(["north up", ""])("ends the target list before a route with separator '%s'", (separator) => {
+    const { after } = roundTrip(
+      "axes { x at 0 }",
+      room,
+      "keep align r.left axis 1",
+      separator,
+      "route ped (0,0) (0,2000)",
+    );
+    expect(after.keeps).toMatchObject([{ targets: ["r.left", "axis 1"], holds: true, residual_mm: 0 }]);
+    expect(after.routes).toMatchObject([{ kind: "ped", length_mm: 2000 }]);
+  });
+
+  it("recognizes a named route and a route whose first point has nested parentheses", () => {
+    const { after } = roundTrip(
+      "axes { x at 0 }",
+      room,
+      "keep align r.left axis 1",
+      "route id=walk ped (0,0) (0,2000)",
+      "keep align r.left axis 1",
+      "route fire ((1 + 1),0) (2,3000)",
+    );
+    expect(after.routes).toMatchObject([
+      { id: "walk", length_mm: 2000 },
+      { kind: "fire", length_mm: 3000 },
+    ]);
+  });
+
+  it.each(["", " ped", "\nped(1, 2)", "\nid = 2"])("keeps route as a real target before '%s'", (suffix) => {
+    const { after } = roundTrip(
+      "let id = 1",
+      "component ped(a,b) {}",
+      room,
+      "room id=route at (2000,0) size 2000x3000",
+      "room id=ped at (4000,0) size 2000x3000",
+      `keep equal width r route${suffix}`,
+    );
+    expect(after.keeps?.[0]?.targets).toEqual(suffix === " ped" ? ["r", "route", "ped"] : ["r", "route"]);
+    expect(after.routes).toBeUndefined();
+  });
+
+  for (const name of ["hard", "soft", "advisory"]) {
+    it(`writes hard before a call to ${name}`, () => {
+      const { text, after } = roundTrip(
+        `component ${name}() {}`,
+        room,
+        "keep fixed r.left at 0",
+        "north up",
+        `${name}()`,
+      );
+      expect(text).toContain(`keep fixed r.left at 0 hard\n  ${name}()`);
+      expect(after.keeps).toMatchObject([{ grade: "hard", holds: true }]);
+    });
+
+    it(`writes the site default before an assignment to ${name}`, () => {
+      const { text, after } = roundTrip(
+        `let ${name} = 1`,
+        "site { street south boundary (0,0) (10000,0) (10000,10000) (0,10000) }",
+        "wall exterior thickness 200 { (2000,2000) (4000,2000) (4000,4000) (2000,4000) close }",
+        "keep site coverage max 50%",
+        "north up",
+        `${name} = 2`,
+      );
+      expect(text).toContain(`keep site coverage max 50% advisory\n  ${name} = 2`);
+      expect(after.keeps).toMatchObject([{ grade: "advisory", holds: true }]);
+    });
+  }
+
+  it("leaves explicit grades and ordinary neighbors alone", () => {
+    const { text } = roundTrip(
+      "component hard() {}",
+      "component other() {}",
+      room,
+      "keep fixed r.left at 0 soft",
+      "hard()",
+      "keep fixed r.top at 0",
+      "north up",
+      "other()",
+    );
+    expect(text).toContain("keep fixed r.left at 0 soft\n  hard()\n  keep fixed r.top at 0\n  other()");
   });
 });

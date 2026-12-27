@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `arch fmt` keeps references in door defaults such as `swing: (out)` and preserves a named theme and its overrides alongside `theme from`. After settings move to the header, a `keep` stays separate from a following route or a call or assignment named `hard`, `soft` or `advisory`.
+- `schedule rooms` leaves a following `net = …` assignment intact. A misplaced `show route` includes a wrapped kind in its single error. Rejected statements carry their source ranges in `ast --json`.
+- Named import aliases and parameters reject dotted declarations. Repeating a parameter in a component or function now reports `E_REDEF` at the duplicate. The suggested name for `axis.3` is usable, and the empty `site` message includes `terrain`.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
