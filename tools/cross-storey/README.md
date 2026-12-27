@@ -6,9 +6,12 @@ Run the example from the repository root after `npm ci` and `npm run build`.
 node --import tsx tools/cross-storey/review.mjs
 ```
 
-The command checks the [original](parent.arch) unchanged and reopens it from disk. Both readings
-qualify. The host keeps the original (`ready: true`, `adopt: false`). No file is written. To try the
-edit, use the same host with a staged copy in memory.
+This is a **no-change demo**. The command selects the [original](parent.arch) and reopens that
+same file from disk. Both readings should qualify, so the host keeps the original
+(`ready: true`, `adopt: false`). The command prints the report and exits with status 0 only when
+`ready` is true. A failed check or readback gives status 1. No file is written.
+
+To try an edit, use the same host with a staged copy in memory.
 
 ```js
 import { choose, parent } from "./tools/cross-storey/review.mjs";
@@ -31,6 +34,9 @@ The host calls `choose` when a person selects a version. It keeps the original f
 instructions and the selected files and revision outside the delivery. Each call to `review`
 checks the chosen source and calls the host's `read` to obtain the revision, source and any
 `imports` actually received. A host with imported modules must reopen those files too.
+When reopening a session, the host can pass its stored `original` (source and imports) to
+`review`. Both readings check it against the seal made at selection. A rewritten original stops
+the review and leaves the recovery copy intact.
 `canSave` records the host's capability. It grants no permission to overwrite a file.
 
 - The [agreement reader](../../packages/web-component/examples/streamdown/src/recheck.ts)
@@ -44,12 +50,15 @@ checks the chosen source and calls the host's `read` to obtain the revision, sou
   `check: false` models an unavailable check. A 20000 mm opening or a centre at y = 7900 mm
   can draw with warnings. A negative width parses and fails with `E_DOOR_WIDTH`.
 - `impact` checks the explicit ground-floor `shell` lock even with zero ordinary changes.
-  The wall upstairs has the same id and falls outside that lock. A zero upstairs count means
-  the preview compared level 2. A null count means the comparison gave no such evidence.
-  Both desk rows then stay unverified. With coverage, the host checks the two placement ids,
-  component and category in `describe`, and reports the file from `provenance`. A label
-  shared by both desks establishes none of these. The brief allows turning a desk and does
-  not specify its dimensions.
+  The wall upstairs has the same id and falls outside that lock. A zero count requires a comparison
+  of that storey on both sides. Missing coverage gives `null` for that count. The total for
+  `newFindings` needs diagnostics and keeps on both storeys because it includes broken keeps.
+- Without upstairs coverage both desk rows stay unverified. With coverage, the host checks
+  the furniture id, placement, component name and category in `describe`. A shared label
+  establishes none of these. The file from `provenance` is informational. Neither the component
+  definition nor its source file is compared with the original. A desk can turn, change size
+  or move into an imported module and still meet this brief. Once selected, the entry file
+  and imports must match the delivery.
 - The host inspects up to 64 entries per inventory (walls, resolved elements, furniture or
   provenance). A larger inventory leaves its clauses unverified, even if a matching id appears
   early. Each unverified clause gives a reason and a next step. The display shows up to eight

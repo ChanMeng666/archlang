@@ -42,7 +42,8 @@ const missing = (reason, next) => ({ status: "unverified", reason, next });
 const retry = (why) => missing(why, "Run the full comparison again on both storeys.");
 const clipped = (s) => (s?.length > 96 ? `${s.slice(0, 95)}…` : s);
 const covered = (part, level) =>
-  part?.status === "compared" && part.before.includes(level) && part.after.includes(level);
+  part?.status === "compared" && part.before?.includes(level) && part.after?.includes(level);
+const bothStoreys = (part) => covered(part, 1) && covered(part, 2);
 
 // The receipt separates the number measured from what the plan still promises in writing.
 function roomRows(checked, change) {
@@ -160,6 +161,7 @@ function desks(change, facts) {
       source: "Client brief, item 4",
       fields: "other_storeys, furniture.id, instance, component, category, provenance.file",
       basis: "one desk from station per placement",
+      notComparedWithParent: ["component definition", "source file"],
     };
     if (!inventory) return { ...target, measured: null, ...retry(part?.reason ?? "upper furniture not read") };
     if (inventory.length > inventoryBudget || origins?.length > inventoryBudget)
@@ -258,14 +260,19 @@ async function assess(pins, presented, { version, rules, compare, check }, recei
         : !current
           ? missing("unconfirmed inputs, tool or rules", "Recheck the sealed request with its files and tool.")
           : met;
+  const coverage = change?.ok ? change.coverage : undefined;
+  const comparison = checked.fresh?.comparison;
+  // The agreement adds broken keeps to the new diagnostics. Neither can stand in for the other.
+  const newFindings =
+    bothStoreys(coverage?.diagnostics) && bothStoreys(coverage?.keeps) ? (comparison?.added?.length ?? null) : null;
   const qualified =
     parsed &&
     current &&
     matches &&
     checked.next === "continue" &&
     findings.complete &&
+    newFindings !== null &&
     rows.every((r) => r.status === "satisfied");
-  const comparison = checked.fresh?.comparison;
   return {
     fresh: current ? checked.fresh : undefined,
     result: {
@@ -273,6 +280,8 @@ async function assess(pins, presented, { version, rules, compare, check }, recei
       sourceHash: checked.presented.sourceHash,
       importsHash: digest(checked.presented.imports),
       version: versionCheck,
+      original:
+        checked.original === "intact" ? "intact" : { rewritten: checked.original.rewritten.slice(0, 4).map(clipped) },
       selection:
         typeof checked.selection === "string"
           ? checked.selection
@@ -290,11 +299,11 @@ async function assess(pins, presented, { version, rules, compare, check }, recei
       agreement: checked.next,
       reasons: checked.reasons.slice(0, 4).map(clipped),
       preview: {
-        ground: change?.ok ? change.changed.length : null,
-        upper: covered(change?.coverage?.other_storeys, 2)
+        ground: covered(coverage?.elements, 1) ? change.changed.length : null,
+        upper: covered(coverage?.other_storeys, 2)
           ? (change.other_storeys?.find((s) => s.level === 2)?.changed.length ?? 0)
           : null,
-        newFindings: comparison?.added?.length ?? null,
+        newFindings,
         gaps: comparison?.gaps?.slice(0, 4).map(clipped),
       },
       rows,
@@ -323,7 +332,6 @@ export async function choose(draft, version = installedVersion()) {
     tool: coreTools(core, version).name,
   };
   const pins = {
-    commission,
     request,
     revision,
     seal: await seal(commission),
@@ -334,6 +342,7 @@ export async function choose(draft, version = installedVersion()) {
   // No write or overwrite is attempted. A failed read cannot borrow the selected draft's text.
   return async function review({
     read,
+    original = commission.parent,
     canSave = false,
     receipt,
     compare = core.impact,
@@ -342,14 +351,16 @@ export async function choose(draft, version = installedVersion()) {
     rules = IMPACT_RULES,
   } = {}) {
     const tools = { version: installed, rules, compare, check: check === true };
-    const now = await assess(pins, chosen, tools, receipt);
+    // A reopened original must still match the seal made at selection. Keep the recovery copy separate.
+    const context = { ...pins, commission: { ...commission, parent: structuredClone(original) } };
+    const now = await assess(context, chosen, tools, receipt);
     let files;
     try {
       files = await read?.();
     } catch {
       // Reported separately from the check of the selected draft.
     }
-    const back = typeof files?.source === "string" ? await assess(pins, structuredClone(files), tools) : null;
+    const back = typeof files?.source === "string" ? await assess(context, structuredClone(files), tools) : null;
     const readback = back?.result ?? missing("delivery not read", "Reopen the saved plan and its imports.");
     const stale = now.receipt !== "none" && now.receipt !== "confirmed";
     const ready = canSave === true && !stale && now.result.qualified && readback.qualified === true;
@@ -374,11 +385,16 @@ export async function choose(draft, version = installedVersion()) {
   };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (process.argv.length > 2) throw new Error("This example takes no arguments.");
-  const selected = { source: parent, revision: 1 };
-  const review = await choose(selected);
-  const store = folderStore(fileURLToPath(new URL(".", import.meta.url)));
+// Command only. The host's review above never writes output or sets an exit status.
+export async function runDemo(store) {
+  const review = await choose({ source: parent, revision: 1 });
   const { report } = await review({ canSave: true, read: () => ({ source: store.read("parent.arch"), revision: 1 }) });
   console.log(JSON.stringify(report, null, 2));
+  if (report.ready !== true) process.exitCode = 1;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv.length > 2) throw new Error("This example takes no arguments.");
+  const store = folderStore(fileURLToPath(new URL(".", import.meta.url)));
+  await runDemo(store);
 }
