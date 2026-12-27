@@ -85,8 +85,10 @@ const INSTANCE_MARKER = {
 
 /** The parser reads a leading `id` as an assignment, so this category needs an explicit id first. */
 const CATEGORY_PREFIX = {
-  if: { required: ["category"], properties: { category: { const: "id" } } },
-  then: { required: ["id"], properties: { id: { type: "string", minLength: 1 } } },
+  anyOf: [
+    { properties: { category: { not: { const: "id" } } } },
+    { required: ["id"], properties: { id: { type: "string", minLength: 1 } } },
+  ],
 } as const;
 
 /** A footprint: rings of points, each implicitly closed. */

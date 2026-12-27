@@ -522,27 +522,28 @@
         "required": [
           "points"
         ],
-        "if": {
-          "required": [
-            "category"
-          ],
-          "properties": {
-            "category": {
-              "const": "id"
+        "anyOf": [
+          {
+            "properties": {
+              "category": {
+                "not": {
+                  "const": "id"
+                }
+              }
+            }
+          },
+          {
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
-        },
-        "then": {
-          "required": [
-            "id"
-          ],
-          "properties": {
-            "id": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        },
+        ],
         "properties": {
           "instance": {
             "type": "string",
@@ -870,27 +871,28 @@
         "required": [
           "category"
         ],
-        "if": {
-          "required": [
-            "category"
-          ],
-          "properties": {
-            "category": {
-              "const": "id"
+        "anyOf": [
+          {
+            "properties": {
+              "category": {
+                "not": {
+                  "const": "id"
+                }
+              }
+            }
+          },
+          {
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
-        },
-        "then": {
-          "required": [
-            "id"
-          ],
-          "properties": {
-            "id": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        },
+        ],
         "dependentRequired": {
           "width": [
             "height"

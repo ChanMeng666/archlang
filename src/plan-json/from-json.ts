@@ -768,13 +768,22 @@ function validateOpening(o: unknown, path: string, val: Validator): void {
   const hasRel = o.relation !== undefined && validateRelation(o.relation, `${path}/relation`, o.kind, val);
   if (!hasXY && !hasOn && !hasRel)
     val.err(path, "needs either numeric x and y, an `on` { wall, at } attachment, or a `relation`");
-  // Both door value sets come from `DOOR_ENUMS` — the same table the parser, the
+  // The kind word — `door_kind` here, because `kind` already discriminates
+  // door/window/opening. Held to `DOOR_KINDS`, the same table the parser reads.
+  const doorKind = o.door_kind;
+  const knownDoor = isStr(doorKind) && (DOOR_KINDS as readonly string[]).includes(doorKind);
+  if (doorKind !== undefined && !knownDoor) val.err(`${path}/door_kind`, `expected ${enumList(DOOR_KINDS)}`);
+  else if (doorKind !== undefined && o.kind !== "door") val.err(`${path}/door_kind`, "only a door has a `door_kind`");
+  const allowed = o.kind === "door" && knownDoor ? DOOR_KIND_CLAUSES[doorKind as DoorKind] : undefined;
+  // The door value sets come from `DOOR_ENUMS` — the same table the parser, the
   // schema below and both `gen:*` generators read — so a JSON payload can never be
   // accepted (or refused) on a different list from the one `.arch` source is held to.
   for (const clause of Object.keys(DOOR_ENUMS) as DoorEnumClause[]) {
     const v = o[clause];
     if (v !== undefined && !(isStr(v) && (DOOR_ENUMS[clause] as readonly string[]).includes(v)))
       val.err(`${path}/${clause}`, `expected ${enumList(DOOR_ENUMS[clause])}`);
+    else if (clause === "slide" && v !== undefined && !allowed?.slide)
+      val.err(`${path}/slide`, "only a sliding-family door has a `slide` clause");
   }
   // `swing_building` is a second spelling of `swing`, held to `DOOR_SWING_BUILDING` as `swing`
   // is to `DOOR_ENUMS`, and a door's alone (it needs a leaf or a panel face to point).
@@ -785,14 +794,6 @@ function validateOpening(o: unknown, path: string, val: Validator): void {
     val.err(`${path}/swing_building`, `expected ${enumList(DOOR_SWING_BUILDING)}`);
   if (o.swing_building !== undefined && o.kind !== "door")
     val.err(`${path}/swing_building`, "only a door swings — a window and a cased opening have no leaf");
-  // The kind word — `door_kind` here, because `kind` already discriminates
-  // door/window/opening. Held to `DOOR_KINDS`, the same table the parser reads.
-  const doorKind = o.door_kind;
-  const knownDoor = isStr(doorKind) && (DOOR_KINDS as readonly string[]).includes(doorKind);
-  if (doorKind !== undefined && !knownDoor) val.err(`${path}/door_kind`, `expected ${enumList(DOOR_KINDS)}`);
-  else if (doorKind !== undefined && o.kind !== "door") val.err(`${path}/door_kind`, "only a door has a `door_kind`");
-  const allowed = o.kind === "door" && knownDoor ? DOOR_KIND_CLAUSES[doorKind as DoorKind] : undefined;
-  if (o.slide !== undefined && !allowed?.slide) val.err(`${path}/slide`, "only a sliding-family door has a `slide`");
   if (
     o.window_kind !== undefined &&
     !(isStr(o.window_kind) && (WINDOW_KINDS as readonly string[]).includes(o.window_kind))
@@ -810,7 +811,8 @@ function validateOpening(o: unknown, path: string, val: Validator): void {
     val.err(`${path}/hinge`, "only a `casement` or `tilt_turn` window has a `hinge`: give it that `window_kind`");
   if (o.open !== undefined && !(isNum(o.open) && o.open >= 0 && o.open <= 1))
     val.err(`${path}/open`, "expected a number in [0,1]");
-  else if (o.open !== undefined && !allowed?.open) val.err(`${path}/open`, "only a sliding-family door has an `open`");
+  else if (o.open !== undefined && !allowed?.open)
+    val.err(`${path}/open`, "only a sliding-family door has an `open` clause");
   // `lift high` is a word and a length: either without the other would be a side the payload states and nothing says.
   if (o.lift !== undefined && !(isStr(o.lift) && (DOOR_LIFTS as readonly string[]).includes(o.lift)))
     val.err(`${path}/lift`, `expected ${enumList(DOOR_LIFTS)}`);

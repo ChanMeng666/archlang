@@ -560,6 +560,7 @@ describe("Plan JSON fields read before emission", () => {
   });
 
   it.each(["window", "opening"])("refuses door clauses singly and together on a %s", (kind) => {
+    refused(opening({ kind, slide: "sideways" }), "/openings/0/slide");
     const clauses = { door_kind: "sliding", slide: "left", open: 1 };
     for (const [key, value] of Object.entries(clauses)) refused(opening({ kind, [key]: value }), `/openings/0/${key}`);
     refused(opening({ kind, ...clauses }), "/openings/0/door_kind", "/openings/0/slide", "/openings/0/open");
