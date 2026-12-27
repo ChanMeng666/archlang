@@ -23,7 +23,6 @@ import {
   add,
   doorLeaves,
   mul,
-  nearestWallNote,
   normal,
   segmentDirAt,
   sub,
@@ -61,6 +60,7 @@ import {
   emitOpening,
   fixesFrom,
   offWallFix,
+  settleOffWall,
   openingWidthFix,
   ownStatement,
 } from "../fix-producers.js";
@@ -682,18 +682,7 @@ export const door: ElementDef = {
       at = ctx.snapPt(written);
       notePointSnap(ctx, "Door", "at", written, at, n.atSpan ?? n.span);
       host = ctx.hostSegment(at, n.wall);
-      if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
-        const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
-        ctx.diag({
-          severity: "warning",
-          message: `Door "${id}" does not lie on any wall`,
-          code: "W_DOOR_OFF_WALL",
-          span: n.span,
-          relatedSpans: note ? [note] : undefined,
-          ...fixesFrom(canAttach(ctx, n) ? offWallFix(n, at, width, ctx, percentOf, reprint) : null),
-          ...offWallHint("door", ctx, n, at),
-        });
-      }
+      offWallFix(ctx, n, at, percentOf, reprint, canAttach, offWallHint, DOOR_HEAD);
     }
     // —— Kind, and the clauses it does and does not accept ——
     // `hinged` is dropped: an omitted kind word and an explicit `door hinged …` must be
@@ -873,7 +862,10 @@ export const door: ElementDef = {
     return door;
   },
 
-  settle: settleLanding,
+  settle(el, own, diag) {
+    settleLanding(el, own, diag);
+    settleOffWall(el, own);
+  },
 
   /** Nothing, but for the overhead panel of a door that writes `lift`: as deep as its `head`, so it can pass the wall opposite. */
   bounds(resolved): Point[] {

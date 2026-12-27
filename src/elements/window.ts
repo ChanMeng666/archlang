@@ -15,7 +15,7 @@ import type { ResolvedElement, RWindow } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
 import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
-import { add, length, mul, nearestWallNote, normal, offCurve, segmentDirAt, sub, wallFaceProbes } from "../geometry.js";
+import { add, length, mul, normal, offCurve, segmentDirAt, sub, wallFaceProbes } from "../geometry.js";
 import type { WallSegment } from "../geometry.js";
 import { standingPoint } from "../geometry/band.js";
 import {
@@ -28,7 +28,7 @@ import {
   wallClause,
 } from "../attach.js";
 import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
-import { fixesFrom, offWallFix, openingWidthFix, windowKindClauseFix } from "../fix-producers.js";
+import { fixesFrom, offWallFix, settleOffWall, openingWidthFix, windowKindClauseFix } from "../fix-producers.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { notePointSnap, noteSnapLength, noteSquare, parseSnapLength } from "../ir/silent-accepts.js";
 import {
@@ -708,18 +708,7 @@ export const windowEl: ElementDef = {
     const at0 = ctx.evalPt(n.at!);
     const at = ctx.snapPt(at0);
     notePointSnap(ctx, "Window", "at", at0, at, wordSpanOf(n.at!) ?? n.span);
-    if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
-      const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
-      ctx.diag({
-        severity: "warning",
-        message: `Window "${id}" does not lie on any wall`,
-        code: "W_WINDOW_OFF_WALL",
-        span: n.span,
-        relatedSpans: note ? [note] : undefined,
-        ...fixesFrom(canAttach(ctx, n) ? offWallFix(n, at, width, ctx, percentOf, reprint) : null),
-        ...offWallHint("window", ctx, n, at),
-      });
-    }
+    offWallFix(ctx, n, at, percentOf, reprint, canAttach, offWallHint, WINDOW_HEAD);
     const host = ctx.hostSegment(at, n.wall);
     return {
       kind: "window",
@@ -738,6 +727,7 @@ export const windowEl: ElementDef = {
   settle(resolved, own, diag): void {
     const w = resolved as RWindow;
     if (w._corner) settleCorner(w, own, diag);
+    settleOffWall(w, own);
   },
 
   // Empty on purpose: the sill stands only 0.2t proud of the wall face, which the page margin

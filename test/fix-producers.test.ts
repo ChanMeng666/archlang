@@ -1,7 +1,12 @@
 /** off-wall opening fix (W_*_OFF_WALL → attachment form); opening width fix (E_*_WIDTH → has-placeholders); attach-position fix (E_ATTACH_POS_RANGE → machine-app… */
 
+import { readFileSync } from "node:fs";
+import { sha256 } from "./helpers/digest.js";
+import { WINDOW_INLINE_ROWS } from "./tables/window-kinds-plans.js";
+import { ROOF_EDGES_INLINE_ROWS } from "./tables/roof-edges-plans.js";
+import { ROOF_PLANES_INLINE_ROWS } from "./tables/roof-planes-plans.js";
 import { describe, expect, it } from "vitest";
-import { applyFixes, compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
+import { type Diagnostic, applyFixes, compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
 
 /**
  * Fix producers (T2c): the syntactic suggestions a compile attaches to specific
@@ -197,5 +202,150 @@ describe("off-wall placements (RM9.637)", () => {
     expect(lint(changed)).toEqual([]);
     expect(resolvePlan(changed).ir!.elements.find((e) => e.kind === "opening")).toMatchObject({ width: 900 });
     expect(diag(plan(arc, "window at (1000,-1500) width 4000")).fixes).toBeUndefined();
+  });
+
+  it("does not let a distance fallback cut into a meeting wall", () => {
+    const meeting = "wall id=p partition thickness 100 { (450,0) (450,3000) }";
+    const x = wall.replace("5000", "33554000");
+    expect(diag(plan(x, meeting, "door at (450,1000) width 900 wall w")).fixes).toBeUndefined();
+  });
+
+  const low = "wall id=p partition thickness 100 height 1800 { (0,1000) (5000,1000) }";
+  const door = "door at (2500,800) width 800";
+  it("declines a move through a junction or into another opening on the chosen wall", () => {
+    const pinned = door + " wall w";
+    const cross = "wall id=q partition thickness 100 { (2400,0) (2400,3000) }";
+    expect(diag(plan(wall, low, cross, pinned)).fixes).toBeUndefined();
+    expect(diag(plan(wall, low, pinned, "opening on w at 2700 width 900")).fixes).toBeUndefined();
+    paste(plan(wall, low, cross.replaceAll("2400", "1000"), pinned), "door on w at 50%", true);
+  });
+  it.each(["door", "window", "opening"])("keeps a %s on the named wall or category", (kind) => {
+    const at = `${kind} at (2500,800) width 800 wall`;
+    for (const other of [low, low.replace(" height 1800", "")]) {
+      for (const ref of ["w", "exterior"]) {
+        paste(plan(wall, other, `${at} ${ref}`), `${kind} on w at 50% width 800`, true);
+      }
+    }
+    expect(diag(plan(wall, `${at} missing`)).fixes).toBeUndefined();
+    expect(diag(plan(wall.replace("5000", "500"), low, `${at} w`)).fixes).toBeUndefined();
+  });
+
+  it("keeps a parameterised width and reads the actual height on a short wall", () => {
+    const src = plan("let W = 800", wall, low, "door at (2500,800) width W wall p head 1600");
+    const patched = paste(src, "door on p at 50% width W head 1600");
+    const changed = patched.replace("W = 800", "W = 900");
+    expect(compile(changed).diagnostics).toEqual([]);
+    expect(lint(changed)).toEqual([]);
+    expect(resolvePlan(changed).ir!.elements.find((e) => e.kind === "door")).toMatchObject({ width: 900 });
+    const tooLow = compile(plan(wall, low, door + " wall p")).diagnostics;
+    expect(tooLow.map((d) => d.code)).toContain("E_OPENING_ABOVE_WALL");
+    expect(tooLow.find((d) => d.code === "W_DOOR_OFF_WALL")).toMatchObject({ code: "W_DOOR_OFF_WALL" });
+    expect(tooLow.find((d) => d.code === "W_DOOR_OFF_WALL")?.fixes).toBeUndefined();
+  });
+
+  it("distinguishes equal feet on a ring from one shared vertex", () => {
+    const middle = "door at (2000,2000) width 900";
+    for (const points of ["(0,0) (4000,0) (4000,4000) (0,4000)", "(4000,0) (4000,4000) (0,4000) (0,0)"]) {
+      paste(plan(`wall id=w exterior thickness 100 { ${points} close }`, middle), "door on w at 12.5%", true);
+    }
+    paste(plan(wall.replace("(5000,0)", "(2500,0) (5000,0)"), door), "door on w at 50%");
+    paste(
+      plan(wall.replace("(5000,0)", "(4000,0) (4000,4000) (0,4000) close"), middle.replace("2000,2000", "2000,1200")),
+      "door on w at 12.5%",
+    );
+  });
+
+  it("checks both printed jambs and falls back to millimetres only when they fit", () => {
+    const at = (x: number) => `door at (${x},1000) width 900`;
+    const long = wall.replace("5000", "33554000");
+    paste(plan(long, at(450)), "door on w at 450 width 900", true);
+    paste(plan(long, at(33553550)), "door on w at 33553550 width 900", true);
+    paste(plan(wall, at(450)), "door on w at 9% width 900");
+    paste(plan(wall, at(4550)), "door on w at 91% width 900");
+    for (const x of [0, 449, 4551, 5000]) expect(diag(plan(wall, at(x))).fixes).toBeUndefined();
+  });
+
+  it.each(["door", "window", "opening"])("checks occupancy before and after a floating %s", (kind) => {
+    const floating = door.replace("door", kind);
+    const window = "window on w at 50% width 800";
+    for (const lines of [
+      [floating, window],
+      [window, floating],
+    ]) {
+      const src = plan(wall, ...lines);
+      expect(diag(src).fixes).toBeUndefined();
+      paste(src.replace("50%", "20%"), `${kind} on w at 50% width 800`);
+    }
+  });
+
+  it("reads the same reference and occupancy after a quarter turn or reflection", () => {
+    for (const sign of [1, -1]) {
+      const vertical = `wall id=w exterior thickness 200 { (0,0) (0,${sign * 5000}) }`;
+      const near = `wall id=p partition thickness 100 { (1000,0) (1000,${sign * 5000}) }`;
+      const floating = `window at (800,${sign * 2500}) width 800 wall exterior`;
+      paste(plan(near, vertical, floating), "window on w at 50% width 800", true);
+      expect(diag(plan(vertical, near, floating, "door on w at 2500 width 900")).fixes).toBeUndefined();
+    }
+  });
+
+  it("reserves a proposed spot for one edit only", () => {
+    const src = plan(wall, door, "window at (2500,1600) width 800");
+    const ds = compile(src).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "W_WINDOW_OFF_WALL"]);
+    const applied = applyFixes(
+      src,
+      ds.flatMap((d) => d.fixes ?? []),
+    );
+    expect(applied.applied).toHaveLength(1);
+    expect(diag(applied.output).fixes).toBeUndefined();
+    expect(lint(applied.output)).toEqual([]);
+  });
+});
+
+// Measured independently on 167a70a65. Remove only the optional edits for
+// these three warnings. All remaining fields (including order), every SVG
+// and every lint diagnostic must retain their old bytes, even on refusals.
+describe("off-wall edit boundaries (RM9.637b)", () => {
+  const expected: Record<string, string> = {
+    "inline:window-refusals": "3f977fb6310ca9b4b6b813b1f262518280108134d7716eedf2b5b3fac0a4e564",
+    "inline:edge-words-as-names": "ca43ced418a51d20444b804bcd48a133ea8587473a3a539eda9ba48c7945aa25",
+    "inline:clause-words-as-names": "b34f089a31fba9b1fe5e7ad886fd0218f7797e75e6ef3016404f4439c546e838",
+    "test/fixtures/zones-wings.arch": "05e5754b1ef4d845d012e7127061099b84d362ef123ce8fbdada14a137ddd27b",
+    "test/resolve-order/rooms-and-walls-diagnose.arch":
+      "1d122d514ad9bb4f31e7fd767e5739ab47a5c5aaaf6c82934cd431f937d3e697",
+    "examples/museum-wings.arch": "d09389a771224d15687f405a0e33839ae28a87995aff4dd4f52bb8a0d08f1eff",
+  };
+  const strip = (ds: readonly Diagnostic[]) =>
+    ds.map((d) => {
+      if (!d.code?.endsWith("_OFF_WALL")) return d;
+      const { fixes: _, ...rest } = d;
+      return rest;
+    });
+  const rows = [...WINDOW_INLINE_ROWS, ...ROOF_EDGES_INLINE_ROWS, ...ROOF_PLANES_INLINE_ROWS];
+  it.each(Object.keys(expected))("preserves all other bytes of %s", (name) => {
+    const src = name.startsWith("inline:") ? rows.find((r) => r.name === name)!.src : readFileSync(name, "utf8");
+    const c = compile(src, { noCache: true }),
+      d = describePlan(src);
+    const off = c.diagnostics.filter((x) => x.code?.endsWith("_OFF_WALL"));
+    expect(off.length).toBe(name.includes("wings") ? 2 : 1);
+    expect(d.diagnostics.filter((x) => x.code?.endsWith("_OFF_WALL")).map((x) => x.fixes)).toEqual(
+      off.map((x) => x.fixes),
+    );
+    if (name.includes("zones-wings")) {
+      expect(off.map((x) => x.fixes?.[0]?.edits[0]?.newText)).toEqual([
+        "door id=d_gal on exterior_1 at 10% width 900",
+        "door id=d_east on exterior_1 at 20% width 900",
+      ]);
+    } else for (const x of off) expect(x.fixes).toBeUndefined();
+    expect(
+      sha256(
+        JSON.stringify([
+          c.pages?.map((p) => p.svg) ?? [c.svg],
+          strip(c.diagnostics),
+          { ...d, diagnostics: strip(d.diagnostics) },
+          lint(src),
+        ]),
+      ),
+    ).toBe(expected[name]);
   });
 });

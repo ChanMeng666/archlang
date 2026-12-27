@@ -16,22 +16,28 @@
  */
 
 import type { DoorNode, ExprPoint, OpeningNode, Point, WindowNode } from "./ast.js";
-import type { FixSuggestion, Span } from "./diagnostics.js";
-import type { Expr } from "./expr.js";
+import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
+import { type Expr, tryChargeAdvice, DIAGNOSTIC_STEPS } from "./expr.js";
+import type { RDoor, RWindow, ROpening, ResolvedElement, RWall } from "./ir.js";
 import type { ResolveCtx } from "./registry.js";
 import type { DoorClauseName, DoorHinge } from "./grammar/tokens.js";
 import type { WallLike } from "./geometry.js";
 import {
   distPointToWallSegment,
+  length,
+  nearestWallNote,
   segmentLength,
   segmentPointAlong,
   segmentsOfWall,
   sub,
   type WallSegment,
 } from "./geometry.js";
-import { dot2 } from "./geometry/intersect.js";
+import { dot2, parallel } from "./geometry/intersect.js";
 import { arcParamAt } from "./geometry/arc.js";
-import { alongHost, halfOn } from "./host-spot.js";
+import { roomCorners } from "./geometry/room-ring.js";
+import { openingOnLine } from "./geometry/band.js";
+import { openBoundaryIds } from "./opening-junctions.js";
+import { alongHost, halfOn, keepOuts, clearAt, panelOf, type Standing } from "./host-spot.js";
 import { fmt3 as numStr } from "./num-format.js";
 import { openingText } from "./statement-print-placed.js";
 
@@ -80,13 +86,8 @@ type OpeningLikeNode = DoorNode | WindowNode | OpeningNode;
  * for free: it never enumerates clauses itself.
  */
 interface EmitOpts {
-  /** Replacement placement: `on <wall> at <pct>%`, built directly into an
-   *  {@link OpeningAttach} (never text to re-parse) and replacing the node's own
-   *  `at`/`wall`/`attach`. Defaults to the node's own lead. `pct` is a plain
-   *  number so it prints through the same `numStr` (`t: "num"` → {@link
-   *  import("./expr-source.js").exprToSource}) path a legal `on w at p%` always
-   *  printed through, byte-for-byte. */
-  lead?: { wall: string; pct: number };
+  /** Distance instead of percent when three decimal places would lose a jamb. */
+  lead?: { wall: string; pct: number } | { wall: string; mm: number };
   /** Replacement width text (only `<positive-number>`, the has-placeholders form,
    *  at today's call sites); becomes a `ref` Expr, which prints its name verbatim —
    *  the same text `emitOpening` always produced for this placeholder. Defaults to
@@ -121,7 +122,10 @@ export function emitOpening(
   if (source.kind !== kind) throw new Error("kind mismatch");
   const node = { ...source };
   if (lead) {
-    node.attach = { wall: lead.wall, pos: { kind: "percent", value: { t: "num", value: lead.pct } } };
+    node.attach = {
+      wall: lead.wall,
+      pos: { kind: "mm" in lead ? "mm" : "percent", value: { t: "num", value: "mm" in lead ? lead.mm : lead.pct } },
+    };
     delete node.at;
     delete node.wall;
   }
@@ -154,106 +158,201 @@ function rewrite(
   return [{ ...suggestion, edits: [{ span: node.span, newText: emitOpening(node.kind, node, opts) }] }];
 }
 
-/** Walk a wall once in `on … at` coordinates. Count a curve's full length
- * before the next segment, even when the nearest foot is on the straight. */
+/** Project each segment in run coordinates. A redundant vertex has one
+ * foot even when both of its adjoining segments attain the minimum. */
 export function projectPointOntoWall(wall: AttachableWall, at: Point) {
   let host: WallSegment | undefined;
   let dist = Infinity;
   let before = 0;
   let along = 0;
   let total = 0;
-  for (const seg of segmentsOfWall(wall)) {
+  let unique = true;
+  const segs = segmentsOfWall(wall);
+  for (const seg of segs) {
     const len = segmentLength(seg);
     const d = distPointToWallSegment(at, seg);
-    if (d < dist || !host) {
-      dist = d;
-      if (!len) continue;
-      host = seg;
-      before = total;
+    if (len && d <= dist + 1e-6) {
       const v = sub(seg.b, seg.a);
-      along =
+      const s =
         len * (seg.arc ? arcParamAt(seg.arc, at) : Math.max(0, Math.min(1, dot2(sub(at, seg.a), v) / dot2(v, v))));
+      if (!host || d < dist - 1e-6) {
+        dist = d;
+        host = seg;
+        before = total;
+        along = s;
+        unique = !seg.arc || length(sub(at, seg.arc.center)) > 1e-6;
+      } else if (length(sub(segmentPointAlong(seg, s), segmentPointAlong(host, along))) > 1e-6) unique = false;
     }
     total += len;
   }
   const pct = total && ((before + along) / total) * 100;
-  return { wall, host, pct, dist, before, along, total, unique: true };
+  return { host, pct, dist, before, along, total, unique, segs };
 }
 
-/** A derived wall has no name to write, even when it wins. Keep the winning
- * projection, and remember if a second wall is equally near. */
-export function attachableWall(walls: readonly AttachableWall[], at: Point) {
-  let best: ReturnType<typeof projectPointOntoWall> | undefined;
+/** Match the point form's id-or-category constraint before comparing distances. */
+export function attachableWall(walls: readonly RWall[], at: Point, ref?: string) {
+  let best: (ReturnType<typeof projectPointOntoWall> & { wall: RWall; tied: boolean }) | undefined;
   for (const wall of walls) {
+    if (wall.status === "demolish" || (ref && wall.id !== ref && wall.category !== ref)) continue;
     const p = projectPointOntoWall(wall, at);
-    if (!best || p.dist < best.dist - 1e-6) best = p;
-    else if (Math.abs(p.dist - best.dist) <= 1e-6) best.unique = false;
+    if (!best || p.dist < best.dist - 1e-6) best = { ...p, wall, tied: false };
+    else if (Math.abs(p.dist - best.dist) <= 1e-6) best.tied = true;
   }
-  return best?.wall.id && best.wall._derived === undefined ? best : null;
+  return best?.wall.id && !best.wall._derived ? best : null;
 }
 
-/**
- * The fix for a `W_{DOOR,WINDOW,OPENING}_OFF_WALL` warning: rewrite the opening's
- * placement to the attachment form `on <nearestWallId> at <p>%`, where `p` is the
- * declared point projected onto that wall (so it lands *on* the wall by
- * construction). Rebuilds the whole element statement (the `at (x,y)` and trailing
- * `wall <ref>` clauses are not contiguous) over the node's own span, preserving id
- * / width / hinge / swing.
- *
- * `machine-applicable` when there is a single unambiguous nearest wall (a golden
- * test proves the applied edit compiles to a hosted opening); `maybe-incorrect`
- * when several walls tie for nearest (the guess may pick the wrong one). Returns
- * no fix when there is no wall to attach to or the node has no span.
- *
- * The caller checks `canAttach` first. Never write one percentage over a computed
- * position or a statement shared by several placements (RM9.524).
- */
+/** A redundant vertex is no free end. Keep the original segment for walking
+ * printed positions and extend only the straight run used to test clearance. */
+function continuousHost(host: WallSegment, segs: readonly WallSegment[], closed: boolean): WallSegment {
+  if (host.arc) return host;
+  const d = sub(host.b, host.a);
+  const end = (dir: 1 | -1) => {
+    let i = host.index;
+    for (let k = 1; k < segs.length; k++) {
+      const j = closed ? (i + dir + segs.length) % segs.length : i + dir;
+      const s = segs[j];
+      if (!s || s.arc) break;
+      const v = sub(s.b, s.a);
+      if (!parallel(d, v) || dot2(d, v) <= 0) break;
+      i = j;
+    }
+    return segs[i]!;
+  };
+  return { ...host, a: end(-1).a, b: end(1).b };
+}
+
+type Opening = RDoor | RWindow | ROpening;
+// Small scans fit the diagnostic allowance. Charge larger ones up front.
+const afford = (n: number) => n <= DIAGNOSTIC_STEPS || tryChargeAdvice(n);
+// The built-in settle pass already has the group's resolved elements, including
+// later openings. Key by the resolved point, never by a shared source node.
+const pending = new WeakMap<Point, (o: Opening, own: readonly ResolvedElement[]) => void>();
+// A proposed edit also reserves its space for subsequent fixes in this group.
+const proposed = new WeakMap<Opening, Standing>();
+export function settleOffWall(el: ResolvedElement, own: readonly ResolvedElement[]): void {
+  const o = el as Opening;
+  const answer = pending.get(o.at);
+  if (answer) {
+    pending.delete(o.at);
+    answer(o, own);
+  }
+}
+
+/** Report in resolve order. Only the optional edit waits for occupancy.
+ * The built-in diagnostic sink returns the stamped report. An external
+ * context with a void sink gets the same warning without an edit. */
 export function offWallFix(
+  ctx: ResolveCtx,
   node: OpeningLikeNode,
   at: Point,
-  width: number,
-  ctx: ResolveCtx,
   percentOf: typeof import("./attach.js").percentOf,
   reprint: typeof import("./elements/reprint.js").reprint,
-): FixSuggestion[] | null {
-  return reprint(
-    ctx,
-    node,
-    "off",
-    `${at.x},${at.y}`,
-    () => {
-      const kind = node.kind;
-      const near = attachableWall(ctx.walls, at);
-      if (!near?.host) return null;
-      const { host, pct, along } = near;
-      const text = numStr(pct);
-      if (host.arc) {
-        // A rigid sliding panel cannot follow a curve. Check both the
-        // projected centre and the rounded, grid-snapped one as read back.
-        const door = kind === "door" && node.doorKind;
-        if (door && door !== "hinged" && door !== "double") return null;
-        if (!(width > 0)) return null;
-        const half = halfOn(host, width, kind !== "window");
-        if (half === undefined) return null;
-        const len = segmentLength(host);
-        const printed = percentOf(near.total, +text) - near.before;
-        if (printed <= 0 || printed >= len) return null;
-        const landed = alongHost(host, ctx.snapPt(segmentPointAlong(host, printed))) ?? -1;
-        if (Math.min(along, landed) < half || Math.max(along, landed) + half > len) return null;
+  canAttach: typeof import("./elements/reprint.js").canAttach,
+  offWallHint: typeof import("./elements/reprint.js").offWallHint,
+  defaultHead = 0,
+): void {
+  if (!ctx.walls.length || ctx.isOnWall(at, node.wall)) return;
+  const { kind } = node;
+  const door = kind === "door";
+  const chord = kind !== "window";
+  const { walls, rooms, id } = ctx;
+  const note = nearestWallNote(at, walls, ctx.sameFile);
+
+  const detail = (fixes: FixSuggestion[] | null = null) =>
+    door
+      ? { code: "W_DOOR_OFF_WALL", ...fixesFrom(fixes) }
+      : chord
+        ? { code: "W_OPENING_OFF_WALL", ...fixesFrom(fixes) }
+        : { code: "W_WINDOW_OFF_WALL", ...fixesFrom(fixes) };
+  const report: unknown = ctx.diag({
+    severity: "warning",
+    message: `${door ? "Door" : chord ? "Opening" : "Window"} "${id}" does not lie on any wall`,
+    ...detail(),
+    span: node.span,
+    relatedSpans: note ? [note] : undefined,
+    ...offWallHint(kind, ctx, node, at),
+  });
+  if (!report || !node.span || !canAttach(ctx, node)) return;
+  const { file } = report as Diagnostic;
+  pending.set(at, (o, own) => {
+    // A small bounded read is covered by the diagnostic's fixed charge.
+    // Pay for larger groups and long walls before expanding any lists.
+    if (!afford(walls.length)) return;
+    let cost = 2 * own.length;
+    for (const w of walls) cost += 7 * w.points.length;
+    if (!afford(cost)) return;
+    const near = attachableWall(walls, at, node.wall);
+    if (!near?.host) return;
+    const { wall, host, before, along, pct, total, segs, tied } = near;
+    const { width } = o;
+    if (!afford(2 * wall.id.length)) return;
+    if (
+      !(width > 0) ||
+      (o._head ?? defaultHead) > wall.height ||
+      wall._instance ||
+      walls.some((w) => w !== wall && (w.id === wall.id || w.category === wall.id))
+    )
+      return;
+    if (host.arc && o.kind === "door" && o.doorKind && o.doorKind !== "double") return;
+    const half = halfOn(host, width, chord);
+    if (half === undefined) return;
+    const foot = segmentPointAlong(host, along);
+    const others: Standing[] = [];
+    for (const e of own) {
+      if (e !== o && (e.kind === "door" || e.kind === "window" || e.kind === "opening"))
+        others.push(proposed.get(e) ?? e);
+    }
+    const run = continuousHost(host, segs, wall.closed);
+    // An existing review-only choice between walls can be at their junction.
+    // Still check occupancy and ends there. Always check meeting walls for
+    // a new choice, including one constrained by a written wall.
+    const all = tied && !node.wall ? [] : walls.flatMap((w) => (w === wall ? segs : segmentsOfWall(w)));
+    const outs = keepOuts(run, all, openBoundaryIds(walls), door, others, panelOf(o), chord);
+    const fits = (p: Point) => clearAt(alongHost(run, p) ?? -1, half, outs);
+    if (!fits(foot)) return;
+    // Check the text after rounding, grid snap and settlement on the host.
+    // Falling back to a distance cannot rescue an impossible original foot.
+    for (const mm of [false, true]) {
+      if (mm && tied && !node.wall) return;
+      const text = numStr(mm ? before + along : pct);
+      const pos = (mm ? +text : percentOf(total, +text)) - before;
+      if (pos < 0 || (!pos && before) || pos > segmentLength(host)) continue;
+      const snapped = ctx.snapPt(segmentPointAlong(host, pos));
+      const landed = openingOnLine(snapped, host) ?? snapped;
+      if (!fits(landed)) continue;
+      // New or relocated proposals, and ties between distinct feet on
+      // one wall, need review. Decline a room corner between the jambs.
+      if (!near.unique || mm || (node.wall && note?.span !== wall.span)) {
+        for (const r of rooms) {
+          if (!afford(r.edges?.length ?? r.poly?.length ?? 4)) return;
+          if (roomCorners(r).some((c) => length(sub(c, landed)) < half)) return;
+        }
+        near.unique = false;
       }
-      const wall = near.wall.id;
-      return rewrite(
+      if (tied) near.unique = false;
+      const fixes = reprint(
+        ctx,
         node,
-        { lead: { wall, pct } },
-        {
-          title: `attach the ${kind} to wall "${wall}" at ${text}%`,
-          applicability: near.unique ? "machine-applicable" : "maybe-incorrect",
-          fixId: `${kind}-off-wall`,
-        },
+        "off",
+        `${at.x},${at.y}`,
+        () =>
+          rewrite(
+            node,
+            { lead: mm ? { wall: wall.id, mm: +text } : { wall: wall.id, pct: +text } },
+            {
+              title: `attach the ${kind} to wall "${wall.id}" at ${text}${mm ? "" : "%"}`,
+              applicability: near.unique ? "machine-applicable" : "maybe-incorrect",
+              fixId: `${kind}-off-wall`,
+              ...(file !== undefined && { file }),
+            },
+          ),
+        walls,
       );
-    },
-    ctx.walls,
-  );
+      Object.assign(report, detail(fixes));
+      proposed.set(o, { ...o, host, at: landed });
+      return;
+    }
+  });
 }
 
 /**
