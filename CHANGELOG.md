@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The compiler now checks the codes for `keep` errors and warnings and intent violations against the diagnostic catalogue at build time. Their messages and JSON field order are unchanged.
 - In the repository only: Biome now rejects descending selector specificity in the playground stylesheets and the `<arch-plan>` demo. Their base styles now precede the more specific rules.
+- The text output of `archlang context --for rules,start` now suggests an optional `score --taste` review for multi-storey or residential plans after `lint` is clean and before delivery.
 
 ## [1.80.0] - 2026-12-27
 

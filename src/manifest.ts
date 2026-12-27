@@ -397,7 +397,7 @@ const CONTEXT_LEVEL_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
 const CONTEXT_FOR_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
   flag: "--for",
   arg: "<topic,…>",
-  description: `print only these parts of the spec (at most ${MAX_REFERENCE_TOPICS}, comma-separated): a section (${SPEC_SECTION_TOPICS.map(([t]) => t).join(", ")}) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling`,
+  description: `print up to ${MAX_REFERENCE_TOPICS} comma-separated spec topics by section (${SPEC_SECTION_TOPICS.map(([t]) => t).join(", ")}) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches.`,
 }));
 
 /**
