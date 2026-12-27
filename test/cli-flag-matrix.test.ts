@@ -356,13 +356,13 @@ describe("fix and repair", () => {
 });
 
 describe("argument values before dispatch", () => {
-  const source = plan(SHELL);
-  const setup = () => {
+  const setup = (source = plan(SHELL)) => {
     const cwd = tmp();
     const file = join(cwd, "p.arch");
     writeFileSync(file, source);
     return {
       cwd,
+      source,
       async refuse(argv: string[], flag: string) {
         const r = await runArch(argv, { cwd });
         expect([r.status, r.stdout], argv.join(" ")).toEqual([EXIT.USAGE, ""]);
@@ -393,16 +393,23 @@ describe("argument values before dispatch", () => {
       ["validate", "--intent"],
       ["score", "--brief"],
       ["impact", "--against"],
+      ["describe", "--facts"],
+      ["describe", "--select"],
+      ["describe", "--room"],
+      ["describe", "--zone"],
+      ["validate", "--code"],
+      ["lint", "--code"],
     ] as const) {
       await refuse([cmd, "missing.arch", "--json", `${flag}=`], flag);
       await refuse([cmd, "p.arch", flag, "", "--json"], flag);
     }
+    await setup('plan "P" { @ }').refuse(["validate", "p.arch", "--code=", "--json"], "--code needs a value");
     await refuse(["context", "--json", "--section="], "--section");
-    await refuse(["new", "--json", "--template="], "--template");
+    await refuse(["new", "--json", "--template="], "--template needs a name");
   });
 
   it("an option after -o stays an option, including a help request", async () => {
-    const { cwd, refuse } = setup();
+    const { cwd, source, refuse } = setup();
     for (const next of ["--jsn", "--json", "-q", "-x"]) {
       const msg = await refuse(["compile", "p.arch", "-o", next], "-o needs a value");
       if (next === "--jsn") expect(msg).toContain("did you mean `--json`");
@@ -423,6 +430,49 @@ describe("argument values before dispatch", () => {
     const named = await runArch([...args, "-f", "svg", "--out=--name"], { input, cwd });
     expect(named.status).toBe(EXIT.OK);
     expect(readFileSync(join(cwd, "--name"), "utf8")).toBe(stream.stdout);
+  });
+
+  it("shows how to pass a dash-leading value, using the long name for -o", async () => {
+    const { cwd, refuse } = setup();
+    const args = ["compile", "p.arch", "--accessible"];
+    for (const [flag, value, spelling] of [
+      ["-o", "-draft.svg", "--out=-draft.svg"],
+      ["--out", "-draft.svg", "--out=-draft.svg"],
+      ["--acc-id-prefix", "-p", "--acc-id-prefix=-p"],
+      ["--import-root", "-plans", "--import-root=-plans"],
+    ] as const) {
+      const msg = await refuse([...args, flag, value], `${flag} needs a value`);
+      expect(msg).toContain(spelling);
+    }
+    const long = await refuse([...args, "-o", `-${"x".repeat(60000)}`], "--out=");
+    expect(Buffer.byteLength(long)).toBeLessThan(512);
+    const prefixed = await runArch([...args, "--acc-id-prefix=-p", "-o", "-"], { cwd });
+    expect(prefixed.status).toBe(EXIT.OK);
+    expect(prefixed.stdout).toContain('id="-p-title"');
+    const named = await runArch([...args, "--acc-id-prefix=-p", "--out=-draft.svg"], { cwd });
+    expect(named.status).toBe(EXIT.OK);
+    expect(readFileSync(join(cwd, "-draft.svg"), "utf8")).toBe(prefixed.stdout);
+  });
+
+  it("reports empty numbers once and reserves spelling suggestions for actual unknown flags", async () => {
+    const { refuse } = setup();
+    for (const [cmd, flag] of [
+      ["compile", "--width"],
+      ["compile", "--level"],
+      ["compile", "--scale"],
+      ["complete", "--at"],
+      ["batch", "--jobs"],
+      ["preview", "--cols"],
+      ["describe", "--waste"],
+    ] as const) {
+      for (const empty of [[`${flag}=`], [flag, " "]]) {
+        const msg = await refuse([cmd, "p.arch", ...empty, "--json"], flag);
+        expect(msg.split("\n")[0]).toBe(`error: ${flag} needs a value`);
+        expect(msg).not.toMatch(/unknown flag|did you mean/);
+      }
+    }
+    const typo = await refuse(["compile", "p.arch", "--width=", "--jsn"], "--width needs a value");
+    expect(typo).toContain("did you mean `--json`");
   });
 
   it("rejects invalid sizes, counts and character sets with the original value", async () => {

@@ -106,8 +106,8 @@ async function dispatch(argv: readonly string[], io: CliIo): Promise<CommandResu
   }
 
   // 6. A flag this command does not take is a usage error, never a filename.
-  if (args.unknownFlags?.length) {
-    const bad = displayName(args.unknownFlags[0]!);
+  if (args.firstUnknownFlag) {
+    const bad = displayName(args.firstUnknownFlag);
     const hint = closest(bad, allowedFlags(command));
     const mean = hint ? ` — did you mean \`${hint}\`?` : "";
     const reason = `unknown flag "${bad}" for \`${CLI_NAME} ${command.name}\`${mean}`;
