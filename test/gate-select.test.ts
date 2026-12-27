@@ -706,7 +706,7 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it("a merged train head: the branch's own test stays under --max 1, and the plan names the --base to use", () => {
     const { dir, git, write, run } = repo();

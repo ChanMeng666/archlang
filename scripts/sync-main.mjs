@@ -650,7 +650,10 @@ export function reportLines({ head, scripted, regenerated = [], focus, other = "
 
 /** Keep ordinary JSON entries as bare paths. If the PR deleted a dependency, mark it, not its live importer. */
 export function focusJson(focus) {
-  const links = focus.importLinked.map((l) => linkedName(l, l.via.filter((v) => v.deleted)));
+  const links = focus.importLinked.map((link) => {
+    const deleted = link.via.filter((v) => v.deleted);
+    return linkedName(link, deleted);
+  });
   return { ...focus, importLinked: links };
 }
 

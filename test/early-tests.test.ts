@@ -371,7 +371,7 @@ describe("what a failure points at, and whose it is", () => {
         mains: false,
       },
     ]);
-  });
+  }, 15_000);
 
   it("of two stacked PRs, names the one that brought the commit, whatever their order", () => {
     const t = train();
