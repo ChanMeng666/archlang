@@ -1,0 +1,164 @@
+# 41. Expected warnings stay in the report
+
+- **Status:** Proposed
+- **Date:** 2026-12
+- **Relates to:** [ADR 0015](0015-cli-as-agent-interface.md) (CLI diagnostics),
+  [ADR 0022](0022-exact-decisions-and-bounded-input.md) (bounded work) and
+  [ADR 0032](0032-taste-separate-score.md) (the validity cap).
+- **Scope:** A language proposal. The syntax below is not implemented.
+
+## Context
+
+A brief calls for three bedrooms facing north in the northern hemisphere. Each has just one
+window, facing north. Lint correctly reports `W_ROOM_NOT_EQUATOR_FACING` three times. Turning a
+window south to clear the warning would break the brief. The author needs to record the choice
+for each room and still hear about a fourth room with the same problem.
+
+A profile changes the ruleset. A comment can explain a choice to a reader. Neither tells
+`validate --strict` which individual finding the author anticipated. Filtering the report by
+code only changes what the reader sees.
+
+## Fixed requirements
+
+The rulings of 2026-11-18 and 2026-12-02 set these constraints.
+
+- The only form is `expect <CODE> reason "…"`. A missing reason is an error. There is no
+  reason-free `allow`, global switch or second spelling.
+- Reject attempts to expect an error or a `correctness` warning. Read the category declared
+  for that code. Keep categories in `explain`, capabilities and documentation, outside the
+  serialized `lint()` result.
+- Run the checks and keep every finding. Mark matches in `lint --json`. An unfulfilled
+  expectation produces a separate warning.
+- `--strict` and `next` skip matches. The score cap and evaluation count them exactly as before.
+  The new form requires a byte-identity law and room in the generated spec.
+
+## Proposed binding
+
+The remaining choices are open. The examples use the recommendations below.
+
+### Where to write it
+
+**Prefix or suffix?** Prefer a prefix on one element statement. The parser can attach it
+before reading the element, without changing how each element ends. Here is one bedroom
+from the plan above. Its window is declared elsewhere.
+
+```text
+expect W_ROOM_NOT_EQUATOR_FACING reason "The brief calls for a north garden view"
+room id=bed at (5000,0) size 3000x6000 label "Bedroom"
+```
+
+Bind to the next element in the same body, across whitespace and comments. Keep the prefix's
+own span separate from the element's span. Read `expect` contextually so `expect()` and
+`expect = …` retain their meanings. Require `reason` followed by a quoted literal
+with at least one non-whitespace character after decoding. Reject `reason ""`, a second
+prefix, a dangling prefix or an ineligible target at the offending token, even in an unused
+component.
+
+**Which warnings qualify?** Prefer an exact lookup in `LINT_CODE_CATEGORIES`.
+Admit `suspicious`, `style` and `pedantic` warnings. Reject `E_ROOM_SIZE` and
+`W_DIM_TEXT_MISMATCH` (a `correctness` warning even though its layer is `drafting`).
+Reject unknown codes, wildcards and compile warnings such as `W_ROOM_OVERLAP`. Accepting
+uncategorized warnings would bypass the category check. Check severity again when matching.
+An invalid declaration is a source error and cannot generate a miss.
+
+### Which occurrence counts
+
+**Once per statement or per expansion?** Prefer one check per expanded element. Matching by
+source span alone would let one instance answer for all its siblings. Reject prefixes on
+`component`, `place`, `for`, `level` and group statements such as `walls from rooms`. A
+prefix on the group could also cover elements added later.
+
+| Where the prefix is written | Result under the proposal |
+| --- | --- |
+| Before one room | Only a finding raised on that room can match. Another room with the same label or an empty label has its own result. |
+| Inside a `component`, before its room | Each call checks its own room. An unused definition creates no checks. |
+| Inside that component, placed twice as `west` and `east` | If only `west.bed` warns, mark that warning and report one miss for `east.bed`. If both warn, mark both. To annotate just one, give it a separate statement. |
+| Inside `for i in 0..3`, before its element | If only iterations 0 and 2 warn, mark two warnings and report one miss for iteration 1. An empty range creates no checks. |
+
+Match by code and the **primary element** recorded when the rule raises the finding. Carry the
+source file, statement, storey and expansion identity through resolution, including nested
+placements and loop iterations. Keep that identity across rotation and reflection. A related
+element, shared span, label or quoted hint is insufficient. Leave a finding with no unique
+owner unmarked.
+
+**One or all?** Prefer the first matching warning in rule emission order. Marking every match
+would let a second defect on the same element pass strict validation. Index declarations by
+owner and code, then visit each finding and each outstanding declaration once. Charge each
+expanded record to the step budget before allocation. Share the source reason and keep match
+state local to the lint run, off the cached parse tree.
+
+## What consumers see
+
+**Inline reason or source reference?** Prefer an optional `expectation` object on the
+original warning in `lint()` and its JSON projection. Its `span` points to the prefix in the
+warning's source file. Copying a long reason into every match could multiply it thousands of
+times in a loop. The existing `expected` array lists parser alternatives. Leave it untouched,
+along with the warning's span, severity, code, message, fixes and position. Show the mark in
+human output too. Omit `expectation` on every other diagnostic.
+
+**How should a miss count?** Recommend `W_EXPECT_UNFULFILLED` at the prefix, naming the
+requested code and identifying the expansion. Append one per miss in expansion order. If
+the bedroom gains a south-facing window, the author can clear the miss by removing the
+obsolete prefix. Classify the miss as `correctness` so it cannot itself be expected.
+Prefer the `drafting` layer and stage for this annotation. A `validity` warning would cap
+the taste score for a stale note alone.
+
+**When to match?** Prefer matching on each complete lint run before stage or display
+filters. Matching on displayed results would turn a hidden warning into a miss. A completed
+run with no match warns even if the rule recorded a coverage skip. Preserve the skip. An
+error that prevents lint from running produces no misses. With `--profile`, match the
+default and profile runs independently. Use the reported run for the strict verdict and
+retain the existing ranking of default and profile findings for `next`.
+
+| Consumer | Effect of a match |
+| --- | --- |
+| `lint --json`, `validate --json` | Keep the marked warning in `diagnostics` and in warning totals. Existing display filters still apply. |
+| `--strict` or `--fail-on-warning` | Fail `lint`, `validate` and `compile` on errors or unmarked warnings. Matches alone allow output. Preserve intent and graph failures. Apply the same rule to MCP `strict: true`. |
+| `validate` → `next` | Skip marked findings before ranking, including profile matches. Return the next remaining item, or `null` if none. A match alone leaves `at_stage.clean` true. A miss can be picked next and fails strict mode. |
+| `score --taste` | Count the original warning in its original layer. Any default `validity` warning still caps an assessable score at 0.5. Drafting and profile-only warnings still do not cap it. |
+| `score --brief` | Measure the same satisfied and total assertions. An expectation satisfies no assertion. |
+| Evaluation | `sound` still requires a valid compile and zero default lint warnings. Count every match and miss. Keep the same physical-warning checks by code. |
+
+For the three bedrooms, assume a valid plan with no other findings or pending work.
+The orientation warning is `pedantic` and in the `validity` layer. With expectations on the
+first two rooms, strict validation fails and `next` points to the third room. With all three
+marked, strict validation passes and `next` is `null`. Both reports contain three warnings.
+Both cap a taste score of 0.8 at 0.5 and neither plan is sound in evaluation.
+
+## Source and Plan JSON
+
+- **Formatting.** Have `fmt` print the prefix on its own line at the target's indentation.
+  Keep comments in order, quote the decoded reason with the language's string escaper and
+  preserve the attachment on reparse. Formatting twice must give the same text. An inline
+  prefix would crowd the element line. `ast --json` can show the original prefix and span
+  once on its statement, before expansion.
+- **Plan JSON v1.** Prefer omitting the prefix and reporting it in `planToJson().dropped`.
+  List clause `expect`, count and target ids per storey, including placed copies. Show it in
+  `compile -f json` export notes and its `--json` envelope. Reimport restores no expectations,
+  so the same drawing can fail strict validation again. An optional field on each supported
+  target would preserve more cases but needs a mapping for flattened loops and shared
+  components. Keep the reason in the source until that mapping is defined.
+
+## Compatibility and cost
+
+**Byte-identity law for implementation.** Without `expect`, every storey's SVG, `describe()`,
+`lint()` and `compile().diagnostics` must stay byte-identical. Pin SHA-256 per example using
+`allStoreysDigestWithDiagnostics` from `test/helpers/byte-identity-digest.ts` on the same
+examples on pre-change main and the implementation. No empty marker fields, category fields or
+changed goldens. Also compare an annotated plan with a twin whose prefix is replaced by spaces
+preserving offsets and line breaks. Within budget, the drawing, measured facts and compile
+diagnostics must agree. Lint may differ only by the specified marks and miss warnings.
+
+**Spec budget.** At `c46b0d14a`, `renderLlmSpec()` with the repository examples produces
+29,806 UTF-16 code units. `test/llm-spec-drift.test.ts` requires strictly fewer than 30,000,
+so **193** are available. This candidate bullet under Scripting costs 165 including its final LF.
+
+```text
+- `expect <CODE> reason "…"` before an element marks one lint warning per copy (except `correctness`). Misses warn. `next` skips matches. Score and eval count them.
+```
+
+In the `--strict` example, replacing `ship-gate: fails on warnings too` with
+`fails on unexpected warnings` saves four units. The proposed net cost is **161**,
+giving **29,967** and leaving **32** usable units. This is an estimate for those two edits.
+Remeasure the full in-memory render with the new vocabulary on the integration branch.
+If it no longer fits, trim only proven duplication and measure again. The cap stays fixed.
