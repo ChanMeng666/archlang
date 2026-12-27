@@ -1,0 +1,15 @@
+{
+  "revision": "Bay R7",
+  "level": 1,
+  "units": "m",
+  "objects": [
+    { "id": "shell", "kind": "perimeter", "width": 12, "depth": 8, "thickness": 0.24 },
+    { "id": "divider", "kind": "partition", "x": 5, "depth": 8, "thickness": 0.12 },
+    { "id": "west", "kind": "room", "x": 0, "width": 5, "depth": 8 },
+    { "id": "east", "kind": "room", "x": 5, "width": 7, "depth": 8 },
+    { "id": "link", "kind": "door", "on": "divider", "jamb": 3.55, "width": 0.9 },
+    { "id": "light", "kind": "window", "on": "shell.east", "jamb": 2.4, "width": 1.2 },
+    { "id": "entry", "kind": "door", "on": "shell.north", "jamb": 1.5, "width": 1 },
+    { "id": "span", "kind": "dimension", "start": 0, "end": 5, "offset": -0.6 }
+  ]
+}
