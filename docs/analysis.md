@@ -481,6 +481,54 @@ single cell, the 300 mm body radius was a third of one, and a compliant 1.8 m co
 and an illegal 1.0 m one reported the same clear width. See
 [ADR 0008](adr/0008-circulation-as-facts.md#addendum-2026-07-resolution-scales-with-area-not-a-fixed-cell-count).
 
+### Where does the walk to the bedroom first fail?
+
+Pick a route **in travel order** and a minimum clear width. Here we ask for **900 mm**
+from outside through `front` into `entry`, through `pass` into `hall`, then through
+`direct` into bedroom `bed`. From the repository root, run this command with each
+filename below.
+
+```bash
+npm run -s cli -- describe docs/lessons/entry-route/blocked.arch --json \
+  --facts clearances,egress --select rooms,windows,access,circulation,clearances,egress
+```
+
+1. **Check each crossing.** Match ids on the same storey. `rooms[].adjacent` reports
+   shared boundaries. Find `front` in `access.entrances`, then match each
+   `access.edges[]` row by `doorId` and the two ends of `between` in either order.
+   Subtract 900 from `estimatedClearWidth` for the width margin in mm. If there is
+   no crossing, name the boundary and leave the margin unknown.
+2. **Check the walk.** `access.rooms[].reachable` tells you whether the connectors
+   lead there. Read `circulation.rooms[]` by `roomId` for the walk over the floor.
+   Its `bottleneckClearWidthMm` is for the widest way in from any entrance. Here
+   `front` is the only entrance, and the straight walk into `entry` gives 940 mm
+   (+40). Where `pass` clears 1000 mm (+100), it is the only way on to `hall` and
+   the walk still gives 940 mm. For a missing walk, check `blocked` and `unmeasured`.
+   For an obstacle, match `clearances.doorways[].id` and subtract `approach.need_mm`
+   from `approach.blocked_by.clear_mm` to get the **depth** margin.
+3. **Call a failure first only after verifying every earlier leg.** Try
+   `alternate.arch` with just `--json --select access`. You can report that
+   `direct` is 60 mm short. The walk up to it is unknown, so the first failure is
+   unknown too. Keep that distinction when a required measurement is missing,
+   a crossing is ambiguous or several ways in could explain a room's result.
+   For example, `access.open_runs_omitted` leaves passages through demolished walls
+   unknown even when no edge is listed.
+
+| File | Reading with all the facts above |
+|---|---|
+| [`no-door.arch`](lessons/entry-route/no-door.arch) | `hall` and `bed` share a boundary. Wall `divider` has no crossing. The walk stops at that wall and `bed` is unmeasured (`no_door_route`). |
+| [`narrow.arch`](lessons/entry-route/narrow.arch) | The first shortfall is opening `pass` at 800 mm (−100). A walk reaches `bed`, still at 800 mm. |
+| [`blocked.arch`](lessons/entry-route/blocked.arch) | `direct` clears 900 mm. Just inside it, bed `cot` leaves 100 mm of the 300 mm approach depth (−200). The door graph gives three hops out, yet `circulation.blocked` gives `bed` a `widestWayInMm` of 0 on this grid. |
+| [`alternate.arch`](lessons/entry-route/alternate.arch) | Door `direct` is 900 mm nominal and 840 mm clear (−60). The only other crossing, `bypass`, clears 1100 mm. The widest walk to `bed` gives 940 mm (+40) via that opening. |
+| [`camera-only.arch`](lessons/entry-route/camera-only.arch) | The first break is at `inner` between `entry` and `hall`. Window `glass` replaces `pass`. The camera’s **Go to a room** list still offers Bedroom. Neither room beyond `glass` has a door route from `front`. |
+| [`clear.arch`](lessons/entry-route/clear.arch) | The only route reaches `bed` through the 960 mm door `direct`, with 900 mm clear. The walk meets the target exactly (0 mm spare). |
+
+Use [egress](#egress--the-doors-between-each-room-and-the-outside) to cross-check the
+drawn connections. In `alternate.arch`, follow `bed`'s `shortest_route` into `steps`
+and look up its `via` in `nodes`. It goes out through `direct`. The first compulsory
+node (`next_must_pass`) is `hall`. Both ways share `front`, so `second_route` is
+false even with the detour. The target is yours and the walk is a grid estimate.
+
 ## Positioning axes — the datum grid, as facts
 
 When the plan declares [positioning axes](language-reference.md#positioning-axes-定位轴线),

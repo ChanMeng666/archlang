@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The [analysis guide](docs/analysis.md#where-does-the-walk-to-the-bedroom-first-fail) uses six small plans to show how to check a chosen route from the entrance to a bedroom and tell where it first falls short of a clear width you choose.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
