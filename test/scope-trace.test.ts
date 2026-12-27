@@ -3,7 +3,8 @@
  * and what is compared is the value an element read. And the whole-plan warning of PS4.6, which pairs
  * by the floor it is about. The same edit on two storeys, in two instances, and with an element gone.
  */
-import { describe as suite, expect, it } from "vitest";
+import { describe as suite, expect, it, vi } from "vitest";
+import * as pieces from "../src/analyze/unassigned-pieces.js";
 import type { RoomNode } from "../src/ast.js";
 import { bindingSide, BindingChanges, definitionsOf, timesZero } from "../src/impact-bindings.js";
 import { impact, lint, makeVirtualWorld, NULL_WORLD, parse, resolvePlan } from "../src/index.js";
@@ -591,6 +592,90 @@ suite("a warning about a piece of floor (PS4.6)", () => {
       expect(r.summary.join("\n")).not.toContain("Unassigned floors not compared");
     }
   }, 30_000);
+
+  const splitFloor = (split: boolean) =>
+    `  wall exterior thickness 200 { (0,0) (12000,0) (12000,6000) (0,6000) close }
+  room id=a at (0,200) size ${split ? 1000 : 5900}x5800
+  ${split ? "wall partition thickness 100 { (5900,0) (5900,6000) }\n  room id=b at (5900,0) size 6100x6000" : ""}`;
+
+  it("does not infer a changed warning when the old cover on the split face cannot be traced", () => {
+    const a = plan(splitFloor(false));
+    const b = plan(splitFloor(true));
+    // Both actual faces warn by share alone. Only the cross-plan reading needs the pieces.
+    const read = vi.spyOn(pieces, "unassignedPieces");
+    try {
+      for (const [before, after] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        expect(floors(impact(before, after))).toEqual([1, 1]);
+        read.mockClear().mockReturnValueOnce("unread");
+        const r = impact(before, after);
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(r.ok).toBe(true);
+        expect(floors(r)).toEqual([0, 0]);
+        expect(r.coverage.diagnostics.not_read).toContain("W_FLOOR_UNASSIGNED");
+        expect(r.summary).toContain("Unassigned floors not compared (could not trace the empty floor)");
+      }
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it.each(["unread", "unafforded"] as const)("limits omitted floor comparisons by reason (%s)", (reason) => {
+    const neighbour = (
+      full: boolean,
+    ) => `wall exterior thickness 200 { (15000,0) (21000,0) (21000,6000) (15000,6000) close }
+    room id=c at (15000,0) size ${full ? 6000 : 3000}x6000`;
+    const building = (split: boolean) =>
+      plan(`  level 1 {
+    ${neighbour(split)}
+  }
+  level 2 {
+    ${splitFloor(split)}
+    ${neighbour(false)}
+  }
+  level 3 {
+    ${neighbour(!split)}
+  }
+  level 4 {
+    ${neighbour(false)}
+  }`);
+    // Only the level 2 cross-plan reading needs the pieces. Levels 1 and 3 change in
+    // opposite directions. Levels 2 and 4 each have one exact match beside the edit.
+    const read = vi.spyOn(pieces, "unassignedPieces");
+    const on = (rows: Report["diagnostics"]["broke"]) =>
+      rows
+        .filter((d) => d.code === "W_FLOOR_UNASSIGNED")
+        .map((d) => d.level)
+        .sort();
+    try {
+      for (const join of [false, true]) {
+        const a = building(join);
+        const b = building(!join);
+        const control = impact(a, b);
+        expect(control.ok).toBe(true);
+        expect(on(control.diagnostics.broke)).toEqual(join ? [1, 2] : [2, 3]);
+        expect(on(control.diagnostics.healed)).toEqual(join ? [2, 3] : [1, 2]);
+        read.mockClear().mockReturnValueOnce(reason);
+        const r = impact(a, b);
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(r.ok).toBe(true);
+        expect(r.coverage.diagnostics.not_read).toContain("W_FLOOR_UNASSIGNED");
+        const local = reason === "unread";
+        expect(on(r.diagnostics.broke)).toEqual(local ? [join ? 1 : 3] : []);
+        expect(on(r.diagnostics.healed)).toEqual(local ? [join ? 3 : 1] : []);
+        expect(r.diagnostics.unchanged_count).toBe(control.diagnostics.unchanged_count - (local ? 1 : 2));
+        expect(r.summary).toContain(
+          local
+            ? "Unassigned floors not compared on level 2 (could not trace the empty floor)"
+            : "Unassigned floors not compared (comparison budget exhausted)",
+        );
+      }
+    } finally {
+      read.mockRestore();
+    }
+  });
 
   it("reports an unaffordable comparison of changed walls without guessing a floor change", () => {
     const a = hall(195, 4000);

@@ -29,7 +29,7 @@
  *      itself changed, all of them whatever `--max` is; then the rest. When the branch merges another one that
  *      is not in the base (a train head), the files that branch brought are not its own, and the plan names the
  *      `--base` that leaves them out.
- *      What is picked: the changed test files, then the tests that import a changed file (or
+ *      What is picked: the changed test files, then the tests that import a changed or deleted file (or
  *      open a changed doc or data file by name; a `README.md` or `CHANGELOG.md` only by a path
  *      that resolves to it), nearest first by import distance, up to `--max` files (default 20).
  *      The cut is printed; CI runs the rest.
@@ -41,7 +41,8 @@
  *      guards and the import-distance tests, together and in that order. The five `ALWAYS_GUARDS`
  *      run for every change. The other extras run beyond `--max`, each group under its own budget:
  *      scanners a changed `src/`, `scripts/`, `eval/`, `test/`, `packages/`, `.claude/`, `playground/` or `editors/` file wakes (`treeGuards`;
- *      `TREE_MAX_FILES` at most: every one under 1 recorded second, then the others within 55), the tests named after a
+ *      up to 36 files, calibrated scanners first by charged cost, then the others in tree rank order.
+ *      Scans under 1 recorded second cost a slot only. The paid prefix stops at 55 seconds), the tests named after a
  *      changed module (`namedTests`; at most 5 files and 50 recorded seconds), the tests the CLI manifest, a
  *      diagnostic text or lint rule, a stair's reading, a `describe` fact or a browser test file wakes (`WAKE_RULES`; no cap), the text guards CI failed on in #848, each woken only by its own
  *      inputs (`textGuards`; no cap beyond the three files): `lint-fix-texts` by the error catalogue,
@@ -109,7 +110,7 @@ import {
   wrongTools,
 } from "./gate-select.mjs";
 import { playgroundInputs } from "./import-closure.mjs";
-import { CODE, isTest, nearestTests as nearestTestsOf } from "./nearest-tests.mjs";
+import { CODE, gitPaths, isTest, nearestTests as nearestTestsOf } from "./nearest-tests.mjs";
 import { checkQuickWorkspaces } from "./workspaces.mjs";
 
 // Keep refusals through a later exception (for example, an invalid workspace or tool manifest).
@@ -305,10 +306,10 @@ const changed = [
   .map((f) => f.replace(/\\/g, "/"))
   .filter((f) => existsSync(join(ROOT, f)) && !f.startsWith(".claude/worktrees/"));
 // The paths the branch deleted or renamed away (`--no-renames` splits a rename into a deletion and an
-// addition): nothing can run or lint them, but a text guard that names one must still wake.
-const gone = lines(git("diff", "--name-only", "--no-renames", "--diff-filter=D", mergeBase))
-  .map((f) => f.replace(/\\/g, "/"))
-  .filter((f) => !existsSync(join(ROOT, f)) && !f.startsWith(".claude/worktrees/"));
+// addition): their importers and text guards need the same paths, relative to the same chosen merge base.
+const gone = gitPaths(ROOT, "diff", "--name-only", "--no-renames", "--diff-filter=D", "-z", mergeBase, "--").filter(
+  (f) => !existsSync(join(ROOT, f)) && !f.startsWith(".claude/worktrees/"),
+);
 
 // The files this branch wrote itself. A merged-in branch that the base does not hold (a train head) brings files
 // that count as changed too; its own tests are not this branch's and must not push those out of the plan.
@@ -468,7 +469,7 @@ const EXTRA_LABELS = {
   corpusPins: `corpus pins reachable from src/ (within ${PIN_SECS}s of recorded time)`,
 };
 if (!flag("--no-tests")) {
-  const related = nearestTestsOf(ROOT, changed);
+  const related = nearestTestsOf(ROOT, changed, gone);
   // `planTests` (`scripts/gate-select.mjs`): the capped list (the branch's own changed test files, the
   // directory-scanning guards, the nearest tests), then the extras the import graph ranks too far away.
   const { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d } = planTests({

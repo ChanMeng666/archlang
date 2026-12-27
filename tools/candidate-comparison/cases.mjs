@@ -1,0 +1,236 @@
+// The search space is exactly the edits below, on these three single-storey plans.
+import { readFileSync } from "node:fs";
+import {
+  applyLetOverride,
+  compile,
+  describe,
+  impact,
+  lintWithCoverage,
+  resolvePlan,
+  strictDiagnostics,
+  validateIntent,
+} from "@chanmeng666/archlang";
+
+const fixture = (name) => readFileSync(new URL(`example/${name}.arch`, import.meta.url), "utf8");
+export const bedroom = fixture("window");
+export const studio = fixture("studio");
+const partition = fixture("span");
+
+function edit(source, name, value) {
+  const change = applyLetOverride(source, name, String(value));
+  if (!change.ok) throw new Error(`Could not set ${name} to ${value}`);
+  return change.source;
+}
+
+function check(original, source, fixed, softCode) {
+  const drawing = compile(source);
+  const plan = describe(source);
+  const lint = lintWithCoverage(source);
+  const diagnostics = strictDiagnostics([...drawing.diagnostics, ...lint.diagnostics], true);
+  const { lock } = impact(original, source, { lock: fixed });
+  const reasons = [];
+  const unknown = [];
+  if (!drawing.svg || !plan.ok) reasons.push("cannot draw");
+  if (!lint.coverage) unknown.push("lint coverage");
+  if (!lock.checked || lock.refused.length || (!lock.ok && !lock.violations.length)) unknown.push("lock");
+  for (const v of lock.violations) reasons.push(`${v.id}: ${v.detail}`);
+  if (plan.levels?.length) unknown.push("expected a single unlevelled plan");
+  for (const { code, severity } of diagnostics) {
+    if (severity === "error" || (severity === "warning" && code !== softCode)) reasons.push(code);
+  }
+  return {
+    plan,
+    reasons,
+    unknown,
+    facts: {
+      diagnostics: diagnostics.map((d) => d.code),
+      strict:
+        Boolean(drawing.svg && lint.coverage) &&
+        !diagnostics.some((d) => d.severity === "error" || d.severity === "warning"),
+      lock: lock.ok && lock.checked,
+    },
+  };
+}
+
+const paneX = (s) => resolvePlan(s).ir?.elements.find((e) => e.kind === "window" && e.id === "pane")?.at.x;
+const initialX = paneX(bedroom);
+const inventory = describe(bedroom).furniture;
+const inventoryIds = new Set(inventory.map((item) => item.id));
+const obstruction = "W_FURNITURE_OVER_WINDOW";
+
+// The authority is supplied by the caller. The original list never grows with a trial draft.
+export function inspectBedroom(source, { remove, rename, allowObstruction = false, maxMoveMm = 1500 } = {}) {
+  const { plan, reasons, unknown, facts } = check(bedroom, source, ["entry"], allowObstruction ? obstruction : null);
+  const pane = plan.windows.find((w) => w.id === "pane");
+  const x = paneX(source) ?? null;
+  const moveMm = x === null ? null : Math.abs(x - initialX);
+  if (!pane || !Number.isFinite(moveMm)) unknown.push("pane position");
+  else {
+    if (pane.facing !== "N" || pane.room !== "sleep" || pane.width !== 1200) reasons.push("north window changed");
+    if (moveMm > maxMoveMm) reasons.push(`move ${moveMm} > ${maxMoveMm} mm`);
+  }
+  // Even with a removal grant, one original id cannot stand in for another.
+  const collision = rename && inventoryIds.has(rename.to);
+  if (collision) reasons.push(`rename target ${rename.to} already in inventory`);
+  const missing = [];
+  for (const item of inventory) {
+    const id = !collision && rename?.from === item.id ? rename.to : item.id;
+    if (!plan.furniture.some((f) => f.id === id && f.category === item.category && f.room === item.room)) {
+      missing.push(item.id);
+      if (remove !== item.id) reasons.push(`missing ${item.category} ${item.id}`);
+    }
+  }
+  const pieces = plan.furniture.map((f) => f.id);
+  return { ...facts, x, moveMm, pieces, missing, reasons, unknown };
+}
+
+export function windows(maxMoveMm = 1500) {
+  return {
+    inputs: [1500, 2500, 3300].map((x) => ({ id: `x=${x}`, x })),
+    screen: ({ x }) => (Math.abs(x - initialX) > maxMoveMm ? "over move limit" : null),
+    exact: ({ x }) => inspectBedroom(edit(bedroom, "pane_x", x), { maxMoveMm }),
+  };
+}
+
+export function inventoryTrials() {
+  const clear = edit(bedroom, "pane_x", 2500);
+  const without = (s, id) =>
+    s
+      .split("\n")
+      .filter((line) => !line.includes(`furniture id=${id} `))
+      .join("\n");
+  const extra = clear.replace(/\}(?=[^}]*$)/, "  furniture id=spare wardrobe at (3300,100) size 900x600 in sleep\n}");
+  const renamed = clear.replace("id=closet", "id=robe");
+  const trials = [
+    ["keep", bedroom],
+    ["drop-bed", without(clear, "chosen")],
+    ["drop-wardrobe", without(bedroom, "closet")],
+    ["reuse-bed-id", without(clear, "chosen"), { rename: { from: "chosen", to: "guest" } }],
+    ["approved-bed-removal", without(clear, "chosen"), { remove: "chosen" }],
+    ["approved-removal", without(bedroom, "closet"), { remove: "closet" }],
+    ["rename", renamed],
+    ["approved-rename", renamed, { rename: { from: "closet", to: "robe" } }],
+    ["temporary", extra],
+    ["restored", without(extra, "spare")],
+    ["unmeasured", clear.replace("id=pane", "id=other")],
+  ];
+  return trials.map(([id, source, grant]) => {
+    const facts = inspectBedroom(source, { allowObstruction: true, ...grant });
+    // Show what a penalty-only comparison would have paid, even on disqualified drafts.
+    const penalty = 10 * facts.diagnostics.filter((code) => code === obstruction).length + 5 * facts.missing.length;
+    return { id, grant: grant ?? null, ...facts, penalty };
+  });
+}
+
+// On this 100 mm grid every net side is a multiple of 100 mm, so whole hundredths are exact.
+const area = (plan, id) => Math.round(plan.rooms.find((r) => r.id === id)?.net_area_m2 * 100);
+const before = describe(studio);
+const hall = area(before, "r_hall");
+const bath = area(before, "r_bath");
+export const minGainM2 = 0.5;
+const minGain = 100 * minGainM2;
+const minClear = 2750;
+
+export function inspectStudio(source) {
+  const { plan, reasons, unknown, facts } = check(studio, source, ["d_front", "w_main"]);
+  const gain = area(plan, "r_hall") - hall;
+  const loss = bath - area(plan, "r_bath");
+  const { measures } = validateIntent(source, {
+    roomDimensions: [{ room: "r_main", clearSpanMm: { min: minClear, source: "Original living room minimum" } }],
+  });
+  const clearMm = measures?.find((m) => m.path === "/roomDimensions/0/clearSpanMm")?.measured?.[0];
+  const keeps = plan.keeps?.filter((k) => k.form === "min clear" && k.targets[0] === "r_main");
+  if (keeps?.length !== 1 || keeps[0].grade !== "hard" || keeps[0].measured_mm - keeps[0].residual_mm !== minClear) {
+    reasons.push("original living room keep changed or missing");
+  }
+  if (!Number.isFinite(clearMm)) unknown.push("living room clear span");
+  else if (clearMm < minClear) reasons.push(`clear ${clearMm} < ${minClear} mm`);
+  if (!Number.isFinite(gain)) unknown.push("hall net gain");
+  else if (gain < minGain) reasons.push(`net gain ${gain / 100} < ${minGain / 100} m²`);
+  if (!Number.isFinite(loss)) unknown.push("bath net loss");
+  return { ...facts, gainM2: gain / 100, bathLossM2: loss / 100, clearMm, reasons, unknown };
+}
+
+export function entrances() {
+  const inputs = [];
+  for (let depth = 1500; depth <= 1800; depth += 100) {
+    for (let split = 3000; split <= 3600; split += 100) {
+      for (const door of split === 3000 ? ["center"] : ["center", "fixed"]) {
+        if (depth === 1500 && split === 3000) continue;
+        inputs.push({ id: `${depth}/${split}/${door}`, depth, split, door });
+      }
+    }
+  }
+  return {
+    inputs,
+    screen({ depth, split }) {
+      // Each net dimension loses half an exterior wall and half a partition.
+      if (4500 - depth - 200 < minClear) return "short living room";
+      if ((split - 200) * (depth - 200) < (hall + minGain) * 10000) return "small hall gain";
+      return null;
+    },
+    exact({ depth, split, door }) {
+      const s = edit(edit(studio, "hall_d", depth), "split", split);
+      return inspectStudio(door === "center" ? s : s.replace("bottom at center", "bottom at 1500 from start"));
+    },
+  };
+}
+
+const minimum = 3600;
+const banned = 200;
+
+// Change the actual position independently of the target in the fixed keep.
+function spanPoint(d, placementError = 0) {
+  const source = edit(edit(partition, "d", d), "placement_error", placementError);
+  const plan = describe(source);
+  const { measures } = validateIntent(source, {
+    roomDimensions: [
+      {
+        room: "west",
+        widthMm: { min: minimum, source: "Centreline control" },
+        clearSpanMm: { min: minimum, source: "West clear width" },
+      },
+    ],
+  });
+  const read = (key) => measures?.find((m) => m.path === `/roomDimensions/0/${key}`)?.measured?.[0];
+  const clear = read("clearSpanMm");
+  const centre = read("widthMm");
+  const fixed = plan.keeps?.find((k) => k.form === "fixed" && k.targets[0] === "west.right");
+  if (!plan.ok || !Number.isFinite(fixed?.residual_mm) || !Number.isFinite(clear) || !Number.isFinite(centre)) {
+    throw new Error(`Missing or inconsistent measurements at d=${d}`);
+  }
+  const margin = clear - minimum;
+  const clearance = margin < 0 ? `short by ${-margin} mm` : margin === 0 ? "at minimum" : "above minimum";
+  const reason = fixed.holds ? clearance : `fixed line off by ${fixed.residual_mm} mm, ${clearance}`;
+  const pass = fixed.holds && margin >= 0;
+  return {
+    d,
+    placementError,
+    direction: "west (-x)",
+    basis: "horizontal between wall faces",
+    unit: "mm",
+    clear,
+    centre,
+    solverResidual: fixed.residual_mm,
+    margin,
+    reason,
+    pass,
+    centrePass: fixed.holds && centre >= minimum,
+    withBan: d !== banned && pass,
+    reasonWithBan: d === banned ? "excluded" : reason,
+  };
+}
+
+export function scan() {
+  const points = [];
+  for (let d = 0; d <= 600; d += 50) points.push(spanPoint(d));
+  return {
+    placementControls: [spanPoint(350, -25), spanPoint(450, 25), spanPoint(450, 50)],
+    minimum,
+    banned,
+    points,
+    passes: points.filter((p) => p.pass).length,
+    centreOnly: points.filter((p) => p.centrePass && !p.pass).map((p) => p.d),
+    passesWithBan: points.filter((p) => p.withBan).length,
+  };
+}

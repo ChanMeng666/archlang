@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
-from lines import Lines, contains, covered, moved, segments, shared
+from lines import Lines, contains, covered, indexed_wall, moved, segments, shared
 
 ROOT = Path(__file__).resolve().parents[2]
 CLI = str(ROOT / os.environ.get("ARCHLANG_CLI", "dist/cli.js"))
@@ -99,9 +99,9 @@ class Side:
     @lru_cache(maxsize=None)
     def wall_lines(self, level, standing):
         """The walls of a storey by line: those that stand, or also those marked `status demolish`."""
-        return Lines((name, piece) for name, found in self.walls.get(level, {}).items() for wall in found
+        return Lines(piece for name, found in self.walls.get(level, {}).items() for wall in found
                      if not voided(wall) and not (standing and wall.get("status") == "demolish")
-                     for piece in segments(wall))
+                     for piece in indexed_wall(name, wall))
 
     @lru_cache(maxsize=None)
     def places(self, level, kind):
@@ -374,8 +374,8 @@ def derive(before_path, after_path, tolerances):
 
     def runs_along(wall, other, level):
         # A planned wall marked `status demolish` keeps nothing standing; an as-built one was there all the same.
-        found = shared(segments(wall), other.wall_lines(level, other is after),
-                       max(UNREPORTED_MM, tolerances.get("wall", 0)))
+        found = shared(wall, other.wall_lines(level, other is after),
+                       max(UNREPORTED_MM, tolerances.get("wall", 0)), max_drift=UNREPORTED_MM)
         return [dict(name=name, shared_mm=round(mm)) for name, mm in found.items() if mm > UNREPORTED_MM]
 
     def listed(lies_on):

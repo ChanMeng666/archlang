@@ -183,6 +183,49 @@ describe("archlang3d build / check (§9.2 criteria 2, 4 and 5)", () => {
     expect(existsSync(missing)).toBe(false);
   }, 30_000);
 
+  it("keeps a hidden roof in the combined GLB and gives neither it nor an empty level a number", async () => {
+    const input = join(tmp, "roof-only.arch");
+    writeFileSync(
+      input,
+      `plan "Roof" { units mm
+        level -1 height 3000 {
+          wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+          room id=r at (0,0) size 4000x3000 label ""
+        }
+        level 0 height 3000 {}
+        level 1 height 3000 { roof polygon (0,0) (4000,0) (4000,3000) (0,3000) }
+      }`,
+    );
+    const whole = join(tmp, "roof-all.glb");
+    const all = await cli(["build", input, "-o", whole]);
+    expect(all.code, all.err).toBe(0);
+    const combined = await readGlbNodes(readFileSync(whole));
+    expect(combined.levels).toEqual(["level:L-1", "level:L1"]);
+    expect(combined.nodes.filter((n) => n.extras.level === 1)).toMatchObject([
+      { extras: { kind: "roof", level: 1, hidden: true } },
+    ]);
+    const out = join(tmp, "floor-alone.glb");
+    const part = await cli(["build", input, "--storey", "1", "-o", out, "--json"]);
+    expect(part.code, part.err).toBe(0);
+    expect(part.err).toContain("skipped level 1 (hidden roof nodes only)");
+    expect(part.err).not.toContain("level 0");
+    expect(JSON.parse(part.out)).toMatchObject({
+      input: { levels: 3 },
+      view: "storey:1",
+      scene: { levels: [{ level: -1, elevation_mm: 0 }] },
+      verify: { passed: 4, failed: 0 },
+    });
+    const { levels, nodes } = await readGlbNodes(readFileSync(out));
+    expect(levels).toEqual(["level:L-1"]);
+    expect(nodes).toEqual(combined.nodes.filter((n) => n.extras.level === -1));
+    const past = await cli(["build", input, "--storey", "2"]);
+    expect(past.code).toBe(3);
+    expect(past.err).toContain("the plan has 1 storey");
+    expect(past.err).toContain("skipped level 1 (hidden roof nodes only)");
+    expect(past.err).not.toContain("level 0");
+    expect(existsSync(join(tmp, "roof-only.storey-2.glb"))).toBe(false);
+  });
+
   it("build --json answers §7.2: tool, input, outputs with sha256, scene counts, assumptions, verify", async () => {
     const out = join(tmp, "lane.glb");
     const r = await cli(["build", lane, "-o", out, "--json"]);

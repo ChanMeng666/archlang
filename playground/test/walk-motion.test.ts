@@ -2,7 +2,10 @@ import { adaptPlan, buildMesh, walkBuilding, type WalkPose, walkRoute } from "@c
 import riverside from "../../examples/showcase/riverside-house.arch?raw";
 import { mapFloor } from "../src/walk-plan.js";
 import { followRoute } from "../src/walk-follow.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { JSDOM } from "jsdom";
+import * as navigation from "@chanmeng666/archlang-3d";
+import type { ViewControl } from "@chanmeng666/archlang-3d/browser";
 import turning from "../../examples/turning-stair.arch?raw";
 import library from "../../examples/showcase/library-pavilion.arch?raw";
 import { type Controls, resolutionGovernor, rotate, stickVector, walkMotion } from "../src/walk-motion.js";
@@ -41,6 +44,94 @@ describe("walk map", () => {
     expect(map.extent).toEqual({ x: -200, z: -200, width: 6400, depth: 7400 });
     expect(map.outdoor).toContain("6000,7200");
     expect(floor.roomAt(pose.position)).toBeNull();
+  });
+
+  it("fits omitted tops without drawing them or growing the route grid", () => {
+    const floor = building("deck");
+    const map = mapFloor({
+      ...floor,
+      outdoorFaces: () => [],
+      outdoorOmission: () => ({ left: -3000000, near: -500000, right: 7000000, far: 7200000 }),
+    });
+    expect(map).toEqual({ incomplete: true, outdoor: "", extent: { x: -3000, z: -500, width: 10000, depth: 7700 } });
+    expect(floor.extent.depth).toBe(4400);
+  });
+
+  it("marks the collapsed map, releases it on exit and builds fresh floors on re-entry", async () => {
+    const floor = building("deck");
+    const dom = new JSDOM();
+    const build = vi.spyOn(navigation, "walkBuilding");
+    try {
+      vi.stubGlobal("window", dom.window);
+      vi.stubGlobal("document", dom.window.document);
+      vi.stubGlobal("Option", dom.window.Option);
+      vi.stubGlobal("cancelAnimationFrame", vi.fn());
+      vi.stubGlobal("matchMedia", () => ({ matches: false }));
+      const { mountWalk } = await import("../src/walk3d.js");
+      const stage = document.createElement("div");
+      const canvas = document.createElement("canvas");
+      const top = document.createElement("div");
+      stage.append(canvas, top);
+      const walk = mountWalk(
+        stage,
+        canvas,
+        top,
+        document.createElement("div"),
+        () => true,
+        vi.fn(),
+        () => false,
+        vi.fn(),
+        vi.fn(),
+        () => undefined,
+      );
+      let changed: () => void = vi.fn();
+      const view = {
+        onChange: (fn: () => void) => {
+          changed = fn;
+          return vi.fn();
+        },
+        state: () => ({}),
+        walk: vi.fn(),
+        restore: () => changed(),
+        at: vi.fn(),
+        camera: "free",
+      } as unknown as ViewControl;
+      build
+        .mockReturnValueOnce([
+          {
+            ...floor,
+            outdoorFaces: () => [],
+            outdoorOmission: () => ({ left: 0, near: 4200000, right: 6000000, far: 7200000 }),
+          },
+        ])
+        .mockReturnValueOnce([floor]);
+      walk.bind(view, [floor.level]);
+      const toggle = top.querySelector<HTMLButtonElement>(".walk-toggle")!;
+      const open = stage.querySelector<HTMLButtonElement>(".atlas-open")!;
+      toggle.click();
+      expect(open.textContent).toBe("Partial map · 1/1");
+      open.click();
+      expect(stage.querySelector(".atlas-heading strong")?.textContent).toBe("Outdoor map incomplete");
+      expect(stage.querySelector(".atlas-list button")).not.toBeNull();
+      walk.stop(); // Suspending controls leaves the walk live.
+      expect(open.textContent).toBe("Partial map · 1/1");
+      expect(stage.querySelector(".walk-map path")).not.toBeNull();
+      toggle.click();
+      expect(walk.active).toBe(false);
+      expect(
+        stage.querySelector(".walk-map path, .atlas-levels button, .atlas-list button, .walk-rooms option"),
+      ).toBeNull();
+      toggle.click();
+      expect(build).toHaveBeenCalledTimes(2);
+      expect(open.textContent).toBe("Map · 1/1");
+      expect(stage.querySelector('.walk-map path[fill-rule="nonzero"]')).not.toBeNull();
+      walk.bind();
+      expect(stage.querySelector(".walk-map path, .atlas-levels button")).toBeNull();
+    } finally {
+      build.mockRestore();
+      vi.unstubAllGlobals();
+      dom.window.close();
+    }
   });
 
   it("leaves water and a lower patio outside the map", () => {
