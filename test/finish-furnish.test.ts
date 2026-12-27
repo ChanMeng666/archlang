@@ -56,11 +56,11 @@ suite("furnish — the corpus is not empty", () => {
   });
 });
 
-suite("furnish law — placement is relative: `against wall` or `in <room> anchor`, never `at (x,y)`", () => {
+suite("furnish law — placement is relative: `against wall`, `against <room>.<edge>` or `in <room> anchor`, never `at (x,y)`", () => {
   const FORM =
-    /^furniture \w+ (against wall \w+( segment \d+)? offset \d+ side (left|right) in \w+|in \w+ anchor [a-z-]+( flush)?( inset \d+)? size \d+x\d+ rotate (0|90|180|270))$/;
+    /^furniture \w+ (against wall \w+( segment \d+)? offset \d+ side (left|right) in \w+|against (\w+)\.(top|bottom|left|right) offset \d+( size 400x600)? in \4|in \w+ anchor [a-z-]+( flush)?( inset \d+)? size \d+x\d+ rotate (0|90|180|270))$/;
   for (const name of NAMES)
-    it(`${name}: every statement written is one of the two relative forms`, () => {
+    it(`${name}: every statement written is one of the three relative forms`, () => {
       for (const c of finish(srcOf(name), { world, only: "furnish" }).changes) {
         expect(c.text).toMatch(FORM);
         expect(c).toMatchObject({ stage: "furnish", kind: "added", statement: "furniture" });

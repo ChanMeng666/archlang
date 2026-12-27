@@ -1,0 +1,158 @@
+/** Kitchen runs on partly named or derived walls (ADR 0025 §5). */
+import { describe, expect, it } from "vitest";
+import { codesOf } from "../src/finish.js";
+import { furnishCheckBound, furnishStage } from "../src/furnish.js";
+import { checkedKitchen } from "./helpers/finish-kitchen.js";
+
+const kitchen = (w: number, walls: string, h = 1800) => `plan "Run" {
+  units mm
+  room id=k at (0,0) size ${w}x${h} label "" uses kitchen
+  ${walls}
+}
+`;
+const wall = (a: number, b: number, t = 100, y = 0) => `wall partition thickness ${t} { (${a},${y}) (${b},${y}) }`;
+
+describe("the backing is measured across each piece", () => {
+  it("joins three reversed collinear segments, even across the first piece", async () => {
+    const src = kitchen(3200, [wall(3200, 1500), wall(300, 0), wall(1500, 300)].join("\n  "));
+    const r = await checkedKitchen(src);
+    expect(r.changes.map((c) => c.text)).toEqual([
+      "furniture kitchen_sink against k.top offset 400 in k",
+      "furniture counter against k.top offset 1100 in k",
+      "furniture stove against k.top offset 1700 in k",
+      "furniture counter against k.top offset 2300 in k",
+      "furniture fridge against k.top offset 2900 in k",
+    ]);
+  });
+
+  for (const [name, seam, second] of [
+    ["1 mm gap", 800, wall(801, 1800)],
+    ["parallel wall 1 mm away", 800, wall(800, 1800, 100, 1)],
+    ["missing wall", 900, ""],
+    ["demolished wall", 900, "wall partition thickness 100 status demolish { (900,0) (1800,0) }"],
+    ["change of thickness across the hob", 900, wall(900, 1800, 200)],
+  ] as const)
+    it(`rejects a ${name} before the first compile check`, async () => {
+      const src = kitchen(1800, wall(0, seam) + "\n  " + second);
+      const r = await checkedKitchen(src);
+      expect(r.source).toBe(src);
+      expect(r.unresolved[0]?.reason).toContain("solid wall of one thickness");
+      const calls: string[] = [];
+      const check = furnishStage(src, {}, (s) => {
+        calls.push(s);
+        return { codes: new Map(), errors: false };
+      });
+      expect(calls).toEqual([src]);
+      expect(check.checks).toBe(0);
+    });
+
+  it("allows separate thicknesses on opposite sides of the seam, with the correct local face", async () => {
+    const r = await checkedKitchen(kitchen(1800, wall(0, 800) + "\n  " + wall(800, 1800, 200)));
+    expect(r.changes.map((c) => c.text)).toEqual([
+      "furniture kitchen_sink against k.top offset 400 in k",
+      "furniture stove against k.top offset 1100 in k",
+      "furniture counter against k.top offset 1600 size 400x600 in k",
+    ]);
+  });
+
+  for (const first of [true, false])
+    it(`keeps the named half in wall coordinates, even on a reversed wall (named first: ${first})`, async () => {
+      const left = wall(1800, 0);
+      const right = wall(3600, 1800);
+      const named = (w: string) => w.replace("wall partition", "wall id=m partition");
+      const src = kitchen(3600, [first ? named(left) : left, first ? right : named(right)].join("\n  "));
+      const r = await checkedKitchen(src);
+      expect(r.changes.map((c) => c.text)).toEqual([
+        `furniture kitchen_sink against ${first ? "wall m offset 1400 side right" : "k.top offset 400"} in k`,
+        `furniture counter against ${first ? "wall m offset 700 side right" : "k.top offset 1100"} in k`,
+        "furniture stove against k.top offset 1700 in k",
+        `furniture counter against ${first ? "k.top offset 2300" : "wall m offset 1300 side right"} in k`,
+        `furniture fridge against ${first ? "k.top offset 2900" : "wall m offset 700 side right"} in k`,
+      ]);
+    });
+
+  it("takes the 400 mm module at exactly 1800 mm and leaves the whole set out 1 mm below", async () => {
+    const exact = await checkedKitchen(kitchen(1800, wall(0, 1800)));
+    expect(exact.changes.map((c) => c.text.split(" ")[1])).toEqual(["kitchen_sink", "stove", "counter"]);
+    expect(exact.changes[2]?.text).toBe("furniture counter against k.top offset 1600 size 400x600 in k");
+    expect(exact.unresolved[0]).toMatchObject({ room: "k", codes: ["W_HOB_NO_LANDING"] });
+    const short = await checkedKitchen(kitchen(1799, wall(0, 1799)));
+    expect(short.changes).toEqual([]);
+    expect(short.unresolved[0]?.reason).toContain("worktop");
+  });
+
+  it("spills the worktop to another edge when only the sink and stove fit together", async () => {
+    const src = kitchen(1800, wall(0, 1400) + "\n  " + wall(0, 1000, 100, 3000), 3000);
+    const memo = new Map();
+    const first = furnishStage(src, {}, (s) => codesOf(s, {}, memo), { upgrade: false });
+    expect(first.changes.map((c) => c.text)).toEqual([
+      "furniture kitchen_sink against k.top offset 400 in k",
+      "furniture stove against k.top offset 1100 in k",
+      "furniture counter against k.bottom offset 300 in k",
+    ]);
+    expect((await checkedKitchen(first.source)).changed).toBe(false);
+    const landed = await checkedKitchen(src);
+    expect(landed.changes.map((c) => c.text)).toEqual([
+      "furniture counter against k.top offset 200 size 400x600 in k",
+      "furniture stove against k.top offset 700 in k",
+      "furniture counter against k.top offset 1200 size 400x600 in k",
+      "furniture kitchen_sink against k.bottom offset 400 in k",
+    ]);
+  });
+});
+
+describe("room edges are local to the run and storey", () => {
+  it("starts at the polygon's corner, merging a redundant vertex", async () => {
+    const src = `plan "L" {
+  units mm
+  room id=k polygon (0,0) (1800,0) (1800,-1600) (4000,-1600) (6000,-1600) (6000,4600) (0,4600) uses kitchen
+  wall partition thickness 100 { (6000,-1600) (1800,-1600) }
+}`;
+    const r = await checkedKitchen(src);
+    expect(r.changes[0]?.text).toBe("furniture kitchen_sink against k.top offset 400 in k");
+  });
+
+  it("declines a polygon edge that names two runs", async () => {
+    const src = `plan "U" {
+  units mm
+  room id=k polygon (0,0) (4000,0) (4000,2000) (5000,2000) (5000,0) (9000,0) (9000,4000) (0,4000) uses kitchen
+  ${wall(0, 4000)}
+  ${wall(5000, 9000)}
+}`;
+    const r = await checkedKitchen(src);
+    expect(r.changes).toEqual([]);
+    expect(r.unresolved[0]?.room).toBe("k");
+  });
+
+  it("writes each repeated room id inside its own level and stays within the compile bound", async () => {
+    const src = `plan "Two" {
+  units mm
+  level 0 {
+    room id=k at (0,0) size 5000x3600 label "厨房" uses kitchen
+    walls from rooms exterior 200 partition 100
+    door on k.bottom at center width 900 swing into k
+  }
+  level 1 {
+    room id=k at (0,0) size 3600x5000 label "厨房" uses kitchen
+    walls from rooms exterior 300 partition 100
+    window on k.left width 1200
+  }
+}`;
+    const r = await checkedKitchen(src);
+    const [lower, upper] = r.source.split("level 1");
+    for (const [level, block, target] of [
+      [0, lower, "k.top offset 500"],
+      [1, upper, "k.right offset 550"],
+    ] as const) {
+      const pieces = r.changes.filter((c) => c.level === level);
+      expect(pieces).toHaveLength(5);
+      expect(pieces[0]?.text).toBe(`furniture kitchen_sink against ${target} in k`);
+      for (const c of pieces) expect(block).toContain(`    ${c.text}\n`);
+    }
+    const memo = new Map();
+    const stage = furnishStage(src, {}, (s) => codesOf(s, {}, memo));
+    expect(stage.rooms).toBe(2);
+    expect(stage.checks).toBeLessThanOrEqual(furnishCheckBound(2));
+    expect(stage.source).toBe(r.source);
+  });
+});
