@@ -118,6 +118,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `arch fmt` preserves a blank line between standalone comments and before the following statement, including above the plan header. Consecutive blank lines there become one.
 - Plan JSON now explains that a zero or non-finite scale on paper triggers automatic fitting on import.
 - In the repository only: the window examples measure both DXF glazing lines and the wall gap separately. The projecting sill no longer inflates the width.
+- The Plan JSON schema accepts decimals on either side of a scale such as `1.5:75.75`. Exporting
+  a sheet keeps the denominator's full precision, so reading `1:50.123456` back keeps that scale.
+  The title block still shows the rounded figure.
+- In the repository only: the release check now detects restrictions from `dependentRequired`,
+  `dependentSchemas` and new `anyOf` rules. It accepts optional decimal parts in a scale pattern
+  and explains when it cannot prove a change is compatible.
 - For extreme paper enlargements that PDF cannot represent, `toPdf` reports `E_OUT_OF_RANGE` through
   `onDiagnostic` and returns zero bytes. The CLI points to `scale`, exits 2 and writes no PDF.
 - Hatch tiles outside the modelling range now identify the placed component instance. In
