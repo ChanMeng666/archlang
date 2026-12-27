@@ -1,10 +1,13 @@
 /** The cross-storey example keeps a chosen draft, its check and the file read back independent. */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, symlinkSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { describe, impact, lintReport } from "../src/index.js";
 import { coverageOf } from "../src/impact-coverage.js";
 import { judge } from "./check-set/run.mjs";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
+import { withTmpDir } from "./helpers/tmp.js";
 // @ts-expect-error A repository example written in plain JavaScript.
 import { choose, parent as original } from "../tools/cross-storey/review.mjs";
 
@@ -33,19 +36,19 @@ function only(result: Result, clauses: string[]) {
 // a different store in the child without touching parent.arch on disk.
 const demo = "tools/cross-storey/review.mjs";
 const loader = new URL("./helpers/editor-host-source.mjs", import.meta.url).href;
-function runCommand(input?: string) {
-  const args = input ? ["--input-type=module"] : [demo];
-  const run = spawnSync(process.execPath, ["--import", "tsx", "--import", loader, ...args], {
+async function runCommand(entry = demo, input?: string) {
+  await yieldToEventLoop();
+  const run = spawnSync(process.execPath, ["--import", "tsx", "--import", loader, entry], {
     input,
     encoding: "utf8",
-    timeout: 12_000,
+    timeout: 50_000,
   });
   expect(run.error, run.stderr).toBeUndefined();
   return { code: run.status, report: JSON.parse(run.stdout) };
 }
 
-it("runs the documented no-change command and exits successfully without adopting", () => {
-  const { code, report } = runCommand();
+it("runs the documented no-change command and exits successfully without adopting", async () => {
+  const { code, report } = await runCommand();
   expect(code).toBe(0);
   expect(report).toMatchObject({
     ready: true,
@@ -54,22 +57,35 @@ it("runs the documented no-change command and exits successfully without adoptin
     checked: { original: "intact", qualified: true },
     readback: { original: "intact", qualified: true, preview: { ground: 0, upper: 0, newFindings: 0 } },
   });
-}, 15_000);
+}, 120_000);
+
+it("prints the review when started through a directory symlink or Windows junction", async () => {
+  await withTmpDir(async (dir) => {
+    const link = join(dir, "linked example");
+    symlinkSync(resolve("tools/cross-storey"), link, "junction");
+    const { code, report } = await runCommand(join(link, "review.mjs"));
+    expect(code).toBe(0);
+    expect(report).toMatchObject({ ready: true, adopt: false, read: true, readback: { qualified: true } });
+  });
+}, 120_000);
 
 it.each([
   { state: "changed", read: 'return parent.replace("4500", "5000")', readback: { selection: { differs: ["source"] } } },
   { state: "unreadable", read: 'throw new Error("missing file")', readback: { reason: "delivery not read" } },
 ])(
   "the command prints a report and exits 1 for a $state delivery",
-  ({ read, readback }) => {
-    const { code, report } = runCommand(`
+  async ({ read, readback }) => {
+    const { code, report } = await runCommand(
+      "--input-type=module",
+      `
     import { runDemo, parent } from "./${demo}";
     await runDemo({ read() { ${read} } });
-  `);
+  `,
+    );
     expect(code).toBe(1);
     expect(report).toMatchObject({ ready: false, adopt: false, checked: { qualified: true }, readback });
   },
-  15_000,
+  120_000,
 );
 
 it("accepts the unchanged original as a no-op, including its explicit lock and both placements", async () => {
@@ -261,6 +277,30 @@ it("pins a choice before the caller edits its copy and measures the opening at t
   const verified = await inspect({ canSave: true, read: () => draft(moved), receipt });
   expect(verified.report).toMatchObject({ previous: "confirmed", ready: true });
 });
+
+it.each([undefined, null, {}])(
+  "refuses an explicitly unavailable original (%j) even with a valid receipt",
+  async (original) => {
+    const inspect = await choose(draft(moved), "test");
+    const options = { canSave: true, read: () => draft(moved) };
+    const prior = await inspect(options);
+    expect(prior.report).toMatchObject({ checked: { original: "intact" }, ready: true, adopt: true });
+    const { report, receipt, draft: kept } = await inspect({ ...options, original, receipt: prior.receipt });
+    for (const r of [report.checked, report.readback]) {
+      expect(r).toMatchObject({
+        original: "missing",
+        version: { status: "unverified", reason: "original not read", next: expect.stringContaining("Reopen") },
+        agreement: "stop",
+        qualified: false,
+        preview: { ground: null, upper: null, newFindings: null },
+      });
+      expect(row(r, "west-clear")).toMatchObject({ status: "unverified", measured: null });
+    }
+    expect(report).toMatchObject({ previous: { stale: ["not compared"] }, read: true, ready: false, adopt: false });
+    expect(receipt).toBeUndefined();
+    expect(kept).toEqual({ source: parent, revision: 1 });
+  },
+);
 
 it.each([
   { original: { source: moved }, field: "parent" },

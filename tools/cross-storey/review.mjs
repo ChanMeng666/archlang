@@ -6,6 +6,7 @@ import * as core from "@chanmeng666/archlang";
 import { coreTools, writeReceipt } from "../../packages/web-component/examples/streamdown/src/agreement.ts";
 import { fenced, Handoff } from "../../packages/web-component/examples/streamdown/src/continue-from.ts";
 import { coreReader, recheck, seal, select } from "../../packages/web-component/examples/streamdown/src/recheck.ts";
+import { isDirectRun } from "../../scripts/direct-run.ts";
 import { IMPACT_RULES, PLAN_SKIPS } from "../editor-host/changes.mjs";
 import { digest, installedVersion } from "../editor-host/handoff.mjs";
 import { runRevision } from "../editor-host/host.mjs";
@@ -207,7 +208,25 @@ function diagnostics(record, coverage) {
   };
 }
 
+function clauseRows(checked, change, ground, facts) {
+  return [...roomRows(checked, change), ...groundRows(change, ground), ...desks(change, facts)];
+}
+
 async function assess(pins, presented, { version, rules, compare, check }, receipt) {
+  if (typeof pins.commission.parent?.source !== "string") {
+    const gap = missing("original not read", "Reopen the original plan and its imports.");
+    return {
+      result: {
+        original: "missing",
+        version: gap,
+        agreement: "stop",
+        qualified: false,
+        preview: { ground: null, upper: null, newFindings: null },
+        rows: clauseRows({}).map((row) => ({ ...row, ...gap })),
+      },
+      receipt: receipt === undefined ? "none" : { stale: ["not compared"] },
+    };
+  }
   const { source, revision } = presented;
   const parsed = !core.parse(source).diagnostics.some((d) => d.severity === "error");
   // Share the compiler's answers within one reading only. The reader opens a fresh world
@@ -248,7 +267,7 @@ async function assess(pins, presented, { version, rules, compare, check }, recei
     lint: lint ? () => lint.diagnostics : null,
   });
   const ground = change?.ok && world && core.resolvePlan(source, { world }).levels[0];
-  const rows = [...roomRows(checked, change), ...groundRows(change, ground), ...desks(change, facts)];
+  const rows = clauseRows(checked, change, ground, facts);
   const findings = diagnostics(record, lint?.coverage);
   const matches = checked.selection === "matches" && revision === pins.revision;
   const current = checked.original === "intact" && !checked.pins.length && checked.inputs === "as-declared";
@@ -340,16 +359,18 @@ export async function choose(draft, version = installedVersion()) {
 
   // All callbacks are the host's. read() opens the actual delivery, including its dependencies.
   // No write or overwrite is attempted. A failed read cannot borrow the selected draft's text.
-  return async function review({
-    read,
-    original = commission.parent,
-    canSave = false,
-    receipt,
-    compare = core.impact,
-    check = true,
-    installed = version,
-    rules = IMPACT_RULES,
-  } = {}) {
+  return async function review(options = {}) {
+    const {
+      read,
+      canSave = false,
+      receipt,
+      compare = core.impact,
+      check = true,
+      installed = version,
+      rules = IMPACT_RULES,
+    } = options;
+    // Only omission means the host is still using the original kept at selection.
+    const original = Object.hasOwn(options, "original") ? options.original : commission.parent;
     const tools = { version: installed, rules, compare, check: check === true };
     // A reopened original must still match the seal made at selection. Keep the recovery copy separate.
     const context = { ...pins, commission: { ...commission, parent: structuredClone(original) } };
@@ -393,7 +414,7 @@ export async function runDemo(store) {
   if (report.ready !== true) process.exitCode = 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isDirectRun(import.meta.url)) {
   if (process.argv.length > 2) throw new Error("This example takes no arguments.");
   const store = folderStore(fileURLToPath(new URL(".", import.meta.url)));
   await runDemo(store);
