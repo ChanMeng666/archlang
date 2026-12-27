@@ -31,6 +31,8 @@ export type { RenderPass, RenderSizes, Paint, ScenePrim, SceneNode, Scene };
 
 /** Parser facade handed to `ElementDef.parse` — the existing recursive-descent helpers. */
 export interface ParseCtx {
+  /** Whether the latest grid read so far is positive. A later setting can still replace it. */
+  hasGrid?: boolean;
   peek(o?: number): Token;
   next(): Token;
   eat(type: Token["type"]): Token;

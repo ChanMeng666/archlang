@@ -350,7 +350,7 @@ suite("W_GRID_SNAPPED (PS0.25, 6.10)", () => {
     expect(svg(row("1230 + i * 2000"))).toBe(svg(row("1200 + i * 2000")));
   });
 
-  it("a window is judged in the component's own frame and by its centre on a wall", () => {
+  it("a window in a placed component is judged in the component's own frame, and one `on` a wall not at all", () => {
     const placed = (x: number, more: string): string =>
       plan(`  grid 100
   component Bay() {
@@ -367,11 +367,9 @@ suite("W_GRID_SNAPPED (PS0.25, 6.10)", () => {
       expect(at(placed(1230, more)), more).toHaveLength(1);
       expect(at(placed(1230, more))[0], more).toMatch(/^Window ".*" at \(1230, 0\) was snapped to \(1200, 0\) by/);
     }
-    // The wall distance stays as written. Only the resulting centre can move (RM1.4c).
+    // A distance along a wall is not a point the author wrote (card RM1.4c).
     const on = "  grid 100\n  wall id=w exterior thickness 200 { (0,0) (9000,0) }\n  window on w at 1230 width 900";
-    expect(at(plan(on))).toEqual(['Window "window_1" derived centre (1230, 0) was snapped to (1200, 0) by `grid 100`']);
-    // Half this diagonal is not a multiple of 100 mm, but (1500, 1500) is on the grid.
-    expect(at(plan(on.replace("(9000,0)", "(3000,3000)").replace("1230", "50%")))).toEqual([]);
+    expect(at(plan(on))).toEqual([]);
   });
 
   it("points at the value as written, a `let` name included, not at the whole statement", () => {

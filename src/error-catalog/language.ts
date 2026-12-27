@@ -236,8 +236,8 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "let W = 4m\nlet D = 3m\nroom at (0,0) size W x D   # fixed: two lengths",
   ),
   W_GRID_SNAPPED: w(
-    "`grid` moved a size, a room vertex or the centre of a door or window.",
-    "`grid <g>` rounds a written value to a multiple of `g` (under `grid 100`, `size 2750x7000` is drawn 2800 deep). Reported for room and furniture sizes, wall thicknesses (`walls from rooms` too), polygon room vertices, circle room radii and door and window widths and centres. For a centre derived from a wall or room edge, the two points show where the centre fell before and after rounding. A corner window keeps its exact centre. `validate` ranks this warning last for `next` (tier `info`).",
+    "`grid` moved a size, a room vertex or a door or window position written as `at (x,y)`.",
+    "`grid <g>` rounds a written value to a multiple of `g` (under `grid 100`, `size 2750x7000` is drawn 2800 deep). Reported for room and furniture sizes, wall thicknesses (`walls from rooms` too), polygon room vertices, circle room radii and door and window widths and explicit `at (x,y)` coordinates. A position computed along a wall or room edge is not reported. `validate` ranks this warning last for `next` (tier `info`).",
     "Write a multiple of the grid, or set a finer `grid`.",
     "grid 100\nroom at (0,0) size 2750x3000   # warning: size 2750 x 3000 was snapped to 2800 x 3000",
     "grid 100\nroom at (0,0) size 2800x3000   # fixed: on the grid",

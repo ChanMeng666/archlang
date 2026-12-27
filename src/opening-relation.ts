@@ -113,8 +113,6 @@ export interface RelationCtx {
   grid: number;
   walls: readonly RWall[];
   snapPt(p: Point): Point;
-  /** Only for the accepted centre. Positions tried for advice and refused landings stay silent. */
-  noteCentre?(before: Point, after: Point): void;
   diag(d: Diagnostic): void;
   /** {@link import("./registry.js").ResolveCtx.rootDiag}; absent: `diag`. */
   rootDiag?(d: Diagnostic): void;
@@ -1217,8 +1215,7 @@ function placeOnRun(
     return w ? wallPhraseOf(w) : `wall "${s.wallId}"`;
   };
   // The position, snapped as every coordinate is (ADR 0004), then judged where it lands.
-  const point = pointOn(run, centre);
-  const at = ctx.snapPt(point);
+  const at = ctx.snapPt(pointOn(run, centre));
   const c = run.vertical ? at.y : at.x;
   const j = judgeLanding(c, width, bodies, run, exterior, flushOk, ctx);
   /** AF9: a fix's move to `t`, in `host` when given, as an edit of the position clause. */
@@ -1342,7 +1339,6 @@ function placeOnRun(
     );
     return null;
   }
-  ctx.noteCentre?.(point, at);
   return { at, host, relation: withValue(relation, pos, placed.v) };
 }
 

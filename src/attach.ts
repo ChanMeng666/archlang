@@ -22,7 +22,6 @@ import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import type { Expr, ParseExprOpts } from "./expr.js";
 import { chargeSteps, tryChargeAdvice } from "./expr.js";
 import { evaluateIn } from "./evaluator.js";
-import { notePointSnap } from "./ir/silent-accepts.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
 import type { TailClause } from "./clause-order.js";
 import { failExpected } from "./clause-order.js";
@@ -632,10 +631,7 @@ export function resolveAttachment(
     const segLen = segmentLength(seg);
     if (dist <= acc + segLen || k === segs.length - 1) {
       const along = dist - acc;
-      const point = segmentPointAlong(seg, along);
-      const at = snapPt(point);
-      rel?.noteCentre?.(point, at);
-      return { at, host: seg };
+      return { at: snapPt(segmentPointAlong(seg, along)), host: seg };
     }
     acc += segLen;
   }
@@ -679,8 +675,6 @@ export function resolveOpeningLead(
   ctx: ResolveCtx,
   what: string,
 ): { at: Point; host: WallSegment | null; relation?: OpeningRelation; corner?: WindowCorner } | undefined {
-  const lead = n.between ?? n.attach;
-  if (!lead) return undefined;
   const rel: RelationCtx = {
     grid: ctx.grid,
     walls: ctx.walls,
@@ -696,13 +690,10 @@ export function resolveOpeningLead(
     ...(ctx.diagWithOpenings ? { diagWithOpenings: ctx.diagWithOpenings } : {}),
     ...(n.doorKind ? { leaf: { doorKind: n.doorKind, ...(n.slide ? { slide: n.slide } : {}) } } : {}),
   };
-  if (kind !== "opening") {
-    rel.noteCentre = (p, at) =>
-      notePointSnap(ctx, kind === "door" ? "Door" : "Window", "derived centre", p, at, lead.posSpan ?? lead.span);
-  }
   const none = { at: { x: 0, y: 0 }, host: null };
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
-  const attach = n.attach!;
+  const attach = n.attach;
+  if (!attach) return undefined;
   noteIdUse("wall", attach.wall, attach.wallSpan);
   if (isEdgeName(attach.wall) && ctx.datums) {
     const isWall = ctx.walls.some((w) => w.id === attach.wall || w.category === attach.wall);

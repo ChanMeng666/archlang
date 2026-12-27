@@ -1,6 +1,10 @@
-/** W_GRID_SNAPPED on door and window widths and centres, room vertices and radii (RM1.4c). */
+/** W_GRID_SNAPPED on door and window widths, window coordinates, room vertices and radii (RM1.4c). */
 import { describe, expect, it } from "vitest";
-import { compile, parse, planToJson, resolve } from "../src/index.js";
+import { compile, describe as describePlan, lint, parse, planToJson, resolve } from "../src/index.js";
+import { makeVirtualWorld } from "../src/world.js";
+import { allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.js";
+import { astDigest } from "./helpers/clause-order-law.js";
+import { worldFor } from "./helpers/world.js";
 import { nextDiagnostic } from "../src/next.js";
 import { MAX_DIAGNOSTICS } from "../src/diagnostics.js";
 
@@ -33,30 +37,6 @@ describe("W_GRID_SNAPPED reports only what the grid moved", () => {
       'Window "window_1" at (1030, 0) was snapped to (1000, 0)',
     ],
     [
-      wall + "door on w at 1230 width 900",
-      "at 1230",
-      "at 1200",
-      'Door "door_1" derived centre (1230, 0) was snapped to (1200, 0)',
-    ],
-    [
-      wall + "door on w at center width 900",
-      "at center",
-      "at 2600",
-      'Door "door_1" derived centre (2550, 0) was snapped to (2600, 0)',
-    ],
-    [
-      pair + "door between a and b at center width 900",
-      "at center",
-      "at 2100 from start",
-      'Door "door_1" derived centre (5100, 2050) was snapped to (5100, 2100)',
-    ],
-    [
-      pair + "window on a.top width 900",
-      "on a.top",
-      "on a.top at 2600 from start",
-      'Window "window_1" derived centre (2550, 0) was snapped to (2600, 0)',
-    ],
-    [
       'room id=r polygon (-1050,-150) (3000,0) (3000,3000) label "书房"',
       "(-1050,-150)",
       "(-1100,-200)",
@@ -76,6 +56,52 @@ describe("W_GRID_SNAPPED reports only what the grid moved", () => {
     expect(twin.diagnostics).toEqual([]);
     expect(twin.svg).toBe(out.svg);
     expect(read(plan(body, "")).diagnostics).toEqual([]);
+  });
+
+  it.each([
+    wall + "door on w at 1230 width 900",
+    wall + "door on w at center width 900",
+    wall + "window on w at 50% width 900",
+    pair + "door between a and b at center width 900",
+    pair + "window on a.top width 900",
+  ])("does not report a computed centre: %s", (body) => {
+    expect(read(plan(body)).diagnostics).toEqual([]);
+  });
+
+  it("keeps the parse, drawing, facts, lint and diagnostics byte-identical without a grid", () => {
+    const src = plan(
+      wall +
+        `door on w at center width 950
+window at (1030,0) width 940 wall w
+room polygon (0,0) (5100,0) (5100,3030) (0,3000)
+room circle at (7200,2000) radius 940`,
+      "",
+    );
+    const api = { compile, describe: describePlan, lint, parse, worldAt: worldFor };
+    // Measured with these two helpers on main c46b0d14, before the new reports.
+    expect(astDigest(api, src)).toBe("d4d05062fa438bd5f3f0c0a1aff1ea9eec0bce43ef6c4e53f6d547a3ecdadeea");
+    expect(allStoreysDigestWithDiagnostics(api, src)).toBe(
+      "b30b27a0dd62a6afec1e1e03566004992b7418749f6758c5828fb339d58810ba",
+    );
+  });
+
+  it("marks the source pair in a gridless component imported into a plan with a grid", () => {
+    const lib = plan(`component Bay() { ${wall}window at (1030,0) width 940 wall w }`, "");
+    const world = makeVirtualWorld({ "lib.arch": lib });
+    const src = plan('import "lib.arch": Bay\nplace Bay() as k at (0,0)');
+    const { diagnostics } = compile(src, { world, noCache: true });
+    expect(diagnostics.map((d) => [d.code, d.file, lib.slice(d.span!.start, d.span!.end)])).toEqual([
+      ["W_GRID_SNAPPED", "lib.arch", "940"],
+      ["W_GRID_SNAPPED", "lib.arch", "(1030,0)"],
+    ]);
+  });
+
+  it("still marks only the written pair when the grid comes after the window", () => {
+    const src = plan(wall + "window at (1030,0) width 900 wall w\ngrid 100", "");
+    const { diagnostics } = read(src);
+    expect(diagnostics.map((d) => d.code)).toEqual(["W_GRID_SNAPPED"]);
+    const { start, end } = diagnostics[0]!.span!;
+    expect(src.slice(start, end)).toBe("(1030,0)");
   });
 
   it("keeps a positive length that would round to zero and leaves refusals to their errors", () => {
@@ -105,7 +131,7 @@ room circle at (3000,3000) radius 40`,
     expect(read(plan(body.replace("2020", "2000").replace("3990", "4000"))).diagnostics).toEqual([]);
   });
 
-  it("uses the local centre of each instance and the written width on the upper storey", () => {
+  it("reports only the written width in each instance on the upper storey", () => {
     const src = plan(`component Bay() {
   ${wall}  for i in 0..2 { window on w at 1030 + i * 2000 width 940 }
 }
@@ -117,9 +143,7 @@ level 2 {
     const { diagnostics } = read(src);
     const row = [
       [2, "940", 'Window "window_1" width 940 was snapped to 900 by `grid 100`'],
-      [2, "at 1030 + i * 2000", 'Window "window_1" derived centre (1030, 0) was snapped to (1000, 0) by `grid 100`'],
       [2, "940", 'Window "window_2" width 940 was snapped to 900 by `grid 100`'],
-      [2, "at 1030 + i * 2000", 'Window "window_2" derived centre (3030, 0) was snapped to (3000, 0) by `grid 100`'],
     ];
     expect(diagnostics.map((d) => [d.level, src.slice(d.span!.start, d.span!.end), d.message])).toEqual([
       ...row,

@@ -1,6 +1,6 @@
 /**
  * Warnings for what the resolver used to accept without a word (product-roadmap RM1.4): a
- * length that reads as metres (`W_LENGTH_IN_METRES`) and a size, vertex or opening centre that
+ * length that reads as metres (`W_LENGTH_IN_METRES`) and a written size, vertex or door or window position that
  * `grid` moved (`W_GRID_SNAPPED`); and a length that is a binding times itself (`W_AREA_AS_LENGTH`,
  * AF10 step 2, first slice). All are warnings only: the plan compiles and draws exactly as before, and a plan that
  * triggers none gets no new byte anywhere.
@@ -234,7 +234,7 @@ export function noteSnapLength(
 export function notePointSnap(
   ctx: ResolveCtx,
   kind: "Door" | "Window" | "Room",
-  what: "at" | "derived centre" | "vertex",
+  what: "at" | "vertex",
   p: Point,
   at: Point,
   span: Span | undefined,
@@ -274,9 +274,7 @@ export function noteSnap(
     code: "W_GRID_SNAPPED",
     message: `${subject} ${what} ${show(a)} was snapped to ${show(b)} by \`grid ${g}\``,
     hints: [
-      what === "derived centre"
-        ? `The grid rounds the centre coordinates. Choose a position whose centre lies on the grid, or set a finer \`grid\`.`
-        : `The drawing, \`describe()\` and \`lint()\` all use ${show(b)}. Write a multiple of ${g} mm, or set a finer \`grid\`, to keep the value as written.`,
+      `The drawing, \`describe()\` and \`lint()\` all use ${show(b)}. Write a multiple of ${g} mm, or set a finer \`grid\`, to keep the value as written.`,
     ],
     ...(span ? { span } : {}),
   });

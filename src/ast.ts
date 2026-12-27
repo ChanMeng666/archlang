@@ -570,7 +570,7 @@ export interface WindowNode extends NodeBase {
   /** The leading kind word (`window fixed on a.top …`), when one was written. */
   windowKind?: WindowKind;
   at?: ExprPoint;
-  /** The written `(x, y)`, as on a door, for `W_GRID_SNAPPED`. */
+  /** The written `(x, y)` after a grid setting, for `W_GRID_SNAPPED`. */
   atSpan?: Span;
   attach?: OpeningAttach;
   width: Expr;

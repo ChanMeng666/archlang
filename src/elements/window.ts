@@ -6,7 +6,7 @@
  * steps per element of its group, plus one, before its first pass over the group.
  */
 
-import { noteIdUse } from "../id-spans.js";
+import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import type { Point, WindowNode } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
@@ -612,6 +612,9 @@ export const windowEl: ElementDef = {
       ...openingHeightClauses(ctx, heights, { sill: true }, 4),
     ]);
     if (width === undefined) missingClause(ctx, { what: "window", id, start: kw.start }, "width", "width <mm>");
+    // Keep a gridless plan's parse byte-identical. A later grid or an importing plan
+    // can still move this window, so retain the pair's span beside its point.
+    if (at && atSpan && !ctx.hasGrid) recordWordSpan(at, atSpan);
     const node: WindowNode = {
       kind: "window",
       id,
@@ -619,7 +622,7 @@ export const windowEl: ElementDef = {
       width,
       line: kw.line,
       ...(at ? { at } : {}),
-      ...(atSpan ? { atSpan } : {}),
+      ...(atSpan && ctx.hasGrid ? { atSpan } : {}),
       ...(attach ? { attach } : {}),
     };
     Object.assign(node, wall, hinge, heightsInOrder(heights));
@@ -703,7 +706,7 @@ export const windowEl: ElementDef = {
     }
     const at0 = ctx.evalPt(n.at!);
     const at = ctx.snapPt(at0);
-    notePointSnap(ctx, "Window", "at", at0, at, n.atSpan ?? n.span);
+    notePointSnap(ctx, "Window", "at", at0, at, n.atSpan ?? wordSpanOf(n.at!) ?? n.span);
     if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
       const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
       ctx.diag({

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `W_GRID_SNAPPED` now reports door and window widths, centres computed along a wall or room edge, polygon room vertices and circle room radii when the grid moves them. A window written with `at (x,y)` now highlights just the coordinates. The drawing is unchanged. These warnings can make `validate --strict` fail.
+- `W_GRID_SNAPPED` now reports door and window widths, polygon room vertices and circle room radii when the grid moves them. A window written with `at (x,y)` now highlights just the coordinates. The drawing is unchanged. These warnings can make `validate --strict` fail.
 
 ## [1.80.0] - 2026-12-27
 
