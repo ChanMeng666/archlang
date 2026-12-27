@@ -621,7 +621,7 @@ apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fi
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
 | `--force` | keep a pass even if it raises the error count |
-| `--refactor <name>` | instead of the fixes, apply one named refactoring that keeps the plan the same: `inline-let:&lt;name&gt;`, or `extract-let:&lt;name&gt;=&lt;number&gt;[@&lt;line&gt;[:&lt;col&gt;],…\|@all]`. Refused (exit 2) unless every page's SVG, describe() and lint() come out identical |
+| `--refactor <name>` | `inline-let:&lt;name&gt;`, `extract-let:&lt;name&gt;=&lt;number&gt;[@&lt;line&gt;[:&lt;col&gt;],…\|@all]` or `relative-room:&lt;id&gt;`. Exit 2 on SVG, describe() or lint() changes except the room placement and two counts in describe().freedom. Room edits keep spans |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -641,6 +641,9 @@ $ archlang fix plan.arch --refactor extract-let:WALL=200@all --dry-run
 
 # write the value of `let WALL` at each read and remove the `let`, under the same proof
 $ archlang fix plan.arch --refactor inline-let:WALL --json
+
+# preview replacing a literal `at (x,y)` with an exact relation such as `right-of hall align top` to a unique earlier room, without a gap or level blocks
+$ archlang fix plan.arch --refactor relative-room:kitchen --dry-run
 
 # apply the machine-applicable fixes in place, keeping the original as plan.arch.bak
 $ archlang fix plan.arch --backup --json
