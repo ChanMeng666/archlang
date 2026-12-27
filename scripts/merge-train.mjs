@@ -1344,13 +1344,17 @@ export function main(argv, opts = {}) {
       let boxGuards = null;
       if (handed) {
         log("the generated artifacts, from the hand-over");
-        try {
-          regenerated = takeRegenerated(t, { manifest: handed, allowed: sets.artifacts });
-        } catch (e) {
-          // Git itself rejects a broken header (list-heads) or a truncated pack (fetch).
-          if (e instanceof Refused || !e.message.includes(handed.bundle)) throw e;
-          throw new Refused(`cannot read the bundle: ${e.message}`);
-        }
+        // Git itself rejects a broken header (list-heads) or a truncated pack (fetch).
+        // Only classify commands that read this bundle as input refusals.
+        const git = (...argv) => {
+          if (!argv.includes(handed.bundle)) return t.git(...argv);
+          try {
+            return t.git(...argv);
+          } catch (e) {
+            throw new Refused(`cannot read the bundle: ${e.message}`);
+          }
+        };
+        regenerated = takeRegenerated({ ...t, git }, { manifest: handed, allowed: sets.artifacts });
       } else {
         const untrackedBefore = new Set(t.names("ls-files", "-o", "--exclude-standard"));
         log(`npm run gen:all (on the train tip${box ? ", in a container, then the read-only guards" : ""})`);

@@ -116,7 +116,7 @@ describe("main-red.yml: a red run", () => {
 
   it("serializes issue writes without replacing a waiting red alarm", () => {
     const yml = workflow("main-red.yml").replaceAll("\r", "");
-    expect(yml).toMatch(/^concurrency:\n  group: main-red\n  queue: max$/m);
+    expect(yml).toContain("\nconcurrency:\n  group: main-red\n  queue: max\n");
     expect(yml).not.toContain("cancel-in-progress: true");
   });
 

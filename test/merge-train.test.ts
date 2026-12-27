@@ -1811,6 +1811,19 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(j.trains()).toBe("");
   });
 
+  it.runIf(linux)("checks the list after the generator has rewritten that list itself", () => {
+    const list = ".claude/hooks/generated-artifacts.json";
+    const before = { [list]: "gen:list", "gen/out.txt": "gen:x" };
+    const after = { [list]: "gen:list" };
+    const j = twoJobs({ base: { [list]: JSON.stringify({ artifacts: before }) } });
+    const files = { [list]: j.b64(JSON.stringify({ artifacts: after })), "gen/out.txt": j.b64("new") };
+    const res = j.built({ files, guards: j.clean });
+    expect(res.code, res.err).toBe(2);
+    expect(res.err).toContain(`changes gen/out.txt, which its own ${list} no longer lists`);
+    expect(existsSync(j.dir)).toBe(false);
+    expect(j.trains()).toBe("");
+  });
+
   it.runIf(linux)("a damaged bundle is a refusal, whether its header or its pack was lost", () => {
     const j = twoJobs();
     expect(j.built().code).toBe(0);
