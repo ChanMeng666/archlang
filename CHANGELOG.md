@@ -94,6 +94,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plan JSON now reads fractional scales. With `paper`, an explicit fractional scale now sets the drawing scale and can trigger `E_OUT_OF_RANGE` if the sheet exceeds the model limit. Auto-fitted sheets still ignore `scale`. The published schema still lists integer ratios only. Component and instance names such as `right-of` and `top-left` work on import, and opening hints account for a proposed `type` rename.
 - `W_JSON_IGNORED_FIELD` names the first JSON path and counts repeats when a furniture dimension lacks its partner, a window or cased opening has door fields, or a zero scale leaves a sheet to fit automatically. It also flags `rotate` beside `against_wall`, `against_edge` or `facing`, except for resolved turns (0, 90, 180 or 270 with `x`, `y`, `width` and `height`) and 90 or 270 with both dimensions against a wall or edge. The warning can affect `--strict`.
 - The Plan JSON reader now treats `null` in optional fields as absent and rejects previously accepted malformed values such as `"closed": "false"`, `"centered": "false"`, `"scale": "1/50"` and `"scale": 50`. At the root, invalid turns, out-of-range lift heights, misplaced sliding door clauses and a category named `id` without an id prefix now get JSON paths. In components, these checks apply when the body is placed. Improved input validation.
+- Room net areas and schedules account for thin wall intersections on straight and curved edges. A nearly parallel wall could halve the reported net area. If the boundary cannot be resolved, the schedule shows `-`.
+- A rectangle overlap of exactly 1 mm on the 0.001 mm grid no longer triggers `W_ROOM_OVERLAP` or changes the floor total. Polygon room areas retain their precision far from the plan origin.
+- The NOTES line limit counts a supplementary character such as 𠀀 once. The sheet still wraps the text at its drawn width.
+- `describe --select` suggests one complete `--facts` list. `impact - --against -` rejects two stdin operands before reading input (exit 3).
 
 ## [1.80.0] - 2026-12-27
 
