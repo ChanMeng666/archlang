@@ -1,0 +1,14 @@
+plan "alternate" {
+  units mm
+  wall exterior thickness 200 { (0,0) (7200,0) (7200,4000) (0,4000) close }
+  wall id=inner partition thickness 100 { (2400,0) (2400,4000) }
+  wall id=divider partition thickness 100 { (4800,0) (4800,4000) }
+  room id=entry at (0,0) size 2400x4000 label "Entry"
+  room id=hall at (2400,0) size 2400x4000 label "Hall"
+  room id=bed at (4800,0) size 2400x4000 label "Bedroom"
+  window at (7200,2600) width 1200
+  door id=front at (0,1200) width 1000
+  opening id=pass on inner at 1200 width 1000
+  door id=direct on divider at 1200 width 900
+  opening id=bypass on divider at 3000 width 1100
+}
