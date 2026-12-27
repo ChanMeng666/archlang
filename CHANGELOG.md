@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The checkout example [`window-pages.ts`](scripts/dxf-receiver/WINDOW-PAGES.md) links a ground-floor window across three HTML sheets. It checks the destination against the plan, north elevation and schedule, and can print the drawing numbers without links.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
