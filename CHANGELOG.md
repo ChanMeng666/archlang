@@ -123,6 +123,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the 3D preview, a void flush with a nonrectangular slab or finish keeps the surface and records the skipped cut. Crossing voids are reported and outside contact alone is ignored. Short windows leave glass between the rails, and the first of two overlapping roof windows takes the opening. Rectangular floors lift only above 100 mm² of overlap, with each warning giving the actual height difference.
 - GLB export tries local origins when single precision would flatten or reverse a face. All nodes except furniture share an origin across storeys. If every candidate loses faces, the exporter keeps the result with the fewest losses. `archlang3d build` warns with the count and `--strict` refuses the export. Large integer storey numbers use decimal digits in node keys and group names (RM9.644).
 - The error catalogue shows working import and door repairs. The CLI reference lists each command's `-f` choices and states that `batch` defaults to SVG regardless of the output directory name. The guides clarify overall dimensions, overlapping room areas, opening heights and zone subtotals.
+- Arc radius fixes preserve wall and room endpoint expressions. Curved walls now check the outer face
+  against the modelling limit. Window head fixes require space above the sill, and a rejected head
+  no longer triggers a wall-height error based on its fallback. Room alignment suggestions respect the
+  placement direction. Floor board errors now name the 33,554,432 mm maximum for width, length and joint.
 
 ## [1.80.0] - 2026-12-27
 
