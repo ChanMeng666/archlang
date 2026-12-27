@@ -56,6 +56,65 @@ suite("impact pairs grid reports by the clause on the element (RM1.4c)", () => {
     }
   });
 
+  const polygon = (points: string) => plan("room id=p polygon " + points);
+  const square = "(0,0) (3000,0) (3010,3000) (0,3000)";
+  const extra = "(0,0) (1500,0) (3000,0) (3010,3000) (0,3000)";
+  const three = "(0,0) (3010,0) (3010,3010) (10,3010)";
+  const four = "(10,0) (3010,0) (3010,3010) (10,3010)";
+  const first = ["p", 'Room "p" vertex (10, 0) was snapped to (0, 0) by `grid 100`'];
+  const total = (n: number) => [
+    "p",
+    `Room "p" had ${n} vertices snapped by \`grid 100\`. Only the first 3 are listed.`,
+  ];
+
+  it.each([
+    ["inserting an on-grid point", square, extra],
+    ["deleting an on-grid point", extra, square],
+    ["starting at another corner", square, "(3010,3000) (0,3000) (0,0) (3000,0)"],
+    ["cycling the hidden corner into view", four, "(10,3010) (10,0) (3010,0) (3010,3010)"],
+    ["changing one off-grid value at the same index", square, "(0,0) (3000,0) (3030,3000) (0,3000)"],
+  ])("%s leaves the same vertex findings", (_, a, b) => {
+    expect(snaps(polygon(a), polygon(b))).toEqual({ healed: [], broke: [] });
+  });
+
+  it("matches coordinates before indices when a different corner takes a healed vertex's slot", () => {
+    const a = polygon("(10,0) (3010,0) (3000,3000) (0,3000)");
+    const b = polygon("(3010,0) (3000,3000) (0,3000) (0,0)");
+    expect(snaps(a, b)).toEqual({ healed: [first], broke: [] });
+  });
+
+  it("4 to 3 heals the first point and the total, leaving the old fourth point alone", () => {
+    expect(snaps(polygon(four), polygon(three))).toEqual({ healed: [total(4), first], broke: [] });
+  });
+
+  it("3 to 4 adds the first point and the total without healing the new fourth point", () => {
+    expect(snaps(polygon(three), polygon(four))).toEqual({ healed: [], broke: [total(4), first] });
+  });
+
+  it("reports the larger total on its side when only a hidden vertex changes", () => {
+    const a = polygon(four + " (0,1500)");
+    const b = polygon(four + " (0,1530)");
+    expect(snaps(a, b)).toEqual({ healed: [], broke: [total(5)] });
+    expect(snaps(b, a)).toEqual({ healed: [total(5)], broke: [] });
+  });
+
+  it("matches repeated coordinates one occurrence at a time", () => {
+    const a = polygon("(10,0) (10,0) (3000,0) (3000,3000) (0,3000)");
+    const b = polygon("(10,0) (3000,0) (3000,3000) (0,3000)");
+    expect(snaps(a, b)).toEqual({ healed: [first], broke: [] });
+  });
+
+  it("keeps identical points on separate rooms in a repeated component", () => {
+    const copies = (a: number, b: number) =>
+      plan(`component Box(x) { room id=p polygon (x,0) (3000,0) (3000,3000) (0,3000) }
+  place Box(${a}) as left at (0,0)
+  place Box(${b}) as right at (5000,0)`);
+    expect(snaps(copies(10, 0), copies(0, 10))).toEqual({
+      healed: [["left.p", first[1]]],
+      broke: [["right.p", first[1]]],
+    });
+  });
+
   it("a radius and a vertex on the same room are separate findings", () => {
     const circle = plan("room id=r circle at (1500,1500) radius 1490");
     const polygon = plan("room id=r polygon (10,0) (3000,0) (3000,3000) (0,3000)");

@@ -44,9 +44,11 @@
  *   statement that contains its span, in its own file and storey (`src/diagnostic-element.ts`; byte offsets move when `--set`
  *   changes the length of a value, so spans themselves never key); when the statement made several and
  *   nothing tells which, `among` lists them. The two sides are paired in passes ({@link diagnosticDelta}):
- *   by code, storey and element; then, for one that says no element, on its statement; then, when
- *   nothing on the storey changed but how it is written, on any statement that took one of its
- *   statement's pieces, for the same message ({@link furnitureSentTo}). A side that
+ *   by channel, code, storey and element. Grid snaps also distinguish the clause. Polygon vertices
+ *   pair by written coordinates first, then by index, including vertices beyond the display limit.
+ *   Other findings that name no element pair on their statement. When only the writing of
+ *   a storey changed, a finding can also follow one of its statement's pieces to a new statement
+ *   that raises the same message ({@link furnitureSentTo}). A side that
  *   does not resolve has no elements, so its diagnostics carry no element.
  *
  * **Naming.** An element is named by its id as `describe()` prints it. A wall `walls from
@@ -147,7 +149,8 @@
  * their nesting per diagnostic, O(E log E + D log E) (O(D·E) only when a plugin's spans cross), per
  * storey and file a diagnostic names; a diagnostic of a repeated statement reads its own text once
  * against that statement's copies, indexed once (`src/diagnostic-element.ts`); pairing the two sides
- * ({@link diagnosticDelta}) is O(D) map lookups, plus, for a finding that says its element, one set
+ * ({@link diagnosticDelta}) adds O(V) for V snapped room vertices (at most three detail reports
+ * per room per side scan the ring). It takes O(D) map lookups, plus, for a finding that says its element, one set
  * lookup per before-side statement that shares its statement key (few; at most E/2), and O(E) once
  * for the statement keys.
  * Each source is compiled once and drawn once: its lint reads the drawing the compile made.
@@ -192,6 +195,7 @@ export interface ImpactUnknown extends Omit<DependsUnknown, "reason"> {
 import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { diagnosticLocator, quotedWords } from "./diagnostic-element.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
+import type { SnapOwner, VertexSnap } from "./ir/silent-accepts.js";
 import { type FloorShape, floorKey, sharedFloor } from "./analyze/shared-floor.js";
 import { faceCover, floorMeasurement } from "./analyze/face-cover.js";
 import { holdsCircle, unassignedPieces } from "./analyze/unassigned-pieces.js";
@@ -2093,7 +2097,7 @@ function wallKeys(A: Side, B: Side, walls: ReadonlyMap<string, string | null>): 
 /** One diagnostic of one side, as {@link diagnosticDelta} compares it. */
 interface Finding {
   out: ImpactDiagnostic;
-  /** Channel, code, storey and, for grid reports, the written clause. */
+  /** Channel, code, storey and any grid clause. Polygon reports pair separately. */
   head: string;
   /** The element it is about, by {@link FindingKeys.piece}; `""` on no element; absent when not told. */
   piece?: string;
@@ -2326,8 +2330,51 @@ function pairUntold(untold: Finding[], told: Finding[]): { untold: Finding[]; to
   return { untold: untold.filter((x) => !taken.has(x)), told: left, n: taken.size };
 }
 
+interface VertexReport {
+  finding: Finding;
+  clause: number | "vertices";
+  vertices: readonly VertexSnap[];
+}
+
 /**
- * What the edit broke and healed (RM2.3, the locating part of PS4.6; RM9.271). First the findings about a
+ * Does the snap at this written index remain after pairing equal coordinates?
+ * Match repeated coordinates in source order. Only the displayed slots on either
+ * side need this answer, so scan the paid-for lists without indexing a long ring.
+ */
+function unmatchedVertex(ring: readonly VertexSnap[], other: readonly VertexSnap[], index: number): boolean {
+  const point = ring.find((p) => p.index === index);
+  if (!point) return false;
+  let copies = 0;
+  for (const p of ring) {
+    if (p.index > index) break;
+    if (p.x === point.x && p.y === point.y) copies++;
+  }
+  for (const p of other) {
+    if (p.x === point.x && p.y === point.y && --copies === 0) return false;
+  }
+  return true;
+}
+
+/** Keep only this side's new or healed reports. A detail can pair with a hidden
+ *  vertex. A changed total belongs only on the side with more snapped vertices. */
+function vertexDelta(side: VertexReport[], other: VertexReport[], out: Finding[]): number {
+  const opposite = other[0]?.vertices ?? [];
+  let same = 0;
+  for (const { finding, vertices, clause } of side) {
+    if (clause === "vertices") {
+      if (vertices.length > opposite.length) out.push(finding);
+      else if (vertices.length === opposite.length) same++;
+    } else if (unmatchedVertex(vertices, opposite, clause) && !unmatchedVertex(opposite, vertices, clause)) {
+      // After coordinate matches, two remaining snaps at this index still pair.
+      out.push(finding);
+    } else same++;
+  }
+  return same;
+}
+
+/**
+ * What the edit broke and healed (RM2.3, the locating part of PS4.6; RM9.271). Compare the full
+ * lists of snapped vertices per room with {@link vertexDelta}. Of the rest, the findings about a
  * piece of floor pair by that floor and by nothing else ({@link pairFloors}); then three passes, each over what the one before left:
  *  1. findings that say their element pair by channel, code, storey and that element (through the pairings
  *     of `keys`, so one follows its piece through a renumbering);
@@ -2387,6 +2434,7 @@ function diagnosticDelta(
     }
     return kept;
   };
+  const polygons = new Map<string, { a: VertexReport[]; b: VertexReport[] }>();
   const project = (side: Side): Finding[] => {
     const locators = new Map<number | undefined, ReturnType<typeof diagnosticLocator>>();
     const could = new Map<readonly ResolvedElement[], ReadonlySet<string>>();
@@ -2438,9 +2486,10 @@ function diagnosticDelta(
             stmts.set(at.copies, stmt);
           }
         }
-        // The same element can report several snaps. Pair each written clause across
-        // edits even when the values, source offsets or order of its findings change.
-        const { floor, snapClause } = ownerOfSpan(d.span) ?? {};
+        // Door and window widths pair separately from positions. For a polygon the
+        // displayed vertices can change even when none of the underlying snaps do.
+        const owner: SnapOwner = ownerOfSpan(d.span) ?? {};
+        const { floor, snapClause, vertices } = owner;
         const kept = keptLabels(d.level);
         const labels: string[] = [];
         if (kept.size > 0)
@@ -2464,7 +2513,7 @@ function diagnosticDelta(
           ...(d.level !== undefined ? { level: d.level } : {}),
           channel,
         };
-        return {
+        const finding: Finding = {
           out,
           head: `${channel}\u0000${out.code}\u0000${d.level ?? ""}\u0000${snapClause ?? ""}`,
           ...(untold ? { could: pieces! } : { piece: at.element ? pieceOf(at.element) : "" }),
@@ -2474,10 +2523,26 @@ function diagnosticDelta(
           spoken: !!sentTo || (!!above && d.level !== undefined && upper!.same.has(d.level)),
           labels: labels.join("\u0000"),
         };
-      });
+        if (vertices && (typeof snapClause === "number" || snapClause === "vertices")) {
+          const room = at.element ? finding.piece : owner.id;
+          const key = `${channel}\u0000${d.level ?? ""}\u0000${room}`;
+          const pair = getOrPut(polygons, key, () => ({ a: [], b: [] }));
+          (side === A ? pair.a : pair.b).push({ finding, clause: snapClause, vertices });
+          return undefined;
+        }
+        return finding;
+      })
+      .filter((x) => x !== undefined);
   };
   // The findings with the fewest statements to go to are matched first. The sort is stable.
   const all = { a: project(A).sort((p, q) => p.to.length - q.to.length), b: project(B) };
+  const lostVertices: Finding[] = [];
+  const newVertices: Finding[] = [];
+  let sameVertices = 0;
+  for (const { a, b } of polygons.values()) {
+    // Count unchanged public reports once, even when one side lists a previously hidden snap.
+    sameVertices += Math.min(vertexDelta(a, b, lostVertices), vertexDelta(b, a, newVertices));
+  }
   const floors = pairFloors(all.a, all.b);
   const zero = floors ?? { ...all, n: 0 };
   const isFloor = (x: Finding): boolean => x.floor !== undefined;
@@ -2561,9 +2626,9 @@ function diagnosticDelta(
   const kept = sorted(all.b.filter((x) => x.out.severity === "error" && (!fresh.has(x) || matched.has(x))));
   return {
     floorsOmitted: !floors,
-    broke: sorted([...broke.filter((x) => !matched.has(x)), ...came]),
-    healed: sorted([...healed, ...gone]),
-    unchanged_count: unchanged,
+    broke: sorted([...broke.filter((x) => !matched.has(x)), ...came, ...newVertices]),
+    healed: sorted([...healed, ...gone, ...lostVertices]),
+    unchanged_count: unchanged + sameVertices,
     ...(kept.length > 0 ? { unchanged_errors: kept } : {}),
   };
 }

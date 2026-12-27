@@ -132,6 +132,30 @@ room circle at (3000,3000) radius 40`,
     expect(read(plan(body.replace("2020", "2000").replace("3990", "4000"))).diagnostics).toEqual([]);
   });
 
+  it("counts the closing arc's repeated corner only once, including in the total", () => {
+    const ring = (x: number) =>
+      plan(`room id=r polygon (10,0) (3010,0) (3010,3000) (${x},3000) arc (10,0) radius 2000`);
+    const src = ring(0);
+    const { diagnostics } = read(src);
+    expect(diagnostics.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual([
+      "(10,0)",
+      "(3010,0)",
+      "(3010,3000)",
+    ]);
+    expect(diagnostics[0]!.span!.start).toBe(src.indexOf("(10,0)"));
+    const reports = read(ring(10)).diagnostics;
+    expect(reports).toHaveLength(4);
+    expect(reports[3]!.message).toBe('Room "r" had 4 vertices snapped by `grid 100`. Only the first 3 are listed.');
+    const detail = ["code", "hints", "message", "severity", "span"];
+    expect(reports.map((d) => Object.keys(d).sort())).toEqual([
+      detail,
+      detail,
+      detail,
+      ["code", "message", "severity", "span"],
+    ]);
+    for (const report of reports) expect(Object.keys(report.span!).sort()).toEqual(["end", "start"]);
+  });
+
   it("reports only the written width in each instance on the upper storey", () => {
     const src = plan(`component Bay() {
   ${wall}  for i in 0..2 { window on w at 1030 + i * 2000 width 940 }

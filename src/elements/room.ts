@@ -83,6 +83,7 @@ import {
   noteSquare,
   parseSnapLength,
   roomSizeLooksMetric,
+  type VertexSnap,
 } from "../ir/silent-accepts.js";
 import {
   BOARDS_CLAUSE_WORDS,
@@ -1229,17 +1230,24 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
  * a centroid or a containment test worth computing.
  */
 function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
-  let moved = 0;
-  const written = n.polygon!.map((p, i) => {
+  const snaps: VertexSnap[] = [];
+  const written: Point[] = [];
+  let closes = false;
+  const points = n.polygon!;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]!;
     const point = ctx.evalPt(p);
     const at = ctx.snapPt(point);
-    if (notePointSnap(ctx, "Room", i, point, at, wordSpanOf(p) ?? n.span, moved)) moved++;
-    return at;
-  });
-  noteSnapSummary(ctx, moved, n.span);
+    // The arc back to the first corner uses that vertex once, in both the ring and its reports.
+    if (i >= 2 && i === points.length - 1 && n.arcs?.[i - 1] !== undefined)
+      closes = at.x === written[0]!.x && at.y === written[0]!.y;
+    if (!closes) notePointSnap(ctx, "Room", i, point, at, wordSpanOf(p) ?? n.span, snaps);
+    written.push(at);
+  }
+  noteSnapSummary(ctx, snaps, n.span);
   // A ring with an `arc` (card ARC2) carries its exact `edges` beside the tessellation `poly`;
   // a straight ring is the ring it always was.
-  const curved = n.arcs ? resolveRingArcs(n, id, written, ctx) : undefined;
+  const curved = n.arcs ? resolveRingArcs(n, id, written, closes, ctx) : undefined;
   const poly = curved ? curved.poly : written;
   const effective = effectiveVertices(poly);
   const label = n.label !== undefined ? ctx.evalStr(n.label) : undefined;
@@ -1311,14 +1319,11 @@ function resolveRingArcs(
   n: RoomNode,
   id: string,
   written: Point[],
+  closes: boolean,
   ctx: ResolveCtx,
 ): { edges: EdgeLoop; poly: Point[] } | undefined {
   const specs = n.arcs!;
-  const last = written.length - 1;
-  const first = written[0]!;
-  const end = written[last]!;
-  const closes = last >= 2 && specs[last - 1] !== undefined && end.x === first.x && end.y === first.y;
-  const ring = closes ? written.slice(0, last) : written;
+  const ring = closes ? written.slice(0, -1) : written;
   const m = ring.length;
   const edges: EdgeLoop = [];
   let any = false;
