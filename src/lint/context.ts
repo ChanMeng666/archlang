@@ -128,8 +128,8 @@ export interface BuildingContext {
    *  (`storeyOverBasement`, `src/terrain.ts`). */
   datumLevelMissing?: number;
   /**
-   * Does a lawn at `p` on THIS storey hang in the air: over no lower storey's drawn footprint (`onFootprint`), so no
-   * roof garden (RM9.36)? `spend` is asked for each storey's work before it is read; a refusal answers `false`.
+   * Does a lawn at `p` on THIS storey lack both a roof immediately below and ground at its level?
+   * Each footprint read must first pass `spend`. A refusal answers `false` and the caller declines the storey.
    * Absent where a lawn is the ground: the lowest storey, a storey numbered 0 or below (the garden over a
    * basement), a single-storey plan.
    */

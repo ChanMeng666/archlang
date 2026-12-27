@@ -319,6 +319,19 @@ case("70 the exterior walls of two placed flats lie on one planned wall", plan(F
      undecided=[(f"wall {EXTERIOR} in x", {"z": 6000}), (f"wall {EXTERIOR} in y", {"z": 3000}),
                 ("wall z", {f"{EXTERIOR} in x": 6000, f"{EXTERIOR} in y": 3000})])
 
+# RM9.612: 10 mm over 200 mm is 2.86 degrees. The two directions both round to 200 mm.
+# An extra vertex does not shorten either long wall. The last pair cross at right angles.
+case("71 a small survey offset turns a short wall more than two degrees",
+     plan(wall("p", "(0,0) (200,0)"), wall("u", "(0,1000) (0,1200)"),
+          wall("a", "(0,2000) (200,2000)"), wall("c", "(0,3000) (200,3000) (2000,3000)"),
+          wall("e", "(0,4000) (200,4000)")),
+     plan(wall("q", "(200,10) (0,0)"), wall("v", "(0,1000) (-10,1200)"),
+          wall("b", "(0,2000) (200,2011)"), wall("d", "(0,3000) (200,3010) (2000,3100)"),
+          wall("f", "(100,3900) (100,4100)")),
+     [(None, name, GONE) for name in ("a", "c", "e")] + [(None, name, NEW) for name in ("b", "d", "f")],
+     undecided=[("wall p", {"q": 200}), ("wall q", {"p": 200}), ("wall u", {"v": 200}), ("wall v", {"u": 200})],
+     tolerance="wall=10")
+
 
 def stand_in(folder, edit):
     path = folder / "cli.mjs"

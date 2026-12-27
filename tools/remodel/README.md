@@ -71,4 +71,4 @@ Known limits:
 - No public output gives the `status` written on a roof, so a roof is never checked for a contradiction. A roof marked `status demolish` in the planned drawing does read as `demolish`.
 - The walls of two placed components can share a name. If one of them moves, the record leaves it undecided and says so.
 - A wall that changed its length or its shape and also left its old line is not decided.
-- Two walls count as one line when they are within 10 mm (or your tolerance for walls) and 2 degrees of each other. A new wall that runs on in a curve from an old one can share a short length with it, and is then left for you to decide.
+- The script measures only the length within 10 mm of the other wall (or your tolerance for walls). Directions within 2 degrees count. On short walls, a survey offset can turn the line further. A 10 mm offset over 200 mm makes an angle of 2.86 degrees. The script also leaves a pair undecided when the lines run further along each other than across and the sideways drift over the shorter wall's full length is within tolerance. A bend or an extra point does not restart that length. A curve can share a short run too.

@@ -89,7 +89,7 @@ def beside(a, b, c, d, r):
             continue
         ends = sorted(((least - start) / slope, (most - start) / slope))
         low, high = max(low, ends[0]), min(high, ends[1])
-    return (low, high, abs(across)) if low <= high else None
+    return (low, high, abs(across), abs(along)) if low <= high else None
 
 
 def within(a, b, c, d, r):
@@ -137,18 +137,38 @@ def contains(outer, inner, r):
             and not any(inside(p, inner) and not near(p, inner) for p, _ in outer))
 
 
-def shared(line, lines, r):
-    """Name to the length, in mm, over which `line` runs along that part, within r of it."""
+def wall_line(wall):
+    """Each piece with the length of the whole wall. A vertex or a chord cannot make a long wall short."""
+    line = segments(wall)
+    length = math.fsum(math.dist(a, b) for a, b in line)
+    return length, line
+
+
+def indexed_wall(name, wall):
+    length, line = wall_line(wall)
+    for piece in line:
+        yield (name, length), piece
+
+
+def shared(wall, lines, r):
+    """Name to the length, in mm, over which `wall` runs along that part, within r of it."""
+    length, line = wall_line(wall)
     total = {}
     for a, b in line:
         runs = {}
-        for name, c, d in lines.near(a, b, r):
+        for (name, other), c, d in lines.near(a, b, r):
             run = beside(a, b, c, d, r)
-            if run and run[2] <= PARALLEL:
+            if not run:
+                continue
+            # Turning a 200 mm wall by 2 degrees moves its end only 7 mm. Also leave the
+            # pairing open when even the full shorter length drifts sideways by at most r.
+            # A crossing must still run further along than across, however large r is.
+            sine, cosine = run[2], run[3]
+            if sine <= PARALLEL or (sine < cosine and sine * min(length, other) <= r):
                 runs.setdefault(name, []).append(run)
         for name, found in runs.items():
             done = 0
-            for low, high, _ in sorted(found):
+            for low, high, _, _ in sorted(found):
                 total[name] = total.get(name, 0) + max(0, high - max(low, done))
                 done = max(done, high)
     return total

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `W_STAIR_NO_LANDING` and `describe --facts clearances` now require a roof garden to lie directly over the next storey down. A lawn at the site's stated `ground` counts as floor. Where no ground height is written, a storey with its own ground entrance can have a hillside lawn beyond every lower footprint (RM9.289).
+- The remodel example leaves a renamed short wall for the reader to match when a small survey offset turns it more than 2 degrees within the wall tolerance. It previously called one wall demolished and the other new (RM9.612).
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
