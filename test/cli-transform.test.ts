@@ -393,6 +393,16 @@ describe("arch transform --scale: rounding", () => {
 describe("arch transform: the write boundary", () => {
   const ARGS = ["--scale", "0.9"];
 
+  it("an unfinished output option never falls back to an in-place rewrite", async () => {
+    for (const flag of ["-o", "--out", "--out="]) {
+      const r = await runArch(["transform", "plan.arch", "--scale", "2", "--json", flag], { cwd: dir });
+      expect([r.status, r.stdout], flag).toEqual([3, ""]);
+      expect(r.stderr).toContain(flag.split("=")[0]!);
+      expect(readFileSync(file)).toEqual(Buffer.from(H2));
+      expect(readdirSync(dir)).toEqual(["plan.arch"]);
+    }
+  });
+
   it("--dry-run writes nothing and still reports the diff and the result", async () => {
     const r = await runArch(["transform", file, ...ARGS, "--dry-run", "--json"]);
     expect(r.status).toBe(0);

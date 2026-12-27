@@ -238,11 +238,13 @@ function cmdContextFor(io: CliIo, args: Args, wanted: string): number {
   if (args.section !== undefined || args.contextLevel !== undefined) {
     return usageError(io, "--for picks topics of the spec; --section and --level pick other views — drop one of them");
   }
-  const spec = readSpec();
+  // A missing --for value needs only the topic table. Refuse before reading the spec.
+  const spec = wanted === "" ? "" : readSpec();
   if (spec === null) return ioError(io, "spec.llm.md not found", args.json);
   const found = lookupReference(spec, wanted.split(","), `\`${CLI_NAME} spec\``);
   if (!found.ok) {
     if (found.reason === "layout") return ioError(io, found.hint, args.json);
+    if (wanted === "") found.hint = `--for needs a value: ${found.hint}`;
     if (args.json) {
       emitJson(io, found, "arguments");
       return EXIT.USAGE;
