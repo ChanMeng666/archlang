@@ -1,7 +1,7 @@
 /**
- * What measures a plan's `keep site …` (the core's `siteKeepReader`), behind a door of its own:
+ * What measures a plan's site keeps and terrain (the core's `siteKeepReader`), behind a door of its own:
  * no compile, describe or embed carries it (`src/site-keeps-path.ts`), so the page loads this
- * chunk the first time a source writes `keep site` (site-keeps-page.ts), and the compile job
+ * chunk the first time a source writes `keep site` or a terrain (site-keeps-page.ts), and the compile job
  * (compile-worker.ts) imports the same file by its own URL, `SITE_KEEPS_URL`, which the page
  * sends with every request for such a source.
  *

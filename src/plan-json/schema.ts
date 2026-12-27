@@ -129,7 +129,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     grid: { type: "number", description: "Snap module in millimetres; 0 or omitted disables snapping." },
     scale: {
       type: "string",
-      pattern: "^\\d+:\\d+$",
+      // Match validatePlanJson. This exported constant keeps a literal type.
+      pattern: "^\\d+(?:\\.\\d+)?:\\d+(?:\\.\\d+)?$",
       description:
         'Drawing scale, e.g. "1:50". Annotation only without `paper`. On paper, use a positive ratio or omit it for automatic fitting.',
     },
