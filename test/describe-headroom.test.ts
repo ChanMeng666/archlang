@@ -16,7 +16,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { describe, type HeadroomFacts, makeVirtualWorld, resolvePlan, type SceneSummary } from "../src/index.js";
+import { compile, describe, type HeadroomFacts, makeVirtualWorld, resolvePlan, type SceneSummary } from "../src/index.js";
 import { makeFrame, tp } from "../src/frame.js";
 import { HEADROOM_THRESHOLDS_MM, measureHeadroom } from "../src/analyze/headroom.js";
 import type { ResolvedPlan } from "../src/ir.js";
@@ -356,6 +356,53 @@ ${extra}}
     expect(d.diagnostics.filter((x) => x.severity === "error")).toEqual([]);
     return { r: d.levels![0]!.headroom!.rooms[0]!, clear: d.levels![0]!.heights?.clear_height };
   };
+
+  it("caps a lining at the written height without inventing a clear height or capping the top storey", () => {
+    const src = UNDER(1900).replace(" slab 200", "").replace("size 5300x4800", "size 5300x4800 uses bedroom");
+    const d = describe(src, { facts: ["headroom", "woflv"] });
+    expect(d.diagnostics).toEqual([]);
+    expect(d.heights).not.toHaveProperty("clear_height");
+    const r = d.headroom!.rooms[0]!;
+    // Only the two 800..1000 mm strips are below 1 m: 2 × (0.2 / 0.75) × 4.5 = 2.4 m².
+    expect(r.bands).toEqual({ from_2_m2: 0, from_1_to_2_m2: 20.1, under_1_m2: 2.4 });
+    expect(linesOf(r)).toEqual(["1000@266.67,0-266.67,4500", "1000@4733.33,0-4733.33,4500"]);
+    expect(d.woflv!.rooms[0]!.counted_m2).toBe(10.05);
+    const drawn = compile(src, { overlays: ["headroom"] });
+    expect(drawn.pages![0]!.svg).toContain(">1.00 m<");
+    expect(drawn.pages![0]!.svg).not.toContain(">2.00 m<");
+    // The same roof on the top storey still reaches 2.675 m.
+    const top = describe(TWO("").replace('level 2 "Attic"', 'level 2 "Attic" height 1900'), { facts: ["headroom"] });
+    expect(top.levels![1]!.headroom!.rooms[0]!.bands).toEqual({
+      from_2_m2: 8.1,
+      from_1_to_2_m2: 12,
+      under_1_m2: 2.4,
+    });
+  });
+
+  it("keeps the upper band at each exact height, including a plan height and a missing slab above", () => {
+    const bare = (h: number) => UNDER(h).replace(" slab 200", "");
+    const inherited = bare(1000).replace('level 1 "Upper" height 1000', 'height 1000\n  level 1 "Upper"');
+    expect(room(bare(999), "upper").bands).toEqual({ from_2_m2: 0, from_1_to_2_m2: 0, under_1_m2: 22.5 });
+    expect(room(inherited, "upper").bands!.from_1_to_2_m2).toBe(20.1);
+    expect(room(bare(2000), "upper").bands!.from_2_m2).toBe(8.1);
+    const d = describe(bare(1999).replace("height 1500", "height 1500 clear 1300"), { facts: ["headroom"] });
+    expect(d.heights?.clear_height_omitted).toBe("no-slab-above");
+    expect(d.headroom!.rooms[0]!.bands!.from_2_m2).toBe(0);
+  });
+
+  it("omits the room and withholds its WoFlV area when the slab leaves no clear height", () => {
+    const src = UNDER(1900).replace("slab 200", "slab 1900");
+    const d = describe(src, { facts: ["headroom", "woflv"] });
+    expect(d.heights?.clear_height_omitted).toBe("slab-above-too-thick");
+    expect(d.headroom!.rooms).toEqual([{ id: "upper", omitted: "slab-above-too-thick" }]);
+    expect(d.woflv!.rooms).toEqual([{ id: "upper", withheld: "coverage", withheld_by: ["slab-above-too-thick"] }]);
+    expect(d.woflv!.totals).toEqual({});
+    expect(d.levels![1]!.headroom!.rooms[0]!.floor_m2).toBe(9.3);
+    const warnings = (plan: string) =>
+      compile(plan, { overlays: ["headroom"] }).diagnostics.filter((w) => w.code === "W_HEADROOM_NOT_DRAWN");
+    expect(warnings(src)).toMatchObject([{ level: 1, message: expect.stringContaining("slab") }]);
+    expect(warnings(UNDER(1900))).toEqual([]);
+  });
 
   it("a storey above caps the lining at the clear height describe reports (C5): 1.70 m reads no 2 m band", () => {
     const { r, clear } = upper(1900);
