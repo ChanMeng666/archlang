@@ -110,7 +110,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
-- In the repository only: `check:quick` checks public types and published samples outside the ordinary test limit, names the sample tests left to CI by its 80-second budget and reads Chinese filenames literally (RM9.656).
 - `arch fmt` keeps references in door defaults such as `swing: (out)` and preserves a named theme and its overrides alongside `theme from`. After settings move to the header, a `keep` stays separate from a following route or a call or assignment named `hard`, `soft` or `advisory`.
 - `schedule rooms` leaves a following `net = …` assignment intact. A misplaced `show route` includes a wrapped kind in its single error. Rejected statements carry their source ranges in `ast --json`.
 - Named import aliases, zones and parameters reject dotted declarations. Repeating a parameter other than `_` in a component or function now reports `E_REDEF` at the duplicate. The suggested name for `axis.3` is usable, and the empty `site` message includes `terrain`.
@@ -119,6 +118,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `arch fmt` preserves a blank line between standalone comments and before the following statement, including above the plan header. Consecutive blank lines there become one.
 - Plan JSON now explains that a zero or non-finite scale on paper triggers automatic fitting on import.
 - In the repository only: the window examples measure both DXF glazing lines and the wall gap separately. The projecting sill no longer inflates the width.
+- For extreme paper enlargements that PDF cannot represent, `toPdf` reports `E_OUT_OF_RANGE` through
+  `onDiagnostic` and returns zero bytes. The CLI points to `scale`, exits 2 and writes no PDF.
+- Hatch tiles outside the modelling range now identify the placed component instance. In
+  `compile().errors` and `warnings`, imported positions name their file and use its line and column.
+  Unknown lengths no longer suggest function names. In `impact`, grid warnings on `walls from rooms`
+  distinguish `exterior` from `partition` through the optional `clause` field.
+- In the repository only: `check:quick` checks public types and published samples outside the ordinary test limit, names the sample tests left to CI by its 80-second budget and reads Chinese filenames literally (RM9.656).
 - VS Code's Markdown preview now draws the storey requested with `arch level=2`. If the storey is missing or the number is invalid, the preview shows the problem and the source.
 - The review sheet, playground facts and copied prompt, reachability assertion and entrance-based taste criteria now say when they infer a closed courtyard from walls or when a ground check reaches its limit. On a storey without a drawn street or path, `describe` reports an incomplete courtyard check in `access.walled_courts_omitted`.
 - In the repository only: The [candidate comparison example](tools/candidate-comparison/README.md#net-area-on-both-sides-of-a-partition) shows the strips of net floor each room gains or loses when a shared wall moves. It also shows why two rooms covering the same floor count only once in the covered area.

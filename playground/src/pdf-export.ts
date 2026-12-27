@@ -40,7 +40,11 @@ export async function vectorPdf(scene: Scene): Promise<VectorPdf> {
   let undrawn = 0;
   const bytes = await toPdf(scene, {
     host: { PDFDocument, font: await bundledFace() },
-    onDiagnostic: () => undrawn++,
+    onDiagnostic: (d) => {
+      // Let the download action display the refusal. Rasterising cannot fix the page size.
+      if (d.severity === "error") throw new Error(`${d.code}: ${d.message}`);
+      undrawn++;
+    },
   });
   return { bytes, undrawn };
 }
