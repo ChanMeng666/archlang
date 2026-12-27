@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Documented which public authoring records preserve lint verdicts and where per-brief token counts and source diagnostics are missing.
+- The worked example in `tools/stair-elevations/` follows one stair from the floor plan and height checks to two sections and the 3D preview. It shows which heights change when one floor moves (card AF102).
+- Nightly opens or updates one `flaky` issue with run links when a Playwright case passes only on retry in at least three distinct runs within 14 days. Nightly writes up to 20 such issues per run and warns if more qualify.
+- The [analysis guide](docs/analysis.md#where-does-the-walk-to-the-bedroom-first-fail) uses seven small plans to show how to check a chosen route from the entrance to a bedroom, including when the readings can only narrow down where the walk falls short.
 - `archlang fix <file> --refactor relative-room:<id>` can replace a room's literal `at (x,y)` with an exact relation such as `right-of hall align top` (AF16). It requires no level blocks and exactly one earlier reference eligible for a provenance hint. Strip members and polygons do not count. Only the room's placement and the two corresponding counts in `describe().freedom` may change. Even a shifted lint span prevents the write.
 - Contributors can run an offline smoke test of the built MCP server over stdio and [look up the tests that pin each part of the CI workflow](docs/agents/ci-pins.md).
 - The checkout example [`window-pages.ts`](scripts/dxf-receiver/WINDOW-PAGES.md) links a ground-floor window across three HTML sheets. It checks the destination against the plan, north elevation and schedule, and can print the drawing numbers without links.
@@ -27,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Plan JSON now reports `opening host` when the exported wall category matches the demolished wall's id (such as `exterior`) and the compiler would reject the opening on import.
 - Early guard reports name the PRs that introduced conflicting path spellings. A scan with merge conflicts still reports failures in other files and lists the files it could not judge. It cannot mark a previous failure as passing.
 - `sync:main --json` marks deleted import targets with `[deleted]`. `check:quick` also looks for tests that still import a deleted or renamed module or read a removed file.
 - In the repository only: `check:quick` gives calibrated source scans priority even below one second. The scanner limits stay at 36 files and 55 charged seconds.

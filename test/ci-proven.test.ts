@@ -562,6 +562,7 @@ const STEP_IFS: Record<string, string> = (() => {
   const recordsPush = "needs.changes.outputs.records_push == 'true'";
   const docsLeg = "env.FULL_CI != 'true'"; // node-22 only: a full run covers these in other jobs
   const lastShard = "matrix.shard == 7"; // once per run; test/sequencer.test.ts pins 7 as the last shard
+  // Read and upload retry results on every full leg, including after failed specs.
   const flaky = gh("always() && env.FULL_CI == 'true'");
   const hit = (id: string, op: string) => `env.FULL_CI == 'true' && steps.${id}.outputs.cache-hit ${op} 'true'`;
   const chromium = (job: string) => ({
@@ -619,6 +620,7 @@ const STEP_IFS: Record<string, string> = (() => {
       "!cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && steps.mcp-worker.outcome == 'success' && matrix.shard == 3",
     ),
     "e2e-playground-chromium: Flaky tests": flaky,
+    "e2e-playground-chromium: Upload flaky cases": flaky,
     "e2e-playground-chromium: Upload Playwright report": "failure()",
     "e2e-playground-engines: Install Firefox and WebKit (browsers + system deps)": hit("pw-cache-engines", "!="),
     "e2e-playground-engines: Install Firefox and WebKit system deps only (cached browsers)": hit(
@@ -626,6 +628,7 @@ const STEP_IFS: Record<string, string> = (() => {
       "==",
     ),
     "e2e-playground-engines: Flaky tests": flaky,
+    "e2e-playground-engines: Upload flaky cases": flaky,
     "e2e-playground-engines: Upload Playwright report": "failure()",
     "e2e-playground: Every Playground E2E job passed": "always()",
     ...chromium("check-3d-pass"),
@@ -633,6 +636,7 @@ const STEP_IFS: Record<string, string> = (() => {
     "check-3d: Both check:3d passes passed": "always()",
     ...chromium("e2e-docs-shard"),
     "e2e-docs-shard: Flaky tests": flaky,
+    "e2e-docs-shard: Upload flaky cases": flaky,
     "e2e-docs-shard: Upload Playwright report": "failure()",
     "e2e-docs: Both docs E2E shards passed": "always()",
   };
@@ -736,7 +740,7 @@ describe("ci.yml and the proof agree", () => {
     expect(checkNames(jobs.get("bench") as Job)).toEqual(INFORMATIONAL_JOBS);
   });
 
-  it("no gating step is lenient: the only `continue-on-error` steps are the fail-open proof, push range and early Windows pick, the bench comment and the durations upload", () => {
+  it("no gating step is lenient: the only `continue-on-error` steps are the fail-open proof, push range and early Windows pick, the bench comment and the duration and flaky case uploads", () => {
     const lenientSteps = [...jobs.values()].flatMap((j) =>
       j.steps.filter((s) => s["continue-on-error"] !== undefined).map((s) => `${j.id}: ${s.name ?? s.uses}`),
     );
@@ -747,6 +751,9 @@ describe("ci.yml and the proof agree", () => {
       "changes: Check out the push scripts",
       "changes: Classify the changed paths",
       "changes: Did a train PR's full run already prove this commit?",
+      "e2e-docs-shard: Upload flaky cases",
+      "e2e-playground-chromium: Upload flaky cases",
+      "e2e-playground-engines: Upload flaky cases",
       "node-22-tests: Upload the shard's per-file durations",
     ]);
     // The classification is lenient on a push only: a PR's failed classification still fails `changes`.
