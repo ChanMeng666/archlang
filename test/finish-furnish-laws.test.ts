@@ -1,5 +1,6 @@
 /** furnish laws — never worse, pure insertion, scope, named (issue #370), several uses, the default run furnishes first, the fixpoint on a room judged again (RM9.234). Split out of `finish-furnish.test.ts` (FT3c). */
 
+import { checkedKitchen } from "./helpers/finish-kitchen.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { roomUses } from "../src/analyze/room-uses.js";
@@ -523,5 +524,67 @@ suite("furnish law — fixpoint: a room left empty on a plan a later room change
     expect(r.changed).toBe(true);
     expect(r.checks).toBeLessThanOrEqual(furnishCheckBound(r.rooms));
     expect(furnishStage(r.source, {}, measure).changed).toBe(false);
+  });
+});
+
+suite("furnish law — the room edge names the run in either direction", () => {
+  // Each wall is deliberately drawn backwards. Putting the window at the other end mirrors
+  // the candidates, independently of the edge's direction in the wall statement.
+  for (const [edge, points, rotate] of [
+    ["top", "(4900,300) (700,300)", 0],
+    ["right", "(4900,4500) (4900,300)", 90],
+    ["bottom", "(4900,4500) (700,4500)", 180],
+    ["left", "(700,4500) (700,300)", 270],
+  ] as const)
+    for (const mirror of [false, true])
+      it(`${edge}, window at the ${mirror ? "start" : "end"}`, async () => {
+        const src = `plan "Hand" {
+  units mm
+  room id=k at (700,300) size 4200x4200 uses kitchen
+  wall exterior thickness 200 { ${points} }
+  window on k.${edge} at 400 from ${mirror ? "start" : "end"} width 600
+}`;
+        const r = await checkedKitchen(src);
+        const words = ["kitchen_sink", "counter", "stove", "counter", "fridge"];
+        const offsets = [400, 1100, 1700, 2300, 2900].map((n) => (mirror ? 4200 - n : n));
+        expect(r.changes.map((c) => c.text)).toEqual(
+          words.map((w, i) => `furniture ${w} against k.${edge} offset ${offsets[i]} in k`),
+        );
+        // Check the resolved rectangle and orientation too. The sink is 800 wide and the
+        // fridge 650 deep, so a swapped dimension cannot pass even for a quarter turn.
+        const ir = resolvePlan(r.source, {}).ir!;
+        const pieces = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
+        expect(pieces).toHaveLength(5);
+        for (const [i, f] of pieces.entries()) {
+          const along = i === 0 ? 800 : 600;
+          const depth = i === 4 ? 650 : 600;
+          const start = offsets[i]! - along / 2;
+          const x = edge === "left" ? 800 : edge === "right" ? 4800 - depth : 700 + start;
+          const y = edge === "top" ? 400 : edge === "bottom" ? 4400 - depth : 300 + start;
+          expect(f.at).toEqual({ x, y });
+          expect(f.rotate ?? 0).toBe(rotate);
+          expect(f.size).toEqual(rotate % 180 ? { w: depth, h: along } : { w: along, h: depth });
+        }
+      });
+
+  it("places the kitchen before the living furniture and leaves an occupied room intact", async () => {
+    const src = `plan "Shared" {
+  units mm
+  room id=k at (0,0) size 8000x6000 label "厨房" uses kitchen living
+  walls from rooms exterior 200 partition 100
+  door on k.bottom at center width 900 swing into k
+  window on k.left width 1200
+}`;
+    const r = await checkedKitchen(src);
+    expect(r.changes.slice(0, 5).map((c) => c.text.split(" ")[1])).toEqual([
+      "kitchen_sink",
+      "counter",
+      "stove",
+      "counter",
+      "fridge",
+    ]);
+    expect(r.changes[5]?.text).toContain("sofa in k anchor");
+    const occupied = src.replace("  door", "  furniture plant at (1000,1000) size 400x400 in k\n  door");
+    expect((await checkedKitchen(occupied)).source).toBe(occupied);
   });
 });
