@@ -82,6 +82,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PNG checks the pixel limit after zooming the fractional viewport. A width and scale that round a side to zero now give an argument error with advice to increase them.
 - DXF keeps shallow arcs joined to wall caps and door openings, omits the outlines of window masks, and gives a marked exterior wall priority over an equal-thickness partition in the same fill group when exporting the load-bearing layer. This applies to existing, new and demolished walls.
 - In DXF, whole-millimetre automatic wall thicknesses follow edits to the dimension points. Authored text and fractional readings retain their overrides.
+- Editor rename checks whether changing a placed room's full id would change its inferred use when the label is missing or empty. It skips comments in furniture and keep segment references and handles 32,768-letter binding names in unfinished plans.
+- Editor completion keeps room ids local to components and storeys even when a header lacks a name or number. It offers room and wall ids after conditional expressions. Loop and branch variables stay in their bodies after a rejected statement. Completion and signature help prefer the inner function in nested blocks.
+- The editor suggests `height` and `level` at plan level and explains them on hover. Inside a `zone` missing its id, signature help recognizes consecutive component calls and hover distinguishes furniture `in` from loop `in`.
 
 ## [1.80.0] - 2026-12-27
 

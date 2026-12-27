@@ -30,6 +30,79 @@ const SRC = [
 const at = (needle: string, plus = 1): number => SRC.indexOf(needle) + plus;
 
 describe("T5.3 — hover", () => {
+  it("documents plan height and storeys, and distinguishes room placement from iteration", () => {
+    const src = `plan "P" {
+height 3000
+level 1 {
+room id=bay at (0,0) size 3000x3000
+furniture chair in bay centered size 400x400
+for i in 0..2 { furniture chair at (500+i*1000,500) size 400x400 in bay }
+}
+}`;
+    expect(compile(src).errors).toEqual([]);
+    const items = completion(src, src.indexOf("height"));
+    for (const [word, doc] of [
+      ["height", "default floor-to-floor"],
+      ["level", "One storey"],
+    ] as const) {
+      expect(hover(src, src.indexOf(word))?.contents).toContain(doc);
+      expect(items.find((i) => i.label === word)).toMatchObject({ kind: "keyword", doc: expect.stringContaining(doc) });
+      expect(completion(src, src.indexOf("room id")).some((i) => i.label === word)).toBe(false);
+    }
+    expect(hover(src, src.indexOf("in bay"))?.contents).toContain("positions and owns");
+    const partial = src.slice(0, src.indexOf(" centered"));
+    expect(hover(partial, partial.indexOf("in bay"))?.contents).toContain("positions and owns");
+    expect(hover(src, src.lastIndexOf("in bay"))?.contents).toContain("owns the fixture");
+    expect(hover(src, src.indexOf("in 0"))?.contents).toContain("loop variable");
+    const wall = 'plan "P" { wall id=level exterior thickness 200 height 900 { (0,0) (4000,0) } }';
+    expect(compile(wall).errors).toEqual([]);
+    expect(hover(wall, wall.indexOf("level"))).toBeNull();
+    expect(hover(wall, wall.indexOf("height"))).toBeNull();
+  });
+
+  it.each(["wall id=w exterior thickness 200", "strip right at (0,0) gap 0", "level 1"])(
+    "does not describe a partial %s height as the plan default",
+    (prefix) => {
+      const start = `plan "P" {\r\n${prefix} height`;
+      for (const src of [start, `${start} # typing\r\n}`]) expect(hover(src, start.length)).toBeNull();
+      const setting = 'plan "P" {\r\nheight';
+      expect(hover(setting, setting.length)?.contents).toContain("default floor-to-floor");
+    },
+  );
+
+  it.each(["chair at (0,0)", "id=desk chair against bay.top", "chair id=c against wall shell"])(
+    "describes ownership after an unfinished furniture %s",
+    (placed) => {
+      const start = `plan "P" { level 1 { furniture ${placed} size 400x400 in`;
+      for (const src of [start, `${start} bay } }`, `${start} # bay\r\n}`]) {
+        const doc = hover(src, start.length)?.contents;
+        expect(doc).toContain("declares the room that owns the fixture");
+        expect(doc).not.toMatch(/centered|anchor|loop/);
+      }
+    },
+  );
+
+  it("recovers the meaning of in inside an indented zone missing its id", () => {
+    const zone = 'plan "P" {\r\nzone "West wing" {\r\n  ';
+    for (const [prefix, meaning] of [
+      ["furniture chair", "positions and owns"],
+      ["furniture id=seat chair at (500,500) size 400x400", "declares the room"],
+      ["furniture chair against bay.top\r\n    ", "declares the room"],
+      ["furniture chair in bay centered size 400x400\r\n  for i", "loop variable"],
+    ] as const) {
+      const start = `${zone}${prefix} in`;
+      for (const src of [start, `${start} bay\r\n}\r\n}`])
+        expect(hover(src, start.length)?.contents).toContain(meaning);
+    }
+  });
+
+  it("does not take an id for a placement keyword", () => {
+    for (const fixture of ["id=at chair", "chair id=against"]) {
+      const src = `plan "P" { furniture ${fixture} in`;
+      expect(hover(src, src.length)?.contents).toContain("positions and owns");
+    }
+  });
+
   it("shows an element signature + docs for a keyword", () => {
     const h = hover(SRC, at("room at"));
     expect(h).not.toBeNull();
@@ -360,6 +433,97 @@ describe("rename reaches a block stair's winders (RM9.458)", () => {
 });
 
 describe("T5.3 — signature help", () => {
+  it("uses the callee's definition through shadowing, even just after a comma in a partial call", () => {
+    const start = `plan "P" {
+let f(a) = a
+if true { let f(x,y) = x+y room at (0,0) size f(1000,`;
+    const src = `${start}2000) x 3000 }
+let width = f(1200)
+}`;
+    expect(compile(src).errors).toEqual([]);
+    expect(definition(src, src.indexOf("f(1000"))?.start).toBe(src.indexOf("f(x,y)"));
+    for (const text of [src, start, `${start} } }`])
+      expect(signatureHelp(text, start.length)).toEqual({
+        label: "let f(x, y)",
+        params: ["x", "y"],
+        activeParameter: 1,
+      });
+    expect(signatureHelp(src, src.indexOf("1200"))?.label).toBe("let f(a)");
+  });
+
+  it("distinguishes same-named component and function calls in both namespaces during recovery", () => {
+    const head = `plan "P" {
+component f(w) { column at (0,0) size w x w }
+let f(x,y) = x+y
+`;
+    for (const [call, rest, label] of [
+      ["let width = f(1000,", "2000)", "let f(x, y)"],
+      ["f(", "200)", "component f(w)"],
+      ["place f(", "200) as east at (0,0)", "component f(w)"],
+    ]) {
+      const partial = head + call;
+      const src = `${partial}${rest}\n}`;
+      expect(compile(src).errors).toEqual([]);
+      expect(signatureHelp(src, partial.length)?.label).toBe(label);
+      expect(signatureHelp(partial, partial.length)?.label).toBe(label);
+    }
+  });
+
+  it("keeps the component signature in a zone missing its id", () => {
+    const start = 'plan "P" { component hut(a,b) { column at (0,0) size a x b }\r\nzone "West wing" { hut(100,';
+    for (const prefix of [start, start.replace("{ hut(100,", "{ hut(300,400) hut(100,")])
+      for (const src of [prefix, `${prefix}200) } }`, `${prefix} # next\r\n}`])
+        expect(signatureHelp(src, prefix.length)).toEqual({
+          label: "component hut(a, b)",
+          params: ["a", "b"],
+          activeParameter: 1,
+        });
+  });
+
+  it.each([
+    ["hut", "let hut(n) = n", "let hut(n)"],
+    ["floor", "", "floor(x) → number"],
+  ])("keeps %s in the component namespace after a malformed zone header", (name, declaration, expression) => {
+    const head = `plan "P" { component ${name}(w,h) {} ${declaration}\r\n`;
+    const statement = `${head}zone "West wing" { ${name}(1,`;
+    const value = `${head}let n = ${name}(1`;
+    expect(signatureHelp(statement, statement.length)?.label).toBe(`component ${name}(w, h)`);
+    expect(signatureHelp(value, value.length)?.label).toBe(expression);
+  });
+
+  it("distinguishes a second zone statement from a call inside its arguments", () => {
+    const head = 'plan "P" { component hut(a,b) {} let hut(n) = n  zone "West wing" { hut(1,2)';
+    for (const gap of [" ", " # hut(1,2)\r\n  "]) {
+      const start = `${head}${gap}hut(3,`;
+      for (const src of [start, `${start}4) } }`])
+        expect(signatureHelp(src, start.length)).toEqual({
+          label: "component hut(a, b)",
+          params: ["a", "b"],
+          activeParameter: 1,
+        });
+      const inner = `${start}hut(4`;
+      expect(signatureHelp(inner, inner.length)?.label).toBe("let hut(n)");
+    }
+  });
+
+  it("completes the nearest visible function before a partial or complete call", () => {
+    const start = 'plan "P" { let f(a) = a\r\nif true { let f(x,y) = x+y room at (0,0) size ';
+    const full = `${start}f(1000,2000) x 3000 } let n = f(5) }`;
+    const details = (src: string, at: number) =>
+      completion(src, at)
+        .filter((c) => c.label === "f")
+        .map((c) => c.detail);
+    for (const src of [start, `${start}f(1000,`, full]) expect(details(src, start.length)).toEqual(["let f(x, y) = …"]);
+    expect(details(full, full.indexOf("f(5)"))).toEqual(["let f(a) = …"]);
+  });
+
+  it("ignores sibling and later bindings in a partial expression", () => {
+    const head = 'plan "P" { if true { let f(a) = a }\nlet width = f(';
+    expect(signatureHelp(head, head.length)).toBeNull();
+    const src = `${head}\nlet f(x,y) = x+y\n}`;
+    expect(signatureHelp(src, head.length)).toBeNull();
+  });
+
   it("describes a component call and tracks the active argument", () => {
     const sig0 = signatureHelp(SRC, SRC.indexOf("bed(300") + 4);
     expect(sig0!.label).toContain("bed(x, y)");
@@ -412,6 +576,53 @@ describe("completion offers nothing where nothing can be written (RM9.561)", () 
 });
 
 describe("completion lists what the block binds (RM9.560)", () => {
+  it.each(["", "let i = 2\n"])("binds the loop name in its body only, after %j", (outer) => {
+    const src = `plan "P" {
+${outer}let n = 2
+for i in 0..n { column at (i*1000,0) size 200x200 }
+}`;
+    const variables = (at: number) =>
+      completion(src, at)
+        .filter((c) => c.kind === "variable")
+        .map((c) => c.detail);
+    expect(compile(src).errors).toEqual([]);
+    const before = outer ? ["let i = …", "let n = …"] : ["let n = …"];
+    expect(variables(src.indexOf("..n") + 2)).toEqual(before);
+    expect(variables(src.indexOf("{ column"))).toEqual(before);
+    expect(variables(src.indexOf("i*"))).toContain("for i in …");
+    expect(variables(src.indexOf("}\n") + 1)).toEqual(before);
+    const codes = compile(src.replace("..n", "..i")).diagnostics.map((d) => d.code);
+    expect(codes).toEqual(outer ? [] : ["E_UNKNOWN_REF"]);
+  });
+
+  it.each([
+    "strip right at (0,0) gap 0 height 3000 { room id=r size 3000 }",
+    "level 1 {}",
+    "section A (0,0)->(1000,0) look north",
+    "show route exit",
+    "sheet text {}",
+  ])("keeps the parsed loop boundaries around a rejected %s", (rejected) => {
+    const head = 'plan "P" { for i in 0..2 {';
+    const partial = `${head} ${rejected}\r\n  `;
+    const full = `${partial}column at (i,0) size 200x200 } }`;
+    const has = (src: string, at: number) => completion(src, at).some((c) => c.detail === "for i in …");
+    expect(has(full, full.indexOf("0..2"))).toBe(false);
+    expect(has(full, head.length)).toBe(true);
+    expect(has(full, full.indexOf("i,0"))).toBe(true);
+    expect(has(full, full.lastIndexOf("}"))).toBe(false);
+    expect(has(partial, partial.length)).toBe(true);
+  });
+
+  it("distinguishes braces in the iterable from an empty or unfinished loop body", () => {
+    const head = 'plan "P" { for i in if true { [0,1] } else { [] } {';
+    for (const src of [`${head} } }`, `${head}   `, `${head} if true {}   `]) {
+      const has = (at: number) => completion(src, at).some((c) => c.detail === "for i in …");
+      expect(has(src.indexOf("[0"))).toBe(false);
+      expect(has(head.length)).toBe(true);
+      expect(has(src.length)).toBe(!src.endsWith("}"));
+    }
+  });
+
   const room = "room id=r at (0,0) size 3000x3000";
   it.each([
     ["component", "component hut() { room at (0,0) size w| x 3000 }\nlet w = 3000\nhut()", "w", "variable"],
@@ -513,6 +724,23 @@ describe("completion lists what the block binds (RM9.560)", () => {
         expect.objectContaining({ label: "W", kind: "variable" }),
       );
       expect(completion(src, "plan".length).map((i) => i.label)).not.toContain("W");
+    },
+  );
+
+  it.each(["sheet text {}", "level 1 {}", "show route exit"])(
+    "uses the parsed if and else braces after a rejected %s",
+    (rejected) => {
+      const left = `plan "T" { if true { let leftName = 1 ${rejected}\r\n  `;
+      const right = `${left}} else { let rightName = 2 ${rejected}\r\n  `;
+      const full = `${right}} }`;
+      const names = (src: string, offset: number) =>
+        completion(src, offset)
+          .filter((c) => c.kind === "variable")
+          .map((c) => c.label);
+      for (const src of [left, full]) expect(names(src, left.length)).toEqual(["leftName"]);
+      for (const src of [right, full]) expect(names(src, right.length)).toEqual(["rightName"]);
+      expect(names(full, left.length + 1)).toEqual([]);
+      expect(names(full, right.length + 1)).toEqual([]);
     },
   );
 
