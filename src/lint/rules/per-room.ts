@@ -94,7 +94,7 @@ export const areaM2 = (r: RRoom): number => roundArea(roomAreaMm2(r));
  * profiles compare whole mm², even when the outline stands in for missing net area.
  */
 function areaForLimit(mm2: number, byNet: boolean): number {
-  return byNet ? roundArea(mm2, 1_000_000) : Math.round((mm2 / 1_000_000) * 100) / 100;
+  return byNet ? roundArea(mm2, 1_000_000) : roundArea(mm2 / 1_000_000, 100, "m2");
 }
 
 /** Why a room's net area is omitted under the storey's meter (`netAreaOmission`), or `null`. */
