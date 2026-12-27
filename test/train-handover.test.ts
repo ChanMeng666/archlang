@@ -166,6 +166,14 @@ describe("train.yml", () => {
     expect(push).toContain("(inputs.mode == 'build' && needs.build.result == 'success' && !inputs.dry_run)");
   });
 
+  it("warns that drift executes generated sources imported by the manifest", () => {
+    const manifest = readFileSync(join(ROOT, "src", "manifest.ts"), "utf8");
+    for (const name of ["context-size", "spec-topics"]) {
+      expect(manifest).toContain(`from "./${name}.js"`);
+      expect(yml.slice(0, yml.indexOf("name: Merge train"))).toContain(`src/${name}.ts`);
+    }
+  });
+
   it("the build job cannot read the token and may only read", () => {
     expect(build).not.toMatch(/secrets\b|environment:|TRAIN_TOKEN|: write/);
     // The workflow's own `env` reaches both jobs.
@@ -174,6 +182,12 @@ describe("train.yml", () => {
     expect(build).toContain("TRAIN_NODE_MODULES: container");
     expect(build).toContain('--hand-over "$RUNNER_TEMP/handover"');
     expect(build).not.toMatch(/--open|--land|--abandon/);
+  });
+
+  it("bounds the two gh commands the workflow itself runs", () => {
+    const calls = body.split("\n").filter((line) => /\bgh (?:api|auth) /.test(line));
+    expect(calls).toHaveLength(2);
+    for (const line of calls) expect(line.trim()).toMatch(/^timeout -k 5s 60s gh /);
   });
 
   it("the job with the token runs none of the members' code", () => {
