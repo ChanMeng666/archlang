@@ -216,16 +216,10 @@ export const dimOverlap: LintRule = {
     const meet = (a: Band, b: Band): boolean => near(a, b) && parallel(a, b) && collide(a, b, back, fore);
     const out: Diagnostic[] = [];
     const seen = new Set<string>();
-    const drawnBy = byStatement(dims);
-    // The same edit can move several bands, even across placements. Only a single-use
-    // statement can independently seek a farther tier. Shared ones retain the proof below.
-    const counts = new Map<string, number>();
-    for (const dm of dims) {
-      if (!dm.span) continue;
-      const key = dimKey(dm);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    const shared = (b: Band) => counts.get(b.key)! > 1 || ctx.building.sharedDims?.has(b.key);
+    // A single edit moves every copy, even across placements. Count the zero-offset
+    // and degenerate copies too: if one does not need the edit, it cannot be shared.
+    const drawnBy = byStatement(dims, dimKey);
+    const shared = (b: Band) => drawnBy.get(b.key)!.length > 1 || ctx.building.sharedDims?.has(b.key);
     const size = { back, fore, step };
     const reserved: Band[] = [];
     const search = storeyAllowance(ctx.building.planSteps);
@@ -256,7 +250,7 @@ export const dimOverlap: LintRule = {
     /** The first dimension each one is drawn over. */
     const over = new Map<RDim, Band>();
     /** The reports whose fix may bump several dimensions, held until every pair is read. */
-    const bumps: { d: Diagnostic; later: Band; offset: number }[] = [];
+    const bumps = new Map<string, { offset: number | null; reports: Diagnostic[] }>();
     for (let i = 0; i < bands.length; i++) {
       for (let j = i + 1; j < bands.length; j++) {
         const a = bands[i]!;
@@ -296,65 +290,48 @@ export const dimOverlap: LintRule = {
           ...(newOffset === null ? {} : fixesFrom(dimBumpFix(later.dm, newOffset))),
         };
         out.push(d);
-        if (d.fixes && shared(later)) bumps.push({ d, later, offset: newOffset! });
+        if (d.fixes && shared(later)) {
+          const group = bumps.get(later.key);
+          if (!group) bumps.set(later.key, { offset: newOffset, reports: [d] });
+          else {
+            if (group.offset !== newOffset) group.offset = null;
+            group.reports.push(d);
+          }
+        }
       }
     }
-    // One `offset` bumps every dimension the statement draws (RM9.538): right only where each of them
-    // needs that same offset, and at it stands clear of every other statement's dimension and of any
-    // sibling it did not meet before. Another storey's or placement's are not seen here, so a
-    // statement that draws one is read too, unless nothing else can draw from it.
-    const bumped = (b: Band, offset: number): Band | null => {
-      const sign = offsetSign(ctx, b.dm);
-      return sign === null ? null : movedBand(b, sign * offset);
-    };
+    // One proposal per source statement (RM9.538). Disagreeing edits are already
+    // refused by reconcileSharedFixes. Compare siblings with each other once, then
+    // reserve them together so no placement pays again for all of its own siblings.
     const bandOf = new Map(bands.map((b) => [b.dm, b]));
-    // The one offset every report of a statement asks for, `null` where they differ. Those fixes are not
-    // the same, so `reconcileSharedFixes` drops them unread: a statement is moved to one offset at most.
-    const asked = new Map<string, number | null>();
-    for (const { later, offset } of bumps)
-      asked.set(
-        later.key,
-        (asked.get(later.key) ?? offset) === offset && asked.get(later.key) !== null ? offset : null,
-      );
-    // Build the moves once per statement, without copying all unrelated bands into every list.
-    const reads = new Map<string, Moved[]>();
-    const readOf = (key: string, offset: number): Moved[] => {
-      let r = reads.get(key);
-      if (!r) {
-        r = [];
-        for (const was of bands) {
-          const now = was.key === key ? bumped(was, offset) : null;
-          if (now) r.push({ was, now, dx: now.mid.x - was.mid.x, dy: now.mid.y - was.mid.y });
-        }
-        reads.set(key, r);
-      }
-      return r;
-    };
-    for (const { d, later, offset } of bumps) {
-      if (asked.get(later.key) === null) continue;
-      const drawn = drawnBy.get(later.report)!;
+    for (const [key, { offset, reports }] of bumps) {
+      if (offset === null) continue;
+      const drawn = drawnBy.get(key)!;
       const needs = (dm: RDim): boolean => {
         const other = over.get(dm);
         const sign = offsetSign(ctx, dm);
         return other !== undefined && sign !== null && retier(bandOf.get(dm)!, other, size, sign) === offset;
       };
       if (!drawn.every(needs)) {
-        unfitForAll.set(d, "they do not all need the same edit");
+        unfitForAll.set(reports[0]!, "they do not all need the same edit");
         continue;
       }
-      // Pay for the reservation checks and both list entries before collecting this placement.
+      // Pay for the reservation checks and both list entries before building any moves.
       if (!search.take(drawn.length * (2 + reserved.length))) {
-        delete d.fixes;
-        d.hints = ["No free tier was verified. Move the dimensions to clear margins or give them separate offsets."];
+        for (const d of reports) {
+          delete d.fixes;
+          d.hints = ["No free tier was verified. Move the dimensions to clear margins or give them separate offsets."];
+        }
         continue;
       }
-      const siblings = readOf(later.key, offset);
-      const accepted: Band[] = [];
-      const clears = (dm: RDim): boolean => {
-        const own = siblings.find((m) => m.was.dm === dm)!;
-        const blocks = (b: Band) => b.key !== later.key && meet(own.now, b);
-        if (bands.some(blocks) || reserved.some(blocks)) return false;
-        accepted.push(own.now);
+      const siblings: Moved[] = drawn.map((dm) => {
+        const was = bandOf.get(dm)!;
+        const now = movedBand(was, offsetSign(ctx, dm)! * offset);
+        return { was, now, dx: now.mid.x - was.mid.x, dy: now.mid.y - was.mid.y };
+      });
+      const clears = (own: Moved): boolean => {
+        if (bands.some((b) => b.key !== key && meet(own.now, b))) return false;
+        if (reserved.some((b) => meet(own.now, b))) return false;
         // Two that go the same way as far stand to each other as they did.
         return siblings.every(
           (m) =>
@@ -363,11 +340,11 @@ export const dimOverlap: LintRule = {
             meet(own.was, m.was),
         );
       };
-      if (!drawn.every(clears)) {
-        d.hints = ["Move these dimensions to clear margins or give them separate offsets."];
-        unfitForAll.set(d, "that edit would draw one of them over another dimension");
+      if (!siblings.every(clears)) {
+        for (const d of reports) d.hints = ["Move these dimensions to clear margins or give them separate offsets."];
+        unfitForAll.set(reports[0]!, "that edit would draw one of them over another dimension");
       } else {
-        for (const b of accepted) reserved.push(b);
+        for (const m of siblings) reserved.push(m.now);
       }
     }
     if (search.refused.has("plan-budget")) ctx.skip("plan-budget");
@@ -688,14 +665,15 @@ function reportKey(dm: RDim): string {
   return dm._instance === undefined ? stmt : `${stmt}@${dm._instance}`;
 }
 
-/** The dims each {@link reportKey} draws. */
-function byStatement(dims: readonly RDim[]): Map<string, RDim[]> {
+/** Dimensions drawn per report (one placement) or per edit (all placements). */
+function byStatement(dims: readonly RDim[], key = reportKey): Map<string, RDim[]> {
   const out = new Map<string, RDim[]>();
   for (const dm of dims) {
     if (!dm.span) continue;
-    const g = out.get(reportKey(dm));
+    const k = key(dm);
+    const g = out.get(k);
     if (g) g.push(dm);
-    else out.set(reportKey(dm), [dm]);
+    else out.set(k, [dm]);
   }
   return out;
 }
