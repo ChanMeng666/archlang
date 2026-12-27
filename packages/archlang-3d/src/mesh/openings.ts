@@ -493,14 +493,24 @@ function bareEnds(o: Opening, t: number, head: number, walls: BoxTree<Body>): [s
     return found;
   };
   const end = (k: 0 | 1): string | null => {
-    const support = at(k, MM, 0);
-    if (support.length === 0) return "no wall";
     if (o.jambForm === "parallel") {
-      // The host curves through the straight frame's side probes. Check the
-      // jamb itself for a crossing wall, including a return on just one face.
-      const other = [...support, ...at(k, MM, t / 3), ...at(k, MM, -t / 3)].find((b) => b.id !== o.host);
+      // Probe just beyond the two actual ends of the jamb. A chord crosses
+      // the band obliquely, so half the thickness may still be inside it.
+      let lo = Infinity,
+        hi = -Infinity;
+      for (const p of o.cut) {
+        const [u, v] = toFrame(o, p);
+        if (Math.abs(u - k * f.w) > EDGE_UM) continue;
+        lo = Math.min(lo, v);
+        hi = Math.max(hi, v);
+      }
+      if (!(lo < hi)) return "no wall";
+      const support = at(k, MM, (lo + hi) / 2);
+      if (!support.length) return "no wall";
+      const other = [...support, ...at(k, MM, hi + FACE_UM), ...at(k, MM, lo - FACE_UM)].find((b) => b.id !== o.host);
       return other ? `wall ${other.id}` : null;
     }
+    if (!at(k, MM, 0).length) return "no wall";
     const reach = t / 2 + FACE_UM;
     // A side a little off square starts a little further on there than at the jamb.
     const within = reach * LEADS_ON + MM;

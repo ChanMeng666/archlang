@@ -25,16 +25,37 @@ describe("an opening across two arcs of different radius", () => {
       for (const shell of n.shells) {
         const radii: number[] = [];
         for (let k = 0; k < shell.positions.length; k += 3) {
-          const r = Math.hypot(shell.positions[k]! / 1000 - 8500, shell.positions[k + 1]! / 1000 - 7000);
+          const r = Math.hypot(shell.positions[k]! / 1000 - 8500, shell.positions[k + 2]! / 1000 - 7000);
           radii.push(r);
         }
-        expect(Math.min(...radii)).toBeCloseTo(2400, 0);
-        expect(Math.max(...radii)).toBeCloseTo(3600, 0);
+        // The mesh tessellates the faces with a 2 mm chord tolerance.
+        expect(Math.abs(Math.min(...radii) - 2400)).toBeLessThan(2.001);
+        expect(Math.abs(Math.max(...radii) - 3600)).toBeLessThan(2.001);
       }
     }
     expect(
       [...new Set(mesh.nodes.filter((n) => n.kind === "opening" && n.part === "lining").map((n) => n.id))].sort(),
     ).toEqual(["p_n", "p_ne", "p_nw", "p_s", "p_se", "p_sw"]);
+  });
+
+  it("keeps the head on both faces at midspan as well as at its ends", () => {
+    const p = adaptPlan(
+      'plan "P" { units mm wall id=w exterior thickness 200 { (-3000,0) arc (3000,0) radius 3000 cw } opening id=o on w at 50% width 2000 head 2100 }',
+    );
+    if (!p.ok) throw new Error(JSON.stringify(p));
+    const shells = buildMesh(p.scene).nodes.find((n) => n.id === "o" && n.part === "lining")!.shells;
+    expect(shells).toHaveLength(3);
+    const head = shells.find((s) => s.positions.every((v, i) => i % 3 !== 1 || v > 2000000))!;
+    const middle: number[] = [];
+    for (let i = 0; i < head.positions.length; i += 3) {
+      const x = head.positions[i]! / 1000,
+        y = head.positions[i + 2]! / 1000;
+      const r = Math.hypot(x, y);
+      expect(Math.min(Math.abs(r - 2900), Math.abs(r - 3100))).toBeLessThan(2.001);
+      if (Math.abs(x) < 200) middle.push(r);
+    }
+    expect(middle.some((r) => r > 3098)).toBe(true);
+    expect(middle.some((r) => r < 2901)).toBe(true);
   });
 
   // Radius 2900 then 6000, and the other way round: the skin stood at the outer face, then at the inner one.
