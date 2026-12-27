@@ -110,6 +110,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
+- `dims auto` can wrap a long list of wall thicknesses between numbers when a group is too wide for one row. The group name appears only on the first row.
+- In the repository only: The courtyard house and library examples explain why removing zones removes subtotals from the room schedule.
 
 ## [1.80.0] - 2026-12-27
 

@@ -328,6 +328,32 @@ suite("zone — the grouped ROOM SCHEDULE", () => {
   zone e "East" { room id=b at (4000,0) size 4000x3000 label "B" }
 }`;
 
+  it.each(["courtyard-house", "library"])("%s explains the subtotals its zones draw (RM9.658)", (name) => {
+    const src = readFileSync(`examples/${name}.arch`, "utf8");
+    // Both examples have three flat zone blocks, each with its closing brace at the same indent.
+    let inside = false;
+    const plain = src
+      .split("\n")
+      .filter((line) => {
+        if (line.startsWith("  zone ")) inside = true;
+        else if (inside && line === "  }") inside = false;
+        else return true;
+        return false;
+      })
+      .join("\n");
+    const grouped = compile(src);
+    const flat = compile(plain);
+    expect(grouped.errors).toEqual([]);
+    expect(flat.errors).toEqual([]);
+    expect(describe(plain).rooms).toEqual(describe(src).rooms);
+    expect(grouped.svg.match(/SUBTOTAL/g)).toHaveLength(3);
+    expect(flat.svg).toContain("ROOM SCHEDULE");
+    expect(flat.svg).not.toContain("SUBTOTAL");
+    const header = src.slice(0, src.indexOf("\nplan "));
+    expect(header).toMatch(/subtotal/i);
+    expect(header).not.toContain("byte-identical");
+  });
+
   it("draws an UNZONED schedule byte-identically to before", () => {
     // The fixture the schedule suite already pins, recompiled here so a regression in the
     // grouped path cannot slip through as "the grouped table looks fine".

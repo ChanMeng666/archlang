@@ -21,13 +21,9 @@
 # and `w_court_w` reports `"facing": "east"`, `w_court_e` reports `"facing": "west"` —
 # each looking ACROSS the courtyard, which is what someone standing at them sees.
 #
-# ZONES. `zone living { … }`, `zone private { … }` and `zone service { … }` group the
-# room statements into wings. A zone has ZERO geometry: every statement inside resolves
-# exactly as if the wrapper were deleted, same coordinates, same ids, byte-identical
-# drawing. Membership is DECLARED, never inferred from where a room happens to sit —
-# which is why the schedule below can carry a subtotal per wing that no amount of
-# looking at the drawing could have derived. `arch describe --json --select zones` rolls
-# the areas up; `--zone private` reads one wing on its own.
+# ZONES. Each `zone` groups rooms into a wing. Removing the zones leaves the rooms
+# in place but removes the subtotals from the room schedule. To see the areas by
+# wing, use `arch describe --json --select zones` or `--zone private` for one wing.
 #
 # The gallery is one POLYGON room, not three rectangles: a U wrapping the courtyard on
 # west, south and east. Written as three rooms it would need three openings between
