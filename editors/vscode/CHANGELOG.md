@@ -22,6 +22,20 @@ are documented here. The format is based on
   receive local compiler and lint fixes with the document version their offsets refer to. A fix group that exceeds
   the limits leaves room for smaller fixes on later diagnostics.
 
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.81.0`.** New codes include `E_ARC_DOORWAY_WIDTH` and
+  `W_BED_HEAD_AT_WINDOW`. Some stair, doorway and grid warnings show in more plans.
+- The Markdown preview draws the storey requested with `arch level=2`. If the level is missing or invalid, it shows the
+  problem and the source.
+- With `archlang.lint.enabled` on, quick fixes include lint suggestions, such as adding `uses wc` to a room labelled "Powder".
+
+### Fixed
+
+- Go to Definition and Rename Symbol work on the right lines in files with CR-only line endings.
+- Completing a room name keeps its edge in `against bay.top` and `door on bay.top`.
+- Point diagnostics stay within their line.
+
 ## [0.66.0] - 2026-12-27
 
 ### Changed

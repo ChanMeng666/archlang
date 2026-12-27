@@ -11,6 +11,7 @@
   and a wall meeting just one face can leave room for the jamb lining. Scene3D openings
   may carry `jambForm` (parallel or radial) and `hostCircle` (the centre and radius for
   a radial opening crossing arcs).
+  The schema of 0.18.0 refuses these two fields.
 
 ### Fixed
 
