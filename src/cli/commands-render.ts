@@ -101,10 +101,12 @@ function refuseSharedStdout(io: CliIo, args: Args, command: string): number | un
 
 /** Streamed previews and batch summaries historically omit compile diagnostics. Report
  * lost glyphs without also copying arbitrary source excerpts to these channels. */
-function emitGlyphWarnings(io: CliIo, diagnostics: Diagnostic[], quiet?: boolean): void {
-  if (quiet) return;
-  const glyphs = diagnostics.filter((d) => d.code === "W_GLYPH_UNSUPPORTED" || d.code === "W_CJK_FONT_MISSING");
-  emitDiagnosticsHuman(io, "", glyphs);
+function emitGlyphWarnings(io: CliIo, diagnostics: Diagnostic[], input?: string): void {
+  for (const d of diagnostics) {
+    if (d.code !== "W_GLYPH_UNSUPPORTED" && d.code !== "W_CJK_FONT_MISSING") continue;
+    if (input !== undefined) io.stderr.write(`${input}: `);
+    emitDiagnosticsHuman(io, "", [d]);
+  }
 }
 
 /** Which page(s) a render command should produce, from `--level`. */
@@ -412,7 +414,10 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
     emitDiagnosticsHuman(io, source, warnings, args.quiet);
     const len = typeof bytes === "string" ? Buffer.byteLength(bytes) : bytes.length;
     const joined = r.combined ? `levels ${r.levels.join(", ")} in one picture, ` : "";
-    if (!args.quiet) io.stdout.write(`✓ ${input} → ${target} (${joined}${len} bytes, ${format.toUpperCase()})\n`);
+    if (!args.quiet)
+      (isStdoutTarget(target) ? io.stderr : io.stdout).write(
+        `✓ ${input} → ${target} (${joined}${len} bytes, ${format.toUpperCase()})\n`,
+      );
   }
   return noted(EXIT.OK);
 }
@@ -529,6 +534,8 @@ export async function cmdWatch(args: Args, io: CliIo): Promise<CommandResult> {
   if (!wf) return usageErrorFor(io, "watch", `unknown format "${displayName(args.format ?? "")}" (use ${FORMAT_LIST})`);
   const conflict = refuseSharedStdout(io, args, "watch");
   if (conflict !== undefined) return conflict;
+  if (args.o !== undefined && endsInSeparator(args.o))
+    return usageErrorFor(io, "watch", separatorRefusal(displayName(args.o)));
   const refusal = refuseJsonDrawingFlags(io, args, wf, "watch");
   if (refusal !== undefined) return refusal;
   if (args.theme !== undefined) {
@@ -780,7 +787,7 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
 
   if (target === "-") {
     io.stdout.write(r.bytes);
-    emitGlyphWarnings(io, r.diagnostics, args.quiet);
+    if (!args.quiet) emitGlyphWarnings(io, r.diagnostics);
     return EXIT.OK;
   }
   try {
@@ -807,7 +814,9 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
     const px = r.combined?.png_width ?? args.width;
     const joined = r.combined ? `levels ${r.levels.join(", ")} in one picture, ` : "";
     if (!args.quiet)
-      io.stdout.write(`✓ ${input} → ${target} (${joined}${bytes} bytes, PNG${px ? ` ${px}px` : ""}@${args.scale}x)\n`);
+      (isStdoutTarget(target) ? io.stderr : io.stdout).write(
+        `✓ ${input} → ${target} (${joined}${bytes} bytes, PNG${px ? ` ${px}px` : ""}@${args.scale}x)\n`,
+      );
   }
   return EXIT.OK;
 }
@@ -856,7 +865,7 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
   }
   if (target === "-") {
     io.stdout.write(bytes);
-    emitGlyphWarnings(io, warnings, args.quiet);
+    if (!args.quiet) emitGlyphWarnings(io, warnings);
     return EXIT.OK;
   }
   try {
@@ -886,7 +895,7 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
   } else {
     emitDiagnosticsHuman(io, source, reported, args.quiet);
     if (!args.quiet)
-      io.stdout.write(
+      (isStdoutTarget(target) ? io.stderr : io.stdout).write(
         `✓ ${input} → ${target} (review sheet: ${sheet.marks.length} flagged, ${ringed} ringed, ${sheet.crops.length} close-up${sheet.crops.length === 1 ? "" : "s"}; ${bytes.length} bytes)\n`,
       );
   }
@@ -952,9 +961,12 @@ export async function cmdBatch(args: Args, io: CliIo): Promise<number> {
     emitJson(io, { ok: exit === EXIT.OK, results: results.map(perFileJson) }, aggregateKind(results, exit));
   } else if (!args.quiet) {
     for (const r of results) {
-      if (format === "png" || format === "pdf") emitGlyphWarnings(io, r.diagnostics);
+      if (format === "png" || format === "pdf") emitGlyphWarnings(io, r.diagnostics, r.input);
       if (r.ok) io.stdout.write(`✓ ${r.input} → ${r.output} (${r.bytes} bytes, ${format.toUpperCase()})\n`);
-      else io.stderr.write(`✗ ${r.input}: ${r.error ?? "compilation failed"}\n`);
+      else {
+        const card = r.output ? `; wrote error card → ${r.output}` : "";
+        io.stderr.write(`✗ ${r.input}: ${r.error ?? "compilation failed"}${card}\n`);
+      }
     }
   }
   // What `-f json` left out, as `compile` says it: one stderr line each, never a diagnostic.

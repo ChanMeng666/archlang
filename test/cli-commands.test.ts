@@ -1,7 +1,7 @@
 /** CLI — fmt; CLI — watch; CLI — manifest / capabilities. */
 
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -137,6 +137,43 @@ const labelled = (label: string): string =>
 }
 `;
 
+// A named stream opens the child's actual fd 1. Use a file for it because a Node
+// subprocess pipe can be a socket that Linux cannot reopen via /dev/stdout.
+// Each case needs one fresh tsx process, which can take several seconds under load.
+it.skipIf(process.platform !== "linux").each([
+  { command: "compile", flags: [], target: "/dev/stdout" },
+  { command: "preview", flags: ["-w", "160"], target: "/dev/stdout" },
+  { command: "preview", flags: ["--review", "-w", "160"], target: "/dev/fd/1" },
+])(
+  "keeps only the $command artifact on $target (case %#)",
+  async ({ command, flags, target }) => {
+    const cwd = tmpDir();
+    tmp("a.arch", 'plan "P" { paper A4 room at (0,0) size 4000x3000 label "A" }', cwd);
+    const args = [command, "a.arch", ...flags, "-o"];
+    const file = await runArch([...args, "reference"], { cwd });
+    expect(file.status).toBe(0);
+    expect(file.stdout).toContain("✓ a.arch → reference");
+    const expected = readFileSync(join(cwd, "reference"));
+    expect(expected.length).toBeGreaterThan(0);
+
+    const captured = join(cwd, "captured");
+    const fd = openSync(captured, "a");
+    try {
+      const r = spawnSync(process.execPath, [...ARCH_ARGV, ...args, target], {
+        cwd,
+        stdio: ["ignore", fd, "pipe"],
+        timeout: 12_000,
+      });
+      expect(r.status).toBe(0);
+      expect(r.stderr.toString()).toContain(`✓ a.arch → ${target}`);
+      expect(readFileSync(captured)).toEqual(expected);
+    } finally {
+      closeSync(fd);
+    }
+  },
+  15_000,
+);
+
 /** A live child process running the real CLI, plus the bookkeeping to end it. */
 interface Child {
   stdout: () => string;
@@ -248,6 +285,7 @@ describe("CLI — watch", () => {
   it.each([
     ["--json", "-o", "-"],
     ["--json", "-o", "/dev/fd/1"],
+    ["-o", "dir/"],
     ["-f", "xyz"],
   ])("refuses bad arguments before arming (case %#)", async (...flags) => {
     const file = tmp("p.arch", labelled("A"));
@@ -257,6 +295,7 @@ describe("CLI — watch", () => {
       expect(bad.status).toBe(3);
       expect(bad.stdout).toBe("");
       expect(bad.stderr).toContain("usage: archlang watch ");
+      if (flags.includes("dir/")) expect(bad.stderr).toContain("cannot write dir/: it ends in a path separator");
       expect(bad.stderr).not.toContain("watching");
       expect(vi.getTimerCount()).toBe(0);
     } finally {

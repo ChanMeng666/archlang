@@ -40,6 +40,28 @@ describe("CLI — batch", () => {
       expect(reply.results[0]).not.toHaveProperty("error_kind");
       expect(readFileSync(join(cwd, "ok.svg"), "utf8")).toMatch(/^<svg /);
     }
+
+    const human = await runArch(["batch", ...files, "--error-svg"], { cwd });
+    expect(human.status).toBe(2);
+    expect(human.stderr).toBe(`✗ bad.arch: compilation failed; wrote error card → ${join(cwd, "bad.svg")}\n`);
+    expect(human.stdout).not.toContain("bad.arch");
+    expect(human.stdout.includes("✓ ok.arch")).toBe(mixed);
+    expect(await runArch(["batch", ...files, "--error-svg", "-q"], { cwd })).toEqual({
+      status: 2,
+      stdout: "",
+      stderr: "",
+    });
+  });
+
+  it("does not announce an error card when its write fails", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "arch-batch-"));
+    writeFileSync(join(cwd, "bad.arch"), "?");
+    writeFileSync(join(cwd, "taken"), "file");
+    const r = await runArch(["batch", "bad.arch", "--error-svg", "-o", "taken"], { cwd });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("cannot create the output directory");
+    expect(r.stderr).not.toContain("wrote error card");
   });
 
   it.each(["png", "pdf"])("reports each %s glyph loss once, on the requested channel", async (format) => {
@@ -53,6 +75,8 @@ describe("CLI — batch", () => {
     expect(r.stdout).toMatch(/^✓ a\.arch/);
     expect(r.stdout).not.toContain("warning");
     expect(r.stderr.match(/warning\[W_GLYPH_UNSUPPORTED\]/g)).toHaveLength(2);
+    expect(r.stderr).toContain("a.arch: warning[W_GLYPH_UNSUPPORTED]");
+    expect(r.stderr).toContain("b.arch: warning[W_GLYPH_UNSUPPORTED]");
     expect(r.stderr).toContain("U+1F989");
     expect(await runArch([...args, "-q"], { cwd })).toEqual({ status: 0, stdout: "", stderr: "" });
     const json = await runArch([...args, "--json"], { cwd });
