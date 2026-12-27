@@ -737,6 +737,23 @@ describe("written turns and catalogued sizes (RM9.648)", () => {
     expect(back.lint.filter((d) => d.code === "W_FIXTURE_BACK_TO_ROOM")).toHaveLength(2);
   });
 
+  it("keeps written turns in the component while a placement can cancel them on the plan", () => {
+    const { out } = roundTrip(`component part() {
+  furniture id=a wc at (0,0) size 400x700 rotate 180
+  furniture id=b wc at (1000,0) size 400x700 rotate 0
+}
+place part() as south at (0,5000) mirror y
+place part() as turned at (5000,5000) rotate 180`);
+    const { components, furniture } = out.json!;
+    expect(components![0]!.body.furniture.map((f) => f.rotate)).toEqual([180, 0]);
+    expect(furniture.map((f) => [f.id, f.rotate, f.mirror])).toEqual([
+      ["south.a", undefined, true],
+      ["south.b", 180, true],
+      ["turned.a", undefined, undefined],
+      ["turned.b", 180, undefined],
+    ]);
+  });
+
   it.each([50, 100, 200])("replays a default that snaps to zero on grid %i", (grid) => {
     for (const piece of [mirror, "furniture id=m mirror against r.right offset 2000"]) {
       const { out, source } = roundTrip(`grid ${grid}\n${wall}\n${room}\n${piece}`);
