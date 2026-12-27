@@ -54,7 +54,7 @@ import { isNarrow, mountMobileViews, VIEW_TAB } from "./mobile-views.js";
 import { LINK_TOO_LARGE_NOTICE, readHash } from "./share.js";
 import { has3dFlag, hasEditFlag, set3dFlag, setEditFlag, updateHash } from "./share-write.js";
 import { createSharedNotice, shouldShowSharedNotice } from "./shared-notice.js";
-import { siteKeepsUrlFor } from "./site-keeps-page.js";
+import { siteKeepsUrlFor, TERRAIN_NOT_CHECKED } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
@@ -984,7 +984,7 @@ function factsLanded(seq: number, facts: PlanFacts | null) {
   if (facts?.paths) {
     lastPaths = facts.paths;
     const reason = core?.emptyPathsReason(lastSummary);
-    if (reason) setStatus("paths", reason);
+    if (reason && statusState !== "err") setStatus("paths", reason);
     // The same drawing with its walks: the view, and what is open over it, stay as they are.
     previewCtl.show(displayed(lastSvg, lastGood.req, false), false, false);
     if (checksOn) checks?.shown();
@@ -1301,7 +1301,8 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // Something it depends on changed on the way (the Checks tab left): it lands as things are now, so
   // it is not what the request, asked again, would show.
   const asAsked = key === renderKey(source, knobMoving);
-  onScreen = knobMoving || unread.length > 0 || !asAsked ? undefined : { key, seq: req.seq, ok };
+  onScreen =
+    knobMoving || unread.length > 0 || result.terrainUnchecked || !asAsked ? undefined : { key, seq: req.seq, ok };
   // In the order they were made, so what each does next happens in that order too.
   while (renderWaiters.length > 0 && renderWaiters[0]!.seq <= req.seq)
     renderWaiters.shift()!.resolve({ ok, seq: req.seq });
@@ -1376,7 +1377,8 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   delete root.dataset.stale;
   // A good drawing needs no notice unless its caption is still to come or Paths has no walk.
   const reason = result.paths && core?.emptyPathsReason(lastSummary);
-  if (req.accessible && !result.whole) setStatus("busy", "The drawing's description is still loading…");
+  if (result.terrainUnchecked) setStatus("err", TERRAIN_NOT_CHECKED);
+  else if (req.accessible && !result.whole) setStatus("busy", "The drawing's description is still loading…");
   else if (reason) setStatus("paths", reason);
   else setStatus("ok", okStatus(diagnostics.filter((d) => d.severity === "warning").length));
   if (pendingLinkLevel !== null) {
@@ -1963,7 +1965,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
   compiler ??= jobs.createCompileClient(undefined, {
     filesFor: examples.libFilesFor,
-    // A source that writes `keep site` waits for the reader of it too (site-keeps-page.ts).
+    // A source that writes `keep site` or a terrain waits for the reader of it too (site-keeps-page.ts).
     siteKeepsFor: siteKeepsUrlFor,
     onFrames: framePlan,
     onFacts: factsLanded,

@@ -109,6 +109,7 @@ import {
   evaluateSiteKeeps,
   isSiteKeep,
   memoisedBySiteKeeps,
+  terrainReader,
   type SiteKeepReader,
   type KeepResult,
   unreadKeeps,
@@ -119,7 +120,6 @@ import {
   indexedRooms,
   storeyRooms,
   type WallScan,
-  wallScan,
   type StackedStorey,
   violationOf,
 } from "./keep.js";
@@ -215,16 +215,8 @@ import {
   settleOnLine,
 } from "./ir/groups.js";
 import { siteBlock } from "./site-block.js";
-import {
-  checkTerrain,
-  datumLowestStorey,
-  interiorWalls,
-  terrainMissesPlan,
-  type WallGround,
-  wallGrounds,
-} from "./terrain.js";
+import { datumLowestStorey } from "./terrain-diagnostics.js";
 import { landingsOnClimb } from "./elements/door-landing.js";
-import { stepsFoot } from "./elements/outdoor-steps.js";
 import { lowerLandings } from "./lower-landings.js";
 import { pushAll, spliceAll } from "./many.js";
 
@@ -324,7 +316,7 @@ export function clearResolveCache(): void {
  * cannot be allowed to pick a finer scale for the smaller floor).
  */
 interface ResolveExtras {
-  /** The reader of a single-storey plan's site keeps ({@link resolveAllWith}); a storey has none. */
+  /** The reader of the site keeps and of each storey's terrain ({@link resolveAllWith}). */
   siteReader?: SiteKeepReader;
   /**
    * What measures every other keep (`KEEP_MEASURES`, `src/keep-measure.ts`; RM9.627), handed in as the
@@ -485,13 +477,14 @@ const unmeasuredKey = (keeps: KeepMeasures | undefined): string => (keeps ? "" :
  *
  * Its diagnostics are the resolver's own: it cannot see the caller's parse or import errors, so
  * `W_TERRAIN_MISSES_PLAN` is withheld only for a resolve error. A caller holding parse errors
- * (`compile()`, `resolvePlan()`) drops it itself, by `withoutTerrainMissOnError` (`src/terrain.ts`).
+ * (`compile()`, `resolvePlan()`) drops it itself, by `withoutTerrainMissOnError` (`src/terrain-diagnostics.ts`).
  *
- * `site` is the reader of the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038),
+ * `site` reads the plan's site keeps and terrain (`siteKeepReader`, `src/keep-site.ts`; ADR 0038),
  * handed in so that a build entry which never names it does not carry it. Every entry of the
  * package passes it (`resolveAll`, `src/resolve-full.ts`); with `undefined` a site keep is read by
  * nothing and its row says so (`evaluateSiteKeeps`, `src/keep.ts`). It is part of the memo's key only
- * for a plan whose site keeps were read (`memoisedBySiteKeeps`): any other plan has one resolution, the same object.
+ * for a plan whose site keeps or terrain were read (`memoisedBySiteKeeps`). Without it the playground
+ * draws a provisional preview and flags any unchecked terrain.
  *
  * `keeps` is `KEEP_MEASURES` (`src/keep-measure.ts`), what measures every other keep, handed in for the same
  * reason: with none, each keep's row says it was not measured, and the memo's key says so too.
@@ -802,6 +795,7 @@ export function resolveLevelsImpl(
       ...keepsBeforeOf(keeps),
       ...(rootStacked.length > 0 ? { keepAuthored: true } : {}),
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
+      ...(site ? { siteReader: site } : {}),
       ...(i === 0 && siteBlock(ast)?.terrain ? { terrain: true } : {}),
       ...(i > 0 && terrainSound ? { terrainSound: true } : {}),
       ...wallsBelowOf(under),
@@ -952,7 +946,7 @@ export function resolveLevelsImpl(
     // BW15.3: a terrain that no storey's wall stands on, reported once for the building, and not
     // when the building already has an error (its knock-on; see `resolveBody`). A parse or import
     // error, which the resolver cannot see, withholds it where the stages meet
-    // (`withoutTerrainMissOnError`, `src/terrain.ts`).
+    // (`withoutTerrainMissOnError`, `src/terrain-diagnostics.ts`).
     const terrain = siteBlock(ast)?.terrain;
     const erred = (ds: readonly Diagnostic[]): boolean => ds.some((d) => d.severity === "error");
     const clean = !erred(shared) && !levels.some((l) => erred(l.diagnostics)) && !erred(planKeeps) && !erred(planWide);
@@ -962,13 +956,13 @@ export function resolveLevelsImpl(
     const misses =
       terrain &&
       clean &&
-      terrainMissesPlan(
+      site?.terrainMissesPlan(
         terrain.span,
         levels.map((l) => groundOfIr.get(l.ir)),
       );
     if (misses) planWide.push(misses);
     // RM9.125: a terrain, an absolute datum or (with outside steps, RM9.432) a ground measured from a basement's floor, because no `datum
-    // level` names another storey (`datumLowestStorey`, `src/terrain.ts`).
+    // level` names another storey (`datumLowestStorey`, `src/terrain-diagnostics.ts`).
     const lowest = datumLowestStorey(
       siteBlock(ast),
       levels.map((l) => l.level),
@@ -2898,47 +2892,11 @@ function resolveBody(
     }
   }
 
-  // 5c. The terrain (BW15.2): checked once per plan, under the step meter (`checkTerrain` charges
-  //     before it allocates, each report included), its reports in source order. It draws nothing
-  //     and sets nothing. The step site is put back after it, as around the overlap check above,
-  //     so a later crossing is reported where it was without the block.
+  // 5c–d. A survey draws nothing. The playground loads its checks with the site reader.
   const terrain = siteNode?.terrain;
-  let terrainSound = extras.terrainSound === true;
-  if (terrain && (extras.level === undefined || extras.terrain)) {
-    const siteBeforeTerrain = currentStepSite();
-    stepSite(terrain.span);
-    const found: Diagnostic[] = [];
-    checkTerrain(terrain, (d) => found.push(d));
-    for (const d of found.sort((a, b) => a.span!.start - b.span!.start)) diagnostics.push(d);
-    stepSite(siteBeforeTerrain?.span, siteBeforeTerrain?.file, siteBeforeTerrain?.frame);
-    terrainSound = found.length === 0;
-  }
-  // 5d. The walls' ground (BW15.3, design § 3.3): each wall's height of ground at its points, the
-  //     highest along it, read off a terrain the checks passed (one with a refused point is not whole,
-  //     and is read by nothing), on the drawn pass only, charged as `wallGrounds` documents. Every
-  //     wall as drawn, a demolished one included, as `describe().heights.walls[]` lists them. Nothing
-  //     is drawn and nothing else reads them. A single storey reports a terrain no wall stands on
-  //     here; a building does once every storey has resolved (`resolveLevelsImpl`).
-  let grounds: Map<RWall, WallGround> | undefined;
-  let stepsGrounds: Map<ROutdoor, WallGround> | undefined;
-  if (terrain && !terrain.refused && !extras.probe && terrainSound) {
-    const siteBeforeGround = currentStepSite();
-    stepSite(terrain.span);
-    grounds = wallGrounds(terrain, walls);
-    // RM9.125: a wall with a room on both faces stands inside the building, where the terrain (the
-    // ground outside) holds no earth against it: its row keeps only that reason. Every wall is read
-    // first, so `W_TERRAIN_MISSES_PLAN` still asks whether ANY wall point lies on the terrain.
-    const rooms = elements.filter((e): e is RRoom => e.kind === "room");
-    for (const w of interiorWalls(walls, rooms))
-      grounds.set(w, { omitted: "interior", touches: grounds.get(w)!.touches });
-    // The foot of a surface's `steps`, read as a wall along it would be, at the same charge.
-    const feet = elements.flatMap((o) => {
-      const points = o.kind === "outdoor" ? stepsFoot(o as ROutdoor) : undefined;
-      return points ? [{ o: o as ROutdoor, points, closed: false }] : [];
-    });
-    if (feet.length > 0) stepsGrounds = new Map([...wallGrounds(terrain, feet)].map(([f, g]) => [f.o, g]));
-    stepSite(siteBeforeGround?.span, siteBeforeGround?.file, siteBeforeGround?.frame);
-  }
+  const reader = terrain && terrainReader(extras.siteReader);
+  const { grounds, stepsGrounds } =
+    terrain && reader ? reader.readTerrain(terrain, extras, walls, elements, diagnostics) : {};
 
   // 5e. The surfaces another flight of steps ends on, on the drawn pass, for the height facts (RM9.432).
   const landings = extras.probe ? undefined : lowerLandings(elements, ast.grid);
@@ -2985,9 +2943,9 @@ function resolveBody(
   // A single storey's terrain that no wall stands on (BW15.3), once the storey has resolved: not on a
   // storey that already has an error, which may have dropped or misplaced the walls it would judge,
   // so the warning would be that error's knock-on (as `axesMeasured` does for the sheet). A parse or
-  // import error withholds it where the stages meet (`withoutTerrainMissOnError`, `src/terrain.ts`).
+  // import error withholds it where the stages meet (`withoutTerrainMissOnError`, `src/terrain-diagnostics.ts`).
   if (grounds && terrain && extras.level === undefined && !diagnostics.some((d) => d.severity === "error")) {
-    const misses = terrainMissesPlan(terrain.span, [grounds]);
+    const misses = reader?.terrainMissesPlan(terrain.span, [grounds]);
     if (misses) diagnostics.push(misses);
   }
 
@@ -3111,7 +3069,7 @@ function resolveBody(
     let walls: WallScan | undefined;
     const common = {
       snap,
-      scan: () => (walls ??= wallScan(ir)),
+      scan: (read: (plan: ResolvedPlan) => WallScan) => (walls ??= read(ir)),
       ...(extras.level ? { level: extras.level.level } : {}),
       ...((extras.storeyCount ?? 1) > 1 && extras.level ? { namingLevel: extras.level.level } : {}),
       diag: (d: Diagnostic, rec: KeepRecord) => {
