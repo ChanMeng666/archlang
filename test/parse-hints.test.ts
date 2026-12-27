@@ -282,6 +282,7 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
   const world = makeVirtualWorld({ "unit.arch": 'plan "U" {component C() {room id=r at (0,0) size 2000x3000}}' });
   it.each([
     'import "unit.arch": C as west.main\nwest.main()',
+    "zone west.main {room at (0,0) size 2000x3000}",
     "component C(west.main) {room at (0,0) size west.main x 3000}\nC(2000)",
     "let f(west.main) = west.main\nroom at (0,0) size f(2000) x 3000",
   ])("rejects the declaration, with its own range, in %s", (body) => {
@@ -328,10 +329,30 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
     for (const width of [1000, 2000]) {
       const src = plan(body.replace("1000,2000", `1000,${width}`));
       const start = src.indexOf(",w") + 1;
-      expect(parse(src).diagnostics).toMatchObject([{ code: "E_REDEF", span: { start, end: start + 1 } }]);
+      expect(parse(src).diagnostics).toMatchObject([
+        { code: "E_REDEF", message: expect.stringContaining('"w"'), span: { start, end: start + 1 } },
+      ]);
       expect(compile(src).diagnostics.map((d) => d.code)).toContain("E_REDEF");
       expect(compile(src.replace("w,w", "w,v")).diagnostics).toEqual([]);
     }
+  });
+
+  it("allows nested zones and repeated placeholders in both lists", () => {
+    const src = plan(
+      "let f(_, _) = 2000\ncomponent c(_, _) {room at (0,0) size f(1,2) x 3000}\nzone west {zone main {c(1,2)}}",
+    );
+    expect(compile(src).errors).toEqual([]);
+    expect(describePlan(src).rooms[0]?.bbox.w).toBe(2000);
+  });
+
+  it("bounds the repeated name in the message while spanning the whole token", () => {
+    const name = "width" + "a".repeat(60000);
+    const src = plan(`let f(${name}, ${name}) = 1`);
+    const start = src.lastIndexOf(name);
+    const { diagnostics } = parse(src);
+    expect(diagnostics).toMatchObject([{ code: "E_REDEF", span: { start, end: start + name.length } }]);
+    expect(diagnostics[0]!.message).toContain(name.slice(0, 48) + "…");
+    expect(diagnostics[0]!.message.length).toBeLessThan(120);
   });
 
   it("each parameter list may shadow an outer let", () => {

@@ -484,3 +484,55 @@ describe("fmt keeps references and theme layers (RM9.632)", () => {
     });
   }
 });
+
+describe("fmt verifies statement boundaries after hoisting settings (RM9.632)", () => {
+  const column = "{ column at (3000,3000) size 200x200 }";
+  const room = "room id=r at (0,0) size 5000x5000";
+  it.each([
+    [`component rotate(a) ${column}\n${room}`, "furniture bed at (1000,1000) size 1500x2000", "rotate(90)"],
+    [
+      `component sill(a) ${column}\nwall exterior thickness 200 { (0,0) (6000,0) }`,
+      "window at (2000,0) width 1200",
+      "sill(900)",
+    ],
+    [`component bath() ${column}`, `${room} uses living`, "bath()"],
+    [`component left() ${column}`, "outdoor balcony at (0,0) size 2000x2000 rail top", "left()"],
+    [`component left() ${column}`, "void at (0,0) size 2000x2000 rail top", "left()"],
+    [`component c() ${column}\nlet mirror = 1`, "place c() as a at (0,0)", "mirror = 2"],
+  ])("retains a separating setting for %s, %s and %s", (defs, before, next) => {
+    const src = ['plan "P" {', defs, before, "north up", next, "}"].join("\n");
+    const once = formatChecked(src);
+    expect(once.parsed).toBe(true);
+    expect(once.formatted).toContain(`\n  north up\n  ${next}\n`);
+    expect(formatChecked(once.formatted)).toEqual(once);
+    const svg = compile(src).svg;
+    expect(svg).not.toBe("");
+    expect(compile(once.formatted).svg).toBe(svg);
+  });
+
+  it("refuses if joining target lines changes the same number of statements even with settings in place", () => {
+    const src = [
+      'plan "P" {',
+      room,
+      "room id=show at (5000,0) size 5000x5000",
+      "room id=route at (10000,0) size 5000x5000",
+      "room id=ped at (15000,0) size 5000x5000",
+      "room id=b at (20000,0) size 5000x5000",
+      "keep equal width r b show\nroute ped",
+      "}",
+    ].join("\n");
+    const original = parse(src);
+    const joined = parse(src.replace("show\nroute", "show route"));
+    expect(original.diagnostics).toEqual([]);
+    expect(joined.diagnostics).toEqual([]);
+    expect(joined.plan?.body.length).toBe(original.plan?.body.length);
+    expect(joined.plan?.showRoutes).toEqual(["ped"]);
+    expect(original.plan?.showRoutes).toBeUndefined();
+    const once = formatChecked(src);
+    expect(once).toMatchObject({ parsed: false, formatted: src, diagnostics: [{ code: "E_PARSE" }] });
+    expect(formatChecked(once.formatted)).toEqual(once);
+    const svg = compile(src).svg;
+    expect(svg).not.toBe("");
+    expect(compile(once.formatted).svg).toBe(svg);
+  });
+});

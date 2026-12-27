@@ -265,6 +265,94 @@ describe("keep boundaries after settings move to the header (RM9.632)", () => {
     expect(after.routes).toBeUndefined();
   });
 
+  it("stops at sheet text after north moves", () => {
+    const { text, after } = roundTrip(
+      "axes { x at 0 }",
+      room,
+      "keep align r.left axis 1",
+      "north up",
+      'sheet text { total "SUMME" }',
+    );
+    expect(text).toContain("axis 1\n  sheet text {");
+    expect(after.keeps).toMatchObject([{ targets: ["r.left", "axis 1"] }]);
+  });
+
+  it("stops a stacked level list at datum level", () => {
+    const { text, after } = roundTrip(
+      "height 3000",
+      `level 1 { ${room} }`,
+      `level 2 { ${room} }`,
+      "keep stacked r on levels 1 2",
+      "datum level 1",
+    );
+    expect(text).toContain("datum level 1\n\n  level 1");
+    expect(after.keeps).toMatchObject([{ keep: "stacked r on levels 1 2", holds: true }]);
+  });
+
+  it("recognizes show route only with a kind", () => {
+    const { text, after } = roundTrip(
+      room,
+      "room id=b at (0,3000) size 2000x3000",
+      "keep align r.left b.left",
+      "show route ped",
+    );
+    expect(text).toContain("show route ped\n\n  room");
+    expect(after.keeps).toMatchObject([{ targets: ["r.left", "b.left"] }]);
+    const targets = roundTrip(
+      room,
+      "room id=show at (2000,0) size 2000x3000",
+      "room id=route at (4000,0) size 2000x3000",
+      "keep equal width r show route",
+    );
+    expect(targets.after.keeps).toMatchObject([{ targets: ["r", "show", "route"] }]);
+  });
+
+  it("keeps a section after an align list", () => {
+    const { text } = roundTrip(
+      "axes { x at 0 }",
+      room,
+      "keep align r.left axis 1",
+      "north up",
+      "section A (0,0)->(0,2000) look east",
+    );
+    expect(text).toContain("axis 1\n  section A ");
+  });
+
+  it.each(["at (4200,1500) width (680) length (1180)", "id=sky at (4200,1500) width 680 length 1180"])(
+    "keeps roof_window %s after an align list",
+    (window) => {
+      const { text } = roundTrip(
+        "height 2600",
+        "wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }",
+        "room id=r at (100,100) size 7800x4800",
+        "roof overhang 600 ridge x pitch 26",
+        "axes { x at 100 }",
+        "keep align r.left axis 1",
+        "north up",
+        `roof_window ${window}`,
+      );
+      expect(text).toContain("axis 1\n  roof_window ");
+    },
+  );
+
+  it.each(["id = 2\nfoo(1)\nwidth = 3", "at(1)\nwidth = 3", "at(1)\nwidth(2)"])(
+    "keeps roof_window as a target before %s",
+    (suffix) => {
+      const { after } = roundTrip(
+        "let id = 1",
+        "let width = 1",
+        "component foo(a) {}",
+        "component at(a) {}",
+        "component width(a) {}",
+        room,
+        "room id=roof_window at (2000,0) size 2000x3000",
+        "keep equal width r roof_window",
+        suffix,
+      );
+      expect(after.keeps).toMatchObject([{ targets: ["r", "roof_window"], holds: true }]);
+    },
+  );
+
   for (const name of ["hard", "soft", "advisory"]) {
     it(`writes hard before a call to ${name}`, () => {
       const { text, after } = roundTrip(

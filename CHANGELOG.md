@@ -25,7 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plan JSON now reports `opening host` when the exported wall category matches the demolished wall's id (such as `exterior`) and the compiler would reject the opening on import.
 - `arch fmt` keeps references in door defaults such as `swing: (out)` and preserves a named theme and its overrides alongside `theme from`. After settings move to the header, a `keep` stays separate from a following route or a call or assignment named `hard`, `soft` or `advisory`.
 - `schedule rooms` leaves a following `net = …` assignment intact. A misplaced `show route` includes a wrapped kind in its single error. Rejected statements carry their source ranges in `ast --json`.
-- Named import aliases and parameters reject dotted declarations. Repeating a parameter in a component or function now reports `E_REDEF` at the duplicate. The suggested name for `axis.3` is usable, and the empty `site` message includes `terrain`.
+- Named import aliases, zones and parameters reject dotted declarations. Repeating a parameter other than `_` in a component or function now reports `E_REDEF` at the duplicate. The suggested name for `axis.3` is usable, and the empty `site` message includes `terrain`.
+- `arch fmt` checks that its output parses back into the same statements. It retries with settings in place when moving one would join neighbors, and leaves the source unchanged if the retry fails. A `keep` list ends before `sheet text`, `datum level` and `show route` settings.
+- `paper A4` and `dims auto` leave calls and assignments such as `portrait = 2` and `all()` to the next statement.
 
 ## [1.80.0] - 2026-12-27
 

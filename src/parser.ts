@@ -1340,7 +1340,7 @@ class Parser {
    */
   private parseZone(components: Map<string, ComponentDef>, selfName?: string): ZoneNode {
     const kw = this.eatKeyword("zone");
-    const id = this.eatIdent().value;
+    const id = this.declName(this.eatIdent());
     const label = this.isType("string") ? this.eatString() : undefined;
     const body = this.parseBlockBody(components, selfName);
     return { kind: "zone", id, ...(label !== undefined ? { label } : {}), body, line: kw.line };
@@ -1519,7 +1519,7 @@ class Parser {
       });
     }
     let orientation: PaperOrientation = "landscape";
-    if (this.isOneOf(PAPER_ORIENTATIONS)) {
+    if (this.isOneOf(PAPER_ORIENTATIONS) && !this.isTrailer(this.peek(1))) {
       orientation = this.eatIdent().value as PaperOrientation;
     }
     plan.paper = { size: size as PaperSize, orientation };
@@ -1538,7 +1538,7 @@ class Parser {
     // starts a statement on the next line (`dims auto` then `walls from rooms …`) is left
     // to that statement.
     const startsStatement = this.statementStarts.has(this.peek().value) && this.isKeyword("from", 1);
-    if (this.isOneOf(AUTO_DIMS_MODES) && !startsStatement) {
+    if (this.isOneOf(AUTO_DIMS_MODES) && !startsStatement && !this.isTrailer(this.peek(1))) {
       mode = this.eatIdent().value as AutoDimsMode;
       if (mode === "rooms" && this.isTrailingWord("clear")) {
         this.next();
@@ -2475,6 +2475,9 @@ class Parser {
 
   /** The element that would start at the cursor in statement position, including contextual forms. */
   private elementAt(keyword: string): ElementDef | undefined {
+    // The dims mode `walls` can also name a binding or component. Neither trailer
+    // can start the element's required `from rooms` clause.
+    if (keyword === "walls" && this.isTrailer(this.peek(1))) return undefined;
     const def = this.registry.byKeyword.get(keyword);
     return def && (!def.contextual || def.contextual(this.ctx)) ? def : undefined;
   }
@@ -2483,7 +2486,15 @@ class Parser {
   private keepRefFollows(): boolean {
     const t = this.peek();
     if (t.type !== "ident" || isKeepGrade(t.value) || this.statementStarts.has(t.value)) return false;
-    if (this.isTrailer(this.peek(1))) return false;
+    if (this.isTrailer(this.peek(1)) || this.atSheetText() || this.atDatum()) return false;
+    // `show route` alone can be two targets. Only a real route kind completes the setting.
+    if (
+      this.atShowRoute() &&
+      this.peek(2).type === "ident" &&
+      (ROUTE_KINDS as readonly string[]).includes(this.peek(2).value) &&
+      !this.isTrailer(this.peek(3))
+    )
+      return false;
     const def = this.elementAt(t.value);
     if (!def) return true;
     // The contextual prefix alone can still be two targets (`route ped`), or a target and
@@ -2491,21 +2502,45 @@ class Parser {
     // roof window a width. Allow for `id=name` before the kind, which can itself be an
     // assignment after a target. A numbered section is already unambiguous.
     if (this.peek(1).type !== "ident") return false;
-    const point = this.peek(1).value === "id" && this.peek(2).type === "equals" ? 5 : 2;
+    const named = this.peek(1).value === "id" && this.peek(2).type === "equals";
+    if (named) {
+      const word = this.peek(4);
+      if (
+        this.peek(3).type !== "ident" ||
+        word.type !== "ident" ||
+        !(def.kind === "roof_window" ? word.value === "at" : (ROUTE_KINDS as readonly string[]).includes(word.value))
+      )
+        return true;
+    }
+    const point = named ? 5 : 2;
     if (this.peek(point).type !== "lparen") return true;
+    const after = this.afterKeepParens(point);
+    const next = this.peek(after);
+    if (next.type === "lparen" || next.type === "arrow") return false;
+    if (def.kind !== "roof_window" || next.value !== "width") return true;
+    const width = this.peek(after + 1);
+    if (width.type !== "lparen") return this.isTrailer(width);
+    // A call width(...) ends here. In a real window, a parenthesized width
+    // continues with an operator or the required length clause.
+    const tail = this.afterKeepParens(after + 1);
+    const end = this.peek(tail);
+    return (
+      end.type === "rcurly" ||
+      end.type === "eof" ||
+      (end.type === "ident" && (end.value !== "length" || this.peek(tail + 1).type === "equals"))
+    );
+  }
+
+  /** The first token after a possible point or argument list, relative to the cursor. */
+  private afterKeepParens(point: number): number {
     let depth = 1;
     for (let i = point + 1; ; i++) {
       const token = this.peek(i);
       // Even a missing ')' cannot make successive keeps scan the same suffix. A new keep
       // head (two adjacent names) cannot occur inside a point or a call.
-      if (token.type === "eof" || (token.value === "keep" && this.peek(i + 1).type === "ident")) return false;
+      if (token.type === "eof" || (token.value === "keep" && this.peek(i + 1).type === "ident")) return i;
       if (token.type === "lparen") depth++;
-      if (token.type === "rparen" && --depth === 0) {
-        const after = this.peek(i + 1);
-        return (
-          after.type !== "lparen" && after.type !== "arrow" && !(def.kind === "roof_window" && after.value === "width")
-        );
-      }
+      if (token.type === "rparen" && --depth === 0) return i + 1;
     }
   }
 
@@ -2564,11 +2599,12 @@ class Parser {
     while (!this.isType("rparen") && !this.isType("eof")) {
       const t = this.eatIdent();
       params.push(this.declName(t));
-      if (seen.has(t.value)) {
+      if (t.value !== "_" && seen.has(t.value)) {
+        const name = t.value.length > 48 ? `${t.value.slice(0, 48)}…` : t.value;
         this.report({
           severity: "error",
           code: "E_REDEF",
-          message: "This parameter name is already defined in the same list",
+          message: `Parameter "${name}" is already defined in the same list`,
           span: { start: t.start, end: t.end },
         });
       }

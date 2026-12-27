@@ -187,3 +187,31 @@ describe("statement boundaries and recovery (RM9.632)", () => {
     expect(input.slice(node.span.start, node.span.end)).toBe(text);
   });
 });
+
+describe("assignments and calls after optional settings (RM9.632)", () => {
+  for (const [setting, modes] of [
+    ["paper A4", ["portrait", "landscape"]],
+    ["dims auto", ["all", "rooms", "walls", "overall"]],
+  ] as const) {
+    for (const mode of modes) {
+      it(`distinguishes ${setting} ${mode} from statements named ${mode}`, () => {
+        const alone = parse(`plan "P" { ${setting} ${mode} }`);
+        expect(alone.diagnostics).toEqual([]);
+        expect(setting === "paper A4" ? alone.plan?.paper?.orientation : alone.plan?.autoDims).toBe(mode);
+        for (const [definition, next, kind] of [
+          [`let ${mode} = 1`, `${mode} = 2`, "assign"],
+          [`component ${mode}() {}`, `${mode}()`, "instance"],
+        ]) {
+          const src = `plan "P" {\n${definition}\n${setting}\n${next}\n}`;
+          const { plan, diagnostics } = parse(src);
+          expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+          expect(plan?.body.at(-1)).toMatchObject({ kind, name: mode });
+          expect(setting === "paper A4" ? plan?.paper?.orientation : plan?.autoDims).toBe(
+            setting === "paper A4" ? "landscape" : "all",
+          );
+          expect(compile(src).errors).toEqual([]);
+        }
+      });
+    }
+  }
+});
