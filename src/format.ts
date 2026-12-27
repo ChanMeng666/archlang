@@ -552,11 +552,20 @@ function weaveSlots(slots: Slot[], comments: Comment[], source: string): Doc[] {
   }
 
   const lines: Doc[] = [];
+  // Each standalone comment splits the gap before the next statement (or the
+  // end of the body). A blank on either side survives once, even across a
+  // setting that has moved to the header.
+  const standalone = (group: Comment[], prev?: Slot, following?: Slot): void => {
+    let end = prev?.end;
+    for (const c of group) {
+      if (end !== undefined && gapHasBlank(end, c.span.start, source)) lines.push("");
+      lines.push(c.text);
+      end = c.span.end;
+    }
+    if (end !== undefined && following && gapHasBlank(end, following.start, source)) lines.push("");
+  };
   slots.forEach((s, i) => {
-    const lead = leading.get(i) ?? [];
-    const leadStart = lead.length ? lead[0]!.span.start : s.start;
-    if (i > 0 && gapHasBlank(slots[i - 1]!.end, leadStart, source)) lines.push("");
-    for (const c of lead) lines.push(c.text);
+    standalone(leading.get(i) ?? [], slots[i - 1], s);
     // Hoisting a setting can leave a grade-named call or assignment right after a keep.
     // The parser takes a trailing grade first, so make the default explicit at that boundary.
     let doc = s.doc;
@@ -573,10 +582,7 @@ function weaveSlots(slots: Slot[], comments: Comment[], source: string): Doc[] {
     const tr = trailing.get(i) ?? [];
     lines.push(tr.length ? concat([doc, "  ", tr.map((t) => t.text).join("  ")]) : doc);
   });
-  if (footer.length) {
-    if (slots.length && gapHasBlank(slots[slots.length - 1]!.end, footer[0]!.span.start, source)) lines.push("");
-    for (const c of footer) lines.push(c.text);
-  }
+  standalone(footer, slots.at(-1));
   return lines;
 }
 
@@ -720,10 +726,15 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
 
   // File-header comments (before the opening `{`) sit above `plan`.
   const head: Doc[] = [];
-  for (const c of comments.filter((c) => c.span.start < bodyStart)) {
-    head.push(c.text);
-    head.push(hardline);
+  let prevEnd: number | undefined;
+  for (const c of comments) {
+    if (c.span.start >= bodyStart) break;
+    if (prevEnd !== undefined && gapHasBlank(prevEnd, c.span.start, source)) head.push(hardline);
+    head.push(c.text, hardline);
+    prevEnd = c.span.end;
   }
+  if (prevEnd !== undefined && plan.headerSpan && gapHasBlank(prevEnd, plan.headerSpan.start, source))
+    head.push(hardline);
   head.push(`plan ${quote(plan.name)} {`);
   head.push(indent(concat([hardline, join(hardline, bodyParts)])));
   head.push(hardline, "}", hardline);

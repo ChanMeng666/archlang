@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Named import aliases, zones and parameters reject dotted declarations. Repeating a parameter other than `_` in a component or function now reports `E_REDEF` at the duplicate. The suggested name for `axis.3` is usable, and the empty `site` message includes `terrain`.
 - `arch fmt` checks that its output parses back into the same statements. It retries with settings in place when moving one would join neighbors, and leaves the source unchanged if the retry fails. A `keep` list ends before `sheet text`, `datum level` and `show route` settings.
 - `paper A4` and `dims auto` leave calls and assignments such as `portrait = 2` and `all()` to the next statement.
+- `arch fmt` preserves a blank line between standalone comments and before the following statement, including above the plan header. Consecutive blank lines there become one.
 
 ## [1.80.0] - 2026-12-27
 
