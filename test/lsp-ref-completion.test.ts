@@ -111,22 +111,88 @@ room id=bay at (0,0) size 3000x3000`;
     }
   });
 
-  it.each(["level 2", 'level -2 "Lower" height (2800)', "level 2 height if true { 3000 } else { 2800 }"])(
-    "separates inline storeys and reads slots on the line of %s",
-    (header) => {
-      const head = `plan "P" { level 1 { room id=lo at (0,0) size 3000x3000 } ${header} { room id=hi at (0,0) size 3000x3000`;
-      for (const slot of [
-        " furniture chair in ",
-        "\r\nfurniture chair in ",
-        " window on ",
-        " room id=next right-of ",
-      ]) {
-        const start = head + slot;
-        for (const src of [start, `${start}hi } }`])
-          expect(completion(src, start.length).map((i) => i.label)).toEqual(["hi"]);
-      }
-    },
-  );
+  it.each([
+    "level 2",
+    'level -2 "Lower" height (2800)',
+    "level 2 height if true { 3000 } else { 2800 }",
+    "level 2 height if true { 3000 } else { if false { 2900 } else { 2800 } }",
+  ])("separates inline storeys and reads slots on the line of %s", (header) => {
+    const head = `plan "P" { level 1 { room id=lo at (0,0) size 3000x3000 } ${header} { room id=hi at (0,0) size 3000x3000`;
+    for (const slot of [" furniture chair in ", "\r\nfurniture chair in ", " window on ", " room id=next right-of "]) {
+      const start = head + slot;
+      for (const src of [start, `${start}hi } }`])
+        expect(completion(src, start.length).map((i) => i.label)).toEqual(["hi"]);
+    }
+  });
+
+  it("preserves the exact id lists of partial plans, including the cases already correct on main", () => {
+    const lo = "room id=lo at (0,0) size 3000x3000";
+    const hi = "room id=hi at (0,0) size 3000x3000";
+    const bay = "room id=bay at (0,0) size 3000x3000";
+    const slot = "furniture chair in ";
+    const check = (body: string, expected: string[]) => {
+      const start = `plan "P" {\r\n${body}`;
+      for (const src of [start, `${start}${expected[0]} centered size 400x400 }`])
+        expect(
+          completion(src, start.length).map((c) => c.label),
+          body,
+        ).toEqual(expected);
+    };
+    for (const header of [
+      "component",
+      "component hut w",
+      "component hut w)",
+      "component hut",
+      "component hut(w",
+      "component hut)",
+      "component hut(\r\nw,h\r\n)",
+      "component room()",
+      "component hut(room,level)",
+    ]) {
+      check(`${header} { ${lo} }\r\n${bay}\r\n${slot}`, ["bay"]);
+      check(`${bay}\r\n${header} { ${lo}\r\n${slot}`, ["lo"]);
+    }
+    for (const separator of ["\r\n", " "]) {
+      check(`level "Ground" { ${lo} }${separator}level "Upper" { ${hi}${separator}${slot}`, ["hi"]);
+      check(`level 1 { ${lo} }${separator}level 2 { ${hi}${separator}${slot}`, ["hi"]);
+    }
+    check(`level 1\r\nif true { ${lo} }\r\ncomponent hut() { ${hi} }\r\n${slot}`, ["lo"]);
+    check(`level 1 if true { ${lo} } component hut(w { ${hi} } ${slot}`, ["lo"]);
+    check(`component hut(\r\nif true { ${lo} }\r\n${slot}`, ["lo"]);
+    check(`let level = 2  if level - 1 > 0 { ${lo} }\r\n${slot}`, ["lo"]);
+    check(`let component = 2 if component > 1 { ${lo} }\r\n${slot}`, ["lo"]);
+    check(`datum level 1\r\nif true { ${lo} }\r\n${slot}`, ["lo"]);
+  });
+
+  it("looks through balanced expression braces to the enclosing reference slot", () => {
+    const head =
+      'plan "P" {\r\nlet a = true\r\nroom id=bay at (0,0) size 3000x3000\r\nwall id=w exterior thickness 200 { (0,0) (3000,0) }\r\n';
+    for (const [slot, expected] of [
+      ["furniture chair at (if true { 500 } else { 0 }, 500) size 400x400 in ", ["bay"]],
+      ["door at (if a { 1000 } else { 2000 }, 0) width 900 wall ", ["w", "exterior"]],
+      ["furniture chair at (if a { if true { 500 } else { 700 } }\r\n else { 0 }, 500) size 400x400 in ", ["bay"]],
+    ] as const) {
+      const start = head + slot;
+      const full = `${start}${expected[0]} }`;
+      expect(compile(full).errors).toEqual([]);
+      for (const src of [start, full]) expect(completion(src, start.length).map((i) => i.label)).toEqual(expected);
+    }
+    // Only a matched group can be skipped. The opening or closing
+    // parenthesis may still be missing when another clause is typed.
+    for (const [partial, expected] of [
+      ["furniture chair at (if true { 500 } else { 0 }, 500 size 400x400 in ", ["bay"]],
+      ["furniture chair at 500,500) size 400x400 in ", ["bay"]],
+      ["door at (1000,0 width 900 wall ", ["w", "exterior"]],
+      ["room id=b size (200 x 3000 right-of ", ["bay"]],
+    ] as const) {
+      const src = head + partial;
+      expect(completion(src, src.length).map((c) => c.label)).toEqual(expected);
+    }
+    // While moving size behind the direction, b is still its own declaration.
+    const partial = `${head}room id=b size (if a { 1 } else { 2 }) x 3000 right-of `;
+    expect(completion(partial, partial.length).map((i) => i.label)).toEqual(["bay"]);
+    expect(compile(`${head}room id=b right-of bay size (if a { 3000 } else { 2000 }) x 3000 }`).errors).toEqual([]);
+  });
 
   it("uses the current inline statement for furniture, openings and loops", () => {
     const head = 'plan "P" { component c() { room id=lo at (0,0) size 3000x3000 ';

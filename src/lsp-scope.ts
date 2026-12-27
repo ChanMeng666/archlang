@@ -217,11 +217,8 @@ export function resolveNames(
         const b = add(bind(s.varName, at + 1, "loopvar", `for ${s.varName} in …`, blockBodySpan(s.body) ?? s.span));
         walk(s.body, block(from, new Map([[s.varName, b]])), s.span);
       } else if (s.kind === "if" && s.span) {
-        // The `}` after the last statement of the first block parts the two.
-        const last = s.then[s.then.length - 1]?.span;
-        const cut = last ? tokens[tokenFrom(tokens, last.end)]!.end : s.span.start;
-        walk(s.then, block(from), { start: s.span.start, end: cut });
-        walk(s.else ?? [], block(from), { start: cut, end: s.span.end });
+        walk(s.then, block(from), blockBodySpan(s.then) ?? s.span);
+        if (s.else) walk(s.else, block(from), blockBodySpan(s.else) ?? s.span);
       }
     }
   };

@@ -18,7 +18,7 @@
 import { resolvePlan } from "./resolve-full.js";
 import { AUTO_DIMS_MODES, SCHEDULE_SUBJECTS, type PlanNode, type Statement } from "./ast.js";
 import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
-import { type Expr, exprSpan } from "./expr.js";
+import { type Expr, exprContinuations, exprSpan } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
@@ -47,7 +47,7 @@ import { defaultFootprint, fixtureSpec } from "./fixtures-catalog.js";
 // proving a candidate the request doesn't even overlap would be wasted work
 // on a large plan (library.arch, museum.arch).
 import { rerollInRange, type RerollOptions } from "./reroll.js";
-import { SCHEDULE_MODIFIERS, TITLE_FIELDS } from "./grammar/tokens.js";
+import { SCHEDULE_MODIFIERS, STATEMENT_STARTS, TITLE_FIELDS } from "./grammar/tokens.js";
 import { eachIdName, idDefinition, renameId, type RenameOutcome } from "./lsp-ids.js";
 
 // ---- keyword catalog (one place; T5.4 will source this from grammar/tokens) ----
@@ -302,7 +302,10 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
     // `level` are not plan keywords.
     if (word === "height" && stmt && (stmt.kind !== "error" || stmt.span?.start !== tok.start)) return null;
     if (word === "level" && stmt?.span?.start !== tok.start) return null;
-    const start = stmt?.span ? tokenFrom(a.tokens, stmt.span.start) : -1;
+    let start = stmt?.span ? tokenFrom(a.tokens, stmt.span.start) : -1;
+    // Recovery at an invalid zone header can absorb the indented body.
+    if (word === "in" && stmt?.kind === "error" && isIdentTok(a.tokens[start], "zone"))
+      start = referenceHead(a.tokens, tokenFrom(a.tokens, tok.start), start).at;
     if (
       word === "in" &&
       (stmt?.kind === "furniture" || (stmt?.kind === "error" && isIdentTok(a.tokens[start], "furniture")))
@@ -521,6 +524,21 @@ const idAt = (tokens: Token[], i: number): number =>
 /** The categories `walls from rooms` gives the walls it derives. */
 const DERIVED_WALL_CATEGORIES = ["exterior", "partition"] as const;
 
+const STATEMENTS = new Set(STATEMENT_STARTS);
+const OPERATORS = new Set(exprContinuations(true));
+const VALUE_PREFIXES = new Set(["=", "(", ",", "!", ...OPERATORS]);
+const NAME_PREFIXES = new Set(["datum", "let", "for", "if", "while", "in", "on", "against", "place"]);
+
+/** An unfinished declaration can lack its name, number or parameter list.
+ * Exclude uses as values, including `if level - 1`, but keep negative storeys. */
+function idHeader(tokens: Token[], i: number): boolean {
+  const prev = tokens[i - 1];
+  if (prev && prev.type !== "string" && (VALUE_PREFIXES.has(prev.value) || NAME_PREFIXES.has(prev.value))) return false;
+  const next = tokens[i + 1]!;
+  if (next.type === "minus" && isIdentTok(tokens[i], "level") && tokens[i + 2]?.type === "number") return true;
+  return next.type === "string" || (next.type !== "equals" && next.type !== "lparen" && !OPERATORS.has(next.value));
+}
+
 /**
  * Every authored room and wall id and every wall category word in `tokens`, with the body it is
  * visible in, and the body enclosing `offset`. Read off the TOKENS, not the AST: completion runs on
@@ -533,8 +551,7 @@ const DERIVED_WALL_CATEGORIES = ["exterior", "partition"] as const;
 function declaredNames(tokens: Token[], offset: number): { names: Declared[]; scope: number } {
   const names: Declared[] = [];
   const stack: number[] = []; // per open `{`: the body it belongs to, or -1
-  let header: "component" | "level" | undefined;
-  let arms = 0; // braces still owed by if-expressions in a level header
+  let header: { level: boolean; depth: number; arms: number } | undefined;
   let stair = -1; // the id of the last stair statement a door may name a landing of, until one is seen
   let scope = -1;
   for (let i = 0; i < tokens.length; i++) {
@@ -542,33 +559,47 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
     if (t.type === "eof") break;
     const current = stack[stack.length - 1] ?? -1;
     const prev = tokens[i - 1];
-    // A component may lack either or both parentheses while being typed.
-    // `datum level 1` is a reference, not a storey header.
-    if (
-      isIdentTok(t, "component") &&
-      prev?.type !== "equals" &&
-      isIdentTok(tokens[i + 1]) &&
-      (tokens[i + 2]?.type === "lparen" || tokens[i + 2]?.type === "rparen" || tokens[i + 2]?.type === "lcurly")
-    )
-      header = "component";
-    else if (
-      isIdentTok(t, "level") &&
-      prev?.type !== "equals" &&
-      !isIdentTok(prev, "datum") &&
-      tokens[i + (tokens[i + 1]?.type === "minus" ? 2 : 1)]?.type === "number"
-    )
-      header = "level";
-    else if (header === "level" && isIdentTok(t, "if")) arms += 2;
-    else if (t.type === "lcurly") {
-      if (arms > 0) {
-        arms--;
+    if (t.type === "ident") {
+      const next = tokens[i + 1]!;
+      // Keywords are legal as component names and parameters. Neither a
+      // parameter nor a value in a level clause starts another statement.
+      const parameter =
+        header &&
+        !header.level &&
+        (isIdentTok(prev, "component") || prev?.type === "lparen" || prev?.type === "comma") &&
+        (next.type === "lparen" || next.type === "comma" || next.type === "rparen" || next.type === "lcurly");
+      const value =
+        header?.level &&
+        prev &&
+        prev.type !== "string" &&
+        (VALUE_PREFIXES.has(prev.value) ||
+          prev.type === "lcurly" ||
+          ["height", "slab", "clear", "if"].includes(prev.value));
+      if (header && value) {
+        if (t.value === "if") header.arms += 2;
+      } else if (!parameter) {
+        if ((t.value === "component" || t.value === "level") && idHeader(tokens, i))
+          header = { level: t.value === "level", depth: stack.length, arms: 0 };
+        else if (
+          header &&
+          !(header.level && t.value === "height") &&
+          (STATEMENTS.has(t.value) || BUILTIN_REGISTRY.byKeyword.has(t.value))
+        )
+          header = undefined;
+      }
+    }
+    if (t.type === "lcurly") {
+      if (header && header.arms > 0) {
+        header.arms--;
         stack.push(current);
       } else {
         stack.push(header ? i : current);
         header = undefined;
       }
-    } else if (t.type === "rcurly") stack.pop();
-    else if (isIdentTok(t, "stair") && prev?.type !== "equals") {
+    } else if (t.type === "rcurly") {
+      if (header && stack.length <= header.depth) header = undefined;
+      stack.pop();
+    } else if (isIdentTok(t, "stair") && prev?.type !== "equals") {
       stair = idAt(tokens, i + 1);
     } else if (isIdentTok(t, "down") && isIdentTok(prev, "dir")) stair = -1;
     else if (stair >= 0 && isIdentTok(t, "landing") && tokens[i + 1]?.type === "ident") {
@@ -605,11 +636,56 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
 const REFERENCE_HEADS = new Set(["room", "door", "window", "opening", "furniture", "for", "keep"]);
 const NAMING = new Set(["wall", "on", "into", "between", "and", "in", "against"]);
 
-function referenceHead(tokens: Token[], anchor: number): { at: number; placed: boolean } {
+/** The opening token of each completed group before a reference. Missing
+ * parentheses are common during editing and must not hide a statement head. */
+function groupOpeners(tokens: Token[], start: number, end: number): Map<number, number> {
+  const stack: number[] = [];
+  const pairs = new Map<number, number>();
+  for (let i = start; i <= end; i++) {
+    const type = tokens[i]!.type;
+    if (type === "lparen" || type === "lbracket" || type === "lcurly") stack.push(i);
+    else if (type === "rparen" || type === "rbracket" || type === "rcurly") {
+      const open = stack.at(-1);
+      if (open === undefined) continue;
+      const left = tokens[open]!.type;
+      if (
+        (type === "rparen" && left === "lparen") ||
+        (type === "rbracket" && left === "lbracket") ||
+        (type === "rcurly" && left === "lcurly")
+      ) {
+        pairs.set(i, open);
+        stack.pop();
+      }
+    }
+  }
+  return pairs;
+}
+
+function referenceHead(tokens: Token[], anchor: number, zoneStart?: number): { at: number; placed: boolean } {
   let placed = false;
-  for (let i = anchor - 1; i >= 0; i--) {
+  let pairs: Map<number, number> | undefined;
+  let line = tokens[anchor]!.line;
+  const first = (zoneStart ?? -1) + 1;
+  for (let i = anchor - 1; i >= first; i--) {
     const t = tokens[i]!;
-    if (t.line !== tokens[anchor]!.line || t.type === "lcurly" || t.type === "rcurly") break;
+    if (zoneStart === undefined && t.line !== line) break;
+    if (t.type === "lcurly") break;
+    if (t.type === "rcurly" || t.type === "rparen" || t.type === "rbracket") {
+      pairs ??= groupOpeners(tokens, first, i);
+      const open = pairs.get(i);
+      // A bare closing block ends the preceding statement. A pair of
+      // conditional arms can instead stand directly in a width or size.
+      if (
+        t.type === "rcurly" &&
+        (open === undefined || !(isIdentTok(tokens[open - 1], "else") || isIdentTok(tokens[i + 1], "else")))
+      )
+        break;
+      if (open !== undefined) {
+        i = open;
+        line = tokens[open]!.line;
+      }
+      continue;
+    }
     if (t.type !== "ident") continue;
     const before = tokens[i - 1];
     if (
@@ -1117,12 +1193,12 @@ function calleeBinding(a: Analysis, token: Token): Binding | undefined {
   if (found || !a.opaque.some((sp) => inSpan(sp, token.start))) return found?.to;
   const { stmt } = nodeAt(a.plan, token.start);
   const before = a.tokens[tokenFrom(a.tokens, token.start) - 1];
-  // An invalid zone header can swallow its first statement in the same
-  // error node. A call just inside its opening brace still starts a statement.
+  // Recovery can absorb a whole zone. A call directly after its opening
+  // brace or a previous call starts a statement. Nested arguments do not.
   const component =
     stmt?.span?.start === token.start ||
     isIdentTok(before, "place") ||
-    (before?.type === "lcurly" &&
+    ((before?.type === "lcurly" || before?.type === "rparen") &&
       stmt?.kind === "error" &&
       stmt.span !== undefined &&
       isIdentTok(a.tokens[tokenFrom(a.tokens, stmt.span.start)], "zone"));
