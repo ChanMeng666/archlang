@@ -2472,7 +2472,7 @@ let y = 2   # fixed: a new name
 
 *error* — A wall's `retaining` marker has no side, or stands on a `between`/`around` wall.
 
-**Cause.** The `retaining` annotation needs `left` or `right` to say which face of the wall touches earth. Read the side from the first point toward the next. A door's `swing in` opens to the right. A `between` or `around` wall cannot take the marker because the rooms determine its direction. The parser skips a refused marker and continues. A valid marker draws a soil band along the named face unless the wall has `status demolish`. In either case, `describe` lists the side. The compiler does not check the wall's structure or retaining capacity.
+**Cause.** The `retaining` annotation needs `left` or `right` to say which face of the wall touches earth. Read the side from the first point toward the next. A door's `swing in` opens to the right. A `between` or `around` wall cannot take the marker because the rooms determine its direction. The parser skips a refused marker and continues. A valid marker draws a soil band along the named face unless the wall has `status demolish`. `describe` lists the side of a valid marker, demolished or not. The compiler does not check the wall's structure or retaining capacity.
 
 **Fix.** Write the side the earth is on, `retaining left` or `retaining right`; on a `between`/`around` wall, write the wall by its points first.
 

@@ -24,7 +24,7 @@ export const WALLS_ENTRIES = defineEntries({
   ),
   E_RETAINING_SIDE: e(
     "A wall's `retaining` marker has no side, or stands on a `between`/`around` wall.",
-    "The `retaining` annotation needs `left` or `right` to say which face of the wall touches earth. Read the side from the first point toward the next. A door's `swing in` opens to the right. A `between` or `around` wall cannot take the marker because the rooms determine its direction. The parser skips a refused marker and continues. A valid marker draws a soil band along the named face unless the wall has `status demolish`. In either case, `describe` lists the side. The compiler does not check the wall's structure or retaining capacity.",
+    "The `retaining` annotation needs `left` or `right` to say which face of the wall touches earth. Read the side from the first point toward the next. A door's `swing in` opens to the right. A `between` or `around` wall cannot take the marker because the rooms determine its direction. The parser skips a refused marker and continues. A valid marker draws a soil band along the named face unless the wall has `status demolish`. `describe` lists the side of a valid marker, demolished or not. The compiler does not check the wall's structure or retaining capacity.",
     "Write the side the earth is on, `retaining left` or `retaining right`; on a `between`/`around` wall, write the wall by its points first.",
     "wall exterior thickness 300 retaining { (0,0) (6000,0) }   # error: no side",
     "wall exterior thickness 300 retaining right { (0,0) (6000,0) }   # fixed: earth below, on the page",
