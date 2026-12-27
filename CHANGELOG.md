@@ -85,6 +85,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Editor rename checks whether changing a placed room's full id would change its inferred use when the label is missing or empty. It skips comments in furniture and keep segment references and handles 32,768-letter binding names in unfinished plans.
 - Editor completion keeps room ids local to components and storeys even when a header lacks a name or number. It offers room and wall ids after conditional expressions. Loop and branch variables stay in their bodies after a rejected statement. Completion and signature help prefer the inner function in nested blocks.
 - The editor suggests `height` and `level` at plan level and explains them on hover. Inside a `zone` missing its id, signature help recognizes consecutive component calls and hover distinguishes furniture `in` from loop `in`.
+- MCP `lint` reports unknown furniture and theme names and returns `ok:false` even when only a lint rule finds an error. Strict `compile` labels overlapping rooms as errors alongside other errors. Plan JSON refuses `accessible: true`, `overlay` and `overlays`.
+- CLI and MCP `link` refuse sources over 1 MiB of UTF-8 before issuing URLs. The CLI exits 2. MCP resolves Playground library imports and warns when they prevent hosted SVG and DXF downloads.
+- Hosted `/check` aligns plain-text diagnostic offsets with the CLI, recognizes the exact JSON media type, and returns 400 for a non-string profile. Improved input validation.
+- Hosted DXF downloads accept safe integer levels up to 16 digits. The list of downloadable levels excludes unsafe integers. SVG and DXF downloads preserve errors under `If-None-Match: *`. Failed HEAD requests return no body.
 
 ## [1.80.0] - 2026-12-27
 

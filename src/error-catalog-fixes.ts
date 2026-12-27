@@ -74,7 +74,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_IMPORT_PARSE: "Fix the syntax error in the imported module at the line and column given; `archlang lint <module>.arch` shows it in full.",
   E_IMPORT_TOO_LARGE: "Split the module into several smaller `.arch` files and import each.",
   E_INDEX: "Clamp or check the index against `len(arr)`.",
-  E_INPUT_TOO_LARGE: "Compile it with the command line, which has no cap: `npx -y @chanmeng666/archlang compile plan.arch`. The stdio MCP server `npx -y @chanmeng666/archlang-mcp` takes up to 4 MiB. Or send a smaller plan.",
+  E_INPUT_TOO_LARGE: "For `link`, shorten the UTF-8 source to 1 MiB or less before compression. To compile locally without a source byte limit, run `npx -y @chanmeng666/archlang compile plan.arch`. The stdio MCP server `npx -y @chanmeng666/archlang-mcp` accepts up to 4 MiB for `compile`.",
   E_INSTANCE_NO_TRANSFORM: "Give the plugin's `ElementDef` a `transform(el, t)` that maps its geometry with the `TransformCtx` it is handed (`t.point`, `t.rect`, `t.side`, `t.id`, …) — or write the element at plan level instead of inside the component.",
   E_JSON_DERIVED_IN_INSTANCE: "Keep the plan in `.arch` source; or flatten the nesting, or copy the imported component into the file; or write that component's walls by hand.",
   E_JSON_KIND: "Use one of the supported kinds: opening `kind` must be `door` | `window` | `opening`.",

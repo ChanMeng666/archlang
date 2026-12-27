@@ -31,6 +31,7 @@ import {
   type IntentCheckResult,
   lint,
   LINT_PROFILE_NAMES,
+  makeVirtualWorld,
   type NextInput,
   nextDiagnostic,
   PLAN_JSON_SCHEMA,
@@ -55,6 +56,7 @@ import type { webcrypto } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson } from "./canonical-json.js";
 import { jsonBytesOver } from "./json-bytes.js";
+import libraryPayloads from "./playground-libs.json" with { type: "json" };
 import {
   compilePngSentence,
   fitPngWidth,
@@ -92,7 +94,7 @@ export const JSON_PAGES_NEED_NEWER_CORE =
   "per-storey Plan JSON needs an @chanmeng666/archlang whose planToJson returns `pages`; the installed core projects only the lowest storey: upgrade it";
 
 const newerCore = coreNamespace as Partial<
-  Pick<typeof coreNamespace, "PNG_PREVIEW_WIDTH" | "isOptionalDepError" | "diagnosticRule">
+  Pick<typeof coreNamespace, "PNG_PREVIEW_WIDTH" | "isOptionalDepError" | "diagnosticRule" | "lintReport">
 >;
 
 /**
@@ -275,6 +277,9 @@ export interface LinkUnavailable {
   ok: false;
   error: string;
 }
+
+// Built by scripts/gen-mcp-playground-libs.ts from the same modules as the CLI. No user files.
+const playground = makeVirtualWorld(libraryPayloads);
 
 /** The share-link minter, `@chanmeng666/archlang/link`. */
 export type PlanLinksModule = typeof import("@chanmeng666/archlang/link");
@@ -808,9 +813,9 @@ async function pngResult(
 export interface DxfDownload {
   /** The DXF file of the plan's lowest storey, or of its only one. Opening it sends the plan to that server. */
   url: string;
-  /** How many storeys the plan has: one file each. */
+  /** The number of storeys, including any without a safe numeric path. */
   storeys: number;
-  /** A plan with `level` blocks: each storey's level number, lowest first. Its file is `<origin>/dxf/L<level>/<payload>`. */
+  /** A plan with `level` blocks: its safely addressable levels, lowest first. Its file is `<origin>/dxf/L<level>/<payload>`. */
   levels?: number[];
 }
 
@@ -824,7 +829,7 @@ export function dxfDownload(origin: string, embed: string, pages?: readonly { le
   return {
     url: `${origin}/dxf/${payload}`,
     storeys: pages?.length ?? 1,
-    ...(pages ? { levels: pages.map((p) => p.level) } : {}),
+    ...(pages ? { levels: pages.map((p) => p.level).filter(Number.isSafeInteger) } : {}),
   };
 }
 
@@ -1171,6 +1176,14 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           error: "`overlays` is empty; name at least one overlay, or drop it",
           diagnostics: [],
         });
+      if (format === "json" && (a.accessible || a.overlay !== undefined || a.overlays !== undefined)) {
+        const option = a.accessible ? "accessible" : a.overlay !== undefined ? "overlay" : "overlays";
+        return failed("arguments", {
+          format,
+          error: `${option} changes a drawing; drop it for format "json" or use format "svg"`,
+          diagnostics: [],
+        });
+      }
       // The core's order (as the CLI's `--overlay a,b`), repeats dropped, so any listing draws the same bytes.
       const wantedOverlays = a.overlays ?? (a.overlay === undefined ? [] : [a.overlay]);
       const overlays = (["circulation", "headroom", "woflv"] as const).filter((n) => wantedOverlays.includes(n));
@@ -1182,7 +1195,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         // The text renderer needs `annotate` and always had it, so the argument changes nothing there.
         ...(format === "txt" || a.annotate ? { annotate: true } : {}),
       });
-      const diags = [...r.notes, ...toJson(r.source, diagnostics)];
+      // Label even a failed compile, but use the original errors to decide whether lint can run.
+      const labelled = a.strict && strictLabel ? strictLabel(diagnostics, true) : diagnostics;
+      const diags = [...r.notes, ...toJson(r.source, labelled)];
       if (errorCount(diagnostics) > 0 || !scene) return failed("source", { format, diagnostics: diags });
       // A `level` this plan does not declare is refused with the real set — never silently
       // answered with the ground floor, which would look like a successful render of it. Checked
@@ -1197,9 +1212,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           diagnostics: diags,
         });
       if (a.strict) {
-        // As `validate` and the CLI do: a strict run reports `W_ROOM_OVERLAP` as an error.
-        const labelled = strictLabel ? [...r.notes, ...toJson(r.source, strictLabel(diagnostics, true))] : diags;
-        const checked = [...labelled, ...toJsonWithRule(r.source, lint(r.source))];
+        const checked = [...diags, ...toJsonWithRule(r.source, lint(r.source))];
         if (checked.length) return failed("source", { format, diagnostics: checked });
       }
       // `json` is the plan's model, not a drawing of the Scene: the same projection `plan_json`
@@ -1364,6 +1377,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           error: `unknown lint profile "${echoName(profile)}" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
           diagnostics: [],
         });
+      // The CLI report includes spelling warnings from resolution. Keep the compact tool
+      // envelope and the original projection on cores without the report or its metadata.
+      if (newerCore.lintReport && newerCore.diagnosticRule && diagnosticOverprint) {
+        const { ok, diagnostics } = newerCore.lintReport(source, { profile });
+        return ok ? jsonCompact({ ok, diagnostics }) : failedCompact("source", { diagnostics });
+      }
       // `lint()` is silent on a plan that does not resolve: report the resolve errors alone, as `arch lint`
       // and `POST /check` do (`lintFindings`). Resolve, never compile: a drawing-budget error is not lint's.
       const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
@@ -1830,10 +1849,36 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     hashingGuarded(async ({ source }) => {
       const link = await opts.loadLinks();
       if ("error" in link) return failed("environment", { error: link.error });
-      const compiled = compile(source, { noCache: true });
+      const { SHARE_INFLATE_CAP_BYTES } = await import("@chanmeng666/archlang/share");
+      const over = inputTooLarge(source, SHARE_INFLATE_CAP_BYTES, "share link source");
+      if (over)
+        return failed("arguments", {
+          argument: "source",
+          error: `${over.message} bytes. Shorten the source before sharing it.`,
+          diagnostics: [diagnosticToJson(source, over)],
+        });
+      // The download route reads no modules. Track actual reads so it never advertises
+      // a file that needs a Playground library, without compiling the plan twice.
+      let imported = false;
+      const compiled = compile(source, {
+        noCache: true,
+        world: {
+          read(path) {
+            const payload = playground.read(path);
+            if (payload === null) return null;
+            imported = true;
+            return link.decodePlanHash(payload);
+          },
+        },
+      });
       const result = link.linkResult(source, compiled.diagnostics);
-      // A plan with an error has no file: the route would answer its diagnostics (422), as the page does.
-      if (opts.dxfOrigin === undefined || !result.ok) return json(result);
+      if (imported)
+        return json({
+          ...result,
+          warning:
+            "This plan imports a Playground library. The hosted /svg/ and /dxf/ URLs cannot load it. Open the playground or embed link instead.",
+        });
+      if (opts.dxfOrigin === undefined || !result.ok || !compiled.scene) return json(result);
       return json({ ...result, dxf: dxfDownload(opts.dxfOrigin, result.embed, compiled.pages) });
     }),
   );

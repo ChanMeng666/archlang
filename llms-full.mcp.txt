@@ -653,7 +653,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
   - example: `archlang preview plan.arch --ascii --json` — a zero-dependency text plan an agent can read on stdout
 
 **`archlang link`** — print a playground URL that opens the plan, rendered, with nothing to install
-  - input: <file.arch|-> → output: the playground URL; --json gives { ok, playground, embed, bytes } (embed: the plan alone, for an iframe; bytes: the compressed plan). A plan that does not compile still gets a link: ok false with an errors count, one warning on stderr; exits 0 on a plan that does not parse, and `errors` is the diagnostic count (`archlang validate --json` lists them)
+  - input: <file.arch|-> → output: the playground URL. --json gives { ok, playground, embed, bytes } (iframe URL and compressed size). Over 1 MiB (1,048,576 UTF-8 bytes before compression), exit 2 with no URL, ok false and error_kind arguments. Within the limit, compile errors still give a link and exit 0, with a warning and an errors count (`archlang validate --json` lists them)
   - flags: `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
   - example: `archlang link plan.arch` — a URL to give the user: it opens the plan in the hosted playground
 
@@ -852,7 +852,7 @@ Look up a diagnostic code and its fix with the `explain` tool.
 - `E_IMPORT_PARSE` — Imported module has a parse error. **Fix:** Fix the syntax error in the imported module at the line and column given; `archlang lint <module>.arch` shows it in full.
 - `E_IMPORT_TOO_LARGE` — An imported module is larger than the CLI reads. **Fix:** Split the module into several smaller `.arch` files and import each.
 - `E_INDEX` — Array index out of range. **Fix:** Clamp or check the index against `len(arr)`.
-- `E_INPUT_TOO_LARGE` — The source is larger than this host accepts. **Fix:** Compile it with the CLI, which has no cap, or the stdio MCP server, which takes up to 4 MiB, or send a smaller plan.
+- `E_INPUT_TOO_LARGE` — The source is larger than this host accepts. **Fix:** Shorten the source. CLI `compile` has no source byte limit. Stdio MCP `compile` accepts up to 4 MiB. CLI and stdio `link` accept up to 1 MiB of uncompressed UTF-8.
 - `E_INSTANCE_NO_TRANSFORM` — A plugin element inside a `place`d component has no `transform()`. **Fix:** Give the plugin's `ElementDef` a `transform(el, t)` that maps its geometry with the `TransformCtx` it is handed (`t.point`, `t.rect`, `t.side`, `t.id`, …) — or write the element at plan level instead of inside the component.
 - `E_INTENT_FIXTURE_COUNT` — A room the brief counts fixtures in holds too many or too few. **Fix:** Add or remove `furniture` pieces of that category in the concept's room(s) until the count is in the band. Gating tier: this failure fails `validateIntent`'s `ok`. Assert a count only where the brief states one; lint never judges how many fixtures a room holds.
 - `E_INTENT_GROSS_AREA` — The plan's gross internal area is outside the brief's band. **Fix:** Grow or shrink the shell so the enclosed floor lands in the band; partitions inside the shell do not change the figure. Gating tier: this failure fails `validateIntent`'s `ok`. Assert a band only where the brief states a number.
