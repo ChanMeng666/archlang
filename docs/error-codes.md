@@ -5250,7 +5250,7 @@ archlang import --from openplan3d plan.json   # warning: 3 textAnnotations not i
 
 *warning* — Whole-file import binds an empty component.
 
-**Cause.** `import "<file>" as <name>` turns a module's TOP-LEVEL drawable statements into one component, but that module's plan body has none (it may only declare `component`s, or only `level` blocks — a storey is a page, so levels are dropped).
+**Cause.** `import "<file>" as <name>` turns a module's drawable top-level statements into one component. This module has none. A `let` binding, a `set` rule or a `component` declaration draws nothing on its own. The import leaves out `level` blocks because each storey needs its own page.
 
 **Fix.** Draw in the module's plan body, or import one of its named components with `import "<file>": <name>`.
 
