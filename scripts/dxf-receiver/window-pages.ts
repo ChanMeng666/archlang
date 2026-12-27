@@ -110,8 +110,9 @@ ${pages.join("\n")}
   return html;
 }
 
-async function main() {
+async function main(args: string[]) {
   const { values } = parseArgs({
+    args,
     options: {
       write: { type: "string" },
       check: { type: "string" },
@@ -139,12 +140,20 @@ async function main() {
   const file = statSync(path);
   if (!file.isFile() || file.size > MAX_BYTES) throw new Error("Expected a small local HTML file");
   const report = await inspectPages(readFileSync(path, "utf8"), v, values.paper);
-  console.log(JSON.stringify(report, null, 2));
+  return JSON.stringify(report, null, 2);
+}
+
+/** Run the same argument parsing, filesystem handoff and exit path in the checkout and in tests. */
+export async function runWindowPages(args: string[], output: Pick<Console, "log" | "error"> = console) {
+  try {
+    output.log(await main(args));
+    return 0;
+  } catch (error) {
+    output.error(`window-pages: ${(error as Error).message.slice(0, 240)}`);
+    return 1;
+  }
 }
 
 if (isDirectRun(import.meta.url)) {
-  await main().catch((error: Error) => {
-    console.error("window-pages:", error.message.slice(0, 240));
-    process.exitCode = 1;
-  });
+  process.exitCode = await runWindowPages(process.argv.slice(2));
 }

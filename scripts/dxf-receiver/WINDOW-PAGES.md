@@ -16,6 +16,7 @@ node --import tsx scripts/dxf-receiver/window-pages.ts --check sheets.html
 node --import tsx scripts/dxf-receiver/window-pages.ts --write reversed.html --reverse
 node --import tsx scripts/dxf-receiver/window-pages.ts --write paper.html --paper
 node --import tsx scripts/dxf-receiver/window-pages.ts --check paper.html --paper
+node --import tsx scripts/dxf-receiver/window-pages.ts --write reversed-paper.html --reverse --paper
 ```
 
 Each command after the build prints a JSON receipt or exits 1 with the first problem. Writing
@@ -38,12 +39,20 @@ the drawings. `crop` and `frame` give x, y, width and height in the embedded SVG
 | A601 Ground opening schedule | NTS | The W01 row for Café, between its two rules. This enlarges the table on the same ground sheet four times. |
 
 The [receiver](window-page-readback.ts) reads the final page elements and their embedded
-images in jsdom. It checks the crops and scales, measures the objects and compares the frames,
-including on paper. An ambiguous row, hidden window or missing match stops issue. It then
-clicks the four cross-references and checks which rectangle becomes `:target`. The index and
-tabs lead to sheets. A cross-reference that leads only to a sheet fails.
+images in jsdom. It measures the objects and checks the frames in both versions. An ambiguous
+row, hidden window or missing match stops issue. In the linked copy it clicks the four
+cross-references and checks which rectangle becomes `:target`. The index and tabs lead to
+sheets. A cross-reference that leads only to a sheet fails.
 
-## Check in a browser on CI or locally
+The receiver compares the crops and scales with a second set of handwritten values. It also
+requires the complete stylesheet to match its own copy, including whitespace. These comparisons
+catch differences between the two copies. A mistake made in both copies can pass. Check the
+rendered sheets as well.
+
+The screen index in `header` disappears in print. In paper mode the receiver checks the numbered
+tabs in each sheet's `nav` as its printed index. The header cannot stand in for missing tabs.
+
+## Check locally in a browser
 
 jsdom follows fragments without laying out or printing the page. Open both linked files and
 use the index to reach A101. Follow A201 and return, then A601 and return. After each click
@@ -51,7 +60,8 @@ check that the red outline is in view around the object above. In particular, ch
 opening on the right of the north elevation and W01 above the Chinese room's W02 row.
 Use the tabs to check the page numbers in the reversed copy.
 
-Print-preview `paper.html` on landscape A4 at 100% with browser headers and footers off.
+Print-preview `paper.html` and `reversed-paper.html` on landscape A4 at 100% with browser headers
+and footers off.
 Check for exactly three sheets, no clipped references, and a readable numbered index on each
 sheet. Use only the printed drawing numbers and the ground W01 key to make both round trips.
 The frame stays visible without a link or a URL fragment.

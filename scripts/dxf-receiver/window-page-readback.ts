@@ -178,6 +178,36 @@ function schedule(art: Document, svg: string, { target }: Subject): Box {
   return [x, top, right - x, bottom - top];
 }
 
+// The receiver approves this exact screen and print layout. Keep its expectation separate
+// from the host so a change to the writer's CSS cannot silently alter a checked landing.
+const expectedStyle = `
+@page { size: A4 landscape; margin: 10mm }
+body { margin: 0; background: #eef1f3; color: #172f3a; font: 10pt/1.3 Arial, sans-serif }
+header, article { width: 270mm; margin: 6mm auto; padding: 6mm; background: white }
+h1, h2 { margin: 0; font-size: 15pt }
+nav, footer, header { display: flex; align-items: center; gap: 5mm }
+nav, footer { height: 10mm }
+a { color: #075880; text-underline-offset: .7mm }
+nav > * { padding: 1mm 3mm; border-bottom: .6mm solid #bfcad2 }
+nav [aria-current] { border-color: #075880; font-weight: bold }
+h2 { line-height: 11mm }
+svg { display: block; margin: auto }
+rect { fill: #ef9e15; fill-opacity: .13; stroke: #a74b0a; stroke-width: 1.5; vector-effect: non-scaling-stroke; scroll-margin: 30vh }
+rect:target { fill-opacity: .35; stroke: #bc2816; stroke-width: 3 }
+@media print {
+  body { background: white }
+  header { display: none }
+  article { margin: auto; padding: 0; break-inside: avoid }
+  article + article { break-before: page }
+  a { color: inherit; text-decoration: none }
+}`;
+
+function soleChild(parent: Element, selector: string, what: string) {
+  const child = unique(Array.from(parent.querySelectorAll(selector)), what);
+  requireThat(child.parentElement === parent, `Misplaced ${what}`);
+  return child;
+}
+
 // Receiver's order for this job, independent of the physical page sequence. Crops use the
 // original drawing axes. A601 magnifies the table fourfold, with no model scale.
 const order = {
@@ -187,15 +217,16 @@ const order = {
 } satisfies Record<string, { name: string; scale: string; crop: Box; mmPerUnit: number }>;
 type NumberOnSheet = keyof typeof order;
 
-function readPage(article: Element, number: NumberOnSheet, subject: Subject, parser: DOMParser) {
+function readPage(article: Element, heading: Element, number: NumberOnSheet, subject: Subject, parser: DOMParser) {
   const spec = order[number];
-  const heading = article.querySelector("h2");
-  requireThat(heading?.textContent === `${number} ${spec.name} · ${spec.scale} · mm`, "Wrong sheet title or scale");
-  const svg = unique(Array.from(article.querySelectorAll("svg")), "sheet viewport");
+  requireThat(heading.textContent === `${number} ${spec.name} · ${spec.scale} · mm`, "Wrong sheet title or scale");
+  const svg = soleChild(article, "svg", "sheet viewport");
   const image = unique(Array.from(svg.querySelectorAll("image")), "sheet image");
   const rect = unique(Array.from(svg.querySelectorAll("rect")), "destination rectangle");
   requireThat(
-    svg.children.length === 2 &&
+    image.childElementCount === 0 &&
+      rect.childElementCount === 0 &&
+      svg.children.length === 2 &&
       svg.firstElementChild === image &&
       svg.lastElementChild === rect &&
       svg.getAttribute("overflow") === "hidden",
@@ -253,15 +284,25 @@ export async function inspectPages(html: string, v: Views, paper = false) {
   const { window } = new JSDOM(html, { url: "https://example.invalid/window.html" });
   try {
     const doc = window.document;
+    const style = unique(Array.from(doc.querySelectorAll("style")), "stylesheet");
+    requireThat(
+      style.parentElement === doc.head && style.attributes.length === 0 && style.textContent === expectedStyle,
+      "Unexpected stylesheet",
+    );
     requireThat(
       !doc.querySelector(
-        "base, script, link, [hidden], [style], [transform], [display], [visibility], [opacity], [target], [download], [clip-path], [mask]",
+        "base, script, link, [hidden], [style], [transform], [display], [visibility], [opacity], [target], [download], [clip-path], [mask], [filter], [inert]",
       ),
       "Unsupported page override",
     );
-    const articles = Array.from(doc.querySelectorAll("body > article"));
-    requireThat(articles.length === 3, "Expected three pages");
-    const numbers = articles.map((a) => a.querySelector("h2 > b")?.textContent);
+    const articles = Array.from(doc.querySelectorAll("article"));
+    requireThat(articles.length === 3 && articles.every((a) => a.parentElement === doc.body), "Expected three pages");
+    const headings = articles.map((a) => soleChild(a, "h2", "sheet heading"));
+    const numbers = headings.map((heading) => {
+      const number = soleChild(heading, "b", "drawing number");
+      requireThat(heading.childElementCount === 1 && number.childElementCount === 0, "Unexpected heading markup");
+      return number.textContent;
+    });
     requireThat(new Set(numbers).size === 3, "Duplicate drawing number");
     const ids = Array.from(doc.querySelectorAll("[id]"), (n) => n.id);
     requireThat(new Set(ids).size === ids.length, "Duplicate fragment");
@@ -269,18 +310,21 @@ export async function inspectPages(html: string, v: Views, paper = false) {
     const pages = articles.map((a, i) => {
       const n = numbers[i];
       requireThat(n && Object.hasOwn(order, n) && a.id === n, "Wrong drawing number");
-      return readPage(a, n as NumberOnSheet, subject, parser);
+      return readPage(a, headings[i]!, n as NumberOnSheet, subject, parser);
     });
     const item = paper ? "span" : "a";
-    const contents = unique(Array.from(doc.querySelectorAll("body > header")), "index");
-    const indexes = [contents, ...articles.map((a) => unique(Array.from(a.querySelectorAll("nav")), "sheet tabs"))];
+    // Print hides the screen header. Each sheet must carry its own complete, visible index.
+    const indexes = articles.map((a) => soleChild(a, "nav", "sheet tabs"));
+    if (!paper) indexes.unshift(soleChild(doc.body, "header", "index"));
     for (const index of indexes) {
       const entries = index.querySelectorAll(item);
       requireThat(entries.length === 3, "Incomplete index or tabs");
       pages.forEach(({ article, record }, i) => {
         const entry = entries[i]!;
         requireThat(
-          entry.textContent === `${i + 1}. ${record.number} ${record.title}` &&
+          entry.parentElement === index &&
+            entry.childElementCount === 0 &&
+            entry.textContent === `${i + 1}. ${record.number} ${record.title}` &&
             (paper || entry.getAttribute("href") === `#${article.id}`) &&
             entry.getAttribute("aria-current") === (article.contains(index) ? "page" : null),
           "Wrong index or tab",
@@ -290,14 +334,23 @@ export async function inspectPages(html: string, v: Views, paper = false) {
     requireThat(doc.querySelectorAll("a").length === (paper ? 0 : 16), "Unexpected link count");
     const page = (n: NumberOnSheet) => pages.find((p) => p.record.number === n)!;
     const links = pages.flatMap(({ article, record }) => {
-      const footer = unique(Array.from(article.querySelectorAll("footer")), "cross-references");
-      requireThat(footer.querySelector("strong")?.textContent === "Ground · W01 · Café · 1600 mm", "Missing paper key");
+      const footer = soleChild(article, "footer", "cross-references");
+      const key = soleChild(footer, "strong", "paper key");
+      requireThat(
+        key.childElementCount === 0 && key.textContent === "Ground · W01 · Café · 1600 mm",
+        "Missing paper key",
+      );
       const destinations: NumberOnSheet[] = record.number === "A101" ? ["A201", "A601"] : ["A101"];
       const entries = footer.querySelectorAll(item);
       requireThat(entries.length === destinations.length, "Missing cross-reference");
       return destinations.map((to, i) => {
         const entry = entries[i]!;
-        requireThat(entry.textContent === `${to} ${order[to].name}`, "Wrong printed reference");
+        requireThat(
+          entry.parentElement === footer &&
+            entry.childElementCount === 0 &&
+            entry.textContent === `${to} ${order[to].name}`,
+          "Wrong printed reference",
+        );
         return { from: record.number, to, entry };
       });
     });

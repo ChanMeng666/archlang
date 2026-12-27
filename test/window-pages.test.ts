@@ -1,9 +1,12 @@
 /** Three HTML sheets for one ground window, with independent checks of the drawings, crops, printed references and actual fragment destinations. */
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { revise } from "../scripts/dxf-receiver/door-change.js";
 import { inspectPages, MAX_BYTES } from "../scripts/dxf-receiver/window-page-readback.js";
-import { windowPages } from "../scripts/dxf-receiver/window-pages.js";
+import { runWindowPages, windowPages } from "../scripts/dxf-receiver/window-pages.js";
 import { CHANGE, FAULTS, source, views } from "../scripts/dxf-receiver/window-views.js";
 
 const earlier = views(source);
@@ -72,6 +75,67 @@ describe("host navigation on the three drawings of RM9.372 (RM9.373)", () => {
     await expect(inspectPages(edit(from, to), drawings)).rejects.toThrow(reason);
   });
 
+  it.each([
+    ["half-size SVG", "svg{width:50%}"],
+    ["invisible target", "rect{display:none}"],
+    ["hidden printed index", "@media print{nav{display:none}}"],
+    ["hidden printed references", "@media print{footer{visibility:hidden}}"],
+    ["changed paper size", "@page{size:A5}"],
+    ["moved active target", "rect:target{transform:translate(25px,0)}"],
+  ])("rejects a stylesheet with %s", async (_change, rule) => {
+    await expect(inspectPages(edit("</style>", `${rule}</style>`), drawings)).rejects.toThrow("Unexpected stylesheet");
+  });
+
+  it.each([
+    ["second stylesheet", "</head>", "</head><style>svg{display:none}</style>", "ambiguous stylesheet"],
+    ["restricted media", "<style>", '<style media="screen">', "Unexpected stylesheet"],
+    ["wrong type", "<style>", '<style type="text/plain">', "Unexpected stylesheet"],
+    ["inline override", "<nav ", '<nav style="display:none" ', "Unsupported page override"],
+    ["external CSS", "</head>", '<link rel="stylesheet" href="other.css"></head>', "Unsupported page override"],
+    ["second heading", "</h2>", "</h2><h2>A601</h2>", "ambiguous sheet heading"],
+    ["nested duplicate", "</h2>", "</h2><div><h2>A101</h2></div>", "ambiguous sheet heading"],
+    ["missing heading", "<h2>", "<h3>", "Missing or ambiguous sheet heading"],
+    ["second number", "</b>", "</b><b></b>", "ambiguous drawing number"],
+    ["wrapped heading text", "<b>A101</b>", "<b><span>A101</span></b>", "Unexpected heading markup"],
+    ["second paper key", "</strong>", "</strong><strong>W02</strong>", "ambiguous paper key"],
+  ])("rejects %s", async (_change, from, to, reason) => {
+    await expect(inspectPages(edit(from, to), drawings)).rejects.toThrow(reason);
+  });
+
+  it("requires a single head stylesheet and the linked version's screen index", async () => {
+    const style = copy.slice(copy.indexOf("<style>"), copy.indexOf("</style>") + "</style>".length);
+    const missing = edit(style, "");
+    await expect(inspectPages(missing, drawings)).rejects.toThrow("Missing or ambiguous stylesheet");
+    await expect(inspectPages(missing.replace("<body>", `<body>${style}`), drawings)).rejects.toThrow(
+      "Unexpected stylesheet",
+    );
+    const header = copy.slice(copy.indexOf("<header>"), copy.indexOf("</header>") + "</header>".length);
+    await expect(inspectPages(edit(header, ""), drawings)).rejects.toThrow("Missing or ambiguous index");
+  });
+
+  it("uses the three printed navs as indexes even when the screen header is absent", async () => {
+    const paper = await windowPages(drawings, false, true);
+    const header = paper.slice(paper.indexOf("<header>"), paper.indexOf("</header>") + "</header>".length);
+    const withoutHeader = paper.replace(header, "");
+    expect(withoutHeader).not.toContain("<header>");
+    expect((await inspectPages(withoutHeader, drawings, true)).pages.map((p) => p.number)).toEqual([
+      "A101",
+      "A201",
+      "A601",
+    ]);
+    const firstNav = paper.slice(paper.indexOf("<nav "), paper.indexOf("</nav>") + "</nav>".length);
+    await expect(inspectPages(paper.replace(firstNav, ""), drawings, true)).rejects.toThrow("sheet tabs");
+    await expect(inspectPages(paper.replace(firstNav, `<header>${firstNav}</header>`), drawings, true)).rejects.toThrow(
+      "Misplaced sheet tabs",
+    );
+    await expect(inspectPages(withoutHeader.replace("1. A101", "1. A601"), drawings, true)).rejects.toThrow(
+      "Wrong index or tab",
+    );
+    await expect(
+      inspectPages(paper.replace("</style>", "@media print{nav{display:none}}</style>"), drawings, true),
+    ).rejects.toThrow("Unexpected stylesheet");
+  });
+
   it("can be located by number on paper even in reverse order and with no anchors", async () => {
     const paper = await windowPages(drawings, true, true);
     const doc = JSDOM.fragment(paper);
@@ -135,5 +199,77 @@ describe("host navigation on the three drawings of RM9.372 (RM9.373)", () => {
     await expect(inspectPages(edit('href="#W01-A201"', 'href="#W01-A101"'), drawings)).rejects.toThrow(
       "Wrong destination page",
     );
+  });
+});
+
+// Exercise the command's real parser, disk I/O, output streams and returned exit code in-process.
+async function command(...args: string[]) {
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const code = await runWindowPages(args, {
+    log: (line: string) => stdout.push(line),
+    error: (line: string) => stderr.push(line),
+  });
+  return { code, stdout: stdout.join("\n"), stderr: stderr.join("\n") };
+}
+
+// The dist freshness check starts git. Keep the usual five-second limit explicit.
+describe("window-pages command", { timeout: 5_000 }, () => {
+  it("writes a new copy, reopens its bytes and refuses to overwrite it", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "window-pages-")), "linked copy.html");
+    const written = await command("--write", file, "--reverse");
+    expect(written).toMatchObject({ code: 0, stderr: "" });
+    expect(JSON.parse(written.stdout).pages[0]).toMatchObject({ page: 1, number: "A601" });
+    const original = readFileSync(file, "utf8");
+    expect(original).toContain('<article id="A601">');
+    const checked = await command("--check", file);
+    expect(checked).toMatchObject({ code: 0, stderr: "" });
+    expect(JSON.parse(checked.stdout).jumps).toHaveLength(4);
+    expect(await command("--write", file, "--paper")).toMatchObject({
+      code: 1,
+      stdout: "",
+      stderr: expect.stringContaining("EEXIST"),
+    });
+    expect(readFileSync(file, "utf8")).toBe(original);
+  });
+
+  it("checks the supplied file in the requested mode and reports tampering without rewriting it", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "window-pages-")), "paper.html");
+    expect(await command("--check", file)).toMatchObject({
+      code: 1,
+      stdout: "",
+      stderr: expect.stringContaining("ENOENT"),
+    });
+    expect((await command("--paper", "--write", file)).code).toBe(0);
+    const result = await command("--check", file, "--paper");
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    expect(JSON.parse(result.stdout)).toMatchObject({ paper: true, jumps: [] });
+    expect((await command("--check", file)).code).toBe(1);
+    const broken = readFileSync(file, "utf8").replace("</style>", "rect{display:none}</style>");
+    writeFileSync(file, broken);
+    expect(await command("--check", file, "--paper")).toEqual({
+      code: 1,
+      stdout: "",
+      stderr: "window-pages: Unexpected stylesheet",
+    });
+    expect(readFileSync(file, "utf8")).toBe(broken);
+  });
+
+  it("rejects missing, conflicting and unknown arguments before writing", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "window-pages-")), "unused.html");
+    for (const args of [
+      [],
+      ["--write"],
+      ["--check", file, "--reverse"],
+      ["--write", file, "--check", file],
+      ["--unknown"],
+    ]) {
+      expect(await command(...args)).toMatchObject({
+        code: 1,
+        stdout: "",
+        stderr: expect.stringContaining("window-pages:"),
+      });
+    }
+    expect(existsSync(file)).toBe(false);
   });
 });
