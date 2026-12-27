@@ -666,7 +666,7 @@ export const door: ElementDef = {
         message: `Door "${id}" must have a positive width`,
         code: "E_DOOR_WIDTH",
         span: n.span,
-        ...fixesFrom(reprint(ctx, n, "width", "width", () => openingWidthFix("door", n))),
+        ...fixesFrom(reprint(ctx, n, "width", "width", () => openingWidthFix(n))),
       });
     }
     // Position + host: either walk the attached wall, or the classic point + nearest
@@ -690,18 +690,7 @@ export const door: ElementDef = {
           code: "W_DOOR_OFF_WALL",
           span: n.span,
           relatedSpans: note ? [note] : undefined,
-          ...fixesFrom(
-            canAttach(ctx, n)
-              ? reprint(
-                  ctx,
-                  n,
-                  "off",
-                  `${at.x},${at.y}`,
-                  () => offWallFix("door", n, at, ctx.walls, width, ctx.snapPt, percentOf),
-                  ctx.walls,
-                )
-              : null,
-          ),
+          ...fixesFrom(canAttach(ctx, n) ? offWallFix(n, at, width, ctx, percentOf, reprint) : null),
           ...offWallHint("door", ctx, n, at),
         });
       }

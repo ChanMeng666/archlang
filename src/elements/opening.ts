@@ -139,7 +139,7 @@ export const opening: ElementDef = {
         message: `Opening "${id}" must have a positive width`,
         code: "E_OPENING_WIDTH",
         span: n.span,
-        ...fixesFrom(reprint(ctx, n, "width", "width", () => openingWidthFix("opening", n))),
+        ...fixesFrom(reprint(ctx, n, "width", "width", () => openingWidthFix(n))),
       });
     }
     // A cased opening is drawn FULL HEIGHT unless the author says otherwise, so its `head`
@@ -185,18 +185,7 @@ export const opening: ElementDef = {
         code: "W_OPENING_OFF_WALL",
         span: n.span,
         relatedSpans: note ? [note] : undefined,
-        ...fixesFrom(
-          canAttach(ctx, n)
-            ? reprint(
-                ctx,
-                n,
-                "off",
-                `${at.x},${at.y}`,
-                () => offWallFix("opening", n, at, ctx.walls, width, ctx.snapPt, percentOf),
-                ctx.walls,
-              )
-            : null,
-        ),
+        ...fixesFrom(canAttach(ctx, n) ? offWallFix(n, at, width, ctx, percentOf, reprint) : null),
         ...offWallHint("opening", ctx, n, at),
       });
     }

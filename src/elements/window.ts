@@ -15,7 +15,7 @@ import type { ResolvedElement, RWindow } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
 import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
-import { add, mul, nearestWallNote, normal, offCurve, segmentDirAt, wallFaceProbes } from "../geometry.js";
+import { add, length, mul, nearestWallNote, normal, offCurve, segmentDirAt, sub, wallFaceProbes } from "../geometry.js";
 import type { WallSegment } from "../geometry.js";
 import { standingPoint } from "../geometry/band.js";
 import {
@@ -645,7 +645,7 @@ export const windowEl: ElementDef = {
         message: `Window "${id}" must have a positive width`,
         code: "E_WINDOW_WIDTH",
         span: n.span,
-        ...fixesFrom(reprint(ctx, n, "width", "width", () => openingWidthFix("window", n))),
+        ...fixesFrom(reprint(ctx, n, "width", "width", () => openingWidthFix(n))),
       });
     }
     // A written kind and a written `hinge`, and nothing otherwise: a kind-free window carries no
@@ -716,18 +716,7 @@ export const windowEl: ElementDef = {
         code: "W_WINDOW_OFF_WALL",
         span: n.span,
         relatedSpans: note ? [note] : undefined,
-        ...fixesFrom(
-          canAttach(ctx, n)
-            ? reprint(
-                ctx,
-                n,
-                "off",
-                `${at.x},${at.y}`,
-                () => offWallFix("window", n, at, ctx.walls, width, ctx.snapPt, percentOf),
-                ctx.walls,
-              )
-            : null,
-        ),
+        ...fixesFrom(canAttach(ctx, n) ? offWallFix(n, at, width, ctx, percentOf, reprint) : null),
         ...offWallHint("window", ctx, n, at),
       });
     }
@@ -768,22 +757,27 @@ export const windowEl: ElementDef = {
     const t = w.host?.thickness ?? 0;
     const across = t / 2 + SILL_PROJECTION * t;
     const along = w.width / 2 + SILL_HORN * Math.max(t, w._corner?.other.thickness ?? 0);
+    let at = w.at;
+    let x = along + across;
+    let y = x;
     if (w.host && !w.host.arc && !w._corner) {
       // Range validation runs before settleOnLine. Bound the drawn centre
       // even when the authored point is just beside the wall.
-      const at = standingPoint(w);
+      at = standingPoint(w);
       const d = segmentDirAt(w.host, at);
-      const x = Math.abs(d.x) * along + Math.abs(d.y) * across;
-      const y = Math.abs(d.y) * along + Math.abs(d.x) * across;
-      return [w.at.x, w.at.y, w.width, across, along, at.x - x, at.x + x, at.y - y, at.y + y];
+      const u = Math.abs(d.x);
+      const v = Math.abs(d.y);
+      x = u * along + v * across;
+      y = v * along + u * across;
+    } else {
+      // On an arc, also cover the radial distance to the drawn centreline.
+      const arc = arcHost(w);
+      if (arc) {
+        x += Math.abs(length(sub(at, arc.center)) - arc.r);
+        y = x;
+      }
     }
-    let r = along + across;
-    // On a curve the drawing stands on the centreline arc, which `at` may lie off by the distance
-    // it was hosted from: an arc point `φ` round and `δ` across lies within `r·|φ| + |δ|` of the
-    // centreline point at `at`'s angle, and `r·|φ|` is at most `along`.
-    const arc = arcHost(w);
-    if (arc) r += Math.abs(Math.hypot(w.at.x - arc.center.x, w.at.y - arc.center.y) - arc.r);
-    return [w.at.x, w.at.y, w.width, across, along, w.at.x - r, w.at.x + r, w.at.y - r, w.at.y + r];
+    return [w.at.x, w.at.y, w.width, across, along, at.x - x, at.x + x, at.y - y, at.y + y];
   },
 
   /** At most 6 primitives (the drawing budget, `MAX_DRAW_UNITS`): the opening cover, the two wall-face lines, the two glazing lines and the exterior sill. A kind adds at most 5: two chevrons of two lines and a circle ({@link kindMarks}). On a curve each line along the wall is one arc per started 120° of its span, so each piece past the first adds one to each of those four lines, and to a sliding mark's run. */
