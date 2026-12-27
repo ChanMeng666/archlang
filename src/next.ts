@@ -187,14 +187,14 @@ export function nextDiagnostic(input: NextInput): NextItem | null {
   if (err) return fromDiagnostic("error", err);
 
   const isInfo = (d: Diagnostic): boolean => d.code !== undefined && INFO_CODES.has(d.code);
-  const compileWarning = input.diagnostics.find((d) => d.severity === "warning" && !isInfo(d));
+  const compileWarning = input.diagnostics.find((d) => d.severity === "warning" && !d.expectation && !isInfo(d));
   if (compileWarning) return fromDiagnostic("warning", compileWarning);
 
   const layers = input.layers ?? LINT_CODE_LAYERS;
-  const lintWarnings = (input.lint ?? []).filter((d) => d.severity === "warning");
+  const lintWarnings = (input.lint ?? []).filter((d) => d.severity === "warning" && !d.expectation);
   const isDrafting = (d: Diagnostic): boolean => d.code !== undefined && layers[d.code] === "drafting";
   // As the caller's diagnostics word it: the profile run's twin of a default warning, if any.
-  const asShown = (d: Diagnostic): Diagnostic => input.profileLint?.find((p) => samePlace(p, d)) ?? d;
+  const asShown = (d: Diagnostic): Diagnostic => input.profileLint?.find((p) => !p.expectation && samePlace(p, d)) ?? d;
   const validity = firstValidity(lintWarnings.filter((d) => !isDrafting(d)));
   if (validity) return fromDiagnostic("validity", asShown(validity));
   const drafting = lintWarnings.find(isDrafting);
@@ -222,7 +222,7 @@ export function nextDiagnostic(input: NextInput): NextItem | null {
 
   // Reached only when default lint() raised nothing (any warning of it returned above), so every
   // warning the profile raises is one only the profile raises: no difference to compute.
-  const profile = input.profileLint?.find((d) => d.severity === "warning");
+  const profile = input.profileLint?.find((d) => d.severity === "warning" && !d.expectation);
   if (profile) return fromDiagnostic("profile", profile);
 
   const t = input.taste;
@@ -243,7 +243,7 @@ export function nextDiagnostic(input: NextInput): NextItem | null {
       };
     }
   }
-  const info = input.diagnostics.find((d) => d.severity === "warning" && isInfo(d));
+  const info = input.diagnostics.find((d) => d.severity === "warning" && !d.expectation && isInfo(d));
   if (info) return fromDiagnostic("info", info);
   return null;
 }

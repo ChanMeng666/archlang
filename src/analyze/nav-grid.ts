@@ -7,8 +7,8 @@
  * representative cell and the routes between them.
  *
  * Invariant: integer cell coordinates, source-ordered seeds, row-major iteration, never a float
- * as a key, so the same plan always grids and walks the same way. It charges nothing to the step
- * meter: the grid is bounded by its cell budget (`MAX_CELLS`, `MAX_GRID_CELLS`), not by steps.
+ * as a key, so the same plan always grids and walks the same way. Each grid is bounded by
+ * `MAX_CELLS` and `MAX_GRID_CELLS`. Silent lint probes also prepay its cells from their step meter.
  *
  * A door's width lives only on the cells its carve opened; routes start, and rooms are reached, on
  * the room's floor (the cells walkable before any carve). A storey with no front door is seeded at
@@ -151,11 +151,12 @@ export interface NavCache {
 
 /**
  * A work counter a caller hands {@link buildNav}: the cells of every grid it builds are added to
- * `navCells` (lint's per-run `LintWork`, `src/lint/work.ts`). An out-parameter only; nothing the
- * build returns depends on it.
+ * `navCells` (lint's per-run `LintWork`, `src/lint/work.ts`). A probe may refuse a grid
+ * before allocation. Cache hits neither reserve nor increment the count.
  */
 export interface NavStats {
   navCells: number;
+  reserveNavCells?: (cells: number) => void;
 }
 
 export interface NavGrid {
@@ -1291,11 +1292,13 @@ function buildGrid(
   arrivals: readonly ShaftArrival[] = [],
   /** The sides each lift is entered on ({@link liftSidesAmong}). */
   lifts?: ReadonlyMap<string, RectEdge[]>,
+  reserveNavCells?: NavStats["reserveNavCells"],
 ): NavGrid | null {
   const rects = rooms.map((r) => roomBox(r));
   const ex = navExtent(rooms);
   if (!ex) return null;
   const { minX, minY, cell, nx, ny } = ex;
+  reserveNavCells?.(nx * ny);
   const W = ex.maxX - minX;
   const H = ex.maxY - minY;
 
@@ -1732,7 +1735,7 @@ export function buildNav(
   arrivals: readonly ShaftArrival[] = [],
   /** A grid already built from these same inputs ({@link NavCache}). */
   cache?: NavCache,
-  /** Counts the cells of the grid when one is built here (not on a cache hit). Out only. */
+  /** Reserve and count cells only when this call builds the grid. */
   stats?: NavStats,
   /** The rooms that are walked into and never through, by id ({@link NavGrid.deadEnd}). */
   deadEnds?: ReadonlySet<string>,
@@ -1831,6 +1834,7 @@ export function buildNav(
       entranceStairs,
       viaShaft ? arrivals : [],
       lifts,
+      stats?.reserveNavCells,
     );
     if (cache) cache.grid = built;
     if (stats && built) stats.navCells += built.nx * built.ny;

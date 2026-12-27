@@ -8,7 +8,7 @@ self-correcting (every error carries a machine code and a `fix`).
 ## The 7 rules that matter
 
 1. **Units are millimetres.** A 4-metre wall is `4000`, not `4`. Suffixes fold to mm: `3.5m`=3500, `40cm`=400, `20mm`=20, `12ft6in`=3810, `1in`=25 (25.4 rounded half away from 0).
-2. **Origin is top-left; +x goes right, +y goes DOWN** (screen/SVG convention — *not* math y-up).
+2. **Origin is top-left; +x goes right, +y goes DOWN** (screen/SVG convention).
 3. **Coordinates are `(x, y)` tuples; sizes are `WxH`** or `<expr> x <expr>` with spaces.
 4. **Doors and windows must lie ON a wall segment** (on its centerline), or
    `W_DOOR_OFF_WALL` / `W_WINDOW_OFF_WALL`.
@@ -37,7 +37,7 @@ plan "Room graph" {
 }
 ```
 
-To type some walls and derive others, name one by its rooms: `wall … between <A> and <B>`.
+Mix explicit and derived walls.
 An L is one `room polygon` with only horizontal and vertical edges, and `walls from rooms` keeps it one room. Wrapped round a room it shares several edges, so a door must pick one by an edge meeting that run at an end: `door between liv and bed at 1500 from bed.top`. `at center` there is `E_OPENING_HOST_AMBIGUOUS`. Its sides are its outermost runs: `right-of liv`, `liv.left`, `anchor left` read that run, never the box; a corner anchor needs a ring vertex; two runs on a side, `.cx`, `centered` refuse.
 
 ## Structure
@@ -54,7 +54,6 @@ plan "Title" {
   accDescr "…"  # …and description → <desc>, replacing the derived caption. Both plan-level only (E_ACC_PLACEMENT)
   height 3000  # storey floor-to-floor; DRAWS NOTHING. Overridden per storey then per wall; E_HEIGHT_RANGE outside 0–100000, an opening `head` above its wall: E_OPENING_ABOVE_WALL. Defaults: 3000 storey, 2100 door head, 900/2100 window sill/head. `height <mm> clear <mm>`: a single-storey clear height (levels: E_CLEAR_SCOPE). `describe --json` reports `heights` (storey_height/elevation/per-wall) + `head`/`sill` on the openings, ONLY once a height clause is written
   sheet text { decimal "," total "SUMME" }  # drawn words (keys: reference); not describe/lint
-  # … elements and scripting …
   title { project "…" drawn_by "…" date "…" number "…" revision "…" }
 }
 ```
@@ -96,7 +95,7 @@ zone <id> ["Label"] { … }  # a WING/DEPARTMENT grouping: every statement insid
 place <component>(<args>) as <name> at (x,y) [rotate 0|90|180|270] [mirror x|y]  # instantiate a component, authored in LOCAL coords from (0,0). Ids inside become `<name>.<id>` (auto-ids restart per instance), which the plan addresses: `door on west.perimeter at 50%`, `describe --room west.main`. `mirror x` flips left↔right, `y` top↔bottom: door swings mirror. `import "wing.arch" as wing` makes a WHOLE FILE a zero-arg component. Bare `<component>(<args>)` stays the old INLINE macro — caller's coords and id space
 axes { x at <mm>, <mm>, … y at <mm>, <mm>, … }  # GB/T 50001 positioning axes (定位轴线): datum lines. `x` are vertical (numbered 1,2,3… left-to-right), `y` horizontal (lettered A,B,C… BOTTOM-to-top, skipping I/O/Z). Positions are expressions. Plan-level; statements read `axis.3`, `axis.B` as coordinates (no arithmetic in an opening's `at`), not in a `let`/`place`/component
 schedule rooms|openings|outdoor|fixtures  # Derived, any mix. `rooms [net]`: NAME (label or id), AREA, NET AREA, TOTALs, `zone` SUBTOTALs = `schedule[]`. `net` names the default net stamp. `outdoor`: NAME/KIND/AREA by zone for `id=`/label surfaces = `schedule_outdoor[]`. `openings [sizes]`: D01…/W01… tags (sizes adds cm width) + door/window table. `fixtures`: family/label counts by room, no `floor_lamp`
-legend [all]  # LEGEND: hatches, status, window kinds (`all`: + fixtures)
+legend [all]  # hatches, status, window kinds (`all`: + fixtures)
 site { [street north|south|east|west] [hemisphere north|south] [boundary (x,y) (x,y) (x,y) …] [ground <mm>] [datum <mm> "<system>"] [terrain { tri (x,y,z) (x,y,z) (x,y,z) … }] }  # ONLY `boundary`, the LOT LINE, draws and grows the page, adding `site.lot_area_m2` + `site.lot_bbox`; `ground`: outdoor level vs ±0, up + (`heights.ground`); `datum`: ±0 above sea level (`heights.datum_*`); `terrain`: surveyed faces, whole mm, z vs ±0 (walls' ground: `heights.walls[]`). `street` is a TRUE compass direction (read WITH `north`) naming on `site`: `back`, `equator_side` (S north of the equator, else N), `sunrise_side` (E), `sunset_side` (W). An intent's `windows.facing` may assert those NAMES (no `street` = E_INTENT_NO_SITE). HEURISTIC: no sun model. ≥1 field (E_SITE_NO_STREET); no `street`: no `site` key (lot in `lot`), `hemisphere` feeds lint+taste only, one block (E_SITE_DUP), plan-level only
 notes "…" ["…" …]  # a numbered NOTES table; repeats append. Drawing-only, like `legend` and title `number`/`revision`
 keep (align <d>… | equal width|depth <id>… | offset <d|id> from <d> <mm> | min clear <room> <mm> | on axis <label> <wall|column> | stacked <room|stair|elevator|void> on levels <n>… | fixed <d> at <mm> | site (setback front|side|rear <mm>… | coverage max <n>% | far max <n>)) [hard|soft|advisory]  # CHECKED: draws/moves nothing. <d>: r.left…, axis <label>, straight wall; authored ids; stacked, site (advisory; needs `boundary`): plan root; others in their level. Broken: hard (default) W_KEEP_VIOLATED ±mm, fails --strict; soft in next; advisory in describe/validate/impact
@@ -104,6 +103,7 @@ keep (align <d>… | equal width|depth <id>… | offset <d|id> from <d> <mm> | m
 
 ## Scripting
 
+- `expect <CODE> reason "…"` before an element marks one matching lint warning (except `correctness`). Misses warn. `next` skips matches. Score and eval count them.
 - `let NAME = expr` — bind a constant. `NAME = expr` — reassign an existing binding
   (**deprecated**: `W_REASSIGN_DEPRECATED`; bind a new name).
 - `let f(a, b) = expr` — a pure value-function; only yours and the built-ins are callable: `min max abs sqrt floor ceil round len str`.
@@ -147,7 +147,7 @@ Flags:
 
 ```text
 arch compile plan.arch -o out.svg --json  # JSON: { ok, diagnostics, summary }. -f txt = zero-dep ASCII plan, dxf = blocks
-arch validate plan.arch --strict --json  # ship-gate: fails on warnings too
+arch validate plan.arch --strict --json  # fails on unexpected warnings
 arch fix plan.arch --dry-run --json  # preview
 arch validate plan.arch --intent brief.json --feedback --json  # gate on a brief's intent contract (miss → exit 2)
 arch score plan.arch --brief brief.json --json  # or --taste generic (0–1); measures, never gates

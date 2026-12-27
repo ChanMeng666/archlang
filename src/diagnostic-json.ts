@@ -93,6 +93,8 @@ export interface DiagnosticJson {
    * `<name>`). Present only on an `E_PARSE` whose alternatives the parser knows; after `cause`.
    */
   expected?: string[];
+  /** The matching prefix's half-open range in the warning's file. */
+  expectation?: { span: [number, number] };
   /** The offset (UTF-16 code units) of that token, when the diagnostic is spanned elsewhere (a
    *  missing clause); after `expected`. */
   expectedAt?: number;
@@ -281,6 +283,7 @@ export function diagnosticToJson(source: string, d: Diagnostic, opts?: Diagnosti
   if (d.code) out.code = d.code;
   out.severity = d.severity;
   out.message = d.message;
+  if (d.expectation) out.expectation = { span: [d.expectation.span.start, d.expectation.span.end] };
   // `line`/`col` are only meaningful for offsets into `source`. A diagnostic carrying a
   // `file` is measured in ANOTHER module, so it gets `span` + `file` and no line/col
   // rather than a confidently-wrong location in the file the caller is reading.

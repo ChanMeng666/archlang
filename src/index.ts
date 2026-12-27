@@ -571,6 +571,7 @@ export type { AuthoringStage, KindOf, StageView } from "./stages.js";
 // `describe()` never read it.
 export {
   taste,
+  lintForValidation,
   TASTE_ADVICE,
   TASTE_BUDGET,
   TASTE_PROFILE_NAMES,

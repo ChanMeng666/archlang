@@ -136,7 +136,7 @@ $ archlang compile plan.arch --json
 # render SVG next to the input (plan.svg)
 $ archlang compile plan.arch
 
-# write the drawing only if the plan passes without warnings
+# write the drawing only if no errors or unexpected warnings remain
 $ archlang compile plan.arch --strict -o plan.svg
 
 # compile source from stdin straight to SVG on stdout
@@ -356,7 +356,7 @@ parse + resolve + lint, no render (is it valid & sound?)
 
 | Flag | Does |
 | --- | --- |
-| `--strict, --fail-on-warning` | advisory warnings fail too (exit 2) |
+| `--strict, --fail-on-warning` | unexpected warnings fail too (exit 2) |
 | `--graph <graph.json>` | also check which rooms the plan joins, by a door or a cased opening or, between storeys, a stair or lift, against an intended graph (bare dict or {input_graph:{…}}); write L1/hall for a repeated id. A mismatch or shared label fails the check (exit 2). Use an id from graph.ambiguous_rooms[].write |
 | `--intent <intent.json>` | gate the plan against a brief's intent JSON; a failing gating assertion (room count/existence/area/windows) → exit 2. Adjacency/reachability score but never gate. Composes with --graph. |
 | `--feedback` | with --intent, append a deterministic per-violation correction prompt (advisory data, never applied) |
@@ -372,7 +372,7 @@ parse + resolve + lint, no render (is it valid & sound?)
 **Examples**
 
 ```bash
-# the ship gate: errors and advisory warnings both fail
+# fail on errors and unexpected warnings
 $ archlang validate plan.arch --strict --json
 
 # gate on a brief's intent contract and get per-violation correction prompts
@@ -503,7 +503,7 @@ architectural soundness warnings
 | Flag | Does |
 | --- | --- |
 | `--profile <residential-basic\|accessibility-advisory\|cn-residential-advisory\|uk-residential-advisory\|us-residential-advisory>` | advisory ruleset |
-| `--strict, --fail-on-warning` | warnings fail (exit 2) |
+| `--strict, --fail-on-warning` | unexpected warnings fail (exit 2) |
 | `--rules` | print the ruleset in force and each number's source; takes no plan |
 | `--code <CODE[,CODE…]>` | show only diagnostics with these codes — a DISPLAY filter: the exit code and `ok` still come from the unfiltered set |
 | `--severity <error\|warning>` | show only diagnostics of this severity — a DISPLAY filter, like --code (never changes the exit code) |
@@ -517,7 +517,7 @@ architectural soundness warnings
 # architectural soundness warnings as data, each with a fix
 $ archlang lint plan.arch --json
 
-# gate on the accessibility ruleset (any warning exits 2)
+# gate on the accessibility ruleset (unexpected warnings exit 2)
 $ archlang lint plan.arch --profile accessibility-advisory --strict
 
 # read only the reachability warnings; the exit code still reflects every diagnostic

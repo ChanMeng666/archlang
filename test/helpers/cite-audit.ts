@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Diagnostic } from "../../src/diagnostics.js";
 import { ERROR_CATALOG } from "../../src/error-catalog.js";
-import { LINT_CODE_LAYERS, LINT_PROFILES, LINT_RULES, type LintRule } from "../../src/lint.js";
+import { lint, LINT_CODE_LAYERS, LINT_PROFILES, LINT_RULES, type LintRule } from "../../src/lint.js";
 import { buildLintContext } from "../../src/lint/context.js";
 import { roofsAbove } from "../../src/lint/roofs-above.js";
 import { isTable, ruleRefOf } from "../../src/lint/rule-ref.js";
@@ -131,6 +131,13 @@ export async function auditHalf(audit: CiteAudit, half: 0 | 1): Promise<void> {
     await yieldToEventLoop();
     const { ir, levels, plan } = resolvePlan(src);
     if (!ir) continue;
+    // ADR 0041 is a plan-wide postcondition. It reads the finished reports, not
+    // a ruleset number. A storey check alone can never see its catalogue example.
+    if (src.includes("expect") && lintRules.some((r) => r.name === "expect-unfulfilled")) {
+      for (const d of lint(src, { ruleset: rules })) {
+        if (d.code === "W_EXPECT_UNFULFILLED") (ruleRefOf(d) ? cited : raised).add(d.code);
+      }
+    }
     for (const st of lintStoreys(ir, levels, rules.tolMm, { plan, roofs: roofsAbove })) {
       for (const rule of lintRules) {
         const run = (r: LintRuleset) => rule.check(buildLintContext(st.ir, r, LINT_RULES, st.building));

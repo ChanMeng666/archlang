@@ -37,7 +37,7 @@ already a label mask; this page is for everything else.
 5. **Check what the source says.** The checks read the text, not the image:
 
    ```bash
-   archlang validate plan.arch --strict --json   # parse, resolve, lint; every warning fails
+   archlang validate plan.arch --strict --json   # parse, resolve, lint; unmarked warnings fail
    archlang lint plan.arch                       # what is unsound, with a fix for each
    archlang describe plan.arch                   # rooms, areas, which door joins which rooms
    ```

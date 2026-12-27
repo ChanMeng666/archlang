@@ -16,6 +16,9 @@
  * `lint/ruleset.ts` (re-exported here, so the public surface is unchanged).
  */
 
+import type { NavStats } from "./analyze/nav-grid.js";
+import { noteAnalysisSteps } from "./analysis-steps.js";
+import { checkExpectations, expectUnfulfilled } from "./lint/rules/expectations.js";
 import { resolvePlan } from "./resolve-full.js";
 import { roomUses } from "./analyze/room-uses.js";
 import { createRegistry, type Runtime } from "./registry.js";
@@ -28,6 +31,7 @@ import {
   buildLintContext,
   type LintCategory,
   type LintLayer,
+  type LintRule,
   type LintStage,
 } from "./lint/context.js";
 import { foldCoverage, type LintCoverage, type LintUnclassifiedRoom, type SkipNote } from "./lint/coverage.js";
@@ -176,11 +180,16 @@ export function lintWork(source: string, opts: LintOptions = {}): LintWork {
   return work;
 }
 
+// Unwind just the rule requesting an unaffordable grid. No partial circulation
+// result can enter a cache or stand in for an empty walk.
+const gridRefused = Symbol("grid refused");
+
 /** {@link lintWithCoverage}, counting the rules' work into `work`. */
 function lintRun(
   source: string,
   opts: LintOptions,
   work: LintWork,
+  additional?: Map<string, Diagnostic[]>,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   // Ruleset cascade: defaults → named profile → explicit per-call overrides.
   // A misspelt profile is refused, never run as the defaults (`E_UNKNOWN_PROFILE`).
@@ -195,7 +204,60 @@ function lintRun(
   if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
   // A compile with plugins draws with their registry; so does a drafting rule (AF27).
   const runtime = opts.plugins?.length ? { registry: createRegistry(opts.plugins) } : undefined;
-  const out = lintResolved(ir, levels, rules, work, plan, runtime);
+  const notes: SkipNote[] = [];
+  const out = lintResolved(ir, levels, rules, work, plan, runtime, notes);
+  const reported = notes.length;
+  const builtin = (profile?: string) => resolveRuleset(profile ? LINT_PROFILES[profile] : {});
+  // A caller override is not itself a built-in profile. It cannot stand in for the
+  // unmodified profile if a declaration remains unresolved.
+  const reports = new Map<string | undefined, Diagnostic[]>();
+  if (additional) {
+    for (const [name, diagnostics] of additional) {
+      if (diagnostics.length) continue; // validateProfile rejected it
+      pushAll(diagnostics, lintResolved(ir, levels, builtin(name), work, plan, runtime, notes).diagnostics);
+      stampRuleProfile(diagnostics, name);
+      reports.set(name, diagnostics);
+    }
+  }
+  reports.set(opts.ruleset ? "<custom>" : opts.profile || undefined, out.diagnostics);
+  // Only user-requested reports run the full suite. Silent passes share building
+  // facts at the same tolerance, including the counters closed over by roofsAbove.
+  let building: { tol: number; storeys: ReturnType<typeof lintStoreys> } | undefined;
+  const unchecked = checkExpectations(ir, levels, reports, LINT_RULES, notes, (profile, checksFor, planSteps) => {
+    const probe = builtin(profile);
+    if (building?.tol !== probe.tolMm)
+      building = {
+        tol: probe.tolMm,
+        storeys: lintStoreys(ir, levels, probe.tolMm, { plan, roofs: roofsAbove, planSteps }),
+      };
+    const stats: NavStats = work;
+    stats.reserveNavCells = (cells) => {
+      if (cells > planSteps.left) throw gridRefused;
+      planSteps.left -= cells;
+      noteAnalysisSteps(cells);
+    };
+    try {
+      return building.storeys.flatMap((st) => {
+        const checks = checksFor(st.level);
+        if (!checks.length) return [];
+        const ds = lintStorey(st.ir, probe, st.building, notes, work, st.level, runtime, checks);
+        if (st.level !== undefined) for (const d of ds) d.level = st.level;
+        return ds;
+      });
+    } finally {
+      delete stats.reserveNavCells;
+    }
+  });
+  if (unchecked && out.coverage) {
+    notes.length = reported;
+    notes.push({
+      rule: expectUnfulfilled.name,
+      family: expectUnfulfilled.family,
+      reason: "plan-budget",
+      codes: [...expectUnfulfilled.codes, ...unchecked],
+    });
+    out.coverage = foldCoverage(LINT_RULES, notes, out.coverage.unclassifiedRooms, levels.length || 1);
+  }
   // RM1.6b: the ruleset numbers the rules cited name the built-in profile they came from.
   stampRuleProfile(
     out.diagnostics,
@@ -219,13 +281,17 @@ function lintStorey(
   work: LintWork,
   level?: number,
   runtime?: Runtime,
+  checks?: readonly LintRule[],
 ): Diagnostic[] {
   return withNetAreaBudget(() => {
-    if (rules.roomAreaMeasure === "net") {
+    if (
+      rules.roomAreaMeasure === "net" &&
+      (!checks || checks.some((rule) => rule.codes.includes("W_ROOM_TOO_SMALL")))
+    ) {
       const bands = storeyNetAreaBands(ir.walls);
       for (const e of ir.elements) if (e.kind === "room") memoRoomNetAreaMm2(e as RRoom, bands);
     }
-    return lintOne(ir, rules, building, notes, work, level, runtime);
+    return lintOne(ir, rules, building, notes, work, level, runtime, checks);
   });
 }
 
@@ -237,8 +303,8 @@ function lintResolved(
   work: LintWork,
   plan?: PlanNode,
   runtime?: Runtime,
+  notes: SkipNote[] = [],
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
-  const notes: SkipNote[] = [];
   const unclassified: LintUnclassifiedRoom[] = [];
   const storeys = lintStoreys(ir, levels, rules.tolMm, { plan, roofs: roofsAbove });
   if (levels.length > 0) {
@@ -278,6 +344,16 @@ function lintResolved(
     coverage: foldCoverage(LINT_RULES, notes, unclassified, 1),
     layers: LINT_CODE_LAYERS,
   };
+}
+
+/** The ordinary default report with any additional reports explicitly requested by
+ * validation or scoring. Only these reports escape. Silent probes are never shared
+ * with a consumer. A selected profile can also be the taste advisory profile. */
+export function lintWithProfiles(source: string, opts: Pick<LintOptions, "world">, names: (string | undefined)[]) {
+  const profiles = new Map<string, Diagnostic[]>();
+  for (const name of names) if (name !== undefined && !profiles.has(name)) profiles.set(name, validateProfile(name));
+  const base = lintRun(source, opts, newLintWork(), profiles);
+  return { ...base, profiles };
 }
 
 /** {@link lintWithCoverage}'s report alone; `null` when no rule ran: the plan does not resolve, or
@@ -437,6 +513,7 @@ function lintOne(
   work: LintWork,
   level?: number,
   runtime?: Runtime,
+  checks: readonly LintRule[] = LINT_RULES,
 ): Diagnostic[] {
   // The coverage seam: a rule's `ctx.skip(...)` is filed under the family of the rule
   // running, which the fold — not the rule — supplies.
@@ -444,7 +521,7 @@ function lintOne(
   const ctx = buildLintContext(
     ir,
     rules,
-    LINT_RULES,
+    checks,
     building,
     (reason, room, cap) =>
       notes.push({
@@ -460,7 +537,7 @@ function lintOne(
   );
   const out: Diagnostic[] = [];
   const unread = ctx.openRunsStop;
-  for (const rule of LINT_RULES) {
+  for (const rule of checks) {
     current = rule;
     const held = unread ? rule.codes.filter((c) => OPEN_RUN_CODES.has(c)) : [];
     const all = held.length === rule.codes.length;
@@ -473,8 +550,13 @@ function lintOne(
         ...(all ? {} : { codes: held }),
       });
     if (all) continue;
-    for (const d of rule.check(ctx))
-      if (held.length === 0 || !held.includes(d.code ?? "")) out.push(withFixProvenance(d));
+    try {
+      for (const d of rule.check(ctx))
+        if (held.length === 0 || !held.includes(d.code ?? "")) out.push(withFixProvenance(d));
+    } catch (err) {
+      if (err !== gridRefused) throw err;
+      ctx.skip("plan-budget");
+    }
   }
   return out;
 }

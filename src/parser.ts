@@ -1,5 +1,6 @@
 /** Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. */
 
+import { expectationTargets } from "./expectation-targets.js";
 import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
 import type { LexResult, Token } from "./lexer.js";
 import { IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
@@ -84,7 +85,13 @@ import { idToken } from "./identity.js";
 import type { ElementDef, ParseCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
 import { floorClause, roomUsesExpected, roomUsesOutdoorHint } from "./elements/room.js";
-import { missingClause, readClauses, ROOF_CLAUSE_EXAMPLES, type TailClause } from "./clause-order.js";
+import {
+  missingClause,
+  readClauses,
+  refuseClauseExpectation,
+  ROOF_CLAUSE_EXAMPLES,
+  type TailClause,
+} from "./clause-order.js";
 import {
   ATTRIBUTE_KEYWORDS,
   OUTDOOR_STEPS_WORDS,
@@ -2879,14 +2886,38 @@ class Parser {
     return { kind: "error", id: "", line: t.line, message: msg };
   }
 
+  private parseExpectation() {
+    const start = this.next().start;
+    const code = this.eatIdent();
+    const targets = expectationTargets(code.value);
+    if (!targets) this.fail("Expected an element lint warning other than a correctness warning", code);
+    this.eatKeyword("reason");
+    const reason = this.eat("string");
+    if (!reason.value.trim()) this.fail("An expected warning needs a non-blank reason", reason);
+    const target = this.peek();
+    const def = target.type === "ident" && this.registry.byKeyword.get(target.value);
+    if (!def || !targets.includes(def.kind) || (def.contextual && !def.contextual(this.ctx)))
+      this.fail("Expected one " + targets.join(" or ") + " element after the warning reason", target);
+    return { code: code.value, reason: reason.value, span: this.spanFrom(start) };
+  }
+
   /**
    * Parse one body statement: an element, `let`, instance, `for`/`if`/`while`,
    * or assignment. Shared by the plan body, component bodies, and control-flow
    * blocks. `selfName` permits a component body to call itself recursively.
    */
   private parseOneBodyStatement(components: Map<string, ComponentDef>, selfName?: string): Statement {
+    // Never recurse on another prefix or carry a pending prefix across recovery.
+    const prefix =
+      this.peek().type === "ident" &&
+      this.peek().value === "expect" &&
+      this.peek(1).type !== "lparen" &&
+      this.peek(1).type !== "equals"
+        ? this.parseExpectation()
+        : undefined;
     const t = this.peek();
     const node = this.readBodyStatement(t, components, selfName);
+    if (prefix && node.kind !== "error") node.expectation = prefix;
     node.span = this.spanFrom(t.start);
     return node;
   }
@@ -3259,6 +3290,11 @@ class Parser {
         });
         continue;
       }
+      if (this.isKeyword("expect"))
+        refuseClauseExpectation(
+          this.ctx,
+          'A room inside a strip cannot take an "expect" prefix. Write it as a standalone room.',
+        );
       rooms.push(this.parseStripRoom());
     }
     this.eat("rcurly");

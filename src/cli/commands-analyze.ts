@@ -15,7 +15,7 @@ import {
   describeRooms,
   unknownDescribeKey,
   DESCRIBE_FACTS,
-  lint,
+  lintForValidation,
   LINT_PROFILE_NAMES,
   ERROR_CODES,
   diagnosticToJson,
@@ -669,7 +669,7 @@ function report(
 ): number {
   const e = diags.filter((d) => d.severity === "error").length;
   const w = diags.length - e;
-  const ok = e === 0 && (!args.strict || w === 0);
+  const ok = e === 0 && (!args.strict || diags.every((d) => d.expectation));
 
   const active = filterActive(filter);
   const shown = active ? applyDiagFilter(diags, filter) : diags;
@@ -870,16 +870,19 @@ export function cmdValidate(args: Args, io: CliIo): number {
     const diagnostics = strictDiagnostics(withThemeWord(source, resolved.diagnostics), args.strict);
     // ADR 0033: the plan's keeps, measured by the same resolve (absent when it declares none).
     const keeps = ir ? keepResultsOf(ir, levels) : undefined;
-    const lintDiags = lint(source, { world });
     // `--profile` lints under the named advisory ruleset too, and its warnings are the ones
     // reported (as `lint --profile` reports them); the default run still ranks `next`.
-    const profileLint = args.profile !== undefined ? lint(source, { world, profile: args.profile }) : undefined;
+    const {
+      lint: lintDiags,
+      profileLint,
+      taste: tasteReport,
+    } = lintForValidation(source, {
+      world,
+      profile: args.profile,
+      // Taste feeds next only. A plan with compile errors is never scored.
+      taste: resolved.diagnostics.some((d) => d.severity === "error") ? undefined : args.taste,
+    });
     const diags = [...diagnostics, ...(profileLint ?? lintDiags)];
-    // `--taste` feeds `next` its taste tier only; a plan with compile errors is never scored.
-    const tasteReport =
-      args.taste !== undefined && !resolved.diagnostics.some((d) => d.severity === "error")
-        ? taste(source, { profile: args.taste, world })
-        : undefined;
     const nextInput: NextInput = {
       diagnostics,
       lint: lintDiags,
@@ -1087,7 +1090,7 @@ function reportWithChecks(
 
   const e = diags.filter((d) => d.severity === "error").length;
   const w = diags.length - e;
-  const diagsOk = e === 0 && (!args.strict || w === 0);
+  const diagsOk = e === 0 && (!args.strict || diags.every((d) => d.expectation));
   const graphOk = graph ? graph.ok : true;
   const intentOk = intentResult ? intentResult.ok : true;
   const ok = diagsOk && graphOk && intentOk;

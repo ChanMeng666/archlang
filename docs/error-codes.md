@@ -5,12 +5,12 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**197 errors** · **141 warnings**
+**197 errors** · **142 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
 
-- **correctness** (4): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
+- **correctness** (5): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
 - **suspicious** (75): very likely a mistake, though a deliberate plan can look like this.
 - **style** (7): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
@@ -249,6 +249,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_EMPTY_PLAN`](#w_empty_plan) | warning | Empty plan. |
 | [`W_ENTRANCE_INTO_PRIVATE`](#w_entrance_into_private) | warning | The way in from outside opens into a bedroom, bathroom or WC. |
 | [`W_EXIT_APPROACH_BLOCKED`](#w_exit_approach_blocked) | warning | Furniture stands in the clear floor inside an exterior exit. |
+| [`W_EXPECT_UNFULFILLED`](#w_expect_unfulfilled) | warning | An expected warning did not occur. |
 | [`W_EXTERIOR_DOOR_ONTO_ROOF`](#w_exterior_door_onto_roof) | warning | An exterior door opens over a lower storey's footprint while its storey has another way in. |
 | [`W_EXTERIOR_RING_OPEN`](#w_exterior_ring_open) | warning | Exterior walls that stand on a room close nothing: the shell has a gap. |
 | [`W_FIXTURE_BACK_TO_ROOM`](#w_fixture_back_to_room) | warning | A fixture stands against a wall but faces the wrong way. |
@@ -4743,6 +4744,32 @@ wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
 room id=hall at (0,0) size 6000x4000 label "Hall" uses entry
 door at (3000,4000) width 1200 wall w swing outward
 furniture sofa at (1200,500) size 1800x900   # fixed: the exit's approach is clear
+```
+
+## W_EXPECT_UNFULFILLED
+
+*warning* — An expected warning did not occur.
+
+**Category.** correctness
+
+**Cause.** No built-in lint ruleset reported the requested warning on this element or dimension group.
+
+**Fix.** Remove the obsolete expect prefix or check its code and target.
+
+```arch static
+expect W_ROOM_DISCONNECTED reason "Meter cupboard"
+room id=a at (0,0) size 1500x2000
+walls from rooms exterior 100 partition 100
+door on a.bottom at center width 800
+```
+
+**Fixed.**
+
+```arch static
+expect W_ROOM_TOO_SMALL reason "Meter cupboard"
+room id=a at (0,0) size 1500x2000
+walls from rooms exterior 100 partition 100
+door on a.bottom at center width 800
 ```
 
 ## W_EXTERIOR_DOOR_ONTO_ROOF

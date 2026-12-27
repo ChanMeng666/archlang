@@ -255,6 +255,18 @@ function lastBlockOpen(tokens: readonly Token[]): number {
  * A statement with its place in the source. `block` when the comments inside it are in its own
  * `doc`; any other comment inside it moves beside it, to the next line of the enclosing block.
  */
+function slotsOf(s: Statement, comments: Comment[], source: string): Slot[] {
+  const element = slotOf(s, comments, source);
+  if (!("expectation" in s) || !s.expectation) return [element];
+  const { span, code, reason } = s.expectation;
+  // Let the ordinary comment weaver keep trivia between prefix and element.
+  // Move comments inside the prefix above it, ahead of any trailing comment.
+  const inside = commentsIn(span, comments);
+  const line = "expect " + code + " reason " + quote(reason);
+  const doc = inside.length ? join(hardline, [...inside.map((c) => c.text), line]) : line;
+  return [{ ...span, block: true, doc }, element];
+}
+
 function slotOf(s: Statement, comments: Comment[], source: string): Slot {
   // The parser retains only a marker for these rejected clauses, not all
   // their operands. Keep the complete statement, including internal comments.
@@ -275,7 +287,7 @@ function slotOf(s: Statement, comments: Comment[], source: string): Slot {
 /** Build the `{ … }` Doc for a block body, weaving in its inner comments. */
 function blockDoc(stmts: Statement[], span: { start: number; end: number }, comments: Comment[], source: string): Doc {
   return slotsDoc(
-    stmts.map((s) => slotOf(s, comments, source)),
+    stmts.flatMap((s) => slotsOf(s, comments, source)),
     span,
     comments,
     source,
@@ -737,7 +749,7 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
     slots.push({ start: imp.span!.start, end: imp.span!.end, block: false, doc: importDoc(imp) });
   for (const def of plan.components.values())
     slots.push({ start: def.span!.start, end: def.span!.end, block: true, doc: componentDoc(def, comments, source) });
-  for (const s of plan.body) slots.push(slotOf(s, comments, source));
+  for (const s of plan.body) pushAll(slots, slotsOf(s, comments, source));
   if (!inPlace && plan.title?.span)
     slots.push({
       start: plan.title.span.start,
