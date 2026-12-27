@@ -638,6 +638,8 @@
     {"id":"RM9.664","title":"检查与提示的余项（第四阶段）","status":"todo","depends":"依赖无","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-664"},
     {"id":"RM9.665","title":"流程与测试脚本的余项（第四阶段）","status":"todo","depends":"依赖无","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-665"},
     {"id":"RM9.666","title":"3D 的余项（第四阶段）","status":"todo","depends":"依赖 RM9.630","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-666"},
+    {"id":"RM9.667","title":"扣掉墙体的房间标注只取整一次","status":"todo","depends":"依赖 RM9.651","rulings":["RM-D469"],"topic":"独立开放的行业 Benchmark","anchor":"rm9-667"},
+    {"id":"RM9.668","title":"3D 立面与剖面：坡屋顶和斜放的栅栏让真实的房子超限（#2545，SunboX）","status":"todo","depends":"依赖无","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-668"},
     {"id":"RM0.3","title":"发布 1.58.0","status":"done","archived":true,"closed":"done (lab)"},
     {"id":"RM0.1","title":"记录修正（扩大）","status":"done","archived":true,"closed":"done (lab)"},
     {"id":"RM0.4","title":"欠外部的跟进","status":"done","archived":true,"closed":"done (lab)"},

@@ -476,3 +476,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D465 | 兼容检查认不出的 schema 改动（RM9.661） | 受托（2026-12-27，沿用 RM-D437）： | §6.169 |  |  | [↗](rulings.md#rm-d465) |
 | RM-D466 | 平屋顶在多道外墙上的高度（RM9.202a） | 受托（2026-12-27，沿用 RM-D437）： | §6.169 |  |  | [↗](rulings.md#rm-d466) |
 | RM-D467 | `gzip` 增长门这次取不取（RM0.7b） | 受托（2026-12-27，沿用 RM-D437）： | §6.169 |  |  | [↗](rulings.md#rm-d467) |
+| RM-D468 | 要不要发 1.81.0 | 所有者同意（2026-12-28）： | §6.169 |  |  | [↗](rulings.md#rm-d468) |
+| RM-D469 | 扣掉墙体的房间标注取整几次（ADR 0027、RM-D463 留下的一问） | 所有者同意（2026-12-28）： | §6.169 |  |  | [↗](rulings.md#rm-d469) |
