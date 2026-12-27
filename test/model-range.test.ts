@@ -171,6 +171,21 @@ suite("every coordinate and length is held, wherever it is written", () => {
     }
   });
 
+  it("keeps a fractional overrun in the floor board origin or the seam half a pitch away", () => {
+    const boards = (x: number, y: number) =>
+      compile(plan(`room at (0,0) size 4000x3000 floor boards 200x2000 origin (${x},${y})`)).diagnostics;
+    expect(boards(33554432, 0)).toEqual([]);
+    for (const x of [33554432.0001, -33554432.0001]) {
+      const ds = boards(x, 0);
+      expect(ds.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+      expect(ds[0]!.message).toContain(`reaches ${x} mm`);
+    }
+    expect(boards(0, 33554332)).toEqual([]);
+    const seam = boards(0, 33554332.0001);
+    expect(seam.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+    expect(seam[0]!.message).toContain("reaches 33554432.0001 mm");
+  });
+
   it("quotes the first fractional overrun on either side without printing the legal endpoint", () => {
     for (const sign of ["", "-"]) {
       const src = (x: string) => plan(`dim (0,0)->(${sign}${x},0)`);
@@ -578,6 +593,45 @@ suite("an out-of-range element is reported exactly once", () => {
   it("an in-range element keeps its own diagnostics", () => {
     expect(all(plan(`wall id=w exterior thickness -200 { (0,0) (10000,0) }`))).toContain("E_WALL_THICKNESS");
     expect(all(plan(`${W}\n${R}\ndoor at (5000,4000) width 900`))).toContain("W_DOOR_OFF_WALL");
+  });
+
+  it("checks a lost host's absolute openings in their own frame, including nested placements", () => {
+    for (const kind of ["window", "door", "opening"]) {
+      for (const [body, placement, instance] of [
+        ["", "place c() as a at (0,33554433)", "a"],
+        ["", "place c() as a at (0,-33554433) mirror y", "a"],
+        ["", "place c() as a at (0,33554433) rotate 90", "a"],
+        [
+          "component outer() { place c() as inner at (70,50) rotate 90 mirror x }",
+          "place outer() as a at (0,100000000) rotate 90",
+          "a.inner",
+        ],
+      ] as const) {
+        for (const [y, width, own] of [
+          [0, 1000, undefined],
+          [33554432, 1000, undefined],
+          [33554433, 1000, 33554433],
+          [0, 33554434, 33554434],
+        ] as const) {
+          const src = plan(`component c() {
+            wall id=w interior thickness 200 { (0,${y}) (3000,${y}) }
+            ${kind} id=o at (1500,${y}) width ${width}
+          }
+          ${body}
+          ${placement}`);
+          const r = compile(src, { noCache: true });
+          expect(r.diagnostics.map((d) => d.code), src).toEqual(
+            own === undefined ? ["E_OUT_OF_RANGE"] : ["E_OUT_OF_RANGE", "E_OUT_OF_RANGE"],
+          );
+          expect(r.diagnostics[0]!.message).toContain(`wall "${instance}.w"`);
+          if (own !== undefined) {
+            const opening = r.diagnostics[1]!;
+            expect(opening).toMatchObject({ instance, component: "c" });
+            expect(opening.message).toContain(`${kind} "${instance}.o" reaches ${own} mm`);
+          }
+        }
+      }
+    }
   });
 
   it("drops inherited opening errors in either order but keeps independent widths and absolute centres", () => {

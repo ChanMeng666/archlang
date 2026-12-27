@@ -73,7 +73,7 @@ import {
   polygonSelfIntersects,
 } from "../geometry/polygon.js";
 import { roomStamp } from "../room-stamp.js";
-import { fmt3, fmtMessage, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
+import { fmt3, fmtMessage, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
 import { noteMetres, noteSnap, noteSquare, roomSizeLooksMetric } from "../ir/silent-accepts.js";
 import {
   BOARDS_CLAUSE_WORDS,
@@ -712,7 +712,7 @@ function boardsOf(b: FloorBoards, ctx: ResolveCtx): RBoards | undefined {
     const off = [origin.x, origin.y, seam.x, seam.y].reduce((m, v) => (Math.abs(v) > Math.abs(m) ? v : m), 0);
     ctx.diag(
       outOfRangeDiagnostic(
-        `Floor boards: the origin, or the seam half a pitch beside it, reaches ${fmt3(off)} mm, outside the modelling range of ±${fmt3(limit)} mm`,
+        `Floor boards: the origin, or the seam half a pitch beside it, reaches ${fmtOutOfRange(off)} mm, outside the modelling range of ±${fmt3(limit)} mm`,
         b.originSpan ?? b.sizeSpan,
       ),
     );

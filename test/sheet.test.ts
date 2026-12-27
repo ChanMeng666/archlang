@@ -388,6 +388,57 @@ suite("written paper scales", () => {
     }
   });
 
+  it("preserves ordinary stamps and rounds only the display of tiny ratios to six significant digits", () => {
+    for (const [ratio, digits, denominator] of [
+      ["3:100", "33.3333", 100 / 3],
+      ["3:1", "0.3333", 1 / 3],
+      ["10:1", "0.1", 0.1],
+      ["11:1", "0.0909091", 1 / 11],
+      ["300000:1", "0.00000333333", 1 / 300000],
+      ["6000000:1", "0.000000166667", 1 / 6000000],
+      ["7000000:1", "0.000000142857", 1 / 7000000],
+    ] as const) {
+      const src = sheet(ratio);
+      const r = compile(src);
+      expect(r.svg).toContain(`>1:${digits}</text>`);
+      expect(describePlan(src)).toMatchObject({
+        ok: true,
+        scale: `1:${digits}`,
+        sheet: { scale_auto: false, scale_denominator: denominator },
+      });
+      if (denominator < 1) {
+        expect(r.diagnostics.map((d) => d.code)).toEqual(["W_DRAWING_OVERFLOW"]);
+        expect(r.diagnostics[0]!.message).toContain(`at 1:${digits} `);
+      } else expect(r.diagnostics).toEqual([]);
+    }
+  });
+
+  it("quotes the normalized ratio alongside the paper limit without rounding back to the limit", () => {
+    const message = (ratio: string) => {
+      const r = compile(sheet(ratio));
+      expect(r.diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+      return r.diagnostics[0]!.message;
+    };
+    expect(message("0.09:10168")).toContain("0.09:10168` (about 1:112977.8) exceeds the maximum denominator of 112977");
+    expect(message("2:225954.002")).toContain("about 1:112977.001");
+  });
+
+  it("reports a rejected scale once without warnings about the fallback scale on one or more storeys", () => {
+    for (const [body, warning] of [
+      ["room at (0,0) size 300000x4000", "W_SCALE_OVERFLOW"],
+      ["column at (0,0) size 300000x4000", "W_DRAWING_OVERFLOW"],
+    ]) {
+      for (const drawing of [body, `level 0 { ${column} } level 1 { ${body} }`]) {
+        const codes = (setting: string) =>
+          compile(`plan "S" { paper A4 ${setting} ${drawing} }`).diagnostics.map((d) => d.code);
+        expect(codes("scale 1:0")).toEqual(["E_NON_FINITE"]);
+        expect(codes("scale 1:112978")).toEqual(["E_OUT_OF_RANGE"]);
+        expect(codes("")).toEqual([warning]);
+        expect(codes("scale 1:500")).toEqual([warning]);
+      }
+    }
+  });
+
   it("compares the written decimal ratio at each paper limit, including fractional excess", () => {
     for (const [paper, ratio, max] of [
       ["A4", "0.09:10167.93", 112977],

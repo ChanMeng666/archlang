@@ -91,10 +91,6 @@
         text-transform: uppercase;
         color: var(--ink-muted);
       }
-      h2 code {
-        text-transform: none;
-        letter-spacing: 0;
-      }
       p {
         margin: 0;
         color: var(--ink-muted);
@@ -105,12 +101,22 @@
         color: var(--plum-deep);
         overflow-wrap: anywhere;
       }
+      h2 code {
+        text-transform: none;
+        letter-spacing: 0;
+      }
       a {
         color: var(--redline-ink);
         text-underline-offset: 2px;
       }
       a:hover {
         color: var(--redline);
+      }
+      arch-plan {
+        border: 1px solid var(--hairline);
+        border-radius: 3px;
+        padding: 12px;
+        background: var(--paper);
       }
       /* Inline source is plain text until the module upgrades the element; if the script never
          loads, the animation shows it again after 3 s instead of leaving a blank (see /embed). */
@@ -122,12 +128,6 @@
         to {
           visibility: visible;
         }
-      }
-      arch-plan {
-        border: 1px solid var(--hairline);
-        border-radius: 3px;
-        padding: 12px;
-        background: var(--paper);
       }
       arch-plan::part(diagnostics) {
         margin: 0;
