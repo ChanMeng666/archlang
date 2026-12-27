@@ -2044,12 +2044,13 @@ export interface PlanNode {
   /** A `site` block that writes no `street` (RM-D144); absent unless written, and never beside {@link site}. */
   siteWithoutStreet?: SiteNodeWithoutStreet;
   /**
-   * `datum level <n>` (BW11) — the storey whose finished floor is ±0: `describe().heights[].elevation`
-   * is measured from it, so the storeys below it report negative elevations. Absent unless written,
-   * and then the datum is the lowest storey, as it always was. The last one written wins, as for
-   * `height`; kept only when it names a declared `level` (`E_DATUM_LEVEL`). Like every height, it draws
-   * nothing, and the resolved storeys' own `elevation` (the 3D preview's) stays measured from the
-   * lowest floor.
+   * `datum level <n>` (BW11) sets the finished floor of a declared `level` to ±0.
+   * `describe().heights.elevation` reports the lowest storey's elevation relative to that floor.
+   * `describe().levels[i].heights.elevation` reports each declared storey's elevation on the same
+   * scale. Storeys below the datum have negative elevations. The default is the lowest storey.
+   * The last declaration wins, as for `height`. An undeclared storey raises `E_DATUM_LEVEL`.
+   * This setting draws nothing. The 3D preview still measures the resolved storeys' own
+   * `elevation` from the lowest floor.
    */
   datum?: { level: number; span: Span };
   /** `dims auto [overall|rooms [clear]|walls|all]` — synthesize dimension strings at render. */

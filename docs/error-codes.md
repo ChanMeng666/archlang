@@ -595,7 +595,7 @@ wall interior thickness 100 { (0, hall.top) (4000, hall.top) }   # fixed: the fr
 
 *error* — A `datum level` names no storey of the plan.
 
-**Cause.** `datum level <n>` says which storey's finished floor is ±0, and `describe().heights[].elevation` is then measured from it. It must name a `level` the plan declares; a single-storey plan has no `level` blocks, and its one storey is already its datum. Like any error, it stops the compile until the line is fixed.
+**Cause.** `datum level <n>` sets the finished floor of a declared `level` to ±0. `describe()` reports the lowest storey's elevation in `heights.elevation` and each declared storey's in `levels[i].heights.elevation`. Even a single `level` block can serve as the datum. With no `level` blocks, the only floor is already at ±0.
 
 **Fix.** Name a declared storey (its number, as its `level` header writes it), or delete the line.
 
@@ -1293,12 +1293,18 @@ room id=r at (0,0) size 12ft6inx10ft   # fixed: feet then inches, in words
 
 *error* — Malformed import spec.
 
-**Cause.** The string after `import` is not a recognizable module reference.
+**Cause.** The string after `import` starts with `@` but does not match a supported package spec.
 
-**Fix.** Use a relative path ("lib/x.arch") or a namespaced spec ("@scope/name:1.0.0").
+**Fix.** Use a relative path like `"lib/x.arch"` or a local package. `"@local/name:1.0.0"` resolves to `@local/name/1.0.0/index.arch`.
 
 ```arch static
-import "???" : a   # error
+import "@bad" : a   # error
+```
+
+**Fixed.**
+
+```arch static
+import "@local/name:1.0.0" : a   # fixed: the local package exports a
 ```
 
 ## E_IMPORT_CONFLICT
@@ -1514,7 +1520,7 @@ furniture wc against r_bath.top offset 1400 in r_bath
 **Fix.** If the two rooms share a wall, add a `door` (or `opening`) on it, e.g. `door between <a> and <b>`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
 
 ```arch static
-door on wall_hall_bath width 800   # connect the hall to the bathroom
+door on wall_hall_bath at 50% width 800   # connect the hall to the bathroom
 ```
 
 ## E_INTENT_NO_DOOR
@@ -1637,7 +1643,7 @@ wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run 
 **Fix.** Add interior doors so every room connects back to the entrance. Advisory tier: reported and scored by `validateIntent` but does NOT fail `ok` (gate: false).
 
 ```arch static
-door on wall_hall_store width 800   # connect the isolated room
+door on wall_hall_store at 50% width 800   # connect the isolated room
 ```
 
 ## E_JSON_DERIVED_IN_INSTANCE
@@ -3210,7 +3216,14 @@ window id=w on wall1 at 50% width 1200 sill 900 head 2100   # fixed: sill under 
 
 ```arch static
 site { street north
-  boundary (0,0) (10000,0) }   # error: two points is not a lot
+  boundary (0,0) (10000,0) (20000,0) }   # error: all three points lie on one line
+```
+
+**Fixed.**
+
+```arch static
+site { street north
+  boundary (0,0) (10000,0) (20000,10000) }   # fixed: the third point makes a triangle
 ```
 
 ## E_SITE_BOUNDARY_SELF_INTERSECT
@@ -3407,12 +3420,18 @@ strip right at (0,0) gap 0 { room size 3000x3000 room size 3000x3000 }   # fixed
 
 *error* — Room in a `strip` is missing a size.
 
-**Cause.** A room inside a `strip { … }` gives no main-axis extent, or gives none while the strip supplies no cross-axis `height`/`width` for it to inherit — so its rectangle is undetermined.
+**Cause.** The room gives only its size along the strip. The strip supplies no `height` or `width` for the other direction.
 
 **Fix.** Give the room a `size <main>` (main-axis extent) plus either a strip `height`/`width` or its own `size <main>x<cross>`.
 
 ```arch static
-strip right at (0,0) gap 100 { room size }   # error: no extent
+strip right at (0,0) gap 100 { room size 1000 }   # error: missing height
+```
+
+**Fixed.**
+
+```arch static
+strip right at (0,0) gap 100 { room size 1000x3000 }   # fixed: the room supplies its height
 ```
 
 ## E_SWING_SIDE

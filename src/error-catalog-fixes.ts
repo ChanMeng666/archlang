@@ -63,7 +63,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_GROUND_RANGE: "Write the ground level in millimetres relative to the datum storey's floor (`ground -450` is 450 mm below ±0).",
   E_HEIGHT_RANGE: "Write the height in millimetres, or drop the clause (the fix does exactly that, unless the statement draws several elements from a computed height): a `height`, `sill` or `head` then inherits its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill — and a storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix: lower the clause value, or the `pitch` or `overhang` that derives the height.",
   E_IMPERIAL_FORM: "Write `12ft6in` for 12'6\", `0.5in` for 1/2\", and put feet before inches.",
-  E_IMPORT_BAD_SPEC: "Use a relative path (\"lib/x.arch\") or a namespaced spec (\"@scope/name:1.0.0\").",
+  E_IMPORT_BAD_SPEC: "Use a relative path like `\"lib/x.arch\"` or a local package. `\"@local/name:1.0.0\"` resolves to `@local/name/1.0.0/index.arch`.",
   E_IMPORT_CONFLICT: "Rename with `as`, or remove the duplicate.",
   E_IMPORT_CYCLE: "Break the cycle so module dependencies form a tree.",
   E_IMPORT_FORMAT: "Fix the field the message names (its path is the JSON path in the file), or re-export the plan from OpenPlan3D. A file read as the wrong format can be forced with `--format web` or `--format handoff`.",
