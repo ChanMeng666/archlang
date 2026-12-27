@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `archlang md` and the docs site's live examples honor `level=2` on an ArchLang fence. A missing storey is reported. Omitting the option still draws the lowest storey.
+- `W_DIM_OVERLAP` checks other dimensions and proposed moves before suggesting an offset. The PDF dependency fix names `pdfkit`.
+- When checking ground cut off from a street or path exceeds its budget, `describe` reports `access.closed_ground_omitted` and lint coverage records `closed-ground-budget`. Walkable ground still counts as open in that case.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
