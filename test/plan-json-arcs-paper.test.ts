@@ -211,6 +211,23 @@ group("the sheet", () => {
     expect(compile(source!).svg).toBe(compile(direct).svg);
   });
 
+  it("applies the A4 drawing limit to a fractional scale instead of silently auto-fitting", () => {
+    // A4's long edge is 297 mm. The sheet can be at most 112977 times as long in model space.
+    for (const denominator of [112976.5, 112977.5]) {
+      const doc = { ...sheet, scale: `1:${denominator}` };
+      expect(valid(doc)).toBe(false);
+      const { source, diagnostics } = planFromJson(doc);
+      expect(diagnostics).toEqual([]);
+      const drawn = compile(source!);
+      if (denominator < 112977) {
+        expect(drawn.svg).toContain("<svg");
+        expect(describePlan(source!).sheet).toMatchObject({ scale_denominator: denominator, scale_auto: false });
+      } else {
+        expect(drawn.diagnostics.map((d) => d.code)).toContain("E_OUT_OF_RANGE");
+      }
+    }
+  });
+
   it.each(["1/50", "1:50.", "1:2:3", "1:50\nroom", 50])("refuses scale %j before emission", (scale) => {
     const doc = { ...sheet, scale };
     expect(valid(doc)).toBe(false);
@@ -339,6 +356,7 @@ group("what was there before stays", () => {
       expect(doc).toBeDefined();
       expect(valid(doc)).toBe(true);
       const back = planFromJson(doc);
+      expect(back.diagnostics.map((d) => d.code)).not.toContain("W_JSON_IGNORED_FIELD");
       const errors = back.diagnostics.filter((d) => d.severity === "error");
       if (name === "museum-wings.arch") {
         // test/tables/plan-json-gaps.ts: imported placements flatten into dotted declarations.

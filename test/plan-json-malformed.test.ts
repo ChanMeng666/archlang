@@ -703,21 +703,60 @@ describe("Plan JSON fields read before emission", () => {
     }
   });
 
-  it("warns for rotation superseded by placement or facing, but preserves the wall-relative size", () => {
-    const tv = { category: "tv_unit", id: "tv", x: 500, y: 3000 };
-    const wallBed = (fields: object) => ({
-      ...wall({ id: "w" }),
-      furniture: [{ ...bed, against_wall: "w", segment: 1, side: "right", ...fields }],
-    });
-    const edgeBed = (fields: object) => inRoom({ against_edge: "r.right", ...fields });
-    const facing = (fields: object) => ({ ...empty, furniture: [{ ...bed, facing: "tv", ...fields }, tv] });
-    for (const doc of [wallBed, edgeBed, facing]) {
-      for (const rotate of [45, 90, 450]) ignored(doc({ rotate }), doc({}), ["/furniture/0/rotate"], rotate === 90);
-      refused(doc({ rotate: "90" }), "/furniture/0/rotate");
+  const tv = { category: "tv_unit", id: "tv", x: 500, y: 3000 };
+  const wallBed = (fields: object) => ({
+    ...wall({ id: "w" }),
+    furniture: [{ ...bed, against_wall: "w", segment: 1, side: "right", ...fields }],
+  });
+  const edgeBed = (fields: object) => inRoom({ against_edge: "r.right", ...fields });
+  const facing = (fields: object) => ({ ...empty, furniture: [{ ...bed, facing: "tv", ...fields }, tv] });
+  const size = { width: 1500, height: 2000 };
+
+  it.each([
+    ["against_wall", wallBed],
+    ["against_edge", edgeBed],
+    ["facing", facing],
+  ] as const)("distinguishes resolved turns from unused rotate values in %s", (_placement, doc) => {
+    for (const rotate of [0, 90, 180, 270]) {
+      expect(compile(read(doc({ ...size, rotate }))).errors).toEqual([]);
+      ignored(doc({ rotate }), doc({}), ["/furniture/0/rotate"]);
     }
-    const src = read(edgeBed({ width: 2000, height: 1500, rotate: 90 }));
-    expect(src).toContain("against r.right size 1500x2000");
-    expect(compile(src).errors).toEqual([]);
+    for (const rotate of [45, 360, 450, -90]) {
+      for (const fields of [{}, size]) {
+        ignored(doc({ ...fields, rotate }), doc(fields), ["/furniture/0/rotate"], false);
+      }
+    }
+    refused(doc({ rotate: "90" }), "/furniture/0/rotate");
+  });
+
+  it("uses quarter-turns to recover the wall-relative size even without coordinates", () => {
+    for (const doc of [wallBed, edgeBed]) {
+      const withoutAt = (fields: object) => {
+        const { x: _x, y: _y, ...row } = doc({ width: 2000, height: 1500, ...fields }).furniture[0]!;
+        return { ...doc({}), furniture: [row] };
+      };
+      for (const rotate of [90, 270]) {
+        const src = read(withoutAt({ rotate }));
+        expect(src).toContain("size 1500x2000");
+        expect(compile(src).errors).toEqual([]);
+      }
+      for (const rotate of [0, 180]) {
+        ignored(withoutAt({ rotate }), withoutAt({}), ["/furniture/0/rotate"]);
+      }
+    }
+  });
+
+  it("points at the handwritten turn even when an exported turn comes first", () => {
+    const mixed = (fields: object) => ({
+      ...empty,
+      furniture: [
+        { ...bed, ...size, y: 4200, facing: "tv", rotate: 180 },
+        { ...bed, x: 2600, facing: "second", ...fields },
+        tv,
+        { ...tv, id: "second", x: 2900 },
+      ],
+    });
+    ignored(mixed({ rotate: 45 }), mixed({}), ["/furniture/1/rotate"], false);
   });
 
   it("checks the lift range on input and leaves comparison with the head to the compiler", () => {

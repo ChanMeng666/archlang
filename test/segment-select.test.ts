@@ -301,16 +301,9 @@ suite("parse", () => {
     const f = (json!.furniture ?? []).find((x) => x.id === "a")!;
     expect(f.segment).toBe(0);
     expect(f.segment_select).toBe("north");
-    const back = planJsonToArch(json);
-    // The bottom wardrobe's resolved 180° is unused. The 90° and 270° turns un-swap the plan sizes.
     expect(json!.furniture[4]).toMatchObject({ id: "e", rotate: 180 });
-    expect(back.diagnostics).toEqual([
-      {
-        severity: "warning",
-        code: "W_JSON_IGNORED_FIELD",
-        message: expect.stringMatching(/^plan JSON \/furniture\/4\/rotate: .*`against_wall`/),
-      },
-    ]);
+    const back = planJsonToArch(json);
+    expect(back.diagnostics).toEqual([]);
     expect(back.source).toContain("segment north");
     expect(back.source).toContain("segment containing r1.right");
     expect(compile(back.source!).svg).toBe(compile(src).svg);

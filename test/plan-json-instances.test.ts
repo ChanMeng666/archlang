@@ -62,17 +62,9 @@ const json = (src: string): PlanJson => {
   expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   return r.json!;
 };
-// UNIT exports the sofa's resolved turn as well as its facing target. Only the target sets the turn.
-const sofaTurn = [
-  {
-    code: "W_JSON_IGNORED_FIELD",
-    severity: "warning",
-    message: expect.stringMatching(/^plan JSON \/components\/0\/body\/furniture\/1\/rotate: .*`facing`/),
-  },
-];
-const arch = (j: unknown, expected: typeof sofaTurn = []): string => {
+const arch = (j: unknown): string => {
   const r = planJsonToArch(j);
-  expect(r.diagnostics).toEqual(expected);
+  expect(r.diagnostics).toEqual([]);
   return r.source!;
 };
 
@@ -82,7 +74,7 @@ suite("PS3.9 — a placed component that derives its walls round-trips through P
   }, () => {
     expect(compile(TWINS).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     const payload = json(TWINS);
-    const source = arch(payload, sofaTurn);
+    const source = arch(payload);
     expect(facts(source)).toEqual(facts(TWINS));
     expect(json(source)).toEqual(payload);
     // what it printed: the root rows, one parameterless component, two places
@@ -94,7 +86,7 @@ suite("PS3.9 — a placed component that derives its walls round-trips through P
     );
     expect(source).not.toContain("west.");
     // planFromJson takes the same road
-    expect(planFromJson(payload).diagnostics).toEqual(sofaTurn);
+    expect(planFromJson(payload).diagnostics).toEqual([]);
   });
 
   it("carries the body's statements as written, in local names, and never its derived walls", () => {
@@ -186,7 +178,7 @@ suite("PS3.9 — a placed component that derives its walls round-trips through P
     // This was the LIMIT pin: every `place` printed after the root rows, so this plan came back in
     // the grouped order, its rooms drawn in another order within their layer.
     const early = plan(UNIT + PLACES + ROOT);
-    const source = arch(json(early), sofaTurn);
+    const source = arch(json(early));
     expect(source).toContain("  place unit() as east at (20000,0) rotate 90 mirror x\n  room id=lobby ");
     expect(facts(source)).toEqual(facts(early));
     expect(json(source)).toEqual(json(early));
@@ -197,7 +189,7 @@ suite("PS3.9 — a placed component that derives its walls round-trips through P
     // A `place` between two root statements stays between them.
     const [west, east] = PLACES.split("\n") as [string, string];
     const between = plan(`${UNIT}${west}\n${ROOT}${east}\n`);
-    const back = arch(json(between), sofaTurn);
+    const back = arch(json(between));
     expect(back.indexOf("place unit() as west")).toBeLessThan(back.indexOf("room id=lobby"));
     expect(back.indexOf("room id=lobby")).toBeLessThan(back.indexOf("place unit() as east"));
     expect(facts(back)).toEqual(facts(between));
@@ -377,6 +369,83 @@ suite("PS3.9 — validating `components` and `instances` on input", () => {
     planJsonToArch(j).diagnostics.map((d) => `${d.code} ${d.message.replace(/^plan JSON (\S*):.*$/, "$1")}`);
 
   const valid = new Ajv2020({ strict: false }).compile(PLAN_JSON_SCHEMA);
+  const empty = { rooms: [], walls: [], furniture: [], openings: [] };
+  const root = { ...empty, plan: "p", rooms: [{ id: "r", x: 0, y: 0, width: 4500, height: 3500 }] };
+  const instance = { component: "unit", name: "a", at: { x: 5000, y: 0 } };
+  const wall = {
+    points: [
+      { x: 0, y: 0 },
+      { x: 4000, y: 0 },
+    ],
+  };
+  const bed = { category: "bed", x: 100, y: 150 };
+  const good = { ...empty, furniture: [bed] };
+  const door = (fields: object) => ({
+    ...empty,
+    walls: [wall],
+    openings: [{ kind: "door", width: 900, x: 2000, y: 0, ...fields }],
+  });
+  const lift = (lift_high: unknown) => door({ door_kind: "garage", head: 2100, lift: "high", lift_high });
+
+  it.each([
+    ["open", door({ open: 0 }), true, "E_DOOR_KIND_CLAUSE"],
+    ["slide", door({ slide: "left" }), true, "E_DOOR_KIND_CLAUSE"],
+    ["hinged", door({ door_kind: "hinged", open: 0 }), true, "E_DOOR_KIND_CLAUSE"],
+    ["wall category", { ...empty, walls: [{ ...wall, category: "id" }] }, true, "E_PARSE"],
+    [
+      "fixture category",
+      { ...empty, furniture: [{ ...bed, category: "id", width: 1000, height: 1200 }] },
+      true,
+      "E_PARSE",
+    ],
+    ["low lift", lift(0), false, "E_DOOR_LIFT"],
+    ["high lift", lift(100001), false, "E_DOOR_LIFT"],
+    ["rotation", { ...empty, furniture: [{ ...bed, rotate: 45 }] }, false, "E_FURN_ROTATE"],
+  ] as const)("leaves %s to the compiler only when the body is placed", (_name, body, schemaAccepts, code) => {
+    const bad = { name: "unit", body };
+    const other = { name: "other", body: good };
+    const alternate = { name: "unit", body: good, variants: [body] };
+    const second = { ...instance, variant: 1 };
+    const bare = compile(arch(root)).svg;
+    const placed = compile(arch({ ...root, components: [{ name: "unit", body: good }], instances: [instance] })).svg;
+    expect(bare).toContain("<svg");
+    expect(placed).toContain("<svg");
+    expect(placed).not.toBe(bare);
+    for (const [doc, svg] of [
+      [{ ...root, components: [bad], instances: [] }, bare],
+      [{ ...root, components: [bad, other], instances: [{ ...instance, component: "other" }] }, placed],
+      [{ ...root, components: [alternate], instances: [instance] }, placed],
+      [{ ...root, components: [{ ...bad, variants: [good] }], instances: [second] }, placed],
+    ] as const) {
+      expect(valid(doc)).toBe(schemaAccepts);
+      const read = planFromJson(doc);
+      expect(read.diagnostics).toEqual([]);
+      expect(compile(read.source!).svg).toBe(svg);
+    }
+    for (const doc of [
+      { ...root, components: [bad], instances: [instance] },
+      { ...root, components: [alternate], instances: [instance, { ...second, name: "b" }] },
+    ]) {
+      expect(valid(doc)).toBe(schemaAccepts);
+      const drawn = compile(arch(doc));
+      expect(drawn.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toContain(code);
+    }
+  });
+
+  it("still validates the types of fields in unplaced components", () => {
+    for (const [body, path] of [
+      [door({ open: "0" }), "openings/0/open"],
+      [door({ slide: 1 }), "openings/0/slide"],
+      [lift("1"), "openings/0/lift_high"],
+      [{ ...empty, walls: [{ ...wall, category: 42 }] }, "walls/0/category"],
+      [{ ...empty, furniture: [{ ...bed, rotate: "45" }] }, "furniture/0/rotate"],
+    ] as const) {
+      const doc = { ...root, components: [{ name: "unit", body }], instances: [] };
+      expect(valid(doc)).toBe(false);
+      expect(codesAt(doc)).toEqual([`E_JSON_SCHEMA /components/0/body/${path}`]);
+    }
+  });
+
   const compounds = [...REL_DIRS, ...FURNITURE_ANCHORS].filter((word) => word.includes("-"));
 
   it.each(compounds)("reads %s as both a component and an instance name", (word) => {
@@ -506,8 +575,8 @@ suite("PS3.9 — validating `components` and `instances` on input", () => {
     const row = (p.rooms as Array<Record<string, unknown>>).find((r) => r.id === "west.liv")!;
     row.x = 99999;
     row.label = "Moved";
-    expect(planJsonToArch(p).diagnostics).toEqual(sofaTurn);
-    expect(arch(p, sofaTurn)).toBe(arch(json(TWINS), sofaTurn));
+    expect(planJsonToArch(p).diagnostics).toEqual([]);
+    expect(arch(p)).toBe(arch(json(TWINS)));
   });
 
   it("a body row's `mirror: true` prints as the piece's own clause", () => {

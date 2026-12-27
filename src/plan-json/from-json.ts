@@ -146,9 +146,18 @@ function reqWord(v: unknown, path: string, what: string, val: Validator, emptyOk
 }
 
 /** Without the leading `id=…` the parser takes a category named `id` for the start of that assignment. */
-function category(row: Record<string, unknown>, path: string, what: string, val: Validator): void {
+export const needsCategoryPrefix = (category: unknown, id: unknown): boolean =>
+  category === "id" && (id === undefined || id === "");
+
+function category(
+  row: Record<string, unknown>,
+  path: string,
+  what: string,
+  val: Validator,
+  inComponent: boolean,
+): void {
   reqWord(row.category, path, what, val);
-  if (row.category === "id" && (row.id === undefined || row.id === ""))
+  if (!inComponent && needsCategoryPrefix(row.category, row.id))
     val.err(path, 'the category "id" needs a non-empty `id` before it');
 }
 
@@ -413,7 +422,7 @@ function validateRows(
 ): void {
   const rows = (
     key: "rooms" | "walls" | "openings" | "furniture" | "dims" | "columns" | "outdoor" | "fences",
-    check: (r: unknown, path: string, val: Validator) => void,
+    check: (r: unknown, path: string, val: Validator, inComponent: boolean) => void,
   ): void => {
     const list = o[key];
     if (list === undefined) return;
@@ -438,7 +447,9 @@ function validateRows(
           );
         return;
       }
-      check(r, path, val);
+      // Check types in every body. A component's placement, including which variant runs,
+      // determines whether its door clauses, lift heights and turns need to resolve.
+      check(r, path, val, instances === null);
     });
   };
   rows("rooms", validateRoom);
@@ -641,7 +652,7 @@ function validateFence(f: unknown, path: string, val: Validator): void {
   declId(f.id, `${path}/id`, "a fence id", val);
 }
 
-function validateWall(w: unknown, path: string, val: Validator): void {
+function validateWall(w: unknown, path: string, val: Validator, inComponent: boolean): void {
   if (!isObj(w)) {
     val.err(path, "expected an object");
     return;
@@ -659,7 +670,7 @@ function validateWall(w: unknown, path: string, val: Validator): void {
   nonNegative(w.thickness, `${path}/thickness`, val);
   declId(w.id, `${path}/id`, "a wall id", val);
   if (w.closed !== undefined && typeof w.closed !== "boolean") val.err(`${path}/closed`, "expected a boolean");
-  category(w, `${path}/category`, "a wall category", val);
+  category(w, `${path}/category`, "a wall category", val, inComponent);
   reqWord(w.material, `${path}/material`, "a material name", val);
   optNum(w.material_scale, `${path}/material_scale`, val);
   optNum(w.material_angle, `${path}/material_angle`, val);
@@ -785,7 +796,7 @@ function validateRelation(r: unknown, path: string, kind: unknown, val: Validato
   return ok;
 }
 
-function validateOpening(o: unknown, path: string, val: Validator): void {
+function validateOpening(o: unknown, path: string, val: Validator, inComponent: boolean): void {
   if (!isObj(o)) {
     val.err(path, "expected an object");
     return;
@@ -830,7 +841,7 @@ function validateOpening(o: unknown, path: string, val: Validator): void {
   const panel = (key: "slide" | "open"): void => {
     if (!knownKind || (doorKind !== undefined && !knownDoor)) return;
     if (o.kind !== "door") val.ignore(`${path}/${key}`, key);
-    else if (!DOOR_KIND_CLAUSES[(doorKind ?? "hinged") as DoorKind][key])
+    else if (!inComponent && !DOOR_KIND_CLAUSES[(doorKind ?? "hinged") as DoorKind][key])
       val.err(`${path}/${key}`, `only a sliding-family door has a \`${key}\` clause`);
   };
   // The door value sets come from `DOOR_ENUMS` — the same table the parser, the
@@ -874,7 +885,7 @@ function validateOpening(o: unknown, path: string, val: Validator): void {
     val.err(`${path}/lift`, `expected ${enumList(DOOR_LIFTS)}`);
   if (o.lift !== undefined && o.kind !== "door") val.err(`${path}/lift`, "only a door has a `lift`");
   if (o.lift === "high") {
-    if (!(isNum(o.lift_high) && isDrawableHeight(o.lift_high)))
+    if (!isNum(o.lift_high) || (!inComponent && !isDrawableHeight(o.lift_high)))
       val.err(`${path}/lift_high`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
   } else if (o.lift_high !== undefined) val.err(`${path}/lift_high`, 'goes with `lift: "high"` only');
   // The vertical datum. `sill` may be exactly 0 (a floor-length window); `head`
@@ -890,13 +901,13 @@ function validateOpening(o: unknown, path: string, val: Validator): void {
     val.err(`${path}/head`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
 }
 
-function validateFurniture(f: unknown, path: string, val: Validator): void {
+function validateFurniture(f: unknown, path: string, val: Validator, inComponent: boolean): void {
   if (!isObj(f)) {
     val.err(path, "expected an object");
     return;
   }
   if (f.category === undefined) val.err(`${path}/category`, "expected a fixture category");
-  else category(f, `${path}/category`, "a fixture category", val);
+  else category(f, `${path}/category`, "a fixture category", val, inComponent);
   // A reflected dotted piece is refused below with its own, more specific `E_JSON_MIRROR`.
   const id = f.id;
   const reflectedFlattened = f.mirror === true && isStr(id) && id.includes(".");
@@ -934,12 +945,15 @@ function validateFurniture(f: unknown, path: string, val: Validator): void {
   if (f.rotate !== undefined) {
     const at = `${path}/rotate`;
     if (!isNum(f.rotate)) val.err(at, "expected a number");
-    else if (hasAgainst) {
-      // Against placements consume the exported quarter-turn when undoing the footprint swap.
-      if (!isNum(f.width) || !isNum(f.height) || (f.rotate !== 90 && f.rotate !== 270))
-        val.ignore(at, isStr(f.against_edge) ? "against_edge" : "against_wall");
-    } else if (isStr(f.facing)) val.ignore(at, "facing");
-    else if (!isTurn(mod360(f.rotate))) val.err(at, "expected a multiple of 90 degrees");
+    else if (hasAgainst || isStr(f.facing)) {
+      // planToJson includes the resolved turn with a positioned footprint. A wall-relative
+      // size can also need a quarter-turn to recover its along-wall and depth dimensions.
+      const sized = isNum(f.width) && isNum(f.height);
+      const exported = isTurn(f.rotate) && hasAt && sized;
+      const unswaps = hasAgainst && sized && (f.rotate === 90 || f.rotate === 270);
+      if (!exported && !unswaps)
+        val.ignore(at, isStr(f.against_edge) ? "against_edge" : hasAgainst ? "against_wall" : "facing");
+    } else if (!inComponent && !isTurn(mod360(f.rotate))) val.err(at, "expected a multiple of 90 degrees");
   }
   // Printed as the piece's own `mirror` clause, the bit a reflecting `place` sets. A dotted id is a
   // piece flattened out of a `place`: source cannot declare it, and only that `place` states the
