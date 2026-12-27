@@ -358,14 +358,20 @@ suite("the boundary itself", () => {
         );
       check(slope(33553532));
       check(slope(33553533), "33554433");
-      // The hinge sits at y + 3000*cos(0.15) and the chord spans
-      // 6000*sin(0.15). Together 3862.942, where a tangent leaf would give 3900.
+      // Parallel jambs meet the centreline circle at x = ±450, so the
+      // hinge ordinate is y + sqrt(3000² - 450²). The open tip
+      // reaches y + sqrt(3000² - 450²) + 900 = y + 3866.058 (to 0.001 mm).
+      // At y = 33550565 that is 33554431.058, just inside the 2^25 mm limit.
       const curve = (y: number) =>
         plan(
           `wall id=w exterior thickness 200 { (-3000,${y}) arc (3000,${y}) radius 3000 }\ndoor id=d on w at 50% width 900`,
         );
-      check(curve(33550569));
-      check(curve(33550570), "33554432.942");
+      check(curve(33550565));
+      const drawn = compile(curve(33550565), { noCache: true }).scene!;
+      const swing = drawn.nodes.find((n) => n.layer === "doors" && n.prim.t === "arc")?.prim;
+      if (swing?.t !== "arc") throw new Error("missing curved door swing");
+      expect(swing.start.y).toBeCloseTo(33550565 + Math.sqrt(3000 ** 2 - 450 ** 2) + 900, 6);
+      check(curve(33550566), "33554432.058");
     });
 
     it("reports only the copy crossing the negative bound after a turn or reflection", () => {

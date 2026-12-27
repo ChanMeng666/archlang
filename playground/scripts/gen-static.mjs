@@ -65,6 +65,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { encodePlanHash, PLAYGROUND_EDIT_FLAG, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
+import { LARGE_EXAMPLES } from "../src/large-examples.js";
 import { cardText, splitLabel } from "../src/plan-label.js";
 import { parseViewBox } from "../src/stage-frame.js";
 import { prerenderSvg } from "../src/prerender-svg.js";
@@ -1212,9 +1213,9 @@ function prerenderIndex(rows, row, thumbs) {
   // `warnings`: the count main.ts's status rests on ("ready", or "N warnings"), from this compile.
   // `pages`: the storeys (number and name) of a plan with `level` blocks, the switcher's buttons.
   const warnings = (result.diagnostics ?? []).filter((x) => x.severity === "warning").length;
-  // `builtIns`: every showcase plan's fingerprint (card SR4c, finding M1), so a link to one, or a
+  // `builtIns`: every deferred plan's fingerprint (card SR4c, finding M1), so a link to one, or a
   // draft of one, is known word for word without loading its source (src/source-digest.js).
-  const builtIns = showcaseDigests(repo, rows);
+  const builtIns = showcaseDigests(repo, rows, Object.keys(LARGE_EXAMPLES));
   const data = escapeJsonLd(
     pages ? { source, summary: d, warnings, pages, builtIns } : { source, summary: d, warnings, builtIns },
   );
