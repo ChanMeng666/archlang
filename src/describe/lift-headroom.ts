@@ -131,7 +131,8 @@ function ownFaces(ir: ResolvedPlan): { pitched: Face[]; flat: Face[] } {
   const walls = new Map(ir.walls.map((w) => [w.id, w.points]));
   const grounds = new Map(
     roofs.map((r): [RRoof, Ground] => {
-      const own = r._follows === undefined ? undefined : walls.get(r._follows);
+      if (r._wallRing) charge(2 * r._wallRing.points.length);
+      const own = r._wallRing?.points ?? (r._follows === undefined ? undefined : walls.get(r._follows));
       return [r, own ? groundOf(own) : { ...groundOf(r.ring), whole: true }];
     }),
   );
@@ -400,7 +401,18 @@ function storeyReader(
         const [x0, y0, x1, y1] = c.box;
         const box = (by: number) => rectRing({ x: x0 - by, y: y0 - by, w: x1 - x0 + 2 * by, h: y1 - y0 + 2 * by });
         const ground = groundOf(box(0));
-        const site: Site = { own: [ground], all, within: box(c.halfWall) };
+        const site: Site = {
+          own: [ground],
+          all,
+          within: c.halves
+            ? rectRing({
+                x: x0 - c.halves[0],
+                y: y0 - c.halves[1],
+                w: x1 - x0 + c.halves[0] + c.halves[2],
+                h: y1 - y0 + c.halves[1] + c.halves[3],
+              })
+            : box(c.halfWall),
+        };
         all.push({ site, ground });
         const read = (ring: readonly Point[], z: readonly number[], lined: boolean) =>
           faceOf(ring, z, { lined, unwritten: false, ground, site });

@@ -83,6 +83,37 @@ const plan = (body: string, upper = "") =>
   `plan "Flat" { units mm\n level 1 "Ground floor" height 2600 {\n ${body}\n }\n ${upper} }`;
 const hole = 720 * 720;
 
+describe("listed roof support", () => {
+  const listed = `wall id=n exterior thickness 400 height 2300 { (0,0) (4485,0) }
+    wall id=e exterior thickness 415 height 2300 { (4485,7540) (4485,0) }
+    wall id=s exterior thickness 420 height 2300 { (4485,7540) (0,7540) }
+    wall id=w exterior thickness 400 height 2750 { (0,0) (0,7540) }
+    wall id=other exterior thickness 300 height 4200 { (8000,0) (8000,7540) }
+    roof overhang 400 wall (n,e,s,w)`;
+  const source = (extra = "") => `plan "Listed" { units mm
+    level 1 height 3000 { ${listed}${extra} }
+  }`;
+  it("uses the tallest listed member, even last, and validates each name on this level", () => {
+    const { mesh, scene } = built(source());
+    const roof = scene.levels[0]!.roofs[0]!;
+    expect(roof.walls).toEqual(["n", "e", "s", "w"]);
+    expect(roof.wall).toBeUndefined();
+    expect(span(mesh, "L1/roof:roof_1")).toEqual([2750, 2900]);
+    expect(span(built(source().replace("height 2750", "height 2100")).mesh, "L1/roof:roof_1")).toEqual([2300, 2450]);
+    for (const bad of ["absent", "s"]) {
+      roof.walls![3] = bad;
+      expect(JSON.stringify(validateScene3D(scene))).toContain("/roofs/0/walls/3");
+    }
+  });
+  it("keeps the full circuit and fractional outline beside pitched planes", () => {
+    const { scene } = built(source(" ridge x pitch 37 eaves 1250 ceiling 1340"));
+    const roof = scene.levels[0]!.roofs[0]!;
+    expect(roof.walls).toEqual(["n", "e", "s", "w"]);
+    expect(roof.ring).toContainEqual([5092500, 8150000]);
+    expect(roof.planes).toHaveLength(2);
+  });
+});
+
 describe("a flat roof with a written height (RM9.464)", () => {
   const ring = (id: string, x: number, h = "") =>
     `wall id=${id} exterior thickness 300 ${h} { (${x},0) (${x + 6000},0) (${x + 6000},5000) (${x},5000) close }

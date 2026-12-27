@@ -1,16 +1,14 @@
 # One roof over several exterior walls (RM9.202, part a)
 
-**I recommend an ordered wall list.** Change just `wall wn` to `wall (wn,we,ws,ww)` on the roof.
-The author chooses the circuit and the first edge. An extra wall at a corner or around a
-courtyard cannot redirect the roof. The owner decides the syntax and spec cost. All three
-forms below are proposals.
+**Status.** The owner approved A on 2026-12-27 (RM-D456). RM9.202a implements the ordered
+list. B and C remain alternatives in the design record. Part (b) stays parked.
 
 In [#1370, point 5](https://github.com/ChanMeng666/archlang/issues/1370#issuecomment-7781052492)
 the exterior walls were 400, 415 and 420 mm thick. The author redrew them as one wall to get
 an overhang. The [correction](https://github.com/ChanMeng666/archlang/issues/1370#issuecomment-7798461627)
 keeps that request and gives the lining height at the inside face. Part (b) stays parked.
 
-## What the CLI accepts today
+## What the CLI accepted before A
 
 At `main` `c46b0d14a`, the corrected [two-storey example](../../../../test/fixtures/roof-planes/measured-living-room.arch)
 compiles with one closed 420 mm wall per storey. This reduction uses its centreline dimensions
@@ -243,6 +241,4 @@ or `ring auto` for one outer exterior loop (exact endpoint joins, no open chains
 | C · Automatic | 22 | 139 | 139 | 29,945 | 54 |
 
 A costs three units more than C and needs no new keyword or search for the outside.
-I recommend exact endpoint matches and refusing thickness changes on straight runs.
-The owner decides the form and spec wording before implementation. Recount the
-generated spec then. This draft adds zero spec bytes and changes no cap.
+The implementation uses A’s two lines, with exact endpoint matches and constant thickness on straight runs. The cap is unchanged.

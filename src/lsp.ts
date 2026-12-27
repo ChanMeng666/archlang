@@ -577,8 +577,12 @@ function referenceSlot(
   tokens: Token[],
   anchor: number,
   offset: number,
-): "rooms" | "walls" | "on" | "landings" | "against" | null {
+): "rooms" | "walls" | "roofWalls" | "on" | "landings" | "against" | null {
   const t = tokens[anchor];
+  // A list may wrap. Walk back only across the id/comma pairs, never across a point.
+  let start = anchor;
+  while (tokens[start]?.type === "comma" && tokens[start - 1]?.type === "ident") start -= 2;
+  if (tokens[start]?.type === "lparen" && isIdentTok(tokens[start - 1], "wall")) return "roofWalls";
   if (!t || t.type !== "ident" || source.slice(t.end, offset).includes("\n")) return null;
   const head = tokens[lineHead(tokens, anchor)]!;
   const opening = isIdentTok(head, "door") || isIdentTok(head, "window") || isIdentTok(head, "opening");
@@ -606,6 +610,7 @@ function referenceSlot(
         }
       return opening ? "on" : null;
     case "wall":
+      if (isIdentTok(head, "roof")) return "roofWalls";
       return isIdentTok(tokens[anchor - 1], "against") || (opening && head !== t) ? "walls" : null;
     case "in":
       return furniture ? "rooms" : null;
@@ -649,16 +654,18 @@ function referenceItems(source: string, tokens: Token[], anchor: number, offset:
   const items =
     slot === "rooms"
       ? of("room")
-      : slot === "walls"
-        ? [...of("wall"), ...of("category")]
-        : slot === "landings"
-          ? of("stair").map((i) => ({ ...i, label: `${i.label}.landing` }))
-          : slot === "on"
-            ? [...of("wall"), ...of("room")]
-            : [
-                { label: "wall", kind: "keyword" as const, doc: "`against wall <id|category>`: back onto a wall." },
-                ...of("room"),
-              ];
+      : slot === "roofWalls"
+        ? of("wall")
+        : slot === "walls"
+          ? [...of("wall"), ...of("category")]
+          : slot === "landings"
+            ? of("stair").map((i) => ({ ...i, label: `${i.label}.landing` }))
+            : slot === "on"
+              ? [...of("wall"), ...of("room")]
+              : [
+                  { label: "wall", kind: "keyword" as const, doc: "`against wall <id|category>`: back onto a wall." },
+                  ...of("room"),
+                ];
   const seen = new Set<string>();
   return items.filter((i) => !seen.has(i.label) && seen.add(i.label));
 }

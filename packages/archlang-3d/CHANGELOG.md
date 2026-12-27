@@ -13,6 +13,10 @@
   Both commands still count levels with visible nodes from the lowest, even with `view --roof`.
   The combined GLB keeps those roofs.
 
+### Added
+
+- `Roof.walls` keeps the ordered supports of `roof overhang … wall (wn,we,ws,ww)`. A flat roof with no written top rests at the highest listed wall. A wing can meet the main roof along any listed wall.
+
 ## [0.18.0] - 2026-12-27
 
 The peer range stays `^1.76.0`. What changes though the plan does not: the facts line of a replay in a plan with halls,

@@ -94,7 +94,17 @@ export function flatHeight(
     return { z, row: rowOf(lv, roof.id, z, { from: "written top", top: roof.top / 1000, slab: ROOF_MM }) };
   }
   const tallest = tallestOf(lv);
-  const host = roof.wall === undefined ? undefined : lv.walls.find((w) => w.id === roof.wall);
+  // A flat slab with no written top clears every selected wall. An unrelated
+  // taller wall can still pierce it. Report the member that set the height.
+  const ids = roof.walls && new Set(roof.walls);
+  const host = ids
+    ? lv.walls.reduce<Wall | undefined>(
+        (best, w) => (ids.has(w.id) && (!best || best.height < w.height) ? w : best),
+        undefined,
+      )
+    : roof.wall === undefined
+      ? undefined
+      : lv.walls.find((w) => w.id === roof.wall);
   if (host) {
     const z = host.height;
     return z === tallest ? { z } : { z, row: rowOf(lv, roof.id, z, { from: "wall ring", wall: host.id }) };
@@ -186,8 +196,9 @@ export function gapUnder(
       }
     return false;
   };
+  const hosts = roof.walls && new Set(roof.walls);
   const under = (w: Wall): boolean | undefined => {
-    if (w.id === roof.wall) return true;
+    if (w.id === roof.wall || hosts?.has(w.id)) return true;
     if (!w.line) return overlaps(w.footprint, [outline]);
     const run = lengthInside(w.line, w.thickness / 2 + TIE_UM, roof.ring, (n) => cuts.charge(n));
     return run && run.inside > 0 && (run.inside > joint + TIE_UM || run.inside >= run.length - TIE_UM);
@@ -208,7 +219,11 @@ export function gapUnder(
   for (const w of lv.walls) {
     if (unread) break;
     const height = heightOf(w);
-    if (z - height <= TIE_UM || (w.heightAuthored && w.category !== "exterior" && w.id !== roof.wall)) continue;
+    if (
+      z - height <= TIE_UM ||
+      (w.heightAuthored && w.category !== "exterior" && w.id !== roof.wall && !hosts?.has(w.id))
+    )
+      continue;
     count(walls, w.id, height, w.footprint, under(w));
   }
   // A post stands to its storey's height.

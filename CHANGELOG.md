@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang md` and the docs site's live examples honor `level=2` on an ArchLang fence. A missing storey is reported. Omitting the option still draws the lowest storey. The markdown-it render hook receives the selected storey as `context.level`.
 - `W_DIM_OVERLAP` checks other hand-written `dim` lines and proposed moves before suggesting an offset. It does not check `dims auto` chains. The PDF dependency fix names `pdfkit`.
 - When checking ground cut off from a street or path exceeds its budget, `describe` reports `access.closed_ground_omitted` and lint coverage records `closed-ground-budget`. Walkable ground still counts as open in that case.
+- A roof can follow several open exterior walls in order, for example `roof overhang 400 wall (wn,we,ws,ww)`. Each wall sets its own outer and inner faces, including for the lining. `describe --facts depends` gives the ordered `hostWallIds` (#1370).
 
 ## [1.80.0] - 2026-12-27
 

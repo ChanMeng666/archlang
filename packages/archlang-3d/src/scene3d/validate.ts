@@ -234,6 +234,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
       { id, source, form: oneOf("flat", "gable", "mono", "edges"), ring, provenance },
       {
         wall: id,
+        walls: array(id, 2),
         top: slabUm,
         planes: roofPlanes,
         fields: object({ form: provenance, eaves: provenance, planes: provenance }),
@@ -393,6 +394,16 @@ function references(v: Obj, out: ValidationIssue[]): void {
         if (k in r !== (r.form !== "flat"))
           fail(out, `${at}/${k}`, r.form === "flat" ? "a flat roof has none" : "is required on a pitched roof");
       if ("top" in r && r.form !== "flat") fail(out, `${at}/top`, "a pitched roof has none");
+      if (Array.isArray(r.walls)) {
+        if ("wall" in r) fail(out, `${at}/wall`, "cannot combine a wall with a wall list");
+        const seen = new Set<string>();
+        for (const [j, value] of r.walls.entries()) {
+          const name = String(value);
+          if (!walls.has(name) || seen.has(name))
+            fail(out, `${at}/walls/${j}`, "must name a distinct standing wall of this level");
+          seen.add(name);
+        }
+      }
       if ("wall" in r && r.form !== "flat" && !hasValley(r))
         fail(out, `${at}/wall`, "a pitched roof without a valley has none");
       else if ("wall" in r && !walls.has(String(r.wall)))

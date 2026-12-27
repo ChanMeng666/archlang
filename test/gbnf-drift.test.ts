@@ -576,6 +576,7 @@ const AGREEMENT: [string, string][] = [
   ],
   // —— roof: two spellings that are ALTERNATIVES, never a sequence ————————
   ["roof overhang", P(`  roof overhang 600`)],
+  ["roof overhang + list", P(`  roof overhang 600 wall (wn,we,ws,ww)`)],
   ["roof overhang + wall", P(`  roof overhang 600 wall w1`)],
   ["roof overhang expression", P(`  let eave = 300\n  roof overhang eave * 2`)],
   ["roof polygon", P(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000)`)],

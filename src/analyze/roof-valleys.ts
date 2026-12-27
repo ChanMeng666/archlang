@@ -42,6 +42,7 @@
  * Every coordinate lies between two of the declared roofs' own.
  */
 
+import { followsWalls, supportOf, type RoofSupport } from "../roof-support.js";
 import type { Point } from "../ast.js";
 import { faceOrder } from "../elements/roof.js";
 import { standingRoof } from "../elements/standing-roof.js";
@@ -154,7 +155,7 @@ const grade = (pl: Plane, d: Point): number => pl.gx * d.x + pl.gy * d.y;
 
 interface Member {
   roof: RRoof;
-  wall: RWall;
+  wall: RoofSupport;
   /** The wall ring's corners: a point written in the middle of a straight run is none. */
   corners: Point[];
   box: [number, number, number, number];
@@ -919,12 +920,12 @@ function linings(
 
 /** The storey's roofs that can meet, each with the ring it follows. */
 function membersOf(roofs: readonly RRoof[], walls: readonly RWall[]): Member[] {
-  const able = roofs.filter((r) => r._follows !== undefined && r.ring.length >= 3 && r.surfaces?.length);
+  const able = roofs.filter((r) => followsWalls(r) && r.ring.length >= 3 && r.surfaces?.length);
   if (able.length < 2) return [];
   charge(walls.length + able.reduce((n, r) => n + 2 * r.ring.length, 0));
   const byId = new Map(walls.map((w) => [w.id, w]));
   return able.flatMap((roof) => {
-    const wall = byId.get(roof._follows!);
+    const wall = supportOf(roof, byId);
     if (!wall) return [];
     charge(4 * wall.points.length);
     const xs = roof.ring.map((p) => p.x);
@@ -990,7 +991,14 @@ export function wingEnds(
         const f = meet(main, wing, outline[i]!, outline[(i + 1) % outline.length]!, e);
         if (!f) continue;
         f.meeting.walls = shared.filter((s) => s.edge[0] === edge[0]).map((s) => s.run);
-        found.push({ ...f, band: edge, half: wing.wall.thickness / 2 });
+        // effectiveVertices keeps the original corner objects. Its outgoing segment
+        // has the width of the entire straight run, even across several listed walls.
+        if ("segments" in wing.wall) charge(wing.wall.points.length);
+        const width =
+          "thickness" in wing.wall
+            ? wing.wall.thickness
+            : wing.wall.segments[wing.wall.points.indexOf(edge[0])]!.thickness;
+        found.push({ ...f, band: edge, half: width / 2 });
       }
     }
   }

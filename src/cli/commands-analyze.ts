@@ -352,7 +352,12 @@ function factLines(s: SceneSummary): string[] {
   else if (s.syntax) out.push(`syntax: k=${s.syntax.k} cycleRank=${s.syntax.cycleRank}`);
   if (s.depends) {
     const linked = s.depends.elements.filter(
-      (e) => e.on.length > 0 || e.params.length > 0 || e.axes.length > 0 || e.hostWallId !== undefined,
+      (e) =>
+        e.on.length > 0 ||
+        e.params.length > 0 ||
+        e.axes.length > 0 ||
+        e.hostWallId !== undefined ||
+        e.hostWallIds !== undefined,
     ).length;
     // The top level repeats the lowest storey; a plan's rows run out on any of them (RM9.513).
     const storeys = s.levels ? s.levels.flatMap((l) => l.depends ?? []) : [s.depends];

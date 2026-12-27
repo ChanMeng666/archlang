@@ -1,0 +1,297 @@
+/** Ordered roof supports (RM9.202a). The example sweep shares the four-part pins in roof-status-byte-identity. */
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import {
+  compile,
+  completion,
+  describe,
+  format,
+  impact,
+  lint,
+  makeVirtualWorld,
+  planToJson,
+  rename,
+  resolvePlan,
+  roofValleys,
+  type RRoof,
+} from "../src/index.js";
+import { allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.js";
+import { isRidge } from "./helpers/roof-storeys-law.js";
+import { THREE_STAIRS } from "./tables/stair-under-roof-plans.js";
+import { planeOf, zAt } from "../src/geometry/roof-plane.js";
+import { offsetSupport } from "../src/elements/roof.js";
+
+const digest = (s: string) => allStoreysDigestWithDiagnostics({ compile, describe, lint }, s);
+const mixed = `wall id=wn exterior thickness 400 { (0,0) (4485,0) }
+wall id=we exterior thickness 415 { (4485,0) (4485,7540) }
+wall id=ws exterior thickness 420 { (4485,7540) (0,7540) }
+wall id=ww exterior thickness 400 { (0,7540) (0,0) }`;
+const ids = ["wn", "we", "ws", "ww"];
+const select = "wall (wn,we,ws,ww)";
+const over = `roof overhang 400 ${select}`;
+const polygon = "roof polygon (-600,-600) (5092.5,-600) (5092.5,8150) (-600,8150)";
+const pitch = "rise up pitch 37 eaves 1250 ceiling 1340 flat 2240";
+const plan = (body: string) => `plan "Listed" { units mm\n${body}\n}`;
+const source = (tail = pitch, walls = mixed) => plan(`${walls}\n${over} ${tail}`);
+const single = "wall id=ring exterior thickness 420 { (0,0) (4485,0) (4485,7540) (0,7540) close }";
+const court = "wall id=court exterior thickness 200 { (1000,2000) (3000,2000) (3000,4000) (1000,4000) close }";
+const uniform = (s: string) =>
+  s.replaceAll("thickness 400", "thickness 420").replaceAll("thickness 415", "thickness 420");
+function resolved(s: string, world = makeVirtualWorld({})) {
+  const r = resolvePlan(s, { world });
+  expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  return r;
+}
+function roof(s: string, world = makeVirtualWorld({})) {
+  return resolved(s, world).ir!.elements.find((e): e is RRoof => e.kind === "roof")!;
+}
+const surface = ({ ring, surfaces, hips }: RRoof) => JSON.stringify({ ring, surfaces, hips });
+const code = (s: string) =>
+  compile(s)
+    .diagnostics.filter((d) => d.severity === "error")
+    .map((d) => d.code);
+
+// Measured with src/ archived from e3d43f617 before adding the selector. These include compile diagnostics.
+it("keeps inferred, named, wrapped and followed selectors and legacy errors", () => {
+  const p = (wall: string, tail: string) => `plan "Legacy" { units mm\n${wall}\nroof overhang 400${tail}\n}`;
+  const w = "wall id=w exterior thickness 400 { (0,0) (4485,0) }";
+  for (const tail of [" wall ring", "", "\nwall ring", "\n" + w])
+    expect(digest(p(single, tail))).toBe("faa297113897ba4b2be86e6a6023e188eac974f17d8d6d88492a432f9812fce7");
+  expect(digest(p(w + "\n" + court, ""))).toBe("41451f3b51800bee9da200ec7a4a46b981d3915f03dbb451000d46343f3aeb74");
+  expect(digest(p(w, " wall w"))).toBe("612b4982eae2066c66a94d403c2cc40309a78285cc81c63b316ca72a91ab39f9");
+  expect(digest(p(w, ""))).toBe("a925ce714aef064ba7ca12d73e06fafbf4b6e3fa4fb5bc664e3ea9e26cb28b90");
+  expect(digest(p(single, " wall missing"))).toBe("d2ca09f551fe036e0fbe7e5225869cd3d070dd0df4e2b43ea66577d0a9492da3");
+  expect(digest(p(single, " wall"))).toBe("feaea1c7acfc37714ff638a1b84ad359808b97e1cce8e124a20bc8e520dcaae2");
+});
+
+it("keeps the measured openings on both storeys and matches the 420 mm planes byte for byte", () => {
+  const base = readFileSync("test/fixtures/roof-planes/measured-living-room.arch", "utf8");
+  const split = readFileSync("test/tables/measured-living-room-split.arch", "utf8");
+  const spell = (wrap: boolean) => base.replace(/wall (ring[12])/g, wrap ? "wall ($1)" : "wall $1  ");
+  expect(digest(spell(true))).toBe(digest(spell(false)));
+  const geometry = (s: string) =>
+    resolved(s).levels.map((l) => surface(l.ir.elements.find((e): e is RRoof => e.kind === "roof")!));
+  expect(geometry(base)).toHaveLength(2);
+  expect(geometry(uniform(split))).toEqual(geometry(base));
+  const facts = describe(split, { facts: ["depends", "headroom"] });
+  expect(facts.ok).toBe(true);
+  for (const i of [1, 2]) {
+    const rows = facts.levels![i - 1]!.depends!.elements;
+    expect(rows.find((e) => e.kind === "roof")?.hostWallIds).toEqual(ids.map((id) => id + i));
+    expect(rows.find((e) => e.id === "w" + i)?.hostWallId).toBe("ww" + i);
+    expect(rows.find((e) => e.id === "d" + i)?.hostWallId).toBe("we" + i);
+  }
+  expect(facts.levels![0]!.headroom!.rooms[0]!.lines).toContainEqual(
+    expect.objectContaining({
+      threshold_mm: 2000,
+      from: expect.objectContaining({ y: 6454.15 }),
+    }),
+  );
+});
+
+it("uses all four measured widths for the outline, bearing and lining", () => {
+  const r = roof(source());
+  const xy = (p: { x: number; y: number }) => [p.x, p.y];
+  expect(r.ring.map(xy)).toEqual([
+    [-600, -600],
+    [5092.5, -600],
+    [5092.5, 8150],
+    [-600, 8150],
+  ]);
+  expect(offsetSupport(r._wallRing!).map(xy)).toEqual([
+    [-200, -200],
+    [4692.5, -200],
+    [4692.5, 7750],
+    [-200, 7750],
+  ]);
+  expect(offsetSupport(r._wallRing!, 0, true).map(xy)).toEqual([
+    [200, 200],
+    [4277.5, 200],
+    [4277.5, 7330],
+    [200, 7330],
+  ]);
+  const [outer, inner] = r.surfaces!;
+  expect(zAt(planeOf(outer!)!, { x: 1200, y: 7750 })).toBeCloseTo(1250, 8);
+  expect(zAt(planeOf(inner!)!, { x: 1200, y: 7330 })).toBeCloseTo(1340, 8);
+  expect(inner!.ring[0]!.y).toBeCloseTo(6135.66, 2);
+  const longer = roof(source().replace("overhang 400", "overhang 450"));
+  expect(longer.ring[1]!.x).toBe(5142.5);
+  expect(longer.surfaces!.map((s) => s.datum)).toEqual(r.surfaces!.map((s) => s.datum));
+  const wider = roof(source().replace("415", "420"));
+  expect(wider.ring[1]!.x).toBe(5095);
+  expect(wider.surfaces![1]!.ring[1]!.x).toBe(4275);
+  const g = roof(source("ridge x pitch 37 eaves 1250 ceiling 1340"));
+  expect(g.surfaces![0]!.ridge![0].y).toBe(3775);
+  expect(g.surfaces![2]!.ridge![0].y).toBe(3765);
+  expect(roof(source("ridge x pitch 37").replace("400 wall (", "400 verge 250 wall (")).ring[1]).toEqual({
+    x: 4942.5,
+    y: -600,
+  });
+});
+
+it.each(["", "ridge x pitch 37 eaves 1250 ceiling 1340", "edges eave eave eave eave pitch 30 ceiling 900", pitch])(
+  "matches a single ring, also after isometries: %s",
+  (tail) => {
+    const a = uniform(source(tail)),
+      b = source(tail, single).replace(select, "wall ring");
+    const expected = surface(roof(b));
+    expect(surface(roof(a))).toBe(expected);
+    expect(surface(roof(a.replace("(4485,0) (4485,7540)", "(4485,7540) (4485,0)")))).toBe(expected);
+    for (const turn of ["rotate 90", "mirror x", "rotate 90 mirror y"]) {
+      const placed = (s: string) =>
+        roof(plan(`import "m.arch" as m\nplace m() as h at (10000,10000) ${turn}`), makeVirtualWorld({ "m.arch": s }));
+      const instance = placed(a);
+      expect(surface(instance)).toBe(surface(placed(b)));
+      expect(instance._wallRing!.ids).toEqual(ids.map((id) => "h." + id));
+    }
+  },
+);
+
+it("matches the polygon payload on the same walls, even with a court, an extra vertex, a branch and a window", () => {
+  const extra = `\n${court}\nwall id=spur exterior thickness 240 { (0,0) (-2000,0) }\nwindow on we at 1500 width 900`;
+  for (const walls of [
+    mixed,
+    mixed + extra,
+    mixed.replace("(0,0) (4485", "(0,0) (2000,0) (4485"),
+    mixed.replace("(0,7540) (0,0)", "(0,0) (0,7540)"),
+  ]) {
+    const list = source("", walls).replace(over, over.padEnd(polygon.length)),
+      direct = list.replace(over.padEnd(polygon.length), polygon);
+    expect(code(list)).toEqual([]);
+    expect(code(direct)).toEqual([]);
+    expect(digest(list)).toBe(digest(direct));
+  }
+});
+
+it("preserves traversal, including a reversed first wall and collinear edge words", () => {
+  const two = plan(`wall id=a exterior thickness 400 { (0,0) (4485,0) (4485,7540) }
+wall id=b exterior thickness 415 { (0,0) (0,7540) (4485,7540) }
+roof overhang 400 wall (a,b)`);
+  expect(roof(two)._wallRing!.segments.map((s) => s.reversed)).toEqual([false, false, true, true]);
+  const s = source("edges eave eave eave eave eave pitch 37", mixed.replace("(0,0) (4485", "(0,0) (2250,0) (4485"));
+  expect(roof(s).ring).toHaveLength(5);
+  expect(code(s.replace("eave eave", "eave"))).toContain("E_ROOF_EDGES");
+  expect(code(s.replace("eave eave", "eave verge"))).toContain("E_ROOF_EDGES");
+  expect(roof(source().replace("(0,0) (4485,0)", "(4485,0) (0,0)"))._wallRing!.segments[0]!.reversed).toBe(true);
+});
+
+it("points at the join, never bridges a gap or silently takes the court", () => {
+  const broken = source(pitch, mixed + "\n" + court).replace("(0,7540) (0,0)", "(0,7540) (0,1)");
+  const d = compile(broken).diagnostics.find((d) => d.code === "E_ROOF_WALL")!;
+  expect(d.message).toMatch(/ww.*wn.*\(0,1\).*\(0,0\).*endpoint.*order/);
+  expect(broken.slice(d.span!.start, d.span!.end)).toBe("wn");
+  expect(code(broken.replace("(0,1)", "(0,0)"))).toEqual([]);
+  expect(code(broken.replace("units mm", "units mm\ngrid 5"))).toEqual([]);
+  for (const list of ["(wn,ws,ww)", "(wn,we,ws,missing)", "(wn,we,ws,wn)", "(wn,ws,we,ww)", "(wn)", "(wn,we,ws,court)"])
+    expect(code(broken.replace("(wn,we,ws,ww)", list))).toContain("E_ROOF_WALL");
+  for (const list of ["()", "(wn,)", "(wn,we) wall ww", "wn wall (we,ww)"])
+    expect(code(source().replace("(wn,we,ws,ww)", list))).toContain("E_PARSE");
+  expect(code(source().replace("we exterior", "we partition"))).toContain("E_ROOF_WALL");
+  expect(code(source().replace("415 {", "415 status demolish {"))).toContain("E_ROOF_WALL");
+  expect(code(source().replace("overhang 400", "overhang 0"))).toContain("E_ROOF_OVERHANG");
+  expect(code(source().replace("(4485,0) }", "arc (4485,0) radius 5000 }"))).toContain("E_ROOF_CURVED");
+});
+
+it("rejects a step, spike, crossing, self-touch, disconnected circuit and swallowed recess", () => {
+  const path = (p: string, q: string, t = 400) =>
+    plan(`wall id=a exterior thickness 400 { ${p} }
+wall id=b exterior thickness ${t} { ${q} }
+roof overhang 400 wall (a,b)`);
+  const end = "(4000,0) (4000,5000) (0,5000) (0,0)";
+  const step = path("(0,0) (2000,0)", "(2000,0) " + end, 415);
+  expect(compile(step).diagnostics.find((d) => d.code === "E_ROOF_WALL")?.message).toContain("straight");
+  expect(code(step.replace("415", "400"))).toEqual([]);
+  for (const s of [
+    path("(0,0) (5000,0) (4000,0)", end),
+    path("(0,0) (4000,5000) (4000,0)", "(4000,0) (0,5000) (0,0)"),
+    path("(0,0) (2000,0) (4000,0)", "(4000,0) (4000,5000) (2000,0) (0,5000) (0,0)"),
+    path("(0,0) (4000,0)", "(5000,0) (5000,5000) (6000,5000)"),
+  ])
+    expect(code(s)).toContain("E_ROOF_WALL");
+  expect(code(path("(0,0) (1000,0) (1000,3000) (2000,3000) (2000,0) (4000,0)", end))).toContain(
+    "E_ROOF_SELF_INTERSECT",
+  );
+});
+
+it("keeps the last host in analysis, placement, editing and loss reporting", () => {
+  const s = source();
+  const facts = describe(s, { facts: ["depends", "provenance"] });
+  const dep = facts.depends!.elements.find((e) => e.kind === "roof")!;
+  expect(dep.on).toEqual([...ids].sort());
+  expect(dep.hostWallIds).toEqual(ids);
+  expect(dep.hostWallId).toBeUndefined();
+  expect(facts.provenance!.elements.find((e) => e.kind === "roof")?.to).toEqual(ids);
+  expect(
+    impact(s, s.replace("ww exterior thickness 400", "ww exterior thickness 430")).changed.find(
+      (e) => e.kind === "roof",
+    )?.why,
+  ).toEqual([{ via: "host", name: "ww", change: "rethickened" }]);
+  expect(planToJson(s).dropped).toContainEqual({ clause: "roof", count: 1, ids: ["roof_1"] });
+  expect(format(s)).toContain("wall (wn, we, ws, ww)");
+  expect(surface(roof(format(s)))).toBe(surface(roof(s)));
+  expect(completion(s, s.lastIndexOf("ww")).map((o) => o.label)).toContain("ww");
+  const edits = rename(s, s.lastIndexOf("ww"), "westWall")!;
+  expect(edits).toHaveLength(2);
+  const edited = edits
+    .sort((a, b) => b.span.start - a.span.start)
+    .reduce((text, { span, newText }) => text.slice(0, span.start) + newText + text.slice(span.end), s);
+  expect(surface(roof(edited))).toBe(surface(roof(s)));
+  expect(roof(edited)._wallRing?.ids[3]).toBe("westWall");
+});
+
+it("bounds repeated selectors and a long missing id", () => {
+  for (const names of [Array(8000).fill("wn").join(","), "wn," + "a".repeat(60000)]) {
+    const errors = compile(source().replace("wn,we,ws,ww", names)).diagnostics;
+    expect(errors.map((d) => d.code)).toContain("E_ROOF_WALL");
+    expect(JSON.stringify(errors).length).toBeLessThan(1500);
+  }
+});
+
+it("carries the roof over the upper stairs and uses the last wall for a ridge cut", () => {
+  const stairs = THREE_STAIRS.replace(
+    /wall id=main[^\n]+/,
+    mixed.replaceAll("4485", "9000").replaceAll("7540", "7000").replaceAll("415", "400").replaceAll("420", "400"),
+  )
+    .replace("on main at 30500", "on ww at 5500")
+    .replace("on main at 12500", "on we at 3500")
+    .replace("wall main", select);
+  const levels = describe(stairs, { facts: ["stairs", "headroom"] }).levels!;
+  expect(levels[1]!.stairs!.find((s) => s.id === "c")!.under_roof).toMatchObject({
+    past_line: true,
+    past_mm: 407.612,
+    roof_level: 2,
+  });
+  expect(levels[1]!.stairs!.find((s) => s.id === "b")!.under_roof).toMatchObject({ head_at_most_mm: 229.28 });
+  expect(lint(stairs).map((d) => d.code)).toContain("W_STAIR_PAST_ROOF");
+  const g = source("ridge x pitch 37 eaves 1250 ceiling 1340", mixed + "\n" + court);
+  const ridges = compile(g, { overlays: ["headroom"] })
+    .scene!.nodes.filter(isRidge)
+    .map((n) => n.prim);
+  expect(ridges).toContainEqual(expect.objectContaining({ a: { x: 200, y: 3775 }, b: { x: 4277.5, y: 3775 } }));
+});
+
+it("uses both gable walls over the garage door on the upper storey", () => {
+  const hall = mixed
+    .replaceAll("4485", "5310")
+    .replaceAll("7540", "8760")
+    .replaceAll(/thickness \d+/g, "thickness 240");
+  const upper = `wall id=shell exterior thickness 240 { (0,0) (5310,0) (5310,8760) (0,8760) close }
+room id=g at (0,0) size 5310x8760 label "Hall"
+door garage id=gate at (2655,0) width 3500 wall shell lift standard head 1500`;
+  const house = plan(`level 1 height 3000 { ${hall}\n${over} ridge y pitch 45 eaves 4000 }
+level 2 height 3000 { ${upper} }`);
+  // 4000 + (2655 - 1750 + 120) - 3000 - 1500 = 525 at either jamb.
+  expect(describe(house).levels![1]!.doors[0]!.lift?.headroom_mm).toBe(525);
+  expect(describe(house.replace("eaves 4000", "eaves 4000 ceiling 3900")).levels![1]!.doors[0]!.lift?.headroom_mm).toBe(
+    185,
+  );
+});
+
+it("joins a wing at its listed end, not at the first wall", () => {
+  const wing = uniform(mixed).replaceAll("4485", "5600").replaceAll("7540", "4400");
+  const s = plan(`wall id=main exterior thickness 420 { (-5900,4400) (5600,4400) (5600,11940) (-5900,11940) close }
+${wing}
+roof overhang 400 wall main ridge x pitch 37 eaves 1250
+roof overhang 350 ${select} ridge y pitch 22 eaves 2600`);
+  expect(roofValleys(resolved(s).ir!).meetings).toHaveLength(1);
+});

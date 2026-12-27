@@ -394,6 +394,8 @@ export interface Roof {
    * polygon`, whatever its outline runs along, and on any other pitched roof.
    */
   wall?: string;
+  /** Every wall of a listed overhang on this storey, in traversal order. */
+  walls?: string[];
   provenance: Provenance;
   /**
    * The written height of a flat roof's top above its storey's floor (`roof … eaves <mm>` with no pitch, card

@@ -54,6 +54,7 @@
  * that storey's meter.
  */
 
+import { followsWalls } from "../roof-support.js";
 import type { Point } from "../ast.js";
 import { StepLimitSignal, withStepMeter } from "../expr.js";
 import { standingRoof } from "../elements/standing-roof.js";
@@ -439,7 +440,7 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
   const lined = roofs.filter((r) => {
     // Cover the surface scan before even the first search for a lining.
     charge(r.surfaces?.length ?? 0);
-    return r._follows !== undefined && r.surfaces?.some((s) => s.kind === "ceiling");
+    return followsWalls(r) && r.surfaces?.some((s) => s.kind === "ceiling");
   });
   const withLining = new Set(lined);
   // One lining meets no other, so a storey with fewer than two pays nothing for the valleys.
@@ -455,8 +456,9 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
       const roof = e;
       // A roof with no lining (a `roof polygon` never has one) says nothing of the floor under it: it can be a flue's
       // cap, so the ring it lies on is no bearing.
+      if (roof._wallRing && withLining.has(roof)) bearings.push(roof._wallRing.points);
       if (roof._follows !== undefined && withLining.has(roof)) followed.add(roof._follows);
-      const byWall = roof._follows !== undefined && roof.edges !== undefined;
+      const byWall = followsWalls(roof) && roof.edges !== undefined;
       if (byWall) charge(5 * (roof.surfaces?.length ?? 0));
       const polygon = meeting.has(roof) || (byWall && roof.surfaces?.some((s) => !axisRectangle(s.ring)));
       const faces = meeting.has(roof) || roof.dormers ? surfaces?.get(roof) : roof.surfaces;

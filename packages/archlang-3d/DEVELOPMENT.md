@@ -139,7 +139,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. One with a written
   height (`Roof.top`, `roof … eaves <mm>` with no pitch, card RM9.464) has its top there; `gapUnder` ledgers the walls and posts that end below it
   (`roof-flat-gap`), and one that lies in a storey above has a `roof-over-storey-above-not-read` row. Any other `roof overhang` lies
-  on the wall it follows (`Roof.wall`, which the adapter reads from the core's public `describe()`, `depends`,
+  on the wall it follows or the tallest listed member (`Roof.wall` or `Roof.walls`, read from
+  `hostWallId` or `hostWallIds` in the core's public `describe()`, `depends`,
   because the resolved plan keeps it in an underscore field). A `roof polygon` lies at the storey height when a
   column (more than 1 cm² of it), or a wall without a `height` of its own, stands under its outline. Otherwise it
   takes the height that the greatest length of wall inside the outline has, measured along each wall's own line

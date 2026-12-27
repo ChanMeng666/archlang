@@ -3297,7 +3297,7 @@ plan "Two-storey" {
 ### Roof — the eaves projection line (v1.29)
 
 ```
-roof overhang <mm> [wall <id>] [eaves <mm>]
+roof overhang <mm> [wall <id> | wall (<id>,<id>,…)] [eaves <mm>]
 roof polygon (x,y) (x,y) (x,y) … [eaves <mm>]
 ```
 
@@ -3316,10 +3316,36 @@ line–line intersection (a mitre). Two consequences worth stating:
 - It **moves when the walls move**. There is no second set of coordinates to keep in step,
   which is the whole reason the sugar exists.
 
-Which ring? The one named by `wall <id>`, or — with no clause — the plan's single closed
+Use `wall ring` or `wall (ring)` for one closed wall. Without a selector the roof follows the storey’s single closed
 wall of category `exterior`. If the plan has none, or more than one, that is
 [`E_ROOF_AMBIGUOUS`](error-codes.md#e_roof_ambiguous) rather than a guess: name the wall, or
 state the outline yourself.
+
+**Several exterior walls can carry one roof.** List whole open walls in circuit order.
+Here the east wall is 415 mm thick, so the eaves on that side lie at x = 4485 + 207.5 + 400 = 5092.5 mm.
+
+```arch
+plan "Separate exterior walls" {
+  units mm
+  wall id=wn exterior thickness 400 { (0,0) (4485,0) }
+  wall id=we exterior thickness 415 { (4485,0) (4485,7540) }
+  wall id=ws exterior thickness 420 { (4485,7540) (0,7540) }
+  wall id=ww exterior thickness 400 { (0,7540) (0,0) }
+  roof overhang 400 wall (wn,we,ws,ww) rise up pitch 37 eaves 1250 ceiling 1340 flat 2240
+}
+```
+
+- Use each wall once, on this storey, without `close` or `status demolish`. Ends must coincide
+  exactly after grid snapping. A path can be read backwards to meet the next one. If either
+  direction works, the first wall keeps its written direction. Doors and windows stay on their walls.
+- The walls must form one simple loop with at least three corners. A branch outside the list
+  has no effect. The roof spans any courtyard inside the loop. Use separate roofs to leave it open.
+- Each edge uses its own wall thickness. In this example the low side bears at y = 7750
+  and the lining starts at y = 7330. The overhang moves neither face. Keep the same thickness
+  along a straight run. For a step without a lining, draw a `roof polygon`.
+- In `describe --facts depends`, `hostWallIds` preserves the order and `on` lists the authored
+  dependencies in sorted order. The single-wall form keeps `hostWallId`. Plan JSON reports
+  the whole roof in `dropped`.
 
 **`roof polygon` takes the ring verbatim**, implicitly closed (no repeated last vertex), for
 the roof whose edge is not the building's — a hip cut back over a terrace, a porch canopy, a
@@ -3363,7 +3389,7 @@ either.
 | --- | --- |
 | [`E_ROOF_OVERHANG`](error-codes.md#e_roof_overhang) | the projection, or a `verge`, is zero or negative |
 | [`E_ROOF_AMBIGUOUS`](error-codes.md#e_roof_ambiguous) | no closed `exterior` wall to infer from, or several |
-| [`E_ROOF_WALL`](error-codes.md#e_roof_wall) | `wall <id>` is unknown, or is not a closed ring |
+| [`E_ROOF_WALL`](error-codes.md#e_roof_wall) | an invalid host, gap, repeated wall, crossing, wrong order or change of thickness on a straight run |
 | [`E_ROOF_CURVED`](error-codes.md#e_roof_curved) | the ring has an `arc` edge |
 | [`E_ROOF_SELF_INTERSECT`](error-codes.md#e_roof_self_intersect) | the outline crosses itself |
 | [`E_ROOF_POLY_DEGENERATE`](error-codes.md#e_roof_poly_degenerate) | fewer than 3 effective vertices after duplicates and collinear points are dropped |
@@ -3398,7 +3424,7 @@ patch that would reach the room instead gives `roof-not-carried` in both facts a
 `W_HEADROOM_NOT_DRAWN` on the headroom overlay. There is no carried floor line for lint to check.
 
 ```
-roof overhang <mm> [verge <mm>] [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
+roof overhang <mm> [verge <mm>] [wall <id> | wall (<id>,<id>,…)] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
 roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>]
      # after a `ridge`, for a side with values of its own:
      [up|down|left|right [pitch <deg>] [eaves <mm>] [ceiling <mm>]]…
@@ -3549,12 +3575,12 @@ its own, has no form yet.
 rectangle, or alternate `eave` and `verge` for a gable. The gable ridge runs parallel to the eaves.
 
 ```
-roof overhang <mm> [wall <id>] edges eave|verge|wall … pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
+roof overhang <mm> [wall <id> | wall (<id>,<id>,…)] edges eave|verge|wall … pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
 roof polygon (x,y) … edges eave|verge|wall … pitch <deg> [eaves <mm>]
 ```
 
 - Give one word per wall segment for `overhang`, or per polygon point, on the roof's line.
-  Start at the ring's first point and follow its written direction back to the start. A turn or
+  Start at the ring's first point and follow its traversal order, counting each nonzero segment. A turn or
   mirror carries each word with its segment. A straight wall split into two segments takes two words.
   Repeating the first point before `close` takes no extra word. Straightness is decided on the
   wall before offsetting, using the shortest decimal that reproduces each resolved coordinate

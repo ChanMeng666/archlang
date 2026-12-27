@@ -926,6 +926,9 @@ export interface EscalatorNode extends NodeBase {
  * Never both: the parser takes whichever word follows `roof`.
  */
 export interface RoofNode extends NodeBase {
+  /** Ordered open paths in a roof selector, with one rename site per id. */
+  walls?: { id: string; span: Span }[];
+
   kind: "roof";
   /** Projection past the wall's OUTER face, in mm (`roof overhang <mm>`). */
   overhang?: Expr;

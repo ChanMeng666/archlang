@@ -106,6 +106,8 @@ export interface DependsEntry {
    *  or backed onto (an `against wall` piece, a roof following a ring), authored or derived:
    *  the one place a derived wall's internal name appears in an element's row. */
   hostWallId?: string;
+  /** All supporting walls of a listed roof, in traversal order, even when optional detail is omitted. */
+  hostWallIds?: string[];
   /** The room edges an authored wall or a furniture piece lies on (`./contacts.ts`), less the
    *  rooms in `on`, sorted by room then edge; absent when it lies on none. */
   contacts?: ContactFact[];
@@ -404,6 +406,9 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
     const names = new Set(exprs.flatMap((x) => [...namesOfWidth(x).names]));
     return { names, steps: listSteps(names) };
   };
+  // The resolved list is already paid for and retained whole. Reserve its print cost
+  // before optional detail, even if that detail belongs to an earlier element.
+  for (const r of ir.elements) if (r.kind === "roof" && r._wallRing) tryChargeSteps(listSteps(r._wallRing.ids));
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls") continue;
     const on = new Set<string>();
@@ -413,6 +418,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
     // neither its host nor its contacts are read off it as a built-in's would be.
     const core = !index.plugin(e.kind);
     // The wall it is hosted on or backed onto: always `hostWallId`; in `on` only when authored.
+    const hostWallIds = core && e.kind === "roof" ? (e as RRoof)._wallRing?.ids : undefined;
     let hostWallId: string | undefined;
     if (core) {
       if (e.kind === "door" || e.kind === "window" || e.kind === "opening") hostWallId = e.host?.wallId;
@@ -424,6 +430,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
     // An authored host stands in `on` as well: paid for there too, unless the statement's own ids,
     // which are, name it (RM9.513).
     const hostRow = (ids?: ReadonlySet<string>): number => {
+      if (hostWallIds) return listSteps(hostWallIds);
       if (hostWallId === undefined || wallsById.get(hostWallId)?._derived) return hostSteps;
       const own = e._instance ? hostWallId.slice(e._instance.length + 1) : hostWallId;
       return ids?.has(own) && prefix(own) === hostWallId ? hostSteps : 2 * hostSteps;
@@ -432,7 +439,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
      *  its own; the 3D preview places a roof by it, so a roof's is always there. */
     const unlisted = (): void => {
       const named = hostWallId !== undefined && (tryChargeSteps(hostSteps) || e.kind === "roof");
-      const host = named ? { hostWallId } : {};
+      const host = hostWallIds ? { hostWallIds } : named ? { hostWallId } : {};
       elements.push({ id: e.id, kind: e.kind, on: [], params: [], axes: [], ...host, omitted: "budget" });
     };
     const clause = e.kind === "opening" && e._derived ? index.clause(e.span, e._file) : undefined;
@@ -509,6 +516,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
         continue;
       }
     }
+    if (hostWallIds) for (const id of hostWallIds) on.add(id);
     if (hostWallId !== undefined) on.add(hostWallId);
     // A derived wall is never named in `on` (ADR 0028 §3), even where the author could spell
     // it: it is reached through `hostWallId` and its own `derived_walls[]` row.
@@ -529,6 +537,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
       on: sorted(on),
       params: sorted(params),
       axes: sorted(axes),
+      ...(hostWallIds ? { hostWallIds } : {}),
       ...(hostWallId !== undefined ? { hostWallId } : {}),
       ...(touches.length > 0 ? { contacts: touches } : {}),
     });

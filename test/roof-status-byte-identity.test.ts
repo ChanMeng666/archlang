@@ -120,6 +120,8 @@ suite("roof status and overhang edges — shared byte-identity laws", () => {
       expect(/^\s*roof(_window)?\b[^\n]*\bstatus\b/m.test(src)).toBe(false);
       // The same files measured again on main (14329cee6) before overhang took edges.
       expect(/^\s*roof\s+overhang\b[^\n]*\bedges\b/m.test(src)).toBe(false);
+      // RM9.202a shares these pre-list pins over every storey, including compile diagnostics.
+      expect(/^\s*roof\s+overhang\b[^\n]*\bwall\s*\(/m.test(src)).toBe(false);
       expect(allStoreysDigestWithDiagnostics(API, src)).toBe(digest);
     },
     30_000,
