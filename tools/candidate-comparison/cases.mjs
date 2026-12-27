@@ -99,7 +99,7 @@ export function inventoryTrials() {
       .split("\n")
       .filter((line) => !line.includes(`furniture id=${id} `))
       .join("\n");
-  const extra = clear.replace("}", "  furniture id=spare wardrobe at (3300,100) size 900x600 in sleep\n}");
+  const extra = clear.replace(/\}(?=[^}]*$)/, "  furniture id=spare wardrobe at (3300,100) size 900x600 in sleep\n}");
   const renamed = clear.replace("id=closet", "id=robe");
   const trials = [
     ["keep", bedroom],
