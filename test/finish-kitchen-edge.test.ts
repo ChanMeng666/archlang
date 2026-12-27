@@ -140,21 +140,39 @@ describe("room edges are local to the run and storey", () => {
     expect(r.unresolved[0]?.room).toBe("k");
   });
 
-  it("writes each repeated room id inside its own level and stays within the compile bound", async () => {
-    const src = `plan "Two" {
+  const twoLevels = (lower = "", upper = "") => `plan "Two" {
   units mm
   level 0 {
     room id=k at (0,0) size 5000x3600 label "厨房" uses kitchen
     walls from rooms exterior 200 partition 100
-    door on k.bottom at center width 900 swing into k
+    door on k.bottom at center width 900 swing into k${lower}
   }
   level 1 {
     room id=k at (0,0) size 3600x5000 label "厨房" uses kitchen
     walls from rooms exterior 300 partition 100
-    window on k.left width 1200
+    window on k.left width 1200${upper}
   }
 }`;
-    const r = await checkedKitchen(src);
+  // Each first centre is half the wall thickness plus half the 800 mm sink.
+  // From there the next centre is 700 mm away, then 600 mm for each neighbour.
+  const expected = twoLevels(
+    `
+    furniture kitchen_sink against k.top offset 500 in k
+    furniture counter against k.top offset 1200 in k
+    furniture stove against k.top offset 1800 in k
+    furniture counter against k.top offset 2400 in k
+    furniture fridge against k.top offset 3000 in k`,
+    `
+    furniture kitchen_sink against k.right offset 550 in k
+    furniture counter against k.right offset 1250 in k
+    furniture stove against k.right offset 1850 in k
+    furniture counter against k.right offset 2450 in k
+    furniture fridge against k.right offset 3050 in k`,
+  );
+
+  it("writes each repeated room id inside its own level", async () => {
+    const r = await checkedKitchen(twoLevels());
+    expect(r.source).toBe(expected);
     const [lower, upper] = r.source.split("level 1");
     for (const [level, block, target] of [
       [0, lower, "k.top offset 500"],
@@ -165,10 +183,13 @@ describe("room edges are local to the run and storey", () => {
       expect(pieces[0]?.text).toBe(`furniture kitchen_sink against ${target} in k`);
       for (const c of pieces) expect(block).toContain(`    ${c.text}\n`);
     }
+  });
+
+  it("writes the same two complete runs within the compile bound", () => {
     const memo = new Map();
-    const stage = furnishStage(src, {}, (s) => codesOf(s, {}, memo));
+    const stage = furnishStage(twoLevels(), {}, (s) => codesOf(s, {}, memo));
     expect(stage.rooms).toBe(2);
     expect(stage.checks).toBeLessThanOrEqual(furnishCheckBound(2));
-    expect(stage.source).toBe(r.source);
+    expect(stage.source).toBe(expected);
   });
 });
