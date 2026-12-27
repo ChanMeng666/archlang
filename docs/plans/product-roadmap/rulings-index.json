@@ -455,6 +455,18 @@
     {"id":"RM-D452","question":"ADR 0027 要不要写明保留方头的墙端（RM9.609）","ruling":"受托（2026-12-27，同一句话）：","section":"§6.169","anchor":"rm-d452","supersedes":[],"supersededBy":[]},
     {"id":"RM-D453","question":"vitest 4 什么时候升（RM9.599）","ruling":"受托（2026-12-27，同一句话）：","section":"§6.169","anchor":"rm-d453","supersedes":[],"supersededBy":[]},
     {"id":"RM-D454","question":"要不要发 1.80.0","ruling":"所有者同意（2026-12-27）：","section":"§6.169","anchor":"rm-d454","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D455","question":"`finish` 的“不变差”规则能否为床头靠窗增加第二个点名例外（RM9.347）","ruling":"所有者同意（2026-12-27）：","section":"§6.169","anchor":"rm-d455","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D455","question":"`finish` 的“不变差”规则能否为床头靠窗增加第二个点名例外（RM9.347）","ruling":"所有者同意（2026-12-27）：","section":"§6.169","anchor":"rm-d455","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D456","question":"RM9.202 的写法","ruling":"所有者同意（2026-12-27）：","section":"§6.169","anchor":"rm-d456","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D457","question":"AF12 按 ADR 0041 哪个方案做","ruling":"所有者同意（2026-12-27，同一句话）：","section":"§6.169","anchor":"rm-d457","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D458","question":"RM9.82 做不做","ruling":"所有者同意（2026-12-27，同一句话）：","section":"§6.169","anchor":"rm-d458","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D459","question":"弧墙平行门框（RM9.630）会动哪些锁定值","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d459","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D460","question":"Plan JSON 里写了却用不上的字段（RM9.636、RM9.648）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d460","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D461","question":"自动修复能改什么（RM9.637）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d461","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D462","question":"立面、剖面里完全看不见的楼梯（RM9.655，#2545）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d462","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D463","question":"面积怎么取整（RM9.651）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d463","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D464","question":"3D 网格导出的精度（RM9.644）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d464","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D465","question":"兼容检查认不出的 schema 改动（RM9.661）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d465","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D466","question":"平屋顶在多道外墙上的高度（RM9.202a）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d466","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D467","question":"`gzip` 增长门这次取不取（RM0.7b）","ruling":"受托（2026-12-27，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d467","supersedes":[],"supersededBy":[]}
   ]
 }

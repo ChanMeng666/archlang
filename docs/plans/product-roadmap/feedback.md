@@ -2,7 +2,7 @@
 
 外部用户在 issue、PR 和 discussion 里说了什么、我们答了没有、还欠什么。每个外部线程只在这里记一行，做法与验收在卡上。下面各表只覆盖本仓库的 GitHub；社交平台、邮件和别的仓库见文末[社交平台与邮件](#社交平台与邮件)。
 
-**水位线：`2026-12-27T03:25:40Z`**
+**水位线：`2026-12-27T18:33:21Z`**
 
 水位线以前的外部留言都已读过，并在下面有去处。首次全量核对从 2026-12-08 起；更早的见 `archlang-lab` 的 2026-12-10 反馈分诊。
 
@@ -42,7 +42,9 @@
 
 | 线程 | 对方最后留言（UTC） | 我们最后答复 | 欠什么 | 卡 | 何时再去回复 |
 |---|---|---|---|---|---|
-| [#2500](https://github.com/ChanMeng666/archlang/issues/2500) 弧墙上的门框，LB-Mike | 12-26 | 12-27 | 已定用平行门框（RM-D451），[已告诉他](https://github.com/ChanMeng666/archlang/issues/2500#issuecomment-8105984433)还没做。他提醒弧形门扇仍该沿半径，已写进新规则的措辞 | [RM9.630](cards.md#rm9-630) | 实现发布后告诉他并关闭 |
+| [#2500](https://github.com/ChanMeng666/archlang/issues/2500) 弧墙上的门框，LB-Mike | 12-26 | 12-27 | 已定用平行门框（RM-D451），[已告诉他](https://github.com/ChanMeng666/archlang/issues/2500#issuecomment-8105984433)。已合到 `main`（#2550），等发布。他提醒弧形门扇仍该沿半径，已写进新规则的措辞 | [RM9.630](cards.md#rm9-630) | 实现发布后告诉他并关闭 |
+| [#2544](https://github.com/ChanMeng666/archlang/issues/2544) 墙厚一行两组同名，SunboX | 12-27（开帖） | 12-27 | [已确认并说明做法](https://github.com/ChanMeng666/archlang/issues/2544#issuecomment-8118186523)；已合到 `main`（#2550），等发布 | [RM9.654](cards.md#rm9-654) | 发布后告诉对方并关闭 |
+| [#2545](https://github.com/ChanMeng666/archlang/issues/2545) 小房子的立面超限，SunboX | 12-27（开帖） | 12-27 | [已确认并说明做法](https://github.com/ChanMeng666/archlang/issues/2545#issuecomment-8120303153)；已合到 `main`（#2558），等发布 | [RM9.655](cards.md#rm9-655) | 发布后告诉对方并关闭 |
 | [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-24 | 设计稿已合（#2094），问题已定（RM-D397）。三步都已合到 `main`（#2174、#2190、#2200），已随 1.76.0 发布：`steps` 子句、平面图、高差读数与 3D | [RM9.410](cards.md#rm9-410)、[RM9.432](cards.md#rm9-432) | 12-24 [已告诉对方](https://github.com/ChanMeng666/archlang/discussions/1587#discussioncomment-20687594)写法与读数，请他按测量核对。已随 1.76.0 发布并告知 |
 | [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-27 | Plan JSON 带上 `keep`，他的编辑器要用（`dims` 已有）；已随 1.80.0 发布并[告诉他](https://github.com/ChanMeng666/archlang/pull/1146#issuecomment-8110775556)，不欠 | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | — |
 | [讨论 #2060](https://github.com/ChanMeng666/archlang/discussions/2060) 按内净尺寸写房间，cweiske | 12-23 05:36 | 12-26 | 已给可用的写法，也答了他的长例子。净尺寸写法 `clear` 已随 1.79.0 发布并[告诉他](https://github.com/ChanMeng666/archlang/discussions/2060#discussioncomment-20768501) | [RM9.87](cards.md#rm9-87) | — |
