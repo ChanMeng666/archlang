@@ -48,7 +48,7 @@ function emitArch(p: PlanJson): string {
   // The sheet, and then the scale unless the sheet fitted it: writing a fitted scale back would
   // turn an auto-fitted plan into an authored one.
   if (p.paper) L.push(`  paper ${p.paper.size} ${p.paper.orientation ?? "landscape"}`);
-  if (typeof p.scale === "string" && /^\d+:\d+$/.test(p.scale) && !p.paper?.scale_auto) L.push(`  scale ${p.scale}`);
+  if (p.scale !== undefined && !p.paper?.scale_auto) L.push(`  scale ${p.scale}`);
   if (p.north !== undefined && !(p.north === "up")) {
     L.push(`  north ${typeof p.north === "string" ? p.north : num(p.north.deg)}`);
   }

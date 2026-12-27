@@ -1,5 +1,6 @@
 /** Cases: writes the arc on the point it arrives at, and the paper beside the scale; comes back byte for byte, `bbox_outer` and `sheet` included; does the same thr… */
 
+import Ajv2020 from "ajv/dist/2020.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { describe as group, expect, it } from "vitest";
@@ -181,9 +182,56 @@ group("an arc carries its clause", () => {
 });
 
 group("the sheet", () => {
+  const valid = new Ajv2020({ strict: false }).compile(PLAN_JSON_SCHEMA);
+  const sheet = {
+    plan: "p",
+    paper: { size: "A4" },
+    rooms: [{ id: "r", x: 0, y: 0, width: 4000, height: 3000 }],
+    walls: [],
+    openings: [],
+    furniture: [],
+  };
+
+  it.each([
+    ["1:50", 50],
+    ["1:50.5", 50.5],
+    ["1.5:75", 50],
+    ["1.5:75.75", 50.5],
+  ] as const)("keeps an authored scale %s on paper", (scale, denominator) => {
+    const doc = { ...sheet, scale };
+    expect(valid(doc)).toBe(true);
+    const { source, diagnostics } = planFromJson(doc);
+    expect(diagnostics).toEqual([]);
+    expect(source).toContain(`  scale ${scale}\n`);
+    expect(describePlan(source!).sheet).toMatchObject({ scale_denominator: denominator, scale_auto: false });
+    const direct = plan(`paper A4\n  scale ${scale}\n  room id=r at (0,0) size 4000x3000`);
+    const trip = roundTrip(direct);
+    expect(valid(trip.doc)).toBe(true);
+    expect(compile(source!).svg).toBe(compile(direct).svg);
+  });
+
+  it.each(["1/50", "1:50.", "1:2:3", "1:50\nroom", 50, null])("refuses scale %j before emission", (scale) => {
+    const doc = { ...sheet, scale };
+    expect(valid(doc)).toBe(false);
+    const r = planJsonToArch(doc);
+    expect(r.source).toBeUndefined();
+    expect(r.diagnostics).toMatchObject([
+      { code: "E_JSON_SCHEMA", message: expect.stringMatching(/^plan JSON \/scale:/) },
+    ]);
+  });
+
+  it("keeps the schema's integer syntax but refuses zero ratios instead of silently fitting them", () => {
+    for (const scale of ["0:50", "1:0"]) {
+      const doc = { ...sheet, scale };
+      expect(valid(doc)).toBe(true);
+      expect(planJsonToArch(doc).diagnostics[0]?.message).toMatch(/^plan JSON \/scale:/);
+    }
+  });
+
   it.each(["paper A3 portrait", "paper A1 landscape", "paper A0"])("%s, no scale: auto-fitted both ways", (line) => {
     const source = plan(`${line}\n  wall id=w exterior thickness 200 { (0,0) (9000,0) }`);
     const { doc, back } = roundTrip(source);
+    expect(valid(doc)).toBe(true);
     expect(doc.paper?.scale_auto).toBe(true);
     // The document reports the fit, and the way back fits again rather than writing it down.
     expect(doc.scale).toBe(describePlan(source).scale);

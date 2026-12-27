@@ -31,8 +31,8 @@
     },
     "scale": {
       "type": "string",
-      "pattern": "^\\d+:\\d+$",
-      "description": "Drawing scale, e.g. \"1:50\". Annotation only without `paper`; with it, the operative scale of the sheet."
+      "pattern": "^\\d+(?:\\.\\d+)?:\\d+(?:\\.\\d+)?$",
+      "description": "Drawing scale, e.g. \"1:50\" or \"1:50.5\". Both numbers must be positive. Annotation only without `paper`; with it, the operative scale of the sheet."
     },
     "paper": {
       "type": "object",
@@ -522,6 +522,27 @@
         "required": [
           "points"
         ],
+        "if": {
+          "required": [
+            "category"
+          ],
+          "properties": {
+            "category": {
+              "const": "id"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "id"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
         "properties": {
           "instance": {
             "type": "string",
@@ -632,6 +653,47 @@
           "kind",
           "width"
         ],
+        "dependentSchemas": {
+          "door_kind": {
+            "properties": {
+              "kind": {
+                "const": "door"
+              }
+            }
+          },
+          "slide": {
+            "required": [
+              "door_kind"
+            ],
+            "properties": {
+              "door_kind": {
+                "enum": [
+                  "sliding",
+                  "barn",
+                  "bifold",
+                  "pocket",
+                  "glazed_sliding"
+                ]
+              }
+            }
+          },
+          "open": {
+            "required": [
+              "door_kind"
+            ],
+            "properties": {
+              "door_kind": {
+                "enum": [
+                  "sliding",
+                  "barn",
+                  "bifold",
+                  "pocket",
+                  "glazed_sliding"
+                ]
+              }
+            }
+          }
+        },
         "properties": {
           "instance": {
             "type": "string",
@@ -808,6 +870,35 @@
         "required": [
           "category"
         ],
+        "if": {
+          "required": [
+            "category"
+          ],
+          "properties": {
+            "category": {
+              "const": "id"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "id"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "dependentRequired": {
+          "width": [
+            "height"
+          ],
+          "height": [
+            "width"
+          ]
+        },
         "properties": {
           "instance": {
             "type": "string",
@@ -835,11 +926,11 @@
           },
           "width": {
             "type": "number",
-            "description": "Plan-axis width in millimetres."
+            "description": "Plan-axis width in millimetres. Give width and height together or omit both."
           },
           "height": {
             "type": "number",
-            "description": "Plan-axis height in millimetres."
+            "description": "Plan-axis height in millimetres. Give width and height together or omit both."
           },
           "rotate": {
             "enum": [

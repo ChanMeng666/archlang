@@ -120,12 +120,13 @@ const taken = (row: Record<string, unknown>, to: string, props: Record<string, S
 /** The clause a `side` is of, by what the opening is: a leaf hangs on one, a panel slides to one; "" where neither does. */
 function sideOf(row: Record<string, unknown>): string {
   const word = (table: object, v: unknown): boolean => typeof v === "string" && Object.hasOwn(table, v);
-  // The kind word itself may still be written as `type`.
-  const written = row.kind === "window" ? row.window_kind : row.door_kind;
-  const sort = written ?? row.type;
-  if (row.kind === "window")
-    return word(WINDOW_KIND_HINGED, sort) && WINDOW_KIND_HINGED[sort as WindowKind] ? "hinge" : "";
-  if (row.kind === "opening") return "";
+  // Apply the proposed `type` rename first: it supplies the opening kind, or the subtype if `kind` is there.
+  const hasKind = Object.hasOwn(row, "kind");
+  const kind = hasKind ? row.kind : row.type;
+  const written = kind === "window" ? row.window_kind : row.door_kind;
+  const sort = written ?? (hasKind ? row.type : undefined);
+  if (kind === "window") return word(WINDOW_KIND_HINGED, sort) && WINDOW_KIND_HINGED[sort as WindowKind] ? "hinge" : "";
+  if (kind !== "door") return "";
   const takes = DOOR_KIND_CLAUSES[word(DOOR_KIND_CLAUSES, sort) ? (sort as DoorKind) : "hinged"];
   return takes.hinge ? "hinge" : takes.slide ? "slide" : "";
 }

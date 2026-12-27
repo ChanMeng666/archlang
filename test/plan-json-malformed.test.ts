@@ -1,12 +1,20 @@
 /** malformed Plan JSON. */
 
+import Ajv2020 from "ajv/dist/2020.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
-import { compile, describe as describePlan, planFromJson, planToJson } from "../src/index.js";
+import {
+  compile,
+  describe as describePlan,
+  PLAN_JSON_SCHEMA,
+  planFromJson,
+  planJsonToArch,
+  planToJson,
+} from "../src/index.js";
 import {
   MUTATION_KINDS,
   type MutationKind,
@@ -483,6 +491,142 @@ describe("malformed Plan JSON", () => {
         name,
       ).toEqual([]);
       expect(compile(r.source ?? "").svg, name).toBe(compile(src).svg);
+    }
+  });
+});
+
+describe("Plan JSON fields read before emission", () => {
+  const valid = new Ajv2020({ strict: false }).compile(PLAN_JSON_SCHEMA);
+  const empty = { plan: "p", rooms: [], walls: [], furniture: [], openings: [] };
+  const points = [
+    { x: 0, y: 0 },
+    { x: 4000, y: 0 },
+    { x: 4000, y: 3000 },
+  ];
+  const bed = { category: "bed", x: 200, y: 200 };
+  const piece = (fields: object) => ({ ...empty, furniture: [{ ...bed, ...fields }] });
+  const opening = (fields: object) => ({
+    ...empty,
+    walls: [{ points }],
+    openings: [{ x: 2000, y: 0, width: 900, ...fields }],
+  });
+  const refused = (doc: unknown, ...paths: string[]) => {
+    expect(valid(doc)).toBe(false);
+    const { source, diagnostics } = planJsonToArch(doc);
+    expect(source).toBeUndefined();
+    expect(diagnostics.map((d) => [d.code, d.message.split(":")[0]])).toEqual(
+      paths.map((path) => ["E_JSON_SCHEMA", `plan JSON ${path}`]),
+    );
+  };
+  const read = (doc: unknown): string => {
+    expect(valid(doc)).toBe(true);
+    const { source, diagnostics } = planFromJson(doc);
+    expect(diagnostics).toEqual([]);
+    expect(source).toBeDefined();
+    return source!;
+  };
+
+  const wall = (flags: object) => ({ ...empty, walls: [{ points, ...flags }] });
+  const inRoom = (flags: object) => ({
+    ...empty,
+    rooms: [{ id: "r", x: 0, y: 0, width: 4000, height: 3000 }],
+    furniture: [{ ...bed, room: "r", ...flags }],
+  });
+  it.each([null, 0, "true", "false"])("refuses %j even with usable coordinates", (value) => {
+    refused(wall({ closed: value }), "/walls/0/closed");
+    refused(inRoom({ centered: value }), "/furniture/0/centered");
+  });
+
+  it("closes a wall or centres a bed only for a true flag", () => {
+    for (const flag of [undefined, false, true]) {
+      const w = read(wall(flag === undefined ? {} : { closed: flag }));
+      const f = read(inRoom(flag === undefined ? {} : { centered: flag }));
+      expect(w).toContain(flag ? "(4000,3000) close }" : "(4000,3000) }");
+      expect(f).toContain(flag ? "bed in r centered" : "bed at (200,200) in r");
+      expect(compile(w).errors).toEqual([]);
+      expect(compile(f).errors).toEqual([]);
+    }
+  });
+
+  it("names the missing dimension and draws the supplied pair or the catalogue size", () => {
+    refused(piece({ width: 1234 }), "/furniture/0/height");
+    refused(piece({ height: 1234 }), "/furniture/0/width");
+    const pair = read(piece({ width: 1234, height: 2000 }));
+    expect(pair).toContain("size 1234x2000");
+    expect(compile(pair).scene?.bounds).toMatchObject({ minX: 200, maxX: 1434 });
+    const omitted = read(piece({}));
+    expect(omitted).not.toContain(" size ");
+    expect(compile(omitted).scene?.bounds).toMatchObject({ minX: 200, maxX: 1700 });
+  });
+
+  it.each(["window", "opening"])("refuses door clauses singly and together on a %s", (kind) => {
+    const clauses = { door_kind: "sliding", slide: "left", open: 1 };
+    for (const [key, value] of Object.entries(clauses)) refused(opening({ kind, [key]: value }), `/openings/0/${key}`);
+    refused(opening({ kind, ...clauses }), "/openings/0/door_kind", "/openings/0/slide", "/openings/0/open");
+  });
+
+  it("reserves slide and open for sliding panels and keeps window hinges", () => {
+    for (const fields of [{}, { door_kind: "hinged" }, { door_kind: "garage" }, { door_kind: "double" }])
+      refused(opening({ kind: "door", ...fields, slide: "left", open: 0 }), "/openings/0/slide", "/openings/0/open");
+    for (const door_kind of ["sliding", "barn", "bifold", "pocket", "glazed_sliding"]) {
+      const src = read(opening({ kind: "door", door_kind, slide: "right", open: 0 }));
+      expect(src).toContain("slide right open 0");
+      expect(compile(src).errors).toEqual([]);
+    }
+    for (const window_kind of ["casement", "tilt_turn"]) {
+      const src = read(opening({ kind: "window", window_kind, hinge: "left" }));
+      expect(src).toContain("hinge left");
+      expect(compile(src).errors).toEqual([]);
+    }
+  });
+
+  it("accepts exactly the four furniture turns", () => {
+    for (const rotate of [45, 360, -90, "90"]) refused(piece({ rotate }), "/furniture/0/rotate");
+    for (const rotate of [0, 90, 180, 270]) {
+      const src = read(piece({ rotate }));
+      expect(src).toContain(` rotate ${rotate}\n`);
+      expect(compile(src).errors).toEqual([]);
+    }
+  });
+
+  it("checks the lift range on input and leaves comparison with the head to the compiler", () => {
+    const lift = (lift_high: number) =>
+      opening({ kind: "door", door_kind: "garage", head: 2100, lift: "high", lift_high });
+    for (const h of [0, 100001]) refused(lift(h), "/openings/0/lift_high");
+    expect(compile(read(lift(1))).errors).toEqual([]);
+    for (const h of [2100, 100000]) {
+      const src = read(lift(h));
+      expect(src).toContain(`lift high ${h} head 2100`);
+      expect(compile(src).diagnostics.map((d) => d.code)).toContain("E_DOOR_LIFT");
+    }
+  });
+
+  it("needs a nonempty id prefix before the category id", () => {
+    for (const prefix of [{}, { id: "" }]) {
+      refused(wall({ category: "id", ...prefix }), "/walls/0/category");
+      refused(piece({ category: "id", ...prefix }), "/furniture/0/category");
+    }
+    const prefix = { category: "id", id: "x" };
+    const w = read(wall(prefix));
+    const f = read(piece({ ...prefix, width: 1200, height: 2000 }));
+    expect(w).toContain("wall id=x id thickness");
+    expect(f).toContain("furniture id=x id at");
+    expect(compile(w).errors).toEqual([]);
+    expect(compile(f).errors).toEqual([]);
+  });
+
+  it("input validation", () => {
+    for (const value of [JSON.parse('{"toString":0}'), Object.create(null)]) {
+      for (const key of ["window_kind", "kind", "door_kind", "lift"]) {
+        const doc = opening({ kind: key === "window_kind" ? "window" : "door", hinge: "left", [key]: value });
+        expect(valid(doc)).toBe(false);
+        const result = planFromJson(doc);
+        expect(result.source).toBeUndefined();
+        expect(result.diagnostics.map((d) => [d.code, d.message.split(":")[0]])).toContainEqual([
+          key === "kind" ? "E_JSON_KIND" : "E_JSON_SCHEMA",
+          `plan JSON /openings/0/${key}`,
+        ]);
+      }
     }
   });
 });

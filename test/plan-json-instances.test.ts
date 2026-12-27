@@ -12,6 +12,8 @@
  * spans the printed source moved, and JSON → arch → JSON is stable, wherever the `place`s stand
  * among grouped root statements. The exhaustive form of it is `test/plan-json-place.test.ts`.
  */
+import Ajv2020 from "ajv/dist/2020.js";
+import { FURNITURE_ANCHORS, REL_DIRS } from "../src/ast.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { sha256 as sha } from "./helpers/digest.js";
 import { describe as suite, expect, it } from "vitest";
@@ -365,6 +367,38 @@ suite("PS3.9 — validating `components` and `instances` on input", () => {
   const payload = (): Record<string, unknown> => JSON.parse(JSON.stringify(json(TWINS))) as Record<string, unknown>;
   const codesAt = (j: unknown): string[] =>
     planJsonToArch(j).diagnostics.map((d) => `${d.code} ${d.message.replace(/^plan JSON (\S*):.*$/, "$1")}`);
+
+  const valid = new Ajv2020({ strict: false }).compile(PLAN_JSON_SCHEMA);
+  const compounds = [...REL_DIRS, ...FURNITURE_ANCHORS].filter((word) => word.includes("-"));
+
+  it.each(compounds)("reads %s as both a component and an instance name", (word) => {
+    for (const [component, name] of [
+      [word, "west"],
+      ["unit", word],
+    ] as const) {
+      const src = plan(
+        `  component ${component}() { room id=r at (0,0) size 4000x3000 label "客厅" }\n` +
+          `  place ${component}() as ${name} at (0,0)\n  place ${component}() as east at (9000,0) rotate 90 mirror x\n`,
+      );
+      const doc = json(src);
+      expect(valid(doc)).toBe(true);
+      expect(doc.rooms[0]).toMatchObject({ id: `${name}.r`, instance: name });
+      const source = arch(doc);
+      expect(source).toContain(`place ${component}() as ${name} at (0,0)`);
+      expect(compile(source).errors).toEqual([]);
+      expect(compile(source).svg).toBe(compile(src).svg);
+    }
+  });
+
+  it.each(["a-b", "a.b"])("checks the word shape of %s beyond the schema's string type", (name) => {
+    for (const key of ["components", "instances"]) {
+      const doc = payload();
+      (doc[key] as { name: string }[])[0]!.name = name;
+      expect(valid(doc)).toBe(true);
+      expect(codesAt(doc)).toContain(`E_JSON_SCHEMA /${key}/0/name`);
+      expect(planJsonToArch(doc).source).toBeUndefined();
+    }
+  });
 
   it("refuses each malformed record by its JSON path", () => {
     const p1 = payload();

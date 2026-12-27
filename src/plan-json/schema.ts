@@ -21,10 +21,12 @@ import {
   USE_KINDS,
   VERTICAL_DIRS,
 } from "../ast.js";
+import { TURNS } from "../furniture-facing.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
 import {
   DOOR_ENUMS,
   DOOR_KINDS,
+  DOOR_KIND_CLAUSES,
   DOOR_LIFTS,
   DOOR_SWING_BUILDING,
   WALL_STATUSES,
@@ -81,6 +83,12 @@ const INSTANCE_MARKER = {
     "Output-only, and present only when the payload carries `instances`: the placed instance this row was born inside. The row is that instance's element in plan coordinates under its dotted id (`west.kit`), kept for a reader that only wants geometry. On input a marked row is regenerated from its component and an edit to it is IGNORED: edit `components[].body` (or `instances[]`) instead. A marked row's `id` must start with `<instance>.` (a dimension has none), so a root row cannot be marked and lost by mistake (E_JSON_SCHEMA). Never present on a row inside `components[].body`.",
 } as const;
 
+/** The parser reads a leading `id` as an assignment, so this category needs an explicit id first. */
+const CATEGORY_PREFIX = {
+  if: { required: ["category"], properties: { category: { const: "id" } } },
+  then: { required: ["id"], properties: { id: { type: "string", minLength: 1 } } },
+} as const;
+
 /** A footprint: rings of points, each implicitly closed. */
 const FOOTPRINT_RINGS = {
   type: "array",
@@ -128,9 +136,9 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     grid: { type: "number", description: "Snap module in millimetres; 0 or omitted disables snapping." },
     scale: {
       type: "string",
-      pattern: "^\\d+:\\d+$",
+      pattern: "^\\d+(?:\\.\\d+)?:\\d+(?:\\.\\d+)?$",
       description:
-        'Drawing scale, e.g. "1:50". Annotation only without `paper`; with it, the operative scale of the sheet.',
+        'Drawing scale, e.g. "1:50" or "1:50.5". Both numbers must be positive. Annotation only without `paper`; with it, the operative scale of the sheet.',
     },
     paper: {
       type: "object",
@@ -350,6 +358,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         type: "object",
         additionalProperties: false,
         required: ["points"],
+        ...CATEGORY_PREFIX,
         properties: {
           instance: INSTANCE_MARKER,
           id: { type: "string", description: "Unique wall id." },
@@ -389,6 +398,17 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         type: "object",
         additionalProperties: false,
         required: ["kind", "width"],
+        dependentSchemas: {
+          door_kind: { properties: { kind: { const: "door" } } },
+          slide: {
+            required: ["door_kind"],
+            properties: { door_kind: { enum: DOOR_KINDS.filter((k) => DOOR_KIND_CLAUSES[k].slide) } },
+          },
+          open: {
+            required: ["door_kind"],
+            properties: { door_kind: { enum: DOOR_KINDS.filter((k) => DOOR_KIND_CLAUSES[k].open) } },
+          },
+        },
         properties: {
           instance: INSTANCE_MARKER,
           kind: { enum: OPENING_KIND_ENUM, description: "Opening kind." },
@@ -507,6 +527,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         type: "object",
         additionalProperties: false,
         required: ["category"],
+        ...CATEGORY_PREFIX,
+        dependentRequired: { width: ["height"], height: ["width"] },
         properties: {
           instance: INSTANCE_MARKER,
           category: { type: "string", description: "Furniture category, e.g. bed, sofa, wc, basin, stove." },
@@ -514,9 +536,15 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           room: { type: "string", description: "Owning room id (`in <room>`)." },
           x: { type: "number", description: "Top-left corner X in millimetres (resolved footprint)." },
           y: { type: "number", description: "Top-left corner Y in millimetres (resolved footprint)." },
-          width: { type: "number", description: "Plan-axis width in millimetres." },
-          height: { type: "number", description: "Plan-axis height in millimetres." },
-          rotate: { enum: [0, 90, 180, 270], description: "Quarter-turn rotation of the drawn symbol." },
+          width: {
+            type: "number",
+            description: "Plan-axis width in millimetres. Give width and height together or omit both.",
+          },
+          height: {
+            type: "number",
+            description: "Plan-axis height in millimetres. Give width and height together or omit both.",
+          },
+          rotate: { enum: [...TURNS], description: "Quarter-turn rotation of the drawn symbol." },
           mirror: {
             type: "boolean",
             description:
@@ -735,7 +763,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description: "Which body it resolved to: `n` is `variants[n - 1]` of its component. Omitted for `body`.",
           },
           at: { ...POINT_SCHEMA, description: "Where the component's local (0,0) lands, in plan coordinates." },
-          rotate: { enum: [0, 90, 180, 270], description: "Quarter-turn of the instance (omitted when 0)." },
+          rotate: { enum: [...TURNS], description: "Quarter-turn of the instance (omitted when 0)." },
           mirror: { enum: ["x", "y"], description: "Axis reflection of the instance, applied before the rotation." },
         },
       },

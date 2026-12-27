@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Plan JSON keeps fractional scales and accepts compound component and instance names such as `right-of` and `top-left`. It reports the JSON path for malformed scales, non-boolean `closed` or `centered`, a missing furniture dimension, misplaced door or sliding-panel fields, invalid furniture turns or lift heights, and the category `id` without an id prefix. Opening hints take a proposed `type` rename into account. Improved input validation.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
