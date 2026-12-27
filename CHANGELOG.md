@@ -73,6 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and preserve small overruns at the model limit, including those of floor board origins and seams.
 - A standalone dimension or valid section mark counts as a drawing. Decimal grid ties such as
   ±651.3 on a 100.2 mm grid snap away from zero to ±701.4.
+- `W_GRID_SNAPPED` now reports door and window widths, polygon room vertices and circle room radii when the grid moves them. A window written with `at (x,y)` now highlights just the coordinates. Each polygon room lists up to three moved vertices and gives the total if more moved. Snapping rules are unchanged. The extra warnings count toward the evaluation step limit and can make `validate --strict` fail.
 
 ## [1.80.0] - 2026-12-27
 

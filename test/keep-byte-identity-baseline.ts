@@ -10,7 +10,23 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: INT-2 on 18aa49025. RM9.15 and RM9.631 affect disjoint plans. All evaluation counts stay fixed.
+ * Taken: RM1.4c on d35e7cd7e: the existing W_GRID_SNAPPED highlights only the written window coordinates in the bungalow, house and clinic. No step count moved.
+ * RM9.528 (with RM9.529, RM9.530, RM9.569) on the fifth integration branch; agreed by the coordinator. Slides past a window are offered only where the piece fits, and a missing piece's hint says no position tried was clear. No drawing and no step count moves.
+ * RM9.567 with the third integration's rows, on their merge; both changes applied to the old payload give this value. The stair's foot is read in the living room.
+ * RM9.568 merged into wave 2 integration C, same 351 inputs; decided by the coordinator. Resolution steps are unchanged.
+ * RM9.572 merged into wave 2 integration C, same 351 inputs; decided by the coordinator. Resolution steps are unchanged.
+ * RM9.567 on main e5718fcb with the RM9.532 branch (11969404) merged; agreed by the reviewer of 9dc171e9. These two rows only, with the generator's values; the rows that branch moves or adds are its own to take. Resolution steps are unchanged.
+ * RM9.532 on main e5718fcb merged, same 351 inputs; decided by the coordinator (branch review of 9db3d1da). Resolution steps are unchanged.
+ * RM1.2f on main 52e2fce26 with #2401 merged, same 351 inputs; decided by the coordinator (option A of the branch review). Resolution steps are unchanged.
+ * RM1.3c on main 1.76.0 (76ef572a) merged, same 351 inputs; decided by the coordinator (#2388). Resolution steps are unchanged.
+ * RM9.460 on d62fe01a2, same 351 inputs. Resolution steps are unchanged.
+ * RM9.424 on main 7edd65b6, same 351 inputs. Checked again by the generator with trains to #2254 and #2207 merged: these two rows and no other. The corner of two walls is mitred: only the drawings move. Resolution steps are unchanged.
+ * RM9.458 on 3cb6886dd, same 351 inputs; decided by the coordinator (#2231). Resolution steps are unchanged.
+ * RM9.438 on 122e3b685, same 351 inputs (RM-D390). Resolution steps are unchanged.
+ * RM9.367 on 138fa273e, same 351 inputs (RM-D390). Match curve call-outs before drawing.
+ * RM9.376 on 5992e43c5. Only eval/goldens/compact-studio.arch changes (was 661e65e7).
+ * RM9.299 kitchen review 1 on cf9e926fe. Only the drawings move. Resolution steps are unchanged.
+ * Before that: INT-2 on 18aa49025. RM9.15 and RM9.631 affect disjoint plans. All evaluation counts stay fixed.
  * Before that: RM9.631 on c46b0d14a (#2515): W_STAIR_NO_VOID catalogue fix on intermediate storeys in validate --json only.
  * Before that: RM9.15 on 493105c02, reason clarified on d93f8df85. Three radius overlap warnings on two plans
  * replace "that `dims auto overall` draws from the arc's centre" with "mm" after R3000.
@@ -615,7 +631,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/bungalow.arch",
-    "b8abf5d9d54b8a13f4a8dda5a12d8e0b4cb053e9fbbb64809e4f1682c821ffcd",
+    "3bc118ac9a97c5032feb8c5dc378508bac640c72049e4f567cd4fee698dc908c",
     657,
   ],
   [
@@ -2057,7 +2073,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/2-house.arch",
-    "fb7121f181915d9d24d39e6a97ac7e0e00e9fe4b21b5f3c846428af4ead0eb12",
+    "b206c3ae3bc143e748367d65a40a3d18c3a5e4729b2dbf4bff1b232355fe1de3",
     982,
   ],
   [
@@ -2077,7 +2093,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/6-clinic.arch",
-    "e068a65a2f61166c638ab1488e84b2743beb545df88ca6d257a78ab08055b38e",
+    "159c1c370fd5071a662b2bf8e99afa60f5eb72b1f90fdd58a28c72d4d5562a6f",
     786,
   ],
   [

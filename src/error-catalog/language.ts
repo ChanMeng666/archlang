@@ -236,8 +236,8 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "let W = 4m\nlet D = 3m\nroom at (0,0) size W x D   # fixed: two lengths",
   ),
   W_GRID_SNAPPED: w(
-    "`grid` moved a written size, or the position of a door or a window.",
-    "`grid <g>` rounds a written value to a multiple of `g` (under `grid 100`, `size 2750x7000` is drawn 2800 deep). Reported for a rectangle room or furniture `size`, a wall thickness (`walls from rooms` too) and the `at (x,y)` of a door or a window, with the value as written and as drawn. The snapping is unchanged. Informational: `validate` ranks it last for `next` (tier `info`).",
+    "The grid rounded a dimension, a polygon room vertex or a door or window coordinate.",
+    "Under `grid 100`, a room written as `size 2750x7000` measures 2800 by 7000 mm. The warning covers rectangular room sizes (including the centreline size from `clear`), furniture sizes, `wall` thickness, the `exterior` and `partition` defaults in `walls from rooms`, circular room radii, polygon room vertices, and door and window widths and explicit `at (x,y)` coordinates. For each polygon room it lists up to three changed vertices and gives the total if more changed. Computed door and window centres are outside this check. The grid can also round values silently, including wall points, room and furniture `at` positions, circle centres, arc radii, `between … thickness` and `open between … width` in `walls from rooms`, sizes of columns, stairs, elevators, voids and outdoor elements, and `width` and `at (x,y)` on a plain `opening`. `validate` ranks this warning last for `next` (tier `info`).",
     "Write a multiple of the grid, or set a finer `grid`.",
     "grid 100\nroom at (0,0) size 2750x3000   # warning: size 2750 x 3000 was snapped to 2800 x 3000",
     "grid 100\nroom at (0,0) size 2800x3000   # fixed: on the grid",
