@@ -1,7 +1,7 @@
 // The showcase plans' sources load on their first pick (card SR2, examples.ts `LAZY_SOURCES`): a
 // gallery card opens the plan's own text, never an empty plan, and an unloaded plan matches nothing.
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LARGE_EXAMPLES } from "../src/large-examples.js";
 import { EXAMPLE_GROUPS, EXAMPLES, exampleNameFor, exampleSource, matchLargeExample } from "../src/examples.js";
 
@@ -26,6 +26,23 @@ describe("the gallery presets' lazy sources", () => {
     for (const name of Object.keys(LARGE_EXAMPLES)) {
       expect(lazy.map((item) => item.name)).toContain(name);
       expect(exampleNameFor(file(`examples/${name}.arch`))).toBeUndefined();
+    }
+  });
+
+  it("recognises the library even if the aquarium cannot load", async () => {
+    // Start with neither source cached. Only the aquarium request fails.
+    vi.resetModules();
+    const fail = vi.fn().mockRejectedValue(new Error("offline"));
+    vi.doMock("../src/large-examples.js", () => ({ LARGE_EXAMPLES: { ...LARGE_EXAMPLES, aquarium: fail } }));
+    try {
+      const fresh = await import("../src/examples.js");
+      const label = items.find((item) => item.name === "library")!.label;
+      expect(await fresh.matchLargeExample(file("examples/library.arch"))).toBe(label);
+      expect(fail).toHaveBeenCalledOnce();
+      expect(fresh.exampleNameFor(file("examples/aquarium.arch"))).toBeUndefined();
+    } finally {
+      vi.doUnmock("../src/large-examples.js");
+      vi.resetModules();
     }
   });
 
