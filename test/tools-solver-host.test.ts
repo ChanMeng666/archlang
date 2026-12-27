@@ -137,5 +137,9 @@ it("bounds the inventory, source and file readers", () => {
   expect(() => convert({ ...host, objects: Array(6000).fill(host.objects[0]) })).toThrow("extra object");
   expect(() => exportFiles(existing.replace("Bay", "a".repeat(60000)))).toThrow("source too large");
   expect(() => readPage(" ".repeat(8193))).toThrow("Plan JSON too large");
-  expect(() => readDrawing("0\nEOF\n".repeat(1025))).toThrow("2048 DXF pairs");
+  const { dxf } = exportFiles(existing);
+  const pairs = dxf.trimEnd().split(/\r?\n/).length / 2;
+  const full = "999\nPadding\n".repeat(2048 - pairs) + dxf;
+  expect(readDrawing(full).dimension).toBe(5000);
+  expect(() => readDrawing("999\nOne more\n" + full)).toThrow("2048 DXF pairs");
 });
