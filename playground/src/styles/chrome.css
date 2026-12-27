@@ -1162,6 +1162,7 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 /* Touch-sized targets (ruling MP-D2): on a phone, and on any screen whose main pointer is a finger
    (a touch tablet wider than 900 px keeps the desktop layout, but not its 26–29 px targets).
    Every header control, menu item and output tab is at least 44 × 44 px. */
+/* Under Disclosure states below, #more > summary raises its minimum width from 34 to 44 px on touch targets. */
 @media (max-width: 900px), (pointer: coarse) {
   /* The brand's two links keep their look and the header its width (a 320 px phone has none to
      spare); each gets a 44 px hit area instead. */
