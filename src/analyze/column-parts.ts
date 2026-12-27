@@ -19,7 +19,7 @@ import type { BBox } from "../geometry/rect.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RWall } from "../ir.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { DEFAULT_BODY_RADIUS_MM, navExtent } from "./nav-grid.js";
-import { columnWidthReads, WALK_COLUMN } from "./door-column-width.js";
+import { columnWidthReads, FLUSH_MM, WALK_COLUMN } from "./door-column-width.js";
 import { pushAll } from "../many.js";
 
 /** A part of a column that no wall holds. A column cut by a wall can have several. */
@@ -30,9 +30,6 @@ export interface ColumnPart {
 
 /** Take `steps` off an allowance; false, taking nothing, when it is short (`StoreyAllowance.take`). */
 export type TakeSteps = (steps: number) => boolean;
-
-/** How far past its face a wall still holds a column (mm): one drawn a rounding proud of it is flush. */
-const FLUSH_MM = 1;
 
 /** Thrown when the allowance is short, so no half-read list is returned. */
 const SHORT = new Error("the column allowance is short");
@@ -229,7 +226,7 @@ export function walkSolids(
     kind: "furniture" as const,
     id: column.id,
     category: "column",
-    [WALK_COLUMN]: true,
+    [WALK_COLUMN]: rect,
     at: { x: rect.x, y: rect.y },
     size: { w: rect.w, h: rect.h },
   }));

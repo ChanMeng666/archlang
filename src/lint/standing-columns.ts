@@ -20,8 +20,8 @@ import { pairAllowance, type StoreyAllowance } from "./storey-allowance.js";
 import { pairReads } from "./pair-steps.js";
 
 /** File why columns went unread: one with no size, or an allowance that ran short. */
-function fileSkips(ctx: LintContext, allowance: StoreyAllowance): void {
-  if (ctx.columns.some((c) => !hasColumnBox(c))) ctx.skip("unsized-column");
+function fileSkips(ctx: LintContext, allowance: StoreyAllowance, sized = ctx.columns.every(hasColumnBox)): void {
+  if (!sized) ctx.skip("unsized-column");
   for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "column-budget" : stop);
 }
 
@@ -221,7 +221,7 @@ export function approachColumns(ctx: LintContext): ApproachColumns {
       standing,
       unread: () => allowance.refused.size > 0 || floorColumns(ctx).stop !== undefined || !sized,
       file: () => {
-        fileSkips(ctx, allowance);
+        fileSkips(ctx, allowance, sized);
         const { stop } = floorColumns(ctx);
         if (stop) ctx.skip(stop === "budget" ? "column-budget" : stop);
       },

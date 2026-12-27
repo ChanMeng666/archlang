@@ -141,6 +141,8 @@ function noteNarrowLeaf(g: NavGrid, id: string): void {
 /** A nav grid built once and shared ({@link computeCirculation}'s `navCache`). */
 export interface NavCache {
   grid?: NavGrid | null;
+  /** Door ids where the column-free stretch limits the walk, shared by both entrance views. */
+  columnGaps?: Map<string, number>;
   /** The sides each lift is entered on, which that grid was built with ({@link liftSidesAmong}). */
   lifts?: ReadonlyMap<string, RectEdge[]>;
   /** The rooms' floors on that grid ({@link roomFloors}). */
@@ -1550,6 +1552,11 @@ function buildGrid(
 /** The dyadic lattice (mm) {@link toExtentFrame} snaps relative coordinates to: 2⁻¹⁰. */
 const FRAME_QUANTUM_MM = 1 / 1024;
 
+/** Measure a threshold in plan coordinates. Snapping the door and the post independently can
+ *  put a post exactly 1 mm off a decimal wall face just outside the flush tolerance. */
+const PLAN_DOOR = Symbol("plan-door");
+type FramedDoor = RDoor & { [PLAN_DOOR]?: RDoor };
+
 /** A coordinate, and a point, snapped to {@link FRAME_QUANTUM_MM}. */
 const snapToFrame = (v: number): number => Math.round(v / FRAME_QUANTUM_MM) * FRAME_QUANTUM_MM;
 const snapPoint = (p: Point): Point => ({ x: snapToFrame(p.x), y: snapToFrame(p.y) });
@@ -1622,7 +1629,7 @@ export function toExtentFrame(
       points: movedPoints(w.points, p),
       ...(w.arcs ? { arcs: w.arcs.map((a) => (a ? { ...a, center: p(a.center), a: p(a.a), b: p(a.b) } : a)) } : {}),
     })),
-    doors: plan.doors.map((d) => (d._foot ? { ...at(d), _foot: at(d._foot) } : at(d))),
+    doors: plan.doors.map((d) => ({ ...at(d), [PLAN_DOOR]: d, ...(d._foot ? { _foot: at(d._foot) } : {}) })),
     openings: plan.openings.map(at),
     furniture: plan.furniture.map(at),
     verticals: plan.verticals.map(run),
@@ -1740,12 +1747,26 @@ export function buildNav(
   const connectorById = new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c]));
   // walkSolids reserves the column reads before handing us the parts. Limit the stamp only:
   // a gap at one jamb is not a narrower opening centred on the original midpoint.
-  const posts = doors.length ? furniture.filter((f) => WALK_COLUMN in f).map(rectOf) : [];
+  const posts = doors.length
+    ? furniture.filter((f): f is RFurniture & { [WALK_COLUMN]: BBox } => WALK_COLUMN in f).map((f) => f[WALK_COLUMN])
+    : [];
   const gap = posts.length ? doorColumnWidths(posts) : undefined;
+  const planDoors = {
+    get(id: string): RDoor | undefined {
+      const d: FramedDoor | ROpening | undefined = connectorById.get(id);
+      return d?.kind === "door" ? (d[PLAN_DOOR] ?? d) : undefined;
+    },
+  };
   const columnGap = (e: AccessEdge): number | undefined => {
     if (!gap || e.kind !== "door") return undefined;
-    const d = edgeConnector(e, connectorById);
-    return d?.kind === "door" && d.doorKind !== "garage" ? gap(d) : undefined;
+    const d = edgeConnector(e, planDoors);
+    if (!d || d.doorKind === "garage") return undefined;
+    const left = gap(d);
+    if (cache && left < e.estimatedClearWidth) {
+      cache.columnGaps ??= new Map();
+      cache.columnGaps.set(e.doorId, left);
+    }
+    return left;
   };
   /** Where an edge's doorway is centred: a pair of leaves', on the whole pair (RM1.3c). */
   const atOf = (e: AccessEdge | undefined): Point | undefined => e && edgeConnector(e, connectorById)?.at;
@@ -1938,12 +1959,12 @@ export function buildNav(
       }
       if (foot) feet.set(foot.run, ks);
     }
-    if (ks.length === 0) continue; // that doorway is sealed by furniture; the others may not be
     if (edge && clear !== undefined && gap) {
       const left = columnGap(edge);
       if (left === 0) continue;
       clear = Math.min(clear, left ?? Infinity);
     }
+    if (ks.length === 0) continue; // that doorway is sealed by furniture; the others may not be
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);
     for (const k of ks) {

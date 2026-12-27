@@ -1924,28 +1924,31 @@ function exitStripOf(ctx: LintContext, d: RDoor, roomId: string, push: number, p
 }
 
 /** What {@link exitApproachBlocked} reports of a strip: the first piece of `rects` it names, and the stretch left.
- *  `null` for clear, `undefined` if the columns could not be read. */
+ *  `null` for clear, `undefined` when unread columns leave the answer unknown. Furniture alone
+ *  can prove the strip too narrow even then, with its stretch an upper bound. */
 function exitBlocker(
   ctx: LintContext,
   { door: d, strip, depth }: ExitApproachStrip,
   rects: readonly BBox[],
-): { i: number; stretch: number; need: number; column: boolean } | null | undefined {
+): { i: number; stretch: number; need: number; column: boolean; unread: boolean } | null | undefined {
   const inStrip = rects.flatMap((r, i) => (rectsOverlap(strip, r) ? [i] : []));
   if (inStrip.length === 0) return null;
   const inside = inStrip.map((k) => rects[k]!);
   const block = openingBlock(d, depth, inside);
   if (!block) return null;
-  const gap = ctx.columns.length ? approachColumns(ctx).gap(d, inside) : d.width;
-  if (gap === null) return undefined;
-  const stretch = Math.min(block.stretch, gap);
+  const columns = approachColumns(ctx);
+  const gap = columns.gap(d, inside);
+  const unread = columns.unread();
+  if (unread) columns.file();
+  const stretch = Math.min(block.stretch, gap ?? d.width);
   // The door's width, up to a doorway's: a wide garden door keeps a way out while a
   // doorway's width of it is clear, as a wide cased opening does (`openingBlock`).
   const need = Math.min(d.width, DOORWAY_WIDTH_MM);
-  if (stretch >= need) return null;
+  if (stretch >= need) return unread ? undefined : null;
   // The sibling's landing, on the inside: a piece in it is `W_DOORWAY_BLOCKED`'s.
   const own = doorLandingRect(d, ctx.rules.doorwayLandingMm)!;
   const i = inStrip.find((k) => !rectsOverlap(own, rects[k]!));
-  return i === undefined ? null : { i, stretch, need, column: stretch < block.stretch };
+  return i === undefined ? null : { i, stretch, need, column: stretch < block.stretch, unread };
 }
 
 /** Would `alt`, a changed `d`, be reported by {@link exitApproachBlocked} where `d` is not? Only a ruleset whose pull
@@ -1965,10 +1968,7 @@ function exitNewlyBlocked(ctx: LintContext, d: RDoor, alt: RDoor): boolean {
   const after = blocked(alt);
   if (after === null) return false;
   const before = blocked(d);
-  if (after === undefined || before === undefined) {
-    approachColumns(ctx).file();
-    return true; // Do not offer a change whose effect we could not check.
-  }
+  if (after === undefined || before === undefined) return true; // No unverified change.
   return before === null;
 }
 
@@ -2022,11 +2022,7 @@ export const exitApproachBlocked: LintRule = {
     for (const strip of exitApproachStrips(ctx, push, pull)) {
       const { door: d, depth, line, half, horiz } = strip;
       const block = exitBlocker(ctx, strip, rects);
-      if (block === undefined) {
-        approachColumns(ctx).file();
-        continue;
-      }
-      if (block === null) continue;
+      if (!block) continue;
       const { i, need } = block;
       const blocker = pieces[i]!;
       const br = rects[i]!;
@@ -2044,7 +2040,7 @@ export const exitApproachBlocked: LintRule = {
           severity: "warning",
           code: "W_EXIT_APPROACH_BLOCKED",
           ...ctx.at(d),
-          message: `"${gn}" stands ${mm(gap)} mm inside ${name} and${block.column ? ", with the column at the threshold," : ""} leaves ${mm(block.stretch)} mm of its ${mm(d.width)} mm width clear: a way out needs ${mm(depth)} mm of clear floor in front of it, ${d.width > need ? `${mm(need)} mm wide` : "the door's full width"}.`,
+          message: `"${gn}" stands ${mm(gap)} mm inside ${name} and${block.column ? ", with the column at the threshold," : ""} leaves ${block.unread ? "at most " : ""}${mm(block.stretch)} mm of its ${mm(d.width)} mm width clear: a way out needs ${mm(depth)} mm of clear floor in front of it, ${d.width > need ? `${mm(need)} mm wide` : "the door's full width"}.`,
           hints: [
             `Move ${ref} ${mm(short)} mm further from the wall, so it stands ${mm(depth)} mm clear of the doorway, or slide it along the wall clear of the door's span.`,
             ...(block.column ? ["Check the remaining span between columns at the threshold too."] : []),

@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A column reaching the face of a straight, axis-aligned wall can narrow a door.
+- A column in the doorway or within 1 mm of either face of a straight,
+  axis-aligned wall can narrow a pedestrian door.
   The doorway clearance and walk now use the widest uninterrupted span left at
   the threshold. An exit with furniture inside also accounts for that column
   when reporting how much width remains (RM9.503).

@@ -1,13 +1,17 @@
 /**
  * How much of a doorway a column leaves open (RM9.503). The walk reads the same exposed parts as
- * the landing check. A part reaching either face, including one inside the reveal, limits the width
- * right at the threshold. Beyond the face it is a floor obstacle only. A part beside either jamb
+ * the landing check. A part within 1 mm of either face, including one inside the reveal, limits the width
+ * right at the threshold. Farther away it is a floor obstacle only. A part beside either jamb
  * covers none of the width. This does not change the access graph's estimate for the leaf itself.
  */
+import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import type { RDoor } from "../ir.js";
 
-/** Identifies a column part after the walk carries it into the grid's frame. A piece of furniture
+/** How far past its face a wall still holds a column (mm), for both wall cuts and thresholds. */
+export const FLUSH_MM = 1;
+
+/** The column part before the walk snaps coordinates to the grid's frame. A piece of furniture
  *  the author calls `column` is still a piece of furniture. */
 export const WALK_COLUMN = Symbol("walk-column");
 
@@ -27,7 +31,8 @@ export function doorColumnWidths(parts: readonly BBox[]) {
     const horiz = host.a.y === host.b.y;
     if (horiz === (host.a.x === host.b.x)) return width;
     const line = horiz ? at.y : at.x;
-    const half = host.thickness / 2;
+    // Allow for round-off when a decimal face and the end of a post meet exactly at the limit.
+    const half = host.thickness / 2 + FLUSH_MM + VERTEX_EPS;
     const lo = (horiz ? at.x : at.y) - width / 2;
     const hi = lo + width;
     const atWall = (r: BBox) => {
