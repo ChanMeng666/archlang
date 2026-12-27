@@ -14,6 +14,8 @@ import type { FloorShape } from "./analyze/shared-floor.js";
 export interface DiagnosticOwner {
   /** The plan's id of the element it was raised on. */
   id?: string;
+  /** The snapped clause, or the zero-based index in the written polygon, for impact. */
+  snapClause?: "at" | "width" | "radius" | "vertices" | number;
   /** The id of the other element it names, for one about two (`W_ROOM_OVERLAP`). */
   other?: string;
   /** For a finding about a piece of floor, which only sits on an element beside it: that floor. */
@@ -25,7 +27,9 @@ const OWNERS = new WeakMap<Span, DiagnosticOwner>();
 /** A copy of `span` that says what the diagnostic it goes into is about. */
 export function ownedSpan(span: Span, owner: DiagnosticOwner): Span {
   const own = { ...span };
-  OWNERS.set(own, owner);
+  // A snap already names its clause when the resolver adds the instance's plan id.
+  const prior = OWNERS.get(span);
+  OWNERS.set(own, prior ? { ...prior, ...owner } : owner);
   return own;
 }
 

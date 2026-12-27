@@ -488,6 +488,13 @@ range altogether is `E_NON_FINITE`, and a `stair` or `escalator` run longer than
 is `E_RUN_TOO_LONG`. A value that draws nothing (a `let` binding no element uses, a label's
 text, a `scale` without `paper`, a storey `level` number) is not held to the range.
 
+With `paper`, both terms of `scale` and their quotient must be positive and finite.
+A zero on either side, as in `scale 1:0` or `scale 0:1`, gives `E_NON_FINITE` at `scale`.
+An extreme enlargement can also make a page's physical width or height infinite when
+the page grows to hold the drawing. If this happens on any storey, the same error
+stops the whole set. Use a smaller enlargement or omit `scale` for automatic fitting.
+Without `paper`, the ratio is only a title-block annotation.
+
 ### Arrays & ranges
 
 ```
@@ -646,9 +653,16 @@ furniture id=desk desk in west.main centered size 1600x800
 archlang describe museum.arch --room west.main --json
 ```
 
-A dotted name in a **declaration** position (`room id=west.main`, `let west.x`,
-`place … as west.main`) is [`E_DOTTED_DECL`](error-codes.md#e_dotted_decl): the
-namespace belongs to the `place`, so a dotted name can only ever be a reference.
+Use plain names for **declarations**, including ids, bindings, import and
+placement aliases, zones, and component and function parameters. A dotted name
+such as `west.main` is a reference. Declaring it gives
+[`E_DOTTED_DECL`](error-codes.md#e_dotted_decl) and suggests `main`. When the
+last part starts with a digit, the suggestion replaces dots with underscores,
+so `axis.3` becomes `axis_3`. Write nested zones as `zone west { zone main { … } }`.
+
+Parameters may shadow an outer `let`. Repeating a name in the same parameter
+list gives [`E_REDEF`](error-codes.md#e_redef) at the second occurrence.
+The placeholder `_` may appear more than once.
 Reusing an instance name is [`E_DUP_INSTANCE`](error-codes.md#e_dup_instance).
 
 **`rotate` and `mirror` are exact.** `rotate 0|90|180|270` and `mirror x|y` are
@@ -6114,16 +6128,18 @@ rest of Latin Extended), Greek and Cyrillic. **Chinese, Japanese and Korean** la
 use the optional `@chanmeng666/archlang-font-cjk` package, a renamed subset of Noto
 Sans CJK covering GB 2312, Big5, JIS X 0208, KS X 1001 and every Hangul syllable. npm
 installs it by default alongside `pdfkit` and `@resvg/resvg-js`, and it is loaded only
-when a label needs it, so a plan without CJK text renders exactly as before. Kanji and
-Traditional characters use the Simplified Chinese glyph forms of that face. A character
-no embedded font can draw still renders as an empty box, and the CLI names it with a
-warning: `W_CJK_FONT_MISSING` when the CJK package was left out (e.g.
-`--omit=optional`), `W_GLYPH_UNSUPPORTED` for any other script (Thai, Arabic, …).
+when a label needs it. Kanji and Traditional characters use the Simplified Chinese glyph
+forms of that face. A missing glyph appears as an empty box. The CLI reports
+`W_CJK_FONT_MISSING` if installing the optional package would supply the glyph
+(including symbols such as →), or `W_GLYPH_UNSUPPORTED` if neither font covers it
+(for example, 𠮷).
 SVG output is unaffected either way: it uses the viewer's own fonts.
 
 **PNG size.** A plan with no `paper` is drawn at one pixel per millimetre unless `--width` or
 `--scale` says otherwise. Drawing it takes about 8 bytes of memory a pixel. A PNG may hold
-1,000,000,000 pixels; a larger one is refused with exit 3, and the message names a width that fits.
+1,000,000,000 pixels. The renderer scales the viewport before rounding to whole pixels.
+If either side rounds to zero, increase `--width` or `--scale`. If the result exceeds the
+pixel limit, reduce the width or scale. Both cases give exit 3 before the pixel buffer is allocated.
 A large one under that limit can still run out of memory: a square plan 23 m across with no `paper`
 is about 950,000,000 pixels, some 8 GB. Set `--width` for a plan that size. The size is never changed
 for you.

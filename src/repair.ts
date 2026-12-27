@@ -77,7 +77,7 @@ import { wallPhraseOf, wallRef } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
 import { parse } from "./parser.js";
 import { newRepairErrors, repairErrors, resolvedRepairErrors } from "./repair-check.js";
-import { formatPlan } from "./format.js";
+import { checkedPlan } from "./format.js";
 import { fmt3 as numStr, snapToGrid } from "./num-format.js";
 import {
   ANCHOR_BACK_EDGES,
@@ -2155,7 +2155,14 @@ function repairPass(
     checks++;
     return repairErrors(candidate);
   }
-  const out = formatPlan(plan, source);
+  // A successful compile alone cannot detect that a call became a clause.
+  // Compare against the edited clone, including on the baseline and replays.
+  const unsafe = (): RepairResult => {
+    note("plan", "no repairs applied because reprinting would change how the plan is read");
+    return { source, changes: [], unresolved, changed: false };
+  };
+  const out = checkedPlan(plan, source, "repair");
+  if (out === undefined) return unsafe();
   const proposed = check(out);
   // The input resolved above, so its only possible errors are the drawing estimate's
   // (`newRepairErrors` says which trial errors they mask).
@@ -2165,7 +2172,8 @@ function repairPass(
   if (!failures.length) return { source: out, changes: edits.flatMap((e) => e.changes), unresolved, changed: true };
 
   for (let i = edits.length - 1; i >= 0; i--) Object.assign(edits[i]!.node, edits[i]!.before);
-  const bare = formatPlan(plan, source);
+  const bare = checkedPlan(plan, source, "repair");
+  if (bare === undefined) return unsafe();
   const formattingErrors = bare === source ? [] : newErrors(check(bare));
   if (formattingErrors.length) {
     for (const d of formattingErrors)
@@ -2213,7 +2221,18 @@ function repairPass(
         Object.assign(edit.node, edit.after);
         return placement;
       });
-      const candidate = formatPlan(plan, source);
+      const candidate = checkedPlan(plan, source, "repair");
+      if (candidate === undefined) {
+        checks++;
+        for (let i = batch.length - 1; i >= 0; i--) Object.assign(batch[i]!.node, prior[i]);
+        for (const edit of batch) {
+          for (const { id, level, span } of edit.changes) {
+            refused.add(`${level ?? ""}|${id}`);
+            note(id, "left in place because reprinting would change how the plan is read", span, level);
+          }
+        }
+        return false;
+      }
       const trial = check(candidate);
       const errors = newErrors(trial);
       if (!errors.length) {

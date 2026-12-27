@@ -57,6 +57,27 @@ describe("the grid snap is odd", () => {
     }
   });
 
+  it("decides close calls in decimal units without widening the half-step", () => {
+    for (const sign of [1, -1]) {
+      expect(snapToGrid(sign * 651.2999999999998, 100.2)).toBe(sign * 601.2);
+      expect(snapToGrid(sign * 651.3, 100.2)).toBe(sign * 701.4);
+      expect(snapToGrid(sign * 651.3000000000001, 100.2)).toBe(sign * 701.4);
+      // The binary quotient rounds to exactly 19.5, but the decimal is below half.
+      expect(snapToGrid(sign * 0.11699999999999999, 0.006)).toBe(sign * 0.114);
+      // Construct ties in thousandths and check the chosen tick independently.
+      for (const step of [100, 300, 1002, 100200]) {
+        for (let i = 0; i < 30; i++) {
+          const half = i * step + step / 2;
+          for (const delta of [-1, 0, 1]) {
+            const v = (sign * (half + delta)) / 1000;
+            const expected = sign * (delta < 0 ? i : i + 1);
+            expect(snapToGrid(v, step / 1000)).toBe(expected * (step / 1000));
+          }
+        }
+      }
+    }
+  });
+
   /** One room at (x, y), w × h, mirrored about x = 0 when `mirror` is set. */
   const plan = (x: number, y: number, w: number, h: number, mirror: boolean): string =>
     `plan "m" {\n  units mm\n  grid 50\n  room id=r at (${mirror ? -(x + w) : x},${y}) size ${w}x${h} label "R"\n}\n`;

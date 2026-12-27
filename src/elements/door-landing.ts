@@ -89,6 +89,10 @@ export function landingNote(on: OnLanding, host: RDoor["host"], ctx: ResolveCtx)
   return { ...on, rise, slack: Math.max(1, ctx.grid / 2), ...(low ? { wall } : {}) };
 }
 
+/** A landing doorway can rise past a storey, but not past a lower, explicitly sized host. */
+export const landingAboveWall = (head: number, top: number, storeyHeight: number): boolean =>
+  top < storeyHeight && head > top;
+
 /** The doorway on its landing passes the top of a host wall that writes its own `height`. */
 const aboveWall = (door: string, stair: string, sill: number, head: number, wall: number): Diagnostic => ({
   code: "E_OPENING_ABOVE_WALL",
@@ -171,7 +175,7 @@ export const settleLanding: NonNullable<ElementDef["settle"]> = (el, own, diag) 
     sill,
     head,
   };
-  if (wall !== undefined && head > wall) {
+  if (wall !== undefined && landingAboveWall(head, wall, rise)) {
     // Judged on this storey's own height. Where the stair turns out to climb past a storey, the landing is
     // higher: `landingsOnClimb` takes this report back and judges the doorway where it then stands.
     const low = aboveWall(d.id, id, sill, head, wall);
@@ -212,7 +216,7 @@ export function landingsOnClimb(levels: readonly ResolvedLevel[]): void {
       if (first >= 0) l.diagnostics.splice(first, 1);
       const wall = walls.find((w) => w.id === d.host?.wallId);
       const top = wall?._heightAuthored ? wall.height! : storeyHeight;
-      if (top < storeyHeight && head > top) {
+      if (landingAboveWall(head, top, storeyHeight)) {
         // Stamped as the resolver stamps its own (`stampProvenance`): the clause, its file and its instance.
         const at = low?.stood._landingSpan ?? d._landingSpan ?? d.span;
         l.diagnostics.push({
