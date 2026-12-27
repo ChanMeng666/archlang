@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The fix for `W_STAIR_NO_VOID` now says where to open the floor on a storey the stair passes without stopping.
 - The language reference and `E_RETAINING_SIDE` clarify where `retaining left|right` draws the soil band. A `status demolish` wall has no band, but `describe` still lists its side (RM9.110).
 - In the repository, a merge train checks its final artifact list even in a dry run and flags regenerated TypeScript for review. Before rebuilding, use `--abandon` to copy outstanding train withdrawals to the affected member PRs. A refused `--land` also attempts this copy. A direct rebuild reads only the member PRs. The main-branch alarm checks push order and the latest attempt before closing each resolved issue. MCP smoke verifies the full Worker build on each RPC, including deployments that leave the drawing version unchanged.
+- Failed or unmeasured keeps now say that nothing in the plan was moved. Warnings name
+  automatic dimensions in millimetres and quote the section marks they cover. With
+  accessibility on, the playground describes unnamed rooms and entrances in words and
+  labels automatic dimensions with their units, including on the Paths layer.
 
 ### Fixed
 

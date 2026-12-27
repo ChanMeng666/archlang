@@ -168,8 +168,9 @@ export interface CompileRequest {
   /** The theme picked in More (a `THEMES` key), or "" for the source's own `theme`. */
   theme: string;
   /**
-   * Emit SVG `<title>`/`<desc>`/role (More's a11y switch). The `<desc>` is `describe()`'s caption: a result
-   * with `whole: null` has it empty, and the page draws it again once its facts are in (main.ts `factsLanded`).
+   * Emit SVG `<title>`/`<desc>`/role (More's a11y switch). Unless the author supplies `accDescr`,
+   * the page uses the spoken caption. While the describe chunk loads the fallback is empty.
+   * The page draws it again when the facts arrive (main.ts `factsLanded`).
    */
   accessible: boolean;
   /** The Paths layer is on: also compile with the circulation overlay. */
@@ -307,8 +308,8 @@ export function compileOptionsFor(req: Pick<CompileRequest, "theme" | "accessibl
   // it (compile's `theme` option wins over an in-source directive).
   // annotate: stamp data-span on primitives so a click in the preview can jump to source
   // (interact.ts). Exports strip it (main.ts `cleanSvg`) so downloads stay clean.
-  // accessible: emit SVG <title>/<desc>/role from `accTitle`/`accDescr` (or, absent those,
-  // describe()'s caption). Opt-in — the default output stays byte-identical (ADR 0007).
+  // accessible: use the authored title and description or the plan name and spoken caption.
+  // The SVG also labels automatic dimensions when this option is on (ADR 0007).
   // world: the bundled library modules, for a source that may import (`files`); none otherwise.
   return req.theme
     ? { noCache: true, annotate: true, accessible: req.accessible, theme: THEMES[req.theme], ...worldOptionsFor(req) }

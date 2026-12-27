@@ -486,6 +486,9 @@ export const FORM_WORDS: Record<KeepNode["form"], string> = {
 /** The form word of a keep as `describe()` prints it. */
 export const keepFormWord = (n: KeepNode): string => FORM_WORDS[n.form];
 
+/** Neither a failed keep nor an unavailable measurement moves any part of the plan. */
+export const KEEP_LAYOUT_NOTE = " Nothing in the plan was moved.";
+
 /** The `W_KEEP_VIOLATED` diagnostic of a broken hard keep, before its provenance is stamped. */
 export function violationOf(r: KeepResult): Diagnostic {
   return {
@@ -1114,7 +1117,7 @@ const notMeasured = (node: KeepNode, targets: string[], seq: number, reads: stri
     seq,
     unknown: [SITE_KEEP_NOT_LOADED],
     unmeasured: true,
-    message: `This keep was not checked: what ${reads} is not loaded here, so nothing is known of it. A keep moves nothing.`,
+    message: `This keep was not checked: what ${reads} is not loaded here, so nothing is known of it.${KEEP_LAYOUT_NOTE}`,
     hints: [`\`keep ${text}\` was not measured.`],
   };
 };

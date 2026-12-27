@@ -353,18 +353,18 @@ suite("keep site: grades", () => {
     expect(codes(d)).toEqual(["W_KEEP_VIOLATED"]);
     expect(d[0]!.severity).toBe("warning");
     expect(d[0]!.message).toBe(
-      "This keep holds the floor area ratio to at most 0.1; it is 0.2074, 0.1074 over. A keep moves nothing.",
+      "This keep holds the floor area ratio to at most 0.1; it is 0.2074, 0.1074 over. Nothing in the plan was moved.",
     );
     expect(d[0]!.hints![0]).toMatch(/^`keep site far max 0\.1`: floor area 124\.44 m² over a lot of 600 m²\./);
     const src = broken(" hard");
     expect(src.slice(d[0]!.span!.start, d[0]!.span!.end)).toBe("keep site far max 0.1 hard");
     const s = compile(plan(LOT, HOUSE, "  keep site setback front 12m hard")).diagnostics;
     expect(s[0]!.message).toBe(
-      "This keep holds the buildings at least 12000 mm from the lot's front boundary; they stand 9900 mm from it, 2100 mm short. A keep moves nothing.",
+      "This keep holds the buildings at least 12000 mm from the lot's front boundary; they stand 9900 mm from it, 2100 mm short. Nothing in the plan was moved.",
     );
     const c = compile(plan(LOT, HOUSE, "  keep site coverage max 20% hard")).diagnostics;
     expect(c[0]!.message).toBe(
-      "This keep holds the buildings to at most 20% of the lot; they cover 20.74%, 0.74% of the lot over. A keep moves nothing.",
+      "This keep holds the buildings to at most 20% of the lot; they cover 20.74%, 0.74% of the lot over. Nothing in the plan was moved.",
     );
   });
 
@@ -404,7 +404,7 @@ suite("keep site: unknown is said, never guessed", () => {
     const d = compile(plan(lot, HOUSE, "  keep site setback front 5m hard")).diagnostics;
     expect(codes(d)).toEqual(["W_KEEP_VIOLATED"]);
     expect(d[0]!.message).toBe(
-      "This keep could not be checked: the `site` block writes no `street`, so the lot has no front, side or rear. A keep moves nothing.",
+      "This keep could not be checked: the `site` block writes no `street`, so the lot has no front, side or rear. Nothing in the plan was moved.",
     );
   });
 

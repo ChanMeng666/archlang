@@ -58,47 +58,71 @@ import { describe as suite, expect, it } from "vitest";
 import { k3bDigestOf, k3DigestOf, keepCorpus } from "./helpers/keep-harness.js";
 
 const K3_DIGESTS: [string, string][] = [
-  ["align-equal", "fb107b95c634dd09911133a1b45d18d5b9cb089b2da02b4f2bdbc59604a64255"], // AF7 (RM-D69): only added related notes (was 55af8ab0, AF7_MAIN)
-  ["grid50-cx", "228ee2ace2ddb073968fb94ba4373256f03c6f2155fbd51ac21f987a9a536132"], // AF7 (RM-D69): only added related notes (was e795fbb0, AF7_MAIN)
-  ["instance", "23b38922d5e070ea652b1560cc3f22e0129891cc0cf8f025f92be4c6d374f2b3"], // AF7 (RM-D69): only added related notes (was 90cc05d6, AF7_MAIN); AF7 round 1: `east.shell` and `west.shell` are noted at their two `place` statements, not once at the body (was 663f52ba)
+  // RM9.15: W_KEEP_VIOLATED suffix (was fb107b95).
+  ["align-equal", "354b1b1954219d611f33c87ad188b25116ff8098334bb344d5b5de74259dc28c"], // AF7 (RM-D69): only added related notes (was 55af8ab0, AF7_MAIN)
+  // RM9.15: W_KEEP_VIOLATED suffix (was 228ee2ac).
+  ["grid50-cx", "27752da404ac9c6f762f27585fb7acb4cafe3dcae73950cf1a84ea25a51b7824"], // AF7 (RM-D69): only added related notes (was e795fbb0, AF7_MAIN)
+  // RM9.15: W_KEEP_VIOLATED suffix (was 23b38922).
+  ["instance", "f9b2fa8b334223b0a9801d7f5959a62ef6a0354d01366aab9c7fc2e714252964"], // AF7 (RM-D69): only added related notes (was 90cc05d6, AF7_MAIN); AF7 round 1: `east.shell` and `west.shell` are noted at their two `place` statements, not once at the body (was 663f52ba)
   ["loops", "30b88405c83c79f690bbc60d62d32a9a59afc8594457fb443a4ae10ee9970703"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 9e6d4833)
   ["min-clear-arcbbox", "35ac9ad42c2a35f5e902b3839f0ff02eb3c2232922fd3cabf3b3925713cfb22b"], // RM9.510: a free wall end stops on its last point (was 55acb01f). #367, see the header; RM9.568: catalogue Fix text only; lint verdicts unchanged (was 0c2e5d95)
   ["min-clear-derived", "50217fb42eed03770f6adab3455b56d8f160d25a845872f6499006a3b56ef192"],
-  ["min-clear-joins", "e2bd5fe25e0921db5f91f0c3dac0f4fe05856ee091b4b0e75015e8a33f927d87"], // overlap warning quotes the net stamp (was 27c1b91a); round 2: the `skipped` reasons; #367 and AL3b, see the header // AF7 (RM-D69): only added related notes (was b3c96b56, AF7_MAIN); SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was 4b5fb812); SR7.71c: the same Fix text gives the remedies for a number over the outdoor name (alone or with the area figure) and over the area figure alone apart; lint verdicts unchanged (was f558bdfa); RM9.568: catalogue Fix text only; lint verdicts unchanged (was 52c4fe0a)
-  ["min-clear-lining300", "1a329c0703b658bb4e2f7c5cfd5b83e29bb8f946dbfb684945119ca5327b9f83"], // AF7 (RM-D69): only added related notes (was 6e792240, AF7_MAIN)
-  ["min-clear-nib100", "d608f87f1e5714bcf85eea6539857d4d10fb49a4c579d1f44a4421e3cd5b9bdf"], // AF7 (RM-D69): only added related notes (was 4db5ed0e, AF7_MAIN)
+  // RM9.15: W_KEEP_VIOLATED suffix (was e2bd5fe2).
+  ["min-clear-joins", "9d6306dee8f8e2011bcef78b02615fc912d6a200307c4a862c4d5100e69f77ed"], // overlap warning quotes the net stamp (was 27c1b91a); round 2: the `skipped` reasons; #367 and AL3b, see the header // AF7 (RM-D69): only added related notes (was b3c96b56, AF7_MAIN); SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was 4b5fb812); SR7.71c: the same Fix text gives the remedies for a number over the outdoor name (alone or with the area figure) and over the area figure alone apart; lint verdicts unchanged (was f558bdfa); RM9.568: catalogue Fix text only; lint verdicts unchanged (was 52c4fe0a)
+  // RM9.15: W_KEEP_VIOLATED suffix (was 1a329c07).
+  ["min-clear-lining300", "39d863068c278f1f493eac8825f77a3738b9e7dc3ecc72e8b8f5c2f2eb4a8fd1"], // AF7 (RM-D69): only added related notes (was 6e792240, AF7_MAIN)
+  // RM9.15: W_KEEP_VIOLATED suffix (was d608f87f).
+  ["min-clear-nib100", "ad34624f784746c7a69ef2e25d960b1a2f8acaf9f47f73b688b3af89059aff43"], // AF7 (RM-D69): only added related notes (was 4db5ed0e, AF7_MAIN)
   ["min-clear-t45", "ba59d9df18d1acd9be9599080f037b4d3c8ba9ac0677db9c067745086251cb67"],
-  ["min-clear-thick2face", "7c3bc7cfb07f92a2a2819275f8f8e17b52b906b0b924d1b516fbee79c0fa5e61"], // AF7 (RM-D69): only added related notes (was a27d860c, AF7_MAIN)
-  ["min-clear-thick2full", "7c3bc7cfb07f92a2a2819275f8f8e17b52b906b0b924d1b516fbee79c0fa5e61"], // AF7 (RM-D69): only added related notes (was a27d860c, AF7_MAIN)
-  ["min-clear-thick4b", "a675bb5727c99cab6f817a8b87f70dc323b8917094a891ed884a79c84d4defdd"], // AF7 (RM-D69): only added related notes (was 9a2208ab, AF7_MAIN)
+  // RM9.15: W_KEEP_VIOLATED suffix (was 7c3bc7cf).
+  ["min-clear-thick2face", "f28a8303b4df077598de6b42397bb3e0d0be73d7d5e2e382ad60a2f44affcd34"], // AF7 (RM-D69): only added related notes (was a27d860c, AF7_MAIN)
+  // RM9.15: W_KEEP_VIOLATED suffix (was 7c3bc7cf).
+  ["min-clear-thick2full", "f28a8303b4df077598de6b42397bb3e0d0be73d7d5e2e382ad60a2f44affcd34"], // AF7 (RM-D69): only added related notes (was a27d860c, AF7_MAIN)
+  // RM9.15: W_KEEP_VIOLATED suffix (was a675bb57).
+  ["min-clear-thick4b", "152eed15314c6ff57176efcbfc51c0a4ddcb7ebe9c1c1249b2c13b5f38a2d69a"], // AF7 (RM-D69): only added related notes (was 9a2208ab, AF7_MAIN)
   ["min-clear", "367f2a9efad686f70a06504e9dbc2b5665195590d8553a4df762f8dc50118c78"], // round 2: the `skipped` reasons beside skipped_walls (round 1: the nib no longer counts in the hall)
-  ["offset-fixed", "f8afef106464365ae24ae204ed60ac392b2bb90d25913872d7acc47cd85ce29c"], // AF7 (RM-D69): only added related notes (was 08450960, AF7_MAIN)
-  ["on-axis", "fa54ca816608e2c83b235ecf8327db9fad097880213b18db4f85be001d0b7934"], // AF7 (RM-D69): only added related notes (was 1a2d6ca6, AF7_MAIN)
+  // RM9.15: W_KEEP_VIOLATED suffix (was f8afef10).
+  ["offset-fixed", "05f9811f55fdf453d60a96a9abe5c316ae90d10777d913530f809c2fda9af5d0"], // AF7 (RM-D69): only added related notes (was 08450960, AF7_MAIN)
+  // RM9.15: W_KEEP_VIOLATED suffix (was fa54ca81).
+  ["on-axis", "fbbed23c6e9f98e806431bdeafe230a01f17a00eeb1b14000611f6d78bafef2f"], // AF7 (RM-D69): only added related notes (was 1a2d6ca6, AF7_MAIN)
   ["paper", "e9ae2934eabade4eedef7c445a57750c875c12cceca3baa9d12e9dbd35a151d9"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was b676836d). RM9.528: what lights a room, stair arrivals and slides that fit (was e9c7b5c4). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was eb8f3fea). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 84a84bf7)
   ["refused-limit", "8744e79cb97e882640c5f1feda1291407d108e8e1348b5b7075df6a2df182a9f"],
   ["refused-placement", "a54c926667dd5d3c3e815c8150d0ab89373a4ee031be63c8aee78c22f5c356d2"], // RM2.3: a keep in a component is accepted (was 7b35c19d, see the header) // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 8f764cae)
   ["refused", "6cef484f7bdc41f15c34025e8e3b10b393a92d47c3581f1a0f51332d87b33cda"], // round 1: numbers through num-format // AF7 (RM-D69): only added related notes (was 99ea1ef2, AF7_MAIN) // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was b09fe496)
   ["single-storey-stacked", "48276ef85686d15aa6c05f90629dd4df8935276e3208cc394867f8688a05a48e"], // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was df3b4580)
-  ["widen-after", "ab12d89b65defaa77a443ba0d60f5a0dbc39969cdd9ee765d31c7dba67dd886e"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 7ea57d2b)
+  // RM9.15: W_KEEP_VIOLATED suffix (was 7ea57d2b).
+  ["widen-after", "1a4d91e071f4775e2c12c0d4009ae4a5418107f511725bc62f1e60445a1710b1"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400)
   ["widen-before", "79218bd8c17fc6cc1b38f3c03057493fcaa7f2d31d4fa8afa795d5a1ee80a32c"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was a4620b68). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 56eacd44)
 ];
 
 /** AF7 (RM-D69): `main`'s K3 digest of each row AF7 re-measured; `k3DigestOf` with AF7's related
  *  notes taken out of every part gives it back. */
 const AF7_MAIN: [string, string][] = [
-  ["align-equal", "55af8ab086b4e78bb06062cd549ff704d3a94728a8e06e04a3b70c63bbeb2b52"],
-  ["grid50-cx", "e795fbb0dda8d8a957c8e5668a2773a84793e5ca30bb3a9daa708342e8e8a637"],
-  ["instance", "90cc05d69bd661d54820ff53d76aa86ea7ec739de0bcdbd7de1f1d239186fc07"],
-  ["min-clear-joins", "526c3f4aa0b098f5b61f4ed351baef0f673fe24177b05a5ac88adae069b2a8a5"], // overlap warning quotes the net stamp (was 668999c1); SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was b3c96b56); SR7.71c: the same Fix text gives the remedies for a number over the outdoor name (alone or with the area figure) and over the area figure alone apart; lint verdicts unchanged (was f50e0565); RM9.568: catalogue Fix text only; lint verdicts unchanged (was beca1b60)
-  ["min-clear-lining300", "6e792240271d43879ea9fe432c93a1c26390a664cc89317caa7c3b6ca6c10902"],
-  ["min-clear-nib100", "4db5ed0e35604fca30f61b4adb18aed1f9e0230df3d6e63264772b9479bbe9c7"],
-  ["min-clear-thick2face", "a27d860cc0c4905d0a25759634c5a6eb4cf4bcbac66711f875996e7833b5ee5d"],
-  ["min-clear-thick2full", "a27d860cc0c4905d0a25759634c5a6eb4cf4bcbac66711f875996e7833b5ee5d"],
-  ["min-clear-thick4b", "9a2208ab93ca520ecdee3cbc11c9dec72952c82767c15401f4838e2714e2c613"],
-  ["offset-fixed", "084509601305bc7bf6b27649efd0c3124fdbac2ab6e97daaf69e22aa05ed021e"],
-  ["on-axis", "1a2d6ca631da7360538737b946c0e143b5586b5a905d10497d270f30e0c9890c"],
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was 55af8ab0).
+  ["align-equal", "0663a6512da5b3bc3d4cbb4618cca6bc4b4aeed1fc34b67e0a7607d91ccde337"],
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was e795fbb0).
+  ["grid50-cx", "599ec17d77f75c06b4057b4d84fbc15fecf8f43be7e4d15a6c70e7605f296474"],
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was 90cc05d6).
+  ["instance", "9f2625018bd11bf50a7076e7b1041705b3184684f1f45fa18c4cd6d0ded714ce"],
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was 526c3f4a).
+  ["min-clear-joins", "274744cff7735734525f89cae08eb0af75c7c83b482f368e992d3e00f1ab34c0"], // overlap warning quotes the net stamp (was 668999c1); SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was b3c96b56); SR7.71c: the same Fix text gives the remedies for a number over the outdoor name (alone or with the area figure) and over the area figure alone apart; lint verdicts unchanged (was f50e0565); RM9.568: catalogue Fix text only; lint verdicts unchanged (was beca1b60)
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was 6e792240).
+  ["min-clear-lining300", "ee275e9252c29f75a8b22e573ddec6a4ee9d3235cc52e4173332ec2f6007bd26"],
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was 4db5ed0e).
+  ["min-clear-nib100", "0062a1a3b19ccd3e78f82b115ca47e463184e3e596143fe04b60bcd482f56cbe"],
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was a27d860c).
+  ["min-clear-thick2face", "9c5235b0a5667c6c9a7849b6bb0894ae997ef3104e29ac5073605f3672c19382"],
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was a27d860c).
+  ["min-clear-thick2full", "9c5235b0a5667c6c9a7849b6bb0894ae997ef3104e29ac5073605f3672c19382"],
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was 9a2208ab).
+  ["min-clear-thick4b", "7d171e518add5d12fd720603c3f8f2eac247e460cbdb0c0c9261e496a040891a"],
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was 08450960).
+  ["offset-fixed", "9001c0e81bdca0ff002bce7bd638fd70ff74aa2900a5ec12fb2dbe406d765f67"],
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was 1a2d6ca6).
+  ["on-axis", "c2e3e82c1abf69eaa295de0a8567337bf44fb841990651507d00ec2c1c88920f"],
   ["refused", "af0204c4528cc834b8eebbc41a35ba6eff8ea3ce5462ed3f43045f2ae3df9ff3"], // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 99ea1ef2)
-  ["widen-after", "a4ed475161333d1f0a38fd9170b4f261aa70514a724664fc77a2dc29851b2089"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 823939ef). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7). RM9.631: catalogue fix of W_STAIR_NO_VOID (was e0aeced7)
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was e0aeced7).
+  ["widen-after", "061494ce7078c4e6fdefdb0c548b2c9b7777b90e6623192dc51d6eeeaabc846d"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 823939ef). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7)
 ];
 
 suite("keep · K3, the keep rows: a digest table over the corpus", () => {
