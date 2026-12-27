@@ -16,6 +16,7 @@ import type { Token, TokenType } from "./lexer.js";
 import { lex } from "./lexer.js";
 import { TOKEN_TEXT } from "./grammar/tokens.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
+import { decimalOp, writtenDecimal } from "./decimal-reading.js";
 import { type Dim, DIM_COUNT, DIM_LENGTH, dimProduct, dimSum, mayBe } from "./dimension.js";
 
 /** Binary operators, by category (arithmetic, comparison, equality, logical). */
@@ -1044,6 +1045,7 @@ export function evalExpr(e: Expr, env: Env, onError: (d: Diagnostic) => void, de
   try {
     switch (e.t) {
       case "num":
+        writtenDecimal(e.value);
         return e.unit ? { t: "num", v: e.value, d: DIM_LENGTH } : { t: "num", v: e.value };
       case "bool":
         return { t: "bool", v: e.value };
@@ -1341,16 +1343,16 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
     case ">=":
       return { t: "bool", v: l >= r };
     case "+":
-      return finiteNum(l + r, e, onError, dimSum(lv.d, rv.d));
+      return finiteNum(decimalOp(op, l, r, l + r), e, onError, dimSum(lv.d, rv.d));
     case "-":
-      return finiteNum(l - r, e, onError, dimSum(lv.d, rv.d));
+      return finiteNum(decimalOp(op, l, r, l - r), e, onError, dimSum(lv.d, rv.d));
     case "*":
       // A binding times itself (`W*W`) says so on the value it makes, so a length that reads it
       // can report the square (`W_AREA_AS_LENGTH`, AF10 step 2): two more fields on the one object the
       // product allocates in any case, so it costs no step and every step count stays as it was.
       if (e.l.t === "ref" && e.r.t === "ref" && e.l.name === e.r.name)
-        return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1), e.l.name, lv);
-      return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1));
+        return finiteNum(decimalOp(op, l, r, l * r), e, onError, dimProduct(lv.d, rv.d, 1), e.l.name, lv);
+      return finiteNum(decimalOp(op, l, r, l * r), e, onError, dimProduct(lv.d, rv.d, 1));
     case "/":
     case "%":
       if (r === 0) {
@@ -1363,7 +1365,7 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
         return POISON; // error value: E_DIV_ZERO
       }
       return finiteNum(
-        op === "/" ? l / r : l % r,
+        decimalOp(op, l, r, op === "/" ? l / r : l % r),
         e,
         onError,
         op === "/" ? dimProduct(lv.d, rv.d, -1) : dimSum(lv.d, rv.d),
