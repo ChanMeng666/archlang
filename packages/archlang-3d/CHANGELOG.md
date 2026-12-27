@@ -4,9 +4,10 @@
 
 ### Fixed
 
-- `archlang3d build --storey <n>` counts a level whose only GLB nodes are a hidden roof.
-  Storeys above it move up one number for each such level. The roof keeps its hidden flag.
-  The combined GLB and replay are unchanged.
+- `archlang3d build --storey <n>` and `view --storey <n>` now name levels skipped because
+  they contain just a hidden roof, including when the number is out of range.
+  Both commands still count levels with visible nodes from the lowest, even with `view --roof`.
+  The combined GLB keeps those roofs.
 
 ## [0.18.0] - 2026-12-27
 

@@ -31,7 +31,8 @@ const JSON_FLAG: Flag = { flag: "--json", description: "structured result on std
 const STOREY: Flag = {
   flag: "--storey",
   arg: "<n|all>",
-  description: "one storey (1 = the lowest) or all combined (default)",
+  description:
+    "one storey (number levels with visible nodes from 1, lowest first) or all combined (default). A level with just a hidden roof gets no number, even with --roof in view",
 };
 const CURVE_TOL: Flag = {
   flag: "--curve-tol",
@@ -79,7 +80,10 @@ export const COMMANDS: readonly Command[] = [
     output: "a .glb (or .scene3d.json) file, or stdout with -o -",
     examples: [
       { cmd: "archlang3d build plan.arch -o plan.glb --json", note: "build, check and report the GLB" },
-      { cmd: "archlang3d build plan.arch --storey 1 -o lowest.glb", note: "export the lowest storey" },
+      {
+        cmd: "archlang3d build plan.arch --storey 1 -o lowest.glb",
+        note: "export the lowest level with visible nodes",
+      },
       { cmd: "archlang3d build - -o - < plan.arch > plan.glb", note: "stdin to stdout" },
       { cmd: "archlang3d build plan.arch -f scene3d -o plan.scene3d.json", note: "the plan-aligned Scene3D" },
     ],

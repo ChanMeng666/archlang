@@ -23,7 +23,7 @@ import { buildMesh, DOOR_POSES, type DoorPose } from "../mesh/build.js";
 import type { Mesh3D } from "../mesh/types.js";
 import { makeNodeWorld } from "../node.js";
 import { loadChromium, PLAYWRIGHT_MISSING } from "../replay/chromium.js";
-import { type ReplayView, viewLabel } from "../replay/timeline.js";
+import { type ReplayView, storeysOf, viewLabel } from "../replay/timeline.js";
 import { SWIFTSHADER_ARGS } from "../replay/video.js";
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
 import { meshWarnings } from "../scene3d/terrain.js";
@@ -109,7 +109,32 @@ export function parseStorey(value: string | true | undefined): ReplayView {
   // Past the safe integers a number is no longer the one typed, and past 1e308 it is Infinity.
   if (typeof value === "string" && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)))
     return Number(value);
-  throw new Usage("--storey takes a storey number (1 = the lowest) or all");
+  throw new Usage("--storey takes a storey number (1 = the lowest level with visible nodes) or all");
+}
+
+/** Both commands number the replay's visible levels. A GLB can also contain a whole group of hidden roofs. */
+export function cliStoreys(mesh: Mesh3D, view: ReplayView): { storeys: number[]; error?: string } {
+  const storeys = storeysOf(mesh);
+  if (view === "all") return { storeys };
+
+  // Name each skipped level once, in mesh order, even for a roof built of many parts.
+  const seen = new Set(storeys);
+  const skipped: string[] = [];
+  for (const node of mesh.nodes) {
+    if (!node.hidden || node.kind !== "roof" || seen.has(node.level)) continue;
+    seen.add(node.level);
+    if (skipped.length < 20) skipped.push(`level ${node.level}`);
+  }
+  const more = seen.size - storeys.length - skipped.length;
+  if (more > 0) skipped.push(`and ${more} more`);
+  const note = skipped.length ? `skipped ${skipped.join(", ")} (hidden roof nodes only)` : "";
+  const n = storeys.length;
+  if (view > n) {
+    const count = `the plan has ${n} ${n === 1 ? "storey" : "storeys"}`;
+    return { storeys, error: `--storey ${view}: ${count}${note ? ` with visible nodes — ${note}` : ""}` };
+  }
+  if (note) say(`archlang3d: --storey ${view}: ${note}`);
+  return { storeys };
 }
 
 function onePlan(cmd: string, p: Parsed): string {
@@ -230,17 +255,9 @@ async function cmdBuild(p: Parsed): Promise<number> {
   let mesh = b.mesh;
   let levels = b.scene.levels;
   if (storey !== "all") {
-    // Mesh nodes are ordered by level. Count the groups writeGlb writes, including a roof
-    // alone: the replay can hide that storey, but the GLB still carries its nodes.
-    const available: number[] = [];
-    for (const node of mesh.nodes) {
-      if (node.level !== available.at(-1)) available.push(node.level);
-    }
-    const level = available[storey - 1];
-    if (level === undefined) {
-      const n = available.length;
-      throw new Usage(`--storey ${storey}: the plan has ${n} ${n === 1 ? "storey" : "storeys"}`);
-    }
+    const { storeys, error } = cliStoreys(mesh, storey);
+    if (error) throw new Usage(error);
+    const level = storeys[storey - 1];
     mesh = { ...mesh, nodes: mesh.nodes.filter((node) => node.level === level) };
     levels = levels.filter((lv) => lv.level === level);
   }
