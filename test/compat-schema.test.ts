@@ -1,17 +1,23 @@
 /** Witnesses for the release gate's JSON Schema comparisons, independent of npm and dist/. */
+import { readFileSync } from "node:fs";
 import Ajv2020 from "ajv/dist/2020.js";
 import { expect, it } from "vitest";
 // @ts-expect-error — the release script has no declarations.
-import { compareJsonSchemas, formatFinding } from "../scripts/compat-check.mjs";
+import { compareJsonSchemas, compareMcpTools, formatFinding } from "../scripts/compat-check.mjs";
 
+const str = { type: "string" };
 const ajv = new Ajv2020({ strict: false });
 const diff = (before: object, after: object): string[] =>
   compareJsonSchemas(before, after, { surface: "plan-schema", name: "test" }).map(formatFinding);
 
 /** One document proves both the break and the strict widening in the reverse direction. */
-function tightening(before: object, after: object, witness: unknown, path: string) {
+function rejects(before: object, after: object, witness: unknown) {
   expect(ajv.validate(before, witness)).toBe(true);
   expect(ajv.validate(after, witness)).toBe(false);
+}
+
+function tightening(before: object, after: object, witness: unknown, path: string) {
+  rejects(before, after, witness);
   expect(diff(before, after)).toEqual([expect.stringContaining(path)]);
   expect(diff(after, before)).toEqual([]);
 }
@@ -53,7 +59,9 @@ it("a dependency on a previously forbidden key cannot affect an old document", (
 it("a new anyOf must cover old inputs, regardless of branch order", () => {
   const a = { required: ["a"] };
   const b = { required: ["b"] };
-  tightening({}, { anyOf: [a, b] }, {}, "/anyOf");
+  rejects({}, { anyOf: [a, b] }, {});
+  expect(diff({}, { anyOf: [a, b] })).toEqual([expect.stringContaining("/anyOf")]);
+  expect(diff({ anyOf: [a, b] }, {})).toEqual([expect.stringContaining("removed anyOf")]);
   tightening({ anyOf: [a, b] }, { anyOf: [b] }, { a: 1 }, "/anyOf");
   expect(diff(a, { anyOf: [b, a] })).toEqual([]);
   expect(diff({ anyOf: [a, b] }, { anyOf: [b, a] })).toEqual([]);
@@ -83,11 +91,19 @@ it("explains uncertain changes instead of assuming that they widen", () => {
 });
 
 it("keeps type restrictions when a union replaces a type or a type replaces a union", () => {
-  const str = { type: "string" };
   const union = { anyOf: [str, { type: "number" }] };
-  tightening(union, str, 42, "type");
-  tightening({ items: true }, { items: { anyOf: [str] } }, [1], "/items/anyOf");
-  tightening({ properties: { item: true } }, { properties: { item: { anyOf: [str] } } }, { item: 1 }, "/item/anyOf");
+  rejects(union, str, 42);
+  expect(diff(union, str)).toEqual([expect.stringContaining("type"), expect.stringContaining("removed anyOf")]);
+  expect(diff(str, union)).toEqual([]);
+  for (const [wrap, witness, path] of [
+    [(s: object | true) => ({ items: s }), [1], "/items/anyOf"],
+    [(s: object | true) => ({ properties: { item: s } }), { item: 1 }, "/item/anyOf"],
+  ] as const) {
+    const choice = wrap({ anyOf: [str] });
+    rejects(wrap(true), choice, witness);
+    expect(diff(wrap(true), choice)).toEqual([expect.stringContaining(path)]);
+    expect(diff(choice, wrap(true))).toEqual([expect.stringContaining(`removed anyOf: test ${path}`)]);
+  }
 });
 
 it("a wider pattern under not, oneOf or a capped contains can take inputs away", () => {
@@ -102,4 +118,80 @@ it("a wider pattern under not, oneOf or a capped contains can take inputs away",
     expect(ajv.validate(nest(ab), witness)).toBe(false);
     expect(diff(nest(a), nest(ab))).toEqual([expect.stringContaining("cannot prove")]);
   }
+});
+
+it.each(["oneOf", "allOf", "$ref", "not"])("reports replacing the room anyOf with %s", (key) => {
+  // Isolate the shape rule from the unrelated exclusion on floor finishes.
+  const plan = JSON.parse(readFileSync("schemas/plan.schema.json", "utf8"));
+  const { type, properties, anyOf } = plan.properties.rooms.items;
+  const room = { type, properties };
+  const schema = (items: object) => ({
+    $defs: { polygon: anyOf[1] },
+    properties: { rooms: { type: "array", items } },
+  });
+  const replacement = key === "$ref" ? "#/$defs/polygon" : key === "not" ? anyOf[0] : anyOf;
+  const before = schema({ ...room, anyOf });
+  const after = schema({ ...room, [key]: replacement });
+  const rect = { x: 0, y: 0, width: 4, height: 3 };
+  const polygon = [
+    { x: 0, y: 0 },
+    { x: 4, y: 0 },
+    { x: 0, y: 3 },
+  ];
+  rejects(before, after, { rooms: [key === "oneOf" ? { ...rect, polygon } : rect] });
+  expect(diff(before, after)).toEqual([
+    expect.stringContaining(`changed ${key}: test /rooms/items`),
+    expect.stringContaining("removed anyOf: test /rooms/items/anyOf"),
+  ]);
+});
+
+it.each([
+  ["changed pattern", { pattern: "^a$" }, { pattern: "^a(?:b)?$" }, "ab"],
+  ["removed anyOf", { anyOf: [str] }, {}, 1],
+  ["changed type", str, { anyOf: [str, { type: "number" }] }, 1],
+  ["removed property", { anyOf: [{ properties: { a: str } }] }, { anyOf: [{ properties: {} }] }, { a: 1 }],
+] as const)("keeps the MCP output check for %s", (kind, before, after, witness) => {
+  rejects(after, before, witness);
+  const tool = (value: object) => ({ draw: { inputSchema: {}, outputSchema: { properties: { value } } } });
+  const findings = compareMcpTools(tool(before), tool(after)).map(formatFinding);
+  expect(findings).toEqual([expect.stringContaining(`${kind}: draw /outputSchema/value`)]);
+});
+
+it("retains the published MCP output branch count even for a redundant branch", () => {
+  const tool = (anyOf: object[]) => ({ draw: { inputSchema: {}, outputSchema: { anyOf } } });
+  expect(compareMcpTools(tool([str, str]), tool([str])).map(formatFinding)).toEqual([
+    expect.stringContaining("fewer anyOf branches: draw /outputSchema"),
+  ]);
+});
+
+it("still accepts wider MCP inputs and additive output fields in an existing branch", () => {
+  const before = { inputSchema: { pattern: "^a$" }, outputSchema: { anyOf: [{ properties: { value: str } }] } };
+  const after = {
+    inputSchema: { pattern: "^a(?:b)?$" },
+    outputSchema: { anyOf: [{ properties: { value: str, extra: str } }] },
+  };
+  expect(compareMcpTools({ draw: before }, { draw: after })).toEqual([]);
+});
+
+it.each([
+  ["if", { if: { type: "string" }, else: false }, { if: { type: "number" }, else: false }, "a"],
+  ["not", {}, { not: str }, "a"],
+  ["not", { not: { minimum: 2 } }, { not: { minimum: 1 } }, 1],
+  ["allOf", {}, { allOf: [str] }, 1],
+  ["oneOf", {}, { oneOf: [str] }, 1],
+  ["$ref", { $defs: { s: str } }, { $defs: { s: str }, $ref: "#/$defs/s" }, 1],
+  ["const", { enum: [1, 2] }, { const: 1 }, 2],
+  ["items", {}, { items: false }, [1]],
+  ["uniqueItems", {}, { uniqueItems: true }, [1, 1]],
+] as const)("names the changed %s constraint", (key, before, after, witness) => {
+  rejects(before, after, witness);
+  expect(diff(before, after)).toEqual([expect.stringContaining(`changed ${key}: test /`)]);
+  expect(diff(after, structuredClone(after))).toEqual([]);
+});
+
+it.each(["then", "else"])("names the changed %s branch", (key) => {
+  const before = { if: str };
+  const after = { ...before, [key]: false };
+  rejects(before, after, key === "then" ? "a" : 1);
+  expect(diff(before, after)).toEqual([expect.stringContaining(`changed ${key}: test /`)]);
 });

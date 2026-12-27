@@ -1120,10 +1120,15 @@ function triggerPossible(o, key) {
   return o.additionalProperties !== false || Object.hasOwn(o.properties ?? {}, key) || !!o.patternProperties;
 }
 
-/** Additive-only diff of two JSON schemas (the root `$id` included); `name` labels the findings. */
-export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
+// These assertions can change which values pass even when no child looks
+// narrower (not reverses the direction, oneOf can gain a second match).
+const EXACT_KEYS = ["if", "then", "else", "not", "allOf", "oneOf", "$ref", "const", "uniqueItems"];
+
+/** Plan JSON and tool inputs accept proven widenings. Tool outputs keep the positional contract. */
+export function compareJsonSchemas(oldS, newS, { surface, name, path = "", role = "input" }) {
   const out = [];
-  const walk = (o, n, p, under) => {
+  const output = role === "output";
+  const walk = (o, n, p) => {
     if (o === true) o = {};
     if (n === true) n = {};
     if (!o || typeof o !== "object") return;
@@ -1135,23 +1140,22 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
     if (p === path && typeof o.$id === "string" && o.$id !== n.$id) {
       out.push({ surface, kind: "changed $id", name, path: `${p}/$id`, old: show(o.$id), new: show(n.$id) });
     }
-    // Here even widening a branch can lose inputs (for instance, one more item may match).
-    if (under) {
-      for (const key of ["pattern", "dependentRequired", "dependentSchemas", "anyOf"]) {
-        if (show(o[key]) !== show(n[key])) {
-          out.push({
-            surface,
-            kind: `changed ${key}`,
-            name,
-            path: p || "/",
-            why: `cannot prove compatibility under ${under}`,
-          });
-        }
-      }
-    }
+    const requireSame = (key) => {
+      if (isDeepStrictEqual(o[key], n[key])) return;
+      out.push({
+        surface,
+        kind: `changed ${key}`,
+        name,
+        path: p || "/",
+        why: `cannot prove compatibility after changing ${key}`,
+        ...(key === "$ref" || key === "const" || key === "pattern" ? { old: show(o[key]), new: show(n[key]) } : {}),
+      });
+    };
+    for (const key of EXACT_KEYS) requireSame(key);
     if (o.type !== undefined) {
-      // When a type moves into alternatives, coversChoices must still prove every old input fits.
-      if (!(n.type === undefined && n.anyOf) && !acceptsTypes(o.type, n.type)) {
+      // Only an input can move its type into alternatives, subject to coversChoices below.
+      const movedToChoices = !output && n.type === undefined && Array.isArray(n.anyOf);
+      if (!movedToChoices && !acceptsTypes(o.type, n.type)) {
         out.push({ surface, kind: "changed type", name, path: p || "/", old: show(o.type), new: show(n.type) });
       }
     } else if (
@@ -1180,7 +1184,8 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
         out.push({ surface, kind: `tightened ${key}`, name, path: p || "/", old: show(o[key]), new: show(n[key]) });
       }
     }
-    if (!under && n.pattern !== undefined && !patternCovers(o.pattern, n.pattern)) {
+    if (output) requireSame("pattern");
+    else if (n.pattern !== undefined && !patternCovers(o.pattern, n.pattern)) {
       out.push({
         surface,
         kind: "changed pattern",
@@ -1205,20 +1210,11 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
     } else if (Array.isArray(n.enum) && o.const === undefined) {
       out.push({ surface, kind: "narrowed enum", name, path: p || "/", old: "(any)", new: show(n.enum) });
     }
-    if (o.const !== undefined && show(o.const) !== show(n.const)) {
-      out.push({ surface, kind: "changed const", name, path: p || "/", old: show(o.const), new: show(n.const) });
-    }
-    if (o.const === undefined && n.const !== undefined && o.enum === undefined) {
-      out.push({ surface, kind: "narrowed to const", name, path: p || "/", old: "(any)", new: show(n.const) });
-    }
-    if (o.$ref !== undefined && o.$ref !== n.$ref) {
-      out.push({ surface, kind: "changed $ref", name, path: p || "/", old: o.$ref, new: n.$ref });
-    }
     const oReq = asSet(o.required);
     for (const r of asSet(n.required)) {
       if (!oReq.has(r)) out.push({ surface, kind: "new required property", name, path: `${p}/${r}` });
     }
-    for (const [trigger, deps] of Object.entries(under ? {} : (n.dependentRequired ?? {}))) {
+    for (const [trigger, deps] of Object.entries(n.dependentRequired ?? {})) {
       if (!triggerPossible(o, trigger)) continue;
       const known = asSet(o.dependentRequired?.[trigger]);
       for (const r of deps) {
@@ -1233,7 +1229,7 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
         }
       }
     }
-    for (const [trigger, schema] of Object.entries(under ? {} : (n.dependentSchemas ?? {}))) {
+    for (const [trigger, schema] of Object.entries(n.dependentSchemas ?? {})) {
       if (!triggerPossible(o, trigger)) continue;
       const old = Object.hasOwn(o.dependentSchemas ?? {}, trigger) ? o.dependentSchemas[trigger] : true;
       if (!covers(old, schema, trigger) && !covers(o, schema, trigger)) {
@@ -1256,20 +1252,44 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
             name,
             path: `${p}/${k}`,
           });
-        } else walk(v, n[key][k], `${p}/${k}`, under);
+        } else walk(v, n[key][k], `${p}/${k}`);
       }
     }
-    for (const key of ["items", "additionalProperties", "not", "contains"]) {
+    for (const key of ["items", "additionalProperties", "contains"]) {
+      // false forbids items altogether. With a cap, matching more items can reject the array.
+      if (
+        (key === "items" && (o.items === false || n.items === false)) ||
+        (key === "contains" && n.maxContains !== undefined)
+      ) {
+        requireSame(key);
+        continue;
+      }
       const before = o[key] ?? (key === "items" || key === "additionalProperties" ? true : undefined);
       if ((before === true && typeof n[key] === "object") || typeof before === "object") {
-        const capped = key === "contains" && n.maxContains !== undefined;
-        walk(before, n[key], `${p}/${key}`, under ?? (capped ? "maxContains" : key === "not" ? key : undefined));
+        walk(before, n[key], `${p}/${key}`);
       }
     }
     if (o.additionalProperties !== false && n.additionalProperties === false) {
       out.push({ surface, kind: "closed additionalProperties", name, path: p || "/" });
     }
-    if (!under && Array.isArray(n.anyOf) && !coversChoices(o, n.anyOf)) {
+    // A missing disjunction can have been replaced by a stricter rule.
+    // Output consumers also depend on the fields of each published alternative.
+    if (Array.isArray(o.anyOf) && !Array.isArray(n.anyOf)) {
+      out.push({ surface, kind: "removed anyOf", name, path: `${p}/anyOf` });
+    } else if (output && Array.isArray(o.anyOf)) {
+      if (n.anyOf.length < o.anyOf.length) {
+        out.push({
+          surface,
+          kind: "fewer anyOf branches",
+          name,
+          path: p || "/",
+          old: String(o.anyOf.length),
+          new: String(n.anyOf.length),
+        });
+      } else {
+        for (const [i, branch] of o.anyOf.entries()) walk(branch, n.anyOf[i], `${p}/anyOf[${i}]`);
+      }
+    } else if (Array.isArray(n.anyOf) && !coversChoices(o, n.anyOf)) {
       out.push({
         surface,
         kind: "tightened anyOf",
@@ -1277,22 +1297,6 @@ export function compareJsonSchemas(oldS, newS, { surface, name, path = "" }) {
         path: `${p}/anyOf`,
         why: "cannot prove the new alternatives cover every old input",
       });
-    }
-    for (const key of ["oneOf", "allOf"]) {
-      if (!Array.isArray(o[key])) continue;
-      if (!Array.isArray(n[key]) || n[key].length < o[key].length) {
-        out.push({
-          surface,
-          kind: `fewer ${key} branches`,
-          name,
-          path: p || "/",
-          old: String(o[key].length),
-          new: String(n[key]?.length ?? 0),
-        });
-      } else
-        o[key].forEach((b, i) => {
-          walk(b, n[key][i], `${p}/${key}[${i}]`, under ?? (key === "oneOf" ? key : undefined));
-        });
     }
   };
   walk(oldS, newS, path);
@@ -1321,8 +1325,7 @@ export async function listMcpTools(createServer) {
 
 /**
  * Additive-only diff of two `{ toolName: { inputSchema, outputSchema? } }` maps. An `outputSchema`
- * that appears passes; one that changes is held to the same rules as the input; one that
- * disappears fails.
+ * may appear. Existing outputs keep the pattern, type and positional branch checks.
  */
 export function compareMcpTools(oldT, newT) {
   const surface = "mcp-schemas";
@@ -1334,10 +1337,12 @@ export function compareMcpTools(oldT, newT) {
     }
     const o = oldT[name];
     const n = newT[name];
-    out.push(...compareJsonSchemas(o.inputSchema, n.inputSchema, { surface, name }));
+    out.push(...compareJsonSchemas(o.inputSchema, n.inputSchema, { surface, name, role: "input" }));
     if (o.outputSchema && !n.outputSchema) out.push({ surface, kind: "removed outputSchema", name });
     else if (o.outputSchema) {
-      out.push(...compareJsonSchemas(o.outputSchema, n.outputSchema, { surface, name, path: "/outputSchema" }));
+      out.push(
+        ...compareJsonSchemas(o.outputSchema, n.outputSchema, { surface, name, path: "/outputSchema", role: "output" }),
+      );
     }
   }
   return out;
