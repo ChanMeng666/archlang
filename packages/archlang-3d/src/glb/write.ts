@@ -4,7 +4,7 @@
  * node per Mesh3D node, named `<kind>:<id>[:<part>]` (its Mesh3D key without the `L<n>/` prefix, so
  * the global key `L<n>/<name>` IS the Mesh3D key), carrying the node's facts in
  * `extras.archlang`. Each primitive has corner normals and float32 positions in metres
- * (µm ÷ 10⁶, relative to a translation for furniture and precision-sensitive nodes), already in glTF axes (X plan x, Y up,
+ * (µm ÷ 10⁶, relative to a shared origin when needed, or a piece's own for furniture), in glTF axes (X plan x, Y up,
  * Z plan y). One material per kind, a floor's per
  * finish and a window's frame and glass apart (`bodyMaterialName`, visual-assets V9), an outdoor
  * surface's per kind and a fence's per style in the colour its node carries (card RM8.3); a T0 piece's
@@ -203,34 +203,22 @@ function* alternatives(nodes: MeshNode[], first: { anchor: number[]; positions: 
   }
 }
 
-/** A cut and its infill must round in the very same coordinate frame, even
- * when only one part needed a retry. Keep the original on ties and record
- * residual loss on each affected node if no single origin works for all. */
-function placements(nodes: MeshNode[]) {
-  const groups = new Map<string | MeshNode, MeshNode[]>();
-  for (const n of nodes) {
-    const host = n.kind === "wall" ? n.id : n.extras.host;
-    const key = typeof host === "string" ? `${n.level}/${host}` : n;
-    const group = groups.get(key);
-    if (group) group.push(n);
-    else groups.set(key, [n]);
-  }
-  const result = new Map<MeshNode, { origin: number[] | undefined; lost: number }>();
-  for (const group of groups.values()) {
-    const n = group[0]!;
-    const origin =
-      n.kind === "furniture" ? n.shells.find((s) => s.positions.length >= 3)?.positions.slice(0, 3) : undefined;
-    let best = assess(group, origin);
-    if (best.first) {
-      for (const candidate of alternatives(group, best.first)) {
-        const trial = assess(group, candidate, best.count);
-        if (trial.count < best.count) best = trial;
-        if (best.count === 0) break;
-      }
+/** Score the whole building together. Walls, roofs and slabs can share
+ * corners even across storeys. Different origins round them differently.
+ * Keep the first minimum and record any residual loss per affected node. */
+function placement(nodes: MeshNode[]) {
+  const piece = nodes[0];
+  const origin =
+    piece?.kind === "furniture" ? piece.shells.find((s) => s.positions.length >= 3)?.positions.slice(0, 3) : undefined;
+  let best = assess(nodes, origin);
+  if (best.first) {
+    for (const candidate of alternatives(nodes, best.first)) {
+      const trial = assess(nodes, candidate, best.count);
+      if (trial.count < best.count) best = trial;
+      if (best.count === 0) break;
     }
-    for (const part of group) result.set(part, { origin: best.origin, lost: best.losses.get(part) ?? 0 });
   }
-  return result;
+  return { origin: best.origin, losses: best.losses };
 }
 
 /** The GLB of `mesh`: same Mesh3D and `generator`, same bytes. */
@@ -298,7 +286,7 @@ export async function writeGlb(mesh: Mesh3D, opts: { generator?: string } = {}):
     return a;
   }
 
-  const placement = placements(mesh.nodes);
+  const building = placement(mesh.nodes.filter((n) => n.kind !== "furniture"));
   const levels = new Map<number, ReturnType<Document["createNode"]>>();
   for (const n of mesh.nodes) {
     let group = levels.get(n.level);
@@ -309,7 +297,8 @@ export async function writeGlb(mesh: Mesh3D, opts: { generator?: string } = {}):
     }
     const name = glbNodeName(n);
     const gmesh = doc.createMesh(name);
-    const { origin, lost } = placement.get(n)!;
+    const { origin, losses } = n.kind === "furniture" ? placement([n]) : building;
+    const lost = losses.get(n);
     // One primitive per material slot, `body` (the kind's material) first; a node without slotted
     // shells (everything but a T0 piece) is one primitive, as before.
     for (const g of slotGroups(n.shells)) {

@@ -13,10 +13,11 @@
   Both commands still count levels with visible nodes from the lowest, even with `view --roof`.
   The combined GLB keeps those roofs.
 - GLB export tries up to 18 local origins if rounding to single precision would flatten or reverse a face.
-  A wall and its windows, doors and trim use the same origin so their common edges stay together.
+  All nodes except furniture share one origin across storeys so adjoining walls, windows and roofs stay together.
   If all candidates lose faces, export keeps the one with the fewest losses. Each affected node records
   `extras.archlang.float32LostFaces`. The `V-GLTF-02` result in `build --json` and `check --json`
-  reports their sum in `facts.float32LostFaces`. Large integer storey numbers use decimal digits in node names.
+  reports their sum in `facts.float32LostFaces`. `build` warns with `W3D_GLB_PRECISION` and the number of faces.
+  With `--strict` it exits 2 with `E3D_STRICT` and writes nothing. Large integer storey numbers use decimal digits in node names.
 - A void flush with a nonrectangular slab or finish leaves it in place and records the missed cut.
   A crossing void is reported and contact from outside is ignored. Short window rails leave room for glass.
   Overlapping roof windows keep the first opening, allowing for rounding along rotated seams.

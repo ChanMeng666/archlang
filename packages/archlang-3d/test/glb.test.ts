@@ -325,7 +325,7 @@ describe("Float32 face preservation (RM9.644)", () => {
         );
       }
     }
-    return { read, error, crosses, minFacing };
+    return { expected, read, error, crosses, minFacing };
   }
 
   const cases = [
@@ -392,29 +392,75 @@ describe("Float32 face preservation (RM9.644)", () => {
     }`;
   }
 
-  it.each([0, 1, 10, 30])("preserves the faces of seeded rotated houses at %i km", async (km) => {
+  // Match vertices by their original integer µm coordinates. Compare all
+  // three decoded coordinates exactly, including the node translation.
+  async function checkHouse(source: string) {
+    const r = adaptPlan(source);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const mesh = buildMesh(r.scene);
+    const doc = await new WebIO().readBinary(await writeGlb(mesh));
+    const nodes = doc
+      .getRoot()
+      .listNodes()
+      .filter((n) => n.getMesh());
+    expect(nodes.map((n) => n.getName())).toEqual(mesh.nodes.map(glbNodeName));
+    const first = new Map<string, { key: string; point: number[] }>();
+    const pairs = new Set<string>();
+    for (const [j, node] of nodes.entries()) {
+      const original = mesh.nodes[j]!;
+      expect(node.getExtras().archlang).not.toHaveProperty("float32LostFaces");
+      const { expected, read, error, minFacing } = readFaces(node, original);
+      expect(minFacing, original.key).toBeGreaterThan(0);
+      // Half a Float32 spacing at 30 km is just under 1 mm. Rebased
+      // houses span less than 16 m and stay within half a micrometre.
+      expect(error).toBeLessThan(node.getTranslation().some((v) => v !== 0) ? 0.0005 : 1);
+      for (const [i, point] of read.entries()) {
+        const corner = expected.slice(3 * i, 3 * i + 3).join(",");
+        const seen = first.get(corner);
+        if (!seen) first.set(corner, { key: original.key, point });
+        else if (seen.key !== original.key) {
+          const pair = `${seen.key} ${original.key}`;
+          pairs.add(pair);
+          expect(point, `${pair} at ${corner}`).toStrictEqual(seen.point);
+        }
+      }
+    }
+    return { nodes, pairs };
+  }
+
+  it.each([0, 1, 10, 30])("preserves faces and shared corners of seeded rotated houses at %i km", async (km) => {
     let seed = 0xdfd6e8ec;
     for (let sample = 0; sample < 12; sample++) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const r = adaptPlan(rotatedHouse(km, (seed * 360) / 2 ** 32));
-      if (!r.ok) throw new Error(r.refusal.message);
-      const mesh = buildMesh(r.scene);
-      const doc = await new WebIO().readBinary(await writeGlb(mesh));
-      const nodes = doc
-        .getRoot()
-        .listNodes()
-        .filter((n) => n.getMesh());
-      expect(nodes.map((n) => n.getName())).toEqual(mesh.nodes.map(glbNodeName));
+      const { nodes, pairs } = await checkHouse(rotatedHouse(km, (seed * 360) / 2 ** 32));
       expect(nodes).toHaveLength(11);
-      for (const [j, node] of nodes.entries()) {
-        expect(node.getExtras().archlang).not.toHaveProperty("float32LostFaces");
-        const { error, minFacing } = readFaces(node, mesh.nodes[j]!);
-        expect(minFacing, node.getName()).toBeGreaterThan(0);
-        // Half a Float32 spacing at 30 km is just under 1 mm. Rebased
-        // houses span less than 16 m and stay within half a micrometre.
-        expect(error).toBeLessThan(node.getTranslation().some((v) => v !== 0) ? 0.0005 : 1);
-      }
+      expect(pairs).toContain("L1/roof:roof L1/wall:w");
     }
+  });
+
+  it("keeps the partition corner where only wall:v used to move", async () => {
+    const { pairs } = await checkHouse(rotatedHouse(30, 298.3744));
+    expect(pairs).toContain("L1/wall:h L1/wall:v");
+    expect(pairs).toContain("L1/wall:v L1/wall:w");
+  });
+
+  it.each([1, 2])("keeps the upper slab and pitched roof flush with a 1 mm jamb on level %i", async (level) => {
+    const storey = (n: number) => `level ${n} {
+      wall id=w exterior thickness 200 { (32900000,0) (32910000,0) (32910000,8000) (32900000,8000) close }
+      ${
+        n === level
+          ? `window on w at 1500 width 1000
+      window on w at 2501 width 1000`
+          : ""
+      }
+      ${n === 2 ? "roof polygon (32899900,-100) (32910100,-100) (32910100,8100) (32899900,8100) ridge x pitch 30 eaves 3000" : ""}
+    }`;
+    const { nodes, pairs } = await checkHouse(`plan "Two" { ${storey(1)} ${storey(2)} }`);
+    expect(pairs).toContain("L1/wall:w L2/slab:slab");
+    expect(pairs).toContain("L2/roof:roof_1:fascia L2/wall:w");
+    const origin = nodes[0]!.getTranslation();
+    expect(origin).not.toEqual([0, 0, 0]);
+    for (const node of nodes) expect(node.getTranslation()).toStrictEqual(origin);
   });
 
   it("shares the cut edges with both windows and a door 32.9 km away", async () => {

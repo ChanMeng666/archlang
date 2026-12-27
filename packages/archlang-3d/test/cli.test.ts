@@ -302,7 +302,7 @@ describe("archlang3d section and elevation (card DS13)", () => {
 });
 
 describe("archlang3d build GLB boundaries (RM9.644)", () => {
-  async function build(source: string, code = 0, lost = 0) {
+  async function build(source: string, code = 0) {
     const dir = mkdtempSync(join(tmpdir(), "a3d-boundary-"));
     try {
       const file = join(dir, "test.arch");
@@ -314,8 +314,8 @@ describe("archlang3d build GLB boundaries (RM9.644)", () => {
       expect(report).toMatchObject(code ? { ok: false, code: "E3D_STRICT" } : { ok: true, verify: { failed: 0 } });
       if (!code) {
         const facts = report.verify.results.find((check: { id: string }) => check.id === "V-GLTF-02").facts;
-        if (lost) expect(facts.float32LostFaces).toBe(lost);
-        else expect(facts).not.toHaveProperty("float32LostFaces");
+        expect(facts).not.toHaveProperty("float32LostFaces");
+        expect(r.err).not.toContain("W3D_GLB_PRECISION");
       }
       if (code) {
         expect(r.err).toContain("E3D_STRICT W3D_FLOOR_OVERLAP");
@@ -343,18 +343,52 @@ describe("archlang3d build GLB boundaries (RM9.644)", () => {
     for (const n of nodes) expect(n.extras).not.toHaveProperty("float32LostFaces");
   });
 
-  it("still writes the file and reports the remaining face count in JSON for two distant 1 mm jambs", async () => {
-    const bytes = await build(
-      `wall id=w exterior thickness 200 { (-33000000,0) (33000000,0) }
-      window on w at 501 width 1000
-      window on w at 65999499 width 1000`,
-      0,
-      12,
-    );
-    const { nodes } = await readGlbNodes(bytes!);
-    expect(nodes.filter((n) => n.extras.float32LostFaces).map((n) => [n.key, n.extras.float32LostFaces])).toEqual([
-      ["L1/wall:w", 12],
-    ]);
+  it.each([false, true])("warns once about lost faces and refuses only under --strict (JSON %s)", async (json) => {
+    const dir = mkdtempSync(join(tmpdir(), "a3d-precision-"));
+    try {
+      const file = join(dir, "long.arch");
+      const output = join(dir, "long.glb");
+      writeFileSync(
+        file,
+        `plan "Long" {
+        wall id=w exterior thickness 200 { (-33000000,0) (33000000,0) }
+        window on w at 501 width 1000
+        window on w at 65999499 width 1000
+      }`,
+      );
+      const args = ["build", file, "-o", output, ...(json ? ["--json"] : [])];
+      const code = "W3D_GLB_PRECISION";
+      expect(buildManifest().d3.diagnosticCodes).toContain(code);
+      for (const strict of [true, false]) {
+        const r = await cli(strict ? [...args, "--strict"] : args);
+        expect(r.code, r.err).toBe(strict ? 2 : 0);
+        expect(r.err.split(code)).toHaveLength(2);
+        expect(r.err).toContain("flattened or reversed 12 faces");
+        if (json) {
+          const report = JSON.parse(r.out);
+          expect(report.ok).toBe(!strict);
+          expect(report.diagnostics).toEqual([
+            { code, severity: "warning", message: expect.stringContaining("12 faces") },
+          ]);
+          expect(report.verify.results).toContainEqual(
+            expect.objectContaining({ id: "V-GLTF-02", facts: expect.objectContaining({ float32LostFaces: 12 }) }),
+          );
+          if (strict) expect(report.code).toBe("E3D_STRICT");
+          else expect(report.verify.warnings).toBe(1);
+        } else expect(r.out).toBe("");
+        if (strict) {
+          expect(r.err).toContain("E3D_STRICT W3D_GLB_PRECISION");
+          expect(() => readFileSync(output)).toThrow(/ENOENT/);
+        } else {
+          const { nodes } = await readGlbNodes(new Uint8Array(readFileSync(output)));
+          expect(nodes.filter((n) => n.extras.float32LostFaces).map((n) => [n.key, n.extras.float32LostFaces])).toEqual(
+            [["L1/wall:w", 12]],
+          );
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("exports decimal level groups and matching node keys including above 10²⁰", async () => {
