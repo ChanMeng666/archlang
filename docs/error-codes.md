@@ -1424,7 +1424,7 @@ let x = a[min(5, len(a) - 1)]   # fixed: clamped against len(a)
 
 **Cause.** An MCP server refuses a source above its byte cap before parsing it: the hosted one because each request has a CPU ceiling, the stdio one (4 MiB) because the syntax tree of a much larger text takes over a gigabyte of memory. The CLI and MCP `link` commands also enforce the Playground limit of 1 MiB (1,048,576 UTF-8 bytes before compression). Above that limit the CLI exits 2 without a link. Local CLI `compile` has no source byte limit. Its work and drawing budgets still apply.
 
-**Fix.** Compile it with the command line, which has no cap: `npx -y @chanmeng666/archlang compile plan.arch`. The stdio MCP server `npx -y @chanmeng666/archlang-mcp` takes up to 4 MiB. Or send a smaller plan.
+**Fix.** For `link`, shorten the UTF-8 source to 1 MiB or less before compression. To compile locally without a source byte limit, run `npx -y @chanmeng666/archlang compile plan.arch`. The stdio MCP server `npx -y @chanmeng666/archlang-mcp` accepts up to 4 MiB for `compile`.
 
 ```arch static
 tools/call compile { source: <more bytes than the host's cap> }   # error on an MCP server, before any compile work

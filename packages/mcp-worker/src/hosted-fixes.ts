@@ -12,9 +12,9 @@
 
 export const HOSTED_REFUSAL_FIXES: Readonly<Record<string, { cli: string; hosted: string }>> = {
   E_INPUT_TOO_LARGE: {
-    cli: "Compile it with the command line, which has no cap: `npx -y @chanmeng666/archlang compile plan.arch`. The stdio MCP server `npx -y @chanmeng666/archlang-mcp` takes up to 4 MiB. Or send a smaller plan.",
+    cli: "For `link`, shorten the UTF-8 source to 1 MiB or less before compression. To compile locally without a source byte limit, run `npx -y @chanmeng666/archlang compile plan.arch`. The stdio MCP server `npx -y @chanmeng666/archlang-mcp` accepts up to 4 MiB for `compile`.",
     hosted:
-      "Compile it with the CLI, which has no cap, or the stdio MCP server, which takes up to 4 MiB, or send a smaller plan.",
+      "Shorten the source. CLI `compile` has no source byte limit. Stdio MCP `compile` accepts up to 4 MiB. CLI and stdio `link` accept up to 1 MiB of uncompressed UTF-8.",
   },
   E_RATE_LIMITED: {
     cli: "Wait a minute and retry, or compile locally, where there is no limit: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`.",
