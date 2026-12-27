@@ -1484,11 +1484,12 @@ function resolveBody(
   const ownerOf = new Map<Diagnostic, Entry>();
   /** The entry a resolved element (local, or carried into plan coordinates) came from. */
   const entryOf = new Map<ResolvedElement, Entry>();
-  const pushDiag = (d: Diagnostic): Diagnostic => {
+  const pushDiag = (d: Diagnostic, bodyFile?: string | null): Diagnostic => {
     chargeSteps(DIAGNOSTIC_STEPS);
     const e = activeEntry;
+    const file = bodyFile === null ? undefined : (bodyFile ?? e?.file);
     const out = e
-      ? stampProvenance(d.span ? { ...d, span: ownedSpan(d.span, { id: planId(e) }) } : d, e.frame, e.file)
+      ? stampProvenance(d.span ? { ...d, span: ownedSpan(d.span, { id: planId(e) }) } : d, e.frame, file)
       : d;
     diagSink.push(out);
     if (activeEntry) ownerOf.set(out, activeEntry);
@@ -1500,8 +1501,8 @@ function resolveBody(
   /** The proven dimension of the value each expression last evaluated to (`ctx.dimOf`, AF10 step
    *  2): at most one entry per expression node of the source, and none in a plan that proves none. */
   const dimsRead = new Map<Expr, Dim>();
-  const evalDiag = (d: Diagnostic): void => {
-    rootCauses.add(pushDiag(d));
+  const evalDiag = (d: Diagnostic, bodyFile?: string | null): void => {
+    rootCauses.add(pushDiag(d, bodyFile));
   };
   /** Bumped by every evaluation that yields the error value (`POISON`), a refused type, a
    *  non-finite number or the stack budget's stand-in: the statement that read it is poisoned. */
