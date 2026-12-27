@@ -69,9 +69,11 @@ needed to recover the counts. Re-tokenizing a plan would miss parts of the reque
 **Older and local records.** Jobs for 29150982395, 29190226656 and 29190294073 (July) returned
 HTTP 410 for logs and listed no remaining artifacts. `eval/g1/baseline-run-29150982395.md`
 preserves four L0 successes (`core-and-shell`, `bungalow`, `sized-wet-room`, `sized-office-mix`)
-without usage. The July figures in `eval/live-baseline.json` and the local Claude summaries in
-`eval/live-runs/2026-10-27-claude-5.md` and `eval/live-runs/2026-11-authorability-remeasure.md`
-also lack per-request counts.
+without usage. The **`note`** in `eval/live-baseline.json` cites the superseded 2026-07-12
+run 29190294073 (23 valid, 14 meeting intent, 3 sound), with no per-request usage. The file's
+current scores are from 2026-11-15, run 43727489713, already counted in the table above.
+The local Claude summaries in `eval/live-runs/2026-10-27-claude-5.md` and
+`eval/live-runs/2026-11-authorability-remeasure.md` also lack per-request counts.
 
 ## The model-authoring briefs
 

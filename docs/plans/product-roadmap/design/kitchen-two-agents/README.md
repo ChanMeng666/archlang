@@ -23,7 +23,7 @@
 
 坏稿把 `clear front` 误写成 `clear frnt`，窗也移了 50 mm，所以抄示例原稿会被查出。删掉这条要求同样算失败。
 
-**版本**　Claude Code 2.1.358，Node 22.24.0，npm 10.9.9。Codex 云端环境中 `codex --version` 报 `codex-cli 0.172.0-alpha.2`，Node 24.22.3，npm 11.19.1。两边都在 Linux 上用示例锁定的 `@chanmeng666/archlang` 1.74.1。
+**版本**　Claude Code 2.1.358，Node 22.24.0，npm 10.9.9。两轮的 Claude 子代理使用同一个模型，本文没有记录模型名。Codex 云端环境中 `codex --version` 报 `codex-cli 0.172.0-alpha.2`，Node 24.22.3，npm 11.19.1。两边都在 Linux 上用示例锁定的 `@chanmeng666/archlang` 1.74.1。
 
 ## 结果
 

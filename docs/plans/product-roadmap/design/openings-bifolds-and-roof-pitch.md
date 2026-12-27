@@ -77,7 +77,12 @@ the length in JSON and paired doors on one row.
 
 **Cost and proof.** In the schedule line change `openings [sizes]` to
 `openings [sizes] [roof_windows]` and append “`roof_windows` adds RW01… tags and rows.” after
-“door/window table.” (+56 units). Extend the schedule modifier vocabulary, parser, plan flags,
+“door/window table.” (+56 units). This wording needs a corresponding change to the
+`schedule` table test in `test/llm-spec-drift.test.ts:86`. Its pattern permits one optional
+lowercase word and cannot match two modifiers or the underscore in `roof_windows`.
+Pin the full `openings [sizes] [roof_windows]` heading and its following colon explicitly,
+keeping the existing checks for every other subject. In `scripts/gen-llm-spec.ts` check
+both modifiers in order against the vocabulary. Extend the parser, plan flags,
 formatter and Plan JSON's dropped-statement record. In `src/opening-schedule.ts` derive tags
 from the projected footprint. Count the same rows for sizing, drawing and sheet fit. Charge
 placement work and drawing primitives before allocation. Check a roof-only sheet, repeated

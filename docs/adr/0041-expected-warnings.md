@@ -50,42 +50,65 @@ room id=bed at (5000,0) size 3000x6000 label "Bedroom"
 Bind to the next element in the same body, across whitespace and comments. Keep the prefix's
 own span separate from the element's span. Read `expect` contextually so `expect()` and
 `expect = …` retain their meanings. Require `reason` followed by a quoted literal
-with at least one non-whitespace character after decoding. Reject `reason ""`, a second
-prefix, a dangling prefix or an ineligible target at the offending token, even in an unused
-component.
+with at least one non-whitespace character after decoding. Reject `reason ""`, a dangling
+prefix or an ineligible target at the offending token, even in an unused component.
+
+**How many prefixes?** The owner could allow a sequence of distinct codes, each with its
+own reason and independent miss check, rejecting duplicates. For the first version I
+recommend rejecting a second prefix. This bounds the work to one expectation per element
+and keeps the annotation short. If two different warnings on the same element are intentional,
+the author cannot pass strict validation while both remain.
 
 **Which warnings qualify?** Prefer an exact lookup in `LINT_CODE_CATEGORIES`.
 Admit `suspicious`, `style` and `pedantic` warnings. Reject `E_ROOM_SIZE` and
 `W_DIM_TEXT_MISMATCH` (a `correctness` warning even though its layer is `drafting`).
 Reject unknown codes, wildcards and compile warnings such as `W_ROOM_OVERLAP`. Accepting
 uncategorized warnings would bypass the category check. Check severity again when matching.
-An invalid declaration is a source error and cannot generate a miss.
+Also reject a code with no eligible element to attach it to. For example, `W_NO_ENTRANCE`
+is `suspicious` but concerns the plan or storey as a whole. No room owns it. Reject that
+prefix as a source error even when the warning fires. An invalid declaration cannot
+generate a miss.
 
 ### Which occurrence counts
 
-**Once per statement or per expansion?** Prefer one check per expanded element. Matching by
-source span alone would let one instance answer for all its siblings. Reject prefixes on
-`component`, `place`, `for`, `level` and group statements such as `walls from rooms`. A
-prefix on the group could also cover elements added later.
+**Once per statement or per expansion?** Follow the unit in which the rule reports.
+For rules that report on individual elements, check each expanded element independently.
+A shared source span alone would let one instance answer for all its siblings. Reject
+prefixes on `component`, `place`, `for`, `level` and group statements such as `walls from rooms`.
+A prefix on the group could also cover elements added later.
 
 | Where the prefix is written | Result under the proposal |
 | --- | --- |
 | Before one room | Only a finding raised on that room can match. Another room with the same label or an empty label has its own result. |
 | Inside a `component`, before its room | Each call checks its own room. An unused definition creates no checks. |
 | Inside that component, placed twice as `west` and `east` | If only `west.bed` warns, mark that warning and report one miss for `east.bed`. If both warn, mark both. To annotate just one, give it a separate statement. |
-| Inside `for i in 0..3`, before its element | If only iterations 0 and 2 warn, mark two warnings and report one miss for iteration 1. An empty range creates no checks. |
+| Inside `for i in 0..3`, before a room | If only iterations 0 and 2 warn, mark two warnings and report one miss for iteration 1. An empty range creates no checks. |
 
-Match by code and the **primary element** recorded when the rule raises the finding. Carry the
-source file, statement, storey and expansion identity through resolution, including nested
+For these rules match by code and the **primary element** recorded when the rule raises the
+finding. Carry file, statement, storey and expansion identity through resolution, including nested
 placements and loop iterations. Keep that identity across rotation and reflection. A related
 element, shared span, label or quoted hint is insufficient. Leave a finding with no unique
 owner unmarked.
 
-**One or all?** Prefer the first matching warning in rule emission order. Marking every match
-would let a second defect on the same element pass strict validation. Index declarations by
-owner and code, then visit each finding and each outstanding declaration once. Charge each
-expanded record to the step budget before allocation. Share the source reason and keep match
-state local to the lint run, off the cached parse tree.
+**Dimensions in a loop.** The two lint codes that coalesce reports by source statement
+are `W_DIM_INSIDE` and `W_DIM_OVERLAP` (`ONCE_PER_PLACEMENT_CODES` and `reportKey` in
+`src/lint/rules/dims.ts`). For these codes, check once per code, file, statement span,
+storey and named instance path. Iterations and bare calls sharing that key form one group.
+An empty group creates no check. Three dimensions from one loop give one match if the
+rule reports once, or one miss if it stays silent. Placing that loop twice gives two
+independent groups. For overlap, only the later statement that receives the warning can
+match. Collisions between copies of the same statement cannot raise this code.
+
+Use the same set of codes as `reconcileSharedFixes` in `src/lint.ts`. The other shared
+statement checks for door, stair and furniture edits govern fixes, leaving the individual
+findings in the report. Even `W_DIM_TEXT_MISMATCH` reports per element and is ineligible
+on category grounds.
+
+**One or all?** Within each reporting unit prefer the first matching warning in rule
+emission order. Marking every match would let a second defect pass strict validation.
+Index declarations by unit and code, then visit each finding and each outstanding
+declaration once per ruleset. Charge each expanded record to the step budget before
+allocation. Share the source reason and keep match state off the cached parse tree.
 
 ## What consumers see
 
@@ -97,18 +120,49 @@ along with the warning's span, severity, code, message, fixes and position. Show
 human output too. Omit `expectation` on every other diagnostic.
 
 **How should a miss count?** Recommend `W_EXPECT_UNFULFILLED` at the prefix, naming the
-requested code and identifying the expansion. Append one per miss in expansion order. If
+requested code and identifying the reporting unit. Append misses in expansion order. If
 the bedroom gains a south-facing window, the author can clear the miss by removing the
 obsolete prefix. Classify the miss as `correctness` so it cannot itself be expected.
 Prefer the `drafting` layer and stage for this annotation. A `validity` warning would cap
 the taste score for a stale note alone.
 
-**When to match?** Prefer matching on each complete lint run before stage or display
-filters. Matching on displayed results would turn a hidden warning into a miss. A completed
-run with no match warns even if the rule recorded a coverage skip. Preserve the skip. An
-error that prevents lint from running produces no misses. With `--profile`, match the
-default and profile runs independently. Use the reported run for the strict verdict and
-retain the existing ranking of default and profile findings for `next`.
+**What if `finish` removes the warning?** The never-worse check in `src/furnish.ts`
+excludes every drafting code through `NOT_GATED_DRAFTING`. Under the proposed layer it
+can accept a change that removes the last matching finding and leaves the prefix behind.
+The input could pass `--strict` and the result fail on `W_EXPECT_UNFULFILLED`. Revalidate
+the result and let the author decide whether to remove the prefix. A `validity` miss
+would enter both the never-worse check and the score cap.
+
+### When only a profile warns
+
+In `examples/two-bed.arch`, the UK residential profile reports `W_ROOM_TOO_SMALL` on
+the second bedroom against `minDoubleBedroomAreaM2` (11.5 m² net). The default sets that
+threshold to `null`. The same code can also come from a generic or per-use area limit
+(`src/lint/rules/per-room.ts`). The code alone cannot identify a profile, and the source
+form names none. The owner has two options.
+
+1. **Check each run independently.** This avoids extra lint passes, but the default reports a miss
+   even when `--profile uk-residential-advisory` finds the expected warning. Default
+   `next` can ask to remove the prefix, `at_stage.clean` is false at drafting, and both
+   `validate --strict` and `compile --strict` fail without a profile.
+2. **Accept a match in any built-in ruleset (recommended).** A prefix predicts that this
+   code will fire on this unit somewhere among the default and named rulesets. Mark the
+   warning in each run that emits it. In a silent run, a match elsewhere produces neither
+   a warning nor a miss. Thus the bedroom expectation alone leaves default strict checks
+   and stage progress clear, and neither run offers it as `next`. If no ruleset reports
+   it, emit one miss for that unit, even when several profiles were consulted. The trade-off
+   is that a different profile can keep a stale reason alive after the intended one stops
+   warning.
+
+For option 2, consult other rulesets only for unresolved expectations. Reuse complete
+results and run each remaining ruleset at most once per plan, with expectation processing
+disabled in those probes. Budget the work before each pass. Match before stage and display
+filters. A coverage skip is still visible and cannot satisfy an expectation. An error that
+prevents lint from running produces no misses. Probe findings never enter the caller's
+diagnostics, scoring or evaluation. Use the reported run for the strict verdict and rank
+the remaining default and selected profile findings as today.
+
+### Effects on callers
 
 | Consumer | Effect of a match |
 | --- | --- |
@@ -154,7 +208,7 @@ diagnostics must agree. Lint may differ only by the specified marks and miss war
 so **193** are available. This candidate bullet under Scripting costs 165 including its final LF.
 
 ```text
-- `expect <CODE> reason "…"` before an element marks one lint warning per copy (except `correctness`). Misses warn. `next` skips matches. Score and eval count them.
+- `expect <CODE> reason "…"` before an element marks one matching lint warning (except `correctness`). Misses warn. `next` skips matches. Score and eval count them.
 ```
 
 In the `--strict` example, replacing `ship-gate: fails on warnings too` with

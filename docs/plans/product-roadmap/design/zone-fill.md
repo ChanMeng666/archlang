@@ -55,11 +55,12 @@ Append the zone rows after existing entries in first zone declaration order on e
 Keep material rows and their normal pattern swatches ([RM-D215](../rulings.md#rm-d215)).
 A zone row pairs a solid, outlined swatch with the first declaration's label. Use
 `writtenLabel` with the dotted path as fallback for an absent or empty label. Clip the
-name to `charsIn(LEGEND_NAME)` (17 Latin cells) with the table's `clip` and escape it as
-usual. Key each row by `(zone, path)` within its page, separate from material and
-`sheet text` keys. Equal colours, labels or clipped names never merge paths. There is no row
-for a parent with only child-owned surfaces. With no legend request, or in `drawingOnly`,
-keep the colour on the plan and omit the legend. A schedule is optional throughout.
+name to `charsIn(LEGEND_NAME)` (17 Latin cells) with the table's `clip` rules below.
+Any shortened name ends in `...` within that width. Escape the result as usual. Key each
+row by `(zone, path)` within its page, separate from material and `sheet text` keys. Equal
+colours, labels or clipped names never merge paths. There is no row for a parent with only
+child-owned surfaces. With no legend request, or in `drawingOnly`, keep the colour on the
+plan and omit the legend. A schedule is optional throughout.
 
 SVG, PNG and PDF use the same flat paint. DXF keeps its ByLayer colours, material hatches,
 swatch outlines and names, so it cannot convey the RGB distinction. Text and 3D gain no
@@ -206,11 +207,19 @@ For `Z` paths and `E` resolved elements this takes `2Z + E` visits and at most `
 new legend entries per derivation. `K` cannot exceed the number of outdoor
 surfaces (at most 5,000 per storey). Empty zones still cost work. Charge each visit,
 path segment and string unit processed, and each new index or list item **before**
-allocation against `MAX_EVAL_STEPS` (5,000,000, `E_STEP_LIMIT`). Pass at most the first
-64 UTF-16 units to `clip` (enough for 17 cells even with two joining marks per letter),
-then escape the clipped text. Never scan all surfaces for each zone. In the 5,000-rectangle case
-expect 15,000 visits and 5,000 entries. Test the step meter and actual Scene node count
-on that input and at both drawing-limit boundaries.
+allocation against `MAX_EVAL_STEPS` (5,000,000, `E_STEP_LIMIT`). Never scan all surfaces
+for each zone. In the 5,000-rectangle case expect 15,000 visits and 5,000 entries. Test
+the step meter and actual Scene node count on that input and at both drawing-limit boundaries.
+
+**Legend text.** Read up to 64 Unicode code points per name, advancing by whole characters
+(at most 128 UTF-16 units). Compare the consumed offset with the original length to remember
+whether more text follows. Avoid materialising the full name as an array. If the scan stopped
+early **or** the prefix exceeds 17 cells, take the overflow path of `clip` in
+`src/sheet-tables.ts` once. Reserve three cells for `...`, use `fitEnd` and `cutAt` on the
+remaining 14 cells to avoid splitting a surrogate pair, then append the marker. A shortened
+prefix that fits still needs the marker. Test an astral character across the old 64-unit
+boundary, one straddling the width cut, a long run of combining marks and an exact 17-cell
+name. The last stays intact.
 
 **Spec size.** At `c46b0d14a`, `spec.llm.md` is 29,806 UTF-16 units. The strict
 `< 30,000` gate leaves 193. These two proposed rendered lines replace the existing

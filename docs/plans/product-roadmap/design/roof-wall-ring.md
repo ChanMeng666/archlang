@@ -147,10 +147,38 @@ change opening hosts. Keep `RRoof._follows` and `hostWallId` for a single host. 
 all authored ids in the roof's `depends.elements[].on` (sorted) and keep the ordered
 hosts separately. Pointing at the first wall alone would give downstream readers an open line.
 
-Audit the single-host reads in `src/analyze/` (dependencies, placement, headroom,
-carried roofs and valleys), opening and conflict lint, lift clearance, ridge overlays
-and the 3D adapter. Carry the circuit across storeys as one support. Track every id
-through formatting, rename and placement. Keep openings on their original walls.
+Use one test for whether a roof follows walls, covering both the single id and the
+ordered list. Use membership for a question about a particular wall and the assembled
+centreline for a question about the enclosed floor. The roof's own `ring` is the
+projected outline, which includes the overhang. Keep openings on their original walls.
+
+The repository search for `_follows` and the public `hostWallId` at `af72b6173` gives
+these changes for implementation. Line numbers refer to that revision.
+
+| Reader or writer | What to carry |
+| --- | --- |
+| `src/ast.ts`, `src/elements/roof.ts:226,1181,1227,1315`, `src/ir/types.ts:920`, `src/statement-print.ts:339` | Keep each reference and span for rename, print in traversal order and namespace every member on transform. Preserve the single-wall path. |
+| `src/ir.ts:2656,2685–2687` | Include every named and resolved wall in the dependency walk, including the checks for a refused wall. An error in the last member must reach the roof. |
+| `src/analyze/depends.ts:420`, `src/analyze/placement-written.ts:595` | Expose the full set in `on` and preserve the written order for placement. Reserve the cost of the ordered hosts before optional detail so a budget omission of `on` cannot lose the support. Never emit a partial ring. |
+| `src/impact.ts:1795–1796`, `src/analyze/keep-facts.ts:748`, `src/cli/commands-analyze.ts:361` | Follow every host in keep facts. Count the roof once in the CLI's linked elements even when `on` is omitted. In impact, emit one `host` edge per member and exclude those ids from `on` edges. |
+| `src/id-deltas.ts:95`, `src/impact-geometry.ts:141–142` | Use the same test for wall support in the comparison key and its explanation. Switching from one wall to several retains support. Switching to a polygon loses it. |
+| `src/analyze/carried-roof.ts:207`, `src/analyze/headroom.ts:439,455–456`, `src/analyze/roof-valleys.ts:922,927` | Carry one closed support across storeys. Use it for bearing, lining, corners and valley joins. Replace the single half-thickness with the value at the relevant edge, including downstream in `src/analyze/stair-plain-roof.ts`. |
+| `src/lint/roofs-above.ts:47,124`, `src/describe/lift-headroom.ts:134` | Recognise the circuit both when checking whether a roof could carry up after a budget stop and when including this storey's own roof over stairs. Bound lift clearance by the supporting circuit. |
+| `src/lint/rules/opening-head.ts:525–565`, `src/lint/rules/roof-conflict.ts:143` | Check opening hosts against all members of both roofs at a junction. Use the full circuit for inside tests and compare complete centrelines for shared support. Sharing one wall is insufficient. |
+| `src/overlays/headroom.ts:171`, `src/overlays/ridge-line.ts:120` | Label the roof as an overhang and intersect the ridge with the listed walls. Keep unrelated walls out of the cut. |
+
+In `packages/archlang-3d/src/`, `adapter/adapt.ts:153` reads the public dependency
+report. Pass the ordered hosts through `scene3d/build.ts` (`roofWalls` and plane rebuilds),
+`scene3d/roof.ts`, `scene3d/types.ts` and `scene3d/validate.ts`. Validate each member on
+its storey. Use all members for flat roof support in `mesh/flat-roof.ts:97,190,211` and
+the wing's wall face in `mesh/roof.ts:892`. A missing scalar id alone must never send a
+listed roof down the polygon path.
+
+Keep the single-host controls in `test/headroom-ridge-line.test.ts`, `test/roof-planes.test.ts`,
+`test/roof-storeys.test.ts`, `test/roof-valleys.test.ts` and `test/wall-status.test.ts`.
+Add a listed ring whose last wall changes and check its impact chain, the upper-storey
+stair and lift, the ridge and the 3D support. Compare a polygon with the same outline
+to catch a mistaken test for support.
 
 Index walls once per storey when a list is present. Charge the index, each reference,
 segment, offset and emitted dependency before allocation. Try at most two linear
