@@ -425,7 +425,7 @@ const LEADS_ON = Math.cos((75 * Math.PI) / 180);
 function bareEnds(o: Opening, t: number, head: number, walls: BoxTree<Body>): [string | null, string | null] {
   const f = jambFrame(o);
   if (!f) return [null, null];
-  const sector = cutSector(o.cut, o.jambs, o.centre);
+  const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm);
   const [j0, j1] = o.jambs;
   /** At jamb `k`: the way out of the opening along the wall, and the `+v` side across it. */
   const axes = (k: 0 | 1): { out: Pt; side: Pt } => {
@@ -494,6 +494,8 @@ function bareEnds(o: Opening, t: number, head: number, walls: BoxTree<Body>): [s
   };
   const end = (k: 0 | 1): string | null => {
     if (at(k, MM, 0).length === 0) return "no wall";
+    // A curved wall bends into the side probes of a straight reveal. Its own return carries the lining.
+    if (o.jambForm === "parallel") return null;
     const reach = t / 2 + FACE_UM;
     // A side a little off square starts a little further on there than at the jamb.
     const within = reach * LEADS_ON + MM;
@@ -864,7 +866,7 @@ function planDoor(
   const tm = t / MM;
   const kind = o.kind;
   const door = kind === "door";
-  const sector = cutSector(o.cut, o.jambs, o.centre);
+  const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm);
   // No trim where it cannot stand: a cut another opening's overlaps, or a door on a curved host,
   // whose closed leaf is the chord between its jambs (inside the arc's lining).
   const blocked = cutOverlap(o, cuts);
@@ -1089,7 +1091,7 @@ function planWindow(
     });
     return { kind: "none", result };
   }
-  const sector = cutSector(o.cut, o.jambs, o.centre);
+  const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm);
   const ends = sector ? null : cutEnds(o, f.w);
   const hasSill = o.sill > 0;
   const zs = e + o.sill;

@@ -129,6 +129,7 @@ export interface Wall {
 export type DoorKind = "hinged" | "sliding" | "barn" | "bifold" | "pocket" | "garage" | "double" | "glazed_sliding";
 
 export interface Opening {
+  jambForm?: "parallel" | "radial";
   id: string;
   source: Source;
   kind: "door" | "window" | "opening";

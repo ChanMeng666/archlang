@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Curved walls now give hinged doors, double doors and cased openings parallel jambs the specified width apart. A doorway too wide to cross the inner face reports the maximum width (#2500).
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

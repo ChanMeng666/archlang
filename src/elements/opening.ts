@@ -2,6 +2,7 @@
  *  the host wall (no door leaf, no glazing) that still connects the two spaces. The clauses
  *  after the placement come in any order (`src/clause-order.ts`). */
 
+import { doorwayJambs } from "./curved-jambs.js";
 import { noteIdUse } from "../id-spans.js";
 import type { Point, OpeningNode } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
@@ -58,7 +59,7 @@ function drawOpening(op: ROpening, curved: boolean): SceneNode[] {
   const nodes: SceneNode[] = [];
   nodes.push({
     layer: "openings",
-    prim: (curved ? openingCover(seg, op.at, op.width) : null) ?? { t: "polygon", pts: cover },
+    prim: (curved ? openingCover(seg, op.at, op.width, op.jambs) : null) ?? { t: "polygon", pts: cover },
     paint: { fill: "none" },
   });
   // No head/lintel line. A cased opening used to draw one dashed line at each wall
@@ -160,6 +161,7 @@ export const opening: ElementDef = {
         at,
         width,
         host,
+        ...doorwayJambs(host, width, ctx, n.span),
         ...heights(host),
         span: n.span,
         ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
@@ -184,7 +186,16 @@ export const opening: ElementDef = {
       });
     }
     const host = ctx.hostSegment(at, n.wall);
-    return { kind: "opening", id, at, width, host, ...heights(host), span: n.span };
+    return {
+      kind: "opening",
+      id,
+      at,
+      width,
+      host,
+      ...doorwayJambs(host, width, ctx, n.span),
+      ...heights(host),
+      span: n.span,
+    };
   },
 
   bounds: () => [],
@@ -203,7 +214,7 @@ export const opening: ElementDef = {
   /** On a curve, the tangent rectangle: what the label, tag and north-arrow passes read (card ARC-W1). */
   annotationFootprint(resolved): SceneNode[] | undefined {
     const op = resolved as ROpening;
-    return op.host && openingCover(op.host, op.at, op.width) ? drawOpening(op, false) : undefined;
+    return op.host && openingCover(op.host, op.at, op.width, op.jambs) ? drawOpening(op, false) : undefined;
   },
   /**
    * A block at the opening's centre, in the frame of its wall, so a CAD file counts and finds the

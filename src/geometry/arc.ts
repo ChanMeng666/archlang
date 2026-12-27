@@ -412,11 +412,21 @@ export interface ArcOpeningSpan {
   th1: number;
 }
 
+// Width is a chord at every radius for parallel jambs, a centreline arc length for radial ones.
+export type JambForm = "parallel" | "radial";
+
+export function jambHalf(arc: Arc, width: number, form?: JambForm, rho = arc.r): number {
+  return form === "parallel" ? Math.asin(Math.min(1, width / (2 * rho))) : Math.min(Math.PI, width / 2 / arc.r);
+}
+
+export const jambsFit = (arc: Arc, width: number, thickness: number, form?: JambForm): boolean =>
+  form !== "parallel" || width < 2 * arc.r - thickness;
+
 /** {@link ArcOpeningSpan} of an opening `width` wide at `at` on a wall along `arc`. */
-export function arcOpeningSpan(arc: Arc, at: Point, width: number): ArcOpeningSpan {
+export function arcOpeningSpan(arc: Arc, at: Point, width: number, half0?: number): ArcOpeningSpan {
   const dir = arc.sweep >= 0 ? 1 : -1;
   const thc = Math.atan2(at.y - arc.center.y, at.x - arc.center.x);
-  const half = Math.min(Math.PI, width / 2 / arc.r);
+  const half = half0 ?? Math.min(Math.PI, width / 2 / arc.r);
   return { center: arc.center, r: arc.r, dir, thc, half, th0: thc - dir * half, th1: thc + dir * half };
 }
 

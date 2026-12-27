@@ -163,6 +163,8 @@ export interface Opening {
    * window (open between {@link sill} and {@link head}).
    */
   kind?: "door" | "window" | "opening";
+  /** Jamb direction on a curved host. */
+  jambs?: import("../geometry/arc.js").JambForm;
   /** The opening element's own id, so a consumer can join this back to `describe()`. */
   ownerId?: string;
   /** Bottom of the opening above this storey's floor, in mm. `0` for a door and a cased
@@ -447,6 +449,8 @@ export interface RRoom extends RBase {
 }
 export interface RDoor extends RBase {
   kind: "door";
+  /** Jamb direction on a curved host. */
+  jambs?: import("../geometry/arc.js").JambForm;
   at: Point;
   width: number;
   hinge: DoorHinge;
@@ -575,6 +579,7 @@ export interface WindowCorner {
   with?: string;
 }
 export interface RWindow extends RBase {
+  jambs?: "radial";
   kind: "window";
   at: Point;
   width: number;
@@ -624,6 +629,8 @@ export interface RWindow extends RBase {
 }
 export interface ROpening extends RBase {
   kind: "opening";
+  /** Jamb direction on a curved host. */
+  jambs?: import("../geometry/arc.js").JambForm;
   at: Point;
   width: number;
   host: WallSegment | null;

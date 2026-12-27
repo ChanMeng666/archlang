@@ -591,6 +591,7 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
         sill: el.kind === "opening" ? 0 : (el.sill ?? 0),
         head: el.head,
         ...(wall ? hostedSegment(el, wall) : {}),
+        ...(el.jambs ? { jambs: el.jambs } : {}),
       });
     }
   }

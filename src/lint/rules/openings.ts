@@ -151,7 +151,7 @@ const unitOf = (v: Point): Point | null => {
 export function onRun(el: Hosted, order: number, seg = el.host): OnRun | null {
   if (!seg) return null;
   if (seg.arc) {
-    const span = arcOpeningVoid(seg.arc, el.at, el.width, seg.thickness);
+    const span = arcOpeningVoid(seg.arc, el.at, el.width, seg.thickness, el.jambs, true);
     return span ? { el, order, seg, lo: span[0], hi: span[1] } : null;
   }
   const u = unitOf(sub(seg.b, seg.a));
@@ -778,6 +778,7 @@ export const openingAtJunction: LintRule = {
       // jamb: there is no sliver of wall to carry anything, because there is no wall there at
       // all (a hall that opens its full width into a room). A door's frame, or a window's,
       // still needs a nib, so only a leaf-less opening is excused, and only at 0 mm.
+      const scale = narrowScale(o);
       const short = (nib: number): boolean => nib < need - EPS && !(o.el.kind === "opening" && nib <= FLUSH_MM);
       const inside = mine.filter((j) => j.lo < o.hi - EPS && j.hi > o.lo + EPS);
       let left: { j: Junction; nib: number } | null = null;
@@ -801,11 +802,11 @@ export const openingAtJunction: LintRule = {
         if (inside.includes(j)) continue;
         if (j.hi <= o.lo + EPS) {
           if (pier(j, true)) continue;
-          const nib = Math.max(0, o.lo - j.hi);
+          const nib = scale * Math.max(0, o.lo - j.hi);
           if (short(nib) && (!left || nib < left.nib)) left = { j, nib };
         } else {
           if (pier(j, false)) continue;
-          const nib = Math.max(0, j.lo - o.hi);
+          const nib = scale * Math.max(0, j.lo - o.hi);
           if (short(nib) && (!right || nib < right.nib)) right = { j, nib };
         }
       }
@@ -1067,6 +1068,10 @@ function overlapCandidates(ctx: LintContext, all: readonly OnRun[], min: number)
 }
 
 /** `q`'s span in `p`'s along-run coordinates (the two are on one run). */
+function narrowScale(o: OnRun): number {
+  return o.el.jambs === "parallel" && o.seg.arc ? 1 - o.seg.thickness / (2 * o.seg.arc.r) : 1;
+}
+
 function alongOf(p: OnRun, q: OnRun): { lo: number; hi: number } {
   if (sameSeg(p.seg, q.seg)) return { lo: q.lo, hi: q.hi };
   const u = unitOf(sub(p.seg.b, p.seg.a))!;
@@ -1177,7 +1182,8 @@ export const openingOverlap: LintRule = {
         const earlier = all[i]!;
         if (!onOneRun(ctx, later.seg, earlier.seg)) continue;
         const e = alongOf(later, earlier);
-        const overlap = Math.min(later.hi, e.hi) - Math.max(later.lo, e.lo);
+        const overlap =
+          Math.min(narrowScale(later), narrowScale(earlier)) * (Math.min(later.hi, e.hi) - Math.max(later.lo, e.lo));
         if (overlap <= EPS && -overlap >= min - EPS) continue;
         // Two hinged leaves closing onto one shared latch jamb are ONE double door, which is how
         // the language draws a pair (`isDoubleDoorPair`, the rule `W_SWING_OBSTRUCTED` exempts).

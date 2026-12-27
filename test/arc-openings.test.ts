@@ -5,7 +5,7 @@
  * The bug: a window on an `arc` segment was drawn as straight lines along the tangent at its centre,
  * so its jambs stood off the curve by about `hw² / 2R` (170 mm for a 1600 mm window on a 1900 mm
  * bay, more than half the 250 mm wall) and a door's leaf hung off the jamb by the same. Now every
- * line along the wall is a concentric arc, every jamb radial and on the joinery's own cut
+ * line along the wall is a concentric arc, every window jamb radial and on the joinery's own cut
  * (`arcOpeningSpan`, the span `openingCut` severs), and a door's leaf is DRAWN hinged on a jamb of the
  * cut. Card ARC1b moved the model onto the same jambs: the swing lint, the symmetry facts, `repair()`
  * and the 3D package read (`doorSwing`/`doorLeaves`) IS the drawn leaf. The annotation passes still
@@ -307,8 +307,21 @@ suite("a door on a curve hangs on the cut's jambs, drawn and measured alike (car
     const els = resolvePlan(src).ir!.elements;
     const door = els.find((e): e is RDoor => e.kind === "door" && e.id === id)!;
     const wall = els.find((e): e is RWall => e.kind === "wall" && e.id === door.host!.wallId)!;
-    const cut = openingCut(wall, { at: door.at, width: door.width }, new PointInterner())!;
-    const mids = cut.flatMap((e) => (e.t === "line" ? [{ x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }] : []));
+    const cut = openingCut(wall, door, new PointInterner())!;
+    const arc = door.host!.arc!;
+    const mids = cut.flatMap((e) => {
+      if (e.t !== "line") return [];
+      // Intersect the jamb segment with the centreline independently of the door drawing.
+      const dx = e.b.x - e.a.x,
+        dy = e.b.y - e.a.y;
+      const len = Math.hypot(dx, dy);
+      const x = e.a.x - arc.center.x,
+        y = e.a.y - arc.center.y;
+      const foot = -(dx * x + dy * y) / len;
+      const delta = Math.sqrt(arc.r ** 2 - ((dx * y - dy * x) / len) ** 2);
+      const u = [foot - delta, foot + delta].find((v) => v >= 0 && v <= len)! / len;
+      return [{ x: e.a.x + u * dx, y: e.a.y + u * dy }];
+    });
     return { door, mids, arc: door.host!.arc! };
   };
   /** The drawn swings: each `arc` on the doors layer, centred on its hinge, from the leaf's tip to the far jamb. */
@@ -351,7 +364,7 @@ suite("a door on a curve hangs on the cut's jambs, drawn and measured alike (car
       const s = door.hinge === "left" ? -1 : 1;
       const tangentHinge = { x: door.at.x + d.x * s * (door.width / 2), y: door.at.y + d.y * s * (door.width / 2) };
       expect(dist(leaf!.hinge, tangentHinge)).toBeGreaterThan(1);
-      expect(leaf!.radius).toBeLessThan(door.width);
+      expect(leaf!.radius).toBeCloseTo(door.width, 8);
     });
   }
 
@@ -372,13 +385,18 @@ suite("a door on a curve hangs on the cut's jambs, drawn and measured alike (car
     expect(Math.abs(u.x * v.y - u.y * v.x) / Math.hypot(u.x, u.y)).toBeLessThan(EPS);
   });
 
-  it("a door wider than its span can close draws the model's leaf, never a degenerate one", () => {
-    // 3000 mm on a 400 mm drum: the span's half-angle caps at π and the jambs meet.
-    const src = drum("  door id=d on drum at 20% width 3000", "", 250, 400);
-    const swings = drawnSwings(src);
-    expect(swings.length).toBeGreaterThan(0);
-    for (const sw of swings) expect(sw.r).toBeGreaterThan(1);
-  });
+  for (const kind of ["door", "opening"]) {
+    it(`${kind} must cross the inner circle, even at the last millimetre`, () => {
+      const plan = (w: number) =>
+        drum(`  ${kind} on drum at 20% width ${w}`, "", 200, 1000).replace("grid 50", "grid 0");
+      for (const width of [1800, 1801]) {
+        const d = compile(plan(width)).diagnostics.find((d) => d.code === "E_ARC_DOORWAY_WIDTH");
+        expect(d?.span).toBeDefined();
+        expect(d?.message).toContain("width 1799");
+      }
+      expect(compile(plan(1799)).errors).toEqual([]);
+    });
+  }
 
   it("the door's and the cased opening's covers are the cut's sector, concentric", () => {
     const src = drum("  door id=d1 on drum at 10% width 1000\n  opening id=o1 on drum at 40% width 1200");

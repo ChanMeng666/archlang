@@ -375,7 +375,13 @@ const TAU = 2 * Math.PI;
 /** `x` mod 2π, in [0, 2π). */
 const mod2pi = (x: number): number => ((x % TAU) + TAU) % TAU;
 
-export function cutSector(cut: readonly Pt[], jambs: readonly [Pt, Pt], centre: Pt): CutSector | null {
+export function cutSector(
+  cut: readonly Pt[],
+  jambs: readonly [Pt, Pt],
+  centre: Pt,
+  form?: "parallel" | "radial",
+): CutSector | null {
+  if (form === "parallel") return null;
   const ring = clean(cut);
   if (!ring || ring.length <= 4) return null;
   const n = ring.length;
