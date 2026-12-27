@@ -740,7 +740,7 @@ describe("ci.yml and the proof agree", () => {
     expect(checkNames(jobs.get("bench") as Job)).toEqual(INFORMATIONAL_JOBS);
   });
 
-  it("no gating step is lenient: the only `continue-on-error` steps are the fail-open proof, push range and early Windows pick, the bench comment and the durations upload", () => {
+  it("no gating step is lenient: the only `continue-on-error` steps are the fail-open proof, push range and early Windows pick, the bench comment and the duration and flaky case uploads", () => {
     const lenientSteps = [...jobs.values()].flatMap((j) =>
       j.steps.filter((s) => s["continue-on-error"] !== undefined).map((s) => `${j.id}: ${s.name ?? s.uses}`),
     );
@@ -751,6 +751,9 @@ describe("ci.yml and the proof agree", () => {
       "changes: Check out the push scripts",
       "changes: Classify the changed paths",
       "changes: Did a train PR's full run already prove this commit?",
+      "e2e-docs-shard: Upload flaky cases",
+      "e2e-playground-chromium: Upload flaky cases",
+      "e2e-playground-engines: Upload flaky cases",
       "node-22-tests: Upload the shard's per-file durations",
     ]);
     // The classification is lenient on a push only: a PR's failed classification still fails `changes`.

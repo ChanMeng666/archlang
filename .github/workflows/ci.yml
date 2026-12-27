@@ -1230,6 +1230,7 @@ jobs:
 
       - name: Upload flaky cases
         if: ${{ always() && env.FULL_CI == 'true' }}
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-flaky-chromium-${{ matrix.shard }}-${{ github.run_attempt }}-${{ steps.flakes.outputs.count }}
@@ -1369,6 +1370,7 @@ jobs:
 
       - name: Upload flaky cases
         if: ${{ always() && env.FULL_CI == 'true' }}
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-flaky-engines-${{ github.run_attempt }}-${{ steps.flakes.outputs.count }}
@@ -1710,6 +1712,7 @@ jobs:
 
       - name: Upload flaky cases
         if: ${{ always() && env.FULL_CI == 'true' }}
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-flaky-docs-${{ matrix.shard }}-${{ github.run_attempt }}-${{ steps.flakes.outputs.count }}

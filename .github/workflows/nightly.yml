@@ -690,6 +690,8 @@ jobs:
     needs: e2e-prod
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read

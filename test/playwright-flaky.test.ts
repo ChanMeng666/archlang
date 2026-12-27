@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { zipFiles } from "../packages/mcp/scripts/build-mcpb.js";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { findFlaky, main } from "../scripts/playwright-flaky.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -175,6 +176,50 @@ const now = Date.parse("2026-12-27T03:00:00Z");
 const repoUrl = "https://github.com/owner/repo";
 const run = (runId: number, cases = [sample], createdAt = "2026-12-27T03:00:00Z") => ({ runId, cases, createdAt });
 
+const context = { repo: { owner: "owner", repo: "repo" }, serverUrl: "https://github.com" };
+const artifact = (id: number, created_at = "2026-12-26T01:00:00Z") => ({
+  id,
+  name: "playwright-flaky-docs-1-1-1",
+  created_at,
+  workflow_run: { id: id + 100, repository_id: 55, head_repository_id: 55 },
+});
+
+// Lazy, so a read of even one page past a cutoff is observable.
+function fakeGitHub(artifacts: object[][], existing: object[][] = [[]]) {
+  const core = { info: vi.fn(), warning: vi.fn() };
+  const actions = {
+    listArtifactsForRepo: vi.fn(),
+    downloadArtifact: vi.fn(({ artifact_id }: { artifact_id: number }): { data: unknown } => ({ data: artifact_id })),
+  };
+  const issues = {
+    listForRepo: vi.fn(),
+    getLabel: vi.fn().mockResolvedValue({ data: { name: "flaky" } }),
+    createLabel: vi.fn().mockResolvedValue({ data: { name: "flaky" } }),
+    create: vi.fn().mockResolvedValue({ data: { number: 12 } }),
+    update: vi.fn().mockResolvedValue({ data: { number: 12 } }),
+  };
+  const requested = vi.fn();
+  function* iterator(method: unknown) {
+    const isArtifact = method === actions.listArtifactsForRepo;
+    if (!isArtifact && method !== issues.listForRepo) throw new Error("Unexpected list method");
+    const pages = isArtifact ? artifacts : existing;
+    for (const [i, data] of pages.entries()) {
+      requested(isArtifact ? "artifact" : "issue", i + 1);
+      yield { data, headers: { link: i + 1 < pages.length ? '<page>; rel="next"' : undefined } };
+    }
+  }
+  return {
+    github: { rest: { actions, issues }, paginate: { iterator } },
+    issues,
+    core,
+    requested,
+    download: actions.downloadArtifact,
+  };
+}
+
+const decoded = () => [sample];
+const threeArtifacts = [artifact(1), artifact(2), artifact(3)];
+
 describe("recurring Playwright flakes", () => {
   it("counts distinct runs in the last 14 days, including the boundary and excluding the future", () => {
     const history = [
@@ -226,6 +271,59 @@ describe("recurring Playwright flakes", () => {
     });
   });
 
+  it("uses the hidden marker across title edits and keeps unrelated issues distinct", () => {
+    const summaries = summarizeFlaky([run(1), run(2), run(3)], now, repoUrl);
+    const original = planIssues(summaries, []).writes[0];
+    expect(original.body).toMatch(/^<!-- archlang-playwright-flaky:[a-f0-9]{16} -->/);
+    expect(original.body).toContain("Window ending 2026-12-27 UTC.");
+    const renamed = {
+      ...original,
+      number: 9,
+      title: "Investigate the link",
+      state: "open",
+      user: { login: "github-actions[bot]" },
+    };
+    const other = {
+      ...renamed,
+      number: 10,
+      title: original.title,
+      body: "<!-- archlang-playwright-flaky:0000000000000000 -->",
+    };
+    const next = summarizeFlaky([run(1), run(2), run(3), run(4)], now, repoUrl);
+    expect(planIssues(next, [renamed, other]).writes).toEqual([
+      expect.objectContaining({ issue_number: 9, title: renamed.title }),
+    ]);
+    expect(planIssues(next, [other]).writes).toEqual([expect.objectContaining({ labels: ["flaky"] })]);
+    expect(planIssues(next, [{ ...renamed, body: "No marker" }]).writes[0].issue_number).toBeUndefined();
+    expect(planIssues(summaries, [{ ...renamed, labels: [{ name: "FlAkY" }] }]).writes).toEqual([]);
+  });
+
+  it("requires three distinct runs strictly after closure, even when older evidence is still in the window", () => {
+    const before = run(1, [sample], "2026-12-24T00:00:00Z");
+    const closed_at = "2026-12-25T00:00:00Z";
+    const at = run(2, [sample], closed_at);
+    const after = run(3, [sample], "2026-12-25T00:00:00.001Z");
+    const twoNew = [before, at, after, run(4), run(4)];
+    const summaries = summarizeFlaky(twoNew, now, repoUrl);
+    const closed = {
+      ...planIssues(summaries, []).writes[0],
+      number: 8,
+      state: "closed",
+      closed_at,
+      user: { login: "github-actions[bot]" },
+    };
+    expect(summaries[0].body).toContain("4 distinct runs");
+    expect(planIssues(summaries, [closed]).writes).toEqual([]);
+    const threeNew = summarizeFlaky([...twoNew, run(5)], now, repoUrl);
+    expect(planIssues(threeNew, [closed]).writes).toEqual([
+      expect.objectContaining({ issue_number: 8, state: "open" }),
+    ]);
+    expect(planIssues(threeNew, [{ ...closed, closed_at: "invalid" }]).writes).toEqual([]);
+    const later = { ...closed, number: 9, closed_at: "2026-12-26T00:00:00Z" };
+    expect(planIssues(threeNew, [closed, later]).writes).toEqual([]);
+    expect(planIssues(threeNew, [later, closed]).writes).toEqual([]);
+  });
+
   it("limits a burst of issue writes and advances past unchanged issues the next night", () => {
     const cases = Array.from({ length: 21 }, (_, i) => ({ ...sample, title: "Case " + i }));
     const summaries = summarizeFlaky([run(1, cases), run(2, cases), run(3, cases)], now, repoUrl);
@@ -238,8 +336,10 @@ describe("recurring Playwright flakes", () => {
       user: { login: "github-actions[bot]" },
       state: "open",
     }));
-    const next = planIssues(summaries, existing);
+    const tomorrow = summarizeFlaky([run(1, cases), run(2, cases), run(3, cases)], now + 86_400_000, repoUrl);
+    const next = planIssues(tomorrow, existing);
     expect(next.writes).toHaveLength(1);
+    expect(next.writes[0].body).toContain("Window ending 2026-12-28 UTC.");
     expect(next.writes[0].title).toContain("Case 20");
     expect(next.deferred).toBe(0);
   });
@@ -266,58 +366,159 @@ describe("recurring Playwright flakes", () => {
     expect(many.body).not.toContain("/actions/runs/1)");
   });
 
-  it("paginates, skips empty, unrelated and stale artifacts, and uses GitHub metadata despite a corrupt ZIP", async () => {
-    const artifact = (id: number) => ({
-      id,
-      name: "playwright-flaky-docs-1-1-1",
-      created_at: "2026-12-26T01:00:00Z",
-      workflow_run: { id: id + 100 },
-    });
+  it("stops at the first older artifact and only downloads recent same-repository results", async () => {
     const pages = [
       [
         artifact(1),
         { ...artifact(2), name: "playwright-flaky-chromium-1-1-0" },
         { ...artifact(3), name: "playwright-report-prod" },
         { ...artifact(4), expired: true },
-        { ...artifact(5), created_at: "2026-12-01T01:00:00Z" },
+        { ...artifact(5), workflow_run: { ...artifact(5).workflow_run, head_repository_id: 99 } },
+        { ...artifact(9), workflow_run: { id: 109 } },
+        { ...artifact(10), workflow_run: null },
+        { ...artifact(11), workflow_run: { id: 111, repository_id: 0, head_repository_id: 0 } },
       ],
-      [artifact(6), artifact(7), artifact(8)],
+      [
+        artifact(1),
+        artifact(6),
+        artifact(7),
+        artifact(8, "2026-12-13T03:00:00Z"),
+        { ...artifact(12, "2026-12-13T02:59:59.999Z"), name: "other" },
+      ],
+      [artifact(13, "2026-12-01T00:00:00Z")],
     ];
-    const downloadArtifact = vi.fn(({ artifact_id }: { artifact_id: number }) => ({ data: artifact_id }));
-    const create = vi.fn().mockResolvedValue({ data: { number: 12 } });
-    const issues = { create, update: vi.fn(), createLabel: vi.fn() };
-    const github = {
-      rest: { actions: { downloadArtifact }, issues },
-      paginate: Object.assign(vi.fn().mockResolvedValue([]), { iterator: () => pages.map((data) => ({ data })) }),
-    };
-    const core = { info: vi.fn(), warning: vi.fn() };
-    const context = { repo: { owner: "owner", repo: "repo" }, serverUrl: "https://github.com" };
+    const { github, issues, core, requested, download } = fakeGitHub(pages);
+    issues.getLabel.mockRejectedValueOnce({ status: 404 });
     await reportFlaky(github, context, core, now, (id: number) => {
       if (id === 6) throw new Error("corrupt");
       return [{ ...sample, runId: 42, url: "https://bad.test" }];
     });
-    expect(downloadArtifact.mock.calls.map(([a]) => a.artifact_id)).toEqual([1, 6, 7, 8]);
+    expect(requested.mock.calls).toEqual([
+      ["artifact", 1],
+      ["artifact", 2],
+      ["issue", 1],
+    ]);
+    expect(download.mock.calls.map(([a]) => a.artifact_id)).toEqual([1, 6, 7, 8]);
     expect(core.warning).toHaveBeenCalledOnce();
     expect(issues.createLabel).toHaveBeenCalledWith(expect.objectContaining({ name: "flaky" }));
-    expect(create).toHaveBeenCalledOnce();
-    const written = create.mock.calls[0]![0];
+    expect(issues.create).toHaveBeenCalledOnce();
+    const written = issues.create.mock.calls[0]![0];
     expect(written.labels).toEqual(["flaky"]);
     expect(written.body).toContain("https://github.com/owner/repo/actions/runs/108");
     expect(written.body).not.toMatch(/bad\.test|runs\/42/);
     expect(issues.update).not.toHaveBeenCalled();
 
-    // A denied create must not hide the next case, which already has a bot issue.
-    const existing = { ...written, number: 12, state: "open", user: { login: "github-actions[bot]" } };
-    github.paginate.mockResolvedValueOnce([{ name: "flaky" }]).mockResolvedValueOnce([existing]);
-    create.mockRejectedValueOnce({ status: 403 });
-    issues.update.mockResolvedValue({ data: { number: 12 } });
-    await reportFlaky(github, context, core, now, () => [{ ...sample, project: "webkit" }, sample]);
-    expect(issues.createLabel).toHaveBeenCalledOnce();
-    expect(create).toHaveBeenCalledTimes(2);
-    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("403"));
-    expect(issues.update).toHaveBeenCalledWith(
-      expect.objectContaining({ issue_number: 12, body: expect.stringContaining("4 distinct runs") }),
+    // A denied create must not hide the next case, even if its issue was renamed.
+    const existing = {
+      ...written,
+      number: 12,
+      title: "Renamed",
+      state: "open",
+      user: { login: "github-actions[bot]" },
+    };
+    const second = fakeGitHub(pages, [[{ title: written.title, body: "no marker" }], [existing]]);
+    second.issues.create.mockRejectedValueOnce({ status: 403 });
+    await reportFlaky(second.github, context, second.core, now, () => [{ ...sample, project: "webkit" }, sample]);
+    expect(second.issues.createLabel).not.toHaveBeenCalled();
+    expect(second.issues.create).toHaveBeenCalledOnce();
+    expect(second.core.warning).toHaveBeenCalledWith(expect.stringContaining("403"));
+    expect(second.issues.update).toHaveBeenCalledWith(
+      expect.objectContaining({ issue_number: 12, title: "Renamed", body: expect.stringContaining("4 distinct runs") }),
     );
+  });
+
+  it("ends on an entirely stale page without requesting the following page", async () => {
+    const { github, core, requested, download } = fakeGitHub([
+      [artifact(1)],
+      [artifact(2, "2026-12-13T02:00:00Z")],
+      [artifact(3, "2026-12-01T00:00:00Z")],
+    ]);
+    await reportFlaky(github, context, core, now, decoded);
+    expect(requested.mock.calls).toEqual([
+      ["artifact", 1],
+      ["artifact", 2],
+    ]);
+    expect(download).toHaveBeenCalledOnce();
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+
+  it("caps page reads even if no record is eligible, and counts failed downloads against the budget", async () => {
+    const empty = fakeGitHub(Array.from({ length: 151 }, () => [{ ...artifact(1), expired: true }]));
+    await reportFlaky(empty.github, context, empty.core, now, decoded);
+    expect(empty.requested).toHaveBeenCalledTimes(150);
+    expect(empty.download).not.toHaveBeenCalled();
+    expect(empty.core.warning).toHaveBeenCalledWith(expect.stringContaining("150 artifact pages"));
+
+    const full = fakeGitHub(
+      Array.from({ length: 3 }, (_, p) => Array.from({ length: 100 }, (_, i) => artifact(p * 100 + i + 1))),
+    );
+    full.download.mockImplementationOnce(() => {
+      throw new Error("gone");
+    });
+    await reportFlaky(full.github, context, full.core, now, decoded);
+    expect(full.requested).not.toHaveBeenCalledWith("artifact", 3);
+    expect(full.download).toHaveBeenCalledTimes(200);
+    expect(full.core.warning).toHaveBeenCalledWith(expect.stringContaining("200 flaky artifact downloads"));
+    expect(full.issues.create.mock.calls[0]![0].body).toContain("199 distinct runs");
+  });
+
+  it("does not create a duplicate when the existing issue scan is incomplete", async () => {
+    const { github, core, requested, issues } = fakeGitHub(
+      [threeArtifacts],
+      Array.from({ length: 51 }, () => []),
+    );
+    await expect(reportFlaky(github, context, core, now, decoded)).rejects.toThrow(/issue page limit/);
+    expect(requested).not.toHaveBeenCalledWith("issue", 51);
+    expect(issues.create).not.toHaveBeenCalled();
+    expect(issues.update).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes a total download or decode failure from a clean window", async () => {
+    const { github, core, download, issues } = fakeGitHub([threeArtifacts]);
+    download.mockImplementationOnce(() => {
+      throw new Error("download failed");
+    });
+    await expect(reportFlaky(github, context, core, now, () => [{ file: 42 }])).rejects.toThrow(
+      /All 3 flaky artifacts failed/,
+    );
+    expect(core.info).not.toHaveBeenCalled();
+    expect(issues.getLabel).not.toHaveBeenCalled();
+    const clean = fakeGitHub([[{ ...artifact(1), name: "playwright-flaky-prod-1-0" }]]);
+    await reportFlaky(clean.github, context, clean.core, now, decoded);
+    expect(clean.download).not.toHaveBeenCalled();
+    expect(clean.core.info).toHaveBeenCalledWith(expect.stringContaining("No case"));
+  });
+
+  it.runIf(process.platform === "linux")(
+    "reads a real deflated ZIP through funzip and rejects a damaged archive",
+    async () => {
+      const { github, core, download, issues } = fakeGitHub([[...threeArtifacts, artifact(4)]]);
+      const zip = zipFiles([{ name: "flaky.json", data: Buffer.from(JSON.stringify([sample])) }]);
+      download.mockReturnValueOnce({ data: Buffer.from("broken") }).mockReturnValue({ data: zip });
+      await reportFlaky(github, context, core, now);
+      expect(core.warning).toHaveBeenCalledOnce();
+      expect(issues.create.mock.calls[0]![0].body).toContain("3 distinct runs");
+    },
+    5_000,
+  );
+
+  it("reuses the repository label spelling, including after a concurrent creation", async () => {
+    for (const race of [false, true]) {
+      const { github, core, issues } = fakeGitHub([threeArtifacts]);
+      if (race) {
+        issues.getLabel.mockRejectedValueOnce({ status: 404 });
+        issues.createLabel.mockRejectedValueOnce({ status: 422 });
+      }
+      issues.getLabel.mockResolvedValueOnce({ data: { name: "FlAkY" } });
+      await reportFlaky(github, context, core, now, decoded);
+      expect(issues.createLabel).toHaveBeenCalledTimes(race ? 1 : 0);
+      expect(issues.create).toHaveBeenCalledWith(expect.objectContaining({ labels: ["FlAkY"] }));
+    }
+    const denied = fakeGitHub([threeArtifacts]);
+    denied.issues.getLabel.mockRejectedValueOnce({ status: 404 });
+    denied.issues.createLabel.mockRejectedValueOnce({ status: 403 });
+    await expect(reportFlaky(denied.github, context, denied.core, now, decoded)).rejects.toMatchObject({ status: 403 });
+    expect(denied.issues.create).not.toHaveBeenCalled();
   });
 
   it("keeps the nightly gate independent of advisory issue writes, including on a red E2E run", () => {
@@ -328,6 +529,9 @@ describe("recurring Playwright flakes", () => {
     expect(reader).not.toContain("continue-on-error");
     expect(gate).toContain("retention-days: 14");
     const job = workflow.slice(workflow.indexOf("  flaky-issues:"), workflow.indexOf("  cross-engine:"));
+    const settings = job.split("\n    steps:")[0];
+    expect(settings).toContain("\n    continue-on-error: true\n");
+    expect(settings).toMatch(/\n {4}timeout-minutes: [1-9]\d*\n/);
     expect(job).toContain("needs: e2e-prod");
     expect(job).toContain("!cancelled()");
     expect(job).toContain("actions: read");
