@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `W_BED_HEAD_AT_WINDOW` warns when the head of a `bed` or `double_bed` rests against a window in an exterior wall. A sill at least 1500 mm high clears the headboard by default. Move the bed along the wall until its head is clear of the opening.
+- `W_BED_HEAD_AT_WINDOW` warns when the head of a `bed` or `double_bed` overlaps more than 100 mm of an exterior window with a sill below 1500 mm. A plan that passed `validate --strict` may now fail, and the warning caps `score --taste` at 0.5. Move the bed to solid wall or set `bedHeadSillMm: null` to disable this advice. `finish` keeps the bed and names the warning in the room's report.
 
 ## [1.80.0] - 2026-12-27
 

@@ -5186,9 +5186,11 @@ Both trail every clause the statement already had, and `sill` precedes `head`:
 Only a window takes a `sill`. A cased opening starts at the floor, and so does a door, unless it
 stands [on a stair landing](#a-door-on-a-stair-landing), whose height the stair gives. On a window, `sill 0` *is* legal
 and means a floor-length window — it is the one height that may be zero. Heights draw nothing, but
-two lint rules read this one:
-[`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door) and
-[`W_FURNITURE_OVER_WINDOW`](error-codes.md#w_furniture_over_window).
+the sill matters to [`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door),
+[`W_FURNITURE_OVER_WINDOW`](error-codes.md#w_furniture_over_window),
+[`W_BED_HEAD_AT_WINDOW`](error-codes.md#w_bed_head_at_window),
+[`W_HOB_UNDER_WINDOW`](error-codes.md#w_hob_under_window) and the checks for an opening
+[above a lining](error-codes.md#w_opening_above_lining) or [above a roof](error-codes.md#w_opening_above_roof).
 
 ### Elevation, and why it accumulates
 
@@ -5856,9 +5858,10 @@ An authored sheet is kept. If the drawing would not fit it with every statement 
 
 Run it after lint is clean. The result is checked before it is returned: it never has a
 compile error, or a diagnostic code under any lint profile, that the plan did not have, on any
-storey, with one named exception: a kitchen whose hob no layout `finish` tries can stand between
-two worktops is still furnished, and may then hold `W_HOB_NO_LANDING`, but only when that room's
-note in `unresolved` names the code. A sheet statement that would break that is left out and named in `unresolved` with the `codes`
+storey, with two exceptions. A kitchen whose hob no layout `finish` tries can stand between
+two worktops keeps its layout (`W_HOB_NO_LANDING`). A bedroom keeps a bed whose head rests
+against a window (`W_BED_HEAD_AT_WINDOW`). In either case the room's note in `unresolved`
+names the code. A sheet statement that would break that is left out and named in `unresolved` with the `codes`
 it would have raised, and the rest are still written. `dims auto all` steps down to
 `dims auto overall` first, for example when an opening on an angled or curved wall is on no
 chain (`W_OPENING_NOT_DIMENSIONED`), and is left out only when that is refused too. On a plan

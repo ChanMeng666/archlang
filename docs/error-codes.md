@@ -4108,9 +4108,9 @@ window on w at 1500 width 1200   # fixed: a window on its wall
 
 **Category.** suspicious
 
-**Cause.** The headboard of a `bed` or `double_bed` runs along a window opening on an exterior wall. The head is the pillow edge after turning the symbol. It must lie within 30 mm of the wall face and overlap the opening by a positive length. A high window clears the headboard at `bedHeadSillMm` (1500 mm by default, a design convention). An omitted `sill` means 900 mm.
+**Cause.** The headboard of a `bed` or `double_bed` runs along a window opening on an exterior wall. The head is the pillow edge after turning the symbol. It must lie within 30 mm of the wall face and overlap the opening by more than 100 mm. ArchLang sets this allowance and the default sill threshold (`bedHeadSillMm`, 1500 mm). At or above the threshold the check is silent. An omitted `sill` means 900 mm.
 
-**Fix.** Move the bed so the whole headboard rests against solid wall, or choose a high window if it suits the room.
+**Fix.** Move the bed so the whole headboard rests against solid wall.
 
 ```arch static
 wall id=w exterior thickness 200 { (0,0) (5000,0) }

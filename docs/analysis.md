@@ -2827,9 +2827,11 @@ offers a machine fix.
 `W_BED_HEAD_AT_WINDOW` warns once per `bed` or `double_bed` whose headboard runs along a window
 in an `exterior` wall on the same storey. It follows the pillow edge through turns and mirrors.
 That edge must be parallel to the wall, within 30 mm of its face and overlap the opening by a
-positive length. A corner touching a jamb is clear. A sill at or above `bedHeadSillMm` clears
-the headboard (1500 mm by default, a design convention). Set the value to `null` to turn off
-this advice. A floor-length window can also raise `W_FURNITURE_OVER_WINDOW`.
+length greater than 100 mm. ArchLang sets that allowance and the default `bedHeadSillMm` of
+1500 mm. A sill at or above that height is clear. Set `bedHeadSillMm` to `null` to turn off
+this advice. The message gives the overlap and window width. When a checked slide fits, the
+hint gives the distance and direction. Correct a `W_FOOTPRINT_TRANSPOSED` bed first.
+Lint coverage records curved and oblique hosts that the check cannot measure. A floor-length window can also raise `W_FURNITURE_OVER_WINDOW`.
 
 `W_ACCESSIBLE_WC_SIDE_WALL` reads the other end of the same band, in a room whose label says
 "accessible", "wheelchair" or "disabled" (not "Non-accessible"): it fires when the pan's centreline stands farther than

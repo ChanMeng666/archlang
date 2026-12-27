@@ -113,8 +113,8 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
   ),
   W_BED_HEAD_AT_WINDOW: w(
     "The head of a bed is against a window.",
-    "The headboard of a `bed` or `double_bed` runs along a window opening on an exterior wall. The head is the pillow edge after turning the symbol. It must lie within 30 mm of the wall face and overlap the opening by a positive length. A high window clears the headboard at `bedHeadSillMm` (1500 mm by default, a design convention). An omitted `sill` means 900 mm.",
-    "Move the bed so the whole headboard rests against solid wall, or choose a high window if it suits the room.",
+    "The headboard of a `bed` or `double_bed` runs along a window opening on an exterior wall. The head is the pillow edge after turning the symbol. It must lie within 30 mm of the wall face and overlap the opening by more than 100 mm. ArchLang sets this allowance and the default sill threshold (`bedHeadSillMm`, 1500 mm). At or above the threshold the check is silent. An omitted `sill` means 900 mm.",
+    "Move the bed so the whole headboard rests against solid wall.",
     "wall id=w exterior thickness 200 { (0,0) (5000,0) }\nwindow at (2000,0) width 1200 wall w sill 900\nfurniture bed at (1500,100) size 1000x2000",
     "wall id=w exterior thickness 200 { (0,0) (5000,0) }\nwindow at (2000,0) width 1200 wall w sill 900\nfurniture bed at (3000,100) size 1000x2000",
   ),

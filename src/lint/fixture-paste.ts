@@ -889,7 +889,7 @@ export function placementClear(
   const head = bedHead(category, fr, rotate);
   if (head && high !== null) {
     if (!takeFront(ctx, ctx.windows.length)) return false;
-    if (ctx.windows.some((w) => windowBehindHead(head, w, high))) return false;
+    if (ctx.windows.some((w) => windowBehindHead(head, w, high) > 0)) return false;
   }
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.

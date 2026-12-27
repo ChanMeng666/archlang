@@ -508,7 +508,7 @@ export interface LintRuleset {
    */
   bedMinWidthMm: number | null;
   /** A sill at or above this height (mm) clears a bed's headboard for `W_BED_HEAD_AT_WINDOW`.
-   *  Default 1500, a design convention. `null` turns off the advisory. */
+   *  ArchLang sets the default to 1500. `null` turns off the advisory. */
   bedHeadSillMm: number | null;
   /**
    * The furthest (mm), measured on the drawing from the square end cap, a wall may stop short of another wall it runs straight toward before
