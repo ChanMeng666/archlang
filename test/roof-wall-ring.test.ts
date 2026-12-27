@@ -18,6 +18,7 @@ import {
 import { WHOLE } from "./corpus-digests/whole.js";
 import { allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.js";
 import { isRidge } from "./helpers/roof-storeys-law.js";
+import { MEASURED_LIVING_ROOM_SPLIT as split } from "./tables/measured-living-room-split.js";
 import { THREE_STAIRS } from "./tables/stair-under-roof-plans.js";
 import { planeOf, zAt } from "../src/geometry/roof-plane.js";
 import { dependsFacts, indexStatements, listSteps } from "../src/analyze/depends.js";
@@ -76,7 +77,6 @@ it("keeps the inferred courtyard and the legacy error payloads", () => {
 
 const measured = "test/fixtures/roof-planes/measured-living-room.arch";
 const base = readFileSync(measured, "utf8");
-const split = readFileSync("test/tables/measured-living-room-split.arch", "utf8");
 
 // Padding the old spelling also gives the original WHOLE row on d459309bc.
 it.each(["wall $1  ", "wall ($1)"])("preserves the two-storey digest with %s", (selector) => {

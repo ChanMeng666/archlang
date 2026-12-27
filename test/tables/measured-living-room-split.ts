@@ -1,4 +1,6 @@
-# Split-wall variant of test/fixtures/roof-planes/measured-living-room.arch (#1370).
+/** The two-storey control for RM9.202a. Like the other roof tables this is a
+ * new-syntax fixture, separate from the pre-change .arch corpus. */
+export const MEASURED_LIVING_ROOM_SPLIT = `# Split-wall variant of test/fixtures/roof-planes/measured-living-room.arch (#1370).
 # The 400/415/420 mm assignments are illustrative. Both storeys keep the measured centreline.
 plan "One room under the slope, existing state and renovation" {
   units mm
@@ -28,3 +30,4 @@ plan "One room under the slope, existing state and renovation" {
     roof overhang 400 wall (wn2,we2,ws2,ww2) rise up pitch 37 eaves 1250 ceiling 1340 flat 2240
   }
 }
+`;
