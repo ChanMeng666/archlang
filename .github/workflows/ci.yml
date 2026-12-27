@@ -1221,11 +1221,21 @@ jobs:
       # A retry keeps the steps above green; this one reads their JSON reports and annotates every case
       # that passed only on the retry. Warning only here; nightly's e2e-prod fails on one.
       - name: Flaky tests
+        id: flakes
         if: ${{ always() && env.FULL_CI == 'true' }}
         run: >-
-          node scripts/playwright-flaky.mjs playground/test-results/results.json
+          node scripts/playwright-flaky.mjs --artifact "$RUNNER_TEMP/flaky.json" playground/test-results/results.json
           ${{ matrix.shard == 2 && 'playground/test-results-alone/results.json' || '' }}
           ${{ matrix.shard == 3 && 'packages/mcp-worker/test-results/results.json' || '' }}
+
+      - name: Upload flaky cases
+        if: ${{ always() && env.FULL_CI == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-flaky-chromium-${{ matrix.shard }}-${{ github.run_attempt }}-${{ steps.flakes.outputs.count }}
+          path: ${{ runner.temp }}/flaky.json
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Upload Playwright report
         if: failure()
@@ -1353,8 +1363,18 @@ jobs:
       # A retry keeps the step above green; this one reads its JSON report and annotates every case
       # that passed only on the retry. Warning only here; nightly's e2e-prod fails on one.
       - name: Flaky tests
+        id: flakes
         if: ${{ always() && env.FULL_CI == 'true' }}
-        run: node scripts/playwright-flaky.mjs playground/test-results-engines/results.json
+        run: node scripts/playwright-flaky.mjs --artifact "$RUNNER_TEMP/flaky.json" playground/test-results-engines/results.json
+
+      - name: Upload flaky cases
+        if: ${{ always() && env.FULL_CI == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-flaky-engines-${{ github.run_attempt }}-${{ steps.flakes.outputs.count }}
+          path: ${{ runner.temp }}/flaky.json
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Upload Playwright report
         if: failure()
@@ -1684,8 +1704,18 @@ jobs:
       # A retry keeps the step above green; this one reads its JSON report and annotates every case
       # that passed only on the retry. Warning only here; nightly's e2e-prod fails on one.
       - name: Flaky tests
+        id: flakes
         if: ${{ always() && env.FULL_CI == 'true' }}
-        run: node scripts/playwright-flaky.mjs docs-site/test-results/results.json
+        run: node scripts/playwright-flaky.mjs --artifact "$RUNNER_TEMP/flaky.json" docs-site/test-results/results.json
+
+      - name: Upload flaky cases
+        if: ${{ always() && env.FULL_CI == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-flaky-docs-${{ matrix.shard }}-${{ github.run_attempt }}-${{ steps.flakes.outputs.count }}
+          path: ${{ runner.temp }}/flaky.json
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Upload Playwright report
         if: failure()

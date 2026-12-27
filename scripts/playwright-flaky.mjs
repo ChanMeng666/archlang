@@ -2,12 +2,14 @@
 // Lists the Playwright cases that passed only on a retry (`status: "flaky"`), from one or more JSON
 // reports (the `json` reporter in playground/ and docs-site/ playwright.config.ts). A retry keeps a
 // job green, so without this nothing ever reads a flake. Zero dependencies; no Playwright import.
-//   node scripts/playwright-flaky.mjs [--fail-on-flaky] <report.json>...
+//   node scripts/playwright-flaky.mjs [--fail-on-flaky] [--artifact <path>] <report.json>...
+// --artifact writes only case identities for playwright-flaky-issues.mjs, even on a red night.
+// The count in the artifact name saves nightly a download for every empty shard.
 // Prints a `::warning file=…::flaky: <title>` annotation per case and, when $GITHUB_STEP_SUMMARY is
 // set, a Markdown table there. Exit 0 unless --fail-on-flaky and something was flaky, or (under
 // --fail-on-flaky) no report could be read at all. A missing or unreadable report always prints a
 // `::warning::` (the Playwright step may have died before writing it).
-import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -69,7 +71,22 @@ const cell = (s) => encode(s, CELL_ESC);
 
 export function main(argv, env = process.env) {
   const failOn = argv.includes("--fail-on-flaky");
-  const files = argv.filter((a) => !a.startsWith("--"));
+  const files = [];
+  let artifact;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--fail-on-flaky") continue;
+    if (arg === "--artifact" && !artifact && argv[i + 1] && !argv[i + 1].startsWith("--")) {
+      artifact = argv[++i];
+    } else if (arg.startsWith("--")) {
+      console.log(`::error::playwright-flaky: invalid option or missing argument: ${esc(arg)}`);
+      return 2;
+    } else files.push(arg);
+  }
+  if (artifact && (!files.length || files.includes(artifact))) {
+    console.log("::error::playwright-flaky: --artifact needs a separate output path and at least one report");
+    return 2;
+  }
   const flaky = [];
   let readable = 0;
   for (const f of files) {
@@ -83,6 +100,11 @@ export function main(argv, env = process.env) {
     } catch (e) {
       console.log(`::warning::playwright-flaky: cannot read ${esc(f)}: ${esc(String(e.message))}`);
     }
+  }
+  if (artifact) {
+    const cases = flaky.map(({ file, project, title }) => ({ file, project, title }));
+    writeFileSync(artifact, JSON.stringify(cases));
+    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `count=${cases.length}\n`);
   }
   // Under --fail-on-flaky a night that read no report proved nothing: fail, never go green.
   if (failOn && readable === 0) {
