@@ -607,8 +607,8 @@ export function furnishStage(
       // A relational room (`right-of a …`) is furnished as an absolute one is: rooms are placed
       // before any furniture resolves (ADR 0028 §1), so `in <room> anchor` reads its final box.
       const groups = groupsFor(uses);
-      /** The room read once; `zone` also keeps every WC's access zone clear ({@link upgradeOf}). */
-      const siteOf = (zone: ClearWorld | null): Site =>
+      /** Read the room for a proposal. An upgrade also keeps every WC's access zone clear. */
+      const siteOf = (zone: ClearWorld | null, original = false): Site =>
         new Site(
           room,
           walls,
@@ -623,6 +623,7 @@ export function furnishStage(
           gaps,
           windows,
           uses.some(hasRun) ? takeBacking : null,
+          original,
           zone,
         );
       const site = siteOf(null);
@@ -759,7 +760,12 @@ export function furnishStage(
        * compile check, charged to {@link MAX_UPGRADE_CHECKS_PER_ROOM}.
        */
       let upgrades = MAX_UPGRADE_CHECKS_PER_ROOM;
-      const upgradeOf = (first: readonly Placed[], accepted: FurnishCodes, landless = false): Placed[] | null => {
+      const upgradeOf = (
+        site: Site,
+        first: readonly Placed[],
+        accepted: FurnishCodes,
+        landless = false,
+      ): Placed[] | null => {
         const uses = new Set(first.map((p) => p.use));
         const families = new Set(first.flatMap((p) => servedBy(wordOf(p))));
         const held = (i: FurnishItem): boolean => [i.category, ...(i.or ?? [])].some((w) => families.has(familyOf(w)));
@@ -768,7 +774,7 @@ export function furnishStage(
         const zone = wcWorld([], wcSrc);
         const kitchens = groups.filter((g) => uses.has(g.use) && landingItems(g.items) !== null);
         if (kitchens.length === 0 && !intruded(first, zone)) return null;
-        const up = siteOf(zone);
+        const up = siteOf(zone, site.original);
         const count = (set: readonly Placed[]): Map<string, number> => {
           const m = new Map<string, number>();
           for (const p of set) m.set(wordOf(p), (m.get(wordOf(p)) ?? 0) + 1);
@@ -875,100 +881,106 @@ export function furnishStage(
         return null;
       };
 
-      // First proposal: use by use, the first candidate of every piece that clears the room's
-      // geometry. A use whose required piece has no position is left out whole.
-      const first: Placed[] = [];
-      const absent: Dropped[] = [];
-      for (const g of groups) {
-        const mine: Placed[] = [];
-        let missing: FurnishItem | null = null;
-        for (const [i, item] of g.items.entries()) {
-          const [c] = site.candidates(item, g.use, [...first, ...mine], followers(g.items, i));
-          if (c) mine.push(c);
-          else if (item.required) {
-            missing = item;
-            break;
-          }
-        }
-        if (missing) absent.push({ use: g.use, item: missing, codes: null });
-        else pushAll(first, mine);
-      }
-      if (first.length === 0) {
-        if (together()) return;
-        if (absent[0]) note(room, `${nowhere(absent[0].item, absent[0].use)} — the room was left empty`);
-        return;
-      }
-      budget--;
-      let blocking = refusal(render(first.map((p) => p.text)));
-      if (blocking === null) {
-        // CV-F1: only a proposal the gate took is upgraded; a refused one goes piece by piece, as before.
-        settle(
-          room,
-          uses,
-          upgradeOf(first, measured, gainedCodes(before, measured).includes(NAMED_NOT_GATED)) ?? first,
-          () => leftOut(absent),
-        );
-        return;
-      }
-
-      // Refused: place the pieces one at a time, each kept only when the plan stays no worse.
-      // A use whose required piece is refused is left out whole.
-      const kept: Placed[] = [];
-      const dropped: Dropped[] = [];
-      // The codes of the last set the gate took, and how many pieces it held (CV11, below).
-      let took: { codes: FurnishCodes; pieces: number } | null = null;
-      for (const g of groups) {
-        const mine: Placed[] = [];
-        let failed: FurnishItem | null = null;
-        let why: string[] | null = null;
-        for (const [i, item] of g.items.entries()) {
-          let ok = false;
-          let tries = MAX_CHECKS_PER_PIECE;
-          for (const c of site.candidates(item, g.use, [...kept, ...mine], followers(g.items, i))) {
-            if (tries === 0 || budget === 0) break;
-            tries--;
-            budget--;
-            const refused = refusal(render([...kept, ...mine, c].map((p) => p.text)));
-            if (refused === null) {
-              mine.push(c);
-              took = { codes: measured, pieces: kept.length + mine.length };
-              ok = true;
+      // Keep proposals local until we know which one to settle. Both searches draw from
+      // the same room budget and measure against the same previously accepted rooms.
+      const propose = (site: Site): { pieces: Placed[]; dropped: Dropped[]; blocking?: string[] } => {
+        // First proposal: use by use, the first candidate of every piece that clears the room's
+        // geometry. A use whose required piece has no position is left out whole.
+        const first: Placed[] = [];
+        const absent: Dropped[] = [];
+        for (const g of groups) {
+          const mine: Placed[] = [];
+          let missing: FurnishItem | null = null;
+          for (const [i, item] of g.items.entries()) {
+            const [c] = site.candidates(item, g.use, [...first, ...mine], followers(g.items, i));
+            if (c) mine.push(c);
+            else if (item.required) {
+              missing = item;
               break;
             }
-            why = refused;
-            blocking = refused;
           }
-          if (!ok && item.required) {
-            failed = item;
-            break;
-          }
+          if (missing) absent.push({ use: g.use, item: missing, codes: null });
+          else pushAll(first, mine);
         }
-        if (failed) dropped.push({ use: g.use, item: failed, codes: why });
-        else pushAll(kept, mine);
+        if (first.length === 0) return { pieces: first, dropped: absent };
+        budget--;
+        let blocking = refusal(render(first.map((p) => p.text)));
+        if (blocking === null) {
+          const landed = upgradeOf(site, first, measured, gainedCodes(before, measured).includes(NAMED_NOT_GATED));
+          return { pieces: landed ?? first, dropped: absent };
+        }
+
+        // Refused: place the pieces one at a time, each kept only when the plan stays no worse.
+        // A use whose required piece is refused is left out whole.
+        const kept: Placed[] = [];
+        const dropped: Dropped[] = [];
+        // The codes of the last set the gate took, and how many pieces it held (CV11, below).
+        let took: { codes: FurnishCodes; pieces: number } | null = null;
+        for (const g of groups) {
+          const mine: Placed[] = [];
+          let failed: FurnishItem | null = null;
+          let why: string[] | null = null;
+          for (const [i, item] of g.items.entries()) {
+            let ok = false;
+            let tries = MAX_CHECKS_PER_PIECE;
+            for (const c of site.candidates(item, g.use, [...kept, ...mine], followers(g.items, i))) {
+              if (tries === 0 || budget === 0) break;
+              tries--;
+              budget--;
+              const refused = refusal(render([...kept, ...mine, c].map((p) => p.text)));
+              if (refused === null) {
+                mine.push(c);
+                took = { codes: measured, pieces: kept.length + mine.length };
+                ok = true;
+                break;
+              }
+              why = refused;
+              blocking = refused;
+            }
+            if (!ok && item.required) {
+              failed = item;
+              break;
+            }
+          }
+          if (failed) dropped.push({ use: g.use, item: failed, codes: why });
+          else pushAll(kept, mine);
+        }
+        if (kept.length === 0) return { pieces: kept, dropped, blocking };
+        // CV11: the pieces the gate took one at a time leave a hob with no landing (they raise
+        // `W_HOB_NO_LANDING`): the room is laid out again as a first proposal the gate took is
+        // ({@link upgradeOf}, the hob's run first included), against the codes of the set kept. Those
+        // are the last set the gate took when it holds every piece kept; otherwise one piece check
+        // measures them.
+        let codes = took !== null && took.pieces === kept.length ? took.codes : null;
+        if (codes === null && budget > 0 && groups.some((g) => landingItems(g.items) !== null)) {
+          budget--;
+          if (refusal(render(kept.map((p) => p.text))) === null) codes = measured;
+        }
+        const upgraded =
+          codes !== null && gainedCodes(before, codes).includes(NAMED_NOT_GATED)
+            ? upgradeOf(site, kept, codes, true)
+            : null;
+        return { pieces: upgraded ?? kept, dropped };
+      };
+      let result = propose(site);
+      if (site.hasNamed && site.hasUnnamed && budget > 0 && result.dropped.some((d) => hasRun(d.use))) {
+        const previous = propose(siteOf(null, true));
+        if (previous.pieces.some((p) => hasRun(p.use))) result = previous;
       }
-      if (kept.length === 0) {
-        if (together()) return;
+      const { pieces, dropped, blocking } = result;
+      if (pieces.length > 0) {
+        settle(room, uses, pieces, () => leftOut(dropped));
+        return;
+      }
+      if (together()) return;
+      if (blocking) {
         const failed = dropped[0]?.item;
         note(
           room,
           `furnishing ${said(room)} would raise ${blocking.join(", ")}, which the plan does not have now${failed ? ` (the required \`${failed.category}\` has no position that avoids it)` : ""} — the room was left empty`,
           blocking,
         );
-        return;
-      }
-      // CV11: the pieces the gate took one at a time leave a hob with no landing (they raise
-      // `W_HOB_NO_LANDING`): the room is laid out again as a first proposal the gate took is
-      // ({@link upgradeOf}, the hob's run first included), against the codes of the set kept. Those
-      // are the last set the gate took when it holds every piece kept; otherwise one piece check
-      // measures them.
-      let codes = took !== null && took.pieces === kept.length ? took.codes : null;
-      if (codes === null && budget > 0 && groups.some((g) => landingItems(g.items) !== null)) {
-        budget--;
-        if (refusal(render(kept.map((p) => p.text))) === null) codes = measured;
-      }
-      const upgraded =
-        codes !== null && gainedCodes(before, codes).includes(NAMED_NOT_GATED) ? upgradeOf(kept, codes, true) : null;
-      settle(room, uses, upgraded ?? kept, () => leftOut(dropped));
+      } else if (dropped[0]) note(room, `${nowhere(dropped[0].item, dropped[0].use)} — the room was left empty`);
     };
     for (const room of todo) turns.push({ room, block, judge, on: -1, furnished: false });
   }
@@ -1472,6 +1484,7 @@ class Site {
   /** How many of the four edges have a wall behind them. */
   readonly walled: number;
   readonly hasUnnamed: boolean;
+  readonly hasNamed: boolean;
   /** Does a flight or a landing claim some of this room's floor? */
   readonly nearStair: boolean;
   /** Does a void or a shaft take some of this room's floor? */
@@ -1496,6 +1509,8 @@ class Site {
     private readonly gaps: readonly BBox[],
     windows: readonly RWindow[],
     takeBacking: TakeSteps | null,
+    /** Retry the original single-wall positions, using the same gate and remaining check budget. */
+    readonly original: boolean,
     /** When set, a piece also keeps every WC's access zone clear (`wcZoneClear`), these the walls
      *  that end a zone; `null` reads the room as the stage always has (CV-F1). */
     private readonly zone: ClearWorld | null = null,
@@ -1609,6 +1624,7 @@ class Site {
     // Walls with no door first, then with no window, then the longer; the fixed order breaks a tie.
     this.all = all;
     this.walled = all.filter((e) => e.seg !== null).length;
+    this.hasNamed = all.some((e) => e.ref !== null);
     this.hasUnnamed = all.some((e) => e.seg && (!e.ref || e.backing));
     this.edges = all
       .filter((e) => e.seg !== null)
@@ -1638,7 +1654,7 @@ class Site {
     prefer: readonly FurnishItem[] = [],
   ): Placed[] {
     const out: Placed[] = [];
-    const run = hasRun(use);
+    const run = !this.original && hasRun(use);
     for (const category of [item.category, ...(item.or ?? [])]) {
       const detail = DETAIL[category] ?? {};
       for (const [along, depth] of footprints(category, item)) {
@@ -1682,7 +1698,13 @@ class Site {
             const at = (e: Edge, slot: 0 | 1 | 2): void => {
               // A fixture outside a run keeps its anchor when the wall has no writable id.
               if (item.place !== "wall" || (!e.ref && !run)) {
-                offer(this.anchored(item, category, e, slot, along, depth, 0), true);
+                const anchor = this.anchored(item, category, e, slot, along, depth, 0);
+                if (anchor && this.original && item.place === "wall" && hasRun(use)) {
+                  // The old search could not extend an anchor. Keep that ordering, but write
+                  // its centre in edge coordinates and require the same continuous backing.
+                  const piece = this.against(item, category, e, true, anchor.lo + along / 2, along, depth);
+                  if (piece) offer({ ...piece, against: false }, true);
+                } else offer(anchor, true);
                 return;
               }
               // A WC's corner stands its centreline the strictest ruleset's side clearance off the
@@ -1731,7 +1753,7 @@ class Site {
    */
   abutting(item: FurnishItem, use: UseKind, placed: readonly Placed[]): Placed[] {
     if (item.place !== "wall") return [];
-    const run = hasRun(use);
+    const run = !this.original && hasRun(use);
     const ends: BBox[] = [
       ...placed.flatMap((q) => (q.strip ? [q.rect, q.strip] : [q.rect])),
       ...this.passages.flatMap((d) => {
@@ -2046,7 +2068,7 @@ function runBacking(
       near.push({ lo: start, hi: end, seg, solid, ref });
     }
   }
-  if (!unnamed || !take(near.length * Math.ceil(Math.log2(near.length + 1)))) return null;
+  if (!unnamed || lo >= hi || !take(near.length * Math.ceil(Math.log2(near.length + 1)))) return null;
   near.sort((a, b) => a.lo - b.lo);
   return {
     from: line.lo,

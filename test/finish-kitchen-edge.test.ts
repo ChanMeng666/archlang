@@ -13,6 +13,28 @@ const kitchen = (w: number, walls: string, h = 1800) => `plan "Run" {
 const wall = (a: number, b: number, t = 100, y = 0) => `wall partition thickness ${t} { (${a},${y}) (${b},${y}) }`;
 
 describe("the backing is measured across each piece", () => {
+  // These are the five placements from the named-wall search before room edges were offered.
+  for (const [start, end, y, other] of [
+    [0, 3400, -50, "(3400,-50) (4000,-50)"],
+    [0, 3400, 50, "(3400,0) (4000,0)"],
+    [700, 4000, 50, "(0,0) (700,0)"],
+  ] as const)
+    it(`keeps a previously furnished kitchen on the named wall from (${start},${y})`, async () => {
+      const src = `plan "h" { units mm
+ room id=k at (0,0) size 4000x3000 uses kitchen
+ wall id=w exterior thickness 100 { (${start},${y}) (${end},${y}) }
+ wall exterior thickness 100 { ${other} } }`;
+      const r = await checkedKitchen(src);
+      expect(r.changes.map((c) => c.text)).toEqual([
+        "furniture kitchen_sink against wall w offset 400 side left in k",
+        "furniture counter against wall w offset 1100 side left in k",
+        "furniture stove against wall w offset 1700 side left in k",
+        "furniture counter against wall w offset 2300 side left in k",
+        "furniture fridge against wall w offset 2900 side left in k",
+      ]);
+      expect(r.unresolved).toEqual([]);
+    });
+
   it("joins three reversed collinear segments, even across the first piece", async () => {
     const src = kitchen(3200, [wall(3200, 1500), wall(300, 0), wall(1500, 300)].join("\n  "));
     const r = await checkedKitchen(src);
