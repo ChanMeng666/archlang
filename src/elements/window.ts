@@ -15,10 +15,12 @@ import type { ResolvedElement, RWindow } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
 import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
-import { add, mul, nearestWallNote, normal, offCurve, segmentDirAt, wallFaceProbes } from "../geometry.js";
+import { add, length, mul, normal, offCurve, segmentDirAt, sub, wallFaceProbes } from "../geometry.js";
 import type { WallSegment } from "../geometry.js";
+import { standingPoint } from "../geometry/band.js";
 import {
   eatEnumValue,
+  percentOf,
   parseAttachTarget,
   placedBy,
   resolveOpeningLead,
@@ -26,7 +28,14 @@ import {
   wallClause,
 } from "../attach.js";
 import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
-import { fixesFrom, offWallFix, openingWidthFix, windowKindClauseFix } from "../fix-producers.js";
+import {
+  fixesFrom,
+  noteOpeningLines,
+  offWallFix,
+  settleOffWall,
+  openingWidthFix,
+  windowKindClauseFix,
+} from "../fix-producers.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { notePointSnap, noteSnapLength, noteSquare, parseSnapLength } from "../ir/silent-accepts.js";
 import {
@@ -624,7 +633,7 @@ export const windowEl: ElementDef = {
       ...(attach ? { attach } : {}),
     };
     Object.assign(node, wall, hinge, heightsInOrder(heights));
-    return node;
+    return noteOpeningLines(node, ctx.peek(-1).line);
   },
 
   idPrefix: () => "window",
@@ -643,7 +652,7 @@ export const windowEl: ElementDef = {
         message: `Window "${id}" must have a positive width`,
         code: "E_WINDOW_WIDTH",
         span: n.span,
-        ...fixesFrom(reprint(ctx, n, "width", "width", () => openingWidthFix("window", n))),
+        ...fixesFrom(reprint(ctx, n, "width", "width", () => openingWidthFix(n))),
       });
     }
     // A written kind and a written `hinge`, and nothing otherwise: a kind-free window carries no
@@ -706,22 +715,7 @@ export const windowEl: ElementDef = {
     const at0 = ctx.evalPt(n.at!);
     const at = ctx.snapPt(at0);
     notePointSnap(ctx, "Window", "at", at0, at, wordSpanOf(n.at!) ?? n.span);
-    if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
-      const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
-      ctx.diag({
-        severity: "warning",
-        message: `Window "${id}" does not lie on any wall`,
-        code: "W_WINDOW_OFF_WALL",
-        span: n.span,
-        relatedSpans: note ? [note] : undefined,
-        ...fixesFrom(
-          canAttach(ctx, n)
-            ? reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("window", n, at, ctx.walls), ctx.walls)
-            : null,
-        ),
-        ...offWallHint("window", ctx, n, at),
-      });
-    }
+    offWallFix(ctx, n, at, percentOf, reprint, canAttach, offWallHint, WINDOW_HEAD);
     const host = ctx.hostSegment(at, n.wall);
     return {
       kind: "window",
@@ -740,6 +734,7 @@ export const windowEl: ElementDef = {
   settle(resolved, own, diag): void {
     const w = resolved as RWindow;
     if (w._corner) settleCorner(w, own, diag);
+    settleOffWall(w, own);
   },
 
   // Empty on purpose: the sill stands only 0.2t proud of the wall face, which the page margin
@@ -749,8 +744,8 @@ export const windowEl: ElementDef = {
    * Its centre and width (see `door.measures`), plus how far it DRAWS from them — the wall
    * faces at t/2 and the sill nose at t/2 + `SILL_PROJECTION`·t off the centreline, the
    * horns `SILL_HORN`·t past each jamb — so the modelling-range check covers every drawn
-   * coordinate. `along + across` bounds any drawn point's offset from `at` on each axis at
-   * any wall angle. A window run to a corner has no horn there, and its sill's nose runs out by
+   * coordinate. Project the two extents separately on a straight host. A window run to a
+   * corner has no horn there, and its sill's nose runs out by
    * the other wall's thickness instead, so `along` reads the thicker of the two. (The cover's
    * pen-width overhang is a pen, held by `checkDrawnSizes`.)
    */
@@ -759,13 +754,27 @@ export const windowEl: ElementDef = {
     const t = w.host?.thickness ?? 0;
     const across = t / 2 + SILL_PROJECTION * t;
     const along = w.width / 2 + SILL_HORN * Math.max(t, w._corner?.other.thickness ?? 0);
-    let r = along + across;
-    // On a curve the drawing stands on the centreline arc, which `at` may lie off by the distance
-    // it was hosted from: an arc point `φ` round and `δ` across lies within `r·|φ| + |δ|` of the
-    // centreline point at `at`'s angle, and `r·|φ|` is at most `along`.
-    const arc = arcHost(w);
-    if (arc) r += Math.abs(Math.hypot(w.at.x - arc.center.x, w.at.y - arc.center.y) - arc.r);
-    return [w.at.x, w.at.y, w.width, across, along, w.at.x - r, w.at.x + r, w.at.y - r, w.at.y + r];
+    let at = w.at;
+    let x = along + across;
+    let y = x;
+    if (w.host && !w.host.arc && !w._corner) {
+      // Range validation runs before settleOnLine. Bound the drawn centre
+      // even when the authored point is just beside the wall.
+      at = standingPoint(w);
+      const d = segmentDirAt(w.host, at);
+      const u = Math.abs(d.x);
+      const v = Math.abs(d.y);
+      x = u * along + v * across;
+      y = v * along + u * across;
+    } else {
+      // On an arc, also cover the radial distance to the drawn centreline.
+      const arc = arcHost(w);
+      if (arc) {
+        x += Math.abs(length(sub(at, arc.center)) - arc.r);
+        y = x;
+      }
+    }
+    return [w.at.x, w.at.y, w.width, across, along, at.x - x, at.x + x, at.y - y, at.y + y];
   },
 
   /** At most 6 primitives (the drawing budget, `MAX_DRAW_UNITS`): the opening cover, the two wall-face lines, the two glazing lines and the exterior sill. A kind adds at most 5: two chevrons of two lines and a circle ({@link kindMarks}). On a curve each line along the wall is one arc per started 120° of its span, so each piece past the first adds one to each of those four lines, and to a sliding mark's run. */

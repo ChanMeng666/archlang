@@ -16,11 +16,28 @@
  */
 
 import type { DoorNode, ExprPoint, OpeningNode, Point, WindowNode } from "./ast.js";
-import type { FixSuggestion, Span } from "./diagnostics.js";
-import type { Expr } from "./expr.js";
+import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
+import { type Expr, tryChargeAdvice, DIAGNOSTIC_STEPS } from "./expr.js";
+import type { RDoor, RWindow, ROpening, ResolvedElement, RWall } from "./ir.js";
+import type { ResolveCtx } from "./registry.js";
 import type { DoorClauseName, DoorHinge } from "./grammar/tokens.js";
 import type { WallLike } from "./geometry.js";
-import { distPointToSegment, length, segmentsOfWall, sub } from "./geometry.js";
+import {
+  distPointToWallSegment,
+  length,
+  nearestWallNote,
+  segmentLength,
+  segmentPointAlong,
+  segmentsOfWall,
+  sub,
+  type WallSegment,
+} from "./geometry.js";
+import { dot2, parallel } from "./geometry/intersect.js";
+import { arcParamAt } from "./geometry/arc.js";
+import { roomCorners } from "./geometry/room-ring.js";
+import { openingOnLine, standingPoint } from "./geometry/band.js";
+import { openBoundaryIds } from "./opening-junctions.js";
+import { alongHost, halfOn, keepOuts, clearAt, panelOf, type Standing } from "./host-spot.js";
 import { fmt3 as numStr } from "./num-format.js";
 import { openingText } from "./statement-print-placed.js";
 
@@ -32,7 +49,7 @@ export type AttachableWall = WallLike & { span?: Span; _derived?: unknown };
 /** Spread a producer's result onto a `Diagnostic` — `{ fixes }` when non-empty,
  *  else `{}` (so a `null`/empty producer adds nothing). */
 export function fixesFrom(fixes: FixSuggestion[] | null): { fixes?: FixSuggestion[] } {
-  return fixes && fixes.length > 0 ? { fixes } : {};
+  return fixes?.length ? { fixes } : {};
 }
 
 /** Is `e` a number as written, a sign included? Anything else is computed where it stands. */
@@ -62,20 +79,15 @@ type OpeningKind = "door" | "window" | "opening";
 type OpeningLikeNode = DoorNode | WindowNode | OpeningNode;
 
 /**
- * Options for {@link emitOpening} — each field is an AST edit applied to a deep
+ * Options for {@link emitOpening} — each field is an AST edit applied to a shallow
  * clone of the node before it is handed to the shared printer
  * ({@link openingText}), never a hand-assembled text fragment. This is what makes
  * `emitOpening` print `sill`/`head`/heights (and anything the grammar adds later)
  * for free: it never enumerates clauses itself.
  */
 interface EmitOpts {
-  /** Replacement placement: `on <wall> at <pct>%`, built directly into an
-   *  {@link OpeningAttach} (never text to re-parse) and replacing the node's own
-   *  `at`/`wall`/`attach`. Defaults to the node's own lead. `pct` is a plain
-   *  number so it prints through the same `numStr` (`t: "num"` → {@link
-   *  import("./expr-source.js").exprToSource}) path a legal `on w at p%` always
-   *  printed through, byte-for-byte. */
-  lead?: { wall: string; pct: number };
+  /** Distance instead of percent when three decimal places would lose a jamb. */
+  lead?: { wall: string; pct: number } | { wall: string; mm: number };
   /** Replacement width text (only `<positive-number>`, the has-placeholders form,
    *  at today's call sites); becomes a `ref` Expr, which prints its name verbatim —
    *  the same text `emitOpening` always produced for this placeholder. Defaults to
@@ -98,183 +110,267 @@ interface EmitOpts {
 }
 
 /**
- * Apply an {@link EmitOpts} to `node` (already a deep clone — see {@link emitOpening})
- * as AST edits, so the shared printer ({@link openingText}) re-emits everything the
- * old hand-written `emitOpening` had to enumerate by hand, including clauses it never
- * knew about (`sill`/`head`/wall `height`).
+ * Reprint the complete opening through the same printer as `arch fmt`. Only
+ * top-level fields are replaced. Nested expressions remain read-only and
+ * unedited clauses (including sill and head) reach the printer unchanged.
  */
-function applyEmitOpts(node: OpeningLikeNode, opts: EmitOpts): OpeningLikeNode {
-  if (opts.lead !== undefined) {
-    node.attach = { wall: opts.lead.wall, pos: { kind: "percent", value: { t: "num", value: opts.lead.pct } } };
+export function emitOpening(
+  kind: OpeningKind,
+  source: OpeningLikeNode,
+  { lead, width, hinge, drop = [], open }: EmitOpts = {},
+): string {
+  if (source.kind !== kind) throw new Error("kind mismatch");
+  const node = { ...source };
+  if (lead) {
+    node.attach = {
+      wall: lead.wall,
+      pos: { kind: "mm" in lead ? "mm" : "percent", value: { t: "num", value: "mm" in lead ? lead.mm : lead.pct } },
+    };
     delete node.at;
     delete node.wall;
   }
-  if (opts.width !== undefined) {
-    node.width = { t: "ref", name: opts.width };
-  }
-  if (node.kind === "window" && opts.drop?.includes("hinge")) delete node.hinge;
+  if (width !== undefined) node.width = { t: "ref", name: width };
   if (node.kind === "door") {
-    const d = node;
-    if (opts.hinge !== undefined) {
-      if (d.hingeNear) {
-        d.hingeNear = opts.hinge === "left" ? "start" : "end";
-        delete d.hinge;
-      } else {
-        d.hinge = opts.hinge;
-        delete d.hingeNear;
-      }
+    if (hinge) {
+      if (node.hingeNear) {
+        node.hingeNear = hinge === "left" ? "start" : "end";
+        delete node.hinge;
+      } else node.hinge = hinge;
     }
-    if (opts.drop?.includes("hinge")) {
-      delete d.hinge;
-      delete d.hingeNear;
-    }
-    if (opts.drop?.includes("swing")) {
-      delete d.swing;
-      delete d.swingInto;
-      delete d.swingBuilding;
-      delete d.swingBuildingSpan;
-    }
-    if (opts.drop?.includes("slide")) delete d.slide;
-    if (opts.drop?.includes("lift")) {
-      delete d.lift;
-      delete d.liftHigh;
-      delete d.liftSpan;
-    }
-    if (opts.drop?.includes("open")) {
-      delete d.open;
-    } else if (opts.open !== undefined && d.open !== undefined) {
-      // Matches the old printer's own guard: `open` is a REPLACEMENT for an
-      // authored value, never an insertion — a door with no `open` clause at all
-      // keeps having none. Every real call site (`doorOpenRangeFix`) already only
-      // fires when `node.open !== undefined`, so this is a no-op there.
-      d.open = { t: "num", value: Number(opts.open) };
+    if (node.open && open !== undefined) node.open = { t: "num", value: +open };
+    if (drop.includes("hinge")) delete node.hingeNear;
+    if (drop.includes("swing")) {
+      delete node.swingInto;
+      delete node.swingBuilding;
     }
   }
+  for (const clause of drop) Reflect.deleteProperty(node, clause);
+  return openingText(node);
+}
+
+/** Share the authored span and printer across placement, width and clause edits. */
+function rewrite(
+  node: OpeningLikeNode,
+  opts: EmitOpts,
+  suggestion: Omit<FixSuggestion, "edits">,
+): FixSuggestion[] | null {
+  if (!node.span) return null;
+  return [{ ...suggestion, edits: [{ span: node.span, newText: emitOpening(node.kind, node, opts) }] }];
+}
+
+// A whole-statement rewrite cannot safely replace a line break: the
+// parser gives us the tokens on either side, but not an intervening comment.
+// Keep the line information out of the public tree.
+const wrapped = new WeakSet<ExprPoint>();
+export function noteOpeningLines<T extends OpeningLikeNode>(node: T, last: number): T {
+  if (node.at && node.line !== last) wrapped.add(node.at);
   return node;
 }
 
-/**
- * Re-emit a whole door/window/opening statement from its AST node, canonically —
- * through the shared printer ({@link openingText}), the same one `arch fmt` and
- * Plan JSON's decompiler use. A deep clone absorbs `opts` as AST edits
- * ({@link applyEmitOpts}); the clone is then printed flat, exactly as `statementText`
- * already prints every leaf kind except `wall`/`strip`.
- *
- * Going through the shared printer — rather than a second, hand-written
- * enumeration of clauses — is what keeps a rebuild from silently dropping one:
- * `sill`/`head` (and any future clause) are printed because `statementText` prints
- * them, not because this function remembered to.
- */
-export function emitOpening(kind: OpeningKind, node: OpeningLikeNode, opts: EmitOpts = {}): string {
-  // Unreachable at every current call site: each one either passes a literal kind
-  // alongside a node already cast to that same element's node type (`door.ts`'s
-  // `n = node as DoorNode` paired with `"door"`, and likewise for window/opening),
-  // so `node.kind` and `kind` can never disagree in practice. Kept as a guard
-  // against a future call site that forwards a caller-supplied `kind` without the
-  // matching cast — cheap insurance, not dead code to trust blindly.
-  if (node.kind !== kind) throw new Error(`emitOpening: node.kind "${node.kind}" does not match "${kind}"`);
-  const clone = structuredClone(node);
-  const edited = applyEmitOpts(clone, opts);
-  return openingText(edited);
-}
-
-/** Clamp `v` into `[lo, hi]`. */
-const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
-
-/**
- * Project `at` onto a wall's polyline: the closest point's distance from the
- * point (`dist`) and its position as a percentage of the wall's total run
- * (`pct`, 0–100). The percentage is exactly what `on <wall> at <p>%` walks back
- * to, so a rewrite round-trips onto the wall.
- */
-export function projectPointOntoWall(wall: AttachableWall, at: Point): { pct: number; dist: number } {
+/** Project each segment in run coordinates. A redundant vertex has one
+ * foot even when both of its adjoining segments attain the minimum. */
+export function projectPointOntoWall(wall: AttachableWall, at: Point) {
+  let host: WallSegment | undefined;
+  let dist = Infinity;
+  let before = 0;
+  let along = 0;
+  let total = 0;
+  let unique = true;
   const segs = segmentsOfWall(wall);
-  const total = segs.reduce((s, seg) => s + length(sub(seg.b, seg.a)), 0);
-  let acc = 0;
-  let best = { dist: Infinity, along: 0 };
   for (const seg of segs) {
-    const abx = seg.b.x - seg.a.x;
-    const aby = seg.b.y - seg.a.y;
-    const len2 = abx * abx + aby * aby;
-    const t = len2 === 0 ? 0 : clamp(((at.x - seg.a.x) * abx + (at.y - seg.a.y) * aby) / len2, 0, 1);
-    const cx = seg.a.x + t * abx;
-    const cy = seg.a.y + t * aby;
-    const dist = Math.hypot(at.x - cx, at.y - cy);
-    const segLen = Math.sqrt(len2);
-    if (dist < best.dist) best = { dist, along: acc + t * segLen };
-    acc += segLen;
-  }
-  return { pct: total > 0 ? clamp((best.along / total) * 100, 0, 100) : 0, dist: best.dist };
-}
-
-/** The wall nearest to `at` (by closest segment), and whether it is a *unique*
- *  nearest — no other wall ties for the minimum distance (within an epsilon). */
-function nearestWall(walls: readonly AttachableWall[], at: Point): { wall: AttachableWall; unique: boolean } | null {
-  const EPS = 1e-6;
-  let best: AttachableWall | null = null;
-  let bestDist = Infinity;
-  let ties = 0;
-  for (const w of walls) {
-    let d = Infinity;
-    for (const s of segmentsOfWall(w)) d = Math.min(d, distPointToSegment(at, s.a, s.b));
-    if (d < bestDist - EPS) {
-      bestDist = d;
-      best = w;
-      ties = 0;
-    } else if (Math.abs(d - bestDist) <= EPS) {
-      ties++;
+    const len = segmentLength(seg);
+    const d = distPointToWallSegment(at, seg);
+    if (len && d <= dist + 1e-6) {
+      const v = sub(seg.b, seg.a);
+      const s =
+        len * (seg.arc ? arcParamAt(seg.arc, at) : Math.max(0, Math.min(1, dot2(sub(at, seg.a), v) / dot2(v, v))));
+      if (!host || d < dist - 1e-6) {
+        dist = d;
+        host = seg;
+        before = total;
+        along = s;
+        unique = true;
+      } else if (length(sub(segmentPointAlong(seg, s), segmentPointAlong(host, along))) > 1e-6) unique = false;
     }
+    total += len;
   }
-  if (!best) return null;
-  return { wall: best, unique: ties === 0 };
+  const pct = total && ((before + along) / total) * 100;
+  return { host, pct, dist, before, along, total, unique, segs };
 }
 
-/**
- * The fix for a `W_{DOOR,WINDOW,OPENING}_OFF_WALL` warning: rewrite the opening's
- * placement to the attachment form `on <nearestWallId> at <p>%`, where `p` is the
- * declared point projected onto that wall (so it lands *on* the wall by
- * construction). Rebuilds the whole element statement (the `at (x,y)` and trailing
- * `wall <ref>` clauses are not contiguous) over the node's own span, preserving id
- * / width / hinge / swing.
- *
- * `machine-applicable` when there is a single unambiguous nearest wall (a golden
- * test proves the applied edit compiles to a hosted opening); `maybe-incorrect`
- * when several walls tie for nearest (the guess may pick the wrong one). Returns
- * `null` when there is no wall to attach to or the node has no span.
- *
- * Also `null` when `at` is not two literal numbers: the percentage is one element's answer, and
- * written over `at (1500 + i*3000, 400)` it would stand every element of the loop on one point
- * (RM9.524). A literal `at` in a statement that draws several elements is the caller's to refuse
- * ({@link ownStatement}).
- */
+/** Match the point form's id-or-category constraint before comparing distances. */
+export function attachableWall(walls: readonly RWall[], at: Point, ref?: string) {
+  let best: (ReturnType<typeof projectPointOntoWall> & { wall: RWall; tied: boolean }) | undefined;
+  for (const wall of walls) {
+    if (wall.status === "demolish" || (ref && wall.id !== ref && wall.category !== ref)) continue;
+    const p = projectPointOntoWall(wall, at);
+    if (!best || p.dist < best.dist - 1e-6) best = { ...p, wall, tied: false };
+    else if (Math.abs(p.dist - best.dist) <= 1e-6) best.tied = true;
+  }
+  return best?.wall.id && !best.wall._derived ? best : null;
+}
+
+/** A redundant vertex is no free end. Keep the original segment for walking
+ * printed positions and extend only the straight run used to test clearance. */
+function continuousHost(host: WallSegment, segs: readonly WallSegment[], closed: boolean): WallSegment {
+  if (host.arc) return host;
+  const d = sub(host.b, host.a);
+  const end = (dir: 1 | -1) => {
+    let i = host.index;
+    for (let k = 1; k < segs.length; k++) {
+      const j = closed ? (i + dir + segs.length) % segs.length : i + dir;
+      const s = segs[j];
+      if (!s || s.arc) break;
+      const v = sub(s.b, s.a);
+      if (!parallel(d, v) || dot2(d, v) <= 0) break;
+      i = j;
+    }
+    return segs[i]!;
+  };
+  return { ...host, a: end(-1).a, b: end(1).b };
+}
+
+type Opening = RDoor | RWindow | ROpening;
+// Small scans fit the diagnostic allowance. Charge larger ones up front.
+const afford = (n: number) => n <= DIAGNOSTIC_STEPS || tryChargeAdvice(n);
+// The built-in settle pass already has the group's resolved elements, including
+// later openings. Key by the resolved point, never by a shared source node.
+const pending = new WeakMap<Point, (o: Opening, own: readonly ResolvedElement[]) => void>();
+// A proposed edit also reserves its space for subsequent fixes in this group.
+const proposed = new WeakMap<Opening, Standing>();
+export function settleOffWall(el: ResolvedElement, own: readonly ResolvedElement[]): void {
+  const o = el as Opening;
+  const answer = pending.get(o.at);
+  if (answer) {
+    pending.delete(o.at);
+    answer(o, own);
+  }
+}
+
+/** Report in resolve order. Only the optional edit waits for occupancy.
+ * The built-in diagnostic sink returns the stamped report. An external
+ * context with a void sink gets the same warning without an edit. */
 export function offWallFix(
-  kind: OpeningKind,
+  ctx: ResolveCtx,
   node: OpeningLikeNode,
   at: Point,
-  walls: readonly AttachableWall[],
-): FixSuggestion[] | null {
-  if (!node.span || walls.length === 0 || !node.at || !isLiteralPoint(node.at)) return null;
-  const near = attachableWall(walls, at);
-  if (!near) return null;
-  const { pct } = projectPointOntoWall(near.wall, at);
-  const replacement = emitOpening(kind, node, { lead: { wall: near.wall.id, pct } });
-  return [
-    {
-      title: `attach the ${kind} to wall "${near.wall.id}" at ${numStr(pct)}%`,
-      applicability: near.unique ? "machine-applicable" : "maybe-incorrect",
-      fixId: `${kind}-off-wall`,
-      edits: [{ span: node.span, newText: replacement }],
-    },
-  ];
-}
+  percentOf: typeof import("./attach.js").percentOf,
+  reprint: typeof import("./elements/reprint.js").reprint,
+  canAttach: typeof import("./elements/reprint.js").canAttach,
+  offWallHint: typeof import("./elements/reprint.js").offWallHint,
+  defaultHead = 0,
+): void {
+  if (!ctx.walls.length || ctx.isOnWall(at, node.wall)) return;
+  const { kind } = node;
+  const door = kind === "door";
+  const chord = kind !== "window";
+  const { walls, rooms, id } = ctx;
+  const note = nearestWallNote(at, walls, ctx.sameFile);
 
-/** The wall nearest `at` when a statement can name it: `walls from rooms` gives its walls no id. */
-export function attachableWall(
-  walls: readonly AttachableWall[],
-  at: Point,
-): { wall: AttachableWall; unique: boolean } | null {
-  const near = nearestWall(walls, at);
-  return near?.wall.id && near.wall._derived === undefined ? near : null;
+  const detail = (fixes: FixSuggestion[] | null = null) =>
+    door
+      ? { code: "W_DOOR_OFF_WALL", ...fixesFrom(fixes) }
+      : chord
+        ? { code: "W_OPENING_OFF_WALL", ...fixesFrom(fixes) }
+        : { code: "W_WINDOW_OFF_WALL", ...fixesFrom(fixes) };
+  const report: unknown = ctx.diag({
+    severity: "warning",
+    message: `${door ? "Door" : chord ? "Opening" : "Window"} "${id}" does not lie on any wall`,
+    ...detail(),
+    span: node.span,
+    relatedSpans: note ? [note] : undefined,
+    ...offWallHint(kind, ctx, node, at),
+  });
+  if (!report || !node.span || !canAttach(ctx, node)) return;
+  const diagnostic = report as Diagnostic;
+  const { file } = diagnostic;
+  pending.set(at, (o, own) => {
+    // A small bounded read is covered by the diagnostic's fixed charge.
+    // Pay for larger groups and long walls before expanding any lists.
+    if (!afford(walls.length)) return;
+    let cost = 2 * own.length;
+    for (const w of walls) cost += 7 * w.points.length;
+    if (!afford(cost)) return;
+    const near = attachableWall(walls, at, node.wall);
+    if (!near?.host) return;
+    const { wall, host, before, along, pct, total, segs, tied } = near;
+    const { width } = o;
+    if (!afford(2 * wall.id.length)) return;
+    if (
+      !(width > 0) ||
+      (o._head ?? defaultHead) > wall.height ||
+      wall._instance ||
+      walls.some((w) => w !== wall && (w.id === wall.id || w.category === wall.id))
+    )
+      return;
+    const centre = host.arc && length(sub(at, host.arc.center)) <= 1e-6;
+    const noFit = () => {
+      if (host.arc)
+        diagnostic.hints = [
+          centre ? "The whole arc is equally near its centre." : "Too little clear arc. Reduce the width or move it.",
+        ];
+    };
+    if (host.arc && o.kind === "door" && o.doorKind && o.doorKind !== "double") return;
+    const half = halfOn(host, width, chord);
+    if (half === undefined || centre) return noFit();
+    // Occupancy is read before settleOnLine moves point openings onto their hosts.
+    const others: Standing[] = [];
+    for (const e of own) {
+      if (e !== o && (e.kind === "door" || e.kind === "window" || e.kind === "opening"))
+        others.push(proposed.get(e) ?? { ...e, at: standingPoint(e) });
+    }
+    const run = continuousHost(host, segs, wall.closed);
+    // An existing review-only choice between walls can be at their junction.
+    // Still check occupancy and ends there. Always check meeting walls for
+    // a new choice, including one constrained by a written wall.
+    const all = tied && !node.wall ? [] : walls.flatMap((w) => (w === wall ? segs : segmentsOfWall(w)));
+    const outs = keepOuts(run, all, openBoundaryIds(walls), door, others, panelOf(o), chord);
+    const fits = (p: Point) => clearAt(alongHost(run, p) ?? -1, half, outs);
+    if (!fits(segmentPointAlong(host, along))) return noFit();
+    // Check the text after rounding, grid snap and settlement on the host.
+    // Falling back to a distance cannot rescue an impossible original foot.
+    for (const mm of [false, true]) {
+      if (mm && tied && !node.wall) break;
+      const text = numStr(mm ? before + along : pct);
+      const pos = (mm ? +text : percentOf(total, +text)) - before;
+      if (pos < 0 || (!pos && before) || pos > segmentLength(host)) continue;
+      const snapped = ctx.snapPt(segmentPointAlong(host, pos));
+      const landed = openingOnLine(snapped, host) ?? snapped;
+      if (!fits(landed)) continue;
+      // New or relocated proposals, and ties between distinct feet on
+      // one wall, need review. Decline a room corner between the jambs.
+      if (!near.unique || mm || (node.wall && note?.span !== wall.span)) {
+        for (const r of rooms) {
+          if (!afford(r.edges?.length ?? r.poly?.length ?? 4)) return;
+          if (roomCorners(r).some((c) => length(sub(c, landed)) < half)) return;
+        }
+        near.unique = false;
+      }
+      if (tied || wrapped.has(node.at!)) near.unique = false;
+      const fixes = reprint(
+        ctx,
+        node,
+        "off",
+        `${at.x},${at.y}`,
+        () =>
+          rewrite(
+            node,
+            { lead: mm ? { wall: wall.id, mm: +text } : { wall: wall.id, pct: +text } },
+            {
+              title: `attach the ${kind} to wall "${wall.id}" at ${text}${mm ? "" : "%"}`,
+              applicability: near.unique ? "machine-applicable" : "maybe-incorrect",
+              fixId: `${kind}-off-wall`,
+              ...(file !== undefined && { file }),
+            },
+          ),
+        walls,
+      );
+      Object.assign(diagnostic, detail(fixes));
+      proposed.set(o, { ...o, host, at: landed });
+      return;
+    }
+    noFit();
+  });
 }
 
 /**
@@ -291,15 +387,15 @@ export function attachableWall(
  * Returns `null` without a span to write into.
  */
 export function doorKindClauseFix(node: DoorNode, clause: DoorClauseName): FixSuggestion[] | null {
-  if (!node.span) return null;
-  return [
+  return rewrite(
+    node,
+    { drop: [clause] },
     {
       title: `delete the \`${clause}\` clause — a "${node.doorKind ?? "hinged"}" door has none`,
       applicability: "machine-applicable",
       fixId: "door-kind-clause",
-      edits: [{ span: node.span, newText: emitOpening("door", node, { drop: [clause] }) }],
     },
-  ];
+  );
 }
 
 /**
@@ -308,16 +404,17 @@ export function doorKindClauseFix(node: DoorNode, clause: DoorClauseName): FixSu
  * which other kind was meant is a design decision. `null` without a span to write into.
  */
 export function windowKindClauseFix(node: WindowNode): FixSuggestion[] | null {
-  if (!node.span) return null;
-  const what = node.windowKind ? `a "${node.windowKind}" window` : "a window with no kind";
-  return [
+  const kind = node.windowKind;
+  const what = kind ? `a "${kind}" window` : "a window with no kind";
+  return rewrite(
+    node,
+    { drop: ["hinge"] },
     {
       title: `delete the \`hinge\` clause — ${what} has none`,
       applicability: "machine-applicable",
       fixId: "window-kind-clause",
-      edits: [{ span: node.span, newText: emitOpening("window", node, { drop: ["hinge"] }) }],
     },
-  ];
+  );
 }
 
 /**
@@ -329,7 +426,7 @@ export function windowKindClauseFix(node: WindowNode): FixSuggestion[] | null {
  * fact: nothing measured reads it, so no check can be satisfied by applying this.
  */
 export function doorOpenRangeFix(node: DoorNode, clamped: number): FixSuggestion[] | null {
-  if (!node.span || node.open === undefined) return null;
+  if (!node.span || !node.open) return null;
   return [
     {
       title: `clamp it to \`open ${numStr(clamped)}\``,
@@ -346,17 +443,16 @@ export function doorOpenRangeFix(node: DoorNode, clamped: number): FixSuggestion
  * in the editor but never auto-applied (the placeholder is not valid source). The
  * placement clause is preserved verbatim.
  */
-export function openingWidthFix(kind: OpeningKind, node: OpeningLikeNode): FixSuggestion[] | null {
-  if (!node.span) return null;
-  const replacement = emitOpening(kind, node, { width: "<positive-number>" });
-  return [
+export function openingWidthFix(node: OpeningLikeNode): FixSuggestion[] | null {
+  return rewrite(
+    node,
+    { width: "<positive-number>" },
     {
-      title: `set a positive width on the ${kind}`,
+      title: `set a positive width on the ${node.kind}`,
       applicability: "has-placeholders",
-      fixId: `${kind}-width`,
-      edits: [{ span: node.span, newText: replacement }],
+      fixId: `${node.kind}-width`,
     },
-  ];
+  );
 }
 
 /**

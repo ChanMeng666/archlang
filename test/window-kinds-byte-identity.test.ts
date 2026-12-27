@@ -242,7 +242,7 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   ["inline:balcony-windows", "7694f1d60b361baf57eb91079bc2c20844f2713e13ff78171ebe031fbcb8dd14"],
   // RM1.5b: a printed negative half rounds away from zero (was 21b494e0). net room stamps and basis note (was e17bbe82)
   ["inline:door-narrow-and-double", "f2e5ea1c6edae96de977ebab012cd9ce2e92650c736573112e534c727a662bf2"],
-  ["inline:window-refusals", "f795d7565b9c1e60f7e27f8fd067c030ef15c504152e4b57baf656b846fb00a3"],
+  ["inline:window-refusals", "a709231bc3fd54946eeb4eac0dba1a766e8aa999d8319b5b69247679f042d45d"],
   // AF4 (was 4685983c): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 4685983c
   ["inline:window-parse-refusal", "66f56890c7a4ae8a8fe793f3e0543028b6c1078327041f6ca528173224a85772"],
 ]);
