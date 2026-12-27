@@ -861,12 +861,15 @@ export const openingAtJunction: LintRule = {
       const freeEndOf = (j: Junction): string => (allFree ? "" : atFreeEnd(j));
       const facts: string[] = [];
       for (const j of inside) {
-        const lo = Math.max(j.lo, o.lo);
-        const hi = Math.min(j.hi, o.hi);
+        const { scale, shift } = junctionMeasure(o, j);
+        const halfWall = ((j.hi - j.lo) / 2) * (1 / scale - 1);
+        const doorShift = shift - halfWall;
+        const lo = Math.max(j.lo - halfWall, o.lo - doorShift);
+        const hi = Math.min(j.hi + halfWall, o.hi + doorShift);
         facts.push(
           j.boundary
-            ? `${openBoundaryPhrase(j.wall)}${freeEndOf(j) && `${freeEndOf(j)},`} lies inside its span (${span}; it is measured over ${runSpan(o.seg, j.lo, j.hi)}, ${mm(hi - lo)} mm of the opening)`
-            : `${wallPhrase(j.wall)} stands inside its span (${span}; that wall occupies ${runSpan(o.seg, j.lo, j.hi)}, ${mm(hi - lo)} mm of the opening)`,
+            ? `${openBoundaryPhrase(j.wall)}${freeEndOf(j) && `${freeEndOf(j)},`} lies inside its span (${span}; it is measured over ${runSpan(o.seg, j.lo, j.hi)}, ${mm((hi - lo) * scale)} mm of the opening)`
+            : `${wallPhrase(j.wall)} stands inside its span (${span}; that wall occupies ${runSpan(o.seg, j.lo, j.hi)}, ${mm((hi - lo) * scale)} mm of the opening)`,
         );
       }
       for (const [side, at] of [
@@ -875,7 +878,7 @@ export const openingAtJunction: LintRule = {
       ] as const) {
         if (!side) continue;
         const { j } = side;
-        const face = j.hi <= o.lo + EPS ? j.hi : j.lo;
+        const face = side === left ? j.hi : j.lo;
         const met = j.boundary ? `edge of ${openBoundaryPhrase(j.wall)}` : `face of ${wallPhrase(j.wall)}`;
         facts.push(
           `its jamb at ${runCoord(o.seg, at)} is ${mm(side.nib)} mm from the ${met} (at ${runCoord(o.seg, face)})${freeEndOf(j)}`,

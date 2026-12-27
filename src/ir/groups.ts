@@ -210,6 +210,7 @@ export function descendantOpenings(
           at: t.point(o.at),
           width: o.width,
           host: o.host && t.segment(o.host),
+          ...(o.jambs ? { jambs: o.jambs } : {}),
           // A slide is read along the wall, whose direction the frame carries with it.
           ...(o.doorKind ? { doorKind: o.doorKind } : {}),
           ...(o.slide ? { slide: o.slide } : {}),
@@ -573,10 +574,8 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
   const wallOfSegment = (seg: WallSegment): RWall | undefined => hostWallOf(seg, walls);
   for (const el of elements) {
     if ((el.kind === "door" || el.kind === "window" || el.kind === "opening") && el.host) {
-      // `kind`/`ownerId`/`sill`/`head` are APPENDED facts: the wall lowering reads
-      // `at` and `width` and nothing else — a door's hole and a window's hole are the same
-      // hole — so no drawing moves. They are here because this list is the only place a
-      // wall knows what is cut into it, which is what a 2.5D slice at a given height needs.
+      // Wall lowering reads the position, width, segment and jamb form. The
+      // owner and vertical extents also let a 2.5D slice identify the void.
       let wall = wallOfSegment(el.host);
       if (wall && !Object.isExtensible(wall.openings)) {
         // A plugin froze the list (RM9.311): the wall, or its copy when it is frozen too, takes a new one.

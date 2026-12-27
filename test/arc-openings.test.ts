@@ -408,6 +408,15 @@ door id=d at (-2900,0) width ${width} }`;
     expect(codes("opening", 688).some((d) => d.code === "W_OPENING_AT_JUNCTION")).toBe(false);
   });
 
+  it("a partition stopping in the outer half can leave a short nib without entering the opening", () => {
+    const s =
+      'plan "P" { units mm grid 0 wall id=w exterior thickness 300 { (-2900,0) arc (0,-2900) radius 2900 cw } wall id=p partition thickness 100 { (-3000,0) (-4200,0) } opening id=d on w at 520 width 900 }';
+    expect(compile(s).errors).toEqual([]);
+    const warning = (src: string) => lint(src).find((d) => d.code === "W_OPENING_AT_JUNCTION")?.message;
+    expect(warning(s)).toContain("27 mm from the face");
+    expect(warning(s.replace("at 520", "at 480"))).toContain("stands inside its span");
+  });
+
   it("detects overlap on the narrow face and clears it after increasing separation", () => {
     const overlaps = (gap: number) =>
       lint(

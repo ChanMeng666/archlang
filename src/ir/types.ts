@@ -153,9 +153,8 @@ export interface Opening {
   /** Opening width along the wall. */
   width: number;
   /**
-   * Which of the three opening elements this is. Append-only, and the wall
-   * lowering does not read it: the hole a door cuts and the hole a window cuts are the
-   * same hole.
+   * Which of the three opening elements this is. Wall lowering reads the
+   * explicit jamb form independently of the kind.
    *
    * It is here because the {@link Opening} list is the ONLY place a wall knows what is in
    * it, and the vertical datum makes that worth knowing — a 2.5D slice through a wall at

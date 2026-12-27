@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { adaptPlan, buildMesh } from "../src/index.js";
+import { adaptPlan, buildMesh, validateScene3D } from "../src/index.js";
 
 type XY = [number, number];
 const inside = (ring: readonly XY[], [x, y]: XY): boolean => {
@@ -73,6 +73,7 @@ describe("an opening across two arcs of different radius", () => {
   ${kind} id=o at (0,-2900) width 900 wall w
 }`);
         if (!r.ok) throw new Error(JSON.stringify(r));
+        expect(validateScene3D(r.scene)).toEqual([]);
         const body = r.scene.levels[0]!.walls[0]!.body;
         // Across the second arc's wall, 400 mm on from the middle: inside the hole, where the skin was 14 mm thick at one face. 700 mm on: past its jamb.
         const across = (run: number): XY[] =>

@@ -139,6 +139,18 @@ const probe = (src: string) => {
 };
 
 suite("an opening across two arcs of different curvature", () => {
+  it("carries both radii through to the unpainted cover", () => {
+    for (const kind of ["door", "opening"]) {
+      const p = compile(source(CASES["small radius, then large"]!, kind, 0, false));
+      expect(p.errors).toEqual([]);
+      const cover = p.scene!.nodes.find(
+        (n) => n.layer === (kind === "door" ? "doors" : "openings") && n.prim.t === "path" && !n.paint.stroke,
+      )!.prim;
+      if (cover.t !== "path") throw Error("missing curved cover");
+      const rs = cover.loops[0]!.edges.flatMap((e) => (e.t === "arc" ? [Math.round(e.r)] : []));
+      expect(rs.sort((a, b) => a - b)).toEqual([2750, 3050, 5850, 6150]);
+    }
+  });
   it("cuts both faces of a thin S across the full double door", () => {
     for (const { q, mirror } of TURNS) {
       const seen = probe(source({ ...CASES["an S of one radius"]!, t: 100 }, "door double", q, mirror, 1400));
