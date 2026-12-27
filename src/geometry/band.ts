@@ -1249,8 +1249,7 @@ function pastEnd(
       // wall goes on, on a straight run, its faces are not on that circle.
       if (open && k === faces.length - 1) off = Math.max(Math.PI, off);
       for (const d of lineCircleParams(origin, line, arc.center, arc.r)) {
-        // The wall has to be beside the host's own band still, within its own thickness of it. Further off it has
-        // turned away, and the jamb's line would cut a piece of it the opening does not ask for.
+        // Take the first crossing in the direction of travel.
         if (d <= 0) continue;
         const p = polarPoint(origin, angle, d);
         const o = arcAngleOffset(arc, p);
@@ -1260,7 +1259,16 @@ function pastEnd(
       }
       if (met) {
         // Never skip a distant first crossing and cut the far side of a tower.
-        if (Math.abs(Math.hypot(met.x - center.x, met.y - center.y) - span.r) > 3 * hw) return null;
+        if (Math.abs(Math.hypot(met.x - center.x, met.y - center.y) - span.r) > 3 * hw) {
+          // A tangent S can leave the host annulus well before reaching the
+          // jamb. Follow its near side while it still advances across the cut.
+          const prev = arcs[k - 1]!;
+          const next = arcs[k]!;
+          const a = arcTangentAt(prev, prev.b),
+            b = arcTangentAt(next, next.a);
+          const u = arcTangentAt(arc, met);
+          if (a.x * b.x + a.y * b.y < 1 - 1e-8 || dir * (line.x * u.y - line.y * u.x) <= 0) return null;
+        }
         if (off > Math.PI / 2) return null;
         tail.push({ t: "arc", arc: { ...arc, b: met, sweep: Math.sign(arc.sweep) * off } });
         return { turn, tail };

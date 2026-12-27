@@ -33,6 +33,7 @@ export interface Stretch {
 
 /** A door, window or cased opening that already stands on some wall. */
 export interface Standing {
+  jambs?: "parallel" | "radial";
   at: Point;
   width: number;
   host: WallSegment | null;
@@ -55,9 +56,16 @@ export function panelOf(o: { doorKind?: string; slide?: string; width: number })
 }
 
 /** Half the length an opening takes of `host`'s run: on a curve, more than half its width. */
-export function halfOn(host: WallSegment, width: number): number | undefined {
+export function halfOn(host: WallSegment, width: number, chord = false): number | undefined {
   if (!host.arc) return width / 2;
-  const v = arcOpeningVoid(host.arc, segmentPointAlong(host, segmentLength(host) / 2), width, host.thickness);
+  const v = arcOpeningVoid(
+    host.arc,
+    segmentPointAlong(host, segmentLength(host) / 2),
+    width,
+    host.thickness,
+    chord ? "parallel" : "radial",
+    true,
+  );
   return v ? (v[1] - v[0]) / 2 : undefined;
 }
 
@@ -133,25 +141,33 @@ export function keepOuts(
   door: boolean,
   others: readonly Standing[],
   panel: Panel = { a: 0, b: 0 },
+  chord = door,
 ): Stretch[] {
   const len = segmentLength(host);
-  const need = requiredOpeningNib(host.thickness);
+  const inner = host.arc ? 1 - host.thickness / (2 * host.arc.r) : 1;
+  const scale = chord ? inner : 1;
+  const need = requiredOpeningNib(host.thickness) / scale;
   const out: Stretch[] = [
     { lo: -Infinity, hi: panel.a },
     { lo: len - panel.b, hi: Infinity },
   ];
   const { run, offset, owns } = straightRun(host, segs, voided);
   for (const j of standingJunctionSpans(run, segs, voided))
-    if (!owns(j.wall)) out.push({ lo: j.lo - offset - need, hi: j.hi - offset + need });
+    if (!owns(j.wall)) {
+      const pad = need + ((j.hi - j.lo) * (1 / scale - 1)) / 2;
+      out.push({ lo: j.lo - offset - pad, hi: j.hi - offset + pad });
+    }
   if (door) {
-    if (isCorner(run, "a", segs, owns)) out.push({ lo: -Infinity, hi: host.thickness - offset });
-    if (isCorner(run, "b", segs, owns)) out.push({ lo: segmentLength(run) - offset - host.thickness, hi: Infinity });
+    if (isCorner(run, "a", segs, owns)) out.push({ lo: -Infinity, hi: host.thickness / scale - offset });
+    if (isCorner(run, "b", segs, owns))
+      out.push({ lo: segmentLength(run) - offset - host.thickness / scale, hi: Infinity });
   }
-  const mullion = JUNCTION_NIB_DEFAULTS.minJunctionNibMm;
+
   for (const o of others) {
     if (!o.host || (!sameSeg(o.host, host) && (o.host.arc || host.arc || !parallel(o.host, host)))) continue;
     const s = alongHost(host, o.at, host.thickness / 2);
-    const half = halfOn(host, o.width);
+    const half = halfOn(host, o.width, o.jambs === "parallel");
+    const mullion = JUNCTION_NIB_DEFAULTS.minJunctionNibMm / (o.jambs === "parallel" ? inner : scale);
     if (s === undefined || half === undefined) continue;
     // Its own panel, which way it slides being read along its own wall.
     const own = panelOf(o);

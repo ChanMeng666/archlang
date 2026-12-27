@@ -21,6 +21,17 @@ describe("an opening across two arcs of different radius", () => {
     const plan = adaptPlan(readFileSync(new URL("../../../examples/hexagon-pavilion.arch", import.meta.url), "utf8"));
     if (!plan.ok) throw new Error(JSON.stringify(plan));
     const mesh = buildMesh(plan.scene);
+    for (const n of mesh.nodes.filter((n) => n.kind === "opening" && n.part === "lining")) {
+      for (const shell of n.shells) {
+        const radii: number[] = [];
+        for (let k = 0; k < shell.positions.length; k += 3) {
+          const r = Math.hypot(shell.positions[k]! / 1000 - 8500, shell.positions[k + 1]! / 1000 - 7000);
+          radii.push(r);
+        }
+        expect(Math.min(...radii)).toBeCloseTo(2400, 0);
+        expect(Math.max(...radii)).toBeCloseTo(3600, 0);
+      }
+    }
     expect(
       [...new Set(mesh.nodes.filter((n) => n.kind === "opening" && n.part === "lining").map((n) => n.id))].sort(),
     ).toEqual(["p_n", "p_ne", "p_nw", "p_s", "p_se", "p_sw"]);

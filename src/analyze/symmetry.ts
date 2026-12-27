@@ -673,7 +673,7 @@ function windowRec(w: RWindow): Rec<Point> {
   const label = `window ${w.windowKind ? `${w.windowKind} ` : ""}w=${fmt4(w.width)}`;
   // A window run to a corner keeps its straight drawing on a curve (`window.ts`'s `arcHost`), so
   // its jambs stay the tangent's.
-  const pts = jambs(w.at, w.width, w.host, w._corner !== undefined);
+  const pts = jambs(w.at, w.width, w.host, w._corner !== undefined, w.jambs);
   if (w.hinge === undefined) return { form: "set", label, pts };
   return { form: "seq", label, pts: w.hinge === "left" ? pts : [...pts].reverse() };
 }

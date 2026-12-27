@@ -2,7 +2,7 @@
  *  the host wall (no door leaf, no glazing) that still connects the two spaces. The clauses
  *  after the placement come in any order (`src/clause-order.ts`). */
 
-import { doorwayJambs } from "./curved-jambs.js";
+import { doorwayJambs, readDoorwayWidth } from "./curved-jambs.js";
 import { noteIdUse } from "../id-spans.js";
 import type { Point, OpeningNode } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
@@ -92,7 +92,7 @@ export const opening: ElementDef = {
         required: true,
         read(keep) {
           ctx.next();
-          const v = ctx.parseExpr();
+          const v = readDoorwayWidth(ctx);
           if (keep) width = v;
         },
       },
@@ -161,7 +161,7 @@ export const opening: ElementDef = {
         at,
         width,
         host,
-        ...doorwayJambs(host, width, ctx, n.span),
+        ...doorwayJambs(host, width, ctx, n),
         ...heights(host),
         span: n.span,
         ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
@@ -192,7 +192,7 @@ export const opening: ElementDef = {
       at,
       width,
       host,
-      ...doorwayJambs(host, width, ctx, n.span),
+      ...doorwayJambs(host, width, ctx, n),
       ...heights(host),
       span: n.span,
     };

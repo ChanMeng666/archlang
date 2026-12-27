@@ -8,7 +8,7 @@
  *  build of each fix free; the hinge-flipped text is never charged.
  */
 
-import { doorwayJambs } from "./curved-jambs.js";
+import { doorwayJambs, readDoorwayWidth } from "./curved-jambs.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import type { DoorNode, Point } from "../ast.js";
 import type { Span } from "../diagnostics.js";
@@ -505,7 +505,7 @@ export const door: ElementDef = {
         required: true,
         read(keep) {
           ctx.next();
-          const v = ctx.parseExpr();
+          const v = readDoorwayWidth(ctx);
           if (!keep) return;
           width = v;
           before();
@@ -840,7 +840,7 @@ export const door: ElementDef = {
     );
     const lift = allowed.lift ? resolveLift(n, heads._head, id, ctx) : undefined;
     const door: RDoor = {
-      ...(doorKind === undefined || doorKind === "double" ? doorwayJambs(host, width, ctx, n.span) : {}),
+      ...(doorKind === undefined || doorKind === "double" ? doorwayJambs(host, width, ctx, n) : {}),
       kind: "door",
       id,
       at,

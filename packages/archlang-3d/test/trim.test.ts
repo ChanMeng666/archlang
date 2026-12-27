@@ -301,12 +301,14 @@ describe("a doorway's lining and casing (§2.1)", () => {
       expect(free("900", "")).toEqual([["start:no wall"], 1, 0]);
     });
 
-    it.each(["cw", "ccw"])("on a curved wall opened past half a turn still finds its pieces: %s", (way) => {
+    it.each(["cw", "ccw"])("rejects jambs beyond the inner diameter: %s", (way) => {
       const [a, b] = way === "cw" ? ["(0,1000)", "(1000,0)"] : ["(1000,0)", "(0,1000)"];
       expect(
-        trimOf(`wall id=w exterior thickness 200 { ${a} arc ${b} radius 1000 ${way} major }
+        compile(
+          plan(`wall id=w exterior thickness 200 { ${a} arc ${b} radius 1000 ${way} major }
           opening id=o on w at 50% width 3500`),
-      ).toEqual([undefined, 2, 0]);
+        ).diagnostics.map((d) => d.code),
+      ).toContain("E_ARC_DOORWAY_WIDTH");
     });
 
     // The bend is at (4000,0); each opening is 1000 wide and its end is short of the bend by so much.

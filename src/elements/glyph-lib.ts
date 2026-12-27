@@ -613,7 +613,7 @@ export function arcPrims(arc: Arc): Extract<ScenePrim, { t: "arc" }>[] {
  * The annular sector an opening on a curved wall spans ({@link arcOpeningSpan}), between radii
  * `r0` and `r1` about the wall's centre: along `r0` from jamb to jamb, across, back
  * along `r1`, then home. The jambs are the span's own (the cut's), so a cover drawn with it
- * fills the cut exactly. The ASCII backend reads this shape (arc edges, one line, arc edges, one
+ * fills a single-arc cut. Wall lowering supplies compound covers from the joined cut. The ASCII backend reads this shape (arc edges, one line, arc edges, one
  * line) to carve the opening along its centreline.
  */
 export function spanSectorLoop(span: ArcOpeningSpan, r0: number, r1: number, span1 = span): PathLoop {

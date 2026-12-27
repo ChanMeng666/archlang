@@ -178,7 +178,16 @@ export function openingsOnRuns(ctx: LintContext): OnRun[] {
  * to keep one nib can put a nearer face's formerly flush jamb inside its nib. */
 function widestAtCentre(o: OnRun, length: number, junctions: readonly JunctionSpan[], grid: number): number {
   const centre = (o.lo + o.hi) / 2;
-  const faces = junctions.map((j) => Math.max(0, j.lo - centre, centre - j.hi)).sort((a, b) => b - a);
+  const arc = o.el.jambs === "parallel" ? o.seg.arc : undefined;
+  const chord = (d: number, scale: number) =>
+    arc ? 2 * arc.r * scale * Math.sin(Math.min(Math.PI / 2, Math.max(0, d) / arc.r)) : 2 * d;
+  const faces = junctions
+    .map((j) => {
+      const { scale } = junctionMeasure(o, j);
+      const distance = Math.max(0, j.lo - centre, centre - j.hi) - ((j.hi - j.lo) * (1 / scale - 1)) / 2;
+      return { scale, distance, width: chord(distance, scale) };
+    })
+    .sort((a, b) => b.width - a.width);
   const need = requiredOpeningNib(o.seg.thickness);
   // The resolver retains a positive written width when snapping would round it to zero.
   const snapWidthDown = (w: number): number => {
@@ -187,10 +196,13 @@ function widestAtCentre(o: OnRun, length: number, junctions: readonly JunctionSp
     if (snapped > 0 || grid <= 0) return Math.max(0, snapped);
     return Math.max(0, Math.min(Math.floor((w + EPS) * 1000), Math.ceil(grid * 500) - 1)) / 1000;
   };
-  let width = snapWidthDown(2 * Math.min(centre, length - centre, faces.at(-1) ?? Infinity));
-  for (const distance of faces) {
-    const nib = distance - width / 2;
-    if (nib < need - EPS && !(o.el.kind === "opening" && nib <= FLUSH_MM)) width = snapWidthDown(2 * (distance - need));
+  let width = snapWidthDown(
+    Math.min(chord(Math.min(centre, length - centre), narrowScale(o)), faces.at(-1)?.width ?? Infinity),
+  );
+  for (const { distance, scale } of faces) {
+    const nib = (distance - (arc ? arc.r * Math.asin(Math.min(1, width / (2 * arc.r * scale))) : width / 2)) * scale;
+    if (nib < need - EPS && !(o.el.kind === "opening" && nib <= FLUSH_MM))
+      width = Math.min(width, snapWidthDown(chord(distance - need / scale, scale)));
   }
   return width;
 }
@@ -551,7 +563,7 @@ export function clearMove(
 /** Project a junction onto the narrowest face shared by both walls. A partition
  * ending in the outer half of a drum does not reach its inner face. The returned
  * shift is in centreline stations so the move search and warning use the same gap. */
-function junctionMeasure(o: OnRun, j: Junction): { scale: number; shift: number } {
+function junctionMeasure(o: OnRun, j: JunctionSpan): { scale: number; shift: number } {
   const arc = o.seg.arc;
   if (!arc || o.el.jambs !== "parallel") return { scale: 1, shift: 0 };
   const rho = Math.max(
@@ -805,7 +817,10 @@ export const openingAtJunction: LintRule = {
       // all (a hall that opens its full width into a room). A door's frame, or a window's,
       // still needs a nib, so only a leaf-less opening is excused, and only at 0 mm.
       const short = (nib: number): boolean => nib < need - EPS && !(o.el.kind === "opening" && nib <= FLUSH_MM);
-      const inside = mine.filter((j) => j.lo < o.hi - EPS && j.hi > o.lo + EPS);
+      const inside = mine.filter((j) => {
+        const { shift } = junctionMeasure(o, j);
+        return j.lo - shift < o.hi - EPS && j.hi + shift > o.lo + EPS;
+      });
       let left: { j: Junction; nib: number } | null = null;
       let right: { j: Junction; nib: number } | null = null;
       // An opening `open between` DERIVED spans the clear span: each jamb sits on the face of the
@@ -825,7 +840,7 @@ export const openingAtJunction: LintRule = {
         );
       for (const j of mine) {
         if (inside.includes(j)) continue;
-        if (j.hi <= o.lo + EPS) {
+        if (j.hi + junctionMeasure(o, j).shift <= o.lo + EPS) {
           if (pier(j, true)) continue;
           const nib = nibAt(o, j, o.lo - j.hi);
           if (short(nib) && (!left || nib < left.nib)) left = { j, nib };

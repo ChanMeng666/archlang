@@ -493,9 +493,14 @@ function bareEnds(o: Opening, t: number, head: number, walls: BoxTree<Body>): [s
     return found;
   };
   const end = (k: 0 | 1): string | null => {
-    if (at(k, MM, 0).length === 0) return "no wall";
-    // A curved wall bends into the side probes of a straight reveal. Its own return carries the lining.
-    if (o.jambForm === "parallel") return null;
+    const support = at(k, MM, 0);
+    if (support.length === 0) return "no wall";
+    if (o.jambForm === "parallel") {
+      // The host curves through the straight frame's side probes. Check the
+      // jamb itself for a crossing wall, including a return on just one face.
+      const other = [...support, ...at(k, MM, t / 3), ...at(k, MM, -t / 3)].find((b) => b.id !== o.host);
+      return other ? `wall ${other.id}` : null;
+    }
     const reach = t / 2 + FACE_UM;
     // A side a little off square starts a little further on there than at the jamb.
     const within = reach * LEADS_ON + MM;
@@ -849,6 +854,26 @@ function narrow(d: DoorPlan, face: Face, k: 0 | 1, past: number): void {
   if (face.ends) face.ends[k] = { ...face.ends[k], poly };
 }
 
+/** Clip the actual cut to a strip parallel to the jambs. Keep both curved
+ * faces, including any change of radius under the head. Coordinates are µm. */
+function liningStrip(o: Opening, lo: number, hi: number): Polygon {
+  const clip = (ring: readonly Pt[], edge: number, sign: number): Pt[] => {
+    const out: Pt[] = [];
+    for (const [i, p] of ring.entries()) {
+      const q = ring[(i + 1) % ring.length]!;
+      const a = (toFrame(o, p)[0] - edge) * sign;
+      const b = (toFrame(o, q)[0] - edge) * sign;
+      if (a >= -1) out.push(p);
+      if ((a > 1 && b < -1) || (a < -1 && b > 1)) {
+        const f = a / (a - b);
+        out.push([roundUm(p[0] + f * (q[0] - p[0])), roundUm(p[1] + f * (q[1] - p[1]))]);
+      }
+    }
+    return out;
+  };
+  return { outer: clip(clip(o.cut, lo, 1), hi, -1) };
+}
+
 /** Plans a doorway's lining (built at once: it stands in its own cut) and its casing's candidates. */
 function planDoor(
   input: TrimInput,
@@ -870,7 +895,7 @@ function planDoor(
   // No trim where it cannot stand: a cut another opening's overlaps, or a door on a curved host,
   // whose closed leaf is the chord between its jambs (inside the arc's lining).
   const blocked = cutOverlap(o, cuts);
-  if (blocked || (door && sector)) {
+  if (blocked || (door && (sector || o.jambForm === "parallel"))) {
     ledger.push({
       kind,
       id: o.id,
@@ -908,13 +933,20 @@ function planDoor(
         ]
       : []
     : [[-half, half]];
-  const lining: Array<Shell | null> = sector
-    ? curvedLining(sector, l, bands, z0, zh, withHead, prism, stands)
-    : bands.flatMap(([v0, v1]) => [
-        ...(stands[0] ? [prism(f.quad(0, l, v0, v1), z0, zh)] : []),
-        ...(stands[1] ? [prism(f.quad(f.w - l, f.w, v0, v1), z0, zh)] : []),
-        ...(withHead && f.w > 2 * l ? [prism(f.quad(l, f.w - l, v0, v1), zh - l, zh)] : []),
-      ]);
+  const lining: Array<Shell | null> =
+    o.jambForm === "parallel"
+      ? [
+          ...(stands[0] ? [prism(liningStrip(o, 0, l), z0, zh)] : []),
+          ...(stands[1] ? [prism(liningStrip(o, f.w - l, f.w), z0, zh)] : []),
+          ...(withHead && f.w > 2 * l ? [prism(liningStrip(o, l, f.w - l), zh - l, zh)] : []),
+        ]
+      : sector
+        ? curvedLining(sector, l, bands, z0, zh, withHead, prism, stands)
+        : bands.flatMap(([v0, v1]) => [
+            ...(stands[0] ? [prism(f.quad(0, l, v0, v1), z0, zh)] : []),
+            ...(stands[1] ? [prism(f.quad(f.w - l, f.w, v0, v1), z0, zh)] : []),
+            ...(withHead && f.w > 2 * l ? [prism(f.quad(l, f.w - l, v0, v1), zh - l, zh)] : []),
+          ]);
   if (lining.length) parts.push({ part: "lining", shells: lining });
   ledger.push({
     kind,
@@ -927,7 +959,7 @@ function planDoor(
     rule: bands.length ? "door-lining-default" : "door-lining-omitted",
   });
   // The casing, on each face the kind takes it on.
-  const why = o.doorKind === "garage" ? "garage" : sector ? "curved" : null;
+  const why = o.doorKind === "garage" ? "garage" : sector || o.jambForm === "parallel" ? "curved" : null;
   if (why) {
     ledger.push({ kind, id: o.id, field: "casing", value: why, provenance: "default", rule: "door-casing-omitted" });
     return { kind: "none", result };

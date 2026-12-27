@@ -125,11 +125,7 @@ const probe = (src: string) => {
             : Math.abs(d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) - span.half;
         if (Math.abs(past) * span.r < 5) continue; // on a jamb
         const solid = loopsContain(outline, p);
-        // Beside the host's band only: a wall that has turned away lies in the same sector and is no part of the hole.
-        if (
-          past < 0 &&
-          Math.abs(Math.hypot(p.x - span.center.x, p.y - span.center.y) - span.r) < 1.5 * wall.thickness
-        ) {
+        if (past < 0) {
           inside++;
           if (arc.center.x !== host.center.x || arc.center.y !== host.center.y) beyond++;
           if (solid) skin++;
@@ -143,6 +139,13 @@ const probe = (src: string) => {
 };
 
 suite("an opening across two arcs of different curvature", () => {
+  it("cuts both faces of a thin S across the full double door", () => {
+    for (const { q, mirror } of TURNS) {
+      const seen = probe(source({ ...CASES["an S of one radius"]!, t: 100 }, "door double", q, mirror, 1400));
+      expect(seen.beyond).toBeGreaterThan(400);
+      expect(seen).toMatchObject({ skin: 0, lost: 0 });
+    }
+  });
   for (const [name, c] of Object.entries(CASES))
     for (const kind of ["door", "window", "opening"])
       it(`${name}: a ${kind} leaves no wall in its hole and takes none beside it, turned and mirrored`, () => {

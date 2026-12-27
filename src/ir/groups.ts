@@ -484,9 +484,10 @@ export function afterDemolition(
     // On the new host's line, from the point it was written at, as `settleOnLine` puts it on the first.
     const written = o._written ?? o.at;
     const on = openingOnLine(written, seg);
-    const { _written: _, ...rest } = o;
+    const { _written: _, jambs: _old, ...rest } = o;
+    const form = seg.arc ? { jambs: o.kind === "window" ? "radial" : "parallel" } : {};
     const place = on ? { at: on, _written: written } : { at: written };
-    const stands = { ...rest, ...place, host: seg } as RDoor | RWindow | ROpening;
+    const stands = { ...rest, ...place, ...form, host: seg } as RDoor | RWindow | ROpening;
     copy.openings.push({
       at: place.at,
       width: o.width,
@@ -494,6 +495,7 @@ export function afterDemolition(
       ownerId: o.id,
       sill: o.kind === "opening" ? 0 : (o.sill ?? 0),
       head: o.head,
+      ...(stands.jambs ? { jambs: stands.jambs } : {}),
       ...hostedSegment(stands, target),
     });
     copies.set(target, copy);

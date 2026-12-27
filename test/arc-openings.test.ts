@@ -24,7 +24,17 @@ import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, doorLeaves, doorSwing, lint, renderAscii, resolvePlan, toDxf } from "../src/index.js";
+import {
+  applyFixes,
+  compile,
+  describe,
+  doorLeaves,
+  doorSwing,
+  lint,
+  renderAscii,
+  resolvePlan,
+  toDxf,
+} from "../src/index.js";
 import { clearResolveCache, type RDoor, type ROpening, type RWall, type RWindow } from "../src/ir.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
@@ -325,6 +335,61 @@ suite("a door on a curve hangs on the cut's jambs, drawn and measured alike (car
     });
   }
 
+  it("retains the single-arc window SVG and DXF bytes from c46b0d14a", () => {
+    const out = compile(
+      'plan "P" { units mm grid 0 wall id=w exterior thickness 300 { (-2900,0) arc (0,-2900) radius 2900 cw }  window id=g on w at 2000 width 1200 }',
+    );
+    expect(out.errors).toEqual([]);
+    expect(sha256(out.svg + toDxf(out.scene!))).toBe(
+      "d96037487844aa947a62320bff00abb6dc03c50098147dab2125e14a69fc6afb",
+    );
+  });
+
+  it("uses the standing wall for both the jambs and the width limit", () => {
+    const bow = "(-2900,0) arc (0,-2900) radius 2900 cw";
+    const line = "(-2900,2000) (-2900,-2000)";
+    const replaced = (old: string, now: string, width: number) => `plan "t" { units mm grid 0
+wall id=old exterior thickness 300 status demolish { ${old} }
+wall id=now exterior thickness 400 status new { ${now} }
+door id=d at (-2900,0) width ${width} }`;
+    for (const [old, now, width] of [
+      [line, bow, 900],
+      [bow, bow, 900],
+      [bow, line, 5600],
+    ] as const) {
+      const ir = resolvePlan(replaced(old, now, width)).ir!;
+      const door = ir.elements.find((e) => e.kind === "door") as RDoor;
+      expect(door.host?.wallId).toBe("now");
+      expect(door.jambs).toBe(now === bow ? "parallel" : undefined);
+      expect(ir.walls[0]!.openings).toHaveLength(1);
+      expect(ir.walls[0]!.openings[0]!.jambs).toBe(door.jambs);
+    }
+    for (const [now, w] of [
+      [bow, 5450],
+      ["(-2900,0) arc (-1900,-1000) radius 1000 cw", 1700],
+    ] as const) {
+      const d = compile(replaced(bow, now, w)).diagnostics.find((d) => d.code === "E_ARC_DOORWAY_WIDTH");
+      expect(d?.message).toContain('"d"');
+      expect(d?.span).toBeDefined();
+    }
+  });
+
+  it("the suggested attachment clears the corner and the suggested width clears the end", () => {
+    const body =
+      'plan "P" { units mm grid 0 wall id=w exterior thickness 300 { (-2900,0) arc (0,-2900) radius 2900 cw } ';
+    const bad = body + "wall partition thickness 100 { (0,-2900) (0,0) } door id=d on w at 120% width 900 }";
+    const d = compile(bad).diagnostics.find((d) => d.code === "E_ATTACH_POS_RANGE")!;
+    const fixed = applyFixes(bad, d.fixes!).output;
+    expect(compile(fixed).errors).toEqual([]);
+    expect(lint(fixed).map((d) => d.code)).not.toContain("W_DOOR_NEAR_CORNER");
+    const free = body + "door id=d on w at 400 width 900 }";
+    const warn = lint(free).find((d) => d.code === "W_OPENING_PAST_WALL_END")!;
+    const width = warn.hints!.join(" ").match(/use width ([0-9.]+)/)![1]!;
+    const narrower = free.replace("width 900", `width ${width}`);
+    expect(compile(narrower).errors).toEqual([]);
+    expect(lint(narrower).map((d) => d.code)).not.toContain(warn.code);
+  });
+
   it("measures the corner and the meeting partition at the inner face", () => {
     const codes = (kind: string, at: number) =>
       lint(`plan "Corner" {
@@ -455,6 +520,9 @@ suite("a door on a curve hangs on the cut's jambs, drawn and measured alike (car
         const d = compile(plan(width)).diagnostics.find((d) => d.code === "E_ARC_DOORWAY_WIDTH");
         expect(d?.span).toBeDefined();
         expect(d?.message).toContain("width 1799");
+        const fixed = applyFixes(plan(width), d!.fixes!).output;
+        expect(fixed).toBe(plan(1799));
+        expect(compile(fixed).errors).toEqual([]);
       }
       expect(compile(plan(1799)).errors).toEqual([]);
     });
