@@ -1,0 +1,268 @@
+/** The cross-storey example keeps a chosen draft, its check and the file read back independent. */
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import { describe, impact, lintReport } from "../src/index.js";
+import { coverageOf } from "../src/impact-coverage.js";
+import { judge } from "./check-set/run.mjs";
+// @ts-expect-error A repository example written in plain JavaScript.
+import { choose, parent as original } from "../tools/cross-storey/review.mjs";
+
+const parent: string = original;
+const moved = parent.replace("4500", "5000");
+const draft = (source: string, revision = 2, imports = {}) => ({ source, revision, imports });
+const originalFile = () => draft(readFileSync("tools/cross-storey/parent.arch", "utf8"), 1);
+const review = async (source: string, options = {}) => {
+  const inspect = await choose(draft(source), "test");
+  return inspect({ canSave: true, read: () => draft(source), ...options });
+};
+type Row = { clause: string; status: string; reason?: string; next?: string };
+type Result = { rows: Row[]; parsed: boolean; diagnostics: { state: string } };
+const row = (result: Result, clause: string) => {
+  const found = result.rows.find((item) => item.clause === clause);
+  if (!found) throw new Error(`No result for ${clause}`);
+  return found;
+};
+function only(result: Result, clauses: string[]) {
+  expect(result.parsed).toBe(true);
+  expect(result.diagnostics.state).toBe("clean");
+  expect(result.rows.filter((r) => r.status !== "satisfied").map((r) => r.clause)).toEqual(clauses);
+}
+
+it("accepts the unchanged original as a no-op, including its explicit lock and both placements", async () => {
+  const inspect = await choose(draft(parent, 1), "test");
+  const { report, draft: kept } = await inspect({ canSave: true, read: originalFile });
+  expect(report).toMatchObject({ ready: true, adopt: false, read: true, readback: { qualified: true } });
+  expect(kept).toEqual({ source: parent, revision: 1 });
+  only(report.checked, []);
+  expect(report.checked.preview).toMatchObject({ ground: 0, upper: 0 });
+  expect(row(report.checked, "west-clear")).toMatchObject({ measured: 4320, basis: "shorter-clear-span" });
+  expect(row(report.checked, "shell-lock")).toMatchObject({ status: "satisfied", level: 1, measured: "poche" });
+  for (const instance of ["first", "second"]) {
+    expect(row(report.checked, `${instance}.desk`)).toMatchObject({
+      status: "satisfied",
+      level: 2,
+      instance,
+      measured: { component: "station", category: "desk" },
+    });
+  }
+});
+
+it("checks the lock even if the ordinary preview has no change to report", async () => {
+  const { report, draft: kept } = await review(parent.replace("240 {", "240 material brick {"));
+  only(report.checked, ["shell-lock"]);
+  expect(report.checked.preview).toMatchObject({ ground: 0, upper: 0 });
+  expect(row(report.checked, "shell-lock")).toMatchObject({
+    status: "violated",
+    measured: "brick",
+    reason: "E_LOCKED_ELEMENT_CHANGED",
+  });
+  expect(report.ready).toBe(false);
+  expect(kept.source).toBe(parent);
+});
+
+it("spots a replacement with the same label, id, instance, category and geometry", async () => {
+  const block = parent.slice(parent.indexOf("  component"), parent.indexOf("  level"));
+  const other = parent
+    .replace(block, block + block.replace("station", "spare"))
+    .replace("place station() as second", "place spare() as second");
+  expect(describe(other).levels?.[1]?.furniture).toMatchObject([
+    { id: "first.desk", label: "书桌" },
+    { id: "second.desk", label: "书桌" },
+  ]);
+  const { report } = await review(other);
+  only(report.checked, ["second.desk"]);
+  expect(report.checked.preview).toMatchObject({ ground: 0, upper: 0 });
+  expect(row(report.checked, "second.desk")).toMatchObject({
+    level: 2,
+    status: "violated",
+    reason: "replacement",
+    measured: { component: "spare" },
+  });
+  expect(report.adopt).toBe(false);
+});
+
+const lost = parent.replace("    place station() as second at (6000,1000)\n", "");
+const ground = (source: string) => `${source.slice(0, source.indexOf("  level 2"))}}\n`;
+const firstOnly: typeof impact = (a, b, opts) => impact(ground(a), ground(b), opts);
+it("does not certify a missing upstairs desk from two identical ground floors", async () => {
+  expect(ground(lost)).toBe(ground(parent));
+  const { report, draft: kept } = await review(lost, { compare: firstOnly });
+  only(report.checked, ["first.desk", "second.desk"]);
+  expect(report.checked.preview).toMatchObject({ ground: 0, upper: null });
+  for (const r of [report.checked, report.readback]) {
+    expect(row(r, "second.desk")).toMatchObject({
+      level: 2,
+      status: "unverified",
+      reason: "upper furniture not read",
+      next: expect.stringContaining("both storeys"),
+    });
+    expect(r.qualified).toBe(false);
+  }
+  expect(kept.source).toBe(parent);
+  const full = (await review(lost)).report;
+  only(full.checked, ["second.desk"]);
+  expect(full.checked.preview).toMatchObject({ ground: 0, upper: 1 });
+  expect(row(full.checked, "second.desk")).toMatchObject({ reason: "missing original", status: "violated" });
+  expect(full.adopt).toBe(false);
+});
+
+it("reads the comparison's budget refusal even when all the objects are still there", async () => {
+  const side = { storeys: [1, 2], lowest: 1 };
+  const compare: typeof impact = (a, b, opts) => ({
+    ...impact(a, b, opts),
+    coverage: coverageOf(side, side, { roofs: false, ids: false, others: true }),
+  });
+  const { report } = await review(moved, { compare });
+  only(report.checked, ["first.desk", "second.desk"]);
+  expect(row(report.checked, "second.desk")).toMatchObject({ status: "unverified", reason: "budget" });
+  expect(report.ready).toBe(false);
+});
+
+it("refuses the weaker written condition even though the real clear span still meets the original", async () => {
+  const { report } = await review(parent.replace("4320", "4000"));
+  only(report.checked, ["written-minimum"]);
+  expect(row(report.checked, "west-clear")).toMatchObject({ minimumMm: 4320, measured: 4320 });
+  expect(row(report.checked, "written-minimum")).toMatchObject({ status: "violated", reason: "weaker" });
+  expect(report.ready).toBe(false);
+});
+
+it.each([59, 60])("reserves the whole upstairs inventory before looking up the two desks plus %i pieces", async (n) => {
+  const extras = `    for i in 0..${n} { furniture crate at ((i % 10) * 1000 + 500, 2000 + floor(i / 10) * 750) size 300x300 }`;
+  const source = parent.replace("as second at (6000,1000)", `as second at (6000,1000)\n${extras}`);
+  expect(describe(source).levels?.[1]?.furniture).toHaveLength(n + 2);
+  const { report } = await review(source);
+  only(report.checked, n === 59 ? [] : ["first.desk", "second.desk"]);
+  if (n === 60)
+    expect(row(report.checked, "second.desk")).toMatchObject({
+      status: "unverified",
+      reason: "inventory budget",
+      next: expect.stringContaining("complete inventory"),
+    });
+  expect(report.adopt).toBe(n === 59);
+});
+
+it("pins a choice before the caller edits its copy and measures the opening at the moved partition", async () => {
+  const selected = draft(moved);
+  const inspect = await choose(selected, "test");
+  selected.source = lost;
+  const { report, draft: kept, receipt } = await inspect({ canSave: true, read: () => draft(moved) });
+  expect(kept.source).toBe(moved);
+  expect(report.adopt).toBe(true);
+  expect(row(report.checked, "west-clear")).toMatchObject({ measured: 5000 - 120 - 60 });
+  expect(row(report.readback, "door-opening")).toMatchObject({
+    measured: { x: 5000, y: 4000, width: 900, jambs: [3550, 4450], host: "mid" },
+  });
+  const verified = await inspect({ canSave: true, read: () => draft(moved), receipt });
+  expect(verified.report).toMatchObject({ previous: "confirmed", ready: true });
+});
+
+it("rejects an old green panel with the new file and a current check with the old file independently", async () => {
+  const old = await review(parent);
+  const current = await review(moved, { receipt: old.receipt });
+  expect(old.report.ready).toBe(true);
+  expect(current.report.previous.stale).toContain("candidate");
+  expect(current.report).toMatchObject({ checked: { qualified: true }, readback: { qualified: true }, ready: false });
+  expect(current.draft.source).toBe(parent);
+  const wrong = await review(moved, { receipt: current.receipt, read: originalFile });
+  expect(wrong.report).toMatchObject({
+    previous: "confirmed",
+    checked: { qualified: true },
+    readback: { selection: { differs: ["source"] } },
+    ready: false,
+  });
+  expect(row(wrong.report.readback, "west-clear")).toMatchObject({ measured: 4320 });
+  expect(wrong.draft.source).toBe(parent);
+});
+
+it("tells revisions of identical text apart and names the rules and compiler pins", async () => {
+  const sameText = await review(moved, { read: () => draft(moved, 3) });
+  expect(sameText.report.readback.version).toMatchObject({ status: "violated", reason: "revision" });
+  expect(sameText.report.ready).toBe(false);
+  const stale = await review(moved, { receipt: sameText.receipt, installed: "other", rules: "older" });
+  expect(stale.report.checked.pins).toEqual(["tool", "rules"]);
+  expect(stale.report.previous.stale).toEqual(expect.arrayContaining(["tool", "rules"]));
+  expect(stale.report.ready).toBe(false);
+});
+
+it("checks the dependency actually delivered even when the entry file still matches", async () => {
+  const block = parent.slice(parent.indexOf("  component"), parent.indexOf("  level"));
+  const entry = parent.replace(block, '  import "stations.arch": station\n');
+  const kit = `plan "Kit" {\n  units mm\n${block}}\n`;
+  const chosen = draft(entry, 2, { "stations.arch": kit });
+  const inspect = await choose(chosen, "test");
+  const good = await inspect({ canSave: true, read: () => chosen });
+  expect(good.report.adopt).toBe(true);
+  expect(row(good.report.readback, "second.desk")).toMatchObject({ measured: { file: "stations.arch" } });
+  const { report } = await inspect({
+    canSave: true,
+    receipt: good.receipt,
+    read: () => draft(entry, 2, { "stations.arch": kit.replace("1200x600", "1201x600") }),
+  });
+  expect(report.previous.stale).toContain("imports");
+  expect(report.readback.selection).toEqual({ differs: ["import stations.arch"] });
+  expect(report.readback.qualified).toBe(false);
+  expect(report.ready).toBe(false);
+});
+
+it("keeps parse, drawing, checks, save capability and readback separate", async () => {
+  const unchecked = await review(moved, { check: false });
+  expect(unchecked.report).toMatchObject({
+    checked: { parsed: true, diagnostics: { state: "unchecked" }, agreement: "ask" },
+    canSave: true,
+    read: true,
+    ready: false,
+  });
+  const unread = await review(moved, {
+    read: () => {
+      throw new Error("file missing");
+    },
+  });
+  expect(unread.report).toMatchObject({
+    checked: { qualified: true },
+    canSave: true,
+    read: false,
+    readback: { status: "unverified", reason: "delivery not read", next: expect.stringContaining("Reopen") },
+    ready: false,
+  });
+  const readonly = await review(moved, { canSave: false });
+  expect(readonly.report).toMatchObject({ checked: { qualified: true }, readback: { qualified: true }, ready: false });
+});
+
+it.each([
+  ["4000 width 20000", "W_OPENING_LONGER_THAN_WALL", [-6000, 14000]],
+  ["7900 width 900", "W_OPENING_AT_JUNCTION", [7450, 8350]],
+] as const)("a drawable opening at %s retains %s at its default severity", async (edit, code, jambs) => {
+  const source = moved.replace("4000 width 900", edit);
+  expect(judge({ expect: code, profile: null, rule: null }, lintReport(source), lintReport(moved))).toEqual([]);
+  const { report } = await review(source);
+  for (const item of [report.checked, report.readback]) {
+    expect(item.diagnostics.findings).toContainEqual({ stage: "lint", code, severity: "warning", level: 1 });
+    expect(row(item, "door-opening")).toMatchObject({ status: "violated", measured: { jambs } });
+  }
+  expect(report).toMatchObject({ canSave: true, read: true, ready: false });
+});
+
+it("negative width parses but fails to draw for the specific door error", async () => {
+  const { report } = await review(moved.replace("4000 width 900", "4000 width -900"));
+  expect(report.checked).toMatchObject({
+    parsed: true,
+    diagnostics: {
+      state: "cannot-draw",
+      findings: [{ stage: "compile", code: "E_DOOR_WIDTH", severity: "error", level: 1 }],
+    },
+    agreement: "stop",
+  });
+  expect(report).toMatchObject({ canSave: true, read: true, ready: false });
+});
+
+it.each(["rotate 90", "mirror x"])(
+  "the placement still identifies the desk after %s and an empty label",
+  async (frame) => {
+    const source = moved
+      .replace("as second at (6000,1000)", `as second at (6000,1000) ${frame}`)
+      .replace('label "书桌"', 'label ""');
+    const { report } = await review(source);
+    only(report.checked, []);
+    expect(report.adopt).toBe(true);
+  },
+);
