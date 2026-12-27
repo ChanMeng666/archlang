@@ -101,6 +101,7 @@ export const headroomLineType = (t: number): LineType => (t === 0 ? "continuous"
 
 /** Why a left-out room has no lines, after "the headroom is not drawn in <room>: "; `roof-outline` names its statements. */
 const WHY: Record<Exclude<HeadroomOmitted, "roof-outline">, string> = {
+  "slab-above-too-thick": "the slab above leaves no clear height",
   "no-lining": "no finished roof lining covers it, so its headroom is unmeasured",
   "roof-not-carried": "a lower storey's roof reaches this floor, but only rectangular patches can be carried up",
   "curved-room": "it is round or has an arc edge, which the headroom is not measured over",
@@ -224,9 +225,10 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       if (!unlined && m.omitted === undefined) return;
       const room = elements[k]!;
       if (m.omitted === "no-lining" && (!scope || isOpenAirForHeadroom(room))) return;
-      // Curvature is known before the lining is checked. A spent budget tells us neither.
+      // The slab and curvature are known before the lining is checked. A spent budget tells us neither.
       const needsRoof =
         m.omitted === "budget" ||
+        m.omitted === "slab-above-too-thick" ||
         (m.omitted === "curved-room" && (scope !== "unmeasured" || isOpenAirForHeadroom(room)));
       if (needsRoof && !m.carried && !m.notCarried && !m.possibleRoof && !reaches(room)) return;
       const outlined = m.omitted === "roof-outline";

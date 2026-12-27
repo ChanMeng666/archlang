@@ -357,8 +357,10 @@ ${extra}}
     return { r: d.levels![0]!.headroom!.rooms[0]!, clear: d.levels![0]!.heights?.clear_height };
   };
 
+  const bare = (height: number) => UNDER(height).replace(" slab 200", "");
+
   it("caps a lining at the written height without inventing a clear height or capping the top storey", () => {
-    const src = UNDER(1900).replace(" slab 200", "").replace("size 5300x4800", "size 5300x4800 uses bedroom");
+    const src = bare(1900).replace("size 5300x4800", "size 5300x4800 uses bedroom");
     const d = describe(src, { facts: ["headroom", "woflv"] });
     expect(d.diagnostics).toEqual([]);
     expect(d.heights).not.toHaveProperty("clear_height");
@@ -367,10 +369,11 @@ ${extra}}
     expect(r.bands).toEqual({ from_2_m2: 0, from_1_to_2_m2: 20.1, under_1_m2: 2.4 });
     expect(linesOf(r)).toEqual(["1000@266.67,0-266.67,4500", "1000@4733.33,0-4733.33,4500"]);
     expect(d.woflv!.rooms[0]!.counted_m2).toBe(10.05);
-    const drawn = compile(src, { overlays: ["headroom"] });
-    expect(drawn.pages![0]!.svg).toContain(">1.00 m<");
-    expect(drawn.pages![0]!.svg).not.toContain(">2.00 m<");
-    // The same roof on the top storey still reaches 2.675 m.
+    const drawn = compile(src, { overlays: ["headroom", "woflv"] }).pages![0]!.svg;
+    expect(drawn).toContain(">1.00 m<");
+    expect(drawn).not.toContain(">2.00 m<");
+    expect(drawn).toContain(">10.05<");
+    // The top storey's own lining still reaches its 2.30 m flat.
     const top = describe(TWO("").replace('level 2 "Attic"', 'level 2 "Attic" height 1900'), { facts: ["headroom"] });
     expect(top.levels![1]!.headroom!.rooms[0]!.bands).toEqual({
       from_2_m2: 8.1,
@@ -380,7 +383,6 @@ ${extra}}
   });
 
   it("keeps the upper band at each exact height, including a plan height and a missing slab above", () => {
-    const bare = (h: number) => UNDER(h).replace(" slab 200", "");
     const inherited = bare(1000).replace('level 1 "Upper" height 1000', 'height 1000\n  level 1 "Upper"');
     expect(room(bare(999), "upper").bands).toEqual({ from_2_m2: 0, from_1_to_2_m2: 0, under_1_m2: 22.5 });
     expect(room(inherited, "upper").bands!.from_1_to_2_m2).toBe(20.1);
@@ -402,6 +404,31 @@ ${extra}}
       compile(plan, { overlays: ["headroom"] }).diagnostics.filter((w) => w.code === "W_HEADROOM_NOT_DRAWN");
     expect(warnings(src)).toMatchObject([{ level: 1, message: expect.stringContaining("slab") }]);
     expect(warnings(UNDER(1900))).toEqual([]);
+    // With no lining, only the loft under the carried outer roof needs an overlay warning.
+    expect(warnings(src.replace(" ceiling 800 slope 3/4", ""))).toMatchObject([
+      { level: 2, message: expect.stringContaining("no lining") },
+    ]);
+    // A written clear still stands, even if the slab would leave no space.
+    const written = src.replace("height 1900", "height 1900 clear 950");
+    expect(room(written, "upper").bands!.under_1_m2).toBe(22.5);
+  });
+
+  it("caps a carried lining on the middle storey and keeps its ridge when a thick slab prevents measurement", () => {
+    const src = bare(1000)
+      .replace("height 1500", "height 900")
+      .replace("  }\n}\n", "  }\n  level 3 height 2000 { room id=top at (0,0) size 5000x4500 }\n}\n");
+    const middle = (plan: string) => describe(plan, { facts: ["headroom"] }).levels![1]!.headroom!.rooms[0]!;
+    // The floor at 1 m loses the two low strips. All the remaining 20.1 m² lie under a 900 mm cap.
+    expect(middle(src)).toMatchObject({
+      no_headroom_m2: 2.4,
+      bands: { from_2_m2: 0, from_1_to_2_m2: 0, under_1_m2: 20.1 },
+    });
+    const thick = src.replace("height 2000", "height 2000 slab 901");
+    expect(middle(thick)).toEqual({ id: "loft", omitted: "slab-above-too-thick" });
+    const page = compile(thick, { overlays: ["headroom", "woflv"] }).pages![1]!;
+    expect(page.scene.nodes.some((n) => n.overlay && n.layerName === "A-ROOF")).toBe(true);
+    expect(page.svg).toContain("WoFlV AREAS");
+    expect(page.svg).not.toContain("A-CLNG-HGHT");
   });
 
   it("a storey above caps the lining at the clear height describe reports (C5): 1.70 m reads no 2 m band", () => {

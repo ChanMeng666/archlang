@@ -5,8 +5,8 @@
  *
  * The clear height at a plan point is the lining's height there, `RRoof.surfaces` of kind `ceiling`
  * on the room's own storey (mm above its finished floor, C1/C8), and where a storey stands above, never
- * more than this storey's clear height under its slab (C5, the figure `describe()` reports as
- * `clear_height`): the lining is capped flat there. The thresholds are 1000 and
+ * more than the reported `clear_height` or, if unknown, this storey's written `height` (C5).
+ * A slab that leaves no clear height prevents measurement. The thresholds are 1000 and
  * 2000 mm ({@link HEADROOM_THRESHOLDS_MM}); a point at exactly a threshold is in the upper band
  * (C9). The floor is measured between finished faces (C2): the room on its wall centrelines, clipped
  * to each lining patch (which already stops at the bearing ring's inner faces), less every wall's
@@ -37,7 +37,8 @@
  * Under a wall dormer (`src/elements/roof-dormers.ts`) the ceiling between its cheeks is the dormer's lining up to
  * where the main one reaches it, and a line may run along a cheek in the same way.
  *
- * A room is measured or omitted with its reason, never given zeros: `no-lining` (no patch over it),
+ * A room is measured or omitted with its reason, never given zeros: `slab-above-too-thick` (the slab above
+ * reaches the floor and no clear height was written), `no-lining` (no patch over it),
  * `roof-outline` (no patch over it, and a roof with no planes, of its own storey or one between, keeps a roof
  * below from being carried over it: `src/analyze/carried-roof.ts`, `settledOver`), `roof-not-carried`
  * (a nonrectangular roof patch prevents that carry), `curved-room` (a circle or
@@ -91,6 +92,7 @@ export const HEADROOM_THRESHOLDS_MM: readonly number[] = [1000, 2000];
 
 /** Why a room has no bands. */
 export type HeadroomOmitted =
+  | "slab-above-too-thick"
   | "no-lining"
   | "roof-outline"
   | "roof-not-carried"
@@ -1061,26 +1063,32 @@ function reaching(
   };
 }
 
+type HeadroomCap = number | "slab-above-too-thick" | undefined;
+
 /**
- * Each storey's cap (C5), storeys ascending: its clear height under its slab when a storey stands above
- * it, else none. The one reading `describe --facts headroom` and the drawn headroom lines
- * (`src/overlays/headroom.ts`) both hand {@link measureHeadroom}, so the two never disagree.
+ * One cap per storey (C5) for the facts and both overlays. Without a known ceiling the next floor
+ * still bounds the lining at the written height. The default storey height supplies no such bound.
  */
-export const headroomCaps = (storeys: readonly ResolvedPlan[]): (number | undefined)[] =>
-  storeys.map((s, i) => (i + 1 < storeys.length ? ceilingOf(s)?.clearHeight : undefined));
+export const headroomCaps = (storeys: readonly ResolvedPlan[]): HeadroomCap[] =>
+  storeys.map((s, i) => {
+    if (i + 1 === storeys.length) return undefined;
+    const ceiling = ceilingOf(s);
+    if (ceiling?.omitted === "slab-above-too-thick") return ceiling.omitted;
+    return ceiling?.clearHeight ?? (s._heightWritten ? s.storeyHeight : undefined);
+  });
 
 /**
  * Every storey's rooms measured, in the order given and each storey's rooms in source order, each
  * storey under its own step meter. The storeys are the plan's, lowest first: a roof is carried up from one to
- * those above it. `caps[i]`, when given, is storey `i`'s clear height under the storey above (C5): the clear
- * height is the lining's, but never more than that.
+ * those above it. `caps[i]` bounds the lining on storey `i` or names why it cannot be measured.
  */
 export function measureHeadroom(
   plans: readonly ResolvedPlan[],
-  caps: readonly (number | undefined)[] = [],
+  caps: readonly HeadroomCap[] = [],
 ): HeadroomMeasure[][] {
   const onto = carrier(plans, true);
   return plans.map((ir, i) => {
+    const cap = caps[i];
     const out: HeadroomMeasure[] = [];
     // One meter per storey: a figure never depends on what another storey holds.
     withStepMeter(0, () => {
@@ -1095,9 +1103,16 @@ export function measureHeadroom(
           try {
             if (!read) layers = onto(i);
             read = true;
-            st ??= storeyOf(ir, caps[i] ?? Number.POSITIVE_INFINITY, layers);
             const { over, outlines, hidden, notCarried } = layers ? settledOver(layers, roomRing(room)) : { over: [] };
-            const m = measureRoom(room, over.length > 0 ? carriedStorey(st, ir, over) : st, over);
+            // Keep the carried roof for the ridge and WoFlV table even when there are no bands.
+            let m: HeadroomMeasure;
+            if (cap === "slab-above-too-thick") {
+              charge(1);
+              m = { id: room.id, omitted: cap };
+            } else {
+              st ??= storeyOf(ir, cap ?? Number.POSITIVE_INFINITY, layers);
+              m = measureRoom(room, over.length > 0 ? carriedStorey(st, ir, over) : st, over);
+            }
             if (notCarried && m.omitted) {
               out.push({ ...m, omitted: m.omitted === "no-lining" ? "roof-not-carried" : m.omitted, notCarried });
               continue;
