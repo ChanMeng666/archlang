@@ -34,7 +34,7 @@ import {
 import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLine, tessellateLoops } from "../curves.js";
 import { SlabCuts } from "../mesh/slab-cuts.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
-import { um, umPoint } from "../units.js";
+import { um, umPoint, roundUm } from "../units.js";
 import {
   type Beside,
   type GoneWall,
@@ -190,6 +190,17 @@ export interface BuildOptions {
 
 const ring = (r: readonly Point[]): Ring3 => r.map(umPoint);
 
+// A parallel chord can land exactly on a half micrometre. Computing it as
+// sin(theta +/- asin(width / diameter)) puts reflected points a few ulps
+// either side of the tie. Restore that tie before the one integer rounding.
+function chordPoint(p: Point): Pt {
+  const coord = (v: number) => {
+    const half = Math.floor(v * 1000) + 0.5;
+    return Math.abs(v * 1000 - half) < 1e-7 ? roundUm(half) : um(v);
+  };
+  return [coord(p.x), coord(p.y)];
+}
+
 const source = (e: { kind: string; id: string; span?: { start: number; end: number } }): Source =>
   e.span ? { kind: e.kind, id: e.id, span: [e.span.start, e.span.end] } : { kind: e.kind, id: e.id };
 
@@ -200,8 +211,8 @@ const rectRing = (at: Point, size: { w: number; h: number }): Point[] => [
   { x: at.x, y: at.y + size.h },
 ];
 
-const polygon = (outer: readonly Point[], holes: readonly Point[][] = []): Polygon =>
-  holes.length > 0 ? { outer: ring(outer), holes: holes.map(ring) } : { outer: ring(outer) };
+const polygon = (outer: readonly Point[], holes: readonly Point[][] = [], point = umPoint): Polygon =>
+  holes.length > 0 ? { outer: outer.map(point), holes: holes.map((h) => h.map(point)) } : { outer: outer.map(point) };
 
 const box = (e: RColumn | RVoid | RStair): Box => ({
   id: e.id,
@@ -524,6 +535,7 @@ function wallsAndOpenings(
     most,
   );
   const cutsOf = new Map<number, string[]>();
+  const chordWalls = new Set<number>();
   const openings: Opening[] = [];
   for (const cut of own.cuts) {
     const host = ir.walls[cut.wall];
@@ -543,10 +555,12 @@ function wallsAndOpenings(
     const door = el?.kind === "door" ? (el as RDoor) : undefined;
     const hosted = el as RDoor | RWindow | ROpening | undefined;
     const at = inCut(op.at, hosted?.host ?? null, cut.loop);
+    const point = op.jambs === "parallel" ? chordPoint : umPoint;
+    if (op.jambs === "parallel") chordWalls.add(cut.wall);
     const jambs = jambsOf(at, op.width, hosted?.host ?? null, op.jambs);
     const leaves = door
       ? doorLeaves(at === op.at ? door : { ...door, at }).map(
-          (l) => [umPoint(l.hinge), umPoint(l.farJamb), umPoint(l.leafEnd)] as [Pt, Pt, Pt],
+          (l) => [point(l.hinge), point(l.farJamb), point(l.leafEnd)] as [Pt, Pt, Pt],
         )
       : [];
     openings.push({
@@ -556,7 +570,7 @@ function wallsAndOpenings(
       ...(door?.doorKind ? { doorKind: door.doorKind } : door ? { doorKind: "hinged" as const } : {}),
       ...(door?.on ? { on: { ...door.on } } : {}),
       host: host.id,
-      cut: ring(outer),
+      cut: outer.map(point),
       centre: umPoint(at),
       jambs,
       // Radial is the existing window representation. Only serialize the override
@@ -581,8 +595,8 @@ function wallsAndOpenings(
     source: source(o.wall),
     category: o.wall.category,
     material: o.wall.material,
-    footprint: o.pieces.map((p) => polygon(p.outer, p.holes)),
-    body: o.body.map((p) => polygon(p.outer, p.holes)),
+    footprint: o.pieces.map((p) => polygon(p.outer, p.holes, chordWalls.has(o.index) ? chordPoint : umPoint)),
+    body: o.body.map((p) => polygon(p.outer, p.holes, chordWalls.has(o.index) ? chordPoint : umPoint)),
     height: um(o.wall.height),
     ...authored(o.wall),
     thickness: um(o.wall.thickness),
@@ -695,7 +709,8 @@ function inCut(at: Point, host: RDoor["host"], loop: EdgeLoop): Point {
  */
 function jambsOf(at: Point, width: number, host: RDoor["host"], jambs?: RDoor["jambs"]): [Pt, Pt] {
   const s = host ? doorSwing({ at, width, hinge: "left", swing: "in", host, jambs }) : null;
-  return s ? [umPoint(s.hinge), umPoint(s.farJamb)] : [umPoint(at), umPoint(at)];
+  const point = jambs === "parallel" ? chordPoint : umPoint;
+  return s ? [point(s.hinge), point(s.farJamb)] : [umPoint(at), umPoint(at)];
 }
 
 /**
