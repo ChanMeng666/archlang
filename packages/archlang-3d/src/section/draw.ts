@@ -50,7 +50,7 @@ import type { Storey } from "../scene3d/build.js";
 import { drawRoofPlan } from "../roofplan/draw.js";
 import { um } from "../units.js";
 import { inRing } from "../walls/ownership.js";
-import { type Band, type Look, toView, type View, viewLooks } from "./envelope.js";
+import { type Band, type Look, toView, type View, type ViewCosts, viewLooks } from "./envelope.js";
 import { FAULT_ZH } from "./foot.js";
 import type { LineKind, SameArc, ViewLine } from "./lines.js";
 import { cutLining, type Lined } from "./lining.js";
@@ -118,6 +118,21 @@ export interface DrawOptions {
  * time. The shipped examples and `haus_winders` stay far below it (`docs/plans/drawing-set/design/section.md`).
  */
 export const MAX_VIEW_LOOKS = 2_000_000;
+
+/** Name up to two substantial contributors. Never echo a plan's names or list its parts. */
+export function sizeAdvice(costs: ViewCosts, count: number): string {
+  const tips = {
+    stair: "Stairs split the view into height bands. Try a cut that leaves fewer flights in view.",
+    fence: "Fences add overlapping faces. Try a shorter fence or align it with the view.",
+    wall: "Walls add face and height changes. Try fewer walls or fewer different wall heights.",
+    roof: "Roofs add faces. Try fewer roofs or simpler outlines.",
+  };
+  const largest = (Object.keys(tips) as Array<keyof typeof tips>)
+    .filter((k) => (costs[k] ?? 0) * 10 >= count)
+    .sort((a,b) => (costs[b] ?? 0) - (costs[a] ?? 0))
+    .slice(0,2);
+  return largest.length ? largest.map((k) => tips[k]).join(" ") : "Fewer walls, or fewer different heights, make it smaller";
+}
 
 const MM = 1000;
 const refuse = (code: DrawRefusalCode, message: string): { ok: false; refusal: DrawRefusal } => ({
@@ -1008,11 +1023,13 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   const pitched = whole && [withDetails(built), whole].find(fits);
   const roofsDrawn = pitched !== undefined;
   const shownOf = pitched ?? built;
-  if (!roofsDrawn) looks = viewLooks(built.solids, view, MAX_VIEW_LOOKS);
+  // Only the last attempt can refuse. A discarded roof or an invisible stair cannot be its cause.
+  const costs: ViewCosts = {};
+  if (!roofsDrawn) looks = viewLooks(built.solids, view, MAX_VIEW_LOOKS, costs);
   const tooLarge = (count: number) =>
     refuse(
       "E3D_VIEW_TOO_LARGE",
-      `this view takes ${count} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. Fewer walls, or fewer different heights, make it smaller`,
+      `this view takes ${count} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. ${sizeAdvice(costs, count)}`,
     );
   if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
   const zero = zeroOf(scene, storeys);
