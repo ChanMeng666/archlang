@@ -264,8 +264,12 @@ export function drawnView(ir: ResolvedPlan): ResolvedPlan {
   return ir.drawn ? { ...ir, elements: ir.drawn.elements, walls: ir.drawn.walls } : ir;
 }
 
-/** A scale stamp must round-trip even when a large enlargement puts its first digit past 4 dp. */
-export const fmtDenom = plainDigits;
+/** Keep the usual four decimal places on existing sheets. Below 0.1, round to
+ * six significant digits so an enlargement never stamps a zero denominator. */
+export function fmtDenom(d: number): string {
+  if (d < 0.1) return plainDigits(Number(d.toPrecision(6)));
+  return Number.isInteger(d) ? String(d) : String(Number(d.toFixed(4)));
+}
 
 /**
  * The axes whose reach across the drawing a storey's sheet measures (`sheetExtents`): the storey's
@@ -420,8 +424,9 @@ export function withTableRows(
 }
 
 /** Refuse an unusable written ratio before the sheet is sized. Without `paper`,
- * a scale is a title-block annotation only. An error prevents issuing the drawing. */
-export function scaleInRange(ast: PlanNode, diagnostics: Diagnostic[]): string | undefined {
+ * a scale is a title-block annotation only. Keep a rejected scale (null)
+ * distinct from an omitted one (undefined) throughout the two fit passes. */
+export function scaleInRange(ast: PlanNode, diagnostics: Diagnostic[]): string | undefined | null {
   if (!ast.paper || ast.scale === undefined) return ast.scale;
   const ratio = readScale(ast.scale);
   if (!ratio) {
@@ -431,20 +436,27 @@ export function scaleInRange(ast: PlanNode, diagnostics: Diagnostic[]): string |
       message: `\`scale ${ast.scale}\` needs a finite, positive ratio on paper`,
       span: ast.scaleSpan,
     });
-    return undefined;
+    return null;
   }
   const { w, h } = paperMm(ast.paper.size, ast.paper.orientation);
   const longSide = Math.max(w, h);
   const max = maxScaleDenominator(longSide);
   if (ratio.right <= ratio.left * BigInt(max)) return ast.scale;
+  // Show the same unit numerator as the ceiling. A near miss must not
+  // appear to equal the ceiling after rounding the quotient for display.
+  const rounded = Number(ratio.denom.toFixed(1));
+  const normalized =
+    ast.scale.startsWith("1:") || ratio.denom <= max
+      ? ""
+      : ` (about 1:${plainDigits(rounded > max ? rounded : ratio.denom)})`;
   const overflow = Number.isFinite(ratio.denom * longSide) ? "" : " (the sheet length is beyond the numeric range)";
   diagnostics.push(
     outOfRangeDiagnostic(
-      `\`scale ${ast.scale}\` exceeds the maximum denominator of ${max} on ${ast.paper.size}${overflow}`,
+      `\`scale ${ast.scale}\`${normalized} exceeds the maximum denominator of ${max} on ${ast.paper.size}${overflow}`,
       ast.scaleSpan,
     ),
   );
-  return undefined;
+  return null;
 }
 
 /** Two opposite coordinates and an offset past each can span four model ranges.

@@ -24,11 +24,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Plan JSON now reports `opening host` when the exported wall category matches the demolished wall's id (such as `exterior`) and the compiler would reject the opening on import.
 - Paper drawings reject zero scale terms and non-finite physical page sizes at the scale declaration.
-  Equivalent decimal ratios now pass at the A4 and A0 denominator limits. The title block, overflow
-  warnings and `describe` keep small positive denominators such as `1:0.00001`.
-- A dropped wall no longer causes a second range error for an opening or window that inherited its
-  position. Independently invalid widths still report. Demolished walls skip the unused hatch tile check.
-  Range errors preserve fractional overruns at the model limit and identify the offending component placement.
+  A rejected ratio no longer produces fit warnings about an automatic scale. Equivalent decimal
+  ratios pass at the A4 and A0 limits. The title block, overflow warnings and `describe` now show
+  denominators below 0.1 with up to six significant digits, such as `1:0.00000333333`.
+  Larger denominators and 0.1 retain the previous formatting, including `1:33.3333` for `scale 3:100`.
+- Moving a wall out of range with `place` no longer repeats its error on each hosted door, window
+  or opening. Out-of-range widths and absolute centres written in the component still report.
+  Demolished walls skip the unused hatch tile check. Range errors identify the offending placement
+  and preserve small overruns at the model limit, including those of floor board origins and seams.
 - A standalone dimension or valid section mark counts as a drawing. Decimal grid ties such as
   ±651.3 on a 100.2 mm grid snap away from zero to ±701.4.
 

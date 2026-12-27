@@ -112,7 +112,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`E_LEVEL_NEST`](#e_level_nest) | error | `level` used inside a block or component. |
 | [`E_LOCKED_ELEMENT_CHANGED`](#e_locked_element_changed) | error | An element `archlang impact --lock` names changed between the two versions. |
 | [`E_LOCK_UNNAMED`](#e_lock_unnamed) | error | `archlang impact --lock` names an element whose id was not written, or no element at all. |
-| [`E_NON_FINITE`](#e_non_finite) | error | A number is too large to be finite. |
+| [`E_NON_FINITE`](#e_non_finite) | error | A number is outside the finite range or a paper scale is unusable. |
 | [`E_NUMBER_EXPONENT`](#e_number_exponent) | error | A number is written with an exponent. |
 | [`E_OPENING_ABOVE_WALL`](#e_opening_above_wall) | error | An opening's head is above the wall it is cut in. |
 | [`E_OPENING_DATUM`](#e_opening_datum) | error | An opening's position names no datum that applies to its run. |
@@ -2000,11 +2000,11 @@ window on s at 1200 width 1200   # assigned window_1: archlang impact new.arch -
 
 ## E_NON_FINITE
 
-*error* — A number is too large to be finite.
+*error* — A number is outside the finite range or a paper scale is unusable.
 
-**Cause.** A numeric literal, the result of an arithmetic operation (`+ - * / %`), or a quantity the resolver derives from finite dimensions (an element's extent, a room's area, the plan's total area) is beyond what a floating-point number can hold, so it would be infinite. The check is per operation: an overflowing intermediate is refused even if a later `min()` would have clamped it. A literal or arithmetic result is replaced by 0 so the rest of the plan still resolves and reports; an element whose derived quantity overflows is diagnosed at its element and dropped from the plan, so nothing downstream measures it.
+**Cause.** A numeric literal, the result of an arithmetic operation (`+ - * / %`), or a quantity the resolver derives from finite dimensions (an element's extent, a room's area, the plan's total area) is beyond what a floating-point number can hold, so it would be infinite. The check is per operation: an overflowing intermediate is refused even if a later `min()` would have clamped it. A literal or arithmetic result is replaced by 0 so the rest of the plan still resolves and reports; an element whose derived quantity overflows is diagnosed at its element and dropped from the plan, so nothing downstream measures it. On a `paper` plan, both terms of `scale` and their quotient must be positive and finite. A zero term or a scale that makes the physical width or height of any page non-finite stops the drawing at `scale`.
 
-**Fix.** Use a realistic dimension. A plan is measured in millimetres, and a value above about 1e300 is never a building.
+**Fix.** Use realistic dimensions in millimetres. For a paper drawing, give a positive ratio such as `scale 1:100` or omit `scale` to let the drawing fit automatically.
 
 ```arch static
 let k = 1000000000000000000000000000000000000000000000000000000000000

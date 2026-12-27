@@ -30,6 +30,7 @@ import { roomOverlapNamer } from "../naming.js";
 import { classifyLabelUses } from "../vocabulary.js";
 import type { RWall, RRoom, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Frame } from "../frame.js";
+import { onDecimals } from "../decimal-reading.js";
 import { stampProvenance } from "./expand.js";
 import { drawnView } from "./sheet.js";
 import { yieldedWalls } from "./side-tables.js";
@@ -146,6 +147,7 @@ export function checkNumberDomain(
     }
     for (const el of outside) {
       let d = domainOf.get(el)!;
+      const frame = elementFrames.get(el) as Frame | undefined;
       if (
         (el.kind === "door" || el.kind === "window" || el.kind === "opening") &&
         el.host &&
@@ -154,7 +156,16 @@ export function checkNumberDomain(
         // An attached centre came from the wall. Keep the opening's own measurements.
         const own = [el.width];
         if (el.kind === "door" && el.lift) own.push(el.lift.rises ?? 0, el.lift.depth);
-        if (!el._placement || el._placement === "absolute") own.push(el.at.x, el.at.y);
+        if (!el._placement || el._placement === "absolute") {
+          if (frame) {
+            // The wall and its openings travelled together. Undo the translation
+            // and apply the transpose of the composed signed permutation to
+            // check the centre the component itself specified, even when nested.
+            const x = el.at.x - frame.tx;
+            const y = el.at.y - frame.ty;
+            own.push(onDecimals(frame.a * x + frame.c * y), onDecimals(frame.b * x + frame.d * y));
+          } else own.push(el.at.x, el.at.y);
+        }
         if (own.every(Number.isFinite)) {
           const far = farthest(own);
           if (far === undefined) {
@@ -165,7 +176,6 @@ export function checkNumberDomain(
           d = outOfRange(`The geometry of ${el.kind} "${el.id}"`, far, el.span, el._file);
         }
       }
-      const frame = elementFrames.get(el) as Frame | undefined;
       if (frame) {
         elementSite(el);
         chargeSteps(DIAGNOSTIC_STEPS);

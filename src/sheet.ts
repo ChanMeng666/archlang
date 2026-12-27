@@ -538,6 +538,10 @@ export function scaleDenominator(scale: string | undefined): number | null {
   return readScale(scale)?.denom ?? null;
 }
 
+/** A rejected declaration has no fit verdict. Its working denominator
+ * only lets resolution continue and report independent errors. */
+type SheetScale = Omit<ResolvedSheet, "fits" | "drawingFits"> & { fits: boolean | null };
+
 /**
  * Decide the building's paper scale before measuring scale-dependent ink on its pages. `leaving`:
  * the walls of each storey with its `status demolish` ones, which are not the building but have to
@@ -545,12 +549,12 @@ export function scaleDenominator(scale: string | undefined): number | null {
  */
 export function resolveSheetScale(
   paper: PaperSpec,
-  scale: string | undefined,
+  scale: string | undefined | null,
   input: SheetFitInput,
   leaving: readonly DrawnExtent[] = [],
-): Omit<ResolvedSheet, "drawingFits"> {
+): SheetScale {
   const { w: widthMm, h: heightMm } = paperMm(paper.size, paper.orientation);
-  const declared = scaleDenominator(scale);
+  const declared = scaleDenominator(scale ?? undefined);
   const auto = declared === null;
   let { denom, fits } = auto
     ? chooseScaleDenominator(widthMm, heightMm, input)
@@ -558,16 +562,15 @@ export function resolveSheetScale(
   if (auto)
     for (const d of AUTO_SCALE_DENOMINATORS)
       if (d > denom && drawingOverrun(widthMm, heightMm, denom, input, leaving)) denom = d;
-  return { ...paper, widthMm, heightMm, denom, auto, fits };
+  return { ...paper, widthMm, heightMm, denom, auto, fits: scale === null ? null : fits };
 }
 
 /** Measure each storey's drawn reach at the chosen scale, giving back the auto-dimension
  * band where the drawing already holds it, and each page's margin-table row against the paper. */
-export function resolveSheetDrawn(
-  sheet: Omit<ResolvedSheet, "drawingFits">,
-  input: SheetFitInput,
-  drawnAt: DrawnAt,
-): ResolvedSheet {
+export function resolveSheetDrawn(sheet: SheetScale, input: SheetFitInput, drawnAt: DrawnAt): ResolvedSheet {
+  // No sheet can be issued after a scale error. Do not advise on the
+  // placeholder scale, on either a single page or a shared set of pages.
+  if (sheet.fits === null) return { ...sheet, fits: true, drawingFits: true };
   const { widthMm, heightMm, denom } = sheet;
   const drawn = drawnAt(denom);
   // A page whose margin-table row runs past the paper beside the building's own margin does not fit
