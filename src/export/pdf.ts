@@ -64,7 +64,7 @@ import {
 import { plainText } from "../text-safe.js";
 import { textLines } from "../text-layout.js";
 import { northBearingDeg } from "../algebra/d4.js";
-import { BUNDLED_FONT_FAMILY, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
+import { BUNDLED_FONT_FAMILY, type FontPlan, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { tintUnderPattern } from "../sheet-tables.js";
 import { isGroundSurfacePattern } from "./ground-pattern.js";
@@ -513,7 +513,7 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
  * draw into a dry run that only collects the strings (see {@link collectTexts}).
  */
 interface TextCtx {
-  pick: ((text: string) => string) | null;
+  pick: FontPlan["faceFor"] | null;
   record?: string[];
 }
 
@@ -564,10 +564,17 @@ function drawText(
     ctx.record.push(value);
     return;
   }
-  if (ctx.pick) doc.font(ctx.pick(value));
+  const face = ctx.pick?.(value);
+  const runs = typeof face === "function" ? face : null;
+  if (face && typeof face !== "function") doc.font(face.family);
   doc.undash();
   doc.fontSize(size).fillColor(color);
-  const w = doc.widthOfString(value);
+  let w = 0;
+  if (runs) {
+    for (const run of runs()) w += doc.font(run.family).widthOfString(run.text);
+  } else {
+    w = doc.widthOfString(value);
+  }
   let x = at.x;
   if (anchor === "middle") x -= w / 2;
   else if (anchor === "end") x -= w;
@@ -576,11 +583,17 @@ function drawText(
   if (rotate !== undefined) {
     doc.save();
     doc.rotate(rotate, { origin: [at.x, at.y] });
-    doc.text(value, x, y, { lineBreak: false });
-    doc.restore();
+  }
+  if (runs) {
+    // A common alphabetic baseline: the two faces have different ascenders.
+    for (const run of runs()) {
+      doc.font(run.family).text(run.text, x, at.y + size * 0.4, { lineBreak: false, baseline: "alphabetic" });
+      x = doc.x; // With wrapping off, pdfkit advances x by this run’s shaped width.
+    }
   } else {
     doc.text(value, x, y, { lineBreak: false });
   }
+  if (rotate !== undefined) doc.restore();
 }
 
 function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: PatternCtx | null): void {
@@ -750,7 +763,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   let ctx = ROBOTO_ONLY;
   if (fonts.cjk) {
     doc.registerFont(fonts.cjk.family, fonts.cjk.path);
-    ctx = { pick: (text) => fonts.faceFor(text).family };
+    ctx = { pick: fonts.faceFor };
   }
   const chunks: Uint8Array[] = [];
   const done = new Promise<void>((resolve, reject) => {
@@ -761,7 +774,13 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
 
   // Map scene space → page space (top-left of the viewBox to the page origin).
   doc.save();
-  if (k !== 1) doc.scale(k);
+  // pdfkit writes six decimal places per operand. Keep ordinary sheets through
+  // 1:500 byte-identical, but give smaller factors four more decimal places.
+  // The pattern cell and its inverse still use the full product k.
+  if (k < PT_PER_MM / 500) {
+    doc.scale(0.0001);
+    doc.scale(k * 10_000);
+  } else if (k !== 1) doc.scale(k);
   doc.translate(-vbX, -vbY);
 
   // Background fills the whole padded page.

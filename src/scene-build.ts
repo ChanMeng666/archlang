@@ -2023,15 +2023,8 @@ function attachSceneParts(
     enumerable: false,
     configurable: true,
     get(): ScenePart[] {
-      parts ??= [...drawn, ...autoDims].flatMap(({ el, from, to }, index) => {
+      parts ??= [...drawn, ...autoDims].flatMap(({ el, from, to }) => {
         const part = to > from ? registry.byKind.get(el.kind)?.cadPart?.(el) : undefined;
-        // Thickness figures carry their formatted text through layout and lint. Only
-        // CAD should measure whole millimetres again when the witnesses move. An
-        // authored numeric override belongs to drawn, never to autoDims.
-        if (index >= drawn.length && part?.t === "dimension" && part.text && /^\d+$/.test(part.text)) {
-          const { text: _text, ...measured } = part;
-          return [{ ...measured, from, to }];
-        }
         return part ? [{ ...part, from, to }] : [];
       });
       return parts;
