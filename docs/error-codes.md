@@ -852,9 +852,9 @@ door at (0,0) width 900   # fixed: a positive width
 
 *error* — A dotted name cannot be declared.
 
-**Cause.** A dotted name like `west.main` addresses an element INSIDE a `place`d instance. The namespace belongs to the `place`, so a dotted name is only ever a reference — it can never be declared with `id=`, `let`, `as`, or `for`.
+**Cause.** A dotted name like `west.main` refers to an element in a placed instance. Declarations with `id=`, `let`, `as`, `for` or `zone` and component and function parameters need plain names.
 
-**Fix.** Declare the short name and address it from outside as `<instance>.<name>`.
+**Fix.** Use a plain name. The parser suggests `main` for `west.main` and `axis_3` for `axis.3`.
 
 ```arch static
 room id=main at (0,0) size 3000x3000   # then, in the plan: furniture bed in west.main centered
@@ -2475,9 +2475,9 @@ component r(n) { r(n) }   # error: never terminates
 
 *error* — Name already defined in this scope.
 
-**Cause.** A `let` re-declares a name already bound in the same scope.
+**Cause.** A `let` repeats a binding in the same scope, or a component or function repeats a parameter name other than `_`.
 
-**Fix.** Rename one binding, or use `NAME = …` to reassign instead of redeclaring.
+**Fix.** Rename the duplicate parameter or binding. To update a binding, use `NAME = …`.
 
 ```arch static
 let x = 1

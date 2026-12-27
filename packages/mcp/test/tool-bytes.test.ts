@@ -17,8 +17,8 @@ import { measureToolBytes, renderReport } from "../scripts/tool-bytes.js";
 
 /** Measured on the AF44 tree; +180 each for `compile`'s `overlays` argument (RM9.203, owner-approved 2026-12-18); +13 each for the topic word `roof_window` (RM9.146, RM-D324); +2,112 each for the `edit` tool (AF13, RM-D414, owner-approved for it alone). Lower a number when a PR shrinks it; raising one is the owner's. */
 const BASELINE = {
-  stdio: { tools: 18, toolsTotal: 37159, instructions: 898 },
-  hosted: { tools: 19, toolsTotal: 37212, instructions: 898 },
+  stdio: { tools: 18, toolsTotal: 36860, instructions: 898 },
+  hosted: { tools: 19, toolsTotal: 36986, instructions: 898 },
 } as const;
 
 /** How far a total may sit under its number before the number must follow it down. */

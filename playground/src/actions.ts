@@ -202,7 +202,11 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   // Format (idempotent, comment-preserving) — rewrite the source in place.
   els.formatBtn?.addEventListener("click", () =>
     onPress("Format", (core, src) => {
-      const out = core.format(src);
+      const { formatted: out, refusal, diagnostics } = core.format(src, { checked: true });
+      if (refusal) {
+        flash(refusal === "readback" ? diagnostics[0]!.message : "Fix the syntax errors before formatting.");
+        return;
+      }
       if (out === src) {
         flash("Already formatted");
         return;

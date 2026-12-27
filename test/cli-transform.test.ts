@@ -37,7 +37,7 @@ plan "Flat" {
   door id=d_bed between hall and bed at 1500 from bed.top width 900
   door id=d_bath between hall and bath at 1200 from bath.top width 900
   window id=w_living on living.left at center width 1500
-  window id=w_bed on bed.top at center width 1200
+  window id=w_bed on bed.right at center width 1200
   furniture bed in bed anchor top-right flush
   furniture bathtub in bath anchor bottom flush
   keep min clear hall 1200   # the corridor stays passable

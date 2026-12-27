@@ -119,7 +119,7 @@ export interface DoorLike {
    */
   doorKind?: DoorKind;
   /** Jamb direction on a curved host. */
-  jambs?: JambForm;
+  jambs?: "parallel" | "radial";
 }
 
 /**

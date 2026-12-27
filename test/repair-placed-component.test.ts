@@ -628,6 +628,21 @@ describe("repair reads a placed piece from its component's origin", () => {
     expect(viewOf({ _instance: "g0" })).not.toBe(first);
   });
 
+  it("compares root overlaps at the 1 mm boundary before choosing a push", () => {
+    // In binary 0.002 + 508.1 - 507.102 is just over 1. These two tables
+    // must stay put until the overlap grows by another thousandth.
+    const body = (x: number) => `plan "P" {
+  grid 0
+  room id=q at (0,0) size 2540x2540 uses bedroom
+  furniture table id=a at (0.002,0) size 508.1x508
+  furniture table id=t at (${x},0) size 508.1x508
+}`;
+    const exact = body(507.102);
+    expect(resolvePlan(exact).ir).toBeDefined();
+    expect(repair(exact).source).toBe(exact);
+    expect(repair(body(507.101)).changes).toMatchObject([{ id: "t", to: { x: 508.102, y: 0 } }]);
+  });
+
   it("leaves a plan with no `place` on its own numbers", () => {
     // The same tie, written at the coordinates the component stands at: what the root does with it is
     // what it did before, a different answer at each place included.

@@ -110,6 +110,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
+- `arch fmt` keeps references in door defaults such as `swing: (out)` and preserves a named theme and its overrides alongside `theme from`. After settings move to the header, a `keep` stays separate from a following route or a call or assignment named `hard`, `soft` or `advisory`.
+- `schedule rooms` leaves a following `net = …` assignment intact. A misplaced `show route` includes a wrapped kind in its single error. Rejected statements carry their source ranges in `ast --json`.
+- Named import aliases, zones and parameters reject dotted declarations. Repeating a parameter other than `_` in a component or function now reports `E_REDEF` at the duplicate. The suggested name for `axis.3` is usable, and the empty `site` message includes `terrain`.
+- `arch fmt` checks that its output parses back into the same statements. If moving one setting would join neighboring statements, it retries with all settings in their original positions. If that also changes the plan, it leaves the source unchanged and explains why. On refusal, `fmt --json` reports `refusal: "parse"` for invalid input or `refusal: "readback"` when the formatted text would change the plan. Furniture repair checks its output the same way. A `keep` list ends before `sheet text`, `datum level` and `show route` settings.
+- `paper A4` and `dims auto` leave calls and assignments such as `portrait = 2` and `all()` to the next statement.
+- `arch fmt` preserves a blank line between standalone comments and before the following statement, including above the plan header. Consecutive blank lines there become one.
+- Plan JSON now explains that a zero or non-finite scale on paper triggers automatic fitting on import.
+- In the repository only: the window examples measure both DXF glazing lines and the wall gap separately. The projecting sill no longer inflates the width.
 - For extreme paper enlargements that PDF cannot represent, `toPdf` reports `E_OUT_OF_RANGE` through
   `onDiagnostic` and returns zero bytes. The CLI points to `scale`, exits 2 and writes no PDF.
 - Hatch tiles outside the modelling range now identify the placed component instance. In
