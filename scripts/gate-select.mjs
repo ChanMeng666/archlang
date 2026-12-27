@@ -387,7 +387,7 @@ export function docsFlagsReads(ROOT, files, gone = []) {
  * read out of its text. The import graph ranks a guard by distance, so the capped list can cut it even
  * for a change to the very module it imports (#867). Empty when the guard cannot be read.
  */
-export function guardImports(ROOT, guard) {
+export function guardImports(ROOT, guard, gone = null) {
   let text = "";
   try {
     text = readFileSync(join(ROOT, guard), "utf8");
@@ -396,7 +396,7 @@ export function guardImports(ROOT, guard) {
   }
   const out = new Set();
   for (const m of text.matchAll(SPEC)) {
-    const dep = resolveSpec(ROOT, guard, m[1]);
+    const dep = resolveSpec(ROOT, guard, m[1], gone);
     if (dep && !isTest(dep)) out.add(dep);
   }
   return out;
@@ -416,19 +416,19 @@ const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
 
 const closures = new Map();
 /** Every non-test module `guard` reaches through its imports, transitively (`guardImports` per step); memoised. */
-export function guardClosure(ROOT, guard) {
+export function guardClosure(ROOT, guard, gone = null) {
   const key = `${ROOT}\0${guard}`;
-  const hit = closures.get(key);
+  const hit = !gone && closures.get(key);
   if (hit) return hit;
   const seen = new Set();
-  const queue = [...guardImports(ROOT, guard)];
+  const queue = [...guardImports(ROOT, guard, gone)];
   while (queue.length > 0) {
     const f = queue.pop();
     if (seen.has(f)) continue;
     seen.add(f);
-    for (const dep of guardImports(ROOT, f)) if (!seen.has(dep)) queue.push(dep);
+    for (const dep of guardImports(ROOT, f, gone)) if (!seen.has(dep)) queue.push(dep);
   }
-  closures.set(key, seen);
+  if (!gone) closures.set(key, seen);
   return seen;
 }
 
@@ -1219,6 +1219,17 @@ export function planTests({
     if (fits || g.own) addExtras("handTests", [g]);
     else unrun.push(g);
   }
+  // checkPublicTypes reads the root entry as TypeScript, including type-only imports and re-exports.
+  // Add it after the capped picks so the usual test batch pays for it without displacing another test.
+  const compat = "test/release-compat.test.ts";
+  const sources = [...changed, ...gone].filter((f) => f.endsWith(".ts") && !TEST_DIRS.test(f));
+  if (sources.length && files.includes(compat) && !capped.includes(compat) && !extras.some((e) => e.file === compat)) {
+    const entry = resolveSpec(ROOT, compat, "@chanmeng666/archlang");
+    const goneSet = gone.length ? new Set(gone) : null;
+    const reachable = guardClosure(ROOT, entry, goneSet);
+    const by = sources.find((f) => f === entry || reachable.has(f));
+    if (by) addExtras("wakeRules", [{ file: compat, why: `public types reach ${by}` }]);
+  }
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||
     ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);
@@ -1227,7 +1238,7 @@ export function planTests({
   const picked = [...extras.map((e) => e.file), ...capped];
   // The hand-written rule may still run one the 3D budget cut, and never names one the 3D rule names.
   const unrun3d = threeD.cut.filter((g) => !picked.includes(g.file));
-  const left = unrun.filter((g) => !unrun3d.some((c) => c.file === g.file));
+  const left = unrun.filter((g) => !picked.includes(g.file) && !unrun3d.some((c) => c.file === g.file));
   return { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun: left, unrun3d };
 }
 
