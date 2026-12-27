@@ -50,7 +50,8 @@ const BASELINE: [string, string][] = [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ad9ff1e8). RM9.299: fridge redrawn (was 743258ab)
   ["a52beba6c7efb5d42d3ca1a4550095956510e69c81b13292d4d737549bbec33b", "examples/corner-cafe.arch"],
 
-  ["472b4d2ef97d3befbecb88e4091187d9114fad4b739690d6ef5ec82b865d40c8", "examples/courtyard-family.arch"], // RM9.299: fridge redrawn (was 9260b3cb). RM9.299: bunk_bed and crib redrawn (was ed453860); RM9.613: a door onto a walled-in court is no entrance (was 2de0578e)
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 472b4d2e).
+  ["fc684c40c491e98823aaa072311f12606c59e7af90ca3d903e7572b3780d6783", "examples/courtyard-family.arch"], // RM9.299: fridge redrawn (was 9260b3cb). RM9.299: bunk_bed and crib redrawn (was ed453860); RM9.613: a door onto a walled-in court is no entrance (was 2de0578e)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 07d04246). RM9.299: fridge redrawn (was 31734559)
   ["d366d0dedc9c009a8eb9b5901c884df1ed7b4fd8d8f8c6cd6b94243a1a0f32e3", "examples/courtyard-house.arch"],
@@ -71,7 +72,8 @@ const BASELINE: [string, string][] = [
 
   ["a904a0c59a28698c81228b3da7a617202f0130b14b47840781ccea9f1e59c42d", "examples/imports.arch"],
 
-  ["be690e174d5f3f8de88cc2415cde1c28724ac1fd2cf2f8af2c3e139d410a45fb", "examples/knob-flat.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1190dab0)
+  // RM9.347: knob-flat bedroom window moved to the right wall (was be690e17).
+  ["e92885a74ed7714c22b08976f1d8412bd8bafc174a5372680f9e2b3adb1c02c9", "examples/knob-flat.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1190dab0)
 
   // RM9.299: fridge redrawn (was 20e7a99a)
   // RM9.458: `depends` lists what a room in a `strip` reads (`on`, `params`); owner agreed 2026-12-24 (was 3376dc4b)

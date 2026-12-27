@@ -491,7 +491,8 @@ describe("a door without the clause", () => {
   });
 
   /** Taken from `main`'s `leaves.ts` (781ed84f) with this body: every door and window of the plans below, at five times. */
-  const POSES = { doors: 244, pairs: 11, sha: "3635078e54eba1fc001dffdc529af82bef23d842a38c300f9f665e828c1d65dd" };
+  // RM9.347: both bedroom windows moved (was 3635078e).
+  const POSES = { doors: 244, pairs: 11, sha: "6b6899f2c0859fd7bee650de4f2147642c24474c43cdc9c9eb7f856c6cb62b16" };
   it("takes the poses it took, one solid or a pair, in every shipped plan and every kind", { timeout: 60_000 }, () => {
     const kinds = ["hinged", "double", "sliding", "barn", "pocket", "bifold", "glazed_sliding", "garage"].flatMap((k) =>
       ["", ...(k === "barn" || k === "pocket" ? ["slide both", "slide right"] : [])].map((c) =>

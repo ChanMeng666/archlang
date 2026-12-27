@@ -57,7 +57,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   ["ed45afe8bd1db7f96b216b3cb7fd17808b5b8b6b9d8b10ba4f09c7a813a67eb0", "examples/imports.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 798087cc). net room stamps and basis note (was bb1689bc); new example (P4, the knobs example); CV11-examples (was 26816d79): example source edited (hob landings added)
-  ["521a0f33afb53cb076fdb15f64b9ea544925ccfa9af1b94d4c130e835294085b", "examples/knob-flat.arch"],
+  // RM9.347: knob-flat bedroom window moved to the right wall (was 521a0f33).
+  ["25e15abdf15ddaec119f794ebf5e6da513cf26e892ca644253d1a6e7b1435fbb", "examples/knob-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was d9082ced). RM1.5b: the north arrow's last decimal rounds a half away from zero (was b42af5ea); RM9.299: fridge redrawn (was 8c033f0a). net room stamps and basis note (was 3b69bd99); CV13 (was fee16d24): example source edited (chairs added); CV11-examples (was 238a72ee): example source edited (hob landings added); RM1.5b: a printed negative half rounds away from zero (was b42af5ea)
   ["7384ab034065bd0e37411e6a233fcd6ae3e9ddb814ec9e6b524000e58ffd192a", "examples/laneway-house.arch"],

@@ -31,7 +31,8 @@ export const LINING = digestTable("LINING", [
   ["02d868813aab589969ca5dc8e9bc33c33ef029a6f6ea0b0dc22c5611d86ed566", "examples/corner-cafe.arch"],
 
   // RM9.299: fridge redrawn (was 80a67b37); RM9.299: bunk_bed and crib redrawn (was 366eb181); RM9.613: a door onto a walled-in court is no entrance (was 63cd654c)
-  ["7df21a04886498d572e050d912f35bf94309fff51e00e5e1ce75ee49bde3a4ce", "examples/courtyard-family.arch"],
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 7df21a04).
+  ["cc80c3c8ceee3758fc68278acd2ecb63ec7259ef770ea90f7bcdc43cbea1d0ea", "examples/courtyard-family.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 63781f77). RM9.299: fridge redrawn (was 158c2c9e)
   ["616a2b8439e7764962841fb0adcaf3ac3bdda97a66a4ddf92ef044564b2f7a9f", "examples/courtyard-house.arch"],
@@ -57,7 +58,8 @@ export const LINING = digestTable("LINING", [
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 971f1173)
-  ["94e5a639465349fddf454731a98250940a2e0560a277d553098d6bd7b622add3", "examples/knob-flat.arch"],
+  // RM9.347: knob-flat bedroom window moved to the right wall (was 94e5a639).
+  ["a60f2c57abde716213312ded97c6d1b7282f6532f621a68073413bb8afa5912d", "examples/knob-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was b41de9ad). RM1.5b: the north arrow's last decimal rounds a half away from zero (was 69c717a3); RM9.299: fridge redrawn (was 0b88dc17)
   ["f94c3d08ad434329c9611135026549978238c536d19f9bb506b445e8e01177f9", "examples/laneway-house.arch"],

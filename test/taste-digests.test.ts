@@ -411,7 +411,8 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was c3ef0fdc)
   ["d525950a34a14c27adb4f040e340d555ba81863b9d8dc95079ec0cdd10319213", "generic", "examples/imports.arch"], // RM9.41 (was d1e9e2ae): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was 6773eab8)
-  ["e1ac652c1ed4605eb9d4d3b14bd1c5917f14687706ffbfaf242ce496e0f8dbb7", "generic", "examples/knob-flat.arch"],
+  // RM9.347: knob-flat bedroom window moved to the right wall (was e1ac652c).
+  ["6c419fd28eeb50ef09281b50b1272a3206bf9807601824a48bebc039bde99520", "generic", "examples/knob-flat.arch"],
   // RM9.21 (was c523d09f)
   ["76c46d82f683880455e0fa139ce7e1e954bb5152b426028776a9c9a8f8c20b28", "generic", "examples/laneway-house.arch"],
   // RM9.21 (was 7f671ad4)
@@ -1495,14 +1496,16 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "test/defect-corpus/space-not-enclosed/wall-end-short.clean.arch",
   ],
   // RM9.21 (was cde57022)
+  // RM9.347: bed-head warning added (was 125bc09e).
   [
-    "125bc09e4fee244a6dae7ae6712561181407a69bd0c74d9fab821a132a3af8c3",
+    "251024d9fa5d34fa75b8d74b1add920e5f2f6b8acb2217fc5c3ec85f0afc3b2f",
     "generic",
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.arch",
   ],
   // RM9.21 (was 0aa06415)
+  // RM9.347: bed-head warning added (was 794a5357).
   [
-    "794a535728e338434b3798bc9e52ae1d7d60f6ff63da6abf8df234dc4476012c",
+    "2e7b9127cfdca6d0cefed53a475310452f57e88df47d1e4f5ca1821b57a17a46",
     "generic",
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.clean.arch",
   ],
@@ -1943,8 +1946,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "examples/imports.arch",
   ],
   // RM9.21 (was 189afe25)
+  // RM9.347: knob-flat bedroom window moved to the right wall (was ffdc5a04).
   [
-    "ffdc5a0456aebbfbe1390142927bcb95a2611852cc310661a9083af9f79daa84",
+    "ea2dabe7227cfed364dacee3a18cf7d3a5b3f61da9b46b6188790904fe89af5b",
     "cn-residential-advisory",
     "examples/knob-flat.arch",
   ],
@@ -3115,14 +3119,16 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "test/defect-corpus/space-not-enclosed/wall-end-short.clean.arch",
   ],
   // RM9.21 (was 5549b446)
+  // RM9.347: bed-head warning added (was da73bf9c).
   [
-    "da73bf9c91b3dd1e9699f7dccdac98b6d6e199209292a37a4149ed7bd5a54a45",
+    "a3adb0e92548bdb7d6115c3d475c7e19b797455469bd576c5f0be3639314fbb2",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.arch",
   ],
   // RM9.21 (was 673cab33)
+  // RM9.347: bed-head warning added (was 275715ce).
   [
-    "275715ce6eed4d6a8ffaf1a209e2546a42676904b9ed794ac8e8b9baa211d4a9",
+    "eae9750c06101130de55cf57ccf7fd5fefc5f85f1d8e273113b6980de744922f",
     "cn-residential-advisory",
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.clean.arch",
   ],
@@ -3563,8 +3569,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "examples/imports.arch",
   ],
   // RM9.21 (was ae693f2a)
+  // RM9.347: knob-flat bedroom window moved to the right wall (was ee15100f).
   [
-    "ee15100f1740748b41c35bb7aea58c73c0f93733369dbd15073436c2175ee78e",
+    "1fa2e8e9795fab98708c4487a79a1753c47de5dada6d33ef858c55e2114aab9f",
     "us-residential-advisory",
     "examples/knob-flat.arch",
   ],
@@ -4735,14 +4742,16 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "test/defect-corpus/space-not-enclosed/wall-end-short.clean.arch",
   ],
   // RM9.21 (was c61a3768)
+  // RM9.347: bed-head warning added (was 688fdecc).
   [
-    "688fdeccc8bbd38e4bb3464a660b569d5d67ca7e3cd253021bb91fca221b2823",
+    "ef1ac52f18c67d0a562bbc390e97e2f2a33766b488a46230b4818e0e04e3488c",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.arch",
   ],
   // RM9.21 (was 0210424c)
+  // RM9.347: bed-head warning added (was a8b2ffc1).
   [
-    "a8b2ffc1acd618cc6542b7926faae59492bb78e0c698de80c2aad771a84cbd1f",
+    "aacf651331963a8bf09fe7d494152c4e782fbbbb60968e829b0f2725e3eb0cc6",
     "us-residential-advisory",
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.clean.arch",
   ],

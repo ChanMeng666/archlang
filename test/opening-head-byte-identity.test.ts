@@ -48,7 +48,8 @@ const BASELINE: [string, string][] = [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was e9fcd486). RM9.299: fridge redrawn (was 168679f2)
   ["bc20db501c1eb59977b33ccd359798c2d60b76c4268a9fe4d48654192c3a803e", "examples/corner-cafe.arch"],
 
-  ["4b76ab22a26c15a3d3aeb891aa09c2c14a36edb831e7b77cd2509cf6648f6386", "examples/courtyard-family.arch"], // RM9.299: fridge redrawn (was a1daf51f). RM9.299: bunk_bed and crib redrawn (was 555ef9c4); RM9.613: a door onto a walled-in court is no entrance (was 52fac050)
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 4b76ab22).
+  ["c18a838618f1eec28e705266e2a7b91090fdb865241e000b4be3572a26713392", "examples/courtyard-family.arch"], // RM9.299: fridge redrawn (was a1daf51f). RM9.299: bunk_bed and crib redrawn (was 555ef9c4); RM9.613: a door onto a walled-in court is no entrance (was 52fac050)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was a82450ff). RM9.299: fridge redrawn (was 9ee03ea8)
   ["fff59d59eb6930ae4c928bc9472c6df881aadae6a0558207852bd30b40d516a7", "examples/courtyard-house.arch"],
@@ -69,7 +70,8 @@ const BASELINE: [string, string][] = [
 
   ["0fec015f7527bfe4366243eb66712399c6253f90f258689dfe24e85fbaf04ceb", "examples/imports.arch"],
 
-  ["1d9e9d06f99b44bc24feb0f503fc89325a4e63c4a3db44320ad824500bfbb3d4", "examples/knob-flat.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8c80c744)
+  // RM9.347: knob-flat bedroom window moved to the right wall (was 1d9e9d06).
+  ["8f560e5a1fe17848b8158a3b1277d43cee885fd18ac615ebabd73c0d167fd142", "examples/knob-flat.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8c80c744)
 
   // RM9.299: fridge redrawn (was ed4ae8f2)
   ["bb19e95106891576bd01c2964f0ef70a2fe16bbcab8000cf14f2b4efa6a2aee9", "examples/laneway-house.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8880ac57). RM1.5b: the north arrow's last decimal rounds a half away from zero (was dab7ae7f)

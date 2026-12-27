@@ -67,7 +67,8 @@ const BASELINE: [string, string][] = [
   ["examples/corner-cafe.arch", "ffe82ee65a39a9f73480a7dfc9951096e3b89acdcb8cc615a7f89b38f062c98b"],
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 8754 to 10553, for the index's columns (was c306fb6e)
-  ["examples/courtyard-family.arch", "b5e7a0b132593bb79e4c23273ae1bb574744084b0f8c5bb1672e806f09857c92"], // RM9.299: fridge redrawn (was f11e589b) — lint work on the new marks 8726 → 8754. RM9.299: bunk_bed and crib redrawn (was b5a0fd53); RM9.613: a door onto a walled-in court is no entrance (was fffad0e2)
+  // RM9.347: courtyard-family bedroom window moved along the wall (was b5e7a0b1).
+  ["examples/courtyard-family.arch", "a578e10a0e2294d8770ddc799af44264210cb30290245f0ba8f3bc079ce5aa90"], // RM9.299: fridge redrawn (was f11e589b) — lint work on the new marks 8726 → 8754. RM9.299: bunk_bed and crib redrawn (was b5a0fd53); RM9.613: a door onto a walled-in court is no entrance (was fffad0e2)
 
   // RM9.299: fridge redrawn (was f3d6ea5f) — lint work on the new marks 6056 → 6094
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 00a6e0ff). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 6094 to 7568, for the index's columns (was 305a1d90)
@@ -97,7 +98,8 @@ const BASELINE: [string, string][] = [
   ["examples/imports.arch", "0d2a0c75325dbcf30a42a0cacb581e5cdb46d2f8021687dec643a13bc86d5ebf"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was dc75c5f1). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 2453 to 2998, for the index's columns (was 933918f9)
-  ["examples/knob-flat.arch", "3878f3ce47fb8b0b6d42e8dbc7bee1dc47aa2ab2f00bc6faedb27c6159ca96fd"],
+  // RM9.347: knob-flat bedroom window moved to the right wall (was 3878f3ce).
+  ["examples/knob-flat.arch", "2fffaac2ad9f8a8381a364db870dc40460c461223b66a85d81a057d84a247ead"],
 
   // RM9.299: fridge redrawn (was 1fd90218) — lint work on the new marks 2103 → 2139
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 2139 to 2731, for the index's columns (was a726597b)

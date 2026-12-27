@@ -64,7 +64,8 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   "examples/classroom-block.arch",
   "examples/clinic.arch",
   "examples/corner-cafe.arch",
-  ["examples/courtyard-family.arch", "143ac7b54820b69d89f8789c485b8c88d9e81fa4cb8194ba4b7369f55f37d512"], // RM9.613: a door onto a walled-in court is no entrance (was 4491d901)
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 143ac7b5).
+  ["examples/courtyard-family.arch", "17ecb639a09cac466cbf51df765581e03b7e994982ce59fe58764d2c798657e4"], // RM9.613: a door onto a walled-in court is no entrance (was 4491d901)
   "examples/courtyard-house.arch",
   "examples/furnished-flat.arch",
   "examples/gallery-l.arch",

@@ -157,7 +157,8 @@ const BASELINE: [string, string, string][] = [
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was d98a3db2)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was e466b6cb)
     // SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was 3ae32a8b); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 08675f4d); CV11-examples (was 5dc7f53b): example source edited (hob landings added)
-    "73830c8ed5296951f8c5c3fd7e7625e8b07ed82418d158d8812a0e04fbc6d0e3",
+    // RM9.347: courtyard-family bedroom window moved along the wall (was 73830c8e).
+    "b4cbae409f8519829a7b797b4b0d0b4c9ed7a2bc763dbe68625466253d113f0a",
     "examples/courtyard-family.arch",
   ],
   [
@@ -220,7 +221,8 @@ const BASELINE: [string, string, string][] = [
     WHOLE.of("examples/knob-flat.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 861d0bfa)
     // CV11-examples (was e6b9f704): example source edited (hob landings added)
-    "23a61f3d78459b04fbf706f1b3d4c127c94b830797dc7c025b68dae683b09cca",
+    // RM9.347: knob-flat bedroom window moved to the right wall (was 23a61f3d).
+    "822fab833069f6d605dcf4e6876eb69c6fb1c4df8f9b4c9cb02d35e99b5b7114",
     "examples/knob-flat.arch",
   ],
   [

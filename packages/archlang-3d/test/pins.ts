@@ -118,7 +118,8 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "classroom-block.arch": "1fadc91d41efe3e3abd97f1567c1ab6a1ba9821abae6f97a97ab3ef98ef8c94f", // RM9.510: a free wall end stops on its last point (was 1d249027). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 2dc8654e)
   "clinic.arch": "a1a61eda7454e74c416b859e334c5ff1e78e52d05a5012357edd48ee9d0ca108",
   "corner-cafe.arch": "91e81f0e8f0a5b890e64a53988e9f007e776b8146d899d1e0e877174e1fa5a42",
-  "courtyard-family.arch": "61ea6b60a1b821268e45a6a4ea98c8e5f5b42781dff835eccd97f6cc1bd3f915",
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 61ea6b60).
+  "courtyard-family.arch": "2606f47235ee198fdfde271deeed1e2c01314f7e00f4c3c33ac9f54c9e876b3f",
   "courtyard-house.arch": "8b326609c7b787bdb0c5639bb1ee503a4b1e11d922f0d0494821936a39cbfffb",
   "furnished-flat.arch": "1ceff6b5164f3798e4309ffb3c767a2401da7ce26f243677bbb1ea64f3b714b2",
   "gallery-l.arch": "1e2dd5fb5c4decdf00cb876d91ca8baabc3ead09f0af5622f465e5634bd5c388",
@@ -127,7 +128,8 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "hexagon-pavilion.arch": "fee83cab99c40098ffad23163fd6a319cebd3c95897d14b8333d52e394547994", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e9cb58d9). RM9.510: a free wall end stops on its last point (was 20ae57d7).
   "hillside-villa.arch": "c85de94ae192f1ac1fbb6b7e1b6e6edbae246d1b59512fe34eec327b4a4fe8c7",
   "imports.arch": "302dd35e4b6f071c1472946eff0272bf2dbe1dba541bb7774f92d0a1b075c7e8",
-  "knob-flat.arch": "f8855f0e7088d2e1bc895cfb9ef6094faa8da1f87f0f4dbea970f772c641c2a0",
+  // RM9.347: knob-flat bedroom window moved to the right wall (was f8855f0e).
+  "knob-flat.arch": "052038a4d92c6a12106add6c1e41960a9b51d7469a459d84a133eb93dcd82d54",
   "laneway-house.arch": "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d",
   "library.arch": "db67f3e659a180cee99d2e37617ab3f3227322f8b6ed67ace62326c0d3040c4d",
   "materials.arch": "94ff41ba4130e889f97a3a162020925fdb9306082306cbb13119d60988a16ff1", // RM9.424: the corner of two walls is mitred (was 32608081)
@@ -192,7 +194,8 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "classroom-block.arch": "89316767cd8f5425c847349786c262b38f813973f8aab3954b29bb65f743b6fd", // RM9.510: a free wall end stops on its last point (was aebc1f61). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3b0f7446)
   "clinic.arch": "a7e56a353857e4d4d6ec1a19140f6b08d4464396d5eeae92d1b3587614191571",
   "corner-cafe.arch": "ca4533310c2282e53f31606663943dceb3779fbf7e9c979b74da5388b07738a1",
-  "courtyard-family.arch": "fbe0063545d017ddf19bf71958b3e632ba223be4175de1c26d7470654065c83f",
+  // RM9.347: courtyard-family bedroom window moved along the wall (was fbe00635).
+  "courtyard-family.arch": "1287abcbdccd62ac63bfb14bb19474f2c186a1cfbe94140a1696105402141cce",
   "courtyard-house.arch": "28453e95836c5cccde64b56ed60d17ca624db1dac0862424a35795d950bbab9d",
   "furnished-flat.arch": "ad2ae3c22d7da5b8b5e1f29895a9fb14a9b3c6ee649e3ae1a30dd6cb54076208",
   "gallery-l.arch": "cbbee7b11b6c962918aa35d0d76cfe0a0d386c895930ffc1da4f9ac3b5ad71fa",
@@ -201,7 +204,8 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "hexagon-pavilion.arch": "13663035d629d0f06f1c2cae848733e4092fdef046c9033e575bb4ae9c764431", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 3a16b4e4). RM9.510: a free wall end stops on its last point (was dd7885d4).
   "hillside-villa.arch": "215e4a914fb2b6d4d1ee8a5955e0adc198309def38ae4a5ad4a883806757f4bc",
   "imports.arch": "4f2190f700290bda98d5227f95ee358eb96fb6d3b26ac4126daaabf8ba13dbca",
-  "knob-flat.arch": "8e83d3debd16e4a4df16d077033352ac94998077c19e72158940ae9cc955c8bf", // RM8.6c: a ledger row alone (was b7392222)
+  // RM9.347: knob-flat bedroom window moved to the right wall (was 8e83d3de).
+  "knob-flat.arch": "572ba6e5fb8071da0b95975dd236bc14816470e971863a68d6e5cdc98b5fc2c2", // RM8.6c: a ledger row alone (was b7392222)
   "laneway-house.arch": "e78858b1b5866495f7a0a54ef132c44e3a416768abb0a150f05851c13001e89d",
   "library.arch": "4691e8d50b197668753b48017864dcf51d4508921c62e81e2cd4fe848ffeb8ae",
   "materials.arch": "f6726d3cf0479e35d4b7c78cec08b1188f8699944126d9dc0f9c14a731a94128", // RM9.424: the corner of two walls is mitred (was 7921cee7)

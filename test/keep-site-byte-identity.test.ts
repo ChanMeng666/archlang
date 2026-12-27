@@ -100,8 +100,10 @@ const BASELINE: [string, string][] = WHOLE.rows([
   ["test/keep-corpus/refused-placement.arch", "d20aded34f23672cb7db1f141016cff687e6fa8e3b64a852c87fd6fe6d38eb3a"],
   ["test/keep-corpus/refused.arch", "5092101cc42915e4a5f5eca98dfafdad47c72dc9ee8836d1afa58838a40397ad"],
   ["test/keep-corpus/single-storey-stacked.arch", "910eb9dae07a03aabad774866090c9d3b50378ffb960a9e3ea5754fb6c391584"],
-  ["test/keep-corpus/widen-after.arch", "4d32a4a3c288134f2d497aa82a3bf1e51b80712c4ff0f93753cda344c936832f"],
-  ["test/keep-corpus/widen-before.arch", "29730b42f2f59ba5c368c525ad7fcad66853fafdaa883b041c4a688d79d22f4e"],
+  // RM9.347: bed-head warning added (was 4d32a4a3).
+  ["test/keep-corpus/widen-after.arch", "9542aa57b37c82ebb83ad1ca62fc64c7ca8a31ace51d2e8bafad5811b26ae91f"],
+  // RM9.347: bed-head warning added (was 29730b42).
+  ["test/keep-corpus/widen-before.arch", "18486306202e6c5b9e71122149e05517b38f30dc71b898ec48f123b6d3b3aab4"],
 ]);
 
 suite("keep site: a plan that writes none of the forms is unchanged", () => {

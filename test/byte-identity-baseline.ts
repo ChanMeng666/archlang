@@ -123,7 +123,8 @@ export const BASELINE: [string, string][] = [
 
   ["corner-cafe", "6639c1e90078d85f8471b72e0d6436afff32bc88c07a1a5e2daefee2d191790e"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9fc6f67d). RM9.299: fridge redrawn (was 00629778). net room stamps and basis note (was 774f4094); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was cbe4ffdc); added with the example, re-measured for net area, see header; #367, see test/byte-identity-baseline.ts; CV11-examples (was b95b03d2): example source edited (hob landings added)
 
-  ["courtyard-family", "dbd2aa71d956324431108b9140aa913f2ab80832be1632ce80092f9bec3e3e6e"], // RM9.299: fridge redrawn (was d73871c4). RM9.299: bunk_bed and crib redrawn (was 8f14bd16); net room stamps and basis note (was 4beaa09e); SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was 44e75b87); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 46b9b737); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was b72ef083); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 68a3d13a); SR7.1 (was 125b20a2; chains stand off the building, not the ground); SR7.37 (was 1b3c5eba; label mask); added with the example (RM8.5), see header; CV11-examples (was d51fc40b): example source edited (hob landings added); RM9.613: a door onto a walled-in court is no entrance (was e4ab91bb)
+  // RM9.347: courtyard-family bedroom window moved along the wall (was dbd2aa71).
+  ["courtyard-family", "46439c585e59cba3c1dd10569fac2ee802d5a30881b3ab5275bf7eb95e1bc156"], // RM9.299: fridge redrawn (was d73871c4). RM9.299: bunk_bed and crib redrawn (was 8f14bd16); net room stamps and basis note (was 4beaa09e); SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was 44e75b87); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 46b9b737); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was b72ef083); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 68a3d13a); SR7.1 (was 125b20a2; chains stand off the building, not the ground); SR7.37 (was 1b3c5eba; label mask); added with the example (RM8.5), see header; CV11-examples (was d51fc40b): example source edited (hob landings added); RM9.613: a door onto a walled-in court is no entrance (was e4ab91bb)
 
   ["courtyard-house", "99ee5f0eea4209693ce3e04bd05ce0f1c7cc75a2d0c6054011ff3772a05b723e"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was c6d088d0). RM9.299: fridge redrawn (was ced27f8f). Net stamp precision (was ced27f8f). net room stamps and basis note (was 232671e5); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 15e2bfb0); re-measured for PS2.4, see header; PS2.11e, see header; CV13 (was b9cd8746): example source edited (chairs added); CV11-examples (was 5bdb37b5): example source edited (hob landings added). RM9.45 round 4: half-up net rounding (was b59ecf3c)
 
@@ -141,7 +142,8 @@ export const BASELINE: [string, string][] = [
 
   ["imports", "ff289be2b671aa3929e09f2463755f95cb90e95fae51db8d9e3ae461f1743daa"], // net room stamps and basis note (was 0a2968b6); CV11-examples (was 1de644a1): example source edited (hob landings added)
 
-  ["knob-flat", "af2faa1024278abafd47f0f26c27f59d64a81d3a1324543dfc709ce8b0294c26"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 05629da0). net room stamps and basis note (was d180d4c6); added with the example, see header; CV11-examples (was a99858f7): example source edited (hob landings added)
+  // RM9.347: knob-flat bedroom window moved to the right wall (was af2faa10).
+  ["knob-flat", "3c2d3320f4667b91571f861adaebddecb607239f7b102c67c1bc8e9d288ad2ac"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 05629da0). net room stamps and basis note (was d180d4c6); added with the example, see header; CV11-examples (was a99858f7): example source edited (hob landings added)
 
   ["laneway-house", "e589755b1ffa4635a2814e3a31a1d5e8946651527942f7bbb21fd0a1ff096711"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was ead85825). RM1.5b: the north arrow's last decimal rounds a half away from zero (was a5241e3b). RM9.299: fridge redrawn (was a75d1945). net room stamps and basis note (was 50a5c5f0); PS2.11e, see header; CV13 (was 8ede769d): example source edited (chairs added); CV11-examples (was eb03b3f2): example source edited (hob landings added)
 
@@ -209,7 +211,8 @@ export const SEMANTIC_BASELINE: [string, string][] = [
 
   ["corner-cafe", "4c5872aff341f803f9c5f7150c1786c754854acddffea0f328ef5a70257feb69"], // added with the example, re-measured for net area, see header; CV11-examples (was 602c1cc6): example source edited (hob landings added)
 
-  ["courtyard-family", "94f87371df214c76209d5ac85fe3bb3fee026a7b755c203e3a5d9ee311997ed2"], // SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was 19003ed6); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was b5b8fc16); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 19003ed6); added with the example (RM8.5), see header; CV11-examples (was 9ef08f2e): example source edited (hob landings added); RM9.613: a door onto a walled-in court is no entrance (was 77508996)
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 94f87371).
+  ["courtyard-family", "034ce06a09d1420bfc2eff63608dfd6e63a3c02333a9e06f0bd4e641eb9124c9"], // SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was 19003ed6); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was b5b8fc16); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 19003ed6); added with the example (RM8.5), see header; CV11-examples (was 9ef08f2e): example source edited (hob landings added); RM9.613: a door onto a walled-in court is no entrance (was 77508996)
 
   ["courtyard-house", "5f6ce69e037ea0a581777070b22f634a5512742749c77096df3a3c9506763ba5"], // re-measured for PS2.4, see header; CV13 (was cbbeb130): example source edited (chairs added); CV11-examples (was 7bd900ef): example source edited (hob landings added)
 
@@ -227,7 +230,8 @@ export const SEMANTIC_BASELINE: [string, string][] = [
 
   ["imports", "2a5b800f67040f2d55f9daa5ef2ac968488421df8e2fc591f960385088656763"], // CV11-examples (was 85b77c3f): example source edited (hob landings added); RM9.41 (was c1fa3562): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
 
-  ["knob-flat", "03dc21e3e07bdb11f19b5e7e921adb9792f7d6bd274c27fd3381f28fccaa2778"], // added with the example, see header; CV11-examples (was 0649d38e): example source edited (hob landings added)
+  // RM9.347: knob-flat bedroom window moved to the right wall (was 03dc21e3).
+  ["knob-flat", "8cee248e23f11e9e6fc943c62eed88958300d5a0a9c899ed3a742a8bf992d20c"], // added with the example, see header; CV11-examples (was 0649d38e): example source edited (hob landings added)
 
   ["laneway-house", "2a39a820248883d090b38472ec9821a0aef85ae7d38c0861dce24f847ddc9b38"], // CV13 (was 55f68cc6): example source edited (chairs added); CV11-examples (was 505ec5dc): example source edited (hob landings added)
 
