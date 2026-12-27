@@ -196,7 +196,8 @@ export interface KeepState {
 export const keepStateOfIr = new WeakMap<ResolvedPlan, KeepState>();
 /** The plan's `stacked` results, keyed by its PRIMARY (lowest) storey's IR. */
 export const stackedResultsOfIr = new WeakMap<ResolvedPlan, KeepResult[]>();
-/** Where the `stacked` pass left the step counter, keyed the same way (read by `evaluationSteps`). */
+/** Where a building's last pass (landings, then the root keeps) left the step counter, keyed the same way (read by
+ *  `evaluationSteps`, and by a second reading, which counts on from it). */
 export const stackedStepsOfIr = new WeakMap<ResolvedPlan, number>();
 
 /**

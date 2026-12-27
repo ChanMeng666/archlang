@@ -26,6 +26,7 @@ import {
   resolveLevelsImpl,
   resolveWith,
   siteExtras,
+  twoReadings,
 } from "./ir.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
 import { siteKeepReader } from "./keep-site.js";
@@ -55,18 +56,15 @@ export function resolveAll(
 export function resolveAllUnmemoised(ast: PlanNode, registry: Registry, world: World): PlanResolution {
   const blocks = levelBlocks(ast);
   if (blocks.length)
-    return resolveLevelsImpl(
-      siteKeepReader,
-      ast,
-      blocks,
-      registry,
-      world,
-      resolveImpl,
-      makeLevelPlan,
-      KEEP_MEASURES,
-      PLUGIN_CHECKS,
+    return twoReadings<PlanResolution>((before) =>
+      // biome-ignore format: one line per call, as the other entries write it
+      resolveLevelsImpl(siteKeepReader, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before ?? 0, KEEP_MEASURES, PLUGIN_CHECKS),
     );
-  return { ...resolveImpl(ast, registry, world, siteExtras(siteKeepReader, KEEP_MEASURES, PLUGIN_CHECKS)), levels: [] };
+  const extras = siteExtras(siteKeepReader, KEEP_MEASURES, PLUGIN_CHECKS);
+  return twoReadings<PlanResolution>((stepsBefore) => ({
+    ...resolveImpl(ast, registry, world, stepsBefore === undefined ? extras : { ...extras, stepsBefore }),
+    levels: [],
+  }));
 }
 
 /**

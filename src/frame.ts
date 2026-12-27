@@ -42,6 +42,7 @@
  */
 
 import type { Point } from "./ast.js";
+import { farEdges, onDecimals } from "./decimal-reading.js";
 import type { Span } from "./diagnostics.js";
 import type { WallSegment } from "./geometry.js";
 import type { Arc } from "./geometry/arc.js";
@@ -151,8 +152,8 @@ export function composeFrame(parent: Frame, child: Frame): Frame {
   const b = parent.a * child.b + parent.b * child.d;
   const c = parent.c * child.a + parent.d * child.c;
   const d = parent.c * child.b + parent.d * child.d;
-  const tx = parent.a * child.tx + parent.b * child.ty + parent.tx;
-  const ty = parent.c * child.tx + parent.d * child.ty + parent.ty;
+  const tx = onDecimals(parent.a * child.tx + parent.b * child.ty + parent.tx);
+  const ty = onDecimals(parent.c * child.tx + parent.d * child.ty + parent.ty);
   const composed: Frame = {
     a,
     b,
@@ -183,7 +184,7 @@ export function det(f: Frame): number {
 
 /** Map a point from the frame's local coordinates into global ones. */
 export function tp(f: Frame, p: Point): Point {
-  return { x: f.a * p.x + f.b * p.y + f.tx, y: f.c * p.x + f.d * p.y + f.ty };
+  return { x: onDecimals(f.a * p.x + f.b * p.y + f.tx), y: onDecimals(f.c * p.x + f.d * p.y + f.ty) };
 }
 
 /** Does the frame swap the x and y axes (a 90°/270° turn)? Then `w`/`h` swap. */
@@ -202,7 +203,7 @@ export function transformRect(
   size: { w: number; h: number },
 ): { at: Point; size: { w: number; h: number } } {
   const c1 = tp(f, at);
-  const c2 = tp(f, { x: at.x + size.w, y: at.y + size.h });
+  const c2 = tp(f, farEdges({ at, size }));
   return {
     at: { x: Math.min(c1.x, c2.x), y: Math.min(c1.y, c2.y) },
     size: swapsAxes(f) ? { w: size.h, h: size.w } : { w: size.w, h: size.h },
