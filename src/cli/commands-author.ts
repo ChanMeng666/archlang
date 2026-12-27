@@ -87,10 +87,10 @@ export function cmdAst(args: Args, io: CliIo): number {
  * items in scope at that source offset (UTF-16 code units, not bytes). Missing/invalid `--at` is a usage error.
  */
 export function cmdComplete(args: Args, io: CliIo): number {
-  if (args.at === undefined || !Number.isFinite(args.at) || args.at < 0) {
+  if (args.at === undefined || !Number.isSafeInteger(args.at) || args.at < 0) {
     return usageError(io, "complete needs --at <offset> (a non-negative integer, in UTF-16 units)");
   }
-  const offset = Math.trunc(args.at);
+  const offset = args.at;
   return withSource(io, args, (source) => {
     const items = completion(source, offset);
     if (args.json) {
@@ -348,7 +348,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
       skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
       declined.set(s.suggestion, s.reason);
     }
-    if (report.applied.length === 0) break; // zero progress (all skipped/placeholders)
+    if (report.output === current) break; // Even an accepted edit can replace text with itself.
 
     // Compile's errors on both sides: with lint's in the count before, an error only lint raises
     // (a fixture check past its meter) hid one the pass added.
@@ -366,9 +366,15 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
       break;
     }
 
+    const before = current;
     current = report.output;
     passes++;
     for (const f of report.applied) {
+      // A productive pass can also contain no-ops. Spans refer to the pre-pass text.
+      const unchanged = f.edits.every(
+        ({ span, newText }) => span.end - span.start === newText.length && before.startsWith(newText, span.start),
+      );
+      if (unchanged) continue;
       applied.push({ code: codeOf.get(f), title: f.title, applicability: f.applicability });
       changeLog.push(`applied ${codeOf.get(f) ? `[${codeOf.get(f)}] ` : ""}${f.title}`);
     }

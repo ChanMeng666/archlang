@@ -237,12 +237,14 @@ describe("a ten-storey apartment building", () => {
     const top = diagnostics.filter((d) => d.code === "W_STAIR_DIR_MISMATCH");
     expect(top.map((d) => d.level)).toEqual([9]);
     const before = diagnostics.filter((d) => d.code !== "W_STAIR_DIR_MISMATCH");
-    expect(before).toHaveLength(451);
-    // SHA-256 of the others with their hints and fixes taken out: what `main`'s `src/` gave at b6e28c3, and gives now.
+    // RM9.347 adds four beds per storey. No previous report was displaced.
+    expect(before.filter((d) => d.code === "W_BED_HEAD_AT_WINDOW")).toHaveLength(40);
+    expect(before).toHaveLength(491);
+    // SHA-256 of the others with their hints and fixes taken out (RM9.347, was 9a44c221).
     const bare = JSON.stringify(before, (key, value) => (/^(hints|fix|fixes)$/.test(key) ? undefined : value));
-    expect(sha256(bare)).toBe("9a44c22190a04ec297b8b34865b86214e9e0163d8fe9a1c3c324bc44ec345790");
-    // And whole.
-    expect(sha256(JSON.stringify(before))).toBe("83661b696fe9ce7960176d05b567b6ee04a08653f3e710b1a60ce442a6f15714"); // RM9.551 (was 9fac44e7)
+    expect(sha256(bare)).toBe("2585f5c11bf4959d53572184797e77ab3cb61ae2189e188c74a3b5f6c5aaf85f");
+    // And whole (RM9.347, was 83661b69).
+    expect(sha256(JSON.stringify(before))).toBe("3e2a5a250da576cdc697e28f089178f4a6f16a91a05aa332015412fecf4a6f94"); // RM9.551 (was 9fac44e7)
     expect(JSON.stringify(coverage)).not.toContain("plan-budget");
   }, 30_000);
 });

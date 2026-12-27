@@ -82,7 +82,7 @@ import { r2 } from "./describe/shared.js";
 import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { CORE_RATIO, drawsCoreBand } from "./elements/wall-core-band.js";
-import { cellCount, fitEnd, hasWide, inkWidth, JOINS, textWidth, WIDE } from "./text-metrics.js";
+import { cellCount, fitEnd, hasWide, inkWidth, JOINS, textWidth } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
 import { pushAll } from "./many.js";
 import { nameOrId, writtenLabel } from "./element-name.js";
@@ -1006,10 +1006,10 @@ export function noteLineCount(notes: readonly string[], limit = MAX_NOTE_LINES +
   }
   return n;
 }
-/** Are the notes past {@link MAX_NOTE_LINES}? Counted by characters, wide ones as Latin: a plan that
- *  drew before its Chinese lines were measured at their width is not refused for it. */
+/** Only the refusal counts one Latin cell per code point. Preserve word and line breaks.
+ *  The sheet still wraps and measures the original text at its drawn width. */
 export const notesRefused = (notes: readonly string[]): boolean =>
-  noteLineCount(notes.map((s) => s.replace(WIDE, "x"))) > MAX_NOTE_LINES;
+  noteLineCount(notes.map((s) => s.replaceAll(/[^ \n]/gu, "x"))) > MAX_NOTE_LINES;
 /** The NOTES table: caption plus one row per drawn line (counted to one past the cap when refused). */
 export const notesRowCount = (notes: readonly string[]): number =>
   1 + noteLineCount(notes, notesRefused(notes) ? undefined : Number.POSITIVE_INFINITY);

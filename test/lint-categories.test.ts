@@ -96,6 +96,7 @@ const CATEGORY: Readonly<Record<string, LintCategory>> = {
   W_ACCESSIBLE_WC_SIDE_WALL: "suspicious",
   W_EXIT_APPROACH_BLOCKED: "suspicious",
   W_BED_UNDERSIZED: "suspicious",
+  W_BED_HEAD_AT_WINDOW: "suspicious",
   W_WALL_END_SHORT: "suspicious",
   W_FURNITURE_ON_STAIR: "suspicious",
   W_EXTERIOR_RING_OPEN: "suspicious",

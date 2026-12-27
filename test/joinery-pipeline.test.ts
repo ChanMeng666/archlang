@@ -102,7 +102,7 @@ describe("the joinery on the compile path — every shipped example", () => {
     });
   }
 
-  it("hexagon-pavilion's drum: every line touching a face is RADIAL, never a cap", () => {
+  it("hexagon-pavilion's drum: parallel jambs and radial spokes, never a cap", () => {
     // The 1200 mm drum is a closed curve written as the two semicircles it is — the only
     // spelling there is, since no `close`-an-arc form exists. Read `close` as the test for
     // "is this a ring" and the band caps it twice at its seam, each cap a straight tail of
@@ -110,18 +110,7 @@ describe("the joinery on the compile path — every shipped example", () => {
     // because nothing marks the seam at 9 o'clock. `test/band.test.ts` pins the cause; this
     // pins the consequence in the drawing the compiler actually emits.
     //
-    // The discriminator is orientation, not position. A jamb where a doorway cuts a curved
-    // wall is RADIAL by construction, and so is a spoke's face where it dies into the drum.
-    // A square cap on a curved end is TANGENTIAL by construction. So: every straight edge
-    // that touches a drum face must run along the radius at the point it touches.
-    //
-    // **That is a fact about THIS plan, not a law of the layer, and the difference matters
-    // if you are tempted to reuse the rule.** It holds here because every wall meeting this
-    // drum points at its centre. `examples/aquarium.arch` has a legitimately TANGENTIAL
-    // edge on its own drum — the Filtration room's outer face runs along y = 5900, which
-    // grazes that drum's outer circle at its topmost point — so the same assertion there
-    // would fail on correct geometry. Its drum is checked instead by reach: no vertex is
-    // further than r + h from the centre, and a cap would sit √((r+h)² + h²) out.
+    // Spoke faces point towards the centre. A parallel jamb passes 700 mm to its side.
     const face = compile(files["hexagon-pavilion.arch"]!, { world, noCache: true }).scene!.nodes.filter(
       (n) => n.layer === "wallFace",
     );
@@ -131,7 +120,8 @@ describe("the joinery on the compile path — every shipped example", () => {
       const r = Math.hypot(p.x - C.x, p.y - C.y);
       return Math.abs(r - 3600) < 1 || Math.abs(r - 2400) < 1;
     };
-    let touching = 0;
+    let touching = 0,
+      jambCount = 0;
     for (const e of loops.flat()) {
       if (e.t !== "line") continue;
       const p = onFace(e.a) ? e.a : onFace(e.b) ? e.b : null;
@@ -140,11 +130,18 @@ describe("the joinery on the compile path — every shipped example", () => {
       const rl = Math.hypot(p.x - C.x, p.y - C.y);
       const dl = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
       const cos = Math.abs(((p.x - C.x) * (e.b.x - e.a.x) + (p.y - C.y) * (e.b.y - e.a.y)) / (rl * dl));
+      if (onFace(e.a) && onFace(e.b)) {
+        const distance = Math.abs((p.x - C.x) * (e.b.y - e.a.y) - (p.y - C.y) * (e.b.x - e.a.x)) / dl;
+        expect(distance).toBeCloseTo(700, 1);
+        jambCount++;
+        continue;
+      }
       expect(cos, `a line touching the drum face at (${p.x}, ${p.y}) is not radial`).toBeGreaterThan(0.999);
     }
     // Non-vacuity: there ARE such edges — six doorways of two jambs, and all six spokes run into the
     // drum, two faces each: 12 + 12. (It was 20 while the east and west spokes stopped short of it.)
     expect(touching).toBe(24);
+    expect(jambCount).toBe(12);
     // The east and west spokes' faces lie 100 mm either side of y = 7000, so by Pythagoras they meet the
     // outer face √(3600² − 100²) = 3598.61 mm from the centre's x: at x 12098.61 and 4901.39.
     for (const x of [12098.61, 4901.39])
@@ -159,7 +156,8 @@ describe("the joinery on the compile path — every shipped example", () => {
       { t: "line" }
     >[];
     expect(jambs).toHaveLength(12);
-    for (const j of jambs) expect(Math.hypot(j.b.x - j.a.x, j.b.y - j.a.y)).toBeCloseTo(1200, 6);
+    const depth = Math.sqrt(3600 ** 2 - 700 ** 2) - Math.sqrt(2400 ** 2 - 700 ** 2);
+    for (const j of jambs) expect(Math.hypot(j.b.x - j.a.x, j.b.y - j.a.y)).toBeCloseTo(depth, 6);
   });
 
   it("aquarium's drum: nothing reaches past its outer face, so its seam is not capped", () => {

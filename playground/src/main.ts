@@ -330,7 +330,9 @@ function fillGallery({ EXAMPLE_GROUPS, samples }: Examples): void {
  * draft, an edit), no card, and `neutral` on the trigger.
  */
 function markPlan(label: string | null, neutral = "Edited plan") {
-  gallery.setCurrent(label, neutral);
+  // Boot or an autosave can name the drawing while the next pick is still loading.
+  if (pendingPick) pendingPick.before = { label, neutral };
+  else gallery.setCurrent(label, neutral);
 }
 
 /** After a change to the source: still an example word for word, or now a plan of the reader's own. */
@@ -557,6 +559,7 @@ function currentSource() {
   return edit ? edit.getDoc() : doc;
 }
 function loadSource(src: string, refit = true) {
+  cancelPick();
   // A wholesale document replacement is a new plan as far as the storey switcher is
   // concerned — its level numbers may mean nothing here. Back to the lowest storey.
   selectedLevel = null;
@@ -768,7 +771,7 @@ interface BuiltInPlan {
    * the lowest storey's, the one the live render shows first; absent for a single-storey plan.
    */
   pages?: LevelPage[];
-  /** Every showcase plan's fingerprint (`#planData`, card SR4c): basename → `sourceDigest`. */
+  /** Every deferred plan's fingerprint (`#planData`, card SR4c): basename → `sourceDigest`. */
   builtIns?: Record<string, string>;
 }
 /**
@@ -810,7 +813,10 @@ const knobsPanel = mountKnobsPanel({
   // (`keepKnob`). Its compile runs in the worker like any render's (card MP8); the panel acts on
   // the verdict when it lands (a value that does not compile snaps back, and what waited for the
   // knob is of that plan again at once: Checks had said it does not compile).
-  tryRender: (source, back) => (back && settledWanted() ? render(source) : renderKnob(source)),
+  tryRender: (source, back) => {
+    if (!back) cancelPick();
+    return back && settledWanted() ? render(source) : renderKnob(source);
+  },
   commit: keepKnob,
   flash,
 });
@@ -1068,15 +1074,23 @@ let inFlight: { key: string; seq: number; done: Promise<Landed> } | undefined;
  * debounced one). Cleared by anything that leaves the screen other than that render left it.
  */
 let onScreen: { key: string; seq: number; ok: boolean } | undefined;
-/** Plans picked whose render has not been asked for yet (the app was still coming up). */
-let picking = 0;
+/** Only the latest pick can replace the drawing, even if the same card was picked twice. */
+let pendingPick: { before: typeof gallery.current } | undefined;
+function cancelPick() {
+  if (!pendingPick) return;
+  const { label, neutral } = pendingPick.before;
+  pendingPick = undefined;
+  markPlan(label, neutral);
+  paintRendering();
+}
+
 /**
  * `html[data-rendering]` while a render is on its way (a compile in the worker, or a plan picked
  * that has yet to compile): what is on screen is not yet the plan asked for. The e2e specs'
  * `waitForPlan` waits for it to go, as a render on the page was over before anything else ran.
  */
 function paintRendering() {
-  if (renderWaiters.length > 0 || picking > 0) root.dataset.rendering = "";
+  if (renderWaiters.length > 0 || pendingPick) root.dataset.rendering = "";
   else delete root.dataset.rendering;
 }
 
@@ -1575,6 +1589,7 @@ let debounce: ReturnType<typeof setTimeout> | undefined;
 /** Set once the header actions mount; told of every document change. */
 let actions: ActionsHandle | undefined;
 function onDocChanged(source: string) {
+  cancelPick();
   doc = source;
   marks?.paint(); // the drawing is of the text before: no outline until it is of this one
   // The Finish log describes the document it ran on; any later change (an edit, an
@@ -1640,47 +1655,53 @@ function working(msg: string | null) {
  * Open the example labelled `label` (a gallery card's). The gallery says so at once;
  * an example picked before the app is up is loaded once it is.
  */
-function pickExample(label: string) {
-  // The plan being replaced, and its name on the trigger: kept for Undo when it is the visitor's
-  // own (an edit, a shared plan, a draft), never an example word for word (U3).
-  const beforeName = document.getElementById("planName")?.textContent ?? "Edited plan";
-  markPlan(label);
-  // The plan is on its way from now (`data-rendering`), though it compiles once the app is up.
-  picking++;
+async function pickExample(label: string) {
+  // A second pick replaces the first preview. Both would roll back to the drawing on screen.
+  const pick = { before: pendingPick?.before ?? gallery.current };
+  pendingPick = pick;
+  gallery.setCurrent(label);
   paintRendering();
-  void up()
-    .then(async () => {
-      const { EXAMPLES, samples, exampleLabelFor, exampleSource } = await loadExamples();
-      // A showcase plan's source loads on its first pick (examples.ts `LAZY_SOURCES`).
-      const source = EXAMPLES[label] ?? (await exampleSource(label)) ?? samples.sampleSource(label);
-      if (source === undefined) return;
-      const prev = currentSource();
-      markPlan(label);
-      loadSource(source, true);
-      if (prev === source || prev.trim() === "") return;
-      if (exampleLabelFor(prev) ?? samples.sampleLabelFor(prev)) return;
-      // The nudge (shown once ever, on this very switch) keeps the notice: it is not replaced.
-      if (flashOn && nudgeAction !== undefined && flashAction === nudgeAction) return;
-      const name = document.getElementById("planName")?.textContent ?? label;
-      flash(`Opened ${name}`, {
-        action: {
-          label: "Undo",
-          run: () => {
-            undoneTo = { source: prev, neutral: beforeName };
-            markPlan(null, beforeName);
-            loadSource(prev, true);
-          },
-        },
-      });
-    })
-    .finally(() => {
-      picking--;
-      paintRendering();
-    });
+  let examples: Examples | undefined;
+  let source: string | undefined;
+  try {
+    await up();
+    if (pendingPick !== pick) return;
+    if (!isUp) return cancelPick(); // boot already reported the compiler failure
+    examples = await loadExamples();
+    source = examples.EXAMPLES[label] ?? (await examples.exampleSource(label)) ?? examples.samples.sampleSource(label);
+  } catch {
+    source = undefined;
+  }
+  if (pendingPick !== pick) return;
+  if (!examples || source === undefined) {
+    cancelPick();
+    flash("The plan did not load. Try again or reload the page");
+    return;
+  }
+  pendingPick = undefined;
+  const prev = currentSource();
+  markPlan(label);
+  loadSource(source, true);
+  paintRendering();
+  if (prev === source || prev.trim() === "") return;
+  if (examples.exampleLabelFor(prev) ?? examples.samples.sampleLabelFor(prev)) return;
+  // The nudge (shown once ever, on this very switch) keeps the notice: it is not replaced.
+  if (flashOn && nudgeAction !== undefined && flashAction === nudgeAction) return;
+  const name = document.getElementById("planName")?.textContent ?? label;
+  flash(`Opened ${name}`, {
+    action: {
+      label: "Undo",
+      run: () => {
+        undoneTo = { source: prev, neutral: pick.before.neutral };
+        markPlan(null, pick.before.neutral);
+        loadSource(prev, true);
+      },
+    },
+  });
 }
 /** A plan picked by the visitor (a gallery card, the Checks sample pointer), which counts towards the nudge. */
 function switchPlan(label: string) {
-  pickExample(label);
+  void pickExample(label);
   nudge.planSwitched();
   knobsTip?.dismiss();
 }
@@ -1864,19 +1885,19 @@ function up(): Promise<void> {
 
 /**
  * The gallery label of the built-in plan `src` is word for word, if any (card SR4c, finding M1): a
- * top-level example by its source (`exampleLabelFor`, in the examples chunk), a showcase one by its
- * fingerprint against the page's (`#planData` `builtIns`, src/source-digest.js), with no chunk
- * loaded first. A showcase plan so known has its source loaded behind it, so an edit back to it
- * word for word names it again. Undefined for any other text, and where Web Crypto is missing.
+ * loaded example by its source, a deferred one by its fingerprint in `#planData`.
+ * Load a recognised source in the background so an edit back to it names it again.
+ * Without fingerprints the top-level examples are still compared word for word.
  */
 async function builtInLabelFor(src: string, examples: Examples): Promise<string | undefined> {
   const known = examples.exampleLabelFor(src);
-  if (known !== undefined || !planData?.builtIns) return known;
+  if (known !== undefined) return known;
+  if (!planData?.builtIns) return examples.matchLargeExample(src).catch(() => undefined);
   let name: string | undefined;
   try {
     name = builtInNameFor(await sourceDigest(src), planData.builtIns);
   } catch {
-    return undefined;
+    return examples.matchLargeExample(src).catch(() => undefined);
   }
   const label = name === undefined ? undefined : examples.exampleLabelForName(name);
   if (label !== undefined) void examples.exampleSource(label).catch(() => undefined);
@@ -1910,7 +1931,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
       sharedSrc ?? savedSrc ?? EXAMPLES[DEFAULT_EXAMPLE] ?? (await examples.exampleSource(DEFAULT_EXAMPLE)) ?? "";
     // The gallery names the plan this visit opens: the default, or the example a link
     // or a draft is word for word, or neither (a plan of someone's own is no example).
-    // A showcase plan is known by its fingerprint (`builtInLabelFor`), its source not yet loaded.
+    // A deferred plan is known by its fingerprint (`builtInLabelFor`), its source not yet loaded.
     const builtIn = sharedSrc !== null || savedSrc !== null ? await builtInLabelFor(initialDoc, examples) : undefined;
     if (!sharedSrc && !savedSrc) markPlan(DEFAULT_EXAMPLE);
     else

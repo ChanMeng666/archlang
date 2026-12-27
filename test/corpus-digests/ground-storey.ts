@@ -13,7 +13,8 @@ import { digestTable } from "../helpers/digest-table.js";
  */
 export const GROUND_STOREY = digestTable("GROUND_STOREY", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was b0938238). Net stamp precision (was b0938238). net room stamps and basis note (was c943f344); re-measured for PS2.4, see the header of test/outdoor-byte-identity.test.ts; PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see the header of test/outdoor-byte-identity.test.ts. RM9.45 round 4: half-up net rounding (was 790a74f6); re-measured for PS2.4, see the header of test/roof-void-byte-identity.test.ts; PS2.11e, see the header of test/roof-void-byte-identity.test.ts. RM9.45 round 4: half-up net rounding (was 790a74f6)
-  ["b89745d7f517e8d5c70a164b23f44cf12e095e0661c03dc9b01fee2f6bc9a9f2", "examples/aquarium.arch"],
+  // RM9.630: parallel jambs on curved doorways (was b89745d7).
+  ["e550deb85e90ae274f7e4a1619683aafcf4d00289865194d7c9a8e809a40f283", "examples/aquarium.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7c7eaab2). Net stamp precision (was d8a1bac0). single rounding of room stamps (was 7c7eaab2); net room stamps and basis note (was b523d020); PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see the header of test/outdoor-byte-identity.test.ts; PS2.11e, see the header of test/roof-void-byte-identity.test.ts
   ["ebfe663b445a686eace0ec4c8cfddea120a3c4c55c8b19feda6e65e4aba27878", "examples/gallery-l.arch"],

@@ -29,13 +29,14 @@
  * no sampling and no bounding box enters the figure.
  *
  * The answer is OMITTED (`undefined`) rather than approximated when it cannot be trusted
- * or cannot be afforded: when the room's box meets more than {@link MAX_NET_CURVES} band and
- * room edges (the split is quadratic in them), when the walk over the split's pieces would
- * cost more than {@link MAX_NET_PROBE_WORK} (a count charged before it runs: a ring of
- * hundreds of vertices crossed by hundreds of walls), when the caller's per-call total refuses
- * a count ({@link NetAreaAdmit}, `net-area-memo.ts`, U.22), or when the boundary integral comes
- * out outside `[−ε, area + ε]` or not finite — a sign that a configuration defeated the
- * split. A caller then omits the field and every total that would include it.
+ * or cannot be afforded. The quadratic split is capped by {@link MAX_NET_CURVES}.
+ * The walk prepays both inside tests per piece and, off the axis-aligned micron grid,
+ * the neighbour pairs, lists, entries, visits and interval comparisons. Overlapping
+ * lines share a single set of cuts in a separately prepaid split. The walk stops at
+ * {@link MAX_NET_PROBE_WORK}, a refused caller charge ({@link NetAreaAdmit}) or an
+ * exhausted comparison pool. An unrepresentable probe that could change the printed
+ * net area, a boundary that fails to close or a non-finite integral or one outside
+ * `[−ε, area + ε]` also invalidates the reading and its dependent totals.
  *
  * Pure, synchronous, deterministic. Arc pieces read their angles through `Math.atan2`
  * and `Math.cos`/`Math.sin`, which are not exactly rounded across engines, so a room
@@ -56,7 +57,7 @@ import {
 } from "../geometry/band.js";
 import type { GridBox } from "../geometry/grid-index.js";
 import { circleCircle, lineCircleParams, lineLineParams, meetLines } from "../geometry/intersect.js";
-import { polygonInsideTest } from "../geometry/polygon.js";
+import { cross3, distPointToSegment, polygonInsideTest } from "../geometry/polygon.js";
 import { roomAreaMm2, roomCurveCount, roomEdges, roomExtent, roomRing } from "../geometry/room-ring.js";
 import { maxOf, minOf } from "../many.js";
 
@@ -158,18 +159,24 @@ export function netAreaWorkUnits(
   return units;
 }
 
+/** Work for the two membership probes and the additional edge checks, excluding the split. */
+interface WalkCost {
+  /** Two inside tests per piece ({@link netAreaProbeWork}). */
+  work: number;
+  /** A shared split if needed, edge visits and interval checks. Zero for a micron grid. */
+  edgeWork: number;
+}
+
 /** The measurement behind {@link roomNetAreaMm2}, unclamped, for callers that must see it. */
 export type NetAreaDetail =
-  | { ok: true; gross: number; covered: number; curves: number; work: number }
-  | {
+  | ({ ok: true; gross: number; covered: number; curves: number } & WalkCost)
+  | ({
       ok: false;
       gross: number;
       /** `plan-budget`: the caller's per-call total ({@link NetAreaAdmit}) refused a charge. */
       reason: "too-many-edges" | "too-much-work" | "inconsistent" | "plan-budget";
       curves: number;
-      /** The probe work charged ({@link netAreaProbeWork}); absent when refused before it was counted. */
-      work?: number;
-    };
+    } & Partial<WalkCost>);
 
 /**
  * The room's net internal area in mm² (see the module header), or `undefined` when it is
@@ -276,8 +283,12 @@ export interface Split {
   p: Point;
 }
 
-function addT(list: Split[], t: number, p: Point): void {
-  if (t > T_EPS && t < 1 - T_EPS) list.push({ t, p });
+function addT(list: Split[], t: number, p: Point, netLine?: Curve): void {
+  if (!(t > 0 && t < 1)) return;
+  // A tiny parameter on a long line may still span a distinct interval.
+  // Retain it only then, so a rounded endpoint costs no extra piece.
+  if ((t > T_EPS && t < 1 - T_EPS) || (netLine?.t === "line" && !closePoint(p, t < 0.5 ? netLine.a : netLine.b)))
+    list.push({ t, p });
 }
 
 /** The parameter of `p` on curve `c`, or null when `p` is not on it (within {@link ON_MM}). */
@@ -303,23 +314,42 @@ function paramOn(c: Curve, p: Point): number | null {
 }
 
 /** Record every crossing of curves `i` and `j` on both curves' split lists. */
-export function curveCrossings(ci: Curve, cj: Curve, ti: Split[], tj: Split[], coincidentMm = ON_MM): void {
+export function curveCrossings(
+  ci: Curve,
+  cj: Curve,
+  ti: Split[],
+  tj: Split[],
+  coincidentMm = ON_MM,
+  net = false,
+): void {
   if (ci.t === "line" && cj.t === "line") {
+    // Decide coincidence before solving an ill-conditioned intersection. A
+    // nominally parallel pair on distinct supports shares no endpoints.
+    if (net && sameSupport(ci, cj)) {
+      overlapEnds(ci, cj, ti, tj, true);
+      return;
+    }
     const d = { x: ci.b.x - ci.a.x, y: ci.b.y - ci.a.y };
     const e = { x: cj.b.x - cj.a.x, y: cj.b.y - cj.a.y };
     const m = lineLineParams(ci.a, d, cj.a, e);
     if (m) {
-      if (m.s >= -T_EPS && m.s <= 1 + T_EPS && m.u >= -T_EPS && m.u <= 1 + T_EPS) {
+      // A joined support can move the incident cap's intersection just
+      // past the cap. Preserve the cut within the same spatial tolerance.
+      const reaches = (t: number, v: Point) =>
+        (t >= -T_EPS && t <= 1 + T_EPS) || (net && Math.max(-t, t - 1) * Math.hypot(v.x, v.y) <= SAME_MM);
+      if (reaches(m.s, d) && reaches(m.u, e)) {
         // `meetLines` is exact for a vertical × horizontal pair, so a rectilinear plan's
         // crossings are the integers they are and its area sums exactly.
-        const p = meetLines(ci.a, d, cj.a, e) ?? curvePoint(ci, m.s);
-        addT(ti, m.s, p);
-        addT(tj, m.u, p);
+        // Interpolate from the local displacement for a skew cut far from zero.
+        const axis = (d.x === 0 && e.y === 0) || (d.y === 0 && e.x === 0);
+        const p = net && !axis ? curvePoint(ci, m.s) : (meetLines(ci.a, d, cj.a, e) ?? curvePoint(ci, m.s));
+        addT(ti, m.s, p, net ? ci : undefined);
+        addT(tj, m.u, p, net ? cj : undefined);
       }
       return;
     }
     // Parallel: collinear pieces split each other at their ends.
-    overlapEnds(ci, cj, ti, tj);
+    if (!net) overlapEnds(ci, cj, ti, tj);
     return;
   }
   if (ci.t === "arc" && cj.t === "arc") {
@@ -332,7 +362,19 @@ export function curveCrossings(ci: Curve, cj: Curve, ti: Split[], tj: Split[], c
       overlapEnds(ci, cj, ti, tj);
       return;
     }
-    for (const p of circleCircle(a.center, a.r, b.center, b.r)) {
+    // A displaced centre may put a nominal tangency on either side of
+    // circleCircle's strict rejection, or split it into two noisy roots.
+    const dx = b.center.x - a.center.x;
+    const dy = b.center.y - a.center.y;
+    const distance = Math.hypot(dx, dy);
+    const external = Math.abs(distance - (a.r + b.r)) <= SAME_MM;
+    const internal = Math.abs(distance - Math.abs(a.r - b.r)) <= SAME_MM;
+    const scale = distance ? (internal && a.r < b.r ? -a.r : a.r) / distance : 0;
+    const roots =
+      net && distance > 0 && (external || internal)
+        ? [{ x: a.center.x + scale * dx, y: a.center.y + scale * dy }]
+        : circleCircle(a.center, a.r, b.center, b.r);
+    for (const p of roots) {
       const s = paramOn(ci, p);
       const u = paramOn(cj, p);
       if (s !== null && u !== null) {
@@ -345,7 +387,14 @@ export function curveCrossings(ci: Curve, cj: Curve, ti: Split[], tj: Split[], c
   const [ln, ar, tl, ta] = ci.t === "line" ? [ci, cj, ti, tj] : [cj, ci, tj, ti];
   if (ln.t !== "line" || ar.t !== "arc") return;
   const d = { x: ln.b.x - ln.a.x, y: ln.b.y - ln.a.y };
-  for (const s of lineCircleParams(ln.a, d, ar.arc.center, ar.arc.r)) {
+  // Cancellation in the discriminant can turn a tangency into two roots.
+  // Split at the perpendicular foot for a separation within arithmetic noise.
+  const { center, r } = ar.arc;
+  const tangent = net && Math.abs(Math.abs(cross3(ln.a, ln.b, center)) / Math.hypot(d.x, d.y) - r) <= SAME_MM;
+  const roots = tangent
+    ? [((center.x - ln.a.x) * d.x + (center.y - ln.a.y) * d.y) / (d.x * d.x + d.y * d.y)]
+    : lineCircleParams(ln.a, d, center, r);
+  for (const s of roots) {
     if (s < -T_EPS || s > 1 + T_EPS) continue;
     const p = { x: ln.a.x + d.x * s, y: ln.a.y + d.y * s };
     const u = paramOn(ar, p);
@@ -356,14 +405,14 @@ export function curveCrossings(ci: Curve, cj: Curve, ti: Split[], tj: Split[], c
 }
 
 /** Two curves on one line or one circle: each is split where the other ends. */
-function overlapEnds(ci: Curve, cj: Curve, ti: Split[], tj: Split[]): void {
+function overlapEnds(ci: Curve, cj: Curve, ti: Split[], tj: Split[], net = false): void {
   for (const p of ends(cj)) {
     const s = paramOn(ci, p);
-    if (s !== null) addT(ti, s, p);
+    if (s !== null) addT(ti, s, p, net ? ci : undefined);
   }
   for (const p of ends(ci)) {
     const s = paramOn(cj, p);
-    if (s !== null) addT(tj, s, p);
+    if (s !== null) addT(tj, s, p, net ? cj : undefined);
   }
 }
 
@@ -373,8 +422,98 @@ const ends = (c: Curve): Point[] => (c.t === "line" ? [c.a, c.b] : [c.arc.a, c.a
  * The measurement
  * ------------------------------------------------------------------------- */
 
-/** How far off a piece's midpoint each side is probed (mm). */
+/** Maximum distance off the midpoint (mm). */
 const PROBE_MM = 1e-4;
+
+// For axis-aligned edges on a micron grid, crossings are on the same grid. A non-empty
+// piece's midpoint is at least half a micron from every distinct edge, even at a T.
+function gridLine(c: Curve): boolean {
+  const onGrid = (x: number) => Math.round(x * 1000) / 1000 === x;
+  return (
+    c.t === "line" &&
+    (c.a.x === c.b.x || c.a.y === c.b.y) &&
+    onGrid(c.a.x) &&
+    onGrid(c.a.y) &&
+    onGrid(c.b.x) &&
+    onGrid(c.b.y)
+  );
+}
+
+/** Allow arithmetic noise on a shared support, well below the split and drawing tolerances. */
+const SAME_MM = 1e-8;
+const closePoint = (a: Point, b: Point, tolerance = SAME_MM) => Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
+
+function sameSupport(a: Curve, b: Curve): boolean {
+  if (a.t === "arc" || b.t === "arc")
+    return (
+      a.t === "arc" && b.t === "arc" && closePoint(a.arc.center, b.arc.center) && Math.abs(a.arc.r - b.arc.r) <= SAME_MM
+    );
+  // Project the shorter segment onto the longer line. Extending a short cap's
+  // direction to a distant wall end amplifies a few ulps at a T junction.
+  const la = Math.hypot(a.b.x - a.a.x, a.b.y - a.a.y);
+  const lb = Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y);
+  const on = (x: typeof a, y: typeof b, length: number) =>
+    Math.abs(cross3(x.a, x.b, y.a)) <= SAME_MM * length && Math.abs(cross3(x.a, x.b, y.b)) <= SAME_MM * length;
+  return (la < lb || on(a, b, la)) && (lb < la || on(b, a, lb));
+}
+
+interface Interval {
+  curve: Curve;
+  p0: Point;
+  p1: Point;
+  mid: Point;
+}
+
+function sameInterval(a: Interval, b: Interval): boolean {
+  // Each independently calculated endpoint can be off by SAME_MM.
+  const matches = (p: Point, q: Point) => closePoint(p, q, 2 * SAME_MM);
+  return (
+    (a.curve.t === "line" || closePoint(a.mid, b.mid)) &&
+    sameSupport(a.curve, b.curve) &&
+    ((matches(a.p0, b.p0) && matches(a.p1, b.p1)) || (matches(a.p0, b.p1) && matches(a.p1, b.p0)))
+  );
+}
+
+/** Distance to the finite edge, including its ends when the radial projection misses an arc. */
+function edgeDistance(p: Point, c: Curve): number {
+  if (c.t === "line") return distPointToSegment(p, c.a, c.b);
+  const { a, b, center, r } = c.arc;
+  return arcT(c.arc, p) <= 1
+    ? Math.abs(Math.hypot(p.x - center.x, p.y - center.y) - r)
+    : Math.min(Math.hypot(p.x - a.x, p.y - a.y), Math.hypot(p.x - b.x, p.y - b.y));
+}
+
+// A probe moves at most PROBE_MM from a point in the first box. The extra
+// PROBE_MM leaves room to halve a distance and for floating-point roundoff.
+const probeNeighbours = (a: Curve, b: Curve): boolean => boxesMeet(a.box, b.box, 2 * PROBE_MM);
+
+function probeLists(curves: readonly Curve[]): Curve[][] {
+  const lists: Curve[][] = curves.map(() => []);
+  for (let i = 0; i < curves.length; i++) {
+    for (let j = i + 1; j < curves.length; j++) {
+      const a = curves[i]!;
+      const b = curves[j]!;
+      if (!probeNeighbours(a, b)) continue;
+      lists[i]!.push(b);
+      lists[j]!.push(a);
+    }
+  }
+  return lists;
+}
+
+/** The disk out to the nearest other edge is clear on BOTH normals. A shared support
+ * crosses the normal at the midpoint itself (and a circle again at its diameter). */
+function probeDistance(m: Point, c: Curve, curves: readonly Curve[]): number {
+  let step = c.t === "arc" ? Math.min(PROBE_MM, c.arc.r / 2) : PROBE_MM;
+  for (const other of curves) {
+    const b = other.box;
+    if (m.x < b.minX - 2 * step || m.x > b.maxX + 2 * step || m.y < b.minY - 2 * step || m.y > b.maxY + 2 * step)
+      continue;
+    const d = edgeDistance(m, other);
+    if (d < 2 * step && !sameSupport(c, other)) step = d / 2;
+  }
+  return step;
+}
 
 /**
  * A room as a region the boundary integral can read: its own boundary curves (a true arc
@@ -477,17 +616,62 @@ export interface BoundaryPiece {
   signed: number;
 }
 
+interface LineUnion {
+  /** A later segment absorbs earlier overlapping ones. Null marks an absorbed segment. */
+  replacements: (Curve | null)[];
+  count: number;
+}
+
+/** Combine overlapping portions of one line before cutting it against
+ * another. A transverse crossing computed separately on both copies can
+ * drift by the support error divided by the sine of the crossing angle.
+ * Adjacent edges still cut the union at the original ends. */
+function joinedLine(a: Curve, b: Curve): Curve | undefined {
+  if (a.t !== "line" || b.t !== "line" || !boxesMeet(a.box, b.box, SAME_MM) || !sameSupport(a, b)) return;
+  const axis = Math.abs(a.a.x - a.b.x) > Math.abs(a.a.y - a.b.y) ? "x" : "y";
+  const lo = (p: Point, q: Point) => (p[axis] < q[axis] ? p : q);
+  const hi = (p: Point, q: Point) => (p[axis] > q[axis] ? p : q);
+  const l = lo(a.a, a.b),
+    r = hi(a.a, a.b),
+    u = lo(b.a, b.b),
+    v = hi(b.a, b.b);
+  if (hi(l, u)[axis] >= lo(r, v)[axis]) return;
+  const start = lo(l, u),
+    end = hi(r, v);
+  return { t: "line", a: start, b: end, box: lineBox(start, end) };
+}
+
 /**
  * Split every curve at every crossing with every other (the first half of
  * {@link regionBoundary}), so a caller can count the pieces ({@link pieceCount}) and charge the
  * walk over them before it runs. Quadratic in `curves.length`; the caller caps that.
  */
-export function splitCurves(curves: readonly Curve[]): Split[][] {
+export function splitCurves(curves: readonly Curve[], degrees?: Uint32Array, merge?: LineUnion): Split[][] {
   const splits: Split[][] = curves.map(() => []);
   for (let i = 0; i < curves.length; i++) {
+    // Fold each overlapping run into its later index. That index will
+    // still meet every remaining run, including a bridge between two.
+    // Keep the original splits for the stamp and inside-test charge.
+    let current: Curve | undefined = merge?.replacements[i] ?? curves[i]!;
     for (let j = i + 1; j < curves.length; j++) {
+      if (merge && current) {
+        const union = joinedLine(current, merge.replacements[j] ?? curves[j]!);
+        if (union) {
+          merge.replacements[j] = union;
+          merge.replacements[i] = null;
+          merge.count--;
+          current = undefined;
+        }
+      }
+      // Count possible neighbours during the prepaid pair test. Store no list until
+      // both its entries and every later visit to them have been admitted.
+      if (degrees) {
+        if (!probeNeighbours(curves[i]!, curves[j]!)) continue;
+        degrees[i]!++;
+        degrees[j]!++;
+      }
       if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
-      curveCrossings(curves[i]!, curves[j]!, splits[i]!, splits[j]!);
+      curveCrossings(curves[i]!, curves[j]!, splits[i]!, splits[j]!, ON_MM, degrees !== undefined);
     }
   }
   return splits;
@@ -508,7 +692,8 @@ export function pieceCount(splits: readonly (readonly Split[])[]): number {
  * share it. Curves that do not bound `S` may be included; their pieces have `S` on both sides
  * or neither and contribute nothing. `onPiece`, when given, sees every counted piece.
  *
- * The caller bounds the work: it is quadratic in `curves.length` (`MAX_NET_CURVES`).
+ * The caller bounds the pairwise split and the walk separately. Net area also charges
+ * the adaptive distance and interval scans before requesting them.
  */
 export function regionBoundary(
   curves: readonly Curve[],
@@ -516,12 +701,21 @@ export function regionBoundary(
   origin: Point,
   onPiece?: (piece: BoundaryPiece) => void,
   splits: readonly (readonly Split[])[] = splitCurves(curves),
+  // Only net area prepays the additional scans. Other consumers have their own
+  // budgets and keep the original point keys and probes.
+  net?: { pieces: number; neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox },
 ): number {
-  // Walk each piece; keep it once if it bounds the region, signed by its side.
-  const seen = new PointInterner();
-  const counted = new Set<string>();
+  // The finer buckets separate even adjacent micron-grid intervals without changing
+  // the interner used to build or draw the wall bands.
+  const adaptive = net?.neighbours;
+  let comparisons = net?.pieces ?? 0;
+  const seen = new PointInterner(net ? 100 : 1);
+  const counted = new Map<string, Interval[] | null>();
   let area = 0;
-  curves.forEach((c, i) => {
+  let uncertainty = 0;
+  let dx = 0;
+  let dy = 0;
+  for (const [i, c] of curves.entries()) {
     const ts: Split[] = [
       { t: 0, p: curvePoint(c, 0) },
       ...[...splits[i]!].sort((p, q) => p.t - q.t),
@@ -530,29 +724,71 @@ export function regionBoundary(
     for (let k = 0; k + 1 < ts.length; k++) {
       const { t: t0, p: p0 } = ts[k]!;
       const { t: t1, p: p1 } = ts[k + 1]!;
+      // The same crossing can arrive from both incident edges a few ulps apart.
       if (!(t1 > t0)) continue;
+      if (adaptive && closePoint(p0, p1) && (c.t === "line" || Math.abs(c.arc.sweep * (t1 - t0)) < Math.PI)) continue;
       const tm = (t0 + t1) / 2;
       const m = curvePoint(c, tm);
       const dir = curveTangent(c, tm);
       const n = { x: -dir.y, y: dir.x };
-      const plus = inS({ x: m.x + n.x * PROBE_MM, y: m.y + n.y * PROBE_MM });
-      const minus = inS({ x: m.x - n.x * PROBE_MM, y: m.y - n.y * PROBE_MM });
+      const step = adaptive ? probeDistance(m, c, adaptive[i]!) : PROBE_MM;
+      // Test representability here. A sub-nanometre offset can still separate
+      // the sides of a strip close to the origin.
+      const left = { x: m.x + n.x * step, y: m.y + n.y * step };
+      const right = { x: m.x - n.x * step, y: m.y - n.y * step };
+      if (net && adaptive && ((left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y))) {
+        // Outside the room box neither side can contribute. Otherwise allow
+        // either sign of the entire piece, and check the total error below.
+        const b = net.roomBox;
+        if (m.x >= b.minX && m.x <= b.maxX && m.y >= b.minY && m.y <= b.maxY)
+          uncertainty += Math.abs(curveIntegral(c, t0, t1, p0, p1, origin));
+        continue;
+      }
+      const plus = inS(left);
+      const minus = inS(right);
       if (plus === minus) continue;
-      // One copy of a piece two curves share: keyed by its interned ends and middle.
-      const ids = [seen.get(p0), seen.get(p1)].map(keyOf).sort();
-      const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
-      if (counted.has(key)) continue;
-      counted.add(key);
+      // Adaptive lines already have a single cut set per overlapping run.
+      // Only arcs, exact grid intervals and other consumers need point keys.
+      if (!adaptive || c.t === "arc") {
+        const ids = [seen.get(p0), seen.get(p1)].map(keyOf).sort();
+        const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
+        const bucket = counted.get(key);
+        if (bucket === null) continue;
+        if (net) {
+          const candidate = { curve: c, p0, p1, mid: m };
+          if (bucket) {
+            // One comparison per piece across the walk. Coincident copies need just
+            // one each. A crowded bucket may spend the unused share of other pieces.
+            if (bucket.length > comparisons) return Number.NaN;
+            comparisons -= bucket.length;
+            if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
+            bucket.push(candidate);
+          } else counted.set(key, [candidate]);
+        } else counted.set(key, null);
+      }
       const v = curveIntegral(c, t0, t1, p0, p1, origin);
       area += plus ? v : -v;
+      if (adaptive) {
+        dx += plus ? p1.x - p0.x : p0.x - p1.x;
+        dy += plus ? p1.y - p0.y : p0.y - p1.y;
+      }
       if (onPiece) {
         const length =
           c.t === "line" ? Math.hypot(p1.x - p0.x, p1.y - p0.y) : Math.abs(c.arc.r * c.arc.sweep * (t1 - t0));
         onPiece({ curve: i, mid: m, side: plus ? 1 : -1, length, t0, t1, p0, p1, signed: plus ? v : -v });
       }
     }
-  });
-  return area;
+  }
+  if (net && uncertainty) {
+    // A hundredth of a square metre is 10,000 mm². Bound all unresolved
+    // contributions together against the nearest half step.
+    const value = net.gross - area;
+    const tie = (Math.floor(value / 10_000) + 0.5) * 10_000;
+    if (Math.abs(value - tie) <= uncertainty) return Number.NaN;
+  }
+  // A closed boundary has zero total displacement, even with holes or multiple
+  // components. Reject a missed or duplicated segment even if the area looks plausible.
+  return Math.hypot(dx, dy) <= ON_MM ? area : Number.NaN;
 }
 
 /**
@@ -562,10 +798,10 @@ export function regionBoundary(
 export function netAreaDetail(r: NetAreaRoom, bands: readonly NetAreaBand[], admit?: NetAreaAdmit): NetAreaDetail {
   // The room as a region: its own boundary curves and its own inside test.
   const { curves: roomCurves, inside: inRoom, insideCost, box: roomBox, gross } = roomRegion(r);
-  if (!(gross > 0)) return { ok: true, gross: Math.max(0, gross), covered: 0, curves: 0, work: 0 };
+  if (!(gross > 0)) return { ok: true, gross: Math.max(0, gross), covered: 0, curves: 0, work: 0, edgeWork: 0 };
 
   const near = bands.filter((b) => boxesMeet(b.box, roomBox, 0));
-  if (near.length === 0) return { ok: true, gross, covered: 0, curves: 0, work: 0 };
+  if (near.length === 0) return { ok: true, gross, covered: 0, curves: 0, work: 0, edgeWork: 0 };
   const inBands = (p: Point): boolean =>
     near.some(
       (b) =>
@@ -575,39 +811,79 @@ export function netAreaDetail(r: NetAreaRoom, bands: readonly NetAreaBand[], adm
   // test (a walk over its ring) is then never asked. Both are pure, so the order is invisible.
   const inS = (p: Point): boolean => inBands(p) && inRoom(p);
 
-  const curves: Curve[] = [...roomCurves, ...near.flatMap((b) => b.loops.flatMap(curvesOfLoop))];
+  let curves: Curve[] = [...roomCurves, ...near.flatMap((b) => b.loops.flatMap(curvesOfLoop))];
   if (curves.length > MAX_NET_CURVES) return { ok: false, gross, reason: "too-many-edges", curves: curves.length };
 
   // The split is held under MAX_NET_CURVES² pair tests; the walk over its pieces is charged
   // here, as a count, before it runs. With `admit` (a caller's per-call total, U.22) each count
-  // is offered to it first, before the work it pays for: the split's pair tests, then the walk.
+  // is offered before the work it pays for, including a new split on joined lines.
   if (admit && !admit(netAreaPairWork(curves.length)))
     return { ok: false, gross, reason: "plan-budget", curves: curves.length };
-  const splits = splitCurves(curves);
+  const original = curves.length;
+  const grid = curves.every(gridLine);
+  const merge: LineUnion | undefined = grid ? undefined : { replacements: [], count: original };
+  let degrees = new Uint32Array(curves.length);
+  let splits = splitCurves(curves, degrees, merge);
+  let resplit = 0;
+  let originalPieces = 0;
+  if (merge && merge.count < original) {
+    // A union changes cuts even on lines visited earlier. Rebuild them all,
+    // once, paying for the second split before allocating any of its lists.
+    resplit = original + merge.count + netAreaPairWork(merge.count);
+    if (admit && !admit(resplit, resplit)) return { ok: false, gross, reason: "plan-budget", curves: original };
+    const joined: Curve[] = [];
+    for (const [i, curve] of curves.entries()) {
+      originalPieces += splits[i]!.length + 1;
+      const replacement = merge.replacements[i];
+      if (replacement !== null) joined.push(replacement ?? curve);
+    }
+    curves = joined;
+    degrees = new Uint32Array(curves.length);
+    splits = splitCurves(curves, degrees);
+  }
   const bandEdges = near.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0);
-  const work = netAreaProbeWork(pieceCount(splits), near.length + bandEdges, insideCost);
-  if (work > MAX_NET_PROBE_WORK) return { ok: false, gross, reason: "too-much-work", curves: curves.length, work };
-  if (admit && !admit(work)) return { ok: false, gross, reason: "plan-budget", curves: curves.length, work };
+  // A micron grid needs only the normal walk and one comparison per piece.
+  // Otherwise prepay the neighbour pass, one list per curve, each list
+  // entry, each visit to it and the pool of interval comparisons.
+  let visits = netAreaPairWork(curves.length) + curves.length;
+  let pieces = 0;
+  for (let i = 0; i < splits.length; i++) {
+    const n = splits[i]!.length + 1;
+    pieces += n;
+    visits += (1 + n) * degrees[i]!;
+  }
+  // Joining must never discount the original walk or the stamp allowance.
+  const work = netAreaProbeWork(Math.max(originalPieces, pieces), near.length + bandEdges, insideCost);
+  const walkExtras = grid ? 0 : visits + pieces;
+  const edgeWork = walkExtras + resplit;
+  if (work + edgeWork > MAX_NET_PROBE_WORK)
+    return { ok: false, gross, reason: "too-much-work", curves: original, work, edgeWork };
+  if (admit && !admit(work + walkExtras, walkExtras))
+    return { ok: false, gross, reason: "plan-budget", curves: original, work, edgeWork };
 
-  const covered = regionBoundary(curves, inS, { x: roomBox.minX, y: roomBox.minY }, undefined, splits);
+  const covered = regionBoundary(curves, inS, { x: roomBox.minX, y: roomBox.minY }, undefined, splits, {
+    pieces,
+    gross,
+    roomBox,
+    neighbours: grid ? undefined : probeLists(curves),
+  });
 
   const eps = 1e-9 * gross + 1e-3;
   if (!Number.isFinite(covered) || covered < -eps || covered > gross + eps) {
-    return { ok: false, gross, reason: "inconsistent", curves: curves.length, work };
+    return { ok: false, gross, reason: "inconsistent", curves: original, work, edgeWork };
   }
-  return { ok: true, gross, covered, curves: curves.length, work };
+  return { ok: true, gross, covered, curves: original, work, edgeWork };
 }
 
 /**
- * The most probe work one room's net area may cost ({@link netAreaProbeWork}). Past it the
+ * The most probe work one room may cost (both counts in {@link WalkCost}). Past it the
  * walk is not run and the figure is omitted (`too-much-work`), like a room past
- * {@link MAX_NET_CURVES}. The corpus maximum is pinned beside it in `test/net-area.test.ts`
- * and stays far inside it.
+ * {@link MAX_NET_CURVES}. `test/net-area.test.ts` pins the inside-probe counts independently.
  */
 export const MAX_NET_PROBE_WORK = 20_000_000;
 
 /**
- * An upper bound on the work of the boundary walk, as a count: every piece is probed on both
+ * An upper bound on the inside tests alone. Every piece is probed on both
  * sides, and each probe may ask every nearby band (its box, then each of its edges) and then
  * the room's own inside test (the fullest y-band of its ring).
  */
@@ -625,10 +901,11 @@ export function netAreaPairWork(curves: number): number {
 
 /**
  * A caller's per-call total (U.22, `src/analyze/net-area-memo.ts`). Offered each count of one
- * room's measurement BEFORE the work it pays for (the split's pair tests, then the walk's probe
- * work), it answers whether that work may run; a refusal omits the figure (`plan-budget`).
+ * room's measurement BEFORE the work it pays for (initial pairs, a shared split if needed,
+ * then probes and edge visits). The second argument identifies the part of the total
+ * that unscheduled stamps charge to their step meter. Refusal omits the figure (`plan-budget`).
  */
-export type NetAreaAdmit = (units: number) => boolean;
+export type NetAreaAdmit = (units: number, edgeWork?: number) => boolean;
 
 /** A stable key for an interned point (the interner returns one object per position). */
 function keyOf(p: Point): string {
