@@ -15,6 +15,7 @@ node tools/solver-host/native.mjs
 node tools/solver-host/replay.mjs
 ```
 
+The first command prints the script and native inventories as JSON.
 The replay prints the directory containing both pairs of files, eight checked objects per path,
 the measurements in millimetres and five expected refusals. An unexpected pass, a different
 reason for refusal or a failed positive case exits nonzero. Both commands take no arguments.
@@ -61,8 +62,9 @@ jamb. ArchLang walks from the start of the entire wall to the centre of the open
 
 The public `resolvePlan` checks actual host ids before export. The Plan JSON opening names a
 category here. Only one wall matches each category. Seven ids survive in the page. The DXF
-reader checks [model-space records](drawing.mjs) separately, including both cut faces of the
-partition and jambs across the exterior walls. It checks a horizontal `DIMENSION` entity's
+reader checks [model-space records](drawing.mjs) separately. It matches all 18 exterior and
+six partition wall lines, including the jambs, and requires exactly two door inserts and one
+window insert at their expected centres. It checks a horizontal `DIMENSION` entity's
 extension points. For a drawing-only handoff, `readDrawing(dxf, false)` counts dimension lines
 and labels and reports a missing entity as a loss. Editing requires the entity. This checks
 file records only. No CAD editor was run.
@@ -74,8 +76,10 @@ supplies revision R6 with otherwise correct geometry. It also leaves the request
 uses a 36-inch door. The receiver reports the original 900 mm and the substituted 914.4 mm.
 [Tests](../../test/tools-solver-host.test.ts) also change the delivered files independently.
 
-Door swing, appearance, heights, dimension associativity and the host's constraint history
-are unread. The host specifies no hinge or swing, so the exported doors use the compiler's
-defaults. No code writes back to the host. Discard the derived files and the converter to exit.
+The receiver leaves room and storey names, door swing, appearance, heights, dimension
+associativity and the host's constraint history unread. Only the existing plan names level 1
+`Ground`. The host supplies no name, so the conversion leaves the level unnamed. The host
+specifies no hinge or swing, so the exported doors use the compiler's defaults.
+No code writes back to the host. Discard the derived files and the converter to exit.
 For this inventory and placement check alone, the direct and native paths catch the same errors.
 Keeping a second editable model would add synchronisation work without another check.

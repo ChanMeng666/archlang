@@ -1,5 +1,5 @@
 // These two paths also run with just Node. No compiler, generated source or drawing required.
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { check, count, review } from "./review.mjs";
 
@@ -97,7 +97,17 @@ export function nativeReview(model) {
   return { rows, objects };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Node resolves the module URL but keeps the link in argv[1]. Imports from stdin have no entry file.
+export function isMain(url) {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync.native(process.argv[1]) === realpathSync.native(fileURLToPath(url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMain(import.meta.url)) {
   check(process.argv.length === 2, "usage: node native.mjs");
   console.log(JSON.stringify({ script: nativeReview(solve()).objects, native: nativeReview(host).objects }, null, 2));
 }

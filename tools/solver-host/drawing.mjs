@@ -46,6 +46,11 @@ function segment(row, a, b, c, d) {
   return match(start, end) || match(end, start);
 }
 
+// Each expected segment is unique. Matching every one and the count excludes extra cuts.
+function matches(lines, expected) {
+  return lines.length === expected.length && expected.every((s) => lines.some((e) => segment(e, ...s)));
+}
+
 export function readDrawing(text, requireEditable = true) {
   const rows = entities(text);
   const interior = rows.filter((e) => e[8] === "A-WALL-INTR" && e.type === "LINE");
@@ -58,26 +63,41 @@ export function readDrawing(text, requireEditable = true) {
     [4940, 3550, 5060, 3550],
     [4940, 4450, 5060, 4450],
   ];
-  check(
-    interior.length === cuts.length && cuts.every((s) => interior.some((e) => segment(e, ...s))),
-    "expected divider faces x=4940/5060 and jambs y=3550/4450",
-  );
+  check(matches(interior, cuts), "expected divider faces x=4940/5060 and jambs y=3550/4450");
   const jambs = interior.filter((e) => Number(e[20]) === Number(e[21]));
   const facesX = [Number(jambs[0][10]), Number(jambs[0][11])].sort((a, b) => a - b);
   const jambsY = jambs.map((e) => -Number(e[20])).sort((a, b) => a - b);
   const outer = rows.filter((e) => e[8] === "A-WALL-EXTR" && e.type === "LINE");
-  for (const y of [2400, 3600]) {
-    check(
-      outer.some((e) => segment(e, 11880, y, 12120, y)),
-      "expected east window through 240 mm wall",
-    );
-  }
-  for (const x of [1500, 2500]) {
-    check(
-      outer.some((e) => segment(e, x, -120, x, 120)),
-      "expected north entry through 240 mm wall",
-    );
-  }
+  // Walk both faces of the 240 mm shell. Only the inner face stops at the partition.
+  const outline = [
+    // North entrance and the east window, including the four jambs.
+    [4940, 120, 2500, 120],
+    [2500, 120, 2500, -120],
+    [2500, -120, 12120, -120],
+    [12120, -120, 12120, 2400],
+    [12120, 2400, 11880, 2400],
+    [11880, 2400, 11880, 120],
+    [11880, 120, 5060, 120],
+    // From the partition's south end around the rest of the shell.
+    [5060, 7880, 11880, 7880],
+    [11880, 7880, 11880, 3600],
+    [11880, 3600, 12120, 3600],
+    [12120, 3600, 12120, 8120],
+    [12120, 8120, -120, 8120],
+    [-120, 8120, -120, -120],
+    [-120, -120, 1500, -120],
+    [1500, -120, 1500, 120],
+    [1500, 120, 120, 120],
+    [120, 120, 120, 7880],
+    [120, 7880, 4940, 7880],
+  ];
+  check(matches(outer, outline), "unexpected exterior outline or opening");
+  const inserts = rows.filter((e) => e.type === "INSERT");
+  const at = (layer, x, y) => inserts.some((e) => e[8] === layer && Number(e[10]) === x && -Number(e[20]) === y);
+  check(
+    inserts.length === 3 && at("A-DOOR", 2000, 0) && at("A-DOOR", 5000, 4000) && at("A-GLAZ", 12000, 3000),
+    "expected just two door inserts and one window at the opening centres",
+  );
   const annotations = rows.filter((e) => e[8] === "A-ANNO-DIMS");
   const dims = annotations.filter((e) => e.type === "DIMENSION");
   const lines = annotations.filter((e) => e.type === "LINE").length;

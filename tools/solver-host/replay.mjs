@@ -2,10 +2,9 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { convert, exportFiles } from "./arch.mjs";
 import { readDrawing } from "./drawing.mjs";
-import { fixture, host, nativeReview, solve } from "./native.mjs";
+import { fixture, host, isMain, nativeReview, solve } from "./native.mjs";
 import { check, readPage } from "./review.mjs";
 
 export const existing = fixture("room.arch");
@@ -51,7 +50,7 @@ export function replay(dir) {
   return { script, source, converted, native, refused };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   check(process.argv.length === 2, "usage: node replay.mjs");
   const dir = mkdtempSync(join(tmpdir(), "archlang-solver-"));
   const { script, source, converted, native, refused } = replay(dir);

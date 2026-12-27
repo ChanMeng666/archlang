@@ -20,7 +20,7 @@ export function convert(model) {
   });
   return `plan "${model.revision}" {
   units mm
-  level ${model.level} "Ground" {
+  level ${model.level} {
     ${statements.join("\n    ")}
   }
 }\n`;

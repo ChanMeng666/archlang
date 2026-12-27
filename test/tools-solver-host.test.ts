@@ -2,6 +2,9 @@
  * The offline solver and host example (AF59) compared with independent measurements of a two-room job.
  * Change both the input and the delivered files, including a dimension reduced to graphics.
  */
+import { spawnSync } from "node:child_process";
+import { symlinkSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
 // @ts-expect-error plain Node example outside the TypeScript program
 import { convert, exportFiles } from "../tools/solver-host/arch.mjs";
@@ -14,6 +17,26 @@ import { existing, replay } from "../tools/solver-host/replay.mjs";
 // @ts-expect-error plain Node example outside the TypeScript program
 import { readPage } from "../tools/solver-host/review.mjs";
 import { withTmpDir } from "./helpers/tmp.js";
+
+it("runs the native command through a directory link and rejects extra arguments", async () => {
+  await withTmpDir((dir) => {
+    const link = join(dir, "solver host");
+    symlinkSync(resolve("tools/solver-host"), link, "junction");
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, [join(link, "native.mjs"), ...args], { cwd: dir, encoding: "utf8", timeout: 2000 });
+    const ok = run();
+    expect(ok.status, ok.stderr).toBe(0);
+    const { script, native } = JSON.parse(ok.stdout);
+    for (const rows of [script, native]) {
+      expect(rows).toHaveLength(8);
+      expect(rows).toContainEqual({ id: "link", kind: "door", wall: "divider", centre: [5000, 4000], width: 900 });
+    }
+    const bad = run("--unknown");
+    expect(bad.status).toBe(1);
+    expect(bad.stdout).toBe("");
+    expect(bad.stderr).toContain("usage: node native.mjs");
+  });
+}, 5000);
 
 it("reopens both deliveries and checks all four inventories against hand measurements", async () => {
   const before = structuredClone(host);
@@ -45,6 +68,7 @@ it("reopens both deliveries and checks all four inventories against hand measure
 it("walks from the wall start to the centre for both metres and millimetres", () => {
   for (const model of [host, solve()]) {
     const source = convert(model);
+    expect(source).toContain("level 1 {");
     expect(source).toContain("on divider at 4000 width 900");
     expect(source).toContain("on shell at 15000 width 1200");
     expect(source).toContain("partition thickness 120");
@@ -116,6 +140,16 @@ it("checks DXF units, the cut faces and dimension points independently of Plan J
   expect(() => readDrawing(dxf.replace("$INSUNITS\n70\n4", "$INSUNITS\n70\n6"))).toThrow("DXF units");
   expect(() => readDrawing(dxf.replaceAll("\n-3550\n", "\n-3551\n"))).toThrow("jambs");
   expect(() => readDrawing(dxf.replace("\n14\n5000\n24\n0\n", "\n14\n4999\n24\n0\n"))).toThrow("5000 mm");
+});
+
+it("rejects a displaced exterior face, extra wall cuts and extra opening inserts independently", () => {
+  const { dxf } = exportFiles(existing);
+  const insert = (record: string) => dxf.replace("2\nENTITIES\n", "2\nENTITIES\n" + record);
+  const jamb = "0\nLINE\n8\nA-WALL-EXTR\n10\n8000\n20\n-7880\n11\n8000\n21\n-8120\n";
+  const window = "0\nINSERT\n8\nA-GLAZ\n2\nWINDOW-1200\n10\n8000\n20\n-8000\n";
+  expect(() => readDrawing(dxf.replaceAll("\n-8120\n", "\n-8100\n"))).toThrow("exterior outline");
+  expect(() => readDrawing(insert(jamb))).toThrow("exterior outline");
+  expect(() => readDrawing(insert(window))).toThrow("two door inserts and one window");
 });
 
 it("counts linework and text as a loss only the editing job must reject", () => {
