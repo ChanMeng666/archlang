@@ -279,6 +279,16 @@ group("the sheet", () => {
     expect(planFromJson(plain)).toEqual(planFromJson(sheet));
   });
 
+  it("refuses a zero scale on paper at the written ratio without exporting a document", () => {
+    const source = plan('paper A4\n  scale 1:0\n  room id=r at (0,0) size 4000x3000 label "客厅"');
+    const { json, pages, diagnostics } = planToJson(source);
+    expect(json).toBeUndefined();
+    expect(pages).toBeUndefined();
+    expect(diagnostics).toMatchObject([{ code: "E_NON_FINITE", severity: "error" }]);
+    const span = diagnostics[0]!.span!;
+    expect(source.slice(span.start, span.end)).toBe("scale 1:0");
+  });
+
   it("reads back exported edge cases, including zero annotations and fractional sheet scales", () => {
     const room = 'room id=r at (0,0) size 4000x3000 label "客厅"';
     for (const [head, scale, accepted] of [
@@ -287,7 +297,6 @@ group("the sheet", () => {
       ["scale 1.5:75", "1.5:75", false],
       ["paper A4\n  scale 1:50.5", "1:50.5", false],
       ["paper A4\n  scale 1:50.123456", "1:50.1235", false],
-      ["paper A4\n  scale 1:0", "1:50", true],
     ] as const) {
       const original = plan(`${head}\n  ${room}`);
       const { json } = planToJson(original);
