@@ -184,6 +184,8 @@ export interface BuildingContext {
   /** The resolved storeys up to and with THIS one, lowest first, where one below it has a standing roof with planes:
    *  what {@link roofs} cannot carry up is found here (`opening-head-slope`). Absent otherwise. */
   underRoofs?: readonly ResolvedPlan[];
+  /** Dimension statements drawn on several storeys. A single storey cannot choose a new tier for them. */
+  sharedDims?: ReadonlySet<string>;
   /** The door statements (`doorStatement`, `./door-statements.ts`) that draw a door on two storeys or more, each with
    *  those storeys: an edit to one changes them all. Set by `lint()` alone; absent when there is none. */
   sharedDoors?: ReadonlyMap<string, readonly number[]>;

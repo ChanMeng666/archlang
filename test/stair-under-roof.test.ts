@@ -999,6 +999,52 @@ suite("the paths the issue's plan does not take", () => {
     expect(findings(CAPPED)).toEqual([]);
   });
 
+  it("limits a carried roof at the written height only below another floor, unless clear is known", () => {
+    const src = CAPPED.replace("height 2000 slab 220", "height 2000");
+    const capped = (height: number) => ({
+      a: { roof_level: 2, unlined: true, head_at_most_mm: height, flight_at_most_mm: height },
+    });
+    expect(underRoof(src, 3)).toEqual(capped(2100));
+    expect(underRoof(src.replace("height 2100 slab 220", "height 2100 slab 220 clear 1900"), 3)).toEqual(capped(1900));
+    expect(underRoof(only("a"), 3)).toEqual(capped(r3(above(3050))));
+    expect(findings(src.replace("height 2100", "height 1900"))).toEqual([]);
+
+    const thick = CAPPED.replace("height 2000 slab 220", "height 2000 slab 2100");
+    const stairs = describe(thick, { facts: ["stairs"] }).levels!.find((l) => l.level === 3)!.stairs!;
+    expect(stairs.map((s) => [s.id, s.clear_height_omitted, "under_roof" in s])).toEqual([
+      ["a", "slab-above-too-thick", false],
+    ]);
+    expect(underRoof(thick.replace("height 2100 slab 220", "height 2100 slab 220 clear 950"), 3)).toEqual(capped(950));
+  });
+
+  it("limits a stair under its own gable or hip roof, without assuming the default height", () => {
+    const src = OWN_ROOF.replace("height 2400 slab 220", "height 1800 slab 220").replace(
+      "  }\n}\n",
+      "  }\n  level 4 height 3000 { room id=l at (0,0) size 5000x4500 }\n}\n",
+    );
+    for (const plan of [src, src.replace("ridge x pitch 45", "edges eave eave eave eave pitch 45")]) {
+      expect(underRoof(plan, 3)).toEqual({
+        b: { roof_level: 3, unlined: true, head_at_most_mm: 1800, flight_at_most_mm: 1800 },
+      });
+      expect(underRoof(plan.replace("height 1800 ", ""), 3)).toEqual({
+        b: { roof_level: 3, unlined: true, head_at_most_mm: 3400, flight_at_most_mm: 3400 },
+      });
+      expect(findings(plan)).toEqual([]);
+    }
+  });
+
+  it("prints the written cap for a low roof but still judges the roof when a slab precludes measurement", () => {
+    const src = LINED_CAPPED.replace("height 620", "height 400").replace("height 2000 slab 220", "height 2000");
+    expect(underRoof(src, 3)).toEqual({ a: { roof_level: 2, head_mm: 400, flight_mm: 400 } });
+    expect(ofCodes(src)).toMatchObject([{ code: LOW, message: expect.stringContaining("400 mm of headroom") }]);
+    const thick = src.replace("height 2000", "height 2000 slab 401");
+    const stairs = describe(thick, { facts: ["stairs"] }).levels!.find((l) => l.level === 3)!.stairs!;
+    expect(stairs.map((s) => [s.id, s.clear_height_omitted, "under_roof" in s])).toEqual([
+      ["a", "slab-above-too-thick", false],
+    ]);
+    expect(ofCodes(thick)).toMatchObject([{ code: LOW, message: expect.stringContaining("430 mm of headroom") }]);
+  });
+
   it("where the roof is below the limit and the cap lower still, the warning prints the capped headroom, as the fact", () => {
     // The lining is 430 mm over a's head; the attic's clear height under the loft's slab is 620 − 220 = 400 mm.
     expect(underRoof(LINED_CAPPED, 3)).toEqual({ a: { roof_level: 2, head_mm: 400, flight_mm: 400 } });

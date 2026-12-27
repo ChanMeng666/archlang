@@ -1,6 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { DEFAULT_PLAN, downloadFromShare, gotoEdit, pickPlan, shareHash, waitForPlan } from "./fixtures.js";
+import { DEFAULT_PLAN, downloadFromShare, gotoEdit, openMore, pickPlan, shareHash, waitForPlan } from "./fixtures.js";
 
 /**
  * Card RM9.64: one marked statement, banded in the source and outlined on the drawing. The caret
@@ -197,6 +197,258 @@ test.describe("the marked statement (RM9.64)", () => {
     expect(text).not.toContain("pg-mark");
     expect(text).not.toContain("data-span");
   });
+});
+
+// The same library statement draws both beds. Its offset is in range even in the importer,
+// where it points to an unrelated line of comment.
+const IMPORTED = `plan "导入 🏠" {
+  units mm
+  import "lib/furniture-sets.arch": single_bed_set
+  room id=main at (0,0) size 6000x4000 label "Bedroom"
+  place single_bed_set() as left_bed at (500,1000)
+  place single_bed_set() as right_bed at (5500,1000) mirror x
+${filler(90, "unrelated")}
+}`;
+
+test("an imported shape neither queues a jump nor moves an open editor's caret", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/${await shareHash(IMPORTED)}`);
+  await waitForPlan(page);
+  const beds = page.locator('.pz-stage svg [data-arch-label="bed"][data-arch-primary][data-span]');
+  await expect(beds).toHaveCount(2);
+  const span = (await beds.first().getAttribute("data-span"))!;
+  await expect(beds.last()).toHaveAttribute("data-span", span);
+  const start = Number(span.split(":")[0]);
+  expect(start).toBeGreaterThan(IMPORTED.indexOf("# unrelated"));
+  expect(start).toBeLessThan(IMPORTED.length);
+  const loaded = page.waitForResponse(/mark-live-/);
+  await beds.first().click({ force: true });
+  await loaded;
+  const card = page.getByRole("dialog", { name: "Bedroom" });
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Close" }).click();
+  await page.locator("#sourceToggle").click();
+  const active = page.locator(".cm-activeLine");
+  await expect(active).toContainText('plan "导入 🏠"');
+  await waitForPlan(page);
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(active).toContainText("units mm");
+  await beds.last().click({ force: true });
+  await expect(card).toBeVisible();
+  await expect(page.locator(".cm-content")).toBeFocused();
+  await expect(active).toContainText("units mm");
+  await expect(marked(page)).toHaveCount(0);
+  await expect(band(page)).toHaveCount(0);
+  // The bed comes from the library, the room it is in belongs to this document.
+  await card.getByRole("button", { name: "Jump to source" }).click();
+  await expect(active).toContainText("room id=main");
+  await expect(band(page)).toContainText("room id=main");
+  await page.locator("#sourceToggle").click();
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("button", { name: "Jump to source" })).toHaveCount(0);
+  await page.locator("#sourceToggle").click();
+  await expect(card.getByRole("button", { name: "Jump to source" })).toBeVisible();
+});
+
+test("a plan with imports still reveals its own room and auto-numbered furniture", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const sofa = 'furniture sofa at (2000,2800) size 2000x800 in main label "沙发"';
+  const src = IMPORTED.replace("  # unrelated 1\n", `  ${sofa}\n`).replaceAll("\n", "\r\n");
+  await page.goto(`/${await shareHash(src)}`);
+  await waitForPlan(page);
+  const seat = page.locator('.pz-stage svg [data-arch-id^="sofa_"][data-arch-primary]');
+  await seat.click({ force: true });
+  await expect(seat).toHaveClass(/pg-mark/);
+  await page.locator("#sourceToggle").click();
+  await waitForPlan(page);
+  await expect(band(page)).toContainText(sofa);
+  await expect(page.locator(".cm-activeLine")).toContainText(sofa);
+  await page.locator('.pz-stage svg [data-arch-id="main"][data-arch-primary]').click({ force: true });
+  await expect(band(page)).toContainText("room id=main");
+  await expect(page.locator(".cm-content")).toBeFocused();
+});
+
+const BED_IN_LIB = "furniture bed at (0, 0) size 2000x900 rotate 270";
+
+// The bare call does not prefix ids. Make both floors draw the very same id, kind and
+// range, down to the last character. Only L2 actually declares the shape here.
+async function collision(statement: string) {
+  const lib = await readFile(new URL("../../examples/showcase/lib/furniture-sets.arch", import.meta.url), "utf8");
+  const start = lib.indexOf(BED_IN_LIB);
+  const head = `plan "Same span" {
+  units mm
+  import "lib/furniture-sets.arch": single_bed_set
+  level 1 { single_bed_set() }
+  level 2 {
+    #`;
+  expect(start).toBeGreaterThan(head.length + 5);
+  const source = `${head.padEnd(start - 5, ".")}\n    ${statement}\n  }\n}`;
+  expect(source.indexOf(statement)).toBe(start);
+  return { source, span: `${start}:${start + statement.length}` };
+}
+
+test("matching auto id, keyword and offsets on another floor cannot impersonate a local bed", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { source, span } = await collision(BED_IN_LIB);
+  await gotoEdit(page, await shareHash(source));
+  const bed = page.locator('.pz-stage svg [data-arch-id="bed_1"][data-arch-primary]');
+  await expect(bed).toHaveAttribute("data-span", span);
+  await page.locator(".cm-content").focus();
+  await bed.click({ force: true });
+  await expect(page.locator(".cm-activeLine")).toContainText('plan "Same span"');
+  await expect(marked(page)).toHaveCount(0);
+  await page.locator("#storeys button").nth(1).click();
+  await waitForPlan(page);
+  await expect(bed).toHaveAttribute("data-span", span);
+  await bed.click({ force: true });
+  await expect(band(page)).toContainText(BED_IN_LIB);
+  await expectOutlined(page, span);
+  await page.locator("#storeys button").first().click();
+  await waitForPlan(page);
+  await expect(bed).toHaveAttribute("data-span", span);
+  await expect(band(page)).toHaveCount(0);
+  await expect(marked(page)).toHaveCount(0);
+});
+
+const STALE_NOTE = "The drawing is out of date. It will update when the source compiles.";
+const IMPORT_NOTE = "This room comes from an imported file.";
+
+async function expectRoomNote(card: Locator, text: string) {
+  const note = card.locator(".rc-note");
+  await expect(note).toHaveText(text);
+  await expect(card).toHaveAccessibleDescription(text);
+  const rowStyle = (el: Element) => {
+    const style = getComputedStyle(el);
+    return [style.fontSize, style.lineHeight, style.color];
+  };
+  expect(await note.evaluate(rowStyle)).toEqual(await card.locator("dd").first().evaluate(rowStyle));
+  await expect(note).toHaveCSS("margin-top", "8px");
+}
+
+// Leave the room intact and break a different statement. Wait for the actual error so
+// a click during the debounce alone cannot satisfy the test.
+async function breakLastLine(page: Page) {
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("Home");
+  await page.keyboard.insertText("  room id=unfinished at (");
+  await expect(page.locator("#status")).toHaveClass(/err/);
+  await waitForPlan(page);
+  await expect(page.locator("html[data-stale]")).toHaveCount(1);
+  await expect(page.locator(".cm-activeLine")).toContainText("room id=unfinished");
+}
+
+test("a stale drawing explains why a local room cannot jump until the edit is fixed", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await gotoEdit(page, await shareHash(IMPORTED));
+  await openMore(page);
+  await page.locator("#theme").selectOption("blueprint");
+  await page.keyboard.press("Escape");
+  await waitForPlan(page);
+  await breakLastLine(page);
+  await page.locator('.pz-stage svg [data-arch-id="main"][data-arch-primary]').click({ force: true });
+  const card = page.getByRole("dialog", { name: "Bedroom" });
+  const jump = card.getByRole("button", { name: "Jump to source" });
+  await expectRoomNote(card, STALE_NOTE);
+  await expect(card).not.toContainText(IMPORT_NOTE);
+  await expect(jump).toHaveCount(0);
+  await expect(page.locator(".cm-content")).toBeFocused();
+  await expect(page.locator(".cm-activeLine")).toContainText("room id=unfinished");
+  await expect(band(page)).toHaveCount(0);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator("html[data-stale]")).toHaveCount(0);
+  await waitForPlan(page);
+  await expect(card).toHaveAccessibleDescription("");
+  await expect(card.locator(".rc-note")).toHaveCount(0);
+  await jump.click();
+  await expect(band(page)).toContainText("room id=main");
+});
+
+test("a keyboard jump that has gone stale returns focus to the card and explains why", async ({ page }) => {
+  await gotoEdit(page, await shareHash(PLAN));
+  await page.locator('.pz-stage svg [data-arch-id="main"][data-arch-primary]').click({ force: true });
+  const card = page.getByRole("dialog", { name: "Main" });
+  const jump = card.getByRole("button", { name: "Jump to source" });
+  await expect(jump).toBeVisible();
+  await expect(band(page)).toContainText("room id=main");
+  await breakLastLine(page);
+  await jump.focus();
+  await expect(jump).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(jump).toHaveCount(0);
+  await expect(card).toBeFocused();
+  await expect(card).toHaveAccessibleDescription(STALE_NOTE);
+  await expect(page.locator(".cm-activeLine")).toContainText("room id=unfinished");
+  await expect(band(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+});
+
+async function openImportedRoom(page: Page) {
+  // The bundled kits supply furniture only. Give the actual loader one room in place of the bed.
+  const room = "room id=annex at (0,0) size 4000x3000";
+  const { source, span } = await collision(room);
+  await page.route(/\/assets\/bundled-libs-[\w-]+\.js$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    expect(body).toContain(BED_IN_LIB);
+    await route.fulfill({ response, body: body.replace(BED_IN_LIB, room) });
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await gotoEdit(page, await shareHash(source));
+  const floor = page.locator('.pz-stage svg [data-arch-id="annex"][data-arch-primary]');
+  const card = page.getByRole("dialog", { name: "annex" });
+  const jump = card.getByRole("button", { name: "Jump to source" });
+  const editor = page.locator(".cm-content");
+  await expect(floor).toHaveAttribute("data-span", span);
+  return { floor, card, jump, editor, span, room };
+}
+
+test("after undo a stale room explains its import again", async ({ page }) => {
+  const { floor, card, jump } = await openImportedRoom(page);
+  await breakLastLine(page);
+  await floor.click({ force: true });
+  await expect(card).toHaveAccessibleDescription(STALE_NOTE);
+  await expect(card).not.toContainText(IMPORT_NOTE);
+  await expect(jump).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator("html[data-stale]")).toHaveCount(0);
+  await waitForPlan(page);
+  await expectRoomNote(card, IMPORT_NOTE);
+  await expect(card).not.toContainText(STALE_NOTE);
+  await expect(jump).toHaveCount(0);
+});
+
+test("an imported room explains the missing jump and leaves typing focus alone", async ({ page }) => {
+  const { floor, card, jump, editor, span, room } = await openImportedRoom(page);
+  await editor.focus();
+  await floor.click({ force: true });
+  await expectRoomNote(card, IMPORT_NOTE);
+  await expect(card).not.toContainText(STALE_NOTE);
+  await expect(jump).toHaveCount(0);
+  await expect(editor).toBeFocused();
+  await expect(page.locator(".cm-activeLine")).toContainText('plan "Same span"');
+  await expect(band(page)).toHaveCount(0);
+  // The open card refreshes in place. Same id and same span, but a local room this time.
+  await page.locator("#storeys button").nth(1).click();
+  await waitForPlan(page);
+  await expect(floor).toHaveAttribute("data-span", span);
+  await expect(card).not.toContainText(IMPORT_NOTE);
+  await expect(card).toHaveAccessibleDescription("");
+  await jump.click();
+  await expect(editor).toBeFocused();
+  await expect(band(page)).toContainText(room);
+});
+
+test("import in a comment or label leaves local click-to-source working", async ({ page }) => {
+  const local = PLAN.replace('label "Main"', 'label "import" # import');
+  await gotoEdit(page, await shareHash(local));
+  await page.locator('.pz-stage svg [data-arch-label="bed"][data-arch-primary]').click({ force: true });
+  await expect(page.locator(".cm-activeLine")).toContainText(BED);
+  await expect(band(page)).toContainText(BED);
+  await expect(page.locator(".room-card .rc-jump")).toBeVisible();
 });
 
 test.describe("the marked statement in view mode (RM9.64)", () => {

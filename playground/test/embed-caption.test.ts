@@ -1,13 +1,7 @@
 /**
- * RM9.285 split the caption's inputs from the rest of describe(). The playground's accessible drawing
- * must still say exactly what the public summary says, including on every upper storey.
- *
- * Card RM7.1 (backlog A.3) made the library's `<desc>` say each element id in words. Those words
- * are handed to `compile()` from outside the compile path (`src/describe/spoken.ts`), so that the
- * embed page, which never compiles with `accessible`, does not load them. The playground's compile
- * (`compileDrawing`) is handed captions without them (`describe-core.ts`): its `<desc>` is still `describe()`'s caption, ids
- * and all, which is what this test goes on holding. `test/spoken-caption.test.ts` holds the
- * library's.
+ * The accessible playground loads its spoken caption from the describe chunk. Work it out
+ * independently from the public summary on every page, including upper storeys. The embed
+ * page has no accessibility switch and never loads that chunk (RM9.285, RM9.510).
  */
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -17,6 +11,7 @@ import { extractArchBlocks } from "../../src/markdown.js";
 import { xmlText } from "../../src/text-safe.js";
 import { corpusFiles, walkFiles } from "../../test/helpers/corpus.js";
 import { settleWorkerRpc } from "../../test/helpers/event-loop.js";
+import { balconyWays, spokenCaption } from "../../test/helpers/spoken-caption.js";
 import { worldFor } from "../../test/helpers/world.js";
 import { compile } from "../src/compiler.js";
 import { captions } from "../src/describe-core.js";
@@ -27,6 +22,7 @@ it("every accessible corpus drawing carries the area-qualified caption or its au
   let single = 0;
   let upper = 0;
   let authored = 0;
+  let skipped = 0;
   function check(name: string, source: string, world?: World) {
     const options = world ? { world } : {};
     const drawing = compile(
@@ -38,19 +34,23 @@ it("every accessible corpus drawing carries the area-qualified caption or its au
     );
     // The corpus includes broken examples and fragments. Only a plan that draws has a description.
     if (drawing.errors.length) {
+      skipped++;
       expect(drawing.svg, name).toBe("");
       return;
     }
     const summary = describe(source, { ...options, captionAreaBasis: true });
     const pages = drawing.pages ?? [drawing];
+    const balconies = balconyWays(source, world);
+    expect(balconies, name).toHaveLength(pages.length);
     expect(
       drawing.pages?.map((p) => p.level),
       name,
     ).toEqual(summary.levels?.map((l) => l.level));
     for (const [i, page] of pages.entries()) {
-      const caption = summary.accDescr ?? (summary.levels?.[i] ?? summary).caption;
+      const storey = summary.levels?.[i] ?? summary;
+      if (i === 0) expect(storey.caption, name).toBe(summary.caption);
+      const caption = summary.accDescr ?? spokenCaption(storey, summary.plan, balconies[i]);
       expect(caption, name).not.toBe("");
-      if (i === 0) expect(caption, name).toBe(summary.accDescr ?? summary.caption);
       const desc = /<desc id="arch-desc">([^<]*)<\/desc>/.exec(page.svg)?.[1];
       expect(desc, `${name}, page ${i + 1}`).toBe(xmlText(caption));
       if (summary.accDescr !== undefined) authored++;
@@ -64,7 +64,7 @@ it("every accessible corpus drawing carries the area-qualified caption or its au
   for (const path of ["README.md", "spec.llm.md", ...walkFiles("docs", (f) => f.endsWith(".md"))]) {
     for (const block of extractArchBlocks(readFileSync(path, "utf8"))) check(`${path}#${block.index}`, block.source);
   }
-  expect(single).toBeGreaterThan(0);
+  expect(single, `drawn single-storey pages, ${skipped} broken inputs`).toBeGreaterThan(100);
   expect(upper).toBeGreaterThan(0);
   expect(authored).toBeGreaterThan(0);
 }, 120_000);

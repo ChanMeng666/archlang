@@ -205,7 +205,7 @@ suite("W_ANNOTATION_OVERLAP — a room label against the room it stands in", () 
     expect(of(swing)[0]!.message).toContain('and "Next"');
     expect(dims.length).toBeGreaterThan(0);
     expect(dims.map((d) => d.message)).toContain(
-      "The diameter call-out φ2400 that `dims auto all` draws across the circle is printed over the area figure (3.8 m²) of the store, so the two overprint each other on the drawing.",
+      "The diameter call-out φ2400 mm is printed over the area figure (3.8 m²) of the store.",
     );
   });
 

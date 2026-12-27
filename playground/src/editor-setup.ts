@@ -3,13 +3,14 @@
  * support, compiler-backed autocompletion and linting, history, and the doc-change
  * listener that drives the live recompile. Pure builder — no app state.
  */
-import { EditorView, keymap, lineNumbers, highlightActiveLine } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
+import { EditorView, ViewPlugin, keymap, lineNumbers, highlightActiveLine } from "@codemirror/view";
+import { Compartment, EditorState } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { bracketMatching } from "@codemirror/language";
 import { lintGutter } from "@codemirror/lint";
 import { archLanguage, archLinter } from "./arch-language.js";
 import { archCompletion } from "./arch-completion.js";
+import { narrowLayout } from "./mobile-views.js";
 import { editorUpdate, setFromOutsideHistory } from "./first-edits.js";
 import type { Diagnostic } from "archlang";
 
@@ -43,11 +44,21 @@ export function createEditor({
   onSetByHistory,
   diagnosticsOf,
 }: EditorOpts): EditorView {
+  // Follow the phone layout across resizes without replacing the document, selection or history.
+  const narrow = narrowLayout();
+  const wrapping = new Compartment();
+  const wrap = () => (narrow.matches ? EditorView.lineWrapping : []);
   return new EditorView({
     state: EditorState.create({
       doc,
       extensions: [
         lineNumbers(),
+        wrapping.of(wrap()),
+        ViewPlugin.define((view) => {
+          const resize = () => view.dispatch({ effects: wrapping.reconfigure(wrap()) });
+          narrow.addEventListener("change", resize);
+          return { destroy: () => narrow.removeEventListener("change", resize) };
+        }),
         history(),
         setFromOutsideHistory,
         bracketMatching(),

@@ -594,7 +594,7 @@ Totals: 814 exports (265 values, 549 types), 489 flagged (66 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `toDxf` | value | `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test` |
+| `toDxf` | value | `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 
 ## `src/export/pdf.ts`
 
@@ -1139,7 +1139,7 @@ Totals: 814 exports (265 values, 549 types), 489 flagged (66 values).
 | `PlanJsonDropped` | type | `src/cli`, `test` |
 | `PlanJsonDroppedClause` | type | `src/cli`, `test` |
 | `PlanJsonPage` | type | none |
-| `planToJson` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test` |
+| `planToJson` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test`, `tools` |
 | `resolvedToJson` | value | `test` |
 
 ## `src/plan-json/types.ts`

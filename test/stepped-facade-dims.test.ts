@@ -159,6 +159,8 @@ suite("W_OPENING_NOT_DIMENSIONED", () => {
     expect(d[0]!.message).toMatch(/^The window on the exterior wall from/);
     expect(d[0]!.hints![0]).toContain('"win"');
     expect(d[0]!.message).toContain("angled");
+    expect(d[0]!.message).toContain("is not on any automatic dimension chain");
+    expect(d[0]!.message).not.toContain("dims auto");
     expect(d[0]!.span).toBeDefined();
   });
 

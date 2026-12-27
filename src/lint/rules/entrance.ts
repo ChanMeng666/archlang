@@ -217,13 +217,16 @@ export const noEntrance: LintRule = {
   codes: ["W_NO_ENTRANCE"],
   check(ctx: LintContext): Diagnostic[] {
     const { rooms, access, building, ir } = ctx;
+    if (rooms.length === 0) return [];
+    const graph = access();
     const reachedByShaft = building.arrivalRooms.length > 0;
-    if (rooms.length > 0 && !access().hasEntrance && !reachedByShaft) {
+    if (graph.closed_ground_omitted) ctx.skip("closed-ground-budget");
+    if (!graph.hasEntrance && !reachedByShaft) {
       const named = (building.storeyCount ?? 1) > 1 && ir.level !== undefined;
       // A door that opens onto water, or onto ground shut off from the street, exists (backlog 4.5, RM1.3e): say so
       // rather than deny the door. A storey with no such door reads exactly as before.
-      const water = access().edges.filter((e) => e.onto !== undefined);
-      const closed = access().edges.filter((e) => e.closedGround !== undefined);
+      const water = graph.edges.filter((e) => e.onto !== undefined);
+      const closed = graph.edges.filter((e) => e.closedGround !== undefined);
       const gap =
         closed.length > 0
           ? closedGap(closed, water.length, named ? ir.level : undefined, storeyGroundOf(ir))

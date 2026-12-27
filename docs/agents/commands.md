@@ -98,9 +98,10 @@ job map is in the `ci.yml` comments. See [which tests pin each part](ci-pins.md)
   `gh issue list -l ci-red` is the first thing a session checks. While `main` is red (its newest decisive
   `ci.yml` push run failed; `scripts/main-red.mjs`), the train (build and `--land`) and the hook
   `.claude/hooks/red-main-gate.mjs` (a `gh pr merge` into this repository) refuse to merge, naming the run.
-  The merge that is the fix declares it: `--fixes-red-main` on the train (`fixes_red_main=true` in `train.yml`), the comment `#fixes-red-main` at
-  the end of the `gh pr merge` command line. When `gh` cannot answer, both warn and go on; the hook waits
-  at most 3 s for `gh` plus 2 s for each of its one or two `git remote` reads, the train 5 s.
+  For the fix, use `--fixes-red-main` on the train (`fixes_red_main=true` in `train.yml`) or end
+  the `gh pr merge` command with the comment `#fixes-red-main`. Both warn and proceed if `gh` cannot answer.
+  The hook allows 3 s for `gh` and 2 s per `git remote` read (up to two).
+  The train allows 34 s per check (four 5 s reads and 2, 4, 8 s waits).
 - **apt caches.** The E2E legs' system-deps step follows the apt mirror; every apt install sits between
   the `apt-debs` restore and save steps (`.github/actions/apt-debs`; `apt-cache-warm.yml` keeps them warm
   on `main`). To reset a set (the only remedy for a corrupt deb):
@@ -188,8 +189,8 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
    - **Red train:** read the failing job (`gh run view <id> --log-failed`). If one member is clearly the
      cause, `mode=abandon` with the train PR (`--abandon`) and build again without it; if not, halve. `main`
      moved before landing (`--land` says "rebuild"): abandon and build again (a dispatch that waited behind
-     a run while `main` moved stops with "dispatch again": do so); the members' reviews hold,
-     the new train head needs its own unless `law 3:` says not.
+     a run while `main` moved stops with "dispatch again": do so); member reviews hold unless withdrawn.
+     The new head needs its own unless `law 3:` says not.
 3. **A PR dropped from a train** (if it conflicted with an earlier member, first let that member land),
    or one landing alone while BEHIND: dispatch `.github/workflows/sync.yml` with the PR number (its header
    has the call). It pushes only a fully resolved merge and lists hand conflicts in the log and the PR.

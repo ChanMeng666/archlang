@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added an offline example in `tools/candidate-comparison` that checks window positions and entry layouts against the original requirements before ranking them. It also compares clear spans with centreline widths at 13 partition positions.
 - The [cross-storey review example](tools/cross-storey/README.md) shows which parts of a two-storey edit remain unchecked and verifies the delivered plan against the recorded choice.
 - The offline example in `tools/dishwasher-door` compares a dishwasher's closed and open footprints with furniture, door swings and route lines. Supply the door travel in millimetres or get `unknown` for the open state. It adds no lint rule.
+- An offline example in [tools/solver-host](tools/solver-host/README.md) checks the same two-room layout from a script, an existing plan and a host's own objects. It reopens Plan JSON and DXF files and shows when the host can keep its own checks and skip the conversion.
 
 ### Changed
 
@@ -28,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The walk map keeps the terrace in view and says when outdoor surfaces could only be drawn in part. Revisiting a storey reuses its clipped surfaces.
 - `impact` reports an incomplete comparison of unassigned floors when it cannot trace the empty floor across a split or join.
 - The fix for `W_STAIR_NO_VOID` now says where to open the floor on a storey the stair passes without stopping.
+- The language reference and `E_RETAINING_SIDE` clarify where `retaining left|right` draws the soil band. A `status demolish` wall has no band, but `describe` still lists its side (RM9.110).
+- In the repository, a merge train checks its final artifact list even in a dry run and flags regenerated TypeScript for review. Before rebuilding, use `--abandon` to copy outstanding train withdrawals to the affected member PRs. A refused `--land` also attempts this copy. A direct rebuild reads only the member PRs. The main-branch alarm checks push order and the latest attempt before closing each resolved issue. MCP smoke verifies the full Worker build on each RPC, including deployments that leave the drawing version unchanged.
+- Failed or unmeasured keeps now say that nothing in the plan was moved. Warnings name
+  automatic dimensions in millimetres and quote the section marks they cover. With
+  accessibility on, the playground describes unnamed rooms and entrances in words and
+  labels automatic dimensions with their units, including on the Paths layer.
 
 ### Fixed
 
@@ -39,6 +46,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It refuses a different package format before checking the fields of this one. When a positive
   `tries` allowance falls short, it reports the requested and allowed position counts.
 - The remodel example now flags a possible match when a 200 mm wall changes id and one end shifts 10 mm sideways. It previously listed one wall as demolished and the other as new (RM9.612).
+- In the playground, Paths explains why it has no walk to draw on the selected storey. Long lines wrap in the phone editor. In plans with imports, local shapes and room cards still jump to their source. Library shapes leave the caret in place. Room cards explain when a room comes from an imported file or the drawing is out of date.
+- A column in the doorway or within 1 mm of either face of a straight,
+  axis-aligned wall can narrow a pedestrian door.
+  The doorway clearance and walk now use the widest uninterrupted span left at
+  the threshold. An exit with furniture inside also accounts for that column
+  when reporting how much width remains. The same column can trigger both
+  `W_PATH_TOO_NARROW` for the passage width and `W_DOORWAY_BLOCKED` for
+  the clear floor needed in front of the door (RM9.503).
+- Correction to the `describe --facts headroom` entry in 1.75.0 (RM9.139). Under another storey, the roof lining is capped at the reported `clear_height`. When that figure is missing, the storey's written `height` now limits the bands and lines. If the slab above leaves no clear height and no `clear` was written, the room is omitted with `slab-above-too-thick`. The headroom overlay and WoFlV areas use the same measurement. The overlay names unmeasured indoor rooms on roofed storeys and keeps the note pointing to a blocking roof. Arriving stairs use the same limit under another floor. When the slab prevents measurement, `describe --facts stairs` gives `clear_height_omitted: "slab-above-too-thick"` on the stair in place of `under_roof`.
+- `archlang md` and the docs site's live examples honor `level=2` on an ArchLang fence. A missing storey is reported. Omitting the option still draws the lowest storey. The markdown-it render hook receives the selected storey as `context.level`.
+- `W_DIM_OVERLAP` checks other hand-written `dim` lines and proposed moves before suggesting an offset. It does not check `dims auto` chains. The PDF dependency fix names `pdfkit`.
+- When checking ground cut off from a street or path exceeds its budget, `describe` reports `access.closed_ground_omitted` and lint coverage records `closed-ground-budget`. Walkable ground still counts as open in that case.
 
 ## [1.80.0] - 2026-12-27
 

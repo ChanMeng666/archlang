@@ -920,7 +920,6 @@ export const annotationOverlap: LintRule = {
       out.push(citeOverprint(warning, { subject: about, over: under }));
     }
 
-    const setting = `\`dims auto ${ir.autoDims ?? "all"}\``;
     const roomAt = roomFinder(rooms);
     for (const nb of perNumber) {
       const kind = callOutKind(nb.dm);
@@ -939,8 +938,8 @@ export const annotationOverlap: LintRule = {
       // A section mark or a ground surface's text is in no room: "in" goes right after the pieces.
       const mixed = where !== "" && (nb.over.some((l) => l.room !== floor) || nb.marks.length + nb.ground.length > 0);
       const leaderWords = nb.leaders.map((r) => `the leader of ${ctx.nameOf(r)}`);
-      // SR7.71: a section mark by the name it prints; a ground surface's text by its kind.
-      const markWords = nb.marks.map((m) => `the mark of section ${m.name}`);
+      // Quote the name the reader sees on the section mark. The editor gets the full id in overprint.
+      const markWords = nb.marks.map((m) => `the mark of section "${echoName(m.name)}"`);
       const groundWords = nb.ground.map((g) =>
         g.isName
           ? `the name "${echoName(g.prim.value)}" of the ${g.el.surface}`
@@ -952,10 +951,10 @@ export const annotationOverlap: LintRule = {
       const tail = mixed ? "" : where;
       const pinnedLabel = nb.over.find((l) => l.room.labelAt !== undefined);
       const subject = {
-        thickness: `The wall-thickness figure ${nb.value} that ${setting} writes beside its wall`,
-        radius: `The radius call-out ${nb.value} that ${setting} draws from the arc's centre`,
-        diameter: `The diameter call-out ${nb.value} that ${setting} draws across the circle`,
-        chain: `The figure ${nb.value} of a ${setting} chain`,
+        thickness: `The wall-thickness figure ${nb.value} mm`,
+        radius: `The radius call-out ${nb.value} mm`,
+        diameter: `The diameter call-out ${nb.value} mm`,
+        chain: `The figure ${nb.value} mm`,
       }[kind];
       const labelled = nb.over[0]?.room ?? nb.leaders[0];
       const firstMove = pinnedLabel
@@ -986,7 +985,7 @@ export const annotationOverlap: LintRule = {
       const move = moves.length > 0 ? `${moves[0]![0]!.toUpperCase()}${listOf(moves).slice(1)}` : "";
       const why = {
         thickness:
-          "`dims auto all` letters each wall thickness once, on the longest straight wall of that thickness, at a run no crossing wall, opening, piece of furniture or stair stands on; this wall has no such run.",
+          "A thickness no chain states is labelled once, on the longest straight wall of that thickness, at a run no crossing wall, opening, piece of furniture or stair stands on. This wall has no such run.",
         radius: "The `R` call-out is lettered halfway along the line from the arc's centre to its midpoint.",
         diameter: "The `φ` call-out is lettered at the circle's centre.",
         chain: "A chain number sits outside the building's outer faces.",
@@ -1033,7 +1032,7 @@ export const annotationOverlap: LintRule = {
         severity: "warning",
         code: "W_ANNOTATION_OVERLAP",
         ...ctx.at(anchor),
-        message: `${subject} is printed over ${things}${tail}, so the two overprint each other on the drawing.`,
+        message: `${subject} is printed over ${things}${tail}.`,
         hints: [
           `${why} ${move}${kind === "thickness" ? ", or draw with `dims auto rooms` and state that thickness with a hand `dim` (`offset 0`, face to face) where it reads clear" : ""}.`,
         ],
@@ -1046,7 +1045,7 @@ export const annotationOverlap: LintRule = {
       const grounds = [...new Set(ln.ground.map((g) => g.el))];
       const things = listOf([
         ...ln.hits.map(symbolWord),
-        ...ln.marks.map((m) => `the mark of section ${m.name}`),
+        ...ln.marks.map((m) => `the mark of section "${echoName(m.name)}"`),
         ...ln.ground.map((g) =>
           g.isName
             ? `the name "${echoName(g.prim.value)}" of the ${g.el.surface}`
@@ -1078,7 +1077,7 @@ export const annotationOverlap: LintRule = {
         severity: "warning",
         code: "W_ANNOTATION_OVERLAP",
         ...ctx.at(ln.hits[0] ?? ln.marks[0] ?? ln.ground[0]!.el),
-        message: `The dimension line of the figure ${wording.plain(ln.nb.prim.value)} of a ${setting} chain runs through ${things}, so they overprint each other on the drawing.`,
+        message: `The dimension line for ${wording.plain(ln.nb.prim.value)} mm runs through ${things}.`,
         hints: [
           `A chain's dimension line runs outside the building's outer faces, the whole length of its span. ${move[0]!.toUpperCase()}${move.slice(1)}.`,
         ],
@@ -1098,8 +1097,8 @@ export const annotationOverlap: LintRule = {
       const value = wording.plain(co.nb.prim.value);
       const subject =
         co.kind === "radius"
-          ? `The line of the radius call-out ${value} that ${setting} draws from the arc's centre`
-          : `The line of the diameter call-out ${value} that ${setting} draws across the circle`;
+          ? `The line of the radius call-out ${value} mm`
+          : `The line of the diameter call-out ${value} mm`;
       // One entry per room whose label it runs through, with the texts of that label it runs through.
       const covered = new Map<RRoom, Set<LabelPart>>();
       for (const l of co.over) {
@@ -1130,7 +1129,7 @@ export const annotationOverlap: LintRule = {
         severity: "warning",
         code: "W_ANNOTATION_OVERLAP",
         ...ctx.at(labelled.find((r) => r.labelAt !== undefined) ?? labelled[0]!),
-        message: `${subject} runs through ${things}, so they overprint each other on the drawing.`,
+        message: `${subject} runs through ${things}.`,
         hints: [`${why} ${move[0]!.toUpperCase()}${move.slice(1)}.`],
       };
       out.push(citeOverprint(warning, { subject: { kind: "dim-line", text: co.nb.prim.value }, over: under }));
@@ -1255,7 +1254,6 @@ export const thicknessUnplaced: LintRule = {
       return [];
     }
     const wording = sheetText(ir.sheetText?.entries);
-    const setting = `\`dims auto ${ir.autoDims}\``;
     const out: Diagnostic[] = [];
     for (const u of drawn.layout.unplaced) {
       const wall = ir.walls.find((w) => w.id === u.run.wallId);
@@ -1282,7 +1280,7 @@ export const thicknessUnplaced: LintRule = {
         severity: "warning",
         code: "W_DIM_THICKNESS_UNPLACED",
         ...(wall ? ctx.at(wall) : {}),
-        message: `The wall-thickness figure ${value} that ${setting} writes is not drawn: where it would stand it is printed over ${labelsOf}, and ${runs} other place for it, on a side with floor, clear of everything drawn there (labels, tags, symbols, walls, door swings and other figures).`,
+        message: `The wall-thickness figure ${value} mm is not drawn: where it would stand it is printed over ${labelsOf}, and ${runs} other place for it, on a side with floor, clear of everything drawn there (labels, tags, symbols, walls, door swings and other figures).`,
         hints: [
           `${first.charAt(0).toUpperCase()}${first.slice(1)}; or draw with \`dims auto rooms\` and state the ${value} thickness with a hand \`dim\` (\`offset 0\`, face to face) where it reads clear.`,
         ],
