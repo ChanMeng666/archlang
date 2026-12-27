@@ -14,6 +14,14 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- In Problems, select an ArchLang diagnostic code to open its explanation. Clients that support diagnostic data also
+  receive the compiler's and linter's local fix suggestions within a per-document size limit.
+- Inline suggestions finish an unambiguous word, including a room id or a stair landing. Invoke inline suggestions
+  manually to cycle through up to eight matches. The regular completion list remains available for larger files
+  (over 32,768 UTF-16 code units) and lists with more than 1,024 candidates.
+
 ## [0.66.0] - 2026-12-27
 
 ### Changed

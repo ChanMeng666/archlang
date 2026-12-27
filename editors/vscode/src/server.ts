@@ -10,10 +10,16 @@
  * dependency-injected and unit-tested without a transport. The zero-dep core is
  * ESM-only, so it is pulled in via a dynamic import (CJS-safe).
  */
-import { createConnection, TextDocuments, ProposedFeatures, type InitializeResult } from "vscode-languageserver/node";
+import {
+  createConnection,
+  TextDocuments,
+  ProposedFeatures,
+  type InitializeResult,
+  type TextDocumentClientCapabilities,
+} from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { problems } from "./problems.js";
-import { createHandlers, SERVER_CAPABILITIES, type Handlers } from "./handlers.js";
+import { createHandlers, serverCapabilities, type Handlers } from "./handlers.js";
 
 /**
  * The core version esbuild bundled into this file, injected by `esbuild.mjs` as
@@ -29,9 +35,10 @@ import { createHandlers, SERVER_CAPABILITIES, type Handlers } from "./handlers.j
 declare const __CORE_VERSION__: string;
 const ARCHLANG_CORE_VERSION: string = __CORE_VERSION__;
 
+let client: TextDocumentClientCapabilities | undefined;
 let handlers: Promise<Handlers> | null = null;
 function getHandlers(): Promise<Handlers> {
-  handlers ??= import("@chanmeng666/archlang").then((core) => createHandlers(core));
+  handlers ??= import("@chanmeng666/archlang").then((core) => createHandlers(core, client));
   return handlers;
 }
 
@@ -47,13 +54,14 @@ const documents = new TextDocuments(TextDocument);
 let lintEnabled = true;
 const lintSetting = (v: unknown): boolean => v !== false;
 
-// Synchronous on purpose: the capabilities are a static declaration, so the
+// Synchronous on purpose: capabilities depend only on the client, so the
 // handshake never waits on the core's dynamic import.
 connection.onInitialize((params): InitializeResult => {
+  client = params.capabilities.textDocument;
   const opts = params.initializationOptions as { lint?: unknown } | undefined;
   lintEnabled = lintSetting(opts?.lint);
   return {
-    capabilities: SERVER_CAPABILITIES,
+    capabilities: serverCapabilities(client),
     serverInfo: { name: "archlang-language-server", version: ARCHLANG_CORE_VERSION },
   };
 });
@@ -93,6 +101,12 @@ async function withDoc<T>(uri: string, fallback: T, fn: (h: Handlers, text: stri
 connection.onHover((p) => withDoc(p.textDocument.uri, null, (h, t) => h.hover(t, p.position)));
 
 connection.onCompletion((p) => withDoc(p.textDocument.uri, [], (h, t) => h.completion(t, p.position)));
+
+connection.languages.inlineCompletion.on((p, token) =>
+  withDoc(p.textDocument.uri, [], (h, t) =>
+    token.isCancellationRequested ? [] : h.inlineCompletion(t, p.position, p.context),
+  ),
+);
 
 connection.onDefinition((p) =>
   withDoc(p.textDocument.uri, null, (h, t) => h.definition(t, p.textDocument.uri, p.position)),

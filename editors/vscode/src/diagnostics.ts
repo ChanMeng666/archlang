@@ -30,6 +30,9 @@ export interface LspDiagnostic {
   message: string;
   code?: string;
   source: string;
+  codeDescription?: { href: string };
+  /** Opaque LSP data. As in the core, edits use UTF-16 offsets into this version of the document. */
+  data?: { fixes: Fixes };
   /**
    * The diagnostic's related spans (`Diagnostic.relatedSpans`: an id's first declaration, the
    * `place` behind an instance), each a location in the document `uri` names. Present only when
@@ -54,6 +57,50 @@ export type CompileFn = typeof import("@chanmeng666/archlang", { with: { "resolu
  * warnings, the second half of what `archlang validate` reports (RM9.53).
  */
 export type LintFn = typeof import("@chanmeng666/archlang", { with: { "resolution-mode": "import" }}).lint;
+
+type Fixes = NonNullable<ReturnType<CompileFn>["diagnostics"][number]["fixes"]>;
+
+interface DiagnosticOptions {
+  codeDescriptionSupport?: boolean;
+  dataSupport?: boolean;
+}
+
+/**
+ * Built-in compile and lint codes are catalogued by contract. The site publishes docs/error-codes.md
+ * at /errors and VitePress turns underscores into hyphens. Keep other text out of the URL.
+ */
+export function codeDescription(code: string | undefined, support?: DiagnosticOptions) {
+  if (support?.codeDescriptionSupport && code && /^[EW]_[A-Z0-9]+(?:_[A-Z0-9]+)*$/.test(code))
+    return { href: `https://archlang.uk/errors#${code.toLowerCase().replaceAll("_", "-")}` };
+  return undefined;
+}
+
+/**
+ * Fix data travels both ways on the wire. Bound the extra metadata across one publication,
+ * charging each alternative and edit before attaching anything. Never send a partial choice,
+ * a partial multi-edit fix or offsets from another file. Quick fixes are always recomputed
+ * against the current document, even when the client sends back stale or modified data.
+ */
+function publishableFixes(documentLength: number) {
+  let items = 1024;
+  let units = 32_768;
+  return (fixes: Fixes): boolean => {
+    if (fixes.length > items || units < 0) return false;
+    items -= fixes.length;
+    for (const fix of fixes) {
+      if (fix.file !== undefined || !fix.edits.length || fix.edits.length > items) return false;
+      items -= fix.edits.length;
+      units -= fix.title.length + (fix.fixId?.length ?? 0);
+      if (units < 0) return false;
+      for (const { span, newText } of fix.edits) {
+        if (!(span.start >= 0 && span.start <= span.end && span.end <= documentLength)) return false;
+        units -= newText.length;
+        if (units < 0) return false;
+      }
+    }
+    return true;
+  };
+}
 
 /**
  * A diagnostic's message as the editor shows it: the message, then each hint on its own line,
@@ -112,9 +159,16 @@ function visibleRange(text: string, span: { start: number; end: number } | undef
  * validate` lists them (compile, then lint); `lint()` is silent on a plan that does not resolve, as
  * there. Each message carries its hints ({@link messageWithHints}).
  */
-export function lspDiagnostics(compile: CompileFn, text: string, uri?: string, lint?: LintFn): LspDiagnostic[] {
+export function lspDiagnostics(
+  compile: CompileFn,
+  text: string,
+  uri?: string,
+  lint?: LintFn,
+  options?: DiagnosticOptions,
+): LspDiagnostic[] {
   const { diagnostics } = compile(text, { noCache: true });
   const all = lint ? [...diagnostics, ...lint(text)] : diagnostics;
+  const canSend = options?.dataSupport && publishableFixes(text.length);
   return all.map((d) => {
     const out: LspDiagnostic = {
       range: visibleRange(text, d.span),
@@ -123,6 +177,9 @@ export function lspDiagnostics(compile: CompileFn, text: string, uri?: string, l
       code: d.code,
       source: "archlang",
     };
+    const link = codeDescription(d.code, options);
+    if (link) out.codeDescription = link;
+    if (canSend && d.file === undefined && d.fixes?.length && canSend(d.fixes)) out.data = { fixes: d.fixes };
     if (uri !== undefined) {
       // A span naming another `file` (`RelatedSpan.file`) addresses that module's bytes, not this
       // document's. Read through `in`, so the adapter also typechecks against a built core older than

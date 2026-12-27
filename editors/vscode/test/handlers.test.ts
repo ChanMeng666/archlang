@@ -16,7 +16,12 @@
  */
 import { describe, expect, it } from "vitest";
 import * as archlang from "@chanmeng666/archlang";
-import { CodeActionTriggerKind, CompletionItemKind, DiagnosticSeverity } from "vscode-languageserver-protocol";
+import {
+  CodeActionTriggerKind,
+  CompletionItemKind,
+  DiagnosticSeverity,
+  InlineCompletionTriggerKind,
+} from "vscode-languageserver-protocol";
 import { offsetToPosition } from "../src/diagnostics.js";
 import { COMPLETION_KIND, createHandlers, type CoreCodeAction, type CoreLsp } from "../src/handlers.js";
 
@@ -419,6 +424,74 @@ describe("signatureHelp", () => {
   });
 });
 
+describe("inline completion (AF19)", () => {
+  const inline = createHandlers(archlang, { inlineCompletion: {} });
+  const automatic = { triggerKind: InlineCompletionTriggerKind.Automatic };
+  const invoked = { triggerKind: InlineCompletionTriggerKind.Invoked };
+  const atEnd = (text: string) => inline.inlineCompletion(text, pos(text, text.length), automatic);
+
+  it("only advertises and answers an opted-in request, replacing a whole dotted id", () => {
+    const text =
+      'plan "家🏠" {\r\n  stair id=s1 at (0,0) size 1000x3000 dir up\r\n  landing at (0,0) size 1000x1000\r\n  door id=d at (0,0) width 900 on s1.l';
+    const end = pos(text, text.length);
+    expect(h.capabilities.inlineCompletionProvider).toBeUndefined();
+    expect(h.inlineCompletion(text, end, invoked)).toEqual([]);
+    expect(inline.capabilities.inlineCompletionProvider).toBe(true);
+    expect(atEnd(text)).toEqual([
+      { insertText: "s1.landing", range: { start: { line: 3, character: end.character - 4 }, end } },
+    ]);
+  });
+
+  it("offers only an unambiguous extension automatically and cycles through visible rooms on request", () => {
+    const text = `plan "家" {
+      level 0 { room id=library at (0,0) size 2000x3000 }
+      level 1 {
+        room id=living at (0,0) size 4000x3000 label ""
+        room id=linen at (4000,0) size 2000x3000
+        door between li`;
+    expect(atEnd(text)).toEqual([]);
+    expect(inline.inlineCompletion(text, pos(text, text.length), invoked).map((i) => i.insertText)).toEqual([
+      "living",
+      "linen",
+    ]);
+    expect(atEnd(text + "v").map((i) => i.insertText)).toEqual(["living"]);
+    expect(atEnd(text + "ving")).toEqual([]);
+  });
+
+  it("leaves a popup selection, suffix, comment, literal or blank alone", () => {
+    const text = 'plan "🏠" { furnit';
+    const end = pos(text, text.length);
+    const range = { start: { line: 0, character: 12 }, end };
+    expect(atEnd(text)).toEqual([{ insertText: "furniture", range }]);
+    expect(
+      inline.inlineCompletion(text, end, { ...invoked, selectedCompletionInfo: { range, text: "furniture" } }),
+    ).toEqual([]);
+    expect(inline.inlineCompletion(text + "ure", end, invoked)).toEqual([]);
+    for (const tail of ["# furnit", 'room at (0,0) size 1000x1000 label "furnit', " "])
+      expect(atEnd('plan "X" { ' + tail)).toEqual([]);
+  });
+
+  it("bounds both the document analysis and candidate scan before suggesting text", () => {
+    const text = "li".padStart(32_768);
+    const end = { line: 0, character: text.length };
+    const suggest = (count: number) =>
+      createHandlers(
+        stubCore({
+          completion: (_text, offset, _registry, word) => {
+            word!(offset - 2, offset);
+            return Array.from({ length: count }, (_, i) => ({ label: `li${i}`, kind: "variable" as const }));
+          },
+        }),
+        { inlineCompletion: {} },
+      );
+    expect(suggest(1024).inlineCompletion(text, end, invoked)).toHaveLength(8);
+    expect(suggest(1025).inlineCompletion(text, end, invoked)).toEqual([]);
+    expect(createHandlers(stubCore({}), { inlineCompletion: {} }).inlineCompletion(text + " ", end, invoked)).toEqual(
+      [],
+    );
+  });
+});
+
 // ------------------------------------------------------------------ codeAction
 
 const QUICKFIX_SRC = [
@@ -430,6 +503,101 @@ const QUICKFIX_SRC = [
   "  door id=d at (2500,9000) width 900",
   "}",
 ].join("\n");
+
+describe("published diagnostic metadata (AF19)", () => {
+  const uri = "file:///p.arch";
+  const linked = createHandlers(archlang, { publishDiagnostics: { codeDescriptionSupport: true } });
+
+  it("links the published code and the quick fix to the site's actual heading, independently of data", () => {
+    const door = linked.diagnostics(QUICKFIX_SRC, uri).find((d) => d.code === "W_DOOR_OFF_WALL")!;
+    const link = { href: "https://archlang.uk/errors#w-door-off-wall" };
+    expect(door.codeDescription).toEqual(link);
+    expect(door.data).toBeUndefined();
+    expect(linked.codeAction(QUICKFIX_SRC, uri, door.range)[0]!.diagnostics![0]!.codeDescription).toEqual(link);
+    const unknown = createHandlers(stubCore({ compile: compileReturning([{ code: "E_BAD#fragment" }, {}]) }), {
+      publishDiagnostics: { codeDescriptionSupport: true },
+    });
+    expect(unknown.diagnostics("x", uri, { lint: false }).map((d) => d.codeDescription)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it.each([900, 850])("carries an applicable door edit in original UTF-16 offsets (width %i)", (width) => {
+    const text = QUICKFIX_SRC.replace('"P"', '"客厅🏠"')
+      .replace("width 900", `width ${width}`)
+      .replaceAll("\n", "\r\n");
+    const dataOnly = createHandlers(archlang, { publishDiagnostics: { dataSupport: true } });
+    const door = dataOnly.diagnostics(text, uri).find((d) => d.code === "W_DOOR_OFF_WALL")!;
+    const start = text.indexOf("door id=d");
+    const end = text.indexOf("\r\n", start);
+    expect(door.codeDescription).toBeUndefined();
+    expect(door.data).toMatchObject({
+      fixes: [
+        {
+          applicability: "machine-applicable",
+          fixId: "door-off-wall",
+          edits: [{ span: { start, end }, newText: `door id=d on w1 at 63.889% width ${width}` }],
+        },
+      ],
+    });
+    const { span, newText } = door.data!.fixes[0]!.edits[0]!;
+    const fixed = text.slice(0, span.start) + newText + text.slice(span.end);
+    expect(archlang.compile(fixed).diagnostics).toEqual([]);
+    expect(h.diagnostics(text, uri).find((d) => d.code === "W_DOOR_OFF_WALL")!.data).toBeUndefined();
+  });
+
+  it("publishes lint edits only where lint offers them, including shared source statements", () => {
+    const client = createHandlers(archlang, { publishDiagnostics: { dataSupport: true } });
+    const single = 'plan "WC" { room id=r at (0,0) size 4000x3000 label "Powder" }';
+    const alias = (text: string) => client.diagnostics(text, uri).find((d) => d.code === "W_ALIAS_MATCH")!;
+    expect(alias(single).data?.fixes[0]?.edits).toEqual([{ span: { start: 60, end: 60 }, newText: " uses wc" }]);
+    expect(client.diagnostics(single, uri, { lint: false })).toEqual([]);
+    // Only one of two rooms needs the clause. The shared statement has no safe edit.
+    const loop = `plan "L" {
+      let n = ["Powder","Kitchen"]
+      for i in 0..2 { room at (i*4000,0) size 3000x3000 label "{n[i]}" }
+    }`;
+    const twice = `plan "C" {
+      component C(x,n) { room at (x,0) size 3000x3000 label "{n}" }
+      C(0,"Powder")
+      C(4000,"Kitchen")
+    }`;
+    expect(alias(loop).data).toBeUndefined();
+    expect(alias(twice).data).toBeUndefined();
+  });
+
+  const edit = { span: { start: 0, end: 1 }, newText: "y" };
+  const fix = { title: "rename", applicability: "maybe-incorrect", edits: [edit] };
+  const publish = (...diagnostics: unknown[]) =>
+    createHandlers(stubCore({ compile: compileReturning(diagnostics) }), {
+      publishDiagnostics: { dataSupport: true },
+    }).diagnostics("x", uri, { lint: false });
+
+  it("withholds the entire set for a foreign diagnostic, foreign alternative or out-of-bounds edit", () => {
+    const data = publish(
+      { file: "lib.arch", fixes: [fix] },
+      { fixes: [fix, { ...fix, file: "lib.arch" }] },
+      { fixes: [{ ...fix, edits: [edit, { ...edit, span: { start: 0, end: 2 } }] }] },
+      { fixes: [fix] },
+    ).map((d) => d.data);
+    expect(data).toEqual([undefined, undefined, undefined, { fixes: [fix] }]);
+  });
+
+  it("limits alternatives, edits and text across one publication without truncating an edit", () => {
+    const small = { fixes: [fix] };
+    const full = { fixes: [{ ...fix, edits: Array(1023).fill(edit) }] };
+    const first = publish(full, small);
+    expect(first[0]!.data).toEqual(full);
+    expect(first[1]!.data).toBeUndefined();
+    expect(publish(small, full)[1]!.data).toBeUndefined();
+    const exact = { fixes: [{ ...fix, edits: [{ ...edit, newText: "家".repeat(32_768 - fix.title.length) }] }] };
+    expect(publish(exact)[0]!.data).toEqual(exact);
+    expect(publish(small, exact)[1]!.data).toBeUndefined();
+    const large = { fixes: [{ ...fix, edits: [{ ...edit, newText: "家".repeat(60_000) }] }] };
+    expect(publish(large)[0]!.data).toBeUndefined();
+  });
+});
 
 describe("codeAction", () => {
   const uri = "file:///p.arch";
