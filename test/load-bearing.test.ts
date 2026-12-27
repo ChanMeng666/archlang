@@ -22,6 +22,7 @@ import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { CASING_RATIO, CORE_BAND_LAYER, CORE_RATIO } from "../src/elements/wall-core-band.js";
 import { isCoreBand } from "../src/export/core-band.js";
+import { dxfEntities } from "./helpers/dxf.js";
 import { loopsOfPrim, paints, windingAt } from "./helpers/prim-inside.js";
 import { drawnView } from "../src/ir/sheet.js";
 import { PLAIN_SHEET_TEXT } from "../src/sheet-text.js";
@@ -819,6 +820,100 @@ suite("load_bearing: the DXF's opt-in layers (acceptance 4)", () => {
     expect(toDxf(a)).toBe(toDxf(b));
     expect(toDxf(a, { loadBearingLayer: false })).toBe(toDxf(b));
     expect(layersOf(toDxf(a)).some((n) => n.includes("LOAD"))).toBe(false);
+  });
+
+  it.each([false, true])("keeps an equal junction on the exterior (partition first = %s)", (reverse) => {
+    for (const [exterior, partition] of [
+      [true, false],
+      [false, true],
+      [true, true],
+    ]) {
+      const walls = [
+        `wall exterior thickness 200${exterior ? " load_bearing" : ""} { (0,0) (4000,0) }`,
+        `wall partition thickness 200${partition ? " load_bearing" : ""} { (2000,0) (2000,3000) }`,
+      ];
+      const source = plan(...(reverse ? walls.reverse() : walls));
+      const scene = out(source).scene!;
+      expect(toDxf(scene)).toBe(toDxf(out(source.replaceAll(" load_bearing", "")).scene!));
+      const file = toDxf(scene, { loadBearingLayer: true });
+      const outer = exterior ? "A-WALL-LOAD" : "A-WALL-EXTR";
+      const inner = partition ? "A-WALL-LOAD" : "A-WALL-INTR";
+      const entities = dxfEntities(file);
+      const hatches = entities
+        .filter((e) => e.type === "HATCH")
+        .map((e) => [
+          e.layer,
+          ...e.body
+            .filter(([c]) => c === 10 || c === 20)
+            .slice(2)
+            .map(([, v]) => Number(v)),
+        ]);
+      // 4000 × 200, including the 200 × 200 junction. The partition stops on the inside face.
+      expect(hatches).toEqual([
+        [outer, 0, 100, 4000, 100, 4000, -100, 0, -100],
+        [inner, 1900, -100, 2100, -100, 2100, -3000, 1900, -3000],
+      ]);
+      const top = entities.filter(
+        (e) => e.type === "LINE" && [20, 21].every((code) => e.body.some(([c, v]) => c === code && v === "100")),
+      );
+      expect(
+        top.map((e) => [e.layer, ...e.body.filter(([c]) => c === 10 || c === 11).map(([, v]) => Number(v))]),
+      ).toEqual([[outer, 0, 4000]]);
+    }
+  });
+
+  it.each([
+    ["existing", "A-WALL-LOAD"],
+    ["new", "A-WALL-LOAD-NEWW"],
+    ["demolish", "A-WALL-LOAD-DEMO"],
+  ] as const)("keeps T and cross junctions on the right %s layer", (status, layer) => {
+    for (const cross of [false, true]) {
+      for (const [width, inner] of [
+        [100, 100],
+        [200, 200],
+        [300, 200],
+        [100, 200],
+      ] as const) {
+        const finish = width === 100 && inner === 100 ? "material brick" : "";
+        const shell = `wall exterior thickness ${width} ${finish} status ${status} load_bearing { (0,0) (4000,0) }`;
+        const part = `wall partition thickness ${inner} ${finish} status ${status} { (2000,${cross ? -2000 : 0}) (2000,3000) }`;
+        for (const source of [plan(shell, part), plan(part, shell)]) {
+          const scene = out(source).scene!;
+          expect(toDxf(scene)).toBe(toDxf(out(source.replaceAll(" load_bearing", "")).scene!));
+          const file = toDxf(scene, { loadBearingLayer: true });
+          const entities = dxfEntities(file).filter((e) => e.layer === layer);
+          const top = entities
+            .filter(
+              (e) =>
+                e.type === "LINE" && [20, 21].every((c) => e.body.some(([k, v]) => k === c && Number(v) === width / 2)),
+            )
+            .map((e) => e.body.filter(([c]) => c === 10 || c === 11).map(([, v]) => Number(v)));
+          const left = 2000 - inner / 2;
+          const right = 2000 + inner / 2;
+          // At a cross the outline stops at both sides of the partition, but
+          // the shared square of fill still belongs to the thicker wall or the exterior on a tie.
+          expect(top).toEqual(
+            cross || width < inner
+              ? [
+                  [0, left],
+                  [right, 4000],
+                ]
+              : [[0, 4000]],
+          );
+          const hatches = entities.filter((e) => e.type === "HATCH");
+          if (status === "demolish") {
+            expect(hatches).toEqual([]);
+          } else {
+            expect(hatches).toHaveLength(1);
+            const xs = hatches[0]!.body
+              .filter(([c]) => c === 10)
+              .slice(1)
+              .map(([, v]) => Number(v));
+            expect(xs).toEqual(width < inner ? [0, left, left, 0, right, 4000, 4000, right] : [0, 4000, 4000, 0]);
+          }
+        }
+      }
+    }
   });
 
   it("on: each marked wall is filed by its status, and each layer is declared only when used", () => {

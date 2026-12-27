@@ -26,6 +26,7 @@ import {
   tailEdge,
   verticalRect as rect,
 } from "../../vertical.js";
+import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { blockDiffers } from "../block-stair-match.js";
 import type { ShaftNeighbours } from "../shaft-neighbours.js";
 import { endsHere } from "../shaft-climbs.js";
@@ -105,6 +106,9 @@ export const stairDirMismatch: LintRule = {
       return [];
     }
     const asked = new Set<string>();
+    // Index once per storey: only the doors on this stop depend on its direction.
+    const withDoors = new Set<string>();
+    for (const door of ctx.doors) if (door.on) withDoors.add(door.on.stair);
     const climbs = new Set(verticals.flatMap((v) => (v.kind === "stair" && v.dir === "up" ? [v.id] : [])));
     const out: Diagnostic[] = [];
     for (const v of verticals) {
@@ -118,7 +122,9 @@ export const stairDirMismatch: LintRule = {
           ...at(v),
           message: `${capFirst(stairName(v, ctx))} is drawn \`dir up\`, but ${top ? "there is no storey above" : "no storey above draws it"}: it comes up from level ${near!.below!.level}, and its \`UP\` arrow leads nowhere.`,
           hints: [
-            `Is it \`dir down\` here? Write \`dir down\` on \`${v.id}\` on level ${ctx.ir.level} if the stair ends on this storey.`,
+            withDoors.has(v.id)
+              ? `If the stair ends here, move each door on its landing to the storey the climb starts from (level ${near!.below!.level}), with a suitable host wall there, and write \`dir down\` on \`${v.id}\` on level ${ctx.ir.level}. The door level shown here assumes a climb of this storey's height.`
+              : `Is it \`dir down\` here? Write \`dir down\` on \`${v.id}\` on level ${ctx.ir.level} if the stair ends on this storey.`,
             ...sharedHint(near),
             top
               ? `If it climbs on, to a roof terrace say, draw that as a \`level\` above, with a stop of the same id \`${v.id}\`, \`dir down\` there if it ends there.`
@@ -205,14 +211,23 @@ export const shaftFootprintMismatch: LintRule = {
       const block = isBlockStair(v) || isBlockStair(below.run);
       const ox = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
       const oy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-      const share = (ox * oy) / Math.min(a.w * a.h, b.w * b.h);
+      const smaller = Math.min(a.w * a.h, b.w * b.h);
+      const overlap = ox * oy;
+      // Each extent subtracts two coordinates after adding a size. Bound the resulting area error
+      // in mm², including the product rounding, even for small runs far from the origin.
+      const error =
+        4 *
+        Number.EPSILON *
+        (Math.max(Math.abs(a.x), Math.abs(b.x), a.w, b.w) * oy +
+          Math.max(Math.abs(a.y), Math.abs(b.y), a.h, b.h) * ox +
+          smaller);
       const lift = v.kind === "elevator" || below.run.kind === "elevator";
       let why: string | null = null;
       let hint: string | null = null;
       let defect = `does not stand over the run it continues from level ${below.level}`;
       if (v.kind !== below.run.kind) why = `it is drawn as ${word(below.run.kind)} there and ${word(v.kind)} here`;
       else if (lift) {
-        if (a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h)
+        if ([a.x - b.x, a.y - b.y, a.w - b.w, a.h - b.h].some((d) => Math.abs(d) > VERTEX_EPS))
           why = "a lift car stands in one plumb shaft, and this car is not drawn in the footprint of the one below";
       } else if (isBlockStair(v) && isBlockStair(below.run)) {
         const differs = blockDiffers(v, below.run, below.level);
@@ -222,8 +237,8 @@ export const shaftFootprintMismatch: LintRule = {
         hint = `Draw \`${v.id}\` the same way on both storeys, a block of flights and landings or one flight`;
       } else if (runAxis(v) !== runAxis(below.run))
         why = "the flight runs across the page on one storey and up it on the other";
-      else if (share < SHAFT_MIN_OVERLAP_SHARE)
-        why = `the footprints overlap by ${pct(share)} of the smaller, under half`;
+      else if (overlap + error < SHAFT_MIN_OVERLAP_SHARE * smaller)
+        why = `the footprints overlap by ${pct(overlap / smaller)} of the smaller, under half`;
       else {
         const [there, here] = [headEdge(below.run), headEdge(v)];
         if (dirOf(v) === "down" && dirOf(below.run) === "up" && there !== here) {

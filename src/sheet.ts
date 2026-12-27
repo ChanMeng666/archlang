@@ -34,6 +34,7 @@
  */
 
 import { chromeBandDepth, GAP_F, tableBandDepth } from "./chrome-layout.js";
+import { decimalPair } from "./num-format.js";
 import { axisReach } from "./axes.js";
 import type { RenderSizes } from "./scene.js";
 import type { AutoDimsMode, Point } from "./ast.js";
@@ -518,16 +519,28 @@ export function chooseScaleDenominator(
   return { denom: AUTO_SCALE_DENOMINATORS[AUTO_SCALE_DENOMINATORS.length - 1]!, fits: false };
 }
 
-/** Parse `"1:50"` → 50. Returns null for anything that is not `<n>:<n>` with n > 0. */
-export function scaleDenominator(scale: string | undefined): number | null {
+/** Retain the decimal terms for comparing a ratio with the paper's integer limit. */
+export function readScale(scale: string | undefined) {
   if (scale === undefined) return null;
   const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(scale);
   if (!m) return null;
   const a = Number(m[1]);
   const b = Number(m[2]);
-  if (!(a > 0) || !(b > 0)) return null;
-  return b / a;
+  if (!(a > 0 && b > 0 && Number.isFinite(a) && Number.isFinite(b))) return null;
+  const [left, right] = decimalPair(a, b);
+  // An exact 1:N must measure the same as the equivalent decimal pair on every page.
+  const denom = right % left === 0n ? Number(right / left) : b / a;
+  return denom > 0 && Number.isFinite(denom) ? { left, right, denom } : null;
 }
+
+/** Parse `"1:50"` → 50. Returns null without a finite, positive scale. */
+export function scaleDenominator(scale: string | undefined): number | null {
+  return readScale(scale)?.denom ?? null;
+}
+
+/** A rejected declaration has no fit verdict. Its working denominator
+ * only lets resolution continue and report independent errors. */
+type SheetScale = Omit<ResolvedSheet, "fits" | "drawingFits"> & { fits: boolean | null };
 
 /**
  * Decide the building's paper scale before measuring scale-dependent ink on its pages. `leaving`:
@@ -536,12 +549,12 @@ export function scaleDenominator(scale: string | undefined): number | null {
  */
 export function resolveSheetScale(
   paper: PaperSpec,
-  scale: string | undefined,
+  scale: string | undefined | null,
   input: SheetFitInput,
   leaving: readonly DrawnExtent[] = [],
-): Omit<ResolvedSheet, "drawingFits"> {
+): SheetScale {
   const { w: widthMm, h: heightMm } = paperMm(paper.size, paper.orientation);
-  const declared = scaleDenominator(scale);
+  const declared = scaleDenominator(scale ?? undefined);
   const auto = declared === null;
   let { denom, fits } = auto
     ? chooseScaleDenominator(widthMm, heightMm, input)
@@ -549,16 +562,15 @@ export function resolveSheetScale(
   if (auto)
     for (const d of AUTO_SCALE_DENOMINATORS)
       if (d > denom && drawingOverrun(widthMm, heightMm, denom, input, leaving)) denom = d;
-  return { ...paper, widthMm, heightMm, denom, auto, fits };
+  return { ...paper, widthMm, heightMm, denom, auto, fits: scale === null ? null : fits };
 }
 
 /** Measure each storey's drawn reach at the chosen scale, giving back the auto-dimension
  * band where the drawing already holds it, and each page's margin-table row against the paper. */
-export function resolveSheetDrawn(
-  sheet: Omit<ResolvedSheet, "drawingFits">,
-  input: SheetFitInput,
-  drawnAt: DrawnAt,
-): ResolvedSheet {
+export function resolveSheetDrawn(sheet: SheetScale, input: SheetFitInput, drawnAt: DrawnAt): ResolvedSheet {
+  // No sheet can be issued after a scale error. Do not advise on the
+  // placeholder scale, on either a single page or a shared set of pages.
+  if (sheet.fits === null) return { ...sheet, fits: true, drawingFits: true };
   const { widthMm, heightMm, denom } = sheet;
   const drawn = drawnAt(denom);
   // A page whose margin-table row runs past the paper beside the building's own margin does not fit

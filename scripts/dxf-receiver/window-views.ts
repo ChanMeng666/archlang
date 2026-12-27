@@ -196,16 +196,26 @@ export function readPlan(dxf: string) {
     .map((r) => {
       const at: Point = [num(r, 10), num(r, 20)];
       const block = groupOf(r, 2)!;
-      // The block's faces are its lines along the wall furthest from the wall's axis: their length is the width.
-      const along = (blocks.get(block) ?? []).filter((l) => l.type === "LINE" && num(l, 20) === num(l, 21));
-      const face = Math.max(...along.map((l) => Math.abs(num(l, 20))));
-      const faces = along.filter((l) => Math.abs(num(l, 20)) === face).map((l) => Math.abs(num(l, 11) - num(l, 10)));
+      // This example has two panes 50 mm apart in a 200 mm wall. The outermost
+      // line belongs to the projecting sill, which runs past both jambs.
+      const panes = (blocks.get(block) ?? []).filter(
+        (l) =>
+          l.type === "LINE" && groupOf(l, 8) === "A-GLAZ" && Math.abs(num(l, 20)) === 25 && num(l, 20) === num(l, 21),
+      );
+      const [a, b] = panes;
+      const width = (l: (typeof model)[number]) => {
+        const left = num(l, 10);
+        const right = num(l, 11);
+        return left === -right ? Math.abs(right - left) : null;
+      };
+      const blockWidth =
+        panes.length === 2 && a && b && num(a, 20) === -num(b, 20) && width(a) === width(b) ? width(a) : null;
       return {
         layer: groupOf(r, 8) ?? "0",
         block,
         at,
         scale: [num(r, 41, 1), num(r, 42, 1)] as Point,
-        blockWidth: faces.length ? Math.max(...faces) : null,
+        blockWidth,
         wallGap: wallGap(walls, at, num(r, 50)),
       };
     });

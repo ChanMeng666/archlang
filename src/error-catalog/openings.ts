@@ -8,6 +8,13 @@
 import { defineEntries, e, w } from "./entry.js";
 
 export const OPENINGS_ENTRIES = defineEntries({
+  E_ARC_DOORWAY_WIDTH: e(
+    "The doorway is too wide for the curved wall.",
+    "Parallel jambs need to cross the narrow face of the wall.",
+    "Reduce the width below twice the wall radius minus the wall thickness.",
+    "wall id=w exterior thickness 200 { (0,0) arc (2000,0) radius 1000 cw }\ndoor on w at 50% width 1800",
+    "wall id=w exterior thickness 200 { (0,0) arc (2000,0) radius 1000 cw }\ndoor on w at 50% width 1700",
+  ),
   E_DOOR_WIDTH: e(
     "Door must have a positive width.",
     "A door's width evaluated to zero or a negative number.",

@@ -298,3 +298,62 @@ describe("arch complete", () => {
     expect(r.status).toBe(3);
   }, 30000);
 });
+
+it("gives one complete --facts retry, keeping existing facts without repeating selected names", async () => {
+  for (const current of [undefined, "quantities", "walls,syntax"]) {
+    const base = ["describe", "-", "--json", "--select", "quantities,walls,quantities"];
+    const rejected = await run([...base, ...(current ? ["--facts", current] : [])], SIMPLE);
+    expect(rejected.status).toBe(3);
+    expect(rejected.stderr).toContain(current ? "replace the existing --facts" : "add --facts");
+    const list = /--facts ([\w,]+)\n/.exec(rejected.stderr)?.[1];
+    expect(list).toBe(current === "walls,syntax" ? "quantities,walls,syntax" : "quantities,walls");
+    for (const w of [4000, 5000]) {
+      const retry = await run([...base, "--facts", list!], SIMPLE.replace("4000", String(w)));
+      expect(retry.status).toBe(0);
+      const json = JSON.parse(retry.stdout);
+      expect(json.quantities.floor_area_net_m2).toBe(w === 4000 ? 12 : 15);
+      expect(json.walls).toBeDefined();
+    }
+  }
+});
+
+it("includes the quantities fact needed for waste in the same retry", async () => {
+  const args = ["describe", "-", "--select", "walls,rooms", "--waste", "10", "--json"];
+  const r = await run([...args, "--facts", "syntax"], SIMPLE);
+  expect(r.status).toBe(3);
+  expect(r.stderr).toContain("replace the existing --facts list with --facts walls,quantities,syntax");
+  expect((await run([...args, "--facts", "walls,quantities,syntax"], SIMPLE)).status).toBe(0);
+});
+
+it("bounds the retry to fact names even for a long repeated selection", async () => {
+  const r = await run(["describe", "-", "--select", "walls,".repeat(10_000) + "quantities"], SIMPLE);
+  expect(r.status).toBe(3);
+  expect(r.stderr).toContain("add --facts walls,quantities");
+  expect(Buffer.byteLength(r.stderr)).toBeLessThan(160);
+});
+
+it("rejects two impact stdin operands before reading and accepts a file on either side", async () => {
+  let reads = 0;
+  const r = await runArch(["impact", "-", "--against", "-", "--json"], {
+    get input() {
+      reads++;
+      return SIMPLE;
+    },
+  });
+  expect(reads).toBe(0);
+  expect(r.status).toBe(3);
+  expect(r.stderr).toContain("only one side of impact can be read from stdin");
+  await withTmpDir(async (cwd) => {
+    writeFileSync(join(cwd, "a.arch"), SIMPLE);
+    writeFileSync(join(cwd, "b.arch"), SIMPLE.replace("4000", "5000"));
+    for (const [a, b] of [
+      ["-", "a.arch"],
+      ["b.arch", "-"],
+      ["b.arch", "a.arch"],
+    ] as const) {
+      const ok = await runArch(["impact", a, "--against", b, "--json"], { cwd, input: SIMPLE });
+      expect(ok.status).toBe(0);
+      expect(JSON.parse(ok.stdout).ok).toBe(true);
+    }
+  });
+});

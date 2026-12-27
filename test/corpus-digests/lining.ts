@@ -14,7 +14,8 @@ export const LINING = digestTable("LINING", [
   ["b8a82cbd0301b1ca519eb0dd79dd587c1bc180e44ae7d75e88f3542568ff620b", "examples/accessible.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 254623ea)
-  ["3efc2062be88a0c585022d36e439185e366d5cd5559566fe6ce6f8628ffb267b", "examples/aquarium.arch"],
+  // RM9.630: parallel jambs on curved doorways (was 3efc2062).
+  ["ed8e667e2f4d2cab01c560c1699d19917ba0b4cc059a254401f16b93b3eb62fd", "examples/aquarium.arch"],
 
   ["c693164adf32ccbf35c4b674c58d7d1d162f7eef6a5538c9ab52780aee053e1d", "examples/attached.arch"],
 
@@ -31,7 +32,8 @@ export const LINING = digestTable("LINING", [
   ["02d868813aab589969ca5dc8e9bc33c33ef029a6f6ea0b0dc22c5611d86ed566", "examples/corner-cafe.arch"],
 
   // RM9.299: fridge redrawn (was 80a67b37); RM9.299: bunk_bed and crib redrawn (was 366eb181); RM9.613: a door onto a walled-in court is no entrance (was 63cd654c)
-  ["7df21a04886498d572e050d912f35bf94309fff51e00e5e1ce75ee49bde3a4ce", "examples/courtyard-family.arch"],
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 7df21a04).
+  ["cc80c3c8ceee3758fc68278acd2ecb63ec7259ef770ea90f7bcdc43cbea1d0ea", "examples/courtyard-family.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 63781f77). RM9.299: fridge redrawn (was 158c2c9e)
   ["616a2b8439e7764962841fb0adcaf3ac3bdda97a66a4ddf92ef044564b2f7a9f", "examples/courtyard-house.arch"],
@@ -49,7 +51,8 @@ export const LINING = digestTable("LINING", [
   ["39f7f3563a8651f51044f3379d8bd2e362b77e139f39c8c0481048124eef11e8", "examples/garden-loft.arch"],
 
   // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9f8a9c4e). RM9.510: a free wall end stops on its last point (was b8537075); RM9.367: remove duplicate φ6000 (was 5ae99dd9)
-  ["f9914556b016d4a1b39efdddbc2bb11bd861e4fc8aef07ad79119cd31dd90409", "examples/hexagon-pavilion.arch"],
+  // RM9.630: parallel jambs on curved doorways (was f9914556).
+  ["fcdc103ebc5b0a81742aa553a8787b3dbf79f7156cfb6873ab28adef1ec5d214", "examples/hexagon-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a32c0df). RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
   ["be43ad72870c47c10c985109ca25b471ea27dffef8455bbe77552feb1faa542f", "examples/hillside-villa.arch"],
@@ -57,13 +60,15 @@ export const LINING = digestTable("LINING", [
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 971f1173)
-  ["94e5a639465349fddf454731a98250940a2e0560a277d553098d6bd7b622add3", "examples/knob-flat.arch"],
+  // RM9.347: knob-flat bedroom window moved to the right wall (was 94e5a639).
+  ["a60f2c57abde716213312ded97c6d1b7282f6532f621a68073413bb8afa5912d", "examples/knob-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was b41de9ad). RM1.5b: the north arrow's last decimal rounds a half away from zero (was 69c717a3); RM9.299: fridge redrawn (was 0b88dc17)
   ["f94c3d08ad434329c9611135026549978238c536d19f9bb506b445e8e01177f9", "examples/laneway-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9dbead91). RM9.367: remove duplicate R8000 and φ16000 (was dcc2cbe0); RM9.299: fridge redrawn (was 0dd9f903)
-  ["d84e5d56309a1bdf73fdf2762f62cd22a8fd2f5daaf2117471be16dddb921e01", "examples/library.arch"],
+  // RM9.630: parallel jambs on curved doorways (was d84e5d56).
+  ["c62129fd50ffb1596293c88674b677081209244aa79c511cc3c9573b1d94cac2", "examples/library.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was cd0820f0). RM9.424: the corner of two walls is mitred (was 346d7bc0); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was f767bb99)
   ["c259ff46ada5dcf2b1ad74d2e8c06670714ff4f431dd2a778eb52e8452fa51bc", "examples/materials.arch"],

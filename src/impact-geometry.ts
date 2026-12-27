@@ -250,8 +250,8 @@ export function geometryChange(a: ResolvedElement, b: ResolvedElement): Change |
     // A host may turn about a stationary centre. Only compare the opening's own jambs,
     // so extending or thickening the wall alone still leaves its openings alone.
     chargeSteps(4);
-    const p = jambs(a.at, a.width, a.host, a.kind === "window" && !!a._corner);
-    const q = jambs(b.at, b.width, b.host, b.kind === "window" && !!b._corner);
+    const p = jambs(a.at, a.width, a.host, a.kind === "window" && !!a._corner, a.jambs);
+    const q = jambs(b.at, b.width, b.host, b.kind === "window" && !!b._corner, b.jambs);
     if (p.length !== q.length) return changed("host changed");
     // The jambs come in the host's drawing order. A wall only written the other way swaps
     // them, which turns a door or a hinged window about but leaves a plain opening as it was.

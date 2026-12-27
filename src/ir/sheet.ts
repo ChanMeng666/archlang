@@ -7,13 +7,14 @@
  * Invariant: arithmetic over the resolved extent, never a rendering, so `describe()` and
  * `toScene()` read one answer; the sheet changes annotation sizes, never geometry.
  * The step meter covers opening-tag placement on a cache miss and clear room
- * sizes when collecting the rooms and measuring each candidate scale.
+ * sizes when collecting the rooms and measuring each candidate scale. Extreme enlargements
+ * also charge the extra bounds pass where the resolver's step meter is active.
  */
 
 import { yieldedWalls } from "./side-tables.js";
 import type { AutoDimsMode, PlanNode, Point, SheetTextNode } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
-import { fmt2, fmt3, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic } from "../num-format.js";
+import { fmt2, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic, plainDigits } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import { type Bounds, extendBounds, outerFaceBounds } from "../geometry.js";
 import { roomLabelAnchor, roomStampPrim } from "../elements/room.js";
@@ -21,12 +22,13 @@ import { LABEL_AREA_DROP, LABEL_LINE_PITCH } from "../text-layout.js";
 import { reachPoints, textInkPoints, titleRows } from "../chrome-layout.js";
 import type { DrawnAt, DrawnBeyond, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
 import {
+  drawingBounds,
   drawingOverrun,
   NOTHING_BEYOND,
   paperMm,
   resolveSheetDrawn,
   resolveSheetScale,
-  scaleDenominator,
+  readScale,
   SHEET_MM,
   sizesAtScale,
   tableRowOverrun,
@@ -47,6 +49,7 @@ import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
 import { withNetAreaBudget } from "../analyze/net-area-memo.js";
 import { measureRoomAreas, planTableRows, planTableWidth } from "../sheet-tables.js";
 import { axisPrims, NO_REACH } from "../axes.js";
+import { lotLinePages } from "../lot-line.js";
 import { soilBands } from "../elements/wall-soil-band.js";
 import type {
   RAxis,
@@ -164,16 +167,29 @@ export function sheetExtents(
   const pins = rooms.filter((room) => room.labelAt !== undefined);
   // Only an outlying pin can make sheet fit depend on the note. Reuse this decision at every scale.
   let areaNote: boolean | undefined;
-  const drawn = (denom: number): DrawnExtent => {
-    const b = { ...db };
+  let pageBounds: Bounds | undefined;
+  const drawn = (denom: number, showLot = true): DrawnExtent => {
+    // At extreme enlargements the physical page itself can overflow. Use the
+    // renderer's bounds (including its empty frame) instead of square fit caps.
+    // Reuse them when the overflow report reads the same page again.
+    const physical = needsPageCheck(denom);
+    let base = db;
+    if (physical && (walls.length || !Number.isFinite(db.minX) || (!showLot && siteBoundary))) {
+      if (!pageBounds) {
+        chargeSteps(elements.length);
+        pageBounds = drawingBounds(elements, showLot ? siteBoundary : undefined, registry);
+      }
+      base = pageBounds;
+    }
+    const b = { ...base };
     const sizes = sizesAtScale(denom, 1);
-    let labelBottom = db.maxY;
+    let labelBottom = base.maxY;
     for (const room of pins) {
       const drop = room.label ? sizes.roomFont * LABEL_AREA_DROP : 0;
       const extra = room._clearSize ? sizes.areaFont * LABEL_LINE_PITCH * (room.label ? 1 : 0.5) : 0;
       labelBottom = Math.max(labelBottom, room.labelAt!.y + drop + sizes.areaFont / 2 + extra);
     }
-    if (labelBottom > db.maxY && areaNote === undefined) {
+    if (labelBottom > base.maxY && areaNote === undefined) {
       if (stampAreas) {
         const areas = stampAreas();
         areaNote = rooms.some((room) => stampNeedsBasis(room, areas.get(room.id)));
@@ -202,36 +218,39 @@ export function sheetExtents(
     // they stand depends on the margins the layout grows, and the fit reserves that (`axisReach`).
     // They are drawn, so they widen the drawn extent; the fit gives back what they hold past the
     // drawing as it does the ink (`drawingOverrun`). With nothing drawn at all there is no drawing
-    // to stand past; the scene then draws the axes on a default frame (`drawingBounds`), which no
-    // extent here describes.
+    // to stand past. Only the physical size check needs the default frame in that case.
     const inked = { ...b };
-    const a = { ...db };
+    const a = { ...base };
     // Like an axis across its direction, a tag can reach beyond the drawing but never pushes a bubble out.
     for (const { at, hw, hh } of tagsAt(denom)?.frames ?? []) {
       extendBounds(a, at.x - hw, at.y - hh);
       extendBounds(a, at.x + hw, at.y + hh);
     }
-    if (Number.isFinite(db.minX)) {
+    if (Number.isFinite(base.minX)) {
       for (const ax of axes ?? [])
-        for (const p of axisPrims(ax, db, sizes.dimFont, NO_REACH))
-          reachPoints(p, (x, y) => (ax.axis === "x" ? extendBounds(a, x, db.minY) : extendBounds(a, db.minX, y)));
+        for (const p of axisPrims(ax, base, sizes.dimFont, NO_REACH))
+          reachPoints(p, (x, y) => (ax.axis === "x" ? extendBounds(a, x, base.minY) : extendBounds(a, base.minX, y)));
       ext(a.minX, a.minY);
       ext(a.maxX, a.maxY);
     }
     // `beyond`: how far the rest of the drawing reaches past each outer face, where the `dims
     // auto` band stands on drawn ground rather than past it (`drawingOverrun`, `src/sheet.ts`).
-    // `db` grew from `ob`, and `inked` (the ink) and `a` (the axes) from `db`, so each is ≥ 0. With no building `ob` is empty and a reach is infinite: no chain is drawn
+    // In the usual fit, `db` grew from `ob`, and the ink and axes from `db`. With no building
+    // `ob` is empty and a reach is infinite: no chain is drawn
     // without a building, so the whole band is given back. With nothing drawn either it is
     // NaN, and the drawn extent is 0 × 0, which no area overruns.
+    if (physical && areaNote) b.maxY = Math.max(b.maxY, labelBottom);
     return {
       ...sizeOf(b),
-      ...(areaNote && labelBottom > db.maxY ? { footerReach: labelBottom - db.maxY } : {}),
-      beyond: past(ob, db),
-      ink: past(db, inked),
-      across: past(db, a),
+      ...(areaNote && labelBottom > base.maxY ? { footerReach: labelBottom - base.maxY } : {}),
+      beyond: past(ob, base),
+      ink: past(base, inked),
+      across: past(base, a),
     };
   };
-  return { building: sizeOf(ob), leaving, drawn, tagsAt };
+  // The shared sheet sees all storeys together. Give its lot-line rule the same
+  // elements the renderer sees, without retaining anything on the parsed plan.
+  return { building: sizeOf(ob), leaving, drawn: Object.assign(drawn, { elements, siteBoundary }), tagsAt };
 }
 
 /**
@@ -245,8 +264,10 @@ export function drawnView(ir: ResolvedPlan): ResolvedPlan {
   return ir.drawn ? { ...ir, elements: ir.drawn.elements, walls: ir.drawn.walls } : ir;
 }
 
-/** A scale denominator as it appears in `1:<denom>`: integral when it is whole. */
+/** Keep the usual four decimal places on existing sheets. Below 0.1, round to
+ * six significant digits so an enlargement never stamps a zero denominator. */
 export function fmtDenom(d: number): string {
+  if (d < 0.1) return plainDigits(Number(d.toPrecision(6)));
   return Number.isInteger(d) ? String(d) : String(Number(d.toFixed(4)));
 }
 
@@ -383,30 +404,76 @@ export function tableRowOf(
  * Each storey's drawn extent with the width of the margin-table row its page draws (sheet mm, in
  * storey order; `0` for a page that draws none, which is left off so the extent is as it was).
  */
-export function withTableRows(drawn: readonly ((denom: number) => DrawnExtent)[], widths: readonly number[]): DrawnAt {
-  return (denom) => drawn.map((d, i) => (widths[i] ? { ...d(denom), tableWidth: widths[i] } : d(denom)));
+export function withTableRows(
+  drawn: readonly ReturnType<typeof sheetExtents>["drawn"][],
+  widths: readonly number[],
+): DrawnAt {
+  let lots: boolean[] | undefined;
+  return (denom) => {
+    // Fit normally reserves the site on every storey. Physical sizes need the
+    // actual pages: an upper storey without a lot may even use the empty frame.
+    if (!lots && drawn.length > 1 && drawn[0]?.siteBoundary && needsPageCheck(denom)) {
+      chargeSteps(2 * drawn.length);
+      lots = lotLinePages(drawn);
+    }
+    return drawn.map((d, i) => {
+      const extent = d(denom, lots?.[i]);
+      return widths[i] ? { ...extent, tableWidth: widths[i] } : extent;
+    });
+  };
 }
 
-/**
- * The authored `scale`, or undefined (after one `E_OUT_OF_RANGE`) when its denominator would
- * put the `paper` sheet, in plan millimetres, past the modelling range — the sheet is then
- * auto-fitted, so nothing downstream sizes a pen or a font from it. Without `paper` a scale
- * is a title-block annotation and measures nothing, so it is not held.
- */
-export function scaleInRange(ast: PlanNode, diagnostics: Diagnostic[]): string | undefined {
-  const denom = scaleDenominator(ast.scale);
-  if (!ast.paper || denom === null) return ast.scale;
+/** Refuse an unusable written ratio before the sheet is sized. Without `paper`,
+ * a scale is a title-block annotation only. Keep a rejected scale (null)
+ * distinct from an omitted one (undefined) throughout the two fit passes. */
+export function scaleInRange(ast: PlanNode, diagnostics: Diagnostic[]): string | undefined | null {
+  if (!ast.paper || ast.scale === undefined) return ast.scale;
+  const ratio = readScale(ast.scale);
+  if (!ratio) {
+    diagnostics.push({
+      severity: "error",
+      code: "E_NON_FINITE",
+      message: `\`scale ${ast.scale}\` needs a finite, positive ratio on paper`,
+      span: ast.scaleSpan,
+    });
+    return null;
+  }
   const { w, h } = paperMm(ast.paper.size, ast.paper.orientation);
-  const max = maxScaleDenominator(Math.max(w, h));
-  if (denom <= max) return ast.scale;
+  const longSide = Math.max(w, h);
+  const max = maxScaleDenominator(longSide);
+  if (ratio.right <= ratio.left * BigInt(max)) return ast.scale;
+  // Show the same unit numerator as the ceiling. A near miss must not
+  // appear to equal the ceiling after rounding the quotient for display.
+  const rounded = Number(ratio.denom.toFixed(1));
+  const normalized =
+    ast.scale.startsWith("1:") || ratio.denom <= max
+      ? ""
+      : ` (about 1:${plainDigits(rounded > max ? rounded : ratio.denom)})`;
+  const overflow = Number.isFinite(ratio.denom * longSide) ? "" : " (the sheet length is beyond the numeric range)";
   diagnostics.push(
     outOfRangeDiagnostic(
-      `\`scale ${ast.scale}\` on ${ast.paper.size} puts the sheet at ${fmt3(denom * Math.max(w, h))} mm, outside the ` +
-        `modelling range of ±${fmt3(MODEL_RANGE_MM)} mm (the largest denominator on ${ast.paper.size} is ${max})`,
+      `\`scale ${ast.scale}\`${normalized} exceeds the maximum denominator of ${max} on ${ast.paper.size}${overflow}`,
       ast.scaleSpan,
     ),
   );
-  return undefined;
+  return null;
+}
+
+/** Two opposite coordinates and an offset past each can span four model ranges.
+ * Paper-sized margins stay finite. Only a grown page can overflow in physical mm. */
+const needsPageCheck = (denom: number): boolean => !Number.isFinite((4 * MODEL_RANGE_MM) / denom);
+
+/** Both overflow paths read every drawn page at the shared scale. Replace the
+ * advisory with one error at the declaration if even one size cannot be printed. */
+function nonFinitePage(ast: PlanNode, denom: number, drawn: readonly DrawnExtent[]): Diagnostic | undefined {
+  if (!needsPageCheck(denom) || drawn.every((d) => Number.isFinite(d.w / denom) && Number.isFinite(d.h / denom)))
+    return undefined;
+  return {
+    severity: "error",
+    code: "E_NON_FINITE",
+    message: `\`scale ${ast.scale}\` puts the physical page size beyond the numeric range`,
+    span: ast.scaleSpan,
+  };
 }
 
 /**
@@ -414,8 +481,8 @@ export function scaleInRange(ast: PlanNode, diagnostics: Diagnostic[]): string |
  * sheet mm, or `""`. Without `ink` beside the margin the building asks for (`W_SCALE_OVERFLOW`),
  * with it beside the page's whole left margin (`W_DRAWING_OVERFLOW`).
  */
-function rowQuote(sheet: ResolvedSheet, fit: SheetFitInput, drawnAt: DrawnAt, ink?: boolean): string {
-  const o = tableRowOverrun(sheet.widthMm, sheet.heightMm, sheet.denom, fit, drawnAt(sheet.denom), ink);
+function rowQuote(sheet: ResolvedSheet, fit: SheetFitInput, drawn: readonly DrawnExtent[], ink?: boolean): string {
+  const o = tableRowOverrun(sheet.widthMm, sheet.heightMm, sheet.denom, fit, drawn, ink);
   return o
     ? `the margin tables measure ${fmt2(o.w / sheet.denom)} mm across on the sheet, against ` +
         `${fmt2(o.room / sheet.denom)} mm of paper beside the left margin. `
@@ -449,7 +516,10 @@ export function scaleOverflowDiagnostic(
   const { extent } = fit;
   const usable = usablePlanMm(sheet.widthMm, sheet.heightMm, sheet.denom, fit);
   const paper = `The drawing does not fit ${sheet.size} ${sheet.orientation} at 1:${fmtDenom(sheet.denom)} — `;
-  const row = rowQuote(sheet, fit, drawnAt);
+  const drawn = drawnAt(sheet.denom);
+  const error = nonFinitePage(ast, sheet.denom, drawn);
+  if (error) return error;
+  const row = rowQuote(sheet, fit, drawn);
   return {
     severity: "warning",
     code: "W_SCALE_OVERFLOW",
@@ -513,13 +583,16 @@ export function drawingOverflowDiagnostic(
 ): Diagnostic {
   // Raised only when `drawingFits` is false and `fits` true: a storey overruns, or else a page's
   // margin-table row, pushed past the paper by what is drawn left of the building, is quoted.
-  const o = drawingOverrun(sheet.widthMm, sheet.heightMm, sheet.denom, fit, drawnAt(sheet.denom));
+  const drawn = drawnAt(sheet.denom);
+  const error = nonFinitePage(ast, sheet.denom, drawn);
+  if (error) return error;
+  const o = drawingOverrun(sheet.widthMm, sheet.heightMm, sheet.denom, fit, drawn);
   const over = (d: number, u: number): string => (d > u ? `${Math.round(d - u)} mm` : "none");
   const measured = o
     ? `everything drawn measures ${Math.round(o.drawn.w)}×${Math.round(o.drawn.h)} mm ` +
       `against ${Math.round(o.area.w)}×${Math.round(o.area.h)} mm of drawing area, over by ` +
       `${over(o.drawn.w, o.area.w)} across and ${over(o.drawn.h, o.area.h)} down. `
-    : rowQuote(sheet, fit, drawnAt, true);
+    : rowQuote(sheet, fit, drawn, true);
   const paper = `${sheet.size} ${sheet.orientation} at 1:${fmtDenom(sheet.denom)}`;
   // No storey has a room or a wall that stays (only ground, say): the building's outer-face extent is 0 × 0
   // (`sheetExtents`), so there is no building to fit, and nothing is drawn "beyond" it.

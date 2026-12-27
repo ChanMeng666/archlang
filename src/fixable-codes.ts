@@ -121,6 +121,12 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     codes: { W_UNKNOWN_FURNITURE: null },
   },
   {
+    producer: "src/elements/curved-jambs.ts#doorwayJambs",
+    stage: "compile",
+    applicability: [MA],
+    codes: { E_ARC_DOORWAY_WIDTH: "arc-doorway-width" },
+  },
+  {
     producer: "src/attach.ts#attachPosFix",
     stage: "compile",
     applicability: [MA],

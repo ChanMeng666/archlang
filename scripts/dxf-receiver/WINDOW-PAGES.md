@@ -34,7 +34,7 @@ the drawings. `crop` and `frame` give x, y, width and height in the embedded SVG
 
 | Drawing | Scale | How to identify the target |
 | --- | --- | --- |
-| A101 Ground plan | 1:100 | The glazing lines centred at the DXF block's point. The block and wall gap must both measure 1600 mm. |
+| A101 Ground plan | 1:100 | The glazing lines centred at the DXF block's point. The DXF block's two panes and the wall gap must each measure 1600 mm. The projecting sill is excluded. |
 | A201 North elevation | 1:50 | Both jambs measured from the east end of the facade, with the head 2100 mm above ground. |
 | A601 Ground opening schedule | NTS | The W01 row for Café, between its two rules. This enlarges the table on the same ground sheet four times. |
 
