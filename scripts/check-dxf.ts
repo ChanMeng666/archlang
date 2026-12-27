@@ -48,6 +48,7 @@ import { expectedPage } from "./dxf-expectations.js";
 import { check as checkDoorChange, secondReader, send as sendDoorChange } from "./dxf-receiver/door-change.js";
 import { crossCheck, partition } from "./dxf-receiver/example.js";
 import { checkPartition, jsonSheets, partitionCases } from "../test/helpers/partition-areas.js";
+import { noLine } from "../test/helpers/thickness-line.js";
 import { everyWord } from "../test/tables/sheet-text-plans.js";
 
 const CHECK = "e2e/dxf_check.py";
@@ -415,7 +416,8 @@ function main(): number {
     const counts = Object.fromEntries(report.classes.map((c) => [c.kind, c.received]));
     const actual = [counts.dimensions, counts.loops, counts.note];
     console.log(report.transfer, "DIMENSION / A-AREA / basis note", actual);
-    deepStrictEqual(actual, report.transfer === "original" ? [18, 2, 1] : [0, 0, report.transfer === "json" ? 0 : 1]);
+    // 16 are the chains: the wall thicknesses, 200 and 100, are words below them (card RM9.621).
+    deepStrictEqual(actual, report.transfer === "original" ? [16, 2, 1] : [0, 0, report.transfer === "json" ? 0 : 1]);
   }
   console.log("Two-room DXF transfers agree across readers:", original.readable.join(", "));
   // Exercise the file arguments, damaged deliveries through both readers and a writer that drops edits.
@@ -644,6 +646,18 @@ function main(): number {
   door id=d at (2000,4000) width 900 wall exterior
 }`,
       },
+      {
+        // With no place for the line of wall thicknesses, the figures 200 and 100 are drawn: the plant below edits one.
+        name: "figures",
+        src: noLine(`plan "Figures" {
+  units mm
+  dims auto all
+  wall exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }
+  wall partition thickness 100 { (4500,0) (4500,4000) }
+  room id=a at (0,0) size 4500x4000 label "A"
+  room id=b at (4500,0) size 4500x4000 label "B"
+}`),
+      },
       { name: "every-kind", src: everyKind() },
       { name: "corner-window", src: readFileSync("test/fixtures/corner-window/corner-window.arch", "utf8") },
       { name: "window-kinds", src: readFileSync("test/fixtures/window-kinds/window-kinds.arch", "utf8") },
@@ -797,7 +811,11 @@ function main(): number {
     const base = pageOf("partition");
     const data = linesOf(base);
     const dim = firstRecord(data, "ENTITIES", "DIMENSION");
-    const override = recordsOf(data, "ENTITIES", "DIMENSION").find((i) => groupIn(data, i, "1")?.value === "100")!;
+    const figures = pageOf("figures");
+    const figureData = linesOf(figures);
+    const override = recordsOf(figureData, "ENTITIES", "DIMENSION").find(
+      (i) => groupIn(figureData, i, "1")?.value === "100",
+    )!;
     const end = nextEntity(data, dim);
     const type = groupIn(data, dim, "70")!.line;
     const ring = firstRecord(data, "ENTITIES", "LWPOLYLINE");
@@ -880,7 +898,7 @@ function main(): number {
       ["wrong-station", base, setGroup(data, dim, "13", "-987"), mismatch],
       ["wrong-second-station", base, setGroup(data, dim, "14", "-987"), mismatch],
       ["wrong-text-anchor", base, setGroup(data, dim, "11", "-987"), mismatch],
-      ["wrong-override", base, setGroup(data, override, "1", "101"), mismatch],
+      ["wrong-override", figures, setGroup(figureData, override, "1", "101"), mismatch],
       ["wrong-angle", base, setGroup(data, dim, "50", "15"), mismatch],
       [
         "wrong-measure",

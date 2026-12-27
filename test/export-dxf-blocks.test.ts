@@ -1,5 +1,6 @@
 /** the Scene is the Scene it was; a Scene with no parts is the flat file; over the corpus; a block; a dimension; the drawing budget; the wiring. */
 
+import { noLine, thicknessLine } from "./helpers/thickness-line.js";
 import { expectedPage } from "../scripts/dxf-expectations.js";
 import { partition, source as partitionSource } from "../scripts/dxf-receiver/example.js";
 import { readTags, reconcile, sha256 } from "../scripts/dxf-receiver/receiver.js";
@@ -432,9 +433,11 @@ suite("a dimension", () => {
   const W = "wall id=w exterior thickness 200 { (0,0) (4000,0) }";
 
   it("detects the same automatic dimension lost from both the layout and CAD parts", () => {
-    const scene = compile(partitionSource, { annotate: true, noCache: true }).scene!;
-    const ir = resolvePlan(partitionSource).ir!;
-    const { rooms } = describe(partitionSource);
+    // With no place for the line of wall thicknesses, so their two figures are dimensions too.
+    const source = noLine(partitionSource);
+    const scene = compile(source, { annotate: true, noCache: true }).scene!;
+    const ir = resolvePlan(source).ir!;
+    const { rooms } = describe(source);
     expect(expectedPage(scene, ir, rooms).dimensions).toHaveLength(18);
     const lost = scene.parts!.find((part) => part.t === "dimension")!;
     const damaged = { ...scene, parts: scene.parts!.filter((part) => part !== lost) };
@@ -590,7 +593,7 @@ suite("a dimension", () => {
   });
 
   it("keeps the townhouse thickness text clear of the stair in both the dimension and its block", () => {
-    const src = readFileSync("examples/townhouse.arch", "utf8");
+    const src = noLine(readFileSync("examples/townhouse.arch", "utf8"));
     // The blind east wall reads outside. Give it a window and its chain takes that
     // side, so the inside reading must move along the wall, above the stair at y=2600.
     const windowed = src.replaceAll("stair id=st", "window at (5200,9500) width 1000 wall shell\n    stair id=st");
@@ -788,7 +791,21 @@ suite("the offline DXF receiver", () => {
     expect(original.mismatches).toEqual([]);
     expect(original.units.status).toBe("mm");
     expect(original.classes.every((c) => c.status === "match")).toBe(true);
-    expect(counts(files.original)).toEqual([18, 2, 2, 2, 1, 4]);
+    expect(counts(files.original)).toEqual([16, 2, 2, 2, 1, 4]);
+    // The two that are not dimensions are the wall thicknesses, which the line of words gives
+    // (card RM9.621); where it has no place they are.
+    const drawn = compile(partitionSource, { noCache: true }).scene!;
+    expect(thicknessLine(drawn)).toEqual(["Wall thickness: exterior 200 · interior 100"]);
+    const count = (dxf: string) => {
+      const n = new Map<string, number>();
+      for (const d of dims(dxf)) n.set(str(d, 1)!, (n.get(str(d, 1)!) ?? 0) + 1);
+      return n;
+    };
+    const [now, stayed] = [drawn, compile(noLine(partitionSource), { noCache: true }).scene!].map((s) =>
+      count(toDxf(s)),
+    );
+    const left = [...stayed!].flatMap(([k, n]) => Array.from({ length: n - (now!.get(k) ?? 0) }, () => k));
+    expect(left.sort()).toEqual(["100", "200"]);
     expect(readTags(files.original).items.loops).toEqual([
       ["A-AREA", "left", "Living", true, 36],
       ["A-AREA", "right", "Study", true, 60],
@@ -807,7 +824,7 @@ suite("the offline DXF receiver", () => {
       });
       expect(counts(damaged)).toEqual([0, 0, 0, 0, Number(keepNote), 4]);
       const lost = receive(damaged).classes;
-      expect(lost.map((c) => c.missing?.length)).toEqual([18, 2, 2, 2, keepNote ? 0 : 1, 0]);
+      expect(lost.map((c) => c.missing?.length)).toEqual([16, 2, 2, 2, keepNote ? 0 : 1, 0]);
       for (const [i, row] of receive(copy).classes.entries()) {
         expect([lost[i], original.classes[i]]).toContainEqual(row);
       }
@@ -844,7 +861,7 @@ suite("the offline DXF receiver", () => {
 
   it("refuses LINE substitutes, a different dimension type and a misplaced window with unchanged counts", () => {
     const lines = change((r) => (r.type === "DIMENSION" ? asLine(r) : r));
-    expect(ents(lines).filter((e) => e.type === "LINE" && e.layer === "A-ANNO-DIMS").length).toBeGreaterThanOrEqual(18);
+    expect(ents(lines).filter((e) => e.type === "LINE" && e.layer === "A-ANNO-DIMS").length).toBeGreaterThanOrEqual(16);
     expect(receive(lines).classes).toContainEqual(
       expect.objectContaining({ kind: "dimensions", status: "missing", received: 0 }),
     );

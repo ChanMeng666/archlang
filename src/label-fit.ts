@@ -154,6 +154,7 @@ import {
   type LabelGroup,
   meanExtent,
   overlapArea,
+  obstacleBox,
   primBBox,
   underLabels,
   W_DISTANCE,
@@ -445,7 +446,7 @@ function marksOf(
   }
   for (let i = 0; i < nodes.length; i++) {
     if (measured[i] || underLabels(nodes[i]!)) continue;
-    const b = primBBox(nodes[i]!.prim);
+    const b = obstacleBox(nodes[i]!);
     if (b) marks.push(mark("text", b));
   }
   return marks;

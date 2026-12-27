@@ -110,20 +110,28 @@ describe("the figures of dims auto, read aloud", () => {
   });
 
   // The law over the corpus, on the Scene: every figure on the dimension layer that no element owns
-  // is one `dims auto` drew, and each of those says something; nothing else is given words.
+  // is one `dims auto` drew, and each of those says something; nothing else is given words. The line of
+  // wall thicknesses (card RM9.621) is the one text there with none: it is plain words, read as drawn.
   const dir = join(__dirname, "..", "examples");
   const files = readdirSync(dir)
     .filter((f) => f.endsWith(".arch"))
     .sort();
   it("over every example: every unowned dimension figure is named, and nothing else is", { timeout: 60_000 }, () => {
     let named = 0;
+    const lines: string[] = [];
     for (const f of files) {
       const src = readFileSync(join(dir, f), "utf8");
       const c = compile(src, { noCache: true, annotate: true });
       const off = compile(src, { noCache: true });
       const scenes = c.pages ? c.pages.map((p) => p.scene) : c.scene ? [c.scene] : [];
-      for (const scene of scenes) {
+      for (const [i, scene] of scenes.entries()) {
+        const silent = scene.nodes.filter(
+          (n) => n.prim.t === "text" && n.layer === "dims" && !n.elementId && !n.spoken,
+        );
+        for (const n of silent) lines.push(`${f} ${i + 1}: ${n.prim.t === "text" ? n.prim.value : ""}`);
+        expect(silent.length, f).toBeLessThanOrEqual(1);
         for (const n of scene.nodes) {
+          if (n === silent[0]) continue;
           const unowned = n.prim.t === "text" && n.layer === "dims" && n.elementId === undefined;
           expect(n.spoken !== undefined, `${f}: ${n.prim.t === "text" ? n.prim.value : n.prim.t}`).toBe(unowned);
           if (n.prim.t === "text" && n.spoken !== undefined) {
@@ -144,5 +152,33 @@ describe("the figures of dims auto, read aloud", () => {
         ).toBe(false);
     }
     expect(named).toBeGreaterThan(500);
+    expect(lines).toEqual([
+      "aquarium.arch 1: Wall thickness: exterior 300 · interior 200",
+      "bungalow.arch 1: Wall thickness: exterior 200 · interior 100",
+      "classroom-block.arch 1: Wall thickness: exterior 250 · interior 150",
+      "clinic.arch 1: Wall thickness: exterior 200 · interior 100",
+      "corner-cafe.arch 1: Wall thickness: exterior 200 · interior 100",
+      "courtyard-house.arch 1: Wall thickness: exterior 300 · interior 100, 150, 200",
+      "gallery-l.arch 1: Wall thickness: exterior 300 · interior 200",
+      "garden-loft.arch 1: Wall thickness: exterior 200 · interior 100",
+      "hillside-villa.arch 1: Wall thickness: exterior 200, 300 · interior 100, 200",
+      "hillside-villa.arch 2: Wall thickness: exterior 300 · interior 100, 200",
+      "knob-flat.arch 1: Wall thickness: exterior 200 · interior 100",
+      "laneway-house.arch 1: Wall thickness: exterior 200 · interior 100",
+      "library.arch 1: Wall thickness: exterior 300 · interior 200",
+      "materials.arch 1: Wall thickness: exterior 200, 230, 300 · interior 100, 150",
+      "museum-wing.arch 1: Wall thickness: exterior 300 · interior 200",
+      "museum.arch 1: Wall thickness: exterior 300 · interior 200",
+      "practice-office.arch 1: Wall thickness: exterior 200 · interior 100",
+      "sheet-notes.arch 1: Wall thickness: exterior 200 · interior 100",
+      "townhouse.arch 1: Wall thickness: exterior 300 · interior 100, 200",
+      "townhouse.arch 2: Wall thickness: exterior 300 · interior 100, 200",
+      "townhouse.arch 3: Wall thickness: exterior 300 · interior 100, 200",
+      "transit-hall.arch 1: Wall thickness: exterior 400 interior 200, 300",
+      "turning-stair.arch 1: Wall thickness: exterior 200 · interior 100",
+      "turning-stair.arch 2: Wall thickness: exterior 200 · interior 100",
+      "two-storey.arch 1: Wall thickness: exterior 200 · interior 100",
+      "two-storey.arch 2: Wall thickness: exterior 200 · interior 100",
+    ]);
   });
 });

@@ -11,6 +11,10 @@
  * remodel's dropped and kept figures) are pinned against the audit below; the lint reads the
  * drawing's own layout (`drawnAutoDims`), so what it reports is what is drawn and what is not; and
  * past the label passes' count the figures left over a label are drawn there and reported.
+ *
+ * All of that holds where the line of words that stands in for the figures (card RM9.621) has no place, so
+ * the plans here are written with none (`noLine`). With their own words (`lined`) each draws the exact
+ * line pinned at the end.
  */
 
 import { resolvePlan } from "../src/resolve-full.js";
@@ -31,16 +35,18 @@ import { clippedArea } from "../src/geometry/polygon.js";
 import { sectorOf } from "../src/label-fit.js";
 import type { RDim, RDoor } from "../src/ir.js";
 import type { Scene } from "../src/scene.js";
+import { lined, noLine, thicknessLine } from "./helpers/thickness-line.js";
 
 const UNPLACED = "W_DIM_THICKNESS_UNPLACED";
 const OVERLAP = "W_ANNOTATION_OVERLAP";
 const of = (src: string, code: string): Diagnostic[] => lint(src).filter((d) => d.code === code);
-const WITNESS = readFileSync("test/fixtures/dense-office.arch", "utf8");
+const WITNESS = noLine(readFileSync("test/fixtures/dense-office.arch", "utf8"));
 
 /** Two 3 x 1.2 m stores either side of a 150 mm partition, each label pinned where `a` and `b` say. The
  *  north window gives the north facade an openings chain, so the 200 figure is lettered on the floor
  *  side of the north wall, as every case below needs (card SR7.38: a facade with no chain has it outside). */
-const stores = (a: string, b: string, names: readonly [string, string] = ["Store A", "Store B"]) => `plan "Two stores" {
+const stores = (a: string, b: string, names: readonly [string, string] = ["Store A", "Store B"]) =>
+  noLine(`plan "Two stores" {
   units mm
   grid 50
   paper A4 landscape
@@ -51,7 +57,7 @@ const stores = (a: string, b: string, names: readonly [string, string] = ["Store
   room id=r_a at (0,0) size 3000x1200 label "${names[0]}" at ${a} uses storage
   room id=r_b at (3000,0) size 3000x1200 label "${names[1]}" at ${b} uses storage
   window at (5500,0) width 400 wall shell
-}`;
+}`);
 /** Store B's label pinned against the partition, on the side its figure was written; Store A's on the 200 figure's old station. */
 const CROWDED = stores("(1000,600)", "(3850,600)");
 /** The same pins with one-letter names, which neither figure meets where it stands with no labels. */
@@ -60,7 +66,7 @@ const CLEAR = stores("(1000,600)", "(5000,600)", ["A", "B"]);
 /** A 1.2 m square WC whose name is pinned at its centre: no wall of 200 has room for the figure. The
  *  windows put a chain on the north and east facades (the south and west always carry one), so no band
  *  outside the shell is free for it either (card SR7.38). */
-const WC = `plan "WC" {
+const WC = noLine(`plan "WC" {
   units mm
   paper A4 landscape
   scale 1:100
@@ -69,7 +75,7 @@ const WC = `plan "WC" {
   room id=r at (0,0) size 1200x1200 label "WC" at (600,600)
   window at (600,0) width 400 wall shell
   window at (1200,600) width 400 wall shell
-}`;
+}`);
 
 /**
  * The red team's plans (round 1 on PR #959): before the re-station counted everything drawn, the
@@ -78,7 +84,7 @@ const WC = `plan "WC" {
  * since its walls chains state the 200 thickness, that mode letters no 200 figure there, so the plan
  * is drawn with `dims auto all`, which still letters it and still moves it off the label.
  */
-const TAG = `plan "F" {
+const TAG = noLine(`plan "F" {
   units mm
   grid 50
   paper A3 landscape
@@ -97,8 +103,8 @@ const TAG = `plan "F" {
   furniture table at (1350,3250) size 600x600
   door id=d1 at (5500,0) width 800 wall shell swing in
   window at (3750,4000) width 800 wall shell
-}`;
-const PAIR = `plan "F" {
+}`);
+const PAIR = noLine(`plan "F" {
   units mm
   grid 50
   paper A3 landscape
@@ -122,8 +128,8 @@ const PAIR = `plan "F" {
   window at (9200,0) width 800 wall shell
   door id=pd3 on p3 at 700 width 700 swing into r2
   window at (11950,0) width 800 wall shell
-}`;
-const SWING = `plan "F" {
+}`);
+const SWING = noLine(`plan "F" {
   units mm
   grid 50
   paper A3 landscape
@@ -139,9 +145,9 @@ const SWING = `plan "F" {
   door id=d0 at (1850,0) width 1000 wall shell swing in
   window at (1950,0) width 800 wall shell
   furniture table at (2250,500) size 600x600
-}`;
+}`);
 /** The red team's remodels: the 150 figure belongs on a `status demolish` partition the sheet still draws. */
-const REMODEL_DROP = `plan "Remodel silent drop" {
+const REMODEL_DROP = noLine(`plan "Remodel silent drop" {
   units mm
   paper A4 landscape
   scale 1:100
@@ -149,11 +155,11 @@ const REMODEL_DROP = `plan "Remodel silent drop" {
   wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,1200) (0,1200) close }
   wall id=old partition thickness 150 status demolish { (3000,0) (3000,1200) }
   room id=r at (0,0) size 6000x1200 label "Long corridor name" at (3000,600)
-}`;
+}`);
 /** The same wall standing: its figure has no clear place, and is dropped. */
 const STANDING_DROP = REMODEL_DROP.replace(" status demolish", "");
 /** A figure whose longest run comes out: only a stub under a pinned label is left of its thickness. */
-const REMODEL_KEPT = `plan "Remodel false unplaced" {
+const REMODEL_KEPT = noLine(`plan "Remodel false unplaced" {
   units mm
   paper A4 landscape
   scale 1:100
@@ -163,7 +169,7 @@ const REMODEL_KEPT = `plan "Remodel false unplaced" {
   wall id=stub partition thickness 100 { (6000,0) (6000,1200) }
   room id=r at (0,0) size 9000x4000 label "Long open hall name" at (6000,600)
   window at (8500,0) width 600 wall shell
-}`;
+}`);
 
 /** The same with nothing coming out: the figure moves to the long wall. */
 const STANDING_KEPT = REMODEL_KEPT.replace(" status demolish", "");
@@ -420,4 +426,27 @@ suite("past the label passes' count", () => {
     expect(drawn + unplaced).toBe((n - 1) * levels);
     expect(kept).toBe(overLabel);
   }, 120_000);
+});
+
+suite("the line of words in place of the figures (RM9.621)", () => {
+  for (const [name, src, rows] of [
+    ["the witness", WITNESS, ["Wall thickness: exterior 200 · interior 100"]],
+    ["onto an opening tag", TAG, []],
+    ["two figures onto each other", PAIR, ["Wall thickness: exterior 200 · interior 150, 200"]],
+    ["into a door's swing", SWING, []],
+    ["a partition whose figure is dropped", STANDING_DROP, ["Wall thickness: exterior 200", "interior 150"]],
+    ["a remodel whose demolished wall has no figure", REMODEL_DROP, []],
+    ["a plan whose figure stands on the longer wall", STANDING_KEPT, ["Wall thickness: exterior 200 · interior 100"]],
+    ["a remodel that leaves the figure no other wall", REMODEL_KEPT, ["Wall thickness: exterior 200 · interior 100"]],
+    ["two stores", CROWDED, ["Wall thickness: exterior 200", "interior 150"]],
+    ["the WC", WC, []],
+  ] as const) {
+    it(`${name}: draws ${rows.length > 0 ? "its line, and reports no figure as left out" : "no line, having no place for one"}`, () => {
+      const own = lined(src);
+      expect(own).not.toBe(src);
+      expect(thicknessLine(sceneOf(src))).toEqual([]);
+      expect(thicknessLine(sceneOf(own))).toEqual(rows);
+      if (rows.length > 0) expect(of(own, UNPLACED)).toEqual([]);
+    });
+  }
 });

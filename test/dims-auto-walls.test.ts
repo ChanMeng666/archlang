@@ -1,5 +1,6 @@
 /** `dims auto walls` draws a walls chain along each facade: both faces of every wall that meets it, read off the facade's own outline. */
 
+import { noLine, thicknessLine } from "./helpers/thickness-line.js";
 import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { facadeAt, facadeProfile } from "../src/facade.js";
@@ -121,13 +122,17 @@ describe("`dims auto walls`: a walls chain on each facade", () => {
     expect(inside(BAR, "300")).toEqual([]);
     expect(inside(BAR, "100")).toEqual([]);
     // A 150 wall standing free inside room B meets no facade, so no chain states it: it keeps its
-    // figure, and since every facade carries a chain, the number stands inside, on the floor.
+    // figure where the line of words (card RM9.621) has no place, and since every facade carries a chain,
+    // the number stands inside, on the floor.
     const free = BAR.replace(
       "  room id=a",
       "  wall id=p3 partition thickness 150 { (6000,500) (6000,2500) }\n  room id=a",
     );
     expect(figuresOf(free).map((dm) => dm.text)).toEqual(["150"]);
-    expect(inside(free, "150")).toHaveLength(1);
+    expect(inside(noLine(free), "150")).toHaveLength(1);
+    // With a place for the line, the thickness is on it and off the floor.
+    expect(inside(free, "150")).toEqual([]);
+    expect(thicknessLine(scene(free))).toEqual(["Wall thickness: exterior 300 · interior 100, 150"]);
     // `dims auto all` draws no walls chain, so every thickness keeps its figure there.
     expect(
       figuresOf(BAR.replace("dims auto walls", "dims auto all"))
@@ -171,7 +176,7 @@ describe("`dims auto walls`: a walls chain on each facade", () => {
     // clause voids whole: it is no run of the drawing, so a|c is the only straight 100 wall, and the
     // warning says so. Offered as the next-longest run, the voided boundary would turn that into
     // "nor the next longest" (its own opening covers its whole span, so no figure would stand on it).
-    const src = `plan "N" {
+    const src = noLine(`plan "N" {
   units mm
   paper A3 landscape
   scale 1:100
@@ -182,7 +187,7 @@ describe("`dims auto walls`: a walls chain on each facade", () => {
   walls from rooms exterior 300 partition 100 {
     open between a and b
   }
-}`;
+}`);
     const unplaced = lint(src).filter((d) => d.code === "W_DIM_THICKNESS_UNPLACED");
     expect(unplaced).toHaveLength(1);
     expect(unplaced[0]!.message).toContain(

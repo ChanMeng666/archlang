@@ -272,6 +272,14 @@ export function labelBox(prim: ScenePrim): BBox | null {
   return w > b.w ? { x: b.x + (b.w - w) / 2, y: b.y, w, h: b.h } : b;
 }
 
+/**
+ * A drawn node as an obstacle to a label: its {@link primBBox}, but the line of wall thicknesses (card
+ * RM9.621, the one text on the dimension layer that is `marginInk`) at the width it draws, since
+ * `sheet text` may word it in Chinese, which draws past the estimate.
+ */
+export const obstacleBox = (n: SceneNode): BBox | null =>
+  n.layer === "dims" && n.marginInk ? labelBox(n.prim) : primBBox(n.prim);
+
 /** Bounding box of a point set (empty → null). */
 function bboxOfPoints(pts: readonly Point[]): BBox | null {
   if (pts.length === 0) return null;
@@ -1093,7 +1101,7 @@ function relocate(
     if (own.has(i) && !(n.layer === "furniture" && n.prim.t === "text")) continue;
     if (underLabels(n)) continue;
     pay(primReads(n.prim));
-    const b = primBBox(n.prim);
+    const b = obstacleBox(n);
     if (b) obstacleList.push(inflate(b, clear));
   }
 
