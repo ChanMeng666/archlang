@@ -221,9 +221,14 @@ function codesRaisedBy(example: string): string[] {
 }
 
 suite("error catalog — examples in context", () => {
+  const errorCodes = (body: string) =>
+    compile(wrap(body), { world: WORLD })
+      .diagnostics.filter((d) => d.severity === "error")
+      .map((d) => d.code);
+
   it("the suggested package spec resolves the named file and binds its component", () => {
     const entry = ERROR_CATALOG.E_IMPORT_BAD_SPEC!;
-    expect(compile(wrap(entry.example), { world: WORLD }).errors.map((e) => e.code)).toEqual([entry.code]);
+    expect(errorCodes(entry.example)).toEqual([entry.code]);
     expect(entry.fix).toContain('"@local/name:1.0.0"');
     expect(entry.fix).toContain("@local/name/1.0.0/index.arch");
     const repaired = wrap(`${entry.fixed}\na()`);
@@ -232,7 +237,7 @@ suite("error catalog — examples in context", () => {
   });
 
   it.each(["E_SITE_BOUNDARY_DEGENERATE", "E_STRIP_SIZE"])("%s gets past the parser", (code) => {
-    expect(compile(wrap(ERROR_CATALOG[code]!.example)).errors.map((e) => e.code)).toEqual([code]);
+    expect(errorCodes(ERROR_CATALOG[code]!.example)).toEqual([code]);
   });
 
   it.each(["bath", "store"])("the suggested door to the %s clears the intent violation", (room) => {
@@ -268,7 +273,7 @@ suite("error catalog — examples in context", () => {
     const single = describe(wrap(`datum level 2 level 2 { ${room} }`));
     expect(single.diagnostics).toEqual([]);
     expect(single.levels?.map((l) => [l.level, l.heights?.elevation])).toEqual([[2, 0]]);
-    expect(compile(wrap(`datum level 2 ${room}`)).errors.map((e) => e.code)).toEqual(["E_DATUM_LEVEL"]);
+    expect(errorCodes(`datum level 2 ${room}`)).toEqual(["E_DATUM_LEVEL"]);
   });
 });
 
