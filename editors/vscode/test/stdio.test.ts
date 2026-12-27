@@ -8,7 +8,7 @@
  * (F3) a bundle that inlined a STALE core.
  *
  * Transport: the extension itself launches the server over node-IPC, but
- * `createConnection(ProposedFeatures.all)` picks its transport off `argv`, so the
+ * `createConnection()` picks its transport off `argv`, so the
  * same bundle answers `--stdio` with no source change. That is what makes it
  * drivable from a test — spawn it, and speak LSP over its stdin/stdout with
  * `vscode-languageserver-protocol`'s stream reader/writer.
@@ -33,13 +33,12 @@ import {
   CompletionRequest,
   DidCloseTextDocumentNotification,
   DidChangeConfigurationNotification,
+  DidChangeTextDocumentNotification,
   DidOpenTextDocumentNotification,
   ExitNotification,
   HoverRequest,
   InitializeRequest,
   InitializedNotification,
-  InlineCompletionRequest,
-  InlineCompletionTriggerKind,
   PublishDiagnosticsNotification,
   ShutdownRequest,
   type PublishDiagnosticsParams,
@@ -140,7 +139,6 @@ describe("LSP server bundle — stdio round trip", () => {
         died,
       ]);
       expect(init.capabilities.hoverProvider).toBe(true);
-      expect(init.capabilities.inlineCompletionProvider).toBeUndefined();
       expect(init.capabilities.codeActionProvider).toEqual({ codeActionKinds: ["quickfix"] });
       expect(init.serverInfo).toEqual({ name: "archlang-language-server", version: resolvedCoreVersion() });
 
@@ -156,6 +154,7 @@ describe("LSP server bundle — stdio round trip", () => {
       // 3. the diagnostic arrives, catalogued, on the offending line.
       const diags = await Promise.race([published, died]);
       expect(diags.uri).toBe(DOC_URI);
+      expect(diags.version).toBe(1);
       const err = diags.diagnostics.find((d) => d.code === "E_ROOM_SIZE");
       expect(err, `no E_ROOM_SIZE in ${JSON.stringify(diags.diagnostics)}`).toBeDefined();
       expect(err!.severity).toBe(1); // DiagnosticSeverity.Error
@@ -179,7 +178,7 @@ describe("LSP server bundle — stdio round trip", () => {
         connection.onNotification(PublishDiagnosticsNotification.type, resolve);
       });
       connection.sendNotification(DidCloseTextDocumentNotification.type, { textDocument: { uri: DOC_URI } });
-      expect(await Promise.race([cleared, died])).toEqual({ uri: DOC_URI, diagnostics: [] });
+      expect(await Promise.race([cleared, died])).toEqual({ uri: DOC_URI, version: 1, diagnostics: [] });
 
       // 5. an orderly shutdown — the process must end on its own.
       await Promise.race([connection.sendRequest(ShutdownRequest.type, undefined), died]);
@@ -245,13 +244,12 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
       });
       connection.listen();
       // The setting starts OFF: only the compile's diagnostics are published.
-      const init = await Promise.race([
+      await Promise.race([
         connection.sendRequest(InitializeRequest.type, {
           processId: process.pid,
           rootUri: null,
           capabilities: {
             textDocument: {
-              inlineCompletion: {},
               publishDiagnostics: { codeDescriptionSupport: true, dataSupport: true },
             },
           },
@@ -259,7 +257,6 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
         }),
         died,
       ]);
-      expect(init.capabilities.inlineCompletionProvider).toBe(true);
       connection.sendNotification(InitializedNotification.type, {});
       connection.sendNotification(DidOpenTextDocumentNotification.type, {
         textDocument: { uri: DOC_URI, languageId: "arch", version: 1, text: UNREACHED },
@@ -326,24 +323,6 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
       const labels = (Array.isArray(items) ? items : (items?.items ?? [])).map((i) => i.label);
       expect(labels).toEqual(["living", "hall"]);
 
-      // A unique prefix is also available inline, on the wire.
-      const textDocument = { uri: `${DOC_URI}.inline.arch` };
-      connection.sendNotification(DidOpenTextDocumentNotification.type, {
-        textDocument: { ...textDocument, languageId: "arch", version: 1, text: typed + "li" },
-      });
-      await next();
-      const inline = await Promise.race([
-        connection.sendRequest(InlineCompletionRequest.type, {
-          textDocument,
-          position: { line: 4, character: 17 },
-          context: { triggerKind: InlineCompletionTriggerKind.Automatic },
-        }),
-        died,
-      ]);
-      expect(inline).toEqual([
-        { insertText: "living", range: { start: { line: 4, character: 15 }, end: { line: 4, character: 17 } } },
-      ]);
-
       // An echoed diagnostic is client input. The current source alone decides the edit.
       const door = { uri: `${DOC_URI}.door.arch` };
       const text =
@@ -351,7 +330,9 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
       connection.sendNotification(DidOpenTextDocumentNotification.type, {
         textDocument: { ...door, languageId: "arch", version: 1, text },
       });
-      const marker = (await next()).diagnostics.find((d) => d.code === "W_DOOR_OFF_WALL")!;
+      const published = await next();
+      expect(published.version).toBe(1);
+      const marker = published.diagnostics.find((d) => d.code === "W_DOOR_OFF_WALL")!;
       expect(marker.data).toMatchObject({ fixes: [{ fixId: "door-off-wall" }] });
       const actions = await Promise.race([
         connection.sendRequest(CodeActionRequest.type, {
@@ -368,6 +349,19 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
           edit: { changes: { [door.uri]: [{ newText: expect.stringContaining("on w1 at") }] } },
         },
       ]);
+
+      // After a change, both the version and the UTF-16 offsets must describe the edited source.
+      const start = { line: 0, character: 0 };
+      const prefix = "# 🏠\n";
+      connection.sendNotification(DidChangeTextDocumentNotification.type, {
+        textDocument: { ...door, version: 8 },
+        contentChanges: [{ range: { start, end: start }, text: prefix }],
+      });
+      const changed = await next();
+      expect(changed.version).toBe(8);
+      expect(changed.diagnostics.find((d) => d.code === "W_DOOR_OFF_WALL")?.data).toMatchObject({
+        fixes: [{ edits: [{ span: { start: (prefix + text).indexOf("door id=d") } }] }],
+      });
 
       await Promise.race([connection.sendRequest(ShutdownRequest.type, undefined), died]);
       connection.sendNotification(ExitNotification.type);

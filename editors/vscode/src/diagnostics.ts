@@ -85,19 +85,22 @@ function publishableFixes(documentLength: number) {
   let items = 1024;
   let units = 32_768;
   return (fixes: Fixes): boolean => {
-    if (fixes.length > items || units < 0) return false;
-    items -= fixes.length;
+    // A rejected group leaves both allowances available to later diagnostics.
+    let groupItems = fixes.length;
+    let groupUnits = 0;
+    if (groupItems > items) return false;
     for (const fix of fixes) {
-      if (fix.file !== undefined || !fix.edits.length || fix.edits.length > items) return false;
-      items -= fix.edits.length;
-      units -= fix.title.length + (fix.fixId?.length ?? 0);
-      if (units < 0) return false;
+      groupItems += fix.edits.length;
+      groupUnits += fix.title.length + (fix.fixId?.length ?? 0);
+      if (fix.file !== undefined || !fix.edits.length || groupItems > items || groupUnits > units) return false;
       for (const { span, newText } of fix.edits) {
-        if (!(span.start >= 0 && span.start <= span.end && span.end <= documentLength)) return false;
-        units -= newText.length;
-        if (units < 0) return false;
+        groupUnits += newText.length;
+        if (groupUnits > units || !(span.start >= 0 && span.start <= span.end && span.end <= documentLength))
+          return false;
       }
     }
+    items -= groupItems;
+    units -= groupUnits;
     return true;
   };
 }

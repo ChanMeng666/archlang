@@ -26,8 +26,6 @@ function startClient(context: ExtensionContext): void {
     synchronize: { configurationSection: "archlang" },
   };
   client = new LanguageClient("archlang", "ArchLang Language Server", serverOptions, clientOptions);
-  // The 9.x client ships inline completion as its one proposed feature. Register before initialize.
-  client.registerProposedFeatures();
   void client.start();
 }
 

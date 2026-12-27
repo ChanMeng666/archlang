@@ -19,7 +19,6 @@ import {
   CodeActionKind,
   CodeActionTriggerKind,
   CompletionItemKind,
-  InlineCompletionTriggerKind,
   LSPErrorCodes,
   MarkupKind,
   ResponseError,
@@ -28,8 +27,6 @@ import {
   type CompletionItem,
   type Definition,
   type Hover,
-  type InlineCompletionContext,
-  type InlineCompletionItem,
   type Position,
   type Range,
   type ServerCapabilities,
@@ -104,10 +101,6 @@ export const SERVER_CAPABILITIES: ServerCapabilities = {
   codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
 };
 
-export function serverCapabilities(client?: TextDocumentClientCapabilities): ServerCapabilities {
-  return client?.inlineCompletion ? { ...SERVER_CAPABILITIES, inlineCompletionProvider: true } : SERVER_CAPABILITIES;
-}
-
 /**
  * Identity of the diagnostic a core code action was built from. `code + span` is
  * enough: the core builds one action per fix of one diagnostic, and two
@@ -179,14 +172,8 @@ function wantsRefactor(only: readonly string[] | undefined, triggerKind: number 
   return triggerKind === CodeActionTriggerKind.Invoked || asksForRefactor(only);
 }
 
-/** How much of a name to read on either side of the caret, or offer inline. */
+/** How much of a line is read on each side of the caret for the name there. */
 const NAME_REACH = 250;
-
-// Inline requests can follow every keystroke. Bound the extra core analysis, candidate scan
-// and response independently. Larger plans still have the regular completion list.
-const MAX_INLINE_SOURCE = 32_768;
-const MAX_INLINE_CANDIDATES = 1024;
-const MAX_INLINE_MATCHES = 8;
 
 /** The whole dotted name (`s1.landing`) at `offset`: what an accepted completion replaces, since the
  *  editor's own word stops at the dot. Undefined for any other word, which the editor finds itself. */
@@ -210,7 +197,6 @@ export interface Handlers {
   diagnostics(text: string, uri?: string, opts?: { lint?: boolean }): LspDiagnostic[];
   hover(text: string, position: Position): Hover | null;
   completion(text: string, position: Position): CompletionItem[];
-  inlineCompletion(text: string, position: Position, context: InlineCompletionContext): InlineCompletionItem[];
   definition(text: string, uri: string, position: Position): Definition | null;
   /** Null when nothing at `position` can be renamed; a `newName` that cannot stand there, or a
    *  room's or a wall's id whose rename the core refuses, throws the `ResponseError` that carries
@@ -225,7 +211,7 @@ export interface Handlers {
 export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabilities): Handlers {
   const support = client?.publishDiagnostics;
   return {
-    capabilities: serverCapabilities(client),
+    capabilities: SERVER_CAPABILITIES,
 
     diagnostics(text, uri, opts) {
       return lspDiagnostics(core.compile, text, uri, opts?.lint === false ? undefined : core.lint, support);
@@ -251,36 +237,6 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
         detail: c.detail,
         documentation: c.doc,
       }));
-    },
-
-    inlineCompletion(text, position, context) {
-      // A selected popup item would need an extension of its own text with the same range.
-      // We only finish a typed word. Leave the popup alone and avoid a second analysis of big files.
-      if (!client?.inlineCompletion || context.selectedCompletionInfo || text.length > MAX_INLINE_SOURCE) return [];
-      const doc = TextDocument.create("", "arch", 0, text);
-      const offset = doc.offsetAt(position);
-      if (!/[\w.]/.test(text[offset - 1] ?? "") || /[\w.]/.test(text[offset] ?? "")) return [];
-      const end = doc.positionAt(offset);
-      if (end.line !== position.line || end.character !== position.character) return [];
-
-      // Use the core's token, including the dot in `s1.l`. Never eat the rest of a word.
-      let from = offset;
-      const items = core.completion(text, offset, undefined, (start, stop) => {
-        if (stop === offset) from = start;
-      });
-      if (from === offset || offset - from >= NAME_REACH || items.length > MAX_INLINE_CANDIDATES) return [];
-      const prefix = text.slice(from, offset);
-      const automatic = context.triggerKind !== InlineCompletionTriggerKind.Invoked;
-      const range = { start: doc.positionAt(from), end };
-      const matches: InlineCompletionItem[] = [];
-      for (const { label } of items) {
-        if (!label.startsWith(prefix)) continue;
-        // Automatic ghost text must be unambiguous. On explicit invocation allow cycling.
-        if (automatic && (matches.length || label === prefix || label.length > NAME_REACH)) return [];
-        if (label !== prefix && label.length <= NAME_REACH) matches.push({ insertText: label, range });
-        if (matches.length === MAX_INLINE_MATCHES) break;
-      }
-      return matches;
     },
 
     definition(text, uri, position) {

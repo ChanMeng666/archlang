@@ -3,15 +3,16 @@
 import { describe, expect, it } from "vitest";
 import { problems } from "../src/problems.js";
 
-type Diagnostic = Parameters<Parameters<typeof problems>[2]>[0]["diagnostics"][number];
+type Publication = Parameters<Parameters<typeof problems>[2]>[0];
+type Diagnostic = Publication["diagnostics"][number];
 
 const A = "file:///a.arch";
-const doc = (text: string) => ({ uri: A, getText: () => text });
+const doc = (text: string) => ({ uri: A, version: 1, getText: () => text });
 
 /** A list whose check is still loading until `loaded` is called. */
 function pending() {
   const open = new Map<string, ReturnType<typeof doc>>();
-  const sent: string[][] = [];
+  const sent: Publication[] = [];
   let loaded = (): void => {};
   const check = new Promise<(text: string) => Diagnostic[]>((resolve) => {
     loaded = () => resolve((text) => [{ message: text } as Diagnostic]);
@@ -19,10 +20,22 @@ function pending() {
   const list = problems(
     open,
     () => check,
-    (p) => sent.push(p.diagnostics.map((d) => String(d.message))),
+    (p) => sent.push(p),
   );
   return { open, sent, list, loaded: () => loaded() };
 }
+
+it("publishes the version of the text read after the checker loads", async () => {
+  const { open, sent, list, loaded } = pending();
+  const current = doc("first");
+  open.set(A, current);
+  const late = list.publish(current);
+  current.version = 7;
+  current.getText = () => "edited";
+  loaded();
+  await late;
+  expect(sent).toEqual([{ uri: A, version: 7, diagnostics: [{ message: "edited" }] }]);
+});
 
 describe("the problems of a closed document", () => {
   it("a check that ends after the close sends nothing", async () => {
@@ -34,7 +47,7 @@ describe("the problems of a closed document", () => {
     list.clear(first);
     loaded();
     await late;
-    expect(sent).toEqual([[]]);
+    expect(sent).toEqual([{ uri: A, version: 1, diagnostics: [] }]);
   });
 
   it("nor does it answer for the document opened again", async () => {
@@ -47,6 +60,9 @@ describe("the problems of a closed document", () => {
     const again = list.publish(second);
     loaded();
     await Promise.all([late, again]);
-    expect(sent).toEqual([[], ["second"]]);
+    expect(sent).toEqual([
+      { uri: A, version: 1, diagnostics: [] },
+      { uri: A, version: 1, diagnostics: [{ message: "second" }] },
+    ]);
   });
 });

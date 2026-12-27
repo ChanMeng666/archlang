@@ -1,7 +1,9 @@
 /**
- * ArchLang language server (LSP). Publishes diagnostics and provides hover,
- * completion, go-to-definition, rename, formatting, and signature help for open .arch
- * documents. Runs as a separate Node process spawned by the extension client
+ * ArchLang language server (LSP). Publishes versioned compiler and lint diagnostics
+ * with optional links and fix data for open .arch documents. Provides hover,
+ * completion, go-to-definition, rename, formatting, signature help, quick fixes
+ * and explicitly requested refactorings.
+ * Runs as a separate Node process spawned by the extension client
  * (node-IPC), and also speaks `--stdio` — `createConnection` picks the transport
  * off argv, which is what lets an integration test drive the real bundle.
  *
@@ -13,13 +15,12 @@
 import {
   createConnection,
   TextDocuments,
-  ProposedFeatures,
   type InitializeResult,
   type TextDocumentClientCapabilities,
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { problems } from "./problems.js";
-import { createHandlers, serverCapabilities, type Handlers } from "./handlers.js";
+import { createHandlers, SERVER_CAPABILITIES, type Handlers } from "./handlers.js";
 
 /**
  * The core version esbuild bundled into this file, injected by `esbuild.mjs` as
@@ -42,7 +43,7 @@ function getHandlers(): Promise<Handlers> {
   return handlers;
 }
 
-const connection = createConnection(ProposedFeatures.all);
+const connection = createConnection();
 const documents = new TextDocuments(TextDocument);
 
 /**
@@ -54,14 +55,14 @@ const documents = new TextDocuments(TextDocument);
 let lintEnabled = true;
 const lintSetting = (v: unknown): boolean => v !== false;
 
-// Synchronous on purpose: capabilities depend only on the client, so the
+// Synchronous on purpose: the capabilities are a static declaration, so the
 // handshake never waits on the core's dynamic import.
 connection.onInitialize((params): InitializeResult => {
   client = params.capabilities.textDocument;
   const opts = params.initializationOptions as { lint?: unknown } | undefined;
   lintEnabled = lintSetting(opts?.lint);
   return {
-    capabilities: serverCapabilities(client),
+    capabilities: SERVER_CAPABILITIES,
     serverInfo: { name: "archlang-language-server", version: ARCHLANG_CORE_VERSION },
   };
 });
@@ -101,12 +102,6 @@ async function withDoc<T>(uri: string, fallback: T, fn: (h: Handlers, text: stri
 connection.onHover((p) => withDoc(p.textDocument.uri, null, (h, t) => h.hover(t, p.position)));
 
 connection.onCompletion((p) => withDoc(p.textDocument.uri, [], (h, t) => h.completion(t, p.position)));
-
-connection.languages.inlineCompletion.on((p, token) =>
-  withDoc(p.textDocument.uri, [], (h, t) =>
-    token.isCancellationRequested ? [] : h.inlineCompletion(t, p.position, p.context),
-  ),
-);
 
 connection.onDefinition((p) =>
   withDoc(p.textDocument.uri, null, (h, t) => h.definition(t, p.textDocument.uri, p.position)),

@@ -14,15 +14,13 @@
  *      the core `applyFixes` contract (AGENTS.md: "a diagnostic's span is not
  *      always in the file you compiled").
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as archlang from "@chanmeng666/archlang";
-import {
-  CodeActionTriggerKind,
-  CompletionItemKind,
-  DiagnosticSeverity,
-  InlineCompletionTriggerKind,
-} from "vscode-languageserver-protocol";
-import { offsetToPosition } from "../src/diagnostics.js";
+import { CodeActionTriggerKind, CompletionItemKind, DiagnosticSeverity } from "vscode-languageserver-protocol";
+// @ts-expect-error The site's .mjs helper has no type declarations.
+import { slugify } from "../../../docs-site/link-rewrite.mjs";
+import { codeDescription, offsetToPosition } from "../src/diagnostics.js";
 import { COMPLETION_KIND, createHandlers, type CoreCodeAction, type CoreLsp } from "../src/handlers.js";
 
 const { COMPLETION_KINDS } = archlang;
@@ -424,74 +422,6 @@ describe("signatureHelp", () => {
   });
 });
 
-describe("inline completion (AF19)", () => {
-  const inline = createHandlers(archlang, { inlineCompletion: {} });
-  const automatic = { triggerKind: InlineCompletionTriggerKind.Automatic };
-  const invoked = { triggerKind: InlineCompletionTriggerKind.Invoked };
-  const atEnd = (text: string) => inline.inlineCompletion(text, pos(text, text.length), automatic);
-
-  it("only advertises and answers an opted-in request, replacing a whole dotted id", () => {
-    const text =
-      'plan "家🏠" {\r\n  stair id=s1 at (0,0) size 1000x3000 dir up\r\n  landing at (0,0) size 1000x1000\r\n  door id=d at (0,0) width 900 on s1.l';
-    const end = pos(text, text.length);
-    expect(h.capabilities.inlineCompletionProvider).toBeUndefined();
-    expect(h.inlineCompletion(text, end, invoked)).toEqual([]);
-    expect(inline.capabilities.inlineCompletionProvider).toBe(true);
-    expect(atEnd(text)).toEqual([
-      { insertText: "s1.landing", range: { start: { line: 3, character: end.character - 4 }, end } },
-    ]);
-  });
-
-  it("offers only an unambiguous extension automatically and cycles through visible rooms on request", () => {
-    const text = `plan "家" {
-      level 0 { room id=library at (0,0) size 2000x3000 }
-      level 1 {
-        room id=living at (0,0) size 4000x3000 label ""
-        room id=linen at (4000,0) size 2000x3000
-        door between li`;
-    expect(atEnd(text)).toEqual([]);
-    expect(inline.inlineCompletion(text, pos(text, text.length), invoked).map((i) => i.insertText)).toEqual([
-      "living",
-      "linen",
-    ]);
-    expect(atEnd(text + "v").map((i) => i.insertText)).toEqual(["living"]);
-    expect(atEnd(text + "ving")).toEqual([]);
-  });
-
-  it("leaves a popup selection, suffix, comment, literal or blank alone", () => {
-    const text = 'plan "🏠" { furnit';
-    const end = pos(text, text.length);
-    const range = { start: { line: 0, character: 12 }, end };
-    expect(atEnd(text)).toEqual([{ insertText: "furniture", range }]);
-    expect(
-      inline.inlineCompletion(text, end, { ...invoked, selectedCompletionInfo: { range, text: "furniture" } }),
-    ).toEqual([]);
-    expect(inline.inlineCompletion(text + "ure", end, invoked)).toEqual([]);
-    for (const tail of ["# furnit", 'room at (0,0) size 1000x1000 label "furnit', " "])
-      expect(atEnd('plan "X" { ' + tail)).toEqual([]);
-  });
-
-  it("bounds both the document analysis and candidate scan before suggesting text", () => {
-    const text = "li".padStart(32_768);
-    const end = { line: 0, character: text.length };
-    const suggest = (count: number) =>
-      createHandlers(
-        stubCore({
-          completion: (_text, offset, _registry, word) => {
-            word!(offset - 2, offset);
-            return Array.from({ length: count }, (_, i) => ({ label: `li${i}`, kind: "variable" as const }));
-          },
-        }),
-        { inlineCompletion: {} },
-      );
-    expect(suggest(1024).inlineCompletion(text, end, invoked)).toHaveLength(8);
-    expect(suggest(1025).inlineCompletion(text, end, invoked)).toEqual([]);
-    expect(createHandlers(stubCore({}), { inlineCompletion: {} }).inlineCompletion(text + " ", end, invoked)).toEqual(
-      [],
-    );
-  });
-});
-
 // ------------------------------------------------------------------ codeAction
 
 const QUICKFIX_SRC = [
@@ -508,7 +438,19 @@ describe("published diagnostic metadata (AF19)", () => {
   const uri = "file:///p.arch";
   const linked = createHandlers(archlang, { publishDiagnostics: { codeDescriptionSupport: true } });
 
-  it("links the published code and the quick fix to the site's actual heading, independently of data", () => {
+  it("links every error and warning heading to its VitePress anchor", () => {
+    const catalog = readFileSync(new URL("../../../docs/error-codes.md", import.meta.url), "utf8");
+    const codes = [...catalog.matchAll(/^## (.+)$/gm)].map((match) => match[1]!);
+    expect(codes.length).toBeGreaterThanOrEqual(335);
+    expect(new Set(codes).size).toBe(codes.length);
+    for (const code of codes) {
+      expect(codeDescription(code, { codeDescriptionSupport: true }), code).toEqual({
+        href: `https://archlang.uk/errors#${slugify(code)}`,
+      });
+    }
+  });
+
+  it("links the published code and the quick fix to the same heading, independently of data", () => {
     const door = linked.diagnostics(QUICKFIX_SRC, uri).find((d) => d.code === "W_DOOR_OFF_WALL")!;
     const link = { href: "https://archlang.uk/errors#w-door-off-wall" };
     expect(door.codeDescription).toEqual(link);
@@ -582,6 +524,25 @@ describe("published diagnostic metadata (AF19)", () => {
       { fixes: [fix] },
     ).map((d) => d.data);
     expect(data).toEqual([undefined, undefined, undefined, { fixes: [fix] }]);
+  });
+
+  it("charges only accepted groups, even when the last alternative is rejected", () => {
+    const ten = { fixes: [{ ...fix, edits: [{ ...edit, newText: "0123456789" }] }] };
+    const huge = { fixes: [{ ...fix, edits: [{ ...edit, newText: "x".repeat(32_769) }] }] };
+    expect(publish(huge, ten).map((d) => d.data)).toEqual([undefined, ten]);
+
+    const allItems = { fixes: [{ ...fix, edits: Array(1023).fill(edit) }] };
+    const allText = { fixes: [{ ...fix, title: "x".repeat(32_767) }] };
+    for (const last of [
+      { ...fix, edits: Array(1022).fill(edit) },
+      { ...fix, fixId: "x".repeat(32_768) },
+      { ...fix, file: "elsewhere.arch" },
+      { ...fix, edits: [edit, { ...edit, span: { start: 0, end: 2 } }] },
+    ]) {
+      const rejected = { fixes: [fix, last] };
+      expect(publish(rejected, allItems).map((d) => d.data)).toEqual([undefined, allItems]);
+      expect(publish(rejected, allText).map((d) => d.data)).toEqual([undefined, allText]);
+    }
   });
 
   it("limits alternatives, edits and text across one publication without truncating an edit", () => {
