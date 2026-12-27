@@ -118,6 +118,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `arch fmt` preserves a blank line between standalone comments and before the following statement, including above the plan header. Consecutive blank lines there become one.
 - Plan JSON now explains that a zero or non-finite scale on paper triggers automatic fitting on import.
 - In the repository only: the window examples measure both DXF glazing lines and the wall gap separately. The projecting sill no longer inflates the width.
+- `batch --error-svg` still writes the error card but reports the broken input and exits 2. `compile --from-json --error-svg` can draw a card for invalid Plan JSON. PNG cards, streamed previews and PNG/PDF batches report missing glyphs. Separate storey exports identify the affected levels and oversized PNG exports suggest a width for the whole set.
+- `watch` rejects unknown formats and conflicting JSON streams before watching, and `--quiet` hides its banner. Rendering commands reject JSON and drawing output sharing stdout, including `/dev/stdout` and `/dev/fd/1`. Installer output and the `md -o -` summary go to stderr. Markdown image links escape spaces, parentheses and URL fragments in file names.
 
 ## [1.80.0] - 2026-12-27
 
