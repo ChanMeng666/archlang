@@ -2,32 +2,30 @@
  * `fix --refactor relative-room:<id>` (AF16). Only the CLI proposes this edit. AF17 owns
  * the clause and its exact span. Its hints choose one reference, so a writer also has to
  * check for a second one. The proof below allows exactly three changes in the default
- * summary, and no movement of diagnostic spans, even by the length of the edit.
+ * summary, and no movement of diagnostic spans, even by the length of the edit. The step meter
+ * pays for each row searched, copied or compared. Each AF17 reading has its own budget.
  */
 import type { AnalyzeOptions } from "../analyze.js";
 import { indexStatements } from "../analyze/depends.js";
-import { indexProvenance, type ProvenanceIndex, provenanceFacts } from "../analyze/placement-written.js";
-import { AXIS_ALIGNS, REL_DIR_AXIS, REL_DIRS } from "../ast.js";
+import { indexProvenance, provenanceFacts } from "../analyze/placement-written.js";
 import { compileUncached } from "../compile-uncached.js";
 import { describe } from "../describe-full.js";
 import type { SceneSummary } from "../describe/types.js";
 import { offsetToLineCol } from "../diagnostics.js";
-import { chargeSteps, withStepMeter } from "../expr.js";
+import { chargeSteps, withoutStepMeter, withStepMeter } from "../expr.js";
 import { MODULE_CAP_BYTES, utf8ByteLength } from "../input-limit.js";
-import type { ResolvedPlan, RRoom } from "../ir.js";
+import { parseRefactor } from "../index.js";
 import { isLexWord } from "../lex-word.js";
 import { lint } from "../lint.js";
 import {
   drawingDifference,
   firstDifference,
-  parseRefactor,
   type RefactorDifference,
   type RefactorDone,
   type RefactorEdit,
   type RefactorRefusal,
   refuse,
 } from "../refactor.js";
-import { relativeAt } from "../rel-place.js";
 import { resolvePlan } from "../resolve-full.js";
 
 type RoomDone = Omit<RefactorDone, "kind"> & { kind: "relative-room" };
@@ -41,42 +39,14 @@ export function parseFixRefactor(spec: string) {
   return { kind, name } as const;
 }
 
-/** One target only. As in AF17, a reference must be a named rectangle in scope before
- * the target. Test distinct rooms, not alignments (equal heights can give all three). */
-function anotherReference(ir: ResolvedPlan, index: ProvenanceIndex, room: RRoom, chosen: string): boolean {
-  const branch = index.site(room.span, undefined)?.branch;
-  for (const ref of ir.elements) {
-    if (ref === room) break;
-    if (
-      ref.kind !== "room" ||
-      ref.id === chosen ||
-      !ref._idAuthored ||
-      ref._instance !== undefined ||
-      ref._file !== undefined ||
-      ref.poly ||
-      ref.circle ||
-      ref.edges
-    )
-      continue;
-    const site = index.site(ref.span, undefined);
-    if (!site?.plain || site.stmt.kind !== "room" || (site.branch !== 0 && site.branch !== branch)) continue;
-    for (const dir of REL_DIRS)
-      for (const align of AXIS_ALIGNS[REL_DIR_AXIS[dir]]) {
-        const at = relativeAt(dir, ref, room.size, 0, align);
-        if (at.x === room.at.x && at.y === room.at.y) return true;
-      }
-  }
-  return false;
-}
-
 function placement(source: string, name: string, opts: AnalyzeOptions): RefactorEdit | RefactorRefusal {
-  const { ir, plan, levels } = resolvePlan(source, opts);
+  const { ir, plan, levels } = withoutStepMeter(() => resolvePlan(source, opts));
   if (!ir || !plan) return refuse("unsupported-shape", "could not resolve the room's placement");
   if (levels.length) return refuse("unsupported-shape", "relative-room does not edit plans with level blocks");
   const index = indexProvenance(plan, indexStatements(plan, opts.plugins), source);
   const facts = provenanceFacts(ir, index);
   if (facts.omitted) return refuse("too-large", "the placement facts are incomplete (step budget)");
-  chargeSteps(facts.elements.length + (facts.hints?.length ?? 0) + ir.elements.length * 14);
+  chargeSteps(facts.elements.length + (facts.hints?.length ?? 0));
   const row = facts.elements.find((e) => e.kind === "room" && e.id === name);
   if (!row) return refuse("unknown-name", "no room has that id in the resolved plan");
   if (row.instance || row.component || row.file || row.loops)
@@ -85,8 +55,19 @@ function placement(source: string, name: string, opts: AnalyzeOptions): Refactor
   const hint = facts.hints?.find((h) => h.id === name);
   if (!hint)
     return refuse("no-place", "no exact gap-free alignment with an earlier named rectangle was proved for this room");
-  const room = ir.elements.find((e): e is RRoom => e.kind === "room" && e.id === name);
-  if (!room || anotherReference(ir, index, room, hint.to))
+  // Ask AF17 once more with only the chosen statement hidden. Leave the resolved
+  // rooms and their reference chains intact: a neighbour depending on this room is
+  // not an alternative, nor is a different alignment against the same room.
+  const others = provenanceFacts(ir, {
+    ...index,
+    site(span, file) {
+      const site = index.site(span, file);
+      return site?.plain && site.stmt.kind === "room" && site.stmt.id === hint.to ? undefined : site;
+    },
+  });
+  if (others.omitted) return refuse("too-large", "could not rule out other placements within the step budget");
+  chargeSteps(others.hints?.length ?? 0);
+  if (others.hints?.some((h) => h.id === name))
     return refuse("ambiguous-occurrences", "more than one reference room gives this placement");
   const [start, end] = hint.replaces;
   if (/[\r\n#]/.test(source.slice(start, end)))
@@ -102,16 +83,16 @@ export function roomSummaryDifference(
   name: string,
 ): RefactorDifference | undefined {
   const { rooms, elements } = before.freedom;
+  chargeSteps(elements.length * 2); // The search and the copy below.
   const i = elements.findIndex((e) => e.kind === "room" && e.id === name);
   const target = elements[i];
-  if (!target || target.placement !== "absolute" || rooms.absolute < 1)
+  if (target?.placement !== "absolute" || rooms.absolute < 1)
     return {
       surface: "describe",
       path: ".freedom.elements",
       before: target?.placement ?? "missing",
       after: "expected an absolute room",
     };
-  chargeSteps(elements.length);
   const expected = elements.slice();
   expected[i] = { ...target, placement: "relational" };
   const freedom = {
@@ -156,9 +137,16 @@ export function relativeRoom(
   const proof = withStepMeter(proposal.used, (): RefactorDifference | undefined => {
     const drawing = drawingDifference(original, twin);
     if (drawing) return drawing;
-    const summary = roomSummaryDifference(describe(source, opts), describe(candidate, opts), name);
+    const summary = roomSummaryDifference(
+      withoutStepMeter(() => describe(source, opts)),
+      withoutStepMeter(() => describe(candidate, opts)),
+      name,
+    );
     if (summary) return summary;
-    const warnings = firstDifference(lint(source, opts), lint(candidate, opts));
+    const warnings = firstDifference(
+      withoutStepMeter(() => lint(source, opts)),
+      withoutStepMeter(() => lint(candidate, opts)),
+    );
     if (warnings) return { surface: "lint", ...warnings };
     const diagnostics = firstDifference(original.diagnostics, twin.diagnostics);
     return diagnostics && { surface: "diagnostics", ...diagnostics };

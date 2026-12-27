@@ -456,6 +456,12 @@ function fixRefactor(
     if (args[flag]) return usageErrorFor(io, "fix", `--${flag} chooses among fixes; --refactor applies none`);
   const request = parseFixRefactor(args.refactor ?? "");
   if ("error" in request) return usageErrorFor(io, "fix", `--refactor: ${request.error}`);
+  const target = args.o ?? input;
+  if (request.kind === "relative-room") {
+    if (args._.length !== 1) return usageErrorFor(io, "fix", "relative-room takes exactly one input file");
+    if (target === "-" && args.backup)
+      return usageErrorFor(io, "fix", "--backup needs a file to back up, but the target is stdout");
+  }
   const { source } = read;
   const r =
     request.kind === "relative-room"
@@ -495,8 +501,8 @@ function fixRefactor(
     return EXIT.USER;
   }
 
-  const target = args.o ?? (input === "-" ? "-" : input);
-  const wrote = !args.dryRun;
+  // With JSON on stdout and no file target the caller receives only the diff.
+  const wrote = !args.dryRun && !(r.kind === "relative-room" && target === "-" && args.json);
   const from = `a/${input === "-" ? "stdin" : input}`;
   const to = `b/${target === "-" ? "stdout" : target}`;
   const diff =

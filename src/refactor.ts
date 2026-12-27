@@ -16,13 +16,15 @@
  * {@link MODULE_CAP_BYTES} bounds, and in the modules it imports, each read once however many names
  * import it; the value of an inlined `let` is compared once per read, which the cap on the rewritten
  * text bounds. The proof is two compiles, two `describe()`s and two `lint()`s, each under its own step
- * and drawing budgets.
+ * and drawing budgets. The CLI's strict comparison charges its step meter for each item
+ * pushed onto the comparison stack. The let refactorings still map spans through their edits.
  */
 import type { AnalyzeOptions } from "./analyze.js";
 import type { LetNode, PlanNode, Statement } from "./ast.js";
 import { compileUncached } from "./compile-uncached.js";
 import { describe as describePlan } from "./describe-full.js";
 import type { Diagnostic } from "./diagnostics.js";
+import { chargeSteps } from "./expr.js";
 import { KEYWORDS } from "./grammar/tokens.js";
 import { link } from "./import.js";
 import { MODULE_CAP_BYTES, utf8ByteLength } from "./input-limit.js";
@@ -647,6 +649,8 @@ export function firstDifference(
     }
     if (Array.isArray(a) || Array.isArray(b)) {
       if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return differs();
+      // The CLI's strict comparison pays for every entry before pushing any.
+      if (!moved) chargeSteps(a.length);
       for (let i = a.length - 1; i >= 0; i--) stack.push([a[i], b[i], `${path}[${i}]`, own]);
       continue;
     }
@@ -655,6 +659,7 @@ export function firstDifference(
     const keys = Object.keys(x).filter((k) => x[k] !== undefined);
     const other = Object.keys(y).filter((k) => y[k] !== undefined);
     if (keys.length !== other.length || keys.some((k, i) => k !== other[i])) return differs();
+    if (!moved) chargeSteps(keys.length);
     // A diagnostic raised in an imported file measures its spans there, where nothing moved.
     const here = own && typeof x.file !== "string";
     for (let i = keys.length - 1; i >= 0; i--) {

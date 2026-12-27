@@ -128,12 +128,43 @@ describe("fix --refactor relative-room", () => {
     expect(existsSync(out)).toBe(false);
   });
 
+  it("refuses a shifted describe diagnostic even when the three freedom changes are correct", async () => {
+    const input = readFileSync("test/fixtures/zones-wings.arch", "utf8");
+    const r = await runArch(["fix", "-", "--refactor", "relative-room:gal_a", "--json"], { input });
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      reason: "output-differs",
+      wrote: false,
+      difference: { surface: "describe", path: expect.stringContaining(".diagnostics[0].span.") },
+    });
+  });
+
   it("accepts the same warning when neither span moves", () => {
     const source = plan(pair.replace("3000,0", "3000,         0"));
     expect(lint(source).length).toBeGreaterThan(0);
     const r = relativeRoom(source, "b");
     if (!r.ok) throw new Error(r.message);
     check(source, r.source);
+  });
+
+  it("never treats an earlier room that depends on the target as a second reference", () => {
+    const body = `${a}\n  room id=c right-of b size 2000x3000\n${b.replace("3000,0", "3000,         0")}`;
+    const source = plan(body);
+    const r = relativeRoom(source, "b");
+    if (!r.ok) throw new Error(r.message);
+    expect(r.source).toBe(source.replace("at (3000,         0)", "right-of a align top"));
+    expect(summary(r.source).freedom.rooms).toEqual({ total: 3, absolute: 1, relational: 2, strip: 0 });
+    expect(JSON.stringify(lint(r.source))).toBe(JSON.stringify(lint(source)));
+  });
+
+  it("keeps the original bytes when the file is not valid UTF-8", async () => {
+    const file = join(dir, "invalid.arch");
+    const bytes = Buffer.concat([Buffer.from(good), Buffer.from([35, 255])]);
+    writeFileSync(file, bytes);
+    const r = await runArch(["fix", file, ...fix, "--json"]);
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout)).toMatchObject({ wrote: false, message: expect.stringContaining("UTF-8") });
+    expect(readFileSync(file)).toEqual(bytes);
   });
 
   it("requires each transition and compares the entire remaining freedom report and summary", () => {
@@ -164,8 +195,19 @@ describe("fix --refactor relative-room", () => {
     expect(command.flags.find((f) => f.flag === "--refactor")?.description).toContain("relative-room:<id>");
     for (const spec of ["relative-room", "relative-room:", "relative-room:b@all", "relative-room:b:a"])
       expect((await runArch(["fix", "-", "--refactor", spec], { input: good })).status).toBe(3);
-    for (const flag of ["--unsafe", "--force"])
+    for (const flag of ["--unsafe", "--force", "--backup", "extra.arch"])
       expect((await runArch(["fix", "-", ...fix, flag], { input: good })).status).toBe(3);
+  });
+
+  it("only reports a write when it emits the plan or writes a file", async () => {
+    const data = await runArch(["fix", "-", ...fix, "--json"], { input: good });
+    expect(data.status).toBe(0);
+    expect(JSON.parse(data.stdout)).toMatchObject({ wrote: false, diff: expect.stringContaining("right-of a") });
+    const file = join(dir, "copy.arch");
+    const saved = await runArch(["fix", "-", ...fix, "--json", "-o", file], { input: good });
+    expect(saved.status).toBe(0);
+    expect(JSON.parse(saved.stdout)).toMatchObject({ wrote: true, target: file });
+    expect(readFileSync(file, "utf8")).toBe(good.replace("at (3000,0)", "right-of a align top"));
   });
 
   it("a long unchanged prefix does not enter the diff", async () => {

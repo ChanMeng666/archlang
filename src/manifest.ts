@@ -1026,7 +1026,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         flag: "--refactor",
         arg: "<name>",
         description:
-          "apply `inline-let:<name>`, `extract-let:<name>=<number>[@<line>[:<col>],…|@all]` or `relative-room:<id>` instead of fixes. Refused (exit 2) if SVG, describe() or lint() changes, except for the room's placement and the absolute and relational counts in describe().freedom. Room edits require identical spans",
+          "`inline-let:<name>`, `extract-let:<name>=<number>[@<line>[:<col>],…|@all]` or `relative-room:<id>`. Exit 2 on SVG, describe() or lint() changes except the room placement and two counts in describe().freedom. Room edits keep spans",
       },
       EXPECTED_HASH_FLAG,
       IMPORT_ROOT_FLAG,
