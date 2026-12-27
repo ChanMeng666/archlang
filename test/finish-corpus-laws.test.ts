@@ -2,13 +2,19 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { runArch } from "./helpers/cli.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { compile, finish } from "../src/index.js";
 import { NAMES, overflows, srcOf, world, wroteSheet } from "./helpers/finish-shared.js";
 
 suite("finish — the corpus is not empty", () => {
-  it("reads every shipped example, and most of them have something to add", () => {
+  it("reads every shipped example, and most of them have something to add", async () => {
+    await settleWorkerRpc();
     expect(NAMES.length).toBeGreaterThanOrEqual(30);
-    const changed = NAMES.filter((n) => finish(srcOf(n), { world }).changed);
+    const changed: string[] = [];
+    for (const name of NAMES) {
+      if (finish(srcOf(name), { world }).changed) changed.push(name);
+      await yieldToEventLoop();
+    }
     expect(changed.length).toBeGreaterThan(NAMES.length / 2);
   }, 120000);
 });

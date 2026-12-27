@@ -127,10 +127,11 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
       .filter((u) => u.reason.includes(PARTLY))
       .map((u) => [u.room!, /requires — (.*?) missing/.exec(u.reason)![1]!]);
 
-  it("the agent-UX audit plan: the kitchen/living room's missing worktop and sofa are named; the bedrooms are furnished; the bathroom is silent", () => {
-    const src = readFileSync("test/finish-fixtures/agent-ux-prefinish.arch", "utf8");
-    expect(errorsOf(src)).toEqual([]);
-    for (const r of [finish(src, { only: "furnish" }), finish(src)]) {
+  for (const mode of ["furnish", "full"] as const)
+    it(`the agent-UX audit plan reports the missing worktop and sofa and furnishes the bedrooms (${mode})`, () => {
+      const src = readFileSync("test/finish-fixtures/agent-ux-prefinish.arch", "utf8");
+      expect(errorsOf(src)).toEqual([]);
+      const r = mode === "furnish" ? finish(src, { only: "furnish" }) : finish(src);
       expect([...new Set(r.changes.filter((c) => c.stage === "furnish").map((c) => c.room))]).toEqual([
         "r_bed1",
         "r_bed2",
@@ -149,8 +150,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
         furnitureLines(src).filter((l) => l.includes("in r_live")),
       );
       expect(r.unresolved.some((u) => u.room === "r_bath")).toBe(false);
-    }
-  });
+    });
 
   it("a living room with only a lamp is named; a bedroom with its bed is not; an empty kitchen is furnished", () => {
     const src = `plan "Lamp" {
@@ -195,22 +195,21 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
       `${pieces.map((p) => `  furniture ${p}\n`).join("")}  door id=d_bed`,
     );
 
-  it("a piece of the same family, or one the catalogue says serves the job, counts: no note", () => {
-    for (const [use, pieces] of [
-      ["living", ["couch in r_bed anchor center size 2000x900"]], // the `sofa` family
-      ["living", ["loveseat in r_bed anchor center size 1500x850"]], // serves `sofa`
-      ["bedroom", ["double_bed in r_bed anchor center size 1600x2000"]], // serves `bed`
-      ["bedroom", ["bunk_bed in r_bed anchor center size 1000x2000"]],
-      ["dining", ["table in r_bed anchor center size 1400x900"]], // serves `dining_table`
-      ["office", ["reception_desk in r_bed anchor center size 2400x900"]], // serves `desk`
-      ["bath", ["wc against wall w_bb offset 600 in r_bed", "sink against wall w_bb offset 1600 in r_bed"]],
-      ["wc", ["urinal against wall w_bb offset 600 in r_bed", "basin against wall w_bb offset 1600 in r_bed"]],
-    ] as const) {
+  for (const [use, pieces] of [
+    ["living", ["couch in r_bed anchor center size 2000x900"]], // the `sofa` family
+    ["living", ["loveseat in r_bed anchor center size 1500x850"]], // serves `sofa`
+    ["bedroom", ["double_bed in r_bed anchor center size 1600x2000"]], // serves `bed`
+    ["bedroom", ["bunk_bed in r_bed anchor center size 1000x2000"]],
+    ["dining", ["table in r_bed anchor center size 1400x900"]], // serves `dining_table`
+    ["office", ["reception_desk in r_bed anchor center size 2400x900"]], // serves `desk`
+    ["bath", ["wc against wall w_bb offset 600 in r_bed", "sink against wall w_bb offset 1600 in r_bed"]],
+    ["wc", ["urinal against wall w_bb offset 600 in r_bed", "basin against wall w_bb offset 1600 in r_bed"]],
+  ] as const)
+    it(`${use} accepts ${pieces.join(" + ")} from the same family or serving the same purpose`, () => {
       const src = holding(use, pieces);
       expect(errorsOf(src), pieces.join(" + ")).toEqual([]);
       expect(partly(finish(src, { only: "furnish" })), pieces.join(" + ")).toEqual([]);
-    }
-  });
+    });
 
   it("a `kitchen_sink` is not a basin: the catalogue zones it for the kitchen only", () => {
     const src = holding("bath", [
