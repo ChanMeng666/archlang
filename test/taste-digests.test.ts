@@ -366,6 +366,7 @@
 
 import { describe, expect, it } from "vitest";
 import { LINT_PROFILES, lint, TASTE_PROFILE_NAMES, TASTE_PROFILES, taste } from "../src/index.js";
+import { sha256 } from "./helpers/digest.js";
 import { TASTE_SOURCES, TASTE_WORLD, tasteDigest } from "./helpers/taste-sources.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
@@ -393,7 +394,8 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was b4f029cb)
   ["fe622b2529d756202f873d47876ec9a00c80b7a2581fa0440646550fd9da84e1", "generic", "examples/corner-cafe.arch"],
   // RM9.21 (was 4608a8e2)
-  ["540f143d1530c4d5865f967c72e37508eb64eca7a3e70294fe0b8a176eda5d86", "generic", "examples/courtyard-family.arch"], // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 35e88fb3); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 0f269c26); RM9.613: a door onto a walled-in court is no entrance (was 0f269c26)
+  // RM9.659: R3, R14 and R38 only add the courtyard inference note. Scores are unchanged.
+  ["b2435c5522d2297172231e18c45f3d88437e897d3a64da264a8979de9cbadea4", "generic", "examples/courtyard-family.arch"], // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 35e88fb3); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 0f269c26); RM9.613: a door onto a walled-in court is no entrance (was 0f269c26)
   // RM9.21 (was bf7e7dcc)
   ["c969c4080283f6ad2aa3950bbed15255885ebae47f91229235d52fabf1d57f92", "generic", "examples/courtyard-house.arch"],
   // RM9.21 (was 4129a5ea)
@@ -1903,8 +1905,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "examples/corner-cafe.arch",
   ],
   // RM9.21 (was 685ec467)
+  // RM9.659: R3, R14 and R38 only add the courtyard inference note. Scores are unchanged.
   [
-    "369df2d32469b9ec5bc80369b42d638b2be05a7922c171f9c7124736be8a8629", // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 4965f56b); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was f4579c0d); RM9.613: a door onto a walled-in court is no entrance (was f4579c0d)
+    "6a531b6a8805a05d8bd8d490bc71c2a2800cb0419dc2d20c2ed79b4d924a5e83", // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 4965f56b); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was f4579c0d); RM9.613: a door onto a walled-in court is no entrance (was f4579c0d)
     "cn-residential-advisory",
     "examples/courtyard-family.arch",
   ],
@@ -3537,8 +3540,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "examples/corner-cafe.arch",
   ],
   // RM9.21 (was 391d7309)
+  // RM9.659: R3, R14 and R38 only add the courtyard inference note. Scores are unchanged.
   [
-    "85cd20fadbf3b914ddff8bb7c5b580a7e0b92b00bf7911a0e2200c66728ee4e7", // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 71df2343); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 38446787); RM9.613: a door onto a walled-in court is no entrance (was 38446787)
+    "4cd882145d9019b4da86422c13fa1e57cce2c543a2aaa509d3ef0d2b140f7a64", // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 71df2343); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 38446787); RM9.613: a door onto a walled-in court is no entrance (was 38446787)
     "us-residential-advisory",
     "examples/courtyard-family.arch",
   ],
@@ -5131,6 +5135,28 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
 ];
 
 describe("taste digests", () => {
+  it("recovers all three courtyard-family digests by removing only the R3, R14 and R38 inference note", () => {
+    const source = TASTE_SOURCES.find((s) => s.name === "examples/courtyard-family.arch")!;
+    const note =
+      " Access: courtyard closure inferred from walls because no street or path is drawn. " +
+      "Doors into a closed courtyard are excluded from entrances.";
+    const previous = [
+      ["540f143d1530c4d5865f967c72e37508eb64eca7a3e70294fe0b8a176eda5d86", "generic"],
+      ["369df2d32469b9ec5bc80369b42d638b2be05a7922c171f9c7124736be8a8629", "cn-residential-advisory"],
+      ["85cd20fadbf3b914ddff8bb7c5b580a7e0b92b00bf7911a0e2200c66728ee4e7", "us-residential-advisory"],
+    ] as const;
+    for (const [digest, profile] of previous) {
+      const report = taste(source.src, { profile, world: TASTE_WORLD });
+      const annotated = report.criteria.filter((c) => c.message.endsWith(note));
+      expect(
+        annotated.map((c) => c.id),
+        profile,
+      ).toEqual(["R3", "R14", "R38"]);
+      for (const c of annotated) c.message = c.message.slice(0, -note.length);
+      expect(sha256(JSON.stringify(report)), profile).toBe(digest);
+    }
+  });
+
   it("the table covers every source under every profile but the inheriting one, and nothing else", () => {
     const want = TASTE_PROFILE_NAMES.filter((p) => p !== UK_INHERITS).flatMap((p) =>
       TASTE_SOURCES.map((s) => `${p} ${s.name}`),

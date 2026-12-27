@@ -8,6 +8,7 @@
  * Served by `describe()`'s door (describe-core.ts), whose facts it prints, so no first drawing waits for it
  * (card RM9.627).
  */
+import { closedGroundNote } from "archlang/describe-path";
 import type { DiagnosticJson, SceneSummary } from "archlang";
 
 export interface LlmPromptInput {
@@ -68,6 +69,7 @@ function renderDiagnostics(diagnostics: DiagnosticJson[]): string {
  * no clock, no randomness — so the same plan always yields the same text.
  */
 export function buildLlmPrompt({ source, facts, diagnostics }: LlmPromptInput): string {
+  const note = closedGroundNote(facts);
   return [
     "This is an ArchLang floor plan — a small declarative language that compiles to professional SVG floor plans. Below are the source, the computed semantic facts, and the current compiler diagnostics.",
     "",
@@ -80,7 +82,7 @@ export function buildLlmPrompt({ source, facts, diagnostics }: LlmPromptInput): 
     "```json",
     JSON.stringify(compactFacts(facts), null, 2),
     "```",
-    "",
+    note ? `\n${note}\n` : "",
     "## Diagnostics",
     renderDiagnostics(diagnostics),
     "",

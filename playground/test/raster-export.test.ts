@@ -1,8 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { compile } from "archlang";
+import { planPdf } from "../src/pdf-export.js";
 import { PDF_PICTURE_NOTE, paperSizeMm, picturePageSize } from "../src/picture-pdf.js";
 import { MAX_RASTER_EDGE, rasterSize } from "../src/raster-export.js";
 
 const svgWith = (vb: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}"><g/></svg>`;
+
+it("shows an out-of-range PDF error without trying the missing-glyph picture fallback", async () => {
+  const { scene, svg } = compile(`plan "T" { paper A4 scale 1${"0".repeat(308)}:1 column at (0,0) size 1x1 }`);
+  // The page is refused before pdfkit reads the font.
+  vi.stubGlobal("fetch", async () => new Response(new Uint8Array()));
+  try {
+    await expect(planPdf(scene!, svg)).rejects.toThrow("E_OUT_OF_RANGE");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 describe("rasterSize", () => {
   it("upscales a small plan by at most 2x", () => {

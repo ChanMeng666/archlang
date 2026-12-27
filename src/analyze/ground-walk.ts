@@ -48,6 +48,8 @@ export interface StoreyGround {
   readonly courts: boolean;
   /** Only after a probe actually needed the street reading and it exceeded MAX_GROUND_WORK. */
   readonly closedGroundOmitted?: "budget";
+  /** A door needed the no-route reading, but a wall or floor work limit intervened. */
+  readonly walledCourtsOmitted?: "budget";
   /** Can any ground be closed? `false` spares the caller the question for each door. */
   mayClose(): boolean;
   /**
@@ -165,6 +167,9 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       ...NO_GROUND,
       outdoors,
       courts: true,
+      get walledCourtsOmitted() {
+        return courts?.omitted;
+      },
       mayClose: () => read().any,
       closedAt: (p) => {
         if (!read().any) return undefined;

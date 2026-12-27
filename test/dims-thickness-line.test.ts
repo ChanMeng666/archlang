@@ -182,6 +182,29 @@ suite("the wall-thickness line of `dims auto` (RM9.621)", () => {
     expect(figures(dense)).toEqual(["100", "200"]);
   });
 
+  it("wraps a long translated group only when no position fits it whole (RM9.658)", () => {
+    const inner = Array.from({ length: 5 }, (_, i) => {
+      const y = 700 + i * 700;
+      return `wall partition thickness ${110 + i * 10} { (600,${y}) (2600,${y}) }`;
+    });
+    const s = page(
+      flat('sheet text { interior "Internal non-load-bearing walls" }', "axes { x at 0, 4500, 9000 }", ...inner),
+    );
+    expect(rows(s)).toEqual([
+      "Wall thickness: exterior 200",
+      "Internal non-load-bearing walls 100",
+      "110, 120, 130, 140, 150",
+    ]);
+    expect(figures(s)).toEqual(OUTSIDE);
+    expect(touched(s)).toEqual([]);
+    // The first bay could take a split group, but the second already took it whole.
+    const whole = page(
+      flat('sheet text { interior "Non-load-bearing walls" }', "axes { x at 3600, 9000 }", ...inner.slice(0, 4)),
+    );
+    expect(rows(whole)).toEqual(["Wall thickness: exterior 200", "Non-load-bearing walls 100, 110, 120, 130, 140"]);
+    expect(boxOf(whole).minX).toBeGreaterThan(3600);
+  });
+
   it("is never crossed by a `y` axis: it takes the overall row, or the figures stay", () => {
     // Card RM9.621, review round 1: the axis at 8000 ran through the words below the chains.
     const at = (width: number, axes: string): Scene =>

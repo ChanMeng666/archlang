@@ -27,9 +27,9 @@
 #    while it is on. Both are zero-offset by contract, which is exactly why neither can trip
 #    `W_DIM_INSIDE` or `W_DIM_OVERLAP`: a zero-offset dim sits ON what it measures.
 #
-# Departments are `zone`s — declared, never inferred from position, and carrying zero
-# geometric semantics: the SVG is byte-identical without them. All they add is `zones[]` on
-# `describe --json` and the subtotal grouping in the room schedule.
+# The room schedule groups rooms by department — one `zone` per department.
+# Remove the zones and the rooms stay in place, but the room schedule loses its
+# subtotals. List zones with `arch describe examples/library.arch --json --select zones`.
 plan "Reading Room Library" {
   units mm
   # `grid 50`, not 100: the partitions are 200 thick and the shell 300, so a fixture
