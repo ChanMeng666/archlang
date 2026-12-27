@@ -22,8 +22,9 @@
 // After writing the quick table (-o test/.durations.json), check the required picks on the real tree.
 // Check scanners every 0.01x from 1x to 1.3x and other rules at both endpoints. Print any exemptions
 // from BUDGET_PICKS.scanners (five-tree dataset is required through 1.26x), plus endpoint prices and
-// estimates for missing rows. Exit 1 with the missed picks and their scales. The table is already
-// written and a budget change is the owner's call.
+// estimates for missing rows. Report uncalibrated 1x scans lost at higher scales, including across
+// all paths, as information. Exit 1 for missed requirements. The table is already written and
+// a budget change is the owner's call.
 // `--check` alone runs that check on the current table and writes nothing. ci.yml's Node 22 checks job runs it
 // as a warning.
 import { execFileSync } from "node:child_process";
@@ -149,6 +150,7 @@ function budgetCheck(root, table, written) {
     durations: table,
     related: nearestTests(root, [BUDGET_PICKS.pinsFrom]),
     report: (line) => console.log(`budget cost: ${line}`),
+    info: (line) => console.log(`budget info: ${line}`),
   });
   if (misses.length === 0) {
     console.log("budget check: all required picks fit at their checked scales");

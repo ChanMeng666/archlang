@@ -1037,8 +1037,9 @@ export function scannerExemptions() {
  * from `BUDGET_PICKS.pinsFrom` (`nearestTests`), and `exampleGuards` the corpus guards (`scanningGuards` over `examples/` by default). A pick the tree no longer
  * offers (deleted, renamed, no longer a scanner, a named test or a reached pin) is skipped: no budget picks it.
  * The optional `report` receives each calibrated pick's price, whether it fits or not.
+ * `info` receives losses among uncalibrated scanners picked at 1x, including an all-paths sweep.
  */
-export function budgetMisses({ ROOT, files, durations, related, exampleGuards, report }) {
+export function budgetMisses({ ROOT, files, durations, related, exampleGuards, report, info }) {
   const guards = exampleGuards ?? scanningGuards(ROOT, ["examples"], files, SCANNED_DIRS, durations);
   const reach = new Set(related);
   const pinCandidates = new Set(guards.filter((g) => g.pins && reach.has(g.file)).map((g) => g.file));
@@ -1048,8 +1049,11 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards, r
     const offered = new Set(fileOf(candidates));
     const picks = new Map();
     for (const n of required) if (offered.has(pickPath(n))) picks.set(pickPath(n), through[n] ?? Infinity);
-    return { name, candidates, picks, cuts: new Map() };
+    return { name, candidates, picks, cuts: new Map(), losses: new Map() };
   });
+  // All eligible paths together can displace a scan earlier than the five-tree change.
+  // This extra trigger has no requirements and never changes the check's exit status.
+  if (info) scans.push({ name: "all-paths", candidates: treeCandidates(ROOT, files, files), losses: new Map() });
   const misses = [];
   for (const k of SCANNER_SCALES) {
     const d = scaleTable(durations, k);
@@ -1058,13 +1062,18 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards, r
     const price = (group, file, fallback) =>
       report?.(`x${k} ${group}: ${file} ${(d[file] ?? fallback).toFixed(1)} s${d[file] == null ? " (estimate)" : ""}`);
     const endpoint = BUDGET_SCALES.includes(k);
-    for (const { name, candidates, picks, cuts } of scans) {
+    for (const { name, candidates, picks, cuts, losses } of scans) {
       const got = new Set(fileOf(pickScanners(candidates, TREE_MAX_FILES, TREE_MAX_SECS, d)));
-      if (endpoint) for (const f of picks.keys()) price(`scanner ${name}`, f, UNKNOWN_SCAN_SECS);
-      const free = candidates.filter((g) => (d[g.file] ?? UNKNOWN_SCAN_SECS) < TREE_FREE_SECS);
       const required = new Set();
-      for (const [file, limit] of picks) if (k <= limit) required.add(file);
-      if (free.length <= TREE_MAX_FILES) for (const { file } of free) required.add(file);
+      if (picks) {
+        if (endpoint) for (const f of picks.keys()) price(`scanner ${name}`, f, UNKNOWN_SCAN_SECS);
+        for (const [file, limit] of picks) if (k <= limit) required.add(file);
+        const free = candidates.filter((g) => (d[g.file] ?? UNKNOWN_SCAN_SECS) < TREE_FREE_SECS);
+        if (free.length <= TREE_MAX_FILES) for (const { file } of free) required.add(file);
+      }
+      // Track at most TREE_MAX_FILES per trigger. A required miss is already a failure.
+      if (info && k === 1) for (const file of got) if (!CALIBRATED_SCANNERS.has(file)) losses.set(file, []);
+      for (const [file, scales] of losses) if (!got.has(file) && !required.has(file)) scales.push(k);
       for (const file of required) {
         if (got.has(file)) continue;
         if (!cuts.has(file)) cuts.set(file, []);
@@ -1106,7 +1115,11 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards, r
           `x${k}: ${f}, a corpus pin a ${BUDGET_PICKS.pinsFrom} change reaches, no longer fits PIN_SECS (${PIN_SECS} s)`,
         );
   }
-  for (const { name, picks, cuts } of scans) {
+  for (const { name, picks, cuts, losses } of scans) {
+    for (const [file, scales] of losses) {
+      if (scales.length) info(`${name} ${file} picked at x1, omitted at ${scannerRanges(scales)}`);
+    }
+    if (!cuts) continue;
     for (const [file, scales] of cuts) {
       const reason = picks.has(file)
         ? `a scanner the ${name} change set wakes, no longer fits TREE_MAX_SECS (${TREE_MAX_SECS} s) within TREE_MAX_FILES (${TREE_MAX_FILES})`

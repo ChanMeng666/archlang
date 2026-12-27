@@ -2748,20 +2748,30 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
     expect(at(1.9)).toContain(`x1.3: the always-run guards cost 12.5 s, over ALWAYS_MAX_SECS (${ALWAYS_MAX_SECS} s)`);
   });
 
-  it("the refresh command names the scale exemption even when all required picks fit", () => {
+  it("the refresh reports uncalibrated losses and the exemption without failing required picks", () => {
     const repo = mkdtempSync(join(dir, "refresh-"));
     gitIn(repo)("init", "-q");
     mkdirSync(join(repo, "test"));
     for (const f of files) copyFileSync(join(dir, f), join(repo, f));
-    writeFileSync(join(repo, "test/.durations.json"), JSON.stringify(frozen));
+    // Changing every path wakes test/ and packages/ together. The extra scan takes
+    // the total from 51.6 s at 1x to over 55 s at 1.07x, before the eval/ loss.
+    mkdirSync(join(repo, "packages"));
+    writeFileSync(join(repo, "packages/x.ts"), "");
+    writeFileSync(join(repo, T("package-scan")), 'readdirSync("packages").map(f => readFileSync(f));');
+    writeFileSync(join(repo, "test/.durations.json"), JSON.stringify({ ...frozen, [T("package-scan")]: 29.5 }));
     const out = execFileSync(process.execPath, [join(ROOT, "scripts/gen-test-durations.mjs"), "--check"], {
       cwd: repo,
       encoding: "utf8",
     });
     expect(out).toContain("budget exemption: five-tree test/dataset.test.ts at x1.27–x1.3 (required through x1.26)");
+    expect(out.split("\n").filter((line) => line.startsWith("budget info: "))).toEqual([
+      "budget info: eval/ test/new-families-byte-identity.test.ts picked at x1, omitted at x1.27–x1.3",
+      "budget info: five-tree test/explain.test.ts picked at x1, omitted at x1.24–x1.3",
+      "budget info: all-paths test/new-families-byte-identity.test.ts picked at x1, omitted at x1.07–x1.3",
+    ]);
     expect(out).toContain("budget check: all required picks fit at their checked scales");
     expect(out).not.toContain("every BUDGET_PICKS pick fits");
-  }, 5_000);
+  }, 30_000);
 
   describe("more candidates than file slots", () => {
     const crowd = Array.from({ length: TREE_MAX_FILES }, (_, i) => T(`cheap-${i}`)).sort();
