@@ -7,13 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Documented which public authoring records preserve lint verdicts and where per-brief token counts and source diagnostics are missing.
+
 ### Changed
 
 - The compiler now checks the codes for `keep` errors and warnings and intent violations against the diagnostic catalogue at build time. Their messages and JSON field order are unchanged.
 - In the repository only: Biome now rejects descending selector specificity in the playground stylesheets and the `<arch-plan>` demo. Their base styles now precede the more specific rules.
 
+### Added
+
+- The worked example in `tools/stair-elevations/` follows one stair from the floor plan and height checks to two sections and the 3D preview. It shows which heights change when one floor moves (card AF102).
+- Nightly opens or updates one `flaky` issue with run links when a Playwright case passes only on retry in at least three distinct runs within 14 days. Nightly writes up to 20 such issues per run and warns if more qualify.
+- The [analysis guide](docs/analysis.md#where-does-the-walk-to-the-bedroom-first-fail) uses seven small plans to show how to check a chosen route from the entrance to a bedroom, including when the readings can only narrow down where the walk falls short.
+
 ### Fixed
 
+- Plan JSON now reports `opening host` when the exported wall category matches the demolished wall's id (such as `exterior`) and the compiler would reject the opening on import.
 - `arch fmt` keeps references in door defaults such as `swing: (out)` and preserves a named theme and its overrides alongside `theme from`. After settings move to the header, a `keep` stays separate from a following route or a call or assignment named `hard`, `soft` or `advisory`.
 - `schedule rooms` leaves a following `net = …` assignment intact. A misplaced `show route` includes a wrapped kind in its single error. Rejected statements carry their source ranges in `ast --json`.
 - Named import aliases and parameters reject dotted declarations. Repeating a parameter in a component or function now reports `E_REDEF` at the duplicate. The suggested name for `axis.3` is usable, and the empty `site` message includes `terrain`.

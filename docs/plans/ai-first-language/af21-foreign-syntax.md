@@ -137,18 +137,31 @@ from `dataset/CARD.md`, with version 1.62.0 (`2a210589`, after CO-1 and CO-2).
 | opus-5-5 | 390 | 1 (0.3%) | 0–2% |
 | fable-5-2 | 200 (the first 200 briefs) | 0 | 0–2% |
 
-With one run per model there is no run-to-run variance to report.
+**Access check, 2026-12-27.** The proxy refused CONNECT to `huggingface.co` (HTTP 403) for both
+[model-authoring.jsonl](https://huggingface.co/datasets/ChanMeng666/archlang-repair-trajectories/resolve/main/model-authoring.jsonl)
+and [model-authoring-fable.jsonl](https://huggingface.co/datasets/ChanMeng666/archlang-repair-trajectories/resolve/main/model-authoring-fable.jsonl).
+Neither file was received. The check stopped before step 1 below. The repository holds the
+generator and verdict totals, without the published replies or their diagnostic spans.
 
-**What is missing:** `model-authoring.jsonl` and `model-authoring-fable.jsonl`. They hold each reply
-and its diagnostics, so they can settle what §3 cannot. **To finish**, in a session that can reach
-`huggingface.co`:
+**Classification remains open.** Of 47 invalid replies, 43 are Haiku's. None of the 47 has been
+classified here, and the scan of all 1,370 sources is pending. The intervals above describe
+compilation failures only. The share of replies with foreign syntax and its variance are unknown.
+There is only one run per model, so even with the rows there is no run-to-run variance estimate.
+[AF22](af22-tokens-to-sound.md) covers the separate question of usage per reply.
 
-1. Check both files against the SHA-256 values in `dataset/CARD.md`.
-2. Read the 47 rows with `l0.valid` false, and sort `l0.diagnostics` into classes A to F.
-3. For classes A to C, read the token at the diagnostic's `span` in `source` and name its language.
-4. Scan the `source` of all 1,370 rows for the forms in §3, to find foreign syntax that compiled.
+To complete the classification offline, use the original files in this order.
 
-It needs no paid call. 43 of the 47 rows are Haiku's, so the result will describe Haiku.
+1. Verify both SHA-256 values against `dataset/CARD.md`. Check for 1,170 and 200 distinct row
+   IDs respectively, then reproduce the per-model counts above from `l0.valid`.
+2. For the 47 invalid replies, classify the **errors** in `l0.diagnostics` into A–F (§2).
+   The field also contains warnings. Count notes and distinct replies separately, keeping any
+   unclassified errors visible.
+3. For A–C, inspect the token at `span` in the original `source`, including its leading canary
+   line when counting offsets. Read the surrounding statement before assigning a language.
+   Keep ambiguous tokens and missing spans explicit.
+4. Scan all 1,370 original sources for the forms in §3, including sources that compiled.
+   Check each match in context to exclude comments, quoted labels and legal ArchLang uses.
+   Report distinct replies per language and model with Wilson intervals as in §2.
 
 ## 6. For the cards that wait on this
 

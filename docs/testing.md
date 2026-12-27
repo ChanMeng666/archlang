@@ -149,10 +149,25 @@ diff's bounding box lands where the geometry changed.
 | Model-vs-truth gates | `circulation-hand-derived`, `nav-grid-residual`, `joinery-oracle`, `joinery-pipeline` | a real defect. Never re-bless a number, add a tolerance, enlarge a radius or drop an example |
 | Fixture symbol snapshots | `fixture-byte-identity` | group 1 (PERMANENT) red is always a bug; groups 2–4 are re-blessable only with each diff explained (scope `-u`, see `docs/agents/gotchas.md`) |
 | Handedness and symmetry of the drawing | `glyph-chirality` (the `HANDED` record, the survey `HANDED_ON_MAIN`, the grid `test/handedness-grid-baseline.ts`, the `symmetric` pilots), the D4 sweeps in `glyphs-living`, `glyphs-outdoor` and `glyphs-misc`, `equivariance-scene` | a symbol that GAINED handedness, or a pinned `symmetric` family that stopped mapping onto itself, is a drawing defect: fix the glyph. A handed mark removed as decoration goes in `LOST_HANDEDNESS` with its reason. Never re-measure to green (see below) |
-| Playwright flaky | `scripts/playwright-flaky.mjs` (`test/playwright-flaky.test.ts`), the `Flaky tests` step of `e2e-playground-chromium`, `e2e-playground-engines`, `e2e-docs` and nightly `e2e-prod` | a passed-on-retry case is annotated on the PR and fails nightly; fix the test or the page, never raise `retries`. Seen once and not pinned: `docs-site/e2e/homepage-links.spec.ts` "a sheet shows and opens the SAME plan" timed out twice on #771 (`60601be6`) with `main` green; if it does so again, pin the race first (`docs/agents/gotchas.md`) |
+| Playwright flaky | `scripts/playwright-flaky.mjs` (`test/playwright-flaky.test.ts`), the `Flaky tests` step of `e2e-playground-chromium`, `e2e-playground-engines`, `e2e-docs-shard` and nightly `e2e-prod` | a passed-on-retry case is annotated on the PR and fails nightly; fix the test or the page, never raise `retries`. Seen once and not pinned: `docs-site/e2e/homepage-links.spec.ts` "a sheet shows and opens the SAME plan" timed out twice on #771 (`60601be6`) with `main` green; if it does so again, pin the race first (`docs/agents/gotchas.md`) |
 | Property/fuzz | `escape-fuzz`, `fuzz`, `security`, `dataset` | a shrunk counterexample is pinned as a regression case; never delete a pin |
 | Public surface | `public-surface` | re-export the named type from `src/index.ts` |
 | Release compatibility | `release-compat` | a removed/narrowed input, a widened output, a removed enum member or tagged-union variant, or a key removed from a constant keyed by a set is a breaking change (an added member, variant or key is not): either restore it or add the `BREAKING: <surface>: item` waiver and plan a MAJOR. A finding the check cannot prove compatible (a reshaped member) is for a human to read; never weaken the comparison |
+
+**Recurring Playwright failures.** The advisory nightly job `flaky-issues` runs
+`scripts/playwright-flaky-issues.mjs` on this repository's E2E artifacts, excluding fork runs.
+A test that passes only on retry in three distinct workflow runs within 14 days gets a
+`flaky` issue. Its file, Playwright project and full title identify it. The issue gives the
+UTC cutoff date for that snapshot and links to up to 50 recent runs. You can rename the
+issue. Keep the hidden case marker in its body so nightly can find and update it.
+Nightly warns if it hits the limit of 150 artifact pages or 200 downloads, or if it has
+more than 20 issues to write. It skips writes if it cannot finish checking for duplicates.
+The production E2E gate still fails on a single retry pass.
+
+Use the linked runs to reproduce the race and add a regression test. Close the issue manually
+once the fix has landed and the affected test passes without a retry. Nightly never closes it
+automatically. Reopening requires three distinct retry passes after closure in the same rolling
+14-day window.
 
 **Red here, green in CI: the tools' versions.** Deflate output depends on the zlib Node was built with. The
 nodejs.org builds measured (Linux x64, Node 18 to 26) agree with CI; a Node linked to the system's zlib (often a distribution package) writes other

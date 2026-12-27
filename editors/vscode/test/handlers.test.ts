@@ -14,10 +14,13 @@
  *      the core `applyFixes` contract (AGENTS.md: "a diagnostic's span is not
  *      always in the file you compiled").
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as archlang from "@chanmeng666/archlang";
 import { CodeActionTriggerKind, CompletionItemKind, DiagnosticSeverity } from "vscode-languageserver-protocol";
-import { offsetToPosition } from "../src/diagnostics.js";
+// @ts-expect-error The site's .mjs helper has no type declarations.
+import { slugify } from "../../../docs-site/link-rewrite.mjs";
+import { codeDescription, offsetToPosition } from "../src/diagnostics.js";
 import { COMPLETION_KIND, createHandlers, type CoreCodeAction, type CoreLsp } from "../src/handlers.js";
 
 const { COMPLETION_KINDS } = archlang;
@@ -430,6 +433,132 @@ const QUICKFIX_SRC = [
   "  door id=d at (2500,9000) width 900",
   "}",
 ].join("\n");
+
+describe("published diagnostic metadata (AF19)", () => {
+  const uri = "file:///p.arch";
+  const linked = createHandlers(archlang, { publishDiagnostics: { codeDescriptionSupport: true } });
+
+  it("links every error and warning heading to its VitePress anchor", () => {
+    const catalog = readFileSync(new URL("../../../docs/error-codes.md", import.meta.url), "utf8");
+    const codes = [...catalog.matchAll(/^## (.+)$/gm)].map((match) => match[1]!);
+    expect(codes.length).toBeGreaterThanOrEqual(335);
+    expect(new Set(codes).size).toBe(codes.length);
+    for (const code of codes) {
+      expect(codeDescription(code, { codeDescriptionSupport: true }), code).toEqual({
+        href: `https://archlang.uk/errors#${slugify(code)}`,
+      });
+    }
+  });
+
+  it("links the published code and the quick fix to the same heading, independently of data", () => {
+    const door = linked.diagnostics(QUICKFIX_SRC, uri).find((d) => d.code === "W_DOOR_OFF_WALL")!;
+    const link = { href: "https://archlang.uk/errors#w-door-off-wall" };
+    expect(door.codeDescription).toEqual(link);
+    expect(door.data).toBeUndefined();
+    expect(linked.codeAction(QUICKFIX_SRC, uri, door.range)[0]!.diagnostics![0]!.codeDescription).toEqual(link);
+    const unknown = createHandlers(stubCore({ compile: compileReturning([{ code: "E_BAD#fragment" }, {}]) }), {
+      publishDiagnostics: { codeDescriptionSupport: true },
+    });
+    expect(unknown.diagnostics("x", uri, { lint: false }).map((d) => d.codeDescription)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it.each([900, 850])("carries an applicable door edit in original UTF-16 offsets (width %i)", (width) => {
+    const text = QUICKFIX_SRC.replace('"P"', '"客厅🏠"')
+      .replace("width 900", `width ${width}`)
+      .replaceAll("\n", "\r\n");
+    const dataOnly = createHandlers(archlang, { publishDiagnostics: { dataSupport: true } });
+    const door = dataOnly.diagnostics(text, uri).find((d) => d.code === "W_DOOR_OFF_WALL")!;
+    const start = text.indexOf("door id=d");
+    const end = text.indexOf("\r\n", start);
+    expect(door.codeDescription).toBeUndefined();
+    expect(door.data).toMatchObject({
+      fixes: [
+        {
+          applicability: "machine-applicable",
+          fixId: "door-off-wall",
+          edits: [{ span: { start, end }, newText: `door id=d on w1 at 63.889% width ${width}` }],
+        },
+      ],
+    });
+    const { span, newText } = door.data!.fixes[0]!.edits[0]!;
+    const fixed = text.slice(0, span.start) + newText + text.slice(span.end);
+    expect(archlang.compile(fixed).diagnostics).toEqual([]);
+    expect(h.diagnostics(text, uri).find((d) => d.code === "W_DOOR_OFF_WALL")!.data).toBeUndefined();
+  });
+
+  it("publishes lint edits only where lint offers them, including shared source statements", () => {
+    const client = createHandlers(archlang, { publishDiagnostics: { dataSupport: true } });
+    const single = 'plan "WC" { room id=r at (0,0) size 4000x3000 label "Powder" }';
+    const alias = (text: string) => client.diagnostics(text, uri).find((d) => d.code === "W_ALIAS_MATCH")!;
+    expect(alias(single).data?.fixes[0]?.edits).toEqual([{ span: { start: 60, end: 60 }, newText: " uses wc" }]);
+    expect(client.diagnostics(single, uri, { lint: false })).toEqual([]);
+    // Only one of two rooms needs the clause. The shared statement has no safe edit.
+    const loop = `plan "L" {
+      let n = ["Powder","Kitchen"]
+      for i in 0..2 { room at (i*4000,0) size 3000x3000 label "{n[i]}" }
+    }`;
+    const twice = `plan "C" {
+      component C(x,n) { room at (x,0) size 3000x3000 label "{n}" }
+      C(0,"Powder")
+      C(4000,"Kitchen")
+    }`;
+    expect(alias(loop).data).toBeUndefined();
+    expect(alias(twice).data).toBeUndefined();
+  });
+
+  const edit = { span: { start: 0, end: 1 }, newText: "y" };
+  const fix = { title: "rename", applicability: "maybe-incorrect", edits: [edit] };
+  const publish = (...diagnostics: unknown[]) =>
+    createHandlers(stubCore({ compile: compileReturning(diagnostics) }), {
+      publishDiagnostics: { dataSupport: true },
+    }).diagnostics("x", uri, { lint: false });
+
+  it("withholds the entire set for a foreign diagnostic, foreign alternative or out-of-bounds edit", () => {
+    const data = publish(
+      { file: "lib.arch", fixes: [fix] },
+      { fixes: [fix, { ...fix, file: "lib.arch" }] },
+      { fixes: [{ ...fix, edits: [edit, { ...edit, span: { start: 0, end: 2 } }] }] },
+      { fixes: [fix] },
+    ).map((d) => d.data);
+    expect(data).toEqual([undefined, undefined, undefined, { fixes: [fix] }]);
+  });
+
+  it("charges only accepted groups, even when the last alternative is rejected", () => {
+    const ten = { fixes: [{ ...fix, edits: [{ ...edit, newText: "0123456789" }] }] };
+    const huge = { fixes: [{ ...fix, edits: [{ ...edit, newText: "x".repeat(32_769) }] }] };
+    expect(publish(huge, ten).map((d) => d.data)).toEqual([undefined, ten]);
+
+    const allItems = { fixes: [{ ...fix, edits: Array(1023).fill(edit) }] };
+    const allText = { fixes: [{ ...fix, title: "x".repeat(32_767) }] };
+    for (const last of [
+      { ...fix, edits: Array(1022).fill(edit) },
+      { ...fix, fixId: "x".repeat(32_768) },
+      { ...fix, file: "elsewhere.arch" },
+      { ...fix, edits: [edit, { ...edit, span: { start: 0, end: 2 } }] },
+    ]) {
+      const rejected = { fixes: [fix, last] };
+      expect(publish(rejected, allItems).map((d) => d.data)).toEqual([undefined, allItems]);
+      expect(publish(rejected, allText).map((d) => d.data)).toEqual([undefined, allText]);
+    }
+  });
+
+  it("limits alternatives, edits and text across one publication without truncating an edit", () => {
+    const small = { fixes: [fix] };
+    const full = { fixes: [{ ...fix, edits: Array(1023).fill(edit) }] };
+    const first = publish(full, small);
+    expect(first[0]!.data).toEqual(full);
+    expect(first[1]!.data).toBeUndefined();
+    expect(publish(small, full)[1]!.data).toBeUndefined();
+    const exact = { fixes: [{ ...fix, edits: [{ ...edit, newText: "家".repeat(32_768 - fix.title.length) }] }] };
+    expect(publish(exact)[0]!.data).toEqual(exact);
+    expect(publish(small, exact)[1]!.data).toBeUndefined();
+    const large = { fixes: [{ ...fix, edits: [{ ...edit, newText: "家".repeat(60_000) }] }] };
+    expect(publish(large)[0]!.data).toBeUndefined();
+  });
+});
 
 describe("codeAction", () => {
   const uri = "file:///p.arch";
