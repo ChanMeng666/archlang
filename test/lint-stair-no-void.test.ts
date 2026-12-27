@@ -474,3 +474,71 @@ suite("W_STAIR_NO_VOID", () => {
     expect(of(plan(e.fixed!))).toEqual([]);
   });
 });
+
+suite("the side of the riser and the interior of a polygon well (RM9.645)", () => {
+  const levels = (src: string) => {
+    expect(resolvePlan(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    return of(src).map((d) => d.level);
+  };
+
+  it.each([false, true])("reads the landing behind riser 8, mirrored %s", (mirror) => {
+    const x = mirror ? -1680 : 1000;
+    const stop = (dir: string) => `stair id=s dir ${dir} width 1000 {
+      flight at (0,1000) size 1000x1680 risers 7
+      landing at (0,0) size 1000x1000
+      flight at (${x},0) size 1680x1000 risers 7
+    }`;
+    const read = (hole: string, height = 1500) =>
+      levels(`plan "Split" {
+  level -2 height ${height} { ${stop("up")} }
+  level -1 height ${2800 - height} {
+    room at (-2000,-2000) size 8000x8000
+    void at ${hole}
+  }
+  level 0 { ${stop("down")} }
+}`);
+    // 1500 lies between risers 7 and 8. The line at x = 999 (mirrored, 1) is on the landing.
+    expect(read(`(${x},0) size 1680x1000`)).toEqual([-1]);
+    expect(read("(0,0) size 1000x1000")).toEqual([]);
+    expect(read(`(${Math.min(x, 0)},0) size 2680x1000`)).toEqual([]);
+    // Riser 1 of the first flight has no landing behind it. Probe 1 mm inside the foot.
+    expect(read("(0,2678) size 1000x2", 100)).toEqual([]);
+    expect(read("(0,2680) size 1000x2", 100)).toEqual([-1]);
+  });
+
+  it.each([false, true])("pairs only cells of one well on both floors, transposed %s", (swap) => {
+    const point = (x: number, y: number) => (swap ? `(${y},${x})` : `(${x},${y})`);
+    const size = (w: number, h: number) => (swap ? `${h}x${w}` : `${w}x${h}`);
+    const rect = (x: number, y: number, w: number, h: number) => `at ${point(x, y)} size ${size(w, h)}`;
+    const run = `stair id=s ${rect(1000, 1000, 1000, 2800)} dir`;
+    const read = (hole: string, middle: boolean) => {
+      const floor = `room at (0,0) size 6000x6000 label ""
+    ${hole}`;
+      return levels(`plan "Well" {
+  level -1 height 1400 { ${run} up }
+  ${middle ? `level 0 height 1400 { ${floor} }` : ""}
+  level 1 {
+    ${run} down
+    ${middle ? "" : floor}
+  }
+}`);
+    };
+    for (const middle of [false, true]) {
+      // Ten treads: riser 6 is 1400 mm from the foot. Both probes run 1 mm before a riser.
+      const line = middle ? 2401 : 1001;
+      const cut = (y: number, side = 2000) =>
+        `void polygon (1000,1000) ${point(side, 1000)} ${point(side, y)} ${point(3000, y)} ${point(3000, 3800)} ${point(1000, 3800)}`;
+      const hit = [middle ? 0 : 1];
+      expect(read(cut(line), middle)).toEqual([]);
+      expect(read(cut(line + 1), middle)).toEqual([]);
+      // The last 2 mm have a cell on one side only. A true outside edge is closed too.
+      expect(read(cut(line, 1998), middle)).toEqual(hit);
+      // A 2 mm notch right in the middle reaches beyond the line.
+      const gap = `${point(1499, 1000)} ${point(1499, line + 1)} ${point(1501, line + 1)} ${point(1501, 1000)}`;
+      expect(read(cut(line).replace("(1000,1000)", `(1000,1000) ${gap}`), middle)).toEqual(hit);
+      expect(read(`void ${rect(1000, line, 1000, 1000)}`, middle)).toEqual(hit);
+      const touching = `void ${rect(1000, line - 500, 1000, 500)}\n    void ${rect(1000, line, 1000, 500)}`;
+      expect(read(touching, middle)).toEqual(hit);
+    }
+  });
+});

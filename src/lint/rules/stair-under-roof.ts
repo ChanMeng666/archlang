@@ -60,6 +60,9 @@ function lineWords({ axis, at, runs }: FloorLine): string {
 const pastWords = (ps: readonly PastLine[]): string =>
   listOf(ps.map(({ line: { axis, at }, mm }) => `${fmt2(mm)} mm past the line ${axis} ${fmt2(at)}`));
 
+/** Compare the interpolated height before any display rounding. */
+const belowLimit = (height: number, limit: number): boolean => height < limit - 1e-6;
+
 /** A height within 1e-6 mm of a hundredth is that hundredth: the rest is float noise (1306.0000000000002). */
 const settled = (h: number): number => {
   const nearest = Math.round(h * 100) / 100;
@@ -205,7 +208,7 @@ function underPlainRoof(
       },
     ];
   }
-  if (ruleLimit === null || r.headUnderRoof >= ruleLimit) return [];
+  if (ruleLimit === null || !belowLimit(r.headUnderRoof, ruleLimit)) return [];
   const limit = atDblDig(ruleLimit);
   const nowhere = r.highest < ruleLimit;
   const it = unlined ? "roof" : "lining";
@@ -349,7 +352,7 @@ function readStairs(ctx: LintContext, roofs: StairRoofs, arriving: readonly Stai
     const level = ctx.building.multiStorey ? ` of level ${roofs.levelOf(r.roof)}` : "";
     if (!("past" in r)) pushAll(out, underPlainRoof(ctx, v, r, level, limit));
     else if (r.past.length > 0) out.push(pastRoof(ctx, v, r, level));
-    else if (limit !== null && r.headUnderRoof < limit)
+    else if (limit !== null && belowLimit(r.headUnderRoof, limit))
       out.push(headroomLow(ctx, v, r, level, limit, landings.get(v)!));
   }
   return out;

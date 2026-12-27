@@ -535,3 +535,32 @@ suite("the limit it reads", () => {
     expect(DEFAULT_RULESET.stairDrawnMaxRiseMm).toBe(220);
   });
 });
+
+suite("straight flights beyond the block search (RM9.645)", () => {
+  it.each([
+    [16500, 20580],
+    [16501, 20860],
+  ] as const)("meets both limits at %i mm", (height, run) => {
+    const src = `plan "High" {
+  height ${height}
+  stair id=s at (0,0) size 1000x2800 dir up
+}`;
+    expect(compile(src).diagnostics).toEqual([]);
+    const ds = lint(src);
+    expect(ds.map((d) => d.code)).toEqual(["W_STAIR_TOO_STEEP"]);
+    const hint = ds[0]!.hints![0]!;
+    expect(hint).toContain(`size 1000x${run}`);
+    const fixed = pasteHint(src, hint);
+    expect(compile(fixed).diagnostics).toEqual([]);
+    expect(lint(fixed)).toEqual([]);
+    expect(of(src.replace("2800", String(run - 1)))).toHaveLength(1);
+  });
+
+  it("does not offer the going minimum alone when the required treads exceed the flight limit", () => {
+    const src = 'plan "High" { height 16501\n stair id=s at (0,0) size 1000x2800 dir up\n}';
+    expect(compile(src).diagnostics).toEqual([]);
+    const ds = lint(src, { ruleset: { stairDrawnMaxRiseMm: 10 } });
+    expect(ds.map((d) => d.code)).toEqual(["W_STAIR_TOO_STEEP"]);
+    expect(ds[0]!.hints![0]).not.toMatch(/\d+ mm|1000x/);
+  });
+});

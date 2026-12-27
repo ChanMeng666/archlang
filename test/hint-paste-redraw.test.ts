@@ -266,3 +266,113 @@ describe("W_PATH_TOO_NARROW: furniture first, and no wider door where the doors 
     settles(src, src.replace(/\n {2}furniture .*/, ""), P);
   });
 });
+
+describe("a redraw moves the landing with its risers (RM9.645)", () => {
+  const code = "W_STAIR_RISER_TOO_HIGH";
+  const run = (dir: string) => `stair id=s dir ${dir} width 1000 {
+    flight at (0,1000) size 1000x500
+    landing at (0,0) size 1000x1000
+    flight at (1000,0) size 2400x1000
+  }`;
+  const door = (height: number, wall: number, extra = "") => `plan "Door" {
+  height ${height}
+  wall id=m exterior thickness 200 height ${wall} { (-500,-100) (1500,-100) }
+  ${extra}
+  ${run("up")}
+  door at (500,-100) width 800 wall m on s.landing
+}`;
+  const edit = (src: string, flight: number): [string, string] => {
+    const hint = only(src, code).hints!.join(" ");
+    expect(hint).toContain(`Redraw flight ${flight} `);
+    const match = /from `([^`]+)` to `([^`]+)`/.exec(hint)!;
+    expect(src).toContain(match[1]!);
+    return [match[1]!, match[2]!];
+  };
+
+  // Extending flight 1 raises the sill from 3/13 to 4/14 of the climb.
+  // At 3010 that puts the head at exactly 2100 + 860 mm.
+  it.each([
+    [3000, 2850, 2],
+    [3010, 2959.999, 2],
+    [3010, 2960, 1],
+    [3010, 2960.001, 1],
+  ] as const)("checks the door at rise %s and wall %s", (height, wall, flight) => {
+    const src = door(height, wall);
+    const old = src.replace("1000x500", "1000x700");
+    expect(compile(old).diagnostics.map((d) => d.code)).toEqual(flight === 2 ? ["E_OPENING_ABOVE_WALL"] : []);
+    const [from, to] = edit(src, flight);
+    expect(to).toContain(flight === 2 ? "2660x1000" : "1000x700");
+    settles(src, src.replace(from, to), code);
+  });
+
+  it("uses the written door height and the whole climb past a storey", () => {
+    // 1500 + 4/14 of 2500 would fit, but the climb is 3000. Moving the second flight
+    // puts the head at 1500 + 3/14 of 3000 instead, below the 2250 mm wall.
+    const src = `plan "Split" {
+  level 0 height 2500 {
+    wall id=m exterior thickness 200 height 2250 { (-500,-100) (1500,-100) }
+    ${run("up")}
+    door at (500,-100) width 800 wall m head 1500 on s.landing
+  }
+  level 1 height 500 { wall interior thickness 100 { (10000,0) (11000,0) } }
+  level 2 { ${run("down")} }
+}`;
+    const [from, to] = edit(src, 2);
+    settles(src, src.replaceAll(from, to), code);
+  });
+
+  it("checks the second door too and withholds a size when the other end is blocked", () => {
+    const src = door(
+      3000,
+      2850,
+      `wall id=n exterior thickness 200 { (-100,0) (-100,1000) }
+  door at (-100,500) width 800 wall n on s.landing`,
+    );
+    const [from, to] = edit(src, 2);
+    settles(src, src.replace(from, to), code);
+    const blocked = door(3000, 2850, "wall interior thickness 100 { (3500,0) (3500,1000) }");
+    const hint = only(blocked, code).hints![0]!;
+    expect(hint).toContain("landing door");
+    expect(hint).not.toMatch(/Redraw|700 mm|2660 mm|size/);
+  });
+
+  const block = `stair id=s dir up width 1000 {
+    flight at (0,1000) size 1000x1320 risers 7
+    landing at (0,0) size 1000x1000
+    flight at (1000,0) size 1600x1000 risers 6
+  }`;
+  const barrier = (h: number) => `wall id=w interior thickness 100 height ${h} { (0,500) (1000,500) }`;
+  it.each([1500, 1550])("tries the new count at both stops with a %i mm wall", (h) => {
+    const src = `plan "Wall" {
+  level 0 height 3000 {
+    ${barrier(h)}
+    ${block}
+  }
+  level 1 {
+    ${block.replace("dir up", "dir down")}
+  }
+}`;
+    // 7/14 of 3000 just clears 1500. The higher wall needs 8/14 instead.
+    expect(codes(src.replaceAll("risers 6", "risers 7")).includes("W_STAIR_NO_LANDING")).toBe(h > 1500);
+    const [from, to] = edit(src, h === 1500 ? 2 : 1);
+    expect(to).toContain(h === 1500 ? "1600x1000 risers 7" : "1000x1540 risers 8");
+    settles(src, src.replaceAll(from, to), code);
+  });
+
+  it("leaves the count of the next climb alone", () => {
+    // 2800 × 7/13 clears 1450. Applying the same count change upstairs would lower it to 1400.
+    const src = `plan "Three" {
+  level 0 height 3000 { ${block} }
+  level 1 height 2800 {
+    ${barrier(1450)}
+    ${block}
+  }
+  level 2 { ${block.replace("dir up", "dir down")} }
+}`;
+    const [from, to] = edit(src, 2);
+    expect(only(src, code).hints![0]).toContain("the `risers` only on level 0");
+    expect(to).toContain("1600x1000 risers 7");
+    settles(src, src.replace(from, to), code);
+    expect(codes(src.replaceAll(from, to))).toContain("W_STAIR_NO_LANDING");
+  });
+});
