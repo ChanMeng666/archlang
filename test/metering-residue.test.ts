@@ -100,18 +100,26 @@ suite("the split's straight-edge queries (card RM9.135 (2))", () => {
 });
 
 suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))", () => {
-  // AF12b. DECIDED is the independently maintained list of lint codes. Compare the
-  // keys explicitly, then recover the entire pre-AF12b report using its original
-  // digest. Never mutate the shared layer map or run the expensive checks twice.
-  const previousCodes = Object.values(DECIDED)
-    .flat()
-    .filter((code) => code !== "W_EXPECT_UNFULFILLED")
-    .sort();
-  function expectPreviousReport(report: ReturnType<typeof lintWithCoverage>, previousDigest: string): void {
-    const { W_EXPECT_UNFULFILLED, ...layers } = report.layers;
+  // RM9.347 adds W_BED_HEAD_AT_WINDOW and AF12b adds W_EXPECT_UNFULFILLED.
+  // Each changes only the layer map for these plans. Keep both parents'
+  // digests and the original common report, all measured from one lint run.
+  const decided = Object.values(DECIDED).flat().sort();
+  function expectPreviousReports(
+    report: ReturnType<typeof lintWithCoverage>,
+    mainDigest: string,
+    branchDigest: string,
+    commonDigest: string,
+  ): void {
+    const { W_EXPECT_UNFULFILLED, W_BED_HEAD_AT_WINDOW, ...common } = report.layers;
     expect(W_EXPECT_UNFULFILLED).toBe("drafting");
-    expect(Object.keys(layers).sort()).toEqual(previousCodes);
-    expect(sha({ ...report, layers })).toBe(previousDigest);
+    expect(W_BED_HEAD_AT_WINDOW).toBe("validity");
+    expect(Object.keys(report.layers).sort()).toEqual(decided);
+    const { W_EXPECT_UNFULFILLED: _expect, ...main } = report.layers;
+    const { W_BED_HEAD_AT_WINDOW: _bed, ...branch } = report.layers;
+    expect(Object.keys(main).sort()).toEqual(decided.filter((code) => code !== "W_EXPECT_UNFULFILLED"));
+    expect(sha({ ...report, layers: main })).toBe(mainDigest);
+    expect(sha({ ...report, layers: branch })).toBe(branchDigest);
+    expect(sha({ ...report, layers: common })).toBe(commonDigest);
   }
 
   // The first two cases run out of their hint allowance part-way (150 windows
@@ -123,7 +131,9 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
       grid: number | undefined,
       warnings: number,
       digest: string,
-      previousDigest: string,
+      mainDigest: string,
+      branchDigest: string,
+      commonDigest: string,
       runTests: number,
     ]
   > = [
@@ -132,6 +142,8 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
       0,
       undefined,
       11_175,
+      "cee3e0f5abef174c955f58ac424b672c3844f765d60a2d1b9f27052004976b7e",
+      "83c2a0ca63d4a10942cd55a40c15e913b429e6a661be6d19f5ed685e4941ccf2",
       "7c655f92cd9487ec42eac49a09d4ff5a6af4d87a8080527038b45b36449500fb",
       "681b1e4f37c2f54aac81f78f1afe7167d815b92be1e1ba7c4f503a4d362426d2",
       24_017,
@@ -141,6 +153,8 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
       13,
       100,
       6_782,
+      "53a9d54105f20446f324e7d0cc2beb2b191d4b1dd2fb2b0fe3b8579bf09aa75a",
+      "579e0816554bb83887cac19aeec2e2c8e79877d40b6573cad632081e9185f974",
       "6015eda688d7e0fb3d884ee65cadbe85f226c1ed9366e31bab63de9e74aebc0d",
       "ee4097b2bbce7d1ddd74c0c3d79dcd0007e6f8123cf94e574dd3bcb3e22552ad",
       17_002,
@@ -150,6 +164,8 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
       7,
       undefined,
       4_950,
+      "474922080b5a9e813740003b370854754082efcf93d0f75daa206317e9eda435",
+      "10e14101632c5ccdd54c93394eda57109018e651dad31e954ed5fe7284c48e69",
       "c21afb7000f2790d7bed7ff7f79ed46ec19e13838b0d0815997611c2991ad423",
       "be8baa2a8e2017e4a209e54adbb2d474446ac15fe92eaecb7ba9179b69ec7c30",
       10_917,
@@ -159,31 +175,45 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
       450,
       undefined,
       79,
+      "0754a4586fed624e3a7d9596d0489bd02450cf39f1d9bc06ec66d01150904f78",
+      "ee10daf3366d9b5fa6b1ec9d60271c5017e11a2591331938b0393e3d45a94846",
       "78d852eb21527f7a0e45f59722ff41bbec34df870148bea275420697eb94cc41",
       "a7ad6292973431bea612be50bd68cc14071ce26d2d55afcd0dedbac49a412b9e",
       1_234,
     ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was d0b69741).
   ];
-  for (const [n, step, grid, warnings, digest, previousDigest, runTests] of cases)
+  for (const [n, step, grid, warnings, digest, mainDigest, branchDigest, commonDigest, runTests] of cases)
     it(`${n} windows ${step} mm apart${grid ? ` on a ${grid} mm grid` : ""} lint to the same bytes`, () => {
       const src = stackedWindows(n, step, grid);
       const r = lintWithCoverage(src);
       expect(r.diagnostics).toHaveLength(warnings);
       expect(sha(r)).toBe(digest);
-      expectPreviousReport(r, previousDigest);
+      expectPreviousReports(r, mainDigest, branchDigest, commonDigest);
       expect(lintWork(src).inLineRunTests).toBe(runTests);
     }, 30_000);
 
   // On a wall drawn as several runs in line, reading an opening's junctions is counted as well, once
   // for every pair it is in: the count taken on the tree before the change, as the digests are.
   const onRuns: Array<
-    [n: number, step: number, parts: number, warnings: number, digest: string, previousDigest: string, runTests: number]
+    [
+      n: number,
+      step: number,
+      parts: number,
+      warnings: number,
+      digest: string,
+      mainDigest: string,
+      branchDigest: string,
+      commonDigest: string,
+      runTests: number,
+    ]
   > = [
     [
       60,
       0,
       4,
       1_770,
+      "4de3a8280a70ace6bc95a8f6af0c3a972c1d6d3c57228031b79913dca0b59145",
+      "bbea0d752c03b09af1e960434bc445284dd28af294adabfb9b59f6f28a885a4d",
       "c4774967c22890b908bc96ce20803a1a16bf8e5daed16587789266e3e1aa6c50",
       "34dfef6a850a1fcb09a800a15ad5563ab5c45c0c52510bfb99882e228249d8db",
       13_113,
@@ -193,6 +223,8 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
       7,
       6,
       1_770,
+      "b2bd6e654934f9c0e3f19fb439d7efdc27fa902b6ae31939219d99ad4e1ee704",
+      "3ca96401a874250dece66cfa0b59406195bd570b17e77116214d0640f22631bb",
       "42793eb09275b2a38f87f5bbb4d7b08d57d3a89922c2fff8ffc093c4dad6eb99",
       "b8e30eb90641b60f0e55707e94e84cf7f73f3d320e3387e29150358351dfb512",
       13_133,
@@ -202,18 +234,20 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
       0,
       4,
       11_175,
+      "31e7e120b86c114c090659b75433f05d1e9ae016c7bea23a9423f3b28459da55",
+      "c03fa0eb4cb7577e1e4bd532add14cf7fbafd1b91b46eeed21f762e8d3133c14",
       "40e9c3842a7a1ad1696c98ea4499f5ba5616fc729d21c88f9db4e96c09c55ee2",
       "06edf60c63b1223ea5015c047a0846e98a954b6b2d839f40bf7991601a890af2",
       58_245,
     ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list, RM9.552 words a skipped search (was 0c14cdd6).
   ];
-  for (const [n, step, parts, warnings, digest, previousDigest, runTests] of onRuns)
+  for (const [n, step, parts, warnings, digest, mainDigest, branchDigest, commonDigest, runTests] of onRuns)
     it(`${n} windows ${step} mm apart on a wall of ${parts} runs in line lint to the same bytes and count`, () => {
       const src = stackedOnRuns(n, step, parts);
       const r = lintWithCoverage(src);
       expect(r.diagnostics).toHaveLength(warnings);
       expect(sha(r)).toBe(digest);
-      expectPreviousReport(r, previousDigest);
+      expectPreviousReports(r, mainDigest, branchDigest, commonDigest);
       expect(lintWork(src).inLineRunTests).toBe(runTests);
     }, 30_000);
 

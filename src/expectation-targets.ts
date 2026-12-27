@@ -37,6 +37,7 @@ const targets: Readonly<Record<string, readonly string[]>> = {
   W_HOB_FRIDGE_GAP: ["furniture"],
   W_ACCESSIBLE_WC_SIDE_WALL: ["furniture"],
   W_BED_UNDERSIZED: ["furniture"],
+  W_BED_HEAD_AT_WINDOW: ["furniture"],
   W_FURNITURE_ON_STAIR: ["furniture"],
   W_FURNITURE_ON_VOID: ["furniture"],
   W_TABLE_NO_SEAT: ["furniture"],

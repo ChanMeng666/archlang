@@ -1,8 +1,8 @@
 /** arch reroll — `complete` reports whether the work budget let the search finish (card RM9.157). */
 
 import { mkTmp } from "./helpers/tmp.js";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { rerollChecked } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
@@ -125,4 +125,45 @@ describe("arch reroll --json: a plan with errors (card RM9.179)", () => {
     expect(r.stderr).toContain("not rerolled");
     expect(r.stdout).toBe("");
   });
+});
+
+it("fmt and reroll refuse --write on stdin before requesting its bytes", async () => {
+  const file = seed(SMALL);
+  const cwd = dirname(file);
+  for (const cmd of ["fmt", "reroll"]) {
+    for (const input of [SMALL, "?"]) {
+      let read = false;
+      const r = await runArch([cmd, "-", "--write", "--json"], {
+        cwd,
+        get input() {
+          read = true;
+          return input;
+        },
+      });
+      expect([r.status, r.stdout, read], cmd).toEqual([3, "", false]);
+      expect(r.stderr).toContain("--write");
+      expect(readdirSync(cwd)).toEqual(["plan.arch"]);
+      expect(readFileSync(file)).toEqual(Buffer.from(SMALL));
+    }
+  }
+});
+
+it("complete takes non-negative safe UTF-16 offsets without rounding", async () => {
+  const input = 'plan "🏠" {}';
+  const file = seed(input);
+  const cwd = dirname(file);
+  for (const value of ["-1", "0.5", "bad", "1e309", "9007199254740992"]) {
+    const r = await runArch(["complete", "plan.arch", "--at", value, "--json"], { cwd });
+    expect([r.status, r.stdout], value).toEqual([3, ""]);
+    expect(r.stderr).toContain("--at");
+    expect(readdirSync(cwd)).toEqual(["plan.arch"]);
+    expect(readFileSync(file)).toEqual(Buffer.from(input));
+  }
+  for (const offset of [0, 'plan "🏠'.length, input.indexOf("}"), Number.MAX_SAFE_INTEGER]) {
+    const r = await runArch(["complete", "-", "--at", String(offset), "--json"], { input });
+    expect(r.status).toBe(0);
+    const items = JSON.parse(r.stdout).items;
+    if (offset === 'plan "🏠'.length) expect(items).toEqual([]);
+    else expect(items).toContainEqual(expect.objectContaining({ label: "room" }));
+  }
 });

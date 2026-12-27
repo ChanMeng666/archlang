@@ -87,6 +87,8 @@ export const GENERATORS: readonly {
   // only where it rewrites a block: the docs site's /extend page (from its template) and the served
   // community.json are whole files.
   { script: "gen:doors", artifacts: DOORS_ARTIFACTS, partial: DOORS_PARTIAL },
+  // Both MCP servers resolve Playground imports without reading the caller's files.
+  { script: "gen:mcp-playground-libs", artifacts: ["packages/mcp/src/playground-libs.json"] },
   // The `archlang://capabilities` MCP resource, from the tool registry, the CLI manifest, EXPORT_FORMATS and
   // the fix producers' FIX_PRODUCERS (src/fixable-codes.ts).
   { script: "gen:mcp-capabilities", artifacts: ["packages/mcp/capabilities.md"] },

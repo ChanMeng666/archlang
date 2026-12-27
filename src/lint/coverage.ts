@@ -238,7 +238,9 @@ export type LintSkipReason =
   | "roof-not-carried"
   /** A stair arrives over the roof of a storey below with a storey between that writes no `height`, so how far
    *  that roof stands above the floor is not known (`stair-under-roof`); `roof-not-carried` in the `stairs` fact. */
-  | "stair-roof-height";
+  | "stair-roof-height"
+  /** The bed-head rule measures windows on axis-aligned walls only. */
+  | "oblique-window-host";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -335,6 +337,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "the passages demolished walls leave open are too many or too long to look for a wider way around, so a walk is judged at the width of the doors and passages on it",
   "closed-ground-budget":
     "too much ground geometry to check which barriers cut off the street or path, so walkable ground is treated as open",
+  "oblique-window-host": "a window stands on an angled wall, which the bed-head check does not measure",
 };
 
 /**

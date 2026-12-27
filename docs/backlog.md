@@ -2938,18 +2938,11 @@ for a wrapped room name. The sheet is CLI output, not `compile()`'s, and its SVG
 two runs, and the drawn glyphs do not move (SR.15's zero-size separator, `src/backends/svg.ts`, or a
 measured alternative); the sheet's pin is re-taken with the reason, by swap-back.
 
-### SR.24 · PNG font planning never reads a wrapped name's first line (#1010 red team) — `todo`
+### SR.24 · PNG font planning missed a wrapped name's first line (done by RM9.641, to archive) — `note`
 
-`svgTexts` (`src/backends/png.ts:63`) collects what an SVG draws with
-`/<(text|tspan)\b[^>]*>([^<]*)</g`. A wrapped name is `<text …><tspan x y>first</tspan>…`: the
-`<text …>` match takes the `<` of the first `<tspan`, so the scan resumes past it and the first line
-is never read. It predates SR.15. So `planFonts` does not see a CJK first line: if only that line
-needs the CJK face, the PNG does not load it where it is installed and does not report `W_CJK_FONT_MISSING` where it is not. Repro (2026-11-22, the
-card's 1200-wide hall beside a 4000-wide room): `label "厨房厨房厨房 Kitchen"` wraps and `svgTexts` returns
-`[" ", "Kitchen"]` (no `厨房厨房厨房`); at 6000 wide it is one line and returns `["厨房厨房厨房 Kitchen"]`;
-"Entrance Hall" at 1200 returns `[" ", "Hall"]`. **Gate:** `svgTexts` returns every line of a wrapped
-name (a test with a CJK first line, through `planFonts`), and every PNG with no wrapped CJK line is
-byte-identical.
+Done by card RM9.641. `svgTexts` leaves the opening bracket of the first `<tspan>` for the next
+match. `test/export-font-cjk.test.ts` covers the first line, the installed font and the warning
+when the package is missing, including the narrow hall from the #1010 review.
 
 ## Review residue of the v3 stage-2 session (PRs #999–#1011, 2026-11-21…22 UTC)
 

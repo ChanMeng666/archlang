@@ -6,7 +6,7 @@
  * steps per element of its group, plus one, before its first pass over the group.
  */
 
-import { noteIdUse } from "../id-spans.js";
+import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import type { Point, WindowNode } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
@@ -28,7 +28,7 @@ import {
 import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
 import { fixesFrom, offWallFix, openingWidthFix, windowKindClauseFix } from "../fix-producers.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
-import { noteSnap, noteSquare } from "../ir/silent-accepts.js";
+import { notePointSnap, noteSnapLength, noteSquare, parseSnapLength } from "../ir/silent-accepts.js";
 import {
   heightsInOrder,
   type OpeningHeightClauses,
@@ -577,7 +577,7 @@ export const windowEl: ElementDef = {
     let windowKind = WINDOW_KINDS.find((k) => ctx.isKeyword(k));
     const kindTok = windowKind ? ctx.next() : undefined;
     const id = windowKind ? idAfterKind(ctx, "window", lead.id, lead.idSpan) : lead.id;
-    const { at, attach } = parseAttachTarget(ctx);
+    const { at, atSpan, attach } = parseAttachTarget(ctx);
     // The clauses after the placement, in any order, each once (`src/clause-order.ts`), laid
     // out after in the old order, so a window written in that order keeps its tree.
     let width: WindowNode["width"] | undefined;
@@ -592,7 +592,7 @@ export const windowEl: ElementDef = {
         required: true,
         read(keep) {
           ctx.next();
-          const v = ctx.parseExpr();
+          const v = parseSnapLength(ctx);
           if (keep) width = v;
         },
       },
@@ -612,6 +612,8 @@ export const windowEl: ElementDef = {
       ...openingHeightClauses(ctx, heights, { sill: true }, 4),
     ]);
     if (width === undefined) missingClause(ctx, { what: "window", id, start: kw.start }, "width", "width <mm>");
+    // A later grid or an importing plan can move this pair.
+    if (at && atSpan) recordWordSpan(at, atSpan);
     const node: WindowNode = {
       kind: "window",
       id,
@@ -634,6 +636,7 @@ export const windowEl: ElementDef = {
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Window "${id}"`, "a window's width", n.width, wv, n.span);
     const width = ctx.snap(wv) || wv;
+    noteSnapLength(ctx, "Window", n.width, wv, width, n.span);
     if (width <= 0) {
       ctx.diag({
         severity: "error",
@@ -692,6 +695,7 @@ export const windowEl: ElementDef = {
         width,
         host,
         ...kindFacts,
+        ...(host?.arc ? { jambs: "radial" as const } : {}),
         ...heights(host),
         span: n.span,
         ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
@@ -701,7 +705,7 @@ export const windowEl: ElementDef = {
     }
     const at0 = ctx.evalPt(n.at!);
     const at = ctx.snapPt(at0);
-    noteSnap(ctx, `Window "${id}"`, "at", [at0.x, at0.y], [at.x, at.y], n.span, true);
+    notePointSnap(ctx, "Window", "at", at0, at, wordSpanOf(n.at!) ?? n.span);
     if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
       const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
       ctx.diag({
@@ -719,7 +723,17 @@ export const windowEl: ElementDef = {
       });
     }
     const host = ctx.hostSegment(at, n.wall);
-    return { kind: "window", id, at, width, host, ...kindFacts, ...heights(host), span: n.span };
+    return {
+      kind: "window",
+      id,
+      at,
+      width,
+      host,
+      ...kindFacts,
+      ...(host?.arc ? { jambs: "radial" as const } : {}),
+      ...heights(host),
+      span: n.span,
+    };
   },
 
   /** A window run to a corner, once the group has resolved ({@link settleCorner}). */

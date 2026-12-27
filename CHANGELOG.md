@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The [cross-storey review example](tools/cross-storey/README.md) shows which parts of a two-storey edit remain unchecked and verifies the delivered plan against the recorded choice.
 - The offline example in `tools/dishwasher-door` compares a dishwasher's closed and open footprints with furniture, door swings and route lines. Supply the door travel in millimetres or get `unknown` for the open state. It adds no lint rule.
 - An offline example in [tools/solver-host](tools/solver-host/README.md) checks the same two-room layout from a script, an existing plan and a host's own objects. It reopens Plan JSON and DXF files and shows when the host can keep its own checks and skip the conversion.
+- `W_BED_HEAD_AT_WINDOW` warns when the head of a `bed` or `double_bed` overlaps more than 100 mm of an exterior window with a sill below 1500 mm. A plan that passed `validate --strict` may now fail, and the warning caps `score --taste` at 0.5. Move the bed to solid wall or set `bedHeadSillMm: null` to disable this advice. `finish` keeps the bed and names the warning in the room's report. TypeScript callers that construct a full `LintRuleset` object must now supply `bedHeadSillMm` (`number | null`). Partial lint overrides can still omit it.
 
 ### Changed
 
@@ -35,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   automatic dimensions in millimetres and quote the section marks they cover. With
   accessibility on, the playground describes unnamed rooms and entrances in words and
   labels automatic dimensions with their units, including on the Paths layer.
+- Curved walls now give hinged doors, double doors and cased openings parallel jambs the specified width apart. A doorway too wide to cross the inner face reports the maximum width (#2500). Clearance checks use the narrow face. In 3D, cased linings follow the cut and unsupported curved trim is omitted. Cuts across adjoining arcs follow both faces, including for windows.
 
 ### Fixed
 
@@ -58,6 +60,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang md` and the docs site's live examples honor `level=2` on an ArchLang fence. A missing storey is reported. Omitting the option still draws the lowest storey. The markdown-it render hook receives the selected storey as `context.level`.
 - `W_DIM_OVERLAP` checks other hand-written `dim` lines and proposed moves before suggesting an offset. It does not check `dims auto` chains. The PDF dependency fix names `pdfkit`.
 - When checking ground cut off from a street or path exceeds its budget, `describe` reports `access.closed_ground_omitted` and lint coverage records `closed-ground-budget`. Walkable ground still counts as open in that case.
+- Giving a function another name inside a component keeps the original bindings, so placing a second copy can no longer change the first room's width through that alias. Plans that previously compiled by calling a later alias from the function body now fail with `E_UNKNOWN_FN` because forward references are not allowed.
+- Looking up a named import's bindings skips drawing calls in `else`. A whole-file import warns with `W_IMPORT_EMPTY_FILE` when its body contains only bindings or discarded levels.
+- In `compile().diagnostics`, a failed nested import points to the file containing the import. An error in a function body points to its definition even when an imported component calls it.
+- Function spelling hints skip non-callable names. An unfinished string at the end of the file no longer produces a span past the source.
+- Paper drawings reject zero scale terms and non-finite physical page sizes at the scale declaration.
+  A rejected ratio no longer produces fit warnings about an automatic scale. Equivalent decimal
+  ratios pass at the A4 and A0 limits. The title block, overflow warnings and `describe` now show
+  denominators below 0.1 with up to six significant digits, such as `1:0.00000333333`.
+  Larger denominators and 0.1 retain the previous formatting, including `1:33.3333` for `scale 3:100`.
+- Moving a wall out of range with `place` no longer repeats its error on each hosted door, window
+  or opening. Out-of-range widths and absolute centres written in the component still report.
+  Demolished walls skip the unused hatch tile check. Range errors identify the offending placement
+  and preserve small overruns at the model limit, including those of floor board origins and seams.
+- A standalone dimension or valid section mark counts as a drawing. Decimal grid ties such as
+  ±651.3 on a 100.2 mm grid snap away from zero to ±701.4.
+- `W_GRID_SNAPPED` now reports door and window widths, polygon room vertices and circle room radii when the grid moves them. A window written with `at (x,y)` now highlights just the coordinates. Each polygon room lists up to three moved vertices and gives the total if more moved. Snapping rules are unchanged. The extra warnings count toward the evaluation step limit and can make `validate --strict` fail.
+- Stair redraw hints check the new landing height against walls and the heads of landing doors against their walls, roofs and linings. Where room was not checked, the hint says so and still gives the run unless the stair has a landing door. A flight that cannot grow can still take an extra written riser. For a count change on one climb of a shared component, the hint explains how to separate the stops first.
+- A straight flight needing more than 64 extra risers can now get a length that satisfies both the going and riser limits. A block stair that runs out of trials no longer offers the going minimum alone. At a last stop drawn `dir up`, the hint explains where to move a landing door if the stair ends there.
+- `W_STAIR_NO_VOID` checks the landing side of the first riser after a turn on a skipped floor. A line inside a polygonal stairwell stays open where its internal cells meet.
+- Exact headroom under a pitched roof, matching decimal lift positions and exactly half-overlapping stair or escalator footprints no longer fail their limits because of floating-point noise.
+- PDF keeps the printed scale on small-scale sheets such as 1:100000. PDF and PNG draw labels such as `室Č` even on the first line of a wrapped name when the optional CJK font is installed. Without it, the install hint now covers `→` and leaves `𠮷` to the unsupported-glyph warning.
+- PNG checks the pixel limit after zooming the fractional viewport. A width and scale that round a side to zero now give an argument error with advice to increase them.
+- DXF keeps shallow arcs joined to wall caps and door openings, omits the outlines of window masks, and gives a marked exterior wall priority over an equal-thickness partition in the same fill group when exporting the load-bearing layer. This applies to existing, new and demolished walls.
+- In DXF, whole-millimetre automatic wall thicknesses follow edits to the dimension points. Authored text and fractional readings retain their overrides.
+- Editor rename checks whether changing a placed room's full id would change its inferred use when the label is missing or empty. It skips comments in furniture and keep segment references and handles 32,768-letter binding names in unfinished plans.
+- Editor completion keeps room ids local to components and storeys even when a header lacks a name or number. It offers room and wall ids after conditional expressions. Loop and branch variables stay in their bodies after a rejected statement. Completion and signature help prefer the inner function in nested blocks.
+- The editor suggests `height` and `level` at plan level and explains them on hover. Inside a `zone` missing its id, signature help recognizes consecutive component calls and hover distinguishes furniture `in` from loop `in`.
+- MCP `lint` reports unknown furniture and theme names and returns `ok:false` even when only a lint rule finds an error. Strict `compile` labels overlapping rooms as errors alongside other errors. Plan JSON refuses `accessible: true`, `overlay` and `overlays`.
+- CLI and MCP `link` refuse sources over 1 MiB of UTF-8 before issuing URLs. The CLI exits 2. MCP resolves Playground library imports and warns when they prevent hosted SVG and DXF downloads.
+- Hosted `/check` aligns plain-text diagnostic offsets with the CLI, recognizes the exact JSON media type, and returns 400 for a non-string profile. Improved input validation.
+- Hosted DXF downloads accept safe integer levels up to 16 digits. The list of downloadable levels excludes unsafe integers. SVG and DXF downloads preserve errors under `If-None-Match: *`. Failed HEAD requests return no body.
+- Plan JSON now reads fractional scales. With `paper`, an explicit fractional scale now sets the drawing scale and can trigger `E_OUT_OF_RANGE` if the sheet exceeds the model limit. Auto-fitted sheets still ignore `scale`. The published schema still lists integer ratios only. Component and instance names such as `right-of` and `top-left` work on import, and opening hints account for a proposed `type` rename.
+- `W_JSON_IGNORED_FIELD` names the first JSON path and counts repeats when a furniture dimension lacks its partner, a window or cased opening has door fields, or a zero scale leaves a sheet to fit automatically. It also flags `rotate` beside `against_wall`, `against_edge` or `facing`, except for resolved turns (0, 90, 180 or 270 with `x`, `y`, `width` and `height`) and 90 or 270 with both dimensions against a wall or edge. The warning can affect `--strict`.
+- The Plan JSON reader now treats `null` in optional fields as absent and rejects previously accepted malformed values such as `"closed": "false"`, `"centered": "false"`, `"scale": "1/50"` and `"scale": 50`. At the root, invalid turns, out-of-range lift heights, misplaced sliding door clauses and a category named `id` without an id prefix now get JSON paths. In components, these checks apply when the body is placed. Improved input validation.
+- Room net areas and schedules account for thin wall intersections on straight and curved edges. A nearly parallel wall could halve the reported net area. If the boundary cannot be resolved, the schedule shows `-`.
+- A rectangle overlap of exactly 1 mm on the 0.001 mm grid no longer triggers `W_ROOM_OVERLAP` or changes the floor total. Polygon room areas retain their precision far from the plan origin.
+- The NOTES line limit counts a supplementary character such as 𠀀 once. The sheet still wraps the text at its drawn width.
+- `describe --select` suggests one complete `--facts` list. `impact - --against -` rejects two stdin operands before reading input (exit 3).
+- In the repository only: `check:quick` selects `release-compat` for changes to TypeScript reachable from the public core entry or the test itself, including MCP tools. `size:embed` now reports forbidden startup markers even below budget.
+- An unfinished `transform -o` no longer overwrites the input. The CLI reports missing option values,
+  extra files on single-file commands, invalid render sizes, counts and character sets, and invalid
+  completion offsets. `fmt` and `reroll` reject `--write` on stdin. `transform`, `finish`, `fix`, `repair`
+  and `new` reject `-o -` with `--json`, and `repair --json` also rejects a named output. Backups keep
+  the original bytes. CLI and MCP `fix` count only edits that change the text and stop when a pass
+  leaves it unchanged. For values starting with `-` other than negative numbers or a lone `-`, use
+  `--flag=value` (for example, `--out=-draft.svg`). Passing these values as separate arguments now
+  exits with code 3. Empty `--facts`, `--select`, `--room`, `--zone` and `--code` values also exit
+  with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
+  (RM9.639).
+- The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
+- `arch fmt` keeps references in door defaults such as `swing: (out)` and preserves a named theme and its overrides alongside `theme from`. After settings move to the header, a `keep` stays separate from a following route or a call or assignment named `hard`, `soft` or `advisory`.
+- `schedule rooms` leaves a following `net = …` assignment intact. A misplaced `show route` includes a wrapped kind in its single error. Rejected statements carry their source ranges in `ast --json`.
+- Named import aliases, zones and parameters reject dotted declarations. Repeating a parameter other than `_` in a component or function now reports `E_REDEF` at the duplicate. The suggested name for `axis.3` is usable, and the empty `site` message includes `terrain`.
+- `arch fmt` checks that its output parses back into the same statements. If moving one setting would join neighboring statements, it retries with all settings in their original positions. If that also changes the plan, it leaves the source unchanged and explains why. On refusal, `fmt --json` reports `refusal: "parse"` for invalid input or `refusal: "readback"` when the formatted text would change the plan. Furniture repair checks its output the same way. A `keep` list ends before `sheet text`, `datum level` and `show route` settings.
+- `paper A4` and `dims auto` leave calls and assignments such as `portrait = 2` and `all()` to the next statement.
+- `arch fmt` preserves a blank line between standalone comments and before the following statement, including above the plan header. Consecutive blank lines there become one.
+- Plan JSON now explains that a zero or non-finite scale on paper triggers automatic fitting on import.
+- In the repository only: the window examples measure both DXF glazing lines and the wall gap separately. The projecting sill no longer inflates the width.
 - Write `expect <CODE> reason "…"` before an element to mark one anticipated lint warning. Strict checks and `next` skip the match. Reports, scores and evaluation still count it. When the built-in checks finish without a match, `W_EXPECT_UNFULFILLED` identifies the element. Work on these checks is bounded. Plan JSON v1 reports the loss in `dropped` with `annotation: "expect"`.
 
 ## [1.80.0] - 2026-12-27

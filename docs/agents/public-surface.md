@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 815 exports (266 values, 549 types), 489 flagged (66 values).
+Totals: 815 exports (266 values, 549 types), 488 flagged (66 values).
 
 ## `src/algebra/d4.ts`
 
@@ -594,7 +594,7 @@ Totals: 815 exports (266 values, 549 types), 489 flagged (66 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `toDxf` | value | `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
+| `toDxf` | value | `packages/archlang-3d`, `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 
 ## `src/export/pdf.ts`
 
@@ -651,9 +651,9 @@ Totals: 815 exports (266 values, 549 types), 489 flagged (66 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `FormatResult` | type | none |
+| `FormatResult` | type | `test` |
 | `format` | value | `editors`, `playground`, `test` |
-| `formatChecked` | value | `packages/mcp`, `test` |
+| `formatChecked` | value | `editors`, `packages/mcp`, `test` |
 
 ## `src/furnish-table.ts`
 
@@ -811,9 +811,9 @@ Totals: 815 exports (266 values, 549 types), 489 flagged (66 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `inputTooLarge` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `test` |
+| `inputTooLarge` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
 | `rateLimited` | value | `packages/mcp-worker`, `playground`, `test` |
-| `utf8ByteLength` | value | `packages/archlang-3d`, `test` |
+| `utf8ByteLength` | value | `packages/archlang-3d`, `packages/mcp-worker`, `test` |
 
 ## `src/intent-concepts.ts`
 
@@ -978,7 +978,7 @@ Totals: 815 exports (266 values, 549 types), 489 flagged (66 values).
 | --- | --- | --- |
 | `LintReport` | type | none |
 | `LintReportOptions` | type | none |
-| `lintReport` | value | `packages/mcp-worker`, `test` |
+| `lintReport` | value | `packages/mcp`, `packages/mcp-worker`, `test` |
 
 ## `src/lint/ruleset.ts`
 
@@ -1561,4 +1561,4 @@ Totals: 815 exports (266 values, 549 types), 489 flagged (66 values).
 | `NULL_WORLD` | value | `test` |
 | `World` | type | `dataset`, `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `WorldRefusal` | type | none |
-| `makeVirtualWorld` | value | `packages/archlang-3d`, `scripts`, `src/cli`, `test`, `tools` |
+| `makeVirtualWorld` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test`, `tools` |

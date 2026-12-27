@@ -470,7 +470,7 @@ describe("rule provenance — off the compile path", () => {
   // `rule`, which reads the package entry only). The table's values are `pure`, so a bundle that
   // never calls it drops them. A size budget cannot see the table come back (its leak was +3,868 B
   // gzip, inside the first-use headroom), so the playground's startup-chunks e2e
-  // (`playground/e2e/preview3d.spec.ts`) fails on any built asset carrying one of the
+  // (`playground/scripts/startup-contents.mjs`) fails on any built asset carrying one of the
   // PROVENANCE_SENTINELS below; that bundle check, not a budget, is what replaced the stricter pin.
   it("the import matcher sees both forms", () => {
     expect(IMPORTS_PROVENANCE.test('import { x } from "../lint/provenance.js";')).toBe(true);
@@ -526,13 +526,13 @@ describe("rule provenance — off the compile path", () => {
       expect(src, name).toMatch(new RegExp(`const ${name}(?::[^=]+)? = /\\* @__PURE__ \\*/ pure\\(`));
   });
 
-  // The bundle check's strings, the same two as `playground/e2e/preview3d.spec.ts`'s PROVENANCE:
+  // The bundle check's strings, the same two as `playground/scripts/startup-contents.mjs`'s PROVENANCE:
   // code only the table holds, so finding one in a built asset means the table is there. A comment
   // elsewhere is fine (a minifier drops it); code is not, or the e2e would fail on a legitimate hint.
   it("the playground's bundle sentinels are code only in the provenance table", () => {
     const PROVENANCE_SENTINELS = ["Nationally Described Space Standard", "lint-rules/v0"];
-    const spec = readFileSync(join(ROOT, "playground/e2e/preview3d.spec.ts"), "utf8");
-    expect(spec).toContain(`const PROVENANCE = ${JSON.stringify(PROVENANCE_SENTINELS).replace(/,/g, ", ")};`);
+    const spec = readFileSync(join(ROOT, "playground/scripts/startup-contents.mjs"), "utf8");
+    expect(spec).toContain(`const PROVENANCE = ${JSON.stringify(PROVENANCE_SENTINELS).replaceAll(",", ", ")};`);
     const table = readFileSync(join(ROOT, "src/lint/provenance.ts"), "utf8");
     const comment = /^\s*(?:\/\/|\/?\*)/;
     for (const m of PROVENANCE_SENTINELS) {

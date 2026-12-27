@@ -692,7 +692,10 @@ export function offsetSearch(ctx: LintContext) {
       box.maxY = Math.max(box.maxY, r.y + r.h + reach + VERTEX_EPS);
     }
     const furniture = [...nearby(box), ...beside];
-    const near = { ...ctx, furniture, windows: windowsBy(moved), payPlacement: chargeSteps };
+    // A headboard is measured at the wall face. A thick wall can put that
+    // face outside the centreline-based glass index even at a flush bed.
+    const windows = f.category === "bed" || f.category === "double_bed" ? ctx.windows : windowsBy(moved);
+    const near = { ...ctx, furniture, windows, payPlacement: chargeSteps };
     return placementClear(near, moved, f.category, f.rotate ?? 0, f);
   };
   return { nearby, clear, last: undefined as { host: WallSegment; piece: RFurniture; hint: string } | undefined };

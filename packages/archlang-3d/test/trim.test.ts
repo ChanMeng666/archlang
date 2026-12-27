@@ -292,6 +292,14 @@ describe("a doorway's lining and casing (§2.1)", () => {
       expect(drum(3000, spoke(45 - off))).toEqual([["start:wall c"], 1, 0]);
     });
 
+    it("retains the return behind a partition on just one curved face", () => {
+      const meet = (y: number) =>
+        trimOf(`grid 0 wall id=w exterior thickness 200 { (-3000,0) arc (3000,0) radius 3000 cw }
+        opening id=o on w at 50% width 3000 wall id=c partition thickness 100 { (1550,${y}) (1550,0) }`);
+      expect(meet(-2550)).toEqual([undefined, 2, 0]);
+      expect(meet(-4000)).toEqual([["end:wall c"], 1, 0]);
+    });
+
     it("on a curved wall sees the arc's free end", () => {
       const free = (at: string, dir: string) =>
         trimOf(`wall id=w exterior thickness 200 { (0,3000) arc (3000,0) radius 3000 cw }
@@ -301,12 +309,14 @@ describe("a doorway's lining and casing (§2.1)", () => {
       expect(free("900", "")).toEqual([["start:no wall"], 1, 0]);
     });
 
-    it.each(["cw", "ccw"])("on a curved wall opened past half a turn still finds its pieces: %s", (way) => {
+    it.each(["cw", "ccw"])("rejects jambs beyond the inner diameter: %s", (way) => {
       const [a, b] = way === "cw" ? ["(0,1000)", "(1000,0)"] : ["(1000,0)", "(0,1000)"];
       expect(
-        trimOf(`wall id=w exterior thickness 200 { ${a} arc ${b} radius 1000 ${way} major }
+        compile(
+          plan(`wall id=w exterior thickness 200 { ${a} arc ${b} radius 1000 ${way} major }
           opening id=o on w at 50% width 3500`),
-      ).toEqual([undefined, 2, 0]);
+        ).diagnostics.map((d) => d.code),
+      ).toContain("E_ARC_DOORWAY_WIDTH");
     });
 
     // The bend is at (4000,0); each opening is 1000 wide and its end is short of the bend by so much.

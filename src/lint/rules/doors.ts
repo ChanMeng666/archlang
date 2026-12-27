@@ -50,7 +50,8 @@ import { pairReads } from "../pair-steps.js";
 import { pairAllowance, type StoreyAllowance } from "../storey-allowance.js";
 import { leavesSweepStair, stairReads } from "./stairs.js";
 import { blockedApproach } from "../clearance-measure.js";
-import { junctionLookup, keepouts, moveUnit, type OnRun, openingsOnRuns } from "./openings.js";
+import { jambsFit } from "../../geometry/arc.js";
+import { junctionLookup, keepouts, moveUnit, type OnRun, onRun, openingsOnRuns } from "./openings.js";
 import { pieceName } from "../../element-name.js";
 
 /** A second cause on the same door shares the first report's remedy. Keep this beside
@@ -821,6 +822,7 @@ function doorChanges(ctx: LintContext, purse: "hang" | "pair" = "hang"): DoorCha
       return { on, ...(seen.clash ? { clash: seen.clash } : {}) };
     },
     paired(d, width) {
+      if (d.host?.arc && !jambsFit(d.host.arc, width, d.host.thickness, d.jambs)) return { clean: false };
       const change: DoorChange = { kind: "double", width };
       const left = leftEverywhere(d, change);
       if (left === false || "reasons" in left) return { clean: false };
@@ -1394,14 +1396,8 @@ export const doorClearance: LintRule = {
  *
  * ## On a curve
  *
- * The remaining wall is an **arc length, not a chord**, and the jambs are **radial** — so
- * the along-run coordinate comes from `arcOpeningVoid` (`src/geometry/arc-opening.ts`), which is built on
- * `arcAngleOffset`, the one rule in the codebase for "how far round is this?". Nothing
- * tessellates: the arc's facet count is a rendering decision and a measurement must not
- * move with it (the same reason a circular room's area is exact `piR^2`). The nib is
- * quoted at the wall's **centreline** radius — the datum the straight case projects onto
- * and the one `at <pos>` walks — so a concave nib is a little shorter at its inner face
- * and a convex one a little longer.
+ * Parallel jambs leave the shortest nib at the narrow face. Measure the arc to
+ * the corner there, then convert the move back to centreline station units.
  *
  * Kind-independent: a jamb is a jamb, whether the leaf swings, slides, folds or parks
  * overhead. No machine-applicable fix is offered — every remedy rewrites a number the
@@ -1430,6 +1426,10 @@ export const doorNearCorner: LintRule = {
       const worst = tightestCorner(d, view.run, wallSegs, need, view.owns);
       if (!worst) continue;
       const short = shortfall(need, worst.have);
+      const move =
+        seg.arc && d.jambs === "parallel"
+          ? Math.ceil((need - worst.have) / (1 - seg.thickness / (2 * seg.arc.r)) / (ir.grid || 1)) * (ir.grid || 1)
+          : short;
       out.push(
         cite(rules, "minCornerNibRatio", {
           severity: "warning",
@@ -1442,10 +1442,10 @@ export const doorNearCorner: LintRule = {
             `(${mm(short)} mm short).`,
           hints: [
             d._relation
-              ? `Move the door ${mm(short)} mm further from that corner along the wall: the position in \`${relationText(d._relation)}\` is the one number to change.`
+              ? `Move the door ${mm(move)} mm further from that corner along the wall: the position in \`${relationText(d._relation)}\` is the one number to change.`
               : isDerivedWall(ir.walls, seg)
-                ? `Move the door ${mm(short)} mm further from that corner along the wall: its \`at (x,y)\` is the one position to change.`
-                : `Move the door ${mm(short)} mm further from that corner — \`on ${seg.wallId} at <pos>\` measures along the run, so the position is the one number to change.`,
+                ? `Move the door ${mm(move)} mm further from that corner along the wall: its \`at (x,y)\` is the one position to change.`
+                : `Move the door ${mm(move)} mm further from that corner — \`on ${seg.wallId} at <pos>\` measures along the run, so the position is the one number to change.`,
             isDerivedWall(ir.walls, seg)
               ? "Or move the rooms so the corner moves away from the jamb: the wall is derived from them."
               : `Or lengthen wall "${seg.wallId}" past the door, so the corner moves away from the jamb instead.`,
@@ -1738,6 +1738,7 @@ function pairWidths(ctx: LintContext): (d: RDoor) => { width?: number; clash?: s
   /** Does every door of `group`, one storey's, still fit its wall, and its approach stay clear, all of them `width`
    *  wide? The storey they are on pays. */
   const fits = ({ ctx: at, doors: group }: DoorGroup, width: number): boolean | Short => {
+    if (group.some((e) => e.host?.arc && !jambsFit(e.host.arc, width, e.host.thickness, e.jambs))) return false;
     if (group.every((e) => e.width >= width)) return true;
     // Each door reads every opening for the other leaf of its pair and for its keep-outs, before and after, the
     // walls for their corners, and every piece for its approach, before and after.
@@ -1750,6 +1751,8 @@ function pairWidths(ctx: LintContext): (d: RDoor) => { width?: number; clash?: s
     // The statement's doors grow together, so each is read against the others as wide as they will be.
     const then = all.map((o) => {
       const el = wider.get(o.el);
+      // Reproject the chord at the inner radius. Its arc does not grow linearly with width.
+      if (el && o.seg.arc) return onRun(el, o.order, o.seg)!;
       const by = el ? (el.width - o.el.width) / 2 : 0;
       return el ? { ...o, el, lo: o.lo - by, hi: o.hi + by } : o;
     });
@@ -1827,6 +1830,7 @@ export const leafTooWide: LintRule = {
       if (leaf <= max) continue;
       const name = openingName(ctx, d);
       const ref = d._idAuthored === true ? `door "${d.id}"` : name;
+      const panels = d.host?.arc ? "use " : "make it a `sliding` or `bifold` door, or ";
       const { width: pair = null, clash } = kind === "double" ? {} : pairWidth(d);
       const what =
         kind === "double"
@@ -1840,8 +1844,8 @@ export const leafTooWide: LintRule = {
           message: `${name[0]!.toUpperCase()}${name.slice(1)} is ${what}; a swinging leaf is at most ${mm(max)} mm (${mm(leaf - max)} mm over), wider than a door is made to hang and swing.`,
           hints: [
             kind === "double"
-              ? `Narrow ${ref} to ${mm(atMost(2 * max))} mm or less (\`width ${mm(atMost(2 * max))}\`), or keep the width and make it a \`sliding\` or \`bifold\` door, or a cased \`opening\` if it needs no door.`
-              : `${pair === null ? `Narrow ${ref} to` : `Make ${ref} a pair of leaves, \`door double … width ${mm(pair)}\` (each leaf ${mm(pair / 2)} mm${pair / 2 > max ? `, still over ${mm(max)}: narrow it to ${mm(atMost(2 * max))} mm or less too` : pair > d.width ? ", the least that passes a person" : ""}) with no \`hinge\`, or narrow it to`} ${mm(atMost(max))} mm or less, or make it a \`sliding\` or \`bifold\` door, or a cased \`opening\` if it needs no door.`,
+              ? `Narrow ${ref} to ${mm(atMost(2 * max))} mm or less (\`width ${mm(atMost(2 * max))}\`), or keep the width and ${panels}a cased \`opening\` if it needs no door.`
+              : `${pair === null ? `Narrow ${ref} to` : `Make ${ref} a pair of leaves, \`door double … width ${mm(pair)}\` (each leaf ${mm(pair / 2)} mm${pair / 2 > max ? `, still over ${mm(max)}: narrow it to ${mm(atMost(2 * max))} mm or less too` : pair > d.width ? ", the least that passes a person" : ""}) with no \`hinge\`, or narrow it to`} ${mm(atMost(max))} mm or less, or ${panels}a cased \`opening\` if it needs no door.`,
             ...(clash ? [`A pair of leaves would do for ${ref} alone, but ${notTogether(clash)}`] : []),
           ],
         }),

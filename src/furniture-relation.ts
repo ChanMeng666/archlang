@@ -43,7 +43,7 @@ export interface Strip {
 }
 
 /** The strip in front of a piece's face `edge`. */
-function stripOn(rect: BBox, edge: RectEdge, depth: number): Strip {
+export function stripOn(rect: BBox, edge: RectEdge, depth: number): Strip {
   switch (edge) {
     case "top":
       return { face: rect.y, u: { x: 0, y: -1 }, lo: rect.x, hi: rect.x + rect.w, depth };

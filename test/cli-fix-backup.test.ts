@@ -44,6 +44,46 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("arch fix — safe retries (--backup / diff preview)", () => {
+  it("backs up undecodable bytes of the input or an existing output verbatim", async () => {
+    const original = Buffer.concat([Buffer.from('plan "P" { room at (0,0) size 3000x4000 } #'), Buffer.from([255])]);
+    writeFileSync(file, original);
+    const finish = await run(["finish", file, "--backup", "--json"]);
+    expect(finish.status).toBe(0);
+    expect(JSON.parse(finish.stdout).wrote).toBe(true);
+    expect(readFileSync(file + ".bak")).toEqual(original);
+
+    const target = join(dir, "other.arch");
+    const binary = Buffer.from([0, 128, 255, 13, 10]);
+    writeFileSync(target, binary);
+    const fix = await run(["fix", "-", "-o", target, "--backup", "--json"], OFF_WALL);
+    expect(fix.status).toBe(0);
+    expect(readFileSync(target, "utf8")).toContain("door id=d on w1 at");
+    expect(readFileSync(target + ".bak")).toEqual(binary);
+  });
+
+  it("stops at identical text and counts only the real edit in a mixed pass", async () => {
+    const stuck = `wall id=w exterior thickness 100 height 900 { (0,0) (5000,0) }
+window on w at 50% width 800 head 900`;
+    const source = (extra: string) => `plan "家" {\n${stuck}\n${extra}}\n`;
+    const preview = async (extra: string) => {
+      const r = await run(["fix", "-", "--dry-run", "--json"], source(extra));
+      expect(r.status).toBe(2);
+      return JSON.parse(r.stdout);
+    };
+    const empty = await preview("");
+    expect(empty).toMatchObject({ passes: 0, applied: [], wrote: false });
+    expect(empty.output_hash).toBe(empty.source_hash);
+    expect(empty).not.toHaveProperty("diff");
+    expect(empty.unresolved).toContain("E_SILL_ABOVE_HEAD");
+
+    const mixed = await preview(`wall id=v exterior thickness 100 height 2000 { (0,4000) (5000,4000) }
+window on v at 50% width 800 head 2400
+`);
+    expect(mixed.passes).toBe(1);
+    expect(mixed.applied).toEqual([expect.objectContaining({ title: expect.stringContaining("2000 mm") })]);
+    expect(mixed.diff).toContain("+window on v at 50% width 800 head 2000");
+  });
+
   it("`--backup` keeps the original bytes in <file>.bak and still fixes the file", async () => {
     const r = await run(["fix", file, "--backup"]);
     expect(r.status).toBe(0);

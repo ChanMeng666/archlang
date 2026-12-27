@@ -72,7 +72,7 @@ A statement is inserted only at a line boundary, in the file's own indentation a
 | Law | Statement |
 |---|---|
 | Fixpoint | `finish(finish(s).source).source === finish(s).source` |
-| Never worse | the result has no compile error, no diagnostic code (compile and lint, counted) that the input did not have, and no new furniture conflict (drafting-layer codes and the residential-advisory profiles excepted, see the 2026-10-24 and 2026-10-25 amendments; `W_HOB_NO_LANDING` only in a room whose `unresolved` note names it, see the 2026-12-08 amendment) |
+| Never worse | the result has no compile error, no diagnostic code (compile and lint, counted) that the input did not have, and no new furniture conflict (drafting-layer codes and the residential-advisory profiles excepted, see the 2026-10-24 and 2026-10-25 amendments). The only named exceptions are `W_HOB_NO_LANDING` and `W_BED_HEAD_AT_WINDOW`. Each requires an `unresolved` note naming the code for that room on that storey (see the amendments of 2026-12-08 and 2026-12-27). |
 | Fitted | when `finish` wrote `paper` or `scale`, the result raises neither `W_SCALE_OVERFLOW` nor `W_DRAWING_OVERFLOW` |
 | Untouched | a source that does not compile is returned byte-identical |
 
@@ -125,12 +125,18 @@ the reason goes in `unresolved`. A plan that needs nothing comes back byte-ident
 > storey (`gainedCodes`, `src/furnish.ts`): a code a storey gained is a gain whatever another storey
 > lost. A single-storey plan has no storey to read, and nothing it gets moved.
 
-> *Amended 2026-12-08 (owner ruling).* One code is named instead of refused:
+> *Amended 2026-12-08 (owner ruling).* The first named exception is
 > `W_HOB_NO_LANDING` (`NAMED_NOT_GATED`, `src/furnish.ts`). The furnish stage tries
 > to land every hob it places between two worktops (ADR 0025, the 2026-12-08 amendment to §7);
 > where no layout it tries does, it keeps the kitchen rather than leave it empty, and the result
 > may hold that code more often than the input, but only in a room whose note in `unresolved`
-> names `W_HOB_NO_LANDING`. Every other code, and this one in any other room, stays under the law.
+> names `W_HOB_NO_LANDING`. A note in another room does not cover it.
+
+> *Amended 2026-12-27 (owner ruling).* In a narrow bedroom the window wall may be
+> the only place a bed fits. The furnish stage keeps the bed and may add `W_BED_HEAD_AT_WINDOW`
+> only if `finish` names that code in `unresolved` for the room where it placed the bed on
+> that storey. This exception covers no other code or furniture. All other diagnostic and
+> furniture-conflict checks still apply (ADR 0025 §7).
 
 > **Superseded (2026-10).** The `furnish` stage exists: see
 > [ADR 0025](0025-furnish-as-explicit-transform.md). A full run is `furnish`, then `sheet`, and

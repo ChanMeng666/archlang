@@ -866,3 +866,45 @@ suite("sheet text: multi-storey", () => {
     }
   });
 });
+
+it("counts NOTES code points for refusal while still drawing each wrapped line", () => {
+  const note = (text: string) => `plan "P" {
+    notes "${"\\n".repeat(199)}${text}"
+    room at (0,0) size 4000x3000 label ""
+  }`;
+  for (const ch of ["𠀀", "字"]) {
+    for (const n of [28, 29, 57, 58]) {
+      const c = compile(note(ch.repeat(n)));
+      expect(c.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toEqual(
+        n > 57 ? ["E_DRAWING_LIMIT"] : [],
+      );
+    }
+  }
+  const mixed = "𠀀字".repeat(28) + "a";
+  expect(compile(note(mixed)).diagnostics).toEqual([]);
+  expect(compile(note(mixed + "b")).diagnostics.map((d) => d.code)).toEqual(["E_DRAWING_LIMIT"]);
+  // Each pair still occupies two Latin cells on the sheet, with no split surrogates.
+  expect(drawn(note("𠀀".repeat(29))).filter((s) => s.includes("𠀀"))).toEqual(["𠀀".repeat(28), "𠀀"]);
+});
+
+it("keeps full schedule names in describe while clipping them in the same order on the sheet", () => {
+  const room = "东翼图书馆亲子公共阅览空间";
+  const patio = "西院户外儿童运动休闲活动场地";
+  const src = `plan "P" {
+    schedule rooms
+    schedule outdoor
+    room id=a at (0,0) size 4000x4000 label "${room}"
+    outdoor id=p patio at (0,5000) size 2000x1000 label "${patio}"
+  }`;
+  const s = describePlan(src);
+  expect(s.ok).toBe(true);
+  expect(s.schedule).toMatchObject([{ name: room, area_m2: 16, net_area_m2: 16 }]);
+  expect(s.schedule_outdoor).toMatchObject([{ name: patio, area_m2: 2 }]);
+  const cells = drawn(src);
+  const i = cells.indexOf("东翼图书馆亲子...");
+  const j = cells.indexOf("西院户外儿童运...");
+  expect(i).toBeGreaterThan(0);
+  expect(j).toBeGreaterThan(i);
+  expect(cells.slice(i + 1, i + 3)).toEqual(["16.00", "16.00"]);
+  expect(cells.slice(j + 1, j + 3)).toEqual(["patio", "2.00"]);
+});

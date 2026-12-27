@@ -44,6 +44,7 @@ const NULLABLE: { readonly [K in NullableKey]: true } = {
   exitApproachPullMm: true,
   bedMinLengthMm: true,
   bedMinWidthMm: true,
+  bedHeadSillMm: true,
   wallGapMm: true,
 };
 

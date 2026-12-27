@@ -20,15 +20,18 @@ import {
   RAIL_SIDES,
   USE_KINDS,
 } from "../ast.js";
+import { mod360 } from "../algebra/d4.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
+import { TURNS } from "../furniture-facing.js";
 import { isLexWord } from "../lex-word.js";
 import { isEdgeName } from "../attach.js";
 import { EDGE_WORDS } from "../room-datums.js";
 import { capDiagnostics, type Diagnostic, MAX_DIAGNOSTICS } from "../diagnostics.js";
-import type { DoorEnumClause, WindowKind } from "../grammar/tokens.js";
+import type { DoorEnumClause, DoorKind, WindowKind } from "../grammar/tokens.js";
 import {
   DOOR_ENUMS,
   DOOR_KINDS,
+  DOOR_KIND_CLAUSES,
   DOOR_LIFTS,
   DOOR_SWING_BUILDING,
   enumList,
@@ -41,25 +44,71 @@ import { parseUnmemoised } from "../parser.js";
 import { isDrawableHeight, isPlacedHeight, MAX_HEIGHT } from "../datum.js";
 import { SEGMENT_SELECT_RE } from "./segment-select-text.js";
 import { type KindsWith, kindsWith } from "../elements/facets.js";
-import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
+import { PAPER_ORIENTATIONS, PAPER_SIZES, scaleDenominator } from "../sheet.js";
 import { ROOM_TYPES } from "./room-type-uses.js";
 import type { PointJson, PlanJson } from "./types.js";
 import { validateKeep } from "./keep-json-read.js";
 import { pure } from "../pure.js";
 
+/** The longest key quoted or searched for a near spelling, also used for echoed values. */
+export const KEY_MAX = 60;
+
+/** What JSON leaves as it is and a terminal or an editor does not: C1 controls, line separators, text direction. */
+const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
+
+/** A key or value echoed from the input: escaped so it stays on one line and reads as written, and cut when long. */
+export const printed = (key: string): string =>
+  JSON.stringify(key.length > KEY_MAX ? `${key.slice(0, KEY_MAX)}…` : key)
+    .slice(1, -1)
+    .replace(UNSEEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+/** One line per reason, irrespective of how many rows have the same unused field. */
+const IGNORED = {
+  width: "`width` ignored without `height`. Give both dimensions or remove `width` to use the catalogue size.",
+  height: "`height` ignored without `width`. Give both dimensions or remove `height` to use the catalogue size.",
+  door_kind: "`door_kind` ignored on a non-door. Remove it or set `kind` to `door`.",
+  slide: "`slide` ignored on a non-door. Remove it or use a door with a sliding `door_kind`.",
+  open: "`open` ignored on a non-door. Remove it or use a door with a sliding `door_kind`.",
+  against_wall: "`rotate` ignored because `against_wall` sets the turn. Remove `rotate` or use an absolute placement.",
+  against_edge: "`rotate` ignored because `against_edge` sets the turn. Remove `rotate` or use an absolute placement.",
+  facing: "`rotate` ignored because `facing` sets the turn. Remove `rotate` or remove `facing` to set a turn.",
+  scale:
+    "`scale` ignored because a zero or non-finite ratio cannot set a paper scale. Give a finite, positive ratio or omit it for automatic fitting.",
+};
+
 /**
  * Diagnostic collector that stamps JSON paths onto shape/kind problems. It keeps one past
  * {@link MAX_DIAGNOSTICS} and drops the rest, so 64 KiB of `{"rooms":[{},{},…]}` holds a bounded
  * list rather than one error per field; {@link capDiagnostics} then turns the overflow into the
- * `E_DIAGNOSTIC_LIMIT` marker (EH1.15). Every validation diagnostic is an error; the one warning,
- * `W_JSON_UNKNOWN_KEY`, comes after them (`unknown-keys.ts`).
+ * `E_DIAGNOSTIC_LIMIT` marker (EH1.15). Validation errors take precedence over ignored fields and
+ * unknown keys so warnings cannot crowd out a refusal.
  */
 export class Validator {
   readonly diags: Diagnostic[] = [];
   /** The paths refused so far, so that an unknown key is not named twice. As bounded as `diags`. */
   readonly refused = new Set<string>();
+  private readonly ignored = new Map<keyof typeof IGNORED, { path: string; more: number }>();
+  ignore(path: string, reason: keyof typeof IGNORED): void {
+    const first = this.ignored.get(reason);
+    if (first) first.more++;
+    else this.ignored.set(reason, { path, more: 0 });
+  }
+  reportIgnored(): void {
+    for (const [reason, { path, more }] of this.ignored) {
+      const rest = more ? ` (and on ${more} more row${more === 1 ? "" : "s"})` : "";
+      this.push({
+        severity: "warning",
+        code: "W_JSON_IGNORED_FIELD",
+        message: `plan JSON ${path}: ${IGNORED[reason]}${rest}`,
+      });
+    }
+  }
   push(d: Diagnostic): void {
     if (this.diags.length <= MAX_DIAGNOSTICS) this.diags.push(d);
+  }
+  unknown(path: string, key: string, msg = "unknown key"): void {
+    if (this.diags.length <= MAX_DIAGNOSTICS) this.refused.add(`${path}/${key}`);
+    this.push({ severity: "error", message: `plan JSON ${path}/${printed(key)}: ${msg}`, code: "E_JSON_SCHEMA" });
   }
   err(path: string, msg: string): void {
     if (this.diags.length <= MAX_DIAGNOSTICS) this.refused.add(path);
@@ -95,6 +144,24 @@ function reqWord(v: unknown, path: string, what: string, val: Validator, emptyOk
   if (v === undefined || (emptyOk && v === "")) return;
   if (!(isStr(v) && isLexWord(v))) val.err(path, `expected ${what}: ${WORD_SHAPE}`);
 }
+
+/** Without the leading `id=…` the parser takes a category named `id` for the start of that assignment. */
+export const needsCategoryPrefix = (category: unknown, id: unknown): boolean =>
+  category === "id" && (id === undefined || id === "");
+
+function category(
+  row: Record<string, unknown>,
+  path: string,
+  what: string,
+  val: Validator,
+  inComponent: boolean,
+): void {
+  reqWord(row.category, path, what, val);
+  if (!inComponent && needsCategoryPrefix(row.category, row.id))
+    val.err(path, 'the category "id" needs a non-empty `id` before it');
+}
+
+const isTurn = (v: unknown): boolean => isNum(v) && (TURNS as readonly number[]).includes(v);
 
 /**
  * A DECLARED id (`id=<ident>`: room, wall, opening, fixture, column, a wall's `open` clause) may
@@ -225,6 +292,18 @@ export function validatePlanJson(json: unknown, val: Validator): PlanJson | null
       }
   }
 
+  // Auto-fit reports the scale it chose. Even an edited value there is never an instruction.
+  const paper = isObj(json.paper) ? json.paper : undefined;
+  let fit = false;
+  if (json.scale !== undefined && paper?.scale_auto !== true) {
+    if (!isStr(json.scale) || !/^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/.test(json.scale))
+      val.err("/scale", 'expected a scale ratio such as "1:50" or "1:50.5"');
+    else if (paper && scaleDenominator(json.scale) === null) {
+      // Auto-fit on import if the paper ratio is zero or non-finite. Without paper it is only an annotation.
+      val.ignore("/scale", "scale");
+      fit = true;
+    }
+  }
   if (json.site !== undefined) validateSite(json.site, "/site", val);
   if (json.paper !== undefined) validatePaper(json.paper, "/paper", val);
   if (json.schedule_fixtures !== undefined && typeof json.schedule_fixtures !== "boolean")
@@ -249,12 +328,11 @@ export function validatePlanJson(json: unknown, val: Validator): PlanJson | null
   validateRows(json, "", names, val);
 
   if (val.hasError()) return null;
-  return json as unknown as PlanJson;
+  return (fit ? { ...json, scale: undefined } : json) as unknown as PlanJson;
 }
 
-/** A component or instance name, as the lexer reads an identifier (no hyphen), so a bad one is
- *  refused here with its JSON path rather than by the parser. */
-const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** A declaration is one undotted word, including the compounds the lexer reads as one token. */
+const isName = (v: unknown): v is string => isStr(v) && !v.includes(".") && isLexWord(v);
 
 /**
  * `components` and `instances` (PS3.9): each component a name and a body of root-shaped rows,
@@ -276,8 +354,8 @@ function validateInstances(json: Record<string, unknown>, val: Validator): Reado
         val.err(at, "expected an object");
         return;
       }
-      if (!(isStr(c.name) && IDENT.test(c.name))) val.err(`${at}/name`, "expected a component name");
-      else if (declared.has(c.name)) val.err(`${at}/name`, `component "${c.name}" is declared twice`);
+      if (!isName(c.name)) val.err(`${at}/name`, "expected a component name");
+      else if (declared.has(c.name)) val.err(`${at}/name`, `component "${printed(c.name)}" is declared twice`);
       else declared.set(c.name, Array.isArray(c.variants) ? c.variants.length : 0);
       const body = (b: unknown, path: string): void => {
         if (!isObj(b)) {
@@ -308,8 +386,8 @@ function validateInstances(json: Record<string, unknown>, val: Validator): Reado
         return;
       }
       // One level of instances: a dotted name is a nested `place`, which the record cannot hold.
-      if (!(isStr(p.name) && IDENT.test(p.name))) val.err(`${at}/name`, "expected an instance name");
-      else if (names.has(p.name)) val.err(`${at}/name`, `instance "${p.name}" is placed twice`);
+      if (!isName(p.name)) val.err(`${at}/name`, "expected an instance name");
+      else if (names.has(p.name)) val.err(`${at}/name`, `instance "${printed(p.name)}" is placed twice`);
       else names.add(p.name);
       if (!(isStr(p.component) && declared.has(p.component)))
         val.err(`${at}/component`, "expected the name of a component in `components`");
@@ -323,8 +401,7 @@ function validateInstances(json: Record<string, unknown>, val: Validator): Reado
       )
         val.err(`${at}/variant`, "expected the number of one of the component's `variants`, counted from 1");
       reqPoint(p.at, `${at}/at`, val);
-      if (p.rotate !== undefined && !(p.rotate === 0 || p.rotate === 90 || p.rotate === 180 || p.rotate === 270))
-        val.err(`${at}/rotate`, "expected 0, 90, 180 or 270");
+      if (p.rotate !== undefined && !isTurn(p.rotate)) val.err(`${at}/rotate`, "expected 0, 90, 180 or 270");
       if (p.mirror !== undefined && p.mirror !== "x" && p.mirror !== "y")
         val.err(`${at}/mirror`, 'expected "x" or "y"');
     });
@@ -345,7 +422,7 @@ function validateRows(
 ): void {
   const rows = (
     key: "rooms" | "walls" | "openings" | "furniture" | "dims" | "columns" | "outdoor" | "fences",
-    check: (r: unknown, path: string, val: Validator) => void,
+    check: (r: unknown, path: string, val: Validator, inComponent: boolean) => void,
   ): void => {
     const list = o[key];
     if (list === undefined) return;
@@ -366,11 +443,13 @@ function validateRows(
         else if (key !== "dims" && !(isStr(r.id) && r.id.startsWith(`${r.instance}.`)))
           val.err(
             `${path}/instance`,
-            `a row marked "instance": "${r.instance}" must have an id in that instance ("${r.instance}.<id>"); this one would be dropped`,
+            `a row marked "instance": "${printed(r.instance)}" must have an id in that instance ("${printed(r.instance)}.<id>"); this one would be dropped`,
           );
         return;
       }
-      check(r, path, val);
+      // Check types in every body. A component's placement, including which variant runs,
+      // determines whether its door clauses, lift heights and turns need to resolve.
+      check(r, path, val, instances === null);
     });
   };
   rows("rooms", validateRoom);
@@ -399,7 +478,7 @@ function validateSite(s: unknown, path: string, val: Validator): void {
     val.err(path, "expected an object");
     return;
   }
-  for (const k of Object.keys(s)) if (k !== "street" && k !== "hemisphere") val.err(`${path}/${k}`, "unknown key");
+  for (const k of Object.keys(s)) if (k !== "street" && k !== "hemisphere") val.unknown(path, k);
   if (!(isStr(s.street) && (COMPASS_DIRECTIONS as readonly string[]).includes(s.street)))
     val.err(`${path}/street`, `expected one of ${COMPASS_DIRECTIONS.join(", ")}`);
   if (s.hemisphere !== undefined && !(isStr(s.hemisphere) && (HEMISPHERES as readonly string[]).includes(s.hemisphere)))
@@ -412,8 +491,7 @@ function validatePaper(p: unknown, path: string, val: Validator): void {
     val.err(path, "expected an object");
     return;
   }
-  for (const k of Object.keys(p))
-    if (k !== "size" && k !== "orientation" && k !== "scale_auto") val.err(`${path}/${k}`, "unknown key");
+  for (const k of Object.keys(p)) if (k !== "size" && k !== "orientation" && k !== "scale_auto") val.unknown(path, k);
   if (!(isStr(p.size) && (PAPER_SIZES as readonly string[]).includes(p.size)))
     val.err(`${path}/size`, `expected ${enumList(PAPER_SIZES)}`);
   if (
@@ -432,8 +510,7 @@ function validateWallArc(a: unknown, path: string, first: boolean, val: Validato
     val.err(path, "expected an object with a numeric radius");
     return;
   }
-  for (const k of Object.keys(a))
-    if (k !== "radius" && k !== "dir" && k !== "major") val.err(`${path}/${k}`, "unknown key");
+  for (const k of Object.keys(a)) if (k !== "radius" && k !== "dir" && k !== "major") val.unknown(path, k);
   if (!(isNum(a.radius) && a.radius > 0)) val.err(`${path}/radius`, "expected a number greater than 0");
   if (a.dir !== undefined && !(isStr(a.dir) && (ARC_DIRS as readonly string[]).includes(a.dir)))
     val.err(`${path}/dir`, `expected ${enumList(ARC_DIRS)}`);
@@ -503,7 +580,7 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
       if (!isNum(b.along)) val.err(`${at}/along`, "expected a number");
       reqPoint(b.origin, `${at}/origin`, val);
       for (const k of Object.keys(b))
-        if (!["width", "length", "joint", "along", "origin"].includes(k)) val.err(`${at}/${k}`, "unknown field");
+        if (!["width", "length", "joint", "along", "origin"].includes(k)) val.unknown(at, k, "unknown field");
     }
   }
 }
@@ -547,8 +624,7 @@ function validateOutdoor(o: unknown, path: string, val: Validator): void {
     val.err(at, "expected an object");
     return;
   }
-  for (const k of Object.keys(s))
-    if (!["dir", "side", "risers", "going", "drop"].includes(k)) val.err(`${at}/${k}`, "unknown key");
+  for (const k of Object.keys(s)) if (!["dir", "side", "risers", "going", "drop"].includes(k)) val.unknown(at, k);
   for (const [key, words] of [
     ["dir", ["down", "up"]],
     ["side", RAIL_SIDES],
@@ -576,7 +652,7 @@ function validateFence(f: unknown, path: string, val: Validator): void {
   declId(f.id, `${path}/id`, "a fence id", val);
 }
 
-function validateWall(w: unknown, path: string, val: Validator): void {
+function validateWall(w: unknown, path: string, val: Validator, inComponent: boolean): void {
   if (!isObj(w)) {
     val.err(path, "expected an object");
     return;
@@ -593,7 +669,8 @@ function validateWall(w: unknown, path: string, val: Validator): void {
   if (w.thickness !== undefined && !isNum(w.thickness)) val.err(`${path}/thickness`, "expected a number");
   nonNegative(w.thickness, `${path}/thickness`, val);
   declId(w.id, `${path}/id`, "a wall id", val);
-  reqWord(w.category, `${path}/category`, "a wall category", val);
+  if (w.closed !== undefined && typeof w.closed !== "boolean") val.err(`${path}/closed`, "expected a boolean");
+  category(w, `${path}/category`, "a wall category", val, inComponent);
   reqWord(w.material, `${path}/material`, "a material name", val);
   optNum(w.material_scale, `${path}/material_scale`, val);
   optNum(w.material_angle, `${path}/material_angle`, val);
@@ -712,20 +789,24 @@ function validateRelation(r: unknown, path: string, kind: unknown, val: Validato
   }
   for (const k of Object.keys(r)) {
     if (k !== "between" && k !== "edge" && k !== "at") {
-      val.err(`${path}/${k}`, "unknown key");
+      val.unknown(path, k);
       ok = false;
     }
   }
   return ok;
 }
 
-function validateOpening(o: unknown, path: string, val: Validator): void {
+function validateOpening(o: unknown, path: string, val: Validator, inComponent: boolean): void {
   if (!isObj(o)) {
     val.err(path, "expected an object");
     return;
   }
-  if (!(isStr(o.kind) && OPENING_KINDS.has(o.kind)))
-    val.kindErr(`${path}/kind`, `expected "door", "window", or "opening"${isStr(o.kind) ? ` (got "${o.kind}")` : ""}`);
+  const knownKind = isStr(o.kind) && OPENING_KINDS.has(o.kind);
+  if (!knownKind)
+    val.kindErr(
+      `${path}/kind`,
+      `expected "door", "window", or "opening"${isStr(o.kind) ? ` (got "${printed(o.kind)}")` : ""}`,
+    );
   if (!isNum(o.width)) val.err(`${path}/width`, "expected a number");
   nonNegative(o.width, `${path}/width`, val);
   declId(o.id, `${path}/id`, "an opening id", val);
@@ -750,13 +831,27 @@ function validateOpening(o: unknown, path: string, val: Validator): void {
   const hasRel = o.relation !== undefined && validateRelation(o.relation, `${path}/relation`, o.kind, val);
   if (!hasXY && !hasOn && !hasRel)
     val.err(path, "needs either numeric x and y, an `on` { wall, at } attachment, or a `relation`");
-  // Both door value sets come from `DOOR_ENUMS` — the same table the parser, the
+  // The kind word — `door_kind` here, because `kind` already discriminates
+  // door/window/opening. Held to `DOOR_KINDS`, the same table the parser reads.
+  const doorKind = o.door_kind;
+  const knownDoor = isStr(doorKind) && (DOOR_KINDS as readonly string[]).includes(doorKind);
+  if (doorKind !== undefined && !knownDoor) val.err(`${path}/door_kind`, `expected ${enumList(DOOR_KINDS)}`);
+  else if (knownKind && knownDoor && o.kind !== "door") val.ignore(`${path}/door_kind`, "door_kind");
+  // An incomplete or misspelled discriminator says nothing about the applicability of a valid clause.
+  const panel = (key: "slide" | "open"): void => {
+    if (!knownKind || (doorKind !== undefined && !knownDoor)) return;
+    if (o.kind !== "door") val.ignore(`${path}/${key}`, key);
+    else if (!inComponent && !DOOR_KIND_CLAUSES[(doorKind ?? "hinged") as DoorKind][key])
+      val.err(`${path}/${key}`, `only a sliding-family door has a \`${key}\` clause`);
+  };
+  // The door value sets come from `DOOR_ENUMS` — the same table the parser, the
   // schema below and both `gen:*` generators read — so a JSON payload can never be
   // accepted (or refused) on a different list from the one `.arch` source is held to.
   for (const clause of Object.keys(DOOR_ENUMS) as DoorEnumClause[]) {
     const v = o[clause];
     if (v !== undefined && !(isStr(v) && (DOOR_ENUMS[clause] as readonly string[]).includes(v)))
       val.err(`${path}/${clause}`, `expected ${enumList(DOOR_ENUMS[clause])}`);
+    else if (clause === "slide" && v !== undefined) panel("slide");
   }
   // `swing_building` is a second spelling of `swing`, held to `DOOR_SWING_BUILDING` as `swing`
   // is to `DOOR_ENUMS`, and a door's alone (it needs a leaf or a panel face to point).
@@ -767,10 +862,6 @@ function validateOpening(o: unknown, path: string, val: Validator): void {
     val.err(`${path}/swing_building`, `expected ${enumList(DOOR_SWING_BUILDING)}`);
   if (o.swing_building !== undefined && o.kind !== "door")
     val.err(`${path}/swing_building`, "only a door swings — a window and a cased opening have no leaf");
-  // The kind word — `door_kind` here, because `kind` already discriminates
-  // door/window/opening. Held to `DOOR_KINDS`, the same table the parser reads.
-  if (o.door_kind !== undefined && !(isStr(o.door_kind) && (DOOR_KINDS as readonly string[]).includes(o.door_kind)))
-    val.err(`${path}/door_kind`, `expected ${enumList(DOOR_KINDS)}`);
   if (
     o.window_kind !== undefined &&
     !(isStr(o.window_kind) && (WINDOW_KINDS as readonly string[]).includes(o.window_kind))
@@ -780,19 +871,23 @@ function validateOpening(o: unknown, path: string, val: Validator): void {
     val.err(`${path}/window_kind`, "only a window has a `window_kind` — a door has a `door_kind`");
   // Refused here, or a side the payload states would fall away with no word: the emitter prints it
   // only beside a kind, and the resolver refuses it on a kind that does not hang on a jamb.
-  if (o.kind === "window" && o.hinge !== undefined && !WINDOW_KIND_HINGED[o.window_kind as WindowKind])
+  if (
+    o.kind === "window" &&
+    o.hinge !== undefined &&
+    !(isStr(o.window_kind) && WINDOW_KIND_HINGED[o.window_kind as WindowKind] === true)
+  )
     val.err(`${path}/hinge`, "only a `casement` or `tilt_turn` window has a `hinge`: give it that `window_kind`");
   if (o.open !== undefined && !(isNum(o.open) && o.open >= 0 && o.open <= 1))
     val.err(`${path}/open`, "expected a number in [0,1]");
+  else if (o.open !== undefined) panel("open");
   // `lift high` is a word and a length: either without the other would be a side the payload states and nothing says.
   if (o.lift !== undefined && !(isStr(o.lift) && (DOOR_LIFTS as readonly string[]).includes(o.lift)))
     val.err(`${path}/lift`, `expected ${enumList(DOOR_LIFTS)}`);
   if (o.lift !== undefined && o.kind !== "door") val.err(`${path}/lift`, "only a door has a `lift`");
-  if (o.lift === "high" ? !isNum(o.lift_high) : o.lift_high !== undefined)
-    val.err(
-      `${path}/lift_high`,
-      o.lift === "high" ? "expected a number: how far `lift high` goes up" : 'goes with `lift: "high"` only',
-    );
+  if (o.lift === "high") {
+    if (!isNum(o.lift_high) || (!inComponent && !isDrawableHeight(o.lift_high)))
+      val.err(`${path}/lift_high`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
+  } else if (o.lift_high !== undefined) val.err(`${path}/lift_high`, 'goes with `lift: "high"` only');
   // The vertical datum. `sill` may be exactly 0 (a floor-length window); `head`
   // may not. The sill-below-head and head-within-wall rules are NOT re-implemented here —
   // they need the host wall, so they stay at resolve where `E_SILL_ABOVE_HEAD` and
@@ -806,15 +901,16 @@ function validateOpening(o: unknown, path: string, val: Validator): void {
     val.err(`${path}/head`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
 }
 
-function validateFurniture(f: unknown, path: string, val: Validator): void {
+function validateFurniture(f: unknown, path: string, val: Validator, inComponent: boolean): void {
   if (!isObj(f)) {
     val.err(path, "expected an object");
     return;
   }
   if (f.category === undefined) val.err(`${path}/category`, "expected a fixture category");
-  else reqWord(f.category, `${path}/category`, "a fixture category", val);
+  else category(f, `${path}/category`, "a fixture category", val, inComponent);
   // A reflected dotted piece is refused below with its own, more specific `E_JSON_MIRROR`.
-  const reflectedFlattened = f.mirror === true && isStr(f.id) && f.id.includes(".");
+  const id = f.id;
+  const reflectedFlattened = f.mirror === true && isStr(id) && id.includes(".");
   if (reflectedFlattened) reqWord(f.id, `${path}/id`, "a fixture id", val, true);
   else declId(f.id, `${path}/id`, "a fixture id", val);
   reqWord(f.room, `${path}/room`, "a room id", val);
@@ -824,6 +920,9 @@ function validateFurniture(f: unknown, path: string, val: Validator): void {
   if (f.label !== undefined && !isStr(f.label)) val.err(`${path}/label`, "expected a string");
   for (const k of ["width", "height", "segment", "offset", "inset"] as const) optNum(f[k], `${path}/${k}`, val);
   for (const k of ["width", "height"] as const) nonNegative(f[k], `${path}/${k}`, val);
+  if (isNum(f.width) && f.width >= 0 && f.height === undefined) val.ignore(`${path}/width`, "width");
+  if (isNum(f.height) && f.height >= 0 && f.width === undefined) val.ignore(`${path}/height`, "height");
+  if (f.centered !== undefined && typeof f.centered !== "boolean") val.err(`${path}/centered`, "expected a boolean");
   const hasAt = isNum(f.x) && isNum(f.y);
   const hasAgainst = isStr(f.against_wall) || isStr(f.against_edge);
   const hasInPlace = (f.centered === true || isStr(f.anchor)) && isStr(f.room);
@@ -843,7 +942,19 @@ function validateFurniture(f: unknown, path: string, val: Validator): void {
   for (const k of ["clear_front", "clear_sides"] as const)
     if (f[k] !== undefined && !(isNum(f[k]) && (f[k] as number) > 0))
       val.err(`${path}/${k}`, "expected a positive number");
-  if (f.rotate !== undefined && !isNum(f.rotate)) val.err(`${path}/rotate`, "expected a number");
+  if (f.rotate !== undefined) {
+    const at = `${path}/rotate`;
+    if (!isNum(f.rotate)) val.err(at, "expected a number");
+    else if (hasAgainst || isStr(f.facing)) {
+      // planToJson includes the resolved turn with a positioned footprint. A wall-relative
+      // size can also need a quarter-turn to recover its along-wall and depth dimensions.
+      const sized = isNum(f.width) && isNum(f.height);
+      const exported = isTurn(f.rotate) && hasAt && sized;
+      const unswaps = hasAgainst && sized && (f.rotate === 90 || f.rotate === 270);
+      if (!exported && !unswaps)
+        val.ignore(at, isStr(f.against_edge) ? "against_edge" : hasAgainst ? "against_wall" : "facing");
+    } else if (!inComponent && !isTurn(mod360(f.rotate))) val.err(at, "expected a multiple of 90 degrees");
+  }
   // Printed as the piece's own `mirror` clause, the bit a reflecting `place` sets. A dotted id is a
   // piece flattened out of a `place`: source cannot declare it, and only that `place` states the
   // reflection, so it is refused here with its door's code rather than reach the parser.
@@ -851,7 +962,7 @@ function validateFurniture(f: unknown, path: string, val: Validator): void {
   if (reflectedFlattened)
     val.push({
       severity: "error",
-      message: `plan JSON ${path}/mirror: a fixture reflected by a \`place\` frame cannot be written as source — "${f.id}" is an instance's piece, flattened, and only its \`place … mirror x|y\` states the reflection`,
+      message: `plan JSON ${path}/mirror: a fixture reflected by a \`place\` frame cannot be written as source — "${printed(id)}" is an instance's piece, flattened, and only its \`place … mirror x|y\` states the reflection`,
       code: "E_JSON_MIRROR",
     });
   if (f.side !== undefined && f.side !== "left" && f.side !== "right")

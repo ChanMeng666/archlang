@@ -12,6 +12,8 @@
  * spans the printed source moved, and JSON → arch → JSON is stable, wherever the `place`s stand
  * among grouped root statements. The exhaustive form of it is `test/plan-json-place.test.ts`.
  */
+import Ajv2020 from "ajv/dist/2020.js";
+import { FURNITURE_ANCHORS, REL_DIRS } from "../src/ast.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { sha256 as sha } from "./helpers/digest.js";
 import { describe as suite, expect, it } from "vitest";
@@ -365,6 +367,115 @@ suite("PS3.9 — validating `components` and `instances` on input", () => {
   const payload = (): Record<string, unknown> => JSON.parse(JSON.stringify(json(TWINS))) as Record<string, unknown>;
   const codesAt = (j: unknown): string[] =>
     planJsonToArch(j).diagnostics.map((d) => `${d.code} ${d.message.replace(/^plan JSON (\S*):.*$/, "$1")}`);
+
+  const valid = new Ajv2020({ strict: false }).compile(PLAN_JSON_SCHEMA);
+  const empty = { rooms: [], walls: [], furniture: [], openings: [] };
+  const root = { ...empty, plan: "p", rooms: [{ id: "r", x: 0, y: 0, width: 4500, height: 3500 }] };
+  const instance = { component: "unit", name: "a", at: { x: 5000, y: 0 } };
+  const wall = {
+    points: [
+      { x: 0, y: 0 },
+      { x: 4000, y: 0 },
+    ],
+  };
+  const bed = { category: "bed", x: 100, y: 150 };
+  const good = { ...empty, furniture: [bed] };
+  const door = (fields: object) => ({
+    ...empty,
+    walls: [wall],
+    openings: [{ kind: "door", width: 900, x: 2000, y: 0, ...fields }],
+  });
+  const lift = (lift_high: unknown) => door({ door_kind: "garage", head: 2100, lift: "high", lift_high });
+
+  it.each([
+    ["open", door({ open: 0 }), true, "E_DOOR_KIND_CLAUSE"],
+    ["slide", door({ slide: "left" }), true, "E_DOOR_KIND_CLAUSE"],
+    ["hinged", door({ door_kind: "hinged", open: 0 }), true, "E_DOOR_KIND_CLAUSE"],
+    ["wall category", { ...empty, walls: [{ ...wall, category: "id" }] }, true, "E_PARSE"],
+    [
+      "fixture category",
+      { ...empty, furniture: [{ ...bed, category: "id", width: 1000, height: 1200 }] },
+      true,
+      "E_PARSE",
+    ],
+    ["low lift", lift(0), false, "E_DOOR_LIFT"],
+    ["high lift", lift(100001), false, "E_DOOR_LIFT"],
+    ["rotation", { ...empty, furniture: [{ ...bed, rotate: 45 }] }, false, "E_FURN_ROTATE"],
+  ] as const)("leaves %s to the compiler only when the body is placed", (_name, body, schemaAccepts, code) => {
+    const bad = { name: "unit", body };
+    const other = { name: "other", body: good };
+    const alternate = { name: "unit", body: good, variants: [body] };
+    const second = { ...instance, variant: 1 };
+    const bare = compile(arch(root)).svg;
+    const placed = compile(arch({ ...root, components: [{ name: "unit", body: good }], instances: [instance] })).svg;
+    expect(bare).toContain("<svg");
+    expect(placed).toContain("<svg");
+    expect(placed).not.toBe(bare);
+    for (const [doc, svg] of [
+      [{ ...root, components: [bad], instances: [] }, bare],
+      [{ ...root, components: [bad, other], instances: [{ ...instance, component: "other" }] }, placed],
+      [{ ...root, components: [alternate], instances: [instance] }, placed],
+      [{ ...root, components: [{ ...bad, variants: [good] }], instances: [second] }, placed],
+    ] as const) {
+      expect(valid(doc)).toBe(schemaAccepts);
+      const read = planFromJson(doc);
+      expect(read.diagnostics).toEqual([]);
+      expect(compile(read.source!).svg).toBe(svg);
+    }
+    for (const doc of [
+      { ...root, components: [bad], instances: [instance] },
+      { ...root, components: [alternate], instances: [instance, { ...second, name: "b" }] },
+    ]) {
+      expect(valid(doc)).toBe(schemaAccepts);
+      const drawn = compile(arch(doc));
+      expect(drawn.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toContain(code);
+    }
+  });
+
+  it("still validates the types of fields in unplaced components", () => {
+    for (const [body, path] of [
+      [door({ open: "0" }), "openings/0/open"],
+      [door({ slide: 1 }), "openings/0/slide"],
+      [lift("1"), "openings/0/lift_high"],
+      [{ ...empty, walls: [{ ...wall, category: 42 }] }, "walls/0/category"],
+      [{ ...empty, furniture: [{ ...bed, rotate: "45" }] }, "furniture/0/rotate"],
+    ] as const) {
+      const doc = { ...root, components: [{ name: "unit", body }], instances: [] };
+      expect(valid(doc)).toBe(false);
+      expect(codesAt(doc)).toEqual([`E_JSON_SCHEMA /components/0/body/${path}`]);
+    }
+  });
+
+  const compounds = [...REL_DIRS, ...FURNITURE_ANCHORS].filter((word) => word.includes("-"));
+
+  it.each(compounds)("reads %s as both a component and an instance name", (word) => {
+    for (const [component, name] of [
+      [word, "west"],
+      ["unit", word],
+    ] as const) {
+      const src = plan(
+        `  component ${component}() { room id=r at (0,0) size 4000x3000 label "客厅" }\n` +
+          `  place ${component}() as ${name} at (0,0)\n  place ${component}() as east at (9000,0) rotate 90 mirror x\n`,
+      );
+      const doc = json(src);
+      expect(valid(doc)).toBe(true);
+      expect(doc.rooms[0]).toMatchObject({ id: `${name}.r`, instance: name });
+      const source = arch(doc);
+      expect(source).toContain(`place ${component}() as ${name} at (0,0)`);
+      expect(compile(source).errors).toEqual([]);
+      expect(compile(source).svg).toBe(compile(src).svg);
+    }
+  });
+
+  it.each(["a-b", "a.b"])("checks the word shape of %s beyond the schema's string type", (name) => {
+    for (const key of ["components", "instances"]) {
+      const doc = payload();
+      (doc[key] as { name: string }[])[0]!.name = name;
+      expect(valid(doc)).toBe(true);
+      expect(codesAt(doc)).toContain(`E_JSON_SCHEMA /${key}/0/name`);
+      expect(planJsonToArch(doc).source).toBeUndefined();
+    }
+  });
 
   it("refuses each malformed record by its JSON path", () => {
     const p1 = payload();

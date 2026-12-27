@@ -65,22 +65,23 @@ export function playgroundLibs(repo) {
 }
 
 /**
- * The fingerprint of every showcase plan the playground lists (card SR4c, finding M1): the rows of
- * `rows` whose file is in {@link SHOWCASE_DIR}, basename → SHA-256 in hex of the source with `\n`
+ * The fingerprint of each showcase plan and any additional deferred examples. The keys
+ * are basenames and the values SHA-256 in hex of the source with `\n`
  * line ends, by the rule of `playground/src/source-digest.js` `sourceDigest`. The page compares a
  * `#z=` link's or a draft's fingerprint with these, so a showcase plan word for word is known
- * without loading its chunk. A top-level example needs none: its source is in the examples chunk.
+ * without loading its chunk. Eager examples are already available for exact text comparison.
  *
  * @param {string} repo
  * @param {{ name: string }[]} rows
+ * @param {readonly string[]} [extra] Additional top-level names loaded on demand.
  * @returns {Record<string, string>}
  */
-export function showcaseDigests(repo, rows) {
+export function showcaseDigests(repo, rows, extra = []) {
   /** @type {Record<string, string>} */
   const out = {};
   for (const { name } of rows) {
     const file = exampleFile(repo, name);
-    if (!file.startsWith(`${SHOWCASE_DIR}/`)) continue;
+    if (!file.startsWith(`${SHOWCASE_DIR}/`) && !extra.includes(name)) continue;
     const src = readFileSync(join(repo, file), "utf8").replace(/\r\n?/g, "\n");
     out[name] = createHash("sha256").update(src, "utf8").digest("hex");
   }

@@ -489,7 +489,22 @@ group("the length that keeps a count is offered only where that count climbs the
     expect(d!.code).toBe(STEEP);
     expect(d!.hints!.join("\n")).toContain(says);
     expect(d!.hints!.join("\n")).not.toContain("if the risers were counted");
-    if (d!.hints!.length > 1) expect(of(paste(src, d!.hints![0]!), HIGH, STEEP, SHAFT)).toEqual([]);
+    expect(d!.hints).toHaveLength(2);
+    const first = d!.hints![0]!;
+    if (height === 3400) {
+      // Flight 2 is trapped between landings. The old hint gave no pasteable edit:
+      // even moving the next pieces for a 220 mm going still leaves only 15 risers.
+      expect(first).toContain("Replan `st` to meet both the going and riser limits");
+      expect(first).not.toContain("from `");
+      const longer = both(counts, [2600, 220, 260], height);
+      expect(errors(longer)).toEqual([]);
+      expect(of(longer, HIGH, STEEP, SHAFT).map((x) => x.code)).toEqual([HIGH]);
+    } else {
+      expect(first).toContain("to `flight at (1000,2000) size 1000x1760 risers 9`");
+      const fixed = paste(src, first);
+      expect(errors(fixed)).toEqual([]);
+      expect(of(fixed, HIGH, STEEP, SHAFT)).toEqual([]);
+    }
   });
 
   it("under a pitch cap it says the storey asks a longer run still, and only then", () => {
