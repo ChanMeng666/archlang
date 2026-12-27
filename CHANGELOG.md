@@ -98,6 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `arch fmt` checks that its output parses back into the same statements. If moving one setting would join neighboring statements, it retries with all settings in their original positions. If that also changes the plan, it leaves the source unchanged and explains why. Furniture repair checks its output the same way. A `keep` list ends before `sheet text`, `datum level` and `show route` settings.
 - `paper A4` and `dims auto` leave calls and assignments such as `portrait = 2` and `all()` to the next statement.
 - `arch fmt` preserves a blank line between standalone comments and before the following statement, including above the plan header. Consecutive blank lines there become one.
+- Plan JSON now explains that a zero or non-finite scale on paper triggers automatic fitting on import.
+- In the repository only: the window examples measure both DXF glazing lines and the wall gap separately. The projecting sill no longer inflates the width.
 
 ## [1.80.0] - 2026-12-27
 
