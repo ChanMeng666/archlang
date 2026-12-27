@@ -26,7 +26,6 @@ import { FLOOR_MATERIALS } from "../hatches.js";
 import {
   DOOR_ENUMS,
   DOOR_KINDS,
-  DOOR_KIND_CLAUSES,
   DOOR_LIFTS,
   DOOR_SWING_BUILDING,
   WALL_STATUSES,
@@ -83,14 +82,6 @@ const INSTANCE_MARKER = {
     "Output-only, and present only when the payload carries `instances`: the placed instance this row was born inside. The row is that instance's element in plan coordinates under its dotted id (`west.kit`), kept for a reader that only wants geometry. On input a marked row is regenerated from its component and an edit to it is IGNORED: edit `components[].body` (or `instances[]`) instead. A marked row's `id` must start with `<instance>.` (a dimension has none), so a root row cannot be marked and lost by mistake (E_JSON_SCHEMA). Never present on a row inside `components[].body`.",
 } as const;
 
-/** The parser reads a leading `id` as an assignment, so this category needs an explicit id first. */
-const CATEGORY_PREFIX = {
-  anyOf: [
-    { properties: { category: { not: { const: "id" } } } },
-    { required: ["id"], properties: { id: { type: "string", minLength: 1 } } },
-  ],
-} as const;
-
 /** A footprint: rings of points, each implicitly closed. */
 const FOOTPRINT_RINGS = {
   type: "array",
@@ -138,9 +129,9 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     grid: { type: "number", description: "Snap module in millimetres; 0 or omitted disables snapping." },
     scale: {
       type: "string",
-      pattern: "^\\d+(?:\\.\\d+)?:\\d+(?:\\.\\d+)?$",
+      pattern: "^\\d+:\\d+$",
       description:
-        'Drawing scale, e.g. "1:50" or "1:50.5". Both numbers must be positive. Annotation only without `paper`; with it, the operative scale of the sheet.',
+        'Drawing scale, e.g. "1:50". Annotation only without `paper`. On paper, use a positive ratio or omit it for automatic fitting.',
     },
     paper: {
       type: "object",
@@ -360,13 +351,13 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         type: "object",
         additionalProperties: false,
         required: ["points"],
-        ...CATEGORY_PREFIX,
         properties: {
           instance: INSTANCE_MARKER,
           id: { type: "string", description: "Unique wall id." },
           category: {
             type: "string",
-            description: 'Free-form category, e.g. "exterior" or "partition"; also a host reference.',
+            description:
+              'Free-form category such as "exterior" or "partition", also a host reference. The category "id" requires a nonempty id field.',
           },
           points: { type: "array", minItems: 2, description: "Polyline vertices in order.", items: WALL_POINT_SCHEMA },
           thickness: { type: "number", description: "Wall thickness in millimetres." },
@@ -400,17 +391,6 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         type: "object",
         additionalProperties: false,
         required: ["kind", "width"],
-        dependentSchemas: {
-          door_kind: { properties: { kind: { const: "door" } } },
-          slide: {
-            required: ["door_kind"],
-            properties: { door_kind: { enum: DOOR_KINDS.filter((k) => DOOR_KIND_CLAUSES[k].slide) } },
-          },
-          open: {
-            required: ["door_kind"],
-            properties: { door_kind: { enum: DOOR_KINDS.filter((k) => DOOR_KIND_CLAUSES[k].open) } },
-          },
-        },
         properties: {
           instance: INSTANCE_MARKER,
           kind: { enum: OPENING_KIND_ENUM, description: "Opening kind." },
@@ -470,7 +450,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           door_kind: {
             enum: [...DOOR_KINDS],
             description:
-              "Door kind (default `hinged`, in which case this is omitted). A non-hinged kind has no swing arc; `hinge` is not accepted on one.",
+              "Door only. Door kind (default `hinged`, in which case this is omitted). A non-hinged kind has no swing arc; `hinge` is not accepted on one.",
           },
           window_kind: {
             enum: [...WINDOW_KINDS],
@@ -479,7 +459,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           slide: {
             enum: [...DOOR_ENUMS.slide],
             description:
-              "Which way a sliding-family panel travels to open, along the wall's direction (as `hinge` is). Sliding family only.",
+              "Which way a sliding-family panel travels to open, along the wall's direction (as `hinge` is). Only on a door with a sliding-family `door_kind`.",
           },
           mirror: {
             type: "boolean",
@@ -491,7 +471,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             minimum: 0,
             maximum: 1,
             description:
-              "How far the panel is DRAWN open, 0–1 (default 0.5). A drawing fact only — no measured output reads it. Sliding family only.",
+              "How far the panel is DRAWN open, 0–1 (default 0.5). A drawing fact only — no measured output reads it. Only on a door with a sliding-family `door_kind`.",
           },
           lift: {
             enum: [...DOOR_LIFTS],
@@ -529,11 +509,13 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         type: "object",
         additionalProperties: false,
         required: ["category"],
-        ...CATEGORY_PREFIX,
-        dependentRequired: { width: ["height"], height: ["width"] },
         properties: {
           instance: INSTANCE_MARKER,
-          category: { type: "string", description: "Furniture category, e.g. bed, sofa, wc, basin, stove." },
+          category: {
+            type: "string",
+            description:
+              "Furniture category, e.g. bed, sofa, wc, basin, stove. The category `id` requires a nonempty id field.",
+          },
           id: { type: "string", description: "Unique furniture id." },
           room: { type: "string", description: "Owning room id (`in <room>`)." },
           x: { type: "number", description: "Top-left corner X in millimetres (resolved footprint)." },

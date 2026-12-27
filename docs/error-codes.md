@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**196 errors** · **139 warnings**
+**196 errors** · **140 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -275,6 +275,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_IMPORT_DROPPED`](#w_import_dropped) | warning | Part of an imported plan has no ArchLang form and was left out. |
 | [`W_IMPORT_EMPTY_FILE`](#w_import_empty_file) | warning | Whole-file import binds an empty component. |
 | [`W_IMPORT_SECTION`](#w_import_section) | warning | A module imported whole has a section mark that is left out. |
+| [`W_JSON_IGNORED_FIELD`](#w_json_ignored_field) | warning | A recognized Plan JSON field has no effect on this row. |
 | [`W_JSON_RENAMED_ID`](#w_json_renamed_id) | warning | Plan JSON declares one id on more than one row; each row but one was renamed. |
 | [`W_JSON_SWING_CONFLICT`](#w_json_swing_conflict) | warning | Plan JSON door has a `swing` that its `swing_building` contradicts; `swing_building` is drawn. |
 | [`W_JSON_UNKNOWN_KEY`](#w_json_unknown_key) | warning | Plan JSON has a key the format does not have; it was ignored. |
@@ -5275,6 +5276,24 @@ import "wing.arch" as wing   # warning when wing.arch writes section A
 ```arch static
 import "wing.arch" as wing
 section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its own section A
+```
+
+## W_JSON_IGNORED_FIELD
+
+*warning* — A recognized Plan JSON field has no effect on this row.
+
+**Cause.** The field has the right type, but the drawing does not use it. A single furniture dimension cannot set a size. A window or cased opening does not use door fields. A placement or facing target can determine a fixture's turn. A zero scale on paper leaves the sheet to fit automatically. Each warning names the first JSON path for that reason and counts further occurrences.
+
+**Fix.** Remove the field at the reported path or follow the message to make it apply. For example, supply both furniture dimensions to override the catalogue size.
+
+```arch static
+{ "furniture": [ { "category": "bed", "x": 0, "y": 0, "width": 1200 } ] }   # warning at /furniture/0/width: missing height
+```
+
+**Fixed.**
+
+```arch static
+{ "furniture": [ { "category": "bed", "x": 0, "y": 0, "width": 1200, "height": 2000 } ] }
 ```
 
 ## W_JSON_RENAMED_ID

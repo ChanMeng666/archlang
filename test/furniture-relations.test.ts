@@ -490,7 +490,14 @@ suite("Plan JSON round trip", () => {
       clear_sides: 100,
     });
     const back = planJsonToArch(json);
-    expect(back.diagnostics).toEqual([]);
+    // Only the chair's resolved rotation is ignored. The wardrobe needs its turn to un-swap its footprint.
+    expect(back.diagnostics).toEqual([
+      {
+        severity: "warning",
+        code: "W_JSON_IGNORED_FIELD",
+        message: expect.stringMatching(/^plan JSON \/furniture\/1\/rotate: .*`facing`/),
+      },
+    ]);
     expect(back.source).toContain("furniture id=c chair at (2250,2400) size 450x450 facing t");
     expect(back.source).toContain(
       "furniture id=robe wardrobe against r.left offset 2000 size 1800x600 clear front 600 clear sides 100",

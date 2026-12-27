@@ -8,6 +8,7 @@
  */
 
 import type { PlanNode, UseKind } from "../ast.js";
+import { mod360 } from "../algebra/d4.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { TITLE_FIELDS } from "../grammar/tokens.js";
 import { parse } from "../parser.js";
@@ -30,7 +31,7 @@ import type {
 import { Validator, validatePlanJson } from "./from-json.js";
 import { keepSource } from "./keep-json.js";
 import { num, q } from "./source-tokens.js";
-import { noteUnknownKeys } from "./unknown-keys.js";
+import { noteUnknownKeys, omitNullOptions } from "./unknown-keys.js";
 import { placeOrder } from "./place-order.js";
 import { renameRepeatedIds, swingConflicts } from "./import-notes.js";
 
@@ -373,7 +374,8 @@ function emitFurniture(f: FurnitureJson): string {
   if (typeof sizeW === "number" && typeof sizeH === "number") line += ` size ${num(sizeW)}x${num(sizeH)}`;
   if (f.label !== undefined) line += ` label ${q(f.label)}`;
   if (typeof f.facing === "string") line += ` facing ${f.facing}`;
-  else if (typeof f.rotate === "number" && !f.against_wall && !f.against_edge) line += ` rotate ${num(f.rotate)}`;
+  else if (typeof f.rotate === "number" && !f.against_wall && !f.against_edge)
+    line += ` rotate ${num(mod360(f.rotate))}`;
   if (f.mirror === true) line += " mirror";
   if (typeof f.clear_front === "number") line += ` clear front ${num(f.clear_front)}`;
   if (typeof f.clear_sides === "number") line += ` clear sides ${num(f.clear_sides)}`;
@@ -388,12 +390,15 @@ function emitFurniture(f: FurnitureJson): string {
  * Validate `json` and emit the canonical `.arch` source it represents (no throw).
  * On a shape/kind error, `source` is absent and `diagnostics` names the JSON path. A key the format
  * does not have is ignored and named by a `W_JSON_UNKNOWN_KEY` warning, with or without a `source`.
+ * A known field unused in this placement is reported separately by `W_JSON_IGNORED_FIELD`.
  * Exposed so tools can offer a JSON → `.arch` conversion.
  */
 export function planJsonToArch(json: unknown): { source?: string; diagnostics: Diagnostic[] } {
   const val = new Validator();
-  const model = validatePlanJson(json, val);
-  noteUnknownKeys(json, val);
+  const input = omitNullOptions(json);
+  const model = validatePlanJson(input, val);
+  if (model) val.reportIgnored();
+  noteUnknownKeys(input, val);
   if (!model || val.hasError()) return { diagnostics: val.capped() };
   const renamed = renameRepeatedIds(model);
   if (renamed.note) val.push(renamed.note);

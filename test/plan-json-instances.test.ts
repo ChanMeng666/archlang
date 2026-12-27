@@ -62,9 +62,17 @@ const json = (src: string): PlanJson => {
   expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   return r.json!;
 };
-const arch = (j: unknown): string => {
+// UNIT exports the sofa's resolved turn as well as its facing target. Only the target sets the turn.
+const sofaTurn = [
+  {
+    code: "W_JSON_IGNORED_FIELD",
+    severity: "warning",
+    message: expect.stringMatching(/^plan JSON \/components\/0\/body\/furniture\/1\/rotate: .*`facing`/),
+  },
+];
+const arch = (j: unknown, expected: typeof sofaTurn = []): string => {
   const r = planJsonToArch(j);
-  expect(r.diagnostics).toEqual([]);
+  expect(r.diagnostics).toEqual(expected);
   return r.source!;
 };
 
@@ -74,7 +82,7 @@ suite("PS3.9 — a placed component that derives its walls round-trips through P
   }, () => {
     expect(compile(TWINS).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     const payload = json(TWINS);
-    const source = arch(payload);
+    const source = arch(payload, sofaTurn);
     expect(facts(source)).toEqual(facts(TWINS));
     expect(json(source)).toEqual(payload);
     // what it printed: the root rows, one parameterless component, two places
@@ -86,7 +94,7 @@ suite("PS3.9 — a placed component that derives its walls round-trips through P
     );
     expect(source).not.toContain("west.");
     // planFromJson takes the same road
-    expect(planFromJson(payload).diagnostics).toEqual([]);
+    expect(planFromJson(payload).diagnostics).toEqual(sofaTurn);
   });
 
   it("carries the body's statements as written, in local names, and never its derived walls", () => {
@@ -178,7 +186,7 @@ suite("PS3.9 — a placed component that derives its walls round-trips through P
     // This was the LIMIT pin: every `place` printed after the root rows, so this plan came back in
     // the grouped order, its rooms drawn in another order within their layer.
     const early = plan(UNIT + PLACES + ROOT);
-    const source = arch(json(early));
+    const source = arch(json(early), sofaTurn);
     expect(source).toContain("  place unit() as east at (20000,0) rotate 90 mirror x\n  room id=lobby ");
     expect(facts(source)).toEqual(facts(early));
     expect(json(source)).toEqual(json(early));
@@ -189,7 +197,7 @@ suite("PS3.9 — a placed component that derives its walls round-trips through P
     // A `place` between two root statements stays between them.
     const [west, east] = PLACES.split("\n") as [string, string];
     const between = plan(`${UNIT}${west}\n${ROOT}${east}\n`);
-    const back = arch(json(between));
+    const back = arch(json(between), sofaTurn);
     expect(back.indexOf("place unit() as west")).toBeLessThan(back.indexOf("room id=lobby"));
     expect(back.indexOf("room id=lobby")).toBeLessThan(back.indexOf("place unit() as east"));
     expect(facts(back)).toEqual(facts(between));
@@ -498,8 +506,8 @@ suite("PS3.9 — validating `components` and `instances` on input", () => {
     const row = (p.rooms as Array<Record<string, unknown>>).find((r) => r.id === "west.liv")!;
     row.x = 99999;
     row.label = "Moved";
-    expect(planJsonToArch(p).diagnostics).toEqual([]);
-    expect(arch(p)).toBe(arch(json(TWINS)));
+    expect(planJsonToArch(p).diagnostics).toEqual(sofaTurn);
+    expect(arch(p, sofaTurn)).toBe(arch(json(TWINS), sofaTurn));
   });
 
   it("a body row's `mirror: true` prints as the piece's own clause", () => {

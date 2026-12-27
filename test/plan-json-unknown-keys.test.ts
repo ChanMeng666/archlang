@@ -339,6 +339,18 @@ describe("following a hint leaves a plan that compiles and says what was meant",
   });
 
   const valid = new Ajv2020({ strict: false }).compile(PLAN_JSON_SCHEMA);
+  it("still offers hinge if neither kind nor type is present", () => {
+    const place = { x: 1000, y: 0, width: 900 };
+    const before = inDoc("openings", { ...place, side: "left" });
+    expect(valid(before)).toBe(false);
+    expect(said(before)).toEqual(["/openings/0/side: unknown key, ignored; did you mean `hinge`?"]);
+    const after = inDoc("openings", { ...place, kind: "door", hinge: "left" });
+    expect(valid(after)).toBe(true);
+    const { source, diagnostics } = planFromJson(after);
+    expect(diagnostics).toEqual([]);
+    expect(compile(source!).svg).toContain("<svg");
+  });
+
   it.each([
     [{ type: "window" }, undefined],
     [{ type: "window", window_kind: "casement" }, "hinge"],

@@ -23,7 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Plan JSON now reports `opening host` when the exported wall category matches the demolished wall's id (such as `exterior`) and the compiler would reject the opening on import.
-- Plan JSON keeps fractional scales and accepts compound component and instance names such as `right-of` and `top-left`. It reports the JSON path for malformed scales, non-boolean `closed` or `centered`, a missing furniture dimension, misplaced door or sliding-panel fields, invalid furniture turns or lift heights, and the category `id` without an id prefix. Opening hints take a proposed `type` rename into account. Improved input validation.
+- Plan JSON now reads fractional scales. The published schema still lists integer ratios only. Component and instance names such as `right-of` and `top-left` work on import, and opening hints account for a proposed `type` rename.
+- `W_JSON_IGNORED_FIELD` names the first JSON path and counts repeats when a furniture dimension lacks its partner, a window or cased opening has door fields, placement makes a rotation unused, or a zero scale leaves a sheet to fit automatically. These drawings still open. The warning can affect `--strict`.
+- The Plan JSON reader now rejects previously accepted malformed values such as `"closed": "false"`, `"centered": "false"`, `"scale": "1/50"` and `"scale": 50`. An auto-fitted sheet ignores `scale`. Invalid turns, lift heights, door clauses and a category named `id` without an id prefix now get JSON paths. Improved input validation.
 
 ## [1.80.0] - 2026-12-27
 
