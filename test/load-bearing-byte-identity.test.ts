@@ -59,7 +59,8 @@ const BASELINE: [string, string][] = [
   // Keep a blank line between digest rows (corpus-digests.test.ts).
   ["examples/accessible.arch", "e7a38f246ff6d2f558f12ba37a01667105eefc28cb65ff40c3d373a2e3af4ec3"],
 
-  ["examples/aquarium.arch", "2fb68fd6404a97d45175d912d4f88836e2c5e42be5d8acb89271b6a3c968e44c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2ad1bf70)
+  // RM9.630: parallel jambs on curved doorways (was 2fb68fd6).
+  ["examples/aquarium.arch", "8c1d60fcb28e18dd6bb51f860a0c1dd55686345f29b9c606430edf909b25b90c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2ad1bf70)
 
   ["examples/attached.arch", "80e743735f2cfcb2ef2e2e00b237f0843afb987c82459d830cddad1f67296fac"],
 
@@ -83,7 +84,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/garden-loft.arch", "87be3e2caf9f61f306e3199ed78200e68580f68005ee545225d36a812a56657f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 19dbd5f0)
 
-  ["examples/hexagon-pavilion.arch", "c3d472840a7655bd24c379eb1e76ac80c11147ec8df74bc1650208d187dc9cb7"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
+  // RM9.630: parallel jambs on curved doorways (was c3d47284).
+  ["examples/hexagon-pavilion.arch", "245ea89ef253deeabe505f2146bd279b5f5efb0056c2ef3c7ae1407f7ade82a3"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
 
   ["examples/hillside-villa.arch", "b00f94c8f7048a4de815958c2232a105e6ce6fc4662237e8c226baa7429f6302"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
@@ -99,7 +101,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/lib/furniture.arch", "6aafcd726095ba99cf2fbad59e5c2d00134dfe88d24a1dba72aad7a369eef6b5"],
 
-  ["examples/library.arch", "9565a27535ef1db953637be0491483d211e1432be99535fa54560e2f8aaca598"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8065ddde)
+  // RM9.630: parallel jambs on curved doorways (was 9565a275).
+  ["examples/library.arch", "f8f15fe0e4c9bfb6c7f3d35ab98f7a399fefe1e350f6ec7c99c53da51f6bced8"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8065ddde)
 
   ["examples/materials.arch", "40000fd0849430d45de57c5e1d89da02e7fdb0b379e2c5675b7be62f85058f69"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1f8b3a84)
 
@@ -125,7 +128,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/city-apartment.arch", "279b10fcee6ab68657e2ee37104679b5834c2f063ac84762ddfe3487b4783a4e"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 291d151f)
 
-  ["examples/showcase/courtyard-home.arch", "871f53627f9b0ead1936bdfb35df75d79cca4d12da0611cd6ba2e3940292a7b9"], // RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
+  // RM9.630: parallel jambs on curved doorways (was 871f5362).
+  ["examples/showcase/courtyard-home.arch", "7a6fe088979b7ffa4db85e475f76e9475ddb52bcfb6856142bc89c67a41db751"], // RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
 
   ["examples/showcase/drafting-sheets.arch", "8e2c61fb0127a8472575973c2628ed0e42931488970544ea2297348f44b50f3b"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0089e632). RM9.516: a default sill is marked `sill_default` (was 7a4a5c1b)
 
@@ -183,7 +187,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/lib/kitchens.arch", "e151ccbbe1b53fad18d20cf67f787c7ea1d8e5d5581555cce800617a30b1a10b"],
 
-  ["examples/showcase/library-pavilion.arch", "fb7a8f7d0e48a5b00dde85bc512d86bb396aaca18c9a5c2f743ac37cdcaf7d40"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
+  // RM9.630: parallel jambs on curved doorways (was fb7a8f7d).
+  ["examples/showcase/library-pavilion.arch", "40a7b19f1de1ef61066f39a89c708fb3042b92f9f46d7f29d8b7eb8304179972"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
 
   ["examples/showcase/renovation.arch", "9e21738ef864e3e0a5305f79a87c755b7a8081d24dace2d30c010eb846ce1e33"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2df7495e). RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1c88ff29). RM9.516: a default sill is marked `sill_default` (was 9d1ababe)
 

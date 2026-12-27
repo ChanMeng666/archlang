@@ -15,7 +15,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   ["c24b576ba79121aacd7f701e0e8de0ab6b040de19771f4347a0802ae3d4ad022", "examples/accessible.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was c0bdfd44). RM9.520: two openings on arcs move 21 mm onto them (was be609874); Net stamp precision (was be609874). net room stamps and basis note (was a914093c); H10: +1469 ring scan, +939 overlap. RM9.45 round 4: half-up net rounding (was fbb15ba1)
-  ["5b22abd796c199aa6961e1c4ffe8c4b699fb5b1ddb0228856aa576af10e9e9dd", "examples/aquarium.arch"],
+  // RM9.630: parallel jambs on curved doorways (was 5b22abd7).
+  ["66b49d66b8cd74a9740992e68e4030542ea088501149baa4db5dae0993cda24c", "examples/aquarium.arch"],
 
   // net room stamps and basis note (was 44575ad4)
   ["61453cfb22c926e96be4b7810757fc84c87906c5e27f31d3384bfac9d065d738", "examples/attached.arch"],
@@ -48,7 +49,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   ["6d3460e5e8bea43ff9e33135fd11936f28198435b34427d82f00a5de942c81ce", "examples/garden-loft.arch"],
 
   // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 47bb9293). RM9.510: a free wall end stops on its last point (was c2b47af3); RM9.520: four windows on arcs move 1.7 mm onto them (was f792d9c4); RM9.367: remove duplicate φ6000 (was 1316a304). net room stamps and basis note (was 6c5edff7); H10: +36 ring scan, +92 overlap; CV13 (was d9a3b8c6): example source edited (chairs added)
-  ["f6b2d69c1ecd90f028b984f60dca7a4f8fd55cfd0d1e464b7713fe1eb63e212c", "examples/hexagon-pavilion.arch"],
+  // RM9.630: parallel jambs on curved doorways (was f6b2d69c).
+  ["bfae11def593cb9e8c696cc62f13186cf98d2d8444160a0dd302cdce0c4d50b1", "examples/hexagon-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 76523b52). RM9.520: window_10 moves 28.3 mm onto its arc (was 62c24c44); RM9.299: dishwasher, dryer, fridge redrawn (was 976c30d8). net room stamps and basis note (was 806c5aa4); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was d6162020); SR7.73: lounger drawn along its length (was 1970f822); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 03c7cfac); SR7.1 (was a15ad11d; chains stand off the building, not the ground); SR7.37 (was e9cdb539; label mask); H10: +32 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header of test/rectilinear-rooms-byte-identity.test.ts (was c0385530); RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 5522225a); CV11-examples (was 7dce772e): example source edited (hob landings added)
   ["a7b354a29386e1ad7b25c5d0702228e58cb7d9f6d8a0f06d8a9773abc3f6a5fd", "examples/hillside-villa.arch"],
@@ -63,7 +65,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   ["7384ab034065bd0e37411e6a233fcd6ae3e9ddb814ec9e6b524000e58ffd192a", "examples/laneway-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0dbd5612). RM9.367: remove duplicate R8000 and φ16000 (was ba10728c); RM9.299: fridge redrawn (was 0241c643). net room stamps and basis note (was 3e491e8b); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 28e95e34); CV11-examples (was 23ba3a27): example source edited (hob landings added)
-  ["fda104286985d0485d40e9ddde035e53f34ac0e13ad1d795212ffe80da44d937", "examples/library.arch"],
+  // RM9.630: parallel jambs on curved doorways (was fda10428).
+  ["70de1eb57df942950591040cd09e82f0f38125b9886f86692ea5aee6c2b153b8", "examples/library.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4df31cf2). net room stamps and basis note (was a23d06b2); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was f44cf859); RM9.424: the corner of two walls is mitred (was 3855f00c); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 9182e7b4)
   ["6ed454edc2ac48a7250c2ca6894d37391c20e8b622e8e4b901bfa9669dfcce81", "examples/materials.arch"],

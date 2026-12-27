@@ -111,7 +111,8 @@
 export const BASELINE: [string, string][] = [
   ["accessible", "63dc593f76e635558b755bcc4f3506ac237c4dca1d82ef39c5c1316c38ab79ea"], // net room stamps and basis note (was 697c1111)
 
-  ["aquarium", "380f96785514d609b0d9555f5f28b148af4d83db5eea2730b7d4feaea23c6a7d"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was b650cf83). Net stamp precision (was b650cf83). net room stamps and basis note (was e16a3e69); re-measured for PS2.4, see header; PS2.10 dims fixed, see header; PS2.11e, see header; ARC-W1, see header. RM9.45 round 4: half-up net rounding (was 5be2a96e)
+  // RM9.630: parallel jambs on curved doorways (was 380f9678).
+  ["aquarium", "44ea2cd834bf6916690e93e19400016f5800d2e0c6803df5cab1f686eb3251fe"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was b650cf83). Net stamp precision (was b650cf83). net room stamps and basis note (was e16a3e69); re-measured for PS2.4, see header; PS2.10 dims fixed, see header; PS2.11e, see header; ARC-W1, see header. RM9.45 round 4: half-up net rounding (was 5be2a96e)
 
   ["attached", "a91c27a202b69b1a16da36a4222c804a18e42f78591319c2ff24820ed43d273c"], // net room stamps and basis note (was ab37b900)
 
@@ -135,7 +136,8 @@ export const BASELINE: [string, string][] = [
 
   ["garden-loft", "ad1fccb6987ccf09cb483e8ec864685d49c34a3212bd5e0ec68bb3fac4b14739"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9537e8f0). RM9.438: example source edited (was aa7d73a9). RM9.299: fridge redrawn (was 6955fa37). net room stamps and basis note (was d481f363); PS2.11e, see header; CV13 (was 18475d2c): example source edited (chairs added); CV11-examples (was 823ca475): example source edited (hob landings added)
 
-  ["hexagon-pavilion", "42f0b40eee6bf57fed0e26bcb3e1075489bbc31565038152c2e060ac7760ece3"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 12451434). RM9.510: a free wall end stops on its last point (was 2cab7c6f). RM9.367: remove duplicate φ6000 (was 06a33184). net room stamps and basis note (was 74639f72); CV13 (was c9feff36): example source edited (chairs added); ARC-W1, see header
+  // RM9.630: parallel jambs on curved doorways (was 42f0b40e).
+  ["hexagon-pavilion", "0ab2508f61164cbdc9d044b5d04629e9482bbb31e574e1beddcab2a54da67832"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 12451434). RM9.510: a free wall end stops on its last point (was 2cab7c6f). RM9.367: remove duplicate φ6000 (was 06a33184). net room stamps and basis note (was 74639f72); CV13 (was c9feff36): example source edited (chairs added); ARC-W1, see header
 
   ["hillside-villa", "46c4fbdddd17ea4a9fe8098a908713eb4ee779942e1868843e0bd8147c18f9d8"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 712ddbf9). RM9.299: dishwasher, dryer, fridge redrawn (was 511246a5). net room stamps and basis note (was 25e65645); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was d593f75c); SR7.73: lounger drawn along its length (was 8a4f4f27); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 870533b6); SR7.1 (was de7fa287; chains stand off the building, not the ground); SR7.37 (was b8c911bb; label mask); re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 38fbb6c9); ARC-W1, see header; CV11-examples (was 6fddbc9d): example source edited (hob landings added)
 
@@ -145,7 +147,8 @@ export const BASELINE: [string, string][] = [
 
   ["laneway-house", "e589755b1ffa4635a2814e3a31a1d5e8946651527942f7bbb21fd0a1ff096711"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was ead85825). RM1.5b: the north arrow's last decimal rounds a half away from zero (was a5241e3b). RM9.299: fridge redrawn (was a75d1945). net room stamps and basis note (was 50a5c5f0); PS2.11e, see header; CV13 (was 8ede769d): example source edited (chairs added); CV11-examples (was eb03b3f2): example source edited (hob landings added)
 
-  ["library", "3d3a5e5ae659d7e24ac013833dbf43471c7a2c4d334b96808464026b52c09904"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4427240b). RM9.367: remove duplicate R8000 and φ16000 (was 67543080). RM9.299: fridge redrawn (was ede8e3e7). net room stamps and basis note (was da04838e); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was bae79f2f); SR.15 (was 0da11bfe); PS2.11e, see header; ARC-W1, see header; CV11-examples (was 7e12451d): example source edited (hob landings added)
+  // RM9.630: parallel jambs on curved doorways (was 3d3a5e5a).
+  ["library", "65e862ff9602502a6376d5cc97e481f087fb6e89a9d21de9b4f6e273e31e968d"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4427240b). RM9.367: remove duplicate R8000 and φ16000 (was 67543080). RM9.299: fridge redrawn (was ede8e3e7). net room stamps and basis note (was da04838e); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was bae79f2f); SR.15 (was 0da11bfe); PS2.11e, see header; ARC-W1, see header; CV11-examples (was 7e12451d): example source edited (hob landings added)
 
   ["materials", "8454d0a5d98013688f88796a063a8f901f4992d0759e3e3d98de6435bc1f6b98"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 31206562). net room stamps and basis note (was d04cdf2a); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 26e7ea45); RM9.424: the corner of two walls is mitred (was 4f7a035a); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 952aafe0)
 
