@@ -33,6 +33,42 @@ import type { World } from "../src/world.js";
 
 const API = { compile, describe, lint };
 
+suite("a function alias cannot rebind a name captured by another instance (RM9.635)", () => {
+  const a = "place c(false) as a at (0,0)";
+  const b = "place c(true) as b at (6000,0) mirror x";
+  it.each([
+    [a, "let g = f", ["a"]],
+    [b, "let g = f", ["b"]],
+    [`${a} ${b}`, "let g = f", ["a", "b"]],
+    [`${b} ${a}`, "let g = f", ["b", "a"]],
+    [`${a} ${b}`, "for i in [1] { let g = f }", ["a", "b"]],
+  ] as const)("%s with %s", (places, alias, names) => {
+    const src = `plan "住宅" {
+      let g(n) = 1000
+      let f(n) = if n == 0 { 2000 } else { g(0) }
+      component c(t) {
+        if t { ${alias} }
+        room at (0,0) size f(1) x 1000 label ""
+      }
+      ${places}
+    }`;
+    expect(compile(src).diagnostics).toEqual([]);
+    expect(describe(src).rooms.map((r) => [r.id, r.bbox.w, r.area_m2])).toEqual(
+      names.map((n) => [`${n}.room_1`, 1000, 1]),
+    );
+  });
+
+  it("a recursive definition and its alias are the same callable", () => {
+    const src = `plan "p" {
+      let width(n) = if n == 0 { 1000 } else { 100 + width(n - 1) }
+      let other = width
+      if other == width { room at (0,0) size other(2) x 1000 }
+    }`;
+    expect(compile(src).diagnostics).toEqual([]);
+    expect(describe(src).rooms.map((r) => [r.bbox.w, r.area_m2])).toEqual([[1200, 1.2]]);
+  });
+});
+
 /** The world an example compiles in: an example in a subfolder imports relative to that folder. */
 function worldOf(rel: string): World {
   const cut = rel.lastIndexOf("/");

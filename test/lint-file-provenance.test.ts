@@ -21,6 +21,29 @@ import { applyFixes, compile, diagnosticToJson, lint, makeVirtualWorld } from ".
 import type { Diagnostic } from "../src/diagnostics.js";
 import { runArch } from "./helpers/cli.js";
 
+describe("function bodies use their defining file, arguments use their caller (RM9.635)", () => {
+  it.each([
+    ["let f() = missing", "", "f()", undefined],
+    ["let f(n) = n", "", "f(missing)", "m.arch"],
+    ["", "let f() = missing", "f()", "m.arch"],
+    ["let f() = missing", "let alias = f let W = alias()", "W", undefined],
+    ["let f() = missing", "let g(h) = h()", "g(f)", undefined],
+    ["let f(h) = h()", "let g() = missing", "f(g)", "m.arch"],
+  ] as const)("root %s, module %s, width %s", (binding, local, width, file) => {
+    const place = "place c() as a at (0,0)";
+    const main = `plan "住宅" { import "m.arch": c ${binding} ${place} }`;
+    const mod = `plan "m" { component c() { ${local} room at (0,0) size ${width} x 1000 } }`;
+    const world = makeVirtualWorld({ "m.arch": mod });
+    const ds = compile(main, { world }).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["E_UNKNOWN_REF"]);
+    const d = ds[0]!;
+    expect(d.file).toBe(file);
+    expect((d.file === undefined ? main : mod).slice(d.span!.start, d.span!.end)).toBe("missing");
+    expect([d.instance, d.component]).toEqual(["a", "c"]);
+    expect(d.relatedSpans?.map((r) => [r.file, main.slice(r.span.start, r.span.end)])).toEqual([[undefined, place]]);
+  });
+});
+
 /* ---------------------------------------------------------------------------
  * The reproduction: a `dim` inside an imported component.
  * ------------------------------------------------------------------------- */
