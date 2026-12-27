@@ -31,7 +31,7 @@ describe(CODE, () => {
     expect(ds).toHaveLength(1);
     const d = ds[0]!;
     expect(d.severity).toBe("warning");
-    expect(bad.slice(d.span.start, d.span.end)).toBe(BED);
+    expect(bad.slice(d.span!.start, d.span!.end)).toBe(BED);
     expect(d.message).toContain("900 mm");
     expect(warnings(clean)).toEqual([]);
     expect(lint(clean)).toEqual([]);
@@ -56,6 +56,9 @@ describe(CODE, () => {
     expect(warnings(src, { bedHeadSillMm: 800 })).toEqual([]);
     expect(warnings(src, { bedHeadSillMm: null })).toEqual([]);
     expect(warnings(src, { bedHeadSillMm: 1000 })[0]!.hints![0]).toContain("sill 1000");
+    const custom = { bedHeadSillMm: 1000.0000000001 };
+    const clause = /`(sill [\d.]+)`/.exec(warnings(src, custom)[0]!.hints![0]!)![1]!;
+    expect(warnings(src.replace("sill 800", clause), custom)).toEqual([]);
     const full = plan(WALL, WINDOW + " sill 0", BED);
     expect(warnings(full)).toHaveLength(1);
     expect(lint(full).map((d) => d.code)).toContain("W_FURNITURE_OVER_WINDOW");
@@ -77,6 +80,9 @@ describe(CODE, () => {
     for (const gap of [-31, 31, 300]) expect(at(1500, 100 + gap)).toEqual([]);
     for (const x of [400, 2600, 3000]) expect(at(x, 100)).toEqual([]);
     for (const x of [401, 2599]) expect(at(x, 100)).toHaveLength(1);
+    const thin = WALL.replace("200", "60");
+    expect(warnings(plan(thin, WINDOW, BED.replace(",100)", ",0)")))).toHaveLength(1);
+    expect(warnings(plan(thin, WINDOW, BED.replace(",100)", ",-1)")))).toEqual([]);
     expect(warnings(plan(WALL.replace("200", "800"), WINDOW, BED.replace(",100)", ",400)")))).toHaveLength(1);
   });
 
@@ -91,7 +97,7 @@ describe(CODE, () => {
   it("rejects rotate 45 as before and finds no parallel head on an oblique or curved wall", () => {
     const bad = compile(plan(WALL, WINDOW, BED + " rotate 45"));
     expect(bad.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toEqual(["E_FURN_ROTATE"]);
-    for (const line of ["(0,-2000) (4000,2000)", "(0,-1) (4000,1)", "(0,2000) arc (4000,2000) radius 2000"])
+    for (const line of ["(0,-2000) (4000,2000)", "(0,-1) (4000,1)", "(0,2000) arc (4000,2000) radius 2000 cw"])
       expect(warnings(plan(`wall id=w exterior thickness 200 { ${line} }`, WINDOW, BED))).toEqual([]);
   });
 

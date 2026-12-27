@@ -563,7 +563,7 @@ export function windowBehindHead(head: Strip, w: RWindow, high: number): boolean
   // Measure towards the head, to the near face of the host, allowing the same
   // drawing slack as a low unit against the glass, on either side of flush.
   const distance = (s.a[across] - head.face) * head.u[across];
-  if (distance <= 0 || Math.abs(distance - s.thickness / 2) > WALL_COLLISION_SLACK_MM) return false;
+  if (distance < 0 || Math.abs(distance - s.thickness / 2) > WALL_COLLISION_SLACK_MM) return false;
   // Clip the jambs to the host segment. A window past a free end has no cut beyond it.
   const a = s.a[along];
   const b = s.b[along];

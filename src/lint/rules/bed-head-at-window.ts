@@ -1,9 +1,9 @@
 /** A bed backed onto a low window (RM9.347). Placement hints use the same test in placementClear. */
 import { rectOf } from "../../analyze/size-rect.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { fmtWritten } from "../../num-format.js";
 import { bedHead, windowBehindHead } from "../clearance-measure.js";
 import type { LintRule } from "../context.js";
-import { pasted } from "../measure.js";
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { cite } from "../rule-ref.js";
 import { pairAllowance } from "../storey-allowance.js";
@@ -33,14 +33,14 @@ export const bedHeadAtWindow: LintRule = {
         // clear the one window and leave an opening below its head.
         const raise =
           ctx.windows.length === 1 && high < w.head
-            ? ` If a high window suits the room, use \`sill ${pasted(high)}\` instead.`
+            ? ` If a high window suits the room, use \`sill ${fmtWritten(high, (v) => v)}\` instead.`
             : "";
         out.push(
           cite(ctx.rules, "bedHeadSillMm", {
             severity: "warning",
             code: "W_BED_HEAD_AT_WINDOW",
             ...ctx.at(f),
-            message: `The head of the bed is against a window with a sill ${pasted(w.sill)} mm above the floor.`,
+            message: `The head of the bed is against a window with a sill ${fmtWritten(w.sill, (v) => v)} mm above the floor.`,
             hints: [`Move the bed so its whole headboard rests against a solid stretch of wall.${raise}`],
           }),
         );
