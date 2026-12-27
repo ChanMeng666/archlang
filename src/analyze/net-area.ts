@@ -433,12 +433,29 @@ function edgeDistance(p: Point, c: Curve): number {
     : Math.min(Math.hypot(p.x - a.x, p.y - a.y), Math.hypot(p.x - b.x, p.y - b.y));
 }
 
+// A probe moves at most PROBE_MM from a point in the first box. The extra
+// PROBE_MM leaves room to halve a distance and for floating-point roundoff.
+const probeNeighbours = (a: Curve, b: Curve): boolean => boxesMeet(a.box, b.box, 2 * PROBE_MM);
+
+function probeLists(curves: readonly Curve[]): Curve[][] {
+  const lists: Curve[][] = curves.map(() => []);
+  for (let i = 0; i < curves.length; i++) {
+    for (let j = i + 1; j < curves.length; j++) {
+      const a = curves[i]!;
+      const b = curves[j]!;
+      if (!probeNeighbours(a, b)) continue;
+      lists[i]!.push(b);
+      lists[j]!.push(a);
+    }
+  }
+  return lists;
+}
+
 /** The disk out to the nearest other edge is clear on BOTH normals. A shared support
  * crosses the normal at the midpoint itself (and a circle again at its diameter). */
 function probeDistance(m: Point, c: Curve, curves: readonly Curve[]): number {
   let step = c.t === "arc" ? Math.min(PROBE_MM, c.arc.r / 2) : PROBE_MM;
   for (const other of curves) {
-    if (other === c) continue;
     const b = other.box;
     if (m.x < b.minX - 2 * step || m.x > b.maxX + 2 * step || m.y < b.minY - 2 * step || m.y > b.maxY + 2 * step)
       continue;
@@ -554,10 +571,17 @@ export interface BoundaryPiece {
  * {@link regionBoundary}), so a caller can count the pieces ({@link pieceCount}) and charge the
  * walk over them before it runs. Quadratic in `curves.length`; the caller caps that.
  */
-export function splitCurves(curves: readonly Curve[]): Split[][] {
+export function splitCurves(curves: readonly Curve[], degrees?: Uint32Array): Split[][] {
   const splits: Split[][] = curves.map(() => []);
   for (let i = 0; i < curves.length; i++) {
     for (let j = i + 1; j < curves.length; j++) {
+      // Count possible neighbours during the prepaid pair test. Store no list until
+      // both its entries and every later visit to them have been admitted.
+      if (degrees) {
+        if (!probeNeighbours(curves[i]!, curves[j]!)) continue;
+        degrees[i]!++;
+        degrees[j]!++;
+      }
       if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
       curveCrossings(curves[i]!, curves[j]!, splits[i]!, splits[j]!);
     }
@@ -591,12 +615,13 @@ export function regionBoundary(
   splits: readonly (readonly Split[])[] = splitCurves(curves),
   // Only net area prepays the additional scans. Other consumers have their own
   // budgets and keep the original point keys and probes.
-  netMode?: "grid" | "adaptive",
+  net?: { pieces: number; neighbours: Curve[][] | undefined },
 ): number {
   // The finer buckets separate even adjacent micron-grid intervals without changing
   // the interner used to build or draw the wall bands.
-  const adaptive = netMode === "adaptive";
-  const seen = new PointInterner(netMode ? 100 : 1);
+  const adaptive = net?.neighbours;
+  let comparisons = net?.pieces ?? 0;
+  const seen = new PointInterner(net ? 100 : 1);
   const counted = new Map<string, Interval[] | null>();
   let area = 0;
   let dx = 0;
@@ -617,7 +642,7 @@ export function regionBoundary(
       const m = curvePoint(c, tm);
       const dir = curveTangent(c, tm);
       const n = { x: -dir.y, y: dir.x };
-      const step = adaptive ? probeDistance(m, c, curves) : PROBE_MM;
+      const step = adaptive ? probeDistance(m, c, adaptive[i]!) : PROBE_MM;
       if (!(step > SAME_MM)) return Number.NaN;
       const plus = inS({ x: m.x + n.x * step, y: m.y + n.y * step });
       const minus = inS({ x: m.x - n.x * step, y: m.y - n.y * step });
@@ -627,12 +652,14 @@ export function regionBoundary(
       const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
       const bucket = counted.get(key);
       if (bucket === null) continue;
-      if (netMode) {
+      if (net) {
         const candidate = { curve: c, p0, p1, mid: m };
         if (bucket) {
+          // One comparison per piece across the walk. Coincident copies need just
+          // one each. A crowded bucket may spend the unused share of other pieces.
+          if (bucket.length > comparisons) return Number.NaN;
+          comparisons -= bucket.length;
           if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
-          // Refuse before a crowded bucket could exceed the prepaid comparison count.
-          if (bucket.length >= (adaptive ? curves.length : 1)) return Number.NaN;
           bucket.push(candidate);
         } else counted.set(key, [candidate]);
       } else counted.set(key, null);
@@ -682,32 +709,32 @@ export function netAreaDetail(r: NetAreaRoom, bands: readonly NetAreaBand[], adm
   // is offered to it first, before the work it pays for: the split's pair tests, then the walk.
   if (admit && !admit(netAreaPairWork(curves.length)))
     return { ok: false, gross, reason: "plan-budget", curves: curves.length };
-  const splits = splitCurves(curves);
+  const degrees = new Uint32Array(curves.length);
+  const splits = splitCurves(curves, degrees);
   const bandEdges = near.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0);
-  // Check alignment while counting the pieces of the prepaid split. A grid
-  // bucket contains at most one interval. Otherwise allow a full bucket scan
-  // and one nearest-edge scan per piece, before the first probe or allocation.
+  // A micron grid needs only the normal walk and one comparison per piece.
+  // Otherwise prepay the second pair pass, one list per curve, each list
+  // entry, each visit to it and the pool of interval comparisons.
+  let visits = netAreaPairWork(curves.length) + curves.length;
   let pieces = 0;
   let grid = true;
   for (let i = 0; i < splits.length; i++) {
-    pieces += splits[i]!.length + 1;
+    const n = splits[i]!.length + 1;
+    pieces += n;
+    visits += (1 + n) * degrees[i]!;
     grid &&= gridLine(curves[i]!);
   }
   const work = netAreaProbeWork(pieces, near.length + bandEdges, insideCost);
-  const edgeWork = grid ? 0 : 2 * pieces * curves.length;
+  const edgeWork = grid ? 0 : visits + pieces;
   if (work + edgeWork > MAX_NET_PROBE_WORK)
     return { ok: false, gross, reason: "too-much-work", curves: curves.length, work, edgeWork };
   if (admit && !admit(work + edgeWork))
     return { ok: false, gross, reason: "plan-budget", curves: curves.length, work, edgeWork };
 
-  const covered = regionBoundary(
-    curves,
-    inS,
-    { x: roomBox.minX, y: roomBox.minY },
-    undefined,
-    splits,
-    grid ? "grid" : "adaptive",
-  );
+  const covered = regionBoundary(curves, inS, { x: roomBox.minX, y: roomBox.minY }, undefined, splits, {
+    pieces,
+    neighbours: grid ? undefined : probeLists(curves),
+  });
 
   const eps = 1e-9 * gross + 1e-3;
   if (!Number.isFinite(covered) || covered < -eps || covered > gross + eps) {

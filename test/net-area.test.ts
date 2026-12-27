@@ -541,8 +541,9 @@ suite("RM9.634: adjacent and coincident boundaries", () => {
   it("offers the additional work before the walk and omits the reading on refusal", () => {
     const charges: number[] = [];
     const d = detail(plan(slant(4)), (n) => charges.push(n) < 2);
-    // 8 curves, 16 pieces, two inside probes of cost 8 and two scans of at most 8 each.
-    expect(charges).toEqual([28, 512]);
-    expect(d).toMatchObject({ ok: false, reason: "plan-budget", work: 256, edgeWork: 256 });
+    // 16 pieces × two inside tests of cost 8. The extra 144 covers 28 pairs,
+    // 8 lists, 30 entries, 62 visits across the pieces and 16 interval checks.
+    expect(charges).toEqual([28, 400]);
+    expect(d).toMatchObject({ ok: false, reason: "plan-budget", work: 256, edgeWork: 144 });
   });
 });
