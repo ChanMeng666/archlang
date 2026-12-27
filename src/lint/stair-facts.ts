@@ -78,7 +78,7 @@ export interface Landing {
   rect: BBox;
   /** That flight's width. */
   width: number;
-  /** On a foot shared with an arriving head, the width of the flight from below. */
+  /** Width to check for a void at a head that shares this foot. Keep the foot as the clearance row. */
   arrivalWidth?: number;
   /** On a `turn`, the leg read ({@link turnLegs}). */
   turn?: TurnLeg;
@@ -339,7 +339,7 @@ export function storeyStairs(ctx: LintContext): StoreyStairs | null {
             if (curved(beyond(l.rect, l.edge, needs[j]!, l.width))) return "curved";
             return landingBlock(l, needs[j]!, ctx, bodies, ownPieces(v, l), ground, meter);
           });
-          const well = ls.some((l) => l.end === "head" || l.arrivalWidth !== undefined);
+          const well = ls.some((l) => l.end === "head");
           // One row per landing, for its shorter leg: a landing short both ways is one defect.
           for (const legs of turns[i]!) {
             const need = landingDepth(legs[0].width, ctx);

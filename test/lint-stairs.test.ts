@@ -806,6 +806,25 @@ suite("the counted work", () => {
     expect(refusedAtBudget(1, onPaving, 1998, { count: 999, first: sawtooth })).toBe(true);
   });
 
+  it("charges the edges of a room crossing the landing before measuring the band", () => {
+    // The near boundary oscillates between 600 and 620 mm past the step.
+    // At 28 points, 29 edges enter the band and two others cross its depths.
+    const plan = (count: number) => {
+      const saw = Array.from({ length: count }, (_, i) => `(${1740 - 14 * i},${4600 + (i % 2) * 20})`).join(" ");
+      return `plan "Floor" {
+  room polygon (0,0) (4000,0) (4000,4600) ${saw} (0,4600)
+  stair at (1000,1000) size 1000x3000 dir up
+}`;
+    };
+    const reasons = (src: string) =>
+      lintCoverage(src)!
+        .families.find((f) => f.family === "stairs")!
+        .skipped?.map((s) => s.reason) ?? [];
+    expect(reasons(plan(28))).not.toContain("stair-budget");
+    expect(of(plan(28), "W_STAIR_NO_LANDING")[0]!.message).toContain("the floor ends 600 mm");
+    expect(reasons(plan(29))).toContain("stair-budget");
+  });
+
   it("an interior stair is judged whatever ground lies round the building (the 2026-11-29 review's 37-gon lawn)", () => {
     // A lawn with 37 edges round an 8 m hall: its ground is never read for a landing in the hall, so
     // none of it is charged, and the partition 400 mm past the foot is reported.
