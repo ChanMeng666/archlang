@@ -268,7 +268,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   heights the view is one plan problem, the nearest face or the cut solid along each sight line;
   `foot.ts` and `sloped.ts`: the same where a solid's foot slopes (card DS15, § 9) or its top (card RM9.452);
   `hidden.ts` checks full stair coverage against stationary faces after geometry checks, keeping
-  the same snap marks. In a stair band with several splits, `sloped.ts` solves the still stretches
+  the same snap marks. `sloped.ts` keeps the original plan available and caps alternative work
+  at its price. When reuse pays for itself in a split stair band, it solves the still stretches
   outside the moving corners' range once. The count pays for this and for reading the saved cells.
   `lines.ts`: a line where two cells differ; `view.ts`: `sectionView`, with what it leaves out (a
   stair whose parts break `Foot`'s conditions, two roofs that cross, furniture) and the stair waist and
