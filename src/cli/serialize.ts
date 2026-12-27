@@ -291,6 +291,14 @@ const isCarried = (clause: PlanJsonDroppedClause): clause is CarriedClause =>
 
 /** One stderr line per clause, the storeys of an export summed; none for `keep`, which has its own. */
 export function droppedNotes(rows: PlanJsonDropped[]): string[] {
+  const predictions = rows.filter((r) => r.annotation === "expect");
+  if (predictions.length) {
+    const n = predictions.reduce((sum, row) => sum + row.count, 0);
+    return [
+      "note: Plan JSON leaves out " + n + " expect " + (n === 1 ? "prefix" : "prefixes") + idList(predictions),
+      ...droppedNotes(rows.filter((r) => !r.annotation)),
+    ];
+  }
   const clauses = [...new Set(rows.map((r) => r.clause))];
   return clauses.flatMap((clause) => {
     if (clause === "keep") return [];
@@ -487,7 +495,7 @@ export async function renderArtifact(
   io: CliIo = nodeIo(),
 ): Promise<Rendered> {
   const world = makeNodeWorld(baseDir);
-  const { svg, diagnostics, scene, pages } = compile(source, {
+  const { svg, diagnostics: compiled, scene, pages } = compile(source, {
     width: args.width,
     noCache: true,
     world,
@@ -522,6 +530,7 @@ export async function renderArtifact(
     // (`resolveTheme`); absent, no option is passed and the bytes are what they were.
     ...(args.theme !== undefined && Object.hasOwn(THEMES, args.theme) ? { theme: THEMES[args.theme]! } : {}),
   });
+  let diagnostics = compiled;
   const levels = pages?.map((p) => p.level) ?? [];
   const errored = hasErrors(diagnostics);
   if (!errored && scene && typeof page === "object" && "level" in page && !levels.includes(page.level))
@@ -539,8 +548,8 @@ export async function renderArtifact(
   // Gate the whole plan before projecting Plan JSON or loading a renderer.
   // A broken plan is not gated here: it fails below, with the `--error-svg` card when asked.
   if (args.strict && !errored) {
-    const checked = [...diagnostics, ...lint(source, { world })];
-    if (checked.length) return { diagnostics: checked, levels };
+    diagnostics = [...diagnostics, ...lint(source, { world })];
+    if (diagnostics.some((d) => !d.expectation)) return { diagnostics, levels };
   }
   if (errored || !scene) {
     // A broken plan. With `--error-svg`, `svg` holds the error card — serialize it

@@ -16,6 +16,7 @@
  * `lint/ruleset.ts` (re-exported here, so the public surface is unchanged).
  */
 
+import { checkExpectations } from "./lint/expectations.js";
 import { resolvePlan } from "./resolve-full.js";
 import { roomUses } from "./analyze/room-uses.js";
 import { createRegistry, type Runtime } from "./registry.js";
@@ -181,6 +182,7 @@ function lintRun(
   source: string,
   opts: LintOptions,
   work: LintWork,
+  defaults?: Diagnostic[],
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   // Ruleset cascade: defaults → named profile → explicit per-call overrides.
   // A misspelt profile is refused, never run as the defaults (`E_UNKNOWN_PROFILE`).
@@ -196,6 +198,18 @@ function lintRun(
   // A compile with plugins draws with their registry; so does a drafting rule (AF27).
   const runtime = opts.plugins?.length ? { registry: createRegistry(opts.plugins) } : undefined;
   const out = lintResolved(ir, levels, rules, work, plan, runtime);
+  const run = (profile?: string) =>
+    lintResolved(ir, levels, resolveRuleset(profile ? LINT_PROFILES[profile] : {}), newLintWork(), plan, runtime).diagnostics;
+  // A caller override is not itself a built-in profile. It cannot stand in for the
+  // unmodified profile if a declaration remains unresolved.
+  const reports = new Map<string | undefined, Diagnostic[]>();
+  if (defaults) {
+    pushAll(defaults, run());
+    stampRuleProfile(defaults, null);
+    reports.set(undefined, defaults);
+  }
+  reports.set(opts.ruleset ? "<custom>" : opts.profile || undefined, out.diagnostics);
+  checkExpectations(ir, levels, reports, run);
   // RM1.6b: the ruleset numbers the rules cited name the built-in profile they came from.
   stampRuleProfile(
     out.diagnostics,
@@ -278,6 +292,18 @@ function lintResolved(
     coverage: foldCoverage(LINT_RULES, notes, unclassified, 1),
     layers: LINT_CODE_LAYERS,
   };
+}
+
+/** Validation ranks default warnings and displays a selected profile. Share their
+ * complete runs so neither is probed again, even for a stale declaration. */
+export function lintForValidation(source: string, opts: Pick<LintOptions, "world" | "profile"> = {}): {
+  lint: Diagnostic[];
+  profileLint?: Diagnostic[];
+} {
+  if (!opts.profile) return { lint: lint(source, opts) };
+  const defaults: Diagnostic[] = [];
+  const selected = lintRun(source, opts, newLintWork(), defaults);
+  return { lint: defaults, profileLint: selected.diagnostics };
 }
 
 /** {@link lintWithCoverage}'s report alone; `null` when no rule ran: the plan does not resolve, or

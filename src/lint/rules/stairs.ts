@@ -784,7 +784,7 @@ function passedUnderFloor(ctx: LintContext): Diagnostic[] {
       out.push({
         severity: "warning",
         code: "W_STAIR_NO_VOID",
-        ...ctx.at(run),
+        ...ctx.at(run, from),
         message: `No void opens on level ${level} over the flight that climbs past it from level ${from} to level ${to.level}: this storey's floor covers the flight where it goes through, so a person climbing it meets the floor.`,
         hints: [
           `Draw a \`void\` on level ${level} over \`${run.id}\` as level ${from} draws it, across its whole width where it goes through the floor (over all its pieces, never the box round a turning stair).`,

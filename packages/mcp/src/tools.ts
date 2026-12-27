@@ -1199,8 +1199,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       if (a.strict) {
         // As `validate` and the CLI do: a strict run reports `W_ROOM_OVERLAP` as an error.
         const labelled = strictLabel ? [...r.notes, ...toJson(r.source, strictLabel(diagnostics, true))] : diags;
-        const checked = [...labelled, ...toJsonWithRule(r.source, lint(r.source))];
-        if (checked.length) return failed("source", { format, diagnostics: checked });
+        const findings = toJsonWithRule(r.source, lint(r.source));
+        if (labelled.length || findings.some((d) => !("expectation" in d)))
+          return failed("source", { format, diagnostics: [...labelled, ...findings] });
+        diags.push(...findings);
       }
       // `json` is the plan's model, not a drawing of the Scene: the same projection `plan_json`
       // reads back, one document per storey exactly as the drawing formats have one page each.
@@ -1413,12 +1415,14 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         });
       const compiled = compile(source, { noCache: true });
       const diagnostics = strictLabel ? strictLabel(compiled.diagnostics, strict) : compiled.diagnostics;
-      const lintDiags = lint(source);
-      // As the CLI does: under `profile` its warnings are the ones reported; the default run still ranks `next`.
-      const profileLint = profile !== undefined ? lint(source, { profile }) : undefined;
+      // Older cores do not have expectations or the shared validation run.
+      const together = (coreNamespace as { lintForValidation?: (s: string, opts: { profile?: string }) =>
+        { lint: Diagnostic[]; profileLint?: Diagnostic[] } }).lintForValidation;
+      const { lint: lintDiags, profileLint } = together
+        ? together(source, { profile })
+        : { lint: lint(source), profileLint: profile !== undefined ? lint(source, { profile }) : undefined };
       const all = [...diagnostics, ...(profileLint ?? lintDiags)];
       const errs = errorCount(all);
-      const warns = all.length - errs;
       // A plan with compile errors is never scored.
       const tasteReport =
         tasteProfile !== undefined && errorCount(compiled.diagnostics) === 0
@@ -1476,7 +1480,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           };
         }
       }
-      const ok = errs === 0 && (!strict || warns === 0) && graphOk && intentOk;
+      const ok = errs === 0 && (!strict || all.every((d) => "expectation" in d)) && graphOk && intentOk;
       if (intentErrors) return failedCompact("arguments", { strict: strict ?? false, intentErrors, diagnostics: [] });
       return jsonCompact({
         ok,

@@ -12,6 +12,8 @@ import type { FloorShape } from "./analyze/shared-floor.js";
 
 /** What was recorded of a diagnostic as it was raised. */
 export interface DiagnosticOwner {
+  /** Owning level when the warning appears on another floor. */
+  level?: number;
   /** The plan's id of the element it was raised on. */
   id?: string;
   /** The id of the other element it names, for one about two (`W_ROOM_OVERLAP`). */

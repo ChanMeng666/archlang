@@ -12,6 +12,15 @@
  */
 
 import type { Point } from "../ast.js";
+import type { NodeBase } from "../ast.js";
+
+/** In expansion order, before demolition. No mutable match state in the resolution memo. */
+export interface ExpectedWarning {
+  element: ResolvedElement;
+  prefix: NonNullable<NodeBase["expectation"]>;
+}
+export const expectedWarnings = new WeakMap<ResolvedPlan, readonly ExpectedWarning[]>();
+
 import type { Span } from "../diagnostics.js";
 import type { CeilingFacts } from "../datum.js";
 import type { WallEnds } from "../geometry/band.js";

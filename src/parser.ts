@@ -1,5 +1,6 @@
 /** Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. */
 
+import { expectationTargets } from "./expectation-targets.js";
 import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
 import type { LexResult, Token } from "./lexer.js";
 import { IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
@@ -2789,12 +2790,31 @@ class Parser {
     return { kind: "error", id: "", line: t.line, message: msg };
   }
 
+  private parseExpectation() {
+    const start = this.next().start;
+    const code = this.eatIdent();
+    const targets = expectationTargets(code.value);
+    if (!targets) this.fail("Expected an element lint warning other than a correctness warning", code);
+    this.eatKeyword("reason");
+    const reason = this.eat("string");
+    if (!reason.value.trim()) this.fail("An expected warning needs a non-blank reason", reason);
+    const target = this.peek();
+    const def = target.type === "ident" && this.registry.byKeyword.get(target.value);
+    if (!def || !targets.includes(def.kind) || (def.contextual && !def.contextual(this.ctx)))
+      this.fail("Expected one " + targets.join(" or ") + " element after the warning reason", target);
+    return { code: code.value, reason: reason.value, span: this.spanFrom(start) };
+  }
+
   /**
    * Parse one body statement: an element, `let`, instance, `for`/`if`/`while`,
    * or assignment. Shared by the plan body, component bodies, and control-flow
    * blocks. `selfName` permits a component body to call itself recursively.
    */
   private parseOneBodyStatement(components: Map<string, ComponentDef>, selfName?: string): Statement {
+    // Never recurse on another prefix or carry a pending prefix across recovery.
+    const prefix = this.isKeyword("expect") && this.peek(1).type !== "lparen" && this.peek(1).type !== "equals"
+      ? this.parseExpectation()
+      : undefined;
     const t = this.peek();
     const start = t.start;
     const scope: BodyScope = { block: this.blockDepth > 0, component: selfName !== undefined };
@@ -2845,6 +2865,7 @@ class Parser {
         this.lastIdSpan = undefined;
         const outerRefs = takeRefSpans();
         node = def.parse(this.ctx);
+        if (prefix) node.expectation = prefix;
         commitRefSpans(node, outerRefs);
         if (this.lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.lastIdSpan);
       }

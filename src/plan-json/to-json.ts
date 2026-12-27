@@ -30,7 +30,7 @@ import type {
 } from "../ir.js";
 import { drawnView } from "../ir.js";
 import { instanceBodiesOf, keepResultsOf } from "../ir/side-table-reads.js";
-import { yieldedWalls } from "../ir/side-tables.js";
+import { expectedWarnings, yieldedWalls } from "../ir/side-tables.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "../registry.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { DOOR_KIND_CLAUSES, TITLE_FIELDS } from "../grammar/tokens.js";
@@ -634,6 +634,8 @@ export type PlanJsonDroppedClause =
 /** One line of what a Plan JSON export left out (see {@link planToJson}). */
 export interface PlanJsonDropped {
   clause: PlanJsonDroppedClause;
+  /** Source-only annotation reported as an extension to the v1 vocabulary. */
+  annotation?: "expect";
   /** How many: axes, notes, the elements of a kind. */
   count: number;
   /** Who carries it, each once: the elements of a kind, the zones. */
@@ -659,6 +661,11 @@ function droppedFromStorey(
   const add = (clause: PlanJsonDroppedClause, count: number, ids: string[], text?: string): void => {
     if (count > 0) rows.push({ clause, count, ids: [...new Set(ids)], ...(text !== undefined ? { text } : {}), ...on });
   };
+  const predicted = expectedWarnings.get(storey);
+  if (predicted) rows.push({
+    clause: "extension", annotation: "expect", text: "expect",
+    count: predicted.length, ids: predicted.map(({ element }) => element.id), ...on,
+  });
   // The walls and elements `resolvedToJson` lists, a demolished wall among them.
   const { walls, elements } = drawnView(storey);
   // `material_scale`/`material_angle` are written only beside a `material`, and the default

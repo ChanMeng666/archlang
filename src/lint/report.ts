@@ -104,8 +104,7 @@ export function lintReport(source: string, opts: LintReportOptions & { strict?: 
   const { diagnostics: diags, coverage } = lintFindings(source, opts);
   const strict = opts.strict ?? false;
   const e = diags.filter((d) => d.severity === "error").length;
-  const w = diags.length - e;
-  const ok = e === 0 && (!strict || w === 0);
+  const ok = e === 0 && (!strict || diags.every((d) => d.expectation));
   return {
     summary: diagnosticsSummary(diags),
     ok,

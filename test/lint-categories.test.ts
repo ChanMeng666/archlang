@@ -25,6 +25,7 @@ import {
   lint,
   lintWithCoverage,
 } from "../src/lint.js";
+import { expectationTargets } from "../src/expectation-targets.js";
 import { runArch } from "./helpers/cli.js";
 import { EXAMPLES_WORLD, EXAMPLE_FILES, SHIPPED_EXAMPLES } from "./helpers/d4-oracle.js";
 
@@ -122,6 +123,7 @@ const CATEGORY: Readonly<Record<string, LintCategory>> = {
   W_ROOF_CONFLICT: "correctness",
   W_STAIR_NO_TRANSFER: "suspicious",
   W_DOOR_ONTO_VOID: "suspicious",
+  W_EXPECT_UNFULFILLED: "correctness",
   W_STAIR_DIR_MISMATCH: "suspicious",
 };
 
@@ -175,11 +177,21 @@ describe("lint rule categories: the table", () => {
     expect(LINT_CODE_CATEGORIES).toEqual(CATEGORY);
   });
 
+  it("admits exactly the non-correctness lint warnings with an element owner", () => {
+    // A floor finding sits beside an element but is about the uncovered floor itself.
+    const unowned = ["W_NO_ENTRANCE", "W_TITLE_OVERFLOW", "W_SCALE_WITHOUT_PAPER", "W_FLOOR_UNASSIGNED"];
+    for (const code of Object.keys(ERROR_CATALOG)) {
+      const category = LINT_CODE_CATEGORIES[code];
+      expect(!!expectationTargets(code), code).toBe(!!category && category !== "correctness" && !unowned.includes(code));
+    }
+  });
+
   it("the `correctness` class is exactly this list", () => {
     // The class AF12 will refuse to `expect` away: kept small, and listed where a reader sees it grow.
     const correctness = Object.keys(CATEGORY).filter((c) => CATEGORY[c] === "correctness");
     expect(correctness.sort()).toEqual([
       "W_DIM_TEXT_MISMATCH",
+      "W_EXPECT_UNFULFILLED",
       "W_FURN_CLEAR_FRONT",
       "W_FURN_CLEAR_SIDES",
       "W_ROOF_CONFLICT",

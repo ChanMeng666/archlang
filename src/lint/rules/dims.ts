@@ -665,7 +665,7 @@ export const ONCE_PER_PLACEMENT_CODES: ReadonlySet<string> = new Set(["W_DIM_INS
  * `reconcileSharedFixes` can see whether they all need the same edit. A root dim has no
  * `_instance`, so its key is exactly the statement key it always was.
  */
-function reportKey(dm: RDim): string {
+export function reportKey(dm: RDim): string {
   const stmt = dimKey(dm);
   return dm._instance === undefined ? stmt : `${stmt}@${dm._instance}`;
 }

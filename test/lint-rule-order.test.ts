@@ -101,6 +101,7 @@ const EXPECTED_ORDER = [
   "stair-no-transfer",
   "stair-dir-mismatch",
   "door-onto-void",
+  "expect-unfulfilled",
 ];
 
 const decidedCodes = new Set(Object.values(DECIDED).flat());

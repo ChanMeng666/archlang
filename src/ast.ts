@@ -84,6 +84,8 @@ export type ElementKind =
 
 /** Fields every element AST node carries. */
 export interface NodeBase {
+  /** Source prefix outside the element's edit span. Expanded copies share this value. */
+  expectation?: { code: string; reason: string; span: Span };
   id: string;
   line: number;
   /** Byte-offset span from the leading keyword to the last consumed token. */
