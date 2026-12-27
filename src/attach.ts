@@ -37,7 +37,6 @@ import { fmtMessage, fmt3 as numStr } from "./num-format.js";
 import {
   axisArithmeticDiag,
   axisCrossingDistance,
-  axisFamily,
   axisLabelsRead,
   cornerOnWall,
   declaredAxes,
@@ -561,14 +560,13 @@ export function resolveAttachment(
   if (axes.length > 0) {
     // Only the declared labels: an undeclared one is the evaluator's E_UNKNOWN_REF already, so a
     // position reading no declared axis adds no second error, and no hint names a missing label.
-    // `axisFamily` is undefined unless every label is declared, so a mixed read quotes no distance.
-    const known = declaredAxes(axes, rel);
-    if (known.length === 0) return null;
-    const vertical = p.kind === "mm" && Number.isFinite(raw) && rel ? axisFamily(axes, rel) : undefined;
-    const d = vertical === undefined ? undefined : axisCrossingDistance({ vertical, c: raw }, segs, segmentLength);
+    const known = declaredAxes(axes, rel, p.kind === "mm" && Number.isFinite(raw));
+    if (!known) return null;
+    const { vertical } = known;
+    const d = vertical === undefined ? undefined : axisCrossingDistance({ vertical, c: raw }, segs);
     const along = vertical !== undefined && d !== undefined ? { wall: attach.wall, vertical, c: raw, d } : undefined;
     // A mistake in the text, so it stands beside an undeclared label's E_UNKNOWN_REF (AF3).
-    (rel?.rootDiag ?? diag)(axisArithmeticDiag(what, p, known, attach.span, along));
+    (rel?.rootDiag ?? diag)(axisArithmeticDiag(what, p, known.label, attach.span, along));
     return null;
   }
   if (p.kind !== "center" && !Number.isFinite(raw)) {
@@ -584,7 +582,7 @@ export function resolveAttachment(
     // A datum position: measured from an end of the run or from where a datum line crosses
     // it, then held to the run exactly as a millimetre position is (no clamp to offer: the
     // written form is not a distance from the start).
-    const d = rel ? hostedDatumDistance(attach, segs, segmentLength, total, raw, rel, what) : null;
+    const d = rel ? hostedDatumDistance(attach, segs, total, raw, rel, what) : null;
     if (d === null) return null;
     if (!(d >= 0 && d <= total)) {
       diag({

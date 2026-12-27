@@ -172,14 +172,11 @@ export function posText(pos: AttachPos): string | undefined {
 }
 
 /** A relational placement's written form, as {@link OpeningRelation}. */
-export function relationOf(src: { between: OpeningBetween } | { edge: OpeningAttach }): OpeningRelation {
-  const pos = "between" in src ? src.between.pos : src.edge.pos;
-  const at = posText(pos);
-  return {
-    ...("between" in src ? { between: [src.between.a.id, src.between.b.id] as [string, string] } : {}),
-    ...("edge" in src ? { edge: src.edge.wall } : {}),
-    ...(at !== undefined ? { at } : {}),
-  };
+function relationOf(lead: Clause): OpeningRelation {
+  const relation: OpeningRelation = "wall" in lead ? { edge: lead.wall } : { between: [lead.a.id, lead.b.id] };
+  const at = posText(lead.pos);
+  if (at !== undefined) relation.at = at;
+  return relation;
 }
 
 /** Per offset expression, whether its printed text stands alone (see {@link standsAlone}). */
@@ -275,7 +272,6 @@ const datumDiag = (message: string, span: Span | undefined, hints?: string[]): D
 export function hostedDatumDistance(
   attach: OpeningAttach,
   segs: readonly WallSegment[],
-  segLen: (s: WallSegment) => number,
   total: number,
   raw: number,
   ctx: RelationCtx,
@@ -304,7 +300,7 @@ export function hostedDatumDistance(
     return null;
   }
   if (!line) return null;
-  const distance = axisCrossingDistance(line, segs, segLen, { ctx, attach, what, name });
+  const distance = axisCrossingDistance(line, segs, { ctx, attach, what, name });
   return distance === undefined ? null : distance + raw;
 }
 
@@ -361,11 +357,10 @@ export function axisLabelsRead(e: Expr): string[] {
 export function axisArithmeticDiag(
   what: string,
   pos: AttachPos,
-  labels: readonly string[],
+  first: string,
   span: Span | undefined,
   along?: { wall: string; vertical: boolean; c: number; d: number },
 ): Diagnostic {
-  const first = labels[0]!;
   const reach = along
     ? `; for the point on \`${along.wall}\` where ${along.vertical ? "x" : "y"} = ${numStr(along.c)}, write \`at ${numStr(along.d)}\` (mm from the wall's start)`
     : "; for a point off the axis, measure it from an end of the run: `at <mm> from start|end`";
@@ -384,7 +379,6 @@ export function axisArithmeticDiag(
 export function axisCrossingDistance(
   line: { vertical: boolean; c: number },
   segs: readonly WallSegment[],
-  segLen: (s: WallSegment) => number,
   report?: { ctx: RelationCtx; attach: OpeningAttach; what: string; name: string },
 ): number | undefined {
   chargeSteps(segs.length + 1);
@@ -398,7 +392,7 @@ export function axisCrossingDistance(
   const axis = line.vertical ? "x" : "y";
   let acc = 0;
   for (const s of segs) {
-    const len = segLen(s);
+    const len = segmentLength(s);
     if (s.arc)
       return fail(
         `${report?.what} is placed by \`${name}\` on a wall with a curved run: a datum is read only along straight walls`,
@@ -423,31 +417,23 @@ export function axisCrossingDistance(
 }
 
 /**
- * The labels of `labels` this scope declares, in order. An undeclared one (`axis.9` on a grid of
+ * The first label this scope declares, in source order. An undeclared one (`axis.9` on a grid of
  * two) is already `E_UNKNOWN_REF` at the datum, from the evaluator; when none is declared the
  * arithmetic refusal is not added on top, so one mistake is one error and no hint names a label
  * the plan does not have. One step per label and axis, as `at axis` pays.
  */
-export function declaredAxes(labels: readonly string[], ctx: RelationCtx | undefined): string[] {
+export function declaredAxes(labels: readonly string[], ctx: RelationCtx | undefined, measure = false) {
   const axes = ctx?.datums?.table.axes ?? [];
-  chargeSteps(1 + labels.length * axes.length);
-  return labels.filter((l) => axes.some((a) => a.label === l));
-}
-
-/** The axis family every label belongs to (`vertical` for `x` axes), or `undefined` when they
- *  mix families or one is not declared. One step per label and axis, as `at axis` pays. */
-export function axisFamily(labels: readonly string[], ctx: RelationCtx): boolean | undefined {
-  const axes = ctx.datums?.table.axes ?? [];
-  chargeSteps(1 + labels.length * axes.length);
-  let vertical: boolean | undefined;
-  for (const l of labels) {
-    const a = axes.find((x) => x.label === l);
-    if (!a) return undefined;
-    const v = a.axis === "x";
-    if (vertical !== undefined && v !== vertical) return undefined;
-    vertical = v;
-  }
-  return vertical;
+  const cost = 1 + labels.length * axes.length;
+  chargeSteps(cost);
+  const read = labels.map((label) => axes.find((a) => a.label === label));
+  const first = read.find((a) => a !== undefined);
+  if (!first) return undefined;
+  // Only quote a distance for one family of declared axes. Keep the original
+  // family check's charge even though the lookups are now shared.
+  if (measure) chargeSteps(cost);
+  const vertical = measure && read.every((a) => a?.axis === first.axis) ? first.axis === "x" : undefined;
+  return { label: first.label, vertical };
 }
 
 // ---- relational placement (`between`, `on <room>.<edge>`) ------------------------------
@@ -641,7 +627,7 @@ const atEdit = (clause: Clause, text: string): Pick<PosEdit, "span" | "text"> =>
     ? { span: clause.posSpan, text: `at ${text}` }
     : { span: { start: clause.span!.end, end: clause.span!.end }, text: ` at ${text}` };
 
-/** A parallel datum edge's refusal, not yet pushed: its fix judges the other edges of the room on
+/** A missing or parallel datum, not yet reported: its fix judges the other edges of the room on
  *  the run's walls, which the caller reads. `alts`: the datum words to try, with the centre each gives. */
 interface DatumRefusal {
   refused: Diagnostic;
@@ -653,7 +639,7 @@ interface DatumRefusal {
 
 /**
  * Where on `run` the position puts the opening's centre (a coordinate along the run), or
- * `undefined` after a diagnostic, or a parallel datum edge's {@link DatumRefusal}.
+ * `undefined` after a diagnostic, or a {@link DatumRefusal} to check on the host.
  */
 function positionOnRun(
   pos: AttachPos,
@@ -736,7 +722,7 @@ function positionOnRun(
         // Only the declared labels: an undeclared one is the evaluator's E_UNKNOWN_REF already.
         const known = declaredAxes(axes, ctx);
         // A mistake in the text, so it stands beside an undeclared label's E_UNKNOWN_REF (AF3).
-        if (known.length > 0) (ctx.rootDiag ?? ctx.diag)(axisArithmeticDiag(what, pos, known, posSpan));
+        if (known) (ctx.rootDiag ?? ctx.diag)(axisArithmeticDiag(what, pos, known.label, posSpan));
         return undefined;
       }
       if (!Number.isFinite(v)) {
@@ -1033,7 +1019,7 @@ function placeOnRun(
 ): Placed | null {
   const exterior = "wall" in lead;
   const { pos, span = { start: 0, end: 0 } } = lead;
-  const relation = relationOf(exterior ? { edge: lead } : { between: lead });
+  const relation = relationOf(lead);
   const runWord = exterior ? "edge" : "shared edge";
   // An imported statement has offsets in a different file.
   const clause = lead.span && (!exterior || lead.wallSpan) && ctx.sameFile?.(undefined) !== false ? lead : undefined;
@@ -1638,7 +1624,7 @@ function placeCorner(
   return {
     at: pointOn(run, c),
     host,
-    relation: relationOf({ edge: attach }),
+    relation: relationOf(attach),
     corner: { at: corner, other },
   };
 }
