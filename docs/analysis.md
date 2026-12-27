@@ -82,7 +82,7 @@ matter — run it yourself for the full object):
 | `bbox` | overall extent on wall **centerlines** — the coordinate space the source is written in (room `at`/`size`, wall points), so this is the number to compute *with* |
 | `bbox_outer` | Overall extent of room rectangles and **outer wall faces**. Use this figure to quote the building's size. The outer width of `examples/materials.arch` is 16,215 mm. Where two straight wall ends form a mitre or bevel, the measurement follows the drawn corner. Straight ends that nothing meets stop at their last point. Oblique bends within one wall and curved ends (measured without caps) can differ from the drawn outline. At T joints, junctions of three or more ends, in-line walls and walls too short for a mitre, the square caps match the drawing but can differ from `dims auto`. |
 | `rooms[].uses` | the room's [`uses` tags](language-reference.md#room) (or the inferred kind when none were authored) |
-| `rooms[].area_m2` | floor area in m², rounded to 2 dp — `w × h` for a rectangle, the exact **shoelace** area of the ring for a [polygon room](language-reference.md#polygonal-rooms-v1-23). A room is drawn on wall **centrelines**, so this runs to the middle of every wall round it |
+| `rooms[].area_m2` | floor area in m², rounded to 2 dp — `w × h` for a rectangle, the exact **shoelace** area of the ring for a [polygon room](language-reference.md#polygonal-rooms-v123). A room is drawn on wall **centrelines**, so this runs to the middle of every wall round it |
 | `rooms[].net_area_m2` | **net internal** area in m², rounded to 2 dp: the floor no wall stands on — the room's own shape less every part of it a wall's band covers, each band as the drawing draws it (faces, an end that nothing meets flush at its last point and a square cap at any other, mitred joints and corners of two straight walls, true arcs; openings not cut). A wall on the edge takes half of itself, a wall standing on the floor takes what it stands on. Always `<= area_m2`, and equal to it when no wall touches the room. Computed exactly in closed form, or **absent** when it cannot be, or when the storey has spent its net-area total (a count per storey, rooms in element order; then `totals.net_floor_area_m2` is absent too). This is the figure to quote as a room's floor area (rule: [ADR 0027](adr/0027-net-internal-area.md)) |
 | `rooms[].floor_polygon` | the room's floor as a closed ring: a rectangle's four corners, or the polygon's own vertices. This — not `bbox` — is the room's shape |
 | `rooms[].bbox` | the room's **vertex extent**. For a polygon room it is the box the ring fits in, which is bigger than the floor |
@@ -99,9 +99,9 @@ matter — run it yourself for the full object):
 | `windows[].facingPage` | the same direction **before** `north` is applied — `N` = toward the top of the drawing. **Present only when the declared `north` actually turns the answer**, so a plan on the default `north up` is unchanged |
 | `windows[].sill_default` | `true` when the window's statement writes no `sill`, so its `sill` is the 900 mm default and not the plan's own number. **Present only then, and only where `sill` is** (the plan writes a height somewhere); a written `sill 900` does not have it, nor a `sill` whose number comes from a `let` or a component's parameter |
 | `furniture[].clear` | the `clear front` and `clear sides` depths the piece declares: `{ front?, sides? }`, each `{ declared, measured }` in mm, where `measured` is the depth found free of furniture, walls, door swings and columns, at most `declared` (for `sides`, the narrower side). **Present only on a piece that declares one.** `columns_omitted` is present only when the columns were not read: `"budget"` means that would exceed the storey's 5,000,000 steps, `"plan-budget"` the 16,041,000 shared across all storeys, lowest first. `measured` is then the depth to everything else, and a column may stand nearer. If the furniture, wall or swing checks stop, the affected zone has `front_omitted` or `sides_omitted` in place of its depth. Each keeps `{ declared, reason }` with the same two budget reasons. A partial search gives no measured depth |
-| `voids` | the holes in this storey's floor plate — one `{ id, at, size, room }` per [`void`](language-reference.md#void--a-hole-in-the-floor-v1-29). **Present only when the storey declares one.** `room` is the room whose FLOOR contains the opening's centre (`null` when none does — a void in the notch of a U-shaped room belongs to no room, even though it is inside that room's `bbox`). The room's `area_m2` is **not** reduced by it: subtract `size.w × size.h` yourself if you need the net. A `polygon` void adds its ring as `polygon` and its exact `area_m2` (its `at`/`size` are then the ring's bounding box), and its `room` is read at the centre of its largest rectangle. A void with a `rail` clause reports `rail`: the railed sides of a rectangle, or a ring's railed edge numbers (`[]` for `rail none`) |
-| `outdoor` | the [ground surfaces](language-reference.md#outdoor--ground-outside-the-building-v1-31) outside the building — one `{ id, kind, label?, area_m2, bbox, rail?, steps? }` per `outdoor`. **Present only when the storey declares one.** `area_m2` is the exact **shoelace** area for the `polygon` spelling, never the `bbox`. `rail` is present on a `balcony` and absent on every other kind — an empty array there means "no railing", which is a different fact from the key being missing. `steps` is present only when the surface writes the clause: `{ dir, side, risers, treads, going, bbox }`, with the steps' own footprint, which is outside the surface's `bbox` and not in its area; then, where their height is known, `drop`, `drop_from`, `riser`, `foot_level` and `foot_above_ground` (else `drop_omitted`), as [Entrance steps](language-reference.md#entrance-steps) says. **None of this is floor area:** a ground surface appears in no other part of the summary, and its area is totalled separately (below) |
-| `fences` | the [fence runs](language-reference.md#fence--a-boundary-line-on-the-ground-v1-31) — one `{ id, style, length_mm, closed }` each. **Present only when the storey declares one.** A fence is not a wall: it is absent from `walls`, from `access` and from `input_graph`, and it hosts no opening |
+| `voids` | the holes in this storey's floor plate — one `{ id, at, size, room }` per [`void`](language-reference.md#void--a-hole-in-the-floor-v129). **Present only when the storey declares one.** `room` is the room whose FLOOR contains the opening's centre (`null` when none does — a void in the notch of a U-shaped room belongs to no room, even though it is inside that room's `bbox`). The room's `area_m2` is **not** reduced by it: subtract `size.w × size.h` yourself if you need the net. A `polygon` void adds its ring as `polygon` and its exact `area_m2` (its `at`/`size` are then the ring's bounding box), and its `room` is read at the centre of its largest rectangle. A void with a `rail` clause reports `rail`: the railed sides of a rectangle, or a ring's railed edge numbers (`[]` for `rail none`) |
+| `outdoor` | the [ground surfaces](language-reference.md#outdoor--ground-outside-the-building-v131) outside the building — one `{ id, kind, label?, area_m2, bbox, rail?, steps? }` per `outdoor`. **Present only when the storey declares one.** `area_m2` is the exact **shoelace** area for the `polygon` spelling, never the `bbox`. `rail` is present on a `balcony` and absent on every other kind — an empty array there means "no railing", which is a different fact from the key being missing. `steps` is present only when the surface writes the clause: `{ dir, side, risers, treads, going, bbox }`, with the steps' own footprint, which is outside the surface's `bbox` and not in its area; then, where their height is known, `drop`, `drop_from`, `riser`, `foot_level` and `foot_above_ground` (else `drop_omitted`), as [Entrance steps](language-reference.md#entrance-steps) says. **None of this is floor area:** a ground surface appears in no other part of the summary, and its area is totalled separately (below) |
+| `fences` | the [fence runs](language-reference.md#fence--a-boundary-line-on-the-ground-v131) — one `{ id, style, length_mm, closed }` each. **Present only when the storey declares one.** A fence is not a wall: it is absent from `walls`, from `access` and from `input_graph`, and it hosts no opening |
 | `totals` | Room, door and window counts and floor area. `floor_area_m2` measures the union of the room outlines on this storey. `net_floor_area_m2` measures that floor after the standing wall bands are removed. Each connected group of rooms flagged by the overlap check contributes one union rounded to 2 dp. A group that exceeds the outline allowance contributes its original rounded row sums and retains its overlap warning. Net work has a separate allowance. Disjoint rooms, including rooms sharing an edge, retain the sum of their rounded rows (five disjoint rooms of exactly 40.000 m² can therefore display 40.01 m²). A missing net measurement omits the net total. The caption and Plan JSON use the outline total. The drawn room schedule reports both. See [ADR 0027](adr/0027-net-internal-area.md) for curved boundaries and the measurement limits. |
 | `totals.gross_internal_area_m2` | **gross internal area** of THIS storey in m², 2 dp: the floor inside the inner faces of the storey's `exterior` walls (authored, or the ring `walls from rooms` derives), joined as the drawing joins them with openings left uncut. It counts the partitions and any floor no room covers, and excludes the shell and a courtyard ring's court; a court bounded only by partitions is counted as floor. Separate buildings on one storey sum. Exact from each loop's closed-form area, never a bbox. Like every total here the top-level figure is the LOWEST storey's, and each `levels[i].totals` carries its own storey's. **Absent** when the storey has none, and then `totals.gross_internal_area_omitted` names why: `no-closed-exterior-ring`, `exterior-ring-subdivided` (an exterior wall divides the shell), `nested-exterior-rings`, `too-much-work` or `inconsistent`. Every resolving summary carries exactly one of the two |
 | `totals.gross_internal_area_leaves_out` | what that figure leaves out, present only when it does: the ids of the rooms with floor outside every exterior ring, measured from the room's shape, on a storey where a ring closes and an open shell stands beside it or off it (the shell `W_EXTERIOR_RING_OPEN` reads, slits included). A closed porch built off an open shell gives the porch's figure, and this names the rooms behind the gap. A ring over part of a room puts that part in the figure and lists the room, since the rest is left out; the list says what is short, not how much. A closed core standing inside a room encloses the core, so the room is listed. A room with no `uses` whose label or id ends in a word for a place outdoors is not listed. Absent on every other storey, and past that reading's counted cap. `totals.gross_internal_area_all_levels_leaves_out` is the same for the building's figure, as `[{ level?, rooms }]`, top level only |
@@ -111,7 +111,7 @@ matter — run it yourself for the full object):
 | `accTitle` / `accDescr` | the plan's declared [accessible metadata](language-reference.md#accessible-metadata-acctitle-accdescr) — **present only when the source declares them** |
 | `axes` | the plan's declared [positioning axes](language-reference.md#positioning-axes-定位轴线) — **present only when the source declares an `axes` block** |
 | `site` | the direction **names** the plan's [`site` block](language-reference.md#site-and-orientation) licenses — `street`, `back`, `equator_side`, `sunrise_side`, `sunset_side` and the `hemisphere` they were read in, every one of them a compass letter on the same `north` as `windows[].facing`. **Present only when the source declares `site` with a `street`**; a `site` without one names no direction here. The three `_side` names are a *drafting heuristic for an aspect, not a measured daylight outcome* — there is no sun model, latitude or date in ArchLang; see the note in the [language reference](language-reference.md#site-and-orientation) |
-| `site.lot_area_m2` / `site.lot_bbox` | the LOT, when the block declares a [`boundary`](language-reference.md#the-lot-line--boundary-v1-31) — **absent otherwise, and absent from every `site` written before v1.31**. The area is the exact **shoelace** of the ring; `lot_bbox` is reported beside it for framing, and nothing is derived from it (a splayed lot's box is not its lot) |
+| `site.lot_area_m2` / `site.lot_bbox` | the LOT, when the block declares a [`boundary`](language-reference.md#the-lot-line--boundary-v131) — **absent otherwise, and absent from every `site` written before v1.31**. The area is the exact **shoelace** of the ring; `lot_bbox` is reported beside it for framing, and nothing is derived from it (a splayed lot's box is not its lot) |
 | `lot` | the same two keys, `lot_area_m2` and `lot_bbox`, for a `site` that writes a `boundary` and no `street`, which has no `site` key to carry them. **Present only then**; with a `street` they stay on `site` |
 | `scale` | the **effective** drawing scale. Annotation only on its own; with a `sheet` it is operative, and it is the scale auto-fit chose when the plan declared none |
 | `sheet` | the sheet the drawing is issued on — **present only when the plan declares [`paper`](language-reference.md#paper-and-scale-the-sheet)**. See [The sheet](#the-sheet) |
@@ -144,7 +144,7 @@ the summary uses the description printed on the corresponding SVG page, includin
 
 ### Polygon rooms: what is exact, and what is measured (v1.23)
 
-A [polygon room](language-reference.md#polygonal-rooms-v1-23) is not approximated by its
+A [polygon room](language-reference.md#polygonal-rooms-v123) is not approximated by its
 bounding box anywhere in this layer. Three of its facts are **exact** — closed-form
 arithmetic on the ring, identical on every run and with or without the optional geometry
 backend:
@@ -442,7 +442,7 @@ obstruct it: furniture (halo on every side), a
 [`column`](language-reference.md#column) (halo on every side of the part that stands clear of the
 walls; the walls square to the page are cut out of it), a
 [vertical run](#vertical-circulation--the-building-graph-v121) (halo lifted outside its entry
-edges) and a [`void`](language-reference.md#void--a-hole-in-the-floor-v1-29) (halo lifted on
+edges) and a [`void`](language-reference.md#void--a-hole-in-the-floor-v129) (halo lifted on
 **all four** — you cannot walk across a hole, but you can stand at the railing). Walls block
 and doors carve, as always.
 
@@ -515,8 +515,8 @@ an axis changes a dimension a human is reading off the grid.
 ## The room schedule — the drawn table, as data
 
 When the plan sets [`schedule rooms`](language-reference.md#sheet-tables--room-schedule--legend),
-`describe().schedule` reports the ROOM SCHEDULE **exactly as the sheet draws it** — so an
-agent can read the numbered table it just rendered without OCR'ing the image. The key is
+`describe().schedule` preserves the row order and numbers on the sheet. It gives
+each room's full name even if the sheet shortens it. The key is
 **absent entirely** when the plan does not opt in, so an existing summary is unchanged.
 
 ```json
@@ -567,8 +567,9 @@ For example, a `wc` and a `toilet` in room `bath`, both labelled `Guest`, yield 
 ## The outdoor schedule — named ground, as data
 
 When the plan sets [`schedule outdoor`](language-reference.md#sheet-tables--room-schedule--legend),
-`describe().schedule_outdoor` reports the OUTDOOR SCHEDULE exactly as the sheet draws it: one
-row for each `outdoor` with a written `id` or a `label`, in the drawn order. The key is
+`describe().schedule_outdoor` gives one row per `outdoor` with a written `id` or `label`.
+Row order and areas match the sheet. The JSON gives each surface's full name even if
+the sheet shortens it. The key is
 **absent entirely** when the plan does not opt in, and `schedule` stays the room schedule's.
 
 ```json
@@ -683,10 +684,10 @@ storey. So `describe()` keeps its contract and appends one:
 - every top-level field — `rooms`, `doors`, `access`, `circulation`, `totals`,
   `input_graph`, `freedom`, `schedule`, … — describes the **lowest storey** (page 1, the
   same drawing `compile().svg` returns);
-- **`levels[]`** appends one summary per storey, ascending, each with the **full
-  single-plan shape** plus `level` and `name`. `levels[0]` therefore repeats the top-level
-  facts. The key is **absent** for a single-storey plan, so every existing summary is
-  unchanged.
+- **`levels[]`** appears whenever the plan has at least one `level` block. It lists
+  storeys in ascending order. Each entry has the **full single-plan shape** plus
+  `level` and `name`. `levels[0]` repeats the top-level facts. Without a `level` block,
+  the key is absent.
 - **the building's total** is stated wherever a total is read as the whole plan's. On two or
   more storeys the top-level `totals.floor_area_all_levels_m2` is every storey's
   `floor_area_m2` summed (the rounded storey figures, like every display total), and every
@@ -696,8 +697,8 @@ storey. So `describe()` keeps its contract and appends one:
   (15.4 m²), …`. Each page's accessible `<desc>` is its storey's caption with its ids said in words
   (`entrance via the door to Hall`), and the
   `archlang describe` text header reads `Two-storey house — 2 levels, 7 room(s), 112 m²;
-  level 1 "Ground floor": 3 room(s), 56 m²`, with `--level 2` naming level 2. A plan with one
-  `level` block is one storey: nothing is added.
+  level 1 "Ground floor": 3 room(s), 56 m²`, with `--level 2` naming level 2. A single
+  `level` block gives one entry in `levels[]` and no `floor_area_all_levels_m2`.
 
 ```json
 "levels": [
@@ -2510,8 +2511,10 @@ partial list replacement or several coordinates edited together can stay undecid
 
 ## `lint` — architectural soundness
 
-`archlang lint plan.arch --json` returns advisory `W_*` diagnostics, each with a byte
-`span`, a `line`/`col`, and a `fix`. Warnings never block rendering — they flag
+`archlang lint plan.arch --json` returns advisory `W_*` diagnostics. A warning tied to
+the input can include a `span`, `line` and `col`. The CLI's `fix` gives advice. Suggested
+edits, when available, appear in `fixes`. For example, `W_NO_ENTRANCE` concerns the whole
+plan. It has `hints` and a `fix` but no position or edits. Warnings never block rendering — they flag
 *habitability*, not *validity*. The rules, grouped by what they watch:
 
 | Family | Example codes |
