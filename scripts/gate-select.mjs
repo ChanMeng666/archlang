@@ -11,7 +11,7 @@
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { generatedArtifacts as hookArtifacts } from "../.claude/hooks/local-gate.mjs";
-import { core3dModules } from "./import-closure.mjs";
+import { core3dModules, importClosure } from "./import-closure.mjs";
 import { CODE, isTest, QUOTED, resolveSpec, SPEC, TEST_DIRS } from "./nearest-tests.mjs";
 
 // ---- the always-run guards --------------------------------------------------------------------
@@ -69,7 +69,7 @@ export function* scansViaHelpers(ROOT, files, scan, wanted = () => true) {
   const modules = files.filter((f) => TEST_DIRS.test(f) && CODE.test(f) && existsSync(join(ROOT, f)));
   const text = new Map(modules.map((f) => [f, readFileSync(join(ROOT, f), "utf8")]));
   const direct = new Map(modules.map((f) => [f, scan(text.get(f), f)]));
-  for (const t of modules.filter((f) => isTest(f) && wanted(f))) {
+  for (const t of modules.filter((f) => isTest(f) && wanted(f, text.get(f)))) {
     // Breadth-first over the helpers it imports; a test file is never a helper.
     const reached = new Set([t]);
     let frontier = [t];
@@ -632,6 +632,87 @@ export function wokenTests(changed, files, rules = WAKE_RULES) {
   return out;
 }
 
+// ---- published samples -----------------------------------------------------------------------
+// Match the input a test reads, not its filename. A recipe's plan, imported parts and replay data
+// belong together. Keep separate recipes independent even when both ship an example/plan.arch.
+const SAMPLE_INPUTS = [
+  { path: /^playground\/src\/samples\.ts$/, reads: /\/samples\.[jt]s["']/ },
+  {
+    path: /^(?:examples\/.+\.arch|playground\/src\/examples\.ts)$/,
+    reads:
+      /\b(?:readFileSync|URL|join|resolve)\([^()\n]*["'`][./]*examples(?:\/|["'`])|playground\/src\/examples\.ts|docs-site\/examples\.md/,
+  },
+  {
+    path: /^(?:src\/cli\/(?:commands-meta|context-starter|templates)\.ts|scripts\/gen-llm-spec\.ts|spec\.llm\.md)$/,
+    reads: /\bLEAD_EXAMPLE\b|\/context-starter\.js|["']starter["']/,
+  },
+  {
+    path: /^(?:docs\/lessons\/.+\.arch|docs-site\/(?:[^/]+\.mjs|install\.md)|scripts\/repair-lesson\.ts)$/,
+    reads: /["'][./]*docs-site\/|\/repair-lesson\.js/,
+  },
+];
+const RECIPE = /^tools\/[^/]+\//;
+const SAMPLE_CHECKS = ["src/lint.ts", "src/finish.ts", "src/repair.ts"];
+
+/** Full-list expectations, including a strict CLI success, a recipe replay and a page's lint count.
+ * A filtered assertion on a single warning code does not promise a clean plan. */
+function expectsClean(text) {
+  if (text.includes("/replay.mjs") && (text.includes("strict: true") || text.includes("expect(problems("))) return true;
+  if (text.includes('"lint-clean", 0')) return true;
+  if (!text.includes("lint(") && !text.includes("--strict")) return false;
+  const lines = text.split("\n");
+  const codes = text.includes("Set(lint(");
+  return lines.some((line, i) => {
+    if (/["']validate["']/.test(line) && /["']--strict["']/.test(line))
+      return /\.status\)\.toBe\((?:0|EXIT\.OK)\)/.test(line + (lines[i + 1] ?? ""));
+    return (
+      (/(?:^|=>|\{)\s*expect\((?:\w+\.)?lint\(/.test(line) || (codes && line.includes("expect(codes("))) &&
+      !line.includes(".filter(") &&
+      /\.to(?:(?:Strict)?Equal\(\[\]\)|HaveLength\(0\)|Be\(0\))/.test(line)
+    );
+  });
+}
+
+function publishedSamples(ROOT, touched, files, gone) {
+  // A type-only edge through describe.ts would pull in the whole public entry. Follow values for
+  // behaviour, but also resolve missing paths for a deletion, as for the public type walk.
+  const src = touched.filter((f) => f.startsWith("src/") && f.endsWith(".ts"));
+  let by = src.find((f) => f.startsWith("src/lint/") || SAMPLE_CHECKS.includes(f));
+  if (!by && src.length) {
+    const deps = importClosure(ROOT, SAMPLE_CHECKS);
+    by = src.find((f) => deps.has(f));
+    if (!by && gone) {
+      for (const c of SAMPLE_CHECKS) {
+        const all = guardClosure(ROOT, c, gone);
+        by = src.find((f) => gone.has(f) && all.has(f));
+        if (by) break;
+      }
+    }
+  }
+  const inputs = SAMPLE_INPUTS.map(({ path, reads }) => ({ reads, file: by ?? touched.find((f) => path.test(f)) }));
+  const recipes = new Map();
+  for (const f of touched) {
+    const dir = RECIPE.exec(f)?.[0];
+    if (dir && /\.(?:arch|json|mjs)$/.test(f)) recipes.set(dir, f);
+  }
+  if (!by && !recipes.size && !inputs.some((s) => s.file)) return [];
+  const readsSample = (text) => {
+    for (const { reads, file } of inputs) if (file && reads.test(text)) return file;
+    for (const m of text.matchAll(/["'`][./]*(tools\/[^/"'`\s]+\/)/g)) {
+      const file = by ?? recipes.get(m[1]);
+      if (file) return file;
+    }
+  };
+  const out = [];
+  // Only follow helper imports for a test that asserts a clean result.
+  const wanted = (_, source) => expectsClean(source);
+  for (const { t, reached, direct } of scansViaHelpers(ROOT, files, readsSample, wanted)) {
+    const hit = reached.find((f) => direct.get(f));
+    if (hit) out.push({ file: t, why: `published sample checks depend on ${direct.get(hit)}` });
+  }
+  return out;
+}
+
 // ---- hand-written expectations ----------------------------------------------------------------
 /**
  * The recorded seconds of the hand-written expectations a change takes beyond every other rule (RM9.573): room for
@@ -1148,7 +1229,8 @@ export const FIRST_SECS = 1.5;
  * Then the hand-written expectations (`handTests`), which displace nothing either: each changed module's own tests
  * first of all (`OWN_SECS`), the others within `handSecs`. Those that do not fit are `unrun`, and the 3D pins
  * that do not fit theirs `unrun3d`, for `check:quick` to name.
- * Finally, release compatibility runs for changes to the core type entry graph or the test's imports, beyond all caps.
+ * Public surface and published sample checks reserve no ordinary slots. Release compatibility runs for
+ * changes to the core type entry graph or the test's imports, beyond all caps.
  * Returns `{ own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d }`; each extra is
  * `{ file, why, rule }`; `first` is the cheap whole-tree and text guards, which `check:quick` runs before the rest.
  */
@@ -1167,8 +1249,24 @@ export function planTests({
 }) {
   // Charge these once, to their own budget, before any other rule spends a slot on them.
   const always = alwaysGuards(files, ROOT);
-  const candidates = files.filter((f) => !ALWAYS_GUARDS.includes(f));
-  const nearest = related.filter((f) => !ALWAYS_GUARDS.includes(f));
+  const touched = [...changed, ...gone];
+  const goneSet = gone.length ? new Set(gone) : null;
+  const sources = touched.filter((f) => f.endsWith(".ts") && !TEST_DIRS.test(f));
+  const inputOf = (root) => {
+    if (!sources.length) return undefined;
+    const deps = guardClosure(ROOT, root, goneSet);
+    return sources.find((f) => f === root || deps.has(f));
+  };
+  const publicInput = inputOf("src/index.ts");
+  const surface = "test/public-surface.test.ts";
+  const surfaceInput = publicInput ?? touched.find((f) => f === "docs/agents/public-surface.md");
+  const samples = publishedSamples(ROOT, touched, files, goneSet);
+  const reserved = new Set([...ALWAYS_GUARDS, ...samples.map((s) => s.file)]);
+  if (surfaceInput && files.includes(surface) && !goneSet?.has(surface)) reserved.add(surface);
+  // Keep authored tests in their own step. Even a nearby sample or a directory scanner must
+  // leave its slot to the next ordinary test when it will run unconditionally.
+  const candidates = files.filter((f) => !reserved.has(f));
+  const nearest = related.filter((f) => !reserved.has(f) || (changed.includes(f) && !ALWAYS_GUARDS.includes(f)));
   const authored = nearest.filter((f) => changed.includes(f) && mine.includes(f));
   const own = [...authored, ...nearest.filter((f) => changed.includes(f) && !mine.includes(f))];
   const woken = SCANNED_DIRS.filter((s) => changed.some(s.touches));
@@ -1196,6 +1294,8 @@ export function planTests({
     }
   };
   addExtras("alwaysGuards", always);
+  if (reserved.has(surface)) addExtras("wakeRules", [{ file: surface, why: `public surface reads ${surfaceInput}` }]);
+  addExtras("publishedSamples", samples);
   addExtras("textGuards", textGuards(ROOT, changed, files, gone));
   addExtras("namedTests", namedTests(changed, candidates, durations));
   addExtras("wakeRules", wokenTests(changed, candidates));
@@ -1224,13 +1324,8 @@ export function planTests({
   // catalogue. Follow both graphs, including type-only imports and re-exports.
   // Add it after the capped picks so the usual test batch pays for it without displacing another test.
   const compat = "test/release-compat.test.ts";
-  const sources = [...changed, ...gone].filter((f) => f.endsWith(".ts") && !TEST_DIRS.test(f));
   if (sources.length && files.includes(compat) && !capped.includes(compat) && !extras.some((e) => e.file === compat)) {
-    const entry = "src/index.ts";
-    const goneSet = gone.length ? new Set(gone) : null;
-    const core = guardClosure(ROOT, entry, goneSet);
-    const imports = guardClosure(ROOT, compat, goneSet);
-    const by = sources.find((f) => f === entry || core.has(f) || imports.has(f));
+    const by = publicInput ?? inputOf(compat);
     if (by) addExtras("wakeRules", [{ file: compat, why: `release compatibility reads ${by}` }]);
   }
   const cheap = (e) =>

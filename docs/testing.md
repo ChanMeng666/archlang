@@ -22,6 +22,18 @@ say what it enforces; this file does not inventory them.
 | `npm run test:coverage` | report-only v8 coverage over `src/`; no thresholds, nothing fails on a number. Runs nightly (`nightly.yml` `coverage`, three shards merged by `coverage-report`), not on PRs |
 | Nightly mutants (report-only): `node scripts/mutants.mjs` | a seeded sample of mutation sites (40 a night, seed the UTC date) in `src/num-format.ts` and `src/expr.ts`, each run against its nearest tests (`nightly.yml` `mutants`; the operators and verdicts are in the script's header; `--dry-run` lists the sample and runs nothing). A survivor becomes either a new test or an allow-list row with a reason (`test/mutants.allow.json`); never gates merge. It rewrites the target files in place, restores them byte for byte, and refuses a target with uncommitted changes; it starts no run past `--budget-minutes` (85 nightly) and rewrites its report after every mutant, so a cancelled night keeps its verdicts |
 
+**Public types and sample warnings in the quick gate.** Outside `--max`, a change to a TypeScript
+file reachable from `src/index.ts`, including through type re-exports, selects both `public-surface`
+and `release-compat`. The former also reads `docs/agents/public-surface.md`. The latter also follows
+its own imports, including the MCP tools.
+
+Changes to lint, finish, repair or their runtime imports also select tests for clean published
+samples. The gate looks for sample paths in tests and their helpers, paired with checks such as
+`expect(lint(source)).toEqual([])`, successful strict validation or a recipe replay. Editing a sample
+itself selects checks for its group, such as one tool's recipes. This works at file level. A test
+file can read examples and check another plan, and a new way of asserting cleanliness can escape
+the scan. Use `npm run check:quick -- --list` to see the picks and their reasons.
+
 **The DXF in other CAD programs.** The read-back half of `check:dxf` proves, for every page, that
 ezdxf reads the file strictly and its audit has nothing to fix, that `recover` finds no error, that
 every LAYER carries a lineweight (group 370) a DXF accepts (`-3`, default, only on `0` and

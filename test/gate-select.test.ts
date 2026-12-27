@@ -2094,6 +2094,16 @@ describe("planTests: what the gate runs for a change set", () => {
       expect(pick("docs/agents/public-surface.md").picked).toEqual([...ALWAYS_GUARDS, surface, near[0]]);
     });
 
+    it("keeps the playground and tool inputs separate and counts a renamed-away sample", () => {
+      const pick = (changed: string[], gone: string[] = []) =>
+        plan(changed, [], { files: inventory, max: 0, gone }).picked;
+      expect(pick(["playground/src/samples.ts"])).toEqual([...ALWAYS_GUARDS, "playground/test/samples.test.ts"]);
+      expect(pick([], ["tools/reusable-parts/parts/bedroom.arch"])).toEqual([
+        ...ALWAYS_GUARDS,
+        "test/tools-reusable-parts.test.ts",
+      ]);
+    });
+
     it("discovers a new recipe through its helper and follows finish and repair past a cycle", async () => {
       await withTmpDir((dir) => {
         copyGate(dir);
@@ -2105,8 +2115,11 @@ describe("planTests: what the gate runs for a change set", () => {
           "src/shared.ts": 'import "./finish.js";',
           "src/repair.ts": 'import "./move.js";',
           "src/move.ts": "",
+          "src/index.ts": 'export type { Room } from "./types.js";',
+          "src/types.ts": "export type Room = string;",
+          [surface]: "",
           "test/read.ts": `export const plan = readFileSync("${sample}", "utf8");`,
-          [reader]: 'import { plan } from "./read.js"; expect(lint(plan)).toHaveLength(0);',
+          [reader]: 'import { plan } from "./read.js";\nexpect(lint(plan)).toHaveLength(0);',
           [other]: 'import { plan } from "./read.js"; expect(compile(plan).errors).toEqual([]);',
         };
         mkdirSync(join(dir, "src"));
@@ -2119,6 +2132,7 @@ describe("planTests: what the gate runs for a change set", () => {
         expect(pick([], [sample])).toEqual([...ALWAYS_GUARDS, reader]);
         expect(pick(["tools/other-kit/卧室.arch"])).toEqual(ALWAYS_GUARDS);
         expect(pick(["src/unrelated.ts"])).toEqual(ALWAYS_GUARDS);
+        expect(pick(["src/types.ts"])).toEqual([...ALWAYS_GUARDS, surface]);
       });
     });
   });

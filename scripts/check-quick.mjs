@@ -54,6 +54,8 @@
  *      rules above left out (`handTests`; within 60 recorded seconds, and besides them each changed module's nearest
  *      named test and up to 15 seconds of those its name starts). The ones that do not fit are named at the end.
  *      `release-compat` runs beyond the cap for changes to .ts files reached from the public core entry or the test itself, including MCP tools.
+ *      `public-surface` runs for the core entry graph and its surface map. Tests that check published samples
+ *      for warnings run for lint, finish and repair inputs and the sample sources they read. Neither costs a slot.
  *      All of it is in `scripts/gate-select.mjs`.
  *      A changed module that decides the core's geometry also runs the 3D package's tests that hold a pinned value
  *      (`pins3d`; within 100 recorded seconds, the ones left out named at the end; RM9.602), and so does a changed module
@@ -466,6 +468,7 @@ const EXTRA_LABELS = {
   textGuards:
     "text guards woken by their own inputs (catalogue, fix-text modules, .gitleaksignore paths, docs-flags pages)",
   wakeRules: "tests this kind of change has failed in CI",
+  publishedSamples: "published samples checked for warnings",
   handTests: "tests whose expectations are written by hand (snapshots, and tests named after a changed module)",
   pins3d: `the 3D package's pins this change can move (within ${PINS_3D_SECS}s of recorded time)`,
   corpusPins: `corpus pins reachable from src/ (within ${PIN_SECS}s of recorded time)`,
