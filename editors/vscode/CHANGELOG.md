@@ -14,6 +14,8 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-27
+
 ### Added
 
 - In Problems, select an ArchLang diagnostic code to open its explanation. Clients that support diagnostic data also
