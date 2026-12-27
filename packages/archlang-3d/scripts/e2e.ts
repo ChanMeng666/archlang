@@ -7,8 +7,8 @@
  * npm appends a script's arguments to its last command only, so the old `A && B` script applied a
  * file filter to the frame-budget pass alone and ran every other file regardless (card RM8.8b
  * item 6). Here the arguments reach both passes: each pass runs only when a filter selects one of its
- * files (or none is given), and gets the filters and every option. Options go as `--name=value` or a
- * bare flag, so every word not starting with `-` is a file filter.
+ * files (or none is given), and gets the filters and every option. Give a test name as `-t <pattern>`
+ * or `--testNamePattern <pattern>`, other options as `--name=value` or a bare flag.
  */
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -28,13 +28,20 @@ const PASS_OPTION = "--pass=";
 
 const CONFIG = ["--config", "vitest.e2e.config.ts"];
 
+/** Vitest runs in the package directory. Match and forward the same package-relative filter. */
+function fileFilter(arg: string): string {
+  const path = arg.replaceAll("\\", "/").replace(/^\.\//, "");
+  const prefix = "packages/archlang-3d/";
+  return path.startsWith(prefix) ? path.slice(prefix.length) : path;
+}
+
 /**
  * Whether vitest would select `file` (a path from the package, `e2e/….e2e.ts`) by `filter`: a
  * filter selects every file whose path contains it, so one written from the repository root
  * (`packages/archlang-3d/e2e/…`) or with backslashes selects the same file.
  */
 export function selects(filter: string, file: string): boolean {
-  const f = filter.split("\\").join("/");
+  const f = fileFilter(filter);
   return file.includes(f) || f.endsWith(`/${file}`);
 }
 
@@ -43,16 +50,27 @@ export function selects(filter: string, file: string): boolean {
  * package's e2e files `files` (`e2e/….e2e.ts`).
  */
 export function e2ePasses(args: readonly string[], files: readonly string[]): string[][] {
-  const only = args.filter((a) => a.startsWith(PASS_OPTION)).map((a) => a.slice(PASS_OPTION.length));
+  const only: string[] = [];
+  const options: string[] = [];
+  const filters: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    const flag = arg.endsWith("=") ? arg.slice(0, -1) : arg;
+    if (flag === "-t" || flag === "--testNamePattern" || flag === "--test-name-pattern") {
+      const pattern = arg === flag ? args[++i] : undefined;
+      if (!pattern || pattern.startsWith("-"))
+        throw new Error(`${flag} needs a test name pattern (use --testNamePattern=-… for a leading dash)`);
+      options.push(arg, pattern);
+    } else if (arg.startsWith(PASS_OPTION)) only.push(arg.slice(PASS_OPTION.length));
+    else if (arg.startsWith("-")) options.push(arg);
+    else filters.push(arg);
+  }
   // An unknown pass name selects nothing, and the runner says so.
   const wanted = (pass: (typeof PASSES)[number]) => only.length === 0 || only.includes(pass);
-  const options = args.filter((a) => a.startsWith("-") && !a.startsWith(PASS_OPTION));
-  // Vitest matches a filter against the file's path with forward slashes, on Windows too.
-  const filters = args.filter((a) => !a.startsWith("-")).map((a) => a.split("\\").join("/"));
   const all = filters.length === 0;
   const picked = (pass: (file: string) => boolean): string[] =>
     filters.filter((f) => files.some((file) => pass(file) && selects(f, file)));
-  const first = picked((file) => file !== FRAME_BUDGET);
+  const first = picked((file) => file !== FRAME_BUDGET).map(fileFilter);
   const budget = picked((file) => file === FRAME_BUDGET);
   const passes: string[][] = [];
   if (wanted("suite") && (all || first.length > 0))
@@ -72,7 +90,13 @@ export function e2eFiles(pkg: string): string[] {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const vitest = resolve(pkg, "../../node_modules/vitest/vitest.mjs");
-  const passes = e2ePasses(process.argv.slice(2), e2eFiles(pkg));
+  let passes: string[][];
+  try {
+    passes = e2ePasses(process.argv.slice(2), e2eFiles(pkg));
+  } catch (e) {
+    process.stderr.write(`e2e: ${(e as Error).message}\n`);
+    process.exit(1);
+  }
   if (passes.length === 0) {
     process.stderr.write(`e2e: no e2e file matches the filter (or no pass is named ${PASSES.join(" or ")})\n`);
     process.exit(1);

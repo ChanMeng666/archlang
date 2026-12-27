@@ -105,8 +105,10 @@ and automatic dimensions. A handle in one DXF cannot restore those relationships
 
 ## After a change
 
-Two more checks use a two-storey drawing, [two-storey.arch](two-storey.arch):
+Three more checks use the two-storey drawing [two-storey.arch](two-storey.arch).
 
 - [One door made wider](DOOR-CHANGE.md): the receiver checks from files that only that door changed.
 - [One window made wider](WINDOW-VIEWS.md): the same window measured in the plan, the elevation and
   the schedule.
+- [Follow one window through three sheets](WINDOW-PAGES.md) checks the printed drawing numbers
+  and where the links in a standalone HTML file land.

@@ -228,8 +228,11 @@ function cmdContextStarter(io: CliIo, args: Args): number {
 
 /**
  * `context --for <topic,…>` (AF43): the named topics of the shipped spec, each once, in the order
- * named, with its typed signature where it has one (AF18, `src/spec-reference.ts`). An empty, unknown or too long list is a usage error (exit 3) that
- * lists every topic and the nearest spelling, in JSON as `{ ok: false, reason, topics_available, hint, error_kind }`.
+ * named, with its typed signature where it has one (AF18, `src/spec-reference.ts`). When the only
+ * distinct topics are rules and start, in either order, plain text ends with a one-time review tip.
+ * JSON omits the tip. An empty, unknown or too long list is a usage error (exit 3) that lists every
+ * topic and suggests a close spelling when available. Its JSON includes
+ * `{ ok: false, reason, topics_available, hint, error_kind }`.
  */
 function cmdContextFor(io: CliIo, args: Args, wanted: string): number {
   if (args.section !== undefined || args.contextLevel !== undefined) {
@@ -247,13 +250,21 @@ function cmdContextFor(io: CliIo, args: Args, wanted: string): number {
     return usageError(io, found.hint);
   }
   if (args.json) emitJson(io, { ok: true, topics: found.topics });
-  else
+  else {
     io.stdout.write(
       found.topics
         .flatMap((t) => [t.text, ...(t.signature ? [renderSignature(t.topic, t.signature)] : [])])
         .map((text) => `${text.replace(/\n+$/, "")}\n`)
         .join("\n"),
     );
+    if (found.topics.length === 2 && found.topics.every(({ topic }) => topic === "rules" || topic === "start")) {
+      io.stdout.write(
+        "\nFor multi-storey or residential plans, consider running " +
+          `\`${CLI_NAME} score --taste generic plan.arch --json\` once after \`lint\` is clean and before delivery, ` +
+          "and report its advice; it never gates, so do not iterate on it.\n",
+      );
+    }
+  }
   return EXIT.OK;
 }
 

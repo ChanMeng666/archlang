@@ -2,9 +2,9 @@
  * The nearest tests to a set of changed files, by import distance: the graph `check:quick`
  * (`scripts/check-quick.mjs`) runs its local test pass on, shared with the nightly mutant sampler
  * (`scripts/mutants.mjs`), which runs the nearest tests of the one file it mutated. Zero
- * dependencies, plain Node; it only reads files and `git ls-files`.
+ * dependencies, plain Node. The quick gate supplies the deletions from its branch diff.
  *
- * `nearestTests(ROOT, changed)` returns the changed test files, then the tests that import a changed
+ * `nearestTests(ROOT, changed, deleted)` returns the changed test files, then the tests that import a changed
  * file (or open a changed doc or data file by name; a `README.md` or `CHANGELOG.md` only by a path
  * that resolves to it), nearest first by import distance. The caller cuts the list.
  */
@@ -16,12 +16,9 @@ export const TEST_DIRS = /^(test|playground\/test|packages\/[^/]+\/test|editors\
 export const isTest = (f) => TEST_DIRS.test(f) && f.endsWith(".test.ts");
 export const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
 
-const git = (ROOT, ...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
-const lines = (s) =>
-  s
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
+// NUL-delimited paths keep non-ASCII names literal on both sides of an import.
+export const gitPaths = (ROOT, ...args) =>
+  execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean);
 
 // Static and regex-based on purpose: it only RANKS tests for a local run, CI runs them all.
 const ALIAS = {
@@ -80,20 +77,26 @@ function readsGeneric(ROOT, t, text, f, name) {
   return false;
 }
 
-export function nearestTests(ROOT, changed) {
-  const tracked = lines(git(ROOT, "ls-files", "--cached", "--others", "--exclude-standard"))
-    .map((f) => f.replace(/\\/g, "/"))
-    .filter((f) => CODE.test(f) && !f.includes("node_modules/") && !f.startsWith(".claude/"));
+export function nearestTests(ROOT, changed, deleted = []) {
+  const gone = new Set(deleted);
+  const touched = [...changed, ...gone];
+  const tracked = gitPaths(ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard").filter(
+    (f) => CODE.test(f) && !f.includes("node_modules/") && !f.startsWith(".claude/"),
+  );
   const importers = new Map(); // file -> files that import it
+  const testTexts = [];
   for (const f of tracked) {
     let text;
     try {
       text = readFileSync(join(ROOT, f), "utf8");
-    } catch {
+    } catch (e) {
+      // An unstaged deletion still appears in ls-files. Other test read errors must surface.
+      if (isTest(f) && e.code !== "ENOENT") throw e;
       continue;
     }
+    if (isTest(f)) testTexts.push([f, text]);
     for (const m of text.matchAll(SPEC)) {
-      const target = resolveSpec(ROOT, f, m[1]);
+      const target = resolveSpec(ROOT, f, m[1], gone);
       if (!target) continue;
       if (!importers.has(target)) importers.set(target, new Set());
       importers.get(target).add(f);
@@ -102,11 +105,10 @@ export function nearestTests(ROOT, changed) {
   // A test that reads a changed non-code file (a doc, an example, AGENTS.md) names it rather than
   // importing it: a test with a string literal ending in the file's name counts as one import away
   // (a mention in a comment does not).
-  const testTexts = tracked.filter(isTest).map((t) => [t, readFileSync(join(ROOT, t), "utf8")]);
   // A name too common to say which file a test reads (every package has a README.md) counts only
   // when the test's literal resolves to the changed file itself: see `readsGeneric`.
   const GENERIC = new Set(["package.json", "package-lock.json", "README.md", "CHANGELOG.md", "tsconfig.json"]);
-  for (const f of changed) {
+  for (const f of touched) {
     if (CODE.test(f)) continue;
     const name = posix.basename(f);
     const generic = GENERIC.has(name);
@@ -118,14 +120,10 @@ export function nearestTests(ROOT, changed) {
     }
   }
   // Breadth-first from the changed files: a test's distance is how many imports away it sits.
-  const order = [];
-  const seen = new Set();
-  let frontier = [];
-  for (const f of changed) {
-    seen.add(f);
-    if (isTest(f)) order.push(f);
-    frontier.push(f);
-  }
+  // A deleted test can be imported by another test, but can never be run itself.
+  const order = changed.filter(isTest);
+  const seen = new Set(touched);
+  let frontier = touched;
   while (frontier.length > 0) {
     const next = [];
     for (const f of frontier.sort()) {

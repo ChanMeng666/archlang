@@ -21,7 +21,18 @@ export function mapFloor(floor: WalkFloor) {
       bottom = Math.max(bottom, v / 1000);
     }
   }
-  return { outdoor, extent: { x: left, z: top, width: right - left, depth: bottom - top } };
+  const omitted = floor.outdoorOmission?.();
+  if (omitted) {
+    left = Math.min(left, omitted.left / 1000);
+    top = Math.min(top, omitted.near / 1000);
+    right = Math.max(right, omitted.right / 1000);
+    bottom = Math.max(bottom, omitted.far / 1000);
+  }
+  return {
+    outdoor,
+    ...(omitted ? { incomplete: true } : {}),
+    extent: { x: left, z: top, width: right - left, depth: bottom - top },
+  };
 }
 
 export interface Entry {

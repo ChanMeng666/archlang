@@ -113,6 +113,7 @@ export function walkMap(
   let rooms: Room[] = [];
   let building: WalkFloor[] = [];
   let displayed: WalkFloor | undefined;
+  let incomplete = false;
   let extent: WalkFloor["extent"];
   let pose: WalkPose | undefined;
   let active: string | undefined;
@@ -176,7 +177,7 @@ export function walkMap(
   }
   function summary() {
     const total = rooms.length;
-    open.textContent = total ? "Map · " + visited.size + "/" + total : "Map";
+    open.textContent = (incomplete ? "Partial map" : "Map") + (total ? " · " + visited.size + "/" + total : "");
     count.textContent = total
       ? visited.size + " / " + total + " visited · " + Math.round((100 * visited.size) / total) + "%"
       : "";
@@ -228,6 +229,8 @@ export function walkMap(
     labelScale = 0;
     const map = mapFloor(floor);
     extent = map.extent;
+    incomplete = !!map.incomplete;
+    title.textContent = incomplete ? "Outdoor map incomplete" : "Explore";
     // All top triangles have the same winding. Overlapping surfaces must stay filled.
     if (map.outdoor) layer(map.outdoor, "hairline").setAttribute("fill-rule", "nonzero");
     for (const f of level.floors) {
@@ -406,6 +409,28 @@ export function walkMap(
       return expanded;
     },
     expand,
+    release() {
+      // Keep visit history for the same plan. Level buttons close over their floors.
+      building = [];
+      rooms = [];
+      displayed = undefined;
+      pose = undefined;
+      active = undefined;
+      room = null;
+      route = undefined;
+      drag = undefined;
+      incomplete = false;
+      labels.length = 0;
+      regions.clear();
+      world.replaceChildren();
+      routeLine.removeAttribute("d");
+      levels.replaceChildren();
+      list.replaceChildren();
+      location.textContent = "";
+      title.textContent = "Explore";
+      open.textContent = "Map";
+      expand(false, false);
+    },
     bind(src: string, floors: WalkFloor[], names: Map<number, Map<string, string>>) {
       if (src !== source) {
         visited.clear();

@@ -60,7 +60,7 @@ a merge queue needs an organization-owned repo). `main` is protected: the requir
 names `Node 18`, `Node 20`, `Node 22`, `Workspace builds`, `Windows (tests + drift)`, the two E2E legs,
 `3D package (check:3d)` and CodeQL's two `Analyze` legs, strict (a PR must contain `main`'s tip; no
 reviews). A new push to a PR cancels that PR's running CI; a push to `main` is never cancelled. The
-job map is `ci.yml` itself: its header and each job's comment.
+job map is in the `ci.yml` comments. See [which tests pin each part](ci-pins.md).
 
 - **Record-only PRs.** `changes` sets `code=false` when every changed path is a record (the negated globs
   of its `dorny/paths-filter` step: unpublished Markdown, never a published page, an ADR, the README,

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { main } from "../src/cli/run.js";
+import { readGlbNodes } from "../src/glb/write.js";
 import { adaptPlan } from "../src/index.js";
 import { PLAYWRIGHT_MISSING } from "../src/replay/chromium.js";
 import { renderReplay } from "../src/replay/video.js";
@@ -60,6 +61,64 @@ describe("archlang3d view with no browser", () => {
     const report = JSON.parse(r.out);
     expect(report).toMatchObject({ ok: true, html, rendered: false });
     expect(report.keyFrames).toBeUndefined();
+  });
+
+  const floor = `wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+    room id=r at (0,0) size 4000x3000 label ""`;
+  const roof = "roof polygon (0,0) (4000,0) (4000,3000) (0,3000)";
+  it.each([
+    { where: "middle", bodies: [floor, roof, floor], n: 2, level: 1, skipped: "level 0" },
+    { where: "top", bodies: [floor, floor, roof], n: 2, level: 0, skipped: "level 1" },
+    { where: "bottom", bodies: [roof, floor, floor], n: 1, level: 0, skipped: "level -1" },
+    { where: "two in a row", bodies: [floor, roof, roof, floor], n: 2, level: 2, skipped: "level 0, level 1" },
+    { where: "none", bodies: [floor, floor], n: 2, level: 0, skipped: "" },
+  ])("build and view select the same nodes with hidden roofs at $where", async ({ bodies, n, level, skipped }) => {
+    const plan = join(dir, "storeys.arch");
+    const levels = bodies.map((body, i) => `level ${i - 1} height 3000 { ${body} }`);
+    writeFileSync(plan, `plan "Storeys" { units mm\n${levels.join("\n")}\n}`);
+    const glb = join(dir, "part.glb");
+    const html = join(dir, "part.html");
+    const flags = ["--storey", String(n), "--json"];
+    const build = await cli(["build", plan, "-o", glb, ...flags]);
+    const view = await cli(["view", plan, "--replay", "--roof", "-o", html, ...flags]);
+    expect(build.code, build.err).toBe(0);
+    expect(view.code, view.err).toBe(0);
+    expect(JSON.parse(build.out).scene.levels).toMatchObject([{ level }]);
+    expect(JSON.parse(view.out)).toMatchObject({ storeys: 2, view: `storey:${n}` });
+    const exported = await readGlbNodes(readFileSync(glb));
+    expect(exported.levels).toEqual([`level:L${level}`]);
+    const keys = exported.nodes.map((node) => node.key).sort();
+    expect(keys).toContain(`L${level}/wall:w`);
+    const rendered = vi.mocked(renderReplay).mock.calls[0]?.[0].events;
+    expect(rendered?.map((event) => event.key).sort()).toEqual(keys);
+
+    const note = `skipped ${skipped} (hidden roof nodes only)`;
+    for (const result of [build, view]) {
+      if (skipped) expect(result.err).toContain(note);
+      else expect(result.err).not.toContain("skipped");
+    }
+    for (const [cmd, ...rest] of [["build"], ["view", "--replay"]] as const) {
+      const out = join(dir, `past-${cmd}`);
+      const past = await cli([cmd, plan, ...rest, "-o", out, "--storey", "3"]);
+      expect(past.code).toBe(3);
+      expect(past.err).toContain("--storey 3: the plan has 2 storeys");
+      if (skipped) expect(past.err).toContain(note);
+      else expect(past.err).not.toContain("skipped");
+      expect(existsSync(out)).toBe(false);
+    }
+  });
+
+  it("names up to twenty skipped levels, counting a roof with several parts once", async () => {
+    const plan = join(dir, "many.arch");
+    const out = join(dir, "past.glb");
+    const roofs = Array.from({ length: 21 }, (_, i) => `level ${i + 1} height 3000 { ${roof} ridge x pitch 30 }`);
+    writeFileSync(plan, `plan "Roofs" { units mm\nlevel 0 height 3000 { ${floor} }\n${roofs.join("\n")}\n}`);
+    const result = await cli(["build", plan, "--storey", "2", "-o", out]);
+    expect(result.code, result.err).toBe(3);
+    expect(result.err).toContain("skipped level 1, level 2, level 3,");
+    expect(result.err).toContain("level 20, and 1 more (hidden roof nodes only)");
+    expect(result.err).not.toContain("level 21");
+    expect(existsSync(out)).toBe(false);
   });
 
   it("still fails `--video`, which does need the browser", async () => {

@@ -4,6 +4,9 @@ from bisect import bisect_left, bisect_right
 
 # Two lines this close to parallel, and near each other, are one line.
 PARALLEL = math.sin(math.radians(2))
+# A 10 mm survey difference over a 200 mm wall is 5% of its length. Keep this bound
+# on direction even for the shortest pieces and the largest translation tolerance.
+MAX_SURVEY_SINE = 1 / 20
 
 
 def arc(a, b, how):
@@ -137,14 +140,33 @@ def contains(outer, inner, r):
             and not any(inside(p, inner) and not near(p, inner) for p, _ in outer))
 
 
-def shared(line, lines, r):
-    """Name to the length, in mm, over which `line` runs along that part, within r of it."""
+def wall_line(wall):
+    """Each piece with the length of the whole wall. A vertex or a chord cannot make a long wall short."""
+    line = segments(wall)
+    length = math.fsum(math.dist(a, b) for a, b in line)
+    return length, line
+
+
+def indexed_wall(name, wall):
+    length, line = wall_line(wall)
+    for piece in line:
+        yield (name, length), piece
+
+
+def shared(wall, lines, r, *, max_drift):
+    """Name to the length, in mm, over which `wall` runs along that part, within r of it."""
+    length, line = wall_line(wall)
     total = {}
     for a, b in line:
         runs = {}
-        for name, c, d in lines.near(a, b, r):
+        for (name, other), c, d in lines.near(a, b, r):
             run = beside(a, b, c, d, r)
-            if run and run[2] <= PARALLEL:
+            if not run:
+                continue
+            # r clips the shared run. A larger r must never turn a crossing into a match.
+            # Beyond two degrees, bound the sideways drift over the whole shorter wall.
+            sine = run[2]
+            if sine <= PARALLEL or (sine <= MAX_SURVEY_SINE and sine * min(length, other) <= max_drift):
                 runs.setdefault(name, []).append(run)
         for name, found in runs.items():
             done = 0

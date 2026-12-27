@@ -319,6 +319,40 @@ case("70 the exterior walls of two placed flats lie on one planned wall", plan(F
      undecided=[(f"wall {EXTERIOR} in x", {"z": 6000}), (f"wall {EXTERIOR} in y", {"z": 3000}),
                 ("wall z", {f"{EXTERIOR} in x": 6000, f"{EXTERIOR} in y": 3000})])
 
+# RM9.612: 10 mm over 200 mm is 2.86 degrees. The two directions both round to 200 mm.
+# An extra vertex does not shorten either long wall. The last pair cross at right angles.
+case("71 a small survey offset turns a short wall more than two degrees",
+     plan(wall("p", "(0,0) (200,0)"), wall("u", "(0,1000) (0,1200)"),
+          wall("a", "(0,2000) (200,2000)"), wall("c", "(0,3000) (200,3000) (2000,3000)"),
+          wall("e", "(0,4000) (200,4000)")),
+     plan(wall("q", "(200,10) (0,0)"), wall("v", "(0,1000) (-10,1200)"),
+          wall("b", "(0,2000) (200,2011)"), wall("d", "(0,3000) (200,3010) (2000,3100)"),
+          wall("f", "(100,3900) (100,4100)")),
+     [(None, name, GONE) for name in ("a", "c", "e")] + [(None, name, NEW) for name in ("b", "d", "f")],
+     undecided=[("wall p", {"q": 200}), ("wall q", {"p": 200}), ("wall u", {"v": 200}), ("wall v", {"u": 200})],
+     tolerance="wall=10")
+
+# At wall=60 the entire 94 mm stub is within the distance band, but it turns 32 degrees.
+STUB = "(1000,0) (1080,50)"
+case("72 the angled stub on a standing wall is new", plan(LONG), plan(LONG, wall("p", STUB)),
+     [(None, "z", KEPT), (None, "p", NEW)], tolerance="wall=60")
+case("73 a demolition mark on the angled stub has no as-built wall",
+     plan(LONG), plan(LONG, wall("p", STUB, "status demolish")), [(None, "z", KEPT)],
+     contradictions=[("p", GONE, None)], tolerance="wall=60")
+
+# 4 mm over 80 fits the direction test, 5 does not. 11 over 240 fits the angle
+# but exceeds the 10 mm drift limit. 60 mm of parallel translation still counts.
+case("74 distance, direction and drift on short pieces along a long wall", plan(LONG),
+     plan(LONG, wall("a", "(1000,0) (1080,4)"), wall("b", "(2000,0) (2080,5)"),
+          wall("c", "(3000,0) (3240,11)"), wall("d", "(4000,60) (4200,60)"),
+          wall("e", "(5000,61) (5200,61)"), wall("f", "(6000,0) (6200,10)", "status demolish")),
+     [(None, "z", KEPT), (None, "b", NEW), (None, "c", NEW), (None, "e", NEW)],
+     undecided=[("wall a", {"z": 80}), ("wall d", {"z": 200}), ("wall f", {"z": 200})],
+     tolerance="wall=60")
+case("75 a renamed short wall with survey drift keeps both possible matches at wall=60",
+     plan(wall("p", "(0,0) (200,0)")), plan(wall("q", "(0,0) (200,10)")), [],
+     undecided=[("wall p", {"q": 200}), ("wall q", {"p": 200})], tolerance="wall=60")
+
 
 def stand_in(folder, edit):
     path = folder / "cli.mjs"
