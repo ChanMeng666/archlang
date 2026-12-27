@@ -189,6 +189,16 @@ describe("the warning", () => {
 });
 
 describe("the fix", () => {
+  it("keeps size separate when the width touches the keyword", () => {
+    const src = ringed("at (0,0) size(9000) x 7000");
+    const ds = of(src);
+    expect(ds).toHaveLength(1);
+    const fixed = applyFixes(src, ds[0]!.fixes!).output;
+    expect(fixed).toBe(ringed("at (0,1552) size 9000x3896"));
+    expect(of(fixed)).toEqual([]);
+    expect(gained(src, fixed)).toEqual([]);
+  });
+
   for (const { name, src, fixed } of FIX_TABLE)
     it(`${name}: ${fixed ?? "no fix"}`, () => {
       const mine = of(src).filter((d) => /"(Attic|Bath|Bay)"/.test(d.message));

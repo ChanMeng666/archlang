@@ -41,7 +41,17 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, ERROR_CATALOG, ERROR_CODES, lint, makeVirtualWorld, planFromJson } from "../src/index.js";
+import {
+  compile,
+  describe,
+  ERROR_CATALOG,
+  ERROR_CODES,
+  type Intent,
+  lint,
+  makeVirtualWorld,
+  planFromJson,
+  validateIntent,
+} from "../src/index.js";
 
 /**
  * The reasons an example legitimately cannot reproduce its own code.
@@ -91,10 +101,9 @@ const FRAGMENT =
 /**
  * Every code whose example does not reproduce it, with why.
  *
- * 67 of 272 when last counted (card AF5; the cap in the last test below is the live bound), so
- * **205 catalog examples are executed and held to their own code**. That ratio is the honest state of a field documented as illustrative, not a to-do list: adding a
- * building to each fragment would make the catalog's snippets longer than the prose they
- * illustrate, which is the opposite of what `arch explain` is for.
+ * The coverage test counts the examples outside this list and caps the list's size.
+ * Each of those examples must raise its own code. Adding a building to every fragment
+ * would make the snippets in `arch explain` longer than the prose they illustrate.
  */
 const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["E_INTENT_FIXTURE_COUNT", INTENT],
@@ -112,7 +121,6 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["E_INTENT_UNMEASURED", INTENT],
   ["E_INTENT_UNREACHABLE", INTENT],
 
-  ["E_IMPORT_BAD_SPEC", IMPORT],
   ["E_IMPORT_CONFLICT", IMPORT],
   ["E_IMPORT_CYCLE", IMPORT],
   ["E_IMPORT_NOT_EXPORTED", IMPORT],
@@ -148,8 +156,6 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["E_DOTTED_DECL", FRAGMENT],
   ["E_FURN_FLUSH", FRAGMENT],
   ["E_RECURSION", FRAGMENT],
-  ["E_SITE_BOUNDARY_DEGENERATE", FRAGMENT],
-  ["E_STRIP_SIZE", FRAGMENT],
   ["W_BATH_VIA_BEDROOM", FRAGMENT],
   ["W_CIRCUITOUS_PATH", FRAGMENT],
   ["W_DIM_INSIDE", FRAGMENT],
@@ -177,10 +183,11 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
 const wrap = (body: string): string => `plan "E" {\n  units mm\n${body}\n}\n`;
 
 /**
- * The module an example's comment describes ("wing.arch writes section A"), served so that example and
- * its correction run. The other import examples name files that are not here, and stay excused.
+ * Serve the modules used by the section and package examples. The missing-file example
+ * must still refer to a path outside this World.
  */
 const WORLD = makeVirtualWorld({
+  "@local/name/1.0.0/index.arch": 'plan "Library" { component a() { room at (0,0) size 3000x3000 } }',
   "wing.arch":
     'plan "Wing" {\n  units mm\n  section A (500,-900)->(500,1900) look east\n  room id=r at (0,0) size 1000x1000\n}\n',
 });
@@ -211,6 +218,63 @@ function codesRaisedBy(example: string): string[] {
     return [`<threw: ${(e as Error).message}>`];
   }
 }
+
+suite("error catalog — examples in context", () => {
+  const errorCodes = (body: string) =>
+    compile(wrap(body), { world: WORLD })
+      .diagnostics.filter((d) => d.severity === "error")
+      .map((d) => d.code);
+
+  it("the suggested package spec resolves the named file and binds its component", () => {
+    const entry = ERROR_CATALOG.E_IMPORT_BAD_SPEC!;
+    expect(errorCodes(entry.example)).toEqual([entry.code]);
+    expect(entry.fix).toContain('"@local/name:1.0.0"');
+    expect(entry.fix).toContain("@local/name/1.0.0/index.arch");
+    const repaired = wrap(`${entry.fixed}\na()`);
+    expect(compile(repaired, { world: WORLD }).diagnostics).toEqual([]);
+    expect(describe(repaired, { world: WORLD }).totals.rooms).toBe(1);
+  });
+
+  it.each(["E_SITE_BOUNDARY_DEGENERATE", "E_STRIP_SIZE"])("%s gets past the parser", (code) => {
+    expect(errorCodes(ERROR_CATALOG[code]!.example)).toEqual([code]);
+  });
+
+  it.each(["bath", "store"])("the suggested door to the %s clears the intent violation", (room) => {
+    const bath = room === "bath";
+    const code = bath ? "E_INTENT_NOT_ADJACENT" : "E_INTENT_UNREACHABLE";
+    const intent: Intent = bath
+      ? { adjacency: { requiredEdges: { hall: ["bathroom"] }, source: "hall door to bathroom" } }
+      : { reachable: true };
+    const body = `room id=hall at (0,0) size 3000x4000 label "Hall" uses hall
+      room id=${room} at (3000,0) size 3000x4000 ${bath ? 'label "Bathroom" uses bath' : 'label "Store" uses storage'}
+      wall id=front exterior thickness 200 { (0,0) (3000,0) }
+      door on front at 50% width 900
+      wall id=wall_hall_${room} partition thickness 100 { (3000,0) (3000,4000) }`;
+    expect(compile(wrap(body)).diagnostics).toEqual([]);
+    expect(validateIntent(wrap(body), intent).violations.map((v) => v.code)).toEqual([code]);
+    const repaired = wrap(`${body}\n${ERROR_CATALOG[code]!.example}`);
+    expect(compile(repaired).diagnostics).toEqual([]);
+    expect(validateIntent(repaired, intent).violations).toEqual([]);
+  });
+
+  it("the datum lookup works on the lowest storey and on each declared level, even a sole level", () => {
+    const cause = ERROR_CATALOG.E_DATUM_LEVEL!.cause;
+    expect(cause).toContain("`heights.elevation`");
+    expect(cause).toContain("`levels[i].heights.elevation`");
+    const room = "room at (0,0) size 3000x3000";
+    const pair = describe(wrap(`datum level 0 level -1 height 2350 { ${room} } level 0 { ${room} }`));
+    expect(pair.diagnostics).toEqual([]);
+    expect(pair.heights?.elevation).toBe(-2350);
+    expect(pair.levels?.map((l) => [l.level, l.heights?.elevation])).toEqual([
+      [-1, -2350],
+      [0, 0],
+    ]);
+    const single = describe(wrap(`datum level 2 level 2 { ${room} }`));
+    expect(single.diagnostics).toEqual([]);
+    expect(single.levels?.map((l) => [l.level, l.heights?.elevation])).toEqual([[2, 0]]);
+    expect(errorCodes(`datum level 2 ${room}`)).toEqual(["E_DATUM_LEVEL"]);
+  });
+});
 
 suite("error catalog — every example that can raise its code does", () => {
   it("no example silently raises nothing (or the wrong code) while claiming to", () => {
@@ -299,7 +363,8 @@ suite("error catalog — every example that can raise its code does", () => {
     // E_JSON_MIRROR and E_JSON_SCHEMA are executed here now. E_UNKNOWN_PROFILE
     // (the caller's `profile` option, raised in test/lint-unknown-profile.test.ts) did not raise it:
     // E_DUP_INSTANCE's example now holds the component it places, so it is executed and left the list.
-    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(67);
+    // E_IMPORT_BAD_SPEC, E_SITE_BOUNDARY_DEGENERATE and E_STRIP_SIZE now reproduce their codes, leaving 64.
+    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(64);
   });
 });
 

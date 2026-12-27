@@ -3,7 +3,7 @@
  * finding must be gone and nothing new raised.
  */
 import { describe, expect, it } from "vitest";
-import { compile, lint } from "../src/index.js";
+import { applyFixes, compile, diagnosticToJson, lint } from "../src/index.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 
 const all = (src: string): Diagnostic[] => {
@@ -97,6 +97,63 @@ describe("W_BOUNDARY_NO_WALL extends the wall that ends at the gap", () => {
       expect(hint).toContain("move its last point by 2000 mm, in the component placed as `u`");
       settles(src, src.replace("(4000,0) (4000,2000)", "(4000,0) (4000,4000)"), G);
     }
+  });
+});
+
+describe("E_OPENING_ABOVE_WALL respects the sill before lowering a window head", () => {
+  const high = "E_OPENING_ABOVE_WALL";
+  const plan = (wall: number, heights: string) => `plan "P" {
+  wall id=w exterior thickness 200 height ${wall} { (0,0) (5000,0) }
+  window on w at 50% width 800 ${heights}
+}`;
+
+  it("checks a valid head against the wall without telling the author to lower a rejected sill", () => {
+    const src = plan(800, "sill -5 head 2100");
+    const ds = all(src);
+    expect(ds.map((d) => d.code)).toEqual(["E_HEIGHT_RANGE", high]);
+    expect(ds.flatMap((d) => d.fixes ?? [])).toEqual([]);
+    expect(ds[1]!.hints?.[0]).toContain("Raise the host wall");
+    expect(ds[1]!.hints?.[0]).not.toMatch(/lower the `sill`/i);
+    settles(src, plan(800, "sill 0 head 800"), high);
+  });
+
+  it.each(["sill -5", "head 0"])("drops %s alone only when the defaults fit", (clause) => {
+    const src = plan(2100, clause);
+    const fixed = applyFixes(src, only(src, "E_HEIGHT_RANGE").fixes!).output;
+    expect(fixed).toBe(plan(2100, ""));
+    settles(src, fixed, "E_HEIGHT_RANGE");
+    expect(only(plan(2099, clause), "E_HEIGHT_RANGE").fixes).toBeUndefined();
+  });
+
+  it.each([
+    [3000, "sill 2999 head 3100"],
+    [901, "head 2100"],
+  ] as const)("leaves 1 mm of glass in a %i mm wall", (wall, heights) => {
+    const src = plan(wall, heights);
+    const fix = only(src, high).fixes![0]!;
+    expect(fix.applicability).toBe("machine-applicable");
+    expect(fix.edits).toHaveLength(1);
+    const { span, newText } = fix.edits[0]!;
+    expect(newText).toBe(`head ${wall}`);
+    const fixed = src.slice(0, span.start) + newText + src.slice(span.end);
+    expect(fixed).not.toBe(src);
+    settles(src, fixed, high);
+  });
+
+  it.each([
+    [3000, "sill 3000 head 3100", 3100],
+    [3000, "sill 3001 head 3100", 3100],
+    [900, "head 2100", 2100],
+    [899, "head 2100", 2100],
+  ] as const)("withholds the edit at or above %i mm (%s) and both manual options work", (wall, heights, head) => {
+    const src = plan(wall, heights);
+    const d = only(src, high);
+    expect(d.fixes).toBeUndefined();
+    expect(d.hints?.[0]).toContain(`Lower the \`sill\` below ${wall} mm`);
+    expect(d.hints?.[0]).toContain("raise the wall");
+    expect(diagnosticToJson(src, d).fix).toContain("a valid sill below that height");
+    settles(src, plan(wall, `sill ${wall - 1} head ${wall}`), high);
+    settles(src, plan(head, heights), high);
   });
 });
 

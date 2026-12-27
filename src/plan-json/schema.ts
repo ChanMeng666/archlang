@@ -713,7 +713,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     components: {
       type: "array",
       description:
-        "The components the plan's placed instances were made from. Present (with `instances`, and with `instance` on every flattened instance row) on a storey that places an instance; a payload with no `place` has neither key. Each body is what one instance resolved to in the component's own frame and names (`liv`, not `west.liv`), with the same row shapes as the root: a `walls from rooms` statement as written, never the walls it derives. A component that took parameters is carried with its arguments already applied; instances that resolved to different bodies are its `variants`. planFromJson prints each as a `component`. Not representable: a nested `place` and an imported component. Such a storey is exported flattened with neither key and its `place`s reported as dropped, or refused (E_JSON_DERIVED_IN_INSTANCE) where an instance derives its walls.",
+        "The components used by the placements in `instances`. The exporter includes both arrays when it can carry at least one placement on this storey and marks each flattened instance row with `instance`. Each body is what one instance resolved to in the component's own frame and names (`liv`, not `west.liv`), with the same row shapes as the root: a `walls from rooms` statement as written, never the walls it derives. A component that took parameters is carried with its arguments already applied; instances that resolved to different bodies are its `variants`. planFromJson prints each as a `component`. Not representable: a nested `place` and an imported component. Such a storey is exported flattened with neither key and its `place`s reported as dropped, or refused (E_JSON_DERIVED_IN_INSTANCE) where an instance derives its walls.",
       items: {
         type: "object",
         additionalProperties: false,
@@ -733,7 +733,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     instances: {
       type: "array",
       description:
-        "The placed instances, in source order, as `describe().instances` lists them; present exactly when `components` is. planFromJson prints each as `place <component>(…) as <name> at (x,y) [rotate r] [mirror m]`, between the root statements its marked rows stand between, so the rows come back in the order the document holds them.",
+        "The placements this document carries, in source order. This array is present exactly when `components` is present. `describe().instances` also lists placements that draw nothing. The exporter omits them from this array and reports them under `place` in `dropped`. planFromJson prints each as `place <component>(…) as <name> at (x,y) [rotate r] [mirror m]`, between the root statements its marked rows stand between, so the rows come back in the order the document holds them.",
       items: {
         type: "object",
         additionalProperties: false,

@@ -157,12 +157,21 @@ describe("the other compile-stage fixes that write a computed value", () => {
     ["E_DOOR_OPEN_RANGE", "door sliding on w at 1500 + i*3000 width 900 open 1.5", "open 1"],
     ["E_HEIGHT_RANGE", "window on w at 1500 + i*3000 width 900 sill -5", ""],
     ["E_SILL_ABOVE_HEAD", "window on w at 1500 + i*3000 width 900 sill 2400", ""],
-    ["E_ARC_RADIUS", "wall partition thickness 100 { (1000,1000) arc (5000,1000) radius 1200 }", "radius 2000"],
   ])("%s keeps its fix where every turn asks for the same one: %s", (code, stmt, text) => {
     const got = texts(plan(RING, `for i in 0..3 { ${stmt} }`), code);
     expect(got).toHaveLength(3);
     expect(new Set(got).size).toBe(1);
     expect(got[0]).toContain(text);
+  });
+
+  it("E_ARC_RADIUS keeps the same radius-only edit on every literal turn", () => {
+    const stmt = "wall partition thickness 100 { (1000,1000) arc (5000,1000) radius 1200 }";
+    const src = plan(RING, `for i in 0..3 { ${stmt} }`);
+    expect(texts(src, "E_ARC_RADIUS")).toEqual(["2000", "2000", "2000"]);
+    const edit = raised(src, "E_ARC_RADIUS")[0]!.fixes![0]!.edits[0]!;
+    const fixed = src.slice(0, edit.span.start) + edit.newText + src.slice(edit.span.end);
+    expect(fixed).toBe(src.replace("radius 1200", "radius 2000"));
+    expect(compile(fixed).diagnostics).toEqual([]);
   });
 
   it("E_OPENING_NIB: a relational opening's move is not offered to one of two instances", () => {

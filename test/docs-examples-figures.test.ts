@@ -62,7 +62,7 @@
  *
  * ## What is still NOT gated
  *
- * Footprints ("a 10 × 8 m footprint"), per-level figures and every dimension quoted in
+ * Footprints ("a 10 × 8 m footprint"), most per-level figures and dimensions quoted in
  * running prose. They sit where a number can be a
  * counterfactual ("its box would claim 168") or a worked example ("halve that to 1:100"),
  * and a gate that fires on prose is one that gets widened until it stops firing at all.
@@ -81,8 +81,9 @@
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { OUTDOOR_KINDS } from "../src/ast.js";
-import { compile, describe as describePlan, lint } from "../src/index.js";
+import { compile, describe as describePlan, lint, resolvePlan, type RRoof } from "../src/index.js";
 import { buildManifest } from "../src/manifest.js";
+import { exampleNames } from "./helpers/corpus.js";
 
 const PAGE = "docs-site/examples.md";
 
@@ -234,6 +235,16 @@ suite("docs-site/examples.md quotes figures the compiler agrees with", () => {
     expect(new Set(secs.map((s) => s.example)).size).toBe(secs.length);
   });
 
+  it("links each top-level plan without a live editor to its file in the repository", () => {
+    const live = new Set(secs.map((s) => `${s.example}.arch`));
+    const missing = exampleNames().filter((f) => !live.has(f));
+    const intro = readFileSync(PAGE, "utf8").split("<PagePictures")[0]!;
+    const links = intro.matchAll(
+      /\[`([\w-]+\.arch)`\]\(https:\/\/github\.com\/chanmeng666\/archlang\/blob\/main\/examples\/\1\)/g,
+    );
+    expect(Array.from(links, (m) => m[1]).sort()).toEqual(missing);
+  });
+
   it("every headline figure re-derives from describe() on the file the section is about", () => {
     const wrong: string[] = [];
     let checked = 0;
@@ -377,6 +388,120 @@ suite("figures quoted beside the headline ones (card RM9.542)", () => {
     expect(sec, `${PAGE} has a section on ${example}`).toBeDefined();
     return sec!.body.replace(/\s+/g, " ");
   };
+
+  it("the guide's edit changes the room width and the printed outside dimension", () => {
+    const guide = flat("docs-site/guide.md");
+    const [, from, to] = only(guide, /Replace every `(\d+)` with `(\d+)`/g);
+    const [, roomBefore, roomAfter] = only(guide, /between wall centrelines goes from (\d+) mm to (\d+) mm/g);
+    const [, outerBefore, outerAfter] = only(guide, /outside faces of the walls\. It goes from (\d+) mm to (\d+) mm/g);
+    const source = sourceOf("one-room");
+    const edited = source.replaceAll(from!, to!);
+    expect(edited).not.toBe(source);
+    const widths = (src: string) => {
+      const drawing = compile(src);
+      expect(drawing.diagnostics).toEqual([]);
+      const d = describePlan(src);
+      const labels = Array.from(drawing.svg.matchAll(/<text [^>]*>(\d+)<\/text>/g), (m) => Number(m[1]));
+      expect(labels).toContain(d.bbox_outer.w);
+      return [d.rooms[0]!.bbox.w, d.bbox_outer.w];
+    };
+    expect(widths(source)).toEqual([Number(roomBefore), Number(outerBefore)]);
+    expect(widths(edited)).toEqual([Number(roomAfter), Number(outerAfter)]);
+    expect(widths(source.replace(`size ${from}x`, `size ${to}x`))).toEqual([Number(roomAfter), Number(outerBefore)]);
+  });
+
+  it("the guide keeps angled walls in the built-in SVG path", () => {
+    const drawing = compile('plan "Join" { wall exterior thickness 200 { (0,0) (3000,0) (4000,2000) } }');
+    expect(drawing.diagnostics).toEqual([]);
+    const outline = /<path d="(M [^"]+ Z)"/.exec(drawing.svg)![1]!;
+    expect(outline.split(" L ")).toHaveLength(6); // two ends and a mitre on each face
+    const guide = flat("docs-site/guide.md");
+    expect(guide).toContain("SVG needs no extra packages, even for angled walls");
+    expect(guide).toContain("PNG and PDF exports load optional packages");
+  });
+
+  it("the villa's upstairs figures count the rooms on level 2, including placed bathrooms", () => {
+    const villa = "hillside-villa";
+    const claim = only(section(villa), new RegExp(`upper floor adds ${NUM} more rooms over ${AREA}`, "g"));
+    const upstairs = facts(villa).levels!.find((l) => l.level === 2)!;
+    expect(countOf(claim[1]!)).toBe(upstairs.rooms.length);
+    expect(Number(claim[2])).toBe(upstairs.totals.floor_area_m2);
+  });
+
+  it.each(["courtyard-house", "transit-hall"])("%s keeps room geometry but loses subtotals without zones", (name) => {
+    const source = sourceOf(name);
+    const plain = source.replaceAll(/zone \w+ "[^"]+" \{([^{}]*)}/g, "$1");
+    const read = (src: string) => {
+      const drawing = compile(src);
+      expect(drawing.errors).toEqual([]);
+      const d = describePlan(src);
+      return {
+        rooms: d.rooms.map(({ id, floor_polygon }) => [id, floor_polygon]),
+        area: d.totals.floor_area_m2,
+        subtotals: drawing.svg.match(/>SUBTOTAL</g)?.length ?? 0,
+      };
+    };
+    const zoned = read(source);
+    expect(zoned.subtotals).toBeGreaterThan(0);
+    expect(read(plain)).toEqual({ ...zoned, subtotals: 0 });
+    expect(section(name)).toContain("subtotals");
+    expect(section(name)).not.toContain("byte-identical");
+  });
+
+  it("the floor totals count a shared strip once and add up rooms meeting at an edge", () => {
+    const totals = (x: number) => {
+      const d = describePlan(`plan "Areas" {
+        room id=a at (0,0) size 3000x4000
+        room id=b at (${x},0) size 3000x4000
+      }`);
+      expect(d.diagnostics.map((d) => d.code)).toEqual(x < 3000 ? ["W_ROOM_OVERLAP"] : []);
+      expect(d.rooms.map((r) => r.area_m2)).toEqual([12, 12]);
+      return [d.totals.floor_area_m2, d.totals.net_floor_area_m2];
+    };
+    expect(totals(1000)).toEqual([16, 16]); // 24 m² less a 2 m by 4 m strip
+    expect(totals(3000)).toEqual([24, 24]);
+    expect(flat("docs-site/check-a-floor-plan.md")).toContain("shared area counts once");
+  });
+
+  it("the axonometric view omits a roof whose pitch resolves to a 3 m rise", () => {
+    const plan = (roof: string) => `plan "Roof" {
+      room at (0,0) size 6000x4000
+      wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      ${roof}
+    }`;
+    const pitched = plan("roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge y pitch 45");
+    const roof = resolvePlan(pitched).ir!.elements.find((e): e is RRoof => e.kind === "roof")!;
+    expect(roof.surfaces?.map((s) => s.z)).toEqual([
+      [3000, 6000, 6000, 3000],
+      [6000, 3000, 3000, 6000],
+    ]);
+    const iso = (src: string) => {
+      const view = compile(src, { view: "iso" });
+      expect(view.errors).toEqual([]);
+      expect(view.svg).toContain("<path");
+      return view.svg;
+    };
+    expect(iso(pitched)).toBe(iso(plan("")));
+    expect(flat("docs/axonometric.md")).toContain("This view omits roofs");
+  });
+
+  it("the opening rows report heights when the plan specifies a height", () => {
+    const read = (height: string) => {
+      const d = describePlan(`plan "Heights" {
+        ${height}
+        wall id=w exterior thickness 200 { (0,0) (9000,0) }
+        window on w at 1500 width 1500
+        door on w at 4500 width 900
+        opening on w at 7500 width 1000
+      }`);
+      expect(d.diagnostics).toEqual([]);
+      return [d.windows[0]!.sill, d.windows[0]!.head, d.doors[0]!.head, d.openings[0]!.head];
+    };
+    expect(read("height 3000")).toEqual([900, 2100, 2100, 3000]);
+    expect(read("")).toEqual([undefined, undefined, undefined, undefined]);
+    const page = flat("docs/axonometric.md");
+    for (const field of ["windows[]", "doors[]", "openings[]"]) expect(page).toContain(`\`${field}\``);
+  });
 
   it("a zone quoted as `name (N rooms, A m²)` has those rooms and that area", () => {
     const said: string[] = [];
