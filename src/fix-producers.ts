@@ -35,7 +35,7 @@ import {
 import { dot2, parallel } from "./geometry/intersect.js";
 import { arcParamAt } from "./geometry/arc.js";
 import { roomCorners } from "./geometry/room-ring.js";
-import { openingOnLine } from "./geometry/band.js";
+import { openingOnLine, standingPoint } from "./geometry/band.js";
 import { openBoundaryIds } from "./opening-junctions.js";
 import { alongHost, halfOn, keepOuts, clearAt, panelOf, type Standing } from "./host-spot.js";
 import { fmt3 as numStr } from "./num-format.js";
@@ -313,10 +313,11 @@ export function offWallFix(
     if (host.arc && o.kind === "door" && o.doorKind && o.doorKind !== "double") return;
     const half = halfOn(host, width, chord);
     if (half === undefined || centre) return noFit();
+    // Occupancy is read before settleOnLine moves point openings onto their hosts.
     const others: Standing[] = [];
     for (const e of own) {
       if (e !== o && (e.kind === "door" || e.kind === "window" || e.kind === "opening"))
-        others.push(proposed.get(e) ?? e);
+        others.push(proposed.get(e) ?? { ...e, at: standingPoint(e) });
     }
     const run = continuousHost(host, segs, wall.closed);
     // An existing review-only choice between walls can be at their junction.

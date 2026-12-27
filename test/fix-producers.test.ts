@@ -244,6 +244,25 @@ describe("off-wall placements (RM9.637)", () => {
 
   const low = "wall id=p partition thickness 100 height 1800 { (0,1000) (5000,1000) }";
   const door = "door at (2500,800) width 800";
+  it("skips a nearer demolished wall and attaches to the wall that stays", () => {
+    const src = plan(wall.replace(" {", " status demolish {"), other, door);
+    const ds = compile(src).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "E_OPENING_ON_DEMOLISHED_WALL"]);
+    const { output, applied } = applyFixes(src, ds[0]!.fixes!);
+    expect(applied).toHaveLength(1);
+    expect(output).toContain("door on p at 50% width 800");
+    expect(compile(output).diagnostics).toEqual([]);
+    expect(lint(output)).toEqual([]);
+  });
+
+  it("withholds an attachment when the wall id also names another wall's category", () => {
+    const src = plan(wall.replace("id=w", "id=partition"), other, door);
+    expect(diag(src).fixes).toBeUndefined();
+    const ambiguous = src.replace(door, "door on partition at 50% width 800");
+    expect(compile(ambiguous).diagnostics.map((d) => d.code)).toEqual(["E_ATTACH_WALL_REF"]);
+    paste(plan(wall, other, door), "door on w at 50% width 800");
+  });
+
   it("declines a move through a junction or into another opening on the chosen wall", () => {
     const pinned = door + " wall w";
     const cross = "wall id=q partition thickness 100 { (2400,0) (2400,3000) }";
@@ -295,6 +314,37 @@ describe("off-wall placements (RM9.637)", () => {
     paste(plan(wall, at(450)), "door on w at 9% width 900");
     paste(plan(wall, at(4550)), "door on w at 91% width 900");
     for (const x of [0, 449, 4551, 5000]) expect(diag(plan(wall, at(x))).fixes).toBeUndefined();
+  });
+
+  it("checks the jamb after snapping a sloping wall's projected point to the grid", () => {
+    const slope = "wall id=w exterior thickness 200 { (0,0) (4000,3000) }";
+    const at = "door at (1300,-800) width 1100";
+    // The foot is 560 mm along the run. (448,336) snaps to (400,300),
+    // only 500 mm from the end, less than the 550 mm half-width.
+    const src = plan("grid 100", slope, at);
+    expect(diag(src).fixes).toBeUndefined();
+    const past = src.replace(at, "door on w at 11.2% width 1100");
+    expect(lint(past).map((d) => d.code)).toEqual(["W_OPENING_PAST_WALL_END"]);
+    paste(plan("grid 10", slope, at), "door on w at 11.2% width 1100");
+  });
+
+  it.each([101, 300])("reserves a window %i mm off the wall centreline at its settled position", (y) => {
+    const host = wall.replace("5000", "6000");
+    const at = "door id=a at (3000,-1000) width 900";
+    const win = `window id=b at (3300,${y}) width 900`;
+    const attached = "door id=a on w at 50% width 900";
+    // Both offsets exceed the 100 mm half-thickness but are within the
+    // 300 mm reach. [2550,3450] and [2850,3750] overlap by 600 mm.
+    for (const lines of [
+      [at, win],
+      [win, at],
+    ]) {
+      const src = plan(host, ...lines);
+      expect(diag(src).fixes).toBeUndefined();
+      expect(lint(src)).toEqual([]);
+      expect(lint(src.replace(at, attached)).map((d) => d.code)).toEqual(["W_OPENING_OVERLAP"]);
+      paste(src.replace("3300", "4500"), attached);
+    }
   });
 
   it.each(["door", "window", "opening"])("checks occupancy before and after a floating %s", (kind) => {
