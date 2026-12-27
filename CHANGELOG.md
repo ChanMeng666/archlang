@@ -60,7 +60,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang md` and the docs site's live examples honor `level=2` on an ArchLang fence. A missing storey is reported. Omitting the option still draws the lowest storey. The markdown-it render hook receives the selected storey as `context.level`.
 - `W_DIM_OVERLAP` checks other hand-written `dim` lines and proposed moves before suggesting an offset. It does not check `dims auto` chains. The PDF dependency fix names `pdfkit`.
 - When checking ground cut off from a street or path exceeds its budget, `describe` reports `access.closed_ground_omitted` and lint coverage records `closed-ground-budget`. Walkable ground still counts as open in that case.
-- In the repository only: The [bed review example](tools/bed-review/README.md) shows whether a plan keeps the original bed, whether the host permits a replacement or width change, and how a replacement can fail the minimum width even when the bed count passes.
 - Giving a function another name inside a component keeps the original bindings, so placing a second copy can no longer change the first room's width through that alias. Plans that previously compiled by calling a later alias from the function body now fail with `E_UNKNOWN_FN` because forward references are not allowed.
 - Looking up a named import's bindings skips drawing calls in `else`. A whole-file import warns with `W_IMPORT_EMPTY_FILE` when its body contains only bindings or discarded levels.
 - In `compile().diagnostics`, a failed nested import points to the file containing the import. An error in a function body points to its definition even when an imported component calls it.
@@ -111,6 +110,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
+- `dims auto` can wrap a long list of wall thicknesses between numbers when a group is too wide for one row. The group name appears only on the first row.
+- In the repository only: The courtyard house and library examples explain why removing zones removes subtotals from the room schedule.
+- In the repository only: The [bed review example](tools/bed-review/README.md) shows whether a plan keeps the original bed, whether the host permits a replacement or width change, and how a replacement can fail the minimum width even when the bed count passes.
 - `arch fmt` keeps references in door defaults such as `swing: (out)` and preserves a named theme and its overrides alongside `theme from`. After settings move to the header, a `keep` stays separate from a following route or a call or assignment named `hard`, `soft` or `advisory`.
 - `schedule rooms` leaves a following `net = …` assignment intact. A misplaced `show route` includes a wrapped kind in its single error. Rejected statements carry their source ranges in `ast --json`.
 - Named import aliases, zones and parameters reject dotted declarations. Repeating a parameter other than `_` in a component or function now reports `E_REDEF` at the duplicate. The suggested name for `axis.3` is usable, and the empty `site` message includes `terrain`.
