@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Documented which public authoring records preserve lint verdicts and where per-brief token counts and source diagnostics are missing.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
