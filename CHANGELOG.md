@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The compiler now checks the codes for `keep` errors and warnings and intent violations against the diagnostic catalogue at build time. Their messages and JSON field order are unchanged.
+- In the repository only: Biome now rejects descending selector specificity in the playground stylesheets and the `<arch-plan>` demo. Their base styles now precede the more specific rules.
+
 ### Fixed
 
 - Room net areas and schedules keep thin wall intersections on straight and curved edges. A sloped wall close to a room edge no longer takes about half the room in the reported 4 m example. An unresolved measurement leaves the net value blank.

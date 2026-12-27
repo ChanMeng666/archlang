@@ -24,6 +24,7 @@
  */
 
 import { resolvePlan, resolveAllUnmemoised } from "./resolve-full.js";
+import { diag as catalogDiag } from "./diag.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { describe } from "./describe-full.js";
 import type { DescribeOptions, RoomSummary, SceneSummary, WindowSummary } from "./describe.js";
@@ -1668,51 +1669,57 @@ export function projectSubscores(results: AssertionResult[]): Subscores {
 const DIMENSION_PREFIX = /^(?:rooms|label|area|adjacency|reachable|windows|fixtures|size): /;
 const factOf = (detail: string): string => detail.replace(DIMENSION_PREFIX, "");
 
-/** Blame a failed assertion to a typed, catalogued {@link IntentViolation}. `reachable`
- *  splits by cause: no modeled entrance → `E_INTENT_NO_DOOR`, else `E_INTENT_UNREACHABLE`.
- *  The codes are written as `code:` literals so the catalog-closure test
- *  (`test/explain.test.ts`) sees each one raised. */
+// diag returns its first argument as code, but Diagnostic types that field as
+// optional string. Narrow both sides here so even a catalogued non-intent code
+// is rejected, and project only the two fields an IntentViolation carries.
+const diag = catalogDiag as (
+  code: IntentCode & Parameters<typeof catalogDiag>[0],
+  message: string,
+) => Diagnostic & { code: IntentCode };
+
 function makeViolation(a: AssertionResult, path: string, summary: SceneSummary): IntentViolation {
-  const message = `intent ${path}: ${factOf(a.detail)}`;
-  const gate = a.predicate.gate;
-  const predicate = a.predicate;
+  const { code, message } = blame(a, `intent ${path}: ${factOf(a.detail)}`, summary);
+  const { predicate } = a;
+  return { code, message, gate: predicate.gate, predicate };
+}
+
+/** Blame a failed assertion. With no modeled entrance, reachability fails for
+ *  a different reason from a room cut off inside a plan with an entrance. */
+function blame(a: AssertionResult, message: string, summary: SceneSummary): ReturnType<typeof diag> {
+  const { predicate } = a;
   switch (predicate.kind) {
     case "room-count":
-      return { code: "E_INTENT_ROOM_COUNT", message, gate, predicate };
+      return diag("E_INTENT_ROOM_COUNT", message);
     case "room-exists":
-      return { code: "E_INTENT_ROOM_MISSING", message, gate, predicate };
+      return diag("E_INTENT_ROOM_MISSING", message);
     case "room-area":
-      return { code: "E_INTENT_ROOM_AREA", message, gate, predicate };
+      return diag("E_INTENT_ROOM_AREA", message);
     case "total-area":
-      return { code: "E_INTENT_TOTAL_AREA", message, gate, predicate };
+      return diag("E_INTENT_TOTAL_AREA", message);
     case "adjacent":
-      return a.unread
-        ? { code: "E_INTENT_UNMEASURED", message, gate, predicate }
-        : { code: "E_INTENT_NOT_ADJACENT", message, gate, predicate };
+      return a.unread ? diag("E_INTENT_UNMEASURED", message) : diag("E_INTENT_NOT_ADJACENT", message);
     case "room-windows":
       // Split by cause, like `reachable` below: a SYMBOLIC facing against a plan with no
       // `site` is an unanswerable question (`E_INTENT_NO_SITE`), not a window that was
       // counted and found missing.
       return predicate.facing !== undefined && facingLetter(predicate.facing, summary.site) === null
-        ? { code: "E_INTENT_NO_SITE", message, gate, predicate }
-        : { code: "E_INTENT_NO_WINDOW", message, gate, predicate };
+        ? diag("E_INTENT_NO_SITE", message)
+        : diag("E_INTENT_NO_WINDOW", message);
     case "room-fixtures":
-      return { code: "E_INTENT_FIXTURE_COUNT", message, gate, predicate };
+      return diag("E_INTENT_FIXTURE_COUNT", message);
     case "reachable":
-      if (a.unread) return { code: "E_INTENT_UNMEASURED", message, gate, predicate };
-      return summary.access.hasEntrance
-        ? { code: "E_INTENT_UNREACHABLE", message, gate, predicate }
-        : { code: "E_INTENT_NO_DOOR", message, gate, predicate };
+      if (a.unread) return diag("E_INTENT_UNMEASURED", message);
+      return summary.access.hasEntrance ? diag("E_INTENT_UNREACHABLE", message) : diag("E_INTENT_NO_DOOR", message);
     case "gross-area":
     case "room-dimension":
     case "room-size":
       // Split by cause, like `room-windows`: a measure with no value is an unanswerable
       // question (`E_INTENT_UNMEASURED`), not a size that was read and found wrong.
       if (a.measure?.reason !== undefined || a.measure?.clearSpanIssue !== undefined)
-        return { code: "E_INTENT_UNMEASURED", message, gate, predicate };
+        return diag("E_INTENT_UNMEASURED", message);
       return predicate.kind === "gross-area"
-        ? { code: "E_INTENT_GROSS_AREA", message, gate, predicate }
-        : { code: "E_INTENT_ROOM_DIMENSION", message, gate, predicate };
+        ? diag("E_INTENT_GROSS_AREA", message)
+        : diag("E_INTENT_ROOM_DIMENSION", message);
   }
 }
 
@@ -1804,13 +1811,11 @@ function infeasibleViolation(
   if (at < 0) at = paths.findIndex((p) => proof.conflicts.includes(p));
   const predicate = predicates[at];
   if (predicate === undefined) return undefined;
-  return {
-    code: "E_INTENT_INFEASIBLE",
-    message: `intent ${proof.conflicts.join(" + ")}: no plan can meet these numbers together: ${proofArithmetic(proof)}`,
-    gate: true,
-    predicate,
-    conflicts: proof.conflicts,
-  };
+  const { code, message } = diag(
+    "E_INTENT_INFEASIBLE",
+    `intent ${proof.conflicts.join(" + ")}: no plan can meet these numbers together: ${proofArithmetic(proof)}`,
+  );
+  return { code, message, gate: true, predicate, conflicts: proof.conflicts };
 }
 
 /**
