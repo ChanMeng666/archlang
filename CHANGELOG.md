@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tries` allowance falls short, it reports the requested and allowed position counts.
 - The remodel example now flags a possible match when a 200 mm wall changes id and one end shifts 10 mm sideways. It previously listed one wall as demolished and the other as new (RM9.612).
 
+### Fixed
+
+- In the playground, Paths explains why it has no walk to draw on the selected storey. Long lines wrap in the phone editor. In plans with imports, local shapes and room cards still jump to their source. Library shapes leave the caret in place. Room cards explain when a room comes from an imported file or the drawing is out of date.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

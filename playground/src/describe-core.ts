@@ -21,6 +21,7 @@
  * type refuses them). Read from the build entry itself (`archlang/describe-path`, vite.config.js),
  * since `dist/index.js` does not export it.
  */
+import type { SceneSummary } from "archlang";
 import { captionsIn, compileWithWalks, describeWithoutClearHeights } from "archlang/describe-path";
 import { buildLlmPrompt } from "./llm-prompt-text.js";
 
@@ -31,6 +32,31 @@ export const captions = captionsIn();
 
 /** The paste-ready prompt, which prints `describe()`'s facts (llm-prompt-text.ts), for the header actions. */
 export const llmPromptText = buildLlmPrompt;
+
+/** The storey on screen, once both the facts and the Paths overlay arrive. Even a lone room
+ * can have an entrance walk without any room-to-room routes. A stair can be the way in upstairs. */
+export function emptyPathsReason(summary: SceneSummary | null): string | undefined {
+  if (!summary || summary.circulation?.rooms.length) return;
+  const { rooms, circulation, access } = summary;
+  if (!rooms.length) return "This storey has no rooms to reach.";
+  if (access.open_runs_omitted) return "Too many demolished walls to check the connections.";
+  if (!circulation && !access.hasEntrance)
+    return "Paths found no entrance or reachable stair, lift or escalator on this storey.";
+  if (circulation?.blocked?.length) return "No clear way in. Check for furniture or columns blocking the path.";
+  // Several rooms may fail for different reasons. Give one concrete cause without listing rooms.
+  switch (circulation?.unmeasured?.[0]?.reason) {
+    case "below_grid_resolution":
+      return "Paths could not measure a walk. A room is too small for the walking grid.";
+    case "no_threshold":
+      return "No clear way in. Check for obstructions at doorways and stair landings.";
+    case "no_door_route":
+      return "No walk found. A room has no door connection to a way in.";
+    case "by_shaft_only":
+      return "Paths starts at the outside doors here. A room is reachable only by stair, lift or escalator.";
+    default:
+      return "No continuous walk from a way in to a room. Check connections and clearances.";
+  }
+}
 
 /** Where this module publishes what the compile job runs, for a module that loads it by URL. */
 export const DESCRIBE_KEY = "__archlangDescribe";
