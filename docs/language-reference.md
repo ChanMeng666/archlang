@@ -3382,14 +3382,13 @@ it draws on the storey it is declared in.
 under them. They are data for downstream readers (clear height, the 3D preview), exported as
 `resolvePlan()`'s `RRoof.surfaces`. They draw nothing without the opt-in `headroom` overlay. `lint()`
 compares each opening's written `head` with them ([`W_OPENING_ABOVE_LINING`](error-codes.md#w_opening_above_lining),
-[`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)), and `describe()` reads the
-same with or without them, but for the [headroom](analysis.md#the-headroom-over-a-sectional-door) of a door that
-writes `lift`, unless it is asked for the opt-in `headroom` fact: each room's
-floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those
-bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)),
-which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)), or the
-opt-in `woflv` fact: the same bands and the area WoFlV §4 counts of them
-([Analysis § WoFlV](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling)). For both,
+[`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)). `describe()` reads them for the
+[headroom](analysis.md#the-headroom-over-a-sectional-door) of a door that writes `lift` and, with
+[`--facts stairs`](analysis.md#stairs--the-treads-and-risers-each-stair-draws), for the head and flight of an arriving stair.
+The [`headroom` fact](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling) gives each room's
+floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those bands.
+The opt-in `headroom` overlay draws the lines on the plan ([`overlays`](#compilation-result)).
+The [`woflv` fact](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling) gives the same bands and the area WoFlV §4 counts of them. For both room facts,
 a `roof overhang` with axis-aligned rectangular patches is also the ceiling of the storeys above its own, where they write no roof over the room
 and every storey between writes its `height`
 ([Analysis § An attic under a lower storey's roof](analysis.md#an-attic-under-a-lower-storeys-roof)), and
@@ -5449,9 +5448,14 @@ ground floor 2430. A `clear` that disagrees with the derived value to 0.001 mm i
 it compared, and the written value is reported. Where the storey writes its `height`,
 [`W_STOREY_TOO_LOW`](error-codes.md#w_storey_too_low) reports a `slab` above as deep as that height or
 deeper, and a `clear` of more than that height with no value derived to compare. A single-storey plan can write no `slab`, so it reports a clear height only when it
-writes `clear`, and otherwise nothing. A plan that writes neither clause describes exactly as
-before. The clauses open `describe()`'s `heights` block and nothing else: lint, Plan JSON and the
-quantities read the storey heights as if neither were written.
+writes `clear`, and otherwise nothing.
+
+Under another storey, the room and stair headroom facts use `clear_height` as their upper limit.
+If it is missing because the upper storey writes no `slab`, the `height` written on this level or
+inherited from the plan sets the limit. The default 3000 mm sets none. If the slab leaves no clear
+height and there is no written `clear`, the room or stair measurement gives `slab-above-too-thick`.
+The headroom overlay and WoFlV areas use the room measurement. On the top storey a written `clear`
+still limits a carried roof and a stair. The stair warning judges the roof before applying the cap.
 
 ### The three refusals
 
@@ -6397,14 +6401,19 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
   leaves out (`omitted` in `describe`), or draws with its 0.00 m lines only
   (its `unlined`), is named by [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn).
-  For `no-lining`, the overlay skips rooms that read as open to the sky. It warns if another room on the
-  storey was measured under a finished roof lining, even if no contour crosses that room. A hint quotes
-  the storey's clear height when known. If no room was measured under a lining, the overlay names each
-  `no-lining` room and each `curved-room` that is not open air when a standing roof has planes on the storey or a roof is
-  carried up to a room from below. Bands under the outer surface alone give only upper limits.
-  A level height or eaves outline alone does not count. On a storey with a measured lining, a curved
-  room is named only where a lining's box or a lower roof reaches it.
-  For `roof-outline` and `roof-not-carried`, a note points to the roof. The drawn content is otherwise
+  For `no-lining`, the overlay skips rooms that read as open to the sky. It names indoor rooms if
+  another room on the storey was measured under a finished roof lining, even without a contour.
+  A hint quotes the storey's clear height when known. For `slab-above-too-thick`, the overlay also
+  names open-air rooms such as a covered terrace where a lining's bounding box overlaps the room's
+  box or a lower roof is carried up to it. A slab that prevents measurement takes precedence over
+  `curved-room`.
+  If no room was measured under a lining, the overlay names indoor rooms with any of these three
+  reasons when a standing roof has planes on the storey or a roof is carried up to a room from below.
+  Bands under the outer surface alone give only upper limits. A level height or eaves outline alone
+  does not count. On a storey with a measured lining, a curved room is named only where a lining's
+  box or a lower roof reaches it.
+  For `roof-outline` and `roof-not-carried`, a note points to the roof even if the slab above also
+  prevents measurement. The drawn content is otherwise
   unchanged (only a DXF's handle seed and layer count, and a PDF's font subset and offsets, follow
   the new content), and `describe()` and `lint()` never learn the option. The lines and labels join
   the drawing budget; more than 10,000 lines in one plan is
