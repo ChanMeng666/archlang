@@ -20,7 +20,7 @@ in `--json` output, and `archlang fix plan.arch --dry-run` previews the machine-
 
 ### Why two curve dimensions appear
 
-A written `dim radius` or `dim diameter` can share a [curve call-out](language-reference.md#dimensioning-a-curve-v1-24)
+A written `dim radius` or `dim diameter` can share a [curve call-out](language-reference.md#dimensioning-a-curve-v124)
 with `dims auto` on the same storey and in the same component instance. Write the dimension
 beside the wall or room it measures. A reference from outside a placed instance keeps both
 call-outs. Mirroring the instance puts the written text on the other side, so both remain.

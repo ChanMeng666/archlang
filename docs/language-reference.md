@@ -446,18 +446,31 @@ product (`2 * 1000`).
 
 ### Modelling range
 
-Every coordinate and length a plan resolves to lies within **±33,554,432 mm** (2²⁵ mm,
-about 33.5 km). What is checked: each element's bounds (the points it reports for the page:
-a rectangle's corners, a ring's vertices, a wall's faces) and the coordinates and lengths
-those do not carry (an opening's centre and width, a wall's thickness and arc radii, a
-dimension's offset, a room's `label … at` anchor), every `axes` position, every `site`
-boundary vertex and the `grid`. It is the range inside which the geometry's integer
-orientation test is exact ([ADR 0020](adr/0020-algebraic-core.md)), and far past any
-building. The check runs on the final plan coordinates, after `place` frames, `strip`s and
-relational placement, so a component placed 40 km away is caught although every number
-written in it is small. An element outside the range is reported once, as `E_OUT_OF_RANGE`
-at its statement (its other diagnostics are withdrawn, and a door, window or opening in a
-dropped wall goes with it), and dropped from the plan, so nothing draws or measures it.
+The modelling range is **±33,554,432 mm** (2²⁵ mm, about 33.5 km). ArchLang checks
+each element's bounds, including rectangle corners, ring vertices and wall faces.
+For a rectangular room, ArchLang derives the corners from `at` and `size`. It checks
+the corner coordinates without separately limiting the width or height. For example,
+`room at (-33554432,0) size 67108864x1000` spans twice the limit. Both ends are in
+range. A turning stair has an extra check. The width and height of each `flight`
+and `landing` must each be at most 33,554,432 mm.
+
+ArchLang also checks coordinates and lengths the bounds do not capture, such as an
+opening's centre and width, a wall's thickness and arc radii, a dimension's offset and
+a room's `label … at` anchor. The same limit applies to every `axes` position, every
+`site` boundary vertex and the `grid`. Within this range the geometry's integer
+orientation test is exact ([ADR 0020](adr/0020-algebraic-core.md)).
+
+The check runs on final plan coordinates after `place`, `strip` and relational placement.
+It catches a component placed 40 km away even if every number in it is small.
+ArchLang reports `E_OUT_OF_RANGE` once at the offending element's statement and
+withdraws its other diagnostics. It drops the element from the plan along with any
+doors, windows or openings it hosts. Nothing draws or measures the dropped element.
+
+For `floor boards`, ArchLang first checks the origin and the seam point half a pitch
+away in the component's own coordinates. If either point is out of range there,
+ArchLang reports `E_OUT_OF_RANGE` and keeps the room without its boards. If both
+points pass but one falls outside the range after placement, the final check drops
+the room.
 
 The settings that scale a drawn length are held too, so the drawing they produce stays
 inside the range. A wall's hatch `scale` and a theme `lineWeight` are held by what they draw
@@ -645,9 +658,9 @@ the instance left↔right; `mirror y` flips it top↔bottom.
 
 A mirror is **physics, not decoration**: the instance is genuinely reflected, so
 door swings come out mirror-image, an outward-opening fire exit stays outward,
-and a fixture's facing follows. (Handed *glyphs* are re-oriented by quarter-turn
-rather than reflected — reflection is not a drawing primitive — which for
-ArchLang's rectilinear fixture symbols is the same picture.)
+and a fixture's facing follows. A mirror also reverses the handedness of the
+symbol. For example, `mirror x` moves the return of an unrotated `sofa_l` from
+the left to the right. A quarter-turn preserves handedness.
 
 **An instance is a closed world — one way.** It resolves entirely in its own
 frame, against its **own** walls and rooms (and those of the instances it places
@@ -1146,10 +1159,11 @@ sheet the building to fit is the walls that stay; an auto-fitted scale also keep
 paper, and at a written scale dashes that run past it are `W_DRAWING_OVERFLOW`. The
 `legend` adds a `demolished` row (a dashed swatch) when a wall is demolished, and a `new` row (a
 solid swatch) when a wall is new, each in the walls' pen; a new wall's material gets no row of its
-own, since it is not drawn. In the DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
-one on `A-WALL-NEWW`, hatched with its own material (`brick` is `ANSI32`), or `SOLID` when it writes
-no material or `material none`; an `existing` wall, or one with no status, stays on `A-WALL-EXTR` or
-`A-WALL-INTR`. `examples/remodel.arch` is a whole flat drawn this way.
+own, since it is not drawn. In DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
+wall is on `A-WALL-NEWW`. A new wall uses a `SOLID` hatch for `material poche`, `material none`
+or no material. Other materials use their own patterns (`ANSI32` for `brick`). An `existing`
+wall or one with no status stays on `A-WALL-EXTR` or `A-WALL-INTR`.
+`examples/remodel.arch` is a whole flat drawn this way.
 
 ```arch static
 wall id=shell exterior thickness 250 { (0,0) (8000,0) (8000,5000) (0,5000) close }
@@ -2137,7 +2151,7 @@ truthful box.
 
 **What is chordal.** The occupancy and circulation grids, room-vs-room overlap, and door
 attribution work on a 48-sided inscribed ring, exactly the machinery polygon rooms use.
-That is a deliberate split, described in [Analysis](analysis.md#curves-what-is-exact-and-what-is-chordal-v1-24).
+That is a deliberate split, described in [Analysis](analysis.md#curves-what-is-exact-and-what-is-chordal-v124).
 
 **Annulus is not a form.** A ring-shaped gallery around a tank is two rooms and two walls,
 not one room with a hole; there is no doughnut syntax and none is planned.
@@ -2232,6 +2246,7 @@ building terms writes the building-relative word instead:
   with `swing into <room>`.
 
 ```arch static
+room at (0,0) size 6000x4000
 wall id=w_s exterior thickness 200 { (0,4000) (6000,4000) }
 door id=fire on w_s at 50% width 900 swing outward   # away from the building, however w_s was drawn
 ```
@@ -2297,7 +2312,7 @@ level -1 "Basement" height 2350 {
     landing at (8300,300) size 2260x1700
     flight at (9560,2000) size 1000x1560
   }
-  door id=front at (9430,150) width 1010 wall n on st6.landing swing inward
+  door id=front at (9430,150) width 1010 wall n on st6.landing swing in
 }
 ```
 
@@ -3069,8 +3084,15 @@ narrower `width` centres the flight band in the footprint and leaves the remaind
 `bottom`, `left`, `right`, `all` or `none`. They are the sides of the **page**, as on a
 `void`, not left and right as you climb:
 
+Choose one of these alternatives for the attic stair. The first omits the rail.
+
 ```arch static
 stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail none
+```
+
+The second allows a rail only on the left.
+
+```arch static
 stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail left
 ```
 
@@ -5198,10 +5220,13 @@ two lint rules read this one:
 
 `describe --json` reports a storey's `elevation`: its floor above the datum storey's floor,
 which is the building's **lowest** floor unless a `datum level <n>` names another (next
-section). It is the sum of the heights of the storeys in between, **not** `level × storey_height`.
-The two agree on a building whose storeys share one height, and disagree on exactly the plans
-that bothered to write `level … height`: a 3600 mm ground floor puts the first floor at 3600
-however tall the floors above it are. A single-storey plan, and the lowest storey of a plan
+section). Going up from the datum, add the height of each storey you leave. Going
+down, subtract the height of each storey you enter. For equal heights, multiply the
+common height by the number of storeys you travel from the datum floor to this floor.
+Count upwards as positive and downwards as negative. Gaps in level numbers add no height.
+For example, if the only storeys are levels 1 and 2, each 3000 mm high, their default
+elevations are 0 and 3000 mm.
+A single-storey plan, and the lowest storey of a plan
 with no `datum`, is `0`.
 
 ### The datum storey and the ground level
@@ -5472,17 +5497,17 @@ A `zone` block groups statements into a **wing, a department, a phase** — what
 organisational unit the brief talks about. It is the answer to "how big is the west wing?"
 on a building too large to hold in your head.
 
-**A zone has zero geometric semantics.** Everything inside it resolves *exactly* as if the
-`zone … { }` wrapper were deleted: the same coordinates, the same ids, the same auto-id
-numbering, the same output bytes. Deleting every zone from a plan cannot change its
-drawing — that law is pinned by a byte-identity test. Two consequences worth stating
-plainly:
+Removing a `zone … { }` wrapper preserves the geometry, ids and auto-id numbering.
+It can change the row order in `schedule rooms` and `schedule outdoor`. Each room's
+`no` follows its position in the table, so it can change too. A schedule that loses
+its grouping also loses its group headings and subtotals. The museum above loses
+three subtotals. Without a grouped schedule, the drawing stays byte-identical.
 
-- **A zone is not a scope.** A `let` or a `set` written inside one is visible after the
-  closing brace, exactly as it would be without the braces. (This is *why* the byte-identity
-  law is total rather than approximate.)
-- **A zone draws nothing** — no outline, no tint, no label on the drawing. The only place it
-  becomes visible is the room schedule (below) and `describe()`.
+Two rules apply to every zone.
+
+- **Scope.** A `let` or `set` inside a zone stays visible after the closing brace.
+- **Drawing.** A zone adds no outline, tint or label to the plan. Its membership
+  appears in `describe()` and in the room and outdoor schedules.
 
 **Membership is declared, never inferred.** A room is in the west wing because you wrote it
 inside `zone west`, not because the compiler noticed it sits on the west side. ArchLang
@@ -5858,14 +5883,28 @@ An authored sheet is kept. If the drawing would not fit it with every statement 
 `finish` leaves out the tables first, then `dims auto`, then the title, and names each one in
 `unresolved`. `--reissue` lets it replace `paper` and `scale` instead (and nothing else).
 
-Run it after lint is clean. The result is checked before it is returned: it never has a
-compile error, or a diagnostic code under any lint profile, that the plan did not have, on any
-storey, with one named exception: a kitchen whose hob no layout `finish` tries can stand between
-two worktops is still furnished, and may then hold `W_HOB_NO_LANDING`, but only when that room's
-note in `unresolved` names the code. A sheet statement that would break that is left out and named in `unresolved` with the `codes`
-it would have raised, and the rest are still written. `dims auto all` steps down to
-`dims auto overall` first, for example when an opening on an angled or curved wall is on no
-chain (`W_OPENING_NOT_DIMENSIONED`), and is left out only when that is refused too. On a plan
+Run it after lint is clean. `finish` rejects changes that add compile errors. It
+compares diagnostic counts by code across the plan and on each storey. It checks
+the default rules and `accessibility-advisory`. The comparison excludes drafting
+warnings and the residential-advisory profiles. For example, `finish` can add
+`dims auto all` and leave `unresolved` empty even if no chain reaches a courtyard
+window. Running `lint` then reports `W_OPENING_NOT_DIMENSIONED`.
+
+An increase in a checked count normally rules out a change. The furnishing stage
+handles two warnings separately.
+
+- `W_ROOM_MISSING_DEFINING` is checked by use on the finished set of pieces. If a
+  dining table cannot fit in a kitchen-diner, `finish` can keep the kitchen and
+  omit the dining furniture. The room's `unresolved` note names the omitted use
+  and missing piece, sometimes without a code. Running `lint` can then report
+  the warning.
+- `W_HOB_NO_LANDING` can occur if `finish` finds no layout with a worktop on
+  each side of the hob. `finish` keeps the kitchen and names the code in the room's
+  `unresolved` note.
+
+`finish` lists rejected sheet statements in `unresolved` with the `codes` they would
+have raised. It writes the rest. If `dims auto all` fails the check, `finish` tries
+`dims auto overall` before omitting automatic dimensions. On a plan
 with `schedule openings sizes`, placing the tags at the scales `finish` tries counts toward the
 step budget. If that crosses it, no sheet is chosen: one `paper` note in
 `unresolved` with `E_STEP_LIMIT` says what was not added (it points at the `paper`, else the `scale`, you wrote), and the rest are still written. Nothing is
@@ -6131,10 +6170,11 @@ share one definition, named by what they are: `DOOR-HINGED-900`, `WINDOW-FIXED-1
 `FURN-SOFA-2000X900`, with `-2` for a second shape under a name (the same door hinged the other way, a
 sill on the other face). A door or a window stands in the frame of its wall and a turned fixture about
 the middle of its footprint, so one door on four walls is one block with four `INSERT`s. On a wall at
-another angle or a curved one the block is drawn as the plan has it. Every `dim` and `dims auto` figure
-is a rotated `DIMENSION` that measures along its own line, with an anonymous `*D` block holding what the
-drawing drew. Its `R`, `φ` or `text` is an override, and so is a figure that is not a whole number of
-millimetres; any other figure is the reader's own measure. A cased `opening` is an `INSERT` of
+another angle or a curved one the block is drawn as the plan has it. A `dim` or `dims auto` figure
+with nonzero length is a rotated `DIMENSION` that measures along its own line.
+Its anonymous `*D` block holds the drawn figure. Its `R`, `φ` or `text` is an override,
+as is a fractional millimetre value. Otherwise the reader measures the length.
+A zero-length dimension uses plain `LINE` and `TEXT` entities. A cased `opening` is an `INSERT` of
 `OPENING-<width>` at the middle of its passage, so a CAD program counts and finds it. Its block is empty: the walls end at
 its jambs and no line crosses the doorway. An uncatalogued `furniture` word stays plain entities. Apart from the room loops on `A-AREA`, exploding
 the file gives the same entities as a flat export, and the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
