@@ -24,21 +24,21 @@ import {
 } from "./side-tables.js";
 
 /**
- * The bodies of one storey's `place`d instances, keyed by prefix (`west`, `west.inner`) in the
- * order `ir.instances` lists them: each is what the component compiled as a plan resolves to
- * (an instance never reaches out, ADR 0016 §3). Empty for a plan with no instance or one not
- * resolved here. Internal: Plan JSON reads it to carry a component's statement as written
- * (PS3.9); it never reaches the Scene, `describe()` or `lint()`.
+ * One storey's local instance bodies, keyed by prefix (`west`, `west.inner`) in order of
+ * each instance's first direct element. A child can precede its parent here. Empty placements
+ * and parents that only place children have no entry. Each body resolves in its own frame
+ * (ADR 0016 §3). The map is empty for plans resolved elsewhere. Plan JSON uses it to carry
+ * a component's statements as written (PS3.9). The Scene, `describe()` and `lint()` never read it.
  */
 export function instanceBodiesOf(ir: ResolvedPlan): ReadonlyMap<string, InstanceBody> {
   return instanceBodiesOfIr.get(ir) ?? new Map();
 }
 
 /**
- * Where the `place` statement of each of one storey's instances is, keyed as
- * {@link instanceBodiesOf} keys them (card AF17). Two `place`s may share an alias (one in each
- * branch of an `if`), so the alias does not find the statement; its span does. Internal:
- * `describe --facts provenance` reads it, and nothing else.
+ * Source locations for all successful placements on one storey, keyed by instance prefix in
+ * `ir.instances` order (AF17). This includes empty placements and parents that only place
+ * children. Two `place` statements can share an alias in different branches of an `if`, so
+ * `describe --facts provenance` uses the span to find the statement. It is the only reader.
  */
 export function instancePlacesOf(ir: ResolvedPlan): ReadonlyMap<string, InstancePlace> {
   return instancePlacesOfIr.get(ir) ?? new Map();

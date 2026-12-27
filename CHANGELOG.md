@@ -116,7 +116,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as `constructor` now give no uses.
 - `ast --json` includes written settings such as height, clear height and schedules, with their
   recorded spans. `describe().instances` lists outer placements before their children even when
-  the outer component draws nothing directly (RM9.648).
+  the outer component draws nothing directly. It also lists placements that draw nothing at all,
+  such as `place b() as e at (0,0)` for `component b() {}` (RM9.648).
 
 ## [1.80.0] - 2026-12-27
 
