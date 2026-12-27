@@ -93,7 +93,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/laneway-house.arch", "a96ac40e26fe617cc38f21e6dec4b1a039550be9cc118709f73ed3d0da112e0d"],
 
-  ["examples/library.arch", "cce24d5dcea0a4d4ece191e5b2922b9804cb2b5dc8a98da0d51c0c0384a68851"],
+  // RM9.641: live automatic wall thickness (was cce24d5d) — DXF
+  ["examples/library.arch", "489b634f16c810a3f16c3b37f40f747c30b24f8d830948b17aee0a7b5fcb523e"],
 
   ["examples/materials.arch", "4f9c63d9477a5b7f63a499852bda4e573850096b4398b8cfa4430d42be5b402b"],
 
@@ -157,7 +158,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/showcase/ferry-terminal.arch", "92599ea8e888e7a1b39ec1cb460367ad369888ac27396f8e48c06af066348fcf"],
 
-  ["examples/showcase/first-room.arch", "0316cb9183a5d3e32e132c1be00f1b6e0323a3f0d0175520aa0e1e060fc24e11"],
+  // RM9.641: live automatic wall thickness (was 0316cb91) — DXF
+  ["examples/showcase/first-room.arch", "392099891139307a941a385d14040db63c670eb42c03d637e254109b80363ec2"],
 
   ["examples/showcase/garden-cottage.arch", "c4a547c9760b860bcef06e5dde0f4520eb5aa72aff5c213e4d687a3287169e46"],
 
@@ -185,11 +187,13 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/tiny-house.arch", "26a3b005759d2b80e5523edf5474ce519da66f74d72e72139b8a6b986533ac83"],
 
-  ["examples/townhouse.arch", "889ac50a91391cf6cc2db092764f7cb3e7297d774c1573dc34532610f03a8ff8"],
+  // RM9.641: live automatic wall thickness (was 889ac50a) — DXF
+  ["examples/townhouse.arch", "e94c661b084601e343bf5f70cfb1e1d0c02528c783f1a847656a501815a9d973"],
 
   ["examples/transit-hall.arch", "d4619c11415c87f5031af655da0d1edace1ccb0382c919702997185a3f94c994"],
 
-  ["examples/turning-stair.arch", "e60cdf2c651958611449027c3d8b5ab34d7ee6d53b982d1d92ff5114b74da447"],
+  // RM9.641: live automatic wall thickness (was e60cdf2c) — DXF
+  ["examples/turning-stair.arch", "c80bf8a1979e69f16f11daf5100a246dc07817518bf4645f6153fd68112f8b83"],
 
   ["examples/two-bed.arch", "0c73e4483aaa32b9213f6b6bcc9a691ac5c1e55f96deb674ad67c19b20672e57"],
 
@@ -233,9 +237,11 @@ const WRITER_DXF = new Map<string, string>([
 
   ["test/fixtures/section/marks.arch", "8c545cccfbedc48adf80db2e34caf7db41a38d2deab067d194f4d6bccdd15349"],
 
-  ["test/fixtures/sheet-text/sheet-text.arch", "77a5310ae5ff6793daa1caf185b9db6d976d6bdb0e6bf25bd24e6ad205214442"],
+  // RM9.641: live automatic wall thickness (was 77a5310a) — DXF
+  ["test/fixtures/sheet-text/sheet-text.arch", "322794f1dfbd90ebee495d2b3a238676833f41e3b42d87c8985a9b6fc3144a1f"],
 
-  ["test/fixtures/storeys-eaves-overflow.arch", "419fe9a55b2c841009036fe41496de7bc120c92d8db91343eed2413251469296"],
+  // RM9.641: live automatic wall thickness (was 419fe9a5) — DXF
+  ["test/fixtures/storeys-eaves-overflow.arch", "7b6020bef6b83c606ae392162de0a21361550dbf787d4193a2e6c86e36b284fc"],
 
   ["test/fixtures/wall-closure/annex-garage.arch", "09f58922c9e96b481865bd5ab4b08d4a9dc25e67d10edb696efa7def9617a417"],
 

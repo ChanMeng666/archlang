@@ -8,7 +8,7 @@
 
 import { type DxfRecord, dxfPairs, dxfRecords, groupOf } from "./dxf.js";
 import { fmt4 } from "../../src/num-format.js";
-import { AREA_ROOMS } from "../../src/scene-build.js";
+import { AREA_ROOMS, carryDrawnAutoDims, DRAWN_AUTO_DIMS } from "../../src/scene-build.js";
 import type { Scene } from "../../src/scene.js";
 import { SHEET_WORDS } from "../../src/sheet-text.js";
 
@@ -28,6 +28,18 @@ export function beforeWindowCovers(scene: Scene, write: (s: Scene) => string): s
       ? { ...n, paint: { ...n.paint, stroke: "cover" } }
       : n,
   );
+  // Restore only automatic whole-mm overrides. CAD parts retain the same
+  // two point objects as their layout figures, even for coincident dimensions.
+  const dims = DRAWN_AUTO_DIMS.get(scene)?.dims;
+  if (dims?.length && scene.parts) {
+    const byStart = new Map(dims.map((d) => [d.from, d]));
+    const parts = scene.parts.map((part) => {
+      if (part.t !== "dimension" || part.text !== undefined) return part;
+      const d = byStart.get(part.a);
+      return d && d.to === part.b && d.text && /^\d+$/.test(d.text) ? { ...part, text: d.text } : part;
+    });
+    Object.defineProperty(copy, "parts", { value: parts, configurable: true });
+  }
   const records = dxfRecords(dxfPairs(write(copy)));
   for (const r of records) {
     if (r.type !== "ARC") continue;
@@ -135,6 +147,7 @@ export function beforeCoversAndExtents(
   keep: { openingBlocks?: boolean } = {},
 ): string {
   const covered: Scene = Object.create(Object.getPrototypeOf(scene), Object.getOwnPropertyDescriptors(scene));
+  carryDrawnAutoDims(scene, covered, (layout) => layout);
   if (!keep.openingBlocks) withoutOpeningBlocks(scene, covered);
   covered.nodes = scene.nodes.map((n) =>
     (n.layer === "doors" || n.layer === "openings") && n.paint.stroke === undefined && n.paint.fill === "none"

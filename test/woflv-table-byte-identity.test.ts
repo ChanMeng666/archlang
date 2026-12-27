@@ -227,7 +227,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was e80db5cf) — DXF
     // RM9.536: no line across a doorway; extents and view (was 85ab7bee) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 7cea85d4) — DXF
-    "d4825ab064964f4d24c21cfb3b9915cf92bd9d8fb1378cdb0eb87f765caf0ac0", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87ef0458). RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
+    // RM9.641: live automatic wall thickness (was d4825ab0) — DXF
+    "f48b84236e2d29fadfb31e1a86152de4f1f2cd130fb57d29750601b81788508f", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87ef0458). RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
     // RM9.299: fridge redrawn (was 3e3cf9ab) — PDF
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was b420e738) — PDF
     "17e9b954901e589b2bc101fb0275db4e97712db3c3dfc059ea40d7722f70c523", // RM9.621: the wall-thickness figures leave the floor for one line of words (was d9b01361). RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
@@ -370,7 +371,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was 7461e840) — DXF
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8775f6cd). RM9.536: no line across a doorway; extents and view (was d4179a71) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was b1e5e7db) — DXF
-    "0dd6de57612107eb1cdcff209b9888cd625bb9389e4244b7c71cafc93374a100",
+    // RM9.641: live automatic wall thickness (was 0dd6de57) — DXF
+    "790e0853b5801899c711b358c27121193b93529783fe960774cd61fe4aaba6b0",
     // RM9.299: fridge redrawn (was 2c7d98cb) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was fb67d696). RM9.535: no box round a doorway, page at most 14,400 pt (was 71383548) — PDF
     "424b49b5e52710251175352be25ec524e05a35abb128eda3026ba267ab751256",
@@ -388,7 +390,8 @@ const BASELINE: [string, string, string][] = [
     "examples/turning-stair.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 63546cc2). RM9.536: no line across a doorway; extents and view (was 680f5ac4) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 0d8f4139) — DXF
-    "1d2e83b605e59f93069be16d1f0f9a7f9373ac7a2a9a62585ce0766bbc243ea3",
+    // RM9.641: live automatic wall thickness (was 1d2e83b6) — DXF
+    "d6afe65aa7439f7ec5c7b4ff2ded6f25cdab74afdf908f540a6f830b4d253705",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was d72f4e7e). RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
     "84cc0e25423c9fee415ce6399217cd885f865f7b5fe09e0d38c6f79899661bf2",
   ],
@@ -719,7 +722,8 @@ const BASELINE: [string, string, string][] = [
     "inline:woflv-turning-stair-roof",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 63546cc2). RM9.536: no line across a doorway; extents and view (was 680f5ac4) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 0d8f4139) — DXF
-    "1d2e83b605e59f93069be16d1f0f9a7f9373ac7a2a9a62585ce0766bbc243ea3",
+    // RM9.641: live automatic wall thickness (was 1d2e83b6) — DXF
+    "d6afe65aa7439f7ec5c7b4ff2ded6f25cdab74afdf908f540a6f830b4d253705",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was d72f4e7e). RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
     "84cc0e25423c9fee415ce6399217cd885f865f7b5fe09e0d38c6f79899661bf2",
   ],

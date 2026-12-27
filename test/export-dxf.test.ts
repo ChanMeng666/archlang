@@ -1522,6 +1522,30 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
     expect(noses.map((e) => groupNum(e, 20)).sort((a, b) => a - b)).toEqual([-140, 140]);
   });
 
+  it.each(["walls", "all"])("lets CAD remeasure whole-mm automatic thicknesses in dims auto %s", (mode) => {
+    const figures = (thickness: number) => {
+      const { scene, errors } = compile(`plan "P" {
+        wall id=w exterior thickness ${thickness} { (0,0) (4000,0) }
+        dims auto ${mode}
+      }`);
+      expect(errors).toEqual([]);
+      return dxfRecords(dxfSection(toDxf(scene!), "ENTITIES")).filter(
+        (r) => r.type === "DIMENSION" && value(r, 13) === 2000 && value(r, 14) === 2000,
+      );
+    };
+    const whole = figures(200);
+    expect(whole).toHaveLength(1);
+    expect([value(whole[0]!, 23), value(whole[0]!, 24)]).toEqual([-100, 100]);
+    expect(groupOf(whole[0]!, 1)).toBeUndefined();
+    expect(figures(200.5).map((r) => groupOf(r, 1))).toEqual(["200.5"]);
+    const authored = dxfOf('plan "P" { dim (2000,100)->(2000,-100) offset 0 text "200" }');
+    expect(
+      dxfRecords(dxfSection(authored, "ENTITIES"))
+        .filter((r) => r.type === "DIMENSION")
+        .map((r) => groupOf(r, 1)),
+    ).toEqual(["200"]);
+  });
+
   it("writes nothing for a cased opening's cover: the walls' jambs are the doorway", () => {
     const { scene } = compile(`plan "P" { ${walls} opening id=o at (3000,0) width 1200 wall exterior }`);
     expect(scene!.nodes.filter((n) => n.layer === "openings")).toHaveLength(1);
