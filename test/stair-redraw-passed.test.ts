@@ -237,6 +237,104 @@ describe("a stair redrawn longer, on the storeys its climb passes", () => {
     }
   });
 
+  /** On the storey the stair arrives on, or the one it passes, a void 1000 mm short of the flight's far end, and what
+   *  stands past that end. */
+  const PAST_THE_END: Array<[string, (t: Turn) => string]> = [
+    ["a wardrobe past it", (t) => `furniture wardrobe ${at(t([2000, 7800, 900, 600]))}`],
+    ["a wardrobe against it", (t) => `furniture wardrobe ${at(t([2000, 7600, 900, 600]))}`],
+    ["a wall on its line", (t) => wall(t, [1000, 7600, 3000, 0])],
+    ["a wall a millimetre short", (t) => wall(t, [1000, 7599, 3000, 0])],
+    ["a wall a millimetre past", (t) => wall(t, [1000, 7601, 3000, 0])],
+    ["a column at the edge", (t) => `column ${at(t([2000, 7700, 200, 200]))}`],
+  ];
+  const SHORT: Box = [2000, 4000, 900, 2600];
+  const OPEN: Box = [2000, 1000, 900, 9000];
+  /** Each position, and the same with the far end of the flight for its near one: the flight stays where it is, and
+   *  climbs the other way through what stands round it. */
+  const ends = (turn: Turn): Turn[] => [turn, ([x, y, w, h]) => turn([x, 11600 - y - h, w, h])];
+  it.each(TURNS)("asks for no way past an end the flight does not grow at, %s", (name, facing) => {
+    for (const [turn, [what, clutter]] of ends(facing).flatMap((t) => PAST_THE_END.map((c) => [t, c] as const))) {
+      const arriving = building(turn, { mid: voidAt(OPEN) }).replace(
+        /void id=top .*/,
+        `void id=top ${at(turn(SHORT))}\n    ${clutter(turn)}`,
+      );
+      // The same with the stair drawn on two storeys, and with two such stairs side by side.
+      const two = arriving.replace(/( +stair id=)s (at .*)/g, (line, id, rest) => {
+        const [x, y, w, h] = turn([6000, 4000, 900, 3600]);
+        return `${line}\n${id}other at (${x},${y}) size ${w}x${h} ${rest.split(" ").slice(-2).join(" ")}`;
+      });
+      for (const src of [arriving, two]) {
+        const hint = all(src)
+          .flatMap((d) => (HINTED.includes(d.code!) ? (d.hints ?? []) : []))
+          .find((h) => h.startsWith("Redraw `s`"));
+        expect(hint, `${name}, ${what}`).toBeDefined();
+        const [before, after] = [count(src), count(paste(src, hint!))];
+        for (const [code, n] of after)
+          expect(n, `${name}, ${what}: ${code}`).toBeLessThanOrEqual(before.get(code) ?? 0);
+      }
+    }
+  });
+
+  it("grows a void by the floor the flight adds, and leaves it short where it was drawn short", () => {
+    const [, wardrobe] = PAST_THE_END[0]!;
+    const src = building(asIs, { mid: voidAt(OPEN) }).replace(
+      /void id=top .*/,
+      `void id=top ${at(SHORT)}\n    ${wardrobe(asIs)}`,
+    );
+    const hint = settles(src, "arriving");
+    expect(hint).toContain("to `at (2000,1020) size 900x6580`");
+    expect(voidIn(hint, 3)).toEqual([2000, 1020, 900, 5580]);
+    // Passed and short at both ends: 100 mm at the head stay as drawn.
+    const passed = settles(building(asIs, { mid: voidAt(INSET) }), "passed");
+    expect(voidIn(passed, 2)).toEqual([2000, 4100, 900, 6480]);
+  });
+
+  it.each(TURNS)("opens no void under a column, however near its edge, %s", (name, turn) => {
+    // At either side of the flight, 200 mm in, and 1 mm in; a way's width beside it a column is in no way.
+    const src = (x: number): string =>
+      building(turn, {
+        mid: (n, t) => `${voidAt(INSET)(n, t)}\n    column ${at(t([x, 8000, 200, 200]))}`,
+      });
+    const column = turn([2000, 8000, 900, 200]);
+    const opens = (x: number): boolean => {
+      const hint = hintOf(src(x));
+      const b = hint.startsWith("Redraw") ? voidIn(hint, 2) : undefined;
+      return (
+        b !== undefined &&
+        b[0] < column[0] + column[2] &&
+        b[0] + b[2] > column[0] &&
+        b[1] < column[1] + column[3] &&
+        b[1] + b[3] > column[1]
+      );
+    };
+    for (const x of [2000, 2700, 1801, 2899]) expect(opens(x), `${name}, ${x}`).toBe(false);
+    // A half turn climbs the other way, and grows at that end.
+    if (name.endsWith("turned 0")) for (const x of [1099, 3601]) expect(opens(x), `${name}, ${x}`).toBe(true);
+  });
+
+  it.each(TURNS)("keeps the floor at the foot of another stair, %s", (name, facing) => {
+    // A sofa where the longer flight would stand at one end, and at the other, 750 mm off its void, a stair boarded
+    // from the floor between: enough to walk past, and short of a landing.
+    const turned: Turn = ([x, y, w, h]) => facing([x, 13600 - y - h, w, h]);
+    let kept = 0;
+    for (const turn of [facing, turned]) {
+      const src = building(turn, { stair: [2000, 5000, 900, 3600], mid: voidAt(OPEN) })
+        .replace(/void id=top .*/, (line) => `${line}\n    stair id=other ${at(turn([2000, 270, 900, 1000]))} dir up`)
+        .replace("dir up", `dir up\n    furniture sofa ${at(turn([1900, 9000, 1000, 1500]))}`);
+      const hint = all(src)
+        .flatMap((d) => (HINTED.includes(d.code!) ? (d.hints ?? []) : []))
+        .find((h) => /^(Redraw|Make room for) `s`/.test(h))!;
+      if (!hint.startsWith("Redraw")) {
+        kept++;
+        continue;
+      }
+      const [before, after] = [count(src), count(paste(src, hint))];
+      for (const [code, n] of after) expect(n, `${name}: ${code}`).toBeLessThanOrEqual(before.get(code) ?? 0);
+    }
+    // Its foot is over that floor one way round, its head the other (`W_STAIR_HEAD_VOID`).
+    expect(kept, name).toBeGreaterThan(0);
+  });
+
   it("reads every storey passed: each void grows where its own floor needs it", () => {
     // Three storeys of 2200 to climb, met a third and two thirds of the way up: at y 4493 and 3108, then 7600 and 4800.
     const src = building(asIs, {
