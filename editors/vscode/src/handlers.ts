@@ -26,17 +26,24 @@ import {
   type CodeAction,
   type CompletionItem,
   type Definition,
-  type Diagnostic,
   type Hover,
   type Position,
   type Range,
   type ServerCapabilities,
   type SignatureHelp,
+  type TextDocumentClientCapabilities,
   type TextEdit,
   type WorkspaceEdit,
 } from "vscode-languageserver-protocol";
 import { TextDocument } from "vscode-languageserver-textdocument";
-import { lspDiagnostics, messageWithHints, positionToOffset, spanToRange } from "./diagnostics.js";
+import {
+  codeDescription,
+  type LspDiagnostic,
+  lspDiagnostics,
+  messageWithHints,
+  positionToOffset,
+  spanToRange,
+} from "./diagnostics.js";
 
 // Type-only references into the (ESM) core from this CJS module. The adapter's view of the core
 // is DERIVED from the core's own declarations, never retyped: `CoreLsp` here and `CompileFn` in
@@ -187,7 +194,7 @@ export interface Handlers {
    * `lint` (default true: the `archlang.lint.enabled` setting) adds the default ruleset's warnings,
    * so Problems lists what `archlang validate` lists.
    */
-  diagnostics(text: string, uri?: string, opts?: { lint?: boolean }): Diagnostic[];
+  diagnostics(text: string, uri?: string, opts?: { lint?: boolean }): LspDiagnostic[];
   hover(text: string, position: Position): Hover | null;
   completion(text: string, position: Position): CompletionItem[];
   definition(text: string, uri: string, position: Position): Definition | null;
@@ -201,14 +208,13 @@ export interface Handlers {
 }
 
 /** Build the handler set over an injected core. Pure — no I/O, no connection. */
-export function createHandlers(core: CoreLsp): Handlers {
+export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabilities): Handlers {
+  const support = client?.publishDiagnostics;
   return {
     capabilities: SERVER_CAPABILITIES,
 
     diagnostics(text, uri, opts) {
-      // lspDiagnostics returns LSP-shaped diagnostics (range/severity/message/code/source, and
-      // relatedInformation when the uri is known).
-      return lspDiagnostics(core.compile, text, uri, opts?.lint === false ? undefined : core.lint);
+      return lspDiagnostics(core.compile, text, uri, opts?.lint === false ? undefined : core.lint, support);
     },
 
     hover(text, position) {
@@ -308,6 +314,7 @@ export function createHandlers(core: CoreLsp): Handlers {
                     // As published (`lspDiagnostics`), so a client tying the fix to its marker by message still can.
                     message: messageWithHints(a.diagnostic),
                     code: a.diagnostic.code,
+                    codeDescription: codeDescription(a.diagnostic.code, support),
                     severity: a.diagnostic.severity === "error" ? 1 : 2,
                   },
                 ]
