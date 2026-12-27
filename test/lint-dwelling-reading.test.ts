@@ -82,12 +82,20 @@ describe("dwellingReading", () => {
       expect(dwellingReading([...house("Hall"), room(w)]), w).toBe("non-residential");
   });
 
-  it("reads the first-contact plans: the café and the clinic are non-residential, the homes are not", () => {
-    const rooms = (f: string) =>
-      describePlan(read(FIRST_CONTACT, f)).rooms.map((r) => ({ id: r.id, label: r.label, uses: r.uses as UseKind[] }));
-    for (const f of ["1-apartment.arch", "2-house.arch", "3-studio.arch", "5-townhouse.arch"])
-      expect(dwellingReading(rooms(f)), f).toBe("dwelling");
-    for (const f of ["4-cafe.arch", "6-clinic.arch"]) expect(dwellingReading(rooms(f)), f).toBe("non-residential");
+  it.each([
+    ["1-apartment.arch", "dwelling"],
+    ["2-house.arch", "dwelling"],
+    ["3-studio.arch", "dwelling"],
+    ["5-townhouse.arch", "dwelling"],
+    ["4-cafe.arch", "non-residential"],
+    ["6-clinic.arch", "non-residential"],
+  ] as const)("reads the first-contact plan %s as %s", (f, reading) => {
+    const rooms = describePlan(read(FIRST_CONTACT, f)).rooms.map((r) => ({
+      id: r.id,
+      label: r.label,
+      uses: r.uses as UseKind[],
+    }));
+    expect(dwellingReading(rooms), f).toBe(reading);
   });
 
   it("is lint-only: describe() reports no reading", () => {

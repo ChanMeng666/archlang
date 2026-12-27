@@ -383,11 +383,12 @@ describe("a stair, a lift or an escalator out of doors leads off the ground (RM1
 });
 
 describe("what reads the graph beside the entrances", () => {
+  it.each(["courtyard-home", "row-houses"])("reads space syntax for %s", (f) => {
+    const s = describePlan(readFileSync(`examples/showcase/${f}.arch`, "utf8"), { facts: ["syntax"] });
+    expect(s.syntax, f).toBeDefined();
+  });
+
   it("space syntax counts no closed ground as a space", () => {
-    for (const f of ["courtyard-home", "row-houses"]) {
-      const s = describePlan(readFileSync(`examples/showcase/${f}.arch`, "utf8"), { facts: ["syntax"] });
-      expect(s.syntax, f).toBeDefined();
-    }
     // exterior – hall – living, and a door from the living room onto the closed lawn: k = 3.
     // Hall is 1 from both others (mean 1); living is 1 and 2 (mean 1.5).
     const s = describePlan(house({ fence: SEALED }), { facts: ["syntax"] }).syntax!;
