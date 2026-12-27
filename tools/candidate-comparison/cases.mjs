@@ -1,4 +1,4 @@
-// The search space is exactly the edits below, on these three single-storey plans.
+// The search space is exactly the edits below, on these single-storey plans.
 import { readFileSync } from "node:fs";
 import {
   applyLetOverride,
@@ -10,6 +10,7 @@ import {
   strictDiagnostics,
   validateIntent,
 } from "@chanmeng666/archlang";
+import { compareAreas, netCoverage } from "./area.mjs";
 
 const fixture = (name) => readFileSync(new URL(`example/${name}.arch`, import.meta.url), "utf8");
 export const bedroom = fixture("window");
@@ -232,5 +233,21 @@ export function scan() {
     passes: points.filter((p) => p.pass).length,
     centreOnly: points.filter((p) => p.centrePass && !p.pass).map((p) => p.d),
     passesWithBan: points.filter((p) => p.withBan).length,
+  };
+}
+
+// Replay both directions from the actual sources. The short shell leaves
+// 5000 mm between its inner faces once the two half-thicknesses come off.
+export function areaTrials() {
+  const original = fixture("transfer");
+  const moved = edit(original, "split", 5000);
+  const short = edit(original, "depth", 5240);
+  const shifted = edit(short, "split", 4800);
+  return {
+    gr5: compareAreas(original, moved),
+    restored: compareAreas(moved, original),
+    forward: compareAreas(short, shifted),
+    reverse: compareAreas(shifted, short),
+    overlap: netCoverage(fixture("overlap")),
   };
 }

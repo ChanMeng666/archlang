@@ -1,0 +1,11 @@
+plan "Moving the shared wall" {
+  units mm
+  let depth = 8000
+  let split = 4500
+  wall id=shell exterior thickness 240 { (0,0) (12000,0) (12000,depth) (0,depth) close }
+  wall id=mid partition thickness 120 { (split,0) (split,depth) }
+  room id=west at (0,0) size split x depth label "West"
+  room id=east at (split,0) size (12000 - split) x depth label "East"
+  door id=link on mid at (depth / 2) width 900
+  window id=sun on shell at (12000 + depth / 2) width 1200
+}
