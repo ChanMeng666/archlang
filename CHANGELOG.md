@@ -110,6 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
+- In the repository only: `check:quick` checks public types and published samples outside the ordinary test limit, names the sample tests left to CI by its 80-second budget and reads Chinese filenames literally (RM9.656).
 - `arch fmt` keeps references in door defaults such as `swing: (out)` and preserves a named theme and its overrides alongside `theme from`. After settings move to the header, a `keep` stays separate from a following route or a call or assignment named `hard`, `soft` or `advisory`.
 - `schedule rooms` leaves a following `net = …` assignment intact. A misplaced `show route` includes a wrapped kind in its single error. Rejected statements carry their source ranges in `ast --json`.
 - Named import aliases, zones and parameters reject dotted declarations. Repeating a parameter other than `_` in a component or function now reports `E_REDEF` at the duplicate. The suggested name for `axis.3` is usable, and the empty `site` message includes `terrain`.
