@@ -1,0 +1,9 @@
+plan "Guest room" {
+  units mm
+  component suite() {
+    furniture bed id=guest at (0,0) size 1500x2000 label "床"
+  }
+  level 1 "Main" {
+    place suite() as west at (1000,1000)
+  }
+}
