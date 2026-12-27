@@ -1157,8 +1157,8 @@ wall id=x_kitchen partition thickness 100 status demolish { (3000,0) (3000,5000)
 wall id=n_study partition thickness 100 status new { (6000,0) (6000,5000) }
 ```
 
-**Retaining**. The `retaining left|right` annotation marks which face of the wall touches earth.
-Write it before the points and after `status` if present. Read the side as you walk from the first
+**Retaining** (an annotation) marks which face of the wall touches earth. Write `retaining left|right`
+before the points and after `status` if present. Read the side as you walk from the first
 point toward the next. A door's `swing in` opens to the right. The page's y axis points down, so on
 a wall drawn from left to right, `retaining right` draws a soil band below the wall and
 `retaining left` draws it above. A `status demolish` wall no longer holds back earth, so it has no
