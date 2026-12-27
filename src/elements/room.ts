@@ -72,8 +72,8 @@ import {
   polygonLabelPoint,
   polygonSelfIntersects,
 } from "../geometry/polygon.js";
-import { roomStamp } from "../room-stamp.js";
-import { fmt3, fmtMessage, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
+import { roomStamp, type StampContext } from "../room-stamp.js";
+import { fmt3, fmtMessage, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic, plainDigits } from "../num-format.js";
 import {
   noteMetres,
   notePointSnap,
@@ -1035,7 +1035,7 @@ export const room: ElementDef = {
     return (r.floor || r.boards ? 4 : 3) + leader + (r._clearSize ? 1 : 0);
   },
 
-  render(resolved, ctx: RenderCtx): SceneNode[] {
+  render(resolved, ctx: RenderCtx & StampContext): SceneNode[] {
     const r = resolved as RRoom;
     const { theme, sizes } = ctx;
     const nodes: SceneNode[] = [];
@@ -1096,7 +1096,10 @@ export const room: ElementDef = {
     const centre = roomLabelAnchor(r);
     const cx = centre.x;
     const cy = centre.y;
-    const net = ctx.netAreaOf?.(r.id);
+    // Only custom contexts start in m². Shift their decimal point before reading the
+    // number: multiplying 8.245 by 1e6 gives slightly less than 8,245,000 mm².
+    const custom = ctx.netMm2 ? undefined : ctx.netAreaOf?.(r.id);
+    const net = custom === undefined ? ctx.netMm2?.(r) : Number(`${plainDigits(custom)}e6`);
     const text = ctx.text ?? PLAIN_SHEET_TEXT;
     const suffix = ctx.areaSuffixOf?.(r.id) ?? (net === undefined ? "" : ` ${text.word("net")}`);
     // The figure is `roomStamp` (`src/room-stamp.ts`): net where a wall was deducted, else the outline. A

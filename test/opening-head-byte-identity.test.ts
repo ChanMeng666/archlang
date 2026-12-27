@@ -120,7 +120,8 @@ const BASELINE: [string, string][] = [
   ["955304e9f402768c7ebee824d4cab193ae5eb62e6963965cd4d4621a5f8c31dd", "examples/townhouse.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 2db4b608)
-  ["4816772b4abc085e4a5bd666459aa9c881e7108c4e2ff9e901f381021ccd5c91", "examples/transit-hall.arch"],
+  // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was 4816772b).
+  ["46d63b17aeb2b4c528609bfb4cfefc02ef50a9773b3060e91ad6cf9886692ddb", "examples/transit-hall.arch"],
 
   ["80599b4f34839c93863bd2d2b77a2bb34f0b97490827e30cb90c449af2720813", "examples/turning-stair.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 03c4351a). RM9.516: a default sill is marked `sill_default` (was 0deabf13)
 

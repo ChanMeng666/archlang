@@ -67,10 +67,9 @@ export const roundAway = (v: number): number => (v < 0 ? -Math.round(-v) : Math.
  * A measured area in m² at the requested scale (10 for a stamp, 100 for a row,
  * 1,000,000 for a whole-mm² limit). Divide raw mm² directly by the display unit:
  * 9,075,000 / 10,000 is exactly 907.5, while 9.075 * 100 falls just below it.
- * RenderCtx.netAreaOf already supplies unrounded m².
  */
-export function roundArea(area: number, scale: 10 | 100 | 1_000_000 = 100, unit: "mm2" | "m2" = "mm2"): number {
-  return roundAway(unit === "m2" ? area * scale : area / (1_000_000 / scale)) / scale;
+export function roundArea(mm2: number, scale: 10 | 100 | 1_000_000 = 100): number {
+  return roundAway(mm2 / (1_000_000 / scale)) / scale;
 }
 
 /** Two finite, non-negative numbers in the same decimal units. Only the round-tripping
@@ -113,9 +112,9 @@ export function makeNumFmt(scale: number, zeroNonFinite = false): (n: number) =>
   };
 }
 
-/** Format a previously published two-decimal figure when no measurement is available. */
+/** ADR 0027: a deducted stamp rounds the schedule figure to tenths, half up. */
 export function fmtTenthsOf2dp(n: number): string {
-  return roundArea(n, 10, "m2").toFixed(1);
+  return (roundAway(n * 10) / 10).toFixed(1);
 }
 
 /** A positive opening width in mm, printed in cm to two decimals. The hundredths

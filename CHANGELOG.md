@@ -118,9 +118,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `arch fmt` preserves a blank line between standalone comments and before the following statement, including above the plan header. Consecutive blank lines there become one.
 - Plan JSON now explains that a zero or non-finite scale on paper triggers automatic fitting on import.
 - In the repository only: the window examples measure both DXF glazing lines and the wall gap separately. The projecting sill no longer inflates the width.
-- Room and outdoor labels round the measured area directly to tenths of a square metre.
-  For example, a 9.4473 m² floor now reads 9.4 on the drawing and 9.45 in the schedule.
-  A room of exactly 9.075 m² reads 9.08 in the schedule, `describe`, Plan JSON and quantities.
+- Equal areas round alike on room and outdoor labels. A room with no wall deduction
+  at exactly 9.45 m² reads 9.5 regardless of its proportions. A 9.075 m² room
+  reads 9.08 in the schedule, `describe`, Plan JSON and quantities.
 
 ## [1.80.0] - 2026-12-27
 

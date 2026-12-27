@@ -617,7 +617,8 @@ function arcRingAreaMm2(r: RoomSummary): number {
 function exactRoomMm2(r: RoomSummary): number | undefined {
   const c = r.floor_circle;
   const mm2 = c ? Math.PI * c.r * c.r : r.floor_arcs ? arcRingAreaMm2(r) : ringAreaMm2(r.floor_polygon);
-  return roundArea(mm2) === r.area_m2 ? mm2 : undefined;
+  // Preserve the intent evidence rule: whole mm² must reproduce the published row.
+  return roundArea(Math.round(mm2)) === r.area_m2 ? mm2 : undefined;
 }
 
 /** A room's exact floor area in m², to a whole mm², or its printed `area_m2`. */

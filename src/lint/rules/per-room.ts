@@ -88,15 +88,6 @@ export const KITCHEN_FIX = zoneFixtureCategories("kitchen");
 /** Square metres of a room (exact for a polygon too), rounded to 2 decimals. */
 export const areaM2 = (r: RRoom): number => roundArea(roomAreaMm2(r));
 
-/**
- * Keep the existing threshold comparison separate from display rounding. The outline
- * rule historically compares hundredths after conversion to m², the residential
- * profiles compare whole mm², even when the outline stands in for missing net area.
- */
-function areaForLimit(mm2: number, byNet: boolean): number {
-  return byNet ? roundArea(mm2, 1_000_000) : roundArea(mm2 / 1_000_000, 100, "m2");
-}
-
 /** Why a room's net area is omitted under the storey's meter (`netAreaOmission`), or `null`. */
 export function netAreaOmissionOf(ctx: LintContext, r: RRoom): "budget" | "cap" | null {
   return netAreaOmission(r, storeyNetAreaBands(ctx.ir.walls));
@@ -599,11 +590,14 @@ export const perRoomRules: LintRule = {
       const omitted = byNet && net === undefined ? netAreaOmissionOf(ctx, r) : null;
       if (omitted !== null) ctx.skip(omitted === "budget" ? "net-area-budget" : "net-area-cap", r);
       const mm2 = net ?? roomAreaMm2(r);
-      const a = areaForLimit(mm2, byNet);
+      // Limits keep their historical precision, independently of the printed area.
+      // Residential profiles use whole mm², outline rules use hundredths after conversion.
+      const m2 = mm2 / 1_000_000;
+      const a = byNet ? roundArea(mm2, 1_000_000) : Math.round(m2 * 100) / 100;
       if (floor !== null && a < floor.m2) {
         // Show the more precise reading when the row would say "5 under 5".
         const printed = roundArea(mm2);
-        const precise = byNet || mm2 / 1_000_000 >= floor.m2 ? a : mm2 / 1_000_000;
+        const precise = byNet || m2 >= floor.m2 ? a : m2;
         const shown = printed >= floor.m2 ? fmtWritten(precise) : String(printed);
         const limit = byNet ? fmtWritten(floor.m2) : fmt2(floor.m2);
         const noun = floor.double

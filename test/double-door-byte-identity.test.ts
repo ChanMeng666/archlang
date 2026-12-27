@@ -490,7 +490,8 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
   ],
   [
     "examples/transit-hall.arch",
-    "e826ac6b1d75c80f8f5d1d979604da7d392be31ae705f957ce23a33defc4b0db", // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 68cfbc56). net room stamps and basis note (was 14ed0b47)
+    // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was e826ac6b).
+    "81200e0ac08e73cece8fea225fedc437e9e0f98b6a21061a6c751729fbe161dd", // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 68cfbc56). net room stamps and basis note (was 14ed0b47)
     "523c0f5bac7ee09915107b0595039e1c4d8b3378b4269636527e638ed6efdb16",
     [
       [

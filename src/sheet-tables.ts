@@ -255,34 +255,30 @@ export function roomScheduleFromAreas(
     };
   });
   const total_m2 = outlineRoomTotal(rows, (r) => r.area_m2, unions?.all);
-  const net = netSum(rows, unions?.all);
-  if (!grouped) return { rows, total_m2, ...net.total, groups: [] };
+  const net = netRoomTotal(rows, (r) => r.net_area_m2, unions?.all);
+  const schedule: RoomSchedule = {
+    rows,
+    total_m2,
+    ...(net === undefined ? {} : { net_total_m2: net }),
+    groups: [],
+  };
+  if (!grouped) return schedule;
 
-  const groups: ScheduleGroup[] = [];
   let at = 0;
   for (const g of grouped) {
     const slice = rows.slice(at, at + g.rooms.length);
     const union = unions?.groups.get(g.path);
-    const net = netSum(slice, union);
-    groups.push({
+    const subtotal = netRoomTotal(slice, (r) => r.net_area_m2, union);
+    schedule.groups.push({
       ...(g.path !== undefined ? { path: g.path } : {}),
       name: g.name,
       count: slice.length,
       subtotal_m2: outlineRoomTotal(slice, (r) => r.area_m2, union),
-      ...(net.sum !== undefined ? { net_subtotal_m2: net.sum } : {}),
+      ...(subtotal === undefined ? {} : { net_subtotal_m2: subtotal }),
     });
     at += g.rooms.length;
   }
-  return { rows, total_m2, ...net.total, groups };
-}
-
-/** Net floor covered by the group, omitted if any contributing measurement is unavailable. */
-function netSum(
-  rows: readonly ScheduleRow[],
-  union?: MeasuredRooms,
-): { sum?: number; total: { net_total_m2?: number } } {
-  const sum = netRoomTotal(rows, (r) => r.net_area_m2, union);
-  return sum === undefined ? { total: {} } : { sum, total: { net_total_m2: sum } };
+  return schedule;
 }
 
 /** The zone facts the schedule needs — structurally `RZone` from the IR, restated here so

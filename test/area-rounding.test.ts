@@ -1,6 +1,9 @@
 /** Printed floor areas round directly from measured mm² at each output's precision (RM9.651). */
 import { expect, it } from "vitest";
 import { compile, describe, lint, planToJson, validateIntent } from "../src/index.js";
+import { room as renderer } from "../src/elements/room.js";
+import { renderSizes } from "../src/sheet.js";
+import { DEFAULT_THEME } from "../src/theme.js";
 import { allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.js";
 import { ROUND } from "./helpers/net-area-stamp-fixtures.js";
 
@@ -77,17 +80,48 @@ it("counts an overlap once and checks its exact area, even on another storey", (
   expect(validateIntent(src, { totalAreaM2: limit }).violations).toEqual([]);
 });
 
-it("checks intent against whole mm² without rounding to mm² before verifying a printed row", () => {
-  // 9,004,999.7 mm² prints as 9.00 but its whole-mm² comparison is 9.005.
+it("keeps the intent fallback when whole mm² do not reproduce the reported row", () => {
+  // The measured 9,004,999.7 mm² prints as 9.00. Whole mm² would print 9.01.
   const src = plan("grid 0 room at (0,0) size 1000x9004.9997 uses bedroom");
   expect(describe(src).rooms[0]?.area_m2).toBe(9);
   const band = { min: 9.005, max: 9.005, source: "brief" };
   const intent = { roomsInclude: [{ concept: "bedroom", areaM2: band }], totalAreaM2: band };
-  expect(validateIntent(src, intent).violations).toEqual([]);
-  expect(validateIntent(src.replace("9997", "9994"), intent).violations.map((v) => v.code)).toEqual([
+  expect(validateIntent(src, intent).violations.map((v) => v.code)).toEqual([
     "E_INTENT_ROOM_AREA",
     "E_INTENT_TOTAL_AREA",
   ]);
+  expect(validateIntent(src.replace("9004.9997", "9005"), intent).violations).toEqual([]);
+});
+
+it("rounds a wall deduction through hundredths but an untouched outline directly to tenths", () => {
+  // 4850 × 1700 = 8,245,000 mm². Converting to m² and back loses the exact tie.
+  const inset = ROUND.replaceAll("3000", "5150").replaceAll("3800", "2000");
+  const bare = plan("room at (0,0) size 4850x1700");
+  expect(describe(inset).schedule?.[0]?.net_area_m2).toBe(8.25);
+  expect(describe(bare).rooms[0]?.net_area_m2).toBe(8.25);
+  expect(compile(inset).svg).toContain(">8.3 m² net</text>");
+  expect(compile(inset.replace("schedule rooms net", "")).svg).toContain(">8.3 m²</text>");
+  expect(compile(bare).svg).toContain(">8.2 m²</text>");
+  const below = ROUND.replaceAll("3800", "3799");
+  expect(describe(below).schedule?.[0]?.net_area_m2).toBe(9.45);
+  expect(compile(below).svg).toContain(">9.5 m² net</text>");
+});
+
+it("keeps a custom renderer's net m² callback on the same side of the half", () => {
+  const element = { kind: "room" as const, id: "a", at: { x: 0, y: 0 }, size: { w: 3000, h: 4000 } };
+  const label = (m2: number) =>
+    renderer
+      .render(element, {
+        theme: DEFAULT_THEME,
+        sizes: renderSizes(undefined, 6000, 4000, 1),
+        bounds: { minX: 0, minY: 0, maxX: 6000, maxY: 4000 },
+        fmt: String,
+        netAreaOf: () => m2,
+      })
+      .flatMap((n) => (n.prim.t === "text" ? [n.prim.value] : []));
+  expect(label(8.244999)).toEqual(["8.2 m² net"]);
+  expect(label(8.245)).toEqual(["8.3 m² net"]);
+  expect(label(8.245001)).toEqual(["8.3 m² net"]);
 });
 
 it("rounds exact tenths ties identically across shapes, turns and reflections", () => {
@@ -100,18 +134,37 @@ it("rounds exact tenths ties identically across shapes, turns and reflections", 
   expect(c.svg.match(/>9\.5 m²<\/text>/g)).toHaveLength(3);
 });
 
-it("recovers the original digest by restoring only the former two-stage net rounding", () => {
-  const src = ROUND.replaceAll("3800", "3799");
-  // A 2700 × 3499 floor measures 9.4473 m². Its row rounds up and its stamp rounds down.
-  expect(describe(src).schedule?.[0]?.net_area_m2).toBe(9.45);
-  const old = "8aeb49e71f4ecfe4b5b28498248995caf10c3d21965bd858281bd0e07a8c787b";
+it("recovers the starting digest by restoring only the former outline rounding", () => {
+  const src = plan("room at (0,0) size 2500x3780");
+  const old = "964038924be2b9e9feb1813ece9aacd890251847411cc6b4ff67426d73865cdb";
   const api = { compile, describe, lint };
   expect(allStoreysDigestWithDiagnostics(api, src)).not.toBe(old);
   const restore: typeof compile = (source, opts) => {
     const out = compile(source, opts);
-    expect(out.svg).toContain(">9.4 m² net</text>");
-    const tenths = Math.round(Math.round((2700 * 3499) / 10_000) / 10);
-    return { ...out, svg: out.svg.replace(">9.4 m² net<", `>${tenths / 10} m² net<`) };
+    expect(out.svg).toContain(">9.5 m²</text>");
+    const former = ((2500 / 1000) * (3780 / 1000)).toFixed(1);
+    return { ...out, svg: out.svg.replace(">9.5 m²<", `>${former} m²<`) };
   };
   expect(allStoreysDigestWithDiagnostics({ ...api, compile: restore }, src)).toBe(old);
+});
+
+it("recovers the starting digest by putting the old hundredths back in the summary alone", () => {
+  const src = plan("room at (0,0) size 2500x3630");
+  const old = "c12e4fbced8d3e4411f7316b55c377232a665fd7e06a69283705faf6bae7a9af";
+  const api = { compile, describe, lint };
+  expect(allStoreysDigestWithDiagnostics(api, src)).not.toBe(old);
+  const restore: typeof describe = (source, opts) => {
+    const d = describe(source, opts);
+    expect(d.rooms).toHaveLength(1);
+    expect(d.rooms[0]).toMatchObject({ area_m2: 9.08, net_area_m2: 9.08 });
+    expect(d.totals).toMatchObject({ floor_area_m2: 9.08, net_floor_area_m2: 9.08 });
+    const former = Math.round(((2500 * 3630) / 1_000_000) * 100) / 100;
+    return {
+      ...d,
+      caption: d.caption.replaceAll("9.08 m²", `${former} m²`),
+      rooms: [{ ...d.rooms[0]!, area_m2: former, net_area_m2: former }],
+      totals: { ...d.totals, floor_area_m2: former, net_floor_area_m2: former },
+    };
+  };
+  expect(allStoreysDigestWithDiagnostics({ ...api, describe: restore }, src)).toBe(old);
 });
