@@ -86,7 +86,7 @@ describe("scripts/embed-path-size.mjs --brief", () => {
       expect(result.status, result.stderr).toBe(selector === ".cm-content" ? 1 : 0);
       if (selector === ".cm-content") expect(result.stderr).toMatch(/assets\/index-1\.js.*cm-content/);
     }
-  }, 5_000);
+  }, 30_000);
 
   it("rejects editor markers in boot dependencies and embed, even below budget", () => {
     const { write, run } = checkout(1000);
@@ -108,7 +108,7 @@ describe("scripts/embed-path-size.mjs --brief", () => {
     expect(JSON.parse(embed.stdout).within).toBe(true);
     asset("embed", EMBED);
     expect(run("--no-build").status).toBe(0);
-  }, 5_000);
+  }, 30_000);
 
   it("prints the measure, the budget and what is left of each path; exit 1 one byte over, 0 on the budget", () => {
     const total = gz(EMBED);

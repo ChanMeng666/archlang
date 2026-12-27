@@ -61,7 +61,8 @@
  *      vitest's default limit, or half or more of a limit it was given, as that one passes the limit on Windows
  *      (`scripts/slow-tests-reporter.mjs`, RM9.591, RM9.629).
  *   5. When a changed file is part of the built playground (`scripts/import-closure.mjs`, read off the imports):
- *      `size:embed`, CI's own measure of its three paths, which fails over a budget and warns under 500 bytes of headroom.
+ *      `size:embed` checks startup content and three path budgets. It fails on forbidden markers or a budget
+ *      overrun and warns under 500 bytes of headroom.
  *      It reuses a `dist/` recorded as built from this source: 7 s, else 36 s (2026-12, four cores; RM9.602).
  *      On a Node the playground's Vite cannot run on (18) it is left to CI, said in the plan and at the end, no failure.
  * Every step runs whatever the ones before it did, and the end names each that failed: a moved pin in the first
@@ -557,10 +558,11 @@ if (shipped !== undefined && unsizedNote === undefined) {
   // The record of `dist/` holds `src/` and the build's config, not the packages it was built with.
   const packages = changed.some((f) => f === "package.json" || f === "package-lock.json");
   steps.push({
-    name: `size:embed (the playground's three paths against their budgets; it holds ${shipped})`,
+    name: `size:embed (playground startup content and three path budgets; it holds ${shipped})`,
     cmd: "npm",
     args: ["run", "-s", "size:embed", "--", "--brief", ...(packages ? [] : ["--reuse-dist"])],
     onFail:
+      "A line naming a chunk and marker means that code must stay off the startup path. Remove the marker or load it on demand. " +
       "Over a budget: CI's startup-chunks test fails on the same numbers. Make the change smaller (`npm run size:estimate` compares " +
       "with the base in seconds, `npm run size:embed -- --no-build` lists the chunks); a raise is the owner's. " +
       "No sizes above: the build failed, and `dist/` may be gone until `npm run build` passes.",

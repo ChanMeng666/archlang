@@ -1137,7 +1137,7 @@ export const FIRST_SECS = 1.5;
 /**
  * What the gate would run, as a pure function of the change set. `related` is the import-distance order
  * (`nearestTests`), `files` the tracked and untracked files, `gone` the paths the branch deleted or renamed
- * away (only the text guards read them). `mine` is the subset of `changed` this branch wrote itself, when it
+ * away (read by the text guards and release compatibility check). `mine` is the subset of `changed` this branch wrote itself, when it
  * also merges another branch (a train head); all of `changed` otherwise. Two parts:
  *   - capped by `max` (`--max`), together and in this order: the changed test files, the branch's own (`mine`)
  *     first, the directory-scanning guards an `examples/` or `docs/**\/*.md` change wakes, then the nearest
@@ -1145,9 +1145,10 @@ export const FIRST_SECS = 1.5;
  *   - beyond `max`: the always-run and triggered text guards, the tests `WAKE_RULES` wakes, named tests, tree
  *     scanners, corpus pins and the 3D package's pins (`pins3d`). Each rule has its own budget so a full scanner list leaves room for corpus pins.
  * A test `WAKE_RULES` wakes is only ever added: it leaves every other pick in place, and lengthens the gate.
- * Last, the hand-written expectations (`handTests`), which displace nothing either: each changed module's own tests
+ * Then the hand-written expectations (`handTests`), which displace nothing either: each changed module's own tests
  * first of all (`OWN_SECS`), the others within `handSecs`. Those that do not fit are `unrun`, and the 3D pins
  * that do not fit theirs `unrun3d`, for `check:quick` to name.
+ * Finally, release compatibility runs for changes to the core type entry graph or the test's imports, beyond all caps.
  * Returns `{ own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d }`; each extra is
  * `{ file, why, rule }`; `first` is the cheap whole-tree and text guards, which `check:quick` runs before the rest.
  */
@@ -1219,16 +1220,18 @@ export function planTests({
     if (fits || g.own) addExtras("handTests", [g]);
     else unrun.push(g);
   }
-  // checkPublicTypes reads the root entry as TypeScript, including type-only imports and re-exports.
+  // checkPublicTypes opens src/index.ts directly. The test also imports the MCP server and error
+  // catalogue. Follow both graphs, including type-only imports and re-exports.
   // Add it after the capped picks so the usual test batch pays for it without displacing another test.
   const compat = "test/release-compat.test.ts";
   const sources = [...changed, ...gone].filter((f) => f.endsWith(".ts") && !TEST_DIRS.test(f));
   if (sources.length && files.includes(compat) && !capped.includes(compat) && !extras.some((e) => e.file === compat)) {
-    const entry = resolveSpec(ROOT, compat, "@chanmeng666/archlang");
+    const entry = "src/index.ts";
     const goneSet = gone.length ? new Set(gone) : null;
-    const reachable = guardClosure(ROOT, entry, goneSet);
-    const by = sources.find((f) => f === entry || reachable.has(f));
-    if (by) addExtras("wakeRules", [{ file: compat, why: `public types reach ${by}` }]);
+    const core = guardClosure(ROOT, entry, goneSet);
+    const imports = guardClosure(ROOT, compat, goneSet);
+    const by = sources.find((f) => f === entry || core.has(f) || imports.has(f));
+    if (by) addExtras("wakeRules", [{ file: compat, why: `release compatibility reads ${by}` }]);
   }
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||

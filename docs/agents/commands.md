@@ -6,9 +6,10 @@ index of what the names and headers don't say.
 ## Non-obvious scripts
 
 - `npm run check:quick` (`scripts/check-quick.mjs`, selection in `scripts/gate-select.mjs`) gates local pushes.
+  See the script header for the full list.
   It refuses uncommitted merges, unstaged new files, tool versions off lock, concurrent `docs:build`
   or stale `dist/` (run `npm run build`). For a merged train head, pass the printed `--base`.
-  It runs `release-compat` for .ts changes reachable from the core entry, `size:embed` for playground inputs
+  It runs `release-compat` for `.ts` files the core entry or test reaches, `size:embed` for playground inputs
   and 3D pins for core geometry and 3D `src/`. CI's alone: guards that scan a folder no selection rule reads,
   `typecheck:all`, slow corpus pins (`rendered-theme`; `keep-byte-identity` but for the catalogue): a quick pass
   is never merge evidence. Commit and push only after reading `check:quick EXIT=0` on the exact tree you

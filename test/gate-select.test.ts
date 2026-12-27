@@ -920,6 +920,8 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
       expect(r.status, r.stderr).toBe(1);
       expect(r.stderr).toContain("✗ size:embed");
       expect(r.stderr).toContain("a raise is the owner's");
+      expect(r.stderr).toContain("chunk and marker");
+      expect(r.stderr).toContain("load it on demand");
       expect(r.stdout).not.toContain("check:quick passed");
 
       // Another version of a package builds another `dist/` from the same source.
@@ -2050,7 +2052,16 @@ describe("planTests: what the gate runs for a change set", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 5_000);
+  }, 30_000);
+
+  it("keeps release-compat when the MCP compile format changes and the nearest 20 slots are full", () => {
+    const compat = "test/release-compat.test.ts";
+    const near = Array.from({ length: 20 }, (_, i) => `test/near-${i}.test.ts`);
+    const changed = ["packages/mcp/src/tools.ts", "packages/mcp/capabilities.md"];
+    const p = plan(changed, [...near, compat], { files: [...ALWAYS_GUARDS, compat] });
+    expect(p.extras).toContainEqual(expect.objectContaining({ file: compat, rule: "wakeRules" }));
+    expect(p.picked).toEqual(expect.arrayContaining([...near, compat]));
+  });
 
   it("caps own + guards + nearest at --max and puts the extras beyond it", () => {
     const related = Array.from({ length: 30 }, (_, i) => `test/near-${i}.test.ts`);

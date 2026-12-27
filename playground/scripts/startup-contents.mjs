@@ -92,6 +92,8 @@ export function startupViolation(dist, walk, paths, boot = bootImports(walk)) {
       for (const marker of markers) forbidden.get(file).add(marker);
     }
   }
+  // Card NR.10: the compile path neither raises nor carries an intent violation's code; their
+  // fixes are a table off it (src/error-catalog-fixes-intent.ts, test/compile-path-intent.test.ts).
   forbid([paths.compiler], ["E_INTENT_"]);
   forbid(first, [LINT_ONLY, ...PRESS_ONLY.map((row) => row[2])]);
   for (const [, marker, , scope] of SENTINELS) forbid(scopes[scope], [marker]);

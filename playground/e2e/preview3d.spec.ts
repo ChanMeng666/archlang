@@ -2299,8 +2299,6 @@ test.describe("startup chunks", () => {
     expect(JSON.stringify(built!.describe!(BEDROOM, { noCache: true })), "the built describe is the core's").toBe(
       JSON.stringify((core as unknown as { describe: Facts }).describe(BEDROOM, { noCache: true })),
     );
-    // Card NR.10: the compile path neither raises nor carries an intent violation's code; their
-    // fixes are a table off it (src/error-catalog-fixes-intent.ts, test/compile-path-intent.test.ts).
     // The embed (embed.html, the iframe other pages show): it imports the core statically
     // (embed.ts), so it walks into the compiler the way index.html's preload does.
     const embedPath = embedWalk();
