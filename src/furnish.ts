@@ -4,16 +4,16 @@
  *
  * A source-to-source stage outside `compile()`. For each room it reads the use from
  * {@link roomUses}, looks the use up in {@link FURNISH_TABLE}, and writes the pieces as
- * ordinary `furniture` statements in the two relative forms the compiler resolves:
- * `against wall … offset …` for a services fixture, `in <room> anchor …` with an explicit
- * `size` and `rotate` for a free-standing piece. It never writes `at (x,y)`.
+ * ordinary relative `furniture` statements. A services fixture names its wall, or, without
+ * a writable wall id, its room edge for a kitchen run and an anchor otherwise. A free-standing
+ * piece has an anchor, explicit `size` and `rotate`. It never writes `at (x,y)`.
  *
  * **Fill only.** A room that holds any furniture is not touched; when it lacks a piece its
  * use requires, the missing words are named in `unresolved`. Whether a piece is in a room is
  * read off the room's shape, never its bounding box. A room whose use is unknown, or has no
  * row in the table, gets no piece and is named in `unresolved` ({@link roomsByFill}). A circle, or a
  * polygon with a slanted edge, is reported there too and left as it is: a position is never derived
- * from a bounding box. A rectilinear polygon is furnished through the same two forms, so only where
+ * from a bounding box. A rectilinear polygon is furnished through the same forms, so only where
  * they can say: on the ring's extreme runs and its corners, the positions `anchor` resolves
  * (the design: the G10 addendum of 2026-11-02). A notch edge has no word, and takes no piece.
  *
@@ -64,7 +64,7 @@ import {
   type RectEdge,
   rotateForBackEdge,
 } from "./fixture-orientation.js";
-import { ownAllowance } from "./analyze/column-parts.js";
+import { ownAllowance, type TakeSteps } from "./analyze/column-parts.js";
 import { intoColumn } from "./analyze/column-inside.js";
 import { defaultFootprint } from "./fixtures-catalog.js";
 import { frontClearanceMm } from "./fixtures-catalog-facts.js";
@@ -152,6 +152,8 @@ const DETAIL: Readonly<Record<string, Detail>> = {
   fridge: { run: true, tall: true },
   shower: { tall: true },
 };
+
+const hasRun = (use: UseKind): boolean => (FURNISH_TABLE[use] ?? []).some((i) => DETAIL[i.category]?.run);
 
 /** Does `item`, tried as `category`, spill ({@link Detail.spill})? Only a required piece does. */
 const spills = (item: FurnishItem, category: string = item.category): boolean =>
@@ -510,7 +512,13 @@ export function furnishStage(
     runs.push(block);
     const ir = st.ir;
     const walls = ir.walls;
-    const segs = walls.flatMap((w) => segmentsOfWall(w));
+    // A wall id that also names another wall's category is ambiguous for `against wall`.
+    const names = new Map<string, RWall | null>();
+    const segs = walls.flatMap((w) => {
+      names.set(w.id, names.has(w.id) ? null : w);
+      if (w.category !== w.id) names.set(w.category, null);
+      return segmentsOfWall(w);
+    });
     const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
     const openings = ir.elements.filter((e): e is ROpening => e.kind === "opening");
     /** The walls and doorways a WC's sides are measured against, as `W_WC_SIDE_CLEARANCE` reads them. */
@@ -535,6 +543,7 @@ export function furnishStage(
     const passages = [...doors, ...openings];
     const { parts } = floorColumns(lintCtx);
     const take = ownAllowance();
+    const takeBacking = ownAllowance();
     /** Is the piece off every column, and its front not closed by one, as `W_FURNITURE_OVERLAP` and
      *  `W_FURN_CLEARANCE` read them (RM9.491)? Past the storey's allowance the compile check alone judges it. */
     const offColumns = (p: Placed): boolean => {
@@ -580,6 +589,7 @@ export function furnishStage(
         new Site(
           room,
           walls,
+          names,
           segs,
           passages,
           doors,
@@ -589,6 +599,7 @@ export function furnishStage(
           stairs,
           gaps,
           windows,
+          uses.some(hasRun) ? takeBacking : null,
           zone,
         );
       const site = siteOf(null);
@@ -606,20 +617,12 @@ export function furnishStage(
         accept(room, uses, set);
         return true;
       };
-      /**
-       * Why no position was found for `use`'s required `item`. An unnamed wall still takes a
-       * piece in the anchored form, so a wall with no `id=` is a reason only for a use whose
-       * pieces stand in a run ({@link Detail.run}): "next to the piece before" is written
-       * `against wall … offset` alone, and an anchored piece has no run beside it.
-       */
       const nowhere = (item: FurnishItem, use: UseKind): string =>
         site.walled === 0 && item.place !== "centre"
           ? `${said(room)} has no wall behind any of its edges to stand the required \`${item.category}\` against`
           : `no position for the ${item.category === "counter" ? `worktop (\`counter\`, ${(item.sizes ?? []).map(([a]) => a).join(", ")} mm along)` : `required \`${item.category}\``} in ${said(room)} clears its walls, its doors${site.nearStair ? ", its stair" : ""}${site.nearGap ? ", the voids and shafts on its floor" : ""} and the pieces before it${
-              site.named === 0 &&
-              item.place === "wall" &&
-              (FURNISH_TABLE[use] ?? []).some((i) => DETAIL[i.category]?.run === true)
-                ? unnamedWalls(site, use)
+              site.hasUnnamed && item.place === "wall" && hasRun(use)
+                ? `. The ${use} run needs space for the pieces side by side. Each piece needs solid wall of one thickness across its full width, clear of any \`open between\``
                 : ""
             }`;
       /** The uses left out of a room that was furnished: each is reported, never scattered. */
@@ -1379,8 +1382,10 @@ interface Placed {
   edge: RectEdge | null;
   /** Anchored to the middle of `edge`, so a `front` piece can share the anchor. */
   middle: boolean;
-  /** Written `against wall`. */
+  /** Written with an offset from a wall or a room edge. */
   against: boolean;
+  /** Backed by the wall across this span, whose face may differ from the rest of the edge. */
+  onRoomEdge?: boolean;
   /** Its run along `edge`, and its depth off the wall face. */
   lo: number;
   hi: number;
@@ -1409,6 +1414,8 @@ interface Edge {
     from: number;
     sign: 1 | -1;
   } | null;
+  /** A kitchen can name the edge when a wall on it has no writable id. */
+  backing: RunBacking | null;
   /** The clear run along the edge, between the faces of the two walls it meets. */
   lo: number;
   hi: number;
@@ -1441,14 +1448,7 @@ class Site {
   private readonly faceOf: (run: EdgeLine, edge: RectEdge) => number | null;
   /** How many of the four edges have a wall behind them. */
   readonly walled: number;
-  /** How many of those walls a statement can name: an authored `id=` no other wall shares. */
-  readonly named: number;
-  /** Each edge with a wall behind it that a `walls from rooms` statement derived, in the order the
-   *  stage tries the edges ({@link Site.edges}), with that wall and how many doors and openings
-   *  stand on the edge. No statement can name such a wall: it has no author-facing id (ADR 0028 §3). */
-  readonly derived: ReadonlyArray<{ edge: RectEdge; wall: RWall; doors: number }>;
-  /** How many of its edges have an authored wall behind them (one the source writes). */
-  readonly handWritten: number;
+  readonly hasUnnamed: boolean;
   /** Does a flight or a landing claim some of this room's floor? */
   readonly nearStair: boolean;
   /** Does a void or a shaft take some of this room's floor? */
@@ -1457,6 +1457,7 @@ class Site {
   constructor(
     private readonly room: RRoom,
     walls: RWall[],
+    names: WallNames,
     segs: WallSegment[],
     private readonly passages: ReadonlyArray<RDoor | ROpening>,
     private readonly doors: readonly RDoor[],
@@ -1471,6 +1472,7 @@ class Site {
     /** The rest of this storey's floor no piece stands on ({@link floorGaps}). */
     private readonly gaps: readonly BBox[],
     windows: readonly RWindow[],
+    takeBacking: TakeSteps | null,
     /** When set, a piece also keeps every WC's access zone clear (`wcZoneClear`), these the walls
      *  that end a zone; `null` reads the room as the stage always has (CV-F1). */
     private readonly zone: ClearWorld | null = null,
@@ -1556,7 +1558,18 @@ class Site {
         edge,
         horizontal,
         seg,
-        ref: seg ? wallRef(seg, walls, edge) : null,
+        ref: seg ? wallRef(seg, names, edge) : null,
+        backing: seg && takeBacking
+          ? runBacking(
+              run ?? {
+                vertical: !horizontal,
+                c: edge === "top" ? rect.y : edge === "bottom" ? y1 : edge === "left" ? rect.x : x1,
+                lo: horizontal ? rect.x : rect.y,
+                hi: horizontal ? x1 : y1,
+              },
+              edge, walls, names, takeBacking,
+            )
+          : null,
         lo,
         hi,
         segLo: Math.max(lo, Math.min(a, b)),
@@ -1569,7 +1582,7 @@ class Site {
     // Walls with no door first, then with no window, then the longer; the fixed order breaks a tie.
     this.all = all;
     this.walled = all.filter((e) => e.seg !== null).length;
-    this.named = all.filter((e) => e.ref !== null).length;
+    this.hasUnnamed = all.some((e) => e.seg && (!e.ref || e.backing));
     this.edges = all
       .filter((e) => e.seg !== null)
       .map((e, i) => ({ e, i }))
@@ -1581,11 +1594,6 @@ class Site {
           p.i - q.i,
       )
       .map((p) => p.e);
-    const behind = this.edges.map((e) => ({ e, wall: walls.find((w) => w.id === e.seg!.wallId) }));
-    this.derived = behind.flatMap(({ e, wall }) =>
-      wall?._derived !== undefined ? [{ edge: e.edge, wall, doors: e.doors }] : [],
-    );
-    this.handWritten = behind.filter(({ wall }) => wall !== undefined && wall._derived === undefined).length;
   }
 
   /**
@@ -1603,6 +1611,7 @@ class Site {
     prefer: readonly FurnishItem[] = [],
   ): Placed[] {
     const out: Placed[] = [];
+    const run = hasRun(use);
     for (const category of [item.category, ...(item.or ?? [])]) {
       const detail = DETAIL[category] ?? {};
       for (const [along, depth] of footprints(category, item)) {
@@ -1632,10 +1641,10 @@ class Site {
             : undefined;
           const next = mate?.against ? this.edges.find((x) => x.edge === mate.edge) : undefined;
           if (mate) {
-            // Only `against wall … offset` can say "next to it": an anchored mate has no run.
+            // Either offset form can place a neighbour in the same run.
             if (next) {
-              offer(this.against(item, category, next, mate.hi + along / 2, along, depth), true);
-              offer(this.against(item, category, next, mate.lo - along / 2, along, depth), true);
+              offer(this.against(item, category, next, run, mate.hi + along / 2, along, depth), true);
+              offer(this.against(item, category, next, run, mate.lo - along / 2, along, depth), true);
             }
           }
           if (mate && spills(item, category)) {
@@ -1644,8 +1653,8 @@ class Site {
           }
           if (!mate || spills(item, category)) {
             const at = (e: Edge, slot: 0 | 1 | 2): void => {
-              // A wall no statement can name: the fixture is written in the anchored form.
-              if (item.place !== "wall" || !e.ref) {
+              // A fixture outside a run keeps its anchor when the wall has no writable id.
+              if (item.place !== "wall" || (!e.ref && !run)) {
                 offer(this.anchored(item, category, e, slot, along, depth, 0), true);
                 return;
               }
@@ -1653,8 +1662,10 @@ class Site {
               // side face (`W_WC_SIDE_CLEARANCE`, PS2.11a), so the stage never proposes a pan the
               // never-worse law would refuse for that alone.
               const off = isWc(category) ? Math.max(along / 2, WC_SIDE_MM) : along / 2;
-              const c = slot === 0 ? e.segLo + off : slot === 2 ? e.segHi - off : (e.segLo + e.segHi) / 2;
-              offer(this.against(item, category, e, c, along, depth), true);
+              const lo = run && e.backing ? Math.max(e.lo, e.backing.lo) : e.segLo;
+              const hi = run && e.backing ? Math.min(e.hi, e.backing.hi) : e.segHi;
+              const c = slot === 0 ? lo + off : slot === 2 ? hi - off : (lo + hi) / 2;
+              offer(this.against(item, category, e, run, c, along, depth), true);
             };
             // A `middle` piece tries the middle of every wall before any corner.
             if (detail.middle) for (const e of this.edges) at(e, 1);
@@ -1689,10 +1700,11 @@ class Site {
    * Filtered by {@link fits} and, for a tall piece, by {@link glazed} as {@link candidates}
    * filters; a piece under a window is offered after every other. At most
    * `2 × (approaches + 2 × placed)` positions per wall, per word and footprint. Only the
-   * set search ({@link wetSet}) asks for these, so the piece-by-piece run is as it was.
+   * set search ({@link wetSet}) and the hob-first layout ask for these.
    */
   abutting(item: FurnishItem, use: UseKind, placed: readonly Placed[]): Placed[] {
     if (item.place !== "wall") return [];
+    const run = hasRun(use);
     const ends: BBox[] = [
       ...placed.flatMap((q) => (q.strip ? [q.rect, q.strip] : [q.rect])),
       ...this.passages.flatMap((d) => {
@@ -1706,13 +1718,13 @@ class Site {
     for (const category of [item.category, ...(item.or ?? [])])
       for (const [along, depth] of footprints(category, item))
         for (const e of this.edges) {
-          if (!e.ref) continue;
+          if (!e.ref && !(run && e.backing)) continue;
           const at = ends.flatMap((o) => {
             const [lo, hi] = e.horizontal ? [o.x, o.x + o.w] : [o.y, o.y + o.h];
             return [lo - along / 2, hi + along / 2];
           });
           for (const centre of [...new Set(at)].sort((a, b) => a - b)) {
-            const made = this.against(item, category, e, centre, along, depth);
+            const made = this.against(item, category, e, run, centre, along, depth);
             if (!made) continue;
             const p: Placed = { ...made, use };
             if (!this.fits(p, placed)) continue;
@@ -1742,35 +1754,45 @@ class Site {
     });
   }
 
-  /** `against wall <id> offset <mm>`: a services fixture centred at `c` along the edge. */
+  /** A services fixture centred at `c` along the edge, preferring a writable wall id. */
   private against(
     item: FurnishItem,
     category: string,
     e: Edge,
+    run: boolean,
     c: number,
     along: number,
     depth: number,
   ): Unowned | null {
-    const ref = e.ref;
-    if (!ref || !e.seg) return null;
-    const offset = Math.round((c - ref.from) * ref.sign);
-    const centre = ref.from + offset * ref.sign;
-    if (centre - along / 2 < e.segLo - EPS || centre + along / 2 > e.segHi + EPS) return null;
-    const line = e.horizontal ? e.seg.a.y : e.seg.a.x;
+    const backing = run ? e.backing : null;
+    const support = backing ? backing.at(c, along) : e;
+    if (!support?.seg) return null;
+    const { seg, ref } = support;
+    if (!ref && !backing) return null;
+    const from = ref?.from ?? backing!.from;
+    const sign = ref?.sign ?? 1;
+    const offset = Math.round((c - from) * sign);
+    const centre = from + offset * sign;
+    const lo = backing ? e.lo : e.segLo;
+    const hi = backing ? e.hi : e.segHi;
+    if (centre - along / 2 < lo - EPS || centre + along / 2 > hi + EPS) return null;
+    const line = e.horizontal ? seg.a.y : seg.a.x;
     const inward = e.edge === "top" || e.edge === "left" ? 1 : -1;
-    const near = line + (inward * e.seg.thickness) / 2;
+    const near = line + (inward * seg.thickness) / 2;
     const rect = this.rectAt(e, centre - along / 2, inward > 0 ? near : near - depth, along, depth);
     // A footprint other than the catalogue's is written out (a 400 mm worktop module); the
     // catalogue's own is not, so every statement that used it reads as it always did.
     const fp = defaultFootprint(category);
     const sized =
       fp && (fp.along !== along || fp.depth !== depth) ? ` size ${fmtSource(along)}x${fmtSource(depth)}` : "";
-    const text = [
-      `furniture ${category} against wall ${ref.id}`,
-      ...(ref.segment !== null ? [`segment ${ref.segment}`] : []),
-      `offset ${fmtSource(offset)} side ${ref.side}${sized} in ${this.room.id}`,
-    ].join(" ");
-    return this.piece(item, category, text, rect, e.edge, false, true, centre - along / 2, along, depth);
+    const target = ref
+      ? `wall ${ref.id}${ref.segment === null ? "" : ` segment ${ref.segment}`}`
+      : `${this.room.id}.${e.edge}`;
+    const side = ref ? ` side ${ref.side}` : "";
+    const text = `furniture ${category} against ${target} offset ${fmtSource(offset)}${side}${sized} in ${this.room.id}`;
+    const piece = this.piece(item, category, text, rect, e.edge, false, true, centre - along / 2, along, depth);
+    if (!ref) piece.onRoomEdge = true;
+    return piece;
   }
 
   /** `in <room> anchor <corner or edge> flush [inset]`: slot 0/2 are the corners, 1 the middle. */
@@ -1872,15 +1894,24 @@ class Site {
   private fits(p: Placed, placed: readonly Placed[]): boolean {
     const c = this.clear;
     const { ring, bands } = this;
+    // The run scan checked the actual face over this piece. A thicker wall farther along the
+    // same edge must not push the piece off that face.
+    const back = p.onRoomEdge ? p.edge : null;
     const inside = (r: BBox): boolean =>
       ring
         ? rectInRing(r, ring) && !bands.some((b) => rectsOverlap(b, r))
-        : r.x >= c.x0 - EPS && r.y >= c.y0 - EPS && r.x + r.w <= c.x1 + EPS && r.y + r.h <= c.y1 + EPS;
+        : (back === "left" || r.x >= c.x0 - EPS) &&
+          (back === "top" || r.y >= c.y0 - EPS) &&
+          (back === "right" || r.x + r.w <= c.x1 + EPS) &&
+          (back === "bottom" || r.y + r.h <= c.y1 + EPS);
     if (p.rect.w <= 0 || p.rect.h <= 0 || !inside(p.rect) || (p.strip && !inside(p.strip))) return false;
     const taken = (z: BBox): boolean => rectsOverlap(z, p.rect) || (p.strip !== null && rectsOverlap(z, p.strip));
     if (this.stairs.some(taken) || this.gaps.some(taken) || !this.offColumns(p)) return false;
     const behind = p.item.place === "front" ? placed[placed.length - 1] : undefined;
     for (const q of placed) {
+      // The general 1 mm collision tolerance cannot make a short run fit.
+      if ((p.onRoomEdge || q.onRoomEdge) && p.edge === q.edge && p.against && q.against &&
+          Math.min(p.hi, q.hi) > Math.max(p.lo, q.lo)) return false;
       if (rectsOverlap(p.rect, q.rect)) return false;
       if (q !== behind && q.strip && rectsOverlap(p.rect, q.strip)) return false;
       if (p.strip && rectsOverlap(p.strip, q.rect)) return false;
@@ -1934,56 +1965,84 @@ function clearRun(
   return run.vertical ? [cut(run.lo, "top"), cut(run.hi, "bottom")] : [cut(run.lo, "left"), cut(run.hi, "right")];
 }
 
-/**
- * Why a room whose walls no statement can name takes no `use` run, and what to write (cards SR4b.4,
- * SR4b.10). A run is written `against wall <id> … offset` alone. Behind hand-written walls the
- * remedy is an `id=` on one. A wall `walls from rooms` derived has no name to write (ADR 0028 §3),
- * so there the remedy is the same wall typed by the rooms (`wall id=… between <A> and <B>` for a
- * partition, `around [<rooms>]` for the outline), which takes over the span the statement derived.
- *
- * The note quotes one such wall, as resolved (category, thickness, status): the first, in the order
- * the stage tries the room's edges (a wall with no door first, then one with no window, then the
- * longer), whose edge holds none of the room's doors or openings, or, when every edge holds one,
- * the first in that order. It never quotes a partition an `open between` voids, as an authored wall
- * on an open edge is refused (`E_WALL_BETWEEN_OPEN`), nor a courtyard's ring, which no `around`
- * writes (it refuses any hole). When every derived wall behind the room is one of those, the note
- * says why for each and quotes no wall; a hand-written wall behind the room is then named as the
- * remedy, as it is beside a quoted one.
- */
-function unnamedWalls(site: Site, use: UseKind): string {
-  const run = `the ${use} run stands its pieces side by side, which only \`against wall … offset\` can write`;
-  if (site.derived.length === 0)
-    return `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name: ${run}`;
-  const lead = `, and no wall behind it has a name for \`against wall\` to write: ${run}; \`walls from rooms\` names none of the walls it derives`;
-  const byHand = site.handWritten > 0 ? "give a wall written by hand an `id=`" : null;
-  /** Why no authored wall can be typed in this derived wall's place, or null when one can. */
-  const why = ({ wall }: Site["derived"][number]): string | null => {
-    const d = wall._derived!;
-    if (d.open !== undefined)
-      return "is opened by an `open between` (an authored wall there is refused, `E_WALL_BETWEEN_OPEN`)";
-    return d.ring === "inner" ? "is a courtyard's ring" : null;
-  };
-  const typeable = site.derived.filter((b) => why(b) === null);
-  const pick = typeable.find((b) => b.doors === 0) ?? typeable[0];
-  if (pick === undefined) {
-    const reasons = [...new Set(site.derived.map((b) => why(b)!))];
-    return `${lead}, and each one behind the room ${reasons.join(" or ")}${byHand ? `: ${byHand}` : ""}`;
-  }
-  const w = pick.wall;
-  const pair = w._derived!.between;
-  const head = `\`wall id=<name> ${w.category} thickness ${fmtSource(w.thickness)}${w.status !== undefined ? ` status ${w.status}` : ""}`;
-  const quoted =
-    pair !== undefined
-      ? `${head} between ${pair[0]} and ${pair[1]}\``
-      : `${head} around [<rooms>]\` listing every room the outline goes round`;
-  return `${lead}, so write the one behind the room's ${pick.edge} edge yourself, as ${quoted}, which takes over the span \`walls from rooms\` derived there${byHand ? `, or ${byHand}` : ""}`;
+interface RunBacking {
+  from: number;
+  lo: number;
+  hi: number;
+  at(centre: number, along: number): Pick<Edge, "seg" | "ref"> | null;
 }
 
+/**
+ * Project the walls once per edge, in increasing station order. As in placeAgainstEdge, even
+ * a short overlap with a nearby parallel wall, another thickness or an open partition rules
+ * the position out. Unlike the language, finish also requires continuous wall coverage.
+ * A wholly named edge keeps the original single-segment search.
+ */
+function runBacking(line: EdgeLine, edge: RectEdge, walls: RWall[], names: WallNames, take: TakeSteps): RunBacking | null {
+  const near: Array<{ lo: number; hi: number; seg: WallSegment; solid: boolean; ref: Edge["ref"] }> = [];
+  let lo = line.hi;
+  let hi = line.lo;
+  let unnamed = false;
+  if (!take(walls.length)) return null;
+  for (const w of walls) {
+    if (w.status === "demolish") continue;
+    if (!take(w.points.length)) return null;
+    for (const seg of segmentsOfWall(w)) {
+      if (seg.arc) continue;
+      const { a, b } = seg;
+      const c = line.vertical ? a.x : a.y;
+      if (c !== (line.vertical ? b.x : b.y) || Math.abs(c - line.c) > FIXTURE_WALL_TOL_MM) continue;
+      const x = line.vertical ? a.y : a.x;
+      const y = line.vertical ? b.y : b.x;
+      const start = Math.min(x, y);
+      const end = Math.max(x, y);
+      if (Math.min(end, line.hi) <= Math.max(start, line.lo)) continue;
+      const solid = c === line.c && w._derived?.open === undefined;
+      if (solid) {
+        lo = Math.min(lo, start);
+        hi = Math.max(hi, end);
+      }
+      const ref = w._idAuthored ? wallRef(seg, names, edge) : null;
+      if (!ref) unnamed = true;
+      near.push({ lo: start, hi: end, seg, solid, ref });
+    }
+  }
+  if (!unnamed || !take(near.length * Math.ceil(Math.log2(near.length + 1)))) return null;
+  near.sort((a, b) => a.lo - b.lo);
+  return {
+    from: line.lo,
+    lo,
+    hi,
+    at(c, along) {
+      const mid = line.lo + Math.round(c - line.lo);
+      const start = mid - along / 2;
+      const end = mid + along / 2;
+      if (start < line.lo || end > line.hi || !take(1 + near.length)) return null;
+      let reach = start;
+      let first: WallSegment | undefined;
+      let named: (typeof near)[number] | undefined;
+      let needsEdge = false;
+      for (const part of near) {
+        if (part.lo >= end) break;
+        if (part.hi <= start) continue;
+        first ??= part.seg;
+        if (!part.solid || part.lo > reach || part.seg.thickness !== first.thickness) return null;
+        if (!part.ref) needsEdge = true;
+        else if (part.lo <= start && part.hi >= end) named ??= part;
+        reach = Math.max(reach, part.hi);
+      }
+      if (!first || reach < end) return null;
+      return named ?? (needsEdge ? { seg: first, ref: null } : null);
+    },
+  };
+}
+
+type WallNames = ReadonlyMap<string, RWall | null>;
+
 /** How a statement in the plan body can name the wall behind `seg`, or null when it cannot. */
-function wallRef(seg: WallSegment, walls: readonly RWall[], edge: RectEdge): Edge["ref"] {
-  const wall = walls.find((w) => w.id === seg.wallId);
+function wallRef(seg: WallSegment, names: WallNames, edge: RectEdge): Edge["ref"] {
+  const wall = names.get(seg.wallId);
   if (wall?._idAuthored !== true || wall._instance !== undefined || !IDENT.test(wall.id)) return null;
-  if (walls.filter((w) => w.id === wall.id || w.category === wall.id).length !== 1) return null;
   const d = unit(sub(seg.b, seg.a));
   const left = normal(d);
   const inward =
@@ -1997,7 +2056,7 @@ function wallRef(seg: WallSegment, walls: readonly RWall[], edge: RectEdge): Edg
   const horizontal = edge === "top" || edge === "bottom";
   return {
     id: wall.id,
-    segment: segmentsOfWall(wall).length > 1 ? seg.index : null,
+    segment: wall.points.length > 2 ? seg.index : null,
     side: left.x * inward.x + left.y * inward.y > 0 ? "left" : "right",
     from: horizontal ? seg.a.x : seg.a.y,
     sign: (horizontal ? d.x : d.y) > 0 ? 1 : -1,
