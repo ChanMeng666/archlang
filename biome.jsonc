@@ -101,6 +101,13 @@
       "a11y": "off"
     }
   },
+  "overrides": [
+    {
+      // Keep these styles free of specificity warnings without promoting existing findings elsewhere.
+      "includes": ["playground/src/styles/*.css", "docs-site/public/arch-plan-demo.html"],
+      "linter": { "rules": { "style": { "noDescendingSpecificity": "error" } } }
+    }
+  ],
   "assist": {
     "actions": { "source": { "organizeImports": "off" } }
   }

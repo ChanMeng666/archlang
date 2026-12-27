@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The compiler now checks the codes for `keep` errors and warnings and intent violations against the diagnostic catalogue at build time. Their messages and JSON field order are unchanged.
+- In the repository only: Biome now rejects descending selector specificity in the playground stylesheets and the `<arch-plan>` demo. Their base styles now precede the more specific rules.
+
 ### Fixed
 
 - Plan JSON keeps fractional scales and accepts compound component and instance names such as `right-of` and `top-left`. It reports the JSON path for malformed scales, non-boolean `closed` or `centered`, a missing furniture dimension, misplaced door or sliding-panel fields, invalid furniture turns or lift heights, and the category `id` without an id prefix. Opening hints take a proposed `type` rename into account. Improved input validation.
