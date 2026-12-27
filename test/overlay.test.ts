@@ -75,13 +75,13 @@ describe("circulation overlay (opt-in render)", () => {
     }
   });
 
-  it("never answers compile() from the memo with a drawing no spoken words were handed to", async () => {
+  it("shares the public spoken SVG with the accessible Paths layer in the memo", async () => {
     const { compileWithWalks } = await import("../src/compile-walks.js");
     const src = example("two-storey.arch");
     const opts = { overlays: ["circulation" as const], accessible: true, annotate: true };
     const spoken = compile(src, { ...opts, noCache: true }).svg;
     clearCache();
-    expect(compileWithWalks(src, opts).svg).not.toBe(spoken);
+    expect(compileWithWalks(src, opts).svg).toBe(spoken);
     expect(compile(src, opts).svg).toBe(spoken);
   });
 

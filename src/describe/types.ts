@@ -794,8 +794,8 @@ export interface SheetSummary {
  *
  * Membership is by DECLARATION, never geometry (ADR 0005): a room is listed here because
  * it was written inside that `zone` block, not because the compiler decided it looks like
- * it belongs there. A zone has no geometric semantics at all — deleting every `zone`
- * wrapper from a plan leaves the drawing byte-identical.
+ * it belongs there. Removing zone wrappers preserves geometry and ids but can change
+ * the row order, room numbers and subtotals in the drawn schedules.
  *
  * **Nesting rolls up.** `rooms` lists the zone's own rooms *plus* every room in a zone
  * nested inside it, so `west` reports the whole west wing even when its rooms are written

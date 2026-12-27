@@ -89,10 +89,10 @@ author writes the overall measurement as a keep:
 keep fixed r.right at 8000
 ```
 
-The compiler places the rooms from their clear sizes and reports the difference. Checked on
-`main` with `keep fixed r.right at 8050` against the 4300 + 3700 rooms: `validate` reports
+The compiler places the rooms from their clear sizes and reports the difference. With
+`keep fixed r.right at 8050` against the 4300 + 3700 rooms, `validate` reports
 `W_KEEP_VIOLATED` "This keep holds the right edge of "R" at x 8050; it is at x 8000, 50 mm
-left of that. A keep moves nothing." So:
+left of that. Nothing in the plan was moved." So:
 
 - **The overall figure goes back to the author, with the residual.** The clear widths are what
   fixed the geometry. The keep is the cross-check and the one diagnostic. It does not say

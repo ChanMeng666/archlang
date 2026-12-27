@@ -3,6 +3,26 @@ import { describe as describePlan, describeLevel } from "archlang";
 import { adjacencyOmittedNote, renderDescribe } from "../src/describe-panel.js";
 import { overlappingCircles, upperCircles } from "../../test/helpers/analysis-meter-law.js";
 
+it("warns once about ground access on another storey, even with no entrance on the selected floor", () => {
+  const whole = describePlan(`plan "Two" {
+    level 0 { room at (0,0) size 3000x3000 }
+    level 2 { room at (0,0) size 5000x4000 }
+  }`);
+  expect(whole.ok).toBe(true);
+  const panel = { innerHTML: "" } as HTMLElement;
+  const lower = describeLevel(whole, 0);
+  renderDescribe(panel, lower, true, whole);
+  expect(panel.innerHTML).not.toContain("street or path check");
+  whole.levels![1]!.access.closed_ground_omitted = "budget";
+  renderDescribe(panel, lower, true, whole);
+  expect(panel.innerHTML).toContain("No way in from outside");
+  expect(panel.innerHTML.match(/Access on level 2: the street or path check/g)).toHaveLength(1);
+  expect(panel.innerHTML).toContain("even behind a barrier");
+  whole.levels![0]!.access.closed_ground_omitted = "budget";
+  renderDescribe(panel, lower, true, whole);
+  expect(panel.innerHTML).toContain("Access on level 0 and 1 other storey:");
+});
+
 describe("adjacencyOmittedNote", () => {
   it("states that adjacency was left out when the budget ran out", () => {
     const facts = describePlan(overlappingCircles(300));

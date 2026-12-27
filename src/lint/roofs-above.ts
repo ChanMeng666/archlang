@@ -13,6 +13,7 @@ import {
   withOwnRoofs,
   withWings,
 } from "../analyze/carried-roof.js";
+import { headroomCap } from "../analyze/headroom-cap.js";
 import { lowestPlaned, type StairArrival, stairsUnderRoof } from "../analyze/stair-headroom.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { currentSteps, MAX_EVAL_STEPS } from "../expr.js";
@@ -54,8 +55,9 @@ export const roofsAbove: RoofReader = (levels, plan) => {
   // Keep only the last arrivals table and its reading, local to this storey and this lint call.
   const stairsOn = (i: number, layers: RoofLayers | undefined): RoofsAbove["stairs"] => {
     let last: { arrivals: readonly StairArrival[]; result: ReturnType<RoofsAbove["stairs"]> } | undefined;
+    const cap = headroomCap(irs[i]!, i + 1 < irs.length);
     const underRoof = (arrivals: readonly StairArrival[], voids?: readonly RVoid[]) =>
-      stairsUnderRoof(irs[i]!, layers, arrivals, hasPlanes(i) ? irs.slice(0, i + 1) : undefined, voids);
+      stairsUnderRoof(irs[i]!, layers, arrivals, cap, hasPlanes(i) ? irs.slice(0, i + 1) : undefined, voids);
     return (arrivals, redrawn) => {
       if (redrawn) {
         const run = meterStorey(redrawn.steps, 0, () => underRoof(arrivals, redrawn.voids));

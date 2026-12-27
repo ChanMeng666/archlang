@@ -81,6 +81,23 @@ test.describe("the widget hydrates into a live compiler", { tag: "@prod" }, () =
   });
 });
 
+test("the reference fence opens, draws and describes level 2", async ({ page }) => {
+  await page.goto("/reference");
+  // Bring the lazy widget into view whether it is still showing its highlighted source or already live.
+  const pane = page.locator(".archlive, .archlive-fallback").filter({ hasText: "Loft study" });
+  await pane.scrollIntoViewIfNeeded();
+  const svg = pane.locator(".archlive-svg svg");
+  await expect(svg).toContainText("Loft study");
+  await expect(svg).not.toContainText("Entry hall");
+  await expect(pane.locator(".archlive-facts")).toHaveText("1 room · 0 doors · 0 windows · 20 m² (net)");
+  const open = pane.locator(".archlive-open");
+  await expect(open).toHaveAttribute("href", /&edit&level=2$/);
+  await open.focus();
+  await expect(open).toHaveAttribute("href", /#z=[^&]+&edit&level=2$/);
+  const hash = new URL((await open.getAttribute("href"))!).hash;
+  expect(await srcFromHash(hash)).toContain("Entry hall");
+});
+
 test.describe("the /examples gallery without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 

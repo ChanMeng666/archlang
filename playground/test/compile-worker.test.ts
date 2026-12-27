@@ -6,7 +6,7 @@
  * (the worker and the page draw byte-identical plans; typing into a big plan is never a long task).
  */
 import { readFileSync } from "node:fs";
-import { compile, describe, lint, type Scene, THEMES } from "archlang";
+import { compile, describe, lint, THEMES } from "archlang";
 import { afterEach, beforeAll, describe as suite, expect, it } from "vitest";
 import {
   type CompileRequest,
@@ -21,6 +21,7 @@ import {
   sceneFor,
 } from "../src/compile-worker.js";
 import { xmlText } from "../../src/text-safe.js";
+import { spokenCaption } from "../../test/helpers/spoken-caption.js";
 import { extractKnobs } from "../src/knobs.js";
 
 /**
@@ -164,7 +165,8 @@ suite("the first drawing does not wait for describe()", () => {
     expect(facts.paths?.svg).not.toBe(third?.svg);
 
     expect(jobReady(aloud)).toBe(true);
-    expect(desc()).toBe(xmlText(describe(src, { noCache: true, captionAreaBasis: true } as never).caption));
+    const summary = describe(src, { noCache: true, captionAreaBasis: true } as never);
+    expect(desc()).toBe(xmlText(spokenCaption(summary, summary.plan)));
 
     // Loaded now: one answer, whole, and nothing follows it.
     got.length = 0;
@@ -244,22 +246,6 @@ suite("the first drawing does not wait for describe()", () => {
   });
 });
 
-/**
- * An SVG without the words the library's `compile()` is handed for reading aloud and the page's is not (card
- * RM7.1, `src/describe/spoken.ts`): the `<desc>`'s sentence and a dimension's `aria-label`. The page's `<desc>`
- * is held by `embed-caption.test.ts`, the library's by `test/spoken-caption.test.ts` and `test/spoken-dims.test.ts`.
- */
-const unsaid = (svg: string) =>
-  svg
-    .replace(/<desc id="arch-desc">[^<]*<\/desc>/, '<desc id="arch-desc"/>')
-    .replace(/ role="img" aria-label="(?:Dimension|Radius|Diameter) [^"]*"/g, "");
-/** The same of a Scene, no download reading either: no `spoken` on a node, and the ways in cut from the caption. */
-const mute = ({ caption, ...scene }: Scene) => ({
-  ...scene,
-  caption: caption?.replace(/[;,] entrances? via [^).]*/, ""),
-  nodes: scene.nodes.map(({ spoken: _spoken, ...n }) => n),
-});
-
 suite("runCompileJob", () => {
   beforeAll(async () => {
     await loadDescribe(DESCRIBE_URL);
@@ -275,22 +261,18 @@ suite("runCompileJob", () => {
       ]) {
         const got = runCompileJob(r);
         const c = compile(source, compileOptionsFor(r));
-        // Byte for byte, but for the words of an accessible drawing (see `unsaid`).
-        const drawn = r.accessible ? unsaid : (svg: string) => svg;
-        expect(drawn(got.svg)).toBe(drawn(c.svg));
+        expect(got.svg).toBe(c.svg);
         expect(got.errors).toEqual(c.errors);
         expect(got.diagnostics).toEqual(c.diagnostics);
-        expect(got.pages?.map((p) => [p.level, p.name, drawn(p.svg)])).toEqual(
-          c.pages?.map((p) => [p.level, p.name, drawn(p.svg)]),
-        );
+        expect(got.pages?.map((p) => [p.level, p.name, p.svg])).toEqual(c.pages?.map((p) => [p.level, p.name, p.svg]));
         expect(got.whole).toEqual(describe(source, { noCache: true } as never));
         expect(got.lint).toEqual(
           r.lintProfile === null ? null : lint(source, { profile: r.lintProfile, noCache: true } as never),
         );
         if (r.paths) {
           const o = compile(source, { ...compileOptionsFor(r), overlays: ["circulation"] });
-          expect(got.paths && drawn(got.paths.svg)).toBe(drawn(o.svg));
-          expect(got.paths?.pages?.map((p) => drawn(p.svg))).toEqual(o.pages?.map((p) => drawn(p.svg)));
+          expect(got.paths?.svg).toBe(o.svg);
+          expect(got.paths?.pages?.map((p) => p.svg)).toEqual(o.pages?.map((p) => p.svg));
         } else expect(got.paths).toBeUndefined();
         // The knobs read the same from the pruned plan as from the whole parse.
         expect(extractKnobs(source, got.knobPlan)).toEqual(extractKnobs(source, c.ast));
@@ -298,9 +280,7 @@ suite("runCompileJob", () => {
         expect(got.gutter).toEqual(r.lintProfile === null ? undefined : compile(source, { noCache: true }).diagnostics);
         // A DXF/TXT download's Scene, compiled on demand, is the render's.
         const level = c.pages?.[c.pages.length - 1]?.level ?? null;
-        expect(mute(sceneFor(r, level) as Scene)).toEqual(
-          mute((level === null ? c.scene : c.pages!.find((p) => p.level === level)!.scene) as Scene),
-        );
+        expect(sceneFor(r, level)).toEqual(level === null ? c.scene : c.pages!.find((p) => p.level === level)!.scene);
       }
     }, 120_000);
   }
@@ -326,6 +306,65 @@ suite("runCompileJob", () => {
     expect(got.knobPlan).toBeUndefined();
     expect(got.gutter).toEqual(compile(BROKEN, { noCache: true }).diagnostics);
     expect(got.gutter!.length).toBeGreaterThan(0);
+  });
+});
+
+suite("local source spans in drawings with imports (RM9.240)", () => {
+  // Draw a library shape in every case. Verify the map the editor receives after
+  // structured cloning, against literal statements and expected ids in the importer.
+  function targets(body: string) {
+    const files = { "kit.arch": 'plan "Kit" { units mm component pin() { column id=peg at (0,0) size 300x300 } }' };
+    const source = `plan "Local" {
+  units mm
+  import "kit.arch": pin
+  ${body}
+  place pin() as external at (15000,0)
+}`;
+    const result = runCompileJob(req(source, { files }));
+    expect(result.errors).toEqual([]);
+    expect(result.svg).toContain('data-arch-id="external.peg"');
+    const spans = structuredClone(result.localSpans)?.get(null);
+    expect(spans?.has("external.peg")).toBe(false);
+    return (id: string, kind: string, statement: string) => {
+      const start = source.indexOf(statement);
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(spans?.get(id)).toBe(`${kind}:${start}:${start + statement.length}`);
+    };
+  }
+
+  it("points each strip room at its own declaration", () => {
+    const check = targets(`strip right at (0,0) gap 0 height 4000 {
+    room id=a size 3000
+    room id=b size 4000 label "Study"
+  }`);
+    check("a", "room", "room id=a size 3000");
+    check("b", "room", 'room id=b size 4000 label "Study"');
+  });
+
+  it("keeps both qualified ids of a local component, including a mirrored placement", () => {
+    const check = targets(`component pod() { room id=desk at (0,0) size 3000x2000 }
+  place pod() as west at (0,0)
+  place pod() as east at (9000,0) mirror x`);
+    check("west.desk", "room", "room id=desk at (0,0) size 3000x2000");
+    check("east.desk", "room", "room id=desk at (0,0) size 3000x2000");
+  });
+
+  it("points distinct automatic ids at the same statement in a for loop", () => {
+    const check = targets("for i in 0..2 { column at (i*2000,0) size 400x400 }");
+    check("column_1", "column", "column at (i*2000,0) size 400x400");
+    check("column_2", "column", "column at (i*2000,0) size 400x400");
+  });
+
+  it("maps named and anonymous openings to their open clauses inside walls", () => {
+    const check = targets(`room id=a at (0,0) size 4000x3000
+  room id=b at (4000,0) size 3000x3000
+  room id=c at (7000,0) size 3000x3000
+  walls from rooms exterior 200 partition 100 {
+    open id=pass between a and b width 1200
+    open between b and c width 900
+  }`);
+    check("pass", "opening", "open id=pass between a and b width 1200");
+    check("b|c:open", "opening", "open between b and c width 900");
   });
 });
 

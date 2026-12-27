@@ -175,7 +175,7 @@ export const optInFacts =
         } else top.stairs = readers.stairSteps(ir, readers.stairs([ir], 0)[0]);
       }
       // RM9.73: the clear-height bands under a declared lining, after the stairs, on each storey and the
-      // top (the lowest storey's, measured once). A storey with one above is capped at its clear height.
+      // top (the lowest storey's, measured once). The room and WoFlV readings share the storey caps.
       // RM9.75 (RM-D189): the WoFlV counted area of the same measurement, after the headroom.
       const wantHeadroom = opts.facts?.includes("headroom");
       const wantWoflv = opts.facts?.includes("woflv");

@@ -21,7 +21,7 @@ export const HOSTED_REFUSAL_FIXES: Readonly<Record<string, { cli: string; hosted
     hosted: "Wait a minute and retry, or compile where there is no limit, with the CLI or the stdio MCP server.",
   },
   E_PNG_DEPENDENCY: {
-    cli: "Install the optional dependency (`npm install @resvg/resvg-js`), or re-run with `--install` to fetch it automatically, or render to SVG/DXF (zero-dependency).",
+    cli: "For PDF run `npm install pdfkit`. For PNG run `npm install @resvg/resvg-js`. Or re-run with `--install` to fetch the required package automatically, or render to SVG/DXF (zero-dependency).",
     hosted: 'Call `compile` with `format` "svg". The hosted server has no PNG renderer.',
   },
   W_CJK_FONT_MISSING: {

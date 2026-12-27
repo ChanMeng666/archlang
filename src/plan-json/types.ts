@@ -544,7 +544,7 @@ export interface PlanJson {
   /**
    * The `walls from rooms` statement (ADR 0028 §3), as written: present only on a plan that
    * has one. The walls it derives are NOT in `walls` (they have no author-facing id); a
-   * consumer that needs them reads `describe().derived_walls` or re-derives them.
+   * consumer that needs their drawn pieces reads `describe(source, { facts: ["walls"] }).walls`.
    */
   walls_from_rooms?: WallsFromRoomsJson;
   openings: OpeningJson[];

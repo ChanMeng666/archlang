@@ -39,7 +39,7 @@ export interface StairUnderPlainRoof {
   roof: { roof: RRoof; from: number; onto: number; unlined: boolean };
   /** The least height along the head's edge, mm above this storey's floor; 0 where the roof is below it. */
   headUnderRoof: number;
-  /** {@link headUnderRoof} capped at the storey's clear height. */
+  /** {@link headUnderRoof} limited by the storey's headroom cap. */
   head: number;
   /** The least over the flights and landings, capped as {@link head} is. */
   flight: number;

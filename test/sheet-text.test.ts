@@ -522,9 +522,9 @@ ${entries}
         .filter((x) => x.code === "W_ANNOTATION_OVERLAP")
         .map((x) => x.message),
     ).toEqual([
-      'The radius call-out R3000.5 that `dims auto overall` draws from the arc\'s centre is printed over the area figure (26.4 m² net) of "Pavilion", so the two overprint each other on the drawing.',
+      'The radius call-out R3000.5 mm is printed over the area figure (26.4 m² net) of "Pavilion".',
       // Card SR7.74c: the call-out's line, from the centre to the arc, runs through the pinned label too.
-      'The line of the radius call-out R3000.5 that `dims auto overall` draws from the arc\'s centre runs through the name "Pavilion" and the area figure (26.4 m² net) of "Pavilion", so they overprint each other on the drawing.',
+      'The line of the radius call-out R3000.5 mm runs through the name "Pavilion" and the area figure (26.4 m² net) of "Pavilion".',
     ]);
   });
 

@@ -77,9 +77,7 @@ suite("a chain's line through a piece", () => {
   const ds = lineReports(TERRACE(3400));
 
   it("reports the overall chain's line through the table, naming the piece and its id", () => {
-    expect(ds.map((d) => d.message)).toEqual([
-      "The dimension line of the figure 4200 of a `dims auto overall` chain runs through the outdoor table, so they overprint each other on the drawing.",
-    ]);
+    expect(ds.map((d) => d.message)).toEqual(["The dimension line for 4200 mm runs through the outdoor table."]);
     expect(ds[0]!.hints).toEqual([
       "A chain's dimension line runs outside the building's outer faces, the whole length of its span. Move the outdoor table (`t`) clear of that line.",
     ]);
@@ -145,7 +143,7 @@ suite("a curve call-out's line through a room's label (card SR7.74c)", () => {
   it("reports the R leader through the pinned label, beside the figure's own report, naming both texts", () => {
     const ds = calloutReports(pinned);
     expect(ds.map((d) => d.message)).toEqual([
-      'The line of the radius call-out R3000 that `dims auto overall` draws from the arc\'s centre runs through the name "Pavilion" and the area figure (26.4 m²) of "Pavilion", so they overprint each other on the drawing.',
+      'The line of the radius call-out R3000 mm runs through the name "Pavilion" and the area figure (26.4 m²) of "Pavilion".',
     ]);
     expect(ds[0]!.hints).toEqual([
       "The `R` call-out's line runs from the arc's centre to the arc's midpoint. Move the `label \"Pavilion\" at (x,y)` point of room `r_pav` clear of it.",
@@ -163,7 +161,7 @@ suite("a curve call-out's line through a room's label (card SR7.74c)", () => {
     const [name] = labelInks(unpinned);
     expect(enters(phi.line, [name!.rect])).toBe(true);
     expect(calloutReports(unpinned).map((d) => d.message)).toEqual([
-      'The line of the diameter call-out φ6000 that `dims auto overall` draws across the circle runs through the name "Pavilion", so they overprint each other on the drawing.',
+      'The line of the diameter call-out φ6000 mm runs through the name "Pavilion".',
     ]);
     expect(calloutReports(unpinned)[0]!.hints).toEqual([
       'The `φ` call-out\'s line runs across the circle through its centre. Give the label of room `r_pav` a clear point with `label "…" at (x,y)`.',
@@ -194,7 +192,7 @@ suite("a chain's line through a ground surface's label", () => {
   it("reports the line through the deck's name and area figure, read at the width they draw", () => {
     const ds = lineReports(DECK(-500, 250));
     expect(ds.map((d) => d.message)).toEqual([
-      'The dimension line of the figure 1600 of a `dims auto all` chain runs through the name "Deck" of the deck and the area figure (0.3 m²) of the deck "Deck", so they overprint each other on the drawing.',
+      'The dimension line for 1600 mm runs through the name "Deck" of the deck and the area figure (0.3 m²) of the deck "Deck".',
     ]);
     expect(ds[0]!.hints).toEqual([
       "A chain's dimension line runs outside the building's outer faces, the whole length of its span. Move or resize the deck \"Deck\" so that its label stands clear of that line.",

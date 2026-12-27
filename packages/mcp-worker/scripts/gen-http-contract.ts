@@ -76,6 +76,8 @@ const read = (rel: string): string => readFileSync(resolve(REPO, rel), "utf8").r
 export interface ContractInputs {
   /** `packages/mcp-worker/src/app.ts`. */
   app: string;
+  /** The entry wrapper that adds response headers when bundling the Worker. */
+  build: string;
   /** `packages/mcp-worker/src/limits.ts`, read for each constant's doc comment. */
   limitsSource: string;
   /** The values of `src/limits.ts`'s exports. */
@@ -147,6 +149,7 @@ export function readInputs(): ContractInputs {
   }
   return {
     app,
+    build: read("packages/mcp-worker/scripts/build.mjs"),
     limitsSource: read("packages/mcp-worker/src/limits.ts"),
     limits: limitsModule as Record<string, unknown>,
     wrangler: read("packages/mcp-worker/wrangler.jsonc"),
@@ -2123,9 +2126,22 @@ const brief = (x: Reply): Record<string, Json> => ({
   ...(x.schema ? { schema: x.schema } : {}),
 });
 
+/** The outer esbuild entry adds the field to every response of this operation, even errors.
+ * Refuse an unfamiliar wrapper instead of silently dropping the field or guessing its scope. */
+function workerBuildHeader(build: string): string {
+  const match =
+    /if \(req\.method === "POST" && new URL\(req\.url\)\.pathname === "\/mcp"\)\s*response\.headers\.set\("([a-z0-9-]+)", __ARCHLANG_WORKER_BUILD_ID__\);/.exec(
+      build,
+    );
+  if (!match || !build.includes('createHash("sha256").update(bundle.contents).digest("hex")'))
+    throw new Error("gen-http-contract: cannot read the POST /mcp build header in scripts/build.mjs");
+  return match[1]!;
+}
+
 /** The contract as data. */
 export function buildContract(inputs: ContractInputs): Record<string, Json> {
   const src: Source = new Source("app.ts", inputs.app);
+  const buildHeader = workerBuildHeader(inputs.build);
   const r = new Reader(src, inputs.limits);
   const { routes, unknown, fault } = readRoutes(r);
   const docs = limitDocs(inputs.limitsSource);
@@ -2289,6 +2305,17 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
           }
         }
         // (Status keys are integer-like, so the object lists them in ascending order as JSON.)
+        if (t.path === "/mcp" && M === "POST") {
+          for (const res of Object.values(responses) as Schema[]) {
+            res.headers ??= {};
+            const headers = res.headers as Record<string, Json>;
+            headers[buildHeader] = {
+              description:
+                "SHA-256 of the deployed Worker module excluding the first-line build ID declaration. Includes the handler, viewer and bundled resources.",
+              schema: { type: "string", pattern: "^[0-9a-f]{64}$" },
+            };
+          }
+        }
         const op: Record<string, Json> = { operationId: operationId(M, t.path) };
         if (M === "OPTIONS") {
           op.summary = "CORS preflight";
@@ -2356,7 +2383,7 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
           for (const st of [...checks.map((ch) => ch.status), ...unlisted, ...transport.answers])
             if (!Object.hasOwn(responses, String(st))) src.fail(rt.branch, `the transport's ${st} is not stated`);
           op["x-archlang-passthrough"] =
-            "The MCP Streamable HTTP transport's own replies are sent on unchanged, each marked x-archlang-passthrough " +
+            "The MCP Streamable HTTP transport's response bodies are sent on unchanged, each marked x-archlang-passthrough " +
             "(a response, or a schema beside this Worker's own): " +
             `its ${checked} checks (${checkStatuses}), ` +
             `its other JSON-RPC errors (${unlisted.join(" and ")}; an unsupported protocol version among them) ` +
@@ -2447,7 +2474,7 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
       version: "1",
       description:
         `The routes the hosted ArchLang server answers at ${origin}, for a client that sends HTTP without an MCP client. ` +
-        `Generated from the Worker's source (packages/mcp-worker/src/app.ts; its caps in src/limits.ts${ownLimits.size > 0 ? `, and ${[...ownLimits.keys()].sort().join(", ")} in app.ts` : ""}; its rate bindings in wrangler.jsonc), ` +
+        `Generated from the Worker's source (packages/mcp-worker/src/app.ts and the entry wrapper in scripts/build.mjs; its caps in src/limits.ts${ownLimits.size > 0 ? `, and ${[...ownLimits.keys()].sort().join(", ")} in app.ts` : ""}; its rate bindings in wrangler.jsonc), ` +
         "it states only what that code does. The rate limits are the Workers rate-limiting bindings the repository declares. " +
         `${hedge} ` +
         "A zone firewall rule outside the repository also guards the host; a request it blocks gets Cloudflare's own reply, which this contract does not describe.",

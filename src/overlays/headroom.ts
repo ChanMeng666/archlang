@@ -33,10 +33,12 @@
  * (RM9.588). A line without a label is never silent: one more `W_HEADROOM_NOT_DRAWN` names its room and why, or the storey where the reads ran out.
  *
  * One `W_HEADROOM_NOT_DRAWN` names each room left out and each room under a carried roof's outer
- * surface, where only the 0.00 m line can be drawn (RM-D242). A room with no lining is named beside
- * a measured lining or where the storey has a roof plane of its own or carried up from below, unless
- * the room reads as open to the sky. A curved room or a room past a spent budget is named where a
- * lining or lower roof reaches it. On a roofed storey with no measured lining every curved room is named.
+ * surface, where only the 0.00 m line can be drawn (RM-D242). A room missing a lining or left without
+ * clear height by a slab is named on a storey with a roof plane of its own or carried up from below, unless
+ * the room reads as open to the sky. A slab omission still warns for an open-air room where a lining's box
+ * or a carried roof reaches it. The slab is checked before curvature. Curved rooms and rooms past a spent
+ * budget are named where a lining or lower roof reaches them. On a roofed storey with no measured lining
+ * every indoor curved room is named.
  * With the option off nothing here runs.
  *
  * Bounded: the lines are what the measurement's step meter allowed (`src/analyze/headroom.ts`); more
@@ -101,6 +103,7 @@ export const headroomLineType = (t: number): LineType => (t === 0 ? "continuous"
 
 /** Why a left-out room has no lines, after "the headroom is not drawn in <room>: "; `roof-outline` names its statements. */
 const WHY: Record<Exclude<HeadroomOmitted, "roof-outline">, string> = {
+  "slab-above-too-thick": "the slab above leaves no clear height",
   "no-lining": "no finished roof lining covers it, so its headroom is unmeasured",
   "roof-not-carried": "a lower storey's roof reaches this floor, but only rectangular patches can be carried up",
   "curved-room": "it is round or has an arc edge, which the headroom is not measured over",
@@ -125,6 +128,9 @@ function liningHint(roof: RRoof): string {
 
 const OUTLINE_HINT =
   "A roof with no planes says that its storey stands up through the roof below. Where that roof is this room's ceiling, take the outline out; where the outline is the storey's own roof, give it its planes and its `ceiling <mm>`.";
+
+const SLAB_HINT =
+  "Raise this level's `height` or reduce the `slab` on the level above. A known `clear` on this level restores the measurement but leaves `W_STOREY_TOO_LOW`.";
 
 const NO_LINING_HINT =
   "If a roof covers the room, write `ceiling <mm>` on it; if none is drawn there, declare one. Otherwise treat its headroom as unmeasured.";
@@ -224,6 +230,10 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       if (!unlined && m.omitted === undefined) return;
       const room = elements[k]!;
       if (m.omitted === "no-lining" && (!scope || isOpenAirForHeadroom(room))) return;
+      // A slab can prevent a reading even on a covered terrace. Check actual roof reach there.
+      if (m.omitted === "slab-above-too-thick" && (!scope || isOpenAirForHeadroom(room))) {
+        if (!m.carried && !reaches(room)) return;
+      }
       // Curvature is known before the lining is checked. A spent budget tells us neither.
       const needsRoof =
         m.omitted === "budget" ||
@@ -261,6 +271,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
           : [
               `The room is \`${m.id}\`; \`describe --facts headroom\` reports it with \`omitted: "${m.omitted}"\`.`,
               ...(outlined ? [OUTLINE_HINT] : []),
+              ...(m.omitted === "slab-above-too-thick" ? [SLAB_HINT] : []),
               ...(m.omitted === "no-lining" ? [NO_LINING_HINT, ...(clear !== undefined ? [flatHint(clear)] : [])] : []),
             ],
         ...(related.length > 0 ? { relatedSpans: related } : {}),
@@ -630,9 +641,9 @@ function wallPieces(ir: ResolvedPlan): number {
 }
 
 /**
- * Does a roof's ceiling lining on the storey reach the room's box? The test above that names a curved room
- * or one past a spent budget, for the WoFlV table's choice of storeys (`src/overlays/woflv-table.ts`); the
- * storey's linings are read once, on the first room asked about.
+ * Does a ceiling lining on this storey reach the room's box? The overlay uses this for covered terraces,
+ * curved rooms and rooms past a spent budget. The WoFlV table uses it to choose storeys. The linings
+ * are read once, on the first room asked about.
  */
 export function liningReaches(ir: ResolvedPlan): (room: RRoom) => boolean {
   let linings: Box[] | undefined;

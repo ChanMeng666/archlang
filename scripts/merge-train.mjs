@@ -11,7 +11,7 @@
  *
  *   npm run train -- <pr> [<pr>…] [--dry-run] [--json]     build (in the order given)
  *   npm run train -- --land <train pr> [--wait] [--json]   verify, merge, clean up (the coordinator only)
- *   npm run train -- --abandon <train pr> [--json]         close it; the members are untouched
+ *   npm run train -- --abandon <train pr> [--json]         carry withdrawals, then close it
  *
  * `train.yml` builds in two jobs, so that no member's code runs where the token is; the same build in three steps:
  *   merge-train.mjs <pr> [<pr>…] --hand-over <dir>         no token: build, then write the bundle and manifest
@@ -23,14 +23,17 @@
  *
  * A build, and a landing (before a `--wait` and again just before it merges), stop (exit 2) while `main` is
  * red (`scripts/main-red.mjs`), unless `--fixes-red-main` declares the train the fix. When that cannot be
- * read within `MAIN_RED_TIMEOUT_MS` they go on, and say so.
+ * read after bounded retries, both modes warn and continue, as on main.
  *
  * The three laws of `docs/agents/commands.md` § Merging a PR, as a train keeps them:
  *   1. A member boards at its pinned SHA: its head, approved by the newest `reviewed <full sha>` comment
  *      from the owner or a collaborator ({@link reviewOf}: the comment's FIRST line is exactly that, so a
  *      review asking for fixes, worded otherwise, never pins). A newer `withdrawn <full sha>` comment from
  *      the same people takes that approval back: the SHA neither boards nor lands at any tier, and a later
- *      head needs its own approval, a low-tier one too ({@link withdrawalRefusal}). A low-tier PR (`classify()` of
+ *      head needs its own approval, a low-tier one too ({@link withdrawalRefusal}). A withdrawal of a member
+ *      pin on the train requires a later review on the member PR. On a refused landing or abandonment,
+ *      copy outstanding withdrawals to the affected members. A train-head or unidentifiable withdrawal
+ *      holds all members. A rebuild without either step reads only member reviews. Otherwise a low-tier PR (`classify()` of
  *      `scripts/risk-tier.mjs` over what it changed since its merge base with `main`) needs none. The train
  *      merges exactly that SHA; at landing each member's head must still be it, its tier is recomputed,
  *      the pin must be in the train head, and the train PR merges with `--match-head-commit <train head>`.
@@ -109,6 +112,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -116,7 +120,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { guardFindings, MAX_FAILURES, runGuards } from "./early-tests.mjs";
 import { FIXES_FLAG, judgeMain, mainRunsPath, redMessage } from "./main-red.mjs";
@@ -144,7 +148,7 @@ import {
   stageRegenerated,
   treeDiff,
 } from "./sync-main.mjs";
-import { applyPayload } from "./sync-pr.mjs";
+import { applyPayload, isPlainPath } from "./sync-pr.mjs";
 import {
   Refused,
   dockerBox,
@@ -240,7 +244,8 @@ function nodeModulesBelow(dir, depth) {
 }
 /** GitHub's BLOCKED lags the last check by seconds: under `--wait`, with CI green, re-read it this often. */
 export const BLOCKED_POLL = { intervalMs: 10_000, attempts: 6 };
-/** The cap on one read of `main`'s push runs; slower is "cannot tell" (not retried), and the train goes on. */
+/** Bound each CLI invocation, including writes. The main check has its own tighter deadline. */
+const GH_TIMEOUT_MS = 60_000;
 const MAIN_RED_TIMEOUT_MS = 5_000;
 /** The refusal for a merge state outside MERGEABLE_STATES; {@link onlyBlocked} matches its BLOCKED text. */
 const stateRefusal = (state) => `the train PR's mergeStateStatus is ${state}`;
@@ -311,7 +316,7 @@ export function forbidden(cmd, args) {
           if ((args[i + 1] ?? "").toUpperCase() !== "GET") return `gh api ${a} ${args[i + 1]}`;
         } else if (/^(-X|--method=)/.test(a) && a.replace(/^(-X|--method=)/, "").toUpperCase() !== "GET") {
           return `gh api ${a}`;
-        } else if (["-f", "-F", "--field", "--raw-field", "--input"].includes(a) || /^--(raw-)?field=/.test(a)) {
+        } else if (/^-[fF]|^--(?:(?:raw-)?field|input)(?:=|$)/.test(a)) {
           return `gh api ${a} (not a GET)`;
         }
       }
@@ -327,27 +332,34 @@ export const isGhRead = (args) =>
   (args[0] === "pr" && (args[1] === "view" || args[1] === "list"));
 
 const TRANSIENT_GH =
-  /\bHTTP 5\d\d\b|\bstatus code:? 5\d\d\b|\btimeout\b|\btimed out\b|context deadline exceeded|connection reset|unexpected EOF|error connecting to|Something went wrong while executing your query/i;
+  /\bETIMEDOUT\b|\bHTTP 5\d\d\b|\bstatus code:? 5\d\d\b|\btimeout\b|\btimed out\b|context deadline exceeded|connection (?:reset|closed|aborted)|\b(?:ECONNRESET|EPIPE|EOF)\b|broken pipe|error connecting to|Something went wrong while executing your query/i;
 
 /** Whether `gh`'s stderr names an error a repeated read may not meet: a 5xx, a timeout, a dropped connection. */
 export const isTransientGh = (stderr) => TRANSIENT_GH.test(String(stderr ?? ""));
 
 const FIRST_LINE_REVIEW = /^reviewed ([0-9a-f]{40})[ \t]*$/;
 /**
- * A withdrawal only ever refuses, so its first line is read generously: any case, blanks or backticks around
- * it, seven or more leading characters of the SHA, text after it. One that starts with the word and names no
- * SHA that way is still a withdrawal ({@link withdrawalsOf}: `hex` null).
+ * A trusted comment starting with "withdrawn" holds every SHA it names, including short
+ * forms and lists spanning multiple lines. An unreadable withdrawal still holds (hex null).
  */
 const WITHDRAWN_LINE = /^[\s`]*withdrawn/i;
-const WITHDRAWN_SHA = /^[\s`]*withdrawn[\s`:]+([0-9a-f]{7,40})(?![0-9a-z])/i;
+const FIRST_PIN = /^[\s`]*withdrawn[\s`:]+[0-9a-f]{7,40}(?![0-9a-z])/i;
+const WITHDRAWN_SHA = /(?<![0-9a-z])[0-9a-f]{7,40}(?![0-9a-z])/gi;
 
 const isNewer = (a, b) => a.at > b.at || (a.at === b.at && a.i > b.i);
 
-/** The owner's and collaborators' comments as `{ at, i, body }`, line ends normalised. */
+/** Trusted comments. An edit can turn an older comment into a withdrawal after approval. */
 const reviewerComments = (comments) =>
   (Array.isArray(comments) ? comments : []).flatMap((c, i) =>
     REVIEWERS.includes(c?.authorAssociation) && typeof c?.body === "string"
-      ? [{ at: Date.parse(c.createdAt ?? "") || 0, i, body: c.body.replace(/\r\n?/g, "\n") }]
+      ? [
+          {
+            at: Date.parse(c.createdAt ?? "") || 0,
+            i,
+            body: c.body.replace(/\r\n?/g, "\n"),
+            edited: c.includesCreatedEdit || c.lastEditedAt,
+          },
+        ]
       : [],
   );
 
@@ -358,12 +370,21 @@ const approvalsOf = (comments) =>
     return m ? [{ at, i, sha: m[1] }] : [];
   });
 
-/** Every withdrawal, `{ at, i, hex, line }`: `hex` the SHA or its start, null when the line names none. */
-const withdrawalsOf = (comments) =>
-  reviewerComments(comments).flatMap(({ at, i, body }) => {
-    const line = body.trimStart().split("\n")[0];
+/** A withdrawal of unknown edit time cannot be superseded by creation time. */
+const withdrawalsOf = (comments, { trainPins = false } = {}) =>
+  reviewerComments(comments).flatMap(({ at, i, body, edited }) => {
+    const line = body.trimStart().split("\n", 1)[0].trim();
     if (!WITHDRAWN_LINE.test(line)) return [];
-    return [{ at, i, hex: WITHDRAWN_SHA.exec(line)?.[1].toLowerCase() ?? null, line: line.trim() }];
+    const pins = body.match(WITHDRAWN_SHA) ?? [];
+    // On this PR preserve the original hold for an unclear first line, even if the
+    // explanation mentions a previously approved SHA. Train members can be listed below it.
+    if (!pins.length || (!trainPins && !FIRST_PIN.test(line))) pins.push(null);
+    return pins.map((hex) => ({
+      at: edited ? Infinity : at,
+      i,
+      hex: hex?.toLowerCase() ?? null,
+      line,
+    }));
   });
 
 /**
@@ -500,6 +521,7 @@ export function memberVerdict({ pr, repo, tier, run, jobs, unlinked = null }) {
   const reasons = shapeReasons(pr, repo);
   const head = pr?.headRefOid;
   if (!SHA.test(head ?? "")) reasons.push("no head SHA");
+  if (!Array.isArray(pr?.comments)) reasons.push("cannot read member withdrawals");
   let pinned = null;
   if (!TIERS.includes(tier)) reasons.push("its risk tier could not be read");
   else if (SHA.test(head ?? "")) {
@@ -641,15 +663,16 @@ export function parseRecord(body) {
 /** `train: #a #b #c`. */
 export const trainTitle = (members) => `train: ${members.map((m) => `#${m.number}`).join(" ")}`;
 
-/**
- * What a reviewer must read of the regenerated artifacts themselves: those a generator writes only in part
- * (`partial` in the artifact list). It keeps the text outside its markers, so `check:drift` stays green on a
- * change there, and no other check judges it.
- */
+// Drift keeps hand-written regions and can execute generated sources before checking them.
+// Include future src modules too, even when the artifact list calls them wholly generated.
+const generatedSource = (path) => path.startsWith("src/") && path.endsWith(".ts");
 export const partialLines = (partial) =>
-  partial.map(
-    (p) => `not covered by drift: read its whole diff: ${p} (its generator keeps what is outside its markers)`,
-  );
+  partial.map((p) => {
+    const reason = generatedSource(p)
+      ? "drift can execute this source"
+      : "its generator keeps what is outside its markers";
+    return `not covered by drift: read its whole diff: ${p} (${reason})`;
+  });
 
 /**
  * The train PR's body: three lines, the record, the human list, law 3, then the focus (escaped, cut at
@@ -704,6 +727,34 @@ export function renderBody({ rec, law, focusText, partial = [], cap = FOCUS_CAP 
   return { body: lines.join("\n"), cut };
 }
 
+/** Latest trusted withdrawal of each prefix. Unknown order cannot establish a later review. */
+function trainWithdrawals(comments, rec) {
+  const times = new Map();
+  for (const { hex, at } of withdrawalsOf(comments, { trainPins: true }))
+    times.set(hex, Math.max(times.get(hex) ?? 0, at || Infinity));
+  // A short prefix can hold several pins. Anything left over, including a train-head
+  // prefix or an unreadable withdrawal, must survive a rebuild on every member.
+  const unassigned = new Set(times.keys());
+  const pins = new Map();
+  if (times.size) {
+    for (const { pinned } of rec.members) {
+      let last = 0;
+      for (let length = 7; length <= pinned.length; length++) {
+        const prefix = pinned.slice(0, length);
+        if (!times.has(prefix)) continue;
+        if (!rec.head.startsWith(prefix)) unassigned.delete(prefix);
+        last = Math.max(last, times.get(prefix));
+      }
+      pins.set(pinned, last);
+    }
+  }
+  let all = 0;
+  for (const hex of unassigned) all = Math.max(all, times.get(hex));
+  return (pin) => Math.max(all, pins.get(pin) ?? 0);
+}
+
+const reapproved = (comments, pin, last) => approvalsOf(comments).some((a) => a.sha === pin && a.at > last);
+
 /**
  * Every refusal and every pending item before landing, from what was read. `f` holds `rec`, the train
  * PR's view (`train`), `mainSha`, the members' views by number (`members`), what was re-derived per member
@@ -729,6 +780,10 @@ export function landVerdict(f) {
   if (f.mainSha !== rec.base) refuse("moved", `${MAIN} is at ${f.mainSha}, not the train's base ${rec.base}: rebuild`);
   else if (["BEHIND", "DIRTY"].includes(train?.mergeStateStatus))
     refuse("moved", `the train PR is ${train.mergeStateStatus}: rebuild`);
+  // A train review approves only its own head. Keep member withdrawals separate so such a review
+  // can never erase them. Timestamps across PRs can tie or be missing: neither proves a later pin.
+  if (!Array.isArray(train?.comments)) refuse("member", "cannot read withdrawals on the train");
+  const onTrain = trainWithdrawals(train?.comments, rec);
   const tiered = [];
   for (const m of rec.members) {
     const v = f.members?.[m.number];
@@ -745,6 +800,10 @@ export function landVerdict(f) {
       refuse("member", `${who} is ${r}`);
     if (v.headRefOid !== m.pinned)
       refuse("member", `${who}'s head is ${v.headRefOid}, not its pinned ${m.pinned}: abandon and rebuild`);
+    if (!Array.isArray(v.comments)) refuse("member", `cannot read withdrawals on ${who}`);
+    const last = onTrain(m.pinned);
+    if (last && !reapproved(v.comments, m.pinned, last))
+      refuse("member", `${who}'s pin was withdrawn on the train; post a new \`reviewed ${m.pinned}\` on #${m.number}`);
     const withdrawn = withdrawalRefusal(v.comments, m.pinned, `${who}'s pin`);
     if (!TIERS.includes(d?.tier)) refuse("member", `${who}'s tier could not be recomputed`);
     else if (d.tier !== m.tier) refuse("member", `${who} is tier ${d.tier} now, not the recorded ${m.tier}: rebuild`);
@@ -911,16 +970,19 @@ class Stop extends Error {
 
 const split0 = (s) => s.split("\0").filter(Boolean);
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const samePath = (a, b) => {
+/** Windows reports both DOS and extended-length paths for the same junction. */
+export const samePath = (a, b, platform = process.platform) => {
   const norm = (p) => {
-    const r = resolve(p).replace(/\\/g, "/");
-    return process.platform === "win32" ? r.toLowerCase() : r;
+    if (platform !== "win32") return posix.resolve(p);
+    const path = win32.resolve(p).toLowerCase();
+    if (path.startsWith("\\\\?\\unc\\")) return "\\\\" + path.slice(8);
+    return /^\\\\\?\\[a-z]:\\/.test(path) ? path.slice(4) : path;
   };
   return norm(a) === norm(b);
 };
 
 /**
- * The script. `opts`: `cwd` (any checkout of the repository), `out`/`err` (print a line), `gh(args, cwd)`
+ * The script. `opts`: `cwd` (any checkout of the repository), `out`/`err` (print a line), `gh(args, cwd, timeout)`
  * (returns `{ status, stdout, stderr }`; default the `gh` CLI), `runGen(root)` (default `npm run gen:all`),
  * `guards(root)` (default {@link runGuards}), `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install` or `container`), `env` (default `process.env`),
  * `box` (default {@link dockerBox}, only with `TRAIN_NODE_MODULES=container`),
@@ -989,15 +1051,16 @@ export function main(argv, opts = {}) {
   const ghRun =
     opts.gh ??
     ((ghArgs, cwd, timeout) => {
-      const r = spawnSync("gh", ghArgs, { cwd, maxBuffer: 1 << 28, timeout });
+      const r = spawnSync("gh", ghArgs, { cwd, maxBuffer: 1 << 28, timeout, killSignal: "SIGKILL" });
+      if (r.error?.code === "ETIMEDOUT") return { status: 1, stdout: "", stderr: `timed out after ${timeout} ms` };
       if (r.error) throw new Error(`gh ${ghArgs.join(" ")}: ${r.error.message}`);
       return r;
     });
   let here;
-  const gh = (ghArgs, { ok = [0], timeout } = {}) => {
+  const gh = (ghArgs, { ok = [0], timeout = GH_TIMEOUT_MS, readAttempts = readRetry.attempts } = {}) => {
     const no = forbidden("gh", ghArgs);
     if (no) throw new Error(`refusing to run gh ${ghArgs.join(" ")}: ${no}`);
-    const attempts = isGhRead(ghArgs) ? readRetry.attempts : 1;
+    const attempts = isGhRead(ghArgs) ? readAttempts : 1;
     let r = ghRun(ghArgs, here.root, timeout);
     for (let i = 1; i < attempts && r.status !== 0 && isTransientGh(r.stderr); i++) {
       const ms = readRetry.intervalMs * 2 ** (i - 1);
@@ -1043,18 +1106,27 @@ export function main(argv, opts = {}) {
   };
   /**
    * Stop (exit 2) while `main` is red ({@link judgeMain}), unless `--fixes-red-main` declares this the fix.
-   * Fails open: an unreadable or slow answer (`MAIN_RED_TIMEOUT_MS`) is logged and the train goes on.
-   * Returns the run that decided.
+   * A slow or inconclusive reply gets the same bounded retry budget as a transient error.
+   * Preserve the shared main policy when no decisive answer is available.
    */
   const redMainGate = (repo) => {
     let v;
-    try {
-      v = judgeMain(ghJson(["api", mainRunsPath(repo)], { timeout: MAIN_RED_TIMEOUT_MS }));
-    } catch (e) {
-      v = { red: null, why: e.message };
+    for (let attempt = 1; ; attempt++) {
+      try {
+        // Own the retry budget here, including successful responses without a decisive run.
+        v = judgeMain(ghJson(["api", mainRunsPath(repo)], { timeout: MAIN_RED_TIMEOUT_MS, readAttempts: 1 }));
+      } catch (e) {
+        v = { red: null, why: e.message };
+        if (e.code !== "ETIMEDOUT" && !isTransientGh(e.message) && !e.message.includes("not JSON")) break;
+      }
+      if (v.red !== null || attempt >= readRetry.attempts) break;
+      const ms = readRetry.intervalMs * 2 ** (attempt - 1);
+      log(`main status unavailable, reading again in ${ms / 1000} s`);
+      sleep(ms);
     }
-    if (v.red === null) log(`could not tell whether ${MAIN} is red (${v.why}); going on`);
-    else if (!v.red) log(`${MAIN}'s push run ${v.run.id} ${v.run.state}`);
+    if (v.red === null) {
+      log(`could not tell whether ${MAIN} is red (${v.why}); going on`);
+    } else if (!v.red) log(`${MAIN}'s push run ${v.run.id} ${v.run.state}`);
     else if (args.fixesRedMain) log(`${redMessage(v, FIXES_FLAG)}: going on, as ${FIXES_FLAG} declares`);
     else throw new Stop(2, [redMessage(v, `\`${FIXES_FLAG}\``)]);
     return v.run ?? null;
@@ -1073,7 +1145,8 @@ export function main(argv, opts = {}) {
    * The `node_modules` junction is unlinked first; removal is refused while any other link sits in it.
    */
   const removeTrainWorktree = (branch, { stray = [], ours = false } = {}) => {
-    const wt = trainWorktree(primaryRoot(), branch);
+    const primary = primaryRoot();
+    const wt = trainWorktree(primary, branch);
     const blocks = here.git("worktree", "list", "--porcelain").replace(/\r\n/g, "\n").split("\n\n");
     const block = blocks
       .map((b) => b.split("\n"))
@@ -1090,6 +1163,16 @@ export function main(argv, opts = {}) {
       log(`left ${wt} in place: it is not on ${branch}`);
       return { removed: false, ok: false, wt };
     }
+    // A directory-only gitignore entry misses a POSIX symlink. Remove only our own link before
+    // asking git about untracked files. Never unlink a replacement, or follow it into its target.
+    const nm = join(wt, "node_modules");
+    if (lstatSync(nm, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      if (!samePath(resolve(wt, readlinkSync(nm)), join(primary, "node_modules"))) {
+        log(`left ${wt} in place: its node_modules link points elsewhere`);
+        return { removed: false, ok: false, wt };
+      }
+      unlinkSync(nm);
+    }
     if (!ours) {
       const changed = split0(tools(wt).git("status", "--porcelain", "--untracked-files=all", "-z")).map((l) =>
         l.slice(3),
@@ -1099,13 +1182,6 @@ export function main(argv, opts = {}) {
         log(`left ${wt} in place: it has changes beyond the build's own (${extra.join(", ")}); remove it by hand`);
         return { removed: false, ok: false, wt };
       }
-    }
-    const nm = join(wt, "node_modules");
-    try {
-      // On Windows, Node reports a junction as a symbolic link; unlink removes the link, not its target.
-      if (lstatSync(nm).isSymbolicLink()) unlinkSync(nm);
-    } catch (e) {
-      if (e.code !== "ENOENT") throw e;
     }
     // The worktree's own install (never on Windows): the root's and each workspace's node_modules.
     // rmSync unlinks the links npm made inside them and never follows one.
@@ -1312,7 +1388,17 @@ export function main(argv, opts = {}) {
       let boxGuards = null;
       if (handed) {
         log("the generated artifacts, from the hand-over");
-        regenerated = takeRegenerated(t, { manifest: handed, allowed: sets.artifacts });
+        // Git itself rejects a broken header (list-heads) or a truncated pack (fetch).
+        // Only classify commands that read this bundle as input refusals.
+        const git = (...argv) => {
+          if (!argv.includes(handed.bundle)) return t.git(...argv);
+          try {
+            return t.git(...argv);
+          } catch (e) {
+            throw new Refused(`cannot read the bundle: ${e.message}`);
+          }
+        };
+        regenerated = takeRegenerated({ ...t, git }, { manifest: handed, allowed: sets.artifacts });
       } else {
         const untrackedBefore = new Set(t.names("ls-files", "-o", "--exclude-standard"));
         log(`npm run gen:all (on the train tip${box ? ", in a container, then the read-only guards" : ""})`);
@@ -1349,6 +1435,18 @@ export function main(argv, opts = {}) {
           ],
           dated,
         );
+      }
+
+      // Match takeRegenerated's intersection even on --dry-run. Read the final commit, since
+      // gen:all can itself regenerate the list. The hand-over job still checks it independently.
+      const finalSets = artifactSets([t.showText(`HEAD:${ARTIFACTS_JSON}`)]);
+      for (const path of regenerated) {
+        if (!isPlainPath(path) || !sets.artifacts.has(path))
+          throw new Refused(`its last commit changes a file that is not a generated artifact: ${JSON.stringify(path)}`);
+        if (!finalSets.artifacts.has(path))
+          throw new Refused(
+            `its last commit changes ${path}, which its own ${ARTIFACTS_JSON} no longer lists: no drift check covers it`,
+          );
       }
 
       // 5. The CHANGELOG verdict on the tip against the base: CI's changelog job's rule, on each package's changelog too.
@@ -1451,8 +1549,7 @@ export function main(argv, opts = {}) {
         };
       }
       // By every list, the tip's too: none of them can take a file off this one.
-      const partialNow = artifactSets([t.showText(`HEAD:${ARTIFACTS_JSON}`)]).partial;
-      const partial = regenerated.filter((p) => sets.partial.has(p) || partialNow.has(p));
+      const partial = regenerated.filter((p) => sets.partial.has(p) || finalSets.partial.has(p) || generatedSource(p));
       const focusLines = partialLines(partial);
       for (const m of members)
         focusLines.push(
@@ -1534,6 +1631,20 @@ export function main(argv, opts = {}) {
     }
   }
 
+  // A write may have reached GitHub even if the client timed out. Never send it twice.
+  function confirmWrite(read, confirmed, help = "Check GitHub before retrying.") {
+    try {
+      let value = read();
+      for (let i = 1; i < 4 && !confirmed(value); i++) {
+        sleep(memberPoll.intervalMs);
+        value = read();
+      }
+      return value;
+    } catch (error) {
+      throw new Stop(1, [`could not confirm the write: ${error.message}`, help]);
+    }
+  }
+
   /** Push the train's branch and open its PR; returns `{ number, url }`. */
   function pushAndOpen({ branch, head, title, exempt, body, comment }, { onPushed = () => {}, where = null } = {}) {
     log(`pushing ${branch}`);
@@ -1546,7 +1657,45 @@ export function main(argv, opts = {}) {
       const ghArgs = ["pr", "create", "--base", MAIN, "--head", branch, "--title", title, "--body-file", bodyFile];
       if (exempt) ghArgs.push("--label", EXEMPT_LABEL);
       const created = gh(ghArgs, { ok: "any" });
-      const num = /\/pull\/(\d+)/.exec(created.stdout)?.[1];
+      let num = /\/pull\/(\d+)/.exec(created.stdout)?.[1];
+      if (created.status !== 0 && isTransientGh(created.stderr)) {
+        const found = confirmWrite(() => {
+          const prs = ghJson([
+            "pr",
+            "list",
+            "--head",
+            branch,
+            "--base",
+            MAIN,
+            "--state",
+            "open",
+            "--json",
+            "number,url,state,baseRefName,headRefName,headRefOid,isCrossRepository,body",
+          ]);
+          const pr = prs.length === 1 ? prs[0] : null;
+          return pr?.state === "OPEN" &&
+            pr.isCrossRepository === false &&
+            pr.baseRefName === MAIN &&
+            pr.headRefName === branch &&
+            pr.headRefOid === head &&
+            isInt(pr.number) &&
+            typeof pr.url === "string" &&
+            pr.url.endsWith(`/pull/${pr.number}`) &&
+            pr.body?.replaceAll("\r\n", "\n").trimEnd() === body.trimEnd()
+            ? pr
+            : null;
+        }, Boolean);
+        if (found) {
+          num = String(found.number);
+          created.stdout = found.url;
+          created.status = 0;
+          log(`confirmed the train PR #${num} after an inconclusive create`);
+        } else {
+          throw new Stop(1, [
+            `pushed ${branch} (${head}) but could not confirm the train PR (${created.stderr.trim()}). Check GitHub before retrying. The branch was kept.`,
+          ]);
+        }
+      }
       if (created.status !== 0 || !num)
         throw new Stop(1, [
           "the train PR's body:",
@@ -1664,6 +1813,61 @@ export function main(argv, opts = {}) {
   }
 
   // ---- land ----
+  // Use the member's existing withdrawal protocol so a subsequent build needs no local history.
+  // Copy only a trusted withdrawal for a recorded member, never arbitrary train comment text.
+  function carryWithdrawals(repo, train, rec) {
+    if (!Array.isArray(train?.comments)) throw new Stop(2, ["cannot read train withdrawals"]);
+    const lastFor = trainWithdrawals(train.comments, rec);
+    for (const m of rec.members) {
+      const last = lastFor(m.pinned);
+      if (!last) continue;
+      if (
+        train.isCrossRepository !== false ||
+        train.headRefName !== rec.branch ||
+        rec.repo.toLowerCase() !== repo.toLowerCase()
+      )
+        throw new Stop(2, ["cannot verify the train for copying withdrawals"]);
+      const help = `Verify #${m.number} and its pin. Post \`withdrawn ${m.pinned}\` if missing before retrying. Answer it there with \`reviewed ${m.pinned}\` only after re-review.`;
+      let pr;
+      try {
+        pr = viewPr(m.number, BUILD_FIELDS);
+      } catch (error) {
+        throw new Stop(1, [error.message, help]);
+      }
+      if (
+        pr?.number !== m.number ||
+        pr.isCrossRepository !== false ||
+        pr.headRefName !== m.branch ||
+        ownerRepo(pr).toLowerCase() !== repo.toLowerCase() ||
+        !Array.isArray(pr.comments)
+      )
+        throw new Stop(2, [`cannot verify member #${m.number} for copying withdrawals`, help]);
+      if (reapproved(pr.comments, m.pinned, last)) continue;
+      const body = `withdrawn ${m.pinned}\n\nCarried from train #${args.pr}.`;
+      // A previous refusal may already have posted it. A later withdrawal after a re-review
+      // must still win, even if the same text is already in the thread.
+      const held = (comments) => {
+        let newest;
+        for (const a of approvalsOf(comments)) if (a.sha === m.pinned && (!newest || isNewer(a, newest))) newest = a;
+        return withdrawalsOf(comments).some((w) => w.hex === m.pinned && (!newest || !isNewer(newest, w)));
+      };
+      if (held(pr.comments)) continue;
+      const copy = gh(["pr", "comment", String(m.number), "--body", body], { ok: "any" });
+      if (copy.status !== 0)
+        throw new Stop(1, [`could not copy the withdrawal to #${m.number}: ${copy.stderr.trim()}`, help]);
+      const confirmed = confirmWrite(
+        () => {
+          const { comments } = viewPr(m.number, "comments");
+          return held(comments) || reapproved(comments, m.pinned, last);
+        },
+        Boolean,
+        help,
+      );
+      if (!confirmed) throw new Stop(1, [`could not confirm the withdrawal on #${m.number}`, help]);
+      log(`carried the withdrawal of ${m.pinned} to #${m.number}`);
+    }
+  }
+
   function land(repo) {
     const n = args.pr;
     const TRAIN_FIELDS = `${PR_FIELDS},body,mergeCommit`;
@@ -1735,7 +1939,17 @@ export function main(argv, opts = {}) {
       };
     };
     // A red main refuses before a --wait, not after it; it is read again just before the merge.
-    if (args.wait) redMainGate(repo);
+    // A main refusal can pre-empt the member verdict, or follow minutes of waiting.
+    const checkMain = () => {
+      try {
+        redMainGate(repo);
+      } catch (error) {
+        const latest = viewPr(n, TRAIN_FIELDS);
+        carryWithdrawals(repo, latest, recordOf(latest));
+        throw error;
+      }
+    };
+    if (args.wait) checkMain();
     let facts = read(first);
     let v = landVerdict(facts);
     const deadline = now().getTime() + waitBounds.timeoutMs;
@@ -1764,8 +1978,9 @@ export function main(argv, opts = {}) {
       v = landVerdict(facts);
     }
     const { rec } = facts;
-    const refuseUnless = (verdict) => {
+    const refuseUnless = (verdict, train) => {
       if (verdict.ok) return;
+      carryWithdrawals(repo, train, rec);
       const lines = [
         `not landing #${n}:`,
         ...verdict.refusals.map((r) => `  ${r.msg}`),
@@ -1775,9 +1990,9 @@ export function main(argv, opts = {}) {
         lines.push(args.wait ? "  (the wait timed out)" : "  re-run with --wait to wait for CI");
       throw new Stop(2, lines);
     };
-    refuseUnless(v);
+    refuseUnless(v, facts.train);
     for (const note of v.notes) log(note);
-    redMainGate(repo);
+    checkMain();
 
     // Information, never a refusal: will the push run for this merge be proven by the train's run (FT1's
     // `scripts/ci-proven.mjs --run`)? A "no" means `main` runs every leg itself.
@@ -1788,20 +2003,20 @@ export function main(argv, opts = {}) {
     // so that a pin withdrawn meanwhile still stops the merge.
     const members = Object.fromEntries(rec.members.map((x) => [x.number, viewPr(x.number, MEMBER_FIELDS)]));
     const { state, headRefOid, comments } = viewPr(n, "state,headRefOid,comments");
-    refuseUnless(landVerdict({ ...facts, members, train: { ...facts.train, state, headRefOid, comments } }));
+    const latest = { ...facts.train, state, headRefOid, comments };
+    refuseUnless(landVerdict({ ...facts, members, train: latest }), latest);
 
     // The merge, pinned to the recorded head. Then read the state: cleanup is decided only from it.
     log(`merging #${n} at ${rec.head}`);
     const m = gh(["pr", "merge", String(n), "--merge", "--match-head-commit", rec.head], { ok: "any" });
-    let after = viewPr(n, "state,mergeCommit");
-    // A zero exit is re-read a few times before it counts as "not merged"; a failed merge is not.
-    for (let i = 0; m.status === 0 && after?.state !== "MERGED" && i < 3; i++) {
-      sleep(memberPoll.intervalMs);
-      after = viewPr(n, "state,mergeCommit");
-    }
+    const readState = () => viewPr(n, "state,mergeCommit");
+    const after =
+      m.status === 0 || isTransientGh(m.stderr) ? confirmWrite(readState, (pr) => pr?.state === "MERGED") : readState();
     if (after?.state !== "MERGED") {
       throw new Stop(1, [
-        `#${n} did not merge (gh exited ${m.status}: ${m.stderr.trim()}); it reads ${after?.state}.`,
+        isTransientGh(m.stderr)
+          ? `could not confirm a merge of #${n} (${m.stderr.trim()}). It reads ${after?.state}. Check GitHub before retrying.`
+          : `#${n} did not merge (gh exited ${m.status}: ${m.stderr.trim()}); it reads ${after?.state}.`,
         "nothing was cleaned up: no branch deleted, no comment posted, the worktree kept",
       ]);
     }
@@ -1896,31 +2111,44 @@ export function main(argv, opts = {}) {
   // ---- abandon ----
   function abandon(repo) {
     const n = args.pr;
-    const train = viewPr(n, "number,state,headRefName,isCrossRepository,headRefOid,body");
+    const train = viewPr(n, "number,state,headRefName,isCrossRepository,headRefOid,body,comments");
     if (!isTrainBranch(train?.headRefName) || train.isCrossRepository)
       throw new Stop(2, [`#${n} is not a train PR of ${repo} (branch ${train?.headRefName})`]);
     if (train.state === "MERGED") throw new Stop(2, [`#${n} is merged; nothing to abandon`]);
+    let record = null;
     let recordedHead = null;
     let stray = [];
     try {
       const rec = parseRecord(train.body);
       if (rec.branch === train.headRefName) {
+        record = rec;
         recordedHead = rec.head;
         stray = rec.stray;
       }
     } catch (e) {
       log(`#${n}: ${e.message}; its branch is left in place`);
     }
+    const save = (comments) => {
+      if (!Array.isArray(comments)) throw new Stop(2, ["cannot read train withdrawals; nothing deleted"]);
+      if (record) carryWithdrawals(repo, { ...train, comments }, record);
+      else if (withdrawalsOf(comments).length)
+        throw new Stop(2, [
+          "cannot identify the train's withdrawals; restore the train record and retry before rebuilding",
+        ]);
+    };
+    save(train.comments);
     if (train.state === "OPEN") {
       gh([
         "pr",
         "close",
         String(n),
         "--comment",
-        "Abandoned with `npm run train -- --abandon`; its members are untouched.",
+        "Abandoned with `npm run train -- --abandon` after checking member withdrawals.",
       ]);
-      const after = viewPr(n, "state");
+      const after = viewPr(n, "state,comments");
       if (after?.state !== "CLOSED") throw new Stop(1, [`#${n} reads ${after?.state} after closing; nothing deleted`]);
+      // Include any withdrawal posted while the close was in flight, before removing the branch.
+      save(after.comments);
     }
     const branch = train.headRefName;
     const problems = [];

@@ -242,6 +242,21 @@ function lintResolved(
   const unclassified: LintUnclassifiedRoom[] = [];
   const storeys = lintStoreys(ir, levels, rules.tolMm, { plan, roofs: roofsAbove });
   if (levels.length > 0) {
+    // Keep the first, common proposal for a shared dimension. A tier free on just one storey
+    // is not a reason to rewrite the statement on all the others.
+    if (storeys.length > 1) {
+      const seen = new Set<string>();
+      const shared = new Set<string>();
+      for (const { ir } of storeys) {
+        for (const e of ir.elements) {
+          if (e.kind !== "dim" || !e.span) continue;
+          const key = statementKey(e._file, e.span);
+          if (seen.has(key)) shared.add(key);
+          seen.add(key);
+        }
+      }
+      if (shared.size) for (const { building } of storeys) if (building) building.sharedDims = shared;
+    }
     shareDoorStatements(storeys);
     const out = storeys.flatMap((st) => {
       pushAll(unclassified, unclassifiedRooms(st.ir, st.level));

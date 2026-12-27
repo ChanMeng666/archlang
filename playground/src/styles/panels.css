@@ -535,6 +535,13 @@
   line-height: 18px;
   overflow-wrap: anywhere;
 }
+.room-card .rc-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
 .room-card .rc-jump {
   margin-top: 8px;
   font: inherit;

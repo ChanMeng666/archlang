@@ -6,7 +6,7 @@
  * One module, three roles:
  *
  * - `runCompileJob`: what one render needs from the compiler, as plain, structured-clonable data
- *   (strings, numbers, arrays and plain objects): the drawing (and each storey's), the
+ *   (strings, numbers, arrays, maps and plain objects): the drawing (and each storey's), the
  *   diagnostics, `describe()` of the whole plan, `lint()` when the editor shows Lint, the Paths
  *   overlay's drawing when that layer is on, and the top-level statements the knobs read. The first
  *   drawing waits for no `describe()`: until its code is in, a result has the drawing and `whole: null`,
@@ -32,7 +32,7 @@
  * page's entry chunk would run the page's code, which needs a document, and fail
  * (e2e/preview3d.spec.ts, "startup chunks", walks this chunk's imports).
  */
-import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary } from "archlang";
+import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary, Statement } from "archlang";
 import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
 import { KEEP_MEASURES } from "./keep-measures-core.js";
 import { SITE_KEEPS_WAIT_MS, SITE_KEEPS_KEY, type SiteKeepReader, siteKeepsNow, soon } from "./site-keeps.js";
@@ -168,8 +168,9 @@ export interface CompileRequest {
   /** The theme picked in More (a `THEMES` key), or "" for the source's own `theme`. */
   theme: string;
   /**
-   * Emit SVG `<title>`/`<desc>`/role (More's a11y switch). The `<desc>` is `describe()`'s caption: a result
-   * with `whole: null` has it empty, and the page draws it again once its facts are in (main.ts `factsLanded`).
+   * Emit SVG `<title>`/`<desc>`/role (More's a11y switch). Unless the author supplies `accDescr`,
+   * the page uses the spoken caption. While the describe chunk loads the fallback is empty.
+   * The page draws it again when the facts arrive (main.ts `factsLanded`).
    */
   accessible: boolean;
   /** The Paths layer is on: also compile with the circulation overlay. */
@@ -255,6 +256,8 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
   whole: SceneSummary | null;
   /** `lint()` under `lintProfile` for a plan that compiles; null when not asked or not compiled. */
   lint: Diagnostic[] | null;
+  /** Local source targets per storey, only for a drawing that may also carry library spans. */
+  localSpans?: ReturnType<typeof localSpans>;
   /** The parse's `grid` and its top-level `let`/`assign` statements: all the knobs read. */
   knobPlan?: PlanNode;
   /**
@@ -305,8 +308,8 @@ export function compileOptionsFor(req: Pick<CompileRequest, "theme" | "accessibl
   // it (compile's `theme` option wins over an in-source directive).
   // annotate: stamp data-span on primitives so a click in the preview can jump to source
   // (interact.ts). Exports strip it (main.ts `cleanSvg`) so downloads stay clean.
-  // accessible: emit SVG <title>/<desc>/role from `accTitle`/`accDescr` (or, absent those,
-  // describe()'s caption). Opt-in — the default output stays byte-identical (ADR 0007).
+  // accessible: use the authored title and description or the plan name and spoken caption.
+  // The SVG also labels automatic dimensions when this option is on (ADR 0007).
   // world: the bundled library modules, for a source that may import (`files`); none otherwise.
   return req.theme
     ? { noCache: true, annotate: true, accessible: req.accessible, theme: THEMES[req.theme], ...worldOptionsFor(req) }
@@ -315,6 +318,55 @@ export function compileOptionsFor(req: Pick<CompileRequest, "theme" | "accessibl
 
 const drawnPages = (pages: { level: number; name?: string; svg: string }[] | undefined): DrawnPage[] | undefined =>
   pages?.map(({ level, name, svg }) => (name === undefined ? { level, svg } : { level, name, svg }));
+
+/**
+ * Only needed for a plan with imports. Two files can have the very same statement at
+ * the same offsets. Before structured cloning, the annotated Scene node still holds
+ * the statement's actual Span object (scene-build.ts), even in a placed component.
+ * The parse's own bodies exclude imported components. Match by object identity here
+ * and send just the local element ids and their kind and range, per storey.
+ */
+function localSpans(source: string, ast: PlanNode, scene: Scene, pages?: { level: number; scene: Scene }[]) {
+  type Span = NonNullable<Statement["span"]>;
+  const local = new Map<Span, { kind: string; id: string }>();
+  const add = (span: Span | undefined, kind: string, id: string, keyword = kind) => {
+    if (span && source.startsWith(keyword, span.start)) local.set(span, { kind, id });
+  };
+  function visit(body: Statement[]) {
+    for (const s of body) {
+      if ("body" in s) visit(s.body);
+      else if (s.kind === "if") {
+        visit(s.then);
+        if (s.else) visit(s.else);
+      } else if (s.kind === "strip") {
+        for (const room of s.rooms) add(room.span, "room", room.id);
+      } else if (s.kind === "walls") {
+        for (const p of s.pairs ?? []) if (p.kind === "open") add(p.span, "opening", p.id?.id ?? "", "open");
+      } else if ("id" in s) add(s.span, s.kind, s.id);
+    }
+  }
+  visit(ast.body);
+  for (const component of ast.components.values()) visit(component.body);
+
+  const levels = new Map<number | null, Map<string, string>>();
+  function index(level: number | null, drawing: Scene) {
+    const spans = new Map<string, string>();
+    levels.set(level, spans);
+    for (const { span, elementId: id, elementKind: kind } of drawing.nodes) {
+      if (!span || !id || spans.has(id)) continue;
+      const stmt = local.get(span);
+      if (!stmt || stmt.kind !== kind) continue;
+      // The parser reads the written id in either position. A place qualifies it.
+      // For an anonymous statement the Scene supplies the exact auto id for this iteration.
+      if (stmt.id && id !== stmt.id && !id.endsWith(`.${stmt.id}`)) continue;
+      spans.set(id, `${kind}:${span.start}:${span.end}`);
+    }
+  }
+  if (pages) {
+    for (const page of pages) index(page.level, page.scene);
+  } else index(null, scene);
+  return levels;
+}
 
 const describeWhole = (req: CompileRequest, { describe }: Describes, site: SiteKeepReader | undefined): SceneSummary =>
   describe(req.source, { noCache: true, ...worldOptionsFor(req) } as Parameters<typeof describe>[1], site);
@@ -382,6 +434,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   const drawn = drawnPages(pages);
   if (drawn) result.pages = drawn;
   if (scene?.sheet) result.onPaper = true;
+  if (ok && scene && ast?.imports.length) result.localSpans = localSpans(req.source, ast, scene, pages);
   if (!whole && !site) result.siteKeepsUnread = true;
   // After lint, which reads the Scene the first compile drew.
   if (ok && req.paths && describes) result.paths = drawPaths(req, describes, site);

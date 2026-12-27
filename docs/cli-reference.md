@@ -199,7 +199,7 @@ $ archlang batch plans/*.arch -f dxf -j 4 --json
 
 ### `archlang md` _(alias: `markdown`)_
 
-render every ```arch block in a Markdown file and rewrite to image links
+render Markdown arch fences as image links, drawing the lowest storey by default. Put level=2 on a fence to select a declared storey. A missing level, including level=1 on a plan without level blocks, is an error (exit 3)
 
 **Input:** `<doc.md>` · **Output:** out.md + one image per block
 
