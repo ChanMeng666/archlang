@@ -1267,8 +1267,9 @@ function evalCall(e: Extract<Expr, { t: "call" }>, env: Env, onError: EvalReport
     );
     return raised ? POISON : r; // error value: E_ARITY, E_DOMAIN, E_TYPE, E_UNKNOWN_FN (src/builtins.ts)
   }
+  if (callee === POISON) return POISON; // error value: passed on
   const hint = closest(e.callee, env);
-  const known = callee && callee !== POISON && callee !== BUDGET_SUBSTITUTE;
+  const known = callee && callee !== BUDGET_SUBSTITUTE;
   onError({
     severity: "error",
     message: known ? `"${e.callee}" is not a function (got ${typeName(callee)})` : `Unknown function "${e.callee}"`,

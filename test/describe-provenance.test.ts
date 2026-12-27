@@ -58,6 +58,17 @@ suite("a function alias cannot rebind a name captured by another instance (RM9.6
     );
   });
 
+  it("a later alias cannot introduce a forward reference into the function body", () => {
+    const src = `plan "p" {
+      let f(n) = if n == 0 { 1000 } else { g(n - 1) }
+      let g = f
+      room at (0,0) size g(1) x 1000
+    }`;
+    const ds = compile(src).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["E_UNKNOWN_FN"]);
+    expect(src.slice(ds[0]!.span!.start, ds[0]!.span!.end)).toBe("g(n - 1)");
+  });
+
   it("a recursive definition and its alias are the same callable", () => {
     const src = `plan "p" {
       let width(n) = if n == 0 { 1000 } else { 100 + width(n - 1) }

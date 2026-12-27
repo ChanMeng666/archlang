@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Giving a function another name inside a component keeps the original bindings, so placing a second copy can no longer change the first room's width through that alias.
+- Giving a function another name inside a component keeps the original bindings, so placing a second copy can no longer change the first room's width through that alias. Plans that previously compiled by calling a later alias from the function body now fail with `E_UNKNOWN_FN` because forward references are not allowed.
 - Looking up a named import's bindings skips drawing calls in `else`. A whole-file import warns with `W_IMPORT_EMPTY_FILE` when its body contains only bindings or discarded levels.
-- A failed nested import points to the file containing the import. An error in a function body points to its definition even when an imported component calls it.
+- In `compile().diagnostics`, a failed nested import points to the file containing the import. An error in a function body points to its definition even when an imported component calls it.
 - Function spelling hints skip non-callable names. An unfinished string at the end of the file no longer produces a span past the source.
 
 ## [1.80.0] - 2026-12-27

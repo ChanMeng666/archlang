@@ -43,6 +43,17 @@ suite("function hints name only callables (RM9.635)", () => {
   const loop = (expr: string, binding = "") =>
     plan(binding, `for Width in [2000] { room at (0,0) size ${expr} x 1000 }`);
 
+  it.each([
+    ["1", ["missing"]],
+    ["other", ["missing", "other"]],
+  ] as const)("reports only the binding and argument errors for Width(%s)", (arg, names) => {
+    const src = plan("let Width = missing", `room at (0,0) size Width(${arg}) x 1000`);
+    const ds = compile(src).diagnostics;
+    expect(ds.map((d) => [d.code, src.slice(d.span!.start, d.span!.end)])).toEqual(
+      names.map((name) => ["E_UNKNOWN_REF", name]),
+    );
+  });
+
   it("does not suggest a loop variable or the very spelling that failed", () => {
     for (const call of ["Widt(1)", "Width(1)"]) {
       const ds = compile(loop(call)).diagnostics;

@@ -80,6 +80,11 @@ describe("potential drawing in a whole-file import (RM9.635)", () => {
     ]);
   });
 
+  const broken = "room id=a at (0,0) size";
+  it.each([broken, `zone z { ${broken} }`])("reports only the parse error for %s", (body) => {
+    expect(compile(source, options(body)).diagnostics.map((d) => d.code)).toEqual(["E_IMPORT_PARSE"]);
+  });
+
   it.each([
     `let W = 1000 ${room}`,
     `zone z { if false { let n = 0 } else { for i in [1] { ${room} } } }`,
@@ -121,6 +126,31 @@ describe("the file of a failed import (RM9.635)", () => {
       },
       "lib/sub/m.arch",
     );
+  });
+
+  it.each([
+    ["E_IMPORT_BAD_SPEC", 'import "@bad": *'],
+    ["E_IMPORT_PARSE", 'import "broken.arch": *'],
+    ["E_IMPORT_TOO_LARGE", 'import "blocked.arch": *'],
+    ["E_IMPORT_CONFLICT", 'import "leaf.arch" as taken'],
+    ["E_IMPORT_CONFLICT", 'import "leaf.arch": c as taken'],
+    ["E_IMPORT_NOT_EXPORTED", 'import "leaf.arch": missing'],
+    ["W_IMPORT_EMPTY_FILE", 'import "empty.arch" as wing'],
+  ])("%s points to the nested statement %s", (code, statement) => {
+    const files: Record<string, string> = {
+      "lib/wrapper.arch": `plan "模块🏠" { component taken() {} ${statement} }`,
+      "lib/leaf.arch": 'plan "m" { component c() {} }',
+      "lib/broken.arch": 'plan "m" { room id=a at (0,0) size }',
+      "lib/empty.arch": 'plan "m" { let W = 1000 }',
+    };
+    const world: World = {
+      ...makeVirtualWorld(files),
+      refusal: (p) => (p === "lib/blocked.arch" ? { code: "E_IMPORT_TOO_LARGE", message: "Too large" } : undefined),
+    };
+    const ds = compile(root('import "lib/wrapper.arch": *'), { world }).diagnostics;
+    expect(ds.map((d) => [d.code, d.file])).toEqual([[code, "lib/wrapper.arch"]]);
+    const d = ds[0]!;
+    expect(files[d.file!]!.slice(d.span!.start, d.span!.end)).toBe(statement);
   });
 
   it("a cycle names the statement that closes it", () => {

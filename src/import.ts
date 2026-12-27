@@ -146,6 +146,9 @@ const inWholeFile =
 /** Potential drawing, independent of whether a branch runs. A call may draw through a helper. */
 function canDraw(s: Statement): boolean {
   switch (s.kind) {
+    case "error":
+      // A statement the parser could not read might have drawn something.
+      return true;
     case "zone":
     case "for":
     case "while":
