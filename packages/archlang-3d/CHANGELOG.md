@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-27
+
 ### Changed
 
 - `WalkFloor.outdoorFaces()` reuses its first clipping result. The optional `outdoorOmission()` returns the bounds of all candidate dry tops in µm when the locator could not draw them all.
@@ -9,6 +11,7 @@
   and a wall meeting just one face can leave room for the jamb lining. Scene3D openings
   may carry `jambForm` (parallel or radial) and `hostCircle` (the centre and radius for
   a radial opening crossing arcs).
+  The schema of 0.18.0 refuses these two fields.
 
 ### Fixed
 
