@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The language reference and `E_RETAINING_SIDE` clarify where `retaining left|right` draws the soil band. A `status demolish` wall has no band, but `describe` still lists its side (RM9.110).
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
