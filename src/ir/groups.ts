@@ -226,7 +226,7 @@ export function descendantOpenings(
  * the root plan.
  *
  * Instance groups come FIRST, in first-appearance order, and the root LAST. That is the
- * order the groups' effects are COMMITTED in (the plan-wide wall/room arrays, `instances`,
+ * order the groups' effects are COMMITTED in (the plan-wide wall/room arrays, instance bodies,
  * diagnostics); the instances RESOLVE deepest first ({@link deepestFirst}) so each one can
  * reference its descendants, and the root resolves last so it can reference every
  * instance (`door on west.perimeter`). Element ORDER in the drawing is untouched —

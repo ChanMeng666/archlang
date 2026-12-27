@@ -491,7 +491,7 @@ suite("refusals", () => {
     expect(d[0]!.message).toContain("the minimum is 2000");
     expect(d[0]!.fixes![0]!.fixId).toBe("arc-radius-min");
     const fixed = applyFixes(src, d[0]!.fixes!).output;
-    expect(fixed).toContain("arc (4000, 4000) radius 2000 cw");
+    expect(fixed).toBe(src.replace("radius 1000", "radius 2000"));
     expect(codes(fixed)).not.toContain("E_ROOM_ARC_RADIUS");
     expect(compile(fixed).errors).toEqual([]);
   });

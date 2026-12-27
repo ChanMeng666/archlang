@@ -557,7 +557,11 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         description:
           "output DIRECTORY for every rendered file, created if missing; two inputs that would write one file (same name) are refused (default: alongside each input)",
       },
-      FMT_FLAG,
+      {
+        ...FMT_FLAG,
+        description:
+          "output format (default svg regardless of the -o directory name). json writes the Plan JSON that --from-json reads",
+      },
       { flag: "--jobs", alias: "-j", arg: "<n>", description: "max concurrent renders (default: CPU count)" },
       WIDTH_FLAG,
       SCALE_FLAG,

@@ -1,7 +1,7 @@
 /** relational placement — equivalence with manual coords; relational placement — determinism; relational placement — diagnostics; relational placement — the align/… */
 
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan } from "../src/index.js";
+import { applyFixes, compile, describe as describePlan } from "../src/index.js";
 
 /**
  * T6.2 — deterministic relational placement.
@@ -327,6 +327,23 @@ describe("relational placement — the align/direction axis rule", () => {
   const src = (dir: string, edge: string | null) =>
     `plan "P" {\n  units mm\n  room id=a at (3000,3000) size 2000x1000\n` +
     `  room id=b ${dir} a${edge ? ` align ${edge}` : ""} size 500x400\n}`;
+
+  it.each([
+    ["right-of", "lef", "top"],
+    ["below", "botom", "right"],
+    ["right-of", "botom", "bottom"],
+    ["above", "lef", "left"],
+    ["left-of", "centr", "center"],
+    ["below", "midle", "middle"],
+  ])("%s … align %s suggests a legal %s in one edit", (dir, typo, expected) => {
+    const input = src(dir, typo);
+    const ds = compile(input, { noCache: true }).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["E_ROOM_ALIGN"]);
+    expect(ds[0]!.message).toContain(`did you mean "${expected}"?`);
+    const fixed = applyFixes(input, ds[0]!.fixes!).output;
+    expect(fixed).toBe(src(dir, expected));
+    expect(codes(fixed)).toEqual([]);
+  });
 
   // dir → the edges it legitimately honours. Written out LITERALLY on purpose: this is
   // the assertion, so deriving it from the same table the implementation reads would make

@@ -96,5 +96,5 @@ Yes. ArchLang is open source under the MIT licence. The source is on
 ## Next
 
 - [Guide](/guide): the language from the start.
-- [Examples](/examples): every example plan in the repository, live.
+- [Examples](/examples): edit plans from the repository in your browser.
 - [A floor plan DSL](/floor-plan-dsl): what the language has in it, including loops and variables.

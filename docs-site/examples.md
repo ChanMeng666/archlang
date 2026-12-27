@@ -7,11 +7,16 @@ import { EXAMPLES } from "./.vitepress/theme/examples-sources.js";
 
 # Examples
 
-Every complete plan in the repository's
-[`examples/`](https://github.com/chanmeng666/archlang/tree/main/examples) directory,
-**live and editable** — edit the source on the left and the SVG on the right recompiles
-instantly (client-side, deterministic, no server). Hit **Open in Playground** to keep
-going with the full editor.
+These plans from the repository's
+[`examples/`](https://github.com/chanmeng666/archlang/tree/main/examples) directory are
+**live and editable**. Edit the source on the left and the SVG on the right updates in
+your browser. Hit **Open in Playground** to keep going with the full editor.
+
+Three plans have no live editor here. Read
+[`imports.arch`](https://github.com/chanmeng666/archlang/blob/main/examples/imports.arch),
+[`museum-wing.arch`](https://github.com/chanmeng666/archlang/blob/main/examples/museum-wing.arch)
+and [`museum-wings.arch`](https://github.com/chanmeng666/archlang/blob/main/examples/museum-wings.arch)
+in the repository.
 
 <PagePictures id="examples/three" />
 
@@ -172,7 +177,7 @@ _A two-storey villa with a garage: nearly the whole language on one sheet._
 
 The showpiece: a two-storey villa with an attached garage, drawn on one A1 sheet at
 1:50. The widget below shows **page 1 — the ground floor**, **11 rooms, 196.54 m²**
-(`archlang describe --json`); the upper floor adds ten more rooms over 140.76 m²
+(`archlang describe --json`). The upper floor adds eleven more rooms over 140.76 m²
 (`archlang describe --level 2 --json`).
 
 It is the plan to read when you want to see how the surfaces above fit together rather
@@ -469,10 +474,9 @@ exact here and on a sloped facade alike. Read it back with
 `archlang describe --json --select windows`.
 
 The wings are [`zone`s](/reference#zones-—-wings-and-departments-v1-22) — living 67.75 m²
-over 4 rooms, private 65.5 m² over 4, service 29.75 m² over 3. A zone has **zero
-geometry**: delete the wrappers and the drawing is byte-identical. Membership is declared,
-never inferred from where a room happens to sit, which is why the schedule can carry a
-subtotal per wing that no amount of looking at the drawing could have derived. The gallery
+over 4 rooms, private 65.5 m² over 4, service 29.75 m² over 3. The room schedule shows
+a subtotal for each wing. Removing the zone wrappers leaves the geometry and room ids
+unchanged and removes those subtotals. The gallery
 is one [polygon room](/reference#polygonal-rooms-v1-23) — a U wrapping three sides of the
 courtyard, so the schedule lists one corridor rather than three — and because a U's
 centroid falls outside it, its name is pinned by hand in the south arm.
@@ -627,8 +631,8 @@ else joins the two halves.
 
 That split is [declared](/reference#zones-—-wings-and-departments-v1-22), never inferred from
 position: `paid` is 1260 m² over 1 room, `unpaid` 1948 m² over 5, and back-of-house 80 m²
-over 2, so "how much unpaid floor is there" is a read rather than a sum — while the SVG is
-byte-identical without the zone wrappers. The four retail units are one
+over 2. Removing the zone wrappers keeps the geometry and room ids intact. The room
+schedule loses its zone subtotals. The four retail units are one
 [`strip`](/reference#strip-v1-13), not four hand-placed rooms: each unit's offset is the
 running sum of the ones before it, so changing a shop's depth moves every unit below it and
 nothing else. Escalators and a lift are

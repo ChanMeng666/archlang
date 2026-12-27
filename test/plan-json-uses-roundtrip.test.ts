@@ -10,7 +10,15 @@
  * `room_type`, so the label says it again, exactly as the source did.
  */
 import { describe, expect, it } from "vitest";
-import { type PlanJson, describe as describePlan, planFromJson, planToJson } from "../src/index.js";
+import {
+  type PlanJson,
+  compile,
+  describe as describePlan,
+  lint,
+  planFromJson,
+  planToJson,
+  usesForRoomType,
+} from "../src/index.js";
 import { sourceFromJson } from "../src/cli/io.js";
 
 const plan = (room: string): string => `plan "U" {\n  units mm\n  ${room}\n}\n`;
@@ -93,4 +101,20 @@ describe("room_type alone still reads as its primary use (hand-written JSON)", (
     const line = roomLine(planFromJson(room({ label: "Hall", room_type: "Entrance", uses: ["circulation"] })).source!);
     expect(line).toContain("uses circulation");
   });
+});
+
+it("only own room types imply uses, including on the way back (RM9.648)", () => {
+  for (const name of ["constructor", "toString", "__proto__", "Room", "unknown"]) {
+    expect(usesForRoomType(name), name).toEqual([]);
+  }
+  expect(usesForRoomType("Kitchen")).toEqual(["kitchen"]);
+  for (const label of ["constructor", "toString", "", "Kitchen"]) {
+    const src = plan(`room id=h at (0,0) size 4000x3000 label "${label}"`);
+    const restored = back(src);
+    expect(compile(src).svg).toBeTruthy();
+    expect(compile(restored).svg).toBe(compile(src).svg);
+    expect(describePlan(restored)).toEqual(describePlan(src));
+    const messages = (s: string) => lint(s).map(({ span: _span, ...d }) => d);
+    expect(messages(restored)).toEqual(messages(src));
+  }
 });
