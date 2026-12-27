@@ -1010,7 +1010,10 @@ suite("the paths the issue's plan does not take", () => {
     expect(findings(src.replace("height 2100", "height 1900"))).toEqual([]);
 
     const thick = CAPPED.replace("height 2000 slab 220", "height 2000 slab 2100");
-    expect(underRoof(thick, 3)).toEqual({ a: { omitted: "slab-above-too-thick" } });
+    const stairs = describe(thick, { facts: ["stairs"] }).levels!.find((l) => l.level === 3)!.stairs!;
+    expect(stairs.map((s) => [s.id, s.clear_height_omitted, "under_roof" in s])).toEqual([
+      ["a", "slab-above-too-thick", false],
+    ]);
     expect(underRoof(thick.replace("height 2100 slab 220", "height 2100 slab 220 clear 950"), 3)).toEqual(capped(950));
   });
 
@@ -1035,7 +1038,10 @@ suite("the paths the issue's plan does not take", () => {
     expect(underRoof(src, 3)).toEqual({ a: { roof_level: 2, head_mm: 400, flight_mm: 400 } });
     expect(ofCodes(src)).toMatchObject([{ code: LOW, message: expect.stringContaining("400 mm of headroom") }]);
     const thick = src.replace("height 2000", "height 2000 slab 401");
-    expect(underRoof(thick, 3)).toEqual({ a: { omitted: "slab-above-too-thick" } });
+    const stairs = describe(thick, { facts: ["stairs"] }).levels!.find((l) => l.level === 3)!.stairs!;
+    expect(stairs.map((s) => [s.id, s.clear_height_omitted, "under_roof" in s])).toEqual([
+      ["a", "slab-above-too-thick", false],
+    ]);
     expect(ofCodes(thick)).toMatchObject([{ code: LOW, message: expect.stringContaining("430 mm of headroom") }]);
   });
 
