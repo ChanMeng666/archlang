@@ -1406,6 +1406,114 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
   };
   const walls = "wall exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }";
 
+  it.each([
+    [0.02, "", 0],
+    [50, "", 0],
+    [4000, "", 900],
+    [4000, "mirror x", 900],
+    [50, "rotate 90", 0],
+    [50, "rotate 270 mirror x", 0],
+  ] as const)("joins both 30 km faces to every cap and jamb: %i mm %s, gap %i", (chord, turn, gap) => {
+    const { scene, errors } = compile(`plan "P" {
+      component bay() {
+        wall id=w exterior thickness 200 { (0,0) arc (${chord},0) radius 30000000 cw }
+        ${gap ? `door on w at center width ${gap}` : ""}
+      }
+      place bay() as one at (0,0) ${turn}
+    }`);
+    expect(errors).toEqual([]);
+    const wall = dxfEntities(toDxf(scene!)).filter((e) => e.layer === "A-WALL-EXTR");
+    const lines = wall.filter((e) => e.type === "LINE");
+    const arcs = wall.filter((e) => e.type === "ARC");
+    expect(lines).toHaveLength(gap ? 4 : 2);
+    expect(arcs).toHaveLength(lines.length);
+    const ends = lines.flatMap((e) => [10, 11].map((c) => [groupNum(e, c), groupNum(e, c + 10)] as const));
+    for (const arc of arcs) {
+      const a = groupNum(arc, 50);
+      const b = groupNum(arc, 51);
+      const sweep = (b - a + 360) % 360;
+      expect(sweep).toBeGreaterThan(0);
+      expect(sweep).toBeLessThan(0.01);
+      if (turn === "rotate 90") expect(a < 0 && b > 0).toBe(true);
+      for (const deg of [a, b]) {
+        const rad = (deg * Math.PI) / 180;
+        const x = groupNum(arc, 10) + groupNum(arc, 40) * Math.cos(rad);
+        const y = groupNum(arc, 20) + groupNum(arc, 40) * Math.sin(rad);
+        const i = ends.findIndex(([ex, ey]) => Math.hypot(x - ex, y - ey) < 0.001);
+        expect(i).toBeGreaterThanOrEqual(0);
+        ends.splice(i, 1);
+      }
+    }
+    expect(ends).toEqual([]);
+  });
+
+  it("does not round a sub-nanodegree arc to zero", () => {
+    const { scene, errors } = compile('plan "P" { room at (0,0) size 4000x3000 }');
+    expect(errors).toEqual([]);
+    // A genuine positive sweep, smaller than the last decimal in the usual ARC format.
+    const r = 30_000_000;
+    const drawing: Scene = {
+      ...scene!,
+      nodes: [
+        {
+          layer: "wallFace",
+          paint: { stroke: "#000" },
+          prim: {
+            t: "arc",
+            center: { x: 0, y: 0 },
+            r,
+            start: { x: r, y: 0 },
+            end: { x: r, y: -0.0001 },
+            sweep: 0,
+          },
+        },
+      ],
+    };
+    const arcs = dxfEntities(toDxf(drawing)).filter((e) => e.type === "ARC");
+    expect(arcs).toHaveLength(1);
+    expect(groupNum(arcs[0]!, 50)).toBe(0);
+    expect((groupNum(arcs[0]!, 51) * Math.PI * r) / 180).toBeCloseTo(0.0001, 8);
+  });
+
+  it.each([false, true])("omits the window mask from block geometry and both extents (curved = %s)", (arc) => {
+    const run = arc ? "arc (4000,0) radius 2500 cw" : "(4000,0)";
+    const { scene, errors } = compile(`plan "P" {
+      wall id=w exterior thickness 200 { (0,0) ${run} }
+      window on w at center width 1000
+    }`);
+    expect(errors).toEqual([]);
+    const dxf = toDxf(scene!);
+    const strokes = dxfEntities(dxf, "BLOCKS").filter(
+      (e) => e.layer === "A-GLAZ" && e.type !== "BLOCK" && e.type !== "ENDBLK",
+    );
+    expect(strokes.map((e) => e.type)).toEqual(Array(4).fill(arc ? "ARC" : "LINE"));
+    const readings = strokes.map((e) => groupNum(e, arc ? 40 : 20)).sort((a, b) => a - b);
+    expect(readings).toEqual(arc ? [2400, 2475, 2525, 2600] : [-100, -25, 25, 100]);
+    const expected = arc ? [-80, -60, 4080, 1100] : [0, -100, 4000, 100];
+    expect(extents(dxf)).toEqual(expected);
+    const model = dxfRecords(dxfSection(dxf, "OBJECTS")).find((r) => r.type === "LAYOUT" && groupOf(r, 70) !== "0")!;
+    expect([14, 24, 15, 25].map((c) => value(model, c))).toEqual(expected);
+  });
+
+  it("keeps the real sill on both placements of a mirrored window", () => {
+    const { scene, errors } = compile(`plan "P" {
+      component bay() {
+        wall id=w exterior thickness 200 { (0,0) (4000,0) }
+        room at (0,0) size 4000x3000 label ""
+        window on w at center width 1000
+      }
+      place bay() as a at (0,0)
+      place bay() as b at (10000,0) mirror x
+    }`);
+    expect(errors).toEqual([]);
+    const dxf = toDxf(scene!);
+    expect(dxfEntities(dxf).filter((e) => e.layer === "A-GLAZ" && e.type === "INSERT")).toHaveLength(2);
+    const lines = dxfEntities(dxf, "BLOCKS").filter((e) => e.layer === "A-GLAZ" && e.type === "LINE");
+    expect(lines).toHaveLength(16);
+    const noses = lines.filter((e) => Math.abs(groupNum(e, 20)) === 140 && groupNum(e, 20) === groupNum(e, 21));
+    expect(noses.map((e) => groupNum(e, 20)).sort((a, b) => a - b)).toEqual([-140, 140]);
+  });
+
   it("writes nothing for a cased opening's cover: the walls' jambs are the doorway", () => {
     const { scene } = compile(`plan "P" { ${walls} opening id=o at (3000,0) width 1200 wall exterior }`);
     expect(scene!.nodes.filter((n) => n.layer === "openings")).toHaveLength(1);

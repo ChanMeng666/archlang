@@ -7,8 +7,34 @@
  */
 
 import { type DxfRecord, dxfPairs, dxfRecords, groupOf } from "./dxf.js";
+import { fmt4 } from "../../src/num-format.js";
+import { AREA_ROOMS } from "../../src/scene-build.js";
 import type { Scene } from "../../src/scene.js";
 import { SHEET_WORDS } from "../../src/sheet-text.js";
+
+/** Restore the pre-RM9.641 DXF for historical snapshots. Reinstating just
+ * the window masks before writing restores the block lengths and handles
+ * too. A copied Scene needs its room-area metadata for the CLI variant. */
+export function beforeWindowCovers(scene: Scene, write: (s: Scene) => string): string {
+  const copy: Scene = Object.create(Object.getPrototypeOf(scene), Object.getOwnPropertyDescriptors(scene));
+  const rooms = AREA_ROOMS.get(scene);
+  if (rooms) AREA_ROOMS.set(copy, rooms);
+  copy.nodes = scene.nodes.map((n) =>
+    n.layer === "windows" &&
+    (n.prim.t === "polygon" || n.prim.t === "path") &&
+    !n.paint.stroke &&
+    n.paint.fill &&
+    n.paint.fill !== "none"
+      ? { ...n, paint: { ...n.paint, stroke: "cover" } }
+      : n,
+  );
+  const records = dxfRecords(dxfPairs(write(copy)));
+  for (const r of records) {
+    if (r.type !== "ARC") continue;
+    for (const pair of r.pairs) if (pair[0] === 50 || pair[0] === 51) pair[1] = fmt4(Number(pair[1]));
+  }
+  return records.flatMap((r) => ["0", r.type, ...r.pairs.flat()]).join("\n") + "\n";
+}
 
 /** One edit to undo: the records it touched, and what they held before. */
 export interface DxfUndo {
@@ -115,7 +141,7 @@ export function beforeCoversAndExtents(
       ? { ...n, paint: { ...n.paint, stroke: "cover" } }
       : n,
   );
-  const records = dxfRecords(dxfPairs(toDxf(covered)));
+  const records = dxfRecords(dxfPairs(beforeWindowCovers(covered, toDxf)));
   const header = records[0]!.pairs;
   for (const name of ["$EXTMIN", "$EXTMAX"]) {
     const at = header.findIndex(([c, v]) => c === 9 && v === name);

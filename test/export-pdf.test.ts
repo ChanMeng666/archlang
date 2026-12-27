@@ -596,6 +596,23 @@ describe("PDF export", () => {
       for (const ring of rings(true)) expect(stroked.some((q) => isRing(q, ring))).toBe(true);
     });
 
+    it.each([100_000, 112_977])("prints a 20 km edge at its stamped A4 scale 1:%i", async (denom) => {
+      const src = `plan "P" { paper A4 scale 1:${denom} room at (0,0) size 20000000x10000000 }`;
+      const { scene, errors } = compile(src);
+      expect(errors).toEqual([]);
+      const pdf = await toPdf(scene!);
+      expect(pdfStrings(pdf)).toContain(`1:${denom}`);
+      const [width, height] = mediaBox(pdf);
+      expect((width * 25.4) / 72).toBeCloseTo(297, 4);
+      expect((height * 25.4) / 72).toBeCloseTo(210, 4);
+      const ops = pageOps(pdf);
+      const edge = /^0 0 m\n(\d+) 0 l$/m.exec(ops)!;
+      expect(Number(edge[1])).toBe(20_000_000);
+      const scales = ops.slice(0, edge.index).matchAll(/^([\d.]+) 0 0 \1 0 0 cm$/gm);
+      const k = [...scales].reduce((product, m) => product * Number(m[1]), 1);
+      expect(Math.abs((Number(edge[1]) * k * 25.4) / 72 - 20_000_000 / denom)).toBeLessThan(0.01);
+    });
+
     it("shrinks a page past 14,400 pt whole, and leaves one at the limit as it was", async () => {
       const big = compile(`plan "Big" { room id=r at (0,0) size 30000x12000 label "Hall" }`, { noCache: true }).scene!;
       expect(big.width).toBeGreaterThan(14_400);
