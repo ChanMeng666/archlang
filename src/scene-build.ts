@@ -128,12 +128,11 @@ import { pointInRoomBox, roomBox } from "./analyze.js";
 import { stampNeedsBasis } from "./room-stamp.js";
 import { storeyStampAreas } from "./analyze/stamp-areas.js";
 import { withNetAreaBudget } from "./analyze/net-area-memo.js";
-import { r2 } from "./describe/shared.js";
 import { DEFAULT_THEME, THEMES, mergeTheme, sanitizeTheme, derivePoche } from "./theme.js";
 import type { Theme } from "./theme.js";
 
 /** Deterministic mm formatter for computed label text (round 2dp, strip zeros, no -0). */
-import { fmt2 as fmtMm } from "./num-format.js";
+import { fmt2 as fmtMm, roundArea } from "./num-format.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 import { maxOf, pushAll, spliceAll } from "./many.js";
 
@@ -1404,7 +1403,7 @@ export function drawScene(
       stampNeedsNote ||= !room || stampNeedsBasis(room, mm2);
       if (!room || mm2 === undefined) return "*";
       // The explicit schedule names a deduction when its two displayed cells differ.
-      const named = ir.scheduleNet && r2(mm2 / 1_000_000) !== r2(roomAreaMm2(room) / 1_000_000);
+      const named = ir.scheduleNet && roundArea(mm2) !== roundArea(roomAreaMm2(room));
       return named ? ` ${wording.word("net")}` : "";
     },
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),

@@ -63,6 +63,16 @@ export function outOfRangeDiagnostic(message: string, span: Span | undefined, fi
  */
 export const roundAway = (v: number): number => (v < 0 ? -Math.round(-v) : Math.round(v));
 
+/**
+ * A measured area in m² at the requested scale (10 for a stamp, 100 for a row,
+ * 1,000,000 for a whole-mm² limit). Divide raw mm² directly by the display unit:
+ * 9,075,000 / 10,000 is exactly 907.5, while 9.075 * 100 falls just below it.
+ * RenderCtx.netAreaOf already supplies unrounded m².
+ */
+export function roundArea(area: number, scale: 10 | 100 | 1_000_000 = 100, unit: "mm2" | "m2" = "mm2"): number {
+  return roundAway(unit === "m2" ? area * scale : area / (1_000_000 / scale)) / scale;
+}
+
 /** `v` on the plan's `grid` (mm), a half-step going away from zero; `grid 0` snaps nothing. */
 export const snapToGrid = (v: number, grid: number): number => (grid > 0 ? roundAway(v / grid) * grid : v);
 
