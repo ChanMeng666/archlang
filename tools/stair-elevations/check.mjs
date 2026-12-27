@@ -73,12 +73,12 @@ function meshReadings(scene) {
   assert.deepEqual([finish.provenance, finish.value], ["default", 5]);
   const datum = scene.levels.find((s) => s.level === 0).elevation;
   const nodes = new Map(mesh.nodes.map((n) => [n.key, n]));
-  return (key, corner) => {
+  return (key, at) => {
     let low = Infinity;
     let high = -Infinity;
     for (const { positions } of nodes.get(key).shells) {
       for (let i = 0; i < positions.length; i += 3) {
-        if (corner && (positions[i] !== 8300000 || positions[i + 2] !== corner * 1000)) continue;
+        if (at && (positions[i] !== at[0] * 1000 || positions[i + 2] !== at[1] * 1000)) continue;
         const z = (positions[i + 1] - datum) / 1000;
         low = Math.min(low, z);
         high = Math.max(high, z);
@@ -199,18 +199,23 @@ function check(name, src, { bottom, middle, riser, landing, head }) {
       wall.openings.map(({ at, width }) => ({ at, width })),
     );
 
+    // The wall node also contains the strips below and above openings. Read the two
+    // south corners away from those strips, with the 200 mm slab above each lower floor.
     const wallHeight = heights.walls[0].height;
+    const wallSpan = [z, level === 0 ? top : top - 200];
+    const west = mesh(prefix + "wall:n", [6700, 8300]);
+    const east = mesh(prefix + "wall:n", [12300, 8300]);
+    assert.deepEqual(west, wallSpan, prefix + "n south-west corner");
+    assert.deepEqual(east, wallSpan, prefix + "n south-east corner");
     console.log(
       `${prefix}r  base/finish 0 -> ${base}  from lowest ${ir.elevation}  mesh finish ${floor[1]} (default +5)`,
     );
-    console.log(
-      `${prefix}n  wall top ${wallHeight} -> ${base + wallHeight}  mesh wall max ${mesh(prefix + "wall:n")[1]}`,
-    );
+    console.log(`${prefix}n  wall top ${wallHeight} -> ${base + wallHeight}  mesh wall top at corners ${west[1]}`);
     const origin = w.sill_default ? "default" : "explicit";
     console.log(`${prefix}w on n  ${w.sill}..${w.head} (${origin}) -> ${base + w.sill}..${base + w.head}`);
     if (level !== -2) {
       assert.deepEqual([voids[0].id, voids[0].room, voids[0].at.y + voids[0].size.h], ["v", "r", 5600]);
-      const rim = mesh(prefix + "slab:slab", 5600);
+      const rim = mesh(prefix + "slab:slab", [8300, 5600]);
       assert.deepEqual(rim, [z - 200, z]);
       edges.push(z - 200, z);
       console.log(`${prefix}v in slab under r  -${heights.slab}..0 -> ${rim.join("..")} (explicit depth)`);
@@ -229,11 +234,28 @@ function checkStair(facts, a, b, mesh, { bottom, riser, landing, head, between }
   const [door] = low.doors;
   const [turn] = st.landings;
   assert.deepEqual([st.id, st.dir, st.risers, st.riser_mm, turn.after_riser], ["st", "up", 28, riser, 14]);
-  assert.deepEqual([turn.level_mm, turn.level_omitted], between ? [undefined, "skips-storey"] : [landing, undefined]);
+  // Compare all three readings with the hand sum, even where the stair omits its own level.
+  const verifyLanding = ({ sum, threshold, reported }) => {
+    assert.equal(sum, landing, "floor plus local sill");
+    assert.equal(threshold, landing, "door threshold");
+    assert.equal(reported, between ? undefined : landing, "landing level");
+  };
+  const readings = { sum: low.heights.elevation + door.sill, threshold: door.level, reported: turn.level_mm };
+  verifyLanding(readings);
+  assert.equal(turn.level_omitted, between ? "skips-storey" : undefined);
+  if (!between) {
+    // All three readings are present here. Corrupt each alone by adding the base twice or never.
+    for (const wrong of [-8400, 2800]) {
+      const failure = { code: "ERR_ASSERTION", actual: wrong, expected: -2800 };
+      for (const field of ["sum", "threshold", "reported"]) {
+        assert.throws(() => verifyLanding({ ...readings, [field]: wrong }), failure);
+      }
+    }
+  }
   assert.equal(facts.levels.at(-1).stairs[0].landings[0].level_omitted, "dir-down");
   assert.deepEqual(
-    [door.id, door.on, door.level, bottom + door.sill, bottom + door.head, door.head - door.sill],
-    ["front", { stair: "st", landing: 1 }, landing, landing, head, 2100],
+    [door.id, door.on, door.sill, bottom + door.head, door.head - door.sill],
+    ["front", { stair: "st", landing: 1 }, landing - bottom, head, 2100],
   );
   assert.deepEqual([low.openings[0].id, low.openings[0].head], ["pass", 2300]);
 
@@ -244,7 +266,7 @@ function checkStair(facts, a, b, mesh, { bottom, riser, landing, head, between }
   assert.deepEqual(b.get("7400..7700"), [head], "B door head");
   assert.deepEqual(mesh("L-2/opening:pass:lining"), [bottom, bottom + 2300]);
   assert.deepEqual(mesh("L-2/door:front"), [landing, head]);
-  const landingTop = mesh("L-2/stair:st", 900)[1];
+  const landingTop = mesh("L-2/stair:st", [8300, 900])[1];
   assert.equal(landingTop, landing + 5);
   const base = low.heights.elevation;
   const pass = low.openings[0];
@@ -280,7 +302,7 @@ for (const { level, svg } of negative) {
 // separate from a landing whose level is unknown. Never fill in a refused view from the mesh.
 const crowded = source.replace(
   "    wall id=n",
-  `    for i in 0..210 {
+  `    for i in 0..400 {
       wall partition thickness 100 height (1000 + i * 5) { (5000 - i * 300,i * 7) (5000 - i * 300,3000 + i * 7) }
     }
     wall id=n`,

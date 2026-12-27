@@ -15,6 +15,8 @@ node tools/stair-elevations/check.mjs
 The script takes no arguments. It checks four versions of this drawing and a refused section,
 and exits nonzero on a failed reading. The cuts and vertex probes are specific to this fixture.
 Both packages are read through their public exports. The tool writes no files.
+The [3D package test](../../packages/archlang-3d/e2e/pack.e2e.ts) runs this same command
+in CI after both packages have been built.
 
 ## Work it out on paper
 
@@ -38,16 +40,22 @@ The landing is 14/28 of the climb above L−2. Add the default 2100 to get the d
 | lower, set `rise = 5880` | −5880 | −2800 | 0 | 5880 / 28 = 210 | 2940 / 5040 | −2940 / −840 |
 | missing, omit L−1 and give L−2 the full `rise` | −5600 | absent | 0 | 200 | 2800 / 4900 | −2800 / −700 |
 
-In **split**, the heights become 3080 and 2520. Their sum stays 5600. The window sill on
-L−1 moves from −2800 + 900 = −1900 to −2520 + 900 = −1620. The slab under it moves
+In **split**, the heights become 3080 and 2520. Their sum stays 5600. The top of the
+L−2 wall rises 280 to −2520. The L−1 wall shortens by 280 and its top stays at 0.
+The window sill on L−1 moves from −2800 + 900 = −1900 to −2520 + 900 = −1620.
+The slab under it moves
 from [−3000, −2800] to [−2720, −2520]. The upper part of the doorway shrinks to
 −700 − (−2520) = 1820. The full doorway remains 2100 high.
 
-In **lower**, only the starting floor moves down 280. Its window and cased opening move
-the full 280, the landing and door head move down 140 and L−1 and L0 stay fixed.
+In **lower**, only the starting floor moves down 280. Its wall grows from 2800 to 3080
+and its top stays at −2800. Its window and cased opening move the full 280, the landing
+and door head move down 140 and L−1 and L0 stay fixed.
+
 In **missing**, the gap in level numbers contributes no height. A repeated addition of
 the starting base gives −8400 for the landing, and missing it gives +2800. The hand result
-is −5600 + 14 × 200 = −2800.
+is −5600 + 14 × 200 = −2800. The check substitutes each wrong sum in turn for the
+computed elevation, the reported threshold and the reported landing. All six must fail
+against the hand result.
 
 ## Which number belongs to which object?
 
@@ -68,7 +76,7 @@ Absolute sums are derived. Field paths below are relative to the matching `descr
 
 **Unknown** belongs to a particular field. In **missing**, the up stop gives
 `level_mm = −2800` directly. The down stop still says `dir-down`. Neither omission is
-a budget result. **Budget-omitted** is exercised separately by adding 210 partitions of
+a budget result. **Budget-omitted** is exercised separately by adding 400 partitions of
 different heights west of section A. `drawView` refuses it with `E3D_VIEW_TOO_LARGE`.
 There is no SVG and the section readings stay absent.
 
@@ -96,8 +104,21 @@ There is no SVG and the section readings stay absent.
   (8300, 900), the void rim at (8300, 5600). The upper cut `front#above` on L−1/n
   cites the same source door. Its heights are local to L−1.
 
-Keep the preview assumptions separate. The mesh's `floor.finish_mm` assumption adds 5 mm
-to the floor and landing surfaces. In **negative** the section and threshold read −2800,
-the mesh landing −2795. In **split** the wall on L−2 has a nominal top of −2520 and its
-mesh vertices stop at −2720, at the slab underside. The tool reports the mesh maximum
-separately. Neither preview value changes the design readings above.
+## Where the wall stops in the mesh
+
+Where the next slab covers a wall, the mesh wall body stops at the underside of that
+slab. Here the slab is 200 thick. This applies in all four drawings. L0 has no slab above
+it and its wall reaches 2800. The wall node also contains strips above and below openings.
+To measure the wall body, the check reads both south corners at (6700, 8300) and
+(12300, 8300), away from the landing door.
+
+| Case | L−2 nominal top | L−2 mesh corner | L−1 nominal top | L−1 mesh corner |
+|---|---:|---:|---:|---:|
+| negative | −2800 | −3000 | 0 | −200 |
+| split | −2520 | −2720 | 0 | −200 |
+| lower | −2800 | −3000 | 0 | −200 |
+| missing | 0 | −200 | absent | absent |
+
+The mesh's `floor.finish_mm` assumption adds 5 mm to the floor and landing surfaces.
+In **negative** the section and threshold read −2800 and the mesh landing reads −2795.
+The finish and wall cuts affect only the preview readings in this comparison.
