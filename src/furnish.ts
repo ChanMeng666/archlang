@@ -1432,6 +1432,8 @@ interface Placed {
   middle: boolean;
   /** Written with an offset from a wall or a room edge. */
   against: boolean;
+  /** A detached worktop or a former anchor cannot take another piece after it. */
+  endsRun?: boolean;
   /** Backed by the wall across this span, whose face may differ from the rest of the edge. */
   onRoomEdge?: boolean;
   /** Its run along `edge`, and its depth off the wall face. */
@@ -1695,7 +1697,7 @@ class Site {
           const mate = detail.run
             ? [...placed].reverse().find((q) => q.item.place === "wall" && q.use === use)
             : undefined;
-          const next = mate?.against ? this.edges.find((x) => x.edge === mate.edge) : undefined;
+          const next = mate?.against && !mate.endsRun ? this.edges.find((x) => x.edge === mate.edge) : undefined;
           if (mate) {
             // Either offset form can place a neighbour in the same run.
             if (next) {
@@ -1716,7 +1718,7 @@ class Site {
                   // The old search could not extend an anchor. Keep that ordering, but write
                   // its centre in edge coordinates and require the same continuous backing.
                   const piece = this.against(item, category, e, true, anchor.lo + along / 2, along, depth);
-                  if (piece) offer({ ...piece, against: false }, true);
+                  if (piece) offer({ ...piece, endsRun: true }, true);
                 } else offer(anchor, true);
                 return;
               }
@@ -1727,7 +1729,18 @@ class Site {
               const lo = run && e.backing ? Math.max(e.lo, e.backing.lo) : e.segLo;
               const hi = run && e.backing ? Math.min(e.hi, e.backing.hi) : e.segHi;
               const c = slot === 0 ? lo + off : slot === 2 ? hi - off : (lo + hi) / 2;
-              offer(this.against(item, category, e, run, c, along, depth), true);
+              const piece = this.against(item, category, e, run, c, along, depth);
+              // A required worktop can spill off the hob's run (ADR 0025 §5). Writing
+              // that worktop with an edge offset must not give it a run of its own.
+              if (
+                piece &&
+                mate &&
+                DETAIL[mate.item.category]?.run &&
+                (piece.onRoomEdge || mate.onRoomEdge) &&
+                (piece.edge !== mate.edge || (piece.lo !== mate.hi && piece.hi !== mate.lo))
+              )
+                piece.endsRun = true;
+              offer(piece, true);
             };
             // A `middle` piece tries the middle of every wall before any corner.
             if (detail.middle) for (const e of this.edges) at(e, 1);

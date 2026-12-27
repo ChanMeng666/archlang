@@ -134,6 +134,24 @@ describe("the backing is measured across each piece", () => {
     ]);
   });
 
+  it("does not start a second row at a spilled worktop, even with room for a fridge beside it", async () => {
+    const src = kitchen(1800, wall(0, 1400) + "\n  " + wall(0, 1200, 100, 3000), 3000);
+    const memo = new Map();
+    const first = furnishStage(src, {}, (s) => codesOf(s, {}, memo), { upgrade: false });
+    expect(first.changes.map((c) => c.text)).toEqual([
+      "furniture kitchen_sink against k.top offset 400 in k",
+      "furniture stove against k.top offset 1100 in k",
+      "furniture counter against k.bottom offset 300 in k",
+    ]);
+    const r = await checkedKitchen(src);
+    expect(r.changes.map((c) => c.text)).toEqual([
+      "furniture counter against k.top offset 200 size 400x600 in k",
+      "furniture stove against k.top offset 700 in k",
+      "furniture counter against k.top offset 1200 size 400x600 in k",
+      "furniture kitchen_sink against k.bottom offset 400 in k",
+    ]);
+  });
+
   it("spills the worktop to another edge when only the sink and stove fit together", async () => {
     const src = kitchen(1800, wall(0, 1400) + "\n  " + wall(0, 1000, 100, 3000), 3000);
     const memo = new Map();
