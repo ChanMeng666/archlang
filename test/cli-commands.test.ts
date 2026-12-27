@@ -4,7 +4,9 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { nodeIo, RESIDENT } from "../src/cli/io.js";
+import { runCli } from "../src/cli/run.js";
 import { THEMES, buildManifest, compile, describe as describePlan } from "../src/index.js";
 import { ARCH_ARGV, type CliRun, runArch, spawnArch } from "./helpers/cli.js";
 
@@ -23,8 +25,8 @@ import { ARCH_ARGV, type CliRun, runArch, spawnArch } from "./helpers/cli.js";
  * for twenty-five releases. It is the one RESIDENT command, so it is driven with an
  * async `spawn` and bounded polls rather than `spawnSync` — see that block's docblock.
  *
- * `fmt` and `manifest` run the CLI in-process (`test/helpers/cli.ts`); every `watch` case spawns the
- * real binary, because what it proves is the process: that it stays alive, or that it exits.
+ * The watch lifecycle tests spawn the real binary. The flag tests also check arming
+ * directly with an in-process timer so even a silent unwanted watcher fails the test.
  */
 
 /** In-process (`test/helpers/cli.ts`). */
@@ -243,6 +245,55 @@ function envelope(stream: string, i: number): CompileEnvelope {
 }
 
 describe("CLI — watch", () => {
+  it.each([
+    ["--json", "-o", "-"],
+    ["--json", "-o", "/dev/fd/1"],
+    ["-f", "xyz"],
+  ])("refuses bad arguments before arming (case %#)", async (...flags) => {
+    const file = tmp("p.arch", labelled("A"));
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const bad = await run(["watch", file, ...flags]);
+      expect(bad.status).toBe(3);
+      expect(bad.stdout).toBe("");
+      expect(bad.stderr).toContain("usage: archlang watch ");
+      expect(bad.stderr).not.toContain("watching");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["-q", "--quiet"])("arms %s without a banner and reports the next save as JSON", async (flag) => {
+    const file = tmp("p.arch", "?");
+    let out = "";
+    let err = "";
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const result = await runCli(["watch", file, flag, "--json"], {
+        ...nodeIo(),
+        stdout: {
+          write: (s) => {
+            out += s;
+          },
+        },
+        stderr: {
+          write: (s) => {
+            err += s;
+          },
+        },
+      });
+      expect(result).toBe(RESIDENT);
+      expect(envelope(out, 0).ok).toBe(false);
+      writeFileSync(file, labelled("Fixed"));
+      await vi.advanceTimersToNextTimerAsync();
+      expect(envelope(out, 1).summary?.rooms[0]?.label).toBe("Fixed");
+      expect(err).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   /**
    * The inverted KNOWN-GAP pin.
    *

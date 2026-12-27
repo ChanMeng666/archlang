@@ -27,6 +27,11 @@ export function isNamedStream(named: string): boolean {
   return NAMED_STREAM.test(named);
 }
 
+/** Only these explicit names compete with a JSON envelope for standard output. */
+export function isStdoutTarget(named: string | undefined): boolean {
+  return named === "-" || named === "/dev/stdout" || named === "/dev/fd/1";
+}
+
 function isLink(path: string): boolean {
   try {
     return lstatSync(path).isSymbolicLink();
