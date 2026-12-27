@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { describe as describePlan, lint, resolvePlan, suggestTopology } from "../src/index.js";
+import { describe as describePlan, lint, lintWithCoverage, resolvePlan, suggestTopology } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
 import { storeyGroundOf } from "../src/analyze/ground-walk.js";
 import { openGround } from "../src/lint/ground-hint.js";
 import { closedGroundWork } from "./helpers/ground-work.js";
@@ -383,11 +384,12 @@ describe("a stair, a lift or an escalator out of doors leads off the ground (RM1
 });
 
 describe("what reads the graph beside the entrances", () => {
+  it.each(["courtyard-home", "row-houses"])("reads space syntax for %s", (f) => {
+    const s = describePlan(readFileSync(`examples/showcase/${f}.arch`, "utf8"), { facts: ["syntax"] });
+    expect(s.syntax, f).toBeDefined();
+  });
+
   it("space syntax counts no closed ground as a space", () => {
-    for (const f of ["courtyard-home", "row-houses"]) {
-      const s = describePlan(readFileSync(`examples/showcase/${f}.arch`, "utf8"), { facts: ["syntax"] });
-      expect(s.syntax, f).toBeDefined();
-    }
     // exterior – hall – living, and a door from the living room onto the closed lawn: k = 3.
     // Hall is 1 from both others (mean 1); living is 1 and 2 (mean 1.5).
     const s = describePlan(house({ fence: SEALED }), { facts: ["syntax"] }).syntax!;
@@ -672,6 +674,40 @@ describe("the work is counted and bounded", () => {
           (_, i) => `outdoor lawn at (${-1900 + (i % 100) * 110},${5200 + Math.floor(i / 100) * 90}) size 200x150`,
         ).join("\n  "),
     });
+  const yards = () => {
+    const body = (n: number) => {
+      const src = strips(n);
+      return src.slice(src.indexOf("units mm") + "units mm".length, src.lastIndexOf("}"));
+    };
+    return `plan "Yards" { units mm\n level 0 { ${body(20)} } level 2 { ${body(200)} } }`;
+  };
+
+  it("reports the street fallback once, on the storey that exceeded its ground budget", () => {
+    const src = yards();
+    const summary = describePlan(src);
+    expect(summary.ok, JSON.stringify(summary.diagnostics)).toBe(true);
+    expect(summary.access).not.toHaveProperty("closed_ground_omitted");
+    expect(summary.access.edges.find((e) => e.doorId === "back")?.closedGround).toBe("lawn");
+    const upper = summary.levels![1]!.access;
+    expect(upper.closed_ground_omitted).toBe("budget");
+    expect(upper.entrances).toContain("back");
+    const notes = lintWithCoverage(src).coverage!.families.flatMap((f) =>
+      (f.skipped ?? []).filter((s) => s.reason === "closed-ground-budget").map((s) => [f.family, f.status, s.levels]),
+    );
+    expect(notes).toEqual([["reachability", "partial", [2]]]);
+  });
+
+  it("names the affected storey in human describe output, respecting --level", async () => {
+    const human = async (...args: string[]) => {
+      const result = await runArch(["describe", "-", ...args], { input: yards() });
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout.split("\n").filter((line) => line.includes("street or path check"));
+    };
+    expect(await human()).toEqual([expect.stringContaining("Access on level 2:")]);
+    expect(await human("--level", "2")).toEqual([expect.stringContaining("even behind a barrier")]);
+    expect(await human("--level", "0")).toEqual([]);
+  });
+
   it("past the cap no ground is closed, and no more than the cap is spent", () => {
     expect(closedGroundWork(strips(20)).closed).toBe("lawn");
     // 200 stop at the side probes, 1,500 at the pair tests.

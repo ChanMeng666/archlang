@@ -288,7 +288,7 @@ suite("a moved figure is clear of everything drawn, and none is left out silentl
   it("the plan that drops its 150 figure says so, at the wall it belongs on; a demolished wall has none to drop", () => {
     const [d, ...rest] = of(STANDING_DROP, UNPLACED);
     expect(rest).toEqual([]);
-    expect(d!.message).toMatch(/^The wall-thickness figure 150 that `dims auto all` writes is not drawn/);
+    expect(d!.message).toMatch(/^The wall-thickness figure 150 mm is not drawn/);
     expect(STANDING_DROP.slice(d!.span!.start, d!.span!.end)).toMatch(/^wall id=old/);
     expect(audit(STANDING_DROP)).toMatchObject({ laidOut: 2, drawn: 1, unplaced: 1 });
     expect(audit(REMODEL_DROP)).toMatchObject({ laidOut: 1, drawn: 1, unplaced: 0 });
@@ -310,7 +310,7 @@ suite("no clear place: the figure is not drawn, and W_DIM_THICKNESS_UNPLACED say
     expect(rest).toEqual([]);
     expect(d!.severity).toBe("warning");
     expect(d!.message).toBe(
-      'The wall-thickness figure 200 that `dims auto all` writes is not drawn: where it would stand it is printed over the label of "WC", and neither the exterior wall of "WC", the longest straight wall of that thickness, nor the next longest has any other place for it, on a side with floor, clear of everything drawn there (labels, tags, symbols, walls, door swings and other figures).',
+      'The wall-thickness figure 200 mm is not drawn: where it would stand it is printed over the label of "WC", and neither the exterior wall of "WC", the longest straight wall of that thickness, nor the next longest has any other place for it, on a side with floor, clear of everything drawn there (labels, tags, symbols, walls, door swings and other figures).',
     );
     // The label is pinned, so the hint moves its point rather than asking for one.
     expect(d!.hints?.[0]).toBe(

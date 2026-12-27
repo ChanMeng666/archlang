@@ -230,7 +230,8 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   ["inline:grid-at-axis-the-datum", "0cb4dbe4873e2aa654ae9a55d8442305362aed281a3b6c848eb9bb561d272813"], // RM9.510: a free wall end stops on its last point (was c06c80cb).
   ["inline:grid-at-axis-unknown", "8361e005a8553219462eae1a6a60a0cd92ce5176239a09aeeaf4b4b025627f96"],
   // AF7 (RM-D69): only added related notes (was e08f3bc0, AF7_MAIN)
-  ["inline:grid-keep-on-a-wall", "1da40b96c96d098774eb132b6034a4b13c3aa0f72a0289ae1a54d24258a4a54e"], // RM9.510: a free wall end stops on its last point (was ab57eb40).
+  // RM9.15: W_KEEP_VIOLATED suffix (was 1da40b96).
+  ["inline:grid-keep-on-a-wall", "988cf2524a80956d3dec577b9147b9eb16ae285b040608e4104446f158997c34"], // RM9.510: a free wall end stops on its last point (was ab57eb40).
   ["inline:grid-keep-a-column-aligned", "ac4f2e05e3dc56b667b48d9c186bdb6ce3f545e74dd0bb256a079cf104c630e9"],
   ["inline:grid-keep-a-column-fixed", "4fe84962b3516be8567ead2ebfc660ce0ab2e557f3a9cda5b28eccb5abdcf9a1"],
   ["inline:grid-keep-a-room", "6325c4f4289cfda123811182522813a128973d53e1633f086a92884a4d9da7bc"],
@@ -258,7 +259,8 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
  *  related notes taken out of `compile().diagnostics` and `describe()`, gives it back. */
 const AF7_MAIN: [string, string][] = [
   ["plans:refused", STAIR_WITHOUT_NOTES.of("plans:refused")],
-  ["inline:grid-keep-on-a-wall", "6298dd85d1e7da9fcc438146cf43b5a8345fe366c9ee7c1f5c4a9a0c6abf1950"], // RM9.510: a free wall end stops on its last point (was e08f3bc0).
+  // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was 6298dd85).
+  ["inline:grid-keep-on-a-wall", "82db05b76d5ee06402590109ca621ff026010114608dab142b4b788def440a54"], // RM9.510: a free wall end stops on its last point (was e08f3bc0).
 ];
 
 suite("the shared grid: the byte-identity law", () => {

@@ -152,6 +152,22 @@ describe("a change to a route, a cap, a rate or a refusal does not pass unregene
     return { app: base.app.replace(from, to) };
   };
 
+  it("derives the build header on every POST /mcp status from the upload wrapper", () => {
+    const header = "x-archlang-worker-build";
+    const paths = JSON.parse(now).paths;
+    for (const res of Object.values(paths["/mcp"].post.responses) as Doc[]) {
+      expect(res.headers?.[header]?.schema).toEqual({ type: "string", pattern: "^[0-9a-f]{64}$" });
+    }
+    expect(JSON.stringify(paths["/mcp"].options)).not.toContain(header);
+    expect(JSON.stringify(paths["/check"])).not.toContain(header);
+    const renamed = derived({ build: base.build.replace(header, "x-archlang-other-build") });
+    expect(renamed).toContain("x-archlang-other-build");
+    expect(renamed).not.toContain(header);
+    expect(() => derived({ build: base.build.replace('req.method === "POST"', 'req.method === "GET"') })).toThrow(
+      /build header/,
+    );
+  });
+
   it("describes the lint refusal kind without requiring it on successful reports", () => {
     const schema = JSON.parse(now).components.schemas.LintReport;
     expect(schema.properties.error_kind).toEqual({ type: "string" });

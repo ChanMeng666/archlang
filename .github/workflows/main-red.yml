@@ -23,10 +23,19 @@ on:
 permissions:
   contents: read
 
+# Hold the issue from the first read through the last write. The default single pending slot
+# would drop an intervening red when a third alarm arrives. Recheck queued events below.
+# queue: max requires cancellation to stay off.
+# https://github.blog/changelog/2026-05-07-github-actions-concurrency-groups-now-allow-larger-queues
+concurrency:
+  group: main-red
+  queue: max
+
 jobs:
   alarm:
     if: github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: write
@@ -40,74 +49,122 @@ jobs:
             const { owner, repo } = context.repo;
             const wr = context.payload.workflow_run;
             const sha = wr.head_sha.slice(0, 8);
-            const open = (
-              await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', per_page: 100 })
-            ).find((i) => !i.pull_request && (i.body ?? '').includes(marker));
+            // Red as `scripts/main-red.mjs` reads it (test/main-red-alarm.test.ts pins the three).
+            const RED = ['failure', 'startup_failure', 'timed_out'];
+            const green = wr.conclusion === 'success';
+            if (!green && !RED.includes(wr.conclusion)) return core.info(`CI on main: ${wr.conclusion}; no action`);
+
+            // Only repeat reads. A failed read must never grant permission to close or lose a red.
+            const read = async (what, get) => {
+              for (let attempt = 1; ; attempt++) {
+                try {
+                  return await get();
+                } catch (e) {
+                  core.warning(`cannot read ${what} (attempt ${attempt}): ${e.message}`);
+                  if (attempt >= 3 || !(e.status >= 500 && e.status < 600)) return undefined;
+                  await new Promise((resolve) => setTimeout(resolve, attempt * 200));
+                }
+              }
+            };
+            const deleted = Symbol('deleted run');
+            const runById = (run_id) => read(`run ${run_id}`, async () => {
+              try {
+                return (await github.rest.actions.getWorkflowRun({ owner, repo, run_id })).data;
+              } catch (e) {
+                if (e.status === 404 && run_id !== wr.id) return deleted;
+                throw e;
+              }
+            });
+            const jobsOf = (run_id) => read(`jobs for run ${run_id}`, () =>
+              github.paginate(github.rest.actions.listJobsForWorkflowRun, { owner, repo, run_id, per_page: 100 }));
+            const issues = await read('open issues', () =>
+              github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', per_page: 100 }));
+            // If all reads failed, a duplicate alert is safer than silence.
+            const alarms = (issues ?? []).filter((i) => !i.pull_request && i.user?.login === 'github-actions[bot]' && (i.body ?? '').includes(marker));
+            const open = alarms[0];
+            if (green && !open) return core.info('no known open issue to close');
+
+            // A re-run keeps both id and run number. A queued completion can already be obsolete.
+            const current = await runById(wr.id);
+            const succeeded = (r) => r?.status === 'completed' && r.conclusion === 'success';
+            if (green && (!succeeded(current) || current.run_number !== wr.run_number))
+              return core.warning(`run ${wr.id} is no longer known green; #${open.number} stays open`);
+            if (!green && succeeded(current)) return core.info(`run ${wr.id} is already green`);
 
             // A records push's run: the `Node 22` step that only such a run runs did run. Doubt (no such
             // step, no answer) counts as one, so it never closes an issue or stops one from opening.
             const isRecords = async (run_id) => {
-              try {
-                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { owner, repo, run_id, per_page: 100 });
-                const step = jobs.find((j) => j.name === 'Node 22')?.steps?.find((s) => s.name === "Is before's push run still green?");
-                return step?.conclusion !== 'skipped';
-              } catch (e) {
-                core.warning(`cannot read the jobs of run ${run_id}: ${e.message}`);
-                return true;
-              }
+              const jobs = await jobsOf(run_id);
+              const step = jobs?.find((j) => j.name === 'Node 22')?.steps?.find((s) => s.name === "Is before's push run still green?");
+              return step?.conclusion !== 'skipped';
             };
             // The id of a green code push run newer than `run`, among the newest 100 green push runs.
             const greenCodeAfter = async (run) => {
-              try {
-                const { data } = await github.rest.actions.listWorkflowRuns({
-                  owner, repo, workflow_id: 'ci.yml', branch: 'main', event: 'push', status: 'success', per_page: 100,
-                });
-                for (const r of data.workflow_runs)
-                  if (r.conclusion === 'success' && r.run_number > run.run_number && !(await isRecords(r.id))) return r.id;
-              } catch (e) {
-                core.warning(`cannot list the green push runs: ${e.message}`);
-              }
+              const result = await read('green push runs', () => github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: 'ci.yml', branch: 'main', event: 'push', status: 'success', per_page: 100,
+              }));
+              for (const r of result?.data.workflow_runs ?? [])
+                if (r.conclusion === 'success' && r.run_number > run.run_number && !(await isRecords(r.id))) return r.id;
               return undefined;
             };
 
-            if (wr.conclusion === 'success') {
-              if (!open) return core.info('main is green; nothing open');
+            if (green) {
               const records = await isRecords(wr.id);
-              const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: open.number, per_page: 100 });
-              // Only what this workflow wrote: anyone can comment on the issue.
-              const texts = [open, ...comments].filter((c) => c.user?.login === 'github-actions[bot]').map((c) => c.body ?? '');
-              const listed = new Set(texts.flatMap((t) => [...t.matchAll(/\/actions\/runs\/(\d+)/g)].map((m) => Number(m[1]))));
-              listed.delete(wr.id);
-              for (const run_id of listed) {
-                // A green code run holds every older commit; run ids grow, and a re-run keeps its own.
-                if (!records && run_id < wr.id) continue;
-                let run;
-                try {
-                  run = (await github.rest.actions.getWorkflowRun({ owner, repo, run_id })).data;
-                } catch (e) {
-                  // Unknown is not green: the issue stays open on purpose, for a code push or a person to close.
-                  return core.warning(`cannot read run ${run_id} (${e.message}); #${open.number} stays open`);
+              // An earlier issue-list outage may have created duplicates. Judge each thread separately.
+              const closeIfResolved = async (open) => {
+                const comments = await read('alarm comments', () =>
+                  github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: open.number, per_page: 100 }));
+                if (!comments) return core.warning(`cannot check all alerts; #${open.number} stays open`);
+                // Only what this workflow wrote: anyone can comment on the issue.
+                const texts = [open, ...comments].filter((c) => c.user?.login === 'github-actions[bot]').map((c) => c.body ?? '');
+                const listed = new Set();
+                const origin = new URL(wr.html_url).origin;
+                const prefix = ('/' + owner + '/' + repo + '/actions/runs/').toLowerCase();
+                for (const text of texts) {
+                  for (const [link] of text.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
+                    let url;
+                    try { url = new URL(link); } catch { continue; }
+                    if (url.origin !== origin || !url.pathname.toLowerCase().startsWith(prefix)) continue;
+                    const id = /^(\d+)(?:\b|$)/.exec(url.pathname.slice(prefix.length))?.[1];
+                    if (id && Number.isSafeInteger(Number(id))) listed.add(Number(id));
+                  }
                 }
-                if (run.status === 'completed' && run.conclusion === 'success') continue;
-                if (await greenCodeAfter(run)) continue;
-                return core.info(`${records ? 'records' : 'code'} run ${wr.id} is green, but run ${run_id} (${run.head_sha.slice(0, 8)}) is ${run.status}/${run.conclusion}; #${open.number} stays open`);
+                listed.delete(wr.id);
+                for (const run_id of listed) {
+                  // Only run_number orders pushes of this workflow. Neither id nor finish time does.
+                  const run = await runById(run_id);
+                  if (run === deleted) {
+                    if (records) return core.info(`records run ${wr.id} cannot clear deleted run ${run_id}; #${open.number} stays open`);
+                    continue;
+                  }
+                  if (!Number.isSafeInteger(run?.run_number))
+                    return core.warning(`cannot order run ${run_id}; #${open.number} stays open`);
+                  if (succeeded(run) || (!records && run.run_number < wr.run_number)) continue;
+                  if (await greenCodeAfter(run)) continue;
+                  return core.info(`${records ? 'records' : 'code'} run ${wr.id} is green, but run ${run_id} (${run.head_sha.slice(0, 8)}) is ${run.status}/${run.conclusion}; #${open.number} stays open`);
+                }
+                await github.rest.issues.createComment({
+                  owner, repo, issue_number: open.number,
+                  body: `main is green again at ${sha} (${wr.html_url}).`,
+                });
+                await github.rest.issues.update({
+                  owner, repo, issue_number: open.number, state: 'closed', state_reason: 'completed',
+                });
+                return core.info(`main green; closed #${open.number}`);
+              };
+              for (const issue of alarms) {
+                try {
+                  await closeIfResolved(issue);
+                } catch (e) {
+                  core.setFailed(`could not resolve #${issue.number}: ${e.message}`);
+                }
               }
-              await github.rest.issues.createComment({
-                owner, repo, issue_number: open.number,
-                body: `main is green again at ${sha} (${wr.html_url}).`,
-              });
-              await github.rest.issues.update({
-                owner, repo, issue_number: open.number, state: 'closed', state_reason: 'completed',
-              });
-              return core.info(`main green; closed #${open.number}`);
+              return;
             }
-            // Red as `scripts/main-red.mjs` reads it (test/main-red-alarm.test.ts pins the three).
-            const RED = ['failure', 'startup_failure', 'timed_out'];
-            if (!RED.includes(wr.conclusion)) return core.info(`CI on main: ${wr.conclusion}; no action`);
             const newer = await greenCodeAfter(wr);
             if (newer) return core.info(`run ${wr.id} is red, but the newer code run ${newer} is green; no action`);
 
-            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { owner, repo, run_id: wr.id, per_page: 100 });
+            const jobs = (await jobsOf(wr.id)) ?? [];
             const failedJobs = jobs.filter((j) => RED.includes(j.conclusion)).map((j) => j.name).join(', ') || 'unknown';
             const line = `- ${sha} "${wr.head_commit?.message?.split('\n')[0] ?? ''}": ${wr.html_url}\n  Failed jobs: ${failedJobs}`;
             // `ci-red` is what a session checks first (`gh issue list -l ci-red`).

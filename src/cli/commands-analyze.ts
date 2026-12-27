@@ -95,6 +95,7 @@ const WITH_RULE = { rule: diagnosticRule, overprint: diagnosticOverprint } as co
 // The zero-dep levenshtein behind every "did you mean" hint the CLI prints.
 import { closest } from "../expr.js";
 import { parse } from "../parser.js";
+import { closedGroundNote } from "../../site-shared/closed-ground-note.js";
 import { adjacencyOmittedNote } from "../../site-shared/adjacency-note.js";
 import { CLI_NAME } from "../manifest.js";
 import {
@@ -103,6 +104,7 @@ import {
   EXIT,
   baseDirOf,
   displayName,
+  echoList,
   emitDiagnosticsHuman,
   emitJson,
   ioError,
@@ -130,16 +132,6 @@ const csv = (v: string): string[] =>
     .split(",")
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
-
-/** How many candidates a usage error may echo before it stops being bounded itself. */
-const ECHO_CAP = 20;
-
-/** `a, b, c, … (+N more)` — an error message that lists options must stay small. */
-function echoList(items: readonly string[]): string {
-  const shown = items.slice(0, ECHO_CAP);
-  const more = items.length - shown.length;
-  return `${shown.join(", ")}${more > 0 ? `, … (+${more} more)` : ""}`;
-}
 
 /** ` (did you mean "x"?)`, or `""` when nothing is close enough. */
 function didYouMean(name: string, candidates: readonly string[]): string {
@@ -237,7 +229,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
           io,
           have.length === 0
             ? `--level ${args.level} was given but this plan declares no \`level\` blocks (it is single-storey) — drop --level`
-            : `unknown --level ${args.level} (plan has ${echoList(have.map(String))})`,
+            : `unknown --level ${args.level} (plan has ${echoList(have)})`,
         );
       }
       summary = describeLevel(full, args.level);
@@ -314,6 +306,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
             )}; level ${inView.level}${inView.name !== undefined ? ` "${inView.name}"` : ""}: `
           : `${summary.plan}${storey} — `;
       // With room/zone filters count only the displayed rooms, even on a selected level.
+      const ground = closedGroundNote(summary);
       const omitted = adjacencyOmittedNote(wantRooms || wantZones ? { rooms: summary.rooms } : summary, "cli");
       const lines = [
         `${head}${roomsArea(summary.totals.rooms, summary.totals.floor_area_m2)}${filtered ? ` (showing ${summary.rooms.length})` : ""}`,
@@ -322,6 +315,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
             `  ${r.id}${r.label ? ` "${r.label}"` : ""}: ${r.area_m2} m²${r.adjacent.length ? ` — adj: ${r.adjacent.join(", ")}` : ""}`,
         ),
         ...(omitted ? [omitted] : []),
+        ...(ground ? [ground] : []),
         ...(summary.levels ?? [summary]).flatMap((s) =>
           s.access.open_runs_omitted
             ? [

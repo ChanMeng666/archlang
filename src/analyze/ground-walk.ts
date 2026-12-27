@@ -46,6 +46,8 @@ export interface StoreyGround {
    *  ({@link walledCourts}), whose keys name a surface or `@<connector>`. No gate is off a fence there, and
    *  {@link shutBy} answers nothing. */
   readonly courts: boolean;
+  /** Only after a probe actually needed the street reading and it exceeded MAX_GROUND_WORK. */
+  readonly closedGroundOmitted?: "budget";
   /** Can any ground be closed? `false` spares the caller the question for each door. */
   mayClose(): boolean;
   /**
@@ -188,6 +190,9 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
     g = {
       outdoors,
       courts: false,
+      get closedGroundOmitted() {
+        return regions === NO_REGIONS ? ("budget" as const) : undefined;
+      },
       mayClose: () => true,
       closedAt,
       closedAlong: (a, b) => read().along(a, b),

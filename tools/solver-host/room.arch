@@ -1,0 +1,13 @@
+plan "Bay R7" {
+  units mm
+  level 1 "Ground" {
+    wall id=shell exterior thickness 240 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+    wall id=divider partition thickness 120 { (5000,0) (5000,8000) }
+    room id=west at (0,0) size 5000x8000
+    room id=east at (5000,0) size 7000x8000
+    door id=link on divider at center width 900
+    window id=light at (12000,3000) width 1200 wall shell
+    door id=entry on shell at 2000 width 1000
+    dim (0,0)->(5000,0) offset -600
+  }
+}

@@ -446,18 +446,31 @@ product (`2 * 1000`).
 
 ### Modelling range
 
-Every coordinate and length a plan resolves to lies within **±33,554,432 mm** (2²⁵ mm,
-about 33.5 km). What is checked: each element's bounds (the points it reports for the page:
-a rectangle's corners, a ring's vertices, a wall's faces) and the coordinates and lengths
-those do not carry (an opening's centre and width, a wall's thickness and arc radii, a
-dimension's offset, a room's `label … at` anchor), every `axes` position, every `site`
-boundary vertex and the `grid`. It is the range inside which the geometry's integer
-orientation test is exact ([ADR 0020](adr/0020-algebraic-core.md)), and far past any
-building. The check runs on the final plan coordinates, after `place` frames, `strip`s and
-relational placement, so a component placed 40 km away is caught although every number
-written in it is small. An element outside the range is reported once, as `E_OUT_OF_RANGE`
-at its statement (its other diagnostics are withdrawn, and a door, window or opening in a
-dropped wall goes with it), and dropped from the plan, so nothing draws or measures it.
+The modelling range is **±33,554,432 mm** (2²⁵ mm, about 33.5 km). ArchLang checks
+each element's bounds, including rectangle corners, ring vertices and wall faces.
+For a rectangular room, ArchLang derives the corners from `at` and `size`. It checks
+the corner coordinates without separately limiting the width or height. For example,
+`room at (-33554432,0) size 67108864x1000` spans twice the limit. Both ends are in
+range. A turning stair has an extra check. The width and height of each `flight`
+and `landing` must each be at most 33,554,432 mm.
+
+ArchLang also checks coordinates and lengths the bounds do not capture, such as an
+opening's centre and width, a wall's thickness and arc radii, a dimension's offset and
+a room's `label … at` anchor. The same limit applies to every `axes` position, every
+`site` boundary vertex and the `grid`. Within this range the geometry's integer
+orientation test is exact ([ADR 0020](adr/0020-algebraic-core.md)).
+
+The check runs on final plan coordinates after `place`, `strip` and relational placement.
+It catches a component placed 40 km away even if every number in it is small.
+ArchLang reports `E_OUT_OF_RANGE` once at the offending element's statement and
+withdraws its other diagnostics. It drops the element from the plan along with any
+doors, windows or openings it hosts. Nothing draws or measures the dropped element.
+
+For `floor boards`, ArchLang first checks the origin and the seam point half a pitch
+away in the component's own coordinates. If either point is out of range there,
+ArchLang reports `E_OUT_OF_RANGE` and keeps the room without its boards. If both
+points pass but one falls outside the range after placement, the final check drops
+the room.
 
 The settings that scale a drawn length are held too, so the drawing they produce stays
 inside the range. A wall's hatch `scale` and a theme `lineWeight` are held by what they draw
@@ -645,9 +658,9 @@ the instance left↔right; `mirror y` flips it top↔bottom.
 
 A mirror is **physics, not decoration**: the instance is genuinely reflected, so
 door swings come out mirror-image, an outward-opening fire exit stays outward,
-and a fixture's facing follows. (Handed *glyphs* are re-oriented by quarter-turn
-rather than reflected — reflection is not a drawing primitive — which for
-ArchLang's rectilinear fixture symbols is the same picture.)
+and a fixture's facing follows. A mirror also reverses the handedness of the
+symbol. For example, `mirror x` moves the return of an unrotated `sofa_l` from
+the left to the right. A quarter-turn preserves handedness.
 
 **An instance is a closed world — one way.** It resolves entirely in its own
 frame, against its **own** walls and rooms (and those of the instances it places
@@ -1146,10 +1159,11 @@ sheet the building to fit is the walls that stay; an auto-fitted scale also keep
 paper, and at a written scale dashes that run past it are `W_DRAWING_OVERFLOW`. The
 `legend` adds a `demolished` row (a dashed swatch) when a wall is demolished, and a `new` row (a
 solid swatch) when a wall is new, each in the walls' pen; a new wall's material gets no row of its
-own, since it is not drawn. In the DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
-one on `A-WALL-NEWW`, hatched with its own material (`brick` is `ANSI32`), or `SOLID` when it writes
-no material or `material none`; an `existing` wall, or one with no status, stays on `A-WALL-EXTR` or
-`A-WALL-INTR`. `examples/remodel.arch` is a whole flat drawn this way.
+own, since it is not drawn. In DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
+wall is on `A-WALL-NEWW`. A new wall uses a `SOLID` hatch for `material poche`, `material none`
+or no material. Other materials use their own patterns (`ANSI32` for `brick`). An `existing`
+wall or one with no status stays on `A-WALL-EXTR` or `A-WALL-INTR`.
+`examples/remodel.arch` is a whole flat drawn this way.
 
 ```arch static
 wall id=shell exterior thickness 250 { (0,0) (8000,0) (8000,5000) (0,5000) close }
@@ -1157,20 +1171,25 @@ wall id=x_kitchen partition thickness 100 status demolish { (3000,0) (3000,5000)
 wall id=n_study partition thickness 100 status new { (6000,0) (6000,5000) }
 ```
 
-**Retaining** (an annotation): `retaining left|right`, after `status` and before the points, marks
-the side of the wall that earth lies on. The side is `left` or `right` of the wall's drawn
-direction, walking from its first point toward the next, the same rule as a door's `swing in`
-(`right`). The page's y axis points down, so on a wall drawn toward +x, `right` is the lower side
-of the page. The side is required: `retaining` alone is `E_RETAINING_SIDE`, and so is a marker on
-a `between` or `around` wall, whose drawn direction comes from the rooms rather than from the
-source (write that wall by its points instead). The marker is not a structural or
-retaining-capacity check: the compiler infers nothing from it and no lint reads it. It draws a soil
-band on the side it names, along that face: one wall thickness wide (from half a thickness to 1.5
-thicknesses off the centreline), the `soil` pattern over the soil tint, at most one band per wall
-edge, straight or arc. On the inside of a corner (where the wall turns toward the earth) the two bands
-stop where they are as far from both edges, the mitre between two straight edges, however sharp the
-corner short of an exact 180° return (below), so neither reaches onto the other edge's earth-free side. A straight edge too short for its
-band to reach past the corner draws none, and an edge, straight or arc, whose two corner cuts
+**Retaining** (an annotation) marks which face of the wall touches earth. Write `retaining left|right`
+before the points and after `status` if present. Read the side as you walk from the first
+point toward the next. A door's `swing in` opens to the right. The page's y axis points down, so on
+a wall drawn from left to right, `retaining right` draws a soil band below the wall and
+`retaining left` draws it above. A `status demolish` wall no longer holds back earth, so it has no
+band, but `describe` still lists its side.
+
+A missing side or a word other than `left` or `right` gives `E_RETAINING_SIDE`. A marker on a
+`between` or `around` wall gives the same error because the rooms determine the wall's direction.
+Write the wall by its points instead. The compiler does not check the wall's structure or
+retaining capacity, and no lint rule reads the marker.
+
+The band runs along the marked face and is one wall thickness wide (from half a thickness to 1.5
+thicknesses off the centreline). It has the `soil` pattern over the soil tint. Each wall edge,
+straight or curved, has at most one band. On the inside of a corner (where the wall turns toward
+the earth) the two bands stop where they are as far from both edges, the mitre between two straight
+edges, however sharp the corner short of an exact 180° return (below), so neither reaches onto the
+other edge's earth-free side. A straight edge too short for its band to reach past the corner
+draws none, and an edge, straight or arc, whose two corner cuts
 close its band off short of the outer offset ends the band in a point. Where an arc meets another edge at a sharp inside corner
 and the bands' outer edges cannot be joined, each band is cut along its edge where the other edge
 becomes the nearer, so both still end where they are as far from both edges, narrowing to a point
@@ -1208,8 +1227,7 @@ a thickness: where the band faces the arc's centre, the pattern reaches past the
 and leaves a strip inside its inner arc bare; facing away, it stops short of the outer arc and reaches
 into the wall. At radius 100 m, 200 thick, over 60°, the difference is 95 mm. Each chord a long, flat
 arc needs beyond the usual ones is 16 steps of the evaluation budget, and each point of a band's fill
-counts toward the drawing budget (`E_DRAWING_LIMIT`). A `status demolish`
-wall draws no band, since it no longer holds the earth; `describe` still lists its side. The band has no legend row, and nothing about it
+counts toward the drawing budget (`E_DRAWING_LIMIT`). The band has no legend row, and nothing about it
 comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF
 draw the same outline and the soil pattern in it (in the PDF as the SVG's own pattern, in a DXF on
 `L-PLNT` with a `HATCH` of the soil pattern, as an `outdoor soil` surface is). It widens the wall's extent, so a plan with no `paper` grows its page to
@@ -2133,7 +2151,7 @@ truthful box.
 
 **What is chordal.** The occupancy and circulation grids, room-vs-room overlap, and door
 attribution work on a 48-sided inscribed ring, exactly the machinery polygon rooms use.
-That is a deliberate split, described in [Analysis](analysis.md#curves-what-is-exact-and-what-is-chordal-v1-24).
+That is a deliberate split, described in [Analysis](analysis.md#curves-what-is-exact-and-what-is-chordal-v124).
 
 **Annulus is not a form.** A ring-shaped gallery around a tank is two rooms and two walls,
 not one room with a hole; there is no doughnut syntax and none is planned.
@@ -2228,6 +2246,7 @@ building terms writes the building-relative word instead:
   with `swing into <room>`.
 
 ```arch static
+room at (0,0) size 6000x4000
 wall id=w_s exterior thickness 200 { (0,4000) (6000,4000) }
 door id=fire on w_s at 50% width 900 swing outward   # away from the building, however w_s was drawn
 ```
@@ -2293,7 +2312,7 @@ level -1 "Basement" height 2350 {
     landing at (8300,300) size 2260x1700
     flight at (9560,2000) size 1000x1560
   }
-  door id=front at (9430,150) width 1010 wall n on st6.landing swing inward
+  door id=front at (9430,150) width 1010 wall n on st6.landing swing in
 }
 ```
 
@@ -3065,8 +3084,15 @@ narrower `width` centres the flight band in the footprint and leaves the remaind
 `bottom`, `left`, `right`, `all` or `none`. They are the sides of the **page**, as on a
 `void`, not left and right as you climb:
 
+Choose one of these alternatives for the attic stair. The first omits the rail.
+
 ```arch static
 stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail none
+```
+
+The second allows a rail only on the left.
+
+```arch static
 stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail left
 ```
 
@@ -3356,14 +3382,13 @@ it draws on the storey it is declared in.
 under them. They are data for downstream readers (clear height, the 3D preview), exported as
 `resolvePlan()`'s `RRoof.surfaces`. They draw nothing without the opt-in `headroom` overlay. `lint()`
 compares each opening's written `head` with them ([`W_OPENING_ABOVE_LINING`](error-codes.md#w_opening_above_lining),
-[`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)), and `describe()` reads the
-same with or without them, but for the [headroom](analysis.md#the-headroom-over-a-sectional-door) of a door that
-writes `lift`, unless it is asked for the opt-in `headroom` fact: each room's
-floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those
-bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)),
-which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)), or the
-opt-in `woflv` fact: the same bands and the area WoFlV §4 counts of them
-([Analysis § WoFlV](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling)). For both,
+[`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)). `describe()` reads them for the
+[headroom](analysis.md#the-headroom-over-a-sectional-door) of a door that writes `lift` and, with
+[`--facts stairs`](analysis.md#stairs--the-treads-and-risers-each-stair-draws), for the head and flight of an arriving stair.
+The [`headroom` fact](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling) gives each room's
+floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those bands.
+The opt-in `headroom` overlay draws the lines on the plan ([`overlays`](#compilation-result)).
+The [`woflv` fact](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling) gives the same bands and the area WoFlV §4 counts of them. For both room facts,
 a `roof overhang` with axis-aligned rectangular patches is also the ceiling of the storeys above its own, where they write no roof over the room
 and every storey between writes its `height`
 ([Analysis § An attic under a lower storey's roof](analysis.md#an-attic-under-a-lower-storeys-roof)), and
@@ -5119,7 +5144,8 @@ beside `--level`, `--view`, `--review`, `--ascii`, a `{level}` file name and any
 
 Every format works per level (`-f svg|dxf|txt|json|pdf|png` each write `<stem>.L<level>.<ext>`);
 a multi-page PDF is deliberately not built — one file per storey is one drawing per sheet.
-`md` and `batch` render the lowest storey. Diagnostics aggregate across storeys and each
+`batch` renders the lowest storey. `md` does the same unless a fence names a storey
+with `level=`, as in `arch level=2`. Diagnostics aggregate across storeys and each
 carries a `level`, so `lint`/`validate` gate on the whole building while still saying which
 floor a warning is about; `archlang repair` walks into every level and tags its changes the same
 way.
@@ -5194,10 +5220,13 @@ two lint rules read this one:
 
 `describe --json` reports a storey's `elevation`: its floor above the datum storey's floor,
 which is the building's **lowest** floor unless a `datum level <n>` names another (next
-section). It is the sum of the heights of the storeys in between, **not** `level × storey_height`.
-The two agree on a building whose storeys share one height, and disagree on exactly the plans
-that bothered to write `level … height`: a 3600 mm ground floor puts the first floor at 3600
-however tall the floors above it are. A single-storey plan, and the lowest storey of a plan
+section). Going up from the datum, add the height of each storey you leave. Going
+down, subtract the height of each storey you enter. For equal heights, multiply the
+common height by the number of storeys you travel from the datum floor to this floor.
+Count upwards as positive and downwards as negative. Gaps in level numbers add no height.
+For example, if the only storeys are levels 1 and 2, each 3000 mm high, their default
+elevations are 0 and 3000 mm.
+A single-storey plan, and the lowest storey of a plan
 with no `datum`, is `0`.
 
 ### The datum storey and the ground level
@@ -5420,9 +5449,14 @@ ground floor 2430. A `clear` that disagrees with the derived value to 0.001 mm i
 it compared, and the written value is reported. Where the storey writes its `height`,
 [`W_STOREY_TOO_LOW`](error-codes.md#w_storey_too_low) reports a `slab` above as deep as that height or
 deeper, and a `clear` of more than that height with no value derived to compare. A single-storey plan can write no `slab`, so it reports a clear height only when it
-writes `clear`, and otherwise nothing. A plan that writes neither clause describes exactly as
-before. The clauses open `describe()`'s `heights` block and nothing else: lint, Plan JSON and the
-quantities read the storey heights as if neither were written.
+writes `clear`, and otherwise nothing.
+
+Under another storey, the room and stair headroom facts use `clear_height` as their upper limit.
+If it is missing because the upper storey writes no `slab`, the `height` written on this level or
+inherited from the plan sets the limit. The default 3000 mm sets none. If the slab leaves no clear
+height and there is no written `clear`, the room or stair measurement gives `slab-above-too-thick`.
+The headroom overlay and WoFlV areas use the room measurement. On the top storey a written `clear`
+still limits a carried roof and a stair. The stair warning judges the roof before applying the cap.
 
 ### The three refusals
 
@@ -5468,17 +5502,17 @@ A `zone` block groups statements into a **wing, a department, a phase** — what
 organisational unit the brief talks about. It is the answer to "how big is the west wing?"
 on a building too large to hold in your head.
 
-**A zone has zero geometric semantics.** Everything inside it resolves *exactly* as if the
-`zone … { }` wrapper were deleted: the same coordinates, the same ids, the same auto-id
-numbering, the same output bytes. Deleting every zone from a plan cannot change its
-drawing — that law is pinned by a byte-identity test. Two consequences worth stating
-plainly:
+Removing a `zone … { }` wrapper preserves the geometry, ids and auto-id numbering.
+It can change the row order in `schedule rooms` and `schedule outdoor`. Each room's
+`no` follows its position in the table, so it can change too. A schedule that loses
+its grouping also loses its group headings and subtotals. The museum above loses
+three subtotals. Without a grouped schedule, the drawing stays byte-identical.
 
-- **A zone is not a scope.** A `let` or a `set` written inside one is visible after the
-  closing brace, exactly as it would be without the braces. (This is *why* the byte-identity
-  law is total rather than approximate.)
-- **A zone draws nothing** — no outline, no tint, no label on the drawing. The only place it
-  becomes visible is the room schedule (below) and `describe()`.
+Two rules apply to every zone.
+
+- **Scope.** A `let` or `set` inside a zone stays visible after the closing brace.
+- **Drawing.** A zone adds no outline, tint or label to the plan. Its membership
+  appears in `describe()` and in the room and outdoor schedules.
 
 **Membership is declared, never inferred.** A room is in the west wing because you wrote it
 inside `zone west`, not because the compiler noticed it sits on the west side. ArchLang
@@ -5855,14 +5889,28 @@ An authored sheet is kept. If the drawing would not fit it with every statement 
 `finish` leaves out the tables first, then `dims auto`, then the title, and names each one in
 `unresolved`. `--reissue` lets it replace `paper` and `scale` instead (and nothing else).
 
-Run it after lint is clean. The result is checked before it is returned: it never has a
-compile error, or a diagnostic code under any lint profile, that the plan did not have, on any
-storey, with one named exception: a kitchen whose hob no layout `finish` tries can stand between
-two worktops is still furnished, and may then hold `W_HOB_NO_LANDING`, but only when that room's
-note in `unresolved` names the code. A sheet statement that would break that is left out and named in `unresolved` with the `codes`
-it would have raised, and the rest are still written. `dims auto all` steps down to
-`dims auto overall` first, for example when an opening on an angled or curved wall is on no
-chain (`W_OPENING_NOT_DIMENSIONED`), and is left out only when that is refused too. On a plan
+Run it after lint is clean. `finish` rejects changes that add compile errors. It
+compares diagnostic counts by code across the plan and on each storey. It checks
+the default rules and `accessibility-advisory`. The comparison excludes drafting
+warnings and the residential-advisory profiles. For example, `finish` can add
+`dims auto all` and leave `unresolved` empty even if no chain reaches a courtyard
+window. Running `lint` then reports `W_OPENING_NOT_DIMENSIONED`.
+
+An increase in a checked count normally rules out a change. The furnishing stage
+handles two warnings separately.
+
+- `W_ROOM_MISSING_DEFINING` is checked by use on the finished set of pieces. If a
+  dining table cannot fit in a kitchen-diner, `finish` can keep the kitchen and
+  omit the dining furniture. The room's `unresolved` note names the omitted use
+  and missing piece, sometimes without a code. Running `lint` can then report
+  the warning.
+- `W_HOB_NO_LANDING` can occur if `finish` finds no layout with a worktop on
+  each side of the hob. `finish` keeps the kitchen and names the code in the room's
+  `unresolved` note.
+
+`finish` lists rejected sheet statements in `unresolved` with the `codes` they would
+have raised. It writes the rest. If `dims auto all` fails the check, `finish` tries
+`dims auto overall` before omitting automatic dimensions. On a plan
 with `schedule openings sizes`, placing the tags at the scales `finish` tries counts toward the
 step budget. If that crosses it, no sheet is chosen: one `paper` note in
 `unresolved` with `E_STEP_LIMIT` says what was not added (it points at the `paper`, else the `scale`, you wrote), and the rest are still written. Nothing is
@@ -6128,10 +6176,11 @@ share one definition, named by what they are: `DOOR-HINGED-900`, `WINDOW-FIXED-1
 `FURN-SOFA-2000X900`, with `-2` for a second shape under a name (the same door hinged the other way, a
 sill on the other face). A door or a window stands in the frame of its wall and a turned fixture about
 the middle of its footprint, so one door on four walls is one block with four `INSERT`s. On a wall at
-another angle or a curved one the block is drawn as the plan has it. Every `dim` and `dims auto` figure
-is a rotated `DIMENSION` that measures along its own line, with an anonymous `*D` block holding what the
-drawing drew. Its `R`, `φ` or `text` is an override, and so is a figure that is not a whole number of
-millimetres; any other figure is the reader's own measure. A cased `opening` is an `INSERT` of
+another angle or a curved one the block is drawn as the plan has it. A `dim` or `dims auto` figure
+with nonzero length is a rotated `DIMENSION` that measures along its own line.
+Its anonymous `*D` block holds the drawn figure. Its `R`, `φ` or `text` is an override,
+as is a fractional millimetre value. Otherwise the reader measures the length.
+A zero-length dimension uses plain `LINE` and `TEXT` entities. A cased `opening` is an `INSERT` of
 `OPENING-<width>` at the middle of its passage, so a CAD program counts and finds it. Its block is empty: the walls end at
 its jambs and no line crosses the doorway. An uncatalogued `furniture` word stays plain entities. Apart from the room loops on `A-AREA`, exploding
 the file gives the same entities as a flat export, and the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
@@ -6154,8 +6203,25 @@ where the optional renderer is absent it reports the catalogued `E_PNG_DEPENDENC
 `archlang batch …`, and embed plans in Markdown with `archlang md doc.md` (renders each
 fenced `arch` block to an image link; `--keep-source` keeps each block's source after its
 image, folded; `--in-place` updates the file itself, each block kept folded under its image, and a
-rerun changes only the images whose plan changed). `archlang manifest --json` prints this whole CLI
-surface — commands, flags, formats, lint profiles, error codes — as structured data.
+rerun changes only the images whose plan changed).
+
+To draw a particular storey, write `level=` after `arch` on the opening fence. The number
+names a declared `level`, so `level=-1` can select a basement. This fence draws the study
+on level 2 in both `archlang md` and the live example below. Omit `level=` to draw the hall.
+
+```arch level=2
+plan "Two floors" {
+  level 1 { room at (0,0) size 3000x3000 label "Entry hall" }
+  level 2 { room at (0,0) size 5000x4000 label "Loft study" }
+}
+```
+
+If that level is missing, `md` reports the block and exits with status 3. A single-storey
+plan without `level` blocks has no numbered storey, so even `level=1` fails. Remove the
+flag to draw it. The live example also reports the missing storey.
+
+`archlang manifest --json` prints the CLI commands, flags, formats, lint profiles and
+error codes as structured data.
 
 To read that surface rather than parse it: `archlang help` lists every command,
 `archlang <cmd> --help` prints one command's flags and worked examples, and
@@ -6354,14 +6420,19 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
   leaves out (`omitted` in `describe`), or draws with its 0.00 m lines only
   (its `unlined`), is named by [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn).
-  For `no-lining`, the overlay skips rooms that read as open to the sky. It warns if another room on the
-  storey was measured under a finished roof lining, even if no contour crosses that room. A hint quotes
-  the storey's clear height when known. If no room was measured under a lining, the overlay names each
-  `no-lining` room and each `curved-room` that is not open air when a standing roof has planes on the storey or a roof is
-  carried up to a room from below. Bands under the outer surface alone give only upper limits.
-  A level height or eaves outline alone does not count. On a storey with a measured lining, a curved
-  room is named only where a lining's box or a lower roof reaches it.
-  For `roof-outline` and `roof-not-carried`, a note points to the roof. The drawn content is otherwise
+  For `no-lining`, the overlay skips rooms that read as open to the sky. It names indoor rooms if
+  another room on the storey was measured under a finished roof lining, even without a contour.
+  A hint quotes the storey's clear height when known. For `slab-above-too-thick`, the overlay also
+  names open-air rooms such as a covered terrace where a lining's bounding box overlaps the room's
+  box or a lower roof is carried up to it. A slab that prevents measurement takes precedence over
+  `curved-room`.
+  If no room was measured under a lining, the overlay names indoor rooms with any of these three
+  reasons when a standing roof has planes on the storey or a roof is carried up to a room from below.
+  Bands under the outer surface alone give only upper limits. A level height or eaves outline alone
+  does not count. On a storey with a measured lining, a curved room is named only where a lining's
+  box or a lower roof reaches it.
+  For `roof-outline` and `roof-not-carried`, a note points to the roof even if the slab above also
+  prevents measurement. The drawn content is otherwise
   unchanged (only a DXF's handle seed and layer count, and a PDF's font subset and offsets, follow
   the new content), and `describe()` and `lint()` never learn the option. The lines and labels join
   the drawing budget; more than 10,000 lines in one plan is

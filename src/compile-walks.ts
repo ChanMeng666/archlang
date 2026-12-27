@@ -5,18 +5,21 @@
  *
  * @internal Not part of the package surface (`src/index.ts` does not export it).
  */
-import { chunkOptions, memoised, unspoken } from "./compile-memo.js";
+import { chunkOptions, memoised } from "./compile-memo.js";
 import { captionsIn } from "./describe/caption.js";
+import { SPOKEN } from "./describe/spoken.js";
 import type { SiteKeepReader } from "./keep.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
 import { circulationWalks } from "./overlays/circulation.js";
 import { compileUncachedWithoutErrorCard } from "./pipeline.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 
-const WITH_IDS = captionsIn();
+/** The playground loads these words with its describe chunk, for both the plan and Paths. */
+export const playgroundCaptions = () => captionsIn(SPOKEN);
+const IN_WORDS = playgroundCaptions();
 
-/** `compileWithoutErrorCard`, with a `"circulation"` overlay drawn when asked for. Shares `compile()`'s memo, under
- *  a key of its own where the spoken words it is not handed would tell ({@link unspoken}).
+/** `compileWithoutErrorCard`, with a `"circulation"` overlay drawn when asked for. Uses the same spoken
+ *  captions and memo as `compile()`.
  *  `site` measures the plan's site keeps, as there. */
 export function compileWithWalks(source: string, opts: CompileOptions = {}, site?: SiteKeepReader): CompileResult {
   return memoised(
@@ -30,11 +33,11 @@ export function compileWithWalks(source: string, opts: CompileOptions = {}, site
         undefined,
         undefined,
         circulationWalks,
-        WITH_IDS,
+        IN_WORDS,
         site,
         KEEP_MEASURES,
       ),
-    unspoken(opts, WITH_IDS),
+    "",
     site,
   );
 }

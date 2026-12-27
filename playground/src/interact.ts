@@ -165,8 +165,8 @@ interface InteractOpts {
   viewport: HTMLElement;
   stage: HTMLElement;
   getRooms: () => readonly PreviewRoom[];
-  /** A click on a drawn shape: its `data-span`, the statement that drew it (card RM9.64). */
-  pick: (span: string) => void;
+  /** A click needs the shape's identity as well as its span (different files can share offsets). */
+  pick: (shape: Element) => void;
   /** A click on the drawing: the room under it, or `null` off every room (the facts card). */
   onRoomClick: (room: PreviewRoom | null) => void;
 }
@@ -240,8 +240,8 @@ export function mountInteract({ viewport, stage, getRooms, pick, onRoomClick }: 
     // Playwright spec caught it (`panels.spec.ts`). `elementFromPoint` is
     // capture-independent, and `.room-tip` is `pointer-events: none`, so the
     // tooltip can never shadow the drawing.
-    const span = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-span]")?.getAttribute("data-span");
+    const shape = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-span]");
     onRoomClick(u && roomAt(u));
-    if (span) pick(span);
+    if (shape) pick(shape);
   });
 }

@@ -17,7 +17,7 @@
  * the flight's width, where the top step meets this floor; over the FLIGHT, over every piece of the run's
  * footprint (flights and landings), as it stands on this storey. Not from the pitch line: the flight is below
  * this floor, so over it the figure is the roof's height above the floor's plane. Each is the least height of
- * the carried surface there, capped at this storey's clear height (as the clear-height facts cap it); floor
+ * the carried surface there, limited by the same clear or written height as room headroom. Floor
  * past a line where the roof meets this floor has none (0). The surface is the declared lining where some of it
  * is above this floor, else the roof's outer planes (`unlined`): nobody declared how thick the roof is, so the
  * figure is then an upper limit, and the clear height is lower by the roof's build-up. Where a wing's roof runs into the
@@ -46,7 +46,7 @@ import type { Point } from "../ast.js";
 import type { BBox } from "../geometry/rect.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import type { ResolvedPlan, RStair, RVoid } from "../ir.js";
-import { ceilingOf } from "../ir/side-table-reads.js";
+import { headroomCap, type HeadroomCap } from "./headroom-cap.js";
 import { beyond } from "../lint/stair-facts.js";
 import { analysisMeter } from "../describe/analysis-meter.js";
 import { clipToConvex } from "../geometry/polygon.js";
@@ -95,8 +95,8 @@ export interface PastLine {
 /** What {@link readStairUnderRoof} finds over a stair that arrives under a carried roof. */
 export interface StairUnderRoof {
   roof: CarriedRoof;
-  /** The least height at the head, mm above this storey's floor; 0 where it is past a line. Capped at the
-   *  storey's clear height, as the clear-height facts cap it: the headroom there. */
+  /** The least height at the head, mm above this storey's floor; 0 where it is past a line. Limited by
+   *  {@link headroomCap} when a numeric cap is known. */
   head: number;
   /** {@link head} before that cap: the roof's own height there, which the stair rule judges (a low ceiling
    *  alone is the clear-height rules' to report). */
@@ -211,9 +211,6 @@ function arrivalTable(
   });
   return { arriving, planed };
 }
-
-/** This storey's clear height, the cap the clear-height facts put on a carried surface (`carriedStorey`). */
-export const capOf = (ir: ResolvedPlan): number => ceilingOf(ir)?.clearHeight ?? Number.POSITIVE_INFINITY;
 
 const ringOf = ({ x, y, w, h }: BBox): Point[] => [
   { x, y },
@@ -426,7 +423,7 @@ function headOf(run: RStair) {
 
 /**
  * The clear height over arrival `a` on a storey of roof layers `layers` (`carrier`) whose `voids` are those of
- * that storey and whose clear height is `cap`: undefined when no carried roof stands over the run or its void,
+ * that storey and whose headroom limit is `cap`: undefined when no carried roof stands over the run or its void,
  * nor would but for an outline over it.
  */
 export function readStairUnderRoof(
@@ -591,6 +588,7 @@ export function stairsUnderRoof(
   ir: ResolvedPlan,
   layers: RoofLayers | undefined,
   arrivals: readonly StairArrival[],
+  limit?: HeadroomCap,
   storeys?: readonly ResolvedPlan[],
   /** The storey's voids, where they are not the ones drawn. */
   given?: readonly RVoid[],
@@ -599,14 +597,16 @@ export function stairsUnderRoof(
   if (arrivals.length === 0) return out;
   charge(ir.elements.length);
   const voids = given ?? ir.elements.filter((e): e is RVoid => e.kind === "void");
+  // A slab can rule out a headroom figure. Lint still needs the roof itself and its floor lines.
+  const cap = typeof limit === "number" ? limit : Number.POSITIVE_INFINITY;
   let plain: ReturnType<typeof plainRoofs> | undefined;
   for (const a of arrivals) {
-    let r: StairRoofRead | undefined = layers && readStairUnderRoof(layers, a, voids, capOf(ir));
+    let r: StairRoofRead | undefined = layers && readStairUnderRoof(layers, a, voids, cap);
     if (!r && storeys) {
       plain ??= plainRoofs(layersDown(storeys, layers), storeys);
       const { pieces, holes } = regionOf(a, voids);
       const { head } = headOf(a.run);
-      r = plain(pieces.map(boxOf), holes.map(boxOf), head, capOf(ir));
+      r = plain(pieces.map(boxOf), holes.map(boxOf), head, cap);
     }
     if (r) out.set(a.v, r);
   }
@@ -620,11 +620,12 @@ export const lowestPlaned = (storeys: readonly ResolvedPlan[]): number =>
   storeys.findIndex((ir) => ir.elements.some(hasPlanes));
 
 /** A reading as `describe --facts stairs` prints it ({@link StairRoofReading}). */
-function factOf(r: StairRoofRead, levelOf: (c: { from: number }) => number): StairRoofReading {
+function factOf(r: StairRoofRead, levelOf: (c: { from: number }) => number, cap: HeadroomCap): StairRoofReading {
   if ("omitted" in r)
     return r.omitted === "roof-outline" || r.omitted === "roof-not-carried"
       ? { under_roof_omitted: r.omitted }
       : { under_roof: { omitted: r.omitted } };
+  if (cap === "slab-above-too-thick") return { clear_height_omitted: cap };
   // Under a roof read by its faces there is no one line to measure from.
   const past = !("past" in r)
     ? r.below
@@ -669,7 +670,8 @@ export function stairUnderRoofFacts(
       const layers = planed[i] ? withOwnRoofs(below, ir, i) : below;
       const down = lowest >= 0 && lowest <= i ? storeys.slice(0, i + 1) : undefined;
       if (!layers && !down) return;
-      for (const [v, r] of stairsUnderRoof(ir, layers, arrivals, down)) out.set(v, factOf(r, levelOf));
+      const cap = headroomCap(ir, i + 1 < storeys.length);
+      for (const [v, r] of stairsUnderRoof(ir, layers, arrivals, cap, down)) out.set(v, factOf(r, levelOf, cap));
     });
     if ("omitted" in run)
       for (const { v } of arrivals) if (!out.has(v)) out.set(v, { under_roof: { omitted: "budget" } });

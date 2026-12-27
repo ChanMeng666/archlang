@@ -722,9 +722,10 @@ layouts are tried: the same run without the optional pieces the first layout lef
 hob's run laid first (worktop, hob, worktop, at each place the room's walls offer one) with the
 sink and the other pieces round it. The first one the never-worse check accepts is written; the
 second worktop is then the one piece a room may hold past the table's eight. A kitchen furnished
-one piece at a time is tried the same way. Only where none of them lands the hob is the first
-layout kept, and the room's note in `unresolved` names `W_HOB_NO_LANDING`, the one code `finish`
-names instead of refusing.
+one piece at a time is tried the same way. If none of these layouts fits a worktop on
+each side of the hob, `finish` keeps the first layout. The room's `unresolved` note names
+`W_HOB_NO_LANDING`. The other warning handled separately is `W_ROOM_MISSING_DEFINING`,
+described below.
 
 A WC stands with its centreline at least as far from each side face as `W_WC_SIDE_CLEARANCE`
 asks under `accessibility-advisory` (450 mm; [analysis](analysis.md)), the strictest ruleset the
@@ -757,12 +758,20 @@ otherwise leaves the first layout as it was.
   segments on the edge line can support one piece if their thicknesses agree and none of
   that span is declared `open between`. A WC, basin or bath on an unnamed wall keeps its
   anchor. Free-standing pieces also use `in <room> anchor …`. The stage never writes `at (x,y)`.
-- **Never worse.** A room's pieces are kept only when the plan still compiles and raises no
-  diagnostic it did not have, `W_HOB_NO_LANDING` aside: a kitchen is kept even where no layout
-  lands its hob both sides, and then its note in `unresolved` names that code (above). Otherwise
-  the next position is tried. When a required piece has no
-  position, the room is left empty and named in `unresolved` with the code that blocked it. An
-  optional piece that does not fit is left out.
+- **Never worse.** The plan must still compile. `finish` tries another position if a
+  checked diagnostic count increases. It leaves out optional pieces that do not fit.
+  A room it cannot furnish stays empty, with the reason in `unresolved`.
+  The comparison uses the default rules and `accessibility-advisory`. It excludes
+  drafting warnings and the residential-advisory profiles. The furnishing stage
+  handles two warnings separately.
+  - `W_ROOM_MISSING_DEFINING` is judged on the finished set of pieces for each use.
+    If a defining piece cannot fit, `finish` omits that use's pieces. The room's
+    `unresolved` note identifies the missing piece. It can name the omitted use
+    without listing a code. For example, a kitchen-diner can keep its kitchen
+    and still get this warning for a missing dining table.
+  - `W_HOB_NO_LANDING` can remain in a furnished kitchen. The room's note in
+    `unresolved` names the code if `finish` finds no layout with enough worktop
+    space on both sides of the hob.
 - **Scope.** Rectangular rooms, and polygons whose every edge is horizontal or vertical: a piece stands only on an outermost run or at a corner that is a vertex of the ring. A kitchen can name a polygon edge only when it identifies one run. A circle or a slanted polygon is reported in `unresolved` and left as it is. A room
   of a placed component is reported too: furnish the component, or write the piece yourself where
   the instance is placed, `furniture rug in u1.bed anchor center size 800x600 rotate 0`.
@@ -774,8 +783,9 @@ otherwise leaves the first layout as it was.
   single-storey plan. Each storey's statements go inside its own block, so `in <room>` and
   `against wall <id>` mean that storey's room and wall when the same id stands on another level. A
   piece keeps off a shaft's flights and landings, and a flight that passes through the floor from
-  the storey above or below. "Never worse" is judged storey by storey: no storey may gain a
-  diagnostic (`W_HOB_NO_LANDING` only where a note names it, as above), whatever another storey lost. `changes` and `unresolved` entries carry the `level`.
+  the storey above or below. The same checks and both exceptions apply on each storey.
+  Fewer warnings on one storey cannot offset an increase in a checked count on another.
+  `changes` and `unresolved` entries carry the `level`.
 - **Time.** Each check of the "never worse" gate compiles and lints the whole building, so `finish`
   takes longer as storeys are added, and it grows faster than the storey count. As one measurement,
   not a promise: `--only furnish` on the same floor of seven furnished rooms and a hall took about

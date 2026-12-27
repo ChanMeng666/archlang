@@ -192,8 +192,8 @@ ${balcony}}`;
   });
 
   it("the words are handed in: compile() and the public toScene have them, the compile path does not", () => {
-    // `compileWithoutErrorCard` is the playground's compile (`src/compile-path.ts`). It is handed the
-    // caption without the words, describe()'s, by the playground's a11y switch, and nothing by the embed page.
+    // Supply a plain caption here to distinguish its cache entry from the spoken caption
+    // the playground loads with describe(). The embed page supplies neither.
     const plain = (opts: { accessible?: boolean } = {}) =>
       compileWithoutErrorCard(UNNAMED, opts, undefined, captionsIn());
     const caption = describePlan(UNNAMED, { captionAreaBasis: true }).caption;
