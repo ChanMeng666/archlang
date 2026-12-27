@@ -585,7 +585,7 @@ function referenceSlot(
   let start = next?.end === offset && (next.type === "comma" || next.type === "lparen") ? anchor + 1 : anchor;
   while (tokens[start]?.type === "comma" && tokens[start - 1]?.type === "ident") start -= 2;
   if (tokens[start]?.type === "lparen" && isIdentTok(tokens[start - 1], "wall")) return "roofWalls";
-  if (!t || t.type !== "ident" || source.slice(t.end, offset).includes("\n")) return null;
+  if (t?.type !== "ident" || source.slice(t.end, offset).includes("\n")) return null;
   const head = tokens[lineHead(tokens, anchor)]!;
   const opening = isIdentTok(head, "door") || isIdentTok(head, "window") || isIdentTok(head, "opening");
   const furniture = isIdentTok(head, "furniture");

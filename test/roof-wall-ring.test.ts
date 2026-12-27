@@ -360,6 +360,34 @@ level 2 height 3000 { ${upper} }`);
   );
 });
 
+it("keeps the attic gap when different floor lines claim the same circuit in another order", () => {
+  const lower = mixed
+    .replaceAll("4485", "7500")
+    .replaceAll("7540", "8500")
+    .replaceAll(/thickness \d+/g, "thickness 200");
+  const attic = (extra: string) =>
+    plan(`level 1 height 2570 slab 250 {
+    ${lower}
+    room id=z at (0,0) size 7500x8500
+    ${over} rise up pitch 37 eaves 1250
+    ${extra}
+  }
+  level 2 height 2100 {
+    wall exterior thickness 400 { (0,1) (0,6701) }
+    wall exterior thickness 400 { (0,7601) (0,8500) }
+    wall exterior thickness 400 { (7000,0) (7000,6800) }
+    wall exterior thickness 400 { (0,0) (7500,0) }
+    room id=a at (0,0) size 7000x6848 label "a" uses storage
+  }`);
+  const gaps = (extra: string) => {
+    const s = attic(extra);
+    expect(code(s)).toEqual([]);
+    return lint(s).filter((d) => d.code === "W_EXTERIOR_RING_OPEN");
+  };
+  expect(gaps("")).toHaveLength(0);
+  expect(gaps("roof overhang 400 wall (ws,we,wn,ww) rise up pitch 30 eaves 1250")).toHaveLength(1);
+});
+
 it("joins a wing at its listed end, not at the first wall", () => {
   const wing = uniform(mixed).replaceAll("4485", "5600").replaceAll("7540", "4400");
   const s = plan(`wall id=main exterior thickness 420 { (-5900,4400) (5600,4400) (5600,11940) (-5900,11940) close }

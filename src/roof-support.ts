@@ -1,4 +1,8 @@
-/** Support geometry for a roof. Only the roof reads a listed circuit as one closed path. */
+/**
+ * Support geometry for a roof. Only the roof reads a listed circuit as one closed path.
+ * The step meter charges the wall index, references, two possible walks and segment
+ * records before allocation. The polygon check charges every pair before the scan.
+ */
 import type { Point, RoofNode } from "./ast.js";
 import type { RRoof, RWall, RoofWallRing } from "./ir/types.js";
 import type { ResolveCtx, TransformCtx } from "./registry.js";
