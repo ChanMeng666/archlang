@@ -72,7 +72,7 @@ function readBed(source) {
   if (!beds.length) return stop("missing bed", "Identify the bed to measure on level 1.", 0);
   if (beds.length !== 1) return stop("ambiguous bed", "Identify one bed for this review.", beds.length);
 
-  const { id, category, component, instance } = beds[0];
+  const { id, category, component, instance, label } = beds[0];
   const piece = ir.elements.find((e) => e.kind === "furniture" && e.id === id);
   const origin = origins.elements.find((e) => e.kind === "furniture" && e.id === id);
   const frame = origins.instances?.find((e) => e.name === instance);
@@ -104,7 +104,23 @@ function readBed(source) {
     facing: written.facing?.target,
     clear: Boolean(written.clear),
   };
-  return { count: 1, identity: { id, instance, component, category, file: "entry" }, fixed, size };
+
+  // These are examples of what the bed check leaves out. Listing a wall or a sofa
+  // says nothing about whether its footprint crosses the bed.
+  const examples = [];
+  for (const item of ir.elements) {
+    if (item === piece) continue;
+    examples.push({ kind: item.kind, id: clipped(item.id), category: clipped(item.category) });
+    if (examples.length === 4) break;
+  }
+  return {
+    count: 1,
+    identity: { id, instance, component, category, file: "entry" },
+    fixed,
+    size,
+    label: label ?? null,
+    otherElements: { count: ir.elements.length - 1, examples },
+  };
 }
 
 const bed = readBed(original.source);
@@ -212,7 +228,27 @@ function inspect(draft, version, permission, rule) {
     },
     row("operation", "identity, size, grant", "scope of current host permission", operation ?? null, operationCheck()),
   ];
-  return { retained, rows, qualified: rows.every((r) => r.status === "satisfied") };
+  // Compare the full resolved labels. An empty label and no label are distinct.
+  if (identity && current.label !== bed.label) {
+    rows.push(
+      row(
+        "label",
+        "furniture.label",
+        "resolved text",
+        { before: clipped(bed.label), after: clipped(current.label) },
+        rule.operation === "keep"
+          ? missing("label changed", "Confirm the new label with the host or restore the original text.")
+          : met,
+      ),
+    );
+  }
+  return {
+    checked: { retained, rows, qualified: rows.every((r) => r.status === "satisfied") },
+    unchecked: {
+      topics: ["overlap with walls or other furniture", "access to the bed and room usability", "whole-plan approval"],
+      otherElements: current.otherElements ?? null,
+    },
+  };
 }
 
 // Issue at selection time. The caller supplies both the current parent and the proposed
@@ -234,7 +270,7 @@ export function openGrant(selected, options = {}) {
     else if (!Number.isFinite(now) || !Number.isFinite(expires))
       permission = missing("missing time", "Check the host clock and expiry.");
     else if (now >= expires) permission = failed("expired");
-    const checked = inspect(draft, version, permission, terms[agreement]);
+    const { checked, unchecked } = inspect(draft, version, permission, terms[agreement]);
     const ready = checked.qualified && choose === true;
     const adopt = ready && draft.source !== original.source;
     return {
@@ -245,6 +281,7 @@ export function openGrant(selected, options = {}) {
         selectedRevision: pin?.revision ?? null,
         selectedHash: pin?.source === undefined ? null : digest(pin.source),
         checked: { ...checked, sourceHash: draft?.source === undefined ? null : digest(draft.source) },
+        unchecked,
         canChoose: choose === true,
         ready,
         adopt,
@@ -255,24 +292,34 @@ export function openGrant(selected, options = {}) {
 }
 
 export function main(args, out, err) {
-  if (args.length) {
-    err("Usage: node --import tsx tools/bed-review/review.mjs");
-    return 2;
-  }
   function tryBed(source, agreement) {
     const file = { source, revision: source === original.source ? 1 : 2 };
     const review = openGrant(file, { agreement, expires: 10, choose: true });
     return review(original, file, 9).report;
   }
   const spare = original.source.replace("id=guest", "id=spare");
-  const reports = {
-    original: tryBed(original.source, "keep"),
-    narrow: tryBed(spare.replace("1500x2000", "1000x2000"), "replace"),
-    replacement: tryBed(spare, "replace"),
-    resized: tryBed(original.source.replace("1500x2000", "1000x2000"), "width"),
+  const trials = {
+    original: () => tryBed(original.source, "keep"),
+    narrow: () => tryBed(spare.replace("1500x2000", "1000x2000"), "replace"),
+    replacement: () => tryBed(spare, "replace"),
+    resized: () => tryBed(original.source.replace("1500x2000", "1000x2000"), "width"),
+    relabeled: () => tryBed(original.source.replaceAll("床", "Sofa - remove"), "keep"),
   };
-  out(JSON.stringify(reports, null, 2));
-  return reports.original.ready && !reports.narrow.ready && reports.replacement.ready && reports.resized.ready ? 0 : 1;
+  if (args.length > 1 || (args.length && !Object.hasOwn(trials, args[0]))) {
+    err("Usage: node --import tsx tools/bed-review/review.mjs [original|narrow|replacement|resized|relabeled]");
+    return 2;
+  }
+  const names = args.length ? args : ["original", "narrow", "replacement", "resized"];
+  const reports = {};
+  let code = 0;
+  for (const name of names) {
+    const report = trials[name]();
+    reports[name] = report;
+    if (report.checked.rows.some((r) => r.status === "violated")) code = 1;
+    else if (!report.ready && code === 0) code = 3;
+  }
+  out(JSON.stringify(args.length ? reports[args[0]] : reports, null, 2));
+  return code;
 }
 
 if (isDirectRun(import.meta.url)) process.exitCode = main(process.argv.slice(2), console.log, console.error);

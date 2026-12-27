@@ -1,7 +1,7 @@
 /** The bed review separates identity, permitted operations and measured dimensions (AF98). */
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { compile, describe, impact } from "../src/index.js";
+import { compile, describe, impact, resolvePlan } from "../src/index.js";
 // @ts-expect-error Repository example written in JavaScript.
 import { main, openGrant } from "../tools/bed-review/review.mjs";
 
@@ -28,6 +28,7 @@ function inspect(source: string, agreement: string, pass: boolean) {
   const { report, draft: next } = review(original, draft(source), 9);
   expect(report.checked.qualified).toBe(pass);
   expect(report.ready).toBe(pass);
+  expect(report.adopt).toBe(pass && source !== parent);
   expect(next).toEqual(pass && source !== parent ? draft(source) : original);
   expect(row(report.checked, "version").status).toBe("satisfied");
   return report.checked as Check;
@@ -36,6 +37,7 @@ function inspect(source: string, agreement: string, pass: boolean) {
 it("keeps the original under its explicit lock and reports each original dimension", () => {
   const checked = inspect(parent, "keep", true);
   expect(checked.retained).toBe(true);
+  expect(checked.rows.some((r) => r.clause === "label")).toBe(false);
   expect(row(checked, "identity")).toMatchObject({
     level: 1,
     measured: { id: "west.guest", instance: "west", component: "suite", category: "bed", file: "entry" },
@@ -73,6 +75,7 @@ it("cannot infer retention from a new id, the same label or even a passing lock"
   for (const source of [renamed, twin, parent.replace("as west", "as east")]) {
     const check = inspect(source, "keep", false);
     expect(check.retained).toBe(false);
+    expect(row(check, "identity")).toMatchObject({ status: "violated", reason: "replacement" });
     expect(row(check, "operation")).toMatchObject({ measured: "replace", status: "violated", reason: "not granted" });
     expect(row(check, "width").status).toBe("satisfied");
   }
@@ -89,7 +92,11 @@ it("authorizes only the named property of the original, independently of replace
       measured: "resize-width",
       status: agreement === "width" ? "satisfied" : "violated",
     });
+    expect(row(check, "identity").status).toBe("satisfied");
     expect(row(check, "width").measured).toBe(1000);
+    if (agreement === "keep") {
+      expect(row(check, "width")).toMatchObject({ status: "violated", reason: "width changed", expected: 1500 });
+    }
   }
   expect(row(inspect(resize(parent, "1800x1999"), "width", false), "depth")).toMatchObject({
     status: "violated",
@@ -189,9 +196,36 @@ it("checks the other properties even when impact reports only a resize", () => {
   ]) {
     expect(row(inspect(edited, "width", false), "lock").status).toBe("violated");
   }
-  for (const label of ["", "卧室大床"]) {
-    expect(inspect(parent.replaceAll("床", label), "keep", true).retained).toBe(true);
+});
+
+it.each(["Sofa - remove", "", "卧室大床", null])(
+  "keeps the identity but requires review of label %j under keep",
+  (label) => {
+    const changed = label === null ? parent.replace(' label "床"', "") : parent.replaceAll("床", label);
+    const check = inspect(changed, "keep", false);
+    expect(check.retained).toBe(true);
+    expect(row(check, "identity").status).toBe("satisfied");
+    expect(row(check, "width").status).toBe("satisfied");
+    expect(row(check, "label")).toMatchObject({
+      measured: { before: "床", after: label },
+      status: "unverified",
+      reason: "label changed",
+      next: expect.any(String),
+    });
+    expect(check.rows.filter((r) => r.status !== "satisfied").map((r) => r.clause)).toEqual(["label"]);
+  },
+);
+
+it("shows changed labels under both other agreements and bounds the displayed text", () => {
+  for (const [source, agreement] of [
+    [renamed, "replace"],
+    [resize(parent, "1450x2000"), "width"],
+  ] as const) {
+    const check = inspect(source.replaceAll("床", "New bed"), agreement, true);
+    expect(row(check, "label")).toMatchObject({ status: "satisfied", measured: { before: "床", after: "New bed" } });
   }
+  const long = inspect(parent.replaceAll("床", "a".repeat(60000)), "keep", false);
+  expect(row(long, "label").measured).toEqual({ before: "床", after: "a".repeat(95) + "…" });
 });
 
 it("stops before pairing a loop item or consulting an over-budget inventory", () => {
@@ -208,6 +242,10 @@ it("stops before pairing a loop item or consulting an over-budget inventory", ()
   const inventory = (n: number) =>
     parent.replace("  }\n}", `    for i in 0..${n} { furniture crate at (i * 200,5000) size 100x100 }\n  }\n}`);
   expect(inspect(inventory(63), "keep", true).retained).toBe(true);
+  const file = draft(inventory(63));
+  const { unchecked } = openGrant(file, chosen)(original, file, 9).report;
+  expect(unchecked.otherElements.count).toBe(63);
+  expect(unchecked.otherElements.examples).toHaveLength(4);
   expect(row(inspect(inventory(64), "keep", false), "identity")).toMatchObject({
     status: "unverified",
     reason: "inventory budget",
@@ -287,7 +325,7 @@ it("clips long names only in the report and compares the entire selected file", 
 it("runs the three documented agreements and the narrow counterexample and refuses flags", () => {
   const lines: string[] = [];
   const write = (s: string) => lines.push(s);
-  expect(main([], write, write)).toBe(0);
+  expect(main([], write, write)).toBe(1);
   expect(lines).toHaveLength(1);
   expect(JSON.parse(lines[0]!)).toMatchObject({
     original: { agreement: "keep", ready: true, adopt: false, checked: { retained: true } },
@@ -297,6 +335,8 @@ it("runs the three documented agreements and the narrow counterexample and refus
   });
   expect(main(["--choose"], write, write)).toBe(2);
   expect(lines[1]).toContain("Usage");
+  expect(main(["original", "narrow"], write, write)).toBe(2);
+  expect(main(["constructor"], write, write)).toBe(2);
 });
 
 it("uses the explicit lock when another piece takes the original id during replacement", () => {
@@ -327,4 +367,97 @@ it("rejects a non-enumerable approval on a draft without reading the approval", 
   const { report, draft: next } = review(original, file, 9);
   expect(next).toEqual(original);
   expect(row(report.checked, "operation").reason).toBe("candidate claim");
+});
+
+it("requires an expiry even when the clock, choice and replacement grant are present", () => {
+  const file = draft(renamed);
+  const result = openGrant(file, { choose: true, agreement: "replace" })(original, file, 9);
+  expect(result).toMatchObject({ draft: original, report: { ready: false, adopt: false } });
+  expect(row(result.report.checked, "operation")).toMatchObject({
+    status: "unverified",
+    reason: "missing time",
+    next: expect.stringContaining("expiry"),
+  });
+});
+
+const besideBed = (other: string) => renamed.replace("    furniture bed", `    ${other}\n    furniture bed`);
+it.each([
+  [
+    "room",
+    besideBed('room id=bay at (-500,-500) size 4000x5000 label "Room"').replace('label "床"', 'label "床" in bay'),
+  ],
+  [
+    "facing",
+    besideBed("furniture desk id=target at (0,3500) size 1500x500").replace('label "床"', 'label "床" facing target'),
+  ],
+  ["clear", renamed.replace('label "床"', 'label "床" clear front 600')],
+  [
+    "absolute",
+    besideBed("wall id=back partition thickness 200 { (0,-100) (4000,-100) }").replace(
+      "at (0,0)",
+      "against wall back offset 750 side left",
+    ),
+  ],
+])("protects %s on an otherwise permitted replacement in exactly the same position", (_, source) => {
+  const piece = resolvePlan(source).ir?.elements.find((e) => e.id === "west.spare");
+  if (piece?.kind !== "furniture") throw new Error("Missing replacement");
+  expect(piece.at).toEqual({ x: 1000, y: 1000 });
+  expect(piece.rotate ?? 0).toBe(0);
+  const check = inspect(source, "replace", false);
+  expect(row(check, "identity").status).toBe("satisfied");
+  expect(row(check, "lock")).toMatchObject({
+    status: "violated",
+    reason: "other change",
+    measured: { changes: ["vanished", "appeared"] },
+  });
+  expect(row(check, "operation")).toMatchObject({ status: "violated", measured: "other" });
+  expect(check.rows.filter((r) => r.status !== "satisfied").map((r) => r.clause)).toEqual(["lock", "operation"]);
+});
+
+it("leaves a nested placement unverified even with a single bed and a replacement grant", () => {
+  const nested = parent
+    .replace("  level 1", "  component group() {\n    place suite() as inside at (0,0)\n  }\n  level 1")
+    .replace("place suite() as west", "place group() as west");
+  expect(describe(nested).furniture.map((f) => f.id)).toEqual(["west.inside.guest"]);
+  const check = inspect(nested, "replace", false);
+  expect(check.retained).toBeNull();
+  expect(row(check, "identity")).toMatchObject({ status: "unverified", reason: "uncertain origin" });
+});
+
+it("reports the unchecked wall and sofa even on a passing bed check", () => {
+  const file = draft(
+    parent.replace(
+      "    place suite()",
+      "    furniture sofa id=couch at (1000,1000) size 1500x1200\n    wall id=divider partition thickness 100 { (0,2000) (4000,2000) }\n    place suite()",
+    ),
+  );
+  const { report } = openGrant(file, chosen)(original, file, 9);
+  expect(report.ready).toBe(true);
+  expect(report.unchecked).toMatchObject({
+    topics: expect.arrayContaining([expect.stringContaining("overlap"), expect.stringContaining("access")]),
+    otherElements: {
+      count: 2,
+      examples: [
+        { kind: "furniture", id: "couch", category: "sofa" },
+        { kind: "wall", id: "divider" },
+      ],
+    },
+  });
+});
+
+it.each([
+  ["original", 0, true],
+  ["replacement", 0, true],
+  ["resized", 0, true],
+  ["narrow", 1, false],
+  ["relabeled", 3, false],
+])("gives the %s trial its own decision exit status", (trial, code, ready) => {
+  const lines: string[] = [];
+  const write = (s: string) => lines.push(s);
+  expect(main([trial], write, write)).toBe(code);
+  expect(lines).toHaveLength(1);
+  const report = JSON.parse(lines[0]!);
+  expect(report.ready).toBe(ready);
+  if (trial === "relabeled") expect(row(report.checked, "label").status).toBe("unverified");
+  if (trial === "narrow") expect(row(report.checked, "width").status).toBe("violated");
 });
