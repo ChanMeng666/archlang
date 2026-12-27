@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, renderPng, renderPngFromSvg } from "../src/index.js";
+import { checkPngSize } from "../src/backends/png.js";
 import { runArch } from "./helpers/cli.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -90,6 +91,44 @@ describe("PNG backend (T6.3)", () => {
   /** `rooms` rooms of 10 m in a row: with no `paper`, one pixel per millimetre. */
   const hall = (rooms: number, depth: number) =>
     `plan "Hall" {\n  room id=r at (0,0) size ${rooms * 10_000}x${depth} label "Hall"\n  walls from rooms exterior 200 partition 100\n}\n`;
+
+  it("scales the fractional viewport once and checks the pixel boundary without rendering large images", async () => {
+    const { Resvg } = await import("@resvg/resvg-js");
+    const plan = 'plan "P" { paper A4 room at (0,0) size 4000x3000 }';
+    const { svg } = compile(plan, { width: 1 });
+    expect(svg).toContain('width="1" height="0.71"');
+    // Match the exporter. Reading all host fonts seven times can dominate this viewport check.
+    const viewport = (source: string) => new Resvg(source, { font: { loadSystemFonts: false } });
+    expect(checkPngSize(viewport(svg!), 32_000)).toEqual([32_000, 22_720]);
+    expect(checkPngSize(viewport(box(40_000, 25_000)), 1)).toEqual([40_000, 25_000]);
+    expect(() => checkPngSize(viewport(box(40_001, 25_000)), 1)).toThrow(/40 001 × 25 000/);
+    // The other direction: rounding down before zoom would admit an oversized picture.
+    expect(() => checkPngSize(viewport(box(1.1, 1)), 31_000)).toThrow(/34 100 × 31 000/);
+    for (const [source, zoom, expected] of [
+      [svg!, 320, [320, 227]],
+      [compile(plan).svg!, 0.5, [561, 397]],
+      [box(5, 7), 0.5, [3, 4]],
+    ] as const) {
+      const bytes = Buffer.from(await renderPngFromSvg(source, { scale: zoom }));
+      expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual(expected);
+      expect(checkPngSize(viewport(source), zoom)).toEqual(expected);
+    }
+  });
+
+  it("rejects a zero-pixel target as an argument error and accepts a larger scale", async () => {
+    const input = 'plan "P" { paper A4 room at (0,0) size 4000x3000 }';
+    const args = ["compile", "-", "-f", "png", "--width", "10", "--json=brief", "--scale"];
+    const bad = await runArch([...args, "0.01"], { input });
+    expect(bad.status).toBe(3);
+    expect(JSON.parse(bad.stdout)).toMatchObject({
+      ok: false,
+      error_kind: "arguments",
+      error: expect.stringMatching(/zero pixels.*increase the width or scale/),
+    });
+    const fixed = await runArch([...args, "0.5"], { input });
+    expect(fixed.status).toBe(0);
+    expect(JSON.parse(fixed.stdout)).toMatchObject({ ok: true, format: "png" });
+  });
 
   it("refuses over a billion pixels before drawing, by the width, the scale or both", async () => {
     for (const [svg, scale] of [

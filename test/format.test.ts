@@ -9,9 +9,10 @@
 import { exampleNames, libNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { compile, format } from "../src/index.js";
+import { compile, format, formatChecked, type FormatResult } from "../src/index.js";
 import { trimBlanksEnd } from "../src/doc.js";
 import { parse } from "../src/parser.js";
+import { readsBack } from "../src/format.js";
 import { planFromJson, planToJson } from "../src/plan-json.js";
 import type { Theme } from "../src/theme.js";
 import { DEFAULT_THEME, resolveStyleKey, STYLE_KEYS, STYLE_KINDS } from "../src/theme.js";
@@ -433,5 +434,226 @@ describe("`style <kind> { … }` round-trips through the formatter", () => {
       expect(compile(once, { noCache: true }).diagnostics.map((d) => d.code)).not.toContain("W_UNKNOWN_THEME_KEY");
       expect(compile(once, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
     }
+  });
+});
+
+describe("fmt keeps references and theme layers (RM9.632)", () => {
+  const plan = (...lines: string[]) => ['plan "P" {', ...lines, "}"].join("\n");
+  const roundTrip = (src: string) => {
+    const once = formatChecked(src);
+    expect(once.parsed).toBe(true);
+    expect(formatChecked(once.formatted)).toEqual(once);
+    const before = compile(src);
+    expect(before.diagnostics).toEqual([]);
+    expect(before.svg).not.toBe("");
+    const after = compile(once.formatted);
+    expect(after.diagnostics).toEqual([]);
+    expect(after.svg).toBe(before.svg);
+    return { text: once.formatted, svg: after.svg };
+  };
+
+  it.each(["swing: (out)", "swing: (out), hinge: (right)", "hinge: (right), swing: (out)"])(
+    "keeps %s distinct from literal door settings",
+    (args) => {
+      const wall = "wall id=w exterior thickness 100 { (0,0) (5000,0) }";
+      const door = "door on w at center width 800";
+      const set = `set door(${args})`;
+      const { text, svg } = roundTrip(plan('let out = "in"', 'let right = "left"', set, wall, door));
+      expect(text).toContain(set);
+      expect(svg).toBe(compile(plan(wall, `${door} swing in hinge left`)).svg);
+      expect(svg).not.toBe(compile(plan(wall, `${door} swing out`)).svg);
+    },
+  );
+
+  it("still prints literal defaults as bare words", () => {
+    const set = "set door(swing: out, hinge: right)";
+    const { text } = roundTrip(
+      plan(set, "wall id=w exterior thickness 100 { (0,0) (5000,0) }", "door on w at center width 800"),
+    );
+    expect(text).toContain(set);
+  });
+
+  const from = 'theme from "#123456"';
+  const base = "theme blueprint";
+  const keys = 'theme { background: "#ef1234" }';
+  for (const layers of [[from], [base], [keys], [from, keys], [keys, from], [base, from], [from, base, keys]]) {
+    it(`prints the authored layers of ${layers.join(" + ")}`, () => {
+      const { text, svg } = roundTrip(plan(...layers, "room id=r at (0,0) size 2000x3000"));
+      expect(text.includes(from)).toBe(layers.includes(from));
+      expect(text.includes(base)).toBe(layers.includes(base));
+      expect(svg.includes('fill="#ef1234"')).toBe(layers.includes(keys));
+    });
+  }
+});
+
+describe("fmt verifies statement boundaries after hoisting settings (RM9.632)", () => {
+  const column = "{ column at (3000,3000) size 200x200 }";
+  const room = "room id=r at (0,0) size 5000x5000";
+  it.each([
+    [`component rotate(a) ${column}\n${room}`, "furniture bed at (1000,1000) size 1500x2000", "rotate(90)"],
+    [
+      `component sill(a) ${column}\nwall exterior thickness 200 { (0,0) (6000,0) }`,
+      "window at (2000,0) width 1200",
+      "sill(900)",
+    ],
+    [`component bath() ${column}`, `${room} uses living`, "bath()"],
+    [`component left() ${column}`, "outdoor balcony at (0,0) size 2000x2000 rail top", "left()"],
+    [`component left() ${column}`, "void at (0,0) size 2000x2000 rail top", "left()"],
+    [`component c() ${column}\nlet mirror = 1`, "place c() as a at (0,0)", "mirror = 2"],
+  ])("retains a separating setting for %s, %s and %s", (defs, before, next) => {
+    const src = ['plan "P" {', defs, before, "north up", next, "}"].join("\n");
+    const once = formatChecked(src);
+    expect(once.parsed).toBe(true);
+    expect(once.formatted).toContain(`\n  north up\n  ${next}\n`);
+    expect(formatChecked(once.formatted)).toEqual(once);
+    const svg = compile(src).svg;
+    expect(svg).not.toBe("");
+    expect(compile(once.formatted).svg).toBe(svg);
+  });
+
+  it("refuses if joining target lines changes the same number of statements even with settings in place", () => {
+    const src = [
+      'plan "P" {',
+      room,
+      "room id=show at (5000,0) size 5000x5000",
+      "room id=route at (10000,0) size 5000x5000",
+      "room id=ped at (15000,0) size 5000x5000",
+      "room id=b at (20000,0) size 5000x5000",
+      "keep equal width r b show\nroute ped",
+      "}",
+    ].join("\n");
+    const original = parse(src);
+    const joined = parse(src.replace("show\nroute", "show route"));
+    expect(original.diagnostics).toEqual([]);
+    expect(joined.diagnostics).toEqual([]);
+    expect(joined.plan?.body.length).toBe(original.plan?.body.length);
+    expect(joined.plan?.showRoutes).toEqual(["ped"]);
+    expect(original.plan?.showRoutes).toBeUndefined();
+    const once = formatChecked(src);
+    expect(once).toMatchObject({ parsed: false, formatted: src, diagnostics: [{ code: "E_PARSE" }] });
+    expect(format(src, { checked: true })).toMatchObject({ parsed: false, refusal: "readback", formatted: src });
+    expect(formatChecked(once.formatted)).toEqual(once);
+    const svg = compile(src).svg;
+    expect(svg).not.toBe("");
+    expect(compile(once.formatted).svg).toBe(svg);
+  });
+});
+
+describe("semantic read-back (RM9.632)", () => {
+  const plan = (body: string) => `plan "P" {\n${body}\n}`;
+  const room = "room id=r at (0,0) size 5000x5000";
+  const wall = "wall id=w exterior thickness 100 { (0,0) (5000,0) (5000,5000) (0,5000) close }";
+  const place = "component c() {column at (2000,2000) size 300x300}\nplace c() as a at (0,0)";
+  const fence = "fence picket { (0,0) arc (3000,3000) radius 3000 }";
+  const bed = "furniture bed at (0,0) size 1500x2000 clear front 500";
+  const roundTrip = (body: string) => {
+    const src = plan(body);
+    const result = formatChecked(src);
+    expect(result.parsed, src).toBe(true);
+    expect(formatChecked(result.formatted)).toEqual(result);
+    const svg = compile(src).svg;
+    expect(svg, src).not.toBe("");
+    expect(compile(result.formatted).svg).toBe(svg);
+    return result.formatted;
+  };
+
+  // Use two independently authored sources, never the printer itself as the oracle.
+  it.each([
+    [true, `${place} rotate 0`, place],
+    [true, "grid 0", ""],
+    [true, "theme {}", ""],
+    [true, "keep fixed r.left at 0", "keep fixed r.left at 0 hard"],
+    [true, "keep site coverage max 50%", "keep site coverage max 50% advisory"],
+    [true, "let d = 4m", "# moved\nlet d = 4000"],
+    [true, "axes { x at 0 y at 1 }", "axes { y at 1 x at 0 }"],
+    [true, 'notes "One" "Two"', 'notes "One"\nnotes "Two"'],
+    [true, fence, "# moved\n" + fence],
+    [true, bed + " clear front 900", "# moved\n" + bed + " clear front 900"],
+    [false, place, `${place} rotate 90`],
+    [false, "furniture bed at (0,0)", "furniture bed at (0,0) rotate 0"],
+    [false, "keep fixed r.left at 0", "keep fixed r.left at 0 soft"],
+    [false, fence, "fence picket { (0,0) (3000,3000) }"],
+    [false, bed, bed + " clear front 900"],
+    [false, "axes { x at 0 }", "axes { x at 1 }"],
+    [false, 'theme from "#123456"', 'theme from "#123457"'],
+    [false, 'theme { background: "#123456" }', "theme {}"],
+    [false, 'style room { fill: "#123456" }', 'style room { fill: "#654321" }'],
+    [false, 'notes "One" "Two"', 'notes "Two" "One"'],
+    [false, 'title { project "A" }', 'title { project "B" }'],
+    [false, "height 2600", "height 2601"],
+    [false, "north up", ""],
+    [false, "north up", "north right"],
+    [false, "show route ped", "show route fire"],
+    [false, 'sheet text { total "A" }', 'sheet text { total "B" }'],
+    [false, "component c() {let x = 1}", "component c() {let x = 2}"],
+    [false, 'import "a.arch": C', 'import "b.arch": C'],
+  ] as const)("equivalent %s for %s and %s", (equal, left, right) => {
+    const a = parse(plan(left));
+    const b = parse(plan(right));
+    expect(a.diagnostics).toEqual([]);
+    expect(b.diagnostics).toEqual([]);
+    expect(readsBack(a.plan!, plan(right))).toBe(equal);
+    expect(readsBack(b.plan!, plan(left))).toBe(equal);
+  });
+
+  it("the lazy Format entry reports invalid input and returns canonical text on success", () => {
+    const invalid = 'plan "P" {';
+    expect(format(invalid, { checked: true })).toMatchObject({ parsed: false, refusal: "parse", formatted: invalid });
+    const source = plan("grid 0");
+    const plain: string = format(source);
+    const checked: FormatResult = format(source, { checked: true });
+    expect(plain).toBe('plan "P" {\n  units mm\n}\n');
+    expect(checked).toEqual({
+      parsed: true,
+      diagnostics: [],
+      formatted: 'plan "P" {\n  units mm\n}\n',
+    });
+  });
+
+  it("drops only the identity rotation on a placed instance", () => {
+    const text = roundTrip(place + " rotate 0 mirror x");
+    expect(text).toContain("place c() as a at (0, 0) mirror x");
+    expect(text).not.toContain("rotate");
+    expect(roundTrip(place + " rotate 90")).toContain("rotate 90");
+  });
+
+  it.each(["grid 0", "theme {}"])("omits the empty setting %s as before", (setting) => {
+    expect(roundTrip(setting)).toBe('plan "P" {\n  units mm\n}\n');
+  });
+
+  it.each([
+    [room, "size 5000x5000\n}"],
+    [wall + "\n" + room + "\nwindow on r.top width 500", "window on r.top width 500"],
+    ["wall exterior thickness 100 { (0,0) (2000,0) }", "(2000, 0) }"],
+    ["fence { (0,0) (3000,3000) }", "fence picket { (0, 0) (3000, 3000) }"],
+    ["dim (0,0)->(3000,0)", "offset 300"],
+    ["site { street south }", "hemisphere north"],
+    ["north hidden", "north up hidden"],
+    ["paper A4", "paper A4 landscape"],
+    ["dims auto", "dims auto all"],
+    ["schedule rooms", "schedule rooms\n}"],
+    ["legend", "legend\n}"],
+    ["axes {}", "axes { }"],
+    ["title {}", "title { }"],
+  ])("preserves the canonical default for %s", (src, expected) => {
+    expect(roundTrip(src)).toContain(expected);
+  });
+
+  it.each([
+    [fence, "E_FENCE_CURVED"],
+    ["fence { (0,0) arc (1000,1000) radius 1000 cw\n# second\narc (2000,0) radius 1000 ccw }", "E_FENCE_CURVED"],
+    [bed + " clear front 900", "E_FURN_CLEAR"],
+    [bed + " clear sides 200 clear sides 300", "E_FURN_CLEAR"],
+  ])("keeps the original rejected clauses of %s", (body, code) => {
+    const src = plan(body);
+    const once = formatChecked(src);
+    expect(once.parsed).toBe(true);
+    expect(once.formatted).toContain(body);
+    expect(formatChecked(once.formatted)).toEqual(once);
+    const before = compile(src);
+    const after = compile(once.formatted);
+    expect(before.diagnostics.map((d) => d.code)).toContain(code);
+    expect(after.diagnostics.map((d) => d.code)).toEqual(before.diagnostics.map((d) => d.code));
+    expect(after.svg).toBe(before.svg);
   });
 });

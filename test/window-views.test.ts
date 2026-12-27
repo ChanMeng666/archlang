@@ -181,6 +181,21 @@ suite("a window made 100 mm wider, measured in three drawings (RM9.372)", () => 
     expect(measured(checkViews(after, stretched).findings)).toEqual(["window scaled in plan"]);
   });
 
+  it("measures both panes independently of the sill, block name and wall gap", () => {
+    const dxf = after.plans[0]!.dxf.replaceAll("\r\n", "\n");
+    const line = (y: number, half: number) => `\n10\n-${half}\n20\n${y}\n11\n${half}\n21\n${y}\n`;
+    // The sill extends 40 mm past each jamb. Even a longer sill leaves both panes unchanged.
+    const sill = dxf.replace(line(140, 840), line(140, 900));
+    expect(sill).not.toBe(dxf);
+    expect(readPlan(sill)[0]).toMatchObject({ blockWidth: 1600, wallGap: 1600 });
+    const one = dxf.replace(line(-25, 800), line(-25, 750));
+    expect(readPlan(one)[0]).toMatchObject({ blockWidth: null, wallGap: 1600 });
+    const both = one.replace(line(25, 800), line(25, 750));
+    expect(readPlan(both)[0]).toMatchObject({ block: "WINDOW-1600", blockWidth: 1500, wallGap: 1600 });
+    const wrong = { ...after, plans: [{ ...after.plans[0]!, dxf: both }, ...after.plans.slice(1)] };
+    expect(measured(checkViews(after, wrong).findings)).toEqual(["window width in plan"]);
+  });
+
   it("reports a window nobody wrote, in the plan, the elevation and the schedule", () => {
     const extra = views(
       changed.replace(

@@ -1,12 +1,20 @@
 /** malformed Plan JSON. */
 
+import Ajv2020 from "ajv/dist/2020.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
-import { compile, describe as describePlan, planFromJson, planToJson } from "../src/index.js";
+import {
+  compile,
+  describe as describePlan,
+  PLAN_JSON_SCHEMA,
+  planFromJson,
+  planJsonToArch,
+  planToJson,
+} from "../src/index.js";
 import {
   MUTATION_KINDS,
   type MutationKind,
@@ -483,6 +491,317 @@ describe("malformed Plan JSON", () => {
         name,
       ).toEqual([]);
       expect(compile(r.source ?? "").svg, name).toBe(compile(src).svg);
+    }
+  });
+});
+
+describe("Plan JSON fields read before emission", () => {
+  const valid = new Ajv2020({ strict: false }).compile(PLAN_JSON_SCHEMA);
+  const empty = { plan: "p", rooms: [], walls: [], furniture: [], openings: [] };
+  const points = [
+    { x: 0, y: 0 },
+    { x: 4000, y: 0 },
+    { x: 4000, y: 3000 },
+  ];
+  const bed = { category: "bed", x: 200, y: 200 };
+  const piece = (fields: object) => ({ ...empty, furniture: [{ ...bed, ...fields }] });
+  const opening = (fields: object) => ({
+    ...empty,
+    walls: [{ points }],
+    openings: [{ x: 2000, y: 0, width: 900, ...fields }],
+  });
+  const readerRefusal = (doc: unknown, ...paths: string[]) => {
+    const { source, diagnostics } = planJsonToArch(doc);
+    expect(source).toBeUndefined();
+    expect(diagnostics.map((d) => [d.code, d.message.split(":")[0]])).toEqual(
+      paths.map((path) => ["E_JSON_SCHEMA", `plan JSON ${path}`]),
+    );
+  };
+  const refused = (doc: unknown, ...paths: string[]) => {
+    expect(valid(doc)).toBe(false);
+    readerRefusal(doc, ...paths);
+  };
+  const read = (doc: unknown, schemaAccepts = true): string => {
+    expect(valid(doc)).toBe(schemaAccepts);
+    const { source, diagnostics } = planFromJson(doc);
+    expect(diagnostics).toEqual([]);
+    expect(source).toBeDefined();
+    return source!;
+  };
+
+  // Removing precisely the named fields is the proposed repair. Compare real drawings, including the host.
+  const ignored = (doc: unknown, fixed: unknown, paths: string[], schemaAccepts = true) => {
+    expect(valid(doc)).toBe(schemaAccepts);
+    const { source, diagnostics } = planFromJson(doc);
+    expect(diagnostics.map((d) => [d.code, d.severity, d.message.split(":")[0]])).toEqual(
+      paths.map((path) => ["W_JSON_IGNORED_FIELD", "warning", `plan JSON ${path}`]),
+    );
+    for (const d of diagnostics) {
+      expect(d.message).toContain("ignored");
+      expect(d.message).toMatch(/[Rr]emove/);
+    }
+    const drawn = compile(source!);
+    expect(drawn.errors).toEqual([]);
+    expect(drawn.svg).toContain("<svg");
+    expect(drawn.svg).toBe(compile(read(fixed)).svg);
+    return drawn;
+  };
+
+  const wall = (flags: object) => ({ ...empty, walls: [{ points, ...flags }] });
+  const inRoom = (flags: object) => ({
+    ...empty,
+    rooms: [{ id: "r", x: 0, y: 0, width: 4000, height: 3000 }],
+    furniture: [{ ...bed, room: "r", ...flags }],
+  });
+  it("treats null options as absent, retaining required fields, unknown keys and the input object", () => {
+    for (const [doc, clean] of [
+      [wall({ closed: null, category: null }), wall({})],
+      [inRoom({ centered: null, rotate: null, mirror: null, width: null, height: null }), inRoom({})],
+      [opening({ kind: "door", door_kind: null, slide: null, open: null }), opening({ kind: "door" })],
+      [opening({ kind: "window", window_kind: null, hinge: null }), opening({ kind: "window" })],
+    ] as const) {
+      const before = JSON.stringify(doc);
+      expect(read(doc, false)).toBe(read(clean));
+      expect(JSON.stringify(doc)).toBe(before);
+    }
+    refused(opening({ kind: "window", width: null }), "/openings/0/width");
+    const extra = piece({ colour: null });
+    expect(valid(extra)).toBe(false);
+    expect(planFromJson(extra).diagnostics.map((d) => d.code)).toEqual(["W_JSON_UNKNOWN_KEY"]);
+  });
+
+  it.each([0, "true", "false"])("refuses %j even with usable coordinates", (value) => {
+    refused(wall({ closed: value }), "/walls/0/closed");
+    refused(inRoom({ centered: value }), "/furniture/0/centered");
+  });
+
+  it("closes a wall or centres a bed only for a true flag", () => {
+    for (const flag of [undefined, false, true]) {
+      const w = read(wall(flag === undefined ? {} : { closed: flag }));
+      const f = read(inRoom(flag === undefined ? {} : { centered: flag }));
+      expect(w).toContain(flag ? "(4000,3000) close }" : "(4000,3000) }");
+      expect(f).toContain(flag ? "bed in r centered" : "bed at (200,200) in r");
+      expect(compile(w).errors).toEqual([]);
+      expect(compile(f).errors).toEqual([]);
+    }
+  });
+
+  it("warns on the single dimension it ignores and draws the catalogue size", () => {
+    for (const width of [1234, 1500]) {
+      const bed = ignored(piece({ width }), piece({}), ["/furniture/0/width"]);
+      expect(bed.scene?.bounds).toMatchObject({ minX: 200, maxX: 1700 });
+    }
+    ignored(piece({ height: 1234 }), piece({}), ["/furniture/0/height"]);
+    refused(piece({ width: "1234" }), "/furniture/0/width");
+    const pair = read(piece({ width: 1234, height: 2000 }));
+    expect(pair).toContain("size 1234x2000");
+    expect(compile(pair).scene?.bounds).toMatchObject({ minX: 200, maxX: 1434 });
+    const omitted = read(piece({}));
+    expect(omitted).not.toContain(" size ");
+    expect(compile(omitted).scene?.bounds).toMatchObject({ minX: 200, maxX: 1700 });
+  });
+
+  it.each(["window", "opening"])("draws a %s with warnings for unused door clauses", (kind) => {
+    const fixed = opening({ kind });
+    const clauses = { door_kind: "sliding", slide: "left", open: 0 };
+    for (const [key, value] of Object.entries(clauses)) {
+      ignored(opening({ kind, [key]: value }), fixed, [`/openings/0/${key}`]);
+      refused(opening({ kind, [key]: false }), `/openings/0/${key}`);
+    }
+    ignored(opening({ kind, ...clauses }), fixed, ["/openings/0/door_kind", "/openings/0/slide", "/openings/0/open"]);
+    refused(opening({ kind, slide: "sideways" }), "/openings/0/slide");
+  });
+
+  it("waits for a valid kind and door_kind before judging the sliding clauses", () => {
+    for (const fields of [
+      {},
+      { kind: "dorr" },
+      { kind: "door", door_kind: "slidig" },
+      { kind: "window", door_kind: "?" },
+    ]) {
+      const doc = opening({ ...fields, slide: "left", open: 0 });
+      expect(valid(doc)).toBe(false);
+      const { source, diagnostics } = planFromJson(doc);
+      expect(source).toBeUndefined();
+      const key = "door_kind" in fields ? "door_kind" : "kind";
+      expect(diagnostics.map((d) => d.message.split(":")[0])).toEqual([`plan JSON /openings/0/${key}`]);
+    }
+  });
+
+  it("counts repeated fields once per reason and keeps the first path", () => {
+    const doc = opening({ kind: "window", open: 0 });
+    doc.openings = Array(5000).fill(doc.openings[0]);
+    expect(valid(doc)).toBe(true);
+    const { source, diagnostics } = planJsonToArch(doc);
+    expect(source).toBeDefined();
+    expect(diagnostics).toEqual([
+      {
+        severity: "warning",
+        code: "W_JSON_IGNORED_FIELD",
+        message: expect.stringMatching(/^plan JSON \/openings\/0\/open: .*4999 more rows/),
+      },
+    ]);
+    expect(JSON.stringify(diagnostics).length).toBeLessThan(300);
+  });
+
+  it("bounds echoed values and unknown field names even at 60,000 characters", () => {
+    const name = "a".repeat(60_000);
+    const body = { rooms: [], furniture: [], openings: [], walls: [] };
+    const component = { name, body };
+    const instance = { name, component: name, at: { x: 0, y: 0 } };
+    const doc = {
+      ...opening({ kind: "bad\n" + name }),
+      paper: { size: "A4", [name]: 1 },
+      components: [component, component],
+      instances: [instance, instance],
+      furniture: [{ ...bed, mirror: true, id: `a.${name}` }],
+    };
+    expect(valid(doc)).toBe(false);
+    const { diagnostics } = planJsonToArch(doc);
+    expect(diagnostics).toHaveLength(5);
+    for (const d of diagnostics) {
+      expect(d.message).toContain("…");
+      expect(d.message).not.toContain("\n");
+      expect(d.message.length).toBeLessThan(350);
+    }
+  });
+
+  it("reserves slide and open for sliding panels and keeps window hinges", () => {
+    for (const fields of [{}, { door_kind: "hinged" }, { door_kind: "garage" }, { door_kind: "double" }]) {
+      const doc = opening({ kind: "door", ...fields, slide: "left", open: 0 });
+      expect(valid(doc)).toBe(true);
+      readerRefusal(doc, "/openings/0/slide", "/openings/0/open");
+    }
+    for (const door_kind of ["sliding", "barn", "bifold", "pocket", "glazed_sliding"]) {
+      const src = read(opening({ kind: "door", door_kind, slide: "right", open: 0 }));
+      expect(src).toContain("slide right open 0");
+      expect(compile(src).errors).toEqual([]);
+    }
+    for (const window_kind of ["casement", "tilt_turn"]) {
+      const src = read(opening({ kind: "window", window_kind, hinge: "left" }));
+      expect(src).toContain("hinge left");
+      expect(compile(src).errors).toEqual([]);
+    }
+  });
+
+  it("normalizes quarter-turns as the compiler does and rejects other angles", () => {
+    for (const rotate of [45, -91, "90"]) refused(piece({ rotate }), "/furniture/0/rotate");
+    for (const [rotate, turn] of [
+      [0, 0],
+      [90, 90],
+      [180, 180],
+      [270, 270],
+      [360, 0],
+      [-90, 270],
+      [450, 90],
+    ] as const) {
+      const src = read(piece({ rotate }), rotate === turn);
+      expect(src).toContain(` rotate ${turn}\n`);
+      const direct = compile(`plan "p" {\n  units mm\n  furniture bed at (200,200) rotate ${rotate}\n}\n`);
+      expect(direct.svg).toContain("<svg");
+      expect(compile(src).svg).toBe(direct.svg);
+    }
+  });
+
+  const tv = { category: "tv_unit", id: "tv", x: 500, y: 3000 };
+  const wallBed = (fields: object) => ({
+    ...wall({ id: "w" }),
+    furniture: [{ ...bed, against_wall: "w", segment: 1, side: "right", ...fields }],
+  });
+  const edgeBed = (fields: object) => inRoom({ against_edge: "r.right", ...fields });
+  const facing = (fields: object) => ({ ...empty, furniture: [{ ...bed, facing: "tv", ...fields }, tv] });
+  const size = { width: 1500, height: 2000 };
+
+  it.each([
+    ["against_wall", wallBed],
+    ["against_edge", edgeBed],
+    ["facing", facing],
+  ] as const)("distinguishes resolved turns from unused rotate values in %s", (_placement, doc) => {
+    for (const rotate of [0, 90, 180, 270]) {
+      expect(compile(read(doc({ ...size, rotate }))).errors).toEqual([]);
+      ignored(doc({ rotate }), doc({}), ["/furniture/0/rotate"]);
+    }
+    for (const rotate of [45, 360, 450, -90]) {
+      for (const fields of [{}, size]) {
+        ignored(doc({ ...fields, rotate }), doc(fields), ["/furniture/0/rotate"], false);
+      }
+    }
+    refused(doc({ rotate: "90" }), "/furniture/0/rotate");
+  });
+
+  it("uses quarter-turns to recover the wall-relative size even without coordinates", () => {
+    for (const doc of [wallBed, edgeBed]) {
+      const withoutAt = (fields: object) => {
+        const { x: _x, y: _y, ...row } = doc({ width: 2000, height: 1500, ...fields }).furniture[0]!;
+        return { ...doc({}), furniture: [row] };
+      };
+      for (const rotate of [90, 270]) {
+        const src = read(withoutAt({ rotate }));
+        expect(src).toContain("size 1500x2000");
+        expect(compile(src).errors).toEqual([]);
+      }
+      for (const rotate of [0, 180]) {
+        ignored(withoutAt({ rotate }), withoutAt({}), ["/furniture/0/rotate"]);
+      }
+    }
+  });
+
+  it("points at the handwritten turn even when an exported turn comes first", () => {
+    const mixed = (fields: object) => ({
+      ...empty,
+      furniture: [
+        { ...bed, ...size, y: 4200, facing: "tv", rotate: 180 },
+        { ...bed, x: 2600, facing: "second", ...fields },
+        tv,
+        { ...tv, id: "second", x: 2900 },
+      ],
+    });
+    ignored(mixed({ rotate: 45 }), mixed({}), ["/furniture/1/rotate"], false);
+  });
+
+  it("checks the lift range on input and leaves comparison with the head to the compiler", () => {
+    const lift = (lift_high: number) =>
+      opening({ kind: "door", door_kind: "garage", head: 2100, lift: "high", lift_high });
+    for (const h of [0, 100001]) refused(lift(h), "/openings/0/lift_high");
+    expect(compile(read(lift(1))).errors).toEqual([]);
+    for (const h of [2100, 100000]) {
+      const src = read(lift(h));
+      expect(src).toContain(`lift high ${h} head 2100`);
+      expect(compile(src).diagnostics.map((d) => d.code)).toContain("E_DOOR_LIFT");
+    }
+  });
+
+  it("needs a nonempty id prefix before the category id", () => {
+    for (const prefix of [{}, { id: "" }]) {
+      for (const [doc, path] of [
+        [wall({ category: "id", ...prefix }), "/walls/0/category"],
+        [piece({ category: "id", ...prefix }), "/furniture/0/category"],
+      ] as const) {
+        expect(valid(doc)).toBe(true);
+        readerRefusal(doc, path);
+      }
+    }
+    const prefix = { category: "id", id: "x" };
+    const w = read(wall(prefix));
+    const f = read(piece({ ...prefix, width: 1200, height: 2000 }));
+    expect(w).toContain("wall id=x id thickness");
+    expect(f).toContain("furniture id=x id at");
+    expect(compile(w).errors).toEqual([]);
+    expect(compile(f).errors).toEqual([]);
+  });
+
+  it("input validation", () => {
+    for (const value of [JSON.parse('{"toString":0}'), Object.create(null)]) {
+      for (const key of ["window_kind", "kind", "door_kind", "lift"]) {
+        const doc = opening({ kind: key === "window_kind" ? "window" : "door", hinge: "left", [key]: value });
+        expect(valid(doc)).toBe(false);
+        const result = planFromJson(doc);
+        expect(result.source).toBeUndefined();
+        expect(result.diagnostics.map((d) => [d.code, d.message.split(":")[0]])).toContainEqual([
+          key === "kind" ? "E_JSON_KIND" : "E_JSON_SCHEMA",
+          `plan JSON /openings/0/${key}`,
+        ]);
+      }
     }
   });
 });

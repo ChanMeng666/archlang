@@ -19,7 +19,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { coreSubpaths, missingExports, rangeMinimum } from "../scripts/check-core-exports.js";
+import { coreSubpaths, missingExports, rangeMinimum, serverCoreSubpaths } from "../scripts/check-core-exports.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MCP = resolve(HERE, "..");
@@ -107,7 +107,12 @@ describe("core dep range ↔ the core's version", () => {
     // shim publishes. `release.yml` publishes core first, and `check-core-exports.ts` refuses the
     // shim when npm's copy of the range's minimum lacks a subpath (a dispatch run skips the core).
     const server = readText(resolve(MCP, "src", "server.ts"));
-    const subpaths = coreSubpaths(server);
+    const tools = readText(resolve(MCP, "src", "tools.ts"));
+    const subpaths = serverCoreSubpaths(MCP);
+    expect(subpaths).toEqual([...new Set([...coreSubpaths(server), ...coreSubpaths(tools)])].sort());
+    expect(coreSubpaths(tools)).toContain("./share");
+    expect(subpaths).toContain("./share");
+    expect(missingExports(subpaths, { "./link": {} })).toContain("./share");
     // The runtime `import("…/link")` call, not the type-only `typeof import("…/link")` beside it.
     expect(subpaths).toContain("./link");
     for (const s of subpaths) expect(rootPkg.exports?.[s], `the root package does not export ${s}`).toBeTruthy();
@@ -119,7 +124,8 @@ describe("core dep range ↔ the core's version", () => {
     // Loaded lazily, never at module load: a host that resolved an older core keeps every other
     // tool, and `link` answers with the version it needs as data. Any top-level
     // `import … "…/link"` (named or bare) loads it at startup; `import type` is erased.
-    expect(server).not.toMatch(/^import(?!\s+type\b)[^;]*["']@chanmeng666\/archlang\/link["']/m);
+    for (const source of [server, tools])
+      expect(source).not.toMatch(/^import(?!\s+type\b)[^;]*["']@chanmeng666\/archlang\/(?:link|share)["']/m);
   });
 
   it("the release gate reads runtime subpaths only and refuses a core that lacks one", () => {

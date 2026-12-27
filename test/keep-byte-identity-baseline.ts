@@ -10,7 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: INT-2 on 18aa49025. RM9.15 and RM9.631 affect disjoint plans. All evaluation counts stay fixed.
+ * Taken: RM1.4c on d35e7cd7e: the existing W_GRID_SNAPPED highlights only the written window coordinates in the bungalow, house and clinic. No step count moved.
+ * Before that: INT-2 on 18aa49025. RM9.15 and RM9.631 affect disjoint plans. All evaluation counts stay fixed.
  * Before that: RM9.631 on c46b0d14a (#2515): W_STAIR_NO_VOID catalogue fix on intermediate storeys in validate --json only.
  * Before that: RM9.15 on 493105c02, reason clarified on d93f8df85. Three radius overlap warnings on two plans
  * replace "that `dims auto overall` draws from the arc's centre" with "mm" after R3000.
@@ -615,7 +616,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/bungalow.arch",
-    "b8abf5d9d54b8a13f4a8dda5a12d8e0b4cb053e9fbbb64809e4f1682c821ffcd",
+    "3bc118ac9a97c5032feb8c5dc378508bac640c72049e4f567cd4fee698dc908c",
     657,
   ],
   [
@@ -2057,7 +2058,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/2-house.arch",
-    "fb7121f181915d9d24d39e6a97ac7e0e00e9fe4b21b5f3c846428af4ead0eb12",
+    "b206c3ae3bc143e748367d65a40a3d18c3a5e4729b2dbf4bff1b232355fe1de3",
     982,
   ],
   [
@@ -2077,7 +2078,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/6-clinic.arch",
-    "e068a65a2f61166c638ab1488e84b2743beb545df88ca6d257a78ab08055b38e",
+    "159c1c370fd5071a662b2bf8e99afa60f5eb72b1f90fdd58a28c72d4d5562a6f",
     786,
   ],
   [

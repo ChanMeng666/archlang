@@ -24,9 +24,9 @@
  * cli.ts". The Node path only runs when a Node-only backend actually renders.
  */
 
-import { isCjkCodePoint } from "../text-metrics.js";
+import { CJK_RANGES } from "./cjk-coverage.js";
 
-export { isCjkCodePoint };
+export { isCjkCodePoint } from "../text-metrics.js";
 
 /** The bundled font's family name — pinned as resvg's default and used as the
  *  pdfkit registration alias. */
@@ -300,6 +300,12 @@ export interface MissingGlyphs {
   cjkInstalled: boolean;
 }
 
+/** A contiguous part of one line set in one face. */
+interface FontRun {
+  family: string;
+  text: string;
+}
+
 /**
  * The font plan for one render: which face each string is drawn with, and which code
  * points no face can draw. Built by {@link planFonts} from the complete list of strings
@@ -309,9 +315,8 @@ export interface MissingGlyphs {
 export interface FontPlan {
   /** The CJK face, when some string is drawn with it; otherwise `null` (not registered). */
   cjk: FontFace | null;
-  /** The face a string is drawn with: the CJK face only when it covers the string and
-   *  Roboto does not. */
-  faceFor(text: string): FontFace;
+  /** Keep one face wherever possible. Only PDF needs the individual runs. */
+  faceFor(text: string): FontFace | (() => Iterable<FontRun>);
   /** Everything no face can draw, or `null` when every glyph exists. */
   missing: MissingGlyphs | null;
 }
@@ -320,8 +325,8 @@ export interface FontPlan {
  * Plan the fonts for a render that draws exactly `texts`. Roboto draws any string it
  * fully covers. Otherwise the CJK face draws it when it covers the whole string (Noto
  * carries Latin too, so a mixed "Kitchen 厨房" goes wholly in CJK and keeps one
- * consistent face); failing that, whichever face covers more of the string, and the
- * rest is reported in {@link FontPlan.missing}. The CJK package is only resolved when
+ * consistent face). Only a line with exclusive glyphs in both fonts needs runs.
+ * Characters in neither face are reported in {@link FontPlan.missing}. The CJK package is only resolved when
  * some string has a code point Roboto lacks.
  */
 export async function planFonts(texts: Iterable<string>, hostFont?: Uint8Array): Promise<FontPlan> {
@@ -342,31 +347,71 @@ export async function planFonts(texts: Iterable<string>, hostFont?: Uint8Array):
 
   const cjk = hostFont ? null : await cjkFont();
   const cjkCov = cjk ? await fontCoverage(cjk.path) : null;
-  const choice = new Map<string, FontFace>();
+  const choice = new Map<string, FontFace | "mixed">();
   const missing: number[] = [];
   const seen = new Set<number>();
   for (const t of uncovered) {
-    let inRoboto = 0;
-    let inCjk = 0;
+    let needsRoboto = false;
+    let needsCjk = false;
     for (const ch of t) {
       const cp = ch.codePointAt(0)!;
       const r = covers(robotoCov, cp);
       const c = cjkCov ? covers(cjkCov, cp) : false;
-      if (r) inRoboto++;
-      if (c) inCjk++;
+      if (r && !c) needsRoboto = true;
+      if (c && !r) needsCjk = true;
       if (!r && !c && !seen.has(cp)) {
         seen.add(cp);
         missing.push(cp);
       }
     }
-    if (cjk && inCjk > inRoboto) choice.set(t, cjk);
+    if (cjk && needsCjk) choice.set(t, needsRoboto ? "mixed" : cjk);
   }
-  const usesCjk = choice.size > 0;
   return {
-    cjk: usesCjk ? cjk : null,
-    faceFor: (text) => choice.get(text) ?? roboto,
+    cjk: choice.size > 0 ? cjk : null,
+    faceFor(text) {
+      const picked = choice.get(text);
+      if (picked !== "mixed") return picked ?? roboto;
+      return () => mixedRuns(text, robotoCov, cjkCov!, cjk!.family);
+    },
     missing: missing.length > 0 ? { codePoints: missing, cjkInstalled: cjk !== null } : null,
   };
+}
+
+/** Measure and draw one run at a time, even if every glyph switches face.
+ * Keep shared punctuation with the preceding run, and leading punctuation
+ * with the first required face. Only a line needing both faces reaches here. */
+function* mixedRuns(text: string, roboto: Coverage, cjk: Coverage, family: string): Iterable<FontRun> {
+  let current: string | undefined;
+  let start = 0;
+  let at = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0)!;
+    const r = covers(roboto, cp);
+    if (r !== covers(cjk, cp)) {
+      const next = r ? BUNDLED_FONT_FAMILY : family;
+      if (current && next !== current) {
+        yield { family: current, text: text.slice(start, at) };
+        start = at;
+      }
+      current = next;
+    }
+    at += ch.length;
+  }
+  yield { family: current!, text: text.slice(start) };
+}
+
+/** Decode once, only for missing glyphs without a local font to query. */
+let subset: Coverage | undefined;
+export function subsetCoverage(): Coverage {
+  let next = 0;
+  subset ??= CJK_RANGES.split(" ").map((range): [number, number] => {
+    const [gap, span = "0"] = range.split(".");
+    const first = next + Number.parseInt(gap!, 36);
+    const last = first + Number.parseInt(span, 36);
+    next = last + 1;
+    return [first, last];
+  });
+  return subset;
 }
 
 /** Render a code point for a message: the character plus its `U+XXXX` name. */
@@ -393,10 +438,12 @@ export interface GlyphDiagnostic {
  */
 export function glyphDiagnostics(missing: MissingGlyphs | null, format: string): GlyphDiagnostic[] {
   if (!missing) return [];
-  const cjkNeeded = missing.cjkInstalled ? [] : missing.codePoints.filter(isCjkCodePoint);
-  const unsupported = missing.cjkInstalled
-    ? missing.codePoints
-    : missing.codePoints.filter((cp) => !isCjkCodePoint(cp));
+  const cjkNeeded: number[] = [];
+  const unsupported: number[] = [];
+  for (const cp of missing.codePoints) {
+    if (!missing.cjkInstalled && covers(subsetCoverage(), cp)) cjkNeeded.push(cp);
+    else unsupported.push(cp);
+  }
   const list = (cps: number[]) =>
     cps.slice(0, NAMED_LIMIT).map(describeCp).join(", ") + (cps.length > NAMED_LIMIT ? ", …" : "");
   const out: GlyphDiagnostic[] = [];
@@ -404,7 +451,7 @@ export function glyphDiagnostics(missing: MissingGlyphs | null, format: string):
     out.push({
       severity: "warning",
       code: "W_CJK_FONT_MISSING",
-      message: `${format} text has ${cjkNeeded.length} CJK character${cjkNeeded.length === 1 ? "" : "s"} (${list(cjkNeeded)}) but the optional CJK font package '${CJK_FONT_PACKAGE}' is not installed, so ${cjkNeeded.length === 1 ? "it renders" : "they render"} as empty boxes.`,
+      message: `${format} text has ${cjkNeeded.length} character${cjkNeeded.length === 1 ? "" : "s"} (${list(cjkNeeded)}) but the optional CJK font package '${CJK_FONT_PACKAGE}' is not installed, so ${cjkNeeded.length === 1 ? "it renders" : "they render"} as empty boxes.`,
       hints: [`npm i ${CJK_FONT_PACKAGE}`],
     });
   }

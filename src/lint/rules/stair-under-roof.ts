@@ -60,6 +60,9 @@ function lineWords({ axis, at, runs }: FloorLine): string {
 const pastWords = (ps: readonly PastLine[]): string =>
   listOf(ps.map(({ line: { axis, at }, mm }) => `${fmt2(mm)} mm past the line ${axis} ${fmt2(at)}`));
 
+/** Compare the interpolated height before any display rounding. */
+const belowLimit = (height: number, limit: number): boolean => height < limit - 1e-6;
+
 /** A height within 1e-6 mm of a hundredth is that hundredth: the rest is float noise (1306.0000000000002). */
 const settled = (h: number): number => {
   const nearest = Math.round(h * 100) / 100;
@@ -205,9 +208,9 @@ function underPlainRoof(
       },
     ];
   }
-  if (ruleLimit === null || r.headUnderRoof >= ruleLimit) return [];
+  if (ruleLimit === null || !belowLimit(r.headUnderRoof, ruleLimit)) return [];
   const limit = atDblDig(ruleLimit);
-  const nowhere = r.highest < ruleLimit;
+  const nowhere = belowLimit(r.highest, ruleLimit);
   const it = unlined ? "roof" : "lining";
   const top = heightWords(r.highest, unlined, limit);
   const everywhere = nowhere
@@ -255,11 +258,11 @@ function headroomLow(
   const below = `less than ${plainDigits(limit)} mm`;
   const reading = readingWords(r.head, unlined, limit);
   // The roof is below the limit everywhere: moving the stair under it cannot answer the warning.
-  const nowhere = r.highest < ruleLimit;
+  const nowhere = belowLimit(r.highest, ruleLimit);
   // All flights and landings must fit. The void can stay in place or be adjusted separately.
   const opening = r.voidExtends ? " (you may need to move or resize the void)" : "";
-  const needsTurn = !nowhere && r.across > 0 && r.reach < ruleLimit;
-  const ways = r.level.filter((w) => w.height >= ruleLimit);
+  const needsTurn = !nowhere && r.across > 0 && belowLimit(r.reach, ruleLimit);
+  const ways = r.level.filter((w) => !belowLimit(w.height, ruleLimit));
   const fits = ways.length > 0;
   const climbing = ways.length < r.level.length ? `, climbing ${CLIMBS[ways[0]?.climbs ?? "up"]}` : "";
   // Its edge along the level lines already, but the run goes out past the roof before it is where the roof is high enough.
@@ -269,16 +272,16 @@ function headroomLow(
   const underDormer =
     (needsTurn || runsOut) &&
     r.dormer !== undefined &&
-    (r.dormer.moved >= ruleLimit || (!fits && r.dormer.turned >= ruleLimit));
+    (!belowLimit(r.dormer.moved, ruleLimit) || (!fits && !belowLimit(r.dormer.turned, ruleLimit)));
   const roof = unlined ? "roof" : "lining";
   // High enough only so near the walls or the roof's edge that nobody could step on or off.
-  const cramped = !fits && r.level.some((w) => w.bare >= ruleLimit);
+  const cramped = !fits && r.level.some((w) => !belowLimit(w.bare, ruleLimit));
   const noLanding = `where the ${roof} is high enough there is no room for the ${plainDigits(landing)} mm landing at each end of the stair`;
   // Where the climb goes along the slope, the place it is told to go to must have floor at both ends.
   const floor = `, with ${plainDigits(landing)} mm of floor clear past each end of the stair for its landings (extend the floor there if it stops short)`;
   const obstacle = r.wallBound ? `past the ${roof} or into a wall` : `past the ${roof}`;
   const reason =
-    needsTurn && r.bareReach >= ruleLimit
+    needsTurn && !belowLimit(r.bareReach, ruleLimit)
       ? noLanding
       : r.wider || r.wallBound
         ? `the flights and landings cannot fit between the inside wall faces under the ${roof} with ${plainDigits(limit)} mm over the head`
@@ -349,7 +352,7 @@ function readStairs(ctx: LintContext, roofs: StairRoofs, arriving: readonly Stai
     const level = ctx.building.multiStorey ? ` of level ${roofs.levelOf(r.roof)}` : "";
     if (!("past" in r)) pushAll(out, underPlainRoof(ctx, v, r, level, limit));
     else if (r.past.length > 0) out.push(pastRoof(ctx, v, r, level));
-    else if (limit !== null && r.headUnderRoof < limit)
+    else if (limit !== null && belowLimit(r.headUnderRoof, limit))
       out.push(headroomLow(ctx, v, r, level, limit, landings.get(v)!));
   }
   return out;
