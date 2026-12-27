@@ -581,6 +581,18 @@
         "centre": {
           "$ref": "#/$defs/pt"
         },
+        "jambForm": {
+          "enum": ["parallel", "radial"]
+        },
+        "hostCircle": {
+          "type": "object",
+          "required": ["c", "r"],
+          "additionalProperties": false,
+          "properties": {
+            "c": { "$ref": "#/$defs/pt" },
+            "r": { "$ref": "#/$defs/um" }
+          }
+        },
         "jambs": {
           "type": "array",
           "items": {

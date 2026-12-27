@@ -831,7 +831,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
 
 **`archlang context`** — print the full bundled agent context (spec + workflow + CLI + errors)
   - input: none → output: the full agent context (llms-full.txt), one --section of it, the one-screen --level starter, or --for topics of the spec
-  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 231 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 231 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 61 KB; errors = the diagnostic catalog, 105 KB) · `--for <topic,…>` print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. · `--json` structured result on stdout, messages on stderr
+  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 232 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 232 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 61 KB; errors = the diagnostic catalog, 106 KB) · `--for <topic,…>` print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. · `--json` structured result on stdout, messages on stderr
   - example: `archlang context` — the cold-start bundle: spec + workflow + CLI reference + every diagnostic
 
 **`archlang new`** (aliases: `init`) — scaffold a starter .arch, or copy a shipped example
@@ -854,11 +854,12 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
 ## 4. Diagnostic catalog
 
 Every diagnostic carries a stable code and a `fix`. Look one up with `archlang explain <CODE>`.
-**196 errors** (abort rendering) · **140 warnings** (advisory; `validate --strict` fails on them too).
+**197 errors** (abort rendering) · **141 warnings** (advisory; `validate --strict` fails on them too).
 
 ### Errors
 
 - `E_ACC_PLACEMENT` — `accTitle`/`accDescr` used outside the plan level. **Fix:** Move the `accTitle`/`accDescr` line up to the plan body, alongside `units`/`north`.
+- `E_ARC_DOORWAY_WIDTH` — The doorway is too wide for the curved wall. **Fix:** Reduce the width below twice the wall radius minus the wall thickness.
 - `E_ARC_RADIUS` — Arc radius too small for its chord. **Fix:** Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.
 - `E_ARGCOUNT` — Component called with the wrong number of arguments. **Fix:** Pass exactly one argument per declared parameter.
 - `E_ARITY` — Built-in function called with the wrong number of arguments. **Fix:** Check the function's arity; most built-ins take one argument.
@@ -1065,6 +1066,7 @@ Every diagnostic carries a stable code and a `fix`. Look one up with `archlang e
 - `W_BALCONY_NO_DOOR` — A balcony with no way onto it. **Fix:** Add a door (or a full-height window) on the wall the balcony hangs off — the usual fix — or move the balcony to the facade that already has one.
 - `W_BATH_VIA_BEDROOM` — Bathroom is reachable only through a bedroom. **Fix:** Connect it to a hall or living space — or, if it is an en-suite, add a second bathroom or WC on the same storey that is reached without passing through a bedroom.
 - `W_BEDROOM_NO_WINDOW` — Bedroom has no window. **Fix:** Add a `window` on an exterior wall of the room.
+- `W_BED_HEAD_AT_WINDOW` — The head of a bed is against a window. **Fix:** Move the bed so the whole headboard rests against solid wall.
 - `W_BED_UNDERSIZED` — A bed is drawn smaller than the smallest standard bed. **Fix:** Draw the bed at least the length and width the warning quotes, and move whatever it was cut short to clear. There is no machine-applicable fix: lengthening a bed moves it into its neighbours. A piece that is not a bed has no catalogue family yet; the warning stands until it does.
 - `W_BOUNDARY_NO_WALL` — Two rooms meet with no wall between them. **Fix:** Where a wall on that line ends at the gap, extend it: the hint names its point to move and where to. A second wall drawn on from it would leave a door placed `between` the two rooms with two walls to stand in (`E_OPENING_HOST_AMBIGUOUS`). Otherwise draw the missing partition (the hint quotes a `wall partition` statement over the open stretch). Put a `door` in it if the rooms connect. If they are one space by design, draw that wall with a cased `opening` across the gap so the plan says how they join. Accept it only if something the plan does not draw closes the boundary (a fixed screen, a balustrade, a level change). There is no machine fix.
 - `W_CIRCUITOUS_PATH` — A room is reached by a very roundabout path. **Fix:** Add a more direct connection — a door or a hall — so the room is not reached the long way round.

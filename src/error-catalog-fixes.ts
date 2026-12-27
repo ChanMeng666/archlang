@@ -14,6 +14,7 @@
  */
 export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_ACC_PLACEMENT: "Move the `accTitle`/`accDescr` line up to the plan body, alongside `units`/`north`.",
+  E_ARC_DOORWAY_WIDTH: "Reduce the width below twice the wall radius minus the wall thickness.",
   E_ARC_RADIUS: "Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.",
   E_ARGCOUNT: "Pass exactly one argument per declared parameter.",
   E_ARITY: "Check the function's arity; most built-ins take one argument.",
@@ -203,6 +204,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   W_BALCONY_NO_DOOR: "Add a door (or a full-height window) on the wall the balcony hangs off — the usual fix — or move the balcony to the facade that already has one.",
   W_BATH_VIA_BEDROOM: "Connect it to a hall or living space — or, if it is an en-suite, add a second bathroom or WC on the same storey that is reached without passing through a bedroom.",
   W_BEDROOM_NO_WINDOW: "Add a `window` on an exterior wall of the room.",
+  W_BED_HEAD_AT_WINDOW: "Move the bed so the whole headboard rests against solid wall.",
   W_BED_UNDERSIZED: "Draw the bed at least the length and width the warning quotes, and move whatever it was cut short to clear. There is no machine-applicable fix: lengthening a bed moves it into its neighbours. A piece that is not a bed has no catalogue family yet; the warning stands until it does.",
   W_BOUNDARY_NO_WALL: "Where a wall on that line ends at the gap, extend it: the hint names its point to move and where to. A second wall drawn on from it would leave a door placed `between` the two rooms with two walls to stand in (`E_OPENING_HOST_AMBIGUOUS`). Otherwise draw the missing partition (the hint quotes a `wall partition` statement over the open stretch). Put a `door` in it if the rooms connect. If they are one space by design, draw that wall with a cased `opening` across the gap so the plan says how they join. Accept it only if something the plan does not draw closes the boundary (a fixed screen, a balustrade, a level change). There is no machine fix.",
   W_CIRCUITOUS_PATH: "Add a more direct connection — a door or a hall — so the room is not reached the long way round.",

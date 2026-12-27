@@ -1,10 +1,11 @@
 /** impact and fmt exit 2 on a plan that does not parse; fmt returns it verbatim and says it refused (EH1.18, AF6). */
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EXIT } from "../src/cli/io.js";
+import { buildManifest } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 
 /** EH1.18: `impact` cannot compare a broken side, so it exits 2. AF6: `fmt` refuses one, still verbatim, and exits 2 too. */
@@ -133,5 +134,56 @@ describe("a plan that does not parse", () => {
     expect(j.parsed).toBe(false);
     expect(j.formatted).toBe(BAD);
     expect(j.changed).toBe(false);
+  });
+});
+
+describe("command usage before opening files", () => {
+  async function refuse(argv: string[]) {
+    const files = readdirSync(dir).sort();
+    const r = await runArch(argv, { cwd: dir });
+    expect([r.status, r.stdout], argv.join(" ")).toEqual([EXIT.USAGE, ""]);
+    expect(readdirSync(dir).sort()).toEqual(files);
+    expect(readFileSync(join(dir, "good.arch"))).toEqual(Buffer.from(GOOD));
+    expect(readFileSync(join(dir, "bad.arch"))).toEqual(Buffer.from(BAD));
+    return r.stderr;
+  }
+
+  it("unknown commands give top-level usage with or without a spelling suggestion", async () => {
+    for (const verb of ["comple", "unrelated-verb", "x".repeat(60000)]) {
+      const err = await refuse([verb]);
+      expect(err).toContain("unknown command");
+      expect(err).toContain("\nusage: archlang <command> [input] [flags]");
+      expect(Buffer.byteLength(err)).toBeLessThan(512);
+      if (verb === "comple") expect(err).toContain("did you mean `archlang compile`");
+    }
+  });
+
+  it("single-file commands refuse a second file in either order, even ahead of a read failure", async () => {
+    for (const command of buildManifest("0.0.0").commands) {
+      if (command.input === "none" || ["batch", "diff", "explain"].includes(command.name)) continue;
+      for (const cmd of [command.name, ...(command.aliases ?? [])]) {
+        const flags = cmd === "fmt" || cmd === "reroll" ? ["--write", "--json"] : ["--json"];
+        for (const files of [
+          ["good.arch", "bad.arch"],
+          ["bad.arch", "good.arch"],
+          ["missing.arch", "good.arch"],
+        ]) {
+          const err = await refuse([cmd, ...files, ...flags]);
+          expect(err).toContain("one file");
+          expect(err).toContain(files[1]!);
+        }
+      }
+    }
+  });
+
+  it("diff compares both files and batch emits both drawings", async () => {
+    const files = ["good.arch", "second.arch"];
+    writeFileSync(join(dir, "second.arch"), GOOD.replace("4000", "4500"));
+    const diff = await runArch(["diff", ...files, "--json"], { cwd: dir });
+    expect(diff.status).toBe(EXIT.OK);
+    expect(JSON.parse(diff.stdout).ok).toBe(true);
+    const batch = await runArch(["batch", ...files, "-j", "1", "-o", "drawings", "--json"], { cwd: dir });
+    expect(batch.status).toBe(EXIT.OK);
+    expect(readdirSync(join(dir, "drawings")).sort()).toEqual(["good.svg", "second.svg"]);
   });
 });

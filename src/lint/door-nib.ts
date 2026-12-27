@@ -17,7 +17,7 @@ import type { RDoor } from "../ir.js";
  * `W_OPENING_AT_JUNCTION` defers to this rule by the same test, never a restatement of it.
  */
 export function tightestCorner(
-  d: Pick<RDoor, "at" | "width">,
+  d: Pick<RDoor, "at" | "width" | "jambs">,
   seg: WallSegment,
   wallSegs: readonly WallSegment[],
   need: number,
@@ -44,14 +44,18 @@ export function tightestCorner(
  * A negative result means the opening runs PAST that end; the caller floors it at zero,
  * so the warning reports the nib that exists rather than a negative length.
  */
-export function jambRuns(d: Pick<RDoor, "at" | "width">, seg: WallSegment): { toA: number; toB: number } | null {
+export function jambRuns(
+  d: Pick<RDoor, "at" | "width" | "jambs">,
+  seg: WallSegment,
+): { toA: number; toB: number } | null {
   if (seg.arc) {
     // `arcOpeningVoid` is the single existing answer for where an opening lands along a
     // curve — the same one the curved band measurement uses — so the jamb positions here
     // cannot disagree with the ones the drawing cuts.
-    const span = arcOpeningVoid(seg.arc, d.at, d.width, seg.thickness);
+    const span = arcOpeningVoid(seg.arc, d.at, d.width, seg.thickness, d.jambs, true);
     if (!span) return null;
-    return { toA: span[0], toB: arcLength(seg.arc) - span[1] };
+    const scale = d.jambs === "parallel" ? 1 - seg.thickness / (2 * seg.arc.r) : 1;
+    return { toA: scale * span[0], toB: scale * (arcLength(seg.arc) - span[1]) };
   }
   const vx = seg.b.x - seg.a.x;
   const vy = seg.b.y - seg.a.y;

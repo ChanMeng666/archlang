@@ -375,7 +375,24 @@ const TAU = 2 * Math.PI;
 /** `x` mod 2π, in [0, 2π). */
 const mod2pi = (x: number): number => ((x % TAU) + TAU) % TAU;
 
-export function cutSector(cut: readonly Pt[], jambs: readonly [Pt, Pt], centre: Pt): CutSector | null {
+export function cutSector(
+  cut: readonly Pt[],
+  jambs: readonly [Pt, Pt],
+  centre: Pt,
+  form?: "parallel" | "radial",
+  host?: { c: Pt; r: number },
+): CutSector | null {
+  if (form === "parallel") return null;
+  if (form === "radial" && host) {
+    const { c, r } = host;
+    const angle = (p: Pt) => Math.atan2(p[1] - c[1], p[0] - c[0]);
+    const t0 = angle(jambs[0]);
+    const ccw = mod2pi(angle(jambs[1]) - t0);
+    const sweep = mod2pi(angle(centre) - t0) <= ccw ? ccw : ccw - TAU;
+    return { c, r, t0, sweep, steps: Math.max(1, Math.ceil((cut.length - 2) / 2)) };
+  }
+  // A single-circle radial window retains its existing micrometre rounding.
+  // Legacy scenes without a jamb form also use the original polygon reader.
   const ring = clean(cut);
   if (!ring || ring.length <= 4) return null;
   const n = ring.length;

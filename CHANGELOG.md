@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The [cross-storey review example](tools/cross-storey/README.md) shows which parts of a two-storey edit remain unchecked and verifies the delivered plan against the recorded choice.
 - The offline example in `tools/dishwasher-door` compares a dishwasher's closed and open footprints with furniture, door swings and route lines. Supply the door travel in millimetres or get `unknown` for the open state. It adds no lint rule.
 - An offline example in [tools/solver-host](tools/solver-host/README.md) checks the same two-room layout from a script, an existing plan and a host's own objects. It reopens Plan JSON and DXF files and shows when the host can keep its own checks and skip the conversion.
+- `W_BED_HEAD_AT_WINDOW` warns when the head of a `bed` or `double_bed` overlaps more than 100 mm of an exterior window with a sill below 1500 mm. A plan that passed `validate --strict` may now fail, and the warning caps `score --taste` at 0.5. Move the bed to solid wall or set `bedHeadSillMm: null` to disable this advice. `finish` keeps the bed and names the warning in the room's report. TypeScript callers that construct a full `LintRuleset` object must now supply `bedHeadSillMm` (`number | null`). Partial lint overrides can still omit it.
 
 ### Changed
 
@@ -35,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   automatic dimensions in millimetres and quote the section marks they cover. With
   accessibility on, the playground describes unnamed rooms and entrances in words and
   labels automatic dimensions with their units, including on the Paths layer.
+- Curved walls now give hinged doors, double doors and cased openings parallel jambs the specified width apart. A doorway too wide to cross the inner face reports the maximum width (#2500). Clearance checks use the narrow face. In 3D, cased linings follow the cut and unsupported curved trim is omitted. Cuts across adjoining arcs follow both faces, including for windows.
 
 ### Fixed
 
@@ -92,6 +94,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plan JSON now reads fractional scales. With `paper`, an explicit fractional scale now sets the drawing scale and can trigger `E_OUT_OF_RANGE` if the sheet exceeds the model limit. Auto-fitted sheets still ignore `scale`. The published schema still lists integer ratios only. Component and instance names such as `right-of` and `top-left` work on import, and opening hints account for a proposed `type` rename.
 - `W_JSON_IGNORED_FIELD` names the first JSON path and counts repeats when a furniture dimension lacks its partner, a window or cased opening has door fields, or a zero scale leaves a sheet to fit automatically. It also flags `rotate` beside `against_wall`, `against_edge` or `facing`, except for resolved turns (0, 90, 180 or 270 with `x`, `y`, `width` and `height`) and 90 or 270 with both dimensions against a wall or edge. The warning can affect `--strict`.
 - The Plan JSON reader now treats `null` in optional fields as absent and rejects previously accepted malformed values such as `"closed": "false"`, `"centered": "false"`, `"scale": "1/50"` and `"scale": 50`. At the root, invalid turns, out-of-range lift heights, misplaced sliding door clauses and a category named `id` without an id prefix now get JSON paths. In components, these checks apply when the body is placed. Improved input validation.
+- Room net areas and schedules account for thin wall intersections on straight and curved edges. A nearly parallel wall could halve the reported net area. If the boundary cannot be resolved, the schedule shows `-`.
+- A rectangle overlap of exactly 1 mm on the 0.001 mm grid no longer triggers `W_ROOM_OVERLAP` or changes the floor total. Polygon room areas retain their precision far from the plan origin.
+- The NOTES line limit counts a supplementary character such as 𠀀 once. The sheet still wraps the text at its drawn width.
+- `describe --select` suggests one complete `--facts` list. `impact - --against -` rejects two stdin operands before reading input (exit 3).
+- In the repository only: `check:quick` selects `release-compat` for changes to TypeScript reachable from the public core entry or the test itself, including MCP tools. `size:embed` now reports forbidden startup markers even below budget.
+- An unfinished `transform -o` no longer overwrites the input. The CLI reports missing option values,
+  extra files on single-file commands, invalid render sizes, counts and character sets, and invalid
+  completion offsets. `fmt` and `reroll` reject `--write` on stdin. `transform`, `finish`, `fix`, `repair`
+  and `new` reject `-o -` with `--json`, and `repair --json` also rejects a named output. Backups keep
+  the original bytes. CLI and MCP `fix` count only edits that change the text and stop when a pass
+  leaves it unchanged. For values starting with `-` other than negative numbers or a lone `-`, use
+  `--flag=value` (for example, `--out=-draft.svg`). Passing these values as separate arguments now
+  exits with code 3. Empty `--facts`, `--select`, `--room`, `--zone` and `--code` values also exit
+  with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
+  (RM9.639).
+- The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
 - `arch fmt` keeps references in door defaults such as `swing: (out)` and preserves a named theme and its overrides alongside `theme from`. After settings move to the header, a `keep` stays separate from a following route or a call or assignment named `hard`, `soft` or `advisory`.
 - `schedule rooms` leaves a following `net = …` assignment intact. A misplaced `show route` includes a wrapped kind in its single error. Rejected statements carry their source ranges in `ast --json`.
 - Named import aliases, zones and parameters reject dotted declarations. Repeating a parameter other than `_` in a component or function now reports `E_REDEF` at the duplicate. The suggested name for `axis.3` is usable, and the empty `site` message includes `terrain`.

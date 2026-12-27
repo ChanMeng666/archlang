@@ -3,6 +3,7 @@
  * Storey readers share the remaining count and save their answers for sheet fit and drawing.
  */
 
+import { tryChargeSteps, withStepMeter } from "../expr.js";
 import type { ResolvedElement, ResolvedPlan, RRoom, RWall } from "../ir/types.js";
 import { roomCurveCount } from "../geometry/room-ring.js";
 import { netAreaBands, roomNetAreaMm2 } from "./net-area.js";
@@ -16,11 +17,15 @@ export const stampAreasOf = new WeakMap<ResolvedPlan, StampAreas>();
  * consumes the same prefix as drawing the pages in order. Each level is measured once. */
 export class StampAreaPlan {
   private left = MAX_STAMP_WORK;
+  // Stamps may be read inside or after resolution. Give the extra neighbour and
+  // interval checks one step meter across levels, independent of the reader.
+  private steps = 0;
   private next = 0;
   private readonly pending: ((() => void) | undefined)[] = [];
 
-  private charge = (units: number): boolean => {
-    if (this.left === 0 || units > this.left) {
+  private charge = (total: number, edgeWork = 0): boolean => {
+    const units = total - edgeWork;
+    if (this.left === 0 || units > this.left || !tryChargeSteps(edgeWork)) {
       this.left = 0;
       return false;
     }
@@ -48,7 +53,7 @@ export class StampAreaPlan {
     });
     return () => {
       while (this.next <= index) {
-        this.pending[this.next]!();
+        this.steps = withStepMeter(this.steps, this.pending[this.next]!).used;
         this.pending[this.next++] = undefined;
       }
       return areas;

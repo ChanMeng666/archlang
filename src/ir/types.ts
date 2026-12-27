@@ -153,9 +153,8 @@ export interface Opening {
   /** Opening width along the wall. */
   width: number;
   /**
-   * Which of the three opening elements this is. Append-only, and the wall
-   * lowering does not read it: the hole a door cuts and the hole a window cuts are the
-   * same hole.
+   * Which of the three opening elements this is. Wall lowering reads the
+   * explicit jamb form independently of the kind.
    *
    * It is here because the {@link Opening} list is the ONLY place a wall knows what is in
    * it, and the vertical datum makes that worth knowing — a 2.5D slice through a wall at
@@ -163,6 +162,8 @@ export interface Opening {
    * window (open between {@link sill} and {@link head}).
    */
   kind?: "door" | "window" | "opening";
+  /** Jamb direction on a curved host. */
+  jambs?: import("../geometry/arc.js").JambForm;
   /** The opening element's own id, so a consumer can join this back to `describe()`. */
   ownerId?: string;
   /** Bottom of the opening above this storey's floor, in mm. `0` for a door and a cased
@@ -447,6 +448,8 @@ export interface RRoom extends RBase {
 }
 export interface RDoor extends RBase {
   kind: "door";
+  /** Jamb direction on a curved host. */
+  jambs?: import("../geometry/arc.js").JambForm;
   at: Point;
   width: number;
   hinge: DoorHinge;
@@ -575,6 +578,7 @@ export interface WindowCorner {
   with?: string;
 }
 export interface RWindow extends RBase {
+  jambs?: "radial";
   kind: "window";
   at: Point;
   width: number;
@@ -624,6 +628,8 @@ export interface RWindow extends RBase {
 }
 export interface ROpening extends RBase {
   kind: "opening";
+  /** Jamb direction on a curved host. */
+  jambs?: import("../geometry/arc.js").JambForm;
   at: Point;
   width: number;
   host: WallSegment | null;

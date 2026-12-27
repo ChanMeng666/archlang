@@ -64,14 +64,11 @@ the GitHub proxy): `docs/agents/cloud.md`.
 
 ## PRs & CI
 
-- **`check:quick` picks tests by what they import, so it misses whole families a change can break**:
-  tests that read `examples/` or `docs/` by directory (furniture, node and element counts in
-  `describe-depends`, `impact`, the 3D `orientation`/`adapter-corpus`/`glb` tests), the e2e suites
-  (the playground size gate, key frames, `check:3d`) and `release-compat` (a public export changing
-  kind, e.g. a `function` becoming a `const` alias). A PR that edits shipped examples or a public
-  export was red on its first CI run every time; list those tests in the PR body and check them
-  first (`node scripts/compat-check.mjs` runs release-compat's logic outside vitest). A `check:quick`
-  pass is never merge evidence.
+- **A quick pass still leaves tests to CI.** `check:quick` selects `release-compat` beyond the cap
+  for TypeScript files reached from the public core entry or the test itself, including MCP tools.
+  `size:embed` checks startup markers and three budgets for playground inputs. The browser suites
+  still check the full startup graph, key frames and 3D behavior. Directory scans of `examples/`
+  and `docs/` can also exceed the local slots. Check which tests ran before drawing conclusions.
 - **Select hashing tests by transitive import closure, not by a grep of `*.test.ts`.**
   `test/block-stair-byte-identity.test.ts` hashes through `test/helpers/block-stair-law.ts`, so a word
   search misses it, and only that law hashes the accessibility profile. `packages/archlang-3d` and

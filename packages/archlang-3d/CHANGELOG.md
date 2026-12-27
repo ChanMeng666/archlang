@@ -5,6 +5,10 @@
 ### Changed
 
 - `WalkFloor.outdoorFaces()` reuses its first clipping result. The optional `outdoorOmission()` returns the bounds of all candidate dry tops in µm when the locator could not draw them all.
+- A curved doorway now has parallel jambs. Its lining and casing follow the curved head,
+  and a wall meeting just one face can leave room for the jamb lining. Scene3D openings
+  may carry `jambForm` (parallel or radial) and `hostCircle` (the centre and radius for
+  a radial opening crossing arcs).
 
 ### Fixed
 
