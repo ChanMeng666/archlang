@@ -462,3 +462,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D451 | 弧墙上的门用径向还是平行门框（RM9.625，#2500） | 受托（2026-12-27）： | §6.169 |  |  | [↗](rulings.md#rm-d451) |
 | RM-D452 | ADR 0027 要不要写明保留方头的墙端（RM9.609） | 受托（2026-12-27，同一句话）： | §6.169 |  |  | [↗](rulings.md#rm-d452) |
 | RM-D453 | vitest 4 什么时候升（RM9.599） | 受托（2026-12-27，同一句话）： | §6.169 |  |  | [↗](rulings.md#rm-d453) |
+| RM-D454 | 要不要发 1.80.0 | 所有者同意（2026-12-27）： | §6.169 |  |  | [↗](rulings.md#rm-d454) |

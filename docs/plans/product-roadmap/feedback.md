@@ -2,7 +2,7 @@
 
 外部用户在 issue、PR 和 discussion 里说了什么、我们答了没有、还欠什么。每个外部线程只在这里记一行，做法与验收在卡上。下面各表只覆盖本仓库的 GitHub；社交平台、邮件和别的仓库见文末[社交平台与邮件](#社交平台与邮件)。
 
-**水位线：`2026-12-26T15:11:42Z`**
+**水位线：`2026-12-27T03:25:40Z`**
 
 水位线以前的外部留言都已读过，并在下面有去处。首次全量核对从 2026-12-08 起；更早的见 `archlang-lab` 的 2026-12-10 反馈分诊。
 
@@ -43,9 +43,8 @@
 | 线程 | 对方最后留言（UTC） | 我们最后答复 | 欠什么 | 卡 | 何时再去回复 |
 |---|---|---|---|---|---|
 | [#2500](https://github.com/ChanMeng666/archlang/issues/2500) 弧墙上的门框，LB-Mike | 12-26 | 12-27 | 已定用平行门框（RM-D451），[已告诉他](https://github.com/ChanMeng666/archlang/issues/2500#issuecomment-8105984433)还没做。他提醒弧形门扇仍该沿半径，已写进新规则的措辞 | [RM9.630](cards.md#rm9-630) | 实现发布后告诉他并关闭 |
-| [#1980](https://github.com/ChanMeng666/archlang/issues/1980) 工业提升门，gerontec | 12-20（开帖） | 12-26 | 设计稿已合（#2089），问题已定（RM-D397）。所有者定现在就做（RM-D448），已在 issue 上说明；子句与平面（#2457）、净空（#2469）、3D（#2470）都已合，发布后告诉他并关闭 | [RM9.340](cards.md#rm9-340)（RM-D367） | 12-24 [已贴设计稿](https://github.com/ChanMeng666/archlang/issues/1980#issuecomment-8026272967)，请他按真门核对，12-26 [说明现在就做](https://github.com/ChanMeng666/archlang/issues/1980#issuecomment-8090486995)。发布后告诉他并关 |
 | [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-24 | 设计稿已合（#2094），问题已定（RM-D397）。三步都已合到 `main`（#2174、#2190、#2200），已随 1.76.0 发布：`steps` 子句、平面图、高差读数与 3D | [RM9.410](cards.md#rm9-410)、[RM9.432](cards.md#rm9-432) | 12-24 [已告诉对方](https://github.com/ChanMeng666/archlang/discussions/1587#discussioncomment-20687594)写法与读数，请他按测量核对。已随 1.76.0 发布并告知 |
-| [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-04 | Plan JSON 带上 `keep`（已合 #2453，未发布），他的编辑器要用（`dims` 已有，他在 PR 正文里确认） | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | `keep` 随 #2453 合入，发布后告诉他 |
+| [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-27 | Plan JSON 带上 `keep`，他的编辑器要用（`dims` 已有）；已随 1.80.0 发布并[告诉他](https://github.com/ChanMeng666/archlang/pull/1146#issuecomment-8110775556)，不欠 | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | — |
 | [讨论 #2060](https://github.com/ChanMeng666/archlang/discussions/2060) 按内净尺寸写房间，cweiske | 12-23 05:36 | 12-26 | 已给可用的写法，也答了他的长例子。净尺寸写法 `clear` 已随 1.79.0 发布并[告诉他](https://github.com/ChanMeng666/archlang/discussions/2060#discussioncomment-20768501) | [RM9.87](cards.md#rm9-87) | — |
 | [讨论 #1924](https://github.com/ChanMeng666/archlang/discussions/1924) 真实住宅展示，gerontec | 12-23 08:00 | 12-23 | 他已把两栋房子换到不含街名的网址：[archlang-houses](https://gerontec.github.io/archlang-houses/)。链接已合到 `main`（#2157） | [RM9.423](cards.md#rm9-423) | 12-23 已[告诉对方](https://github.com/ChanMeng666/archlang/discussions/1924#discussioncomment-20660335)两栋都已上线，并问 #1383 那张停车测试图里的街名要不要也换掉。对方答复前不改那两个文件 |
 
@@ -58,7 +57,7 @@
 
 ## 已结
 
-2026-12-08 以来外部用户开过或留过言、已读完、不欠东西的线程：#532、#1106、#1263、#1323、#1370（翼部与老虎窗的实测已进 [设计稿](design/rm9.78-combined-roofs.md)）、#1381、#1382、#1383、#1399、#1508、#1573、#1580、#1582、#1583、#1586、#1600、#1603、#1657、#1682、#1783、#1787、#1788、#1790、#1906、#1908、#2057、#2061，随 1.76.0 发布告知并关闭的 #1605、#1608、#1731、#1732、#1733、#1734、#1878、#1985、#2058、#2059、#2062、#2063、#2064、#2065、#2066、#2067、#2068、#2071、#2225、#2261、#2262、#2265、#2314，已合并并告知的 #2330，以及讨论 #1137、#1632。 #1909（逐层比较随 1.78.0 发布，推导状态的示范 #2455，[已告诉对方并关闭](https://github.com/ChanMeng666/archlang/issues/1909#issuecomment-8094091273)）、#2458 与他的 PR #2460（已合并关闭；下次发版时在 #2460 上告诉 gerontec 已发布）。
+2026-12-08 以来外部用户开过或留过言、已读完、不欠东西的线程：#532、#1106、#1263、#1323、#1370（翼部与老虎窗的实测已进 [设计稿](design/rm9.78-combined-roofs.md)）、#1381、#1382、#1383、#1399、#1508、#1573、#1580、#1582、#1583、#1586、#1600、#1603、#1657、#1682、#1783、#1787、#1788、#1790、#1906、#1908、#2057、#2061，随 1.76.0 发布告知并关闭的 #1605、#1608、#1731、#1732、#1733、#1734、#1878、#1985、#2058、#2059、#2062、#2063、#2064、#2065、#2066、#2067、#2068、#2071、#2225、#2261、#2262、#2265、#2314，已合并并告知的 #2330，以及讨论 #1137、#1632。 #1909（逐层比较随 1.78.0 发布，推导状态的示范 #2455，[已告诉对方并关闭](https://github.com/ChanMeng666/archlang/issues/1909#issuecomment-8094091273)）、#2458 与他的 PR #2460（随 archlang-3d 0.18.0 发布，[已告诉对方](https://github.com/ChanMeng666/archlang/pull/2460#issuecomment-8110775134)）、#1980（工业提升门，随 1.80.0 发布，[已告诉对方并关闭](https://github.com/ChanMeng666/archlang/issues/1980#issuecomment-8110774695)）。
 
 已结的线程有新留言会在核对时重新出现，那时移回上面的表。
 
