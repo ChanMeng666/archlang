@@ -592,7 +592,8 @@ export const perRoomRules: LintRule = {
       const mm2 = net ?? roomAreaMm2(r);
       // Limits keep their historical precision, independently of the printed area.
       // Residential profiles use whole mm², outline rules use hundredths after conversion.
-      const m2 = mm2 / 1_000_000;
+      // Preserve the original rectangle product for this comparison only.
+      const m2 = (byNet || r.poly || r.circle || r.edges ? mm2 : r.size.w * r.size.h) / 1_000_000;
       const a = byNet ? roundArea(mm2, 1_000_000) : Math.round(m2 * 100) / 100;
       if (floor !== null && a < floor.m2) {
         // Show the more precise reading when the row would say "5 under 5".

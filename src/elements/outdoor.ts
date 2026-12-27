@@ -84,12 +84,12 @@ import type { SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { ROutdoor, RWall } from "../ir.js";
 import { gridOfWalls } from "../ir/side-tables.js";
+import { roomAreaMm2 } from "../geometry/room-ring.js";
 import { roundArea } from "../num-format.js";
 import type { Theme } from "../theme.js";
 import { distPointToWallSegment, rectCorners, segmentsOfWall } from "../geometry.js";
 import {
   effectiveVertices,
-  polygonArea,
   polygonBounds,
   polygonLabelPoint,
   polygonSelfIntersects,
@@ -231,7 +231,7 @@ export function groundRoute(kind: OutdoorKind): boolean {
  * its bounding box. `describe().outdoor[].area_m2` and the `schedule outdoor` rows both read it, so the
  * table and the JSON quote one figure.
  */
-export const outdoorAreaMm2 = (o: ROutdoor): number => (o.poly ? polygonArea(o.poly) : o.size.w * o.size.h);
+export const outdoorAreaMm2: (o: ROutdoor) => number = roomAreaMm2;
 
 /**
  * The distinct ground materials a set of surfaces uses, in first-appearance order.

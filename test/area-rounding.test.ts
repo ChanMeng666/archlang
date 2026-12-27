@@ -1,6 +1,6 @@
 /** Printed floor areas round directly from measured mm² at each output's precision (RM9.651). */
 import { expect, it } from "vitest";
-import { compile, describe, lint, planToJson, validateIntent } from "../src/index.js";
+import { compile, describe, diffPlans, impact, lint, planToJson, validateIntent } from "../src/index.js";
 import { room as renderer } from "../src/elements/room.js";
 import { renderSizes } from "../src/sheet.js";
 import { DEFAULT_THEME } from "../src/theme.js";
@@ -167,4 +167,85 @@ it("recovers the starting digest by putting the old hundredths back in the summa
     };
   };
   expect(allStoreysDigestWithDiagnostics({ ...api, describe: restore }, src)).toBe(old);
+});
+
+it("prints measured outline tenths in room changes and keeps hundredths in the data", () => {
+  const empty = plan("");
+  const a = plan("room id=a at (0,0) size 4850x1700");
+  const b = plan("room id=a at (0,0) size 2500x3780");
+  for (const [src, stamp] of [
+    [a, "8.2"],
+    [b, "9.5"],
+  ] as const) {
+    expect(compile(src).svg).toContain(`>${stamp} m²</text>`);
+    expect(diffPlans(empty, src).summary).toEqual([`Added a (${stamp} m²)`]);
+    expect(diffPlans(src, empty).summary).toEqual([`Removed a (${stamp} m²)`]);
+  }
+  expect(impact(a, b).changed[0]).toMatchObject({
+    detail: "resized (8.2 m² → 9.5 m²; bottom edge +2080 mm, right edge -2350 mm)",
+    area_m2: { before: 8.25, after: 9.45, delta: 1.2 },
+  });
+  // Subtract measurements before rounding the delta, in either direction.
+  const one = plan("room id=a at (0,0) size 1000x1000");
+  const larger = plan("room id=a at (0,0) size 2500x4180");
+  expect(diffPlans(one, larger).summary[0]).toContain("+9.5 m²");
+  expect(diffPlans(larger, one).summary[0]).toContain("-9.5 m²");
+});
+
+it("uses each paired room's own outline after an auto-id shift and on another level", () => {
+  const side = (extra: string, size: string) =>
+    plan(`level 1 { room at (0,0) size 2000x2000 }
+      level 2 { ${extra} room at (0,0) size ${size} label "客厅" }`);
+  const result = impact(side("", "4850x1700"), side('room at (6000,0) size 1000x1000 label "Hall"', "2500x3780"));
+  expect(result.ok).toBe(true);
+  const resized = result.other_storeys?.[0]?.changed.find((r) => r.change === "resized");
+  expect(resized?.detail).toContain("8.2 m² → 9.5 m²");
+});
+
+it("reports roof outlines from mm² at both precisions in diff and impact", () => {
+  const side = (w: number, h: number) =>
+    plan(`room id=a at (0,0) size 5000x5000
+      roof polygon (0,0) (${w},0) (${w},${h}) (0,${h}) ridge x pitch 30 eaves 2500`);
+  const a = side(4850, 1700);
+  const b = side(5000, 1890);
+  const d = diffPlans(a, b);
+  expect(d.roofs).toMatchObject([{ change: "resized", areaBeforeM2: 8.25, areaAfterM2: 9.45 }]);
+  expect(d.summary[0]).toContain("resized (8.2 m² → 9.5 m²;");
+  expect(impact(a, b).changed[0]?.detail).toContain("resized (8.2 m² → 9.5 m²;");
+  const bare = plan("room id=a at (0,0) size 5000x5000");
+  expect(diffPlans(bare, b).summary[0]).toContain("added (9.5 m²,");
+  expect(diffPlans(a, bare).summary[0]).toContain("removed (8.2 m²,");
+  expect(diffPlans(bare, side(2500, 3630)).roofs[0]?.areaAfterM2).toBe(9.08);
+});
+
+it("measures a tenth-mm rectangle exactly at a tie, without pulling its neighbours up", () => {
+  const side = (h: string) => plan(`grid 0 schedule rooms net room at (0,0) size 6250x${h}`);
+  const src = side("4458.4");
+  const d = describe(src, { facts: ["quantities"] });
+  expect(d.rooms[0]).toMatchObject({ area_m2: 27.87, net_area_m2: 27.87 });
+  expect(d.schedule?.[0]).toMatchObject({ area_m2: 27.87, net_area_m2: 27.87 });
+  expect(d.quantities?.floor_area_net_m2).toBe(27.87);
+  expect(planToJson(src).json?.rooms[0]?.area).toBe(27.87);
+  expect(compile(src).svg).toContain(">27.87</text>");
+  expect(describe(side("4458.3999")).rooms[0]?.area_m2).toBe(27.86);
+  expect(describe(side("4458.4001")).rooms[0]?.area_m2).toBe(27.87);
+  expect(lint(src, { ruleset: { minRoomAreaM2: 27.87 } }).some((d) => d.code === "W_ROOM_TOO_SMALL")).toBe(true);
+});
+
+it("uses the same tenth-mm product for the identical outdoor rectangle", () => {
+  const src = plan('grid 0 schedule outdoor outdoor patio at (0,0) size 6250x4458.4 label "Yard"');
+  expect(describe(src).outdoor?.[0]?.area_m2).toBe(27.87);
+  expect(compile(src).svg).toContain(">27.87</text>");
+});
+
+it("preserves the existing whole-mm² net limit at a fractional rectangle product", () => {
+  // The exact product is 1,315,968.5 mm². The historical limit reads the
+  // binary product just below it. A display fix must not erase this warning.
+  const src = plan("grid 0 room at (0,0) size 1024.1x1285 uses bedroom");
+  const warning = (bedroom: number) =>
+    lint(src, { ruleset: { roomAreaMeasure: "net", minRoomAreaByUseM2: { bedroom } } }).find(
+      (d) => d.code === "W_ROOM_TOO_SMALL",
+    );
+  expect(warning(1.315969)?.message).toContain("1.315968 m² of net floor");
+  expect(warning(1.315968)).toBeUndefined();
 });
