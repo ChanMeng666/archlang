@@ -110,6 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
+- The VS Code language server now finds definitions and applies renames on the right lines in CR-only files. Completing a room name keeps its edge in `against bay.top` and `door on bay.top`. With lint enabled, quick fixes include suggestions such as adding `uses wc` for “Powder”. The server also advertises `refactor.rewrite` and keeps point diagnostics within their line.
 
 ## [1.80.0] - 2026-12-27
 
