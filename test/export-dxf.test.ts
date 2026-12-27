@@ -1407,6 +1407,7 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
   const walls = "wall exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }";
 
   it.each([
+    [0.02, "", 0],
     [50, "", 0],
     [4000, "", 900],
     [4000, "mirror x", 900],
@@ -1446,6 +1447,34 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
     expect(ends).toEqual([]);
   });
 
+  it("does not round a sub-nanodegree arc to zero", () => {
+    const { scene, errors } = compile('plan "P" { room at (0,0) size 4000x3000 }');
+    expect(errors).toEqual([]);
+    // A genuine positive sweep, smaller than the last decimal in the usual ARC format.
+    const r = 30_000_000;
+    const drawing: Scene = {
+      ...scene!,
+      nodes: [
+        {
+          layer: "wallFace",
+          paint: { stroke: "#000" },
+          prim: {
+            t: "arc",
+            center: { x: 0, y: 0 },
+            r,
+            start: { x: r, y: 0 },
+            end: { x: r, y: -0.0001 },
+            sweep: 0,
+          },
+        },
+      ],
+    };
+    const arcs = dxfEntities(toDxf(drawing)).filter((e) => e.type === "ARC");
+    expect(arcs).toHaveLength(1);
+    expect(groupNum(arcs[0]!, 50)).toBe(0);
+    expect((groupNum(arcs[0]!, 51) * Math.PI * r) / 180).toBeCloseTo(0.0001, 8);
+  });
+
   it.each([false, true])("omits the window mask from block geometry and both extents (curved = %s)", (arc) => {
     const run = arc ? "arc (4000,0) radius 2500 cw" : "(4000,0)";
     const { scene, errors } = compile(`plan "P" {
@@ -1462,7 +1491,7 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
     expect(readings).toEqual(arc ? [2400, 2475, 2525, 2600] : [-100, -25, 25, 100]);
     const expected = arc ? [-80, -60, 4080, 1100] : [0, -100, 4000, 100];
     expect(extents(dxf)).toEqual(expected);
-    const model = dxfRecords(dxfSection(dxf, "OBJECTS")).find((r) => r.type === "LAYOUT" && groupOf(r, 1) === "Model")!;
+    const model = dxfRecords(dxfSection(dxf, "OBJECTS")).find((r) => r.type === "LAYOUT" && groupOf(r, 70) !== "0")!;
     expect([14, 24, 15, 25].map((c) => value(model, c))).toEqual(expected);
   });
 
