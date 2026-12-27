@@ -76,27 +76,39 @@ export function nativePath(p) {
 const DIR_CHANGE = /(?:^|&&|;|\|\||\||\()\s*(?:cd|chdir|Set-Location|sl|Push-Location|pushd|Pop-Location|popd)\b/gi;
 
 /**
- * The folders npm's `-C` (short for `--prefix`) names in `command`: only an `npm` call's own, before a `--`
- * (what follows is the script's), so never `git -C`.
+ * npm's own -C and --prefix, up to the script argument separator. A path is one value even
+ * when a directory is called node or npm. A folder option cannot move a second command.
+ * Return null for an ambiguous target, [] when no npm folder option applies.
  */
 function npmDirs(command) {
-  const out = [];
-  if (!/-C/.test(command)) return out;
+  if (!/-C|--prefix/.test(command)) return [];
+  const dirs = [];
+  let calls = 0;
   for (const { words } of shellCommands(dropHeredocs(command))) {
-    const at = words.findIndex((w) => commandName(w.text) === "npm");
-    for (let i = at + 1; at >= 0 && i < words.length && words[i].text !== "--"; i++) {
-      if (words[i].text === "-C") out.push(words[++i]?.text ?? "");
-      else if (words[i].text.startsWith("-C=")) out.push(words[i].text.slice(3));
+    let npm = false;
+    for (let i = 0; i < words.length; i++) {
+      const arg = words[i].text;
+      const name = arg.startsWith("-") ? "" : commandName(arg);
+      if (/^(?:npm|npx|pnpm|yarn|bunx|vitest|tsx|node|playwright)$/.test(name)) calls++;
+      if (name === "npm") npm = true;
+      if (arg === "--") npm = false;
+      if (!npm) continue;
+      if (arg === "-C" || arg === "--prefix") {
+        const value = words[++i]?.text;
+        if (!value || value.startsWith("-")) return null;
+        dirs.push(value);
+      } else if (/^(?:-C|--prefix)=/.test(arg)) dirs.push(arg.slice(arg.indexOf("=") + 1));
     }
   }
-  return out;
+  if (dirs.length && (calls !== 1 || dirs.length !== 1 || !dirs[0])) return null;
+  return dirs;
 }
 
 /**
  * The directory a command runs in: its leading `cd`/`Set-Location`/`sl`/`Push-Location`/`pushd`,
  * else `npm --prefix` or `npm -C`, else cwd. Null when that cannot be told from the text: more than one
  * directory change, `||` before the heavy call, a `cd` together with `--prefix`, or more than one
- * `--prefix` (`-C` counts as one). Counting reads `bare` (quotes stripped), so a commit message never counts;
+ * `--prefix` (`-C` counts as one). Directory changes are counted in `bare` (quotes stripped);
  * `heavyAt` is where the heavy call starts in `bare`; without `npm`, npm's folder options are not read.
  */
 function targetDir(command, cwd, bare = command, heavyAt = Number.POSITIVE_INFINITY, npm = true) {
@@ -104,18 +116,14 @@ function targetDir(command, cwd, bare = command, heavyAt = Number.POSITIVE_INFIN
     /^\s*(?:cd|Set-Location|sl|Push-Location|pushd)\s+(?:-(?:Literal)?Path\s+)?(["']?)([^"'&;|\r\n]+?)\1\s*(?:&&|;|$)/i.exec(
       command,
     );
-  const prefixes = npm ? [...bare.matchAll(/--prefix[=\s]+(\S+)/g)] : [];
-  const shorts = npm ? npmDirs(command) : [];
-  const moves = prefixes.length + shorts.length;
+  const dirs = npm ? npmDirs(command) : [];
+  if (dirs === null) return null;
   const changes = bare.match(DIR_CHANGE)?.length ?? 0;
   const orAt = bare.indexOf("||");
   const orFirst = orAt !== -1 && orAt < heavyAt;
-  if (changes > 1 || orFirst || moves > 1 || (changes > 0 && moves > 0)) return null;
+  if (changes > 1 || orFirst || (changes > 0 && dirs.length)) return null;
   if (changes === 1 && !lead) return null;
-  // `--prefix` moves only the npm call that carries it, so it decides only a single-call command.
-  if (moves === 1 && (bare.match(/\b(?:npm|npx|vitest|tsx|node)\b/g)?.length ?? 0) > 1) return null;
-  const prefixRaw = prefixes.length === 1 ? /--prefix[=\s]+(["']?)([^"'\s&;|]+)\1/.exec(command)?.[2] : shorts[0];
-  const raw = lead?.[2] ?? prefixRaw;
+  const raw = lead?.[2] ?? dirs[0];
   return raw ? resolve(cwd, nativePath(raw.trim())) : cwd;
 }
 
@@ -346,6 +354,29 @@ function suiteOf(words) {
   return name === "tsx" && words.slice(1).some((w) => commandName(w.text) === "e2e.ts") ? ["tsx e2e.ts"] : [];
 }
 
+const RUNNER_VALUE = new RegExp(`^(?:${VALUED}|-p|--package|--filter|-F|--dir|--cwd)$`);
+
+/** A package runner's command, including a direct pnpm/yarn binary or an unquoted cmd /c tail.
+ * Read the command position only: neither option values nor arguments to echo start a suite. */
+function runnerCommand(words) {
+  const name = commandName(words[0]?.text ?? "");
+  if (name === "tsx" || name === "vitest") return suiteOf(words);
+  const direct = name === "npx" || name === "bunx";
+  if (!direct && name !== "npm" && name !== "pnpm" && name !== "yarn") return [];
+  let exec = direct;
+  for (let i = 1; i < words.length; i++) {
+    const a = words[i].text;
+    if (exec && /^(?:-c|--call)$/.test(a)) return [words[i + 1]?.text ?? ""];
+    if (exec && a.startsWith("--call=")) return [a.slice("--call=".length)];
+    if (a === "--") return suiteOf(words.slice(i + 1));
+    if (name === "pnpm" && a === "-w") continue; // workspace root, no value
+    if (RUNNER_VALUE.test(a)) i++;
+    else if (!exec && /^(?:exec|x|dlx)$/.test(a)) exec = true;
+    else if (!a.startsWith("-")) return exec || name !== "npm" ? suiteOf(words.slice(i)) : [];
+  }
+  return [];
+}
+
 /**
  * What one simple command runs that the hook must read, as command texts: `[]` for an ordinary
  * command. After `$x =`, `X=1`, `.` and the prefix commands in `PREFIX`:
@@ -357,7 +388,7 @@ function suiteOf(words) {
  *   `pwsh`/`powershell` after `-File` or a `pwsh` positional (a script): the quoted arguments that
  *   start with a heavy call;
  * - `npx -c`/`npm exec -c` (`--call`): its command; `npx`, `npm exec`, `pnpm exec`/`dlx`, `yarn
- *   exec`/`dlx` or `bunx` naming `vitest` or `tsx … e2e.ts` past their options, a bare `tsx`, and
+ *   exec`/`dlx`, direct `pnpm` or `yarn`, or `bunx` naming `vitest` or `tsx … e2e.ts` past their options, a bare `tsx`, and
  *   `node --import tsx`: `suiteOf`;
  * - a script by its name (`x.ps1`, `./x.sh`, `x.cmd`): its quoted arguments that start with a heavy call.
  */
@@ -424,31 +455,20 @@ function runs(words) {
     // `/c"npx vitest"` glues the switch to its command.
     const glued = args[at].text.replace(sw, "");
     if (args[at].quoted) return [glued, ...quotedTexts(args.slice(at + 1)).filter(startsHeavy)];
-    return commandOf(args.slice(at + 1));
+    const rest = args.slice(at + 1);
+    if (glued) rest.unshift({ text: glued, quoted: false });
+    return rest[0]?.quoted ? commandOf(rest) : runnerCommand(rest);
   }
   if (name === "iex" || name === "invoke-expression")
     return commandOf(!args[0]?.quoted && /^-c/i.test(args[0]?.text ?? "") ? args.slice(1) : args);
-  const runner = name === "npm" || name === "pnpm" || name === "yarn" ? args[0]?.text : "";
-  if (name === "npx" || name === "bunx" || (runner && /^(?:exec|x|dlx)$/.test(runner))) {
-    const opts = name === "npx" || name === "bunx" ? args : args.slice(1);
-    for (let i = 0; i < opts.length; i++) {
-      const a = opts[i].text;
-      if (/^(?:-c|--call)$/.test(a)) return [opts[i + 1]?.text ?? ""];
-      if (/^--call=/.test(a)) return [a.slice("--call=".length)];
-      if (a === "--") return suiteOf(opts.slice(i + 1));
-      if (/^(?:-p|--package)$/.test(a)) i++;
-      else if (!a.startsWith("-")) return suiteOf(opts.slice(i));
-    }
-    return [];
-  }
-  if (name === "tsx") return suiteOf(w);
   // `node --import tsx …/e2e.ts` (also `--import=tsx`, `--require tsx/cjs`).
   if (name === "node") {
     const at = args.findIndex((x) => /^(?:(?:--import|--require|--loader)=)?tsx(?:\/\w+)?$/.test(x.text));
     return at < 0 ? [] : suiteOf([{ text: "tsx" }, ...args.slice(at + 1)]);
   }
-  if (SCRIPT.test(head.text)) return quotedTexts(args).filter(startsHeavy);
-  return [];
+  const suite = runnerCommand(w);
+  if (suite.length || !SCRIPT.test(head.text)) return suite;
+  return quotedTexts(args).filter(startsHeavy);
 }
 
 /**
@@ -500,7 +520,7 @@ export function verdict(command, cwd, hookRepo, depth = 0) {
   // repository (failing closed, as above) unless it changes directory itself. A launcher's own
   // working-directory option (`pwsh -wd`) is not read: the body is still this repository's. Of a
   // body's place, `targetDir` reads only whether a `||` comes first, so both answers are taken once.
-  const prefix = /--prefix[=\s]/.test(bare) || npmDirs(command).length > 0;
+  const prefix = npmDirs(command)?.length !== 0;
   const afterOr = prefix ? null : targetDir(command, cwd, bare, Number.POSITIVE_INFINITY);
   const noOr = prefix ? null : targetDir(command, cwd, bare, -1);
   for (const { body, orBefore } of bodies) {

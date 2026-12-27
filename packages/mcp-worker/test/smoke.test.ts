@@ -1,4 +1,5 @@
 /** Run the deploy script's SVG probe without invoking its CLI or requiring a built core. */
+import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { importSource } from "../../../test/helpers/tmp.js";
@@ -198,4 +199,32 @@ it("reads the deployed version from the file the Worker's build writes", async (
   );
   expect(builtRenderVersion({ [`/repo/packages/mcp-worker/${folder}/${name}`]: "1.2.3-abc\n" })).toBe("1.2.3-abc");
   expect(() => builtRenderVersion({})).toThrow("npm run mcp-worker:build");
+});
+
+it("names the full upload even for a Worker-only change at a fixed render version", async () => {
+  const build = readFileSync(new URL("../scripts/build.mjs", import.meta.url), "utf8");
+  const module = /outfile: join\(DIST, "([^"]+)"\)/.exec(build)?.[1];
+  expect(module).toBeDefined();
+  const { identify } = await importSource<{ identify(bytes: Uint8Array): string }>(
+    [
+      'import { createHash } from "node:crypto";',
+      'const ROOT = "/repo";',
+      'const join = (...parts) => parts.join("/");',
+      "let upload;",
+      `const readFileSync = (path) => {
+        if (path === "/repo/packages/mcp-worker/dist/${module}") return upload;
+        if (path.endsWith("/render-version.txt")) return "1.2.3-abc";
+        throw new Error(path);
+      };`,
+      script.slice(script.indexOf("function builtRenderVersion"), script.indexOf("async function mcpChecks")),
+      "export function identify(bytes) { upload = bytes; return builtWorkerId(); }",
+    ].join("\n"),
+  );
+  for (const message of ["v1", "第二版"]) {
+    const bytes = new TextEncoder().encode(`export default {fetch: () => new Response("${message}")};`);
+    const expected = Buffer.from(await webcrypto.subtle.digest("SHA-256", bytes)).toString("hex");
+    expect(identify(bytes)).toBe(expected);
+  }
+  expect(() => identify(new Uint8Array())).toThrow("empty");
+  expect(script.slice(script.indexOf("async function mcpChecks"))).toContain("builtWorkerId()");
 });

@@ -19,11 +19,13 @@
  * failure and is never retried — waiting can't fix wrong bytes. The one exception: the mcp site's
  * drawing (`checkStudio`) is asked for again, 5s apart for up to 120s, while a Worker with another
  * core than the deployed one still answers. The previous version has answered more than 50s after a
- * deploy. An old Worker with the same core has the same render version and is not told apart.
+ * deploy. Report the SHA-256 of the entire local upload separately. The live Worker exposes only
+ * its package and render versions, so matching those cannot confirm a Worker-only rollout.
  *
  * Exit codes: 0 all checks passed · 1 at least one check failed · 2 bad usage.
  */
 
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -836,12 +838,21 @@ function builtRenderVersion() {
   }
 }
 
+/** Wrangler uploads this single module as-is (no_bundle). It includes the viewer and resources. */
+function builtWorkerId() {
+  const file = "packages/mcp-worker/dist/worker.js";
+  const upload = readFileSync(join(ROOT, file));
+  if (!upload.length) throw new Error(`empty ${file}: run \`npm run mcp-worker:build\` first`);
+  return createHash("sha256").update(upload).digest("hex");
+}
+
 async function mcpChecks() {
   const { encodePlanHash } = await import("../src/cli/share-codec.mjs");
   const { compile, toDxf } = await import("../dist/index.js");
   const studio = readFileSync(join(ROOT, "examples", "studio.arch"), "utf8");
   const svgPath = `/svg/${encodePlanHash(studio)}`;
   const dxfPath = `/dxf/${encodePlanHash(studio)}`;
+  process.stdout.write(`smoke: local Worker build SHA-256 ${builtWorkerId()} (edge build ID unavailable)\n`);
   return [
     // The root README is markdown for agents, not a search result.
     route("/", contentType("text/markdown"), header("x-robots-tag", "noindex")),

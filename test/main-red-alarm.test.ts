@@ -22,7 +22,7 @@ const url = (id: number) => `https://github.com/owner/repo/actions/runs/${id}`;
 /** Whether the step that only a records push runs ran, in the green run under test. */
 const RECORDS = "success";
 const CODE = "skipped";
-type Run = { status: string; conclusion: string | null };
+type Run = { status: string; conclusion: string | null; run_number?: number };
 const red: Run = { status: "completed", conclusion: "failure" };
 const green: Run = { status: "completed", conclusion: "success" };
 
@@ -39,17 +39,28 @@ interface Scene {
   greens?: Record<number, string> | null;
   /** The red code push runs in the same list, by run number. */
   reds?: number[];
+  /** Number of initial 502s from the issue list or the list of failed jobs. */
+  issuesErrors?: number;
+  jobsErrors?: number;
 }
 
-/** Run the alarm once; a run's number is its id. Returns what it did to the issue. */
+/** Run the alarm once; run numbers default to their ids. Returns what it did to the issue. */
 async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "nothing"> {
   const { conclusion = "success", step, lists = 1, comments = [], runs = {}, greens = {}, reds = [] } = o;
   const issue = { number: 5, user: BOT, body: `<!-- archlang-main-red -->\n- aaaaaaaa "x": ${url(lists ?? 0)}` };
   let did: Awaited<ReturnType<typeof alarm>> = "nothing";
   const stepOf = (id: number) => (id === 9 ? step : reds.includes(id) ? CODE : greens?.[id]);
+  let issuesErrors = o.issuesErrors ?? 0;
+  let jobsErrors = o.jobsErrors ?? 0;
+  const badGateway = () => {
+    throw Object.assign(new Error("HTTP 502"), { status: 502 });
+  };
   const rest = {
     issues: {
-      listForRepo: () => (lists === null ? [] : [issue]),
+      listForRepo: () => {
+        if (issuesErrors-- > 0) badGateway();
+        return lists === null ? [] : [issue];
+      },
       listComments: () => comments,
       createLabel: async () => {},
       addLabels: async () => {},
@@ -66,6 +77,7 @@ async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "not
     },
     actions: {
       listJobsForWorkflowRun: ({ run_id }: { run_id: number }) => {
+        if (jobsErrors-- > 0) badGateway();
         const c = stepOf(run_id);
         return [
           { name: "Node 18" },
@@ -73,7 +85,7 @@ async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "not
         ];
       },
       getWorkflowRun: async ({ run_id }: { run_id: number }) => {
-        const run = runs[run_id];
+        const run = runs[run_id] ?? (run_id === 9 ? { status: "completed", conclusion } : undefined);
         if (!run) throw new Error("HTTP 502");
         return { data: { id: run_id, run_number: run_id, head_sha: "a".repeat(40), ...run } };
       },
@@ -93,13 +105,36 @@ async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "not
   const wr = { id: 9, run_number: 9, head_sha: "b".repeat(40), conclusion, html_url: url(9) };
   const context = { repo: { owner: "owner", repo: "repo" }, payload: { workflow_run: wr } };
   const core = { info: () => {}, warning: () => {} };
-  await new AsyncFunction("github", "context", "core", SCRIPT)(github, context, core);
+  const immediate = (resume: () => void) => resume();
+  await new AsyncFunction("github", "context", "core", "setTimeout", SCRIPT)(github, context, core, immediate);
   return did;
 }
 const closes = async (o: Scene) => (await alarm(o)) === "closed";
 
 describe("main-red.yml: a red run", () => {
   const failed = (o: Scene) => alarm({ conclusion: "failure", step: CODE, lists: null, ...o });
+
+  it("serializes issue writes without replacing a waiting red alarm", () => {
+    const yml = workflow("main-red.yml").replaceAll("\r", "");
+    expect(yml).toMatch(/^concurrency:\n  group: main-red\n  queue: max$/m);
+    expect(yml).not.toContain("cancel-in-progress: true");
+  });
+
+  it("retries a 502 listing issues before deciding whether to open or comment", async () => {
+    expect(await failed({ issuesErrors: 1 })).toBe("opened");
+    expect(await failed({ issuesErrors: 1, lists: 1 })).toBe("commented");
+    expect(await failed({ issuesErrors: 3 })).toBe("opened");
+    expect(await closes({ issuesErrors: 3, step: CODE, runs: { 1: red } })).toBe(false);
+  });
+
+  it("a missing job list cannot suppress a red alert", async () => {
+    expect(await failed({ jobsErrors: 10 })).toBe("opened");
+    expect(await failed({ jobsErrors: 10, lists: 1 })).toBe("commented");
+  });
+
+  it("ignores a stale failure after the same run was retried to green", async () => {
+    expect(await failed({ runs: { 9: green } })).toBe("nothing");
+  });
 
   it("opens the issue, or comments on the open one", async () => {
     expect(await failed({})).toBe("opened");
@@ -133,6 +168,19 @@ describe("main-red.yml: a red run", () => {
 });
 
 describe("main-red.yml: a green run closes the issue", () => {
+  it("compares push run numbers even when ids and completion order disagree", async () => {
+    const newer = { 1: { ...red, run_number: 10 } };
+    expect(await closes({ step: CODE, runs: newer })).toBe(false);
+    expect(await closes({ step: CODE, runs: newer, greens: { 11: CODE } })).toBe(true);
+    expect(await closes({ step: CODE, lists: 10, runs: { 10: { ...red, run_number: 8 } } })).toBe(true);
+    expect(await closes({ step: CODE, lists: 1 })).toBe(false);
+  });
+
+  it("a delayed green event cannot close a newer attempt's red for the same run", async () => {
+    expect(await closes({ step: CODE, lists: 9, runs: { 9: red } })).toBe(false);
+    expect(await closes({ step: CODE, runs: { 1: red, 9: { status: "in_progress", conclusion: null } } })).toBe(false);
+  });
+
   it("a code push's run does, over every older red the issue lists", async () => {
     expect(await closes({ step: CODE, runs: { 1: red } })).toBe(true);
   });

@@ -41,6 +41,35 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check("npm -w packages/archlang-3d run e2e -- --pass=suite")).toBe("e2e / bench");
     expect(check("npm --workspace=packages/archlang-3d run e2e")).toBe("e2e / bench");
     expect(check("npm run e2e:docs")).toBe("e2e / bench");
+  }, 30_000);
+
+  it.each([
+    "npx -w packages/archlang-3d tsx scripts/e2e.ts",
+    "npx --workspace packages/archlang-3d --yes tsx@4 scripts/e2e.ts",
+    'cmd /c npx tsx "scripts/e2e.ts"',
+    "cmd.exe /d/k npx -w workspace tsx scripts/e2e.ts",
+    "pnpm tsx scripts/e2e.ts",
+    "yarn tsx scripts/e2e.ts",
+    "npx.cmd -w pkg tsx scripts/e2e.ts",
+    "pnpm.cmd tsx scripts/e2e.ts",
+    "pnpm --filter pkg exec tsx scripts/e2e.ts",
+  ])("blocks a launched suite in %s", (command) => {
+    expect(check(command)).toBe("e2e / bench");
+  });
+
+  it("reads only npm's own folder options and treats the value as a path", () => {
+    const dir = join(other, "node", "npm");
+    mkdirSync(dir, { recursive: true });
+    expect.soft(check(`npm --prefix ${dir} run check`)).toBeNull();
+    expect.soft(check(`npm --prefix=${dir} run check`)).toBeNull();
+    expect.soft(check(`npm -C ${dir} test`)).toBeNull();
+    expect.soft(check(`npm run check -- --prefix ${other}`)).toBe("npm run check");
+    expect.soft(check(`npm run check -- --prefix=${other}`)).toBe("npm run check");
+    expect.soft(check(`npm run check && echo --prefix ${other}`)).toBe("npm run check");
+    expect.soft(check(`npm --prefix ${dir} run x && npm run check`)).toBe("npm run check");
+    expect.soft(check("pnpm tsx scripts/generate.ts")).toBeNull();
+    expect.soft(check("npx -w tsx tsc scripts/e2e.ts")).toBeNull();
+    expect.soft(check('cmd /c echo "npx tsx scripts/e2e.ts"')).toBeNull();
   });
 
   it("blocks a suite however npm's options are placed, and the 3D suite started through tsx (TR4)", () => {
