@@ -62,6 +62,8 @@ describe("the grid snap is odd", () => {
       expect(snapToGrid(sign * 651.2999999999998, 100.2)).toBe(sign * 601.2);
       expect(snapToGrid(sign * 651.3, 100.2)).toBe(sign * 701.4);
       expect(snapToGrid(sign * 651.3000000000001, 100.2)).toBe(sign * 701.4);
+      // The binary quotient rounds to exactly 19.5, but the decimal is below half.
+      expect(snapToGrid(sign * 0.11699999999999999, 0.006)).toBe(sign * 0.114);
       // Construct ties in thousandths and check the chosen tick independently.
       for (const step of [100, 300, 1002, 100200]) {
         for (let i = 0; i < 30; i++) {

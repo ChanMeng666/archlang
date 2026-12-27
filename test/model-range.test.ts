@@ -594,12 +594,17 @@ suite("an out-of-range element is reported exactly once", () => {
           const r = compile(src, { noCache: true });
           const expected = ['wall "w"'];
           if (own) expected.splice(first ? 1 : 0, 0, `${kind} "o" reaches ${own} mm`);
-          expect(r.diagnostics.map((d) => d.code), src).toEqual(expected.map(() => "E_OUT_OF_RANGE"));
-          expected.forEach((part, i) => expect(r.diagnostics[i]!.message, src).toContain(part));
+          expect(
+            r.diagnostics.map((d) => d.code),
+            src,
+          ).toEqual(expected.map(() => "E_OUT_OF_RANGE"));
+          for (const [i, part] of expected.entries()) expect(r.diagnostics[i]!.message, src).toContain(part);
           expect(resolve(r.ast!).ir.elements).toEqual([]);
         }
       }
-      expect(compile(plan(`${wall.replaceAll("33554433", "0")}\n${kind} id=o on w at 1500 width 1000`)).errors).toEqual([]);
+      expect(compile(plan(`${wall.replaceAll("33554433", "0")}\n${kind} id=o on w at 1500 width 1000`)).errors).toEqual(
+        [],
+      );
     }
   });
 

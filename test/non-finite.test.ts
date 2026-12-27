@@ -223,7 +223,10 @@ describe("physical sheet dimensions", () => {
       const src = wrap(`paper A4 scale ${ratio} ${body}`);
       const r = compile(src);
       const errors = r.diagnostics.filter((d) => d.severity === "error");
-      expect(errors.map((d) => d.code), body).toEqual(["E_NON_FINITE"]);
+      expect(
+        errors.map((d) => d.code),
+        body,
+      ).toEqual(["E_NON_FINITE"]);
       const span = errors[0]!.span!;
       expect(src.slice(span.start, span.end)).toBe(`scale ${ratio}`);
       expect(r.svg).toBe("");
@@ -242,6 +245,20 @@ describe("physical sheet dimensions", () => {
       const size = /width="([^"]+)mm" height="([^"]+)mm"/.exec(page.svg)!;
       expect([Number(size[1]), Number(size[2])]).toEqual([1e308, 1e308]);
     }
+  });
+
+  it("uses the lot only on the page that draws it, including an otherwise empty upper storey", () => {
+    const levels = (upper: string) =>
+      wrap(`paper A4 scale ${ratio}
+        site { street south boundary (10,0) (11,0) (11,1) (10,1) }
+        level 0 { column at (10,0) size 1x1 }
+        level 1 { ${upper} }`);
+    // Each page spans 1 mm. Measuring the site on both would give the upper page 11 mm.
+    const finite = compile(levels(tiny));
+    expect(finite.errors).toEqual([]);
+    expect(finite.pages?.map((p) => p.scene.sheet!.page.w)).toEqual([1, 1]);
+    // Without a column upstairs, that page has the 1000 mm default frame.
+    expect(codes(levels(""))).toEqual(["E_NON_FINITE"]);
   });
 
   it("rejects ratios that underflow or overflow even with two positive terms", () => {

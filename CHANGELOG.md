@@ -15,8 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dropped wall no longer causes a second range error for an opening or window that inherited its
   position. Independently invalid widths still report. Demolished walls skip the unused hatch tile check.
   Range errors preserve fractional overruns at the model limit and identify the offending component placement.
-- A standalone dimension, valid section mark or shown route counts as a drawing. Decimal grid ties
-  such as ±651.3 on a 100.2 mm grid snap away from zero to ±701.4.
+- A standalone dimension or valid section mark counts as a drawing. Decimal grid ties such as
+  ±651.3 on a 100.2 mm grid snap away from zero to ±701.4.
 
 ## [1.80.0] - 2026-12-27
 

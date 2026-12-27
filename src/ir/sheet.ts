@@ -7,7 +7,8 @@
  * Invariant: arithmetic over the resolved extent, never a rendering, so `describe()` and
  * `toScene()` read one answer; the sheet changes annotation sizes, never geometry.
  * The step meter covers opening-tag placement on a cache miss and clear room
- * sizes when collecting the rooms and measuring each candidate scale.
+ * sizes when collecting the rooms and measuring each candidate scale. Extreme enlargements
+ * also charge the extra bounds pass where the resolver's step meter is active.
  */
 
 import { yieldedWalls } from "./side-tables.js";
@@ -48,6 +49,7 @@ import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
 import { withNetAreaBudget } from "../analyze/net-area-memo.js";
 import { measureRoomAreas, planTableRows, planTableWidth } from "../sheet-tables.js";
 import { axisPrims, NO_REACH } from "../axes.js";
+import { lotLinePages } from "../lot-line.js";
 import { soilBands } from "../elements/wall-soil-band.js";
 import type {
   RAxis,
@@ -166,14 +168,19 @@ export function sheetExtents(
   // Only an outlying pin can make sheet fit depend on the note. Reuse this decision at every scale.
   let areaNote: boolean | undefined;
   let pageBounds: Bounds | undefined;
-  const drawn = (denom: number): DrawnExtent => {
+  const drawn = (denom: number, showLot = true): DrawnExtent => {
     // At extreme enlargements the physical page itself can overflow. Use the
     // renderer's bounds (including its empty frame) instead of square fit caps.
     // Reuse them when the overflow report reads the same page again.
     const physical = needsPageCheck(denom);
-    const base = physical && (walls.length || !Number.isFinite(db.minX))
-      ? (pageBounds ??= drawingBounds(elements, siteBoundary, registry))
-      : db;
+    let base = db;
+    if (physical && (walls.length || !Number.isFinite(db.minX) || (!showLot && siteBoundary))) {
+      if (!pageBounds) {
+        chargeSteps(elements.length);
+        pageBounds = drawingBounds(elements, showLot ? siteBoundary : undefined, registry);
+      }
+      base = pageBounds;
+    }
     const b = { ...base };
     const sizes = sizesAtScale(denom, 1);
     let labelBottom = base.maxY;
@@ -241,7 +248,9 @@ export function sheetExtents(
       across: past(base, a),
     };
   };
-  return { building: sizeOf(ob), leaving, drawn, tagsAt };
+  // The shared sheet sees all storeys together. Give its lot-line rule the same
+  // elements the renderer sees, without retaining anything on the parsed plan.
+  return { building: sizeOf(ob), leaving, drawn: Object.assign(drawn, { elements, siteBoundary }), tagsAt };
 }
 
 /**
@@ -391,8 +400,23 @@ export function tableRowOf(
  * Each storey's drawn extent with the width of the margin-table row its page draws (sheet mm, in
  * storey order; `0` for a page that draws none, which is left off so the extent is as it was).
  */
-export function withTableRows(drawn: readonly ((denom: number) => DrawnExtent)[], widths: readonly number[]): DrawnAt {
-  return (denom) => drawn.map((d, i) => (widths[i] ? { ...d(denom), tableWidth: widths[i] } : d(denom)));
+export function withTableRows(
+  drawn: readonly ReturnType<typeof sheetExtents>["drawn"][],
+  widths: readonly number[],
+): DrawnAt {
+  let lots: boolean[] | undefined;
+  return (denom) => {
+    // Fit normally reserves the site on every storey. Physical sizes need the
+    // actual pages: an upper storey without a lot may even use the empty frame.
+    if (!lots && drawn.length > 1 && drawn[0]?.siteBoundary && needsPageCheck(denom)) {
+      chargeSteps(2 * drawn.length);
+      lots = lotLinePages(drawn);
+    }
+    return drawn.map((d, i) => {
+      const extent = d(denom, lots?.[i]);
+      return widths[i] ? { ...extent, tableWidth: widths[i] } : extent;
+    });
+  };
 }
 
 /** Refuse an unusable written ratio before the sheet is sized. Without `paper`,

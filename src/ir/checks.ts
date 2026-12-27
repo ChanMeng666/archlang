@@ -5,10 +5,10 @@
  * (`W_ROOM_OVERLAP`) and furniture room references (`E_FURN_ROOM`).
  *
  * Invariant: a check reads resolved elements and reports; it never edits one (the number domain
- * returns what the caller drops). Step meter: nothing here calls `chargeSteps`. The metered
- * costs are the exact polygon test in {@link checkRoomOverlaps}: `polygonsOverlap`
- * (`src/geometry/polygon.ts`) charges its edge reads, with the pair under test as the step site;
- * and a `retaining` wall's `bounds()` in {@link checkNumberDomain}, whose soil band charges its
+ * returns what the caller drops). Step meter: charge a placed range report before adding its
+ * instance and related span. The exact polygon test in {@link checkRoomOverlaps}, `polygonsOverlap`
+ * (`src/geometry/polygon.ts`), charges its edge reads with the pair under test as the step site.
+ * A `retaining` wall's `bounds()` in {@link checkNumberDomain}, whose soil band charges its
  * distance tests with the wall as the step site (`src/elements/wall-soil-band.ts`).
  */
 
@@ -16,7 +16,7 @@ import { ownedSpan } from "../diagnostic-owner.js";
 import type { PlanNode, Point } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
-import { elementFrames, tryChargeSteps, elementSite } from "../expr.js";
+import { chargeSteps, DIAGNOSTIC_STEPS, elementFrames, tryChargeSteps, elementSite } from "../expr.js";
 import type { Registry } from "../registry.js";
 import type { ResolvedSheet } from "../sheet.js";
 import { drawingBounds, renderSizes } from "../sheet.js";
@@ -166,9 +166,13 @@ export function checkNumberDomain(
         }
       }
       const frame = elementFrames.get(el) as Frame | undefined;
-      const diagnostic = stampProvenance(d, frame, el._file);
-      domainOf.set(el, diagnostic);
-      diagnostics.push(diagnostic);
+      if (frame) {
+        elementSite(el);
+        chargeSteps(DIAGNOSTIC_STEPS);
+        d = stampProvenance(d, frame, el._file);
+      }
+      domainOf.set(el, d);
+      diagnostics.push(d);
     }
   }
   if (!Number.isFinite(total)) {
@@ -291,7 +295,6 @@ export function checkPlanDrawable(elements: ResolvedElement[], diagnostics: Diag
       e.kind === "column" ||
       e.kind === "dim" ||
       (e.kind === "section" && e.toward !== null) ||
-      (e.kind === "route" && e._shown && e.points.length >= 2) ||
       e.kind === "stair" ||
       e.kind === "elevator" ||
       e.kind === "escalator" ||

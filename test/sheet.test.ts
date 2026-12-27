@@ -349,7 +349,10 @@ suite("written paper scales", () => {
 
   it("auto-fits only an omitted scale and leaves a paperless annotation alone", () => {
     const room = "room at (0,0) size 4000x3000";
-    expect(describePlan(`plan "S" { paper A4 ${room} }`).sheet).toMatchObject({ scale_auto: true, scale_denominator: 50 });
+    expect(describePlan(`plan "S" { paper A4 ${room} }`).sheet).toMatchObject({
+      scale_auto: true,
+      scale_denominator: 50,
+    });
     for (const ratio of ["1:0", "0:1", "0:0"]) {
       const src = `plan "S" { paper A4 scale ${ratio} ${room} }`;
       const r = compile(src);
@@ -412,16 +415,14 @@ suite("written paper scales", () => {
 });
 
 suite("standalone annotations", () => {
-  it("counts a dimension and other visible marks as drawings", () => {
+  it("counts a dimension or a valid section mark as a drawing", () => {
     const dim = compile('plan "p" { dim (0,0)->(4000,0) }');
     expect(dim.diagnostics).toEqual([]);
     expect(dim.svg).toContain(">4000</text>");
     expect(dim.scene!.nodes.filter((n) => n.layer === "dims" && n.prim.t === "line")).toHaveLength(5);
-    for (const mark of ["section A (0,0)->(4000,0) look north", "show route ped route ped (0,0) (4000,0)"]) {
-      const r = compile(`plan "p" { ${mark} }`);
-      expect(r.diagnostics).toEqual([]);
-      expect(r.scene!.nodes.some((n) => n.layer === "annotations" && n.prim.t === "line")).toBe(true);
-    }
+    const section = compile('plan "p" { section A (0,0)->(4000,0) look north }');
+    expect(section.diagnostics).toEqual([]);
+    expect(section.scene!.nodes.filter((n) => n.layer === "annotations" && n.prim.t === "line")).toHaveLength(4);
   });
 
   it("still warns for an empty plan, unused automatic dimensions and a hidden route", () => {
