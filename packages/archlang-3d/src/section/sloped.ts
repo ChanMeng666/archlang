@@ -46,6 +46,7 @@ import {
   type Face,
   indexOf,
   type Piece,
+  type PreparedView,
   type RawBand,
   type RawEnvelope,
   SNAP_UM,
@@ -853,14 +854,21 @@ const polysAt = (plan: Plan, moving: readonly Moving[], z0: Um, z1: Um): Poly[] 
  * cross. The last are `seen` (`seenIn`); a crossing hidden behind something nearer changes nothing, since the
  * moving face is behind that too when it passes it.
  */
-function stillContext(band: BandAt, seen: readonly Pt[], plan: Plan, costs?: ViewCosts): Context {
+function stillContext(
+  band: BandAt,
+  seen: readonly Pt[],
+  plan: Plan,
+  costs?: ViewCosts,
+): Context & { stretches: number } {
+  let stretches = 0;
   const active = (x: Face | Span): boolean => {
+    stretches += x.i1 - x.i0;
     account(costs, plan.all[x.solid]?.s.kind, x.i1 - x.i0);
     return x.i0 < x.i1;
   };
   const faces = band.stills.flatMap((x) => x.faces.filter(active));
   const spans = band.stills.flatMap((x) => x.spans.filter(active));
-  return contextOf(faces, spans, seen);
+  return { ...contextOf(faces, spans, seen), stretches };
 }
 
 /**
@@ -1017,6 +1025,7 @@ function piecesGrid(
  * ties, the joining of adjacent cells, boundary tracking and slit closing remain whole-band decisions.
  */
 interface Reuse {
+  price: number;
   start: number;
   stop: number;
   before: Mid[];
@@ -1026,30 +1035,18 @@ interface Reuse {
   perPiece: number;
 }
 
-function reuseOutside(
-  plan: Plan,
-  ctx: Context,
-  polys: Poly[],
-  tracks: number,
-  charge: (n: number) => boolean,
-  costs?: ViewCosts,
-): Reuse | undefined {
-  const items = ctx.faces.length + ctx.spans.length;
-  if (!charge(items + tracks)) return undefined;
+function reuseOutside(plan: Plan, ctx: Context, polys: Poly[], price: number, costs?: ViewCosts): Reuse {
   const [lo, hi] = spread(polys.flatMap((p) => p.at));
   let start = -1;
   let stop = plan.grid.length;
-  let work = plan.grid.length;
   for (const x of [...ctx.faces, ...ctx.spans]) {
-    work += x.i1 - x.i0;
     for (const i of [x.i0, x.i1]) {
       if ((plan.ends[i] as number) + SNAP_UM < lo) start = Math.max(start, i);
       if ((plan.grid[i] as number) - SNAP_UM > hi) stop = Math.min(stop, i);
     }
   }
-  // As for seenIn, pay for the whole still solve before taking a step. Every mid
-  // consumes at least one face or cut stretch. Pay again to read each saved mid per piece.
-  if (!charge(work)) return undefined;
+  // prepareBand prepaid this solve. Each saved mid consumes at least one
+  // stretch and is charged again for every piece that reads it back.
   const still = solve(plan.grid, plan.ends, [...ctx.faces], [...ctx.spans]);
   const before: Mid[] = [];
   const after: Mid[] = [];
@@ -1068,7 +1065,16 @@ function reuseOutside(
     perPiece += stretches;
     return true;
   };
-  return { start, stop, before, after, faces: ctx.faces.filter(within), spans: ctx.spans.filter(within), perPiece };
+  return {
+    price,
+    start,
+    stop,
+    before,
+    after,
+    faces: ctx.faces.filter(within),
+    spans: ctx.spans.filter(within),
+    perPiece,
+  };
 }
 
 /** The work of one piece of a band that moves, counted as `viewLooks` counts a band (an upper bound). */
@@ -1298,6 +1304,7 @@ function prepareBand(
   charge: (n: number) => boolean,
   meter: Meter,
   costs?: ViewCosts,
+  probe?: (n: number) => boolean,
 ):
   | {
       ctx: Context;
@@ -1337,11 +1344,19 @@ function prepareBand(
   const at = events(band.z0, band.z1, ctx, polys, plan.section, meter, crossings);
   const steps = meter.work - before;
   let reuse: Reuse | undefined;
-  // Amortize the still solve only across three or more pieces. Roof-only counts stay unchanged.
-  if (at.length >= 2 && stair) {
-    stationary = costs && {};
-    reuse = reuseOutside(plan, ctx, polys, tracks, charge, stationary);
-    if (!reuse) return undefined;
+  if (probe && at.length >= 2 && stair) {
+    const pieces = at.length + 1;
+    // The setup scan, grid and every stretch of the still solve. Skip even
+    // the probe if saving all the stationary work would not pay for it.
+    const price = tracks + ctx.faces.length + ctx.spans.length + plan.grid.length + ctx.stretches;
+    if (price < pieces * ctx.stretches && probe(price)) {
+      const saved = costs && {};
+      const candidate = reuseOutside(plan, ctx, polys, price, saved);
+      if (price < pieces * (ctx.stretches - candidate.perPiece)) {
+        reuse = candidate;
+        stationary = saved;
+      }
+    }
   }
   return { ctx, heights: [band.z0, ...at, band.z1], tracks, pairs, events: steps, reuse, stationary, mover };
 }
@@ -1362,18 +1377,70 @@ export function footedLooks(
   limit: number,
   meter: Meter = { work: 0 },
   costs?: ViewCosts,
+  prepared?: PreparedView,
 ): number {
-  const counted = { n: 0 };
-  const charge = (n: number): boolean => {
-    counted.n += n;
-    if (counted.n > limit) return false;
+  // The count and the drawing are two passes. Bound BOTH by the price of the
+  // original drawing. Only the count's unused allowance (e.g. stretches it
+  // priced arithmetically but never visited) can fund another plan. A failed
+  // proof spends real steps here, never an extra charge on the original drawing.
+  let common = 0;
+  const left = leftOutOf(solids, (n) => {
+    common += n;
+    if (common > limit) return false;
+    meter.work += n;
+    return true;
+  });
+  if (!left) return common;
+  // Keep reservations independent of the observed Meter. For example the
+  // event loop can visit fewer pairs than it reserved, never more.
+  const preflight = { paid: common };
+  const ordinary = countPlan(solids, view, left, common, limit, preflight, meter, false, costs, prepared);
+  if (!left.hasStair) return ordinary;
+  const cap = Math.min(ordinary, limit);
+  if (preflight.paid >= cap) return ordinary;
+  const trial: Meter = { work: meter.work, bands: meter.bands && [] };
+  const advice = costs && {};
+  const choice: PreparedView = {};
+  const candidate = countPlan(solids, view, left, common, cap, preflight, trial, true, advice, choice);
+  meter.work = trial.work;
+  if (ordinary <= limit && candidate >= ordinary) return ordinary;
+  if (trial.bands) meter.bands = trial.bands;
+  if (prepared) prepared.draw = choice.draw;
+  if (costs) {
+    for (const key of Object.keys(costs) as Array<keyof ViewCosts>) delete costs[key];
+    Object.assign(costs, advice);
+  }
+  return candidate;
+}
+
+function countPlan(
+  solids: readonly Solid[],
+  view: View,
+  left: LeftOut,
+  common: number,
+  limit: number,
+  preflight: { paid: number },
+  meter: Meter,
+  optimise: boolean,
+  costs?: ViewCosts,
+  prepared?: PreparedView,
+): number {
+  const counted = { n: common };
+  const spend = (n: number): boolean => {
+    if (preflight.paid + n > limit) return false;
+    preflight.paid += n;
     meter.work += n;
     return true;
   };
-  // Which stairs the view leaves out, and why: asked of every footed solid before anything else (`leftOutOf`).
-  const left = leftOutOf(solids, charge);
-  if (!left) return counted.n;
-  const marks = hideStairs(solids, view, left, charge);
+  const charge = (n: number, work = n): boolean => {
+    counted.n += n;
+    if (counted.n > limit) return false;
+    if (spend(work)) return true;
+    // The preflight ran out first. Report its requested charge.
+    counted.n = preflight.paid + work;
+    return false;
+  };
+  const marks = optimise ? hideStairs(solids, view, left, charge) : [];
   if (!marks) return counted.n;
   const { out, crossed } = left;
   const kept = out.size === 0 ? solids : solids.filter((s) => !out.has(s));
@@ -1385,19 +1452,29 @@ export function footedLooks(
   const bands = Math.max(0, plan.zs.length - 1);
   const { statics, sizes } = staticsOf(plan, costs);
   let first = walkWork(plan);
-  for (let k = 0; k < bands; k++)
-    first += plan.moves[k] ? (sizes[k] as number) : plan.grid.length + (statics[k] as number);
-  if (!charge(first)) return counted.n;
-  // The walk tallies its own steps, below; the charge above holds them.
+  let stillPrice = 0;
+  for (let k = 0; k < bands; k++) {
+    if (plan.moves[k]) first += sizes[k] as number;
+    else stillPrice += plan.grid.length + (statics[k] as number);
+  }
+  if (!charge(first + stillPrice, first)) return counted.n;
+  // Leave the full walk reserved while recording the steps it actually takes.
   meter.work -= walkWork(plan);
   const bandAt = walk(plan, meter);
+  const cached = new Set<number>();
   for (let k = 0; k < bands; k++) {
     if (!plan.moves[k]) continue;
     // Its phases read, and their corners placed at its foot and top, before either is done.
     if (!charge(plan.tracksIn[k] as number)) return counted.n;
     const band = bandAt(k);
-    const ready = prepareBand(plan, band, charge, meter, costs);
+    const ready = prepareBand(plan, band, charge, meter, costs, optimise ? spend : undefined);
     if (!ready) return counted.n;
+    if (ready.reuse) {
+      // The count paid for probing even a losing cache. Only a winning
+      // band will do this work again when the drawing is made.
+      if (!charge(ready.reuse.price, 0)) return counted.n;
+      cached.add(k);
+    }
     const { ctx, heights, tracks } = ready;
     // Every piece's section is placed, corner by corner, before the piece is counted.
     if (!charge((heights.length - 1) * tracks)) return counted.n;
@@ -1415,9 +1492,16 @@ export function footedLooks(
       account(costs, ready.mover, counted.n - start - still * pieces);
     }
     if (counted.n > limit) return counted.n;
-    meter.bands?.push({ z0: band.z0, pairs: ready.pairs, events: ready.events, counted: counted.n, work: meter.work });
+    meter.bands?.push({
+      z0: band.z0,
+      pairs: ready.pairs,
+      events: ready.events,
+      counted: Math.max(counted.n, preflight.paid),
+      work: meter.work,
+    });
   }
-  return counted.n;
+  if (prepared) prepared.draw = () => drawPlan(plan, left.left, cached);
+  return Math.max(counted.n, preflight.paid);
 }
 
 /** The envelope of a view in which some solids have a sloping foot. */
@@ -1426,6 +1510,12 @@ export function footedEnvelope(solids: readonly Solid[], view: View): RawEnvelop
   const marks = hideStairs(solids, view, checked, () => true);
   const { out, left, crossed } = checked;
   const plan = planOf(out.size === 0 ? solids : solids.filter((s) => !out.has(s)), view, undefined, crossed, marks);
+  return drawPlan(plan, left);
+}
+
+/** The guarded path uses exactly the winning plan. A direct, unguarded
+ * envelope still checks each cache's price before using it. */
+function drawPlan(plan: Plan, left: LeftOut["left"], cached?: Set<number>): RawEnvelope {
   const bands: RawBand[] = [];
   const meter = { work: 0 };
   const bandAt = walk(plan, meter);
@@ -1451,7 +1541,8 @@ export function footedEnvelope(solids: readonly Solid[], view: View): RawEnvelop
       still(band.z0, band.z1, stillBand(plan, band));
       continue;
     }
-    const { ctx, heights, reuse } = prepareBand(plan, band, () => true, meter) as NonNullable<
+    const probe = !cached || cached.has(k) ? () => true : undefined;
+    const { ctx, heights, reuse } = prepareBand(plan, band, () => true, meter, undefined, probe) as NonNullable<
       ReturnType<typeof prepareBand>
     >;
     for (const b of movingBand(plan, band, ctx, heights, reuse)) {

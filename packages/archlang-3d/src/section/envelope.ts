@@ -325,6 +325,11 @@ function prepare(solids: readonly Solid[], view: View): Prepared {
 /** Attributable looks only. Leave shared or unknown costs unassigned. */
 export type ViewCosts = Partial<Record<NodeKind, number>>;
 
+/** The exact plan that fit, including the choice of cached stretches in each band. */
+export interface PreparedView {
+  draw?: () => RawEnvelope;
+}
+
 export function account(costs: ViewCosts | undefined, kind: NodeKind | undefined, looks: number): void {
   if (costs && kind) costs[kind] = (costs[kind] ?? 0) + looks;
 }
@@ -339,8 +344,10 @@ export function viewLooks(
   view: View,
   limit = Number.POSITIVE_INFINITY,
   costs?: ViewCosts,
+  prepared?: PreparedView,
 ): number {
-  if (solids.some(leans)) return footedLooks(solids, view, limit, undefined, costs);
+  if (prepared) prepared.draw = undefined;
+  if (solids.some(leans)) return footedLooks(solids, view, limit, undefined, costs, prepared);
   const { all, faces, cuts, grid, zs } = prepare(solids, view);
   let looks = Math.max(0, zs.length - 1) * grid.length;
   all.forEach(({ s }, i) => {

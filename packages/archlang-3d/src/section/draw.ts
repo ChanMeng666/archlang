@@ -50,7 +50,7 @@ import type { Storey } from "../scene3d/build.js";
 import { drawRoofPlan } from "../roofplan/draw.js";
 import { um } from "../units.js";
 import { inRing } from "../walls/ownership.js";
-import { type Band, type Look, toView, type View, type ViewCosts, viewLooks } from "./envelope.js";
+import { type Band, type Look, type PreparedView, toView, type View, type ViewCosts, viewLooks } from "./envelope.js";
 import { FAULT_ZH } from "./foot.js";
 import type { LineKind, SameArc, ViewLine } from "./lines.js";
 import { cutLining, type Lined } from "./lining.js";
@@ -1016,9 +1016,10 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   // (card RM9.452): a plan is refused only where that is over the limit too.
   // What is built round the roofs comes first of all to go (card RM9.453): with it no roof is lost that is drawn without.
   let looks = 0;
+  const prepared: PreparedView = {};
   const fits = (of: CollectedMesh | undefined): of is CollectedMesh => {
     if (!of) return false;
-    looks = viewLooks(of.solids, view, MAX_VIEW_LOOKS);
+    looks = viewLooks(of.solids, view, MAX_VIEW_LOOKS, undefined, prepared);
     return looks <= MAX_VIEW_LOOKS;
   };
   const whole = withRoofs(built);
@@ -1027,7 +1028,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   const shownOf = pitched ?? built;
   // Only the last attempt can refuse. A discarded roof or an invisible stair cannot be its cause.
   const costs: ViewCosts = {};
-  if (!roofsDrawn) looks = viewLooks(built.solids, view, MAX_VIEW_LOOKS, costs);
+  if (!roofsDrawn) looks = viewLooks(built.solids, view, MAX_VIEW_LOOKS, costs, prepared);
   const tooLarge = (count: number) =>
     refuse(
       "E3D_VIEW_TOO_LARGE",
@@ -1049,7 +1050,8 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
         return looks + seams <= MAX_VIEW_LOOKS;
       })
     : undefined;
-  let drawing = sectionView(shownOf, view, sameArc);
+  const raw = prepared.draw?.();
+  let drawing = sectionView(shownOf, view, sameArc, raw);
   let rows: Assumption[] = [...groundRows, ...drawing.assumptions];
   let notes: Words[] | number =
     looks + seams > MAX_VIEW_LOOKS
@@ -1058,7 +1060,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   // Drawn again without the seams, the view has spent nothing on them.
   const resorted = typeof notes === "number" && seams > 0;
   if (resorted) {
-    drawing = sectionView(shownOf, view);
+    drawing = sectionView(shownOf, view, undefined, raw);
     rows = [...groundRows, ...drawing.assumptions];
     notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks, terrain);
     rows.push({

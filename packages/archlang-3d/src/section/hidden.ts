@@ -35,7 +35,7 @@ function covered(
       visits.left--;
       if (!charge(1)) return undefined;
       if (f.u0 > u) break;
-      if (f.u1 <= u || f.z0 > z || f.z1 <= z || f.depth >= stair.depth - NEARER_UM) continue;
+      if (f.u1 <= u || f.z0 > z || f.z1 <= z) continue;
       u = f.u1;
       top = Math.min(top, f.z1);
       if (u >= stair.u1) break;
@@ -101,12 +101,22 @@ export function hideStairs(solids: readonly Solid[], view: View, left: LeftOut, 
   }
   if (!charge(stairs.size + faces.length)) return undefined;
   faces.sort((a, b) => a.u0 - b.u0 || b.u1 - a.u1 || b.z1 - a.z1 || a.z0 - b.z0 || a.depth - b.depth);
-  // A screen made of many stacked strips can take quadratically many face visits.
-  // Spend at most one further linear scan across ALL stairs, in key order so that
-  // a permutation cannot change which ones we prove. Keep every unproved stair.
+  // Discard unrelated faces once per flight, before walking up the screen. A window
+  // across the house or on another storey must not spend a visit at every sill.
+  // Prepay the filters separately. Bound repeated visits to a stack of strips
+  // across all flights, in key order so a permutation cannot change the result.
   const visits = { left: solids.length + faces.length };
   for (const [key, stair] of [...stairs].sort(([a], [b]) => byText(a, b))) {
-    const hidden = (view.kind !== "section" || stair.depth > 0) && covered(stair, faces, visits, charge);
+    if ((view.kind === "section" && stair.depth <= 0) || visits.left === 0) {
+      stairs.delete(key);
+      continue;
+    }
+    if (!charge(faces.length)) return undefined;
+    const near = faces.filter(
+      (f) =>
+        f.z0 < stair.z1 && f.z1 > stair.z0 && f.u0 < stair.u1 && f.u1 > stair.u0 && f.depth < stair.depth - NEARER_UM,
+    );
+    const hidden = covered(stair, near, visits, charge);
     if (hidden === undefined) return undefined;
     if (!hidden) stairs.delete(key);
   }
