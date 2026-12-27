@@ -120,6 +120,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the window examples measure both DXF glazing lines and the wall gap separately. The projecting sill no longer inflates the width.
 - `batch --error-svg` still writes the error card but reports the broken input and exits 2. `compile --from-json --error-svg` can draw a card for invalid Plan JSON. PNG cards, streamed previews and PNG/PDF batches report missing glyphs. Separate storey exports identify the affected levels and oversized PNG exports suggest a width for the whole set.
 - `watch` rejects unknown formats and conflicting JSON streams before watching, and `--quiet` hides its banner. Rendering commands reject JSON and drawing output sharing stdout, including `/dev/stdout` and `/dev/fd/1`. Installer output and the `md -o -` summary go to stderr. Markdown image links escape spaces, parentheses and URL fragments in file names.
+- In the 3D preview, a void flush with a nonrectangular slab or finish keeps the surface and records the skipped cut. Crossing voids are reported and outside contact alone is ignored. Short windows leave glass between the rails, and the first of two overlapping roof windows takes the opening. Rectangular floors lift only above 100 mm² of overlap, with each warning giving the actual height difference.
+- GLB export tries local origins when single precision would flatten or reverse a face. All nodes except furniture share an origin across storeys. If every candidate loses faces, the exporter keeps the result with the fewest losses. `archlang3d build` warns with the count and `--strict` refuses the export. Large integer storey numbers use decimal digits in node keys and group names (RM9.644).
 
 ## [1.80.0] - 2026-12-27
 
