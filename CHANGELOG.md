@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Early guard reports name the PRs that introduced conflicting path spellings. A scan with merge conflicts still reports failures in other files and lists the files it could not judge. It cannot mark a previous failure as passing.
 - `sync:main --json` marks deleted import targets with `[deleted]`. `check:quick` also looks for tests that still import a deleted or renamed module or read a removed file.
+- In the repository only: `check:quick` gives calibrated source scans priority even below one second. The scanner limits stay at 36 files and 55 charged seconds.
 
 ## [1.80.0] - 2026-12-27
 

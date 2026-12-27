@@ -87,16 +87,25 @@ import { EXTS as SURFACE_EXTS } from "../scripts/gen-surface.js";
 import { INDEX_PATHSPECS } from "../scripts/gen-test-index.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const tracked = (): string[] =>
-  execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
+// The real checkout is read-only throughout these cases. Take its inventory once, after collection.
+let files: string[];
+beforeAll(() => {
+  files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  })
     .split("\n")
     .map((f) => f.trim().replace(/\\/g, "/"))
     .filter(Boolean);
+});
 type Pick = { file: string; secs?: number; why?: string; rule?: string };
 const files_ = (l: Pick[]): string[] => l.map((g) => g.file);
 
 describe("driftWanted", () => {
-  const artifacts = generatedArtifacts(ROOT);
+  let artifacts: Set<string>;
+  beforeAll(() => {
+    artifacts = generatedArtifacts(ROOT);
+  });
 
   it("runs for any change outside a test folder", () => {
     expect(driftWanted(["src/lint.ts"], artifacts)).toBe(true);
@@ -142,7 +151,10 @@ describe("driftWanted", () => {
 });
 
 describe("missingBuild", () => {
-  const dir = mkdtempSync(join(tmpdir(), "missing-build-"));
+  let dir: string;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "missing-build-"));
+  });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   it("names each exported type entry that is not on disk, once", () => {
@@ -1209,8 +1221,6 @@ describe("treeGuards: the scanners no import reaches", () => {
     expect(TREE_MAX_FILES).toBe(36);
   });
 
-  const files = tracked();
-
   it("finds a scan in a helper and leaves unrelated paths out of the source scan", () => {
     const scripts = files_(treeGuards(ROOT, ["scripts/gen-doors.ts"], files));
     expect(scripts).toContain("test/sync-main.test.ts");
@@ -1362,6 +1372,14 @@ describe("treeGuards: the scanners no import reaches", () => {
       expect(names(treeGuards(dir, ["src/x.ts"], all(), 3, 100))).toEqual(["a", "b", "c"]);
     });
 
+    it("keeps a dedicated scanner ahead of a free wider scan at the file ceiling", () => {
+      const pair = ["test/wide.test.ts", "test/f.test.ts"] as const;
+      const take = (secs: number) =>
+        names(treeGuards(dir, ["src/x.ts"], pair, 1, secs, { [pair[0]]: 0.9, [pair[1]]: 1 }));
+      expect(take(1)).toEqual(["f"]);
+      expect(take(0.9)).toEqual(["wide"]);
+    });
+
     it("costs a scanner with no record at a small default, not at infinity", () => {
       const got = treeGuards(dir, ["src/x.ts"], ["test/h.test.ts"]) as Pick[];
       expect(got.map((g) => g.secs)).toEqual([0.5]);
@@ -1377,8 +1395,6 @@ describe("treeGuards: the scanners no import reaches", () => {
 });
 
 describe("namedTests", () => {
-  const files = tracked();
-
   it("a rule module wakes the test named after it", () => {
     expect(files_(namedTests(["src/lint/rules/room-contents.ts"], files))).toContain("test/lint-room-contents.test.ts");
   });
@@ -1457,25 +1473,33 @@ describe("handTests: the expectations written by hand (RM9.573)", () => {
   });
 
   describe("on a temp tree", () => {
-    const dir = mkdtempSync(join(tmpdir(), "gate-hand-"));
+    let dir: string;
     afterAll(() => rmSync(dir, { recursive: true, force: true }));
-    mkdirSync(join(dir, "test"));
+    const pathOf = (name: string) => `test/${name}.test.ts`;
     const put = (name: string, text = "expect(1).toBe(1);") => {
-      const f = `test/${name}.test.ts`;
+      const f = pathOf(name);
       writeFileSync(join(dir, f), text);
       return f;
     };
-    // Written so this file does not read as a snapshot test itself.
-    const matcher = ["toMatch", "Snapshot"].join("");
-    const doors = put("doors");
-    const corner = put("door-corner");
-    const lint = put("lint-door");
-    const roof = put("roof");
-    const far = put("door-far");
-    const pinned = put("lint-door-pinned", `expect(h).toBe("${"a".repeat(64)}");`);
-    const snap = put("caption-page", `expect(svg).${matcher}();`);
-    const inline = put("words", `expect(() => f()).${matcher.replace("Match", "ThrowErrorMatchingInline")}();`);
+    const doors = pathOf("doors");
+    const corner = pathOf("door-corner");
+    const lint = pathOf("lint-door");
+    const roof = pathOf("roof");
+    const far = pathOf("door-far");
+    const pinned = pathOf("lint-door-pinned");
+    const snap = pathOf("caption-page");
+    const inline = pathOf("words");
     const all = [doors, corner, lint, roof, far, pinned, snap, inline];
+    beforeAll(() => {
+      dir = mkdtempSync(join(tmpdir(), "gate-hand-"));
+      mkdirSync(join(dir, "test"));
+      for (const f of [doors, corner, lint, roof, far]) writeFileSync(join(dir, f), "expect(1).toBe(1);");
+      // Written so this file does not read as a snapshot test itself.
+      const matcher = ["toMatch", "Snapshot"].join("");
+      writeFileSync(join(dir, pinned), `expect(h).toBe("${"a".repeat(64)}");`);
+      writeFileSync(join(dir, snap), `expect(svg).${matcher}();`);
+      writeFileSync(join(dir, inline), `expect(() => f()).${matcher.replace("Match", "ThrowErrorMatchingInline")}();`);
+    });
     const reached = all.filter((f) => f !== far);
     const secs = { [doors]: 9, [corner]: 5, [lint]: 1, [roof]: 2, [snap]: 1, [inline]: 2 };
     const hand = (changed: string[], related = reached): Hand[] => handTests(dir, changed, all, related, secs);
@@ -1599,15 +1623,20 @@ describe("handTests: the expectations written by hand (RM9.573)", () => {
   });
 
   const planOf = (changed: string[]) => {
-    const p = planTests({ ROOT, changed, files: tracked(), related: nearestTests(ROOT, changed) });
+    const p = planTests({ ROOT, changed, files, related: nearestTests(ROOT, changed) });
     return p as { picked: string[]; unrun: Hand[] };
   };
   /** A real change that went red outside the session: `run` are in the plan, `said` at least named as not run. */
-  it.each<[string, string[], { run: string[]; said?: string[] }]>([
+  it.each<[string, string[], { run: string[]; said?: string[] | RegExp }]>([
     [
       "#2405",
       ["src/elements/door.ts", "src/elements/window.ts", "src/elements/opening.ts", "src/fixable-codes.ts"],
       { run: ["test/doors.test.ts", "test/window-opening-fix-charge.test.ts", "test/fixable-codes.test.ts"] },
+    ],
+    [
+      "a families law helper",
+      ["test/helpers/new-families-law.ts"],
+      { run: ["test/new-families-byte-identity.test.ts"] },
     ],
     // The six a reviewer found by reading on 2026-12-25.
     ["a new import in ir.ts", ["src/ir.ts"], { run: ["test/compile-path-intent.test.ts"] }],
@@ -1654,7 +1683,7 @@ describe("handTests: the expectations written by hand (RM9.573)", () => {
       ["src/repair.ts", "src/lint/rules/room-contents.ts", "src/geometry/joinery.ts"],
       {
         run: ["test/repair.test.ts"],
-        said: tracked().filter((f) => /^test\/(?:.*-)?repair(?:-.*)?\.test\.ts$/.test(f)),
+        said: /^test\/(?:.*-)?repair(?:-.*)?\.test\.ts$/,
       },
     ],
   ])(
@@ -1664,13 +1693,15 @@ describe("handTests: the expectations written by hand (RM9.573)", () => {
       const p = planOf(changed);
       expect(run.filter((f) => !p.picked.includes(f))).toEqual([]);
       const heard = new Set([...p.picked, ...names(p.unrun)]);
-      expect(said.filter((f) => !heard.has(f))).toEqual([]);
+      const expected = said instanceof RegExp ? files.filter((f) => said.test(f)) : said;
+      if (said instanceof RegExp) expect(expected.length).toBeGreaterThan(0);
+      expect(expected.filter((f) => !heard.has(f))).toEqual([]);
     },
     30_000,
   );
 
   it("in a change as wide as an integration branch, every module still runs a test of its own name", () => {
-    const modules = tracked().filter((f) => /^src\/.*\.ts$/.test(f));
+    const modules = files.filter((f) => /^src\/.*\.ts$/.test(f));
     const changed = [...new Set(["src/impact.ts", ...modules.filter((_, i) => i % 4 === 0)])];
     const p = planOf(changed);
     const reach = nearestTests(ROOT, changed) as string[];
@@ -1750,8 +1781,12 @@ describe("corpusPins", () => {
     "test/block-stair-frames.test.ts",
     "test/plan-json-dropped.test.ts",
   ];
-  const cheap = Array.from({ length: 4000 }, (_, i) => ({ file: `test/cheap-${i}.test.ts`, pins: true }));
-  const prices = Object.fromEntries(cheap.map(({ file }) => [file, 0.1]));
+  let cheap: { file: string; pins: boolean }[];
+  let prices: Record<string, number>;
+  beforeAll(() => {
+    cheap = Array.from({ length: 4000 }, (_, i) => ({ file: `test/cheap-${i}.test.ts`, pins: true }));
+    prices = Object.fromEntries(cheap.map(({ file }) => [file, 0.1]));
+  });
   for (const file of surfaces) {
     it(`keeps ${file} ahead of cheaper pins, only when reached and within budget`, () => {
       const all = [...cheap, { file, pins: true }];
@@ -1765,7 +1800,6 @@ describe("corpusPins", () => {
   }
 
   it("the real lint change reaches each surface and the clause-order change reaches its law", () => {
-    const files = tracked();
     const guards = scanningGuards(ROOT, ["examples"], files);
     const pins = new Set(files_(guards.filter((g: { pins: boolean }) => g.pins)));
     for (const file of PIN_SURFACES.keys()) expect(pins.has(file), file).toBe(true);
@@ -1783,7 +1817,7 @@ describe("corpusPins", () => {
   }, 30_000);
 
   it("finds keep-digests among the example pins of the real tree", () => {
-    const keep = scanningGuards(ROOT, ["examples"], tracked()).filter(
+    const keep = scanningGuards(ROOT, ["examples"], files).filter(
       (g: { file: string }) => g.file === "test/keep-digests.test.ts",
     );
     expect(keep).toHaveLength(1);
@@ -1809,7 +1843,6 @@ describe("nodeMeets, and the playground's own range (RM9.602)", () => {
 
 describe("pins3d: the 3D package's pins, for a change to the core's geometry (RM9.602)", () => {
   type Pins = { take: Pick[]; cut: Pick[] };
-  const files = tracked();
   const of = (
     changed: string[],
     durations: Record<string, number> = {},
@@ -1975,7 +2008,6 @@ describe("scanningGuards (moved from check-quick.mjs, behaviour unchanged)", () 
 });
 
 describe("planTests: what the gate runs for a change set", () => {
-  const files = tracked();
   const plan = (changed: string[], related: string[], extra: Record<string, unknown> = {}) =>
     planTests({ ROOT, changed, files, related, ...extra }) as {
       own: string[];
@@ -1995,7 +2027,9 @@ describe("planTests: what the gate runs for a change set", () => {
 
   it("selects the three scanners CI has failed on, by their rule", () => {
     const rule = (changed: string[], file: string) => plan(changed, []).extras.find((e) => e.file === file)?.rule;
-    expect(rule(["test/cache.test.ts"], "test/no-cli-spawn.test.ts")).toBe("treeGuards");
+    const testOnly = plan(["test/cache.test.ts"], []);
+    expect(testOnly.extras.find((e) => e.file === "test/no-cli-spawn.test.ts")?.rule).toBe("treeGuards");
+    expect(testOnly.picked).not.toContain("test/new-families-byte-identity.test.ts");
     expect(rule(["src/cli/commands-analyze.ts"], "test/lint-provenance.test.ts")).toBe("treeGuards");
     expect(rule(["scripts/gen-module-map.ts"], "test/no-replace-chain-escapers.test.ts")).toBe("treeGuards");
     expect(rule(["src/lint/rules/room-contents.ts"], "test/lint-room-contents.test.ts")).toBe("namedTests");
@@ -2063,7 +2097,7 @@ describe("planTests: what the gate runs for a change set", () => {
     ];
     const p = plan(
       changed,
-      tracked().filter((f) => /^test\/.*\.test\.ts$/.test(f)),
+      files.filter((f) => /^test\/.*\.test\.ts$/.test(f)),
     );
     const by = (rule: string) => p.extras.filter((e) => e.rule === rule);
     expect(by("treeGuards").length).toBeLessThanOrEqual(TREE_MAX_FILES);
@@ -2257,6 +2291,7 @@ describe("planTests: what the gate runs for a change set", () => {
       ["packages/archlang-3d/README.md"],
       ["packages/archlang-3d/test/site-ground.test.ts"],
       ["playground/src/compiler.ts"],
+      ["examples/studio.arch"],
       ["docs-site/agents.md"],
       ["docs/agents/commands.md"],
       [".claude/commands/release-check.md"],
@@ -2302,7 +2337,7 @@ describe("planTests: what the gate runs for a change set", () => {
         "test/opaque-literal-guard.test.ts",
       ]);
       expect([OPAQUE_GUARD, DOCS_FLAGS, FIX_TEXTS].sort()).toEqual([...TEXT_GUARDS].sort());
-      for (const f of TEXT_GUARDS) expect(tracked()).toContain(f);
+      for (const f of TEXT_GUARDS) expect(files).toContain(f);
     }, 30_000);
 
     it("lint-fix-texts: every error-catalogue file and the fix producers (the catalogue wakes the opaque guard too, RR.16 (5))", () => {
@@ -2494,7 +2529,7 @@ describe("planTests: what the gate runs for a change set", () => {
 // The table counts each file's import and collect time, so a file costs more seconds than the test-time
 // table gave it, and the next refresh moves every row by run-to-run noise (runners differ by up to 1.3x).
 // The budgets were rescaled so the gate still picks what the test-time table's 15 / 10 / 5 s picked
-// (`BUDGET_PICKS`); these pin those picks on a table and on one 1.3 times costlier.
+// (`BUDGET_PICKS`). Sweep scanner prices in hundredths as the picks can change between endpoints.
 //
 // The table is a FROZEN copy, not the live tree: every source-tree scanner (its roots and seconds), every
 // test named after the `BUDGET_PICKS` modules, and every corpus pin `src/lint.ts` reaches, taken from
@@ -2640,8 +2675,6 @@ const FROZEN_PINS: [string, number | null][] = [
 describe("the picks survive a table 1.3 times costlier (a frozen table and file list)", () => {
   const T = (n: string) => (n.includes("/") ? n : `test/${n}.test.ts`);
   const frozen: Record<string, number> = {};
-  for (const [n, , s] of FROZEN_SCANNERS) if (s !== null) frozen[T(n)] = s;
-  for (const [n, s] of [...FROZEN_NAMED, ...FROZEN_PINS]) if (s !== null) frozen[T(n)] = s;
   const scaled = (k: number) =>
     Object.fromEntries(Object.entries(frozen).map(([f, s]) => [f, Math.round(s * k * 10) / 10])) as Record<
       string,
@@ -2651,6 +2684,8 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
   let dir = "";
   const files = FROZEN_SCANNERS.map(([n]) => T(n));
   beforeAll(() => {
+    for (const [n, , s] of FROZEN_SCANNERS) if (s !== null) frozen[T(n)] = s;
+    for (const [n, s] of [...FROZEN_NAMED, ...FROZEN_PINS]) if (s !== null) frozen[T(n)] = s;
     dir = mkdtempSync(join(tmpdir(), "gate-frozen-"));
     mkdirSync(join(dir, "test"), { recursive: true });
     for (const [n, roots] of FROZEN_SCANNERS) {
@@ -2668,7 +2703,7 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
   });
   // Independent expectations for the historical calibration, including roots no longer
   // offered by today's tree. A removed production pick must still fail the equality check.
-  const SCANNERS: [string, string[], string[]][] = [
+  const SCANNERS: [string, string[], string[], Record<string, number>?][] = [
     [
       "src/",
       ["src/lint.ts"],
@@ -2702,9 +2737,11 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
         "lint-provenance",
         "vocabulary-equivalence",
         "no-clock-assertions",
+        "dataset",
         "docs-fences",
         "no-replace-chain-escapers",
       ],
+      { dataset: 1.26 },
     ],
   ];
   const NAMED: [string, string][] = [
@@ -2737,7 +2774,7 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
     budgetMisses({ ROOT: dir, files: [...files, ...named], durations, related, exampleGuards: pinGuards });
 
   it("the raised budgets keep their values: the real table needs them, the frozen one does not show it", () => {
-    expect([NAMED_MAX_SECS, PIN_SECS]).toEqual([50, 35]);
+    expect([TREE_FREE_SECS, TREE_MAX_SECS, NAMED_MAX_SECS, PIN_SECS]).toEqual([1, 55, 50, 35]);
   });
 
   it("compares the refresh picks to independent expectations, including every trigger", () => {
@@ -2755,16 +2792,20 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
     expect(PINS_3D).not.toBe(BUDGET_PICKS.pins3d);
   });
 
-  it("budgetMisses (the refresh's live check) finds nothing on the frozen table, at either scale", () => {
+  it("budgetMisses (the refresh's live check) finds nothing on the frozen table at any scale", () => {
     expect(BUDGET_SCALES).toEqual([1, 1.3]);
     expect(misses(frozen)).toEqual([]);
   });
 
   it("budgetMisses names each pick a costlier table cuts, with its budget, and skips one the tree lacks", () => {
     const got = misses({ ...frozen, [T("dataset")]: 40, [T("keep-digests")]: 25, [T("lint-room-contents")]: 40 });
-    expect(got).toContain(
-      `x1: test/dataset.test.ts, a scanner the src/ change set wakes, no longer fits TREE_MAX_SECS (${TREE_MAX_SECS} s) within TREE_MAX_FILES (${TREE_MAX_FILES})`,
-    );
+    const cut = (trigger: string, scales: string) =>
+      `${scales}: test/dataset.test.ts, a scanner the ${trigger} change set wakes, no longer fits TREE_MAX_SECS (55 s) within TREE_MAX_FILES (36)`;
+    expect(got.filter((m) => m.includes("test/dataset.test.ts"))).toEqual([
+      cut("src/", "x1–x1.3"),
+      cut("eval/", "x1.26–x1.3"),
+      cut("five-tree", "x1–x1.26"),
+    ]);
     expect(got).toContain(
       `x1: test/keep-digests.test.ts, a corpus pin a src/lint.ts change reaches, no longer fits PIN_SECS (${PIN_SECS} s)`,
     );
@@ -2786,19 +2827,134 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
     expect(at(1.9)).toContain(`x1.3: the always-run guards cost 12.5 s, over ALWAYS_MAX_SECS (${ALWAYS_MAX_SECS} s)`);
   });
 
-  for (const k of BUDGET_SCALES as number[]) {
-    it(`x${k}: every sub-second scanner, and the 1-s scanners each change set picked`, () => {
+  it("the refresh reports uncalibrated losses and the exemption without failing required picks", () => {
+    const repo = mkdtempSync(join(dir, "refresh-"));
+    gitIn(repo)("init", "-q");
+    mkdirSync(join(repo, "test"));
+    for (const f of files) copyFileSync(join(dir, f), join(repo, f));
+    // Changing every path wakes test/ and packages/ together. The extra scan takes
+    // the total from 51.6 s at 1x to over 55 s at 1.07x, before the eval/ loss.
+    mkdirSync(join(repo, "packages"));
+    writeFileSync(join(repo, "packages/x.ts"), "");
+    writeFileSync(join(repo, T("package-scan")), 'readdirSync("packages").map(f => readFileSync(f));');
+    writeFileSync(join(repo, "test/.durations.json"), JSON.stringify({ ...frozen, [T("package-scan")]: 29.5 }));
+    const out = execFileSync(process.execPath, [join(ROOT, "scripts/gen-test-durations.mjs"), "--check"], {
+      cwd: repo,
+      encoding: "utf8",
+    });
+    expect(out).toContain("budget exemption: five-tree test/dataset.test.ts at x1.27–x1.3 (required through x1.26)");
+    expect(out.split("\n").filter((line) => line.startsWith("budget info: "))).toEqual([
+      "budget info: eval/ test/new-families-byte-identity.test.ts picked at x1, omitted at x1.27–x1.3",
+      "budget info: five-tree test/explain.test.ts picked at x1, omitted at x1.24–x1.3",
+      "budget info: all-paths test/new-families-byte-identity.test.ts picked at x1, omitted at x1.07–x1.3",
+    ]);
+    expect(out).toContain("budget check: all required picks fit at their checked scales");
+    expect(out).not.toContain("every BUDGET_PICKS pick fits");
+  }, 30_000);
+
+  describe("more candidates than file slots", () => {
+    const crowd = Array.from({ length: TREE_MAX_FILES }, (_, i) => T(`cheap-${i}`)).sort();
+    beforeAll(() => {
+      for (const f of crowd) writeFileSync(join(dir, f), 'readdirSync("src").map(f => readFileSync(f));');
+    });
+
+    it("keeps pure-guard on both sides of 1 s and releases its slot only when over budget", () => {
+      const dedicated = T("pure-guard");
+      const take = (secs: number) =>
+        files_(
+          treeGuards(dir, ["src/x.ts"], [...crowd, dedicated], TREE_MAX_FILES, TREE_MAX_SECS, { [dedicated]: secs }),
+        );
+      for (const s of [0.9, 1, 55]) expect(take(s), String(s)).toEqual([...crowd.slice(0, -1), dedicated]);
+      expect(take(55.1)).toEqual(crowd);
+    });
+
+    it("protects the whole calibrated group, including free multi-tree scans, even with no seconds left", () => {
+      const calibrated = [...new Set(SCANNERS.flatMap(([, , want]) => want.map(T)))];
+      const prices = Object.fromEntries(calibrated.map((f) => [f, 0.9]));
+      const changed = SCANNERS.find(([name]) => name === "five-tree")![1];
+      const got = files_(treeGuards(dir, changed, [...crowd, ...calibrated], TREE_MAX_FILES, 0, prices));
+      expect(got).toContain(T("no-replace-chain-escapers"));
+      expect(got).toContain(T("no-cli-spawn"));
+      expect(got.sort()).toEqual([...calibrated, ...crowd.slice(0, -calibrated.length)].sort());
+    });
+
+    it("keeps gaps in a file's loss ranges when a released slot changes hands", () => {
+      const small = T("sheet-text");
+      const large = T("pure-guard");
+      const estimated = crowd.at(-2)!;
+      const measured = crowd.at(-1)!;
+      const candidates = [...crowd, small, large];
+      const prices = {
+        ...Object.fromEntries(crowd.slice(0, -2).map((f) => [f, 0.1])),
+        [measured]: 0.4,
+        [small]: 2,
+        [large]: 50,
+      };
+      // At 1.06x the two paid scans reach 55.1 s. At 1.13x the 0.4 s file rounds to
+      // the unrecorded file's 0.5 s, so the earlier name takes the released slot.
+      for (let i = 100; i <= 130; i++) {
+        const d = Object.fromEntries(Object.entries(prices).map(([f, secs]) => [f, Math.round((secs * i) / 10) / 10]));
+        const got = files_(treeGuards(dir, ["src/x.ts"], candidates, TREE_MAX_FILES, TREE_MAX_SECS, d));
+        const lost = i < 106 ? [estimated, measured] : [i < 113 ? estimated : measured, large];
+        expect(
+          candidates.filter((f) => !got.includes(f)),
+          String(i),
+        ).toEqual(lost);
+      }
+      const cuts = budgetMisses({ ROOT: dir, files: candidates, durations: prices, related: [], exampleGuards: [] });
+      expect(cuts).toEqual(
+        ["src/", "five-tree"].flatMap((trigger) => [
+          `x1–x1.12: ${estimated}, a sub-second scanner the ${trigger} change set wakes, is cut`,
+          `x1–x1.05, x1.13–x1.3: ${measured}, a sub-second scanner the ${trigger} change set wakes, is cut`,
+          `x1.06–x1.3: ${large}, a scanner the ${trigger} change set wakes, no longer fits TREE_MAX_SECS (55 s) within TREE_MAX_FILES (36)`,
+        ]),
+      );
+    });
+  });
+
+  // First hundredth at which each loss persists. Include uncalibrated scans and those crossing 1 s.
+  const drops: Record<string, Record<string, number>> = {
+    "src/": { "new-families-byte-identity": 100 },
+    "test/": {},
+    "eval/": { "new-families-byte-identity": 127 },
+    "five-tree": { "new-families-byte-identity": 100, explain: 124, dataset: 127 },
+  };
+  for (let i = 100; i <= 130; i++) {
+    const k = i / 100;
+    it(`x${k}: exact scanner selection for each change set, including every loss`, () => {
       const d = scaled(k);
       for (const [name, changed, want] of SCANNERS) {
         const got = scanners(changed, d);
-        expect(got, name).toEqual(expect.arrayContaining(want.map(T)));
-        // Free of the budget: no sub-second scanner is ever cut below the ceiling on files.
-        const all = treeGuards(dir, changed, files, 1000, 0, d) as Pick[];
-        expect(all.length, name).toBeGreaterThan(0);
-        if (all.length <= TREE_MAX_FILES) for (const g of all) expect(got, `${name}: ${g.file}`).toContain(g.file);
+        // Sum in integer tenths independently. Above 55 s the largest calibrated scan gives way.
+        const costs = want.map((n) => Math.round(d[T(n)]! * 10));
+        const tenths = costs.reduce((sum, t) => sum + (t >= 10 ? t : 0), 0);
+        const overflow = name === "five-tree" && i >= 127;
+        expect(tenths > 550, name).toBe(overflow);
+        if (overflow) expect(got).not.toContain(T("dataset"));
+        expect(got, name).toEqual(expect.arrayContaining(want.filter((n) => !overflow || n !== "dataset").map(T)));
+        // Derive every candidate from the frozen roots, independently of discovery and ranking.
+        const offered = FROZEN_SCANNERS.filter(
+          ([n, roots]) =>
+            n !== "no-duplicate-helpers" && // always run, outside the scanner cap
+            roots.some((root) => changed.some((f) => f.startsWith(`${root}/`))),
+        );
+        const candidates = offered.map(([n]) => T(n));
+        const lost = Object.entries(drops[name]!)
+          .filter(([, first]) => i >= first)
+          .map(([n]) => T(n));
+        expect(candidates.filter((f) => !got.includes(f)).sort(), name).toEqual(lost.sort());
+        expect(got.slice().sort(), name).toEqual(candidates.filter((f) => !lost.includes(f)).sort());
+        const free = candidates.filter((f) => (d[f] ?? 0.5) < 1);
+        expect(free.length, name).toBeGreaterThan(0);
+        expect(got, name).toEqual(expect.arrayContaining(free));
+        if (BUDGET_SCALES.includes(k)) {
+          const all = treeGuards(dir, changed, files, 1000, 0, d) as Pick[];
+          expect(files_(all).sort(), name).toEqual(free.sort());
+        }
       }
     });
 
+    if (!BUDGET_SCALES.includes(k)) continue;
     it(`x${k}: the named tests and the corpus pins`, () => {
       const d = scaled(k);
       for (const [mod, test] of NAMED) expect(files_(namedTests([mod], named, d)), mod).toContain(T(test));
