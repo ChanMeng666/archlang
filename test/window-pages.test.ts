@@ -76,6 +76,18 @@ describe("host navigation on the three drawings of RM9.372 (RM9.373)", () => {
   });
 
   it.each([
+    ["transparent outline", "<rect ", '<rect stroke-opacity="0" '],
+    ["invisible dashes", "<rect ", '<rect stroke-dasharray="0 100000" '],
+    ["extra viewport attribute", "<svg ", '<svg data-extra="1" '],
+    ["image href alias", "<image ", '<image xlink:href="#elsewhere" '],
+    ["frame with image attribute", "<rect ", '<rect href="#A201" '],
+    ["image with frame attribute", "<image ", '<image id="other" '],
+    ["viewport with a coordinate in place of its role", 'role="img"', 'x="0"'],
+  ])("rejects a drawing override: %s", async (_fault, from, to) => {
+    await expect(inspectPages(edit(from, to), drawings)).rejects.toThrow("Unsupported page override");
+  });
+
+  it.each([
     ["half-size SVG", "svg{width:50%}"],
     ["invisible target", "rect{display:none}"],
     ["hidden printed index", "@media print{nav{display:none}}"],
@@ -137,6 +149,10 @@ describe("host navigation on the three drawings of RM9.372 (RM9.373)", () => {
     await expect(
       inspectPages(paper.replace("<nav ", '<nav aria-hidden="false" '), drawings, true),
     ).resolves.toMatchObject({ paper: true, jumps: [] });
+    // No fragment lookup on paper. Replacing an id keeps the attribute count unchanged.
+    await expect(inspectPages(paper.replace('id="W01-A601"', 'stroke-opacity="0"'), drawings, true)).rejects.toThrow(
+      "Unsupported page override",
+    );
     const firstNav = paper.slice(paper.indexOf("<nav "), paper.indexOf("</nav>") + "</nav>".length);
     await expect(inspectPages(paper.replace(firstNav, ""), drawings, true)).rejects.toThrow("sheet tabs");
     await expect(inspectPages(paper.replace(firstNav, `<header>${firstNav}</header>`), drawings, true)).rejects.toThrow(

@@ -217,6 +217,14 @@ const order = {
 } satisfies Record<string, { name: string; scale: string; crop: Box; mmPerUnit: number }>;
 type NumberOnSheet = keyof typeof order;
 
+// Each sheet has a viewport, an image and a frame in the HTML DOM. The embedded
+// drawing is checked separately against the original SVG before parsing it.
+const drawingAttributes = {
+  svg: new Set(["width", "height", "viewBox", "overflow", "role", "aria-label"]),
+  image: new Set(["x", "y", "width", "height", "href"]),
+  rect: new Set(["id", "x", "y", "width", "height"]),
+};
+
 function readPage(article: Element, heading: Element, number: NumberOnSheet, subject: Subject, parser: DOMParser) {
   const spec = order[number];
   requireThat(heading.textContent === `${number} ${spec.name} · ${spec.scale} · mm`, "Wrong sheet title or scale");
@@ -289,16 +297,22 @@ export async function inspectPages(html: string, v: Views, paper = false) {
       style.parentElement === doc.head && style.attributes.length === 0 && style.textContent === expectedStyle,
       "Unexpected stylesheet",
     );
-    // A closed popover hides its subtree. SVG conditional processing can suppress an
-    // otherwise intact image or frame based on the viewer's language or capabilities.
     requireThat(
       !doc.querySelector(
-        'base, script, link, [hidden], [popover], [inert], [aria-hidden="true" i], [target], [download], ' +
-          "[style], [transform], [display], [visibility], [opacity], [clip], [clip-path], [mask], [filter], " +
-          "[systemLanguage], [requiredExtensions], [requiredFeatures]",
+        'base, script, link, [hidden], [popover], [inert], [aria-hidden="true" i], [target], [download], [style]',
       ),
       "Unsupported page override",
     );
+    for (const [tag, allowed] of Object.entries(drawingAttributes)) {
+      const elements = doc.querySelectorAll(tag);
+      requireThat(elements.length === 3, "Unexpected drawing layers");
+      elements.forEach((element) => {
+        requireThat(
+          element.attributes.length <= allowed.size && element.getAttributeNames().every((name) => allowed.has(name)),
+          "Unsupported page override",
+        );
+      });
+    }
     const articles = Array.from(doc.querySelectorAll("article"));
     requireThat(articles.length === 3 && articles.every((a) => a.parentElement === doc.body), "Expected three pages");
     const headings = articles.map((a) => soleChild(a, "h2", "sheet heading"));
