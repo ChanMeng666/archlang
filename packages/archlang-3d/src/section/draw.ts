@@ -122,16 +122,18 @@ export const MAX_VIEW_LOOKS = 2_000_000;
 /** Name up to two substantial contributors. Never echo a plan's names or list its parts. */
 export function sizeAdvice(costs: ViewCosts, count: number): string {
   const tips = {
-    stair: "Stairs split the view into height bands. Try a cut that leaves fewer flights in view.",
-    fence: "Fences add overlapping faces. Try a shorter fence or align it with the view.",
+    stair: "Stairs split the view into height bands. Try looking along a flight.",
+    fence: "Fences can add many overlapping faces. Try a shorter fence or align it with the view.",
     wall: "Walls add face and height changes. Try fewer walls or fewer different wall heights.",
     roof: "Roofs add faces. Try fewer roofs or simpler outlines.",
   };
   const largest = (Object.keys(tips) as Array<keyof typeof tips>)
     .filter((k) => (costs[k] ?? 0) * 10 >= count)
-    .sort((a,b) => (costs[b] ?? 0) - (costs[a] ?? 0))
-    .slice(0,2);
-  return largest.length ? largest.map((k) => tips[k]).join(" ") : "Fewer walls, or fewer different heights, make it smaller";
+    .sort((a, b) => (costs[b] ?? 0) - (costs[a] ?? 0))
+    .slice(0, 2);
+  return largest.length
+    ? largest.map((k) => tips[k]).join(" ")
+    : "Fewer walls, or fewer different heights, make it smaller";
 }
 
 const MM = 1000;

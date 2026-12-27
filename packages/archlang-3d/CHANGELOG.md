@@ -12,6 +12,10 @@
   they contain just a hidden roof, including when the number is out of range.
   Both commands still count levels with visible nodes from the lowest, even with `view --roof`.
   The combined GLB keeps those roofs.
+- The house with a stair behind the walls and an angled picket fence in [#2545](https://github.com/ChanMeng666/archlang/issues/2545)
+  now draws from both east and west. Sections through the flight can also fit within the same drawing limit
+  by reusing the parts outside the stair's sweep. When a view still exceeds the limit, the message can
+  point to the largest contributors and suggest what to simplify.
 
 ## [0.18.0] - 2026-12-27
 

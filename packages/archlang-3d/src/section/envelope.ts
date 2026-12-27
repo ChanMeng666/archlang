@@ -334,7 +334,12 @@ export function account(costs: ViewCosts | undefined, kind: NodeKind | undefined
  * in every height of its solid, and each breakpoint once a band. No cell is made without one, so it bounds the
  * cells too; and it is counted before the first band is worked out.
  */
-export function viewLooks(solids: readonly Solid[], view: View, limit = Number.POSITIVE_INFINITY, costs?: ViewCosts): number {
+export function viewLooks(
+  solids: readonly Solid[],
+  view: View,
+  limit = Number.POSITIVE_INFINITY,
+  costs?: ViewCosts,
+): number {
   if (solids.some(leans)) return footedLooks(solids, view, limit, undefined, costs);
   const { all, faces, cuts, grid, zs } = prepare(solids, view);
   let looks = Math.max(0, zs.length - 1) * grid.length;

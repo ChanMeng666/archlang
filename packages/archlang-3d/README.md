@@ -134,6 +134,11 @@ show it where the plan writes `ground <mm>`: they do not draw a `terrain`, and w
 level ground at the ground floor. Where the foot stands over the steps of a deck there is no plinth and no row: draw
 the stair's foot clear of the steps, or on the deck.
 
+A section or elevation can skip a stair fully hidden behind walls, slab edges or window glass.
+These drawings show glass as opaque. A cut through the stair still shows the steps. If the drawing
+exceeds its work limit, the message can suggest which parts to simplify. For example, a shorter
+picket fence can help when many pickets overlap in the view.
+
 Pitched roofs are drawn at an assumed thickness of 150 mm, taken upright, and the walls and posts under one go up
 to it; the sheet says so. Drawn with them are the boards that close a dormer's sides, the sloping edge of a floor
 slab under a roof, and the frame and glass of a roof window, cut or seen as a wall's window is. A section also draws

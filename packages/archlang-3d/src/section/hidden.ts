@@ -46,12 +46,7 @@ function covered(stair: Projection, faces: readonly Projection[], charge: Charge
  * stair. A stair touching or crossing the plane, or sharing volume with another slope, stays.
  * No new ledger entry: nothing was visible. Count and draw use the same test and the same solids.
  */
-export function hideStairs(
-  solids: readonly Solid[],
-  view: View,
-  left: LeftOut,
-  charge: Charge,
-): number[] | undefined {
+export function hideStairs(solids: readonly Solid[], view: View, left: LeftOut, charge: Charge): number[] | undefined {
   const marks: number[] = [];
   if (!left.hasStair) return marks;
   if (!charge(solids.length + left.crossed.length)) return undefined;
@@ -77,7 +72,8 @@ export function hideStairs(
       stair.z1 = Math.max(stair.z1, z1);
       stairs.set(s.key, stair);
     } else if (
-      !leans(s) && s.whole === undefined &&
+      !leans(s) &&
+      s.whole === undefined &&
       (kind === "wall" || kind === "slab" || (kind === "window" && s.key.endsWith(":glass")))
     ) {
       // Only the outer ring is needed. Its actual edges survive holes, unlike a filled bounding box.
@@ -97,7 +93,7 @@ export function hideStairs(
     stairs.delete(b.key);
   }
   if (!charge(stairs.size + faces.length)) return undefined;
-  faces.sort((a,b) => a.u0 - b.u0 || b.u1 - a.u1 || b.z1 - a.z1 || a.z0 - b.z0 || a.depth - b.depth);
+  faces.sort((a, b) => a.u0 - b.u0 || b.u1 - a.u1 || b.z1 - a.z1 || a.z0 - b.z0 || a.depth - b.depth);
   for (const [key, stair] of stairs) {
     const hidden = (view.kind !== "section" || stair.depth > 0) && covered(stair, faces, charge);
     if (hidden === undefined) return undefined;
