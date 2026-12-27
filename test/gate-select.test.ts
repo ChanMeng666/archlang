@@ -2720,14 +2720,13 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
 
   it("budgetMisses names each pick a costlier table cuts, with its budget, and skips one the tree lacks", () => {
     const got = misses({ ...frozen, [T("dataset")]: 40, [T("keep-digests")]: 25, [T("lint-room-contents")]: 40 });
-    expect(got).toContain(
-      `x1: test/dataset.test.ts, a scanner the src/ change set wakes, no longer fits TREE_MAX_SECS (${TREE_MAX_SECS} s) within TREE_MAX_FILES (${TREE_MAX_FILES})`,
-    );
-    for (const k of [1, 1.24, 1.25, 1.26]) {
-      expect(got).toContain(
-        `x${k}: test/dataset.test.ts, a scanner the five-tree change set wakes, no longer fits TREE_MAX_SECS (55 s) within TREE_MAX_FILES (36)`,
-      );
-    }
+    const cut = (trigger: string, scales: string) =>
+      `${scales}: test/dataset.test.ts, a scanner the ${trigger} change set wakes, no longer fits TREE_MAX_SECS (55 s) within TREE_MAX_FILES (36)`;
+    expect(got.filter((m) => m.includes("test/dataset.test.ts"))).toEqual([
+      cut("src/", "x1–x1.3"),
+      cut("eval/", "x1.26–x1.3"),
+      cut("five-tree", "x1–x1.26"),
+    ]);
     expect(got).toContain(
       `x1: test/keep-digests.test.ts, a corpus pin a src/lint.ts change reaches, no longer fits PIN_SECS (${PIN_SECS} s)`,
     );
@@ -2749,21 +2748,91 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
     expect(at(1.9)).toContain(`x1.3: the always-run guards cost 12.5 s, over ALWAYS_MAX_SECS (${ALWAYS_MAX_SECS} s)`);
   });
 
-  it("keeps paid calibrated scans when free scans fill all 36 slots, without spending past 55 s", () => {
-    const crowd = Array.from({ length: TREE_MAX_FILES }, (_, i) => T(`cheap-${i}`));
-    for (const f of crowd) writeFileSync(join(dir, f), 'readdirSync("src").map(f => readFileSync(f));');
-    const dedicated = T("pure-guard");
-    const take = (secs: number) =>
-      files_(
-        treeGuards(dir, ["src/x.ts"], [...crowd, dedicated], TREE_MAX_FILES, TREE_MAX_SECS, { [dedicated]: secs }),
+  it("the refresh command names the scale exemption even when all required picks fit", () => {
+    const repo = mkdtempSync(join(dir, "refresh-"));
+    gitIn(repo)("init", "-q");
+    mkdirSync(join(repo, "test"));
+    for (const f of files) copyFileSync(join(dir, f), join(repo, f));
+    writeFileSync(join(repo, "test/.durations.json"), JSON.stringify(frozen));
+    const out = execFileSync(process.execPath, [join(ROOT, "scripts/gen-test-durations.mjs"), "--check"], {
+      cwd: repo,
+      encoding: "utf8",
+    });
+    expect(out).toContain("budget exemption: five-tree test/dataset.test.ts at x1.27–x1.3 (required through x1.26)");
+    expect(out).toContain("budget check: all required picks fit at their checked scales");
+    expect(out).not.toContain("every BUDGET_PICKS pick fits");
+  }, 5_000);
+
+  describe("more candidates than file slots", () => {
+    const crowd = Array.from({ length: TREE_MAX_FILES }, (_, i) => T(`cheap-${i}`)).sort();
+    beforeAll(() => {
+      for (const f of crowd) writeFileSync(join(dir, f), 'readdirSync("src").map(f => readFileSync(f));');
+    });
+
+    it("keeps pure-guard on both sides of 1 s and releases its slot only when over budget", () => {
+      const dedicated = T("pure-guard");
+      const take = (secs: number) =>
+        files_(
+          treeGuards(dir, ["src/x.ts"], [...crowd, dedicated], TREE_MAX_FILES, TREE_MAX_SECS, { [dedicated]: secs }),
+        );
+      for (const s of [0.9, 1, 55]) expect(take(s), String(s)).toEqual([...crowd.slice(0, -1), dedicated]);
+      expect(take(55.1)).toEqual(crowd);
+    });
+
+    it("protects the whole calibrated group, including free multi-tree scans, even with no seconds left", () => {
+      const calibrated = [...new Set(SCANNERS.flatMap(([, , want]) => want.map(T)))];
+      const prices = Object.fromEntries(calibrated.map((f) => [f, 0.9]));
+      const changed = SCANNERS.find(([name]) => name === "five-tree")![1];
+      const got = files_(treeGuards(dir, changed, [...crowd, ...calibrated], TREE_MAX_FILES, 0, prices));
+      expect(got).toContain(T("no-replace-chain-escapers"));
+      expect(got).toContain(T("no-cli-spawn"));
+      expect(got.sort()).toEqual([...calibrated, ...crowd.slice(0, -calibrated.length)].sort());
+    });
+
+    it("keeps gaps in a file's loss ranges when a released slot changes hands", () => {
+      const small = T("sheet-text");
+      const large = T("pure-guard");
+      const estimated = crowd.at(-2)!;
+      const measured = crowd.at(-1)!;
+      const candidates = [...crowd, small, large];
+      const prices = {
+        ...Object.fromEntries(crowd.slice(0, -2).map((f) => [f, 0.1])),
+        [measured]: 0.4,
+        [small]: 2,
+        [large]: 50,
+      };
+      // At 1.06x the two paid scans reach 55.1 s. At 1.13x the 0.4 s file rounds to
+      // the unrecorded file's 0.5 s, so the earlier name takes the released slot.
+      for (let i = 100; i <= 130; i++) {
+        const d = Object.fromEntries(Object.entries(prices).map(([f, secs]) => [f, Math.round((secs * i) / 10) / 10]));
+        const got = files_(treeGuards(dir, ["src/x.ts"], candidates, TREE_MAX_FILES, TREE_MAX_SECS, d));
+        const lost = i < 106 ? [estimated, measured] : [i < 113 ? estimated : measured, large];
+        expect(
+          candidates.filter((f) => !got.includes(f)),
+          String(i),
+        ).toEqual(lost);
+      }
+      const cuts = budgetMisses({ ROOT: dir, files: candidates, durations: prices, related: [], exampleGuards: [] });
+      expect(cuts).toEqual(
+        ["src/", "five-tree"].flatMap((trigger) => [
+          `x1–x1.12: ${estimated}, a sub-second scanner the ${trigger} change set wakes, is cut`,
+          `x1–x1.05, x1.13–x1.3: ${measured}, a sub-second scanner the ${trigger} change set wakes, is cut`,
+          `x1.06–x1.3: ${large}, a scanner the ${trigger} change set wakes, no longer fits TREE_MAX_SECS (55 s) within TREE_MAX_FILES (36)`,
+        ]),
       );
-    expect(take(55)).toEqual([...crowd].sort().slice(0, -1).concat(dedicated));
-    expect(take(55.1)).toEqual([...crowd].sort());
+    });
   });
 
+  // First hundredth at which each loss persists. Include uncalibrated scans and those crossing 1 s.
+  const drops: Record<string, Record<string, number>> = {
+    "src/": { "new-families-byte-identity": 100 },
+    "test/": {},
+    "eval/": { "new-families-byte-identity": 127 },
+    "five-tree": { "new-families-byte-identity": 100, explain: 124, dataset: 127 },
+  };
   for (let i = 100; i <= 130; i++) {
     const k = i / 100;
-    it(`x${k}: every sub-second scanner, and the 1-s scanners each change set picked`, () => {
+    it(`x${k}: exact scanner selection for each change set, including every loss`, () => {
       const d = scaled(k);
       for (const [name, changed, want] of SCANNERS) {
         const got = scanners(changed, d);
@@ -2774,13 +2843,19 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
         expect(tenths > 550, name).toBe(overflow);
         if (overflow) expect(got).not.toContain(T("dataset"));
         expect(got, name).toEqual(expect.arrayContaining(want.filter((n) => !overflow || n !== "dataset").map(T)));
-        // Derive the free set from the frozen roots, independently of discovery and ranking.
-        const free = FROZEN_SCANNERS.filter(
+        // Derive every candidate from the frozen roots, independently of discovery and ranking.
+        const offered = FROZEN_SCANNERS.filter(
           ([n, roots]) =>
             n !== "no-duplicate-helpers" && // always run, outside the scanner cap
-            (d[T(n)] ?? 0.5) < 1 &&
             roots.some((root) => changed.some((f) => f.startsWith(`${root}/`))),
-        ).map(([n]) => T(n));
+        );
+        const candidates = offered.map(([n]) => T(n));
+        const lost = Object.entries(drops[name]!)
+          .filter(([, first]) => i >= first)
+          .map(([n]) => T(n));
+        expect(candidates.filter((f) => !got.includes(f)).sort(), name).toEqual(lost.sort());
+        expect(got.slice().sort(), name).toEqual(candidates.filter((f) => !lost.includes(f)).sort());
+        const free = candidates.filter((f) => (d[f] ?? 0.5) < 1);
         expect(free.length, name).toBeGreaterThan(0);
         expect(got, name).toEqual(expect.arrayContaining(free));
         if (BUDGET_SCALES.includes(k)) {

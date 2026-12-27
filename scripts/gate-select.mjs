@@ -120,7 +120,7 @@ export function scanningGuards(ROOT, dirs, files, scanned = SCANNED_DIRS, durati
 // one of TREE_MAX_FILES slots. The table includes import and collect time (test/durations-reporter.ts).
 // BUDGET_PICKS below records the guards the seconds budget protects across table refreshes.
 export const TREE_ROOTS = ["src", "scripts", "eval", "test", "packages", ".claude", "playground", "editors"];
-/** Roots added after the caps were set (RM9.573): they rank no scanner lower, and one only they wake comes last. */
+/** Roots added after the caps were set (RM9.573). A scan only they wake comes last in tree rank. */
 const LATE_ROOTS = ["playground", "editors"];
 /** Roots a scanner may list by a folder below them (`playground/test`): it wakes for a change in that folder. */
 const BY_SUBFOLDER = ["src", ...LATE_ROOTS];
@@ -236,28 +236,30 @@ function pickScanners(candidates, maxFiles, maxSecs, durations) {
   found.sort(
     (a, b) => Number(a.late) - Number(b.late) || a.breadth - b.breadth || a.secs - b.secs || (a.file < b.file ? -1 : 1),
   );
-  // Spend seconds on calibrated scanners cheapest first: a large two-tree scan used to crowd out
-  // a cheap three-tree one until the large scan itself stopped fitting. Keep late roots last.
-  const protectedCost = (g) =>
-    g.secs >= TREE_FREE_SECS && CALIBRATED_SCANNERS.has(g.file) ? g.secs : Number.MAX_VALUE;
-  const order = [...found].sort((a, b) => Number(a.late) - Number(b.late) || protectedCost(a) - protectedCost(b));
+  // A calibrated scanner keeps its file priority on both sides of the free threshold.
+  // A stable sort preserves the tree rank for ties and for all uncalibrated scanners.
+  const charge = (g) => (g.secs < TREE_FREE_SECS ? 0 : g.secs);
+  const priority = (g) => (CALIBRATED_SCANNERS.has(g.file) ? charge(g) : Number.MAX_VALUE);
+  const order = [...found].sort((a, b) => priority(a) - priority(b));
   const taken = new Set();
   let spent = 0;
   for (const g of order) {
     if (taken.size >= maxFiles) break;
-    const cost = g.secs < TREE_FREE_SECS ? 0 : g.secs;
-    if (spent + cost > maxSecs) continue;
-    taken.add(g);
+    // Only a prefix of the paid scans can run. Backfilling a cheaper paid scan when a
+    // dearer one stops fitting can bring it back as prices rise. Free scans still fit.
+    const cost = charge(g);
     spent += cost;
+    if (cost > 0 && spent > maxSecs) continue;
+    taken.add(g);
   }
   return found.filter((g) => taken.has(g));
 }
 
 /**
  * The scanners woken by changed code, in rank order (late roots last, then fewest trees, seconds,
- * name). Missing prices use UNKNOWN_SCAN_SECS. Take the calibrated paid scanners first, then fill
- * in rank order, skipping any that exceed maxSecs. A sub-second scanner pays only a file slot:
- * it cannot jump ahead of a higher-ranked dedicated scanner at maxFiles.
+ * name). Missing prices use UNKNOWN_SCAN_SECS. Allocate slots to calibrated scans first by
+ * charged cost, then to the rest in rank order. The paid prefix must fit maxSecs. Free scans
+ * still compete for a slot, including slots released when a paid scan goes over budget.
  */
 export function treeGuards(
   ROOT,
@@ -1004,12 +1006,35 @@ export const PIN_SURFACES = new Map(
 export const scaleTable = (durations, k) =>
   Object.fromEntries(Object.entries(durations).map(([f, s]) => [f, Math.round(s * k * 10) / 10]));
 
+/** Consecutive hundredths share a range. Keep gaps visible if a file slot changes hands. */
+function scannerRanges(scales) {
+  const ranges = [];
+  for (const k of scales) {
+    const last = ranges.at(-1);
+    if (last && Math.round((k - last.end) * 100) === 1) last.end = k;
+    else ranges.push({ start: k, end: k });
+  }
+  return ranges.map(({ start, end }) => (start === end ? `x${start}` : `x${start}–x${end}`)).join(", ");
+}
+
+/** Print the policy even on a checkout where a historical scanner is absent. */
+export function scannerExemptions() {
+  const lines = [];
+  for (const [name, , , through = {}] of BUDGET_PICKS.scanners) {
+    for (const [n, limit] of Object.entries(through)) {
+      const exempt = SCANNER_SCALES.filter((k) => k > limit);
+      if (exempt.length) lines.push(`${name} ${pickPath(n)} at ${scannerRanges(exempt)} (required through x${limit})`);
+    }
+  }
+  return lines;
+}
+
 /**
  * Every `BUDGET_PICKS` pick that no longer fits its budget (scanners at each hundredth, the others
  * at `BUDGET_SCALES`), every sub-second scanner cut below the ceiling on files, and the always-run
- * guards once they pass `ALWAYS_MAX_SECS`, each as one line naming the file, scale and budget; [] when
- * all fit. `related` is the import-distance order from `BUDGET_PICKS.pinsFrom` (`nearestTests`), and
- * `exampleGuards` the corpus guards (`scanningGuards` over `examples/` by default). A pick the tree no longer
+ * guards once they pass `ALWAYS_MAX_SECS`. One line per scanner and trigger lists the affected
+ * scale ranges. Returns [] when all required picks fit. `related` is the import-distance order
+ * from `BUDGET_PICKS.pinsFrom` (`nearestTests`), and `exampleGuards` the corpus guards (`scanningGuards` over `examples/` by default). A pick the tree no longer
  * offers (deleted, renamed, no longer a scanner, a named test or a reached pin) is skipped: no budget picks it.
  * The optional `report` receives each calibrated pick's price, whether it fits or not.
  */
@@ -1021,8 +1046,9 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards, r
   const scans = BUDGET_PICKS.scanners.map(([name, changed, required, through = {}]) => {
     const candidates = treeCandidates(ROOT, changed, files);
     const offered = new Set(fileOf(candidates));
-    const picks = required.filter((n) => offered.has(pickPath(n)));
-    return { name, candidates, picks, through };
+    const picks = new Map();
+    for (const n of required) if (offered.has(pickPath(n))) picks.set(pickPath(n), through[n] ?? Infinity);
+    return { name, candidates, picks, cuts: new Map() };
   });
   const misses = [];
   for (const k of SCANNER_SCALES) {
@@ -1032,20 +1058,18 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards, r
     const price = (group, file, fallback) =>
       report?.(`x${k} ${group}: ${file} ${(d[file] ?? fallback).toFixed(1)} s${d[file] == null ? " (estimate)" : ""}`);
     const endpoint = BUDGET_SCALES.includes(k);
-    for (const { name, candidates, picks, through } of scans) {
+    for (const { name, candidates, picks, cuts } of scans) {
       const got = new Set(fileOf(pickScanners(candidates, TREE_MAX_FILES, TREE_MAX_SECS, d)));
-      for (const n of picks) {
-        const f = pickPath(n);
-        if (endpoint) price(`scanner ${name}`, f, UNKNOWN_SCAN_SECS);
-        if (k <= (through[n] ?? Infinity) && !got.has(f))
-          misses.push(
-            `x${k}: ${f}, a scanner the ${name} change set wakes, no longer fits TREE_MAX_SECS (${TREE_MAX_SECS} s) within TREE_MAX_FILES (${TREE_MAX_FILES})`,
-          );
-      }
+      if (endpoint) for (const f of picks.keys()) price(`scanner ${name}`, f, UNKNOWN_SCAN_SECS);
       const free = candidates.filter((g) => (d[g.file] ?? UNKNOWN_SCAN_SECS) < TREE_FREE_SECS);
-      if (free.length <= TREE_MAX_FILES)
-        for (const { file } of free)
-          if (!got.has(file)) misses.push(`x${k}: ${file}, a sub-second scanner the ${name} change set wakes, is cut`);
+      const required = new Set();
+      for (const [file, limit] of picks) if (k <= limit) required.add(file);
+      if (free.length <= TREE_MAX_FILES) for (const { file } of free) required.add(file);
+      for (const file of required) {
+        if (got.has(file)) continue;
+        if (!cuts.has(file)) cuts.set(file, []);
+        cuts.get(file).push(k);
+      }
     }
     if (!endpoint) continue;
     for (const f of ALWAYS_GUARDS) price("always", f, UNKNOWN_SCAN_SECS);
@@ -1081,6 +1105,14 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards, r
         misses.push(
           `x${k}: ${f}, a corpus pin a ${BUDGET_PICKS.pinsFrom} change reaches, no longer fits PIN_SECS (${PIN_SECS} s)`,
         );
+  }
+  for (const { name, picks, cuts } of scans) {
+    for (const [file, scales] of cuts) {
+      const reason = picks.has(file)
+        ? `a scanner the ${name} change set wakes, no longer fits TREE_MAX_SECS (${TREE_MAX_SECS} s) within TREE_MAX_FILES (${TREE_MAX_FILES})`
+        : `a sub-second scanner the ${name} change set wakes, is cut`;
+      misses.push(`${scannerRanges(scales)}: ${file}, ${reason}`);
+    }
   }
   return misses;
 }

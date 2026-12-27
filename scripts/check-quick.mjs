@@ -41,7 +41,8 @@
  *      guards and the import-distance tests, together and in that order. The five `ALWAYS_GUARDS`
  *      run for every change. The other extras run beyond `--max`, each group under its own budget:
  *      scanners a changed `src/`, `scripts/`, `eval/`, `test/`, `packages/`, `.claude/`, `playground/` or `editors/` file wakes (`treeGuards`;
- *      `TREE_MAX_FILES` at most: every one under 1 recorded second, then the others within 55), the tests named after a
+ *      up to 36 files, calibrated scanners first by charged cost, then the others in tree rank order.
+ *      Scans under 1 recorded second cost a slot only. The paid prefix stops at 55 seconds), the tests named after a
  *      changed module (`namedTests`; at most 5 files and 50 recorded seconds), the tests the CLI manifest, a
  *      diagnostic text or lint rule, a stair's reading, a `describe` fact or a browser test file wakes (`WAKE_RULES`; no cap), the text guards CI failed on in #848, each woken only by its own
  *      inputs (`textGuards`; no cap beyond the three files): `lint-fix-texts` by the error catalogue,
