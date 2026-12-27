@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { compile, planToJson, type PlanJsonDropped, type PlanJsonDroppedClause } from "../src/index.js";
+import { compile, planFromJson, planToJson, type PlanJsonDropped, type PlanJsonDroppedClause } from "../src/index.js";
 import { cmdCompile } from "../src/cli/commands-render.js";
 import { type Args, makeNodeWorld, nodeIo, parseArgs } from "../src/cli/io.js";
 import { renderArtifact } from "../src/cli/serialize.js";
@@ -293,6 +293,87 @@ describe("every clause is reported on the plan that has it, and alone", () => {
   });
 });
 
+describe("a wall category that names the demolished host on the way back", () => {
+  const door = "door id=d at (2000,0) width 900";
+  const walls = (
+    category: string,
+    status = "demolish",
+  ) => `wall id=${category} ${category} thickness 200 status ${status} { (0,0) (4000,0) }
+  wall id=replacement ${category} thickness 100 status new { (0,0) (4000,0) }`;
+  const plan = (body: string) => `plan "Remodel" {\n  units mm\n  ${body}\n}\n`;
+  const placed = (body: string) => `component bay() {
+    ${body}
+  }
+  place bay() as a at (0,0)
+  place bay() as b at (9000,0) rotate 90 mirror x`;
+
+  function expectRefusal(body: string, ids: string[], level?: number): void {
+    const out = planToJson(plan(body));
+    expect(out.diagnostics).toEqual([]);
+    const doc = level === undefined ? out.json : out.pages?.find((p) => p.level === level)?.json;
+    const back = planFromJson(doc);
+    expect(back.diagnostics).toEqual([]);
+    const errors = compile(back.source!).diagnostics.filter((d) => d.severity === "error");
+    expect(errors.map((d) => d.code)).toEqual(ids.map(() => "E_OPENING_ON_DEMOLISHED_WALL"));
+    expect(out.dropped?.filter((r) => r.clause === "opening host")).toEqual([
+      { clause: "opening host", count: ids.length, ids, ...(level !== undefined ? { level } : {}) },
+    ]);
+  }
+
+  it.each(["exterior", "interior", "partition"])("reports a door on a demolished wall named %s", (category) => {
+    expectRefusal(`${walls(category)}\n  ${door}`, ["d"]);
+  });
+
+  it("checks the exported category even when the old wall had another one", () => {
+    expectRefusal(`${walls("exterior").replace("exterior thickness", "partition thickness")}\n  ${door}`, ["d"]);
+  });
+
+  it("recognises the exterior ring derived from rooms, closer than its replacement", () => {
+    expectRefusal(
+      `${ROOM}
+  walls from rooms exterior 200 partition 100 status demolish
+  wall id=replacement exterior thickness 100 status new { (0,20) (4000,20) }
+  ${door}`,
+      ["d"],
+    );
+  });
+
+  it("checks the local wall name in both placements and reports the plan ids", () => {
+    expectRefusal(placed(`${walls("exterior")}\n    ${door}`), ["a.d", "b.d"]);
+    expectRefusal(`${placed(walls("exterior"))}\n  ${door}`, ["d"]);
+  });
+
+  it("reports only the upstairs door when storeys reuse the same ids", () => {
+    expectRefusal(
+      `level 1 {
+    ${walls("exterior", "existing")}
+    ${door}
+  }
+  level 2 {
+    ${walls("exterior")}
+    ${door}
+  }`,
+      ["d"],
+      2,
+    );
+  });
+
+  it("keeps a namesake standing wall, even when another wall is demolished", () => {
+    const bays = placed(`${walls("exterior", "existing")}\n    ${door}`);
+    const elsewhere = "wall id=old partition thickness 100 status demolish { (0,5000) (4000,5000) }";
+    for (const source of [plan(bays), plan(`${bays}\n  ${elsewhere}`)]) {
+      const out = planToJson(source);
+      expect(out.diagnostics).toEqual([]);
+      expect(out.dropped).toBeUndefined();
+      const back = planFromJson(out.json);
+      expect(back.diagnostics).toEqual([]);
+      const original = compile(source);
+      expect(original.svg).toBeDefined();
+      expect(compile(back.source!).svg).toBe(original.svg);
+    }
+  });
+});
+
 describe("a multi-storey plan answers for the export in hand", () => {
   const TWO_STOREYS = `plan "t" {
   units mm
@@ -472,6 +553,12 @@ describe("the report over the corpus", () => {
   const world = makeNodeWorld("examples");
   const EXAMPLES = exampleNames();
   const report = (name: string) => planToJson(readFileSync(`examples/${name}`, "utf8"), { world });
+
+  it("names exactly the three drum openings that move onto straight walls in library.arch", () => {
+    expect(report("library.arch").dropped?.filter((r) => r.clause === "opening host")).toEqual([
+      { clause: "opening host", count: 3, ids: ["o_drum_s", "o_drum_n", "o_drum_w"] },
+    ]);
+  });
 
   it("the report leaves the document alone: `dropped` is not in it", () => {
     for (const name of EXAMPLES) {

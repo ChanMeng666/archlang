@@ -1,7 +1,9 @@
 /**
- * ArchLang language server (LSP). Publishes diagnostics and provides hover,
- * completion, go-to-definition, rename, formatting, and signature help for open .arch
- * documents. Runs as a separate Node process spawned by the extension client
+ * ArchLang language server (LSP). Publishes versioned compiler and lint diagnostics
+ * with optional links and fix data for open .arch documents. Provides hover,
+ * completion, go-to-definition, rename, formatting, signature help, quick fixes
+ * and explicitly requested refactorings.
+ * Runs as a separate Node process spawned by the extension client
  * (node-IPC), and also speaks `--stdio` — `createConnection` picks the transport
  * off argv, which is what lets an integration test drive the real bundle.
  *
@@ -10,7 +12,12 @@
  * dependency-injected and unit-tested without a transport. The zero-dep core is
  * ESM-only, so it is pulled in via a dynamic import (CJS-safe).
  */
-import { createConnection, TextDocuments, ProposedFeatures, type InitializeResult } from "vscode-languageserver/node";
+import {
+  createConnection,
+  TextDocuments,
+  type InitializeResult,
+  type TextDocumentClientCapabilities,
+} from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { problems } from "./problems.js";
 import { createHandlers, SERVER_CAPABILITIES, type Handlers } from "./handlers.js";
@@ -29,13 +36,14 @@ import { createHandlers, SERVER_CAPABILITIES, type Handlers } from "./handlers.j
 declare const __CORE_VERSION__: string;
 const ARCHLANG_CORE_VERSION: string = __CORE_VERSION__;
 
+let client: TextDocumentClientCapabilities | undefined;
 let handlers: Promise<Handlers> | null = null;
 function getHandlers(): Promise<Handlers> {
-  handlers ??= import("@chanmeng666/archlang").then((core) => createHandlers(core));
+  handlers ??= import("@chanmeng666/archlang").then((core) => createHandlers(core, client));
   return handlers;
 }
 
-const connection = createConnection(ProposedFeatures.all);
+const connection = createConnection();
 const documents = new TextDocuments(TextDocument);
 
 /**
@@ -50,6 +58,7 @@ const lintSetting = (v: unknown): boolean => v !== false;
 // Synchronous on purpose: the capabilities are a static declaration, so the
 // handshake never waits on the core's dynamic import.
 connection.onInitialize((params): InitializeResult => {
+  client = params.capabilities.textDocument;
   const opts = params.initializationOptions as { lint?: unknown } | undefined;
   lintEnabled = lintSetting(opts?.lint);
   return {

@@ -4,6 +4,7 @@ import type { Diagnostic, PublishDiagnosticsParams } from "vscode-languageserver
 
 interface OpenDocument {
   uri: string;
+  version: number;
   getText(): string;
 }
 
@@ -20,8 +21,11 @@ export function problems<D extends OpenDocument>(
   return {
     async publish(doc) {
       const diagnostics = await check();
-      if (documents.get(doc.uri) === doc) send({ uri: doc.uri, diagnostics: diagnostics(doc.getText(), doc.uri) });
+      if (documents.get(doc.uri) !== doc) return;
+      // TextDocuments updates in place. Read the version and text together after the await
+      // so the offsets in data.fixes always refer to the version we publish.
+      send({ uri: doc.uri, version: doc.version, diagnostics: diagnostics(doc.getText(), doc.uri) });
     },
-    clear: (doc) => send({ uri: doc.uri, diagnostics: [] }),
+    clear: (doc) => send({ uri: doc.uri, version: doc.version, diagnostics: [] }),
   };
 }
