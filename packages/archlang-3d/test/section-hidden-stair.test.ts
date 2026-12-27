@@ -36,6 +36,24 @@ function draw(src: string, ask: ViewAsk) {
 }
 
 describe("the slanted pickets in #2545", () => {
+  it("names the stair and fences when another slanted fence takes the cut over budget", () => {
+    const extra = "fence id=g picket { (13000,987) (43000,6987) }";
+    const src = CUTS.replace("fence id=f", extra + "\n    fence id=f");
+    const ask = { kind: "section", at: "A" } as const;
+    const r = drawView(src, ask);
+    if (r.ok) throw new Error("expected an oversized section");
+    expect(r.refusal.code).toBe("E3D_VIEW_TOO_LARGE");
+    expect(r.refusal.message).toMatch(/Stairs.*along a flight.*Fences.*shorter fence/);
+    expect(r.refusal.message).not.toMatch(/walls|roofs/i);
+    expect(r.refusal.message.length).toBeLessThan(300);
+    expect(drawView(src.replace("43000,6987", "15000,987"), ask).ok).toBe(true);
+    expect(drawView(src, { kind: "section", at: "B" }).ok).toBe(true);
+  }, 30_000);
+
+  it("keeps the original count without the stair or its opening", () => {
+    expect(viewLooks(built(BARE).solids, EAST)).toBe(174_609);
+  });
+
   it.each(["south", "north", "east", "west"] as const)("draws the %s elevation", (side) => {
     const ask = { kind: "elevation", side } as const;
     const sheet = draw(HOUSE, ask);
@@ -79,28 +97,16 @@ describe("the slanted pickets in #2545", () => {
     expect(raw.solids.some(({ s }) => s.key === stair)).toBe(false);
     expect(bandsOf(raw).some((b) => b.cells.some((c) => c.key === pane))).toBe(true);
     expect(sectionView(of, EAST).assumptions.map((a) => a.rule)).toContain("section-glass-opaque");
+    // Isolate the window from the garden. Removing only the fence keeps the stair hidden.
+    const house = of.solids.filter((s) => s.kind !== "fence");
+    expect(rawEnvelope(house, EAST).solids.some(({ s }) => s.key === stair)).toBe(false);
     const open = rawEnvelope(
-      of.solids.filter((s) => s.key !== pane),
+      house.filter((s) => s.key !== pane),
       EAST,
     );
     expect(bandsOf(open).some((b) => b.cells.some((c) => c.key === stair))).toBe(true);
     expect(viewLooks(of.solids, EAST)).toBeLessThan(200_000);
-    expect(viewLooks(built(BARE).solids, EAST)).toBe(174_609);
   });
-
-  it("names the stair and fences when another slanted fence takes the cut over budget", () => {
-    const extra = "fence id=g picket { (13000,987) (43000,6987) }";
-    const src = CUTS.replace("fence id=f", extra + "\n    fence id=f");
-    const ask = { kind: "section", at: "A" } as const;
-    const r = drawView(src, ask);
-    if (r.ok) throw new Error("expected an oversized section");
-    expect(r.refusal.code).toBe("E3D_VIEW_TOO_LARGE");
-    expect(r.refusal.message).toMatch(/Stairs.*along a flight.*Fences.*shorter fence/);
-    expect(r.refusal.message).not.toMatch(/walls|roofs/i);
-    expect(r.refusal.message.length).toBeLessThan(300);
-    expect(drawView(src.replace("43000,6987", "15000,987"), ask).ok).toBe(true);
-    expect(drawView(src, { kind: "section", at: "B" }).ok).toBe(true);
-  }, 30_000);
 
   it("only names substantial contributors and keeps the original advice when none is known", () => {
     expect(sizeAdvice({ wall: 8, roof: 14, stair: 1 }, 30)).toMatch(/^Roofs.*Walls/);
@@ -202,6 +208,13 @@ describe("proof of complete cover", () => {
     ])
       expect(rawEnvelope([face, FLIGHT], SOUTH).solids.some(({ s }) => s === FLIGHT)).toBe(true);
   });
+  it("requires more than the one-micrometre depth tolerance even with complete cover", () => {
+    for (const gap of [0, 1, 2]) {
+      const screen = block("near", 0, 3_000_000, 900_000, 1_000_000 + gap);
+      const raw = rawEnvelope([screen, FLIGHT], SOUTH);
+      expect(raw.solids.some(({ s }) => s === FLIGHT)).toBe(gap <= 1);
+    }
+  });
   it("distinguishes identical stair ids on different levels", () => {
     const key = "L1/stair:s";
     const above: Solid = {
@@ -228,6 +241,22 @@ describe("proof of complete cover", () => {
     const raw = rawEnvelope([FLIGHT, block("wide", -200_000, 3_200_000, 2_000_000, 2_100_000), post], view);
     expect(raw.solids.some(({ s }) => s === FLIGHT)).toBe(false);
     expect(bandsOf(raw)[0]?.cells.find((c) => c.key === "post")?.u0).toBe(0);
+  });
+
+  it("keeps the stair when proving cover would rescan a stack at every height", () => {
+    // Full width, 160 different heights. Rechecking both faces of each strip at
+    // every height would spend over 25,000 visits on the optional proof alone.
+    const strips = Array.from({ length: 160 }, (_, i) => ({
+      ...SCREEN,
+      z0: i * 12_500,
+      z1: (i + 1) * 12_500,
+    }));
+    const meter = { work: 0 };
+    const cost = footedLooks([FLIGHT, ...strips], SOUTH, 20_000, meter);
+    expect(cost).toBeLessThan(20_000);
+    expect(meter.work).toBeLessThanOrEqual(cost);
+    expect(viewLooks([...strips.reverse(), FLIGHT], SOUTH)).toBe(cost);
+    expect(rawEnvelope([FLIGHT, ...strips], SOUTH).solids.some(({ s }) => s === FLIGHT)).toBe(true);
   });
 
   it("pays for the proof before reading any of the screen's corners", () => {

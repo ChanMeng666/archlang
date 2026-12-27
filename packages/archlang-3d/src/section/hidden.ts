@@ -1,7 +1,7 @@
 /** A sufficient test for a stair that cannot contribute a cell to this view (RM9.655). */
 import type { Solid } from "../mesh/solids.js";
 import type { Pt } from "../scene3d/types.js";
-import { NEARER_UM, toView, type View } from "./envelope.js";
+import { byText, NEARER_UM, toView, type View } from "./envelope.js";
 import { leans, type LeftOut, phasesOf, phaseWork } from "./foot.js";
 
 interface Projection {
@@ -20,12 +20,19 @@ type Charge = (n: number) => boolean;
  * right. The same faces cover it all the way to the lowest of their tops. Start again there. Each pass
  * reaches another distinct top or stops at a gap. No sampling or tolerance across gaps.
  */
-function covered(stair: Projection, faces: readonly Projection[], charge: Charge): boolean | undefined {
+function covered(
+  stair: Projection,
+  faces: readonly Projection[],
+  visits: { left: number },
+  charge: Charge,
+): boolean | undefined {
   for (let z = stair.z0; z < stair.z1; ) {
     if (!charge(1)) return undefined;
     let u = stair.u0;
     let top = stair.z1;
     for (const f of faces) {
+      if (visits.left === 0) return false;
+      visits.left--;
       if (!charge(1)) return undefined;
       if (f.u0 > u) break;
       if (f.u1 <= u || f.z0 > z || f.z1 <= z || f.depth >= stair.depth - NEARER_UM) continue;
@@ -94,8 +101,12 @@ export function hideStairs(solids: readonly Solid[], view: View, left: LeftOut, 
   }
   if (!charge(stairs.size + faces.length)) return undefined;
   faces.sort((a, b) => a.u0 - b.u0 || b.u1 - a.u1 || b.z1 - a.z1 || a.z0 - b.z0 || a.depth - b.depth);
-  for (const [key, stair] of stairs) {
-    const hidden = (view.kind !== "section" || stair.depth > 0) && covered(stair, faces, charge);
+  // A screen made of many stacked strips can take quadratically many face visits.
+  // Spend at most one further linear scan across ALL stairs, in key order so that
+  // a permutation cannot change which ones we prove. Keep every unproved stair.
+  const visits = { left: solids.length + faces.length };
+  for (const [key, stair] of [...stairs].sort(([a], [b]) => byText(a, b))) {
+    const hidden = (view.kind !== "section" || stair.depth > 0) && covered(stair, faces, visits, charge);
     if (hidden === undefined) return undefined;
     if (!hidden) stairs.delete(key);
   }
