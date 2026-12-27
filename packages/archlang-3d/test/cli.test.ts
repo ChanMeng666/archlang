@@ -13,6 +13,8 @@ import { sha256 } from "../../../test/helpers/digest.js";
 import { parseFlags } from "../src/cli/commands.js";
 import { buildManifest, COMMANDS } from "../src/cli/manifest.js";
 import { main, VIEW_USAGE } from "../src/cli/run.js";
+import { readGlbNodes } from "../src/glb/write.js";
+import { WebIO } from "@gltf-transform/core";
 
 async function cli(argv: string[]): Promise<{ code: number; out: string; err: string }> {
   let out = "";
@@ -296,5 +298,87 @@ describe("archlang3d section and elevation (card DS13)", () => {
       "E3D_VIEW_EMPTY",
     ])
       expect(codes).toContain(c);
+  });
+});
+
+describe("archlang3d build GLB boundaries (RM9.644)", () => {
+  async function build(source: string, code = 0) {
+    const dir = mkdtempSync(join(tmpdir(), "a3d-boundary-"));
+    try {
+      const file = join(dir, "test.arch");
+      const output = join(dir, "test.glb");
+      writeFileSync(file, `plan "层" { ${source} }`);
+      const r = await cli(["build", file, "--strict", "-o", output]);
+      expect(r.code, r.err).toBe(code);
+      if (code) {
+        expect(r.err).toContain("E3D_STRICT W3D_FLOOR_OVERLAP");
+        expect(() => readFileSync(output)).toThrow(/ENOENT/);
+        return;
+      }
+      return new Uint8Array(readFileSync(output));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("exports decimal level groups and matching node keys including above 10²⁰", async () => {
+    for (const level of ["100000000000000000000", "1000000000000000000000", "-1000000000000000000000"]) {
+      const bytes = await build(`level ${level} { wall exterior thickness 150 { (0,0) (4000,0) } }`);
+      const { levels, nodes } = await readGlbNodes(bytes!);
+      expect(levels).toEqual([`level:L${level}`]);
+      const keys = ["roof:roof", "slab:slab", "wall:exterior_1"].map((k) => `L${level}/${k}`);
+      expect(nodes.map((n) => n.key)).toEqual(keys);
+      expect(nodes.map((n) => n.extras.key)).toEqual(keys);
+    }
+  });
+
+  it("refuses only the intersection above 100 mm² in strict mode", async () => {
+    for (const [x, code] of [
+      [1990.001, 0],
+      [1990, 0],
+      [1989.999, 2],
+    ] as const) {
+      const bytes = await build(
+        `wall exterior thickness 100 { (0,0) (4000,0) }
+        room id=a at (0,0) size 2000x2550
+        room id=b at (${x},2540) size 3000x2000`,
+        code,
+      );
+      if (!code) {
+        const doc = await new WebIO().readBinary(bytes!);
+        const floor = doc
+          .getRoot()
+          .listNodes()
+          .find((n) => n.getName() === "floor:b")!;
+        const p = floor.getMesh()!.listPrimitives()[0]!.getAttribute("POSITION")!;
+        expect(p.getMin([])[1]! + floor.getTranslation()[1]).toBe(0);
+        expect(p.getMax([])[1]! + floor.getTranslation()[1]).toBeCloseTo(0.005, 8);
+      }
+    }
+  });
+
+  it("exports a local position stream for the thin cap and distant jamb", async () => {
+    for (const [source, name] of [
+      [
+        "wall exterior thickness 100 { (0,0) (4000,0) }\nroom polygon (5999,8002) (0,12000) (0,8000) (3000,8001)",
+        "floor:room_1",
+      ],
+      ["wall id=w exterior thickness 100 { (33000000,0) (33004000,0) }\nwindow on w at 501 width 1000", "wall:w"],
+    ] as const) {
+      const doc = await new WebIO().readBinary((await build(source))!);
+      const node = doc
+        .getRoot()
+        .listNodes()
+        .find((n) => n.getName() === name)!;
+      const pos = node.getMesh()!.listPrimitives()[0]!.getAttribute("POSITION")!;
+      expect(node.getTranslation()).not.toEqual([0, 0, 0]);
+      const axis = name === "wall:w" ? 0 : 2;
+      const values = Array.from({ length: pos.getCount() }, (_, i) =>
+        Math.round((pos.getElement(i, [])[axis]! + node.getTranslation()[axis]) * 1000),
+      );
+      expect([...new Set(values)].sort((a, b) => a - b)).toEqual(
+        axis === 0 ? [33000000, 33000001, 33001001, 33004000] : [8000, 8001, 8002, 12000],
+      );
+    }
   });
 });

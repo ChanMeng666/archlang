@@ -93,7 +93,16 @@ describe("GLB from Mesh3D", () => {
     const { levels, nodes } = await readGlbNodes(await writeGlb(mesh));
     expect(levels).toContain("level:L-1");
     expect(checkNaming(nodes, levels, mesh).failures).toEqual([]);
-    for (const lv of ["level:Lx", "level:L--1", "level:L-", "level:L-0", "level:L-01", "level:L01"])
+    for (const lv of [
+      "level:Lx",
+      "level:L--1",
+      "level:L-",
+      "level:L-0",
+      "level:L-01",
+      "level:L01",
+      "level:L1e+21",
+      "level:L+1",
+    ])
       expect(checkNaming(nodes, [lv], mesh).failures).toContain(`group "${lv}" is not level:L<n>`);
     expect(checkNaming(nodes, ["level:L0", "level:L12", "level:L-2"], mesh).failures).toEqual([]);
   });
@@ -277,4 +286,162 @@ describe("the reproducibility leak check (plan §8.5 L7)", () => {
   it("passes the GLBs this package writes", async () => {
     expect(glbLeaks(glbJson(await writeGlb(meshOf("laneway-house.arch").mesh)))).toEqual([]);
   });
+});
+
+describe("Float32 face preservation (RM9.644)", () => {
+  const cases = [
+    {
+      name: "a 0.5 mm² ear",
+      source: `wall exterior thickness 100 { (0,0) (4000,0) }
+        room polygon (5999,8002) (0,12000) (0,8000) (3000,8001)`,
+      keys: ["L1/floor:room_1", "L1/slab:slab"],
+    },
+    {
+      name: "a 1 mm jamb 33 km away",
+      source: `wall id=w exterior thickness 100 { (33000000,0) (33004000,0) }
+        window on w at 501 width 1000`,
+      keys: ["L1/wall:w"],
+    },
+  ];
+  for (const { name, source, keys } of cases)
+    it(`keeps ${name} in the bytes, with the original facing and world positions`, async () => {
+      const r = adaptPlan(`plan "P" { ${source} }`);
+      if (!r.ok) throw new Error(r.refusal.message);
+      const mesh = buildMesh(r.scene);
+      expect(mesh.assumptions.filter((a) => a.field === "shells_dropped")).toEqual([]);
+      const doc = await new WebIO().readBinary(await writeGlb(mesh));
+      for (const key of keys) {
+        const original = mesh.nodes.find((n) => n.key === key)!;
+        const node = doc
+          .getRoot()
+          .listNodes()
+          .find((n) => n.getName() === key.slice(3))!;
+        const offset = node.getTranslation();
+        const [prim] = node.getMesh()!.listPrimitives();
+        const positions = prim!.getAttribute("POSITION")!;
+        const normals = prim!.getAttribute("NORMAL")!;
+        const indices = prim!.getIndices()!;
+        // Compare all indexed corners in draw order, including duplicates at creases.
+        const expected = original.shells.flatMap((s) => s.indices.flatMap((i) => s.positions.slice(3 * i, 3 * i + 3)));
+        const read = Array.from({ length: indices.getCount() }, (_, i) => {
+          const v = indices.getScalar(i);
+          return positions.getElement(v, []).map((p, k) => (p + offset[k]!) * 1000);
+        });
+        expect(read.length * 3).toBe(expected.length);
+        const error = Math.max(...read.flat().map((p, i) => Math.abs(p - expected[i]! / 1000)));
+        expect(error).toBeLessThan(0.0003);
+        let ears = 0;
+        for (let i = 0; i < read.length; i += 3) {
+          const a = read[i]!;
+          const [u, v] = [1, 2].map((j) => read[i + j]!.map((p, k) => p - a[k]!)) as [number[], number[]];
+          const cross = [0, 1, 2].map((k) => {
+            const j = (k + 1) % 3,
+              l = (k + 2) % 3;
+            return u[j]! * v[l]! - u[l]! * v[j]!;
+          });
+          for (const j of [0, 1, 2]) {
+            const normal = normals.getElement(indices.getScalar(i + j), []);
+            expect(
+              cross.reduce((sum, p, k) => sum + p * normal[k]!, 0),
+              key,
+            ).toBeGreaterThan(0);
+          }
+          if (Math.abs(Math.abs(cross[1]!) - 1) < 0.001) {
+            expect(Math.sign(cross[1]!)).toBe(a[1]! > (original.kind === "floor" ? 1 : -1) ? 1 : -1);
+            ears++;
+          }
+        }
+        if (original.kind === "wall")
+          expect([...new Set(read.map((p) => Math.round(p[0]!)))].sort((a, b) => a - b)).toEqual([
+            33000000, 33000001, 33001001, 33004000,
+          ]);
+        else expect(ears).toBe(2);
+      }
+    });
+
+  function sampleWall() {
+    const r = adaptPlan('plan "P" { wall id=w exterior thickness 100 { (0,0) (4000,0) } }');
+    if (!r.ok) throw new Error(r.refusal.message);
+    const mesh = buildMesh(r.scene);
+    const wall = mesh.nodes.find((n) => n.key === "L1/wall:w")!;
+    return { mesh, wall };
+  }
+
+  it("anchors at the merged edge when the opposite vertex is at the world origin", async () => {
+    const { mesh, wall } = sampleWall();
+    const q = 33_000_000_000;
+    wall.shells = [
+      {
+        positions: [0, 0, 0, q, 0, 1e6, q + 1000, 0, 1e6, 0, -1e6, 0],
+        indices: [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2],
+      },
+    ];
+    const doc = await new WebIO().readBinary(await writeGlb(mesh));
+    const node = doc
+      .getRoot()
+      .listNodes()
+      .find((n) => n.getName() === "wall:w")!;
+    const pos = node.getMesh()!.listPrimitives()[0]!.getAttribute("POSITION")!;
+    const xs = Array.from({ length: pos.getCount() }, (_, i) =>
+      Math.round((pos.getElement(i, [])[0]! + node.getTranslation()[0]) * 1000),
+    );
+    expect([...new Set(xs)].sort((a, b) => a - b)).toEqual([0, 33000000, 33000001]);
+  });
+
+  it("does not skip a nonzero face when its integer products round to the same double", async () => {
+    const { mesh, wall } = sampleWall();
+    // A closed tetrahedron. The first face has cross Y = (q-1)(q+1) - q² = -1 µm².
+    const q = 1_000_000_000;
+    wall.shells = [
+      {
+        positions: [0, 0, 0, q, 0, q - 1, q + 1, 0, q, 0, 1, 0],
+        indices: [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2],
+      },
+    ];
+    await expect(writeGlb(mesh)).rejects.toThrow(/Float32.*L1\/wall:w.*local origin/);
+  });
+
+  it("refuses a node with two remote thin strips when one translation cannot preserve both", async () => {
+    const { mesh, wall } = sampleWall();
+    const original = wall.shells[0]!;
+    wall.shells = [-1, 1].map((sign) => ({
+      ...original,
+      positions: original.positions.map((p, i) => (i % 3 === 0 ? sign * 33_000_000_000 + p / 4000 : p)),
+    }));
+    await expect(writeGlb(mesh)).rejects.toThrow(/Float32.*L1\/wall:w.*local origin/);
+  });
+});
+
+it("keeps straight and curved frame members within the opening in the GLB (RM9.644)", async () => {
+  for (const [wall, at, width] of [
+    ["(0,0) (3000,0)", 1500, 600],
+    ["(0,0) (6000,0) (6000,6000) arc (0,6000) radius 3000 ccw (0,0) close", 15000, 3000],
+  ] as const) {
+    for (const [h, rail] of [
+      [20, 9.5],
+      [39, 19],
+      [40, 19.5],
+      [80, 39.5],
+      [81, 40],
+    ] as const) {
+      const r = adaptPlan(`plan "W" {
+        wall id=w exterior thickness 250 { ${wall} }
+        window id=x on w at ${at} width ${width} sill 900 head ${900 + h}
+      }`);
+      if (!r.ok) throw new Error(r.refusal.message);
+      const doc = await new WebIO().readBinary(await writeGlb(buildMesh(r.scene)));
+      for (const part of ["frame", "glass"]) {
+        const n = doc
+          .getRoot()
+          .listNodes()
+          .find((n) => n.getName() === `window:x:${part}`)!;
+        const p = n.getMesh()!.listPrimitives()[0]!.getAttribute("POSITION")!;
+        const ys = Array.from(
+          { length: p.getCount() },
+          (_, i) => Math.round((p.getElement(i, [])[1]! + n.getTranslation()[1]) * 1e6) / 1000 - 900,
+        );
+        expect([...new Set(ys)].sort((a, b) => a - b)).toEqual(part === "glass" ? [0, h] : [0, rail, h - rail, h]);
+      }
+    }
+  }
 });

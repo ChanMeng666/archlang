@@ -5,7 +5,8 @@
  * declaration order is lifted 0.5 mm, deterministically: a room is lifted one step above the
  * highest earlier room it overlaps, so a stack of three overlapping rooms takes 0, 0.5 and 1 mm.
  *
- * The overlap area is exact up to float rounding: each floor is triangulated (earcut, which adds no
+ * Axis-aligned rectangles use integer intervals. Otherwise, up to float rounding,
+ * each floor is triangulated (earcut, which adds no
  * vertex) and every pair of triangles is intersected as two convex polygons.
  */
 import earcut from "earcut";
@@ -92,10 +93,30 @@ const bboxOf = (ps: readonly Pt[]): BBox => [
 ];
 const apart = (a: BBox, b: BBox): boolean => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
 
+/** A simple ring following its box, including straight runs with extra vertices.
+ * A notch, diagonal or hole must still take the polygon path. */
+function rectangular(p: Polygon, [x0, y0, x1, y1]: BBox): boolean {
+  return (
+    !p.holes?.length &&
+    p.outer.every(([x, y], i) => {
+      const [u, v] = p.outer[(i + 1) % p.outer.length]!;
+      return (x === u && (x === x0 || x === x1)) || (y === v && (y === y0 || y === y1));
+    })
+  );
+}
+
+/** Caller has excluded disjoint boxes. Avoid a fractional µm² at the strict threshold. */
+function rectangleOverlap(p: Polygon, a: BBox, q: Polygon, b: BBox): number | undefined {
+  if (!rectangular(p, a) || !rectangular(q, b)) return;
+  return (Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * (Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+}
+
 /** Overlap area of two polygons (µm²). */
 export function overlapArea(p: Polygon, q: Polygon): number {
-  if (apart(bboxOf(p.outer), bboxOf(q.outer))) return 0;
-  return trianglesOverlap(triangles(p), triangles(q));
+  const a = bboxOf(p.outer);
+  const b = bboxOf(q.outer);
+  if (apart(a, b)) return 0;
+  return rectangleOverlap(p, a, q, b) ?? trianglesOverlap(triangles(p), triangles(q));
 }
 
 /** {@link overlapArea} for a `q` asked about many times over: each is cut into triangles once. */
@@ -104,7 +125,10 @@ export function overlapWith(): (p: Polygon, q: Polygon) => number {
   return (p, q) => {
     const at = known.get(q) ?? { box: bboxOf(q.outer) };
     known.set(q, at);
-    if (apart(bboxOf(p.outer), at.box)) return 0;
+    const box = bboxOf(p.outer);
+    if (apart(box, at.box)) return 0;
+    const area = rectangleOverlap(p, box, q, at.box);
+    if (area !== undefined) return area;
     at.tris ??= boxed(triangles(q));
     return boxedOverlap(triangles(p), at.tris);
   };
@@ -142,7 +166,11 @@ export function overlapTest(): (p: Polygon, q: Polygon) => boolean {
     return at.tris;
   };
   return (p, q) => {
-    if (apart(read(p).box, read(q).box)) return false;
+    const a = read(p).box;
+    const b = read(q).box;
+    if (apart(a, b)) return false;
+    const area = rectangleOverlap(p, a, q, b);
+    if (area !== undefined) return area > FLOOR_OVERLAP_MIN_UM2;
     let s = 0;
     for (const [t, bt] of cutUp(p))
       for (const [u, bu] of cutUp(q)) {
@@ -166,24 +194,33 @@ export function floorOverlaps(floors: readonly Floor[]): FloorOverlap[] {
       if (before >= at) continue;
       const area = overlapArea(a.polygon, b.polygon);
       if (!(area > FLOOR_OVERLAP_MIN_UM2)) continue;
-      const mm2 = Math.round(area / 1e6);
-      out.push({
-        code: "W3D_FLOOR_OVERLAP",
-        rooms: [a.id, b.id],
-        areaMm2: mm2,
-        message: `Rooms ${a.id} and ${b.id} overlap by ${mm2} mm²; ${b.id}'s floor is lifted 0.5 mm above ${a.id}'s so the two never draw in the same plane.`,
-      });
+      out.push({ code: "W3D_FLOOR_OVERLAP", rooms: [a.id, b.id], areaMm2: Math.round(area / 1e6), message: "" });
     }
   });
+  // A later predecessor can raise the same floor again. Name each pair's final distance.
+  const lifts = floorLifts(floors, out);
+  for (const pair of out) {
+    const [a, b] = pair.rooms;
+    const delta = (lifts.get(b)! - (lifts.get(a) ?? 0)) / 1000;
+    pair.message = `Rooms ${a} and ${b} overlap by ${pair.areaMm2} mm²; ${b}'s floor is lifted ${delta} mm above ${a}'s so the two never draw in the same plane.`;
+  }
   return out;
 }
 
 /** Each lifted floor's lift (µm), from its overlaps: one step above the highest earlier room it overlaps. */
 export function floorLifts(floors: readonly Floor[], overlaps: readonly FloorOverlap[]): Map<string, number> {
-  const steps = new Map<string, number>();
-  for (const f of floors) {
-    const below = overlaps.filter((o) => o.rooms[1] === f.id).map((o) => steps.get(o.rooms[0]) ?? 0);
-    steps.set(f.id, below.length > 0 ? 1 + maxOf(below) : 0);
+  const below = new Map<string, string[]>();
+  for (const {
+    rooms: [a, b],
+  } of overlaps) {
+    const earlier = below.get(b) ?? [];
+    earlier.push(a);
+    below.set(b, earlier);
   }
-  return new Map([...steps].filter(([, s]) => s > 0).map(([id, s]) => [id, s * FLOOR_LIFT_UM] as const));
+  const lifts = new Map<string, number>();
+  for (const { id } of floors) {
+    const earlier = below.get(id);
+    if (earlier) lifts.set(id, maxOf(earlier.map((a) => lifts.get(a) ?? 0)) + FLOOR_LIFT_UM);
+  }
+  return lifts;
 }

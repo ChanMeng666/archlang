@@ -13,7 +13,7 @@
 import { type Mesh3D, nameOf, type Shell } from "../mesh/types.js";
 import { validateScene3D } from "../scene3d/validate.js";
 import type { Scene3D } from "../scene3d/types.js";
-import { type GlbNode, readGlbNodes } from "../glb/write.js";
+import { type GlbNode, levelNodeName, readGlbNodes } from "../glb/write.js";
 import { pushAll } from "../many.js";
 
 export type CheckId = "V-SCH-01" | "V-GEO-02" | "V-GLTF-01" | "V-GLTF-02";
@@ -114,7 +114,10 @@ export function checkNaming(nodes: readonly GlbNode[], levels: readonly string[]
   const bad: string[] = [];
   // A level may be below ground (`level -1 "Keller"`): the writer names it `level:L-1`. Only the
   // writer's own spellings pass: no `L-0`, no leading zero.
-  for (const lv of levels) if (!/^level:L(?:0|-?[1-9]\d*)$/.test(lv)) bad.push(`group "${lv}" is not level:L<n>`);
+  for (const lv of levels) {
+    const level = Number(lv.slice("level:L".length));
+    if (!Number.isInteger(level) || lv !== levelNodeName(level)) bad.push(`group "${lv}" is not level:L<n>`);
+  }
   const seen = new Set<string>();
   for (const n of nodes) {
     if (!NAME.test(n.name)) bad.push(`node "${n.name}" is not <kind>:<id>[:<part>]`);
