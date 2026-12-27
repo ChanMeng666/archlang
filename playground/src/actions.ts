@@ -10,7 +10,7 @@ import { compile } from "./compiler.js";
 import { KEEP_MEASURES } from "./keep-measures-core.js";
 import { copyText, TextNotReady } from "./copy-text.js";
 import { worldFor } from "./lib-world.js";
-import { siteKeepsNow } from "./site-keeps.js";
+import { siteKeepsNow, terrainUnchecked } from "./site-keeps.js";
 import { exampleNameFor } from "./examples.js";
 import { buildChatPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
 import { createShortLink, encodeSrc, set3dFlag, shareableHref, updateHash } from "./share-write.js";
@@ -387,11 +387,13 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     const source = getSource();
     // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
     const world = worldFor(source);
-    const { diagnostics } = compile(source, world, siteKeepsNow(), undefined, KEEP_MEASURES);
+    const site = siteKeepsNow();
+    const { diagnostics, ast } = compile(source, world, site, undefined, KEEP_MEASURES);
+    if (terrainUnchecked(ast, site)) throw new TextNotReady("The terrain has not been checked");
     const prompt = ({ describe, llmPromptText }: Describes, texts: FixText | undefined) =>
       llmPromptText({
         source,
-        facts: describe(source, world, siteKeepsNow()),
+        facts: describe(source, world, site),
         diagnostics: texts ? (diagnostics ?? []).map((d) => texts.diagnosticToJson(source, d)) : [],
       });
     const core = getCore();
