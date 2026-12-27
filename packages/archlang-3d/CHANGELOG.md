@@ -4,14 +4,13 @@
 
 ## [0.18.0] - 2026-12-27
 
+The peer range stays `^1.76.0`. What changes though the plan does not: the facts line of a replay in a plan with halls,
+storage and the like; the Scene3D, the mesh and the GLB of a plan where a wall ends in a round one; a few lines in the
+side views of low roofs; and where the visitor stops at the site's water. The panel that follows `lift` needs core 1.80.0.
+
 ### Added
 
-- When the walk has a mesh, the optional `WalkFloor.outdoorFaces()` gives the locator dry outdoor tops at floor
-  level in plan coordinates (µm). Water cuts a hole in the terrace below it. A deck above the water stays on the map.
-  A face whose cut cannot be resolved is left off the map, as are the remaining faces if the cut budget runs out.
-  The route grid and where the visitor can walk are unchanged (card RM9.619).
-
-- A garage door that writes `lift` (card RM9.340, asked for in #1980) opens in the preview the way it says: the panel
+- A garage door that writes `lift` (asked for in #1980) opens in the preview the way it says: the panel
   goes up the wall's inner face and turns level into the room, at the head for `standard`, the written length over it
   for `high`, and not at all for `vertical`. It is built in sections about 500 mm high (24 at most on either side of
   the turn, higher ones in a panel that would need more), with a joint where it turns, so no section of an open panel
@@ -20,6 +19,10 @@
   Scene3D has a new optional field, `lift`, on such a door alone, from the core's own figures; the schema of 0.17.0
   refuses a scene that has it. A door without the clause, and every door beside core 1.79.0 or earlier, is built and
   moves as before, byte for byte.
+- When the walk has a mesh, the optional `WalkFloor.outdoorFaces()` gives a map of the walk the dry outdoor tops at
+  floor level in plan coordinates (µm). Water cuts a hole in the terrace below it. A deck above the water stays on the
+  map. A face whose cut cannot be resolved is left off the map, as are the remaining faces if the cut budget runs out.
+  The route grid and where the visitor can walk are unchanged.
 
 ### Changed
 
@@ -36,35 +39,31 @@
 - The walk crosses a corridor with no `room` that stands over the site's water: a lake drawn under the whole house, a
   stream that comes in through a wall. Since 0.17.0 such water stopped the visitor in the corridor, as a courtyard's pool
   does, though the preview roofs it. Water within the walls still stops the visitor in a yard, and wherever the
-  preview builds no roof or storey over the place (card RM9.608).
-- No dot stands in a side view where the thin slit under a very low roof is closed (card RM9.623). On a slope of about
-  1° or less, closing a slit two thousandths of a millimetre wide moves the end of an outline by more than a tenth of a
-  millimetre, which left a level line of a fraction of a millimetre there. On the 0.3° dormer roofs measured none is
-  left; at 0.2° and less some remain, where heights rounded to a thousandth of a millimetre make steps of their own.
-- No wall shows in the board that closes a dormer's side on the line of a wing's eaves (card RM9.608). 0.17.0 mended the
+  preview builds no roof or storey over the place.
+- No wall shows in the board that closes a dormer's side on the line of a wing's eaves. 0.17.0 mended the
   dormer's other sides and left this one. The wall ends behind the board and the board goes on over it.
 - A section or an elevation draws no line in the slit that rounding leaves between two solids on one sloping plane, as a
-  dormer's roof and the board under its side are (card RM9.608). A stray line stood there, often twice. A sloping line
+  dormer's roof and the board under its side are. A stray line stood there, often twice. A sloping line
   that was drawn in fragments beside itself is drawn once, and lines under 2 µm on a sheet at 1:50 are left out.
-- The README says how a yard on lower ground is walked: the preview lays a yard within the walls at the storey's floor,
-  and the walk follows it there. The entry on terraces under 0.17.0 gave this as the walk's own doing (card RM9.608).
-- A round standing wall and a straight standing wall that ends in it share their corners (card RM9.609). Each cut the curve into chords
-  for itself, so a sliver up to 2 mm deep was left between them that no wall owned, about 200 mm² at each joint of the
-  hexagon pavilion. The Scene3D, the mesh and the GLB of a plan with such a joint change; of the shipped plans these are
-  `aquarium`, `hexagon-pavilion` and `library-pavilion`.
-- The same now holds for a wall with `status demolish` that ends in a round standing wall, and for a doorway in a round
-  wall where another wall ends (card RM9.617). The round wall, the doorway's own piece and the wall that ends there are
-  cut at the same points. Doorways laid over each other keep the chords they had, and so does a storey's round wall that
-  walls taken down would give more than 100 corners more, or that stands on a surveyed terrain. Of the shipped plans the mesh and the GLB of `aquarium` change, and in the Scene3D of `library`
-  the outlines of three openings; a plan without such a joint keeps its bytes.
-- On lower ground the slab of a house stays flush with a round wall that a garden wall ends in (card RM9.617). The wall
-  was cut at the garden wall's corners and the slab was not, so their edges were up to 2 mm apart.
-  They still are on a surveyed terrain, and where the garden walls would give the slab more than 100 corners more.
+  On roofs of about 0.2° and less a level line of a fraction of a millimetre can remain, where heights rounded to a
+  thousandth of a millimetre make steps of their own.
+- A round standing wall and a straight wall that ends in it share their corners, whether that wall stands or has
+  `status demolish`, and so does the piece of a doorway in the round wall where another wall ends. Each cut the curve
+  into chords for itself, so a sliver up to 2 mm deep was left between them that no wall owned, about 200 mm² at each
+  joint of the hexagon pavilion. The Scene3D, the mesh and the GLB of a plan with such a joint change; of the shipped
+  plans these are `aquarium`, `hexagon-pavilion` and `library-pavilion`, and in the Scene3D of `library` the outlines of
+  three openings. A plan without such a joint keeps its bytes. Doorways laid over each other keep the chords they had,
+  and so does a storey's round wall that walls taken down would give more than 100 corners more, or that stands on a
+  surveyed terrain. Where a garden wall ends in a round wall of the house, the slab is cut at the same points; on a
+  surveyed terrain, and where the garden walls would give the slab more than 100 corners more, it is not, and its edge
+  can stand up to 2 mm from the wall's.
 - The lining and the casing of an opening, a door's leaf, the parts of fences and railings, the stringers of a stair and
-  the room test beside a chimney round half a micrometre away
-  from zero, as the Scene3D does (card RM9.617). In a wall 100.001 mm thick they stood 1 µm off its face on one side of
-  the axis only, so a plan and its mirror image about x = 0 differed, and a room drawn to the middle of such a wall could
-  pass for a chimney. Only a length or a coordinate that falls on half a micrometre changes.
+  the room test beside a chimney round half a micrometre away from zero, as the Scene3D does. In a wall 100.001 mm thick
+  they stood 1 µm off its face on one side of the axis only, so a plan and its mirror image about x = 0 differed, and a
+  room drawn to the middle of such a wall could pass for a chimney. Only a length or a coordinate that falls on half a
+  micrometre changes.
+- The README says how a yard on lower ground is walked: the preview lays a yard within the walls at the storey's floor,
+  and the walk follows it there. The entry on terraces under 0.17.0 gave this as the walk's own doing.
 
 ## [0.17.0] - 2026-12-26
 

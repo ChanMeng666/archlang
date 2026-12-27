@@ -18,7 +18,18 @@ are documented here. The format is based on
 
 ### Changed
 
-- **Rebundled the core at `@chanmeng666/archlang@1.80.0`.**
+- **Rebundled the core at `@chanmeng666/archlang@1.80.0`.** New words, highlighted too: `lift standard|high|vertical` on a
+  garage door, `dims auto rooms clear` and `schedule fixtures`. A `keep` may stand in a component's body, and a broken one
+  shows in Problems for each placed instance. New codes are `E_DOOR_LIFT` and `W_DIM_ROOM_CLEAR`. Some warnings show in more
+  plans or in fewer: a door onto a closed courtyard is no entrance, a stair is held to the floors it climbs past, and a
+  window off the `grid` is named. Format Document keeps the parentheses in `size (a + b) x (c / 2)`.
+- **Rename Symbol** is refused for a room with `label ""` when the new id reads as another kind of room, as it was for a
+  room with no `label`.
+
+### Fixed
+
+- Completion offers the modes of `dims auto`, `clear` after `dims auto rooms`, and the subjects of `schedule` before a
+  letter is typed.
 
 ## [0.65.0] - 2026-12-26
 
