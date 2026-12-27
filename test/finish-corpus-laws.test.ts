@@ -2,20 +2,13 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { runArch } from "./helpers/cli.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { compile, finish } from "../src/index.js";
 import { NAMES, overflows, srcOf, world, wroteSheet } from "./helpers/finish-shared.js";
 
-suite("finish — the corpus is not empty", () => {
-  it("reads every shipped example, and most of them have something to add", () => {
-    expect(NAMES.length).toBeGreaterThanOrEqual(30);
-    const changed = NAMES.filter((n) => finish(srcOf(n), { world }).changed);
-    expect(changed.length).toBeGreaterThan(NAMES.length / 2);
-  }, 120000);
-});
-
 suite("finish law 1 — fixpoint: finishing a finished plan changes nothing", () => {
   for (const name of NAMES)
-    it(`${name}: finish(finish(s)) === finish(s), with and without reissue`, () => {
+    it(`${name}: finish(finish(s)) === finish(s), with and without reissue`, async () => {
       for (const reissue of [false, true]) {
         const once = finish(srcOf(name), { world, reissue });
         const twice = finish(once.source, { world, reissue });
@@ -23,6 +16,7 @@ suite("finish law 1 — fixpoint: finishing a finished plan changes nothing", ()
         expect(twice.changed).toBe(false);
         expect(twice.changes).toEqual([]);
         expect(once.unresolved.map((u) => u.reason).join("\n")).not.toContain("did not settle");
+        await yieldToEventLoop();
       }
     }, 120000);
 });
@@ -126,4 +120,18 @@ suite("finish — a run on a derived edge survives both stages", () => {
       expect(overflows(once.source)).toEqual([]);
       expect(finish(once.source, { reissue })).toMatchObject({ source: once.source, changes: [], changed: false });
     });
+});
+
+// Run the whole-corpus count after the per-example laws, with an independent call for every input.
+suite("finish — the corpus is not empty", () => {
+  it("reads every shipped example, and most of them have something to add", async () => {
+    await settleWorkerRpc();
+    expect(NAMES.length).toBeGreaterThanOrEqual(30);
+    const changed: string[] = [];
+    for (const name of NAMES) {
+      if (finish(srcOf(name), { world }).changed) changed.push(name);
+      await yieldToEventLoop();
+    }
+    expect(changed.length).toBeGreaterThan(NAMES.length / 2);
+  }, 120000);
 });

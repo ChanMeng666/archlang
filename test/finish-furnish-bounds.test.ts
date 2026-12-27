@@ -522,7 +522,7 @@ suite("furnish — smaller placement rules", () => {
     expect(r.unresolved[0]!.reason).not.toContain("clears its walls");
   });
 
-  it("an unnamed wall takes a kitchen run and keeps a WC anchored", async () => {
+  suite("the room wall has no id", () => {
     // The room's own wall has no `id=`; the hall's wall carries the doors.
     const plan = (use: string, w: number, h: number): string => `plan "Unnamed" {
   units mm
@@ -540,21 +540,26 @@ suite("furnish — smaller placement rules", () => {
       expect(r.source).toBe(src);
       return r.unresolved.find((u) => u.room === "r")!.reason;
     };
-    // A wet room takes its pieces in the anchored form on an unnamed wall (a 1.2 x 2.4 m WC is
-    // furnished so), so naming the wall would not help a WC too small for its pan.
-    expect(finish(plan("wc", 1200, 2400), { only: "furnish" }).changes.filter((c) => c.room === "r")).toHaveLength(2);
-    expect(reasonOf(plan("wc", 900, 1000))).toBe(
-      'no position for the required `wc` in "r" clears its walls, its doors and the pieces before it — the room was left empty',
-    );
-    const kitchen = await checkedKitchen(plan("kitchen", 3000, 2600));
-    expect(kitchen.changes.find((c) => c.text.startsWith("furniture stove "))?.text).toMatch(
-      /^furniture stove against r\.(top|bottom|left|right) offset \d+ in r$/,
-    );
-    // A named wall still takes the same use by id.
-    const named = finish(plan("kitchen", 3000, 2600).replace("wall exterior", "wall id=w exterior"), {
-      only: "furnish",
+    it("anchors the WC and explains a room too small for its pan", () => {
+      const wet = finish(plan("wc", 1200, 2400), { only: "furnish" }).changes.filter((c) => c.room === "r");
+      expect(wet).toHaveLength(2);
+      for (const c of wet) expect(c.text).toContain(" in r anchor ");
+      expect(reasonOf(plan("wc", 900, 1000))).toBe(
+        'no position for the required `wc` in "r" clears its walls, its doors and the pieces before it — the room was left empty',
+      );
     });
-    expect(named.changes.filter((c) => c.room === "r").map((c) => c.text.split(" ")[1])).toContain("stove");
+    it("uses room offsets for a kitchen", async () => {
+      const kitchen = await checkedKitchen(plan("kitchen", 3000, 2600));
+      expect(kitchen.changes.find((c) => c.text.startsWith("furniture stove "))?.text).toMatch(
+        /^furniture stove against r\.(top|bottom|left|right) offset \d+ in r$/,
+      );
+    });
+    it("takes the wall id when supplied", () => {
+      const named = finish(plan("kitchen", 3000, 2600).replace("wall exterior", "wall id=w exterior"), {
+        only: "furnish",
+      });
+      expect(named.changes.filter((c) => c.room === "r").map((c) => c.text.split(" ")[1])).toContain("stove");
+    });
   });
 });
 
@@ -591,9 +596,11 @@ ${extra}  ${walls}
         expect(text).toMatch(/^furniture \w+ against k\.(top|bottom|left|right) offset \d+( size 400x600)? in k$/);
       expect(r.unresolved.find((u) => u.room === "k")).toBeUndefined();
     });
-    it("uses the wall id when supplied", async () => {
-      const pasted = src.replace("  walls from rooms", `  wall id=kw ${wall}\n  walls from rooms`);
+    const pasted = src.replace("  walls from rooms", `  wall id=kw ${wall}\n  walls from rooms`);
+    it("adding the wall id preserves the input diagnostics", () => {
       expect(codes(pasted)).toEqual(codes(src));
+    });
+    it("uses the wall id when supplied", async () => {
       const named = await checkedKitchen(pasted);
       if (edge === "bottom") {
         // Here the four doors put the hob on the partition, not on the named outline.
@@ -841,7 +848,10 @@ suite("furnish law — a wet room's pieces are placed together (PS2.45)", () => 
     ]);
   });
 
-  it("the wet-room sweep (`scripts/probe-finish-wet-rooms.ts`): its counts, and no furnished room raises a gated code", () => {
+  it("the wet-room sweep (`scripts/probe-finish-wet-rooms.ts`): its counts, and no furnished room raises a gated code", async ({
+    annotate,
+  }) => {
+    await settleWorkerRpc();
     // Measured 2026-10-26 (PS2.45). On main before this card: bath 152, wc 260, and every one of
     // those rooms furnished here with the same statements (the script's `--against`). The script's
     // `--ensuite` class is left out: it reads as a bath and repeats the bath class exactly.
@@ -854,7 +864,9 @@ suite("furnish law — a wet room's pieces are placed together (PS2.45)", () => 
     // reads and the stage now keeps (`Site.fits`); a room whose set fitted only inside it is left
     // empty and reported. The helper above puts a hall outside its rooms' door, so its pinned
     // layouts are not exits and are unchanged.
+    await annotate("Checking all 612 layouts in one synchronous wet-room sweep");
     const results = sweep();
+    await yieldToEventLoop();
     expect(results.length).toBe(612);
     expect(countsByClass(results)).toEqual({ bath: 159, wc: 233, ensuite: 0 });
     expect(results.filter((r) => r.violations.length > 0).map((r) => r.key)).toEqual([]);
