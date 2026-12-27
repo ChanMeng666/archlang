@@ -211,6 +211,7 @@ import {
   emptyAreas,
   type OpeningChange,
   type RoomChange,
+  type RoomPair,
   type StoreyDiff,
   type WallChange,
 } from "./diff.js";
@@ -249,7 +250,7 @@ import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverag
 import { roomAsRewritten } from "./room-rewriting.js";
 import { asideDetail, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
-import { fmt6, fmtHalfLattice } from "./num-format.js";
+import { fmt6, fmtHalfLattice, roundArea } from "./num-format.js";
 import {
   idRows,
   type IdRow,
@@ -913,7 +914,7 @@ function lockSideOf(
 // Phrases (diffPlans' style: mm rounded, +y runs down the page)
 
 const EDGE_EPS_MM = 10;
-const m2 = (v: number): string => `${v.toFixed(1).replace(/\.0$/, "")} m²`;
+const m2 = (mm2: number): string => `${roundArea(mm2, 10)} m²`;
 
 const spaces = (s: readonly string[] | undefined): string => (!s || s.length === 0 ? "nothing" : s.join(" and "));
 
@@ -926,13 +927,13 @@ const openingNames = (o: OpeningChange): number =>
     ...(o.betweenBefore ? [spaces(o.between)] : []),
   ].reduce((n, s) => n + (s?.length ?? 0), 0);
 
-function roomDetail(r: RoomChange, alsoChanged = false, label = ""): string {
+function roomDetail(r: RoomChange, pair: RoomPair, alsoChanged = false, label = ""): string {
   if (r.change === "moved") return `moved ${offsetPhrase(r.offset!)}`;
   if (r.change === "resized") {
     const edges = Object.entries(r.edges!)
       .filter(([, v]) => Math.abs(v) > EDGE_EPS_MM)
       .map(([k, v]) => `${k} edge ${v > 0 ? "+" : ""}${mm(v)}`);
-    return `resized (${m2(r.areaBeforeM2!)} → ${m2(r.areaAfterM2!)}${edges.length > 0 ? `; ${edges.join(", ")}` : ""})`;
+    return `resized (${m2(pair.beforeMm2!)} → ${m2(pair.afterMm2!)}${edges.length > 0 ? `; ${edges.join(", ")}` : ""})`;
   }
   if (r.change === "relabeled") return `relabeled ${label}${alsoChanged ? "; its other fields changed" : ""}`;
   return r.change;
@@ -1683,12 +1684,12 @@ function buildChanges(
       if (also) alsoChanged.add(id);
       // Nor does a move or a new size say that the label changed with it (RM9.458).
       // Read from the diff's own two rooms: under a shifted number this id was another room's.
-      const renamed =
-        (r.change === "moved" || r.change === "resized" || r.change === "reshaped") && pairOf(id)?.relabeled;
+      const pair = areas.pairs.get(r)!;
+      const renamed = (r.change === "moved" || r.change === "resized" || r.change === "reshaped") && pair.relabeled;
       const fits = !(renamed || r.change === "relabeled") || quotes(id, r.label?.length ?? 0);
       const label = fits ? `"${r.label ?? ""}"` : NOT_LISTED;
-      const d = renamed ? `${roomDetail(r)}; relabeled ${label}` : roomDetail(r, also, label);
-      set(r.change, d, r.change === "moved" ? roomDetail(r) : also ? "changed" : r.change);
+      const d = renamed ? `${roomDetail(r, pair)}; relabeled ${label}` : roomDetail(r, pair, also, label);
+      set(r.change, d, r.change === "moved" ? roomDetail(r, pair) : also ? "changed" : r.change);
       continue;
     }
     if (kind === "wall") {
@@ -1715,7 +1716,7 @@ function buildChanges(
           ? fits
             ? roofWindowDetail(roof, areas.roofs)
             : `${roof.change} ${NOT_LISTED}`
-          : roofDetail(roof);
+          : roofDetail(roof, areas.roofs!);
       set(roof.change, d, roof.change === "moved" ? d : roof.change);
       continue;
     }
@@ -3022,7 +3023,7 @@ function summaryOf(
   const other = <T extends RoofChange | RoofWindowChange>(rows: readonly T[] | undefined): T[] =>
     (rows ?? []).filter((x) => omitted || !roofs?.lowest?.rows.has(x));
   const above = [
-    ...other(r.roofs).map((x) => `  ${roofName("roof", x)} ${roofDetail(x)}`),
+    ...other(r.roofs).map((x) => `  ${roofName("roof", x)} ${roofDetail(x, roofs!)}`),
     ...other(r.roof_windows).map((x) => `  ${roofName("roof window", x)} ${roofWindowDetail(x, roofs)}`),
   ];
   if (above.length > 0) {

@@ -392,9 +392,11 @@ const BASELINE: [string, string, string][] = [
     "examples/transit-hall.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 609c78c1). RM9.536: no line across a doorway; extents and view (was f9348ac0) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 80b62e64) — DXF
-    "be0fcfca4b028d2e077b0f516ce3ecfe584c93a1a7ea617c42d45990a6d79092",
+    // RM9.651: DXF schedule, 65.475 m² prints as 65.48 and adds 0.01 to both sums (was be0fcfca).
+    "4a76abff6510bd8ff30d45da80447e7719cdaac55003bf1a7ddf8bd18da52a32",
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8dc72a9a). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 772616a7) — PDF
-    "4dc4a45d3f392f1c31719fc5ea5b4def831dd6df6f2bdd765242b0689a0e08d6",
+    // RM9.651: PDF schedule, 65.475 m² prints as 65.48 and adds 0.01 to both sums (was 4dc4a45d).
+    "c60c3be3a0f9ccd73f55210ed8d73c33b566ac054d865330cda4d0951bc86736",
   ],
   [
     "examples/turning-stair.arch",
@@ -719,14 +721,18 @@ const BASELINE: [string, string, string][] = [
   [
     "inline:woflv-pile-400",
     // RM9.536: extents and view (was 306de29a) — DXF
-    "ffcdcdcc52654474b4b6a7534f5b15c6183efec03dd7b545dfcfba7e913fb8bd",
-    "3684fef3558e5750161aa13f77bdd9866950f579783cee96c124fa7190d35993",
+    // RM9.651: DXF stamps at 9.15 and 9.45 m² (was ffcdcdcc).
+    "2623bc9978c39d1adbefc3facd8f8c1902d9114203261e35b3e1bedf914ec830",
+    // RM9.651: PDF stamps at 9.15 and 9.45 m² (was 3684fef3).
+    "4a8c06168513c3864d2820a0407d281fdc398ef59818da368eab025042add18a",
   ],
   [
     "inline:woflv-pile-720",
     // RM9.536: extents and view (was 090c967d) — DXF
-    "a3db29b5c8badef369f366293064d6858ac452c958283eaacd88cfbad4bb65a3",
-    "aaf096d4b404d2c1c994925111ab29c40fbfff0cb2630310ea2035a8cd0b4756",
+    // RM9.651: DXF stamps at 9.15 and 9.45 m², plus 10.65 and 10.95 m² (was a3db29b5).
+    "806457c7d63cbd69526d93ff0e1a393d4cae15679af620e3270cdfe019d63d12",
+    // RM9.651: PDF stamps at 9.15 and 9.45 m², plus 10.65 and 10.95 m² (was aaf096d4).
+    "4984fada1b9520ccf144cfd0e1951b0e467135184b13663a7e32c17a6fbc4c02",
   ],
   [
     "inline:woflv-turning-stair-roof",
@@ -751,7 +757,8 @@ const worldOf = (name: string) => {
  */
 // RM9.630: parallel jambs on curved doorways (was 5c9d0348).
 // RM9.347: both bedroom windows moved (was 5c9d0348).
-const PDF_CONTENT = "ea42023a9e624cc1542069da4864fd9315595a04616b50552214e4804efc14fb"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+// RM9.651: PDF content for the transit-hall totals and both piles' stamps (was ea42023a).
+const PDF_CONTENT = "b1128a1c8f597e827140dfb6ec0de1aad223bb2427573651f2b41eedb9d30505"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {

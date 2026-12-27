@@ -114,7 +114,8 @@ export const LINING = digestTable("LINING", [
   ["765857097ee47db819a92bc87a6fdc26d382b09547bd25faf91d39cf0d28ef49", "examples/townhouse.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was e18a890b)
-  ["b347225087e65d3732e8afe9e42d67ad5bf173d766f9f867f6ac61942bb33ab8", "examples/transit-hall.arch"],
+  // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was b3472250).
+  ["867a4fdf1c1e5a18f3a5b17961ad80c83296d5e718bb4b9b2a9e39382801b544", "examples/transit-hall.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 82a8d684). RM9.516: a default sill is marked `sill_default` (was 492ef9ef)
   ["c27b91f47124d338b1ca263ad869a15f92a2d82f2ca6f117344264592b8b493d", "examples/turning-stair.arch"],

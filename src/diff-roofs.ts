@@ -52,6 +52,7 @@ import type { resolvePlan } from "./resolve-full.js";
 import type { Point } from "./ast.js";
 import { indexStatements } from "./analyze/depends.js";
 import type { DescribeOptions } from "./describe.js";
+import { roundArea } from "./num-format.js";
 import { r2 as round2 } from "./describe/shared.js";
 import { EDGE_EPS_MM, isMove, offsetPhrase } from "./diff-shape.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
@@ -158,6 +159,8 @@ export interface RoofWindowChange {
 export interface RoofDiff {
   roofs: RoofChange[];
   windows: RoofWindowChange[];
+  /** Measured mm² for the text only. Ids can repeat on different storeys. */
+  areas: Map<RoofChange, { before?: number; after?: number }>;
   /** The previous host of each re-hosted window, in that storey's new numbering. Null if unpaired. */
   formerHosts?: Map<RoofWindowChange, string | null>;
   /** The step budget ran out: neither list was compared. */
@@ -581,7 +584,7 @@ export const demolishedRoof = (e: ResolvedPlan["elements"][number]): boolean =>
 
 /** @internal Compare the roofs and roof windows of two resolved plans; see the module header. */
 export function diffRoofs(before: RoofSide, after: RoofSide): RoofDiff {
-  const out: RoofDiff = { roofs: [], windows: [] };
+  const out: RoofDiff = { roofs: [], windows: [], areas: new Map() };
   const done = withStepMeter(0, () => {
     const factsOf = (side: RoofSide) => {
       let index: ReturnType<typeof indexStatements> | undefined;
@@ -625,7 +628,7 @@ export function diffRoofs(before: RoofSide, after: RoofSide): RoofDiff {
       const marked = [...pairRoofs(rest(a.roofs), rest(goneB.roofs)), ...pairRoofs(rest(goneA.roofs), rest(b.roofs))];
       const hosts = new Map([...ids(roofs), ...ids(goneRoofs), ...ids(new Map(marked))]);
       const windows = pairWindows(a.windows, b.windows, hosts);
-      const rows = roofRows(a.roofs, b.roofs, roofs, at);
+      const rows = roofRows(a.roofs, b.roofs, roofs, at, out.areas);
       const windowRows = windowRowsOf(a.windows, b.windows, windows, hosts, at, out);
       pushAll(out.roofs, rows);
       pushAll(out.windows, windowRows);
@@ -638,7 +641,7 @@ export function diffRoofs(before: RoofSide, after: RoofSide): RoofDiff {
       };
     }
   });
-  return "signal" in done ? { roofs: [], windows: [], omitted: "budget" } : out;
+  return "signal" in done ? { roofs: [], windows: [], areas: new Map(), omitted: "budget" } : out;
 }
 
 function pairRoofs(before: readonly RoofFact[], after: readonly RoofFact[]): Map<RoofFact, RoofFact> {
@@ -670,7 +673,6 @@ function pairWindows(
   });
 }
 
-const m2 = (mm2: number): number => r2(mm2 / 1e6);
 /** A direction as printed: 359.999° is 0°. */
 const direction = (d: number): number => r2(d) % 360;
 const directions = (falls: readonly number[]): number[] => falls.map(direction).sort((a, b) => a - b);
@@ -725,14 +727,20 @@ function roofRows(
   after: readonly RoofFact[],
   pairs: ReadonlyMap<RoofFact, RoofFact>,
   at: { level?: number },
+  areas: RoofDiff["areas"],
 ): RoofChange[] {
   const out: RoofChange[] = [];
+  const add = (row: RoofChange, a?: RoofFact, b?: RoofFact) => {
+    chargeSteps(1);
+    areas.set(row, { before: a?.area, after: b?.area });
+    out.push(row);
+  };
   for (const a of before) {
     const b = pairs.get(a);
     const which = planeChanges(a.planes, b?.planes);
     const planes = planeFields(a.planes, b?.planes, which);
     if (!b) {
-      out.push({ id: a.id, ...at, change: "removed", areaBeforeM2: m2(a.area), ...planes });
+      add({ id: a.id, ...at, change: "removed", areaBeforeM2: roundArea(a.area), ...planes }, a);
       continue;
     }
     const head = { ...renamed(a, b), ...at };
@@ -745,7 +753,18 @@ function roofRows(
         left: r2(q.x - p.x),
         right: r2(q.x + q.w - (p.x + p.w)),
       };
-      out.push({ ...head, change: "resized", areaBeforeM2: m2(a.area), areaAfterM2: m2(b.area), edges, ...planes });
+      add(
+        {
+          ...head,
+          change: "resized",
+          areaBeforeM2: roundArea(a.area),
+          areaAfterM2: roundArea(b.area),
+          edges,
+          ...planes,
+        },
+        a,
+        b,
+      );
     } else if (offset !== "same")
       out.push({ ...head, change: "moved", offset: { dx: r2(offset.dx), dy: r2(offset.dy) }, ...planes });
     else if (which.length > 0) out.push({ ...head, change: "changed", ...planes });
@@ -753,13 +772,17 @@ function roofRows(
   const paired = new Set(pairs.values());
   for (const b of after)
     if (!paired.has(b))
-      out.push({
-        id: b.id,
-        ...at,
-        change: "added",
-        areaAfterM2: m2(b.area),
-        ...planeFields(undefined, b.planes, planeChanges(undefined, b.planes)),
-      });
+      add(
+        {
+          id: b.id,
+          ...at,
+          change: "added",
+          areaAfterM2: roundArea(b.area),
+          ...planeFields(undefined, b.planes, planeChanges(undefined, b.planes)),
+        },
+        undefined,
+        b,
+      );
   return out;
 }
 
@@ -818,7 +841,7 @@ function windowRowsOf(
 
 /** Halves away from zero, as {@link r2}: an edge that moved back reads as the same length. */
 const mm = (v: number): string => `${(v < 0 ? -Math.round(-v) : Math.round(v)) + 0} mm`;
-const area = (v: number): string => `${v.toFixed(1)} m²`;
+const area = (mm2: number): string => `${roundArea(mm2, 10).toFixed(1)} m²`;
 const FALL_WORDS: Readonly<Record<number, string>> = { 0: "up", 90: "right", 180: "down", 270: "left" };
 const fallsPhrase = (f: readonly number[]): string => f.map((d) => FALL_WORDS[d] ?? `${d}°`).join(" and ") || "nowhere";
 
@@ -850,10 +873,11 @@ function planesPhrase(r: RoofChange): string[] {
 }
 
 /** @internal What changed on a roof, without its name: `resized (93.5 m² → 85.0 m²; top edge +1340 mm); ridge …`. */
-export function roofDetail(r: RoofChange): string {
+export function roofDetail(r: RoofChange, diff: RoofDiff): string {
+  const measured = diff.areas.get(r);
   const planes = planesPhrase(r);
   if (r.change === "added" || r.change === "removed")
-    return `${r.change} (${[area((r.areaAfterM2 ?? r.areaBeforeM2)!), ...planes].join(", ")})`;
+    return `${r.change} (${[area((measured!.after ?? measured!.before)!), ...planes].join(", ")})`;
   const parts: string[] = [];
   if (r.change === "moved") parts.push(`moved ${offsetPhrase(r.offset!)}`);
   if (r.change === "resized") {
@@ -861,7 +885,7 @@ export function roofDetail(r: RoofChange): string {
       .filter(([, v]) => Math.abs(v) > EDGE_EPS_MM)
       .map(([k, v]) => `${k} edge ${v > 0 ? "+" : ""}${mm(v)}`);
     parts.push(
-      `resized (${area(r.areaBeforeM2!)} → ${area(r.areaAfterM2!)}${edges.length > 0 ? `; ${edges.join(", ")}` : ""})`,
+      `resized (${area(measured!.before!)} → ${area(measured!.after!)}${edges.length > 0 ? `; ${edges.join(", ")}` : ""})`,
     );
   }
   if (planes.length > 0) parts.push(planes.join(", "));

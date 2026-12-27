@@ -32,7 +32,7 @@ import type { Point } from "./ast.js";
 import type { EdgeLoop } from "./geometry/band.js";
 import { polygonLabelPoint } from "./geometry/polygon.js";
 import { roomAreaMm2, roomExtent } from "./geometry/room-ring.js";
-import { fmt2 } from "./num-format.js";
+import { fmt2, roundArea } from "./num-format.js";
 import { echoLabel } from "./element-name.js";
 
 /** The words a use is spoken as. Keyed by `UseKind` (and typed as a string for taste). */
@@ -101,7 +101,7 @@ export function labelPointOf(r: {
 
 /** A size in words: "3.2 × 2.4 m" for a rectangle, "20 m²" for any other floor. */
 export function sizeWords(rect: { w: number; h: number } | null, areaMm2: number): string {
-  return rect ? `${fmt2(rect.w / 1000)} × ${fmt2(rect.h / 1000)} m` : `${fmt2(Math.round(areaMm2 / 10_000) / 100)} m²`;
+  return rect ? `${fmt2(rect.w / 1000)} × ${fmt2(rect.h / 1000)} m` : `${roundArea(areaMm2)} m²`;
 }
 
 /** A resolved room as the builder reads it. `uses` is the caller's classification of the room. */

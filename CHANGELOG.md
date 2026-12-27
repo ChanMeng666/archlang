@@ -118,25 +118,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `arch fmt` preserves a blank line between standalone comments and before the following statement, including above the plan header. Consecutive blank lines there become one.
 - Plan JSON now explains that a zero or non-finite scale on paper triggers automatic fitting on import.
 - In the repository only: the window examples measure both DXF glazing lines and the wall gap separately. The projecting sill no longer inflates the width.
-- The Plan JSON schema accepts decimals on either side of a scale such as `1.5:75.75`. Exporting
-  a sheet keeps the denominator's full precision, so reading `1:50.123456` back keeps that scale.
-  The title block still shows the rounded figure.
-- In the repository only: the release check now detects restrictions from `dependentRequired`,
-  `dependentSchemas` and new `anyOf` rules. It accepts optional decimal parts in a scale pattern
-  and explains when it cannot prove a change is compatible.
-- For extreme paper enlargements that PDF cannot represent, `toPdf` reports `E_OUT_OF_RANGE` through
-  `onDiagnostic` and returns zero bytes. The CLI points to `scale`, exits 2 and writes no PDF.
-- Hatch tiles outside the modelling range now identify the placed component instance. In
-  `compile().errors` and `warnings`, imported positions name their file and use its line and column.
-  Unknown lengths no longer suggest function names. In `impact`, grid warnings on `walls from rooms`
-  distinguish `exterior` from `partition` through the optional `clause` field.
-- In the repository only: `check:quick` checks public types and published samples outside the ordinary test limit, names the sample tests left to CI by its 80-second budget and reads Chinese filenames literally (RM9.656).
-- VS Code's Markdown preview now draws the storey requested with `arch level=2`. If the storey is missing or the number is invalid, the preview shows the problem and the source.
-- The review sheet, playground facts and copied prompt, reachability assertion and entrance-based taste criteria now say when they infer a closed courtyard from walls or when a ground check reaches its limit. On a storey without a drawn street or path, `describe` reports an incomplete courtyard check in `access.walled_courts_omitted`.
-- In the repository only: The [candidate comparison example](tools/candidate-comparison/README.md#net-area-on-both-sides-of-a-partition) shows the strips of net floor each room gains or loses when a shared wall moves. It also shows why two rooms covering the same floor count only once in the covered area.
-- `dims auto` can wrap a long list of wall thicknesses between numbers when a group is too wide for one row. The group name appears only on the first row.
-- In the repository only: The courtyard house and library examples explain why removing zones removes subtotals from the room schedule.
-- In the repository only: The [bed review example](tools/bed-review/README.md) shows whether a plan keeps the original bed, whether the host permits a replacement or width change, and how a replacement can fail the minimum width even when the bed count passes.
 - `batch --error-svg` still writes the error card but reports the broken input and exits 2. `compile --from-json --error-svg` can draw a card for invalid Plan JSON. PNG cards, streamed previews and PNG/PDF batches report missing glyphs. Separate storey exports identify the affected levels and oversized PNG exports suggest a width for the whole set.
 - `watch` rejects unknown formats and conflicting JSON streams before watching, and `--quiet` hides its banner. Rendering commands reject JSON and drawing output sharing stdout, including `/dev/stdout` and `/dev/fd/1`. Installer output and the `md -o -` summary go to stderr. Markdown image links escape spaces, parentheses and URL fragments in file names.
 - In the 3D preview, a void flush with a nonrectangular slab or finish keeps the surface and records the skipped cut. Crossing voids are reported and outside contact alone is ignored. Short windows leave glass between the rails, and the first of two overlapping roof windows takes the opening. Rectangular floors lift only above 100 mm² of overlap, with each warning giving the actual height difference.
@@ -162,6 +143,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A distant part of the opening outside the roof no longer hides the headroom reading.
 - When neither pocket fits, `W_POCKET_RUN` gives both shortfalls. It suggests reversing a single leaf
   only when the opposite run is long enough.
+- Equal areas round alike on room and outdoor labels. A room with no wall deduction
+  at exactly 9.45 m² reads 9.5 regardless of its proportions. A 9.075 m² room
+  reads 9.08 in the schedule, `describe`, Plan JSON and quantities.
+- The Plan JSON schema accepts decimals on either side of a scale such as `1.5:75.75`. Exporting
+  a sheet keeps the denominator's full precision, so reading `1:50.123456` back keeps that scale.
+  The title block still shows the rounded figure.
+- In the repository only: the release check now detects restrictions from `dependentRequired`,
+  `dependentSchemas` and new `anyOf` rules. It accepts optional decimal parts in a scale pattern
+  and explains when it cannot prove a change is compatible.
+- For extreme paper enlargements that PDF cannot represent, `toPdf` reports `E_OUT_OF_RANGE` through
+  `onDiagnostic` and returns zero bytes. The CLI points to `scale`, exits 2 and writes no PDF.
+- Hatch tiles outside the modelling range now identify the placed component instance. In
+  `compile().errors` and `warnings`, imported positions name their file and use its line and column.
+  Unknown lengths no longer suggest function names. In `impact`, grid warnings on `walls from rooms`
+  distinguish `exterior` from `partition` through the optional `clause` field.
+- In the repository only: `check:quick` checks public types and published samples outside the ordinary test limit, names the sample tests left to CI by its 80-second budget and reads Chinese filenames literally (RM9.656).
+- VS Code's Markdown preview now draws the storey requested with `arch level=2`. If the storey is missing or the number is invalid, the preview shows the problem and the source.
+- The review sheet, playground facts and copied prompt, reachability assertion and entrance-based taste criteria now say when they infer a closed courtyard from walls or when a ground check reaches its limit. On a storey without a drawn street or path, `describe` reports an incomplete courtyard check in `access.walled_courts_omitted`.
+- In the repository only: The [candidate comparison example](tools/candidate-comparison/README.md#net-area-on-both-sides-of-a-partition) shows the strips of net floor each room gains or loses when a shared wall moves. It also shows why two rooms covering the same floor count only once in the covered area.
+- `dims auto` can wrap a long list of wall thicknesses between numbers when a group is too wide for one row. The group name appears only on the first row.
+- In the repository only: The courtyard house and library examples explain why removing zones removes subtotals from the room schedule.
+- In the repository only: The [bed review example](tools/bed-review/README.md) shows whether a plan keeps the original bed, whether the host permits a replacement or width change, and how a replacement can fail the minimum width even when the bed count passes.
 
 ## [1.80.0] - 2026-12-27
 
