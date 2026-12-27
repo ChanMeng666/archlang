@@ -29,10 +29,19 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import type { MarkdownRenderer } from "vitepress";
+import MarkdownIt from "markdown-it";
+import { importSource } from "./helpers/tmp.js";
+import { archMarkdownIt } from "../packages/markdown/src/markdown-it.js";
+import { liveLevelAttr } from "../docs-site/.vitepress/theme/live-level.js";
+// @ts-expect-error plain .mjs module without declarations
+import { indentedCodeAsFence } from "../docs-site/indented-code.mjs";
+// @ts-expect-error plain .mjs module without declarations
+import { withVersion } from "../docs-site/site-markdown.mjs";
 import { compile } from "../src/index.js";
-import { splitInfo, takesFence } from "../packages/markdown/src/render.js";
+import { levelOf, splitInfo, takesFence } from "../packages/markdown/src/render.js";
 // @ts-expect-error plain .mjs module without declarations
 import { fenceStep } from "../docs-site/link-rewrite.mjs";
 
@@ -127,6 +136,22 @@ function isLive(info: string): boolean {
   return tokens[0] === "arch" && !tokens.slice(1).includes("static");
 }
 
+/** Keep the published forms narrow so typos like "arch statIc" cannot opt out silently. */
+function publishedInfo(info: string): boolean {
+  return info === "arch" || info === "arch static" || /^arch\s+level=(?:"-?\d+"|'-?\d+'|-?\d+)$/.test(info);
+}
+
+/** The compiler can succeed even when the storey requested by the fence does not exist. */
+function liveProblem(f: Fence): string | undefined {
+  const result = compile(f.body, { noCache: true });
+  const error = result.diagnostics.find((d) => d.severity === "error");
+  if (error) return `${error.code ? `[${error.code}] ` : ""}${error.message}`;
+  const level = levelOf(splitInfo(f.info).flags);
+  if (level !== undefined && !result.pages?.some((page) => String(page.level) === level))
+    return `level=${level} is not a storey of this plan`;
+  return undefined;
+}
+
 const pages = publishedPages();
 const allFences = pages.flatMap(fences);
 const archFences = allFences.filter((f) => /(^|\s)arch(\s|$)/.test(f.info));
@@ -144,16 +169,76 @@ describe("every live ```arch fence on the public docs site compiles", () => {
     ).toBe(true);
   });
 
+  const two = 'plan "Levels" { level -1 { room at (0,0) size 2000x2000 } level 2 { room at (0,0) size 5000x4000 } }';
+
+  it("accepts storey selectors and rejects a missing page even on a valid plan", () => {
+    const check = (info: string, body = two) => liveProblem({ file: "levels.md", line: 1, info, body });
+    for (const info of ["arch level=2", "arch level=-1", 'arch level="2"', "arch level='-1'"]) {
+      expect(publishedInfo(info)).toBe(true);
+      expect(check(info)).toBeUndefined();
+    }
+    expect(check("arch level=9")).toBe("level=9 is not a storey of this plan");
+    expect(check("arch level=1", 'plan "Flat" { room at (0,0) size 2000x2000 }')).toContain("level=1");
+    for (const info of ["arch levels=2", "arch level=", "arch level=2 statIc", "arch level=2 level=1"])
+      expect(publishedInfo(info)).toBe(false);
+  });
+
+  async function installSiteHook(md: MarkdownIt | MarkdownRenderer) {
+    // config.ts also imports generated site data. Load just its plain JS hook with the
+    // same sources as the site, so the test can run before the first docs build.
+    const config = readFileSync(CONFIG, "utf8");
+    const start = config.indexOf("config(md) {");
+    const end = config.indexOf("\n    },\n", start);
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    const hook = config.slice(start, end + "\n    }".length);
+    const deps = { archMarkdownIt, indentedCodeAsFence, liveLevelAttr, withVersion, CORE_VERSION: "1" };
+    const { install } = await importSource<{ install(md: MarkdownIt | MarkdownRenderer, deps: object): void }>(
+      `export function install(md, { ${Object.keys(deps).join(", ")} }) { ({ ${hook} }).config(md) }`,
+    );
+    install(md, deps);
+  }
+
+  it("the actual VitePress hook passes the selected storey to ArchLive and preserves the default tag", async () => {
+    const md = new MarkdownIt();
+    await installSiteHook(md);
+    const render = (suffix: string) => md.render(`~~~arch${suffix}\n${two}\n~~~\n`).split("\n")[0];
+    const b64 = Buffer.from(two + "\n").toString("base64");
+    expect(render(" level=2")).toBe(`<ArchLive b64="${b64}" level="2">`);
+    expect(render("")).toBe(`<ArchLive b64="${b64}">`);
+  });
+
+  const vitepress = existsSync("node_modules/vitepress/package.json");
+  it.skipIf(!vitepress && !process.env.CI)(
+    `the no-JS fallback highlights only explicit lines${vitepress ? "" : " (SKIPPED: vitepress not installed)"}`,
+    async () => {
+      const { createMarkdownRenderer } = await import("vitepress");
+      const grammar = JSON.parse(readFileSync("editors/archlang.tmLanguage.json", "utf8"));
+      const md = await createMarkdownRenderer("docs-site", {
+        languages: [{ ...grammar, name: "arch" }],
+        theme: "github-light",
+      });
+      await installSiteHook(md);
+      const lines = (suffix: string) => {
+        const html = md.render(`~~~arch ${suffix}\nplan "Two" {\n  level 1 {}\n  level 2 {}\n}\n~~~\n`);
+        const fallback = html.split("<template #fallback>")[1]?.split("</template>")[0];
+        expect(fallback).toContain("<pre");
+        return [...fallback!.matchAll(/class="(line[^"]*)"/g)].map((m) => m[1]);
+      };
+      for (const flags of ["level=2", 'level="2"', "level='2'", "level=2 level=3"])
+        expect(lines(flags), flags).toEqual(["line", "line", "line", "line"]);
+      for (const flags of ["{2}", "level=3 {2}", "{2} level=3"])
+        expect(lines(flags), flags).toEqual(["line", "line highlighted", "line", "line"]);
+    },
+  );
+
   it("no live fence renders an error card to the reader", { timeout: 60_000 }, () => {
     const broken = archFences
       .filter((f) => isLive(f.info))
-      .map((f) => ({ f, errors: compile(f.body, { noCache: true }).diagnostics.filter((d) => d.severity === "error") }))
-      .filter((r) => r.errors.length > 0);
+      .map((f) => ({ f, problem: liveProblem(f) }))
+      .filter((r) => r.problem !== undefined);
     const report = broken
-      .map(({ f, errors }) => {
-        const e = errors[0]!;
-        return `  ${f.file}:${f.line}  \`\`\`${f.info}\n        ${e.code ? `[${e.code}] ` : ""}${e.message}`;
-      })
+      .map(({ f, problem }) => `  ${f.file}:${f.line}  \`\`\`${f.info}\n        ${problem}`)
       .join("\n\n");
     expect(
       broken.map(({ f }) => `${f.file}:${f.line}`),
@@ -164,7 +249,7 @@ describe("every live ```arch fence on the public docs site compiles", () => {
             `should be:\n\n${report}\n\n` +
             `\`npm run docs:build\` cannot catch this: the fence compiles in the READER's browser, ` +
             `not at build time.\n\n` +
-            `TWO FIXES, pick per case:\n` +
+            `Check any level= against the plan's declared storeys. For a broken source:\n` +
             `  1. If it is meant to be a runnable example, make it a full compilable plan ` +
             `(\`plan "…" { … }\`).\n` +
             `  2. If it is an illustrative FRAGMENT or a deliberate error demo, mark the fence ` +
@@ -258,16 +343,16 @@ describe("every live ```arch fence on the public docs site compiles", () => {
   it("no published fence uses a near-miss spelling of the escape hatch", () => {
     const suspects = allFences.filter((f) => {
       const info = f.info.trim();
-      if (info === "arch" || info === "arch static") return false;
+      if (publishedInfo(info)) return false;
       return /arch/i.test(info) || /static/i.test(info);
     });
     expect(
       suspects.map((f) => `${f.file}:${f.line} \`\`\`${f.info}`),
-      `A fence info string mentions \`arch\` or \`static\` but is neither \`arch\` (live) nor ` +
+      `A fence info string mentions \`arch\` or \`static\` but is neither \`arch\` (optionally with level=) nor ` +
         `\`arch static\` (highlighted, not compiled). ${CONFIG} keys the language off the FIRST ` +
         `info token, so a spelling like \`arch-static\`, \`static arch\` or \`archlang\` silently ` +
         `drops ArchLang syntax highlighting — and reads as if it opted out of something it was ` +
-        `never in. Write \`arch\` or \`arch static\`.`,
+        `never in. Write \`arch\`, \`arch level=2\` or \`arch static\`.`,
     ).toEqual([]);
   });
 });

@@ -89,11 +89,16 @@ export interface StairStepFact {
   /** Each landing in climbing order, including final winders. None on a straight stair. */
   landings: StairStepLanding[];
   /**
-   * The clear height over a stair that arrives on THIS storey under the roof of a storey below (product
-   * roadmap RM9.298, `src/analyze/stair-headroom.ts`): present only there. Read by `describe()` alone;
-   * `describeWithoutClearHeights` does not read the `stairs` fact.
+   * The clear height over a stair that arrives here under this storey's roof or a lower storey's roof.
+   * See {@link clear_height_omitted} when the slab above prevents measurement.
+   * Only `describe()` reads this. `describeWithoutClearHeights` does not read the `stairs` fact.
    */
   under_roof?: StairUnderRoofFact;
+  /**
+   * In place of {@link under_roof} when the stair arrives under a roof but the slab above leaves no
+   * clear height and the storey writes no `clear`. Matches the storey's `heights.clear_height_omitted`.
+   */
+  clear_height_omitted?: "slab-above-too-thick";
   /**
    * Why a stair that arrives here has no {@link under_roof} though the roof of a storey below reaches it: a roof
    * with no planes (an eaves outline), of this storey or one between, keeps that roof from it. The reason the
@@ -104,21 +109,21 @@ export interface StairStepFact {
 }
 
 /** What the clear-height reader finds over one arriving stair: its {@link StairStepFact.under_roof}, or why it has none. */
-export type StairRoofReading = Pick<StairStepFact, "under_roof" | "under_roof_omitted">;
+export type StairRoofReading = Pick<StairStepFact, "under_roof" | "clear_height_omitted" | "under_roof_omitted">;
 
 /**
- * The least clear height over a stair that arrives under the roof of a storey below, mm above the floor it
- * arrives on (at 0.001 mm): at its head, along the edge where its top step meets that floor across the
+ * The least clear height over a stair under this storey's roof or a lower storey's roof, in mm above
+ * the floor it arrives on (at 0.001 mm): at its head, along the edge where its top step meets that floor across the
  * flight's width, and over its whole footprint. Floor past the line where that roof meets this floor counts
- * 0. Each is capped at the storey's clear height, as `describe --facts headroom` caps it.
+ * 0. Each is capped at the reported clear height or, under another floor, the written storey height.
  *
- * `W_STAIR_HEADROOM_LOW` judges the roof, not that cap: it warns only when the roof itself is below
- * `stairHeadroomMm` at the stair's head, and then gives this headroom in
- * hundredths of a millimetre, always under the limit, or only as less than the limit where no hundredth says it
- * truly. The figure here is to the nearest 0.001 mm, so an `at_most` can be up to 0.0005 mm under the height read. A low ceiling
- * alone (a storey above whose slab leaves less clear height than the roof does) is the clear-height rules' to
- * report: under a 50° gable 2553.20 mm over a stair's head, an attic 2100 mm high under a 220 mm slab reads
- * 1880 mm here, and the stair rule says nothing.
+ * `W_STAIR_HEADROOM_LOW` warns only when the roof itself is below `stairHeadroomMm` at the stair's head.
+ * It gives the capped headroom when available. When the stair has {@link StairStepFact.clear_height_omitted}
+ * instead of `under_roof`, the warning gives the uncapped height to the roof surface. It uses hundredths of a millimetre
+ * below the limit, or states only that the height is below the limit if rounding would hide the shortfall.
+ * The fact rounds to 0.001 mm, so an `at_most` can be up to 0.0005 mm under the height read.
+ * Under a 50° gable 2553.20 mm over a stair's head, an attic 2100 mm high under a 220 mm slab reads
+ * 1880 mm here. A low ceiling alone does not trigger the stair rule.
  *
  * Where the roof declares no lining above this floor the height is read to its OUTER surface, so the figure
  * is an upper limit: `unlined` is `true` and the keys say `at_most`. The clear height is lower by the roof's

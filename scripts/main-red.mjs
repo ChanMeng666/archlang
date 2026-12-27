@@ -9,7 +9,8 @@
  * decisive and red: its earlier attempt ended and is being repeated. A completed run is decisive: red on
  * `failure`, `startup_failure` or `timed_out`; any other conclusion is green, `success` included (a
  * records-only push, or a proven push whose legs skipped). A red run under a newer decisive green does
- * not count. Anything unreadable is `red: null`, and both callers then go on (fail open) with one warning.
+ * not count. Anything unreadable is `red: null`, and both callers warn and continue. The train retries
+ * transient failures and inconclusive replies first, even for a declared fix.
  */
 import { spawnSync } from "node:child_process";
 

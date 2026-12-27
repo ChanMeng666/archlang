@@ -19,6 +19,7 @@ import type { BBox } from "../geometry/rect.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RWall } from "../ir.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { DEFAULT_BODY_RADIUS_MM, navExtent } from "./nav-grid.js";
+import { columnWidthReads, FLUSH_MM, WALK_COLUMN } from "./door-column-width.js";
 import { pushAll } from "../many.js";
 
 /** A part of a column that no wall holds. A column cut by a wall can have several. */
@@ -29,9 +30,6 @@ export interface ColumnPart {
 
 /** Take `steps` off an allowance; false, taking nothing, when it is short (`StoreyAllowance.take`). */
 export type TakeSteps = (steps: number) => boolean;
-
-/** How far past its face a wall still holds a column (mm): one drawn a rounding proud of it is flush. */
-const FLUSH_MM = 1;
 
 /** Thrown when the allowance is short, so no half-read list is returned. */
 const SHORT = new Error("the column allowance is short");
@@ -218,18 +216,20 @@ export function walkSolids(
       Math.min(most, Math.ceil((v + 2 * DEFAULT_BODY_RADIUS_MM) / ex.cell) + 3);
     return n + across(rect.w, ex.nx) * across(rect.h, ex.ny);
   }, 0);
-  if (parts === null || !take(Math.ceil(cells / RING_READS_PER_STEP)))
+  // Reserve each grid's two ordered lists of column parts and each doorway's read of one list,
+  // just as for the cells above. Refusal leaves the walk's existing columns_omitted signal intact.
+  const widths = parts && storey.doors.length ? columnWidthReads(parts.length, storey.doors.length) : 0;
+  if (parts === null || !take(Math.ceil((cells + widths) / RING_READS_PER_STEP)))
     return { solids: furniture, columns: false, short: true };
   if (parts.length === 0) return { solids: furniture, columns: false, short: false };
-  const pieces = parts.map(
-    ({ column, rect }): RFurniture => ({
-      kind: "furniture",
-      id: column.id,
-      category: "column",
-      at: { x: rect.x, y: rect.y },
-      size: { w: rect.w, h: rect.h },
-    }),
-  );
+  const pieces = parts.map(({ column, rect }) => ({
+    kind: "furniture" as const,
+    id: column.id,
+    category: "column",
+    [WALK_COLUMN]: rect,
+    at: { x: rect.x, y: rect.y },
+    size: { w: rect.w, h: rect.h },
+  }));
   return { solids: [...furniture, ...pieces], columns: true, short: false };
 }
 

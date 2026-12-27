@@ -3,7 +3,7 @@
   "info": {
     "title": "ArchLang hosted HTTP routes",
     "version": "1",
-    "description": "The routes the hosted ArchLang server answers at https://mcp.archlang.uk, for a client that sends HTTP without an MCP client. Generated from the Worker's source (packages/mcp-worker/src/app.ts; its caps in src/limits.ts, and MAX_ARGUMENT_DEPTH in app.ts; its rate bindings in wrangler.jsonc), it states only what that code does. The rate limits are the Workers rate-limiting bindings the repository declares. These rate limits are approximate: the platform counts them per location, not globally, and the Worker lets a request through when its limiter faults. Separately, the Worker's CPU limit (limits.cpu_ms in wrangler.jsonc) can end a request with the platform's own 5xx, which this contract does not describe. A zone firewall rule outside the repository also guards the host; a request it blocks gets Cloudflare's own reply, which this contract does not describe."
+    "description": "The routes the hosted ArchLang server answers at https://mcp.archlang.uk, for a client that sends HTTP without an MCP client. Generated from the Worker's source (packages/mcp-worker/src/app.ts and the entry wrapper in scripts/build.mjs; its caps in src/limits.ts, and MAX_ARGUMENT_DEPTH in app.ts; its rate bindings in wrangler.jsonc), it states only what that code does. The rate limits are the Workers rate-limiting bindings the repository declares. These rate limits are approximate: the platform counts them per location, not globally, and the Worker lets a request through when its limiter faults. Separately, the Worker's CPU limit (limits.cpu_ms in wrangler.jsonc) can end a request with the platform's own 5xx, which this contract does not describe. A zone firewall rule outside the repository also guards the host; a request it blocks gets Cloudflare's own reply, which this contract does not describe."
   },
   "servers": [
     {
@@ -130,7 +130,7 @@
           "SOURCE_CAP_BYTES"
         ],
         "x-archlang-rate-limit": "RATE_MCP",
-        "x-archlang-passthrough": "The MCP Streamable HTTP transport's own replies are sent on unchanged, each marked x-archlang-passthrough (a response, or a schema beside this Worker's own): its Accept and Content-Type checks (406 and 415), its other JSON-RPC errors (400 and 404; an unsupported protocol version among them) and its answer to the messages (200).",
+        "x-archlang-passthrough": "The MCP Streamable HTTP transport's response bodies are sent on unchanged, each marked x-archlang-passthrough (a response, or a schema beside this Worker's own): its Accept and Content-Type checks (406 and 415), its other JSON-RPC errors (400 and 404; an unsupported protocol version among them) and its answer to the messages (200).",
         "x-archlang-accept": [
           "application/json",
           "text/event-stream"
@@ -360,10 +360,28 @@
             },
             "x-archlang-codes": [
               "E_INPUT_TOO_LARGE"
-            ]
+            ],
+            "headers": {
+              "x-archlang-worker-build": {
+                "description": "SHA-256 of the deployed Worker module excluding the first-line build ID declaration. Includes the handler, viewer and bundled resources.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
           },
           "202": {
-            "description": "Accepted"
+            "description": "Accepted",
+            "headers": {
+              "x-archlang-worker-build": {
+                "description": "SHA-256 of the deployed Worker module excluding the first-line build ID declaration. Includes the handler, viewer and bundled resources.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
           },
           "400": {
             "description": "A JSON-RPC error of the MCP transport's own, sent on. Or this Worker's own: Parse error: invalid JSON Or: Batch has … messages; this host accepts at most … per request",
@@ -470,6 +488,15 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "x-archlang-worker-build": {
+                "description": "SHA-256 of the deployed Worker module excluding the first-line build ID declaration. Includes the handler, viewer and bundled resources.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
             }
           },
           "404": {
@@ -509,7 +536,16 @@
                 }
               }
             },
-            "x-archlang-passthrough": true
+            "x-archlang-passthrough": true,
+            "headers": {
+              "x-archlang-worker-build": {
+                "description": "SHA-256 of the deployed Worker module excluding the first-line build ID declaration. Includes the handler, viewer and bundled resources.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
           },
           "406": {
             "description": "Not Acceptable: Client must accept both application/json and text/event-stream (JSON-RPC error -32000): the MCP transport's own reply to the accept header, sent on",
@@ -549,7 +585,16 @@
               }
             },
             "x-archlang-passthrough": true,
-            "x-archlang-request-header": "accept"
+            "x-archlang-request-header": "accept",
+            "headers": {
+              "x-archlang-worker-build": {
+                "description": "SHA-256 of the deployed Worker module excluding the first-line build ID declaration. Includes the handler, viewer and bundled resources.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
           },
           "413": {
             "description": "E_INPUT_TOO_LARGE: request body is more than 262144 bytes; this host accepts at most 262144",
@@ -614,7 +659,16 @@
             },
             "x-archlang-codes": [
               "E_INPUT_TOO_LARGE"
-            ]
+            ],
+            "headers": {
+              "x-archlang-worker-build": {
+                "description": "SHA-256 of the deployed Worker module excluding the first-line build ID declaration. Includes the handler, viewer and bundled resources.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
           },
           "415": {
             "description": "Unsupported Media Type: Content-Type must be application/json (JSON-RPC error -32000): the MCP transport's own reply to the content-type header, sent on",
@@ -654,7 +708,16 @@
               }
             },
             "x-archlang-passthrough": true,
-            "x-archlang-request-header": "content-type"
+            "x-archlang-request-header": "content-type",
+            "headers": {
+              "x-archlang-worker-build": {
+                "description": "SHA-256 of the deployed Worker module excluding the first-line build ID declaration. Includes the handler, viewer and bundled resources.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
           },
           "429": {
             "description": "E_RATE_LIMITED: too many /mcp requests from this address: this host answers at most 600 every 60 s",
@@ -663,6 +726,13 @@
                 "schema": {
                   "type": "string",
                   "const": "60"
+                }
+              },
+              "x-archlang-worker-build": {
+                "description": "SHA-256 of the deployed Worker module excluding the first-line build ID declaration. Includes the handler, viewer and bundled resources.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
                 }
               }
             },
@@ -747,6 +817,15 @@
                     "ok",
                     "error"
                   ]
+                }
+              }
+            },
+            "headers": {
+              "x-archlang-worker-build": {
+                "description": "SHA-256 of the deployed Worker module excluding the first-line build ID declaration. Includes the handler, viewer and bundled resources.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
                 }
               }
             }

@@ -8,7 +8,7 @@
  * A fence with `static` after the language (```arch static) stays a highlighted code block;
  * one with `level=2` draws that storey of the plan instead of the lowest.
  */
-import { type ArchFence, type ArchRenderOptions, renderArchFence, splitInfo, takesFence } from "./render.js";
+import { type ArchFence, type ArchRenderOptions, levelOf, renderArchFence, splitInfo, takesFence } from "./render.js";
 
 /** The part of a markdown-it token this plugin reads. */
 export interface MarkdownItToken {
@@ -28,6 +28,10 @@ export interface MarkdownItLike {
 
 /** What a `render` hook gets besides the fence. */
 export interface MarkdownItFenceContext {
+  /** The first `level=` flag wins, quoted or bare. Without one this is undefined.
+   * The author's text has only its surrounding quotes removed. It is unvalidated.
+   * Escape it before inserting it into HTML. */
+  readonly level?: string;
   /** The fence as markdown-it would render it without this plugin (highlighted code). */
   highlighted(): string;
   /** The fence as this plugin renders it by default. */
@@ -68,7 +72,13 @@ export function archMarkdownIt(md: MarkdownItLike, options: ArchMarkdownItOption
     const fence: ArchFence = { source: token.content, flags, file: pageOf(env), index: nextIndex(env) };
     const rendered = () => renderArchFence(fence, options);
     if (options.render) {
-      const own = options.render(fence, { highlighted: () => previous(tokens, idx, opts, env, self), rendered });
+      const own = options.render(fence, {
+        get level() {
+          return levelOf(flags);
+        },
+        highlighted: () => previous(tokens, idx, opts, env, self),
+        rendered,
+      });
       if (own !== undefined) return own;
     }
     return rendered();

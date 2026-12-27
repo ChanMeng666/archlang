@@ -794,8 +794,8 @@ export interface SheetSummary {
  *
  * Membership is by DECLARATION, never geometry (ADR 0005): a room is listed here because
  * it was written inside that `zone` block, not because the compiler decided it looks like
- * it belongs there. A zone has no geometric semantics at all — deleting every `zone`
- * wrapper from a plan leaves the drawing byte-identical.
+ * it belongs there. Removing zone wrappers preserves geometry and ids but can change
+ * the row order, room numbers and subtotals in the drawn schedules.
  *
  * **Nesting rolls up.** `rooms` lists the zone's own rooms *plus* every room in a zone
  * nested inside it, so `west` reports the whole west wing even when its rooms are written
@@ -1269,9 +1269,10 @@ export interface SceneSummary {
    * This storey's stairs, each with the treads and risers its drawing climbs on: per flight, per
    * landing (a winder's going on the walking line), and the riser on the storey height where the
    * plan authors heights. The counts the drawing, the 3D preview and `W_STAIR_RISER_TOO_HIGH` read.
-   * A stair that arrives under a roof with planes, its own storey's or one's below, also carries `under_roof`, its least
-   * clear height there or why it has none, or `under_roof_omitted` where a roof outline with no planes keeps that roof from it
-   * or a storey between writes no `height`. Only a `describe()` with the clear-height readers gives either.
+   * For a stair arriving under this storey's roof or a lower storey's roof, `under_roof` gives its least
+   * clear height or why the roof could not be read. When the slab above prevents measurement, the stair
+   * has `clear_height_omitted` instead. A roof outline with no planes or a missing `height` on a storey
+   * between gives `under_roof_omitted`. Only `describe()` with the clear-height readers gives these keys.
    * Present **only when requested** (`facts: ["stairs"]`). See {@link StairStepFact}.
    */
   stairs?: StairStepFact[];

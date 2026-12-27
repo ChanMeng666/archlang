@@ -7,7 +7,7 @@
  */
 import { type ContentRect, createPanZoom, type ViewTransform } from "./pan-zoom.js";
 import { mountInteract } from "./interact.js";
-import { mountRoomCard } from "./room-card.js";
+import { mountRoomCard, type RoomSource } from "./room-card.js";
 import { mountRoomIndex } from "./room-index.js";
 import { parseViewBox, stageFrame } from "./stage-frame.js";
 import { adoptInStage, showPage } from "./storey-view.js";
@@ -65,6 +65,8 @@ export interface Preview {
   refitFrom(was: DOMRect | null): void;
   /** `getRooms` answers anew: a room list left open follows it. */
   factsChanged(): void;
+  /** Refresh the source action of a room card left open over a mode switch. */
+  refreshCard(): void;
   /** Whether the "Paths" circulation overlay toggle is on (drives the preview compile). */
   pathsEnabled(): boolean;
 }
@@ -79,12 +81,13 @@ interface PreviewOpts {
   getSummary: () => SceneSummary | null;
   /** The facts of the drawing on screen are not known: still to come, or they did not load. */
   factsState: () => "pending" | "failed" | undefined;
-  /** Whether the editor is open (a room's card then offers "Jump to source"). */
   isEditing: () => boolean;
-  /** Move the editor caret to a source byte offset (a room card's Jump to source). */
+  /** The room's position in the editor or the reason a jump is unavailable. */
+  roomSource: (shape: Element) => RoomSource;
+  /** Move the editor caret to a UTF-16 source offset (a room card's Jump to source). */
   jumpToOffset: (offset: number) => void;
-  /** A click on a drawn shape: the `data-span` of its statement (click-to-source, card RM9.64). */
-  pick: (span: string) => void;
+  /** A click on a drawn shape, with its id, kind and span (card RM9.64). */
+  pick: (shape: Element) => void;
   /** Re-render the preview when the "Paths" overlay toggle flips. */
   onPathsChange: () => void;
 }
@@ -94,8 +97,8 @@ const COVERS =
   ".pz-toolbar, .stage-switch, #walkFromPlan, #storeys, .checks, .knobs, .knobs-tip, .room-card, .room-index.open, .stage-status";
 
 export function createPreview(opts: PreviewOpts): Preview {
-  const { viewport, stage, toolbar, getRooms, getSummary, factsState, isEditing, jumpToOffset, pick, onPathsChange } =
-    opts;
+  const { viewport, stage, toolbar, getRooms, getSummary, factsState, pick, onPathsChange } = opts;
+  const { isEditing, roomSource, jumpToOffset } = opts;
 
   // Pan/zoom controller for the preview (created once; survives every re-render).
   const pz = createPanZoom(viewport, stage);
@@ -141,7 +144,7 @@ export function createPreview(opts: PreviewOpts): Preview {
   // Preview interactions: hover a room for facts (C2), click it for its card, click any element
   // to mark its statement and jump the editor caret to it (C3, card RM9.64, via the annotate
   // data-span attributes).
-  const card = mountRoomCard({ viewport, stage, getSummary, isEditing, jumpToOffset });
+  const card = mountRoomCard({ viewport, stage, getSummary, isEditing, roomSource, jumpToOffset });
   mountInteract({ viewport, stage, getRooms, pick, onRoomClick: (room) => card.show(room) });
   // The same card from the keyboard: the drawing takes no focus, so a list of its rooms does (PG.1).
   const index = mountRoomIndex({ viewport, getRooms, factsState, openCard: (room) => card.show(room, true) });
@@ -163,6 +166,7 @@ export function createPreview(opts: PreviewOpts): Preview {
       else card.refresh();
     },
     factsChanged: () => index.refresh(),
+    refreshCard: card.refresh,
     fit: () => pz.fit(),
     refit: () => pz.refit(),
     setFrame(frame) {

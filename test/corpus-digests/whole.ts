@@ -1273,8 +1273,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.510: a free wall end stops on its last point (was 49e43a79)
+  // RM9.15: W_KEEP_VIOLATED suffix (was 18c2a606).
   [
-    "18c2a606c264d811fb6bbee321a789f5ca8843f798092128441ca8b1c4c0a8d0",
+    "6029f7ab2998f6b0d1076d437f29f3b4320b0a9c5aee713ec31761e7500acf99",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-keep-on-a-wall]",
   ],
 

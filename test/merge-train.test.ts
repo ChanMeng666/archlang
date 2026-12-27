@@ -156,6 +156,10 @@ describe("pure cores", () => {
       ["--field=a=b"],
       ["--raw-field", "a=b"],
       ["--input", "x.json"],
+      ["-fbody=x"],
+      ["-Fbody=x"],
+      ["--input=file"],
+      ["-X", "GET", "-fbody=x"],
     ])
       expect(forbidden("gh", ["api", "repos/o/r/pulls", ...extra])).toMatch(/gh api/);
   });
@@ -205,10 +209,15 @@ describe("pure cores", () => {
     expect(reviewOf([pin, gone, at(`reviewed ${A}`, 3)])).toBe(A);
     expect(withdrawalRefusal([pin, gone, at(`reviewed ${A}`, 3)], A, "it")).toBeNull();
     expect(reviewOf([pin, at(`withdrawn ${A}`, 1)])).toBeNull();
+    const edited = { ...gone, includesCreatedEdit: true };
+    expect(reviewOf([pin, edited, at(`reviewed ${A}`, 3)])).toBeNull();
     // Withdrawing the newest pin never brings an older SHA's back; withdrawing the older leaves the newest.
     const two = [pin, at(`reviewed ${B}`, 3)];
     expect(reviewOf([...two, at(`withdrawn ${B}`, 4)])).toBeNull();
     expect(reviewOf([...two, at(`withdrawn ${A}`, 4)])).toBe(B);
+    // A later reference to an old pin cannot make an unreadable first line less strict.
+    expect(reviewOf([...two, at(`withdrawn ???\nSee ${A}`, 4)])).toBeNull();
+    expect(reviewOf([...two, at(`withdrawn ${A} and ${B}`, 4)])).toBeNull();
     // Read generously: a reason after it, any case, blanks, backticks, the start of the SHA.
     for (const body of [
       `withdrawn ${A}: B1 found`,
@@ -361,6 +370,7 @@ describe("pure cores", () => {
   it("refuses every precondition by name", () => {
     const why = (over: Record<string, unknown>, tier = "medium", run: unknown = ciRun()) =>
       memberVerdict({ pr: openPr(over), repo: REPO, tier, run, jobs: null }).reasons.join("; ");
+    expect(why({ comments: null }, "low")).toContain("cannot read member withdrawals");
     expect(why({ state: "CLOSED" })).toContain("not open (CLOSED)");
     expect(why({ state: "MERGED" })).toContain("not open (MERGED)");
     expect(why({ isDraft: true })).toContain("a draft");
@@ -733,6 +743,55 @@ describe("pure cores", () => {
     expect(unlinked.pending.join()).toContain("CI run 14 (success) names no pull request");
   });
 
+  it("a missing comment list leaves withdrawals unknown", () => {
+    expect(refusedBy((f) => delete f.members[2]?.comments).ok).toBe(false);
+    expect(
+      refusedBy((f) => {
+        f.rec = { ...rec, members: [rec.members[1]] as unknown as typeof rec.members };
+        Object.assign(f.train, { comments: null });
+      }).ok,
+    ).toBe(false);
+  });
+
+  it("a train review cannot restore a member pin withdrawn on the train, even at low tier", () => {
+    const at = (body: string, sec: number) => owner(body, "OWNER", `2026-01-01T00:00:0${sec}Z`);
+    for (const [n, pin] of [
+      [1, A],
+      [2, C],
+    ] as const) {
+      const f = facts();
+      const pr = f.members[n] as { comments: unknown[] };
+      const withdrawal = at(`withdrawn ${pin.slice(0, 7)}`, 2);
+      f.train.comments = [withdrawal, at(`reviewed ${H}`, 3)];
+      pr.comments = [at(`reviewed ${pin}`, 1)];
+      expect(msgs(landVerdict(f))).toContain(`member #${n}'s pin was withdrawn on the train`);
+      pr.comments.push(at(`reviewed ${pin}`, 2));
+      expect(landVerdict(f).ok).toBe(false); // No order across PRs within a second.
+      pr.comments.push(at(`reviewed ${pin}`, 4));
+      expect(landVerdict(f).ok).toBe(true);
+      f.train.comments.push(owner(`withdrawn ${pin}`, "CONTRIBUTOR"));
+      expect(landVerdict(f).ok).toBe(true);
+      f.train.comments.push(owner(`withdrawn ${pin}`), owner(`reviewed ${H}`));
+      expect(landVerdict(f).ok).toBe(false); // No timestamp to prove the re-approval came later.
+    }
+  });
+
+  it("requires fresh member approvals for every pin named or held by a train withdrawal", () => {
+    for (const body of [
+      "withdrawn",
+      `withdrawn ${M}`,
+      `withdrawn ${H}`,
+      `withdrawn ${A}, ${C}`,
+      `withdrawn\n${A}\n${C}`,
+      `withdrawn ${A} ${M}`,
+    ]) {
+      const f = facts();
+      f.train.comments = [owner(body), owner("reviewed " + H)];
+      const why = msgs(landVerdict(f));
+      for (const n of [1, 2]) expect(why, body).toContain(`member #${n}'s pin was withdrawn on the train`);
+    }
+  });
+
   it("a Benchmark-only failure lands, with the note; CI still running is pending, never green", () => {
     const bench = refusedBy((f) => {
       f.ciRun = ciRun({ head_sha: H, head_branch: rec.branch, conclusion: "failure" });
@@ -947,6 +1006,8 @@ const GH_SHAPES: RegExp[] = [
   /^api repos\/o\/r\/commits\/[0-9a-f]{40}\/check-runs\?per_page=100$/,
   /^api repos\/o\/r\/git\/commits\/[0-9a-f]{40}$/,
   /^pr create --base main --head train\/\d{8}-\d{6} --title train:( #\d+)+ --body-file \S+$/,
+  /^pr comment \d+ --body withdrawn [0-9a-f]{40}\n\nCarried from train #\d+\.$/,
+  /^pr list --head train\/\d{8}-\d{6} --base main --state open --json [\w,]+$/,
   /^pr comment \d+ --body landed by train #\d+ \([0-9a-f]{40}\)$/,
   /^pr comment \d+ --body-file \S+$/,
   /^pr list --(base|head) \S+ --state open --json number$/,
@@ -1029,7 +1090,7 @@ function fakeGh(
     if (a === "pr" && b === "comment") {
       const p = r.prs[Number(args[2])] as Pr;
       const i = args.indexOf("--body");
-      if (i >= 0) (p.comments as unknown[]).push(owner(args[i + 1] as string));
+      if (i >= 0) (p.comments as unknown[]).push(owner(args[i + 1] as string, "OWNER", NOW().toISOString()));
       return ok("");
     }
     if (a === "pr" && b === "list") return ok([]);
@@ -1661,7 +1722,10 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
   );
 
   it.runIf(linux)("names a regenerated file that drift covers only in part, in the focus and in the PR's body", () => {
-    const list = { artifacts: { "gen/out.txt": "gen:x", "gen/part.md": "gen:y" }, partial: ["gen/part.md"] };
+    const sources = ["src/context-size.ts", "src/spec-topics.ts"];
+    const artifacts: Files = { "gen/out.txt": "gen:x", "gen/part.md": "gen:y" };
+    for (const path of sources) artifacts[path] = "gen:src";
+    const list = { artifacts, partial: ["gen/part.md"] };
     const j = twoJobs({
       base: {
         "gen/part.md": "by hand\n<!-- x -->1<!-- /x -->\n",
@@ -1669,7 +1733,11 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       },
     });
     // The text outside the markers changed too: its generator would keep it.
-    const files = { "gen/out.txt": j.b64("regenerated\n"), "gen/part.md": j.b64("stolen\n<!-- x -->2<!-- /x -->\n") };
+    const files: Files = {
+      "gen/out.txt": j.b64("regenerated\n"),
+      "gen/part.md": j.b64("stolen\n<!-- x -->2<!-- /x -->\n"),
+    };
+    for (const path of sources) files[path] = j.b64("export const generated = true;\n");
     const first = j.built({ files, guards: j.clean });
     const second = j.check();
     const line = "not covered by drift: read its whole diff: gen/part.md";
@@ -1678,9 +1746,13 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       expect(res.out.split("re-review focus:")[1]?.trim().startsWith(line)).toBe(true);
       expect(res.out).toContain("law 3: post `reviewed ");
       expect(res.out).not.toContain("read its whole diff: gen/out.txt");
+      for (const path of sources)
+        expect(res.out.split("re-review focus:")[1]).toContain(`read its whole diff: ${path}`);
     }
     expect(j.open().code).toBe(0);
-    expect(String(j.r.prs[99]?.body).split("<details>")[0]).toContain(line);
+    const body = String(j.r.prs[99]?.body).split("<details>")[0];
+    expect(body).toContain(line);
+    for (const path of sources) expect(body).toContain(`read its whole diff: ${path}`);
   });
 
   it.runIf(linux)(
@@ -1690,7 +1762,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       expect(j.built().code).toBe(0);
       expect(j.check().code).toBe(0);
       const gh = (args: string[]) =>
-        args[1] === "create" ? { status: 1, stdout: "", stderr: "HTTP 502" } : j.fake.gh(args);
+        args[1] === "create" ? { status: 1, stdout: "", stderr: "HTTP 422" } : j.fake.gh(args);
       const res = j.run(j.second, ["--open", j.ready], { gh });
       expect(res.code).toBe(1);
       const { body } = JSON.parse(readFileSync(j.ready, "utf8"));
@@ -1740,6 +1812,54 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       expect(res.err, what).toMatch(why);
       expect(existsSync(j.ready), what).toBe(false);
       expect(j.trains(), what).toBe("");
+    }
+  });
+
+  it.runIf(linux)("checks the final list before a dry run or hand-over succeeds", () => {
+    const off = JSON.stringify({ artifacts: {}, partial: [] });
+    const j = twoJobs({ more: { 1: { ".claude/hooks/generated-artifacts.json": off } } });
+    const dry = j.run(j.r.work, ["1", "2", "--dry-run"], {
+      now: NOW,
+      env: { TRAIN_NODE_MODULES: "container" },
+      box: {
+        prepare: () => true,
+        run: () => JSON.stringify({ files: { "gen/out.txt": j.b64("new") }, guards: j.clean }),
+        remove: () => {},
+      },
+    });
+    for (const res of [dry, j.built()]) {
+      expect(res.code, res.err).toBe(2);
+      expect(res.err).toContain("no drift check covers it");
+    }
+    expect(existsSync(j.dir)).toBe(false);
+    expect(j.trains()).toBe("");
+  });
+
+  it.runIf(linux)("checks the list after the generator has rewritten that list itself", () => {
+    const list = ".claude/hooks/generated-artifacts.json";
+    const before = { [list]: "gen:list", "gen/out.txt": "gen:x" };
+    const after = { [list]: "gen:list" };
+    const j = twoJobs({ base: { [list]: JSON.stringify({ artifacts: before }) } });
+    const files = { [list]: j.b64(JSON.stringify({ artifacts: after })), "gen/out.txt": j.b64("new") };
+    const res = j.built({ files, guards: j.clean });
+    expect(res.code, res.err).toBe(2);
+    expect(res.err).toContain(`changes gen/out.txt, which its own ${list} no longer lists`);
+    expect(existsSync(j.dir)).toBe(false);
+    expect(j.trains()).toBe("");
+  });
+
+  it.runIf(linux)("a damaged bundle is a refusal, whether its header or its pack was lost", () => {
+    const j = twoJobs();
+    expect(j.built().code).toBe(0);
+    const file = join(j.dir, "train.bundle");
+    const bytes = readFileSync(file);
+    for (const length of [0, bytes.length - 32]) {
+      writeFileSync(file, bytes.subarray(0, length));
+      const res = j.check();
+      expect.soft(res.code, res.err).toBe(2);
+      expect.soft(res.err).toMatch(/hand-over is refused: .*bundle/);
+      expect(existsSync(j.ready)).toBe(false);
+      expect(j.trains()).toBe("");
     }
   });
 
@@ -1885,7 +2005,17 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     // A member takes the artifact off the list: the base's list still names it, but drift would not cover it.
     const off = JSON.stringify({ artifacts: {}, partial: [] });
     const u = twoJobs({ more: { 1: { ".claude/hooks/generated-artifacts.json": off } } });
-    expect(u.built().code).toBe(0);
+    // The build now refuses this too. Give the second job an independently forged last commit
+    // on the very same merges, so its refusal still has to stand on its own.
+    expect(u.built({ files: {}, guards: u.clean }).code).toBe(0);
+    const bundle = join(u.dir, "train.bundle");
+    const manifest = join(u.dir, "manifest.json");
+    const m = JSON.parse(readFileSync(manifest, "utf8"));
+    u.r.git(u.r.work, "fetch", "-q", bundle, `refs/heads/${BRANCH}`);
+    u.r.git(u.r.work, "checkout", "-q", "-b", BRANCH, m.head);
+    m.head = u.r.commit(u.r.work, { "gen/out.txt": "regenerated\n" }, "regenerate an unlisted artifact");
+    u.r.git(u.r.work, "bundle", "create", "-q", bundle, `refs/heads/${BRANCH}`, "--not", m.base);
+    writeFileSync(manifest, JSON.stringify(m));
     const unlisted = u.check();
     expect(unlisted.code).toBe(2);
     expect(unlisted.err).toMatch(/changes gen\/out\.txt, which its own .* no longer lists: no drift check covers it/);
@@ -1996,7 +2126,9 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       const err: string[] = [];
       const fake = fakeGh(r, { mainRuns });
       const opts = { cwd: r.work, out: () => {}, err: (l: string) => err.push(l), gh: fake.gh, now: NOW };
-      const code = main(argv, { ...opts, runGen: () => true });
+      const sleeps: number[] = [];
+      const code = main(argv, { ...opts, runGen: () => true, sleep: (ms: number) => sleeps.push(ms) });
+      expect(sleeps).toEqual(mainRuns.length ? [] : [2000, 4000, 8000]);
       return { code, err: err.join("\n"), fake };
     };
     for (const argv of [["1"], ["1", "--dry-run"]]) {
@@ -2069,6 +2201,58 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     await yieldToEventLoop();
     return f;
   };
+
+  it("recognizes Windows junction paths and keeps other links distinct", () => {
+    const same = (a: string, b: string) => train.samePath(a, b, "win32");
+    expect(same("\\\\?\\C:\\Repo\\Node_Modules", "c:/repo/node_modules")).toBe(true);
+    expect(same("\\\\?\\UNC\\HOST\\Share\\root", "\\\\host\\share\\ROOT")).toBe(true);
+    expect(same("\\\\?\\D:\\repo\\node_modules", "c:/repo/node_modules")).toBe(false);
+    expect(same("c:/repo/node_modules2", "c:/repo/node_modules")).toBe(false);
+    expect(train.samePath("/Root/dir", "/root/dir", "linux")).toBe(false);
+  });
+
+  it("removes only the train link before checking status and keeps unrelated work", () => {
+    const { r, go, err } = flakyTrain();
+    const target = join(r.work, "node_modules");
+    mkdirSync(target);
+    writeFileSync(join(target, "safe"), "kept");
+    const fake = fakeGh(r);
+    expect(go(["1"], fake), err.join("\n")).toBe(0);
+    const wt = train.trainWorktree(r.work, BRANCH);
+    const link = join(wt, "node_modules");
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    const note = join(wt, "note");
+    writeFileSync(note, "not the train's");
+    expect(go(["--abandon", "99"], fake)).toBe(1);
+    expect(readFileSync(note, "utf8")).toBe("not the train's");
+    expect(existsSync(link)).toBe(false);
+    unlinkSync(note);
+    symlinkSync(r.root, link, "junction");
+    expect(go(["--abandon", "99"], fake)).toBe(1);
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    unlinkSync(link);
+    symlinkSync(target, link, "junction");
+    expect(go(["--abandon", "99"], fake), err.join("\n")).toBe(0);
+    expect(existsSync(wt)).toBe(false);
+    expect(readFileSync(join(target, "safe"), "utf8")).toBe("kept");
+  });
+
+  it("bounds every gh call, including writes, keeping the shorter main check", () => {
+    const { r, go, err } = flakyTrain();
+    const fake = fakeGh(r);
+    const seen: Array<[string, number]> = [];
+    const gh = (a: string[], _cwd: string, ms: number) => {
+      seen.push([a.join(" "), ms]);
+      return fake.gh(a);
+    };
+    expect(go(["1"], fake, /$^/, 0, { gh }), err.join("\n")).toBe(0);
+    expect(seen.find(([name]) => name.includes("branch=main"))?.[1]).toBe(5_000);
+    expect(seen.some(([name]) => name.startsWith("pr create "))).toBe(true);
+    for (const [name, ms] of seen) {
+      expect(ms, name).toBeGreaterThan(0);
+      expect(ms, name).toBeLessThanOrEqual(120_000);
+    }
+  });
 
   it("a red read-only guard on the train tip stops the build before the push, naming the member of each line", async () => {
     await settleWorkerRpc();
@@ -2150,7 +2334,255 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     const write = fakeGh(r);
     expect(go(["--land", "99"], write, /^pr merge /, 1)).toBe(1);
     expect(write.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
+    expect(err.join("\n")).toContain("could not confirm a merge");
+    expect(err.join("\n")).not.toContain("did not merge");
     expect(err.join("\n")).toContain("nothing was cleaned up");
+  });
+
+  it.each([[], ["--fixes-red-main"]].map((flags) => ({ flags })))(
+    "warns and proceeds after bounded unknown main reads with $flags",
+    async ({ flags }) => {
+      const { r, go, err, sleeps } = await builtTrain();
+      const unknown = fakeGh(r, { mainRuns: [] });
+      // The fake merge returns 1. It must be attempted once under the original main policy.
+      expect(go(["--land", "99", ...flags], unknown)).toBe(1);
+      expect(err.join("\n")).toContain("could not tell whether main is red");
+      expect(err.join("\n")).toContain("going on");
+      expect(sleeps).toEqual([2000, 4000, 8000]);
+      expect(unknown.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
+    },
+  );
+
+  it("retries a main timeout and still refuses a recovered red without the fix flag", async () => {
+    const { r, go, err, sleeps } = await builtTrain();
+    const fake = fakeGh(r, {
+      mainRuns: [{ id: 1, run_number: 1, status: "completed", conclusion: "failure", head_sha: A }],
+    });
+    let tries = 0;
+    const gh = (a: string[]) => {
+      if (a[1]?.includes("branch=main") && ++tries === 1)
+        throw Object.assign(new Error("ETIMEDOUT"), { code: "ETIMEDOUT" });
+      return fake.gh(a);
+    };
+    expect(go(["--land", "99"], fake, /$^/, 0, { gh })).toBe(2);
+    expect(sleeps).toEqual([2000]);
+    expect(err.join("\n")).toContain("main is red");
+    expect(fake.calls.some((c) => c[1] === "merge")).toBe(false);
+  });
+
+  it("retries a persistent main timeout before allowing the declared fix", async () => {
+    const { r, go, err, sleeps } = await builtTrain();
+    const fake = fakeGh(r);
+    const gh = (a: string[]) =>
+      a[1]?.includes("branch=main") ? { status: 1, stderr: "timed out after 5000 ms", stdout: "" } : fake.gh(a);
+    expect(go(["--land", "99", "--fixes-red-main"], fake, /$^/, 0, { gh })).toBe(1);
+    expect(sleeps).toEqual([2000, 4000, 8000]);
+    expect(err.join("\n")).toContain("could not tell whether main is red");
+    expect(fake.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
+  });
+
+  it.each([true, false])("carries a withdrawal across abandon and rebuild (land first %s)", async (landFirst) => {
+    const { r, go, err } = await builtTrain();
+    const fake = fakeGh(r);
+    const pin = r.prs[1]!.headRefOid;
+    r.prs[99]!.comments = [owner("withdrawn " + pin.slice(0, 9)), owner("reviewed " + r.prs[99]!.headRefOid)];
+    if (landFirst) {
+      expect(go(["--land", "99"], fake)).toBe(2);
+      expect(fake.calls.filter((c) => c[1] === "comment")).toHaveLength(1);
+    }
+    expect(go(["--abandon", "99"], fake), err.join("\n")).toBe(0);
+    expect(fake.calls.filter((c) => c[1] === "comment")).toHaveLength(1);
+    expect(fake.shapesOk()).toEqual([]);
+    expect(go(["1", "--dry-run"], fake)).toBe(2);
+    expect(err.join("\n")).toContain("was withdrawn");
+    (r.prs[1]!.comments as unknown[]).push(owner("reviewed " + pin, "OWNER", NOW().toISOString()));
+    expect(go(["1", "--dry-run"], fake), err.join("\n")).toBe(0);
+  });
+
+  it.each(["unreadable", "typo", "train", "two pins", "edited"] as const)(
+    "carries withdrawals through abandon and rebuild (%s)",
+    async (kind) => {
+      const { r, go, err } = flakyTrain();
+      r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
+      r.pr(3, "feat/c", { "src/c.ts": "export const c = 3;\n" });
+      const fake = fakeGh(r);
+      const members = ["1", "2", "3"];
+      expect(go(members, fake), err.join("\n")).toBe(0);
+      await yieldToEventLoop();
+      const first = r.prs[1]!.headRefOid;
+      const second = r.prs[2]!.headRefOid;
+      const target = {
+        unreadable: "",
+        typo: M,
+        train: r.prs[99]!.headRefOid,
+        "two pins": `${first}\r\n- \`${second.slice(0, 12).toUpperCase()}\``,
+        edited: first,
+      }[kind];
+      r.prs[99]!.comments = [
+        {
+          ...owner("withdrawn " + target, "OWNER", "2026-01-01T00:00:00Z"),
+          includesCreatedEdit: kind === "edited",
+        },
+      ];
+      if (kind === "edited") r.prs[1]!.comments = [owner("reviewed " + first, "OWNER", "2026-01-02T00:00:00Z")];
+      expect(go(["--abandon", "99"], fake), err.join("\n")).toBe(0);
+      const held = kind === "two pins" ? ["1", "2"] : kind === "edited" ? ["1"] : members;
+      expect(go([...members, "--dry-run"], fake), err.join("\n")).toBe(2);
+      expect(fake.calls.filter((c) => c[1] === "comment").map((c) => c[2])).toEqual(held);
+      for (const n of members) expect(err.join("\n").includes(`#${n}: its head was withdrawn`)).toBe(held.includes(n));
+    },
+  );
+
+  it("checks for a withdrawal arriving during close before deleting the train", async () => {
+    const { r, go, err } = await builtTrain();
+    const fake = fakeGh(r);
+    const gh = (args: string[]) => {
+      if (args[1] === "close") r.prs[99]!.comments = [owner("withdrawn " + r.prs[1]!.headRefOid)];
+      return fake.gh(args);
+    };
+    expect(go(["--abandon", "99"], fake, /$^/, 0, { gh }), err.join("\n")).toBe(0);
+    expect(go(["1", "--dry-run"], fake)).toBe(2);
+    expect(err.join("\n")).toContain("was withdrawn");
+  });
+
+  it("a red main before --wait does not lose an outstanding withdrawal", async () => {
+    const { r, go } = await builtTrain();
+    const fake = fakeGh(r, {
+      mainRuns: [{ id: 1, run_number: 1, status: "completed", conclusion: "failure", head_sha: A }],
+    });
+    r.prs[99]!.comments = [owner("withdrawn " + r.prs[1]!.headRefOid)];
+    expect(go(["--land", "99", "--wait"], fake)).toBe(2);
+    expect(fake.calls.filter((c) => c[1] === "comment")).toHaveLength(1);
+    expect(fake.calls.some((c) => c[1] === "merge")).toBe(false);
+  });
+
+  it("does not copy to a member whose repository no longer matches the record", async () => {
+    const { r, go } = await builtTrain();
+    const fake = fakeGh(r);
+    r.prs[99]!.comments = [owner("withdrawn " + r.prs[1]!.headRefOid)];
+    r.prs[1]!.headRepositoryOwner = { login: "other" };
+    expect(go(["--abandon", "99"], fake)).toBe(2);
+    expect(fake.calls.filter((c) => c[1] === "comment" || c[1] === "close")).toEqual([]);
+  });
+
+  it("does not close or delete a train on a failed withdrawal copy", async () => {
+    const { r, go, err } = await builtTrain();
+    const fake = fakeGh(r);
+    r.prs[99]!.comments = [owner("withdrawn " + r.prs[1]!.headRefOid)];
+    expect(go(["--abandon", "99"], fake, /^pr comment /, 1)).toBe(1);
+    expect(err.join("\n")).toContain(`withdrawn ${r.prs[1]!.headRefOid}`);
+    expect(err.join("\n")).toContain(`reviewed ${r.prs[1]!.headRefOid}`);
+    expect(r.prs[99]!.state).toBe("OPEN");
+    expect(r.git(r.origin, "rev-parse", "refs/heads/" + BRANCH)).toBe(r.prs[99]!.headRefOid);
+  });
+
+  it("does not propagate a withdrawal cleared by a later member review", async () => {
+    const { r, go } = await builtTrain();
+    const fake = fakeGh(r);
+    const pin = r.prs[1]!.headRefOid;
+    r.prs[99]!.comments = [
+      owner("withdrawn " + pin, "OWNER", "2026-01-01T00:00:00Z"),
+      owner("withdrawn " + pin, "CONTRIBUTOR"),
+    ];
+    r.prs[1]!.comments = [owner("reviewed " + pin, "OWNER", "2026-01-01T00:00:01Z")];
+    expect(go(["--abandon", "99"], fake)).toBe(0);
+    expect(fake.calls.filter((c) => c[1] === "comment")).toEqual([]);
+  });
+
+  it("recovers an open PR after create times out, using the exact train head", () => {
+    const { r, go, err, out } = flakyTrain();
+    const fake = fakeGh(r);
+    let reads = 0;
+    const gh = (a: string[]) => {
+      const res = fake.gh(a);
+      if (a[1] === "create") return { status: 1, stderr: "timed out after 60000 ms", stdout: "" };
+      if (a[1] === "list" && ++reads === 3)
+        return { ...res, stdout: JSON.stringify([{ ...r.prs[99], url: "https://github.com/o/r/pull/99" }]) };
+      return res;
+    };
+    expect(go(["1", "--json"], fake, /$^/, 0, { gh }), err.join("\n")).toBe(0);
+    expect(JSON.parse(out.join("\n")).trainPr).toBe(99);
+    expect(reads).toBe(3);
+    expect(fake.calls.filter((c) => c[1] === "create")).toHaveLength(1);
+    expect(fake.shapesOk()).toEqual([]);
+  });
+
+  it.each(["context deadline exceeded", "HTTP 502", "read: connection reset by peer"])(
+    "never adopts a different PR after %s",
+    (stderr) => {
+      const { r, go, err } = flakyTrain();
+      const fake = fakeGh(r);
+      const gh = (a: string[]) => {
+        const res = fake.gh(a);
+        if (a[1] === "create") return { status: 1, stderr, stdout: "" };
+        if (a[1] === "list")
+          return {
+            ...res,
+            stdout: JSON.stringify([{ ...r.prs[99], headRefOid: A, url: "https://github.com/o/r/pull/99" }]),
+          };
+        return res;
+      };
+      expect(go(["1"], fake, /$^/, 0, { gh })).toBe(1);
+      expect(fake.calls.filter((c) => c[1] === "list")).toHaveLength(4);
+      expect(err.join("\n")).toContain("could not confirm");
+      expect(err.join("\n")).toMatch(/check GitHub before retrying/i);
+      expect(err.join("\n")).not.toContain("was not created");
+      expect(err.join("\n")).not.toContain("git push origin --delete");
+    },
+  );
+
+  it.each(["ETIMEDOUT", "unexpected EOF"])("does not report failure or clean up after %s", async (stderr) => {
+    const { r, go, err } = await builtTrain();
+    const fake = fakeGh(r, { merge: () => ({ status: 1, stderr }) });
+    expect(go(["--land", "99"], fake)).toBe(1);
+    expect(fake.calls.filter((c) => c[1] === "view" && c[4] === "state,mergeCommit")).toHaveLength(4);
+    expect(fake.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
+    expect(err.join("\n")).toContain("could not confirm a merge");
+    expect(err.join("\n")).toMatch(/check GitHub before retrying/i);
+    expect(err.join("\n")).toContain("nothing was cleaned up");
+    expect(r.git(r.origin, "rev-parse", "refs/heads/" + BRANCH)).toBe(r.prs[99]!.headRefOid);
+  });
+
+  it("asks for verification if a merge and its confirmation both lose the connection", async () => {
+    const { r, go, err } = await builtTrain();
+    const fake = fakeGh(r, { merge: () => ({ status: 1, stderr: "HTTP 502" }) });
+    expect(go(["--land", "99"], fake, /^pr view 99 --json state,mergeCommit$/, 4)).toBe(1);
+    expect(fake.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
+    expect(err.join("\n")).toMatch(/check GitHub before retrying/i);
+    expect(err.join("\n")).not.toContain("did not merge");
+  });
+
+  it("a merge timeout waits for the committed state and never repeats the write", async () => {
+    const { r, go, err } = await builtTrain();
+    const fake = fakeGh(r, { merge: () => ({ status: 1, stderr: "timed out after 60000 ms" }) });
+    let reads = 0;
+    const gh = (a: string[]) => {
+      if (a[1] === "view" && a[4] === "state,mergeCommit" && ++reads === 3) {
+        r.git(r.origin, "merge", "-q", "--no-ff", "-m", "land", r.prs[99]!.headRefOid);
+        Object.assign(r.prs[99]!, { state: "MERGED", mergeCommit: { oid: r.git(r.origin, "rev-parse", "main") } });
+        r.prs[1]!.state = "MERGED";
+      }
+      return fake.gh(a);
+    };
+    expect(go(["--land", "99"], fake, /$^/, 0, { gh }), err.join("\n")).toBe(0);
+    expect(reads).toBe(3);
+    expect(fake.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
+  });
+
+  it("reads member withdrawals on the train again immediately before merging", async () => {
+    const { r, go, err } = await builtTrain();
+    const late = fakeGh(r);
+    const proof = () => {
+      (r.prs[99] as Pr).comments = [
+        owner(`withdrawn ${r.prs[1]?.headRefOid}`),
+        owner(`reviewed ${r.prs[99]?.headRefOid}`),
+      ];
+      return { status: 0, stdout: "proves: yes\n", stderr: "" };
+    };
+    expect(go(["--land", "99"], late, /$^/, 0, { proof }), err.join("\n")).toBe(2);
+    expect(err.join("\n")).toContain("member #1's pin was withdrawn on the train");
+    expect(late.calls.filter((c) => c[1] === "comment")).toHaveLength(1);
+    expect(late.calls.filter((c) => c[1] === "merge")).toEqual([]);
   });
 
   it("a pin withdrawn just before the merge stops it", async () => {
@@ -2266,6 +2698,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       headRefOid: head,
       isCrossRepository: false,
       body: recordFor(h),
+      comments: [],
     });
     const quiet = { out: () => {}, err: () => {} };
     // The branch is not at the recorded head: closed, the branch left, exit 1.
