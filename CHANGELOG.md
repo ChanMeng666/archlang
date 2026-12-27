@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Stair redraw hints check the new landing height against walls and landing doors. A straight flight needing more than 64 extra risers can now get a length that satisfies both the going and riser limits. At a last stop drawn `dir up`, the hint explains where to move a landing door if the stair ends there.
+- `W_STAIR_NO_VOID` checks the landing side of the first riser after a turn on a skipped floor. A line inside a polygonal stairwell stays open where its internal cells meet.
+- Exact headroom under a pitched roof, matching decimal lift positions and exactly half-overlapping stair or escalator footprints no longer fail their limits because of floating-point noise.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
