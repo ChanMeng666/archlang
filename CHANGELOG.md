@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The compiler now checks the codes for `keep` errors and warnings and intent violations against the diagnostic catalogue at build time. Their messages and JSON field order are unchanged.
+- In the repository only: Biome now rejects descending selector specificity in the playground stylesheets and the `<arch-plan>` demo. Their base styles now precede the more specific rules.
 - Curved walls now give hinged doors, double doors and cased openings parallel jambs the specified width apart. A doorway too wide to cross the inner face reports the maximum width (#2500). Clearance checks use the narrow face. In 3D, cased linings follow the cut and unsupported curved trim is omitted. Cuts across adjoining arcs follow both faces, including for windows.
 
 ## [1.80.0] - 2026-12-27
