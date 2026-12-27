@@ -32,8 +32,8 @@ export const LIMITS_ENTRIES = defineEntries({
   ),
   E_INPUT_TOO_LARGE: e(
     "The source is larger than this host accepts.",
-    "An MCP server refuses a source above its byte cap before parsing it: the hosted one because each request has a CPU ceiling, the stdio one (4 MiB) because the syntax tree of a much larger text takes over a gigabyte of memory. `compile()` itself has no size cap: its budgets are counts, and every input it is given returns a diagnostic.",
-    "Compile it with the command line, which has no cap: `npx -y @chanmeng666/archlang compile plan.arch`. The stdio MCP server `npx -y @chanmeng666/archlang-mcp` takes up to 4 MiB. Or send a smaller plan.",
+    "An MCP server refuses a source above its byte cap before parsing it: the hosted one because each request has a CPU ceiling, the stdio one (4 MiB) because the syntax tree of a much larger text takes over a gigabyte of memory. The CLI and MCP `link` commands also enforce the Playground limit of 1 MiB (1,048,576 UTF-8 bytes before compression). Above that limit the CLI exits 2 without a link. Local CLI `compile` has no source byte limit. Its work and drawing budgets still apply.",
+    "For `link`, shorten the UTF-8 source to 1 MiB or less before compression. To compile locally without a source byte limit, run `npx -y @chanmeng666/archlang compile plan.arch`. The stdio MCP server `npx -y @chanmeng666/archlang-mcp` accepts up to 4 MiB for `compile`.",
     "tools/call compile { source: <more bytes than the host's cap> }   # error on an MCP server, before any compile work",
   ),
   E_OUT_OF_RANGE: e(

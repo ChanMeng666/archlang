@@ -14,9 +14,10 @@
  *    real parser, so every parse-time check is reused. **Not supported** (by design):
  *    scripting (`let`/`for`/`if`/`component`) and `import` — author those in `.arch`; the
  *    exception is a placed component, carried with its `place`s (`components`/`instances`,
- *    PS3.9, RM3.1). Two things in a document are settled with one warning each: an id two rows
- *    declare (`W_JSON_RENAMED_ID`) and a door's `swing` beside a `swing_building` that resolves
- *    the other way (`W_JSON_SWING_CONFLICT`).
+ *    PS3.9, RM3.1). The reader treats optional `null` fields as absent. It warns about unknown
+ *    keys (`W_JSON_UNKNOWN_KEY`), known fields that have no effect (`W_JSON_IGNORED_FIELD`),
+ *    repeated ids (`W_JSON_RENAMED_ID`) and conflicting `swing` and `swing_building` values
+ *    (`W_JSON_SWING_CONFLICT`).
  *  - {@link planToJson} — parse + resolve a `.arch` source and project it OUT to the
  *    same shape, enriched with output-only facts (`area`, `floor_polygon`,
  *    `room_count`, `total_area`, `room_types`, `edges`, `input_graph`). Round-trip
