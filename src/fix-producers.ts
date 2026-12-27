@@ -20,7 +20,15 @@ import type { FixSuggestion, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import type { DoorClauseName, DoorHinge } from "./grammar/tokens.js";
 import type { WallLike } from "./geometry.js";
-import { distPointToSegment, length, segmentsOfWall, sub } from "./geometry.js";
+import {
+  distPointToWallSegment,
+  segmentLength,
+  segmentPointAlong,
+  segmentsOfWall,
+  type WallSegment,
+} from "./geometry.js";
+import { arcParamAt } from "./geometry/arc.js";
+import { alongHost, halfOn } from "./host-spot.js";
 import { fmt3 as numStr } from "./num-format.js";
 import { openingText } from "./statement-print-placed.js";
 
@@ -181,30 +189,39 @@ export function emitOpening(kind: OpeningKind, node: OpeningLikeNode, opts: Emit
 /** Clamp `v` into `[lo, hi]`. */
 const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
 
-/**
- * Project `at` onto a wall's polyline: the closest point's distance from the
- * point (`dist`) and its position as a percentage of the wall's total run
- * (`pct`, 0–100). The percentage is exactly what `on <wall> at <p>%` walks back
- * to, so a rewrite round-trips onto the wall.
- */
-export function projectPointOntoWall(wall: AttachableWall, at: Point): { pct: number; dist: number } {
-  const segs = segmentsOfWall(wall);
-  const total = segs.reduce((s, seg) => s + length(sub(seg.b, seg.a)), 0);
-  let acc = 0;
-  let best = { dist: Infinity, along: 0 };
-  for (const seg of segs) {
-    const abx = seg.b.x - seg.a.x;
-    const aby = seg.b.y - seg.a.y;
-    const len2 = abx * abx + aby * aby;
-    const t = len2 === 0 ? 0 : clamp(((at.x - seg.a.x) * abx + (at.y - seg.a.y) * aby) / len2, 0, 1);
-    const cx = seg.a.x + t * abx;
-    const cy = seg.a.y + t * aby;
-    const dist = Math.hypot(at.x - cx, at.y - cy);
-    const segLen = Math.sqrt(len2);
-    if (dist < best.dist) best = { dist, along: acc + t * segLen };
-    acc += segLen;
+/** Measure the foot and walk to it in the same coordinates that `on … at`
+ * reads. In particular the straight segment after a curve starts a full arc
+ * length, not a chord length, along the run. */
+function projection(wall: AttachableWall, at: Point) {
+  let host: WallSegment | undefined;
+  let dist = Infinity;
+  let before = 0;
+  let along = 0;
+  let total = 0;
+  for (const seg of segmentsOfWall(wall)) {
+    const len = segmentLength(seg);
+    const d = distPointToWallSegment(at, seg);
+    if (len > 0 && d < dist) {
+      const dx = seg.b.x - seg.a.x;
+      const dy = seg.b.y - seg.a.y;
+      const t = seg.arc
+        ? arcParamAt(seg.arc, at)
+        : clamp(((at.x - seg.a.x) * dx + (at.y - seg.a.y) * dy) / (dx * dx + dy * dy), 0, 1);
+      host = seg;
+      before = total;
+      along = t * len;
+      dist = d;
+    }
+    total += len;
   }
-  return { pct: total > 0 ? clamp((best.along / total) * 100, 0, 100) : 0, dist: best.dist };
+  const pct = total > 0 ? clamp(((before + along) / total) * 100, 0, 100) : 0;
+  return { host, pct, dist, before, along, total };
+}
+
+/** Public to suggestion producers, which need only the percentage and distance. */
+export function projectPointOntoWall(wall: AttachableWall, at: Point): { pct: number; dist: number } {
+  const { pct, dist } = projection(wall, at);
+  return { pct, dist };
 }
 
 /** The wall nearest to `at` (by closest segment), and whether it is a *unique*
@@ -216,7 +233,7 @@ function nearestWall(walls: readonly AttachableWall[], at: Point): { wall: Attac
   let ties = 0;
   for (const w of walls) {
     let d = Infinity;
-    for (const s of segmentsOfWall(w)) d = Math.min(d, distPointToSegment(at, s.a, s.b));
+    for (const s of segmentsOfWall(w)) d = Math.min(d, distPointToWallSegment(at, s));
     if (d < bestDist - EPS) {
       bestDist = d;
       best = w;
@@ -252,11 +269,28 @@ export function offWallFix(
   node: OpeningLikeNode,
   at: Point,
   walls: readonly AttachableWall[],
+  width: number,
+  snapPt: (p: Point) => Point,
+  percentOf: typeof import("./attach.js").percentOf,
 ): FixSuggestion[] | null {
   if (!node.span || walls.length === 0 || !node.at || !isLiteralPoint(node.at)) return null;
   const near = attachableWall(walls, at);
   if (!near) return null;
-  const { pct } = projectPointOntoWall(near.wall, at);
+  const { host, pct, before, along, total } = projection(near.wall, at);
+  if (!host) return null;
+  if (host.arc) {
+    // A rigid sliding panel cannot follow a curve. Parallel jambs also
+    // need the chord to fit the inner face (as in attachPosFix).
+    if (node.kind === "door" && node.doorKind && node.doorKind !== "hinged" && node.doorKind !== "double") return null;
+    if (!(width > 0)) return null;
+    const half = halfOn(host, width, kind !== "window");
+    const len = segmentLength(host);
+    if (half === undefined || along < half || along + half > len) return null;
+    const printed = percentOf(total, Number(numStr(pct))) - before;
+    if (printed <= 0 || printed >= len) return null;
+    const landed = alongHost(host, snapPt(segmentPointAlong(host, printed)));
+    if (landed === undefined || landed < half || landed + half > len) return null;
+  }
   const replacement = emitOpening(kind, node, { lead: { wall: near.wall.id, pct } });
   return [
     {

@@ -17,8 +17,10 @@ import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
 import { add, mul, nearestWallNote, normal, offCurve, segmentDirAt, wallFaceProbes } from "../geometry.js";
 import type { WallSegment } from "../geometry.js";
+import { standingPoint } from "../geometry/band.js";
 import {
   eatEnumValue,
+  percentOf,
   parseAttachTarget,
   placedBy,
   resolveOpeningLead,
@@ -716,7 +718,14 @@ export const windowEl: ElementDef = {
         relatedSpans: note ? [note] : undefined,
         ...fixesFrom(
           canAttach(ctx, n)
-            ? reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("window", n, at, ctx.walls), ctx.walls)
+            ? reprint(
+                ctx,
+                n,
+                "off",
+                `${at.x},${at.y}`,
+                () => offWallFix("window", n, at, ctx.walls, width, ctx.snapPt, percentOf),
+                ctx.walls,
+              )
             : null,
         ),
         ...offWallHint("window", ctx, n, at),
@@ -749,8 +758,8 @@ export const windowEl: ElementDef = {
    * Its centre and width (see `door.measures`), plus how far it DRAWS from them — the wall
    * faces at t/2 and the sill nose at t/2 + `SILL_PROJECTION`·t off the centreline, the
    * horns `SILL_HORN`·t past each jamb — so the modelling-range check covers every drawn
-   * coordinate. `along + across` bounds any drawn point's offset from `at` on each axis at
-   * any wall angle. A window run to a corner has no horn there, and its sill's nose runs out by
+   * coordinate. Project the two extents separately on a straight host. A window run to a
+   * corner has no horn there, and its sill's nose runs out by
    * the other wall's thickness instead, so `along` reads the thicker of the two. (The cover's
    * pen-width overhang is a pen, held by `checkDrawnSizes`.)
    */
@@ -759,6 +768,15 @@ export const windowEl: ElementDef = {
     const t = w.host?.thickness ?? 0;
     const across = t / 2 + SILL_PROJECTION * t;
     const along = w.width / 2 + SILL_HORN * Math.max(t, w._corner?.other.thickness ?? 0);
+    if (w.host && !w.host.arc && !w._corner) {
+      // Range validation runs before settleOnLine. Bound the drawn centre
+      // even when the authored point is just beside the wall.
+      const at = standingPoint(w);
+      const d = segmentDirAt(w.host, at);
+      const x = Math.abs(d.x) * along + Math.abs(d.y) * across;
+      const y = Math.abs(d.y) * along + Math.abs(d.x) * across;
+      return [w.at.x, w.at.y, w.width, across, along, at.x - x, at.x + x, at.y - y, at.y + y];
+    }
     let r = along + across;
     // On a curve the drawing stands on the centreline arc, which `at` may lie off by the distance
     // it was hosted from: an arc point `φ` round and `δ` across lies within `r·|φ| + |δ|` of the

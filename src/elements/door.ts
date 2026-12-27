@@ -47,6 +47,7 @@ import {
 } from "../grammar/tokens.js";
 import {
   eatEnumValue,
+  percentOf,
   leadOf,
   parseAttachTarget,
   placedBy,
@@ -691,7 +692,14 @@ export const door: ElementDef = {
           relatedSpans: note ? [note] : undefined,
           ...fixesFrom(
             canAttach(ctx, n)
-              ? reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("door", n, at, ctx.walls), ctx.walls)
+              ? reprint(
+                  ctx,
+                  n,
+                  "off",
+                  `${at.x},${at.y}`,
+                  () => offWallFix("door", n, at, ctx.walls, width, ctx.snapPt, percentOf),
+                  ctx.walls,
+                )
               : null,
           ),
           ...offWallHint("door", ctx, n, at),
