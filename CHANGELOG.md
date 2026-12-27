@@ -23,9 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Plan JSON now reports `opening host` when the exported wall category matches the demolished wall's id (such as `exterior`) and the compiler would reject the opening on import.
-- PDF keeps the printed scale on small-scale sheets such as 1:100000. PDF and PNG draw labels such as `室Č` when the optional CJK font is installed. Without it, the install hint now covers `→` and leaves `𠮷` to the unsupported-glyph warning.
+- PDF keeps the printed scale on small-scale sheets such as 1:100000. PDF and PNG draw labels such as `室Č` even on the first line of a wrapped name when the optional CJK font is installed. Without it, the install hint now covers `→` and leaves `𠮷` to the unsupported-glyph warning.
 - PNG checks the pixel limit after zooming the fractional viewport. A width and scale that round a side to zero now give an argument error with advice to increase them.
-- DXF keeps shallow arcs joined to wall caps and door openings, omits the outlines of window masks, and keeps the exterior wall continuous at equal-thickness, same-hatch junctions when exporting the load-bearing layer.
+- DXF keeps shallow arcs joined to wall caps and door openings, omits the outlines of window masks, and gives a marked exterior wall priority over an equal-thickness partition in the same fill group when exporting the load-bearing layer. This applies to existing, new and demolished walls.
 
 ## [1.80.0] - 2026-12-27
 

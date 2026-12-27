@@ -240,6 +240,12 @@ describe("the CJK font package", () => {
 const mixed = ["室Č", "室室Č", "Č室", "Č室室", "室Č室"];
 const labelled = (label: string) => sceneOf(`plan "P" { room at (0,0) size 4000x3000 label "${label}" }`);
 
+const wrapped = (width: number, label: string) =>
+  sceneOf(`plan "P" {
+    room at (0,0) size ${width}x3000 label "${label}"
+    room at (${width},0) size 4000x3000 label ""
+  }`);
+
 describe.skipIf(!HAS_RESVG || !HAS_PDFKIT)("optional font coverage in both writers", () => {
   it.each(["PDF", "PNG"])("%s recommends only a package that contains the missing glyph", async (format) => {
     for (const installed of [false, true]) {
@@ -287,6 +293,29 @@ describe.skipIf(!HAS_PDFKIT)("PDF: CJK labels", () => {
       expect(origin[2]).toBe(origins[0]![2]);
       x += widths[i]!;
     }
+  });
+
+  it.each([
+    [900, "Kitchen"],
+    [700, "厨房厨房"],
+  ] as const)("spaces both lines of a %i mm room name by 1.2 em", async (width, second) => {
+    const scene = wrapped(width, `室Č ${second}`);
+    const prim = scene.nodes.find((n) => n.prim.t === "text" && n.prim.block)!.prim;
+    if (prim.t !== "text") throw new Error("missing wrapped label");
+    expect(prim.block!.lines).toEqual(["室Č", second]);
+    const pdf = await toPdf(scene);
+    expect(
+      readPdf(pdf)
+        .strings.slice(0, 3)
+        .map((s) => s.text),
+    ).toEqual(["室", "Č", second]);
+    const page = [...objects(pdf).values()].find((o) => o.stream?.includes(" cm\n"))!.stream!;
+    const ys = [...page.matchAll(/^1 0 0 1 \S+ (\S+) Tm$/gm)].slice(0, 3).map((m) => Number(m[1]));
+    expect(ys).toHaveLength(3);
+    expect(ys[0]).toBe(ys[1]);
+    expect(ys[0]! - ys[2]!).toBeCloseTo(1.2 * prim.size, 5);
+    // The first line starts half a pitch above the label centre. Use the CJK face's ascender.
+    expect(ys[0]).toBeCloseTo(scene.height - prim.at.y + (0.6 + 0.5 - 1.16) * prim.size, 5);
   });
 
   it("round-trips Chinese, Japanese and Korean through the embedded CJK face", async () => {
@@ -351,6 +380,35 @@ describe.skipIf(!HAS_RESVG)("PNG: CJK labels", () => {
     const actual = await renderPng(scene, { width: 480, onDiagnostic: (d) => seen.push(d) });
     expect(seen).toEqual([]);
     expect(Buffer.from(actual).equals(expected.asPng())).toBe(true);
+  });
+
+  it.each([
+    [900, "室Č"],
+    [1200, "厨房厨房厨房"],
+  ] as const)("plans the first tspan of a %i mm room name with and without the CJK package", async (width, first) => {
+    const scene = wrapped(width, `${first} Kitchen`);
+    const svg = renderSvg(scene, { width: 480 });
+    const texts = svgTexts(svg);
+    expect(texts.slice(0, 3)).toEqual([first, " ", "Kitchen"]);
+    expect((await planFonts(texts)).cjk).not.toBeNull();
+    const { Resvg } = await import("@resvg/resvg-js");
+    const expected = new Resvg(svg, {
+      font: {
+        fontFiles: [await bundledFontPath(), fontPkg.fontPath],
+        defaultFontFamily: "Roboto",
+        loadSystemFonts: false,
+      },
+    }).render();
+    const seen: Diagnostic[] = [];
+    const onDiagnostic = (d: Diagnostic) => seen.push(d);
+    const png = await renderPng(scene, { width: 480, onDiagnostic });
+    expect(Buffer.from(png).equals(expected.asPng())).toBe(true);
+    expect(seen).toEqual([]);
+    setCjkFontForTesting(null);
+    const missing = await renderPng(scene, { width: 480, onDiagnostic });
+    expect(seen.map((d) => d.code)).toEqual(["W_CJK_FONT_MISSING"]);
+    expect(seen[0]!.message).toContain(first[0]);
+    expect(Buffer.from(missing).equals(expected.asPng())).toBe(false);
   });
 
   it("reads the drawn strings back out of the SVG, unescaped", () => {

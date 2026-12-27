@@ -546,6 +546,10 @@ export interface PdfHost {
   font: Uint8Array;
 }
 
+// The shipped ArchLang CJK Sans has an ascender of 1160 units per 1000 em.
+// Match pdfkit's top-aligned CJK text even when the line begins in Roboto.
+const CJK_ASCENT_EM = 1160 / 1000;
+
 /** Draw text honouring the primitive's anchor/baseline/rotation (selectable). */
 function drawText(
   doc: any,
@@ -556,6 +560,7 @@ function drawText(
   anchor: string,
   rotate: number | undefined,
   color: string,
+  mixedBlock = false,
 ): void {
   // Same rule as the DXF backend: a control character or unpaired surrogate in a
   // label must never reach the container's encoder. Identity on well-formed text.
@@ -584,12 +589,14 @@ function drawText(
     doc.save();
     doc.rotate(rotate, { origin: [at.x, at.y] });
   }
+  const baseline = y + size * CJK_ASCENT_EM;
   if (runs) {
-    // A common alphabetic baseline: the two faces have different ascenders.
     for (const run of runs()) {
-      doc.font(run.family).text(run.text, x, at.y + size * 0.4, { lineBreak: false, baseline: "alphabetic" });
+      doc.font(run.family).text(run.text, x, baseline, { lineBreak: false, baseline: "alphabetic" });
       x = doc.x; // With wrapping off, pdfkit advances x by this run’s shaped width.
     }
+  } else if (mixedBlock) {
+    doc.text(value, x, baseline, { lineBreak: false, baseline: "alphabetic" });
   } else {
     doc.text(value, x, y, { lineBreak: false });
   }
@@ -662,7 +669,10 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       doc.circle(prim.center.x, prim.center.y, prim.r);
       applyPaint(doc, paint, theme);
       break;
-    case "text":
+    case "text": {
+      // Use the same baseline for neighbouring lines in a mixed-face paragraph.
+      // A paragraph with no mixed line retains its original PDF operators.
+      const mixedBlock = !!ctx.pick && prim.block?.lines.some((s) => typeof ctx.pick!(plainText(s)) === "function");
       // One call per drawn line (`textLines`): a wrapped name's lines land where the SVG's
       // `<tspan>`s and the DXF's TEXT entities do.
       for (const line of textLines(prim)) {
@@ -675,9 +685,11 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
           prim.anchor,
           prim.rotate,
           fillColor(paint, theme) ?? "#000000",
+          mixedBlock,
         );
       }
       break;
+    }
     default: {
       // Exhaustiveness guard. A `ScenePrim` with no case here used to be dropped in
       // silence — which is exactly how poché went missing from every PDF ever exported.

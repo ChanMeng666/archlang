@@ -224,7 +224,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_BED_UNDERSIZED`](#w_bed_undersized) | warning | A bed is drawn smaller than the smallest standard bed. |
 | [`W_BOUNDARY_NO_WALL`](#w_boundary_no_wall) | warning | Two rooms meet with no wall between them. |
 | [`W_CIRCUITOUS_PATH`](#w_circuitous_path) | warning | A room is reached by a very roundabout path. |
-| [`W_CJK_FONT_MISSING`](#w_cjk_font_missing) | warning | PDF/PNG text has CJK characters, but the optional CJK font package is not installed. |
+| [`W_CJK_FONT_MISSING`](#w_cjk_font_missing) | warning | PDF or PNG text needs glyphs from the missing optional CJK font package. |
 | [`W_CLEAR_HEIGHT_MISMATCH`](#w_clear_height_mismatch) | warning | A storey's written clear height disagrees with the one its heights give. |
 | [`W_CONNECTOR_AMBIGUOUS`](#w_connector_ambiguous) | warning | A door or cased opening does not join two rooms cleanly. |
 | [`W_CORRIDOR_DRAWN_INSIDE`](#w_corridor_drawn_inside) | warning | The only way in reads as the balcony: a corridor, hall or entry with no door out opens only into the dwelling. |
@@ -4164,9 +4164,9 @@ room id=bed at (0,0) size 3000x3000 label "Bed"   # only door is on the far side
 
 ## W_CJK_FONT_MISSING
 
-*warning* — PDF/PNG text has CJK characters, but the optional CJK font package is not installed.
+*warning* — PDF or PNG text needs glyphs from the missing optional CJK font package.
 
-**Cause.** PDF and PNG draw text with an embedded font so the output does not depend on the host. The bundled Roboto has no Chinese, Japanese or Korean glyphs; those come from the optional `@chanmeng666/archlang-font-cjk` package, which npm installs by default but which is absent here (e.g. `--omit=optional`). The file still renders; the CJK characters come out as empty boxes.
+**Cause.** The bundled Roboto font lacks these glyphs. The optional `@chanmeng666/archlang-font-cjk` subset includes Chinese, Japanese and Korean characters and symbols such as →. npm normally installs it unless optional dependencies are omitted. Without it, the affected characters appear as empty boxes. A character outside both fonts, such as 𠮷, gets `W_GLYPH_UNSUPPORTED` instead.
 
 **Fix.** Install the font package (`npm install @chanmeng666/archlang-font-cjk`), or render to SVG, which uses the viewer's fonts.
 

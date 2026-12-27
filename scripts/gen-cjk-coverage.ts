@@ -1,5 +1,5 @@
 /** Encode the shipped subset's cmap for renderers without the optional font.
- * Run with `npx tsx scripts/gen-cjk-coverage.ts` after rebuilding the subset. */
+ * Run with `npm run gen:cjk-coverage` after rebuilding the subset. */
 import { writeFileSync } from "node:fs";
 import { fontPath } from "@chanmeng666/archlang-font-cjk";
 import { type Coverage, fontCoverage } from "../src/backends/font.js";

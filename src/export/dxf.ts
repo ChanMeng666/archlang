@@ -318,7 +318,7 @@ class DxfBuilder {
     const a = Number(arcDegrees(start));
     const b = Number(arcDegrees(end));
     // Do not round a positive sweep to zero, even across 360 degrees.
-    const collapsed = a % 360 === b % 360;
+    const collapsed = intoFrame(a, 0) === intoFrame(b, 0);
     this.pair(50, fmtLiteral(collapsed ? start : a));
     this.pair(51, fmtLiteral(collapsed ? end : b));
   }
@@ -763,12 +763,20 @@ const DEMO_WALL_LAYER: DxfLayer = { name: "A-WALL-DEMO", color: 8, pen: "heavy" 
  * layer records the author's annotation and is no structural statement about the wall.
  */
 const LOAD_WALL_LAYER: DxfLayer = { name: "A-WALL-LOAD", color: 7, pen: "heavy" };
-// Joinery breaks same-hatch, same-thickness ties by class order. Keep the envelope
-// ahead of every partition until that split is complete, then share the load layer.
-const LOAD_EXTERIOR = "load-exterior";
-const classLayer = (cls: string): string => (cls === LOAD_EXTERIOR ? LOAD_WALL_LAYER.name : cls);
 const LOAD_NEW_WALL_LAYER: DxfLayer = { name: "A-WALL-LOAD-NEWW", color: 7, pen: "heavy" };
 const LOAD_DEMO_WALL_LAYER: DxfLayer = { name: "A-WALL-LOAD-DEMO", color: 8, pen: "heavy" };
+
+// Joinery breaks ties by class order. Keep each marked exterior separate until
+// its hatch and face have been split, then use the load layer for its status.
+const LOAD_EXTERIOR = "load-exterior";
+const LOAD_NEW_EXTERIOR = "load-new-exterior";
+const LOAD_DEMO_EXTERIOR = "load-demo-exterior";
+function classLayer(cls: string): string {
+  if (cls === LOAD_EXTERIOR) return LOAD_WALL_LAYER.name;
+  if (cls === LOAD_NEW_EXTERIOR) return LOAD_NEW_WALL_LAYER.name;
+  if (cls === LOAD_DEMO_EXTERIOR) return LOAD_DEMO_WALL_LAYER.name;
+  return cls;
+}
 
 /** A void's railing layer (`elements/void.ts`), declared only when a railing is drawn: the
  *  railing is stroked `extraThin`. */
@@ -1521,22 +1529,26 @@ function wallRefiling(scene: Scene, loadBearingLayer: boolean): Map<SceneNode, R
   // sublist in its own order, so each split reproduces the nodes that call drew.
   const standing = scene.walls.filter((w) => w.status !== "demolish");
   const demolished = scene.walls.filter((w) => w.status === "demolish");
-  // Within each category an unmarked wall still precedes a marked one.
+  // On equal thickness in the same fill group, a marked exterior outranks
+  // partitions. New and demolished work each share one unmarked class, so
+  // their marked exteriors must precede that entire class.
   const marked = loadBearingLayer && scene.walls.some((w) => w.loadBearing);
   const classes = [
     WALL_CLASS_LAYERS[0],
     ...(marked ? [LOAD_EXTERIOR] : []),
     WALL_CLASS_LAYERS[1],
-    ...(standing.some((w) => w.status === "new") ? [NEW_WALL_LAYER.name] : []),
+    ...(standing.some((w) => w.status === "new") ? [...(marked ? [LOAD_NEW_EXTERIOR] : []), NEW_WALL_LAYER.name] : []),
     ...(marked ? [LOAD_WALL_LAYER.name, LOAD_NEW_WALL_LAYER.name] : []),
   ];
   const standingClass = (w: SceneWall): string => {
     if (!marked || !w.loadBearing) return standingLayerOf(w);
-    if (w.status === "new") return LOAD_NEW_WALL_LAYER.name;
+    if (w.status === "new") return w.category === "exterior" ? LOAD_NEW_EXTERIOR : LOAD_NEW_WALL_LAYER.name;
     return w.category === "exterior" ? LOAD_EXTERIOR : LOAD_WALL_LAYER.name;
   };
-  const demolishedClass = (w: SceneWall): string =>
-    (marked && w.loadBearing ? LOAD_DEMO_WALL_LAYER : DEMO_WALL_LAYER).name;
+  const demolishedClass = (w: SceneWall): string => {
+    if (!marked || !w.loadBearing) return DEMO_WALL_LAYER.name;
+    return w.category === "exterior" ? LOAD_DEMO_EXTERIOR : LOAD_DEMO_WALL_LAYER.name;
+  };
   // Each split claims only its own call's outline by line type as well as geometry: a standing
   // set and a demolished one can join to byte-equal outlines (two coincident walls), and only
   // the line type tells the solid node from the dashed one.
@@ -1551,7 +1563,7 @@ function wallRefiling(scene: Scene, loadBearingLayer: boolean): Map<SceneNode, R
       classifyWallSet(
         demolished,
         demolishedClass,
-        [DEMO_WALL_LAYER.name, ...(marked ? [LOAD_DEMO_WALL_LAYER.name] : [])],
+        marked ? [LOAD_DEMO_EXTERIOR, DEMO_WALL_LAYER.name, LOAD_DEMO_WALL_LAYER.name] : [DEMO_WALL_LAYER.name],
         kept,
       ),
       "dashed",
@@ -1593,7 +1605,7 @@ function refileSplit(
             const plain = m.hatch.material === DEFAULT_MATERIAL || isSolidFill(m.hatch.material);
             for (const c of m.byClass) {
               if (c.region.length === 0) continue;
-              b.hatch(c.cls, c.region, plain ? NEW_WORK_FILL : m.hatch);
+              b.hatch(classLayer(c.cls), c.region, plain ? NEW_WORK_FILL : m.hatch);
             }
           }
           return;

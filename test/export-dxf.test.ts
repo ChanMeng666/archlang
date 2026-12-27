@@ -1447,7 +1447,7 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
     expect(ends).toEqual([]);
   });
 
-  it("does not round a sub-nanodegree arc to zero", () => {
+  it.each([1, -1])("does not round a sub-nanodegree arc to zero at x sign %i", (sign) => {
     const { scene, errors } = compile('plan "P" { room at (0,0) size 4000x3000 }');
     expect(errors).toEqual([]);
     // A genuine positive sweep, smaller than the last decimal in the usual ARC format.
@@ -1462,8 +1462,8 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
             t: "arc",
             center: { x: 0, y: 0 },
             r,
-            start: { x: r, y: 0 },
-            end: { x: r, y: -0.0001 },
+            start: { x: sign * r, y: sign === 1 ? 0 : -0.0001 },
+            end: { x: sign * r, y: -sign * 0.0001 },
             sweep: 0,
           },
         },
@@ -1471,8 +1471,16 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
     };
     const arcs = dxfEntities(toDxf(drawing)).filter((e) => e.type === "ARC");
     expect(arcs).toHaveLength(1);
-    expect(groupNum(arcs[0]!, 50)).toBe(0);
-    expect((groupNum(arcs[0]!, 51) * Math.PI * r) / 180).toBeCloseTo(0.0001, 8);
+    const a = groupNum(arcs[0]!, 50);
+    const b = groupNum(arcs[0]!, 51);
+    if (sign === 1) {
+      expect(a).toBe(0);
+      expect((b * Math.PI * r) / 180).toBeCloseTo(0.0001, 8);
+    } else {
+      expect(a).toBeLessThan(180);
+      expect(b).toBeGreaterThan(-180);
+      expect(((b + 360 - a) * Math.PI * r) / 180).toBeCloseTo(0.0002, 7);
+    }
   });
 
   it.each([false, true])("omits the window mask from block geometry and both extents (curved = %s)", (arc) => {

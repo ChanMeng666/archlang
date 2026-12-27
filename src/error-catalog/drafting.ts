@@ -65,8 +65,8 @@ export const DRAFTING_ENTRIES = defineEntries({
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroom id=tub at (2000,1000) size 2000x2000   # compile --overlay headroom: fixed, a rectangle is measured\nroof overhang 500 ridge y pitch 45 eaves 600 ceiling 500",
   ),
   W_CJK_FONT_MISSING: w(
-    "PDF/PNG text has CJK characters, but the optional CJK font package is not installed.",
-    "PDF and PNG draw text with an embedded font so the output does not depend on the host. The bundled Roboto has no Chinese, Japanese or Korean glyphs; those come from the optional `@chanmeng666/archlang-font-cjk` package, which npm installs by default but which is absent here (e.g. `--omit=optional`). The file still renders; the CJK characters come out as empty boxes.",
+    "PDF or PNG text needs glyphs from the missing optional CJK font package.",
+    "The bundled Roboto font lacks these glyphs. The optional `@chanmeng666/archlang-font-cjk` subset includes Chinese, Japanese and Korean characters and symbols such as →. npm normally installs it unless optional dependencies are omitted. Without it, the affected characters appear as empty boxes. A character outside both fonts, such as 𠮷, gets `W_GLYPH_UNSUPPORTED` instead.",
     "Install the font package (`npm install @chanmeng666/archlang-font-cjk`), or render to SVG, which uses the viewer's fonts.",
     'room at (0,0) size 4000x3000 label "厨房"   # -f pdf / -f png warns when the CJK font package is absent',
   ),

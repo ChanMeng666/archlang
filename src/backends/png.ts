@@ -103,7 +103,7 @@ function unescapeXml(s: string): string {
 /** Every string an SVG draws: the content of each `<text>` / `<tspan>` element. */
 export function svgTexts(svg: string): string[] {
   const out: string[] = [];
-  for (const m of svg.matchAll(/<(text|tspan)\b[^>]*>([^<]*)</g)) {
+  for (const m of svg.matchAll(/<(text|tspan)\b[^>]*>([^<]*)(?=<)/g)) {
     if (m[2]) out.push(unescapeXml(m[2]));
   }
   return out;
