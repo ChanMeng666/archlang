@@ -16,7 +16,7 @@
  * fix for a position off the run its reads of the group's walls and openings (`attachPosFix`).
  */
 
-import { noteIdUse, pendRefSpan } from "./id-spans.js";
+import { noteIdUse, pendRefSpan, refSpanOf } from "./id-spans.js";
 import type { AttachFrom, AttachPos, ExprPoint, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import type { Expr, ParseExprOpts } from "./expr.js";
@@ -675,25 +675,26 @@ export function resolveOpeningLead(
   ctx: ResolveCtx,
   what: string,
 ): { at: Point; host: WallSegment | null; relation?: OpeningRelation; corner?: WindowCorner } | undefined {
+  if (!n.between && !n.attach) return undefined;
   const rel: RelationCtx = {
+    widthSpan: refSpanOf(n, "width"),
     grid: ctx.grid,
     walls: ctx.walls,
     snapPt: ctx.snapPt,
     diag: ctx.diag,
-    ...(ctx.rootDiag ? { rootDiag: ctx.rootDiag } : {}),
+    rootDiag: ctx.rootDiag,
     sameFile: ctx.sameFile,
-    ...(ctx.sharedStatement ? { sharedStatement: ctx.sharedStatement } : {}),
-    ...(ctx.refusedDerivation ? { refusedDerivation: ctx.refusedDerivation } : {}),
+    sharedStatement: ctx.sharedStatement,
+    refusedDerivation: ctx.refusedDerivation,
     evaluate: (e) => evaluateIn(ctx, e),
-    ...(ctx.datums ? { datums: ctx.datums } : {}),
-    ...(ctx.imperial ? { imperial: ctx.imperial } : {}),
-    ...(ctx.diagWithOpenings ? { diagWithOpenings: ctx.diagWithOpenings } : {}),
-    ...(n.doorKind ? { leaf: { doorKind: n.doorKind, ...(n.slide ? { slide: n.slide } : {}) } } : {}),
+    datums: ctx.datums,
+    imperial: ctx.imperial,
+    diagWithOpenings: ctx.diagWithOpenings,
+    leaf: n.doorKind ? { doorKind: n.doorKind, slide: n.slide } : undefined,
   };
   const none = { at: { x: 0, y: 0 }, host: null };
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
-  const attach = n.attach;
-  if (!attach) return undefined;
+  const attach = n.attach!;
   noteIdUse("wall", attach.wall, attach.wallSpan);
   if (isEdgeName(attach.wall) && ctx.datums) {
     const isWall = ctx.walls.some((w) => w.id === attach.wall || w.category === attach.wall);

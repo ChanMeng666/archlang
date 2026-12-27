@@ -62,10 +62,12 @@ import type { ResolveCtx } from "./registry.js";
 import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
 import { fmt3 as numStr, fmtSource, plainDigits } from "./num-format.js";
 import {
+  activeLeafWidth,
   atFreeEnd,
   FLUSH_MM,
   JUNCTION_EPS,
   JUNCTION_NIB_DEFAULTS,
+  MIN_DOOR_WIDTH_MM,
   requiredOpeningNib,
   type JunctionSpan,
   openBoundaryIds,
@@ -109,6 +111,8 @@ export interface DatumAccess {
 
 /** What the placement needs from `ResolveCtx`. */
 export interface RelationCtx {
+  /** The width clause of the opening being resolved, if recorded by the parser. */
+  widthSpan?: Span;
   /** The plan's snap module (0: no snapping). */
   grid: number;
   walls: readonly RWall[];
@@ -190,34 +194,10 @@ const ALONE = new WeakMap<Expr, boolean>();
 function standsAlone(e: Expr): boolean {
   const known = ALONE.get(e);
   if (known !== undefined) return known;
-  const read = (): boolean => {
-    switch (e.t) {
-      case "num":
-        return Number(fmtSource(e.value)) === e.value;
-      case "bool":
-        return true;
-      case "ref":
-        return splitDatum(e.name) !== undefined;
-      case "str":
-        return e.parts.every((p) => typeof p === "string" || standsAlone(p));
-      case "arr":
-        return e.items.every(standsAlone);
-      case "unary":
-        return standsAlone(e.e);
-      case "bin":
-        return standsAlone(e.l) && standsAlone(e.r);
-      case "range":
-        return standsAlone(e.lo) && standsAlone(e.hi);
-      case "index":
-        return standsAlone(e.base) && standsAlone(e.idx);
-      case "if":
-        return standsAlone(e.cond) && standsAlone(e.then) && standsAlone(e.else);
-      case "call":
-      case "fnlit":
-        return false;
-    }
-  };
-  const alone = read();
+  const alone =
+    e.t === "num" ? Number(fmtSource(e.value)) === e.value
+    : e.t === "ref" ? splitDatum(e.name) !== undefined
+    : e.t !== "call" && e.t !== "fnlit" && exprChildren(e).every(standsAlone);
   ALONE.set(e, alone);
   return alone;
 }
@@ -322,50 +302,8 @@ export function hostedDatumDistance(
     return null;
   }
   if (!line) return null;
-  chargeSteps(segs.length + 1);
-  const hits: Array<{ p: Point; dist: number }> = [];
-  let acc = 0;
-  for (const s of segs) {
-    const len = segLen(s);
-    if (s.arc) {
-      ctx.diag(
-        datumDiag(
-          `${what} is placed by \`${name}\` on a wall with a curved run: a datum is read only along straight walls`,
-          attach.span,
-        ),
-      );
-      return null;
-    }
-    const ka = line.vertical ? s.a.x : s.a.y;
-    const kb = line.vertical ? s.b.x : s.b.y;
-    if (ka === line.c && kb === line.c) {
-      ctx.diag(
-        datumDiag(
-          `\`${name}\` runs along \`${attach.wall}\` instead of crossing it, so it marks no point on it`,
-          attach.span,
-        ),
-      );
-      return null;
-    }
-    if (Math.min(ka, kb) <= line.c && line.c <= Math.max(ka, kb)) {
-      const t = (line.c - ka) / (kb - ka);
-      const p = t === 0 ? s.a : t === 1 ? s.b : { x: s.a.x + t * (s.b.x - s.a.x), y: s.a.y + t * (s.b.y - s.a.y) };
-      if (!hits.some((h) => h.p.x === p.x && h.p.y === p.y)) hits.push({ p, dist: acc + t * len });
-    }
-    acc += len;
-  }
-  if (hits.length !== 1) {
-    ctx.diag(
-      datumDiag(
-        hits.length === 0
-          ? `\`${name}\` does not cross \`${attach.wall}\`, so it marks no point on it`
-          : `\`${name}\` crosses \`${attach.wall}\` at ${hits.length} points, so it does not say which one`,
-        attach.span,
-      ),
-    );
-    return null;
-  }
-  return hits[0]!.dist + raw;
+  const distance = axisCrossingDistance(line, segs, segLen, { ctx, attach, what, name });
+  return distance === undefined ? null : distance + raw;
 }
 
 /** The positioning axis labelled `label`, as a line: `x` axes are vertical (`x = pos`). */
@@ -439,23 +377,39 @@ export function axisArithmeticDiag(
 /**
  * The run distance at which an axis line `line` crosses a hosted wall's straight run, when it
  * crosses it at exactly one point; `undefined` otherwise (a curved run, a run along the line,
- * none or several crossings). The arithmetic of {@link hostedDatumDistance}, step for step,
- * without its diagnostics: only a hint reads it.
+ * none or several crossings). Used for both placement and hints. Only placement reports a refusal.
  */
 export function axisCrossingDistance(
   line: { vertical: boolean; c: number },
   segs: readonly WallSegment[],
   segLen: (s: WallSegment) => number,
+  report?: { ctx: RelationCtx; attach: OpeningAttach; what: string; name: string },
 ): number | undefined {
   chargeSteps(segs.length + 1);
   const hits: Array<{ p: Point; dist: number }> = [];
   let acc = 0;
   for (const s of segs) {
     const len = segLen(s);
-    if (s.arc) return undefined;
+    if (s.arc) {
+      report?.ctx.diag(
+        datumDiag(
+          `${report.what} is placed by \`${report.name}\` on a wall with a curved run: a datum is read only along straight walls`,
+          report.attach.span,
+        ),
+      );
+      return undefined;
+    }
     const ka = line.vertical ? s.a.x : s.a.y;
     const kb = line.vertical ? s.b.x : s.b.y;
-    if (ka === line.c && kb === line.c) return undefined;
+    if (ka === line.c && kb === line.c) {
+      report?.ctx.diag(
+        datumDiag(
+          `\`${report.name}\` runs along \`${report.attach.wall}\` instead of crossing it, so it marks no point on it`,
+          report.attach.span,
+        ),
+      );
+      return undefined;
+    }
     if (Math.min(ka, kb) <= line.c && line.c <= Math.max(ka, kb)) {
       const t = (line.c - ka) / (kb - ka);
       const p = t === 0 ? s.a : t === 1 ? s.b : { x: s.a.x + t * (s.b.x - s.a.x), y: s.a.y + t * (s.b.y - s.a.y) };
@@ -463,7 +417,18 @@ export function axisCrossingDistance(
     }
     acc += len;
   }
-  return hits.length === 1 ? hits[0]!.dist : undefined;
+  if (hits.length !== 1) {
+    report?.ctx.diag(
+      datumDiag(
+        hits.length === 0
+          ? `\`${report.name}\` does not cross \`${report.attach.wall}\`, so it marks no point on it`
+          : `\`${report.name}\` crosses \`${report.attach.wall}\` at ${hits.length} points, so it does not say which one`,
+        report.attach.span,
+      ),
+    );
+    return undefined;
+  }
+  return hits[0]!.dist;
 }
 
 /**
@@ -701,6 +666,8 @@ const atEdit = (clause: Clause, text: string): Pick<PosEdit, "span" | "text"> =>
 interface DatumRefusal {
   refused: Diagnostic;
   alts: Array<{ word: string; c: number }>;
+  /** For a missing datum, quote the offset but insert only the suffix. */
+  offset?: string;
   span: Span;
 }
 
@@ -719,13 +686,8 @@ function positionOnRun(
   clause: Clause | undefined,
 ): OnRun | DatumRefusal | undefined {
   const start = { end: "r0", word: "start" } as const;
-  /** AF9's placeholder skeleton: `at <text>` as the position, or `text` inserted after it. */
-  const skeleton = (text: string, title: string, after = false): PosEdit[] =>
-    !clause
-      ? []
-      : after
-        ? [{ span: { start: clause.end, end: clause.end }, text, title }]
-        : [{ ...atEdit(clause, text), title }];
+  const skeleton = (text: string, title: string): PosEdit[] => clause ? [{ ...atEdit(clause, text), title }] : [];
+  const ends = (v: number) => [{ word: "start", c: run.r0 + v }, { word: "end", c: run.r1 - v }];
   switch (pos.kind) {
     case "default":
       if (kind === "window") return { c: (run.r0 + run.r1) / 2, anchor: start };
@@ -739,21 +701,32 @@ function positionOnRun(
       return undefined;
     case "center":
       return { c: (run.r0 + run.r1) / 2, anchor: start };
-    case "mm":
+    case "mm": {
+      const span = { start: posSpan.end, end: posSpan.end };
+      const refused = datumDiag(`${what}'s offset needs an end of the ${runWord}.`, posSpan);
+      if (pos.value && ownStatement(ctx) && !axisLabelsRead(pos.value).length) {
+        const v = ctx.evaluate(pos.value);
+        if (Number.isFinite(v) && tryChargeAdvice(8)) {
+          // Never echo an unbounded name. The edit preserves the expression even
+          // when the hint can only show its current value.
+          const offset = pos.value.t === "ref" && pos.value.name.length <= 80 ? posText(pos)! : plainDigits(v);
+          return { refused, offset, alts: ends(v), span };
+        }
+      }
+      ctx.diag({
+        ...refused,
+        code: "E_OPENING_DATUM",
+        ...fixesFrom(openingDatumFix(clause ? [{ span, text: " from <start or end>", title: "name the end of the run it is measured from" }] : [], true)),
+      });
+      return undefined;
+    }
     case "percent":
       ctx.diag({
         severity: "error",
         message: `${what} is placed \`at ${posText(pos)}\`, which names no datum: along ${runWord === "edge" ? "an" : "a"} ${runWord} write \`at <mm> from start|end\`, \`at <mm> from <room>.<edge>\`, \`at axis <label>\` or \`at center\``,
         code: "E_OPENING_DATUM",
         span: posSpan,
-        ...fixesFrom(
-          openingDatumFix(
-            pos.kind === "mm"
-              ? skeleton(" from <start or end>", "name the end of the run it is measured from", true)
-              : skeleton("<mm> from <start or end>", "write it in mm from an end of the run"),
-            true,
-          ),
-        ),
+        ...fixesFrom(openingDatumFix(skeleton("<mm> from <start or end>", "write it in mm from an end of the run"), true)),
       });
       return undefined;
     case "axis": {
@@ -810,7 +783,7 @@ function positionOnRun(
           const e = met && runEndMet(met, run);
           if (e) alts.push({ word: `${room}.${side}`, c: at(e) });
         }
-        alts.push({ word: "start", c: at("r0") }, { word: "end", c: at("r1") });
+        alts.push(...ends(v));
         return {
           refused: datumDiag(
             `\`${pos.from.datum}\` runs parallel to the ${runWord}, so an offset cannot be measured from it: name an edge that meets one of its ends, or write \`from start|end\``,
@@ -988,7 +961,7 @@ export function placeBetween(
   if (!run) return null;
   const head = { start: b.span.start, end: b.b.span.end };
   const local = ctx.sameFile?.(undefined) ?? true;
-  const clause = local ? { end: b.span.end, head, ...(b.posSpan ? { pos: b.posSpan } : {}) } : undefined;
+  const clause = local ? { end: b.span.end, head, pos: b.posSpan } : undefined;
   // UF.13: the edge of `a` on the run, for a near miss's hint to name (a ring room has none).
   const side =
     "top" in A
@@ -1046,7 +1019,7 @@ export function placeOnEdge(
           end: span.end,
           head: { start: span.start, end: attach.wallSpan.end },
           wall: attach.wallSpan,
-          ...(attach.posSpan ? { pos: attach.posSpan } : {}),
+          pos: attach.posSpan,
         }
       : undefined,
   );
@@ -1156,27 +1129,40 @@ function placeOnRun(
     // AF9: the datum words that put the same offset on a run's walls legally (the room's own edges
     // first), each its own alternative. On a refusal path only, so its charges move nothing else.
     const bodies = bodiesOn(run, ctx.walls);
-    const fits = (word: string): boolean => {
-      const a = placed.alts.find((x) => x.word === word)!;
-      const s = run.vertical ? ctx.snapPt(pointOn(run, a.c)).y : ctx.snapPt(pointOn(run, a.c)).x;
-      const j = bodies.length > 0 ? judgeLanding(s, width, bodies, run, exterior, flushOk, ctx) : {};
-      return j.host !== undefined && !j.why && j.wall?.status !== "demolish";
-    };
-    const words = placed.alts.map((a) => a.word);
-    // Only where a fix may edit: the statement is the compiled source's own (red team round 2, S-B),
-    // and draws this opening alone (RM9.524): the words are read off this opening's walls.
-    const editable = clause !== undefined && ownStatement(ctx);
-    let ok = editable ? words.filter((w) => w !== "start" && w !== "end" && fits(w)) : [];
-    if (editable && ok.length === 0) ok = ["start", "end"].filter(fits);
+    const { offset, alts } = placed;
+    const editable = clause && ownStatement(ctx);
+    const edits: PosEdit[] = [];
+    const hints: string[] = [];
+    let first: number | undefined;
+    // The last two alternatives are always start and end. Prefer actual room
+    // edges for a parallel datum. Judge distinct snapped centres for a bare offset.
+    for (const { word, c } of alts) {
+      if ((!offset && !editable) || !bodies.length || (word === "start" && edits.length)) break;
+      const p = ctx.snapPt(pointOn(run, c));
+      const s = run.vertical ? p.y : p.x;
+      if (offset && first === s) continue;
+      const j = judgeLanding(s, width, bodies, run, exterior, flushOk, ctx);
+      if (!j.host || j.why || j.wall?.status === "demolish") continue;
+      first = s;
+      let title = `measure it from \`${word}\``;
+      let text = word;
+      if (offset) {
+        const side = word === "start" ? (run.vertical ? "top" : "left") : (run.vertical ? "bottom" : "right");
+        text = ` from ${word}`;
+        title = `Use \`at ${offset}${text}\` from the ${side}.`;
+        hints.push(title);
+      }
+      if (editable) {
+        // A binding called axis followed by "from" would parse as an axis label.
+        const edit = offset === "(axis)" ? atEdit(clause, offset + text) : { span: placed.span, text };
+        edits.push({ ...edit, title });
+      }
+    }
     ctx.diag({
       ...placed.refused,
       code: "E_OPENING_DATUM",
-      ...fixesFrom(
-        openingDatumFix(
-          ok.map((w) => ({ span: placed.span, text: w, title: `measure it from \`${w}\`` })),
-          false,
-        ),
-      ),
+      ...(offset ? { hints: hints.length ? hints : ["Neither end fits this offset. Check the wall, offset and width."] } : {}),
+      ...fixesFrom(openingDatumFix(edits, false)),
     });
     return null;
   }
@@ -1210,10 +1196,6 @@ function placeOnRun(
     });
     return null;
   }
-  const phrase = (s: WallSegment): string => {
-    const w = wallOfSeg(ctx.walls, s);
-    return w ? wallPhraseOf(w) : `wall "${s.wallId}"`;
-  };
   // The position, snapped as every coordinate is (ADR 0004), then judged where it lands.
   const at = ctx.snapPt(pointOn(run, centre));
   const c = run.vertical ? at.y : at.x;
@@ -1267,7 +1249,7 @@ function placeOnRun(
     const alt = clause?.wall ? otherEdge(hostWall, pos, placed, relation, width, flushOk, kind, ctx) : undefined;
     ctx.diag({
       severity: "error",
-      message: `${what} needs an exterior wall on \`${where}\`, but the wall there is ${phrase(host)}, a ${host.category}: the edge is shared with another room`,
+      message: `${what} needs an exterior wall on \`${where}\`, but the wall there is ${hostWall ? wallPhraseOf(hostWall) : `wall "${host.wallId}"`}, a ${host.category}: the edge is shared with another room`,
       code: "E_OPENING_NO_SHARED_WALL",
       span,
       hints: [
@@ -1306,37 +1288,35 @@ function placeOnRun(
     return null;
   }
   if (j.fault) {
-    const { R0, R1, js, need } = j.fit!;
-    const legal = nearestLegal(c, width, R0, R1, js, need, flushOk, ctx.grid, run);
+    const { need } = j.fit!;
+    const legal = nearestLegal(c, width, j.fit!, flushOk, ctx.grid, run);
     // A wall lying on part of this host can take the nearest legal span too, and then it would refuse.
     const alone = legal === undefined || bodies.length === 1 || bodiesUnder(bodies, legal, width, run).length === 1;
     // Nor is a position in a demolished wall legal: it hosts nothing, wherever the span stands.
     const gone = hostWall?.status === "demolish";
-    const positions =
-      gone || !alone || legal === undefined
-        ? []
-        : nibMoves(c, width, j.fit!, flushOk, ctx, run).flatMap((t) => quote(t, host) ?? []);
-    const moves = positions.flatMap((q) => edit(q) ?? []);
-    ctx.diag(
-      nibRefusal(
-        j.fault,
-        host,
-        need,
-        what,
-        span,
-        ctx,
-        [
-          gone
-            ? DEMOLISHED_HINT
-            : !alone
-              ? ONE_WALL_HINT
-              : legal === undefined
-                ? `No position along the ${runWord} \`${where}\` names fits a ${numStr(width)} mm opening with its nibs: narrow it, or move a wall that meets the ${runWord}.`
-                : movesHint(positions.length > 0 ? positions : [{ s: legal }], c, where, run, placed.anchor),
-        ],
-        moves,
-      ),
-    );
+    let moves: PosEdit[] = [];
+    let hint: string;
+    if (gone) hint = DEMOLISHED_HINT;
+    else if (!alone) hint = ONE_WALL_HINT;
+    else if (legal !== undefined) {
+      const positions = nibMoves(c, width, j.fit!, flushOk, ctx, run).flatMap((t) => quote(t, host) ?? []);
+      moves = positions.flatMap((q) => edit(q) ?? []);
+      hint = movesHint(positions.length ? positions : [{ s: legal }], c, where, run, placed.anchor);
+    } else {
+      const max = fittingWidth(j.fault, c, j.fit!, flushOk, ctx.grid, run);
+      hint = "No width fits here. Move the opening or a meeting wall.";
+      if (max > 0) {
+        const text = `width ${numStr(max)}`;
+        const min = kind === "window" ? 1 : MIN_DOOR_WIDTH_MM;
+        if (activeLeafWidth({ ...ctx.leaf, width: max }) < min)
+          hint = `Only ${numStr(max)} mm fits here, below ${min} mm per passage. Move a wall.`;
+        else {
+          hint = `The widest opening at this centre is \`${text}\`.`;
+          if (clause && ctx.widthSpan && ownStatement(ctx)) moves.push({ span: ctx.widthSpan, text, title: hint });
+        }
+      }
+    }
+    ctx.diag(nibRefusal(j.fault, host, need, what, span, ctx, [hint], moves));
     return null;
   }
   return { at, host, relation: withValue(relation, pos, placed.v) };
@@ -1480,10 +1460,12 @@ function nibMoves(c: number, width: number, fit: HostFit, flushOk: boolean, ctx:
     if (b > a) {
       // The nib past every face at or before the bay's start, and before every face at or after its end.
       chargeSteps(js.length + 1);
-      const before = js.filter((x) => x.hi <= a + JUNCTION_EPS).map((x) => x.hi + need + w2);
-      const after = js.filter((x) => x.lo >= b - JUNCTION_EPS).map((x) => x.lo - need - w2);
-      const lo = Math.max(a + w2, maxOf(before));
-      const hi = Math.min(b - w2, minOf(after));
+      let lo = a + w2;
+      let hi = b - w2;
+      for (const x of js) {
+        if (x.hi <= a + JUNCTION_EPS) lo = Math.max(lo, x.hi + need + w2);
+        if (x.lo >= b - JUNCTION_EPS) hi = Math.min(hi, x.lo - need - w2);
+      }
       const walled = (t: number): boolean =>
         js.some((x) => Math.abs(x.hi - t) <= JUNCTION_EPS || Math.abs(x.lo - t) <= JUNCTION_EPS);
       const ok = [inward(lo, hi), ...(walled(a) ? flush(a + w2) : []), ...(walled(b) ? flush(b - w2) : [])];
@@ -1491,28 +1473,19 @@ function nibMoves(c: number, width: number, fit: HostFit, flushOk: boolean, ctx:
     }
     if (j) a = Math.max(a, Math.min(j.hi, R1));
   }
-  /** The nearest legal centre on one side of `c`, from bay `k` outward (`walk`) or in it alone.
-   *  The written centre is illegal, so no interval holds it: a side's interval lies wholly there. */
-  const side = (k: number, dir: 1 | -1, walk: boolean): number | undefined => {
-    for (let i = k; i >= 0 && i < bays.length; i += dir) {
-      const xs = bays[i]!.ok.flatMap(([p, q]) => (dir < 0 ? (q <= c ? [q] : []) : p >= c ? [p] : []));
-      if (xs.length > 0) return dir < 0 ? maxOf(xs) : minOf(xs);
-      if (!walk) return undefined;
+  // In a legal bay keep only its centres. Otherwise the closest on each
+  // side is in the first usable bay in that direction. Intervals are ordered
+  // by bay, but a flush point can precede or follow the ordinary interval.
+  const own = bays.find((bay) => bay.a <= c && c <= bay.b);
+  let left = -Infinity;
+  let right = Infinity;
+  for (const bay of own?.ok.length ? [own] : bays) {
+    for (const [lo, hi] of bay.ok) {
+      if (hi <= c) left = Math.max(left, hi);
+      if (lo >= c) right = Math.min(right, lo);
     }
-    return undefined;
-  };
-  // The bay the written centre stands in, or (on a wall's body, or off the host's start) the one after it.
-  let k = bays.findIndex((y) => y.b >= c);
-  if (k < 0) k = bays.length - 1;
-  if (k < 0) return [];
-  const inBay = bays[k]!.a <= c;
-  const out =
-    inBay && bays[k]!.ok.length > 0
-      ? [side(k, -1, false), side(k, 1, false)]
-      : [side(k - 1, -1, true), side(inBay ? k + 1 : k, 1, true)];
-  return [...new Set(out.filter((x): x is number => x !== undefined))].sort(
-    (p, q) => Math.abs(p - c) - Math.abs(q - c) || p - q,
-  );
+  }
+  return [left, right].filter(Number.isFinite).sort((p, q) => Math.abs(p - c) - Math.abs(q - c));
 }
 
 /** `E_OPENING_NIB` for a span {@link nibFault} found wanting. */
@@ -1526,15 +1499,10 @@ function nibRefusal(
   hints: string[],
   moves: readonly PosEdit[] = [],
 ): Diagnostic {
-  const phrase = (s: WallSegment): string => {
-    const w = wallOfSeg(ctx.walls, s);
-    return w ? wallPhraseOf(w) : `wall "${s.wallId}"`;
+  const name = (j: JunctionSpan): string => {
+    const w = wallOfSeg(ctx.walls, j.wall);
+    return w ? (j.boundary ? openBoundaryPhraseOf(w) : wallPhraseOf(w)) : `wall "${j.wall.wallId}"`;
   };
-  const boundaryPhrase = (s: WallSegment): string => {
-    const w = wallOfSeg(ctx.walls, s);
-    return w ? openBoundaryPhraseOf(w) : `wall "${s.wallId}"`;
-  };
-  const name = (j: JunctionSpan): string => (j.boundary ? boundaryPhrase(j.wall) : phrase(j.wall));
   const measure = fault.atBoundary ? "that edge" : "a meeting wall's face";
   return {
     severity: "error",
@@ -1662,7 +1630,7 @@ function placeCorner(
     ]);
   }
   const along = run[end];
-  const corner: Point = run.vertical ? { x: run.c, y: along } : { x: along, y: run.c };
+  const corner = pointOn(run, along);
   const across: Run = { vertical: edge.vertical, c: edge.c, r0: edge.lo, r1: edge.hi };
   const bodies = bodiesOn(run, ctx.walls);
   const facing = bodiesOn(across, ctx.walls);
@@ -1727,7 +1695,7 @@ function placeCorner(
     return null;
   }
   return {
-    at: run.vertical ? { x: run.c, y: c } : { x: c, y: run.c },
+    at: pointOn(run, c),
     host,
     relation: relationOf({ edge: attach }),
     corner: { at: corner, other },
@@ -2010,11 +1978,11 @@ function edgeHints(
   const moves: PosEdit[] = [];
   let doubled = false;
   for (const s of exteriors) {
-    const { R0, R1, js, need } = hostFit(s, run, walls);
-    const legal = nearestLegal(c, width, R0, R1, js, need, flushOk, ctx.grid, run);
+    const fit = hostFit(s, run, walls);
+    const legal = nearestLegal(c, width, fit, flushOk, ctx.grid, run);
     if (legal === undefined) continue;
     if (bodiesUnder(bodies, legal, width, run).length === 1) {
-      const on = `${alongText(run, R0)}–${numStr(R1)}`;
+      const on = `${alongText(run, fit.R0)}–${numStr(fit.R1)}`;
       fits.push(`\`${where} at ${legalText(anchor, legal, run)}\` stands in the exterior wall on ${on}.`);
       const m = move(legal, s);
       if (m) moves.push(m);
@@ -2030,6 +1998,32 @@ function edgeHints(
   };
 }
 
+/**
+ * Each fault bounds the half-width at this centre. Try its limit on the writable grid
+ * and check both jambs again. An end can bind once and a face at most twice (flush,
+ * then full nib). A binary search would miss an isolated flush fit.
+ */
+function fittingWidth(
+  fault: NonNullable<ReturnType<typeof nibFault>>,
+  c: number,
+  { R0, R1, js, need }: HostFit,
+  flush: boolean,
+  grid: number,
+  run: Run,
+): number {
+  const step = grid || 0.001;
+  let width = Infinity;
+  for (;;) {
+    const w = Math.floor((2 * fault.half + JUNCTION_EPS) / step) * step;
+    if (!(w > 0 && w < width)) return 0;
+    chargeSteps(2 * js.length + 1);
+    const next = nibFault(c, w, R0, R1, js, need, flush, run);
+    if (!next) return w;
+    width = w;
+    fault = next;
+  }
+}
+
 /** Why a span fails its nibs (a phrase builder, and whether it reads an open boundary, which has
  *  no face to name), or `null` when it passes. */
 function nibFault(
@@ -2041,7 +2035,7 @@ function nibFault(
   need: number,
   flushOk: boolean,
   run: Run,
-): { say: (name: (j: JunctionSpan) => string) => string; atBoundary: boolean } | null {
+): { say: (name: (j: JunctionSpan) => string) => string; atBoundary: boolean; half: number } | null {
   const lo = c - width / 2;
   const hi = c + width / 2;
   const span = spanText(c, width, run);
@@ -2049,6 +2043,7 @@ function nibFault(
     return {
       say: () =>
         `its span ${span} runs past the end of the wall it can stand in there (${alongText(run, R0)}–${numStr(R1)})`,
+      half: Math.min(c - R0, R1 - c),
       atBoundary: false,
     };
   }
@@ -2059,6 +2054,7 @@ function nibFault(
           j.boundary
             ? `${name(j)}${atFreeEnd(j) && `${atFreeEnd(j)},`} lies inside its span ${span}`
             : `${name(j)} stands inside its span ${span}`,
+        half: Math.max(j.lo - c, c - j.hi) - (flushOk ? 0 : need),
         atBoundary: j.boundary !== undefined,
       };
     }
@@ -2071,6 +2067,7 @@ function nibFault(
           j.boundary
             ? `its span ${span} leaves a jamb ${numStr(nib)} mm from the edge of ${name(j)}${atFreeEnd(j)}`
             : `its span ${span} leaves a jamb ${numStr(nib)} mm from the face of ${name(j)}`,
+        half: Math.max(j.lo - c, c - j.hi) - need,
         atBoundary: j.boundary !== undefined,
       };
     }
@@ -2087,10 +2084,7 @@ function nibFault(
 function nearestLegal(
   c: number,
   width: number,
-  R0: number,
-  R1: number,
-  js: readonly JunctionSpan[],
-  need: number,
+  { R0, R1, js, need }: HostFit,
   flushOk: boolean,
   grid: number,
   run: Run,
