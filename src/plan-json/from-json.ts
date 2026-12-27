@@ -251,6 +251,9 @@ const OPENING_KINDS: ReadonlySet<string> = /* @__PURE__ */ pure(() => new Set(ki
  */
 export const OPENING_KIND_ENUM: readonly KindsWith<"opening">[] = /* @__PURE__ */ pure(() => [...kindsWith("opening")]);
 
+/** Shared with the schema. Paper-specific range checks follow the syntax check. */
+export const SCALE_RE = /^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/;
+
 /**
  * Validate `json` against the plan shape (no throw). Returns the value cast to
  * {@link PlanJson} for the emitter, or null when a shape error makes it unusable.
@@ -296,7 +299,7 @@ export function validatePlanJson(json: unknown, val: Validator): PlanJson | null
   const paper = isObj(json.paper) ? json.paper : undefined;
   let fit = false;
   if (json.scale !== undefined && paper?.scale_auto !== true) {
-    if (!isStr(json.scale) || !/^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/.test(json.scale))
+    if (!isStr(json.scale) || !SCALE_RE.test(json.scale))
       val.err("/scale", 'expected a scale ratio such as "1:50" or "1:50.5"');
     else if (paper && scaleDenominator(json.scale) === null) {
       // Zero is valid as an annotation without paper. On paper the sheet would fit automatically.

@@ -506,7 +506,8 @@ export function resolvedToJson(
     plan: ir.name,
     units: "mm",
     ...(ir.grid > 0 ? { grid: ir.grid } : {}),
-    ...(ir.scale !== undefined ? { scale: ir.scale } : {}),
+    // ir.scale is the rounded title-block stamp. A sheet must read back at its exact scale.
+    ...(ir.scale !== undefined ? { scale: ir.sheet ? `1:${num(ir.sheet.denom)}` : ir.scale } : {}),
     ...(ir.sheet ? { paper: paperJson(ir.sheet) } : {}),
     ...(northIsDefault(ir.north) ? {} : { north: ir.north }),
     // Emitted only when declared, so every payload a pre-site plan produced is unchanged.
