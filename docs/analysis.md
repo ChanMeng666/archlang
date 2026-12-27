@@ -2417,7 +2417,7 @@ Broke (3):
   W_ROOM_DISCONNECTED on b: Room "Bed" has no door or opening — it can't be entered.
   W_ROOM_OUTSIDE_SHELL on b: Room "Bed" has 2 m² of its floor outside the building's walls, …
 Healed (0): none
-Unchanged diagnostics: 1
+Unchanged diagnostics: 2
 ```
 
 **What a lock lets pass.** A lock (`--lock`, `lock`) holds an element's place, size, host, swing and
@@ -2613,7 +2613,7 @@ plan. It has `hints` and a `fix` but no position or edits. Warnings never block 
 | Wet rooms | `W_ROOM_NOT_ENCLOSED`, `W_ROOM_NO_FIXTURE` |
 | Garage | `W_GARAGE_TOO_NARROW` |
 | Stairs | `W_STAIR_DIR_MISMATCH`, `W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH`, `W_STAIR_NO_LANDING`, `W_STAIR_NO_VOID`, `W_STAIR_PAST_ROOF`, `W_STAIR_HEADROOM_LOW`, `W_SWING_OVER_STAIR` |
-| Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE` |
+| Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_BED_HEAD_AT_WINDOW`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE` |
 | Circulation quality | `W_ROOM_NO_CLEAR_PATH`, `W_PATH_TOO_NARROW`, `W_CIRCUITOUS_PATH` |
 | Circulation and privacy | `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR`, `W_ENTRANCE_INTO_PRIVATE`, `W_CORRIDOR_DRAWN_INSIDE` |
 | Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOF_CONFLICT`, `W_ROOM_OUTSIDE_SHELL`, `W_ROOM_PAST_ROOF`, `W_WALL_OUTSIDE_SHELL` |
@@ -2916,6 +2916,15 @@ window with no `sill` clause takes the 900 mm default and is not read this way. 
 measured figure in the hint, with a slide that clears it when one fits along the wall, and neither
 offers a machine fix.
 
+`W_BED_HEAD_AT_WINDOW` warns once per `bed` or `double_bed` whose headboard runs along a window
+in an `exterior` wall on the same storey. It follows the pillow edge through turns and mirrors.
+That edge must be parallel to the wall, within 30 mm of its face and overlap the opening by a
+length greater than 100 mm. ArchLang sets that allowance and the default `bedHeadSillMm` of
+1500 mm. A sill at or above that height is clear. Set `bedHeadSillMm` to `null` to turn off
+this advice. The message gives the overlap and window width. When a checked slide fits, the
+hint gives the distance and direction. Correct a `W_FOOTPRINT_TRANSPOSED` bed first.
+Lint coverage records curved and oblique hosts that the check cannot measure. A floor-length window can also raise `W_FURNITURE_OVER_WINDOW`.
+
 `W_ACCESSIBLE_WC_SIDE_WALL` reads the other end of the same band, in a room whose label says
 "accessible", "wheelchair" or "disabled" (not "Non-accessible"): it fires when the pan's centreline stands farther than
 `wcAccessibleSideWallMaxMm` (500 mm) from the face of the wall on either side, so no grab rail can
@@ -3049,6 +3058,8 @@ label, as in every lint message. The reasons:
 | `stair-budget` | stair checks | measuring the storey's stairs against its doors, walls and furniture, or the walk between two flights, would pass the counted work limit, so the stair rule that asked does not judge them |
 | `roof-outline` | stair checks | a stair arrives under a roof with no planes (an eaves outline), of its storey or one between, that keeps a lower storey's roof from it: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it. `describe --facts stairs` and `--facts headroom` give the same reason |
 | `roof-conflict-budget` | enclosure checks | the step budget ran out while comparing roofs on this storey. Warnings already proved stand and the remaining pairs are unchecked |
+| `oblique-window-host` | furniture checks | a low exterior window sits on an angled wall. The bed-head check measures only straight walls parallel to a plan axis. |
+| `curved-window-host` | furniture checks | a window sits on a curved wall. The checks for a bed head, furniture or a hob against a window cannot measure its curved span. |
 | `curved-front-wall` | furniture checks | a curved wall crosses the space in front of a sink, basin or WC, so a sanitary fixture or worktop near that front is not judged, nor an appliance or a column whose whole width the wall could hide |
 | `unsized-column` | furniture checks, door checks, circulation walk | a plugin draws a `column` with no `size`, so neither a door's swing, a walk, a piece drawn into it, the front of a sink, basin or WC, the sides of a WC nor a declared `clear` zone is measured to it; `describe().furniture[].clear` then gives the depth to everything else |
 | `front-budget` | furniture checks | the storey has too many fixtures, columns and walls to read within the step budget. A declared `clear` zone or a fixture's front not yet read is measured to no column, and an appliance is reported as if no wall hid it. In `describe()`, such a zone carries `columns_omitted` in `furniture[].clear` |

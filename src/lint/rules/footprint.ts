@@ -46,6 +46,15 @@ function judgedFootprint(category: string): { along: number; depth: number } | n
   return defaultFootprint(category);
 }
 
+/** The same verdict for the orientation warning and rules that rely on a correctly drawn back. */
+export function transposedFootprint(f: RFurniture) {
+  const fp = judgedFootprint(f.category);
+  if (fp === null) return null;
+  const s = symbolFrame(f);
+  const transposed = fp.along > fp.depth ? oblong(s.h, s.w) : oblong(s.w, s.h);
+  return transposed ? fp : null;
+}
+
 /**
  * The side-on spelling for an `against` piece that is deeper than wide (a bed, a crib, a
  * treadmill) and was written with its long side along the wall. The resolved plan rectangle is
@@ -102,12 +111,10 @@ export const footprintTransposed: LintRule = {
   check(ctx: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     for (const f of ctx.furniture) {
-      const fp = judgedFootprint(f.category);
+      const fp = transposedFootprint(f);
       if (fp === null) continue;
       const s = symbolFrame(f);
-      const wide = fp.along > fp.depth; // the catalogue's long side runs along the back
-      const transposed = wide ? oblong(s.h, s.w) : oblong(s.w, s.h);
-      if (!transposed) continue;
+      const wide = fp.along > fp.depth;
       const name = pieceName(f);
       const where = inRoomPhrase(f, ctx);
       const exact = s.w === fp.depth && s.h === fp.along;

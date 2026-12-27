@@ -60,7 +60,8 @@ const BEFORE: Readonly<Record<string, string>> = {
   "examples/hillside-villa.arch": "fccedc95acbe9e64a522443cff0410ae200e76c2c09c0558274931c117432297", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
   "examples/showcase/ferry-terminal.arch": "2ef08b1299fa12746f19b202ba8d0a1fc32bb34ad0841ef63e977662f6d4ba5e",
   // RM9.557: lawn_1, lawn_2, lawn_3 and planting_6 stop at the outer face of the walls (was faaa0b0c).
-  "examples/showcase/library-pavilion.arch": "bb8ae4ce3fee9a63b9d662e9f1f321e59b1c2ac7599354742ad379240077f602",
+  // RM9.630: parallel jambs on curved doorways (was bb8ae4ce).
+  "examples/showcase/library-pavilion.arch": "c5048498e427f8596ec371441b508ba5fe679f0cb3acc9b67ed95f584b0311be",
   "examples/showcase/riverside-house.arch": "b4dc6fa47a9b5f81806e4d91a2d63aa3aa8a230bb6da5a93de7585f319cb4188",
   // RM9.557: each house's lawn_2, and lawn_5 of the two end houses, stop at the outer face of the walls (was 6f0ead33).
   "examples/showcase/row-houses.arch": "33933e27dbfaafe453e896ca8bac35fd86c1fc677ee5c0315e93eab2f2a8dba9",

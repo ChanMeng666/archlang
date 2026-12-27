@@ -64,7 +64,7 @@ import {
 import { plainText } from "../text-safe.js";
 import { textLines } from "../text-layout.js";
 import { northBearingDeg } from "../algebra/d4.js";
-import { BUNDLED_FONT_FAMILY, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
+import { BUNDLED_FONT_FAMILY, type FontPlan, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { tintUnderPattern } from "../sheet-tables.js";
 import { isGroundSurfacePattern } from "./ground-pattern.js";
@@ -513,7 +513,7 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
  * draw into a dry run that only collects the strings (see {@link collectTexts}).
  */
 interface TextCtx {
-  pick: ((text: string) => string) | null;
+  pick: FontPlan["faceFor"] | null;
   record?: string[];
 }
 
@@ -546,6 +546,10 @@ export interface PdfHost {
   font: Uint8Array;
 }
 
+// The shipped ArchLang CJK Sans has an ascender of 1160 units per 1000 em.
+// Match pdfkit's top-aligned CJK text even when the line begins in Roboto.
+const CJK_ASCENT_EM = 1160 / 1000;
+
 /** Draw text honouring the primitive's anchor/baseline/rotation (selectable). */
 function drawText(
   doc: any,
@@ -556,6 +560,7 @@ function drawText(
   anchor: string,
   rotate: number | undefined,
   color: string,
+  mixedBlock = false,
 ): void {
   // Same rule as the DXF backend: a control character or unpaired surrogate in a
   // label must never reach the container's encoder. Identity on well-formed text.
@@ -564,10 +569,17 @@ function drawText(
     ctx.record.push(value);
     return;
   }
-  if (ctx.pick) doc.font(ctx.pick(value));
+  const face = ctx.pick?.(value);
+  const runs = typeof face === "function" ? face : null;
+  if (face && typeof face !== "function") doc.font(face.family);
   doc.undash();
   doc.fontSize(size).fillColor(color);
-  const w = doc.widthOfString(value);
+  let w = 0;
+  if (runs) {
+    for (const run of runs()) w += doc.font(run.family).widthOfString(run.text);
+  } else {
+    w = doc.widthOfString(value);
+  }
   let x = at.x;
   if (anchor === "middle") x -= w / 2;
   else if (anchor === "end") x -= w;
@@ -576,11 +588,19 @@ function drawText(
   if (rotate !== undefined) {
     doc.save();
     doc.rotate(rotate, { origin: [at.x, at.y] });
-    doc.text(value, x, y, { lineBreak: false });
-    doc.restore();
+  }
+  const baseline = y + size * CJK_ASCENT_EM;
+  if (runs) {
+    for (const run of runs()) {
+      doc.font(run.family).text(run.text, x, baseline, { lineBreak: false, baseline: "alphabetic" });
+      x = doc.x; // With wrapping off, pdfkit advances x by this run’s shaped width.
+    }
+  } else if (mixedBlock) {
+    doc.text(value, x, baseline, { lineBreak: false, baseline: "alphabetic" });
   } else {
     doc.text(value, x, y, { lineBreak: false });
   }
+  if (rotate !== undefined) doc.restore();
 }
 
 function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: PatternCtx | null): void {
@@ -649,7 +669,10 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       doc.circle(prim.center.x, prim.center.y, prim.r);
       applyPaint(doc, paint, theme);
       break;
-    case "text":
+    case "text": {
+      // Use the same baseline for neighbouring lines in a mixed-face paragraph.
+      // A paragraph with no mixed line retains its original PDF operators.
+      const mixedBlock = !!ctx.pick && prim.block?.lines.some((s) => typeof ctx.pick!(plainText(s)) === "function");
       // One call per drawn line (`textLines`): a wrapped name's lines land where the SVG's
       // `<tspan>`s and the DXF's TEXT entities do.
       for (const line of textLines(prim)) {
@@ -662,9 +685,11 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
           prim.anchor,
           prim.rotate,
           fillColor(paint, theme) ?? "#000000",
+          mixedBlock,
         );
       }
       break;
+    }
     default: {
       // Exhaustiveness guard. A `ScenePrim` with no case here used to be dropped in
       // silence — which is exactly how poché went missing from every PDF ever exported.
@@ -750,7 +775,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   let ctx = ROBOTO_ONLY;
   if (fonts.cjk) {
     doc.registerFont(fonts.cjk.family, fonts.cjk.path);
-    ctx = { pick: (text) => fonts.faceFor(text).family };
+    ctx = { pick: fonts.faceFor };
   }
   const chunks: Uint8Array[] = [];
   const done = new Promise<void>((resolve, reject) => {
@@ -761,7 +786,13 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
 
   // Map scene space → page space (top-left of the viewBox to the page origin).
   doc.save();
-  if (k !== 1) doc.scale(k);
+  // pdfkit writes six decimal places per operand. Keep ordinary sheets through
+  // 1:500 byte-identical, but give smaller factors four more decimal places.
+  // The pattern cell and its inverse still use the full product k.
+  if (k < PT_PER_MM / 500) {
+    doc.scale(0.0001);
+    doc.scale(k * 10_000);
+  } else if (k !== 1) doc.scale(k);
   doc.translate(-vbX, -vbY);
 
   // Background fills the whole padded page.

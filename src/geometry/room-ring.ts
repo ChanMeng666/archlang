@@ -10,15 +10,15 @@
  * extent, a vertex chain a reader sees) reads the exact function here instead, so a curved edge
  * is added in this module and not at every consumer.
  *
- * Every function keeps the expression, and the float order, its consumers used before the seam:
- * the corpus's SVG, `describe()`, `lint()`, Plan JSON and steps are byte-identical through it.
+ * Straight and arc-edged rooms take their shoelace products relative to the first vertex
+ * to avoid cancellation far from the model origin.
  * Pure and deterministic; charges the step meter: none. Structural over {@link RoomShape}, so a
  * resolved room, a wall-face cover and a net-area room all pass.
  */
 
 import type { Point } from "../ast.js";
 import { type Arc, fullCircleArc } from "./arc.js";
-import { type EdgeLoop, edgeStart, loopArea, loopBBox } from "./band.js";
+import { type EdgeLoop, edgeStart, loopAreaFrom, loopBBox } from "./band.js";
 import type { GridBox } from "./grid-index.js";
 import { polygonArea, rectRing } from "./polygon.js";
 import { maxOf, minOf, pushAll } from "../many.js";
@@ -78,8 +78,12 @@ export function roomAreaMm2(r: Omit<RoomShape, "at">): number {
   // exact-vs-chordal note in docs/analysis.md.
   if (r.circle) return Math.PI * r.circle.r * r.circle.r;
   // An arc-edged ring: the shoelace of its vertices plus each arc's circular segment, in closed
-  // form (`loopArea`, ADR 0027's ½∮(x dy − y dx)), never its tessellation's chordal figure.
-  if (r.edges) return Math.abs(loopArea(r.edges));
+  // form (`loopAreaFrom`, ADR 0027's ½∮(x dy − y dx)), never its tessellation's chordal figure.
+  if (r.edges) {
+    if (!r.edges.length) return 0;
+    const origin = edgeStart(r.edges[0]!);
+    return Math.abs(loopAreaFrom(r.edges, origin.x, origin.y));
+  }
   return r.poly ? polygonArea(r.poly) : r.size.w * r.size.h;
 }
 

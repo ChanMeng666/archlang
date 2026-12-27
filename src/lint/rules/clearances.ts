@@ -434,7 +434,9 @@ export const furnitureOverWindow: LintRule = {
  * hobs near the piece, each against the worktops near it. Every read is charged before it is made
  * (`meteredFixtureCheck`); past the budget the hint stays the general one.
  */
-function slideSearch(ctx: LintContext): (f: RFurniture, band: WindowBand, cover: WindowCover) => string | null {
+export function slideSearch(
+  ctx: LintContext,
+): (f: RFurniture, band: Pick<WindowBand, "w" | "d">, cover: Pick<WindowCover, "lo" | "hi">) => string | null {
   const { clear } = offsetSearch(ctx);
   const roomReads = ctx.rooms.reduce((n, r) => n + (r.poly?.length ?? 4), 0);
   const need = Math.max(ctx.rules.hobLandingMm ?? 0, ctx.rules.hobLandingLongMm ?? 0);

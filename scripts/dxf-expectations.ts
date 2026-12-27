@@ -18,7 +18,7 @@ import { chargeSteps, withStepMeter } from "../src/expr.js";
 // Four decimals for dimension points, angles and TEXT. A-AREA vertices retain full precision.
 const cad = ({ x, y }: Point) => [Number(fmt4(x)), Number(fmt4(-y))];
 
-function dimension(dm: RDim, scene: Scene, words: SheetText) {
+function dimension(dm: RDim, scene: Scene, words: SheetText, automatic: boolean) {
   const dx = dm.to.x - dm.from.x;
   const dy = dm.to.y - dm.from.y;
   const mm = Math.hypot(dx, dy);
@@ -33,7 +33,13 @@ function dimension(dm: RDim, scene: Scene, words: SheetText) {
       line: cad({ x: dm.to.x - (dy / mm) * dm.offset, y: dm.to.y + (dx / mm) * dm.offset }),
       text_at: cad(label.at),
       angle: Number(fmt4(degrees < 0 ? degrees + 360 : degrees)),
-      override: dm.text !== undefined ? plainText(dm.text) || " " : /^\d+$/.test(label.value) ? "" : label.value,
+      // An author's explicit text stays an override even if it currently matches the measurement.
+      override:
+        !automatic && dm.text !== undefined
+          ? plainText(dm.text) || " "
+          : label.value === String(Math.round(mm))
+            ? ""
+            : plainText(label.value) || " ",
       mm,
     },
   ];
@@ -65,6 +71,11 @@ function automaticDimensions(scene: Scene) {
     const dy = line.b.y - line.a.y;
     const mm = Math.hypot(dx, dy);
     const degrees = (Math.atan2(-dy, dx) * 180) / Math.PI;
+    // Require the printed integer to agree with the ink before expecting a live measure.
+    const whole = /^\d+$/.test(prim.value);
+    if (whole && prim.value !== String(Math.round(mm))) {
+      throw new Error(`Automatic dimension prints ${prim.value} on a ${mm} mm line`);
+    }
     if (mm)
       dimensions.push({
         a: cad(chain ? strokes[0]!.a : line.a),
@@ -72,7 +83,7 @@ function automaticDimensions(scene: Scene) {
         line: cad(line.b),
         text_at: cad(prim.at),
         angle: Number(fmt4(degrees < 0 ? degrees + 360 : degrees)),
-        override: chain && /^\d+$/.test(prim.value) ? "" : plainText(prim.value) || " ",
+        override: whole ? "" : plainText(prim.value) || " ",
         mm,
       });
     strokes.length = 0;
@@ -88,14 +99,14 @@ export function expectedPage(scene: Scene, ir: ResolvedPlan, rooms: ReturnType<t
     chargeSteps(ir.elements.length);
     const dims = ir.elements.flatMap((e) => (e.kind === "dim" ? [curveOnSheet(e, words)] : []));
     chargeSteps(2 * dims.length + automatic.length);
-    const dimensions = [...dims.flatMap((d) => dimension(d, scene, words)), ...automatic];
+    const dimensions = [...dims.flatMap((d) => dimension(d, scene, words, false)), ...automatic];
 
     // Keep the previous layout check as an additional assertion, never the manifest's source.
     const auto = drawnAutoDims(scene);
     if (!auto) throw new Error("Missing automatic dimension layout");
     // A matching explicit curve call-out also appears in the lint layout, with no second drawing.
     chargeSteps(2 * auto.dims.length + automatic.length);
-    const projected = auto.dims.flatMap((d) => (d._curve ? [] : dimension(d, scene, words)));
+    const projected = auto.dims.flatMap((d) => (d._curve ? [] : dimension(d, scene, words, true)));
     deepStrictEqual(projected, automatic, "Automatic dimension layout disagrees with the drawing");
 
     // Read only the position from the final layout. A room's last text is its stamp, even

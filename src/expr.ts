@@ -63,13 +63,24 @@ export type Value =
   | { t: "bool"; v: boolean }
   | { t: "str"; v: string }
   | { t: "arr"; v: Value[] }
-  /** A user value-function (closure): captures the bindings visible where it
-   *  was defined. */
-  | { t: "fn"; params: string[]; body: Expr; closure: Env }
+  /** A user value-function captures its defining scope and source. Null names the entry file. */
+  | { t: "fn"; params: string[]; body: Expr; closure: Env; file: string | null }
   /** A built-in function, dispatched by name through the frozen builtins map. */
   | { t: "builtin"; name: string };
 
 export type Env = Map<string, Value>;
+
+// Before RM9.635 each distinct alias absent from the defining scope enlarged the closure
+// copied by every subsequent call. Keep that exact charge, including at MAX_EVAL_STEPS,
+// without making the alias visible to the function. The charged let owns the set entry.
+const aliasSlots = new WeakMap<Value, Set<string>>();
+
+export function noteAliasSlot(fn: Extract<Value, { t: "fn" }>, name: string): void {
+  if (fn.closure.has(name)) return;
+  const slots = aliasSlots.get(fn);
+  if (slots) slots.add(name);
+  else aliasSlots.set(fn, new Set([name]));
+}
 
 /**
  * Where a name an {@link Env} does NOT bind is looked up before it is reported unknown: an
@@ -504,7 +515,7 @@ function parseAtom(ts: ExprTokens): Expr {
   }
   if (t.type === "string") {
     ts.next();
-    return parseTemplate(t.raw ?? "", t.start + 1, ts);
+    return parseTemplate(t, ts);
   }
   if (t.type === "lbracket") {
     ts.next();
@@ -614,7 +625,9 @@ function parseIfExpr(ts: ExprTokens): Expr {
 
 /** Parse a string's raw inner source into a template: literal segments split on
  *  unescaped `{…}` interpolations. Literal braces are `\{` / `\}`. */
-function parseTemplate(raw: string, baseOffset: number, outer: ExprTokens): Expr {
+function parseTemplate(token: Token, outer: ExprTokens): Expr {
+  const raw = token.raw ?? "";
+  const baseOffset = token.start + 1;
   const parts: (string | Expr)[] = [];
   let lit = "";
   let i = 0;
@@ -672,7 +685,7 @@ function parseTemplate(raw: string, baseOffset: number, outer: ExprTokens): Expr
   if (lit || parts.length === 0) parts.push(lit);
   return sealed(
     outer,
-    { t: "str", parts, span: { start: baseOffset - 1, end: baseOffset + raw.length + 1 } } as Expr,
+    { t: "str", parts, span: { start: token.start, end: token.end } } as Expr,
     parts.map((p) => (typeof p === "string" ? undefined : p)),
   );
 }
@@ -1023,11 +1036,15 @@ export function setBuiltinDispatch(fn: typeof builtinDispatch): void {
   builtinDispatch = fn;
 }
 
+/** A function body supplies its defining file (null for the entry file). Everywhere else
+ *  the reporter inherits the statement's file. Keep the original sink for nested calls. */
+export type EvalReport = ((d: Diagnostic, bodyFile?: string | null) => void) & { sink?: EvalReport };
+
 /** Evaluate an expression to a {@link Value}. Errors (unknown ref, type
  *  mismatch, division by zero, bad index, arity, recursion) emit a diagnostic
  *  and yield a safe default so resolution can continue and report everything.
  *  `depth` bounds function-call nesting; callers pass 0. */
-export function evalExpr(e: Expr, env: Env, onError: (d: Diagnostic) => void, depth = 0): Value {
+export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0): Value {
   // One step per node evaluated (see `MAX_EVAL_STEPS`), taken before any stack unit.
   chargeSteps(1);
   // See `MAX_STACK_UNITS`: nested evaluation shares one stack budget with expansion.
@@ -1076,7 +1093,7 @@ export function evalExpr(e: Expr, env: Env, onError: (d: Diagnostic) => void, de
         return { t: "arr", v: items };
       }
       case "fnlit":
-        return { t: "fn", params: e.params, body: e.body, closure: env };
+        return { t: "fn", params: e.params, body: e.body, closure: env, file: null };
       case "ref": {
         const v = lookup(env, e.name);
         if (v === undefined) {
@@ -1182,7 +1199,7 @@ export function evalExpr(e: Expr, env: Env, onError: (d: Diagnostic) => void, de
   }
 }
 
-function evalCall(e: Extract<Expr, { t: "call" }>, env: Env, onError: (d: Diagnostic) => void, depth: number): Value {
+function evalCall(e: Extract<Expr, { t: "call" }>, env: Env, onError: EvalReport, depth: number): Value {
   // A loop, not `.map`: each nested call would otherwise cost two extra stack frames, and
   // the stack is what bounds nested evaluation (see `MAX_EVAL_NEST`).
   const args: Value[] = [];
@@ -1207,7 +1224,7 @@ function evalCall(e: Extract<Expr, { t: "call" }>, env: Env, onError: (d: Diagno
       return POISON; // error value: E_CALL_DEPTH
     }
     // The closure is copied per call: a binding copied is a step (see `MAX_EVAL_STEPS`).
-    chargeSteps(callee.closure.size);
+    chargeSteps(callee.closure.size + (aliasSlots.get(callee)?.size ?? 0));
     const callEnv: Env = new Map(callee.closure);
     // A function written in an imported component's body keeps the body's fallback.
     const fallback = fallbacks.get(callee.closure);
@@ -1216,18 +1233,23 @@ function evalCall(e: Extract<Expr, { t: "call" }>, env: Env, onError: (d: Diagno
     callee.params.forEach((p, i) => {
       callEnv.set(p, args[i] ?? POISON); // error value: E_ARITY
     });
+    // Only the body switches files. Go straight to the sink so a recursive call neither
+    // builds a chain of reporters nor lets an outer function replace the innermost file.
+    const sink = onError.sink ?? onError;
+    const bodyError = (d: Diagnostic) => sink(d, callee.file);
+    bodyError.sink = sink;
     // The arguments above were evaluated under the caller's datum reader; the body reads no
     // datum (it would bind room names at the call site), so it runs under the body reader.
     if (datumReader !== undefined && bodyReader !== undefined) {
       const outer = datumReader;
       datumReader = bodyReader(e.callee);
       try {
-        return evalExpr(callee.body, callEnv, onError, depth + 1);
+        return evalExpr(callee.body, callEnv, bodyError, depth + 1);
       } finally {
         datumReader = outer;
       }
     }
-    return evalExpr(callee.body, callEnv, onError, depth + 1);
+    return evalExpr(callee.body, callEnv, bodyError, depth + 1);
   }
   if (callee && callee.t === "builtin" && builtinDispatch) {
     // A built-in fed the error value, or one that raises an ERROR about its own arguments,
@@ -1245,10 +1267,12 @@ function evalCall(e: Extract<Expr, { t: "call" }>, env: Env, onError: (d: Diagno
     );
     return raised ? POISON : r; // error value: E_ARITY, E_DOMAIN, E_TYPE, E_UNKNOWN_FN (src/builtins.ts)
   }
-  const hint = closest(e.callee, [...env.keys()]);
+  if (callee === POISON) return POISON; // error value: passed on
+  const hint = closest(e.callee, env);
+  const known = callee && callee !== BUDGET_SUBSTITUTE;
   onError({
     severity: "error",
-    message: `Unknown function "${e.callee}"`,
+    message: known ? `"${e.callee}" is not a function (got ${typeName(callee)})` : `Unknown function "${e.callee}"`,
     code: "E_UNKNOWN_FN",
     span: e.span,
     hints: hint ? [`did you mean "${hint}"?`] : undefined,
@@ -1382,15 +1406,22 @@ function describe(t: Token): string {
 }
 
 /** Nearest candidate within a small edit distance, for "did you mean" hints. */
-export function closest(name: string, candidates: string[]): string | null {
+export function closest(name: string, candidates: string[] | Env): string | null {
+  // For a call, keep the same cell budget as a search over all names, even at the
+  // step limit. Walk the map directly so no candidate array is allocated before charging.
+  const names = () => (Array.isArray(candidates) ? candidates : candidates.keys());
   // The edit-distance search is |name| x |candidate| cells per candidate: each cell is an
   // evaluation step (`MAX_EVAL_STEPS`), so a hint raised in a runaway loop is paid for.
   let cells = 0;
-  for (const c of candidates) cells += (name.length + 1) * (c.length + 1);
+  for (const c of names()) cells += (name.length + 1) * (c.length + 1);
   chargeSteps(cells);
   let best: string | null = null;
   let bestDist = Infinity;
-  for (const c of candidates) {
+  for (const c of names()) {
+    if (!Array.isArray(candidates)) {
+      const kind = candidates.get(c)!.t;
+      if (c === name || (kind !== "fn" && kind !== "builtin")) continue;
+    }
     const d = levenshtein(name, c);
     if (d < bestDist) {
       bestDist = d;

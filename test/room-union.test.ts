@@ -172,3 +172,70 @@ it("bounds dense distinct overlaps and measures coincident rooms once", () => {
   const ir = resolvePlan(pile(true)).ir!;
   expect(roomSchedule(roomsOf(ir), ir.zones, ir.walls, 1)).toMatchObject({ total_m2: 7800, net_total_m2: 7800 });
 });
+
+it("keeps printed totals at exactly one millimetre and counts every pair past the warning limit", () => {
+  for (const [start, overlap] of [
+    [3999.601, false],
+    [3999.6, false],
+    [3999.599, true],
+  ] as const) {
+    const a = "room id=a at (0.3,0) size 4000.3x12000";
+    const b = `room id=b at (${start},0) size 4000x12000`;
+    const s = describe(plan(`schedule rooms\n${a}\n${b}`));
+    expect(s.ok).toBe(true);
+    expect(s.diagnostics.some((d) => d.code === "W_ROOM_OVERLAP")).toBe(overlap);
+    const total = overlap ? 95.99 : 96;
+    expect(s.totals).toMatchObject({ floor_area_m2: total, net_floor_area_m2: total });
+
+    // 21 coincident rooms give 210 pairs. The last room adds either zero or 21.
+    const pile = Array.from({ length: 21 }, (_, i) => a.replace("id=a", `id=a${i}`));
+    const many = describe(plan([...pile, b].join("\n")));
+    expect(many.ok).toBe(true);
+    const warnings = many.diagnostics.filter((d) => d.code === "W_ROOM_OVERLAP");
+    expect(warnings).toHaveLength(201);
+    expect(warnings[200]!.message).toContain(`and ${overlap ? 31 : 10} more room pairs overlap`);
+    expect(many.totals).toMatchObject({ floor_area_m2: total, net_floor_area_m2: total });
+  }
+});
+
+it("prints the same area on either side of the origin with an extra collinear vertex", () => {
+  for (const t of [0, 33_000_000, -33_000_000]) {
+    const x = t + 1045.001,
+      y = t + 999.999;
+    const points = [`(${t},${t})`, `(${t + 500},${t})`, `(${x},${t})`, `(${x},${y})`, `(${t},${y})`];
+    for (const pts of [points, [...points].reverse()]) {
+      const s = describe(plan(`schedule rooms\nroom id=a polygon ${pts.join(" ")}`));
+      expect(s.ok).toBe(true);
+      expect(s.rooms).toMatchObject([{ area_m2: 1.04, net_area_m2: 1.04 }]);
+      expect(s.schedule).toMatchObject([{ area_m2: 1.04, net_area_m2: 1.04 }]);
+      expect(s.totals).toMatchObject({ floor_area_m2: 1.04, net_floor_area_m2: 1.04 });
+    }
+  }
+});
+
+it("preserves the strict millimetre threshold when placing, turning and reflecting a room pair", () => {
+  for (const [x, overlap] of [
+    [3999.201, false],
+    [3999.2, false],
+    [3999.199, true],
+  ] as const) {
+    const pair = `room id=a at (0.2,0) size 4000x12000
+      room id=b at (${x},0) size 4000x12000`;
+    const check = (body: string) => {
+      const s = describe(plan(`schedule rooms\n${body}`));
+      expect(s.ok).toBe(true);
+      expect(s.diagnostics.some((d) => d.code === "W_ROOM_OVERLAP")).toBe(overlap);
+      const total = overlap ? 95.99 : 96;
+      expect(s.totals).toMatchObject({ floor_area_m2: total, net_floor_area_m2: total });
+    };
+    check(pair);
+    for (const t of [0, 10_000_000, 33_000_000, -33_000_000]) {
+      for (const angle of [0, 90, 180, 270]) {
+        for (const mirror of ["", " mirror x"]) {
+          check(`component u() { ${pair} }
+            place u() as g at (${t + 0.1},${t}) rotate ${angle}${mirror}`);
+        }
+      }
+    }
+  }
+});

@@ -143,7 +143,7 @@ suite("PS4.2 — the widening drill (§7 row 4 acceptance)", () => {
       `  W_ROOM_DISCONNECTED on b: ${W_DISCONNECTED}`,
       `  W_ROOM_OUTSIDE_SHELL on b: ${W_OUTSIDE}`,
       "Healed (0): none",
-      "Unchanged diagnostics: 1",
+      "Unchanged diagnostics: 2", // RM9.347 adds the same bed at a window on both sides.
     ]);
   });
 
@@ -235,7 +235,7 @@ suite("PS4.2 — the widening drill (§7 row 4 acceptance)", () => {
           { code: "W_ROOM_OUTSIDE_SHELL", severity: "warning", element: "b", message: W_OUTSIDE, channel: "lint" },
         ],
         healed: [],
-        unchanged_count: 1,
+        unchanged_count: 2,
       },
       totals: {
         area_m2: { before: 40, after: 42.5, delta: 2.5 },
@@ -254,7 +254,7 @@ suite("PS4.2 — the widening drill (§7 row 4 acceptance)", () => {
       "W_ROOM_DISCONNECTED b",
       "W_ROOM_OUTSIDE_SHELL b",
     ]);
-    expect(back.diagnostics.unchanged_count).toBe(1);
+    expect(back.diagnostics.unchanged_count).toBe(2);
     expect(back.changed.map((c) => `${c.name} ${c.change}`)).toEqual(["a resized", "b moved", "door_2 rehosted"]);
   });
 });
