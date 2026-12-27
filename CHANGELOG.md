@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `check:quick` keeps its calibrated source scans within the existing 36-file and 55-second limits. A cheap scan of several trees can no longer take the last slot from a higher-ranked scan of one tree.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
