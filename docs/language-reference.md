@@ -3382,7 +3382,8 @@ plan "Garage" {
 - It is data. The plan draws the same outline, and `describe()` and `lint()` read the same, but for the
   [headroom](analysis.md#the-headroom-over-a-sectional-door) of a door that writes `lift`. `resolvePlan()`
   gives it as `RRoof.eaves`, `diff` and `impact` report a change of it, and the 3D preview, its sections and
-  its elevations lay the roof there. Without it a flat roof lies on what carries it, as before.
+  its elevations lay the roof there. For a flat roof over listed walls, `eaves` sets the slab top.
+  Without it the 3D preview uses the same height and warnings as `roof polygon` with the same outline.
 - `eaves` says level. For a fall, write a pitch before it: `rise up pitch 1 eaves 3700`. No other roof
   clause but `status` follows it: a level ceiling is the storey's [`clear`](#slab-and-clear-height).
 - Walls and columns keep their own height, where a pitched roof takes those without a written `height`

@@ -817,8 +817,8 @@ function levelOf(
       dormered,
     );
   });
-  // What a flat roof that follows no wall is laid by: the walls' own lengths (`flat-roof.ts`).
-  if (roofs.some((r) => r.form === "flat" && !r.wall && !r.walls))
+  // Flat polygons and listed roofs need wall lengths for the slab height and gaps (`flat-roof.ts`).
+  if (roofs.some((r) => r.form === "flat" && !r.wall))
     walls.forEach((w, i) => {
       const own = ir.walls[i];
       if (own) w.line = tessellateLine(own, tol).map(umPoint);

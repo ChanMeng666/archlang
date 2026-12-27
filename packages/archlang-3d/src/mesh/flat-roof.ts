@@ -4,12 +4,13 @@
  * the height of what carries it, never that of the storey's tallest wall: a chimney or a building elsewhere on the
  * storey carries nothing.
  *
- * - `roof overhang`: on the wall it follows (`Roof.wall`);
- * - `roof polygon`: at the storey height where a column, or a wall without a `height` of its own, stands under
+ * - `roof overhang` on one closed wall rests on that wall (`Roof.wall`).
+ * - A list or `roof polygon` uses storey height where a column, or a wall without its own `height`, stands under
  *   its outline. Else at the height the greatest length of wall inside the outline has. Lengths within 1 mm of
  *   each other are a tie, and the lower height is taken. A chimney never counts, but one built on the house does
- *   where nothing else is under the outline; without any wall it is the storey height. A wall is read on its own line (`Wall.line`), never on its share of the corners, which the
- *   order of the statements decides; one that only runs into a joint under the outline does not count;
+ *   where nothing else is under the outline. Without any wall it is the storey height. A wall is read on its own
+ *   line (`Wall.line`), never on its share of the corners, which the order of the statements decides. One that only
+ *   runs into a joint under the outline does not count.
  * - the roof the preview assumes: at the storey height, or on the walls where every one of them is lower. A chimney is
  *   none of them (card RM9.326): the slab lies on the tallest of the others.
  *
@@ -94,17 +95,9 @@ export function flatHeight(
     return { z, row: rowOf(lv, roof.id, z, { from: "written top", top: roof.top / 1000, slab: ROOF_MM }) };
   }
   const tallest = tallestOf(lv);
-  // A flat slab with no written top clears every selected wall. An unrelated
-  // taller wall can still pierce it. Report the member that set the height.
-  const ids = roof.walls && new Set(roof.walls);
-  const host = ids
-    ? lv.walls.reduce<Wall | undefined>(
-        (best, w) => (ids.has(w.id) && (!best || best.height < w.height) ? w : best),
-        undefined,
-      )
-    : roof.wall === undefined
-      ? undefined
-      : lv.walls.find((w) => w.id === roof.wall);
+  // Only a single closed wall sets the height directly. Listed walls
+  // and polygons use the same support lengths under the same outline.
+  const host = roof.wall === undefined ? undefined : lv.walls.find((w) => w.id === roof.wall);
   if (host) {
     const z = host.height;
     return z === tallest ? { z } : { z, row: rowOf(lv, roof.id, z, { from: "wall ring", wall: host.id }) };
@@ -196,9 +189,8 @@ export function gapUnder(
       }
     return false;
   };
-  const hosts = roof.walls && new Set(roof.walls);
   const under = (w: Wall): boolean | undefined => {
-    if (w.id === roof.wall || hosts?.has(w.id)) return true;
+    if (w.id === roof.wall) return true;
     if (!w.line) return overlaps(w.footprint, [outline]);
     const run = lengthInside(w.line, w.thickness / 2 + TIE_UM, roof.ring, (n) => cuts.charge(n));
     return run && run.inside > 0 && (run.inside > joint + TIE_UM || run.inside >= run.length - TIE_UM);
@@ -219,11 +211,7 @@ export function gapUnder(
   for (const w of lv.walls) {
     if (unread) break;
     const height = heightOf(w);
-    if (
-      z - height <= TIE_UM ||
-      (w.heightAuthored && w.category !== "exterior" && w.id !== roof.wall && !hosts?.has(w.id))
-    )
-      continue;
+    if (z - height <= TIE_UM || (w.heightAuthored && w.category !== "exterior" && w.id !== roof.wall)) continue;
     count(walls, w.id, height, w.footprint, under(w));
   }
   // A post stands to its storey's height.

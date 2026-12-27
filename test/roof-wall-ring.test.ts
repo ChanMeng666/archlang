@@ -21,6 +21,7 @@ import { isRidge } from "./helpers/roof-storeys-law.js";
 import { MEASURED_LIVING_ROOM_SPLIT as split } from "./tables/measured-living-room-split.js";
 import { THREE_STAIRS } from "./tables/stair-under-roof-plans.js";
 import { planeOf, zAt } from "../src/geometry/roof-plane.js";
+import { wingEnds } from "../src/analyze/roof-valleys.js";
 import { dependsFacts, indexStatements, listSteps } from "../src/analyze/depends.js";
 import { provenanceFacts, indexProvenance } from "../src/analyze/placement-written.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
@@ -31,6 +32,13 @@ const mixed = `wall id=wn exterior thickness 400 { (0,0) (4485,0) }
 wall id=we exterior thickness 415 { (4485,0) (4485,7540) }
 wall id=ws exterior thickness 420 { (4485,7540) (0,7540) }
 wall id=ww exterior thickness 400 { (0,7540) (0,0) }`;
+const rectangle = (
+  [x, y, right, bottom]: [number, number, number, number],
+  [n, e, s, w]: [number, number, number, number],
+) => `wall id=wn exterior thickness ${n} { (${x},${y}) (${right},${y}) }
+wall id=we exterior thickness ${e} { (${right},${y}) (${right},${bottom}) }
+wall id=ws exterior thickness ${s} { (${right},${bottom}) (${x},${bottom}) }
+wall id=ww exterior thickness ${w} { (${x},${bottom}) (${x},${y}) }`;
 const ids = ["wn", "we", "ws", "ww"];
 const select = "wall (wn,we,ws,ww)";
 const over = `roof overhang 400 ${select}`;
@@ -257,6 +265,13 @@ it("keeps the last host in analysis, placement, editing and loss reporting", () 
   expect(roof(edited)._wallRing?.ids[3]).toBe("westWall");
 });
 
+it("offers only wall ids at the scalar selector and throughout a wrapped roof list", () => {
+  for (const tail of ["wall ", "wall (", "wall (wn,", "\nwall (wn,\n", "wall (wn,we,w"]) {
+    const s = plan(`${mixed} roof overhang 400 ${tail}`);
+    expect(completion(s, s.lastIndexOf("\n")).map((o) => o.label)).toEqual(ids);
+  }
+});
+
 it("reserves every host before optional dependency and placement detail", () => {
   const { plan, ir } = resolved(source(""));
   const index = indexStatements(plan!);
@@ -294,6 +309,86 @@ it("uses the local face for the ceiling limit, dormer depth and opening warnings
   const lower = win.replace("head 2000", "head 1200");
   expect(code(lower)).toEqual([]);
   expect(warnings(lower)).toEqual([]);
+});
+
+it.each(["ridge x", "edges eave eave eave eave"])("limits the lining by the thinner eave of %s", (form) => {
+  for (const north of [200, 420]) {
+    const walls = rectangle([0, 0, 4485, 7540], [north, 420, north === 200 ? 420 : 200, 420]);
+    // At 45 degrees the plane gains the wall thickness from the outer to the inner face.
+    const s = source(`${form} pitch 45 eaves 1000 ceiling 1200`, walls);
+    expect(code(s)).toEqual([]);
+    expect(code(s.replace("1200", "1201"))).toEqual(["E_ROOF_CEILING"]);
+  }
+});
+
+it("measures a partition opening under a wing that runs into a listed main roof", () => {
+  const s = plan(`${rectangle([0, 0, 10000, 7000], [200, 420, 420, 420])}
+wall id=wing exterior thickness 200 { (2000,-5000) (8000,-5000) (8000,0) (2000,0) close }
+wall id=part partition thickness 100 height 5000 { (3000,500) (7000,500) }
+door id=d on part at 2000 width 1000 head 3601
+${over} ridge x pitch 45 eaves 1000
+roof overhang 400 wall wing ridge y pitch 45 eaves 1000`);
+  expect(roofValleys(resolved(s).ir!).meetings).toHaveLength(1);
+  // Jambs at x = 4500 and 5500. The wing reaches 1000 + (4500 - 1900) = 3600
+  // at each, above the main plane at 1000 + (500 + 100) = 1600.
+  const above = (text: string) => lint(text).filter((d) => d.code === "W_OPENING_ABOVE_ROOF");
+  const warnings = above(s);
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]!.message).toContain("3600 mm at (4500, 500)");
+  expect(warnings[0]!.hints?.[0]).toContain("head 3600");
+  const clear = s.replace("head 3601", "head 3600");
+  expect(code(clear)).toEqual([]);
+  expect(above(clear)).toEqual([]);
+});
+
+it("keeps the lined floor inside an enclosure around the entire listed bearing", () => {
+  const walls = rectangle([0, 0, 4000, 3000], [200, 420, 420, 420]);
+  const s = source(
+    "rise up pitch 45 eaves 2200 ceiling 2100",
+    `${walls}
+wall id=fence partition thickness 100 { (-500,-500) (4500,-500) (4500,3500) (-500,3500) close }
+room id=r at (-3000,-3000) size 10000x9000 label "Hall"`,
+  );
+  expect(code(s)).toEqual([]);
+  // Inside the walls: (4000 - 210 - 210) * (3000 - 100 - 210) = 9.6302 m², all above 2 m.
+  expect(describe(s, { facts: ["headroom"] }).headroom!.rooms[0]).toMatchObject({
+    floor_m2: 9.63,
+    bands: { from_2_m2: 9.63, from_1_to_2_m2: 0, under_1_m2: 0 },
+  });
+});
+
+it("tests the wing's reach over a stair with the thickness at its gable end", () => {
+  const stair = (end: number) => {
+    const s = plan(`wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,8000) (0,8000) close }
+stair id=s at (4000,1150) size 1000x3300 dir down
+${rectangle([2000, -5000, 7000, end], [420, 420, 200, 420])}
+roof overhang 500 wall shell edges eave eave eave eave pitch 45 eaves 900 ceiling 700
+roof overhang 500 ${select} ridge y pitch 45 eaves 2500 ceiling 2300`);
+    expect(code(s)).toEqual([]);
+    return describe(s, { facts: ["stairs"] }).stairs![0]!;
+  };
+  // Main outline at -650. From the wing lining at -900 the gap is 250, beyond
+  // the south wall's 200. Main lining over the stair: 700 + (1150 - 150) = 1700.
+  expect(stair(-800).under_roof).toEqual({ roof_level: 0, head_mm: 1700, flight_mm: 1700 });
+  // At -750 the south outer face reaches -650 and the higher wing may run in.
+  expect(stair(-750).under_roof).toEqual({ omitted: "partly-uncovered" });
+});
+
+it("clips the upper garage panel at the actual west face of the lower roof", () => {
+  const s = plan(`level 1 height 3000 {
+${rectangle([0, 0, 5310, 8760], [420, 420, 420, 200])}
+${over} ridge y pitch 45 eaves 5000 }
+level 2 height 3000 {
+wall id=shell exterior thickness 240 { (-500,0) (5310,0) (5310,8760) (-500,8760) close }
+room id=g at (-500,0) size 5810x8760 label "Hall"
+door garage id=gate at (1650,0) width 3500 wall shell lift standard head 1500 }`);
+  const lift = (text: string) => {
+    expect(code(text)).toEqual([]);
+    return describe(text).levels![1]!.doors[0]!.lift!;
+  };
+  // 1650 - 3500/2 = -100, exactly the west face. 5000 - 3000 - 1500 = 500.
+  expect(lift(s).headroom_mm).toBe(500);
+  expect(lift(s.replace("1650", "1649")).headroom_omitted).toBe("partly-covered");
 });
 
 it("distinguishes the whole support from one shared wall or a matching polygon", () => {
@@ -391,10 +486,23 @@ it("keeps the attic gap when different floor lines claim the same circuit in ano
 });
 
 it("joins a wing at its listed end, not at the first wall", () => {
-  const wing = uniform(mixed).replaceAll("4485", "5600").replaceAll("7540", "4400");
+  const wing = rectangle([0, 0, 5600, 4400], [200, 420, 415, 420]);
   const s = plan(`wall id=main exterior thickness 420 { (-5900,4400) (5600,4400) (5600,11940) (-5900,11940) close }
 ${wing}
 roof overhang 400 wall main ridge x pitch 37 eaves 1250
 roof overhang 350 ${select} ridge y pitch 22 eaves 2600`);
-  expect(roofValleys(resolved(s).ir!).meetings).toHaveLength(1);
+  const ir = resolved(s).ir!;
+  expect(roofValleys(ir).meetings).toHaveLength(1);
+  const roofs = ir.elements.filter((e): e is RRoof => e.kind === "roof");
+  const { alone } = wingEnds(roofs, ir.walls);
+  // The shared run is the south wall, 415 / 2 = 207.5 mm each side.
+  expect(alone).toMatchObject([
+    {
+      band: [
+        { x: 5600, y: 4400 },
+        { x: 0, y: 4400 },
+      ],
+      half: 207.5,
+    },
+  ]);
 });

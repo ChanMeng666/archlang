@@ -93,16 +93,51 @@ describe("listed roof support", () => {
   const source = (extra = "") => `plan "Listed" { units mm
     level 1 height 3000 { ${listed}${extra} }
   }`;
-  it("uses the tallest listed member, even last, and validates each name on this level", () => {
+  it("ignores an unrelated taller wall and validates each listed name on this level", () => {
     const { mesh, scene } = built(source());
     const roof = scene.levels[0]!.roofs[0]!;
     expect(roof.walls).toEqual(["n", "e", "s", "w"]);
     expect(roof.wall).toBeUndefined();
-    expect(span(mesh, "L1/roof:roof_1")).toEqual([2750, 2900]);
+    expect(span(mesh, "L1/roof:roof_1")).toEqual([2300, 2450]);
+    expect(rows(mesh, "roof-flat-height")).toMatchObject([{ value: { other_heights: [2750] } }]);
     expect(span(built(source().replace("height 2750", "height 2100")).mesh, "L1/roof:roof_1")).toEqual([2300, 2450]);
     for (const bad of ["absent", "s"]) {
       roof.walls![3] = bad;
       expect(JSON.stringify(validateScene3D(scene))).toContain("/roofs/0/walls/3");
+    }
+  });
+  it.each([3500, 900])("matches the polygon scene, mesh and ledger with a %i mm west wall", (height) => {
+    const outline = "roof polygon (-600,-600) (5092.5,-600) (5092.5,8150) (-600,8150)";
+    const selector = "roof overhang 400 wall (n,e,s,w)";
+    // Pad inside the clause so the source spans also match.
+    const padded = selector.replace("400", "400".padEnd(3 + outline.length - selector.length));
+    for (const top of ["", " eaves 2750"]) {
+      const s = source(top)
+        .replaceAll("height 2300", "height 2600")
+        .replace("height 2750", `height ${height}`)
+        .replace(/    wall id=other[^\n]*\n/, "");
+      const list = sceneOf(s.replace(selector, padded));
+      const polygon = sceneOf(s.replace(selector, outline));
+      const mesh = buildMesh(list);
+      expect(mesh).toEqual(buildMesh(polygon));
+      // Only the written selector supplies ordered ids. Compare everything else.
+      const roof = list.levels[0]!.roofs[0]!;
+      expect(roof.walls).toEqual(["n", "e", "s", "w"]);
+      delete roof.walls;
+      expect(list).toEqual(polygon);
+      // 4485 + 7540 + 4485 mm at 2600 against 7540 at the other height.
+      expect(span(mesh, "L1/roof:roof_1")).toEqual([2600, 2750]);
+      expect(rows(mesh, "roof-flat-height")).toMatchObject([
+        {
+          value: top
+            ? { bottom: 2600, from: "written top", top: 2750, slab: 150 }
+            : { bottom: 2600, from: "longest walls under the outline", other_heights: [height] },
+        },
+      ]);
+      expect(rows(mesh, "wall-through-roof").map((r) => r.id)).toEqual(height === 3500 ? ["w"] : []);
+      expect(rows(mesh, "roof-flat-gap").map((r) => r.value)).toEqual(
+        top && height === 900 ? [{ gap: 1700, walls: ["w"] }] : [],
+      );
     }
   });
   it("reads a pitched circuit from an imported, reflected module", () => {

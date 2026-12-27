@@ -2,11 +2,9 @@
 
 # ArchLang — full agent context (llms-full.mcp.txt)
 
-This is the complete context for driving **ArchLang**, a tiny declarative language that compiles a
-`.arch` floor-plan source file into a professional drawing (SVG/PNG/PDF/DXF). It follows the
-[llms.txt](https://llmstxt.org/) convention: `llms.txt` is the concise project map, and this
-`llms-full.mcp.txt` is the whole thing in one document — the language spec, the agent workflow, the CLI
-reference, and every diagnostic code — sized to drop into a system prompt.
+**ArchLang** compiles a declarative `.arch` floor plan into SVG, PNG, PDF or DXF.
+Following the [llms.txt](https://llmstxt.org/) convention, `llms.txt` maps the project
+and `llms-full.mcp.txt` provides the full context for a system prompt.
 
 ArchLang is built for agents: **deterministic** (same source → byte-identical output), **pure** (no
 runtime, no IO in the compiler), and **self-correcting** (every error carries a machine code and a

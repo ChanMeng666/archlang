@@ -168,9 +168,9 @@ these changes for implementation. Line numbers refer to that revision.
 In `packages/archlang-3d/src/`, `adapter/adapt.ts:153` reads the public dependency
 report. Pass the ordered hosts through `scene3d/build.ts` (`roofWalls` and plane rebuilds),
 `scene3d/roof.ts`, `scene3d/types.ts` and `scene3d/validate.ts`. Validate each member on
-its storey. Use all members for flat roof support in `mesh/flat-roof.ts:97,190,211` and
-the wing's wall face in `mesh/roof.ts:892`. A missing scalar id alone must never send a
-listed roof down the polygon path.
+its storey. Keep the ordered members for the wing's wall face in `mesh/roof.ts`.
+For a flat roof, keep each wall's centreline and use the same slab height and warnings
+as `roof polygon` with that outline (`mesh/flat-roof.ts`). A written `eaves` sets the slab top.
 
 Keep the single-host controls in `test/headroom-ridge-line.test.ts`, `test/roof-planes.test.ts`,
 `test/roof-storeys.test.ts`, `test/roof-valleys.test.ts` and `test/wall-status.test.ts`.

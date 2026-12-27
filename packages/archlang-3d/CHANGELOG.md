@@ -15,7 +15,7 @@
 
 ### Added
 
-- `Roof.walls` keeps the ordered supports of `roof overhang … wall (wn,we,ws,ww)`. A flat roof with no written top rests at the highest listed wall. A wing can meet the main roof along any listed wall.
+- `Roof.walls` keeps the ordered supports of `roof overhang … wall (wn,we,ws,ww)`. A listed flat roof uses the same height and warnings as a `roof polygon` with the same outline. A wing can meet the main roof along any listed wall.
 
 ## [0.18.0] - 2026-12-27
 
