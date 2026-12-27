@@ -23,6 +23,7 @@ import { noLine } from "./helpers/thickness-line.js";
 import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { beforeWindowCovers } from "./helpers/dxf-projection.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, doorLeaves, doorSwing, lint, renderAscii, resolvePlan, toDxf } from "../src/index.js";
 import { clearResolveCache, type RDoor, type ROpening, type RWall, type RWindow } from "../src/ir.js";
@@ -57,6 +58,18 @@ const API: ArcOpeningsLawApi = {
   toDxf,
   renderAscii,
 };
+
+// RM9.641: pin the actual DXF separately. The original combined pins below
+// still check every byte of the other surfaces and the reconstructed old DXF.
+const WRITER_DXF = new Map<string, string>([
+  ["inline:every-window-kind-straight", "9b49c41c3d9308db825c02109390f35a6f04d0290c0b2758bbcc1c4277d5fc63"],
+
+  ["inline:oblique-wall", "3e16f3592796c793dda85730fffdedbb0351a4b874dd6183eb3fd7ce62576c11"],
+
+  ["inline:corner-window", "d8a8523adaadc7ffd66177eaf33520b75d0e0b4614b4ccbdd609cd8d87141315"],
+
+  ["inline:straight-runs-of-a-curved-wall", "5d4cefa4ef21fea032fb1afcbb7ece199d40bd91c3be74917ab239ce16a31ae8"],
+]);
 
 // Digest first: a row keyed by a path is the shape the secret scanner reads as a credential.
 // Re-taken by card RM4.3: `arcOpeningsLawDigest` hashes `toDxf()`, and every DXF `LAYER` record now
@@ -136,7 +149,16 @@ suite("a straight host draws exactly as before", () => {
   for (const [pin, name] of PINS) {
     it(name, () => {
       const row = STRAIGHT_ROWS.find((r) => r.name === name)!;
-      expect(arcOpeningsLawDigest(API, row.src)).toBe(pin);
+      const pages: string[] = [];
+      const api: ArcOpeningsLawApi = {
+        ...API,
+        toDxf(scene) {
+          pages.push(toDxf(scene));
+          return beforeWindowCovers(scene, toDxf);
+        },
+      };
+      expect(arcOpeningsLawDigest(api, row.src)).toBe(pin);
+      expect(sha256(pages.join("\n\u0000\n"))).toBe(WRITER_DXF.get(name));
     });
   }
 });

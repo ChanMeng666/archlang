@@ -365,6 +365,7 @@ export function lexImpl(src: string, fragment = false): LexResult {
         const ch = peek();
         if (ch === "\\") {
           advance();
+          if (i === src.length) break;
           const esc = advance();
           value += esc === "n" ? "\n" : esc;
           continue;

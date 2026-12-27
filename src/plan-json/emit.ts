@@ -8,6 +8,7 @@
  */
 
 import type { PlanNode, UseKind } from "../ast.js";
+import { mod360 } from "../algebra/d4.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { TITLE_FIELDS } from "../grammar/tokens.js";
 import { parse } from "../parser.js";
@@ -27,10 +28,10 @@ import type {
   WallsFromRoomsJson,
   PlanJson,
 } from "./types.js";
-import { Validator, validatePlanJson } from "./from-json.js";
+import { needsCategoryPrefix, Validator, validatePlanJson } from "./from-json.js";
 import { keepSource } from "./keep-json.js";
 import { num, q } from "./source-tokens.js";
-import { noteUnknownKeys } from "./unknown-keys.js";
+import { noteUnknownKeys, omitNullOptions } from "./unknown-keys.js";
 import { placeOrder } from "./place-order.js";
 import { renameRepeatedIds, swingConflicts } from "./import-notes.js";
 
@@ -48,7 +49,7 @@ function emitArch(p: PlanJson): string {
   // The sheet, and then the scale unless the sheet fitted it: writing a fitted scale back would
   // turn an auto-fitted plan into an authored one.
   if (p.paper) L.push(`  paper ${p.paper.size} ${p.paper.orientation ?? "landscape"}`);
-  if (typeof p.scale === "string" && /^\d+:\d+$/.test(p.scale) && !p.paper?.scale_auto) L.push(`  scale ${p.scale}`);
+  if (p.scale !== undefined && !p.paper?.scale_auto) L.push(`  scale ${p.scale}`);
   if (p.north !== undefined && !(p.north === "up")) {
     L.push(`  north ${typeof p.north === "string" ? p.north : num(p.north.deg)}`);
   }
@@ -72,7 +73,10 @@ function emitArch(p: PlanJson): string {
   // first, before every root row, where a plan usually declares them.
   const instances = p.components && p.instances ? p.instances : [];
   const { slots } = placeOrder(p, instances);
-  const variantsOf = new Map((p.components ?? []).map((c) => [c.name, (c.variants ?? []).length > 0]));
+  const definitions = new Map(
+    (p.components ?? []).map((c) => [c.name, { parameter: !!c.variants?.length, placed: new Set<number>() }]),
+  );
+  for (const i of instances) definitions.get(i.component)!.placed.add(i.variant ?? 0);
   let printed = 0;
   let rows = 0;
   if (instances.length > 0)
@@ -82,11 +86,12 @@ function emitArch(p: PlanJson): string {
       // range at each step, so a `place` evaluates about 2·log2(n) conditions, not n: a plan
       // of n places of n bodies stays within the step budget its source compiled in.
       const bodies = [c.body, ...(c.variants ?? [])];
+      const { placed } = definitions.get(c.name)!;
       L.push(`  component ${c.name}(${bodies.length > 1 ? VARIANT : ""}) {`);
       const select = (lo: number, hi: number, pad: string): void => {
         if (hi - lo === 1) {
           const body: string[] = [];
-          emitRows(bodies[lo]!, body);
+          emitRows(bodies[lo]!, body, undefined, placed.has(lo));
           for (const line of body) L.push(`${pad}${line}`);
           return;
         }
@@ -105,7 +110,7 @@ function emitArch(p: PlanJson): string {
     for (; printed < instances.length && slots[printed]! <= upTo; printed++) {
       const i = instances[printed]!;
       const frame = `${i.rotate ? ` rotate ${i.rotate}` : ""}${i.mirror ? ` mirror ${i.mirror}` : ""}`;
-      const arg = variantsOf.get(i.component) ? String(i.variant ?? 0) : "";
+      const arg = definitions.get(i.component)!.parameter ? String(i.variant ?? 0) : "";
       L.push(`  place ${i.component}(${arg}) as ${i.name} at (${num(i.at.x)},${num(i.at.y)})${frame}`);
     }
   };
@@ -133,11 +138,16 @@ const own = (r: InstanceMark): boolean => r.instance === undefined;
  * The root's (or a component body's) rows as `.arch` statements, one line each, in `ROW_ORDER`
  * (`place-order.ts`). `row` is called before each row's line is pushed.
  */
-function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}): void {
+function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}, placed = true): void {
+  // The parser reads even an unselected branch, where a bare category named `id` looks like
+  // the start of `id=`. Keep that unused declaration as a comment. Once placed it is emitted
+  // verbatim and the parser reports the missing prefix, just as for handwritten source.
+  const prefix = (r: { category?: string; id?: string }): string =>
+    !placed && needsCategoryPrefix(r.category, r.id) ? "  # Unplaced:" : "";
   for (const w of (p.walls ?? []).filter(own)) {
     row();
     const parts = [
-      `  wall`,
+      `${prefix(w)}  wall`,
       `${idAttr(w.id)}${w.category ?? "partition"}`.trim(),
       `thickness ${num(w.thickness ?? 100)}`,
     ];
@@ -212,7 +222,7 @@ function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}): voi
 
   for (const f of (p.furniture ?? []).filter(own)) {
     row();
-    L.push(emitFurniture(f));
+    L.push(prefix(f) + emitFurniture(f));
   }
 
   for (const c of (p.columns ?? []).filter(own)) {
@@ -373,7 +383,8 @@ function emitFurniture(f: FurnitureJson): string {
   if (typeof sizeW === "number" && typeof sizeH === "number") line += ` size ${num(sizeW)}x${num(sizeH)}`;
   if (f.label !== undefined) line += ` label ${q(f.label)}`;
   if (typeof f.facing === "string") line += ` facing ${f.facing}`;
-  else if (typeof f.rotate === "number" && !f.against_wall && !f.against_edge) line += ` rotate ${num(f.rotate)}`;
+  else if (typeof f.rotate === "number" && !f.against_wall && !f.against_edge)
+    line += ` rotate ${num(mod360(f.rotate))}`;
   if (f.mirror === true) line += " mirror";
   if (typeof f.clear_front === "number") line += ` clear front ${num(f.clear_front)}`;
   if (typeof f.clear_sides === "number") line += ` clear sides ${num(f.clear_sides)}`;
@@ -388,12 +399,15 @@ function emitFurniture(f: FurnitureJson): string {
  * Validate `json` and emit the canonical `.arch` source it represents (no throw).
  * On a shape/kind error, `source` is absent and `diagnostics` names the JSON path. A key the format
  * does not have is ignored and named by a `W_JSON_UNKNOWN_KEY` warning, with or without a `source`.
+ * A known field unused in this placement is reported separately by `W_JSON_IGNORED_FIELD`.
  * Exposed so tools can offer a JSON → `.arch` conversion.
  */
 export function planJsonToArch(json: unknown): { source?: string; diagnostics: Diagnostic[] } {
   const val = new Validator();
-  const model = validatePlanJson(json, val);
-  noteUnknownKeys(json, val);
+  const input = omitNullOptions(json);
+  const model = validatePlanJson(input, val);
+  if (model) val.reportIgnored();
+  noteUnknownKeys(input, val);
   if (!model || val.hasError()) return { diagnostics: val.capped() };
   const renamed = renameRepeatedIds(model);
   if (renamed.note) val.push(renamed.note);

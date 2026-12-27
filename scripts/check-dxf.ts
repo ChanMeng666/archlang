@@ -94,6 +94,7 @@ function controlCodes(): string {
     "\\U+0041",
     "<>",
     "[]<<>>",
+    "9000", // Explicit text equal to the span still needs group 1.
     "é%%c\\S1/2;",
   ];
   const escaped = (s: string) => Array.from(s, (c) => ("\\{}".includes(c) ? `\\${c}` : c)).join("");
@@ -813,9 +814,15 @@ function main(): number {
     const dim = firstRecord(data, "ENTITIES", "DIMENSION");
     const figures = pageOf("figures");
     const figureData = linesOf(figures);
-    const override = recordsOf(figureData, "ENTITIES", "DIMENSION").find(
-      (i) => groupIn(figureData, i, "1")?.value === "100",
-    )!;
+    const thickness = recordsOf(figureData, "ENTITIES", "DIMENSION").find(
+      (i) =>
+        ["13", "23", "14", "24"].map((c) => groupIn(figureData, i, c)?.value).join(",") === "4450,-2000,4550,-2000",
+    );
+    if (thickness === undefined || groupIn(figureData, thickness, "1")) {
+      throw new Error("Expected a live 100 mm partition dimension for the stale override check");
+    }
+    const style = groupIn(figureData, thickness, "3")!.line;
+    const staleOverride = [...figureData.slice(0, style), "1", "100", ...figureData.slice(style)];
     const end = nextEntity(data, dim);
     const type = groupIn(data, dim, "70")!.line;
     const ring = firstRecord(data, "ENTITIES", "LWPOLYLINE");
@@ -898,7 +905,7 @@ function main(): number {
       ["wrong-station", base, setGroup(data, dim, "13", "-987"), mismatch],
       ["wrong-second-station", base, setGroup(data, dim, "14", "-987"), mismatch],
       ["wrong-text-anchor", base, setGroup(data, dim, "11", "-987"), mismatch],
-      ["wrong-override", figures, setGroup(figureData, override, "1", "101"), mismatch],
+      ["stale-override", figures, staleOverride, mismatch],
       ["wrong-angle", base, setGroup(data, dim, "50", "15"), mismatch],
       [
         "wrong-measure",
@@ -964,6 +971,7 @@ function main(): number {
       ["raw-degree", codes, unescaped("TEXT", "20%%%%%%d", "20%%d"), "wrong room name for r0"],
       ["raw-caret", codes, unescaped("TEXT", "a^ Jb", "a^Jb"), "wrong room name for r4"],
       ["raw-escape", codes, unescaped("TEXT", "\\U+005CU+0041", "\\U+0041"), "wrong room name for r8"],
+      ["wrong-override", codes, unescaped("DIMENSION", "9000", "9001"), mismatch],
       ["raw-dim-degree", codes, unescaped("DIMENSION", "20%%%%%%d", "20%%d"), mismatch],
       ["raw-measure", codes, unescaped("DIMENSION", "<{}>", "<>"), mismatch],
       ["raw-braces", codes, unescaped("DIMENSION", "\\{a\\}", "{a}"), mismatch],

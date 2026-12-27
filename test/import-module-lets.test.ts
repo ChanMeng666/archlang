@@ -105,6 +105,28 @@ suite("the reproduction (backlog M.5)", () => {
   });
 });
 
+suite("binding lookup excludes drawing from either branch (RM9.635)", () => {
+  it.each(["if false { let a = 0 } else { c() }", "if true { c() } else { let a = 0 }"])("%s", (branch) => {
+    const world = makeVirtualWorld({
+      "m.arch": plan(`let W = 1000
+        component c() { room at (0,0) size W x 1000 }
+        ${branch}`),
+    });
+    // Named lookup draws through the requested component. The whole file draws through
+    // the call in the selected branch. Neither path may replay that call during lookup.
+    for (const [spec, name] of [
+      [": c", "c"],
+      [" as wing", "wing"],
+    ]) {
+      const src = plan(`import "m.arch"${spec} place ${name}() as p at (0,0)`);
+      expect(compile(src, { world, noCache: true }).diagnostics).toEqual([]);
+      expect(describePlan(src, { world }).rooms.map((r) => [r.id, r.bbox.w, r.bbox.h])).toEqual([
+        ["p.room_1", 1000, 1000],
+      ]);
+    }
+  });
+});
+
 suite("precedence: everything that resolved before still wins", () => {
   it("the root plan's `let` shadows the module's", () => {
     const src = plan(`  let W = 4000\n  import "m.arch": s1\n  place s1() as g at (0,0)`);
