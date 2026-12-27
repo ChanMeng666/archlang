@@ -47,6 +47,7 @@ import {
 } from "../grammar/tokens.js";
 import {
   eatEnumValue,
+  percentOf,
   leadOf,
   parseAttachTarget,
   placedBy,
@@ -683,19 +684,21 @@ export const door: ElementDef = {
       host = ctx.hostSegment(at, n.wall);
       if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
         const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
-        ctx.diag({
-          severity: "warning",
-          message: `Door "${id}" does not lie on any wall`,
-          code: "W_DOOR_OFF_WALL",
-          span: n.span,
-          relatedSpans: note ? [note] : undefined,
-          ...fixesFrom(
-            canAttach(ctx, n)
-              ? reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("door", n, at, ctx.walls), ctx.walls)
-              : null,
-          ),
-          ...offWallHint("door", ctx, n, at),
-        });
+        offWallFix(
+          ctx,
+          n,
+          at,
+          width,
+          {
+            severity: "warning",
+            message: `Door "${id}" does not lie on any wall`,
+            code: "W_DOOR_OFF_WALL",
+            span: n.span,
+            relatedSpans: note ? [note] : undefined,
+            ...offWallHint("door", ctx, n, at),
+          },
+          { canAttach, reprint, percentOf, defaultHead: DOOR_HEAD },
+        );
       }
     }
     // —— Kind, and the clauses it does and does not accept ——

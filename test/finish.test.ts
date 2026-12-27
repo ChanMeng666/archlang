@@ -293,6 +293,28 @@ suite("finish — an authored sheet is kept unless reissue is asked for", () => 
 }
 `;
 
+  it.each(["\n", "\r\n"])("reissues the value tokens around comments with %j line endings", (eol) => {
+    const opts = { only: "sheet", reissue: true } as const;
+    const lines = (...parts: string[]) => parts.join(eol);
+    const scale = lines("scale 1: # 留下", " 10");
+    const paper = lines("paper A4 # 纸张", " portrait");
+    for (const sheet of [scale, lines(paper, "scale 1:50"), lines(paper, scale)]) {
+      const src = lines('plan "P" {', sheet, "wall exterior thickness 200 { (0,0) (30000,0) }", "}");
+      const r = finish(src, opts);
+      expect(r.changed).toBe(true);
+      expect(r.unresolved).toEqual([]);
+      expect(r.source).toContain(sheet.replace(" 10", " 50").replace("A4", "A1").replace("portrait", "landscape"));
+      expect(r.source.match(/#[^\n]*/g)).toEqual(src.match(/#[^\n]*/g));
+      for (const c of r.changes.filter((c) => c.kind === "replaced")) {
+        expect(src.slice(c.span.start, c.span.end)).toBe(c.from);
+        expect(r.source).toContain(c.text);
+      }
+      expect(compile(r.source).diagnostics).toEqual([]);
+      expect(lint(r.source)).toEqual([]);
+      expect(finish(r.source, opts).source).toBe(r.source);
+    }
+  });
+
   it("without reissue nothing is added and the misfit is reported", () => {
     const r = finish(TIGHT, { only: "sheet" });
     expect(r.source).toBe(TIGHT);

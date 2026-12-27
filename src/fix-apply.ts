@@ -50,7 +50,6 @@ export class Data {
 
   /** Render the current content by concatenating the parts in order. */
   render(): string {
-    if (this.original.length === 0) return "";
     let out = "";
     for (const p of this.parts) out += p.text;
     return out;

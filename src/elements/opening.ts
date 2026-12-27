@@ -11,7 +11,15 @@ import type { CadPart, SceneNode } from "../scene.js";
 import { cadTurnOf } from "../scene.js";
 import type { ROpening } from "../ir.js";
 import { add, mul, nearestWallNote, normal, segmentDirAt } from "../geometry.js";
-import { leadOf, parseAttachTarget, placedBy, resolveOpeningLead, strayWallClause, wallClause } from "../attach.js";
+import {
+  leadOf,
+  percentOf,
+  parseAttachTarget,
+  placedBy,
+  resolveOpeningLead,
+  strayWallClause,
+  wallClause,
+} from "../attach.js";
 import { fixesFrom, offWallFix, openingWidthFix } from "../fix-producers.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { openingCover } from "./glyph-lib.js";
@@ -171,19 +179,21 @@ export const opening: ElementDef = {
     const at = ctx.snapPt(ctx.evalPt(n.at!));
     if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
       const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
-      ctx.diag({
-        severity: "warning",
-        message: `Opening "${id}" does not lie on any wall`,
-        code: "W_OPENING_OFF_WALL",
-        span: n.span,
-        relatedSpans: note ? [note] : undefined,
-        ...fixesFrom(
-          canAttach(ctx, n)
-            ? reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("opening", n, at, ctx.walls), ctx.walls)
-            : null,
-        ),
-        ...offWallHint("opening", ctx, n, at),
-      });
+      offWallFix(
+        ctx,
+        n,
+        at,
+        width,
+        {
+          severity: "warning",
+          message: `Opening "${id}" does not lie on any wall`,
+          code: "W_OPENING_OFF_WALL",
+          span: n.span,
+          relatedSpans: note ? [note] : undefined,
+          ...offWallHint("opening", ctx, n, at),
+        },
+        { canAttach, reprint, percentOf },
+      );
     }
     const host = ctx.hostSegment(at, n.wall);
     return {

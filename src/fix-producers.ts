@@ -16,18 +16,30 @@
  */
 
 import type { DoorNode, ExprPoint, OpeningNode, Point, WindowNode } from "./ast.js";
-import type { FixSuggestion, Span } from "./diagnostics.js";
-import type { Expr } from "./expr.js";
+import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
+import { type Expr, tryChargeAdvice } from "./expr.js";
+import type { ResolveCtx } from "./registry.js";
+import { arcParamAt } from "./geometry/arc.js";
+import { dot2, parallel, sub2 } from "./geometry/intersect.js";
+import { settledPoint } from "./geometry/band.js";
+import { alongHost, clearAt, halfOn, keepOuts, panelOf, type Standing } from "./host-spot.js";
+import { JUNCTION_EPS, openBoundaryIds } from "./opening-junctions.js";
 import type { DoorClauseName, DoorHinge } from "./grammar/tokens.js";
-import type { WallLike } from "./geometry.js";
-import { distPointToSegment, length, segmentsOfWall, sub } from "./geometry.js";
+import {
+  distPointToWallSegment,
+  segmentLength,
+  segmentPointAlong,
+  segmentsOfWall,
+  type WallLike,
+  type WallSegment,
+} from "./geometry.js";
 import { fmt3 as numStr } from "./num-format.js";
 import { openingText } from "./statement-print-placed.js";
 
 /** A wall we can reference by id and re-project a point onto (a resolved wall). */
 /** `_derived` marks a wall `walls from rooms` derived: it has no id to write, so no fix
  *  attaches to it (ADR 0028 §3). */
-export type AttachableWall = WallLike & { span?: Span; _derived?: unknown };
+export type AttachableWall = WallLike & { span?: Span; _derived?: unknown; status?: string };
 
 /** Spread a producer's result onto a `Diagnostic` — `{ fixes }` when non-empty,
  *  else `{}` (so a `null`/empty producer adds nothing). */
@@ -69,13 +81,8 @@ type OpeningLikeNode = DoorNode | WindowNode | OpeningNode;
  * for free: it never enumerates clauses itself.
  */
 interface EmitOpts {
-  /** Replacement placement: `on <wall> at <pct>%`, built directly into an
-   *  {@link OpeningAttach} (never text to re-parse) and replacing the node's own
-   *  `at`/`wall`/`attach`. Defaults to the node's own lead. `pct` is a plain
-   *  number so it prints through the same `numStr` (`t: "num"` → {@link
-   *  import("./expr-source.js").exprToSource}) path a legal `on w at p%` always
-   *  printed through, byte-for-byte. */
-  lead?: { wall: string; pct: number };
+  /** A printed percentage, or a distance when rounding the percentage loses a jamb. */
+  lead?: { wall: string; pct: number } | { wall: string; mm: number };
   /** Replacement width text (only `<positive-number>`, the has-placeholders form,
    *  at today's call sites); becomes a `ref` Expr, which prints its name verbatim —
    *  the same text `emitOpening` always produced for this placeholder. Defaults to
@@ -105,7 +112,9 @@ interface EmitOpts {
  */
 function applyEmitOpts(node: OpeningLikeNode, opts: EmitOpts): OpeningLikeNode {
   if (opts.lead !== undefined) {
-    node.attach = { wall: opts.lead.wall, pos: { kind: "percent", value: { t: "num", value: opts.lead.pct } } };
+    const lead = opts.lead;
+    const pos = "pct" in lead ? { kind: "percent" as const, value: lead.pct } : { kind: "mm" as const, value: lead.mm };
+    node.attach = { wall: lead.wall, pos: { kind: pos.kind, value: { t: "num", value: pos.value } } };
     delete node.at;
     delete node.wall;
   }
@@ -178,103 +187,181 @@ export function emitOpening(kind: OpeningKind, node: OpeningLikeNode, opts: Emit
   return openingText(edited);
 }
 
-/** Clamp `v` into `[lo, hi]`. */
-const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
-
-/**
- * Project `at` onto a wall's polyline: the closest point's distance from the
- * point (`dist`) and its position as a percentage of the wall's total run
- * (`pct`, 0–100). The percentage is exactly what `on <wall> at <p>%` walks back
- * to, so a rewrite round-trips onto the wall.
- */
-export function projectPointOntoWall(wall: AttachableWall, at: Point): { pct: number; dist: number } {
-  const segs = segmentsOfWall(wall);
-  const total = segs.reduce((s, seg) => s + length(sub(seg.b, seg.a)), 0);
-  let acc = 0;
-  let best = { dist: Infinity, along: 0 };
-  for (const seg of segs) {
-    const abx = seg.b.x - seg.a.x;
-    const aby = seg.b.y - seg.a.y;
-    const len2 = abx * abx + aby * aby;
-    const t = len2 === 0 ? 0 : clamp(((at.x - seg.a.x) * abx + (at.y - seg.a.y) * aby) / len2, 0, 1);
-    const cx = seg.a.x + t * abx;
-    const cy = seg.a.y + t * aby;
-    const dist = Math.hypot(at.x - cx, at.y - cy);
-    const segLen = Math.sqrt(len2);
-    if (dist < best.dist) best = { dist, along: acc + t * segLen };
-    acc += segLen;
-  }
-  return { pct: total > 0 ? clamp((best.along / total) * 100, 0, 100) : 0, dist: best.dist };
+interface Projection {
+  host: WallSegment;
+  before: number;
+  along: number;
+  dist: number;
+  foot: Point;
+  unique: boolean;
 }
 
-/** The wall nearest to `at` (by closest segment), and whether it is a *unique*
- *  nearest — no other wall ties for the minimum distance (within an epsilon). */
-function nearestWall(walls: readonly AttachableWall[], at: Point): { wall: AttachableWall; unique: boolean } | null {
-  const EPS = 1e-6;
-  let best: AttachableWall | null = null;
-  let bestDist = Infinity;
-  let ties = 0;
-  for (const w of walls) {
-    let d = Infinity;
-    for (const s of segmentsOfWall(w)) d = Math.min(d, distPointToSegment(at, s.a, s.b));
-    if (d < bestDist - EPS) {
-      bestDist = d;
-      best = w;
-      ties = 0;
-    } else if (Math.abs(d - bestDist) <= EPS) {
-      ties++;
+/** Keep ties between distinct feet, even on one polyline. Both sides of a
+ * shared vertex project to the same point, including at the closing seam. */
+function projectSegments(segs: readonly WallSegment[], at: Point) {
+  let best: Projection | undefined;
+  let total = 0;
+  for (const host of segs) {
+    const len = segmentLength(host);
+    const dist = distPointToWallSegment(at, host);
+    if (len > 0 && (!best || dist <= best.dist + JUNCTION_EPS)) {
+      const d = sub2(host.b, host.a);
+      const along = host.arc
+        ? len * arcParamAt(host.arc, at)
+        : Math.min(len, Math.max(0, dot2(sub2(at, host.a), d) / len));
+      const foot = segmentPointAlong(host, along);
+      if (!best || dist < best.dist - JUNCTION_EPS) {
+        // At a circle's centre the entire arc is equally near.
+        const unique = !host.arc || Math.hypot(at.x - host.arc.center.x, at.y - host.arc.center.y) > JUNCTION_EPS;
+        best = { host, dist, before: total, along, foot, unique };
+      } else if (Math.hypot(best.foot.x - foot.x, best.foot.y - foot.y) > JUNCTION_EPS) best.unique = false;
     }
+    total += len;
   }
-  if (!best) return null;
-  return { wall: best, unique: ties === 0 };
+  return best && { ...best, total };
 }
 
-/**
- * The fix for a `W_{DOOR,WINDOW,OPENING}_OFF_WALL` warning: rewrite the opening's
- * placement to the attachment form `on <nearestWallId> at <p>%`, where `p` is the
- * declared point projected onto that wall (so it lands *on* the wall by
- * construction). Rebuilds the whole element statement (the `at (x,y)` and trailing
- * `wall <ref>` clauses are not contiguous) over the node's own span, preserving id
- * / width / hinge / swing.
- *
- * `machine-applicable` when there is a single unambiguous nearest wall (a golden
- * test proves the applied edit compiles to a hosted opening); `maybe-incorrect`
- * when several walls tie for nearest (the guess may pick the wrong one). Returns
- * `null` when there is no wall to attach to or the node has no span.
- *
- * Also `null` when `at` is not two literal numbers: the percentage is one element's answer, and
- * written over `at (1500 + i*3000, 400)` it would stand every element of the loop on one point
- * (RM9.524). A literal `at` in a statement that draws several elements is the caller's to refuse
- * ({@link ownStatement}).
- */
+/** The same run coordinate for suggest's hand-picked spots. */
+export function projectPointOntoWall(wall: AttachableWall, at: Point): { pct: number; dist: number } {
+  const p = projectSegments(segmentsOfWall(wall), at);
+  return p ? { pct: ((p.before + p.along) / p.total) * 100, dist: p.dist } : { pct: 0, dist: Infinity };
+}
+
+/** Match the point form's id-or-category pin before comparing distances. */
+export function attachableWall<W extends AttachableWall>(walls: readonly W[], at: Point, ref?: string) {
+  if (!tryChargeAdvice(walls.length)) return null;
+  let best: (Projection & { wall: W; segs: WallSegment[]; total: number }) | undefined;
+  for (const wall of walls) {
+    if (wall.status === "demolish" || (ref && wall.id !== ref && wall.category !== ref)) continue;
+    if (!tryChargeAdvice(2 * wall.points.length)) return null;
+    const segs = segmentsOfWall(wall);
+    const p = projectSegments(segs, at);
+    if (!p) continue;
+    if (!best || p.dist < best.dist - JUNCTION_EPS) best = { ...p, wall, segs };
+    else if (Math.abs(p.dist - best.dist) <= JUNCTION_EPS) best.unique = false;
+  }
+  return best?.wall.id && best.wall._derived === undefined ? best : null;
+}
+
+/** A redundant vertex is no free end. Keep the original segment for walking
+ * printed positions and extend only the straight run used to test clearance. */
+function continuousHost(host: WallSegment, segs: readonly WallSegment[], closed: boolean): WallSegment {
+  if (host.arc) return host;
+  const d = sub2(host.b, host.a);
+  const end = (dir: 1 | -1) => {
+    let i = host.index;
+    for (let k = 1; k < segs.length; k++) {
+      const j = closed ? (i + dir + segs.length) % segs.length : i + dir;
+      const s = segs[j];
+      if (!s || s.arc) break;
+      const v = sub2(s.b, s.a);
+      if (!parallel(d, v) || dot2(d, v) <= 0) break;
+      i = j;
+    }
+    return segs[i]!;
+  };
+  return { ...host, a: end(-1).a, b: end(1).b };
+}
+
+// The attachment parser and reprint memo both depend on this module.
+interface OffWallTools {
+  percentOf: typeof import("./attach.js").percentOf;
+  reprint: typeof import("./elements/reprint.js").reprint;
+  canAttach: typeof import("./elements/reprint.js").canAttach;
+  defaultHead?: number;
+}
+
+/** Report now, but only propose a placement once later openings and earlier
+ * proposals are known. A shared statement or computed point keeps its hint. */
 export function offWallFix(
-  kind: OpeningKind,
+  ctx: ResolveCtx,
   node: OpeningLikeNode,
   at: Point,
-  walls: readonly AttachableWall[],
-): FixSuggestion[] | null {
-  if (!node.span || walls.length === 0 || !node.at || !isLiteralPoint(node.at)) return null;
-  const near = attachableWall(walls, at);
-  if (!near) return null;
-  const { pct } = projectPointOntoWall(near.wall, at);
-  const replacement = emitOpening(kind, node, { lead: { wall: near.wall.id, pct } });
-  return [
-    {
-      title: `attach the ${kind} to wall "${near.wall.id}" at ${numStr(pct)}%`,
-      applicability: near.unique ? "machine-applicable" : "maybe-incorrect",
-      fixId: `${kind}-off-wall`,
-      edits: [{ span: node.span, newText: replacement }],
-    },
-  ];
-}
-
-/** The wall nearest `at` when a statement can name it: `walls from rooms` gives its walls no id. */
-export function attachableWall(
-  walls: readonly AttachableWall[],
-  at: Point,
-): { wall: AttachableWall; unique: boolean } | null {
-  const near = nearestWall(walls, at);
-  return near?.wall.id && near.wall._derived === undefined ? near : null;
+  width: number,
+  diagnostic: Diagnostic,
+  tools: OffWallTools,
+): void {
+  if (!ctx.diagWithOpenings || !node.span || !tools.canAttach(ctx, node) || !(width > 0)) {
+    ctx.diag(diagnostic);
+    return;
+  }
+  const { walls, snapPt } = ctx;
+  const span = node.span;
+  ctx.diagWithOpenings(diagnostic, (openings) => {
+    const near = attachableWall(walls, at, node.wall);
+    if (!near) return;
+    const { wall, segs, host, before, along, total, unique } = near;
+    const { id } = wall;
+    const door = node.kind === "door";
+    const chord = node.kind !== "window";
+    const leaf = door ? { doorKind: node.doorKind, slide: node.slide } : {};
+    if (host.arc && leaf.doorKind && leaf.doorKind !== "hinged" && leaf.doorKind !== "double") return;
+    const half = halfOn(host, width, chord);
+    if (half === undefined || !tryChargeAdvice(3 * walls.length + 3 * openings.length + 2 * segs.length)) return;
+    // The printed `on id` must itself select just this wall.
+    if (walls.some((w) => w !== wall && w.status !== "demolish" && (w.id === id || w.category === id))) return;
+    const own = openings.find((o) => o.at === at);
+    const head = own && "_head" in own && typeof own._head === "number" ? own._head : tools.defaultHead;
+    if (head !== undefined && head > wall.height) return;
+    let points = 0;
+    for (const w of walls) points += w.points.length;
+    if (!tryChargeAdvice(10 * points + 2 * openings.length + 2 * id.length)) return;
+    const run = continuousHost(host, segs, wall.closed);
+    const others = openings.filter((o) => o !== own);
+    // A tied choice is review-only (including two walls meeting at the foot).
+    // The unattended edit must also keep the nib at every meeting wall.
+    const all = unique ? walls.flatMap((w) => segmentsOfWall(w)) : [];
+    const outs = keepOuts(run, all, openBoundaryIds(walls), door, others, panelOf({ ...leaf, width }), chord);
+    const fits = (p: Point) => {
+      const s = alongHost(run, p);
+      return s !== undefined && clearAt(s, half, outs);
+    };
+    if (!fits(near.foot)) return;
+    const distance = before + along;
+    const pct = Number(numStr((distance / total) * 100));
+    const mm = Number(numStr(distance));
+    // Walk the actual printed value as resolveAttachment will, then snap and
+    // settle it on the line. Never let rounding switch to another wall segment.
+    for (const lead of [
+      { wall: id, pct },
+      { wall: id, mm },
+    ]) {
+      const percent = lead.pct !== undefined;
+      const pos = percent ? tools.percentOf(total, pct) : mm;
+      if (pos < before || (before > 0 && pos === before) || pos > before + segmentLength(host)) continue;
+      const snapped = snapPt(segmentPointAlong(host, pos - before));
+      const landed = settledPoint(snapped, host, true) ?? snapped;
+      if (!fits(landed)) continue;
+      const fixes = tools.reprint<FixSuggestion[]>(
+        ctx,
+        node,
+        "off",
+        `${at.x},${at.y}`,
+        () => [
+          {
+            title: `attach the ${node.kind} to wall "${id}" at ${percent ? `${numStr(pct)}%` : numStr(mm)}`,
+            applicability: near.unique ? "machine-applicable" : "maybe-incorrect",
+            fixId: `${node.kind}-off-wall`,
+            edits: [{ span, newText: emitOpening(node.kind, node, { lead }) }],
+          },
+        ],
+        walls,
+      );
+      const stands: Standing = {
+        ...leaf,
+        host,
+        at: landed,
+        width,
+        ...(host.arc && chord ? { jambs: "parallel" } : {}),
+      };
+      return {
+        code: door ? "W_DOOR_OFF_WALL" : chord ? "W_OPENING_OFF_WALL" : "W_WINDOW_OFF_WALL",
+        fixes,
+        stands,
+      };
+    }
+    return undefined;
+  });
 }
 
 /**

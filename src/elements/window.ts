@@ -19,6 +19,7 @@ import { add, mul, nearestWallNote, normal, offCurve, segmentDirAt, wallFaceProb
 import type { WallSegment } from "../geometry.js";
 import {
   eatEnumValue,
+  percentOf,
   parseAttachTarget,
   placedBy,
   resolveOpeningLead,
@@ -708,19 +709,21 @@ export const windowEl: ElementDef = {
     notePointSnap(ctx, "Window", "at", at0, at, wordSpanOf(n.at!) ?? n.span);
     if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
       const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
-      ctx.diag({
-        severity: "warning",
-        message: `Window "${id}" does not lie on any wall`,
-        code: "W_WINDOW_OFF_WALL",
-        span: n.span,
-        relatedSpans: note ? [note] : undefined,
-        ...fixesFrom(
-          canAttach(ctx, n)
-            ? reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("window", n, at, ctx.walls), ctx.walls)
-            : null,
-        ),
-        ...offWallHint("window", ctx, n, at),
-      });
+      offWallFix(
+        ctx,
+        n,
+        at,
+        width,
+        {
+          severity: "warning",
+          message: `Window "${id}" does not lie on any wall`,
+          code: "W_WINDOW_OFF_WALL",
+          span: n.span,
+          relatedSpans: note ? [note] : undefined,
+          ...offWallHint("window", ctx, n, at),
+        },
+        { canAttach, reprint, percentOf, defaultHead: WINDOW_HEAD },
+      );
     }
     const host = ctx.hostSegment(at, n.wall);
     return {
@@ -749,8 +752,8 @@ export const windowEl: ElementDef = {
    * Its centre and width (see `door.measures`), plus how far it DRAWS from them — the wall
    * faces at t/2 and the sill nose at t/2 + `SILL_PROJECTION`·t off the centreline, the
    * horns `SILL_HORN`·t past each jamb — so the modelling-range check covers every drawn
-   * coordinate. `along + across` bounds any drawn point's offset from `at` on each axis at
-   * any wall angle. A window run to a corner has no horn there, and its sill's nose runs out by
+   * coordinate. Project the two extents separately on a straight host. A window run to a
+   * corner has no horn there, and its sill's nose runs out by
    * the other wall's thickness instead, so `along` reads the thicker of the two. (The cover's
    * pen-width overhang is a pen, held by `checkDrawnSizes`.)
    */
@@ -759,6 +762,12 @@ export const windowEl: ElementDef = {
     const t = w.host?.thickness ?? 0;
     const across = t / 2 + SILL_PROJECTION * t;
     const along = w.width / 2 + SILL_HORN * Math.max(t, w._corner?.other.thickness ?? 0);
+    if (w.host && !w.host.arc && !w._corner) {
+      const d = segmentDirAt(w.host, w.at);
+      const x = Math.abs(d.x) * along + Math.abs(d.y) * across;
+      const y = Math.abs(d.y) * along + Math.abs(d.x) * across;
+      return [w.at.x, w.at.y, w.width, across, along, w.at.x - x, w.at.x + x, w.at.y - y, w.at.y + y];
+    }
     let r = along + across;
     // On a curve the drawing stands on the centreline arc, which `at` may lie off by the distance
     // it was hosted from: an arc point `φ` round and `δ` across lies within `r·|φ| + |δ|` of the

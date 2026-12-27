@@ -78,9 +78,10 @@ const REACH: Record<string, string> = {
     ["door", "window", "opening"].map((kind) => [
       `W_${kind.toUpperCase()}_OFF_WALL|maybe-incorrect`,
       plan(
-        "  wall id=a partition thickness 100 { (0,0) (1000,0) }",
-        "  wall id=b partition thickness 100 { (1000,0) (1000,800) }",
-        `  ${kind} id=d at (600,400) width 900`,
+        // Leave room for both jambs on either wall. A projection past the end has no edit.
+        "  wall id=a partition thickness 100 { (0,0) (2000,0) }",
+        "  wall id=b partition thickness 100 { (2000,0) (2000,2000) }",
+        `  ${kind} id=d at (1000,1000) width 900`,
       ),
     ]),
   ),

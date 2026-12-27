@@ -22,9 +22,10 @@
  * Four laws, each pinned by the `test/finish*.test.ts` files / `test/fuzz.test.ts`:
  *
  *   1. **Fixpoint** — `finish(finish(s).source).source === finish(s).source`.
- *   2. **Never worse** — the result has no compile error and no diagnostic code (compile +
- *      lint under every profile, as a multiset, on each storey as well as over the plan) the
- *      input did not have, and no new hard furniture conflict. A statement that would break this is left out and reported in
+ *   2. **Never worse** — no compile error, no new hard furniture conflict and no increase
+ *      in a diagnostic code per storey or overall. ADR 0024 §6 excludes drafting codes and
+ *      checks the default and universal advisory profiles only. A statement that would
+ *      break this is left out and reported in
  *      `unresolved`; the sheet stage writes the rest (see {@link sheetStage}). Two codes are named
  *      instead of refused: `W_HOB_NO_LANDING` (`NAMED_NOT_GATED`, `src/furnish.ts`), in a kitchen
  *      where no layout the furnish stage tries stands a worktop each side of the hob; the kitchen
@@ -952,6 +953,7 @@ export function sheetStage(
   /** Each distinct candidate is measured once: at most {@link SHEET_MAX_CHECKS} of them. */
   const tried = new Map<string, Verdict>();
   const check = (edits: Edits): Verdict => {
+    if (edits.refusal) return { ok: false, why: edits.refusal, codes: [] };
     let out: string;
     try {
       out = edits.render();
@@ -1160,6 +1162,7 @@ const BLANK_OR_COMMENT = /^[ \t]*(#.*)?$/;
  * stage back, so a wrong guess costs a refusal, never a broken file.
  */
 class Edits {
+  refusal?: string;
   readonly changes: FinishChange[] = [];
   /** The edits `render` applied, against the original source. */
   ops: Array<[start: number, end: number, bytes: string]> = [];
@@ -1207,7 +1210,9 @@ class Edits {
       }
       const startsLine = t.line !== prevLine;
       if (startsLine && depth === 0 && indent === null) indent = this.indentAt(t.start);
-      const startsStatement = startsLine || t === body[0];
+      // A comment may wrap a setting. Never insert new lines between its tokens.
+      const continues = (s: Span | undefined) => s && s.start < t.start && t.end <= s.end;
+      const startsStatement = (startsLine || t === body[0]) && !continues(plan.paperSpan) && !continues(plan.scaleSpan);
       if (inRun && depth === 0 && startsStatement && !(t.type === "ident" && SETTING_WORDS.has(t.value))) {
         inRun = false;
       }
@@ -1272,14 +1277,33 @@ class Edits {
     return this.closing !== null && BLANK.test(this.source.slice(this.plan.bodyStart!, this.closing.at));
   }
 
-  replace(statement: FinishStatement, span: Span, text: string, reason: string): void {
+  replace(statement: "paper" | "scale", span: Span, replacement: string, reason: string): void {
+    // The change log describes the whole statement. Only its values may change:
+    // the lexer leaves comments, line endings and indentation in the gaps.
+    const from = this.source.slice(span.start, span.end);
+    const old = lex(from).tokens;
+    const next = lex(replacement).tokens;
+    const implicit = statement === "paper" && old.length === 3; // keyword, size, EOF
+    if (
+      old.length + Number(implicit) !== next.length ||
+      old[0]?.value !== statement ||
+      old.some((t, i) => t.type !== "eof" && t.type !== next[i]?.type)
+    ) {
+      this.refusal = `the ${statement} values could not be replaced without losing authored text`;
+      return;
+    }
+    const value = (i: number) => replacement.slice(next[i]!.start, next[i]!.end);
+    const last = statement === "scale" ? 3 : 2;
+    const first = old[1]!;
+    const text =
+      from.slice(0, first.start) + value(1) + (implicit ? " " : from.slice(first.end, old[last]!.start)) + value(last);
     this.spliced.push([span.start, span.end, text]);
     this.changes.push({
       stage: "sheet",
       kind: "replaced",
       statement,
       text,
-      from: this.source.slice(span.start, span.end),
+      from,
       span,
       reason,
     });

@@ -1,7 +1,7 @@
 /** off-wall opening fix (W_*_OFF_WALL → attachment form); opening width fix (E_*_WIDTH → has-placeholders); attach-position fix (E_ATTACH_POS_RANGE → machine-app… */
 
 import { describe, expect, it } from "vitest";
-import { applyFixes, compile, describe as describePlan, lint } from "../src/index.js";
+import { applyFixes, compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
 
 /**
  * Fix producers (T2c): the syntactic suggestions a compile attaches to specific
@@ -82,5 +82,126 @@ describe("attach-position fix (E_ATTACH_POS_RANGE → machine-applicable)", () =
     expect(compile(applied).diagnostics.filter((d) => d.severity === "error")).toHaveLength(0);
     const plain = new Set(lint(shell("")).map((d) => d.code));
     expect(lint(applied).filter((d) => !plain.has(d.code))).toEqual([]);
+  });
+});
+
+describe("safe off-wall placements (RM9.637)", () => {
+  const plan = (...lines: string[]) => ['plan "P" {', ...lines, "}"].join("\n");
+  const wall = "wall id=w exterior thickness 200 { (0,0) (5000,0) }";
+  const low = "wall id=p partition thickness 100 height 1800 { (0,1000) (5000,1000) }";
+  const arc = "wall id=w exterior thickness 100 { (0,0) arc (5000,0) radius 2500 cw }";
+  const door = "door at (2500,800) width 800";
+  const diag = (src: string) => {
+    const ds = compile(src, { noCache: true }).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual([expect.stringMatching(/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/)]);
+    return ds[0]!;
+  };
+  const paste = (src: string, placement: string, review = false) => {
+    const fixes = diag(src).fixes!;
+    expect(fixes).toHaveLength(1);
+    expect(fixes[0]!.applicability).toBe(review ? "maybe-incorrect" : "machine-applicable");
+    if (review) expect(applyFixes(src, fixes).output).toBe(src);
+    const { applied, output } = applyFixes(src, fixes, {
+      maxApplicability: review ? "maybe-incorrect" : "machine-applicable",
+    });
+    expect(applied).toHaveLength(1);
+    expect(output).toContain(placement);
+    expect(compile(output, { noCache: true }).diagnostics).toEqual([]);
+    expect(lint(output)).toEqual([]);
+    return output;
+  };
+
+  it.each(["door", "window", "opening"])("keeps a %s on the named wall or category", (kind) => {
+    const at = `${kind} at (2500,800) width 800 wall`;
+    for (const other of [low, low.replace(" height 1800", "")]) {
+      for (const ref of ["w", "exterior"]) {
+        paste(plan(wall, other, `${at} ${ref}`), `${kind} on w at 50% width 800`);
+      }
+    }
+    expect(diag(plan(wall, `${at} missing`)).fixes).toBeUndefined();
+    expect(diag(plan(wall.replace("5000", "500"), low, `${at} w`)).fixes).toBeUndefined();
+  });
+
+  it("keeps a parameterised width and reads the actual height on a short wall", () => {
+    const src = plan("let W = 800", wall, low, "door at (2500,800) width W wall p head 1600");
+    const patched = paste(src, "door on p at 50% width W head 1600");
+    const changed = patched.replace("W = 800", "W = 900");
+    expect(compile(changed).diagnostics).toEqual([]);
+    expect(lint(changed)).toEqual([]);
+    expect(resolvePlan(changed).ir!.elements.find((e) => e.kind === "door")).toMatchObject({ width: 900 });
+    const tooLow = compile(plan(wall, low, door + " wall p")).diagnostics;
+    expect(tooLow.map((d) => d.code)).toContain("E_OPENING_ABOVE_WALL");
+    expect(tooLow.find((d) => d.code === "W_DOOR_OFF_WALL")).toMatchObject({ code: "W_DOOR_OFF_WALL" });
+    expect(tooLow.find((d) => d.code === "W_DOOR_OFF_WALL")?.fixes).toBeUndefined();
+  });
+
+  it.each(["cw", "ccw"])("projects radially and counts the whole arc before a straight run (%s)", (dir) => {
+    const curve = arc.replace("cw", dir);
+    const sign = dir === "cw" ? -1 : 1;
+    const fixed = paste(plan(curve, `window at (1000,${1500 * sign}) width 800`), "window on w at 25% width 800");
+    const point = resolvePlan(fixed).ir!.elements.find((e) => e.kind === "window")!.at;
+    expect(point.x).toBeCloseTo(2500 - 2500 / Math.SQRT2, 6);
+    expect(point.y).toBeCloseTo((sign * 2500) / Math.SQRT2, 6);
+    const mixed = curve.replace(" }", " (10000,0) }");
+    // (2500π + 2500) / (2500π + 5000), rounded to three decimal places as a percentage.
+    paste(plan(mixed, "window at (7500,1500) width 800"), "window on w at 80.551% width 800");
+  });
+
+  it("uses the nearer straight run in preference to the curve's chord, and refuses a slide on the curve", () => {
+    const curve = "wall id=w exterior thickness 200 { (0,0) arc (4000,0) radius 2000 cw }";
+    const straight = "wall id=y partition thickness 100 { (0,-1000) (4000,-1000) }";
+    const slide = "door sliding at (2000,-400) width 900";
+    paste(plan(curve, straight, slide), "door sliding on y at 50% width 900");
+    const ds = compile(plan(curve, slide)).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "E_DOOR_KIND_CURVED"]);
+    expect(ds[0]!.fixes).toBeUndefined();
+  });
+
+  it("distinguishes equal feet on a ring from one shared vertex", () => {
+    const middle = "door at (2000,2000) width 900";
+    for (const points of ["(0,0) (4000,0) (4000,4000) (0,4000)", "(4000,0) (4000,4000) (0,4000) (0,0)"]) {
+      paste(plan(`wall id=w exterior thickness 100 { ${points} close }`, middle), "door on w at 12.5%", true);
+    }
+    paste(plan(wall.replace("(5000,0)", "(2500,0) (5000,0)"), door), "door on w at 50%");
+    paste(
+      plan(wall.replace("(5000,0)", "(4000,0) (4000,4000) (0,4000) close"), middle.replace("2000,2000", "2000,1200")),
+      "door on w at 12.5%",
+    );
+  });
+
+  it("checks both printed jambs and falls back to millimetres only when they fit", () => {
+    const at = (x: number) => `door at (${x},1000) width 900`;
+    const long = wall.replace("5000", "33554000");
+    paste(plan(long, at(450)), "door on w at 450 width 900");
+    paste(plan(long, at(33553550)), "door on w at 33553550 width 900");
+    paste(plan(wall, at(450)), "door on w at 9% width 900");
+    paste(plan(wall, at(4550)), "door on w at 91% width 900");
+    for (const x of [0, 449, 4551, 5000]) expect(diag(plan(wall, at(x))).fixes).toBeUndefined();
+  });
+
+  it.each(["door", "window", "opening"])("checks occupancy before and after a floating %s", (kind) => {
+    const floating = door.replace("door", kind);
+    const window = "window on w at 50% width 800";
+    for (const lines of [
+      [floating, window],
+      [window, floating],
+    ]) {
+      const src = plan(wall, ...lines);
+      expect(diag(src).fixes).toBeUndefined();
+      paste(src.replace("50%", "20%"), `${kind} on w at 50% width 800`);
+    }
+  });
+
+  it("reserves a proposed spot for one edit only", () => {
+    const src = plan(wall, door, "window at (2500,1600) width 800");
+    const ds = compile(src).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "W_WINDOW_OFF_WALL"]);
+    const applied = applyFixes(
+      src,
+      ds.flatMap((d) => d.fixes ?? []),
+    );
+    expect(applied.applied).toHaveLength(1);
+    expect(diag(applied.output).fixes).toBeUndefined();
+    expect(lint(applied.output)).toEqual([]);
   });
 });
