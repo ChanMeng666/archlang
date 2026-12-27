@@ -479,11 +479,12 @@ const unmeasuredKey = (keeps: KeepMeasures | undefined): string => (keeps ? "" :
  * `W_TERRAIN_MISSES_PLAN` is withheld only for a resolve error. A caller holding parse errors
  * (`compile()`, `resolvePlan()`) drops it itself, by `withoutTerrainMissOnError` (`src/terrain-diagnostics.ts`).
  *
- * `site` is the reader of the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038),
+ * `site` reads the plan's site keeps and terrain (`siteKeepReader`, `src/keep-site.ts`; ADR 0038),
  * handed in so that a build entry which never names it does not carry it. Every entry of the
  * package passes it (`resolveAll`, `src/resolve-full.ts`); with `undefined` a site keep is read by
  * nothing and its row says so (`evaluateSiteKeeps`, `src/keep.ts`). It is part of the memo's key only
- * for a plan whose site keeps were read (`memoisedBySiteKeeps`): any other plan has one resolution, the same object.
+ * for a plan whose site keeps or terrain were read (`memoisedBySiteKeeps`). Without it the playground
+ * draws a provisional preview and flags any unchecked terrain.
  *
  * `keeps` is `KEEP_MEASURES` (`src/keep-measure.ts`), what measures every other keep, handed in for the same
  * reason: with none, each keep's row says it was not measured, and the memo's key says so too.

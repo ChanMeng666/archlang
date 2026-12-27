@@ -9,8 +9,7 @@
  * Whether `source` may hold a site keep: the words `keep` and `site`, anywhere. Every such
  * statement has both (the first may have a number written against it), whatever stands between them (a comment and a line break may), and neither
  * an `import` nor a component can bring one in (a keep in a component is refused where it is
- * written). A source that has
- * them elsewhere (any keep beside a `site` block) loads the chunk for nothing and draws the same.
+ * written). These words elsewhere (any keep beside a `site` block) can also load the reader.
  */
 export const writesSiteKeep = (source: string): boolean => /(?:\b|\d)keep\b/.test(source) && /\bsite\b/.test(source);
 

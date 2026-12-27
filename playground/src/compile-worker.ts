@@ -35,7 +35,14 @@
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary, Statement } from "archlang";
 import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
 import { KEEP_MEASURES } from "./keep-measures-core.js";
-import { SITE_KEEPS_WAIT_MS, SITE_KEEPS_KEY, type SiteKeepReader, siteKeepsNow, soon, terrainUnchecked } from "./site-keeps.js";
+import {
+  SITE_KEEPS_WAIT_MS,
+  SITE_KEEPS_KEY,
+  type SiteKeepReader,
+  siteKeepsNow,
+  soon,
+  terrainUnchecked,
+} from "./site-keeps.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
 // it is neither in the compiler chunk (card EB.2, src/compile-path.ts) nor on the first use's path
@@ -409,8 +416,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   if (req.lintProfile !== null && !lintDoor.value)
     throw new Error("runCompileJob: lint has not loaded; await loadLint() first");
   const opts = compileOptionsFor(req);
-  // The reader of `keep site …`, once loaded (site-keeps.ts); a source with none compiles the same
-  // with or without it.
+  // The reader checks both site keeps and terrain, once loaded (site-keeps.ts).
   const site = siteKeepsNow();
   const { svg, errors, diagnostics, pages, ast, scene } = compile(
     req.source,

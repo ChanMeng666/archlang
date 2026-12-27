@@ -1,6 +1,7 @@
 /**
  * Only a keep or a brief needs joined wall bodies. The drawing reads raw faces
- * from the same scan, without loading the join index (RM9.662).
+ * from the same scan, without loading the join index (RM9.662). The step meter
+ * pays for sorting the runs, searching the index and visiting each join.
  */
 import { chargeSteps } from "./expr.js";
 import type { RRoom, ResolvedPlan } from "./ir.js";

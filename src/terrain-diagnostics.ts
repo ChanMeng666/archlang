@@ -1,7 +1,8 @@
 /**
  * Storey datum advice and the diagnostic filter shared by compile and analysis.
  * These apply even without a survey. The triangle checks and ground readings load with
- * the site reader in the playground (RM9.662).
+ * the site reader in the playground (RM9.662). The step meter pays for the
+ * datum warning before it is built.
  */
 import type { SiteDatum, SiteTerrain } from "./ast.js";
 import type { Diagnostic } from "./diagnostics.js";

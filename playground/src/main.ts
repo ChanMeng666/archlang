@@ -1301,7 +1301,8 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // Something it depends on changed on the way (the Checks tab left): it lands as things are now, so
   // it is not what the request, asked again, would show.
   const asAsked = key === renderKey(source, knobMoving);
-  onScreen = knobMoving || unread.length > 0 || result.terrainUnchecked || !asAsked ? undefined : { key, seq: req.seq, ok };
+  onScreen =
+    knobMoving || unread.length > 0 || result.terrainUnchecked || !asAsked ? undefined : { key, seq: req.seq, ok };
   // In the order they were made, so what each does next happens in that order too.
   while (renderWaiters.length > 0 && renderWaiters[0]!.seq <= req.seq)
     renderWaiters.shift()!.resolve({ ok, seq: req.seq });
