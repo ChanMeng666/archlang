@@ -406,7 +406,10 @@ export function resolvedToJson(
     // Let that clause derive both the footprint and the turn again. An explicit
     // zero size is invalid, and a turn without dimensions cannot unswap a size.
     const defaulted = (a?.mode === "against" || a?.mode === "against-edge") && zeroSide(f);
-    const turned = f._rotateSpan && f._rotateSpan.start !== f._rotateSpan.end;
+    // A written zero can override an anchor in the root or a local component body.
+    // A flattened instance has plan coordinates. Its local turn can cancel against
+    // the frame, so its source span says nothing about a zero in plan coordinates.
+    const turned = f._instance === undefined && f._rotateSpan && f._rotateSpan.start !== f._rotateSpan.end;
     return {
       category: f.category,
       id: f.id,
