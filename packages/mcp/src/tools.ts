@@ -2102,21 +2102,24 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Format a plan canonically",
       annotations: { ...TOOL_ANNOTATIONS, title: "Format a plan canonically" },
       description:
-        "Return `source` in the language's one canonical layout (indentation, line width 80, comments kept, every number written as the author wrote it), so the text compiles to the same plan. Nothing is written anywhere: take `formatted` and write it yourself. Returns the same JSON as the CLI's `fmt --json`: { ok, parsed, changed, formatted, output_hash, diagnostics? }; `changed` is false when `source` was already canonical, and `output_hash` is the SHA-256 of `formatted`. " +
-        "Use it to tidy a plan before you keep it; `repair`, `fix` and `finish` rewrite a plan's content, `fmt` only its layout. " +
+        "Format `source` in the canonical layout (indentation, line width 80, comments kept, every number written as the author wrote it). Nothing is written. The JSON matches the CLI's `fmt --json` report. Use `formatted` for the text, `changed` to see whether it differs from `source`, and `output_hash` for its SHA-256. " +
+        "Use it to tidy a plan before you keep it. Use `repair`, `fix` or `finish` to change its content. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'A source with a parse error is refused, never rewritten: `ok:false`, `parsed:false`, `error_kind` "source", `formatted` is `source` unchanged and `diagnostics` holds the parse errors (the CLI exits 2). The same call returns the same result, so edit the plan before calling again.',
+        'On refusal, `ok` and `parsed` are false, `error_kind` is "source", `formatted` holds the unchanged input and `diagnostics` explains why. The `refusal` field is "parse" for invalid input or "readback" when formatting would change how the plan is read. Older compilers may omit this field.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
     hashingGuarded(async ({ source }) => {
       const formatChecked = formatCheckedSource;
       if (!formatChecked) return failed("environment", { error: PARSE_NEEDS_NEWER_CORE, diagnostics: [] });
-      const { formatted, parsed, diagnostics } = formatChecked(source);
+      const result = formatChecked(source);
+      const { formatted, parsed, diagnostics } = result;
       const body = {
         parsed,
         changed: formatted !== source,
         formatted,
         output_hash: await sha256Hex(formatted),
+        // Older cores can report diagnostics without a refusal reason.
+        ...(!parsed && "refusal" in result ? { refusal: result.refusal } : {}),
         ...(parsed ? {} : { diagnostics: toJson(source, diagnostics) }),
       };
       return parsed ? json({ ok: true, ...body }) : failed("source", body);
