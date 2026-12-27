@@ -51,7 +51,11 @@ export function compileDrawing(
  * no `captions` at all.
  */
 export const unspoken = (opts: CompileOptions, captions: Captions | undefined): string =>
-  opts.accessible && !captions ? "uncaptioned" : (opts.accessible || opts.annotate) && !captions?.dims ? "unspoken" : "";
+  opts.accessible && !captions
+    ? "uncaptioned"
+    : (opts.accessible || opts.annotate) && !captions?.dims
+      ? "unspoken"
+      : "";
 
 /** `opts` without what a playground chunk cannot draw: the error card, the axonometric, a plugin's elements and the overlays in `without`. */
 export function chunkOptions(

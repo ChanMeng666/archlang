@@ -3,7 +3,7 @@ import { describe as suite, expect, it } from "vitest";
 import { compileDrawing } from "../src/compile-path.js";
 import { captionsIn, compileWithWalks } from "../src/describe-path.js";
 import { captionsIn as plainCaptions } from "../src/describe/caption.js";
-import { compile, describe, diagnosticOverprint, lint } from "../src/index.js";
+import { compile, describe, diagnosticOverprint, diagnosticToJson, lint } from "../src/index.js";
 import { KEEP_MEASURES } from "../src/keep-measure.js";
 import { descOf } from "./helpers/spoken-caption.js";
 
@@ -45,8 +45,12 @@ suite("a section mark across two dimensions and a desk in a doorway", () => {
     expect(describe(dense).sections?.map((s) => s.id)).toEqual(["CutKey"]);
     for (const [i, d] of marks.entries()) {
       expect(d.span).toEqual({ start: 250, end: 300 });
-      expect(d.hints?.[0]).toContain("Lengthen section CutKey");
-      expect(diagnosticOverprint(d)).toEqual({
+      const json = diagnosticToJson(dense, d, { overprint: diagnosticOverprint });
+      expect(json.span).toEqual([250, 300]);
+      expect(json.fix).toContain("lengthen the section");
+      expect(json.hints?.[0]).toContain("Lengthen section CutKey");
+      expect(json.fixes).toBeUndefined();
+      expect(json.overprint).toEqual({
         subject: { kind: i < 2 ? "dim-chain" : "dim-line", text: i % 2 ? "3200" : "3000" },
         over: [{ kind: "section-mark", id: "CutKey" }],
       });
