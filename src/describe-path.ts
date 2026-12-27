@@ -14,8 +14,8 @@
  * `compileWithWalks` is the compile the page's Paths layer runs (`src/compile-walks.ts`): it draws the walks
  * `describe()` measures, so its drawer sits beside them and off the embed page's path.
  *
- * `captionsIn` writes the caption of an accessible drawing (RM9.510): the page hands `captionsIn()` to its compile
- * when the a11y switch is on, and the embed page, which has no such switch, loads none of it.
+ * `captionsIn()` supplies the spoken caption and dimension labels for the accessibility switch.
+ * The embed page has no such switch and loads none of these words.
  *
  * `describeWithoutClearHeights` is `describe()` without the readers of its opt-in `symmetry`, `syntax`,
  * `depends`, `clearances`, `quantities`, `stairs`, `headroom`, `woflv`, `walls`, `provenance` and `egress` facts and net floor rings, which no page of the playground asks for; the door serves
@@ -23,6 +23,5 @@
  * tarball (`files` in package.json). Nothing changes for a consumer of `dist/index.js`, which exports
  * the same values from the same code.
  */
-export { compileWithWalks } from "./compile-walks.js";
-export { captionsIn } from "./describe/caption.js";
+export { compileWithWalks, playgroundCaptions as captionsIn } from "./compile-walks.js";
 export { describeLevel, describeWithoutClearHeights } from "./describe.js";

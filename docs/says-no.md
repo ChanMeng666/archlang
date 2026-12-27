@@ -396,7 +396,7 @@ archlang validate plan.arch --json
   "diagnostics": [
     {
       "code": "W_KEEP_VIOLATED",
-      "message": "This keep holds the left edge of \"Living\" at x 100; it is at x 0, 100 mm left of that. A keep moves nothing.",
+      "message": "This keep holds the left edge of \"Living\" at x 100; it is at x 0, 100 mm left of that. This check leaves the layout unchanged.",
       "line": 7,
       "col": 3
     }

@@ -13,8 +13,7 @@
  * `compileWithWalks` is `compiler.ts`'s `compile` with the `circulation` overlay, for the Paths layer: its
  * drawer reads the walks `describe()` measures, so it is in this chunk and not on the embed page's path.
  *
- * `captions` write the `<desc>` of a drawing made with the a11y switch on (RM9.510): `describe()`'s caption, which
- * no other drawing prints.
+ * `captions` give the accessible preview its spoken `<desc>` and the units of its automatic dimensions.
  *
  * Its `describe` is the core's `describeWithoutClearHeights`: `describe()` without the readers of the
  * opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom`, `woflv`, `walls`, `provenance` and `egress` facts and net floor rings, which no page asks for (its option

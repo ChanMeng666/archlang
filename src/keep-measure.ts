@@ -42,6 +42,7 @@ import {
   type KeepResult,
   noteKeepIds,
   FORM_WORDS,
+  KEEP_LAYOUT_NOTE,
   keepGradeOf,
   clearSpan,
   type StackedStorey,
@@ -64,8 +65,6 @@ function diffH(a: { raw: number; centre: boolean }, b: { raw: number; centre: bo
 }
 /** A half-lattice count in mm, exact. */
 const mmText = (h: number): string => fmtHalfLattice(h);
-
-const MESSAGE_TAIL = " A keep moves nothing.";
 
 /**
  * Where each element a broken keep names was placed (AF7), as related spans of its
@@ -856,8 +855,8 @@ function measureAlign(
     const abs = mmText(Math.abs(worst.h));
     out.message =
       node.form === "on-axis"
-        ? `This keep holds ${wl.phrase} on ${first.phrase}; ${wl.that} is ${abs} mm ${sideWord(first.vertical, worst.h)} the axis.${MESSAGE_TAIL}`
-        : `This keep holds ${listWords(lines.map((l) => l.phrase))} on one line; ${wl.that} is ${abs} mm ${sideWord(first.vertical, worst.h)} ${first.phrase}.${MESSAGE_TAIL}`;
+        ? `This keep holds ${wl.phrase} on ${first.phrase}; ${wl.that} is ${abs} mm ${sideWord(first.vertical, worst.h)} the axis.${KEEP_LAYOUT_NOTE}`
+        : `This keep holds ${listWords(lines.map((l) => l.phrase))} on one line; ${wl.that} is ${abs} mm ${sideWord(first.vertical, worst.h)} ${first.phrase}.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
       `The keep names ${codeList(lines.map((l) => l.text))}; residual ${mmText(worst.h)} mm on ${onWord(first)} (${signWord(first.vertical)}): \`${wl.text}\` at ${mmText(wl.h)}, \`${first.text}\` at ${mmText(first.h)}.`,
       NOTHING_MOVED(wl.text),
@@ -880,7 +879,7 @@ function measureFixed(
   const a = wayOf(l);
   const out: Measured = { holds: h === 0, h, axis: a };
   if (h !== 0) {
-    out.message = `This keep holds ${l.phrase} at ${a} ${mmText(want)}; it is at ${a} ${mmText(l.h)}, ${mmText(Math.abs(h))} mm ${sideWord(l.vertical, h)} that.${MESSAGE_TAIL}`;
+    out.message = `This keep holds ${l.phrase} at ${a} ${mmText(want)}; it is at ${a} ${mmText(l.h)}, ${mmText(Math.abs(h))} mm ${sideWord(l.vertical, h)} that.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
       `The keep names \`${l.text}\`; residual ${mmText(h)} mm on ${a} (${signWord(l.vertical)}): \`${l.text}\` at ${mmText(l.h)}, the keep says ${mmText(want)}.`,
       NOTHING_MOVED(l.text),
@@ -917,7 +916,7 @@ function measureEqual(
   if (!holds) {
     const we = ext.find((e) => e.text === worst.target)!;
     const more = node.measure === "width" ? (worst.h > 0 ? "wider" : "narrower") : worst.h > 0 ? "deeper" : "shallower";
-    out.message = `This keep holds the ${node.measure}s of ${listWords(ext.map((e) => e.phrase))} equal; ${we.phrase} is ${mmText(Math.abs(worst.h))} mm ${more} than ${first.phrase}.${MESSAGE_TAIL}`;
+    out.message = `This keep holds the ${node.measure}s of ${listWords(ext.map((e) => e.phrase))} equal; ${we.phrase} is ${mmText(Math.abs(worst.h))} mm ${more} than ${first.phrase}.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
       `The keep names ${codeList(ext.map((e) => e.text))}; residual ${mmText(worst.h)} mm (+ is ${node.measure === "width" ? "wider" : "deeper"}): \`${we.text}\` ${mmText(we.h)}, \`${first.text}\` ${mmText(first.h)}.`,
       NOTHING_MOVED(we.text),
@@ -978,7 +977,7 @@ function measureOffset(
     const stated =
       want === 0 ? `on ${d.phrase}` : `${mmText(Math.abs(want))} mm ${sideWord(d.vertical, want)} ${d.phrase}`;
     const dir = d.vertical ? (h > 0 ? "further right" : "further left") : h > 0 ? "lower" : "higher";
-    out.message = `This keep holds ${x.phrase} ${stated}; it stands ${mmText(Math.abs(h))} mm ${dir} than that.${MESSAGE_TAIL}`;
+    out.message = `This keep holds ${x.phrase} ${stated}; it stands ${mmText(Math.abs(h))} mm ${dir} than that.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
       `The keep names \`${x.text}\` and \`${d.text}\`; residual ${mmText(h)} mm on ${onWord(d)} (${signWord(d.vertical)}): \`${x.text}\` at ${mmText(x.h)}, \`${d.text}\` at ${mmText(d.h)}, the keep says ${mmText(want)} apart.`,
       NOTHING_MOVED(x.text),
@@ -1047,7 +1046,7 @@ function measureMinClear(
       said.push(`${fmt3(why.ends_in_curved_or_oblique)} ending in a curved or oblique wall, which carries no run`);
     if (why.curved) said.push(`${fmt3(why.curved)} curved`);
     if (why.oblique) said.push(`${fmt3(why.oblique)} oblique`);
-    out.message = `This keep holds a clear span of at least ${mmText(want)} mm in ${roomPhrase(ix, r)}; its clear span is ${mmText(clear)} mm, ${mmText(-h)} mm short.${MESSAGE_TAIL}`;
+    out.message = `This keep holds a clear span of at least ${mmText(want)} mm in ${roomPhrase(ix, r)}; its clear span is ${mmText(clear)} mm, ${mmText(-h)} mm short.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
       `The keep names \`${ref.id}\`; residual ${mmText(h)} mm (+ is margin): clear ${mmText(alongX)} mm across x and ${mmText(alongY)} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
       `Nothing was moved: the walls and \`${ref.id}\` stand where their own statements put them.`,
@@ -1248,7 +1247,7 @@ export function evaluateStacked(
       const vertical = worst.edge === "left" || worst.edge === "right";
       const phrase = nameOn(storeys.find((x) => x.level === first.level)!, first.el);
       const lvText = (l: number): string => fmt3(l);
-      res.message = `This keep holds ${phrase} on levels ${listWords(levels.map(lvText))} with one footprint; on level ${lvText(worst.level!)} its ${worst.edge} edge is ${mmText(Math.abs(worst.h))} mm ${sideWord(vertical, worst.h)} where it is on level ${lvText(first.level)}.${MESSAGE_TAIL}`;
+      res.message = `This keep holds ${phrase} on levels ${listWords(levels.map(lvText))} with one footprint; on level ${lvText(worst.level!)} its ${worst.edge} edge is ${mmText(Math.abs(worst.h))} mm ${sideWord(vertical, worst.h)} where it is on level ${lvText(first.level)}.${KEEP_LAYOUT_NOTE}`;
       res.hints = [
         `The keep names \`${target.id}\` on levels ${levels.map(lvText).join(", ")}; residual ${mmText(worst.h)} mm on ${axisWord(vertical)} (${signWord(vertical)}): its ${worst.edge} edge at ${mmText(rects.find((r) => r.level === worst.level)!.e[worst.edge!])} on level ${lvText(worst.level!)}, ${mmText(first.e[worst.edge!])} on level ${lvText(first.level)}.`,
         `Nothing was moved: each storey's \`${target.id}\` stands where its own statement puts it.`,

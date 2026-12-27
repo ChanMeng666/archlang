@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A failed `keep` now explains that the check leaves the layout unchanged. Overlap warnings
+  name the affected dimension in millimetres. With accessibility on, the playground describes
+  unnamed rooms and entrances in words and labels automatic dimensions with their units,
+  including on the Paths layer.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

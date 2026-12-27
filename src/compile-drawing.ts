@@ -33,6 +33,9 @@ export function compileDrawing(
   captions?: Captions,
   keeps?: KeepMeasures,
 ): CompileResult {
+  // The playground annotates every preview for click-to-source. Only its accessible SVG
+  // needs spoken dimensions, even after the describe chunk has loaded.
+  if (!opts.accessible) captions = undefined;
   return memoised(
     source,
     chunkOptions(opts, ["circulation", "headroom", "woflv"]),
@@ -48,7 +51,7 @@ export function compileDrawing(
  * no `captions` at all.
  */
 export const unspoken = (opts: CompileOptions, captions: Captions | undefined): string =>
-  opts.accessible && !captions ? "uncaptioned" : opts.accessible || opts.annotate ? "unspoken" : "";
+  opts.accessible && !captions ? "uncaptioned" : (opts.accessible || opts.annotate) && !captions?.dims ? "unspoken" : "";
 
 /** `opts` without what a playground chunk cannot draw: the error card, the axonometric, a plugin's elements and the overlays in `without`. */
 export function chunkOptions(

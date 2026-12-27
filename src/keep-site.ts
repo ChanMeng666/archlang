@@ -67,7 +67,14 @@ import { type EdgeLoop, loopArea, loopWinding } from "./geometry/band.js";
 import { LABEL_GRID, polygonLabelPoint } from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
 import type { RRoom, RWall } from "./ir.js";
-import { keepFormWord, keepGradeOf, halfOf as keepHalfOf, type KeepResult, type SiteKeepReader } from "./keep.js";
+import {
+  keepFormWord,
+  keepGradeOf,
+  halfOf as keepHalfOf,
+  KEEP_LAYOUT_NOTE,
+  type KeepResult,
+  type SiteKeepReader,
+} from "./keep.js";
 import { fmt3, fmt6, fmtHalfLattice } from "./num-format.js";
 import { fmtMillionths, fmtMillionthsPercent } from "./num-format-ratio.js";
 
@@ -80,7 +87,6 @@ const MAX_OPEN_NAMED = 6;
 /** No corner table: every end is read as drawn square. */
 const NO_DRAWN_ENDS: DrawnEnds = new Map();
 
-const MESSAGE_TAIL = " A keep moves nothing.";
 const mmText = (h: number): string => fmtHalfLattice(h);
 /** A count of 0.000001 as a percentage, exact. */
 const pctText = (q: number): string => `${fmtMillionthsPercent(q)}%`;
@@ -454,7 +460,7 @@ export const siteKeepReader: SiteKeepReader = (storeys, frame, ring) => {
           : res.outsideLot
             ? outsideText
             : `This keep could not be checked: ${why}.`
-      }${MESSAGE_TAIL}`;
+      }${KEEP_LAYOUT_NOTE}`;
       if ((broken !== undefined || res.outsideLot) && unknown.length > 0)
         hints.push(`Not everything could be measured: ${why}.`);
       if (open.length > 0)
