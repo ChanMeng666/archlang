@@ -21,9 +21,13 @@
 # and `w_court_w` reports `"facing": "east"`, `w_court_e` reports `"facing": "west"` —
 # each looking ACROSS the courtyard, which is what someone standing at them sees.
 #
-# ZONES. Each `zone` groups rooms into a wing. Removing the zones leaves the rooms
-# in place but removes the subtotals from the room schedule. To see the areas by
-# wing, use `arch describe --json --select zones` or `--zone private` for one wing.
+# ZONES. The room schedule groups rooms by wing — `zone living "Living wing" { … }`,
+# `zone private "Private wing" { … }` and `zone service "Service wing" { … }`. Remove all
+# the `zone` wrappers and the rooms stay in the same place, but the room schedule loses
+# its subtotals. To see the rooms and floor area of each wing, use `--select zones`.
+# To see the rooms and floor area of the private wing by itself, use `--zone private`:
+#   arch describe examples/courtyard-house.arch --json --select zones
+#   arch describe examples/courtyard-house.arch --json --zone private
 #
 # The gallery is one POLYGON room, not three rectangles: a U wrapping the courtyard on
 # west, south and east. Written as three rooms it would need three openings between
