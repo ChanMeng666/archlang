@@ -81,8 +81,8 @@ export const LANGUAGE_ENTRIES = defineEntries({
   ),
   E_DOTTED_DECL: e(
     "A dotted name cannot be declared.",
-    "A dotted name like `west.main` addresses an element INSIDE a `place`d instance. The namespace belongs to the `place`, so a dotted name is only ever a reference — it can never be declared with `id=`, `let`, `as`, or `for`.",
-    "Declare the short name and address it from outside as `<instance>.<name>`.",
+    "A dotted name like `west.main` refers to an element in a placed instance. Declarations with `id=`, `let`, `as`, `for` or `zone` and component and function parameters need plain names.",
+    "Use a plain name. The parser suggests `main` for `west.main` and `axis_3` for `axis.3`.",
     "room id=main at (0,0) size 3000x3000   # then, in the plan: furniture bed in west.main centered",
   ),
   E_IMPERIAL_FORM: e(
@@ -140,8 +140,8 @@ export const LANGUAGE_ENTRIES = defineEntries({
   ),
   E_REDEF: e(
     "Name already defined in this scope.",
-    "A `let` re-declares a name already bound in the same scope.",
-    "Rename one binding, or use `NAME = …` to reassign instead of redeclaring.",
+    "A `let` repeats a binding in the same scope, or a component or function repeats a parameter name other than `_`.",
+    "Rename the duplicate parameter or binding. To update a binding, use `NAME = …`.",
     "let x = 1\nlet x = 2   # error: redefinition",
     "let x = 1\nlet y = 2   # fixed: a new name",
   ),

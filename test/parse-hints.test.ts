@@ -5,7 +5,9 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, describe as describePlan, makeVirtualWorld } from "../src/index.js";
+import { SITE_FIELDS } from "../src/ast.js";
+import { parse } from "../src/parser.js";
 
 const plan = (body: string) => `plan "t" {\n${body}\n}\n`;
 const parseErrors = (src: string) => compile(src).diagnostics.filter((d) => d.code === "E_PARSE");
@@ -274,4 +276,95 @@ describe("`id <name>` without the `=`", () => {
       for (const d of errs) expect(d.message, body).not.toContain("after `id`");
     }
   });
+});
+
+describe("declaration names and parameter scopes (RM9.632)", () => {
+  const world = makeVirtualWorld({ "unit.arch": 'plan "U" {component C() {room id=r at (0,0) size 2000x3000}}' });
+  it.each([
+    'import "unit.arch": C as west.main\nwest.main()',
+    "zone west.main {room at (0,0) size 2000x3000}",
+    "component C(west.main) {room at (0,0) size west.main x 3000}\nC(2000)",
+    "let f(west.main) = west.main\nroom at (0,0) size f(2000) x 3000",
+  ])("rejects the declaration, with its own range, in %s", (body) => {
+    const src = plan(body);
+    const start = src.indexOf("west.main");
+    expect(parse(src).diagnostics).toMatchObject([
+      { code: "E_DOTTED_DECL", span: { start, end: start + "west.main".length } },
+    ]);
+    expect(compile(src, { world }).diagnostics.map((d) => d.code)).toContain("E_DOTTED_DECL");
+    const plain = src.replaceAll("west.main", "main");
+    expect(compile(plain, { world }).diagnostics).toEqual([]);
+    expect(describePlan(plain, { world }).rooms[0]?.bbox.w).toBe(2000);
+  });
+
+  it("allows a short import alias and a placed room reference", () => {
+    const src = plan(
+      'import "unit.arch": C as main\nplace main() as w at (0,0)\nroom id=b right-of w.r size 2000x3000',
+    );
+    expect(compile(src, { world }).diagnostics).toEqual([]);
+    expect(describePlan(src, { world }).rooms).toMatchObject([{ id: "w.r" }, { id: "b", bbox: { x: 2000 } }]);
+  });
+
+  it.each([
+    ["axis.3", "axis_3"],
+    ["axis.20", "axis_20"],
+    ["west.main", "main"],
+  ])("recovers and recompiles with the actual suggestion for %s", (bad, good) => {
+    const src = plan(`room id=${bad} at (0,0) size 3000x3000`);
+    const { plan: ast, diagnostics } = parse(src);
+    expect(diagnostics).toMatchObject([{ code: "E_DOTTED_DECL" }]);
+    const { hints, span } = diagnostics[0]!;
+    expect(hints).toEqual([`declare it as "${good}" and address it from outside as "<instance>.${good}"`]);
+    expect(ast?.body[0]?.id).toBe(good);
+    const name = hints![0]!.split('"')[1]!;
+    const fixed = src.slice(0, span!.start) + name + src.slice(span!.end);
+    expect(compile(fixed).diagnostics).toEqual([]);
+    expect(describePlan(fixed).rooms[0]?.id).toBe(good);
+  });
+
+  it.each([
+    "component c(w,w) { room at (0,0) size w x 1000 }\nplace c(1000,2000) as a at (0,0)",
+    "let f(w,w) = w\nroom at (0,0) size f(1000,2000) x 1000",
+  ])("rejects the second parameter even for equal arguments in %s", (body) => {
+    for (const width of [1000, 2000]) {
+      const src = plan(body.replace("1000,2000", `1000,${width}`));
+      const start = src.indexOf(",w") + 1;
+      expect(parse(src).diagnostics).toMatchObject([
+        { code: "E_REDEF", message: expect.stringContaining('"w"'), span: { start, end: start + 1 } },
+      ]);
+      expect(compile(src).diagnostics.map((d) => d.code)).toContain("E_REDEF");
+      expect(compile(src.replace("w,w", "w,v")).diagnostics).toEqual([]);
+    }
+  });
+
+  it("allows nested zones and repeated placeholders in both lists", () => {
+    const src = plan(
+      "let f(_, _) = 2000\ncomponent c(_, _) {room at (0,0) size f(1,2) x 3000}\nzone west {zone main {c(1,2)}}",
+    );
+    expect(compile(src).errors).toEqual([]);
+    expect(describePlan(src).rooms[0]?.bbox.w).toBe(2000);
+  });
+
+  it("bounds the repeated name in the message while spanning the whole token", () => {
+    const name = "width" + "a".repeat(60000);
+    const src = plan(`let f(${name}, ${name}) = 1`);
+    const start = src.lastIndexOf(name);
+    const { diagnostics } = parse(src);
+    expect(diagnostics).toMatchObject([{ code: "E_REDEF", span: { start, end: start + name.length } }]);
+    expect(diagnostics[0]!.message).toContain(name.slice(0, 48) + "…");
+    expect(diagnostics[0]!.message.length).toBeLessThan(120);
+  });
+
+  it("each parameter list may shadow an outer let", () => {
+    const src = plan("let w = 1\nlet f(w) = w\ncomponent c(w) {room at (0,0) size f(w) x 3000}\nc(2000)");
+    expect(compile(src).diagnostics).toEqual([]);
+    expect(describePlan(src).rooms[0]?.bbox.w).toBe(2000);
+  });
+});
+
+it("lists all site fields for an empty block and accepts terrain alone (RM9.632)", () => {
+  const errors = parse(plan("site {}")).diagnostics;
+  expect(errors).toMatchObject([{ code: "E_SITE_NO_STREET" }]);
+  for (const field of SITE_FIELDS) expect(errors[0]!.message).toContain(`\`${field}\``);
+  expect(compile(plan("site {terrain {tri (0,0,0) (1,0,0) (0,1,0)}}")).errors).toEqual([]);
 });
