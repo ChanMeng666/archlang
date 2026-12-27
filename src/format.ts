@@ -192,10 +192,10 @@ export function formatChecked(source: string): FormatResult {
   };
 }
 
-/** Ask for the full result through the same lazy entry as the playground's Format button. */
-export function format(source: string, options: { checked: true }): FormatResult;
 /** Format ArchLang source. A refused edit returns the input unchanged. */
 export function format(source: string): string;
+/** Ask for the full result through the same lazy entry as the playground's Format button. */
+export function format(source: string, options: { checked: true }): FormatResult;
 export function format(source: string, options?: { checked: true }): string | FormatResult {
   const result = formatChecked(source);
   return options?.checked ? result : result.formatted;
