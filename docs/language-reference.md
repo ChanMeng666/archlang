@@ -5225,9 +5225,11 @@ Both trail every clause the statement already had, and `sill` precedes `head`:
 Only a window takes a `sill`. A cased opening starts at the floor, and so does a door, unless it
 stands [on a stair landing](#a-door-on-a-stair-landing), whose height the stair gives. On a window, `sill 0` *is* legal
 and means a floor-length window — it is the one height that may be zero. Heights draw nothing, but
-two lint rules read this one:
-[`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door) and
-[`W_FURNITURE_OVER_WINDOW`](error-codes.md#w_furniture_over_window).
+the sill matters to [`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door),
+[`W_FURNITURE_OVER_WINDOW`](error-codes.md#w_furniture_over_window),
+[`W_BED_HEAD_AT_WINDOW`](error-codes.md#w_bed_head_at_window),
+[`W_HOB_UNDER_WINDOW`](error-codes.md#w_hob_under_window) and the checks for an opening
+[above a lining](error-codes.md#w_opening_above_lining) or [above a roof](error-codes.md#w_opening_above_roof).
 
 ### Elevation, and why it accumulates
 
@@ -5909,7 +5911,7 @@ warnings and the residential-advisory profiles. For example, `finish` can add
 window. Running `lint` then reports `W_OPENING_NOT_DIMENSIONED`.
 
 An increase in a checked count normally rules out a change. The furnishing stage
-handles two warnings separately.
+handles three warnings separately.
 
 - `W_ROOM_MISSING_DEFINING` is checked by use on the finished set of pieces. If a
   dining table cannot fit in a kitchen-diner, `finish` can keep the kitchen and
@@ -5919,6 +5921,9 @@ handles two warnings separately.
 - `W_HOB_NO_LANDING` can occur if `finish` finds no layout with a worktop on
   each side of the hob. `finish` keeps the kitchen and names the code in the room's
   `unresolved` note.
+- `W_BED_HEAD_AT_WINDOW` can be new when `finish` keeps a bed with its head
+  against a window. This is allowed only if the `unresolved` note for the same
+  room on the same storey names that code.
 
 `finish` lists rejected sheet statements in `unresolved` with the `codes` they would
 have raised. It writes the rest. If `dims auto all` fails the check, `finish` tries

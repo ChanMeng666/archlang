@@ -114,11 +114,13 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: bunk_bed and crib redrawn (was e50ba601) — DXF
     // RM9.536: no line across a doorway; extents and view (was 23d176ce) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 1c8b7e12) — DXF
-    "26609461ddd3d30a6483683c3e63f8a93f9ffe725f873f0b8e03d25144aa9e79",
+    // RM9.347: courtyard-family bedroom window moved along the wall (was 1c8b7e12).
+    "726282be99019e10850e92754ff8551e57ca09d7445b4f7843bae3425d4d8858",
     // RM9.299: fridge redrawn (was 6686358a) — PDF
     // RM9.299: bunk_bed and crib redrawn (was 1f6235e1) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was f64d14cc) — PDF
-    "fe0ee96d1315df9c0813a0d4a7272c3bb4e4cf47d3e514b06122db387b2bc64d",
+    // RM9.347: courtyard-family bedroom window moved along the wall (was fe0ee96d).
+    "50df9416854296b4fcd9c548ba6719a694412b632461adb4b1d55e6ea3c2d191",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 0f4e8d4f)
   [
@@ -211,9 +213,11 @@ const BASELINE: [string, string, string][] = [
     "examples/knob-flat.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 3bc5c9cd). RM9.536: no line across a doorway; extents and view (was 6e320719) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 4ce3a95d) — DXF
-    "83bf6d1c3b8dc735b69703b58cb86825f13e604d1904ca0ba58321975a53a491",
+    // RM9.347: knob-flat bedroom window moved to the right wall (was 4ce3a95d).
+    "4dc376755ecb53d6f88fdf3a95bf6696c9daab5f0e7c6fd4cd7a7fbaf551aa09",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5fdee424). RM9.535: no box round a doorway (was f2e23293) — PDF
-    "41f1b45ff27b2dc54f3663a44c929dc97409eed77b8baa9bd202333cf8f96e77",
+    // RM9.347: knob-flat bedroom window moved to the right wall (was 41f1b45f).
+    "5c943bdb2cd70f859700cfd5bf68a66261999a940aa073c358767cc2e424c080",
   ],
   [
     "examples/laneway-house.arch",
@@ -746,7 +750,8 @@ const worldOf = (name: string) => {
  * above that moves for its content moves this one too. Measured on the tree whose rows are above (RM9.384).
  */
 // RM9.630: parallel jambs on curved doorways (was 5c9d0348).
-const PDF_CONTENT = "ce7c8681746f512354b4d66008f211c36f82fbd2351bbd262800e9ff80f7cf0d"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+// RM9.347: both bedroom windows moved (was 5c9d0348).
+const PDF_CONTENT = "ea42023a9e624cc1542069da4864fd9315595a04616b50552214e4804efc14fb"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {

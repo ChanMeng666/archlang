@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The [cross-storey review example](tools/cross-storey/README.md) shows which parts of a two-storey edit remain unchecked and verifies the delivered plan against the recorded choice.
 - The offline example in `tools/dishwasher-door` compares a dishwasher's closed and open footprints with furniture, door swings and route lines. Supply the door travel in millimetres or get `unknown` for the open state. It adds no lint rule.
 - An offline example in [tools/solver-host](tools/solver-host/README.md) checks the same two-room layout from a script, an existing plan and a host's own objects. It reopens Plan JSON and DXF files and shows when the host can keep its own checks and skip the conversion.
+- `W_BED_HEAD_AT_WINDOW` warns when the head of a `bed` or `double_bed` overlaps more than 100 mm of an exterior window with a sill below 1500 mm. A plan that passed `validate --strict` may now fail, and the warning caps `score --taste` at 0.5. Move the bed to solid wall or set `bedHeadSillMm: null` to disable this advice. `finish` keeps the bed and names the warning in the room's report. TypeScript callers that construct a full `LintRuleset` object must now supply `bedHeadSillMm` (`number | null`). Partial lint overrides can still omit it.
 
 ### Changed
 

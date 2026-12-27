@@ -298,7 +298,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/corner-cafe.arch", "f92e57907d3980dd3912457f7370c07d09d7bb4cfc4944febbe315d82d84869c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was b4a0a0bb)
 
-  ["examples/courtyard-family.arch", "9a369def14c2aa92f8eac06559d25f8ba5bdab6ca823389d498db5449d5b334c"], // RM9.613: a door onto a walled-in court is no entrance (was 9e5c2e80)
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 9a369def).
+  ["examples/courtyard-family.arch", "02277f8994af8a20673850a33f2b5bf4fb8483a9add886c2f09a9ffbfe4a9596"], // RM9.613: a door onto a walled-in court is no entrance (was 9e5c2e80)
 
   ["examples/courtyard-house.arch", "915c4fda130e49722d05e161e4fcee628c2903edc53dc09bacc6fe296e4868cd"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8f4d344a)
 
@@ -317,7 +318,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
-  ["examples/knob-flat.arch", "dd2049d0c5f20cd24b03cf4ecd9deb802a1f6666b4a632447c5b33ecf01ec732"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6067e76c)
+  // RM9.347: knob-flat bedroom window moved to the right wall (was dd2049d0).
+  ["examples/knob-flat.arch", "85826f6570b69efb2a7ba511737e4f57fe4e2ba7f50560965fc834b00af08cb5"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6067e76c)
 
   ["examples/laneway-house.arch", "250d412adcabab3e79cc0b0217e730b8b6dcfc7017c575e77b29105442792acf"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was ee2ecc1c). RM1.5b: a printed negative half rounds away from zero (was ddfbcd18)
 

@@ -248,7 +248,7 @@
       "name": "knob-flat",
       "source": {
         "path": "examples/knob-flat.arch",
-        "sha256": "02807b0a89d49fec8d7bf380647f9028dc1432dfef904d682644c2daecd600ee"
+        "sha256": "ba965a6ee5158b962bd277fefdcf4544291ec13273b3b6052085fc57c82446dd"
       },
       "posters": [
         {
@@ -259,12 +259,12 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "155d24509b8097e1eafde99d1b7ef98a689bc93df930be9b9e86240acbdddf24",
+          "frameSha256": "d18c14560dc831f12c93f0ca0441ed76598129379c94a0c6807d1b1412e1a4e3",
           "webpQuality": 0.9,
           "environment": {
-            "platform": "win32",
+            "platform": "linux",
             "arch": "x64",
-            "chromium": "156.0.8078.4"
+            "chromium": "156.0.8078.79"
           }
         }
       ],
@@ -277,8 +277,8 @@
         "supersample": 2
       },
       "glb": {
-        "sha256": "6222603a84208bd7b97f034272745457da707e77c0e068538e32edf4180de7bf",
-        "contentSha256": "f090cc523319e9eb25001f22f9d25206ab554ef9c8dffa2699d5eac64e3d3e29",
+        "sha256": "05f103b92d6d188693a41ad7ebb308c1d6dfa826f7208d17f21842fefdd3fee6",
+        "contentSha256": "8e34a6ee96b7dd1d181abdf54864f9ddc6ff2969e203baa19eaf2cacf49a86d5",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -287,41 +287,41 @@
       },
       "plan": {
         "width": 1600,
-        "height": 1825,
+        "height": 1791,
         "sheet": false,
-        "sha256": "9b17c12b40abc4d279471b48ddb4394dbe09abb845f1b73b25f12096e88a9d03",
-        "pixelsSha256": "420c09f4b1e060b35f8594cf3fa1c0c745fb2a5d57ffa42c5280cb302ddf467e"
+        "sha256": "b0256fff3f6516b5485a5d7e7969e1325e4e76ead485b99380e969b001437cc2",
+        "pixelsSha256": "5b770d252749ad37fc682c188c32bac3436aed76dbf6f91d75bc3bd3ff0afb15"
       },
       "files": [
         {
           "path": "knob-flat.poster.webp",
-          "bytes": 34656,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 35246,
+          "archlang": "1.80.0",
+          "archlang3d": "0.18.0"
         },
         {
           "path": "knob-flat.poster.png",
-          "bytes": 137087,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 139292,
+          "archlang": "1.80.0",
+          "archlang3d": "0.18.0"
         },
         {
           "path": "knob-flat.replay.mp4",
-          "bytes": 427301,
-          "archlang": "1.79.0",
-          "archlang3d": "0.17.0"
+          "bytes": 435135,
+          "archlang": "1.80.0",
+          "archlang3d": "0.18.0"
         },
         {
           "path": "knob-flat.glb",
-          "bytes": 224176,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 226372,
+          "archlang": "1.80.0",
+          "archlang3d": "0.18.0"
         },
         {
           "path": "knob-flat.plan.png",
-          "bytes": 180172,
-          "archlang": "1.79.0",
-          "archlang3d": "0.17.0"
+          "bytes": 178983,
+          "archlang": "1.80.0",
+          "archlang3d": "0.18.0"
         }
       ]
     },

@@ -34,7 +34,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["c9c47b92c9f33f0cac71946da64be8709e9684d3a4c0b0624d5487f7e59d6e82", "examples/corner-cafe.arch"],
 
   // RM9.299: fridge redrawn (was 8d1fc383); RM9.299: bunk_bed and crib redrawn (was 0862fbce); net room stamps and basis note (was b6792cfa); SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was cef68fe0); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 52082cd9); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 878163e7); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 64fb062d); SR7.1 (was 6fdc202a; chains stand off the building, not the ground); SR7.37 (was a526e515; label mask); new example (RM8.5, the courtyard-family showcase); CV11-examples (was fbd2bd10): example source edited (hob landings added); RM9.613: a door onto a walled-in court is no entrance (was 22673f9a)
-  ["8d9447230de2f4663fcc95ed5a95c808daceb40327501a9025067996f9150e83", "examples/courtyard-family.arch"],
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 8d944723).
+  ["586a4ab2e0a4134d422e041abd864e044bbbcb0bb984e0a5c0fdf3a840e89230", "examples/courtyard-family.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ced11e08). RM9.299: fridge redrawn (was 0faf6893); Net stamp precision (was 0faf6893). net room stamps and basis note (was dfa48b44); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was adaaed7c); CV13 (was 54e3c3c5): example source edited (chairs added); CV11-examples (was 042a55e6): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was 2819520d)
   ["71a0704d0cd268c3dea31f63de22fd1183ff9391fc167d12ae20fd0d5d6a5285", "examples/courtyard-house.arch"],
@@ -62,7 +63,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["df8fa2a6703d5e6ae27282ba1c4d350049b14f44848d97f70eb1adde03e5a68a", "examples/imports.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2f4dcb6b). net room stamps and basis note (was 843afb4e); new example (P4, the knobs example); CV11-examples (was d9a87f34): example source edited (hob landings added)
-  ["f40d606e696604437dedbc70d02f1748e55a1e996bbb653e74b2fd3fb4f7685c", "examples/knob-flat.arch"],
+  // RM9.347: knob-flat bedroom window moved to the right wall (was f40d606e).
+  ["78b6cbba207d0ecf7526d95091ed157581a71da2079796bf018c7119b68552dd", "examples/knob-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 60829563). RM1.5b: the north arrow's last decimal rounds a half away from zero (was a6356afc); RM9.299: fridge redrawn (was 8a967c20). net room stamps and basis note (was 57dfcbbd); CV13 (was b9093b92): example source edited (chairs added); CV11-examples (was 1381be2e): example source edited (hob landings added)
   ["52efb8bcc694f4b8c8181e8c8f55d6a2a0c97b4237b7257bfd88ca9a2266d86c", "examples/laneway-house.arch"],

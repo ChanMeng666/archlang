@@ -11,7 +11,7 @@ A `lint()` warning also has a confidence category, declared by its rule. It says
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
 
 - **correctness** (4): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
-- **suspicious** (74): very likely a mistake, though a deliberate plan can look like this.
+- **suspicious** (75): very likely a mistake, though a deliberate plan can look like this.
 - **style** (7): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
 
@@ -221,6 +221,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_BALCONY_NO_DOOR`](#w_balcony_no_door) | warning | A balcony with no way onto it. |
 | [`W_BATH_VIA_BEDROOM`](#w_bath_via_bedroom) | warning | Bathroom is reachable only through a bedroom. |
 | [`W_BEDROOM_NO_WINDOW`](#w_bedroom_no_window) | warning | Bedroom has no window. |
+| [`W_BED_HEAD_AT_WINDOW`](#w_bed_head_at_window) | warning | The head of a bed is against a window. |
 | [`W_BED_UNDERSIZED`](#w_bed_undersized) | warning | A bed is drawn smaller than the smallest standard bed. |
 | [`W_BOUNDARY_NO_WALL`](#w_boundary_no_wall) | warning | Two rooms meet with no wall between them. |
 | [`W_CIRCUITOUS_PATH`](#w_circuitous_path) | warning | A room is reached by a very roundabout path. |
@@ -4100,6 +4101,30 @@ room at (0,0) size 3000x4000 label "Bedroom"   # lint: no window
 wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,4000) (0,4000) close }
 room at (0,0) size 3000x4000 label "Bedroom"
 window on w at 1500 width 1200   # fixed: a window on its wall
+```
+
+## W_BED_HEAD_AT_WINDOW
+
+*warning* — The head of a bed is against a window.
+
+**Category.** suspicious
+
+**Cause.** The headboard of a `bed` or `double_bed` runs along a window opening on an exterior wall. The head is the pillow edge after turning the symbol. It must lie within 30 mm of the wall face and overlap the opening by more than 100 mm. ArchLang sets this allowance and the default sill threshold (`bedHeadSillMm`, 1500 mm). At or above the threshold the check is silent. An omitted `sill` means 900 mm.
+
+**Fix.** Move the bed so the whole headboard rests against solid wall.
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (5000,0) }
+window at (2000,0) width 1200 wall w sill 900
+furniture bed at (1500,100) size 1000x2000
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (5000,0) }
+window at (2000,0) width 1200 wall w sill 900
+furniture bed at (3000,100) size 1000x2000
 ```
 
 ## W_BED_UNDERSIZED
