@@ -31,7 +31,8 @@
  * The answer is OMITTED (`undefined`) rather than approximated when it cannot be trusted
  * or cannot be afforded. The quadratic split is capped by {@link MAX_NET_CURVES}.
  * The walk prepays both inside tests per piece and, off the axis-aligned micron grid,
- * the neighbour pairs, lists, entries, visits and interval comparisons. It stops at
+ * the neighbour pairs, lists, entries, visits and interval comparisons. Overlapping
+ * lines share a single set of cuts in a separately prepaid split. The walk stops at
  * {@link MAX_NET_PROBE_WORK}, a refused caller charge ({@link NetAreaAdmit}) or an
  * exhausted comparison pool. An unrepresentable probe that could change the printed
  * net area, a boundary that fails to close or a non-finite integral or one outside
@@ -162,7 +163,7 @@ export function netAreaWorkUnits(
 interface WalkCost {
   /** Two inside tests per piece ({@link netAreaProbeWork}). */
   work: number;
-  /** Extra visits to edges and candidate intervals. Zero for a micron grid. */
+  /** A shared split if needed, edge visits and interval checks. Zero for a micron grid. */
   edgeWork: number;
 }
 
@@ -332,7 +333,11 @@ export function curveCrossings(
     const e = { x: cj.b.x - cj.a.x, y: cj.b.y - cj.a.y };
     const m = lineLineParams(ci.a, d, cj.a, e);
     if (m) {
-      if (m.s >= -T_EPS && m.s <= 1 + T_EPS && m.u >= -T_EPS && m.u <= 1 + T_EPS) {
+      // A joined support can move the incident cap's intersection just
+      // past the cap. Preserve the cut within the same spatial tolerance.
+      const reaches = (t: number, v: Point) =>
+        (t >= -T_EPS && t <= 1 + T_EPS) || (net && Math.max(-t, t - 1) * Math.hypot(v.x, v.y) <= SAME_MM);
+      if (reaches(m.s, d) && reaches(m.u, e)) {
         // `meetLines` is exact for a vertical × horizontal pair, so a rectilinear plan's
         // crossings are the integers they are and its area sums exactly.
         // Interpolate from the local displacement for a skew cut far from zero.
@@ -357,7 +362,19 @@ export function curveCrossings(
       overlapEnds(ci, cj, ti, tj);
       return;
     }
-    for (const p of circleCircle(a.center, a.r, b.center, b.r)) {
+    // A displaced centre may put a nominal tangency on either side of
+    // circleCircle's strict rejection, or split it into two noisy roots.
+    const dx = b.center.x - a.center.x;
+    const dy = b.center.y - a.center.y;
+    const distance = Math.hypot(dx, dy);
+    const external = Math.abs(distance - (a.r + b.r)) <= SAME_MM;
+    const internal = Math.abs(distance - Math.abs(a.r - b.r)) <= SAME_MM;
+    const scale = distance ? (internal && a.r < b.r ? -a.r : a.r) / distance : 0;
+    const roots =
+      net && distance > 0 && (external || internal)
+        ? [{ x: a.center.x + scale * dx, y: a.center.y + scale * dy }]
+        : circleCircle(a.center, a.r, b.center, b.r);
+    for (const p of roots) {
       const s = paramOn(ci, p);
       const u = paramOn(cj, p);
       if (s !== null && u !== null) {
@@ -599,15 +616,53 @@ export interface BoundaryPiece {
   signed: number;
 }
 
+interface LineUnion {
+  /** A later segment absorbs earlier overlapping ones. Null marks an absorbed segment. */
+  replacements: (Curve | null)[];
+  count: number;
+}
+
+/** Combine overlapping portions of one line before cutting it against
+ * another. A transverse crossing computed separately on both copies can
+ * drift by the support error divided by the sine of the crossing angle.
+ * Adjacent edges still cut the union at the original ends. */
+function joinedLine(a: Curve, b: Curve): Curve | undefined {
+  if (a.t !== "line" || b.t !== "line" || !boxesMeet(a.box, b.box, SAME_MM) || !sameSupport(a, b)) return;
+  const axis = Math.abs(a.a.x - a.b.x) > Math.abs(a.a.y - a.b.y) ? "x" : "y";
+  const lo = (p: Point, q: Point) => (p[axis] < q[axis] ? p : q);
+  const hi = (p: Point, q: Point) => (p[axis] > q[axis] ? p : q);
+  const l = lo(a.a, a.b),
+    r = hi(a.a, a.b),
+    u = lo(b.a, b.b),
+    v = hi(b.a, b.b);
+  if (hi(l, u)[axis] >= lo(r, v)[axis]) return;
+  const start = lo(l, u),
+    end = hi(r, v);
+  return { t: "line", a: start, b: end, box: lineBox(start, end) };
+}
+
 /**
  * Split every curve at every crossing with every other (the first half of
  * {@link regionBoundary}), so a caller can count the pieces ({@link pieceCount}) and charge the
  * walk over them before it runs. Quadratic in `curves.length`; the caller caps that.
  */
-export function splitCurves(curves: readonly Curve[], degrees?: Uint32Array): Split[][] {
+export function splitCurves(curves: readonly Curve[], degrees?: Uint32Array, merge?: LineUnion): Split[][] {
   const splits: Split[][] = curves.map(() => []);
   for (let i = 0; i < curves.length; i++) {
+    // Fold each overlapping run into its later index. That index will
+    // still meet every remaining run, including a bridge between two.
+    // Keep the original splits for the stamp and inside-test charge.
+    let current: Curve | undefined = merge?.replacements[i] ?? curves[i]!;
     for (let j = i + 1; j < curves.length; j++) {
+      if (merge && current) {
+        const union = joinedLine(current, merge.replacements[j] ?? curves[j]!);
+        if (union) {
+          merge.replacements[j] = union;
+          merge.replacements[i] = null;
+          merge.count--;
+          current = undefined;
+        }
+      }
       // Count possible neighbours during the prepaid pair test. Store no list until
       // both its entries and every later visit to them have been admitted.
       if (degrees) {
@@ -692,22 +747,25 @@ export function regionBoundary(
       const plus = inS(left);
       const minus = inS(right);
       if (plus === minus) continue;
-      // One copy of a piece two curves share: keyed by its interned ends and middle.
-      const ids = [seen.get(p0), seen.get(p1)].map(keyOf).sort();
-      const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
-      const bucket = counted.get(key);
-      if (bucket === null) continue;
-      if (net) {
-        const candidate = { curve: c, p0, p1, mid: m };
-        if (bucket) {
-          // One comparison per piece across the walk. Coincident copies need just
-          // one each. A crowded bucket may spend the unused share of other pieces.
-          if (bucket.length > comparisons) return Number.NaN;
-          comparisons -= bucket.length;
-          if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
-          bucket.push(candidate);
-        } else counted.set(key, [candidate]);
-      } else counted.set(key, null);
+      // Adaptive lines already have a single cut set per overlapping run.
+      // Only arcs, exact grid intervals and other consumers need point keys.
+      if (!adaptive || c.t === "arc") {
+        const ids = [seen.get(p0), seen.get(p1)].map(keyOf).sort();
+        const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
+        const bucket = counted.get(key);
+        if (bucket === null) continue;
+        if (net) {
+          const candidate = { curve: c, p0, p1, mid: m };
+          if (bucket) {
+            // One comparison per piece across the walk. Coincident copies need just
+            // one each. A crowded bucket may spend the unused share of other pieces.
+            if (bucket.length > comparisons) return Number.NaN;
+            comparisons -= bucket.length;
+            if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
+            bucket.push(candidate);
+          } else counted.set(key, [candidate]);
+        } else counted.set(key, null);
+      }
       const v = curveIntegral(c, t0, t1, p0, p1, origin);
       area += plus ? v : -v;
       if (adaptive) {
@@ -753,35 +811,55 @@ export function netAreaDetail(r: NetAreaRoom, bands: readonly NetAreaBand[], adm
   // test (a walk over its ring) is then never asked. Both are pure, so the order is invisible.
   const inS = (p: Point): boolean => inBands(p) && inRoom(p);
 
-  const curves: Curve[] = [...roomCurves, ...near.flatMap((b) => b.loops.flatMap(curvesOfLoop))];
+  let curves: Curve[] = [...roomCurves, ...near.flatMap((b) => b.loops.flatMap(curvesOfLoop))];
   if (curves.length > MAX_NET_CURVES) return { ok: false, gross, reason: "too-many-edges", curves: curves.length };
 
   // The split is held under MAX_NET_CURVES² pair tests; the walk over its pieces is charged
   // here, as a count, before it runs. With `admit` (a caller's per-call total, U.22) each count
-  // is offered to it first, before the work it pays for: the split's pair tests, then the walk.
+  // is offered before the work it pays for, including a new split on joined lines.
   if (admit && !admit(netAreaPairWork(curves.length)))
     return { ok: false, gross, reason: "plan-budget", curves: curves.length };
-  const degrees = new Uint32Array(curves.length);
-  const splits = splitCurves(curves, degrees);
+  const original = curves.length;
+  const grid = curves.every(gridLine);
+  const merge: LineUnion | undefined = grid ? undefined : { replacements: [], count: original };
+  let degrees = new Uint32Array(curves.length);
+  let splits = splitCurves(curves, degrees, merge);
+  let resplit = 0;
+  let originalPieces = 0;
+  if (merge && merge.count < original) {
+    // A union changes cuts even on lines visited earlier. Rebuild them all,
+    // once, paying for the second split before allocating any of its lists.
+    resplit = original + merge.count + netAreaPairWork(merge.count);
+    if (admit && !admit(resplit, resplit)) return { ok: false, gross, reason: "plan-budget", curves: original };
+    const joined: Curve[] = [];
+    for (const [i, curve] of curves.entries()) {
+      originalPieces += splits[i]!.length + 1;
+      const replacement = merge.replacements[i];
+      if (replacement !== null) joined.push(replacement ?? curve);
+    }
+    curves = joined;
+    degrees = new Uint32Array(curves.length);
+    splits = splitCurves(curves, degrees);
+  }
   const bandEdges = near.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0);
   // A micron grid needs only the normal walk and one comparison per piece.
-  // Otherwise prepay the second pair pass, one list per curve, each list
+  // Otherwise prepay the neighbour pass, one list per curve, each list
   // entry, each visit to it and the pool of interval comparisons.
   let visits = netAreaPairWork(curves.length) + curves.length;
   let pieces = 0;
-  let grid = true;
   for (let i = 0; i < splits.length; i++) {
     const n = splits[i]!.length + 1;
     pieces += n;
     visits += (1 + n) * degrees[i]!;
-    grid &&= gridLine(curves[i]!);
   }
-  const work = netAreaProbeWork(pieces, near.length + bandEdges, insideCost);
-  const edgeWork = grid ? 0 : visits + pieces;
+  // Joining must never discount the original walk or the stamp allowance.
+  const work = netAreaProbeWork(Math.max(originalPieces, pieces), near.length + bandEdges, insideCost);
+  const walkExtras = grid ? 0 : visits + pieces;
+  const edgeWork = walkExtras + resplit;
   if (work + edgeWork > MAX_NET_PROBE_WORK)
-    return { ok: false, gross, reason: "too-much-work", curves: curves.length, work, edgeWork };
-  if (admit && !admit(work + edgeWork, edgeWork))
-    return { ok: false, gross, reason: "plan-budget", curves: curves.length, work, edgeWork };
+    return { ok: false, gross, reason: "too-much-work", curves: original, work, edgeWork };
+  if (admit && !admit(work + walkExtras, walkExtras))
+    return { ok: false, gross, reason: "plan-budget", curves: original, work, edgeWork };
 
   const covered = regionBoundary(curves, inS, { x: roomBox.minX, y: roomBox.minY }, undefined, splits, {
     pieces,
@@ -792,9 +870,9 @@ export function netAreaDetail(r: NetAreaRoom, bands: readonly NetAreaBand[], adm
 
   const eps = 1e-9 * gross + 1e-3;
   if (!Number.isFinite(covered) || covered < -eps || covered > gross + eps) {
-    return { ok: false, gross, reason: "inconsistent", curves: curves.length, work, edgeWork };
+    return { ok: false, gross, reason: "inconsistent", curves: original, work, edgeWork };
   }
-  return { ok: true, gross, covered, curves: curves.length, work, edgeWork };
+  return { ok: true, gross, covered, curves: original, work, edgeWork };
 }
 
 /**
@@ -823,8 +901,8 @@ export function netAreaPairWork(curves: number): number {
 
 /**
  * A caller's per-call total (U.22, `src/analyze/net-area-memo.ts`). Offered each count of one
- * room's measurement BEFORE the work it pays for (the split's pair tests, then the walk's inside
- * tests plus any extra edge visits). The second argument identifies the part of the total
+ * room's measurement BEFORE the work it pays for (initial pairs, a shared split if needed,
+ * then probes and edge visits). The second argument identifies the part of the total
  * that unscheduled stamps charge to their step meter. Refusal omits the figure (`plan-budget`).
  */
 export type NetAreaAdmit = (units: number, edgeWork?: number) => boolean;

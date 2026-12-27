@@ -651,6 +651,129 @@ suite("RM9.634: adjacent and coincident boundaries", () => {
     }
   });
 
+  const paired = (both: boolean) =>
+    plan(`schedule rooms
+    room id=a polygon (10000000,10000000.1) (10004000,10000000.1) (10004000,10004000.3) (10000000,10004000.3)
+    ${both ? "wall exterior thickness 100.6 { (9999000,9999949.8) (10005000,9999949.8) }" : ""}
+    wall exterior thickness 100.6 { (9999000,10004050.6) (10005000,10004050.6) }
+    ${both ? "wall partition thickness 100 { (10000000,9999870.1) (10004000,10000030.1) }" : ""}
+    wall partition thickness 100 { (10000000,10004130.3) (10004000,10003970.3) }`);
+
+  function expectNet(src: string, expected: number) {
+    const s = describePlan(src);
+    expect(s.ok).toBe(true);
+    expect(s.rooms[0]!.net_area_m2).toBe(expected);
+    expect(s.schedule![0]!.net_area_m2).toBe(expected);
+    expect(s.totals.net_floor_area_m2).toBe(expected);
+  }
+
+  it("cuts each shared support once even when opposite double counts would close", () => {
+    // Each inclined face cuts a triangle of height h and base h / 0.04.
+    const h = 30 + 50 * Math.hypot(1, 0.04);
+    for (const both of [false, true]) {
+      const src = paired(both);
+      const d = detail(src);
+      if (!d.ok) throw new Error(d.reason);
+      expect(d.covered).toBeCloseTo(((both ? 2 : 1) * h * h) / 0.08, 4);
+      expectNet(src, both ? 15.84 : 15.92);
+    }
+  });
+
+  it("charges the shared split before rebuilding even the first list", () => {
+    const charges: number[] = [];
+    const d = detail(paired(true), (n) => charges.push(n) < 2);
+    // 20 original curves, scan 20, keep 18 and test 153 pairs.
+    expect(charges).toEqual([190, 191]);
+    expect(d).toMatchObject({ ok: false, reason: "plan-budget" });
+  });
+
+  it("keeps a tangent between a circular room and an arc with a slightly displaced centre", () => {
+    const src = plan(`schedule rooms
+      room id=r circle at (10000000,10000000) radius 2000.5
+      wall partition thickness 100 { (10005360.3,10002230.4) arc (10000640.3,10005770.4) radius 2950 ccw }`);
+    expect(detail(src)).toMatchObject({ ok: true, covered: 0 });
+    expectNet(src, 12.57);
+  });
+
+  it("keeps the cuts of a 0.1 degree crossing, a paired T and four circular lenses", () => {
+    // Seed 63402. Decimal half-plane clipping with inclusion-exclusion gives
+    // 4715000.688749 and 14129632.039052 mm². Circular segments give 11933680.100857 mm².
+    expectNet(
+      plan(`schedule rooms
+      room id=a polygon (10000000,10000000.1) (10001178.7,10000000.1) (10001178.7,10004000.3) (10000000,10004000.3)
+      wall partition thickness 100.6 { (9999000,9999949.8) (10002178.7,9999949.8) }
+      wall partition thickness 80 { (9999000,9999956.647174983269296) (10002178.7,9999962.195058709258096) }`),
+      4.72,
+    );
+    expectNet(
+      plan(`schedule rooms
+      room id=a polygon (33000000,33000000.9) (33004000,33000000.9) (33004000,33003824.7) (33000000,33003824.7)
+      wall partition thickness 100.6 { (32999000,33003875) (33005000,33003875) }
+      wall partition thickness 112.2 { (32999000,33004041.793597006) (33005000,33003558.812805988) }
+      wall partition thickness 100.6 { (32999000,32999950.6) (33005000,32999950.6) }
+      wall partition thickness 112.2 { (32999000,32999703.309604491) (33005000,33000186.290395509) }
+      wall partition thickness 156.8 { (32999000,33001912.8) (33005000,33001912.8) }
+      wall partition thickness 74.2 { (33001600,33001912.8) (33001600,33004624.7) }`),
+      14.13,
+    );
+    expectNet(
+      plan(`schedule rooms
+      room id=a circle at (10000000,10000000) radius 2000.5
+      wall partition thickness 100 { (10005360.3,10002230.4) arc (10000640.3,10005770.4) radius 2950 ccw }
+      wall partition thickness 100 { (9997769.6,10005360.3) arc (9994229.6,10000640.3) radius 2950 ccw }
+      wall partition thickness 100 { (9994645.7,9997777.6) arc (9999365.7,9994237.6) radius 2950 ccw }
+      wall partition thickness 100 { (10002230.3992,9994639.7006) arc (10005770.3992,9999359.7006) radius 2950 ccw }
+      wall partition thickness 80 { (9997499.5,9999800) (10002500.5,9999800) }
+      wall partition thickness 80 { (9997499.5,10000200) (10002500.5,10000200) }`),
+      11.93,
+    );
+  });
+
+  function expectRefusal(body: string) {
+    const src = plan(`schedule rooms\n${body}`);
+    expect(detail(src)).toMatchObject({ ok: false, reason: "inconsistent" });
+    const s = describePlan(src);
+    expect(s.ok).toBe(true);
+    expect(s.rooms[0]).not.toHaveProperty("net_area_m2");
+    expect(s.schedule![0]).not.toHaveProperty("net_area_m2");
+    expect(s.totals).not.toHaveProperty("net_floor_area_m2");
+  }
+
+  it("rejects a non-closing boundary with an otherwise plausible in-range integral", () => {
+    // Displacement 500 mm, zero uncertainty. Without the closure guard this reports 311 m².
+    expectRefusal(`room id=a at (10000000,10000000) size 80000x4000
+      wall partition thickness 100 { (9999500,10003950.000000011) (10080500,10003949.99999998) }`);
+  });
+
+  it("rejects a closed boundary whose unresolved pieces could change the printed area", () => {
+    // Zero displacement. The 2750000 mm² uncertainty crosses the rounding boundary.
+    expectRefusal(`room id=a at (33000000,33000000) size 4000x4000
+      wall partition thickness 100 { (32999500,33003949.99999999) (33004500,33003950.00000002) }`);
+  });
+
+  it("includes the shared split in the room cap before allocating neighbour lists", () => {
+    // One repeated stub and one fractional thickness require a shared split at 2000 curves.
+    function combAtLimit(crossings: number) {
+      const rows = Array.from({ length: 498 }, (_, i) => {
+        const x = 1000 + 190 * (i === 496 ? 495 : i);
+        const [a, b] = i < crossings ? [1000, 3000] : i === 145 ? [-300, 300] : [5000, 5500];
+        return `wall partition thickness ${i === 497 ? "10.0001" : "10"} { (${x},${a}) (${x},${b}) }`;
+      });
+      return detail(
+        plan(`room id=r at (0,0) size 100000x100000
+        wall partition thickness 10 { (500,2000) (99500,2000) }
+        ${rows.join("\n")}`),
+      );
+    }
+    expect(combAtLimit(145)).toMatchObject({ ok: true, work: 15_807_344, edgeWork: 4_173_178 });
+    expect(combAtLimit(146)).toMatchObject({
+      ok: false,
+      reason: "too-much-work",
+      work: 15_827_328,
+      edgeWork: 4_175_528,
+    });
+  });
+
   it("offers the additional work before the walk and omits the reading on refusal", () => {
     const charges: number[] = [];
     const d = detail(plan(slant(4)), (n) => charges.push(n) < 2);
