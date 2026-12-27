@@ -56,7 +56,7 @@ import {
 } from "../geometry/band.js";
 import type { GridBox } from "../geometry/grid-index.js";
 import { circleCircle, lineCircleParams, lineLineParams, meetLines } from "../geometry/intersect.js";
-import { polygonInsideTest } from "../geometry/polygon.js";
+import { cross3, distPointToSegment, polygonInsideTest } from "../geometry/polygon.js";
 import { roomAreaMm2, roomCurveCount, roomEdges, roomExtent, roomRing } from "../geometry/room-ring.js";
 import { maxOf, minOf } from "../many.js";
 
@@ -373,8 +373,74 @@ const ends = (c: Curve): Point[] => (c.t === "line" ? [c.a, c.b] : [c.arc.a, c.a
  * The measurement
  * ------------------------------------------------------------------------- */
 
-/** How far off a piece's midpoint each side is probed (mm). */
+/** Maximum distance off the midpoint (mm). */
 const PROBE_MM = 1e-4;
+
+// For axis-aligned edges on a micron grid, crossings are on the same grid. A non-empty
+// piece's midpoint is at least half a micron from every distinct edge, even at a T.
+function gridLine(c: Curve): boolean {
+  const onGrid = (x: number) => Math.round(x * 1000) / 1000 === x;
+  return (
+    c.t === "line" &&
+    (c.a.x === c.b.x || c.a.y === c.b.y) &&
+    onGrid(c.a.x) &&
+    onGrid(c.a.y) &&
+    onGrid(c.b.x) &&
+    onGrid(c.b.y)
+  );
+}
+
+/** Allow arithmetic noise on a shared support, well below the split and drawing tolerances. */
+const SAME_MM = 1e-8;
+const closePoint = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) <= SAME_MM;
+
+function sameSupport(a: Curve, b: Curve): boolean {
+  if (a.t === "arc" || b.t === "arc")
+    return (
+      a.t === "arc" && b.t === "arc" && closePoint(a.arc.center, b.arc.center) && Math.abs(a.arc.r - b.arc.r) <= SAME_MM
+    );
+  const tolerance = SAME_MM * Math.hypot(a.b.x - a.a.x, a.b.y - a.a.y);
+  return Math.abs(cross3(a.a, a.b, b.a)) <= tolerance && Math.abs(cross3(a.a, a.b, b.b)) <= tolerance;
+}
+
+interface Interval {
+  curve: Curve;
+  p0: Point;
+  p1: Point;
+  mid: Point;
+}
+
+function sameInterval(a: Interval, b: Interval): boolean {
+  return (
+    closePoint(a.mid, b.mid) &&
+    sameSupport(a.curve, b.curve) &&
+    ((closePoint(a.p0, b.p0) && closePoint(a.p1, b.p1)) || (closePoint(a.p0, b.p1) && closePoint(a.p1, b.p0)))
+  );
+}
+
+/** Distance to the finite edge, including its ends when the radial projection misses an arc. */
+function edgeDistance(p: Point, c: Curve): number {
+  if (c.t === "line") return distPointToSegment(p, c.a, c.b);
+  const { a, b, center, r } = c.arc;
+  return arcT(c.arc, p) <= 1
+    ? Math.abs(Math.hypot(p.x - center.x, p.y - center.y) - r)
+    : Math.min(Math.hypot(p.x - a.x, p.y - a.y), Math.hypot(p.x - b.x, p.y - b.y));
+}
+
+/** The disk out to the nearest other edge is clear on BOTH normals. A shared support
+ * crosses the normal at the midpoint itself (and a circle again at its diameter). */
+function probeDistance(m: Point, c: Curve, curves: readonly Curve[]): number {
+  let step = c.t === "arc" ? Math.min(PROBE_MM, c.arc.r / 2) : PROBE_MM;
+  for (const other of curves) {
+    if (other === c) continue;
+    const b = other.box;
+    if (m.x < b.minX - 2 * step || m.x > b.maxX + 2 * step || m.y < b.minY - 2 * step || m.y > b.maxY + 2 * step)
+      continue;
+    const d = edgeDistance(m, other);
+    if (d < 2 * step && !sameSupport(c, other)) step = d / 2;
+  }
+  return step;
+}
 
 /**
  * A room as a region the boundary integral can read: its own boundary curves (a true arc
@@ -516,12 +582,16 @@ export function regionBoundary(
   origin: Point,
   onPiece?: (piece: BoundaryPiece) => void,
   splits: readonly (readonly Split[])[] = splitCurves(curves),
+  // Only net area prepays the additional scans. Other consumers have their own
+  // budgets and keep the original point keys and probes.
+  adaptive?: boolean,
 ): number {
-  // Walk each piece; keep it once if it bounds the region, signed by its side.
-  const seen = new PointInterner();
-  const counted = new Set<string>();
+  // The finer buckets separate even adjacent micron-grid intervals without changing
+  // the interner used to build or draw the wall bands.
+  const seen = new PointInterner(adaptive === undefined ? 1 : 100);
+  const counted = new Map<string, Interval[]>();
   let area = 0;
-  curves.forEach((c, i) => {
+  for (const [i, c] of curves.entries()) {
     const ts: Split[] = [
       { t: 0, p: curvePoint(c, 0) },
       ...[...splits[i]!].sort((p, q) => p.t - q.t),
@@ -530,19 +600,28 @@ export function regionBoundary(
     for (let k = 0; k + 1 < ts.length; k++) {
       const { t: t0, p: p0 } = ts[k]!;
       const { t: t1, p: p1 } = ts[k + 1]!;
-      if (!(t1 > t0)) continue;
+      // The same crossing can arrive from both incident edges a few ulps apart.
+      if (!(t1 > t0) || (adaptive && t1 - t0 <= T_EPS && closePoint(p0, p1))) continue;
       const tm = (t0 + t1) / 2;
       const m = curvePoint(c, tm);
       const dir = curveTangent(c, tm);
       const n = { x: -dir.y, y: dir.x };
-      const plus = inS({ x: m.x + n.x * PROBE_MM, y: m.y + n.y * PROBE_MM });
-      const minus = inS({ x: m.x - n.x * PROBE_MM, y: m.y - n.y * PROBE_MM });
+      const step = adaptive ? probeDistance(m, c, curves) : PROBE_MM;
+      if (!(step > SAME_MM)) return Number.NaN;
+      const plus = inS({ x: m.x + n.x * step, y: m.y + n.y * step });
+      const minus = inS({ x: m.x - n.x * step, y: m.y - n.y * step });
       if (plus === minus) continue;
       // One copy of a piece two curves share: keyed by its interned ends and middle.
       const ids = [seen.get(p0), seen.get(p1)].map(keyOf).sort();
       const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
-      if (counted.has(key)) continue;
-      counted.add(key);
+      const candidate = { curve: c, p0, p1, mid: m };
+      const bucket = counted.get(key);
+      if (bucket) {
+        if (adaptive === undefined || bucket.some((piece) => sameInterval(piece, candidate))) continue;
+        // A bucket crowded with tiny intervals must never turn the walk quadratic in pieces.
+        if (bucket.length >= curves.length) return Number.NaN;
+        bucket.push(candidate);
+      } else counted.set(key, [candidate]);
       const v = curveIntegral(c, t0, t1, p0, p1, origin);
       area += plus ? v : -v;
       if (onPiece) {
@@ -551,7 +630,7 @@ export function regionBoundary(
         onPiece({ curve: i, mid: m, side: plus ? 1 : -1, length, t0, t1, p0, p1, signed: plus ? v : -v });
       }
     }
-  });
+  }
   return area;
 }
 
@@ -585,11 +664,22 @@ export function netAreaDetail(r: NetAreaRoom, bands: readonly NetAreaBand[], adm
     return { ok: false, gross, reason: "plan-budget", curves: curves.length };
   const splits = splitCurves(curves);
   const bandEdges = near.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0);
-  const work = netAreaProbeWork(pieceCount(splits), near.length + bandEdges, insideCost);
+  const pieces = pieceCount(splits);
+  const work = netAreaProbeWork(pieces, near.length + bandEdges, insideCost);
   if (work > MAX_NET_PROBE_WORK) return { ok: false, gross, reason: "too-much-work", curves: curves.length, work };
   if (admit && !admit(work)) return { ok: false, gross, reason: "plan-budget", curves: curves.length, work };
 
-  const covered = regionBoundary(curves, inS, { x: roomBox.minX, y: roomBox.minY }, undefined, splits);
+  // The base walk pays for one grid check per curve (curves ≤ pieces) and a single
+  // interval check per grid piece. Otherwise prepay both the nearest-edge scan and
+  // at most one bucket of curves.length interval comparisons per piece.
+  const adaptive = !curves.every(gridLine);
+  if (adaptive) {
+    const extra = 2 * pieces * curves.length;
+    if (work + extra > MAX_NET_PROBE_WORK)
+      return { ok: false, gross, reason: "too-much-work", curves: curves.length, work };
+    if (admit && !admit(extra)) return { ok: false, gross, reason: "plan-budget", curves: curves.length, work };
+  }
+  const covered = regionBoundary(curves, inS, { x: roomBox.minX, y: roomBox.minY }, undefined, splits, adaptive);
 
   const eps = 1e-9 * gross + 1e-3;
   if (!Number.isFinite(covered) || covered < -eps || covered > gross + eps) {

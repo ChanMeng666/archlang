@@ -198,15 +198,20 @@ export function cmdDescribe(args: Args, io: CliIo): number {
   }
   // An opt-in fact is absent unless computed, so selecting one without asking for it would
   // silently print nothing — a usage error with the fix, rather than an empty answer.
+  const needed = new Set<string>();
   for (const k of selected ?? []) {
-    if ((DESCRIBE_FACTS as readonly string[]).includes(k) && !facts.includes(k)) {
-      return usageError(io, `--select ${k} needs the fact computed: add --facts ${k}`);
-    }
+    if ((DESCRIBE_FACTS as readonly string[]).includes(k)) needed.add(k);
+  }
+  if (args.waste !== undefined) needed.add("quantities");
+  const given = new Set(facts);
+  if ([...needed].some((k) => !given.has(k))) {
+    const list = [...new Set([...needed, ...given])].join(",");
+    const action = args.facts === undefined ? "add" : "replace the existing --facts list with";
+    const flag = selected?.length ? "--select" : "--waste";
+    return usageError(io, `${flag} requires more facts, ${action} --facts ${list}`);
   }
   // `--waste` feeds the quantities fact alone; asked for without it, it would silently do nothing.
   if (args.waste !== undefined) {
-    if (!facts.includes("quantities"))
-      return usageError(io, "--waste needs the quantities fact: add --facts quantities");
     const bad = wasteError(args.waste);
     if (bad) return usageError(io, bad);
   }
@@ -1358,6 +1363,8 @@ export function cmdImpact(args: Args, io: CliIo): number {
   const hasAgainst = args.against !== undefined;
   if (hasSet === hasAgainst)
     return usageErrorFor(io, "impact", "impact needs exactly one of --set NAME=value and --against <old.arch>");
+  if (args._[0] === "-" && args.against === "-")
+    return usageErrorFor(io, "impact", "only one side of impact can be read from stdin");
   let setName = "";
   let setValue = "";
   if (hasSet) {

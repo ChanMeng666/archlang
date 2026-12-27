@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Room net areas and schedules keep thin wall intersections on straight and curved edges. A sloped wall close to a room edge no longer takes about half the room in the reported 4 m example. An unresolved measurement leaves the net value blank.
+- A rectangle overlap of exactly 1 mm on the 0.001 mm grid no longer triggers `W_ROOM_OVERLAP` or changes the floor total. Polygon room areas retain their precision far from the plan origin.
+- The NOTES line limit counts a supplementary character such as 𠀀 once. The sheet still wraps the text at its drawn width.
+- `describe --select` suggests one complete `--facts` list. `impact - --against -` rejects two stdin operands before reading input (exit 3).
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

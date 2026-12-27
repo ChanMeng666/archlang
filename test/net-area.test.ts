@@ -420,3 +420,96 @@ suite("net area — the probe walk is charged before it runs (PS0.14)", () => {
     );
   });
 });
+
+suite("RM9.634: adjacent and coincident boundaries", () => {
+  function detail(src: string, admit?: (units: number) => boolean) {
+    const { ir } = resolvePlan(src);
+    const room = ir!.elements.find((e): e is RRoom => e.kind === "room")!;
+    return netAreaDetail(room, netAreaBands(ir!.walls), admit);
+  }
+
+  const straight = "room id=a at (0,0) size 4000x4000";
+  const curved = "room id=a polygon (-2000,0) arc (2000,0) radius 2000 ccw (2000,-1000) (-2000,-1000)";
+
+  it("keeps both sides of thin strips and half-annuli in either direction", () => {
+    for (const depth of [0, 0.00005, 0.001, 0.01, 0.015, 0.016]) {
+      const y = 4050 - depth;
+      const r = 2050 - depth;
+      for (const reverse of [false, true]) {
+        const line = reverse ? `(4000,${y}) (0,${y})` : `(0,${y}) (4000,${y})`;
+        const arc = reverse ? `(${r},0) arc (-${r},0) radius ${r} cw` : `(-${r},0) arc (${r},0) radius ${r} ccw`;
+        const check = (room: string, path: string, covered: number, net: number) => {
+          const src = plan(`schedule rooms\n${room}\nwall partition thickness 100 { ${path} }`);
+          const d = detail(src);
+          if (!d.ok) throw new Error(d.reason);
+          expect(d.covered).toBeCloseTo(covered, 5);
+          const s = describePlan(src);
+          expect(s.ok).toBe(true);
+          expect(s.rooms[0]!.net_area_m2).toBe(net);
+          expect(s.schedule![0]!.net_area_m2).toBe(net);
+          expect(s.totals.net_floor_area_m2).toBe(net);
+        };
+        check(straight, line, 4000 * depth, 16);
+        check(curved, arc, (Math.PI * depth * (4000 - depth)) / 2, 10.28);
+      }
+    }
+  });
+
+  it("charges a reversed duplicate only once and keeps a contained room within the net union", () => {
+    const band = "wall partition thickness 100";
+    const src = plan(`${straight}
+      ${band} { (0,4049.99) (4000,4049.99) }
+      ${band} { (4000,4049.99) (0,4049.99) }
+      room id=b at (1000,1000) size 2000x2000`);
+    const d = detail(src);
+    if (!d.ok) throw new Error(d.reason);
+    expect(d.covered).toBeCloseTo(40, 5);
+    const s = describePlan(src);
+    expect(s.ok).toBe(true);
+    expect(s.rooms.map((r) => r.net_area_m2)).toEqual([16, 4]);
+    expect(s.totals.net_floor_area_m2).toBe(16);
+  });
+
+  const slant = (rise: number) => `room id=a polygon (0,0) (4000,${rise}) (4000,${4000 + rise}) (0,4000)
+    wall partition thickness 100 { (0,3950) (4000,${3950 + rise}) }`;
+
+  it("stays between adjacent faces at every quarter turn and reflection", () => {
+    for (const rise of [0, 2, 4, 8, 9]) {
+      for (const angle of [0, 90, 180, 270]) {
+        for (const mirror of ["", " mirror x"]) {
+          const src = plan(`schedule rooms
+            component c() { ${slant(rise)} }
+            place c() as g at (0,0) rotate ${angle}${mirror}`);
+          const d = detail(src);
+          if (!d.ok) throw new Error(d.reason);
+          expect(d.covered).toBeLessThanOrEqual(100 * Math.hypot(4000, rise));
+          if (rise === 4) expect(d.covered).toBeCloseTo(399997.600001, 4);
+          const s = describePlan(src);
+          expect(s.ok).toBe(true);
+          expect(s.rooms[0]!.net_area_m2).toBe(15.6);
+          expect(s.schedule![0]!.net_area_m2).toBe(15.6);
+          expect(s.totals.net_floor_area_m2).toBe(15.6);
+        }
+      }
+    }
+  });
+
+  it("omits a strip whose two sides cannot be probed reliably", () => {
+    const src = plan(`schedule rooms\n${straight}
+      wall partition thickness 100 { (0,4049.999999985) (4000,4049.999999985) }`);
+    expect(detail(src)).toMatchObject({ ok: false, reason: "inconsistent" });
+    const s = describePlan(src);
+    expect(s.ok).toBe(true);
+    expect(s.rooms[0]).not.toHaveProperty("net_area_m2");
+    expect(s.schedule![0]).not.toHaveProperty("net_area_m2");
+    expect(s.totals).not.toHaveProperty("net_floor_area_m2");
+  });
+
+  it("offers the additional work before the walk and omits the reading on refusal", () => {
+    const charges: number[] = [];
+    const d = detail(plan(slant(4)), (n) => charges.push(n) < 3);
+    // 8 curves, 16 pieces, two inside probes of cost 8 and two scans of at most 8 each.
+    expect(charges).toEqual([28, 256, 256]);
+    expect(d).toMatchObject({ ok: false, reason: "plan-budget" });
+  });
+});
