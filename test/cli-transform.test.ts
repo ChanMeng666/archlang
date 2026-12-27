@@ -37,7 +37,7 @@ plan "Flat" {
   door id=d_bed between hall and bed at 1500 from bed.top width 900
   door id=d_bath between hall and bath at 1200 from bath.top width 900
   window id=w_living on living.left at center width 1500
-  window id=w_bed on bed.top at center width 1200
+  window id=w_bed on bed.right at center width 1200
   furniture bed in bed anchor top-right flush
   furniture bathtub in bath anchor bottom flush
   keep min clear hall 1200   # the corridor stays passable
@@ -68,8 +68,11 @@ const refusal = (body: string, k = "0.5"): string => {
 };
 
 describe("arch transform --scale: the trial's H2 in one command", () => {
-  it("shrinks the plan in place and leaves it clean under validate --strict", async () => {
+  it("starts clean under validate --strict", async () => {
     expect((await runArch(["validate", file, "--strict"])).status).toBe(0);
+  });
+
+  it("shrinks the plan in place and leaves it clean under validate --strict", async () => {
     const r = await runArch(["transform", file, "--scale", "0.9", "--json"]);
     expect(r.status).toBe(0);
     const out = json(r.stdout);
@@ -393,6 +396,16 @@ describe("arch transform --scale: rounding", () => {
 describe("arch transform: the write boundary", () => {
   const ARGS = ["--scale", "0.9"];
 
+  it("an unfinished output option never falls back to an in-place rewrite", async () => {
+    for (const flag of ["-o", "--out", "--out="]) {
+      const r = await runArch(["transform", "plan.arch", "--scale", "2", "--json", flag], { cwd: dir });
+      expect([r.status, r.stdout], flag).toEqual([3, ""]);
+      expect(r.stderr).toContain(flag.split("=")[0]!);
+      expect(readFileSync(file)).toEqual(Buffer.from(H2));
+      expect(readdirSync(dir)).toEqual(["plan.arch"]);
+    }
+  });
+
   it("--dry-run writes nothing and still reports the diff and the result", async () => {
     const r = await runArch(["transform", file, ...ARGS, "--dry-run", "--json"]);
     expect(r.status).toBe(0);
@@ -458,25 +471,27 @@ describe("arch transform --scale over the examples", () => {
     .filter((f) => f.endsWith(".arch"))
     .sort();
 
-  it("doubles every example it accepts exactly, touching nothing but numbers", () => {
-    const refused: Record<string, string> = {};
-    for (const f of files) {
-      const source = readFileSync(join(dirOf, f), "utf8");
-      const r = scaleSource(source, "2");
-      if (!r.ok) {
-        refused[f] = r.reason;
-        continue;
-      }
-      expect([f, r.numbers.rounded]).toEqual([f, 0]);
-      expect([f, frame(r.source)]).toEqual([f, frame(source)]);
-      expect(scaleSource(source, "2")).toEqual(r);
+  const refused: Record<string, string> = {
+    "imports.arch": "imports",
+    "laneway-house.arch": "mixed-use",
+    "museum-wings.arch": "imports",
+  };
+
+  it("still exercises every expected refusal", () => {
+    expect(files).toEqual(expect.arrayContaining(Object.keys(refused)));
+  });
+
+  it.each(files)("doubles %s exactly, touching only numbers, or gives its expected refusal", (f) => {
+    const source = readFileSync(join(dirOf, f), "utf8");
+    const r = scaleSource(source, "2");
+    if (!r.ok) {
+      expect(r.reason).toBe(refused[f]);
+      return;
     }
-    // The examples this command cannot scale, each with the reason it gives.
-    expect(refused).toEqual({
-      "imports.arch": "imports",
-      "laneway-house.arch": "mixed-use",
-      "museum-wings.arch": "imports",
-    });
+    expect(refused[f]).toBeUndefined();
+    expect([f, r.numbers.rounded]).toEqual([f, 0]);
+    expect([f, frame(r.source)]).toEqual([f, frame(source)]);
+    expect(scaleSource(source, "2")).toEqual(r);
   });
 });
 

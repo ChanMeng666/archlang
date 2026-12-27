@@ -7,7 +7,7 @@
  * OPTIONAL dependency, lazy-`import()`ed so the zero-dep core never hard-requires
  * it and the default bundle pulls nothing; a clear error is thrown if absent.
  *
- * Determinism: system fonts are DISABLED and a single bundled font (Roboto) is
+ * Determinism: system fonts are DISABLED and the same set of bundled fonts is
  * supplied, so text rasterizes identically on any machine/runner regardless of
  * which fonts happen to be installed — the precondition for the visual-regression
  * goldens (T6.4). Node-only (resvg is a native binding) and async — NOT part of
@@ -52,15 +52,31 @@ export function isOptionalDepError(e: unknown): boolean {
  */
 const PNG_MAX_PIXELS = 1_000_000_000;
 
-/** What {@link renderPngFromSvg} throws, before drawing, for a picture over {@link PNG_MAX_PIXELS}. */
+/** What {@link renderPngFromSvg} throws, before drawing, for an empty or oversized raster. */
 class PngTooLargeError extends Error {
   override readonly name = "PngTooLargeError";
 }
 
-/** Refuse a picture of `w` × `h` drawing units at `scale` pixels a unit when it is too large, naming a width that fits. */
-function checkPngSize(w: number, h: number, scale: number): void {
-  const [pw, ph] = [Math.ceil(w * scale), Math.ceil(h * scale)];
-  if (!(pw * ph > PNG_MAX_PIXELS)) return;
+/** Check the target before allocating its pixel buffer. With zoom, read the
+ * renderer's resolved viewport in CSS pixels (including mm and viewBox sizing).
+ * Its integer getters round too early. resvg scales in f32, then rounds once. */
+export function checkPngSize(resvg: import("@resvg/resvg-js").Resvg, scale: number): [number, number] {
+  let { width: w, height: h } = resvg;
+  if (scale !== 1) {
+    const root = /^<svg width="([^"]+)" height="([^"]+)"/.exec(resvg.toString());
+    if (!root) throw new Error("Cannot read the resolved SVG viewport");
+    w = Math.fround(Number(root[1]));
+    h = Math.fround(Number(root[2]));
+  }
+  const pixels = (n: number) => Math.round(Math.fround(n * Math.fround(scale)));
+  const pw = pixels(w);
+  const ph = pixels(h);
+  if (pw === 0 || ph === 0) {
+    throw new PngTooLargeError(
+      "this PNG would round to zero pixels in at least one direction: increase the width or scale",
+    );
+  }
+  if (pw * ph <= PNG_MAX_PIXELS) return [pw, ph];
   // A width whose height fits as well, however tall the page.
   const fits = Math.max(1, Math.min(4000, Math.floor(Math.sqrt((PNG_MAX_PIXELS / 2) * (w / h)))));
   const n = (v: number): string => String(v).replace(/\B(?=(\d{3})+$)/g, " ");
@@ -69,7 +85,7 @@ function checkPngSize(w: number, h: number, scale: number): void {
   );
 }
 
-/** Was the picture refused for its size ({@link PNG_MAX_PIXELS})? */
+/** Was the picture refused for its size (zero or over {@link PNG_MAX_PIXELS})? */
 export const isPngTooLarge = (e: unknown): boolean => (e as Error | null)?.name === "PngTooLargeError";
 
 /** The four entities {@link import("../text-safe.js").xmlText} writes, plus numeric ones. */
@@ -87,7 +103,7 @@ function unescapeXml(s: string): string {
 /** Every string an SVG draws: the content of each `<text>` / `<tspan>` element. */
 export function svgTexts(svg: string): string[] {
   const out: string[] = [];
-  for (const m of svg.matchAll(/<(text|tspan)\b[^>]*>([^<]*)</g)) {
+  for (const m of svg.matchAll(/<(text|tspan)\b[^>]*>([^<]*)(?=<)/g)) {
     if (m[2]) out.push(unescapeXml(m[2]));
   }
   return out;
@@ -131,7 +147,7 @@ export async function renderPngFromSvg(svg: string, opts: PngOptions = {}): Prom
     // the system's fonts, only for the size check below to refuse the picture.
     ...(scale !== 1 && Number.isFinite(scale) ? { fitTo: { mode: "zoom" as const, value: scale } } : {}),
   });
-  checkPngSize(resvg.width, resvg.height, scale);
+  checkPngSize(resvg, scale);
   return resvg.render().asPng();
 }
 

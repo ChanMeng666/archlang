@@ -1,5 +1,6 @@
 /** Plan JSON keys nothing reads are named by `W_JSON_UNKNOWN_KEY` (card RM9.548). */
 
+import Ajv2020 from "ajv/dist/2020.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -335,6 +336,51 @@ describe("following a hint leaves a plan that compiles and says what was meant",
     const { source, diagnostics } = planFromJson(inDoc("openings", { ...place, ...right }));
     expect(diagnostics).toEqual([]);
     expect(compile(source!).errors).toEqual([]);
+  });
+
+  const valid = new Ajv2020({ strict: false }).compile(PLAN_JSON_SCHEMA);
+  it("still offers hinge if neither kind nor type is present", () => {
+    const place = { x: 1000, y: 0, width: 900 };
+    const before = inDoc("openings", { ...place, side: "left" });
+    expect(valid(before)).toBe(false);
+    expect(said(before)).toEqual(["/openings/0/side: unknown key, ignored; did you mean `hinge`?"]);
+    const after = inDoc("openings", { ...place, kind: "door", hinge: "left" });
+    expect(valid(after)).toBe(true);
+    const { source, diagnostics } = planFromJson(after);
+    expect(diagnostics).toEqual([]);
+    expect(compile(source!).svg).toContain("<svg");
+  });
+
+  it.each([
+    [{ type: "window" }, undefined],
+    [{ type: "window", window_kind: "casement" }, "hinge"],
+    [{ type: "door" }, "hinge"],
+    [{ type: "door", door_kind: "sliding" }, "slide"],
+    [{ type: "opening" }, undefined],
+  ] as const)("applies all proposed renames together for %j", (opening, sideKey) => {
+    for (const side of ["left", "right"]) {
+      const row: Record<string, unknown> = { ...opening, side, x: 1000, y: 0, width: 900 };
+      const before = inDoc("openings", row);
+      expect(valid(before)).toBe(false);
+      const lines = said(before);
+      expect(lines).toHaveLength(2);
+      for (const line of lines) {
+        const match = /^\/openings\/0\/(type|side): unknown key, ignored(?:; did you mean `(\w+)`\?)?$/.exec(line);
+        expect(match).not.toBeNull();
+        const key = match![1]!;
+        const to = match![2];
+        expect(to).toBe(key === "type" ? "kind" : sideKey);
+        if (to) row[to] = row[key];
+        delete row[key];
+      }
+      const after = inDoc("openings", row);
+      expect(valid(after)).toBe(true);
+      const { source, diagnostics } = planFromJson(after);
+      expect(diagnostics).toEqual([]);
+      expect(compile(source!).errors).toEqual([]);
+      if (sideKey) expect(source).toContain(`${sideKey} ${side}`);
+      else expect(source).not.toMatch(/\b(hinge|slide)\b/);
+    }
   });
 
   it("a near spelling of a key the row has is named without a hint", () => {

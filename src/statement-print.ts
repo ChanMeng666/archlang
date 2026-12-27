@@ -215,6 +215,8 @@ function relStr(rel: RoomRel): string {
 
 /** A `set` override value: a bare keyword when it is a single-identifier string. */
 function setValStr(e: Expr): string {
+  // A bare name before a comma or closing parenthesis reads back as text, even for `(out)`.
+  if (e.t === "ref") return `(${exprStr(e)})`;
   if (e.t === "str" && e.parts.length === 1 && typeof e.parts[0] === "string" && /^[A-Za-z_]\w*$/.test(e.parts[0])) {
     return e.parts[0];
   }

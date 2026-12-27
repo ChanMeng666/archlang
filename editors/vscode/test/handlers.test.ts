@@ -67,7 +67,7 @@ function stubCore(over: Partial<CoreLsp>): CoreLsp {
     definition: nope("definition"),
     rename: nope("rename"),
     renameOutcome: nope("renameOutcome"),
-    format: nope("format"),
+    formatChecked: nope("formatChecked"),
     signatureHelp: nope("signatureHelp"),
     codeActions: nope("codeActions"),
     refactorActions: nope("refactorActions"),
@@ -108,6 +108,39 @@ describe("formatting", () => {
 
   it.each(["\n", "\r\n"])("returns no edits for an already formatted document with line ending %j", (eol) => {
     expect(h.formatting(archlang.format(SRC).split("\n").join(eol))).toEqual([]);
+  });
+
+  it("converts the retained setting run to CRLF exactly once", () => {
+    const text = [
+      'plan "P" {',
+      "component rotate(a) {column at (3000,3000) size 200x200}",
+      "furniture bed at (1000,1000) size 1500x2000",
+      "north up",
+      "grid 50",
+      "rotate(90)",
+      "}",
+    ].join("\r\n");
+    const edits = h.formatting(text);
+    expect(edits).toHaveLength(1);
+    const formatted = edits[0]!.newText;
+    expect(formatted).toContain("north up\r\ngrid 50\r\n  rotate(90)");
+    expect(formatted.replaceAll("\r\n", "")).not.toMatch(/[\r\n]/);
+    expect(h.formatting(formatted)).toEqual([]);
+    const svg = archlang.compile(text).svg;
+    expect(svg).not.toBe("");
+    expect(archlang.compile(formatted).svg).toBe(svg);
+  });
+
+  it("reports a rejected reprint even when the input has no errors to show in Problems", () => {
+    const text = [
+      'plan "P" {',
+      ...["r", "b", "show", "route", "ped"].map((id, i) => `room id=${id} at (${i * 2000},0) size 2000x3000`),
+      "keep equal width r b show",
+      "route ped",
+      "}",
+    ].join("\n");
+    expect(h.diagnostics(text).filter((d) => d.severity === DiagnosticSeverity.Error)).toEqual([]);
+    expect(() => h.formatting(text)).toThrow("Formatting would change how the plan is read");
   });
 
   it.each(["\n", "\r\n"])("leaves an incomplete document with line ending %j for diagnostics", (eol) => {

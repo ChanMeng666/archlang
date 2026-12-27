@@ -310,6 +310,31 @@ describe("review round 1 of RM9.560", () => {
     expect(hover(src, off)?.contents).toContain("let w");
   });
 
+  it.each([32767, 32768])("checks unread text literally for a %i-letter name", (length) => {
+    const name = "k".repeat(length);
+    const start = 'plan "P" {\nlet ';
+    const src = `${start}${name} = 1\nroom at (`;
+    const edits = rename(src, start.length, "u");
+    expect(edits).toEqual([{ span: { start: start.length, end: start.length + length }, newText: "u" }]);
+    const out = apply(src, edits!);
+    expect(out).toBe(`${start}u = 1\nroom at (`);
+    const tail = "0,0) size 3000x3000\n}";
+    expect(compile(src + tail).errors).toEqual([]);
+    expect(compile(out + tail).errors).toEqual([]);
+    expect(describePlan(out + tail).rooms).toEqual(describePlan(src + tail).rooms);
+
+    for (const use of [name, `"{${name}}"`]) expect(rename(src + use, start.length, "u")).toBeNull();
+    for (const other of [`a${name}`, `${name}_`]) expect(rename(src + other, start.length, "u")).toEqual(edits);
+
+    const valid = `${src}0,0) size 3000x3000 label "{${name}}"\n}`;
+    const renamed = apply(valid, rename(valid, start.length, "u")!);
+    expect(renamed).toBe(`${out}0,0) size 3000x3000 label "{u}"\n}`);
+    expect(compile(valid).errors).toEqual([]);
+    expect(compile(renamed).errors).toEqual([]);
+    expect(describePlan(renamed).rooms[0]?.label).toBe("1");
+    expect(describePlan(renamed).rooms).toEqual(describePlan(valid).rooms);
+  });
+
   it("an error that drops nothing, or drops another name, refuses nothing", () => {
     const mixed = plan(`let w = 3000\n  ${B}\n  level 1 { room id=w at (0,0) size w x 3000 }\n  level 1 { ${ROOM} }`);
     expect(compile(mixed).diagnostics.map((d) => d.code)).toEqual(

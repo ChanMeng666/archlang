@@ -18,14 +18,15 @@
 //                 when it fails: how `check:quick` runs it (card RM9.602)
 //     --json      print one JSON object on stdout: the embed path's { files, total, budget,
 //                 headroom, within }, and `compilerPath` and `firstUsePath` objects of that shape
-// Build output goes to stderr, so stdout holds only the report. Exit 0 within all three budgets, 1
-// over any, 2 when the build fails or there is no build to measure.
+// Build output goes to stderr, so stdout holds only the report. Exit 0 within all three budgets and free
+// of forbidden markers, 1 over any budget or on a marker leak, 2 when the build fails or there is no build to measure.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { builtFromThis } from "./dist-fresh.mjs";
 import { chunkWalkOf } from "../playground/scripts/chunk-walk.mjs";
+import { startupViolation } from "../playground/scripts/startup-contents.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "playground", "dist");
@@ -76,7 +77,8 @@ if (!existsSync(join(DIST, "embed.html"))) {
 
 const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
 const walk = chunkWalkOf(DIST);
-const { compilerPath, firstUsePath } = walk.indexPaths();
+const paths = walk.indexPaths();
+const { compilerPath, firstUsePath } = paths;
 /** One measured path against its budget. */
 const measure = (path, key, what) => {
   const budget = baseline[key];
@@ -140,4 +142,6 @@ if (JSON_OUT) {
     console.log(row(m.headroom, m.within ? "headroom" : "OVER the budget"));
   }
 }
-process.exit(within ? 0 : 1);
+const violation = startupViolation(DIST, walk, paths);
+if (violation) console.error(`embed-path-size: ${violation}`);
+process.exit(within && !violation ? 0 : 1);

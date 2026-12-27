@@ -76,17 +76,16 @@ function firstAlnum(s: string): string {
 
 const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
-/**
- * The centreline of an opening's cover on a curved wall, as short chords: the cover is an annular
- * sector (`spanSectorLoop`, `src/elements/glyph-lib.ts`), arc edges along one face, one radial
- * jamb, arc edges back along the other face, the other jamb. Each face is sampled at the same
- * eight steps a piece, so the midpoints pair up radially. Any other loop gives nothing to carve.
- */
+/** Walk from one jamb to the other on both faces. A reversed joined cut
+ * starts with a jamb. One face can cross a join the other never reaches. */
 function sectorCentreline(loop: PathLoop | undefined): Array<[Point, Point]> {
   if (!loop) return [];
+  const first = loop.edges[0];
+  const reverseStart = first?.t === "line";
+  const edges = reverseStart ? [...loop.edges.slice(1), first] : loop.edges;
+  let from = reverseStart ? first.to : loop.start;
   const faces: Point[][] = [[]];
-  let from = loop.start;
-  for (const e of loop.edges) {
+  for (const e of edges) {
     if (e.t === "line") faces.push([]);
     else {
       const arc = arcFromPrimitive({ center: e.center, r: e.r, start: from, end: e.to, sweep: e.sweep });
@@ -95,9 +94,32 @@ function sectorCentreline(loop: PathLoop | undefined): Array<[Point, Point]> {
     from = e.to;
   }
   const [out, back] = faces;
-  if (faces.length !== 3 || out!.length === 0 || out!.length !== back!.length) return [];
-  back!.reverse();
-  const mids = out!.map((p, i) => midpoint(p, back![i]!));
+  if (faces.length !== 3 || !out?.length || !back?.length) return [];
+  back.reverse();
+  if (out.length === back.length) {
+    const mids = out.map((p, i) => midpoint(p, back[i]!));
+    return mids.slice(1).map((p, i) => [mids[i]!, p]);
+  }
+  // Pair equal fractions of distance, not vertex indices. Each cursor
+  // advances once along its face, including repeated points at joins.
+  const walk = (pts: Point[]) => {
+    const length = (i: number) => Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.y - pts[i - 1]!.y);
+    const total = pts.reduce((sum, _, i) => (i ? sum + length(i) : 0), 0);
+    let i = 1,
+      start = 0;
+    return (fraction: number) => {
+      const d = fraction * total;
+      while (i < pts.length - 1 && start + length(i) < d) start += length(i++);
+      const a = pts[i - 1]!,
+        b = pts[i]!;
+      const t = length(i) ? (d - start) / length(i) : 0;
+      return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+    };
+  };
+  const outer = walk(out),
+    inner = walk(back);
+  const count = Math.max(out.length, back.length) - 1;
+  const mids = Array.from({ length: count + 1 }, (_, i) => midpoint(outer(i / count), inner(i / count)));
   return mids.slice(1).map((p, i) => [mids[i]!, p]);
 }
 

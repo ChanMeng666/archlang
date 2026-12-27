@@ -63,8 +63,29 @@ export function outOfRangeDiagnostic(message: string, span: Span | undefined, fi
  */
 export const roundAway = (v: number): number => (v < 0 ? -Math.round(-v) : Math.round(v));
 
+/** Two finite, non-negative numbers in the same decimal units. Only the round-tripping
+ * digits of two doubles enter the integers, even for a much longer source literal. */
+export function decimalPair(a: number, b: number): [bigint, bigint] {
+  const [ai, af = ""] = plainDigits(a).split(".");
+  const [bi, bf = ""] = plainDigits(b).split(".");
+  const places = Math.max(af.length, bf.length);
+  return [BigInt(ai + af.padEnd(places, "0")), BigInt(bi + bf.padEnd(places, "0"))];
+}
+
 /** `v` on the plan's `grid` (mm), a half-step going away from zero; `grid 0` snaps nothing. */
-export const snapToGrid = (v: number, grid: number): number => (grid > 0 ? roundAway(v / grid) * grid : v);
+export function snapToGrid(v: number, grid: number): number {
+  if (!(grid > 0)) return v;
+  const q = v / grid;
+  // Conversion of either operand and division can put a decimal tie on either side
+  // of a half. Only use the error bound to select the exact test, never to round up.
+  const magnitude = Math.abs(q);
+  if (!Number.isInteger(q) && Math.abs((magnitude % 1) - 0.5) <= 2 * Number.EPSILON * magnitude) {
+    const [n, step] = decimalPair(Math.abs(v), grid);
+    const ticks = Number((2n * n + step) / (2n * step));
+    return (v < 0 ? -ticks : ticks) * grid;
+  }
+  return roundAway(q) * grid;
+}
 
 /**
  * Build a formatter that rounds via `scale` (100 → 2 dp, 1000 → 3 dp, …) and never
@@ -132,6 +153,13 @@ export const fmt0 = makeNumFmt(1);
 export const fmt2 = makeNumFmt(100);
 /** 3 dp, non-finite → "0" — expression stringification and the source formatter. */
 export const fmt3 = makeNumFmt(1000, true);
+
+/** Quote an out-of-range value without rounding it back onto the legal boundary. */
+export function fmtOutOfRange(n: number, limit = MODEL_RANGE_MM): string {
+  const rounded = fmt3(n);
+  return Math.abs(Number(rounded)) <= limit ? plainDigits(n) : rounded;
+}
+
 /** 4 dp — DXF coordinates. */
 export const fmt4 = makeNumFmt(1e4);
 

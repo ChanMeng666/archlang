@@ -77,6 +77,7 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_IMPORT_DROPPED: "brief",
   // A key of a Plan JSON document nothing reads, raised before there is a plan.
   W_JSON_UNKNOWN_KEY: "brief",
+  W_JSON_IGNORED_FIELD: "brief",
   // What reading a Plan JSON document settled for it: a repeated id, a `swing` that is not read.
   W_JSON_RENAMED_ID: "brief",
   W_JSON_SWING_CONFLICT: "brief",
@@ -103,8 +104,8 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   // A terrain or datum measured from a basement's floor for want of `datum level` (RM9.125): the
   // storeys and the datum are the brief's.
   W_DATUM_LOWEST_STOREY: "brief",
-  // A written size, or a door or window position, the brief's `grid` moved: reported from the first element it
-  // can move, a room's `size` (an opening's position can only appear later, at `openings`).
+  // A room's size, polygon vertices or circle radius can already snap at the rooms stage.
+  // Wall thickness, furniture size and door or window widths and explicit positions come later.
   W_GRID_SNAPPED: "rooms",
   // The diagnostic cap (EH-D8) is about the whole report, not an element: a budget, staged as the
   // budget errors are (`E_STEP_LIMIT` falls to `brief`), so it is shown at every stage and a

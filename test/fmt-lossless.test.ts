@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, format, lint, repair } from "../src/index.js";
+import { compile, describe as describePlan, format, formatChecked, lint, repair } from "../src/index.js";
 import { lex } from "../src/lexer.js";
 import { fmtSource, plainDigits } from "../src/num-format.js";
 import { fmtLiteral } from "../src/num-format-literal.js";
@@ -206,5 +206,248 @@ describe("only format() prints losslessly", () => {
     // …and the swap inside format() never leaks: a later repair still prints 3 dp.
     format(src);
     expect(repair(src).source).toBe(r.source);
+  });
+});
+
+describe("keep boundaries after settings move to the header (RM9.632)", () => {
+  const room = "room id=r at (0,0) size 2000x3000";
+  const roundTrip = (...lines: string[]) => {
+    const src = ['plan "P" {', ...lines, "}"].join("\n");
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    // A refused second pass would also return the same text.
+    expect(formatChecked(once.formatted)).toEqual(once);
+    const before = compile(src);
+    expect(before.svg, src).not.toBe("");
+    expect(compile(once.formatted).svg).toBe(before.svg);
+    const after = describePlan(once.formatted);
+    expect(after.keeps).toEqual(describePlan(src).keeps);
+    return { text: once.formatted, after };
+  };
+
+  it.each(["north up", ""])("ends the target list before a route with separator '%s'", (separator) => {
+    const { after } = roundTrip(
+      "axes { x at 0 }",
+      room,
+      "keep align r.left axis 1",
+      separator,
+      "route ped (0,0) (0,2000)",
+    );
+    expect(after.keeps).toMatchObject([{ targets: ["r.left", "axis 1"], holds: true, residual_mm: 0 }]);
+    expect(after.routes).toMatchObject([{ kind: "ped", length_mm: 2000 }]);
+  });
+
+  it("recognizes a named route and a route whose first point has nested parentheses", () => {
+    const { after } = roundTrip(
+      "axes { x at 0 }",
+      room,
+      "keep align r.left axis 1",
+      "route id=walk ped (0,0) (0,2000)",
+      "keep align r.left axis 1",
+      "route fire ((1 + 1),0) (2,3000)",
+    );
+    expect(after.routes).toMatchObject([
+      { id: "walk", length_mm: 2000 },
+      { kind: "fire", length_mm: 3000 },
+    ]);
+  });
+
+  it.each(["", " ped", "\nped(1, 2)", "\nid = 2"])("keeps route as a real target before '%s'", (suffix) => {
+    const { after } = roundTrip(
+      "let id = 1",
+      "component ped(a,b) {}",
+      room,
+      "room id=route at (2000,0) size 2000x3000",
+      "room id=ped at (4000,0) size 2000x3000",
+      `keep equal width r route${suffix}`,
+    );
+    expect(after.keeps?.[0]?.targets).toEqual(suffix === " ped" ? ["r", "route", "ped"] : ["r", "route"]);
+    expect(after.routes).toBeUndefined();
+  });
+
+  it("stops at sheet text after north moves", () => {
+    const { text, after } = roundTrip(
+      "axes { x at 0 }",
+      room,
+      "keep align r.left axis 1",
+      "north up",
+      'sheet text { total "SUMME" }',
+    );
+    expect(text).toContain("axis 1\n  sheet text {");
+    expect(after.keeps).toMatchObject([{ targets: ["r.left", "axis 1"] }]);
+  });
+
+  it("stops a stacked level list at datum level", () => {
+    const { text, after } = roundTrip(
+      "height 3000",
+      `level 1 { ${room} }`,
+      `level 2 { ${room} }`,
+      "keep stacked r on levels 1 2",
+      "datum level 1",
+    );
+    expect(text).toContain("datum level 1\n\n  level 1");
+    expect(after.keeps).toMatchObject([{ keep: "stacked r on levels 1 2", holds: true }]);
+  });
+
+  it("recognizes show route only with a kind", () => {
+    const { text, after } = roundTrip(
+      room,
+      "room id=b at (0,3000) size 2000x3000",
+      "keep align r.left b.left",
+      "show route ped",
+    );
+    expect(text).toContain("show route ped\n\n  room");
+    expect(after.keeps).toMatchObject([{ targets: ["r.left", "b.left"] }]);
+    const targets = roundTrip(
+      room,
+      "room id=show at (2000,0) size 2000x3000",
+      "room id=route at (4000,0) size 2000x3000",
+      "keep equal width r show route",
+    );
+    expect(targets.after.keeps).toMatchObject([{ targets: ["r", "show", "route"] }]);
+  });
+
+  it("keeps a section after an align list", () => {
+    const { text } = roundTrip(
+      "axes { x at 0 }",
+      room,
+      "keep align r.left axis 1",
+      "north up",
+      "section A (0,0)->(0,2000) look east",
+    );
+    expect(text).toContain("axis 1\n  section A ");
+  });
+
+  it.each(["at (4200,1500) width (680) length (1180)", "id=sky at (4200,1500) width 680 length 1180"])(
+    "keeps roof_window %s after an align list",
+    (window) => {
+      const { text } = roundTrip(
+        "height 2600",
+        "wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }",
+        "room id=r at (100,100) size 7800x4800",
+        "roof overhang 600 ridge x pitch 26",
+        "axes { x at 100 }",
+        "keep align r.left axis 1",
+        "north up",
+        `roof_window ${window}`,
+      );
+      expect(text).toContain("axis 1\n  roof_window ");
+    },
+  );
+
+  it.each(["id = 2\nfoo(1)\nwidth = 3", "at(1)\nwidth = 3", "at(1)\nwidth(2)"])(
+    "keeps roof_window as a target before %s",
+    (suffix) => {
+      const { after } = roundTrip(
+        "let id = 1",
+        "let width = 1",
+        "component foo(a) {}",
+        "component at(a) {}",
+        "component width(a) {}",
+        room,
+        "room id=roof_window at (2000,0) size 2000x3000",
+        "keep equal width r roof_window",
+        suffix,
+      );
+      expect(after.keeps).toMatchObject([{ targets: ["r", "roof_window"], holds: true }]);
+    },
+  );
+
+  for (const name of ["hard", "soft", "advisory"]) {
+    it(`writes hard before a call to ${name}`, () => {
+      const { text, after } = roundTrip(
+        `component ${name}() {}`,
+        room,
+        "keep fixed r.left at 0",
+        "north up",
+        `${name}()`,
+      );
+      expect(text).toContain(`keep fixed r.left at 0 hard\n  ${name}()`);
+      expect(after.keeps).toMatchObject([{ grade: "hard", holds: true }]);
+    });
+
+    it(`writes the site default before an assignment to ${name}`, () => {
+      const { text, after } = roundTrip(
+        `let ${name} = 1`,
+        "site { street south boundary (0,0) (10000,0) (10000,10000) (0,10000) }",
+        "wall exterior thickness 200 { (2000,2000) (4000,2000) (4000,4000) (2000,4000) close }",
+        "keep site coverage max 50%",
+        "north up",
+        `${name} = 2`,
+      );
+      expect(text).toContain(`keep site coverage max 50% advisory\n  ${name} = 2`);
+      expect(after.keeps).toMatchObject([{ grade: "advisory", holds: true }]);
+    });
+  }
+
+  it("leaves explicit grades and ordinary neighbors alone", () => {
+    const { text } = roundTrip(
+      "component hard() {}",
+      "component other() {}",
+      room,
+      "keep fixed r.left at 0 soft",
+      "hard()",
+      "keep fixed r.top at 0",
+      "north up",
+      "other()",
+    );
+    expect(text).toContain("keep fixed r.left at 0 soft\n  hard()\n  keep fixed r.top at 0\n  other()");
+  });
+});
+
+describe("repair verifies the edited tree before accepting its print (RM9.632)", () => {
+  const box = [
+    "wall id=w exterior thickness 100 { (0,0) (5000,0) (5000,5000) (0,5000) close }",
+    "room id=r at (0,0) size 5000x5000",
+    "furniture id=f bed at (-200,1000) size 1500x2000",
+  ];
+  it("moves the bed but retains the independent column call and both CRLF settings", () => {
+    const src = [
+      'plan "P" {',
+      "component rotate(a) {column at (3000,3000) size 200x200}",
+      ...box,
+      "north up",
+      "grid 50",
+      "rotate(90)",
+      "}",
+    ].join("\r\n");
+    const once = formatChecked(src);
+    expect(once.parsed).toBe(true);
+    expect(once.formatted).not.toContain("\r");
+    expect(formatChecked(once.formatted)).toEqual(once);
+    expect(compile(src).svg).not.toBe("");
+    expect(compile(once.formatted).svg).toBe(compile(src).svg);
+    const fixed = repair(src);
+    expect(fixed.changed).toBe(true);
+    expect(fixed.unresolved).toEqual([]);
+    expect(fixed.changes).toMatchObject([{ id: "f", kind: "moved", to: { x: 50, y: 1000 } }]);
+    expect(fixed.source).toContain("north up\ngrid 50\n  rotate(90)");
+    const expected = compile(src.replace("(-200,1000)", "(50,1000)"));
+    expect(expected.svg).not.toBe("");
+    expect(compile(fixed.source).svg).toBe(expected.svg);
+    expect(repair(fixed.source).changed).toBe(false);
+  });
+
+  it("reports the refused reprint and claims no move when both layouts change the keep targets", () => {
+    const src = [
+      'plan "P" {',
+      ...box,
+      ...["b", "show", "route", "ped"].map((id, i) => `room id=${id} at (${(i + 1) * 5000},0) size 5000x5000`),
+      "keep equal width r b show",
+      "route ped",
+      "}",
+    ].join("\n");
+    expect(compile(src).errors).toEqual([]);
+    expect(repair(src)).toMatchObject({
+      changed: false,
+      source: src,
+      changes: [],
+      unresolved: [
+        {
+          id: "plan",
+          reason: expect.stringContaining("reprinting would change"),
+        },
+      ],
+    });
   });
 });

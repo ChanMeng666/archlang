@@ -47,12 +47,13 @@ export function cross3(a: Point, b: Point, c: Point): number {
 
 /** Twice the signed shoelace area (positive = clockwise in screen space, y down). */
 export function polygonSignedArea2(pts: readonly Point[]): number {
+  // Translate before multiplying. Far from the origin the large products can lose a rounding tie.
+  return pts.length < 3 ? 0 : shoelace(pts, pts[0]!);
+}
+
+function shoelace(pts: readonly Point[], origin: Point): number {
   let s = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i]!;
-    const b = pts[(i + 1) % pts.length]!;
-    s += a.x * b.y - b.x * a.y;
-  }
+  for (let i = 0; i < pts.length; i++) s += cross3(origin, pts[i]!, pts[(i + 1) % pts.length]!);
   return s;
 }
 
@@ -79,14 +80,16 @@ export function polygonCentroid(pts: readonly Point[]): Point {
   }
   let cx = 0;
   let cy = 0;
-  for (let i = 0; i < pts.length; i++) {
+  // Accumulate the first moments in the same frame as the area.
+  const o = pts[0]!;
+  for (let i = 1; i + 1 < pts.length; i++) {
     const p = pts[i]!;
-    const q = pts[(i + 1) % pts.length]!;
-    const f = p.x * q.y - q.x * p.y;
-    cx += (p.x + q.x) * f;
-    cy += (p.y + q.y) * f;
+    const q = pts[i + 1]!;
+    const f = cross3(o, p, q);
+    cx += (p.x - o.x + (q.x - o.x)) * f;
+    cy += (p.y - o.y + (q.y - o.y)) * f;
   }
-  return { x: cx / (3 * a2), y: cy / (3 * a2) };
+  return { x: o.x + cx / (3 * a2), y: o.y + cy / (3 * a2) };
 }
 
 /** Axis-aligned bounding box of a point ring (vertex extents). */
@@ -458,7 +461,7 @@ interface WindowedRing {
   edges: Array<[Point, Point]>;
   /** Its vertices and edge midpoints, each one the only points a containment test asks about. */
   points: Point[];
-  /** Its winding: {@link polygonSignedArea2}, summed in that order in the same pass. */
+  /** Winding from the world-coordinate shoelace accumulated during the window scan. */
   w: number;
 }
 
@@ -488,6 +491,8 @@ export function overlapWindow(a: readonly Point[], b: readonly Point[], eps: num
     for (let i = 0; i < ring.length; i++) {
       const p = ring[i]!;
       const q = ring[(i + 1) % ring.length]!;
+      // Preserve the overlap test's winding arithmetic. polygonSignedArea2
+      // translates the vertices first for area measurements.
       area2 += p.x * q.y - q.x * p.y;
       if (inWindow(p)) points.push(p);
       const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
@@ -675,7 +680,8 @@ export function clippedArea(subject: readonly Point[], clip: readonly Point[]): 
 /** {@link clippedArea} keeping the subject's winding, so a hole's loop subtracts from its outer's. */
 export function clippedSigned(subject: readonly Point[], clip: readonly Point[]): number {
   const ring = clipToConvex(subject, clip);
-  return ring.length >= 3 ? polygonSignedArea2(ring) / 2 : 0;
+  // Keep the drawing's world-frame rounding at text collision thresholds.
+  return ring.length >= 3 ? shoelace(ring, { x: 0, y: 0 }) / 2 : 0;
 }
 
 /** The intersection itself. Retain the zero-width bridges for the slab sweep. */

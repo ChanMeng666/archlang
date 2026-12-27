@@ -378,11 +378,11 @@ suite("a door on a curve hangs on a jamb of the curved opening, square to the ch
     const p = { a: pts[0]!, b: pts[1]! };
     // The door sits at the arc's south point (6000,6000), so the chord between its two jambs is
     // horizontal and the hinge-to-leaf-tip line (square to it) is VERTICAL. The hinge is a jamb
-    // of the cut, ON the wall's centreline arc (radius 6000 about (6000,0)), 500 mm round it:
+    // of the cut, ON the wall's centreline arc (radius 6000 about (6000,0)), 500 mm either side along the chord:
     // until card ARC-W1 it stood on the tangent at (5500,6000), 21 mm off the curve.
     expect(Math.abs(p.a.x - p.b.x)).toBeCloseTo(0, 6);
     expect(Math.hypot(p.a.x - 6000, p.a.y)).toBeCloseTo(6000, 6);
-    expect(p.a.y).toBeCloseTo(6000 * Math.cos(500 / 6000), 6);
+    expect(p.a.y).toBeCloseTo(Math.sqrt(6000 ** 2 - 500 ** 2), 6);
   });
 
   it("emits the swing as a real arc primitive", () => {
