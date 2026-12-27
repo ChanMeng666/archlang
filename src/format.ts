@@ -41,6 +41,7 @@ import type { Diagnostic } from "./diagnostics.js";
 // `repair`, and lossless (`fmtLiteral`) inside `format()` (M.8).
 import { escapeStr, exprToSource as exprStr, numLiteral as numStr, literalPrinter } from "./expr-source.js";
 import { fmtLiteral } from "./num-format-literal.js";
+import { fmtSource } from "./num-format.js";
 // The leaf (non-block) statement kinds print through the one shared printer an
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
 import { ptStr } from "./statement-print-placed.js";
@@ -81,39 +82,72 @@ const quote = (s: string): string => `"${escapeStr(s)}"`;
 /** A non-numeric theme/style value: a string (all the parser stores) through {@link quote}. */
 const quoteValue = (v: unknown): string => (typeof v === "string" ? quote(v) : JSON.stringify(v));
 
-/** Compare the parsed statements, including nested bodies, in one traversal. Formatting
- * changes locations, prints numeric literals in mm and can spell out a keep's default
- * grade. Compare fields by name because clauses can be written in different orders. */
-function sameTree(a: unknown, b: unknown): boolean {
+/** Most spans only locate a value. A few also record that syntax occurred:
+ * a rejected arc or duplicate, an explicit north, a scale without paper or
+ * an unknown theme base. Compare those flags without comparing coordinates. */
+const PRESENCE = new Set(["arcSpan", "dupSpan", "northSpan", "scaleSpan", "themeBaseSpan"]);
+
+/** Compare nested statements and settings by field, independent of clause
+ * order. Only repair uses the historical source printer's numeric precision. */
+function sameTree(a: unknown, b: unknown, repairing: boolean): boolean {
   if (a === b) return true;
+  if (repairing && typeof a === "number" && typeof b === "number") return Number(fmtSource(a)) === b;
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
-  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameTree(v, b[i]));
+  if (Array.isArray(a))
+    return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameTree(v, b[i], repairing));
   if (Array.isArray(b)) return false;
   const x = a as Record<string, unknown>;
   const y = b as Record<string, unknown>;
+  // A coordinate written into the cloned tree by repair can be negative.
+  // The parser reads its sign as a unary operator on a positive literal.
+  if (repairing && x.t === "num" && typeof x.value === "number" && x.value < 0 && y.t === "unary" && y.op === "-")
+    return sameTree({ t: "num", value: -x.value }, y.e, repairing);
   if (x.kind !== y.kind || x.t !== y.t) return false;
   if (x.kind === "keep" && keepGradeOf(a as KeepNode) !== keepGradeOf(b as KeepNode)) return false;
+  if (x.kind === "place" && (x.rotate ?? 0) !== (y.rotate ?? 0)) return false;
   const content = (key: string): boolean =>
     key !== "span" &&
     key !== "line" &&
     key !== "col" &&
-    !key.endsWith("Span") &&
+    (!key.endsWith("Span") || PRESENCE.has(key)) &&
     !(key === "unit" && x.t === "num") &&
+    !(key === "rotate" && x.kind === "place") &&
     !(key === "grade" && x.kind === "keep");
-  for (const k of Object.keys(x)) if (content(k) && !sameTree(x[k], y[k])) return false;
+  for (const k of Object.keys(x)) {
+    if (!content(k)) continue;
+    if (PRESENCE.has(k) ? (x[k] !== undefined) !== (y[k] !== undefined) : !sameTree(x[k], y[k], repairing))
+      return false;
+  }
   for (const k of Object.keys(y)) if (content(k) && y[k] !== undefined && !Object.hasOwn(x, k)) return false;
   return true;
 }
 
-function readsBack(original: PlanNode, text: string): boolean {
+/** Keep all plan fields by default, including future settings. Exclude trivia,
+ * header offsets and the count of imperial spellings (fmt writes mm). An
+ * empty theme block contributes no overrides and may disappear altogether. */
+function contentOf({ comments, bodyStart, imperial, components, theme, ...plan }: PlanNode) {
+  return { ...plan, theme: theme ?? {}, components: [...components.values()] };
+}
+
+/** Internal round-trip check shared by fmt and repair. */
+export function readsBack(original: PlanNode, text: string, repairing = false): boolean {
   const { plan, diagnostics } = parse(text);
   return (
     !!plan &&
     !diagnostics.some((d) => d.severity === "error") &&
-    sameTree(original.body, plan.body) &&
-    sameTree(original.imports, plan.imports) &&
-    sameTree([...original.components.values()], [...plan.components.values()])
+    sameTree(contentOf(original), contentOf(plan), repairing)
   );
+}
+
+/** Try the canonical order, then keep every setting in place. A caller may
+ * use the candidate only if the reparse matches the intended, possibly edited AST. */
+export function checkedPlan(plan: PlanNode, source: string, mode: "fmt" | "repair"): string | undefined {
+  for (const inPlace of [false, true]) {
+    const print = () => formatPlan(plan, source, inPlace);
+    const formatted = mode === "fmt" ? withLosslessLiterals(print) : print();
+    if (readsBack(plan, formatted, mode === "repair")) return formatted;
+  }
+  return undefined;
 }
 
 /** The returned text and whether it was safe to format. */
@@ -122,6 +156,8 @@ export interface FormatResult {
   formatted: string;
   /** `false` when the source or its reprint was refused and nothing changed. */
   parsed: boolean;
+  /** The input failed to parse, or the formatted text failed the read-back check. */
+  refusal?: "parse" | "readback";
   /** The diagnostics explaining refusal, or `[]` on success. */
   diagnostics: Diagnostic[];
 }
@@ -137,29 +173,32 @@ export function formatChecked(source: string): FormatResult {
   // Never reformat broken input — a parse error could mean we'd drop or mangle
   // something. Return it verbatim (idempotent: a clean file re-formats to itself).
   if (!plan || diagnostics.some((d) => d.severity === "error"))
-    return { formatted: source, parsed: false, diagnostics: [...diagnostics] };
+    return { formatted: source, parsed: false, refusal: "parse", diagnostics: [...diagnostics] };
   // Every number `format()` prints is a literal the author wrote, so it prints losslessly:
   // the text reads back as the same double, never rounded to 0.001 mm (M.8).
-  for (const inPlace of [false, true]) {
-    const formatted = withLosslessLiterals(() => formatPlan(plan, source, inPlace));
-    if (readsBack(plan, formatted)) return { formatted, parsed: true, diagnostics: [] };
-  }
+  const formatted = checkedPlan(plan, source, "fmt");
+  if (formatted !== undefined) return { formatted, parsed: true, diagnostics: [] };
   return {
     formatted: source,
     parsed: false,
+    refusal: "readback",
     diagnostics: [
       {
         severity: "error",
         code: "E_PARSE",
-        message: "Formatting would change how the statements are parsed. The source was left unchanged.",
+        message: "Formatting would change how the plan is read. The source was left unchanged.",
       },
     ],
   };
 }
 
-/** Format ArchLang source. Returns the source unchanged if it does not parse. */
-export function format(source: string): string {
-  return formatChecked(source).formatted;
+/** Ask for the full result through the same lazy entry as the playground's Format button. */
+export function format(source: string, options: { checked: true }): FormatResult;
+/** Format ArchLang source. A refused edit returns the input unchanged. */
+export function format(source: string): string;
+export function format(source: string, options?: { checked: true }): string | FormatResult {
+  const result = formatChecked(source);
+  return options?.checked ? result : result.formatted;
 }
 
 // ---- statements → Doc ----
@@ -217,6 +256,10 @@ function lastBlockOpen(tokens: readonly Token[]): number {
  * `doc`; any other comment inside it moves beside it, to the next line of the enclosing block.
  */
 function slotOf(s: Statement, comments: Comment[], source: string): Slot {
+  // The parser retains only a marker for these rejected clauses, not all
+  // their operands. Keep the complete statement, including internal comments.
+  if (s.span && ((s.kind === "fence" && s.arcSpan) || (s.kind === "furniture" && s.clear?.dupSpan)))
+    return verbatim(s.span.start, s.span.end, source);
   const woven =
     s.kind === "wall"
       ? wallDoc(s, comments, source)
@@ -519,6 +562,11 @@ interface Slot {
   doc: Doc;
 }
 
+/** A raw slot owns its comments. Like printed Docs it uses LF internally. */
+function verbatim(start: number, end: number, source: string): Slot {
+  return { start, end, block: true, doc: source.slice(start, end).replaceAll("\r\n", "\n") };
+}
+
 const sameLine = (a: number, b: number, src: string): boolean =>
   !src.slice(Math.min(a, b), Math.max(a, b)).includes("\n");
 // A blank line in the gap — tolerant of CRLF (`\r\n\r\n`) as well as LF.
@@ -606,7 +654,7 @@ function withSettingsInPlace(slots: Slot[], plan: PlanNode, source: string): Slo
     if (first === i) return;
     const start = tokens[first]!.start;
     const end = tokens[i - 1]!.end;
-    result.push({ start, end, block: true, doc: source.slice(start, end) });
+    result.push(verbatim(start, end, source));
   };
   for (const slot of slots) {
     gapBefore(slot.start);

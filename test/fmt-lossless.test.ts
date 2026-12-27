@@ -394,3 +394,60 @@ describe("keep boundaries after settings move to the header (RM9.632)", () => {
     expect(text).toContain("keep fixed r.left at 0 soft\n  hard()\n  keep fixed r.top at 0\n  other()");
   });
 });
+
+describe("repair verifies the edited tree before accepting its print (RM9.632)", () => {
+  const box = [
+    "wall id=w exterior thickness 100 { (0,0) (5000,0) (5000,5000) (0,5000) close }",
+    "room id=r at (0,0) size 5000x5000",
+    "furniture id=f bed at (-200,1000) size 1500x2000",
+  ];
+  it("moves the bed but retains the independent column call and both CRLF settings", () => {
+    const src = [
+      'plan "P" {',
+      "component rotate(a) {column at (3000,3000) size 200x200}",
+      ...box,
+      "north up",
+      "grid 50",
+      "rotate(90)",
+      "}",
+    ].join("\r\n");
+    const once = formatChecked(src);
+    expect(once.parsed).toBe(true);
+    expect(once.formatted).not.toContain("\r");
+    expect(formatChecked(once.formatted)).toEqual(once);
+    expect(compile(src).svg).not.toBe("");
+    expect(compile(once.formatted).svg).toBe(compile(src).svg);
+    const fixed = repair(src);
+    expect(fixed.changed).toBe(true);
+    expect(fixed.unresolved).toEqual([]);
+    expect(fixed.changes).toMatchObject([{ id: "f", kind: "moved", to: { x: 50, y: 1000 } }]);
+    expect(fixed.source).toContain("north up\ngrid 50\n  rotate(90)");
+    const expected = compile(src.replace("(-200,1000)", "(50,1000)"));
+    expect(expected.svg).not.toBe("");
+    expect(compile(fixed.source).svg).toBe(expected.svg);
+    expect(repair(fixed.source).changed).toBe(false);
+  });
+
+  it("reports the refused reprint and claims no move when both layouts change the keep targets", () => {
+    const src = [
+      'plan "P" {',
+      ...box,
+      ...["b", "show", "route", "ped"].map((id, i) => `room id=${id} at (${(i + 1) * 5000},0) size 5000x5000`),
+      "keep equal width r b show",
+      "route ped",
+      "}",
+    ].join("\n");
+    expect(compile(src).errors).toEqual([]);
+    expect(repair(src)).toMatchObject({
+      changed: false,
+      source: src,
+      changes: [],
+      unresolved: [
+        {
+          id: "plan",
+          reason: expect.stringContaining("reprinting would change"),
+        },
+      ],
+    });
+  });
+});

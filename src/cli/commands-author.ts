@@ -122,12 +122,16 @@ export function cmdComplete(args: Args, io: CliIo): number {
 export function cmdFmt(args: Args, io: CliIo): number {
   return withGuardedSource(io, args, "fmt", (read, input) => {
     const { source } = read;
-    const { formatted, parsed, diagnostics } = formatChecked(source);
+    const { formatted, parsed, diagnostics, refusal: reason } = formatChecked(source);
     const changed = formatted !== source;
-    const refusal = parsed ? {} : { diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)) };
+    const refusal = parsed ? {} : { refusal: reason, diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)) };
     // Suppressed by `--quiet`, as `emitDiagnosticsHuman` is; the exit code still says it.
     const note = (): void => {
       if (parsed || args.quiet) return;
+      if (reason === "readback") {
+        io.stderr.write(`✗ ${input === "-" ? "stdin" : input} not formatted: ${diagnostics[0]!.message}\n`);
+        return;
+      }
       const n = diagnostics.filter((d) => d.severity === "error").length;
       io.stderr.write(
         `✗ ${input === "-" ? "stdin" : input} not formatted: ${n} parse error${n === 1 ? "" : "s"}, the source is unchanged (\`archlang validate\` lists them)\n`,

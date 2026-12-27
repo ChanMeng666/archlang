@@ -215,3 +215,27 @@ describe("assignments and calls after optional settings (RM9.632)", () => {
     }
   }
 });
+
+it("fmt distinguishes a read-back refusal from a syntax error in CLI output (RM9.632)", async () => {
+  const src = [
+    'plan "P" {',
+    ...["r", "b", "show", "route", "ped"].map((id, i) => `room id=${id} at (${i * 2000},0) size 2000x3000`),
+    "keep equal width r b show",
+    "route ped",
+    "}",
+  ].join("\n");
+  expect(compile(src).errors).toEqual([]);
+  const human = await runArch(["fmt", "-"], { input: src });
+  expect(human.status).toBe(2);
+  expect(human.stdout).toBe(src);
+  expect(human.stderr).toContain("Formatting would change how the plan is read");
+  expect(human.stderr).not.toMatch(/parse error|validate/);
+  for (const [input, refusal] of [
+    [src, "readback"],
+    ['plan "P" {', "parse"],
+  ] as const) {
+    const r = await runArch(["fmt", "-", "--json"], { input });
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout)).toMatchObject({ parsed: false, refusal, formatted: input, changed: false });
+  }
+});

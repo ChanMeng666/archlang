@@ -653,7 +653,7 @@ Totals: 814 exports (265 values, 549 types), 490 flagged (66 values).
 | --- | --- | --- |
 | `FormatResult` | type | none |
 | `format` | value | `editors`, `playground`, `test` |
-| `formatChecked` | value | `packages/mcp`, `test` |
+| `formatChecked` | value | `editors`, `packages/mcp`, `test` |
 
 ## `src/furnish-table.ts`
 
