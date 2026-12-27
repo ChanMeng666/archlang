@@ -1,4 +1,4 @@
-plan "camera-only" {
+plan "Entry to bedroom" {
   units mm
   wall exterior thickness 200 { (0,0) (7200,0) (7200,4000) (0,4000) close }
   wall id=inner partition thickness 100 { (2400,0) (2400,4000) }
@@ -8,6 +8,6 @@ plan "camera-only" {
   room id=bed at (4800,0) size 2400x4000 label "Bedroom"
   window at (7200,2600) width 1200
   door id=front at (0,1200) width 1000
-  window id=glass on inner at 1200 width 1000
-  door id=direct on divider at 1200 width 900
+  window id=pass on inner at 1200 width 1000
+  door id=direct on divider at 1200 width 960
 }

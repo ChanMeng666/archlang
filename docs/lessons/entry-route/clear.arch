@@ -1,4 +1,4 @@
-plan "clear" {
+plan "Entry to bedroom" {
   units mm
   wall exterior thickness 200 { (0,0) (7200,0) (7200,4000) (0,4000) close }
   wall id=inner partition thickness 100 { (2400,0) (2400,4000) }
