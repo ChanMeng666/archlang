@@ -379,7 +379,7 @@ let pendingLinkLevel: number | null = null;
  */
 let lastPicked: number | null = null;
 /** The plan and storey the stage last drew (none yet: the drawing is the one built into the page). */
-let shownOnStage: { source: string; level: number | null } | undefined;
+let shownOnStage: { source: string; level: number | null; localSpans?: Map<string, string> } | undefined;
 /** The level whose facts the panels are currently reporting (`null` = whole plan). */
 let activeLevel: number | null = null;
 /** The storey pages of the last good compile (the switcher's buttons). */
@@ -586,18 +586,20 @@ let marks: Marks | undefined;
 const markCtx: MarkCtx = {
   // The built-in plan's text, until a render lands.
   drawnSrc: () => shownOnStage?.source ?? (adoptedBuiltIn ? planData?.source : undefined),
+  localSpans: () => shownOnStage?.localSpans,
   currentSource,
 };
 /**
  * A shape clicked: its statement is marked, in the editor too once there is one; not when another
  * text was drawn before the chunk came (its spans are none of that text's).
  */
-const pickSpan = (span: string) => {
+const pickSpan = (shape: Element) => {
   const drawn = markCtx.drawnSrc();
+  const level = activeLevel;
   void import("./mark-live.js").then(
     (m) => {
       marks = m.marks(markCtx);
-      if (markCtx.drawnSrc() === drawn) marks.pick(span);
+      if (markCtx.drawnSrc() === drawn && activeLevel === level) marks.pick(shape);
     },
     () => undefined, // a failed chunk load marks nothing; the next click loads it again
   );
@@ -611,6 +613,7 @@ function setMode(on: boolean) {
   editing = on;
   root.dataset.mode = on ? "edit" : "view";
   shell.setMode(on);
+  if (edit) previewCtl.refreshCard();
   placeChecks();
   paintStatus(); // a broken plan's "Show in source" is view mode's
   previewCtl.refitFrom(was);
@@ -749,7 +752,8 @@ const previewCtl = createPreview({
   getRooms: () => lastRooms,
   getSummary: () => lastSummary,
   factsState: () => (factsOf ? undefined : factsOwed),
-  canJumpToSource: () => editing && edit?.canJumpToSource() === true,
+  isEditing: () => editing && edit !== undefined,
+  sourceOffset: (shape) => edit?.sourceOffset(shape),
   jumpToOffset,
   pick: pickSpan,
   onPathsChange: () => redraw(),
@@ -1386,7 +1390,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // Only over a drawing this visit has shown: the built-in one a link or a draft hid was never on screen.
   const storey = !refit && levelWas !== activeLevel && (shownOnStage !== undefined || adoptedBuiltIn);
   // An open room card checks this drawing's source as show() refreshes it.
-  shownOnStage = { source, level: activeLevel };
+  shownOnStage = { source, level: activeLevel, localSpans: result.localSpans?.get(activeLevel) };
   previewCtl.show(displaySvg, refit, fade, storey);
   // The 3D inspector's "Plan" asked for this storey fitted (`plan`): the sheet now on the stage.
   if (fitOnLanding === activeLevel) {

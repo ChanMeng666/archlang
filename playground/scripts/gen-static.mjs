@@ -66,8 +66,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { encodePlanHash, PLAYGROUND_EDIT_FLAG, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
 import { cardText, splitLabel } from "../src/plan-label.js";
-import { stageBox } from "../src/stage-size.js";
-import { parseViewBox, stageFrame } from "../src/stage-frame.js";
+import { parseViewBox } from "../src/stage-frame.js";
+import { prerenderSvg } from "../src/prerender-svg.js";
 import {
   exampleFile,
   playgroundLibs,
@@ -1152,28 +1152,8 @@ function prerenderIndex(rows, row, thumbs) {
   const drawn = lowest ? lowest.svg : result.svg;
   const vb = parseViewBox(/^<svg\b[^>]*\sviewBox="([^"]+)"/.exec(drawn)?.[1]);
   if (!vb) fail(`${row.name}: the default example's SVG has no usable viewBox.`);
-  const { w, h } = vb;
-  // The part the first view frames, in viewBox units from the viewBox's corner: the drawing of a
-  // plan on `paper` (card SR4c), else the whole viewBox, which is the fit this page always had.
-  const frame = drawingFrame(source, result, lowest ? lowest.level : null);
-  const framed = (frame && stageFrame(vb, frame, { w, h })) ?? { x: 0, y: 0, w, h };
-  const num = (n) => Number(n.toFixed(3));
-  const caption = whole.caption ?? row.label;
-  // The size attributes are the stage's: a pixel size from the viewBox, what `adopt()` and
-  // `showSvgInStage` (src/viewer.ts) set on the live drawing, by one rule (`stageBox`,
-  // src/stage-size.js: the viewBox's shape, its longer side capped). A sheet's root carries its own
-  // paper size (`width="420mm"`); HTML would keep the first of two, so the root's own go first
-  // (card SR4c).
-  const px = stageBox(w, h);
-  const svg = drawn.replace(
-    /^<svg\b[^>]*>/,
-    (root) =>
-      `<svg data-prerendered role="img" aria-label="${escapeHtml(caption)}" width="${px.w}" height="${px.h}" ` +
-      (frame ? `data-frame="${frame.x} ${frame.y} ${frame.w} ${frame.h}" ` : "") +
-      `style="--vw: ${num(w)}; --vh: ${num(h)}; --fx: ${num(framed.x)}; --fy: ${num(framed.y)}; ` +
-      `--fw: ${num(framed.w)}; --fh: ${num(framed.h)}"` +
-      root.slice("<svg".length).replace(/\s(?:width|height)="[^"]*"/g, ""),
-  );
+  const frame = drawingFrame(source, result, level);
+  const svg = prerenderSvg(drawn, vb, frame, whole.caption ?? row.label, escapeHtml);
 
   // The groups, in first-appearance order: the order main.ts's `EXAMPLE_GROUPS` derives too.
   const groups = [];

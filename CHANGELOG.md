@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- In the playground, Paths explains why it has no walk to draw on the selected storey. Long lines wrap in the phone editor. In plans with imports, clicking a shape no longer moves the caret to a library offset, and room cards omit Jump to source.
+- In the playground, Paths explains why it has no walk to draw on the selected storey. Long lines wrap in the phone editor. In plans with imports, local shapes and room cards still jump to their source. Library shapes leave the caret in place, and room cards explain when no matching statement is available.
 
 ## [1.80.0] - 2026-12-27
 

@@ -177,6 +177,9 @@ test.describe("boot", { tag: "@prod" }, () => {
     await page.goto("/", { waitUntil: "commit" });
     const built = page.locator(".pz-stage svg[data-prerendered][data-frame]");
     await expect(built).toBeVisible();
+    await expect(built).toHaveAttribute("role", "img");
+    await expect(built).toHaveAccessibleName(/House/);
+    await expect(built).toHaveAttribute("width", "8192");
     await expect.poll(() => built.evaluate((el) => getComputedStyle(el).getPropertyValue("--s"))).not.toBe("");
     await expect.poll(sheetOverStage).toBeGreaterThan(1.05);
     await page.evaluate(() => document.fonts.ready);

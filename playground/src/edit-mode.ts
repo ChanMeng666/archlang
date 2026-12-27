@@ -27,8 +27,8 @@ import { forceLinting } from "@codemirror/lint";
 import { EditorView } from "@codemirror/view";
 import { createEditor } from "./editor-setup.js";
 import { mountSourceMark } from "./source-mark.js";
-import { type MarkCtx, marks as markOn, marksIndex } from "./mark-live.js";
-import { spanInText } from "./mark-span.js";
+import { type MarkCtx, marks as markOn } from "./mark-live.js";
+import { spanInText, spanRange } from "./mark-span.js";
 import { renderDescribe, renderNoFacts } from "./describe-panel.js";
 import { renderLint } from "./lint-panel.js";
 import { applicableFix, keepFocus, renderDiagnostics, renderFailure } from "./diagnostics-panel.js";
@@ -77,8 +77,8 @@ export interface EditMode {
   replaceDoc(src: string, newPlan?: boolean): void;
   /** Change the document to `src` by its one changed range, as its own undo step (a knob). */
   setDoc(src: string): void;
-  /** Can a room card use the drawing's offsets in this editor? */
-  canJumpToSource(): boolean;
+  /** The room's position in this editor, when it has a matching statement here. */
+  sourceOffset(shape: Element): number | undefined;
   /** Move the caret to a UTF-16 offset and reveal it (a diagnostic, a room card's Jump to source). */
   jumpToOffset(offset: number): void;
   selectRange(from: number, to: number): void;
@@ -260,7 +260,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   firsts.holds(ctx.doc);
   // The drawing's spans are checked against the editor's own text, never the page's: a link's text
   // may end its lines with `\r\n`, which CodeMirror holds as `\n`.
-  const mark = mountSourceMark(view, { drawing: marks.drawing, setMark: marks.set });
+  const mark = mountSourceMark(view, { drawing: marks.drawing, spanOf: marks.spanOf, setMark: marks.set });
   // A shape clicked from now on: its statement, centred, in the editor's positions (a CRLF link's
   // drawing until its first render here lands), or nothing; in edit mode the editor takes the focus.
   marks.revealWith((span) => {
@@ -495,7 +495,13 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   return {
     lintUrl: LINT_URL,
     getDoc: currentSource,
-    canJumpToSource: () => marksIndex(ctx.marks.drawnSrc(), currentSource()),
+    sourceOffset(shape) {
+      const span = marks.spanOf(shape);
+      const drawn = ctx.marks.drawnSrc();
+      if (!span || drawn === undefined) return;
+      const mapped = spanInText(span, drawn, currentSource());
+      return mapped ? spanRange(mapped)[0] : undefined;
+    },
     replaceDoc(src, newPlan = false) {
       if (newPlan) restore.planReplaced();
       // Its own undo step: one Ctrl+Z reverts exactly this replacement (Format, Repair,

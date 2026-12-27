@@ -2,8 +2,8 @@ import { expect, type Page } from "@playwright/test";
 import { compile, describe, describeLevel } from "../../src/index.js";
 import { prerenderFacts } from "../scripts/facts-html.mjs";
 import { escapeHtml } from "../src/escape.js";
-import { parseViewBox, stageFrame } from "../src/stage-frame.js";
-import { stageBox } from "../src/stage-size.js";
+import { parseViewBox } from "../src/stage-frame.js";
+import { prerenderSvg } from "../src/prerender-svg.js";
 
 // The shipping default need not have paper or storeys. Give the real boot code two different
 // sheets with a common plan origin. A #z= link would bypass adoption and compile immediately.
@@ -28,7 +28,8 @@ export async function paperHouse(page: Page) {
   expect(drawing.errors).toEqual([]);
   const pages = result.pages!.map(({ level, name }) => ({ level, name }));
   expect(pages.map((p) => p.level)).toEqual([1, 2]);
-  const summary = describeLevel(describe(source), 1);
+  const whole = describe(source);
+  const summary = describeLevel(whole, 1);
   const warnings = result.diagnostics.filter((d) => d.severity === "warning").length;
   const data = JSON.stringify({ source, summary, warnings, pages }).replaceAll("<", "\\u003c");
   const facts = prerenderFacts(source, summary, 1, escapeHtml);
@@ -36,16 +37,8 @@ export async function paperHouse(page: Page) {
   const first = result.pages![0]!.svg;
   const viewBox = (svg: string) => /^<svg[^>]* viewBox="([^"]+)"/.exec(svg)![1]!;
   const box = parseViewBox(viewBox(first))!;
-  const frame = viewBox(drawing.pages![0]!.svg);
-  const { x, y, w, h } = stageFrame(box, parseViewBox(frame)!, box)!;
-  const style = `--vw:${box.w}; --vh:${box.h}; --fx:${x}; --fy:${y}; --fw:${w}; --fh:${h}`;
-  const px = stageBox(box.w, box.h);
-  const svg = first.replace(
-    /^<svg\b[^>]*>/,
-    (root) =>
-      `<svg data-prerendered data-frame="${frame}" style="${style}" width="${px.w}" height="${px.h}"` +
-      root.slice(4).replace(/\s(?:width|height)="[^"]*"/g, ""),
-  );
+  const frame = parseViewBox(viewBox(drawing.pages![0]!.svg))!;
+  const svg = prerenderSvg(first, box, frame, whole.caption ?? "House", escapeHtml);
 
   await page.route("/", async (route) => {
     const response = await route.fetch();

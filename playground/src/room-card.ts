@@ -1,13 +1,13 @@
 /**
  * The room's facts card: a click on a room in the drawing opens it in the drawing's top-left
  * corner, with the room's area, size, use, neighbours and openings, all describe()'s
- * (room-facts.ts). In edit mode it also offers "Jump to source", which moves the editor's caret to
- * the statement that drew the room: the same click-to-source the drawing has (`data-span`, from
- * `compile(…, { annotate: true })`), read off the room's own floor.
+ * (room-facts.ts). In edit mode it also offers "Jump to source" when the room floor has a
+ * matching statement here, even if the shape clicked was library furniture. Without a match
+ * the card explains why it cannot jump.
  *
  * A non-modal dialog. Opened in view mode it takes the focus, so a keyboard and a screen reader
- * land on it; in edit mode the click has just put the caret in the editor, and the card leaves it
- * there. Opened from the keyboard's list of rooms (room-index.ts) it takes the focus in either mode.
+ * land on it. In edit mode a pointer click leaves focus in the editor even when no jump is
+ * possible. A keyboard pick from the room list (room-index.ts) focuses the card in either mode.
  * Escape (outside the editor) or its × closes it, and the focus goes back where it was. A
  * click on another room shows that room; a click off every room closes it. A new plan closes it; a
  * recompile of the same plan refreshes it, or closes it when its room is gone.
@@ -31,12 +31,13 @@ interface RoomCardOpts {
   stage: HTMLElement;
   /** describe() of the storey on screen at the last good compile. */
   getSummary: () => SceneSummary | null;
-  /** The editor is open and the drawing's offsets point into its document. */
-  canJumpToSource: () => boolean;
+  isEditing: () => boolean;
+  sourceOffset: (shape: Element) => number | undefined;
   jumpToOffset: (offset: number) => void;
 }
 
-export function mountRoomCard({ viewport, stage, getSummary, canJumpToSource, jumpToOffset }: RoomCardOpts): RoomCard {
+export function mountRoomCard(opts: RoomCardOpts): RoomCard {
+  const { viewport, stage, getSummary, isEditing, sourceOffset, jumpToOffset } = opts;
   const card = document.createElement("section");
   card.className = "room-card";
   card.setAttribute("role", "dialog");
@@ -48,14 +49,20 @@ export function mountRoomCard({ viewport, stage, getSummary, canJumpToSource, ju
   let roomId: string | null = null;
   let returnTo: Element | null = null;
 
+  // The default mouse press on the drawing blurs CodeMirror before click. A local jump
+  // would restore focus, but a library click has no jump. Leave toolbar and card controls alone.
+  viewport.addEventListener("mousedown", (e) => {
+    if (e.target !== viewport && !stage.contains(e.target as Node)) return;
+    if (isEditing() && document.activeElement?.closest(".cm-content")) e.preventDefault();
+  });
+
   /** The source offset of the statement that drew room `id`, when the drawing carries it. */
   function spanOf(id: string): number | undefined {
     const el = stage.querySelector(`[data-arch-kind="room"][data-arch-id="${CSS.escape(id)}"][data-span]`);
-    const start = Number(el?.getAttribute("data-span")?.split(":")[0]);
-    return el && Number.isFinite(start) ? start : undefined;
+    return el ? sourceOffset(el) : undefined;
   }
 
-  function render(room: FactsRoom, summary: SceneSummary, canJump = canJumpToSource()) {
+  function render(room: FactsRoom, summary: SceneSummary) {
     const f = roomCardFacts(room, summary);
     const head = document.createElement("div");
     head.className = "rc-head";
@@ -86,15 +93,24 @@ export function mountRoomCard({ viewport, stage, getSummary, canJumpToSource, ju
     row("Openings", openingsText(f));
     card.replaceChildren(head, dl);
 
-    const start = canJump ? spanOf(room.id) : undefined;
-    if (start !== undefined) {
-      const jump = document.createElement("button");
-      jump.type = "button";
-      jump.className = "rc-jump";
-      jump.textContent = "Jump to source";
-      jump.addEventListener("click", () => jumpToOffset(start));
-      card.append(jump);
+    if (!isEditing()) return;
+    if (spanOf(room.id) === undefined) {
+      const note = document.createElement("p");
+      note.textContent = "This room has no matching statement in the open file.";
+      card.append(note);
+      return;
     }
+    const jump = document.createElement("button");
+    jump.type = "button";
+    jump.className = "rc-jump";
+    jump.textContent = "Jump to source";
+    jump.addEventListener("click", () => {
+      // The reader could have edited the source while this card was open.
+      const start = spanOf(room.id);
+      if (isEditing() && start !== undefined) jumpToOffset(start);
+      else render(room, summary);
+    });
+    card.append(jump);
   }
 
   function close() {
@@ -123,11 +139,10 @@ export function mountRoomCard({ viewport, stage, getSummary, canJumpToSource, ju
       if (!room || !summary) return close();
       const wasOpen = !card.hidden;
       roomId = room.id;
-      const canJump = canJumpToSource();
-      render(room, summary, canJump);
+      render(room, summary);
       card.hidden = false;
       card.scrollTop = 0;
-      if (takeFocus || !canJump) {
+      if (takeFocus || !isEditing()) {
         if (!wasOpen || (takeFocus && !card.contains(document.activeElement))) returnTo = document.activeElement;
         card.focus({ preventScroll: true });
       }

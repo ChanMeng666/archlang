@@ -236,10 +236,114 @@ test("an imported shape neither queues a jump nor moves an open editor's caret",
   await expect(active).toContainText("units mm");
   await beds.last().click({ force: true });
   await expect(card).toBeVisible();
-  await expect(card.getByRole("button", { name: "Jump to source" })).toHaveCount(0);
+  await expect(page.locator(".cm-content")).toBeFocused();
   await expect(active).toContainText("units mm");
   await expect(marked(page)).toHaveCount(0);
   await expect(band(page)).toHaveCount(0);
+  // The bed comes from the library, the room it is in belongs to this document.
+  await card.getByRole("button", { name: "Jump to source" }).click();
+  await expect(active).toContainText("room id=main");
+  await expect(band(page)).toContainText("room id=main");
+  await page.locator("#sourceToggle").click();
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("button", { name: "Jump to source" })).toHaveCount(0);
+  await page.locator("#sourceToggle").click();
+  await expect(card.getByRole("button", { name: "Jump to source" })).toBeVisible();
+});
+
+test("a plan with imports still reveals its own room and auto-numbered furniture", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const sofa = 'furniture sofa at (2000,2800) size 2000x800 in main label "沙发"';
+  const src = IMPORTED.replace("  # unrelated 1\n", `  ${sofa}\n`).replaceAll("\n", "\r\n");
+  await page.goto(`/${await shareHash(src)}`);
+  await waitForPlan(page);
+  const seat = page.locator('.pz-stage svg [data-arch-id^="sofa_"][data-arch-primary]');
+  await seat.click({ force: true });
+  await expect(seat).toHaveClass(/pg-mark/);
+  await page.locator("#sourceToggle").click();
+  await waitForPlan(page);
+  await expect(band(page)).toContainText(sofa);
+  await expect(page.locator(".cm-activeLine")).toContainText(sofa);
+  await page.locator('.pz-stage svg [data-arch-id="main"][data-arch-primary]').click({ force: true });
+  await expect(band(page)).toContainText("room id=main");
+  await expect(page.locator(".cm-content")).toBeFocused();
+});
+
+const BED_IN_LIB = "furniture bed at (0, 0) size 2000x900 rotate 270";
+
+// The bare call does not prefix ids. Make both floors draw the very same id, kind and
+// range, down to the last character. Only L2 actually declares the shape here.
+async function collision(statement: string) {
+  const lib = await readFile(new URL("../../examples/showcase/lib/furniture-sets.arch", import.meta.url), "utf8");
+  const start = lib.indexOf(BED_IN_LIB);
+  const head = `plan "Same span" {
+  units mm
+  import "lib/furniture-sets.arch": single_bed_set
+  level 1 { single_bed_set() }
+  level 2 {
+    #`;
+  expect(start).toBeGreaterThan(head.length + 5);
+  const source = `${head.padEnd(start - 5, ".")}\n    ${statement}\n  }\n}`;
+  expect(source.indexOf(statement)).toBe(start);
+  return { source, span: `${start}:${start + statement.length}` };
+}
+
+test("matching auto id, keyword and offsets on another floor cannot impersonate a local bed", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { source, span } = await collision(BED_IN_LIB);
+  await gotoEdit(page, await shareHash(source));
+  const bed = page.locator('.pz-stage svg [data-arch-id="bed_1"][data-arch-primary]');
+  await expect(bed).toHaveAttribute("data-span", span);
+  await page.locator(".cm-content").focus();
+  await bed.click({ force: true });
+  await expect(page.locator(".cm-activeLine")).toContainText('plan "Same span"');
+  await expect(marked(page)).toHaveCount(0);
+  await page.locator("#storeys button").nth(1).click();
+  await waitForPlan(page);
+  await expect(bed).toHaveAttribute("data-span", span);
+  await bed.click({ force: true });
+  await expect(band(page)).toContainText(BED_IN_LIB);
+  await expectOutlined(page, span);
+  await page.locator("#storeys button").first().click();
+  await waitForPlan(page);
+  await expect(bed).toHaveAttribute("data-span", span);
+  await expect(band(page)).toHaveCount(0);
+  await expect(marked(page)).toHaveCount(0);
+});
+
+test("an imported room explains the missing jump and leaves typing focus alone", async ({ page }) => {
+  // The bundled kits supply furniture only. Give the actual loader one room in place of the bed.
+  const room = "room id=annex at (0,0) size 4000x3000";
+  const { source, span } = await collision(room);
+  await page.route(/\/assets\/bundled-libs-[\w-]+\.js$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    expect(body).toContain(BED_IN_LIB);
+    await route.fulfill({ response, body: body.replace(BED_IN_LIB, room) });
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await gotoEdit(page, await shareHash(source));
+  const floor = page.locator('.pz-stage svg [data-arch-id="annex"][data-arch-primary]');
+  const card = page.getByRole("dialog", { name: "annex" });
+  const jump = card.getByRole("button", { name: "Jump to source" });
+  const note = "This room has no matching statement in the open file.";
+  const editor = page.locator(".cm-content");
+  await expect(floor).toHaveAttribute("data-span", span);
+  await editor.focus();
+  await floor.click({ force: true });
+  await expect(card).toContainText(note);
+  await expect(jump).toHaveCount(0);
+  await expect(editor).toBeFocused();
+  await expect(page.locator(".cm-activeLine")).toContainText('plan "Same span"');
+  await expect(band(page)).toHaveCount(0);
+  // The open card refreshes in place. Same id and same span, but a local room this time.
+  await page.locator("#storeys button").nth(1).click();
+  await waitForPlan(page);
+  await expect(floor).toHaveAttribute("data-span", span);
+  await expect(card).not.toContainText(note);
+  await jump.click();
+  await expect(editor).toBeFocused();
+  await expect(band(page)).toContainText(room);
 });
 
 test("import in a comment or label leaves local click-to-source working", async ({ page }) => {
