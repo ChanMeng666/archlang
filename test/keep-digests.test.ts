@@ -91,7 +91,9 @@ const K3_DIGESTS: [string, string][] = [
   ["refused", "6cef484f7bdc41f15c34025e8e3b10b393a92d47c3581f1a0f51332d87b33cda"], // round 1: numbers through num-format // AF7 (RM-D69): only added related notes (was 99ea1ef2, AF7_MAIN) // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was b09fe496)
   ["single-storey-stacked", "48276ef85686d15aa6c05f90629dd4df8935276e3208cc394867f8688a05a48e"], // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was df3b4580)
   // RM9.15: W_KEEP_VIOLATED suffix (was 7ea57d2b).
-  ["widen-after", "1a4d91e071f4775e2c12c0d4009ae4a5418107f511725bc62f1e60445a1710b1"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400)
+  // INT-2: RM9.631 changes the W_STAIR_NO_VOID fix in validate. RM9.15 changes the W_KEEP_VIOLATED suffix.
+  // Restoring the suffix gives ab12d89b, the fix gives 1a4d91e0, and both give 7ea57d2b.
+  ["widen-after", "3d1876c9113a9daa665cc407ca28927f93a378918294c2ea471ea3c8822e6d1a"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 7ea57d2b)
   ["widen-before", "79218bd8c17fc6cc1b38f3c03057493fcaa7f2d31d4fa8afa795d5a1ee80a32c"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was a4620b68). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 56eacd44)
 ];
 
@@ -122,7 +124,9 @@ const AF7_MAIN: [string, string][] = [
   ["on-axis", "c2e3e82c1abf69eaa295de0a8567337bf44fb841990651507d00ec2c1c88920f"],
   ["refused", "af0204c4528cc834b8eebbc41a35ba6eff8ea3ce5462ed3f43045f2ae3df9ff3"], // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 99ea1ef2)
   // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was e0aeced7).
-  ["widen-after", "061494ce7078c4e6fdefdb0c548b2c9b7777b90e6623192dc51d6eeeaabc846d"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 823939ef). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7)
+  // INT-2: RM9.631 changes the W_STAIR_NO_VOID fix in validate. RM9.15 changes the W_KEEP_VIOLATED suffix.
+  // Restoring the suffix gives a4ed4751, the fix gives 061494ce, and both give e0aeced7.
+  ["widen-after", "096ff363bd2cfeac5f8801f7adc20769d94f276409e10a9b01f79c7baa1159d0"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 823939ef). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7). RM9.631: catalogue fix of W_STAIR_NO_VOID (was e0aeced7)
 ];
 
 suite("keep · K3, the keep rows: a digest table over the corpus", () => {
