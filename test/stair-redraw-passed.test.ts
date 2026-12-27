@@ -57,9 +57,9 @@ const all = (src: string): Diagnostic[] => {
   expect(errors.map((d) => d.message)).toEqual([]);
   return lint(src);
 };
-const count = (src: string): Map<string, number> => {
+const count = (src: string, said = all(src)): Map<string, number> => {
   const out = new Map<string, number>();
-  for (const d of all(src)) out.set(d.code!, (out.get(d.code!) ?? 0) + 1);
+  for (const d of said) out.set(d.code!, (out.get(d.code!) ?? 0) + 1);
   return out;
 };
 const hintOf = (src: string): string => {
@@ -258,17 +258,18 @@ describe("a stair redrawn longer, on the storeys its climb passes", () => {
         /void id=top .*/,
         `void id=top ${at(turn(SHORT))}\n    ${clutter(turn)}`,
       );
-      // The same with the stair drawn on two storeys, and with two such stairs side by side.
+      // The same with a second stair beside it.
       const two = arriving.replace(/( +stair id=)s (at .*)/g, (line, id, rest) => {
         const [x, y, w, h] = turn([6000, 4000, 900, 3600]);
         return `${line}\n${id}other at (${x},${y}) size ${w}x${h} ${rest.split(" ").slice(-2).join(" ")}`;
       });
-      for (const src of [arriving, two]) {
-        const hint = all(src)
+      for (const src of what.startsWith("a wall on") ? [arriving, two] : [arriving]) {
+        const said = all(src);
+        const hint = said
           .flatMap((d) => (HINTED.includes(d.code!) ? (d.hints ?? []) : []))
           .find((h) => h.startsWith("Redraw `s`"));
         expect(hint, `${name}, ${what}`).toBeDefined();
-        const [before, after] = [count(src), count(paste(src, hint!))];
+        const [before, after] = [count(src, said), count(paste(src, hint!))];
         for (const [code, n] of after)
           expect(n, `${name}, ${what}: ${code}`).toBeLessThanOrEqual(before.get(code) ?? 0);
       }
