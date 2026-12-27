@@ -1013,8 +1013,9 @@ export function setBuiltinDispatch(fn: typeof builtinDispatch): void {
  *  the reporter inherits the statement's file. Keep the original sink for nested calls. */
 export type EvalReport = ((d: Diagnostic, bodyFile?: string | null) => void) & { sink?: EvalReport };
 
-/** The kind a known operand position accepts. Unconstrained values exclude call targets. */
+/** An unconstrained value can itself be a function, e.g. a function argument or alias. */
 type ValueHint = "value" | "num" | "arr" | "bool";
+type HintTarget = ValueHint | "fn" | "assign";
 
 /** Evaluate an expression to a {@link Value}. Errors (unknown ref, type
  *  mismatch, division by zero, bad index, arity, recursion) emit a diagnostic
@@ -1080,13 +1081,12 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
             const d = datumReader(e.name, e.span, onError);
             if (d !== undefined) return d;
           }
-          const hint = closest(e.name, env, want);
           onError({
             severity: "error",
             message: `Unknown name "${e.name}"`,
             code: "E_UNKNOWN_REF",
             span: e.span,
-            hints: hint ? [`did you mean "${hint}"?`] : undefined,
+            hints: nameHints(e.name, env, want),
           });
           return POISON; // error value: E_UNKNOWN_REF
         }
@@ -1247,14 +1247,13 @@ function evalCall(
     return raised ? POISON : r; // error value: E_ARITY, E_DOMAIN, E_TYPE, E_UNKNOWN_FN (src/builtins.ts)
   }
   if (callee === POISON) return POISON; // error value: passed on
-  const hint = closest(e.callee, env);
   const known = callee && callee !== BUDGET_SUBSTITUTE;
   onError({
     severity: "error",
     message: known ? `"${e.callee}" is not a function (got ${typeName(callee)})` : `Unknown function "${e.callee}"`,
     code: "E_UNKNOWN_FN",
     span: e.span,
-    hints: hint ? [`did you mean "${hint}"?`] : undefined,
+    hints: nameHints(e.callee, env, "fn"),
   });
   return POISON; // error value: E_UNKNOWN_FN
 }
@@ -1384,8 +1383,14 @@ function describe(t: Token): string {
   return `"${t.value}"`;
 }
 
+/** Format a name suggestion only when a candidate fits the site. */
+export function nameHints(name: string, candidates: string[] | Env, want?: HintTarget): string[] | undefined {
+  const hint = closest(name, candidates, want);
+  return hint ? [`did you mean "${hint}"?`] : undefined;
+}
+
 /** Nearest candidate within a small edit distance, for "did you mean" hints. */
-export function closest(name: string, candidates: string[] | Env, want: "fn" | ValueHint = "fn"): string | null {
+export function closest(name: string, candidates: string[] | Env, want: HintTarget = "fn"): string | null {
   return nearest(name, candidates, Math.max(2, Math.floor(name.length / 3)) + 1, want)?.word ?? null;
 }
 
@@ -1431,7 +1436,7 @@ function nearest(
   name: string,
   candidates: string[] | Env,
   limit: number,
-  want?: "fn" | ValueHint,
+  want?: HintTarget,
   budget?: { steps: number },
 ) {
   // Charge even the names ruled out by type, before allocating a distance row.
@@ -1448,7 +1453,7 @@ function nearest(
       const v = candidates.get(c)!;
       if (c === name || v === POISON || v === BUDGET_SUBSTITUTE) continue;
       const kind = v.t === "builtin" ? "fn" : v.t;
-      if (want === "value" ? kind === "fn" : kind !== want) continue;
+      if (want === "assign" ? kind === "fn" : want !== "value" && kind !== want) continue;
     }
     const d = want ? editDistance(name, c, 1) : indelDistance(name.toLowerCase(), c.toLowerCase());
     if (d <= limit) within++;

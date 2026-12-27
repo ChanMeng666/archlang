@@ -37,7 +37,6 @@ import {
   atStackRoot,
   BUDGET_SUBSTITUTE,
   chargeSteps,
-  closest,
   currentStepSite,
   DIAGNOSTIC_STEPS,
   enterStack,
@@ -47,6 +46,7 @@ import {
   exprSpan,
   firstOverflow,
   leaveStack,
+  nameHints,
   noteAliasSlot,
   POISON,
   resetOverflowReports,
@@ -501,7 +501,7 @@ function expandScopeFrame(
     ...zoneOf(zone),
   };
   /** Evaluate an expression against this scope's currently-visible bindings. */
-  const evalIn = (e: Expr): Value => evalExpr(e, scope.flatten(), diag);
+  const evalIn = (e: Expr, want?: "num" | "bool" | "arr"): Value => evalExpr(e, scope.flatten(), diag, 0, want);
 
   /** Count one element toward the budget; false (after ONE E_ELEMENT_LIMIT at `at`) once
    *  the cap is crossed. */
@@ -557,13 +557,12 @@ function expandScopeFrame(
       case "assign": {
         const owner = scope.owner(stmt.name);
         if (!owner) {
-          const hint = closest(stmt.name, [...scope.flatten().keys()]);
           diag({
             severity: "error",
             message: `Cannot assign to undefined name "${stmt.name}" (declare it with "let" first)`,
             code: "E_ASSIGN_UNDEF",
             span: stmt.span,
-            hints: hint ? [`did you mean "${hint}"?`] : undefined,
+            hints: nameHints(stmt.name, scope.flatten(), "assign"),
           });
           break;
         }
@@ -575,14 +574,14 @@ function expandScopeFrame(
       case "instance": {
         const comp = components.get(stmt.name);
         if (!comp) {
-          const hint = closest(stmt.name, [...components.keys()]);
+          const hints = nameHints(stmt.name, [...components.keys()]);
           const clause = clauseWordCallHint(stmt.name);
           diag({
             severity: "error",
             message: `Unknown component "${stmt.name}"`,
             code: "E_UNKNOWN_COMPONENT",
             span: stmt.span,
-            hints: hint ? [`did you mean "${hint}"?`] : clause ? [clause] : undefined,
+            hints: hints ?? (clause ? [clause] : undefined),
           });
           break;
         }
@@ -638,7 +637,7 @@ function expandScopeFrame(
         // An origin that read the error value (AF3) puts every element of the instance nowhere.
         let originBad = false;
         const evalAt = (e: Expr): Value => {
-          const v = evalIn(e);
+          const v = evalIn(e, "num");
           if (v === POISON) originBad = true;
           return v;
         };
@@ -679,7 +678,7 @@ function expandScopeFrame(
         break;
       }
       case "for": {
-        const it = evalIn(stmt.iter);
+        const it = evalIn(stmt.iter, "arr");
         // Already diagnosed: by the stack budget, or where the error value came from (AF3).
         if (it === BUDGET_SUBSTITUTE || it === POISON) {
           if (it === POISON && ectx.errorValue) ectx.errorValue.skipped = true;
@@ -706,7 +705,7 @@ function expandScopeFrame(
         break;
       }
       case "if": {
-        const cv = evalIn(stmt.cond);
+        const cv = evalIn(stmt.cond, "bool");
         // An error-valued condition (AF3) expands neither branch: either would be a guess.
         if (cv === POISON) {
           if (ectx.errorValue) ectx.errorValue.skipped = true;
@@ -725,7 +724,7 @@ function expandScopeFrame(
           // Each test of the condition starts an iteration (one step, at the loop).
           stepSite(stmt.span, ectx.file, ectx.frame);
           chargeSteps(1);
-          const cv = evalIn(stmt.cond);
+          const cv = evalIn(stmt.cond, "bool");
           if (cv === POISON && ectx.errorValue) ectx.errorValue.skipped = true;
           if (!asBool(cv, diag, exprSpan(stmt.cond))) break; // POISON reads false
           if (n++ >= MAX_ITERATIONS) {
@@ -836,7 +835,7 @@ export function keepValueOf(e: Expr, env: () => Env, diag: EvalReport): number |
     raised = true;
     diag(d, bodyFile);
   };
-  const x = evalExpr(e, env(), report);
+  const x = evalExpr(e, env(), report, 0, "num");
   const v = asNum(x, report, exprSpan(e));
   // The error value (AF3) was diagnosed where it came from, a `let` the keep reads.
   return raised || x === POISON ? undefined : v;
@@ -898,13 +897,12 @@ function placeFrame(
 ): Frame | null {
   const comp = components.get(stmt.name);
   if (!comp) {
-    const hint = closest(stmt.name, [...components.keys()]);
     diag({
       severity: "error",
       message: `Unknown component "${stmt.name}"`,
       code: "E_UNKNOWN_COMPONENT",
       span: stmt.span,
-      hints: hint ? [`did you mean "${hint}"?`] : undefined,
+      hints: nameHints(stmt.name, [...components.keys()]),
     });
     return null;
   }
@@ -963,7 +961,7 @@ const STRIP_REL = { right: "right-of", left: "left-of", down: "below", up: "abov
  */
 function stripRooms(
   strip: StripNode,
-  evalIn: (e: Expr) => Value,
+  evalIn: (e: Expr, want: "num") => Value,
   diag: (d: Diagnostic) => void,
   /** Receives each room whose position or size read the error value (`POISON`, AF3). */
   bad: Set<RoomNode>,
@@ -972,7 +970,7 @@ function stripRooms(
 ): RoomNode[] {
   let hit = false;
   const num = (e: Expr): number => {
-    const v = evalIn(e);
+    const v = evalIn(e, "num");
     if (v === POISON) hit = true;
     return asNum(v, diag, exprSpan(e));
   };

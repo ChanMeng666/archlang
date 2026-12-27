@@ -336,16 +336,27 @@ export function compileUncachedWithoutErrorCard(
   // A truncated error still blocks rendering above and yields E_DIAGNOSTIC_LIMIT here; the layer's own
   // error is always kept.
   const diagnostics = capDiagnostics(all, source.length, false, layerError);
-  // A module span must never be measured in the entry source, even if the
-  // module isn't available (for example a diagnostic supplied by a plugin).
+  // Preserve report order, then resolve each file's spans together so they share one line table.
   const errors: CompileError[] = [];
   const warnings: CompileError[] = [];
+  const byFile = new Map<string | undefined, [CompileError, Span | undefined][]>();
   for (const { message, span, file, severity } of diagnostics) {
-    const text = file === undefined ? source : linked?.modules?.get(file)?.src;
-    const out: CompileError =
-      span && text !== undefined ? { message, ...offsetToLineCol(text, span.start) } : { message };
-    if (file !== undefined) out.file = file;
+    const out: CompileError = { message };
     (severity === "error" ? errors : warnings).push(out);
+    let group = byFile.get(file);
+    if (!group) {
+      group = [];
+      byFile.set(file, group);
+    }
+    group.push([out, span]);
+  }
+  for (const [file, group] of byFile) {
+    // Never substitute the entry source for a missing module (e.g. a plugin report).
+    const text = file === undefined ? source : linked?.modules?.get(file)?.src;
+    for (const [out, span] of group) {
+      if (span && text !== undefined) Object.assign(out, offsetToLineCol(text, span.start));
+      if (file !== undefined) out.file = file;
+    }
   }
 
   // `pages` is spread so a single-storey result has no such key at all (append-only).

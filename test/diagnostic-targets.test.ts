@@ -2,7 +2,7 @@
 import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { compile, type Diagnostic, impact, makeVirtualWorld, toDxf, toPdf } from "../src/index.js";
 import { closest, type Env, indelDistance, MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
@@ -87,6 +87,37 @@ level 2 {
     expect(draw("0.00000001").diagnostics).toEqual([]);
   });
 
+  it("builds at most one line table per module, preserving both legacy lists in report order", () => {
+    const files: Record<string, string> = {};
+    const imports = Array.from({ length: 10 }, (_, i) => {
+      files[`m${i}.arch`] = moduleOf("let n = missing\n  " + wall("0")).replace("Bay", `Bay${i}`);
+      return `import "m${i}.arch": Bay${i}`;
+    });
+    const order = [...imports.keys(), ...imports.keys()];
+    const places = order.map((i, j) => `place Bay${i}() as bay${j} at (0,${j * 500})`);
+    const src = plan([...imports, ...places].join("\n"));
+    const world = makeVirtualWorld(files);
+    // Each table takes two scans, one to count newlines and one to fill the table.
+    const scans = new Map(Object.values(files).map((text) => [text, 0]));
+    const indexOf = String.prototype.indexOf;
+    const spy = vi.spyOn(String.prototype, "indexOf").mockImplementation(function (this: string, search, start) {
+      if (search === "\n" && start === undefined && scans.has(this)) scans.set(this, scans.get(this)! + 1);
+      return indexOf.call(this, search, start);
+    });
+    const run = () => {
+      try {
+        return compile(src, { world, noCache: true });
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    const { errors, warnings } = run();
+    const positions = (line: number, col: number) => order.map((i) => ({ file: `m${i}.arch`, line, col }));
+    expect(errors).toMatchObject(positions(5, 11));
+    expect(warnings).toMatchObject(positions(6, 3));
+    expect([...scans.values()]).toEqual(imports.map(() => 2));
+  });
+
   it("never uses entry offsets for an unavailable module", () => {
     const column = BUILTIN_REGISTRY.byKind.get("column")!;
     const result = compile(plan(tiny), {
@@ -142,6 +173,46 @@ level 2 {
 });
 
 describe("value references", () => {
+  it.each([
+    ["if flag", "true"],
+    ["while flag", "false"],
+    ["for n in flag", "[1, 2]"],
+  ])("only suggests an operand that %s can use", (statement, value) => {
+    const src = (extra: string) => plan(`let flags = 5\n${extra}\n${statement} { ${tiny} }\n${tiny}`);
+    const errors = (s: string) => compile(s).diagnostics.filter((d) => d.severity === "error");
+    const alone = errors(src(""));
+    expect(alone.map((d) => [d.code, d.hints])).toEqual([["E_UNKNOWN_REF", undefined]]);
+    const input = src(`let flagOK = ${value}`);
+    const report = errors(input);
+    expect(report).toMatchObject([{ code: "E_UNKNOWN_REF", hints: ['did you mean "flagOK"?'] }]);
+    const { start, end } = report[0]!.span!;
+    expect(errors(input.slice(0, start) + "flagOK" + input.slice(end))).toEqual([]);
+  });
+
+  it.each([
+    "let g = doubl\nroom at (0,0) size g(1500) x 2000",
+    "let ap(f,n) = f(n)\nroom at (0,0) size ap(doubl, 1500) x 2000",
+  ])("keeps a function usable as a value in %s", (body) => {
+    const src = plan(`let double(n) = n * 2\n${body}`);
+    expect(compile(src).diagnostics).toMatchObject([{ code: "E_UNKNOWN_REF", hints: ['did you mean "double"?'] }]);
+    expect(compile(plan(`let double(n) = n * 2\n${body.replace("doubl", "double")}`)).errors).toEqual([]);
+  });
+
+  it("skips user functions and built-ins when suggesting an assignment target", () => {
+    for (const [decl, name] of [
+      ["let double(n) = n * 2", "doubl"],
+      ["", "rodnd"],
+    ] as const) {
+      const src = (extra: string) => plan(`${decl}\n${extra}\n${name} = 5\n${tiny}`);
+      const errors = (s: string) => compile(s).diagnostics.filter((d) => d.severity === "error");
+      expect(errors(src("")).map((d) => [d.code, d.hints])).toEqual([["E_ASSIGN_UNDEF", undefined]]);
+      const target = name + "OK";
+      const input = src(`let ${target} = 3`);
+      expect(errors(input)).toMatchObject([{ code: "E_ASSIGN_UNDEF", hints: [`did you mean "${target}"?`] }]);
+      expect(errors(input.replace(`${name} = 5`, `${target} = 5`))).toEqual([]);
+    }
+  });
+
   it("charges skipped functions and keeps each spelling rule's substitution cost", () => {
     const env: Env = new Map();
     env.set("wind", { t: "builtin", name: "wind" });
@@ -158,6 +229,9 @@ describe("value references", () => {
 
   it.each([
     ["room at (0,0) size rodnd x 1000", ""],
+    [`component Bay() { ${tiny} }\nplace Bay() as bay at (rodnd,0)`, ""],
+    ["strip right at (0,0) gap 0 height 3000 { room id=a size rodnd }", ""],
+    ["room id=a at (0,0) size 3000x4000\nkeep fixed a.left at rodnd", ""],
     ["wall exterior thickness Widt { (0,0) (3000,0) }", "let Width(n) = n * 1000"],
   ])("never offers a function as a bare length in %s", (body, binding) => {
     const { diagnostics } = compile(plan(binding + "\n" + body));
