@@ -41,7 +41,17 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, ERROR_CATALOG, ERROR_CODES, lint, makeVirtualWorld, planFromJson } from "../src/index.js";
+import {
+  compile,
+  describe,
+  ERROR_CATALOG,
+  ERROR_CODES,
+  type Intent,
+  lint,
+  makeVirtualWorld,
+  planFromJson,
+  validateIntent,
+} from "../src/index.js";
 
 /**
  * The reasons an example legitimately cannot reproduce its own code.
@@ -112,7 +122,6 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["E_INTENT_UNMEASURED", INTENT],
   ["E_INTENT_UNREACHABLE", INTENT],
 
-  ["E_IMPORT_BAD_SPEC", IMPORT],
   ["E_IMPORT_CONFLICT", IMPORT],
   ["E_IMPORT_CYCLE", IMPORT],
   ["E_IMPORT_NOT_EXPORTED", IMPORT],
@@ -148,8 +157,6 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["E_DOTTED_DECL", FRAGMENT],
   ["E_FURN_FLUSH", FRAGMENT],
   ["E_RECURSION", FRAGMENT],
-  ["E_SITE_BOUNDARY_DEGENERATE", FRAGMENT],
-  ["E_STRIP_SIZE", FRAGMENT],
   ["W_BATH_VIA_BEDROOM", FRAGMENT],
   ["W_CIRCUITOUS_PATH", FRAGMENT],
   ["W_DIM_INSIDE", FRAGMENT],
@@ -177,10 +184,11 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
 const wrap = (body: string): string => `plan "E" {\n  units mm\n${body}\n}\n`;
 
 /**
- * The module an example's comment describes ("wing.arch writes section A"), served so that example and
- * its correction run. The other import examples name files that are not here, and stay excused.
+ * Serve the modules used by the section and package examples. The missing-file example
+ * must still refer to a path outside this World.
  */
 const WORLD = makeVirtualWorld({
+  "@local/name/1.0.0/index.arch": 'plan "Library" { component a() { room at (0,0) size 3000x3000 } }',
   "wing.arch":
     'plan "Wing" {\n  units mm\n  section A (500,-900)->(500,1900) look east\n  room id=r at (0,0) size 1000x1000\n}\n',
 });
@@ -211,6 +219,58 @@ function codesRaisedBy(example: string): string[] {
     return [`<threw: ${(e as Error).message}>`];
   }
 }
+
+suite("error catalog — examples in context", () => {
+  it("the suggested package spec resolves the named file and binds its component", () => {
+    const entry = ERROR_CATALOG.E_IMPORT_BAD_SPEC!;
+    expect(compile(wrap(entry.example), { world: WORLD }).errors.map((e) => e.code)).toEqual([entry.code]);
+    expect(entry.fix).toContain('"@local/name:1.0.0"');
+    expect(entry.fix).toContain("@local/name/1.0.0/index.arch");
+    const repaired = wrap(`${entry.fixed}\na()`);
+    expect(compile(repaired, { world: WORLD }).diagnostics).toEqual([]);
+    expect(describe(repaired, { world: WORLD }).totals.rooms).toBe(1);
+  });
+
+  it.each(["E_SITE_BOUNDARY_DEGENERATE", "E_STRIP_SIZE"])("%s gets past the parser", (code) => {
+    expect(compile(wrap(ERROR_CATALOG[code]!.example)).errors.map((e) => e.code)).toEqual([code]);
+  });
+
+  it.each(["bath", "store"])("the suggested door to the %s clears the intent violation", (room) => {
+    const bath = room === "bath";
+    const code = bath ? "E_INTENT_NOT_ADJACENT" : "E_INTENT_UNREACHABLE";
+    const intent: Intent = bath
+      ? { adjacency: { requiredEdges: { hall: ["bathroom"] }, source: "hall door to bathroom" } }
+      : { reachable: true };
+    const body = `room id=hall at (0,0) size 3000x4000 label "Hall" uses hall
+      room id=${room} at (3000,0) size 3000x4000 ${bath ? 'label "Bathroom" uses bath' : 'label "Store" uses storage'}
+      wall id=front exterior thickness 200 { (0,0) (3000,0) }
+      door on front at 50% width 900
+      wall id=wall_hall_${room} partition thickness 100 { (3000,0) (3000,4000) }`;
+    expect(compile(wrap(body)).diagnostics).toEqual([]);
+    expect(validateIntent(wrap(body), intent).violations.map((v) => v.code)).toEqual([code]);
+    const repaired = wrap(`${body}\n${ERROR_CATALOG[code]!.example}`);
+    expect(compile(repaired).diagnostics).toEqual([]);
+    expect(validateIntent(repaired, intent).violations).toEqual([]);
+  });
+
+  it("the datum lookup works on the lowest storey and on each declared level, even a sole level", () => {
+    const cause = ERROR_CATALOG.E_DATUM_LEVEL!.cause;
+    expect(cause).toContain("`heights.elevation`");
+    expect(cause).toContain("`levels[i].heights.elevation`");
+    const room = "room at (0,0) size 3000x3000";
+    const pair = describe(wrap(`datum level 0 level -1 height 2350 { ${room} } level 0 { ${room} }`));
+    expect(pair.diagnostics).toEqual([]);
+    expect(pair.heights?.elevation).toBe(-2350);
+    expect(pair.levels?.map((l) => [l.level, l.heights?.elevation])).toEqual([
+      [-1, -2350],
+      [0, 0],
+    ]);
+    const single = describe(wrap(`datum level 2 level 2 { ${room} }`));
+    expect(single.diagnostics).toEqual([]);
+    expect(single.levels?.map((l) => [l.level, l.heights?.elevation])).toEqual([[2, 0]]);
+    expect(compile(wrap(`datum level 2 ${room}`)).errors.map((e) => e.code)).toEqual(["E_DATUM_LEVEL"]);
+  });
+});
 
 suite("error catalog — every example that can raise its code does", () => {
   it("no example silently raises nothing (or the wrong code) while claiming to", () => {

@@ -65,7 +65,13 @@ stderr have no JSON envelope.
 
 ## Output formats
 
-`-f <format>` on `compile`, `batch`, `md` and `preview`.
+| Command | Output format flag |
+| --- | --- |
+| `compile` | `--format, -f <svg\|dxf\|txt\|json\|pdf\|png>` |
+| `batch` | `--format, -f <svg\|dxf\|txt\|json\|pdf\|png>` |
+| `md` | `--format, -f <svg\|png>` |
+| `watch` | `--format, -f <svg\|dxf\|txt\|json\|pdf\|png>` |
+| `takeoff` | `--format, -f <csv\|md>` |
 
 | Format | Dependency |
 | --- | --- |
@@ -170,7 +176,7 @@ render many .arch files in one call, concurrently
 | Flag | Does |
 | --- | --- |
 | `--out, -o <dir>` | output DIRECTORY for every rendered file, created if missing; two inputs that would write one file (same name) are refused (default: alongside each input) |
-| `--format, -f <svg\|dxf\|txt\|json\|pdf\|png>` | output format (default: the -o extension, else svg); json writes the Plan JSON that --from-json reads |
+| `--format, -f <svg\|dxf\|txt\|json\|pdf\|png>` | output format (default svg regardless of the -o directory name). json writes the Plan JSON that --from-json reads |
 | `--jobs, -j <n>` | max concurrent renders (default: CPU count) |
 | `--width, -w <px>` | page width hint in pixels |
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |

@@ -13,9 +13,10 @@ import { pure } from "../pure.js";
 export const IMPORT_ENTRIES = defineEntries({
   E_IMPORT_BAD_SPEC: e(
     "Malformed import spec.",
-    "The string after `import` is not a recognizable module reference.",
-    'Use a relative path ("lib/x.arch") or a namespaced spec ("@scope/name:1.0.0").',
-    'import "???" : a   # error',
+    "The string after `import` starts with `@` but does not match a supported package spec.",
+    'Use a relative path like `"lib/x.arch"` or a local package. `"@local/name:1.0.0"` resolves to `@local/name/1.0.0/index.arch`.',
+    'import "@bad" : a   # error',
+    'import "@local/name:1.0.0" : a   # fixed: the local package exports a',
   ),
   E_IMPORT_CONFLICT: e(
     "Imported name conflicts with an existing component.",
