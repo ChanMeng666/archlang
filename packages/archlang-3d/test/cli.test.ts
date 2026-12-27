@@ -130,6 +130,8 @@ describe("archlang3d manifest", () => {
     for (const cmd of ["build", "view"]) {
       const flag = COMMANDS.find((c) => c.name === cmd)?.flags.find((f) => f.flag === "--storey");
       expect(flag?.arg).toBe("<n|all>");
+      expect(flag?.description).toContain("levels with visible nodes");
+      expect(flag?.description).toContain("hidden roof");
       for (const value of [[], ["0"], ["-1"], ["1.5"], ["01"], ["alll"], ["9007199254740993"], ["9".repeat(400)]]) {
         const rest = cmd === "view" ? ["--replay", "-o", "never.html"] : [];
         const r = await cli([cmd, "missing.arch", ...rest, "--storey", ...value]);

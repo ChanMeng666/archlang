@@ -1,0 +1,24 @@
+plan "Two floors" {
+  units mm
+  let split = 4500
+  component station() {
+    furniture desk id=desk at (0,0) size 1200x600 label "书桌"
+  }
+  level 1 "Ground" {
+    wall id=shell exterior thickness 240 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+    wall id=mid partition thickness 120 { (split,0) (split,8000) }
+    room id=west at (0,0) size split x 8000 label "West" uses hall
+    room id=east at (split,0) size (12000 - split) x 8000 label "East" uses hall
+    door id=entry on shell at 2000 width 900
+    door id=link on mid at 4000 width 900
+    window id=sun on shell at 16000 width 1200
+    keep min clear west 4320
+  }
+  level 2 "Upper" {
+    wall id=shell exterior thickness 240 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+    room id=office at (0,0) size 12000x8000 label "Office" uses office
+    door id=upper on shell at 10000 width 900
+    place station() as first at (1000,1000)
+    place station() as second at (6000,1000)
+  }
+}

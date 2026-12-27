@@ -1,0 +1,22 @@
+# Sketch Studio from docs/from-an-image.md, with the original clear span requirement.
+plan "Sketch Studio" {
+  units mm
+  grid 100
+  north up
+  let w = 5400
+  let d = 4500
+  let hall_d = 1500
+  let split = 3000
+
+  room id=r_main at (0,0) size w x (d - hall_d) label "Living / Bed"
+  room id=r_hall at (0,d - hall_d) size split x hall_d label "Entry"
+  room id=r_bath at (split,d - hall_d) size (w - split) x hall_d label "Bath"
+  walls from rooms exterior 300 partition 100
+
+  door id=d_front on r_hall.bottom at center width 900 swing into r_hall
+  door between r_hall and r_main at 1500 from start width 900 swing into r_main
+  door between r_hall and r_bath at center width 800 swing into r_bath
+  window id=w_main on r_main.top width 1800
+  furniture shower in r_bath anchor right flush size 900x900
+  keep min clear r_main 2750
+}

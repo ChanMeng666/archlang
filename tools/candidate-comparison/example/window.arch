@@ -1,0 +1,11 @@
+plan "North window" {
+  units mm
+  let pane_x = 1300
+  room id=sleep at (0,0) size 5000x4500 label "Bedroom"
+  walls from rooms exterior 200 partition 100
+  door id=entry on sleep.bottom at 3800 from start width 900 swing into sleep
+  window id=pane on sleep.top at pane_x from start width 1200
+  furniture id=chosen bed at (100,2000) size 1600x2000 in sleep
+  furniture id=guest bed at (2000,2000) size 1000x2000 in sleep
+  furniture id=closet wardrobe at (700,100) size 1200x600 in sleep
+}

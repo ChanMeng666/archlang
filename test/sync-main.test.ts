@@ -20,6 +20,7 @@ const {
   continueHint,
   diff3EditsBase,
   focusFiles,
+  focusJson,
   importLinked,
   lowTierOnly,
   main,
@@ -148,6 +149,24 @@ describe("pure parts", () => {
         ],
       },
       { file: "src/user.ts", via: [{ file: "src/pr.ts", how: "imports" }] },
+    ]);
+  });
+
+  it("JSON marks the deleted side of an import and keeps ordinary links as bare paths", () => {
+    const graph: Record<string, string[]> = {
+      "src/pr.ts": ["src/gone.ts", "src/live.ts"],
+      "src/user.ts": ["src/old.ts", "src/pr.ts"],
+    };
+    const links = importLinked({
+      mainFiles: ["src/gone.ts", "src/live.ts", "src/user.ts"],
+      prFiles: ["src/old.ts", "src/pr.ts"],
+      importsOf: (f: string) => graph[f] ?? [],
+      gone: new Set(["src/gone.ts", "src/old.ts"]),
+    });
+    expect(focusJson({ importLinked: links }).importLinked).toEqual([
+      "src/gone.ts [deleted]",
+      "src/live.ts",
+      "src/user.ts (imports src/old.ts [deleted])",
     ]);
   });
 

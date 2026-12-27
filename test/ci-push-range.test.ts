@@ -410,7 +410,9 @@ describe.skipIf(!HAS_BASH && !process.env.CI)("ci.yml's Verdict, run in bash", (
     expect(pick(verdict(env))).toBe(want);
   });
 
-  it("says which kind of run it is", () => {
+  it("says which kind of run it is", { timeout: 60_000 }, ({ task }) => {
+    // This case starts three shells. It needs the same Windows margin as the single-shell rows.
+    expect(task.timeout).toBe(60_000);
     expect(verdict({ EVENT: "push", PUSH_RECORDS: "true", PROVEN: "false" }).summary).toMatch(
       /^Record-only push: Node 22 runs in full/,
     );

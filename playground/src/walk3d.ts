@@ -310,7 +310,7 @@ export function mountWalk(
     toggle.setAttribute("aria-label", active ? "Exit walk" : "Walk in first person");
     if (!active) {
       settings.hide();
-      map.expand(false, false);
+      map.release();
       hintHelp.setAttribute("aria-expanded", "false");
       shutPanel(hintKeys);
     }
@@ -321,6 +321,11 @@ export function mountWalk(
     pick.reset();
     marked = undefined;
     session = undefined;
+    // Rebuild lazily on re-entry, including after a camera change without a mesh swap.
+    floors = [];
+    choices = [];
+    destinations = [];
+    rooms.replaceChildren();
     mode(false);
   }
   function exit() {
@@ -763,9 +768,6 @@ export function mountWalk(
       leave();
       view = next;
       selected = level;
-      floors = [];
-      choices = [];
-      destinations = [];
       toggle.disabled = false;
       toggle.hidden = !view || !levels.some((l) => l.footprint.length || l.floors.length);
       unsubscribe = view?.onChange(() => {

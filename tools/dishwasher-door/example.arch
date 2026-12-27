@@ -1,0 +1,10 @@
+plan "Synthetic dishwasher" {
+  units mm
+  grid 1
+  furniture dishwasher id=dw at (0,0) size 450x600
+  furniture counter id=opposite at (-450,1100) size 600x750 rotate 180
+  wall interior id=back thickness 100 { (-1000,-50) (2000,-50) }
+  wall interior id=w thickness 100 { (-1000,1900) (2000,1900) }
+  door id=entry on w at 1700 width 800 hinge left swing out
+  route id=walk ped (-100,1100) (800,1100)
+}

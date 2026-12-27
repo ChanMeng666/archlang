@@ -10,7 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.621, round 3, on the round 2 commit 63e9b422: seven plans whose room name goes back once the thickness figure beside it has left the floor. No step count moved.
+ * Taken: RM9.631 on c46b0d14a (#2515): W_STAIR_NO_VOID catalogue fix on intermediate storeys in validate --json only.
+ * Before that: RM9.621, round 3, on the round 2 commit 63e9b422: seven plans whose room name goes back once the thickness figure beside it has left the floor. No step count moved.
  * Before that: RM9.621: the wall-thickness figures leave the floor for one line, on main a647d5ef. The seven moved plans where a name moved too keep their old digests (PR #2498).
  * Before that: RM9.581 (PR #2466), the owner's decision A on the PR: a window's `at` the grid moves is reported (three plans, 64 steps each), and a door hint names only what goes with the other doors' (rerun-row6).
  * Before that: RM9.510 (PR #2435): a free wall end stops on its last point; 10 rows move, no step count does.
@@ -839,12 +840,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/door-onto-roof.arch",
-    "df5429085cf3f933fa8f1b19ceb6131905c4dda94ec9ec0d3abb66148a3280af",
+    "2821a1aa3810b6c5479ad699eacafc68fa8407796d16db3349cd37a6d8b68038",
     155,
   ],
   [
     "test/defect-corpus/circulation-privacy/door-onto-roof.clean.arch",
-    "8718599054039f684f8580ce46ef860abe939b283a6cf9051d8c8add67bc9dba",
+    "2f2e1502e1b1fcbca78b84b0360b8b24cf9f6e8a1e70dbac7e31d1567b9f4236",
     182,
   ],
   [
@@ -1629,12 +1630,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/head-against-wall.arch",
-    "625066126965a472cf48ab9425dcdb9ca667d3a85c237469c2bfe18888f72116",
+    "0e39cb154e43366c25fde7c6c1ae0526ebfb9f5610aefc1d70ce7024c5202087",
     199,
   ],
   [
     "test/defect-corpus/stair-safety/head-against-wall.clean.arch",
-    "fb503d9582f475b3e304578d3d469d581d89efef64b84e6a114b1e4fa30ce59f",
+    "66520bceeb23aeb4d1ebe862323fa30ec9e2303c6a62ecfac2a74b88f2eff70f",
     199,
   ],
   [
@@ -1649,7 +1650,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/no-void-at-head.arch",
-    "25312301207c224ec136bc5682cd62f7f4ad89a21a2664ef50812d06b8aa12e3",
+    "e02ce69fe556fe796bf65a7063733e3f41d093f37269dd456bb86ce955c9a5b9",
     498,
   ],
   [
@@ -1659,32 +1660,32 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/riser-too-high.arch",
-    "270d9760a103314c47046f7a3ed872b83c28b029a50a355de2b66266c98af0d4",
+    "782fc41233d20d0b4efc3689ee5661bd809a703bceafac20fdc8d053393fa987",
     217,
   ],
   [
     "test/defect-corpus/stair-safety/riser-too-high.clean.arch",
-    "f846d4a1534ee84f4c40d699cbebb3c015f05bca842784a52c5915cd3bbac98c",
+    "0d2ea38fc755af150a25fb833328f6dbc363ffabe60b51056b29753e6af0d005",
     217,
   ],
   [
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch",
-    "7113de1920f3f2dea41e4280c1a4a46f9588065cce4eb9906754c40abe6f1bb5",
+    "88004847e72e49c0904625300e4252e503a41a924b1ad1e9fcc946bf05625573",
     199,
   ],
   [
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.clean.arch",
-    "13d267ab19b1069421bc41fefe132fdd8eef8c06e662f34a0571c04e0128c6fe",
+    "727943174c7d997652ddbd103811974733d861c1e55d7b7ab52150ccf12efa1c",
     199,
   ],
   [
     "test/defect-corpus/stair-safety/stair-too-steep.arch",
-    "266921b3ac43d474c654f195442ae136b6ec6b6839f68abd78c4ea74a3abf1e0",
+    "7fd62a311cbd5bb1b8749443af37433b9c469e08a5d0fa4532ad251ea9b54ee4",
     217,
   ],
   [
     "test/defect-corpus/stair-safety/stair-too-steep.clean.arch",
-    "f762134258458d633a4ccc7623bfdc7b8f9842e67953aabcba43d5664eb0303e",
+    "203ea3d2f5269539e23c90d9d1186785321928efe76aac5d9d38abe85ba09122",
     217,
   ],
   [
@@ -1709,7 +1710,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/void-at-stair-head.arch",
-    "8cd123e3a080abd0e84418be876af2e1c00ff3b852f5498d9035149b3ce95b28",
+    "76a8eeceef6baa13c573aecedd6e3d002fe0b17db4d8ad929de9ae689614b6c6",
     265,
   ],
   [
@@ -1909,7 +1910,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/5-townhouse.arch",
-    "0c9b4532cde14886e841f27784e9012968f906188cd6b5ff730bca23005e2e98",
+    "8d3f97a27cb2455b626509bf7be1ad0be7c4ece8cac1316c8de0b148d18b46e9",
     5274,
   ],
   [
@@ -1939,7 +1940,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/5-townhouse.arch",
-    "3f4044da8834d5153921612d0b6c65c6f69f7f85becfc4911f79f15b975a4aa1",
+    "295c0e895377e6c28d06d831f77ddac8ae51b5759093c6d9394153d79a7cecc0",
     6228,
   ],
   [
@@ -1969,7 +1970,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/5-townhouse.arch",
-    "0c7556562ef0ab63150989bab475851b8b1cb942c95e8e26c4492ef8b8e9b3ae",
+    "42fdf6c9d82e93bf23a15c65344253784caa3d7af76740297ca6d21f450bd684",
     3706,
   ],
   [
@@ -1999,7 +2000,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/5-townhouse.arch",
-    "8f9f6469546dc7c7acda5dc173bdf85cd0cde322a5a3461dad07b592d77c1331",
+    "afafe31f564eb965f2c990b7afec3785b5873a2df8c05ae92ea5901443cc3661",
     5106,
   ],
   [
@@ -2029,7 +2030,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/5-townhouse.arch",
-    "427d9a42217c1eed0ea4e0cda1d9bb4234434a208a232e4f36057bc88cc4691a",
+    "837c10e6e624e159a40acd1cf8c757aaba2a080493463cdaf2cde1b8d0d1b70e",
     5512,
   ],
   [
@@ -2059,7 +2060,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch",
-    "3c55c0efdcf66e8f594fd6ee10a02f59fd5f81c51942f94add30e151ed1f8e51",
+    "503cd15e108f4c13515e9d820ce4c330a28c18fac4cfd6fc130d9b4ef76aebd7",
     1702,
   ],
   [
@@ -2089,7 +2090,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/5-townhouse.arch",
-    "3ef0235c25b11ad39d5ee2571c872705b37fcfee51bef762c3b86bf3c3313703",
+    "36fccad22fa854ccc3710a2f5cdf6118c3ef68c787fd7fe83dc68ece9b01f9ed",
     4982,
   ],
   [
@@ -2121,7 +2122,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/5-townhouse.arch",
-    "a11e9687be8cd8f4632e14343ca5e0800b1069ef7e019542b467b691406da1d3",
+    "1b7335aaf896f1091373b0b519e95ae8b0a621e882338094f1bd37dc69dfc9b7",
     5252,
   ],
   [
@@ -2141,7 +2142,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/5-townhouse.arch",
-    "05ba9015e593dd26c4dcf409035d3e483d60d48968b62d4e7386e668b892bf0a",
+    "d3856148b2dae8cdb9b56754b3eb7bcce359903648107bc7149850b08ed08acb",
     1942,
   ],
   [

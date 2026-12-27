@@ -12,7 +12,7 @@ import { climbsFromLower, stopAbove } from "../mesh/stair-climb.js";
 import { fromBelow, threshold, WALK_RADIUS_UM as RADIUS } from "../scene3d/landing-doors.js";
 import type { Level, Opening, Polygon, Pt, Ring3, Stair } from "../scene3d/types.js";
 import type { Vec3 } from "./camera.js";
-import { outdoorFloor } from "./walk-outdoors.js";
+import { type OutdoorFloor, outdoorFloor } from "./walk-outdoors.js";
 import { stairPath } from "./walk-stair.js";
 
 /** Radians: yaw 0 looks along −Z, positive turns right. Positive pitch looks up. */
@@ -49,6 +49,8 @@ export interface WalkFloor {
   extent: { x: number; z: number; width: number; depth: number };
   /** Dry outdoor tops at floor level, in µm, for the locator when a mesh was supplied. */
   outdoorFaces?: () => Iterable<Ring3>;
+  /** If clipping left gaps in the map, the full extent of candidate dry tops in µm. */
+  outdoorOmission?: OutdoorFloor["omitted"];
   /** The same barriers the locator draws, in plan coordinates (µm). */
   barriers: Polygon[];
   /** Full outlines for the locator where part or all of a landing clears the walk. */
@@ -351,7 +353,7 @@ function floorData(level: Level, extra: Stair[], height: number, rise: (s: Stair
     clear: (p: Pt, passage?: Ring3, landingEye?: number) =>
       clearance2(p, RADIUS, solids, passage, landingEye) >= RADIUS ** 2,
     extent,
-    ...(out ? { outdoorFaces: out.faces } : {}),
+    ...(out ? { outdoorFaces: out.faces, outdoorOmission: out.omitted } : {}),
     barriers,
     overheadLandings,
     furniture,

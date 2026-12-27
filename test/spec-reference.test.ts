@@ -205,6 +205,32 @@ describe("archlang context --for", () => {
     expect((await runArch(["context", "--for", "wall"])).stdout).toBe(`\`\`\`text\n${wallLine}\n\`\`\`\n`);
   });
 
+  it.each(["rules,start", " START ,rules,start"])("ends %s with one optional review", async (topics) => {
+    const r = await runArch(["context", "--for", topics]);
+    expect(r.status).toBe(0);
+    const lines = r.stdout.trimEnd().split("\n");
+    expect(lines.at(-1)).toBe(
+      "For multi-storey or residential plans, consider running `archlang score --taste generic plan.arch --json` " +
+        "once after `lint` is clean and before delivery, and report its advice; " +
+        "it never gates, so do not iterate on it.",
+    );
+    expect(lines.slice(0, -1).join("\n")).not.toContain("--taste");
+  });
+
+  it.each(["rules", "start", "rules,door", "rules,start,door"])("keeps the review out of %s", async (topics) => {
+    const r = await runArch(["context", "--for", topics]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).not.toContain("--taste");
+  });
+
+  it("explains the plain-text exception in context help", async () => {
+    const r = await runArch(["context", "--help"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout.replaceAll(/\s+/g, " ")).toContain(
+      "For rules,start alone, plain text adds a final score --taste tip. JSON omits it.",
+    );
+  });
+
   it("--json returns the topics as lookupReference does", async () => {
     const r = await runArch(["context", "--for", "rules,start", "--json"]);
     expect(r.status).toBe(0);

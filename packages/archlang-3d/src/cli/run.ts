@@ -28,12 +28,12 @@ import { makeNodeWorld } from "../node.js";
 import { replayFacts } from "../replay/facts.js";
 import { replayHtml } from "../replay/html.js";
 import type { ReplayFacts } from "../replay/strip.js";
-import { type ReplayView, storeysOf, timeline, viewLabel, viewMesh } from "../replay/timeline.js";
+import { type ReplayView, timeline, viewLabel, viewMesh } from "../replay/timeline.js";
 import { PLAYWRIGHT_MISSING } from "../replay/chromium.js";
 import { type KeyFrame, renderReplay, type VideoReport } from "../replay/video.js";
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
 import { meshWarnings } from "../scene3d/terrain.js";
-import { doorPose, HANDLERS, parseFlags, parseStorey, Usage } from "./commands.js";
+import { cliStoreys, doorPose, HANDLERS, parseFlags, parseStorey, Usage } from "./commands.js";
 
 export const VIEW_USAGE =
   "usage: archlang3d view <plan.arch|-> --replay -o <out.html> [--video <out.mp4>] [--seconds <n>] [--fps <n>] [--size <W>x<H>] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>] [--doors closed|plan] [--roof] [--json]";
@@ -151,11 +151,9 @@ async function view(args: Args): Promise<number> {
     return 2;
   }
   const built = buildMesh(r.scene, { doors: args.doors, roofShown: args.roof });
-  const storeys = storeysOf(built);
-  if (args.storey !== "all" && args.storey > storeys.length) {
-    process.stderr.write(
-      `archlang3d: --storey ${args.storey}: the plan has ${storeys.length} ${storeys.length === 1 ? "storey" : "storeys"}\n${VIEW_USAGE}\n`,
-    );
+  const { storeys, error } = cliStoreys(built, args.storey);
+  if (error) {
+    say(`archlang3d: ${error}\n${VIEW_USAGE}`);
     return 3;
   }
   const roof = roofOfView(built, args.storey, args.roof);
