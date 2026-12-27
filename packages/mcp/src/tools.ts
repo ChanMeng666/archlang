@@ -2102,10 +2102,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Format a plan canonically",
       annotations: { ...TOOL_ANNOTATIONS, title: "Format a plan canonically" },
       description:
-        "Format `source` in the canonical layout (indentation, line width 80, comments kept, every number written as the author wrote it). Nothing is written. The JSON matches the CLI's `fmt --json` report. Save `formatted` to keep the edit. The SHA-256 hashes `source_hash` and `output_hash` identify the input and output. If `ok` is true and `changed` is false, the source was already canonical. " +
+        "Format `source` in the canonical layout (indentation, line width 80, comments kept, every number written as the author wrote it). Nothing is written. The JSON matches the CLI's `fmt --json` report. Use `formatted` for the text, `changed` to see whether it differs from `source`, and `output_hash` for its SHA-256. " +
         "Use it to tidy a plan before you keep it. Use `repair`, `fix` or `finish` to change its content. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'On refusal, `ok` and `parsed` are false, `error_kind` is "source", `formatted` holds the unchanged input and `diagnostics` explains why. The `refusal` field is "parse" for invalid input or "readback" when formatting would change how the plan is read. Older compilers may omit this field. The CLI exits 2 on refusal. Edit the source before trying again.',
+        'On refusal, `ok` and `parsed` are false, `error_kind` is "source", `formatted` holds the unchanged input and `diagnostics` explains why. The `refusal` field is "parse" for invalid input or "readback" when formatting would change how the plan is read. Older compilers may omit this field.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
     hashingGuarded(async ({ source }) => {
