@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- In the repository, a merge train checks its final artifact list even in a dry run and flags regenerated TypeScript for review. Withdrawing a member pin on the train blocks landing until a later review on that member. The local gate recognizes more ways to launch heavy tests. The main-branch alarm checks push order and the latest attempt before closing an issue. MCP smoke logs the full local Worker bundle's SHA-256.
+- In the repository, a merge train checks its final artifact list even in a dry run and flags regenerated TypeScript for review. Withdrawing a member pin on the train blocks landing until a later review on that member. The local gate recognizes more ways to launch heavy tests. The main-branch alarm checks push order and the latest attempt before closing an issue. MCP smoke verifies the full Worker build on each RPC, including deployments that leave the drawing version unchanged.
 
 ## [1.80.0] - 2026-12-27
 

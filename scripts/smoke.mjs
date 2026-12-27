@@ -16,11 +16,9 @@
  * Retry envelope: a request is retried up to 6 times, 5s apart, on a network error or a
  * non-200 (a `wrangler deploy` takes a few seconds to propagate to every edge); a redirect check
  * likewise retries a wrong status or `Location`. A 200 whose BODY fails its assertion is a real
- * failure and is never retried — waiting can't fix wrong bytes. The one exception: the mcp site's
- * drawing (`checkStudio`) is asked for again, 5s apart for up to 120s, while a Worker with another
- * core than the deployed one still answers. The previous version has answered more than 50s after a
- * deploy. Report the SHA-256 of the entire local upload separately. The live Worker exposes only
- * its package and render versions, so matching those cannot confirm a Worker-only rollout.
+ * failure and is never retried on the expected build. During an MCP rollout the previous Worker
+ * can still answer more than 50s after deployment. Retry stale RPCs and drawings 5s apart for
+ * up to 120s. The three RPCs share one wait for the full build. Drawings keep their core-only pins.
  *
  * Exit codes: 0 all checks passed · 1 at least one check failed · 2 bad usage.
  */
@@ -39,7 +37,7 @@ const CANONICAL_LINE_HTML = CANONICAL_LINE.replace(/&/g, "&amp;").replace(/</g, 
 
 const ATTEMPTS = 6;
 const RETRY_MS = 5000;
-/** How long the mcp drawing may come from the previous Worker: as long as deploy-bridge.mjs's ARRIVE_CAP_MS. */
+/** How long the previous Worker may answer: as long as deploy-bridge.mjs's ARRIVE_CAP_MS. */
 const STUDIO_CAP_MS = 120_000;
 const DOCS_SCRIPT_TIMEOUT_MS = 15_000;
 
@@ -731,18 +729,38 @@ async function shortLinkChecks() {
 // ---------------------------------------------------------------------------
 
 /** A JSON-RPC POST to /mcp, with the Accept header Streamable HTTP requires. */
-function mcpCall(name, method, params, ...assertions) {
+function mcpCall(worker, name, method, params, ...assertions) {
   return {
     name,
     run: async (base) => {
-      const { res, body } = await fetchOk(`${base}/mcp`, {
+      const init = {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      });
-      const ctx = { base, path: "/mcp", notes: [] };
-      for (const assert of assertions) await assert(body, res, ctx);
-      return ctx.notes;
+      };
+      // Each stateless POST can reach a different edge. Only judge its reply once the
+      // upload matches. A node predating this header can never prove the new build.
+      for (;;) {
+        const { res, body } = await fetchOk(`${base}/mcp`, init, { timeoutMs: 15_000 });
+        const live = res.headers.get("x-archlang-worker-build");
+        if (live === worker.id) {
+          const ctx = { base, path: "/mcp", notes: [] };
+          for (const assert of assertions) await assert(body, res, ctx);
+          return ctx.notes;
+        }
+        if (live && !/^[0-9a-f]{64}$/.test(live)) throw new Error("invalid Worker build ID");
+        const why = live ? `the live Worker serves build ${live}` : "the live Worker has no build ID yet";
+        const reason = `${why}, expected ${worker.id}`;
+        if (worker.deadline === undefined || (!live && !worker.reportedMissing)) {
+          process.stdout.write(`  WAIT  ${name} — ${reason}\n`);
+          if (!live) worker.reportedMissing = true;
+        }
+        // Cap attempts as well as elapsed time, even if the system clock moves back.
+        worker.deadline ??= Date.now() + STUDIO_CAP_MS;
+        if (worker.waitsLeft === 0 || Date.now() + RETRY_MS > worker.deadline) throw new Error(reason);
+        worker.waitsLeft--;
+        await sleep(RETRY_MS);
+      }
     },
   };
 }
@@ -838,12 +856,18 @@ function builtRenderVersion() {
   }
 }
 
-/** Wrangler uploads this single module as-is (no_bundle). It includes the viewer and resources. */
+/** Verify the build's first-line declaration against every subsequent byte before trusting it. */
 function builtWorkerId() {
   const file = "packages/mcp-worker/dist/worker.js";
   const upload = readFileSync(join(ROOT, file));
   if (!upload.length) throw new Error(`empty ${file}: run \`npm run mcp-worker:build\` first`);
-  return createHash("sha256").update(upload).digest("hex");
+  const line = /^const __ARCHLANG_WORKER_BUILD_ID__="([0-9a-f]{64})";\n/.exec(upload.subarray(0, 128).toString());
+  if (!line) throw new Error(`no build ID in ${file}: run \`npm run mcp-worker:build\` first`);
+  const bundle = upload.subarray(line[0].length);
+  if (!bundle.length) throw new Error(`empty Worker bundle in ${file}`);
+  const id = createHash("sha256").update(bundle).digest("hex");
+  if (id !== line[1]) throw new Error(`Worker build ID does not match ${file}`);
+  return id;
 }
 
 async function mcpChecks() {
@@ -852,11 +876,13 @@ async function mcpChecks() {
   const studio = readFileSync(join(ROOT, "examples", "studio.arch"), "utf8");
   const svgPath = `/svg/${encodePlanHash(studio)}`;
   const dxfPath = `/dxf/${encodePlanHash(studio)}`;
-  process.stdout.write(`smoke: local Worker build SHA-256 ${builtWorkerId()} (edge build ID unavailable)\n`);
+  const worker = { id: builtWorkerId(), waitsLeft: Math.floor(STUDIO_CAP_MS / RETRY_MS) };
+  process.stdout.write(`smoke: expected Worker build SHA-256 ${worker.id}\n`);
   return [
     // The root README is markdown for agents, not a search result.
     route("/", contentType("text/markdown"), header("x-robots-tag", "noindex")),
     mcpCall(
+      worker,
       "/mcp initialize",
       "initialize",
       { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "archlang-smoke", version: "1" } },
@@ -870,7 +896,7 @@ async function mcpChecks() {
         ctx.notes.push(`server ${r.serverInfo.version}, protocol ${r.protocolVersion}`);
       },
     ),
-    mcpCall("/mcp tools/list", "tools/list", {}, (body, _res, ctx) => {
+    mcpCall(worker, "/mcp tools/list", "tools/list", {}, (body, _res, ctx) => {
       const names = (rpcResult(body).tools ?? []).map((t) => t.name);
       for (const need of ["compile", "describe", "lint", "validate", "link", "read_me"]) {
         if (!names.includes(need)) throw new Error(`tools/list lacks ${need} (has ${names.join(", ")})`);
@@ -894,6 +920,7 @@ async function mcpChecks() {
     },
     // The URL an agent is given is the one that was just checked: `link` names it, at this origin.
     mcpCall(
+      worker,
       "/mcp link names the DXF download",
       "tools/call",
       { name: "link", arguments: { source: studio } },
