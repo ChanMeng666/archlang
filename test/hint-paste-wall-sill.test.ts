@@ -100,6 +100,44 @@ describe("W_BOUNDARY_NO_WALL extends the wall that ends at the gap", () => {
   });
 });
 
+describe("E_OPENING_ABOVE_WALL respects the sill before lowering a window head", () => {
+  const high = "E_OPENING_ABOVE_WALL";
+  const plan = (wall: number, heights: string) => `plan "P" {
+  wall id=w exterior thickness 200 height ${wall} { (0,0) (5000,0) }
+  window on w at 50% width 800 ${heights}
+}`;
+
+  it.each([
+    [3000, "sill 2999 head 3100"],
+    [901, "head 2100"],
+  ] as const)("leaves 1 mm of glass in a %i mm wall", (wall, heights) => {
+    const src = plan(wall, heights);
+    const fix = only(src, high).fixes![0]!;
+    expect(fix.applicability).toBe("machine-applicable");
+    expect(fix.edits).toHaveLength(1);
+    const { span, newText } = fix.edits[0]!;
+    expect(newText).toBe(`head ${wall}`);
+    const fixed = src.slice(0, span.start) + newText + src.slice(span.end);
+    expect(fixed).not.toBe(src);
+    settles(src, fixed, high);
+  });
+
+  it.each([
+    [3000, "sill 3000 head 3100", 3100],
+    [3000, "sill 3001 head 3100", 3100],
+    [900, "head 2100", 2100],
+    [899, "head 2100", 2100],
+  ] as const)("withholds the edit at or above %i mm (%s) and both manual options work", (wall, heights, head) => {
+    const src = plan(wall, heights);
+    const d = only(src, high);
+    expect(d.fixes).toBeUndefined();
+    expect(d.hints?.[0]).toContain(`Lower the \`sill\` below ${wall} mm`);
+    expect(d.hints?.[0]).toContain("raise the wall");
+    settles(src, plan(wall, `sill ${wall - 1} head ${wall}`), high);
+    settles(src, plan(head, heights), high);
+  });
+});
+
 describe("E_SILL_ABOVE_HEAD", () => {
   const S = "E_SILL_ABOVE_HEAD";
   const plan = (heights: string, wall = ""): string => `plan "P" {

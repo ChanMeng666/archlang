@@ -357,15 +357,14 @@ export function resolveOpeningHeights(
       hints: [sillHint(raised, wallHeight, fix[0]?.applicability === "machine-applicable")],
       ...(fix.length > 0 ? { fixes: fix } : {}),
     });
-    sill = defaults.sill;
-    if (sill >= head) head = defaults.head;
   }
 
-  // The head is measured against the wall the opening is actually cut in, not against the
-  // storey: a 2400 head in a 2200 parapet is wrong even in a 3000 storey.
-  if (!onLanding && head > wallHeight) {
+  // Diagnose both constraints before recovering either height. A default substituted
+  // for a refused head must never be reported as the head the author wrote.
+  if (!onLanding && head > wallHeight && (clauses.head === undefined || written !== undefined)) {
     const span = clauses.headSpan ?? stmtSpan;
     const authoredHere = hostHeightAuthored(host, ctx.walls);
+    const fits = sill < wallHeight;
     const inheritedNote = authoredHere
       ? "Raise the host wall's own `height`, or lower this `head`."
       : `The host wall does NOT declare a height — the ${fmtMessage(wallHeight)} mm is inherited from the ` +
@@ -378,9 +377,14 @@ export function resolveOpeningHeights(
       message:
         `${subject} has a \`head\` of ${fmtMessage(head)} mm but its host wall is only ${fmtMessage(wallHeight)} mm tall — ` +
         `the opening would run out through the top of the wall`,
-      hints: [inheritedNote],
+      hints: [
+        fits
+          ? inheritedNote
+          : `Lower the \`sill\` below ${fmtMessage(wallHeight)} mm and set the \`head\` to that height, or raise the wall to fit a head above the sill.` +
+            (authoredHere ? "" : ` ${inheritedNote}`),
+      ],
       ...(span ? { span } : {}),
-      ...(clauses.headSpan && ownStatement(ctx)
+      ...(fits && written !== undefined && clauses.headSpan && ownStatement(ctx)
         ? {
             fixes: [
               {
@@ -392,6 +396,15 @@ export function resolveOpeningHeights(
           }
         : {}),
     });
+  }
+
+  // Keep the recovery values usable for downstream consumers even when the
+  // only diagnostic was E_SILL_ABOVE_HEAD.
+  if (sill >= head) {
+    sill = defaults.sill;
+    if (sill >= head) head = defaults.head;
+  }
+  if (!onLanding && head > wallHeight) {
     head = wallHeight;
     if (sill >= head) sill = 0;
   }

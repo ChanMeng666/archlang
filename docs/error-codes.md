@@ -401,7 +401,7 @@ door on w at 50% width 1700
 
 **Cause.** An `arc (x,y) radius R` edge asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists.
 
-**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.
+**Fix.** Keep the endpoints distinct after grid snapping. For a nonzero chord, raise the radius to at least half its length or move the endpoints closer together. `archlang fix` changes only the radius expression when it can supply a minimum for the statement.
 
 ```arch static
 wall exterior thickness 200 { (0,0) arc (10000,0) radius 3000 }   # error: needs R >= 5000
@@ -1097,9 +1097,9 @@ fence picket { (0,0) (1000,300) (2000,1000) (2700,2000) (3000,3000) }   # fixed:
 
 *error* — Floor boards need a positive size, a joint of zero or more, a finite direction and a pitch the drawing can hold.
 
-**Cause.** A `floor boards <width>x<length>` measure evaluated out of its domain: a width or length of zero or less, a negative `joint`, or an `along` angle that is not a finite number; or the pitch (width plus joint) is so fine that the room would draw more seams than one DXF hatch holds (50,000). The room draws no boards: a field is refused, never thinned.
+**Cause.** A `floor boards <width>x<length>` measure evaluated out of its domain: a width or length of zero or less, a negative `joint`, a width, length or joint above 33,554,432 mm, or a non-finite `along` angle. A pitch (width plus joint) too fine to print or requiring more than 50,000 seams in one DXF hatch also leaves the room without boards.
 
-**Fix.** Give the boards a positive `<width>x<length>`, a `joint` of 0 or more, `along x`, `along y` or an angle in degrees, and a width in millimetres.
+**Fix.** Use a positive board width and length and a `joint` of zero or more. Keep each measure and the pitch (width plus joint) at most 33,554,432 mm. Use `along x`, `along y` or a finite angle in degrees.
 
 ```arch static
 room at (0,0) size 4000x3000 floor boards 0x7000   # error: width is 0
@@ -2880,7 +2880,7 @@ room id=b right-of a align bottom size 3000x3000   # fixed: a vertical edge for 
 
 **Cause.** An `arc (x,y) radius R` edge in a `room polygon` ring asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists. The edge is kept straight, so the room still has a floor.
 
-**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the vertices closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.
+**Fix.** Keep the vertices distinct after grid snapping. For a nonzero chord, raise the radius to at least half its length or move the vertices closer together. `archlang fix` changes only the radius expression when it can supply a minimum for the statement.
 
 ```arch static
 room polygon (0,0) (4000,0) arc (4000,4000) radius 1000 cw (0,4000)   # error: needs R >= 2000

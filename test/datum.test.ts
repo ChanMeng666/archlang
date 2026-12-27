@@ -337,6 +337,22 @@ suite("datum — the three refusals, each beside the plan that does not raise it
     expect(codes(low.slice(0, edit.span.start) + edit.newText + low.slice(edit.span.end))).toEqual([]);
   });
 
+  it.each([899, 900, 901])("compares head 900 to a %i mm wall before recovering from the default sill", (h) => {
+    const src = plan(`  wall id=w exterior thickness 100 height ${h} { (0,0) (5000,0) }
+  window on w at 50% width 800 head 900`);
+    const ds = compile(src, { noCache: true }).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(
+      h < 900 ? ["E_SILL_ABOVE_HEAD", "E_OPENING_ABOVE_WALL"] : ["E_SILL_ABOVE_HEAD"],
+    );
+    for (const d of ds) {
+      expect(d.message).toContain("`head` of 900 mm");
+      expect(d.fixes).toBeUndefined();
+    }
+    const win = ir(src).elements.find((e) => e.kind === "window")!;
+    expect(win).toMatchObject({ head: h, _head: 900 });
+    if (win.kind === "window") expect(win.sill).toBeLessThan(win.head);
+  });
+
   it("E_OPENING_ABOVE_WALL names the SETTING when the wall inherited its height", () => {
     // The failure mode this hint exists for: a plan-level `height 300` makes every
     // opening's DEFAULT head exceed its wall, so the errors fan out across openings the

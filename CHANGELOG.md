@@ -110,6 +110,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
+- Arc radius fixes preserve wall and room endpoint expressions. Curved walls now check the outer face
+  against the modelling limit. Window head fixes require space above the sill, and a rejected head
+  no longer triggers a wall-height error based on its fallback. Room alignment suggestions respect the
+  placement direction. Floor board errors now name the 33,554,432 mm maximum for width, length and joint.
 
 ## [1.80.0] - 2026-12-27
 
