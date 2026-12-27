@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { expect, it } from "vitest";
-import { type DoorSwing, type RDoor, doorLeaves, lint, resolvePlan } from "../src/index.js";
+import { type DoorSwing, type RDoor, doorLeaves, lint, lintWithCoverage, resolvePlan } from "../src/index.js";
 import { withTmpDir } from "./helpers/tmp.js";
 // @ts-expect-error Plain Node recipe outside the TypeScript program.
 import { dishwasherDoor, main } from "../tools/dishwasher-door/check.mjs";
@@ -169,6 +169,66 @@ const unknownFront = {
   rotate: null,
   open: { status: "unknown", reason: "front-not-established" },
 };
+
+const south = "wall interior id=w thickness 100 { (0,4000) (4000,4000) }";
+const ell = "room id=r polygon (0,0) (4000,0) (4000,1500) (1800,1500) (1800,4000) (0,4000)";
+const inEll = (where: string) => plan(`${south}\n ${ell}\n furniture dishwasher id=dw ${where}`);
+
+it("declines the same front when lint warns in a rectangle or skips the L-shaped room", () => {
+  const src = inEll("at (500,3350)");
+  const rectangle = src.replaceAll(ell, "room id=r at (0,0) size 4000x4000");
+  expect(lint(rectangle).map((d) => d.code)).toContain("W_FIXTURE_BACK_TO_ROOM");
+  const { diagnostics, coverage } = lintWithCoverage(src);
+  expect(diagnostics.map((d) => d.code)).not.toContain("W_FIXTURE_BACK_TO_ROOM");
+  expect(coverage?.families.find((f) => f.family === "furniture")?.skipped).toContainEqual(
+    expect.objectContaining({ reason: "non-rectangular-room", roomIds: ["r"] }),
+  );
+  for (const input of [src, rectangle, inEll("at (500,3350) in r"), inEll("in r anchor bottom")]) {
+    const r = dishwasherDoor(input, 1, "dw", 500);
+    expect(r).toMatchObject(unknownFront);
+    expect(r.closed.status).toBe("clear");
+    expect(r.open.bounds_mm).toBeUndefined();
+  }
+});
+
+it("accepts explicit turns and either against form for a skipped polygon", () => {
+  expect(dishwasherDoor(inEll("at (500,3350) rotate 0"), 1, "dw", 500).front_edge).toBe("bottom");
+  for (const where of ["at (500,3350) rotate 180", "against wall w offset 800 in r", "against r.bottom"]) {
+    expect(dishwasherDoor(inEll(where), 1, "dw", 500)).toMatchObject({
+      front_edge: "top",
+      open: { status: "clear", bounds_mm: { top: 2850, bottom: 3950 } },
+    });
+  }
+});
+
+it("uses the centre on the skipped floor, including its boundary but excluding the notch", () => {
+  const src = plan(`level 1 { room id=r at (0,0) size 4000x4000
+      furniture dishwasher id=dw at (500,3350) }
+    level 2 { ${ell}
+      furniture dishwasher id=dw at (500,3350)
+      furniture dishwasher id=edge at (1500,1800)
+      furniture dishwasher id=notch at (1501,2600) }`);
+  expect(dishwasherDoor(src, 1, "dw", 500).open.status).toBe("clear");
+  expect(dishwasherDoor(src, 2, "dw", 500)).toMatchObject(unknownFront);
+  expect(dishwasherDoor(src, 2, "edge", 500)).toMatchObject(unknownFront);
+  expect(dishwasherDoor(src, 2, "notch", 500).open.status).toBe("clear");
+  const turned = plan(`component unit() { ${ell}\n furniture dishwasher id=dw at (500,3350) }
+    place unit() as a at (6000,5000) rotate 90 mirror x`);
+  expect(dishwasherDoor(turned, 1, "a.dw", 500)).toMatchObject(unknownFront);
+});
+
+it("declines an unread front at both the storey and plan work limits", () => {
+  // All the backs face the wall. 4500 pieces x 4000 segments exhaust the storey
+  // allowance and, on two storeys, leave too little for the second floor's check.
+  const points = Array.from({ length: 4001 }, (_, i) => `(${i * 1000},-50)`).join(" ");
+  const wall = `wall interior id=w thickness 100 { ${points} }`;
+  const last = "furniture dishwasher id=dw at (3600000,0)";
+  const crowd = `${wall}\n for i in 0..4499 { furniture dishwasher at (i*800,0) }\n ${last}`;
+  expect(dishwasherDoor(plan(`${wall}\n ${last}`), 1, "dw", 500).open.status).toBe("clear");
+  expect(dishwasherDoor(plan(crowd), 1, "dw", 500)).toMatchObject(unknownFront);
+  const pair = plan(`level 1 { ${crowd} }\n level 2 { ${wall}\n ${last} }`);
+  expect(dishwasherDoor(pair, 2, "dw", 500)).toMatchObject(unknownFront);
+}, 30_000);
 
 it("declines a corner with two walls and a centered piece, but accepts an explicit front", () => {
   const corner = placed("in r anchor bottom-left");

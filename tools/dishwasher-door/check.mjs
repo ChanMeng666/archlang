@@ -1,7 +1,15 @@
 // RM9.88. Compare one appliance on one floor using only the package's public plan-view facts.
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, doorLeaves, impact, instanceTransform, lint, parse, resolvePlan } from "@chanmeng666/archlang";
+import {
+  describe,
+  doorLeaves,
+  impact,
+  instanceTransform,
+  lintWithCoverage,
+  parse,
+  resolvePlan,
+} from "@chanmeng666/archlang";
 import { ABOVE_FLOOR, NOT_IN_THE_WAY } from "../turning-space/turning_space.mjs";
 
 const MAX_BYTES = 1024 * 1024;
@@ -12,20 +20,60 @@ const MAX_HITS = 16;
 const MAX_TEXT = 128;
 const RANGE_MM = 2 ** 25;
 const EPS = 1e-6; // mm. Test inside the box so contact alone is clear, including on a slanted leaf.
+const BACK_WARNING = "W_FIXTURE_BACK_TO_ROOM";
 
 function footprint({ at, size }) {
   return { left: at.x, top: at.y, right: at.x + size.w, bottom: at.y + size.h };
 }
 
+// The rule picks a polygon by the fixture's centre, including the boundary.
+// An absolute placement may have no room id, and a notch is outside the room.
+function containsCentre(poly, device) {
+  const x = device.at.x + device.size.w / 2;
+  const y = device.at.y + device.size.h / 2;
+  let inside = false;
+  let a = poly.at(-1);
+  for (const b of poly) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    if (Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy)) <= EPS) return true;
+    if (a.y > y !== b.y > y && x < a.x + ((y - a.y) * dx) / dy) inside = !inside;
+    a = b;
+  }
+  return inside;
+}
+
+function frontUnchecked(coverage, ir, device, level) {
+  const furniture = coverage?.families.find((f) => f.family === "furniture");
+  if (!furniture || furniture.status === "skipped") return true;
+  // Coverage groups polygon skips once per storey. Only plan-wide stops name codes.
+  let skippedRooms;
+  for (const skip of furniture.skipped ?? []) {
+    if (skip.levels && !skip.levels.includes(level)) continue;
+    if (skip.reason === "furniture-budget") return true;
+    if (skip.reason === "plan-budget" && skip.codes?.includes(BACK_WARNING)) return true;
+    if (skip.reason === "non-rectangular-room" && skip.level === level) {
+      if (!skip.roomIds || skip.roomIds.length > MAX_ROWS) return true;
+      skippedRooms = new Set(skip.roomIds);
+    }
+  }
+  if (!skippedRooms) return false;
+  let remaining = MAX_SEGMENTS;
+  for (const room of ir.elements) {
+    if (room.kind !== "room" || !room.poly || !skippedRooms.has(room.id)) continue;
+    remaining -= room.poly.length;
+    if (remaining < 0 || containsCentre(room.poly, device)) return true;
+  }
+  return false;
+}
+
 // A lint span names a statement, which may produce several pieces on one storey.
 // Only in that case ask public impact for the ids of the warnings added to an empty plan.
-function hasFrontWarning(source, ir, device, level, needsBacking) {
-  if (!ir.walls.length) return needsBacking;
+function hasFrontWarning(source, ir, device, level, needsBacking, diagnostics) {
   const sameStatement = (row) => row.span?.start === device.span.start && row.span?.end === device.span.end;
   const warning = (row) =>
-    row.level === level &&
-    (row.code === "W_FIXTURE_BACK_TO_ROOM" || (needsBacking && row.code === "W_FIXTURE_FLOATING"));
-  const diagnostics = lint(source);
+    row.level === level && (row.code === BACK_WARNING || (needsBacking && row.code === "W_FIXTURE_FLOATING"));
   if (diagnostics.length > MAX_DIAGNOSTICS) throw new RangeError("Too many lint diagnostics");
   if (!diagnostics.some((d) => warning(d) && sameStatement(d))) return false;
   if (!ir.elements.some((e) => e.kind === "furniture" && e !== device && sameStatement(e))) return true;
@@ -38,14 +86,17 @@ function hasFrontWarning(source, ir, device, level, needsBacking) {
 // to distinguish that from centering or an unresolved corner, even inside a turned instance.
 function frontEstablished(source, floor, ir, device, fact) {
   if (!device.span) return false;
-  let placement;
-  if (fact.room) {
-    const text = source.slice(device.span.start, device.span.end);
-    const written = parse(`plan "Piece" { units mm\n${text}\n}`).plan?.body[0];
-    if (written?.kind !== "furniture") return false;
-    if (!written.rotate && !written.facing) placement = written.place;
+  const text = source.slice(device.span.start, device.span.end);
+  const written = parse(`plan "Piece" { units mm\n${text}\n}`).plan?.body[0];
+  if (written?.kind !== "furniture") return false;
+  const placement = written.rotate || written.facing ? undefined : written.place;
+  // With neither walls nor polygons the rule has zero reads and cannot skip a piece.
+  if (ir.walls.length || ir.elements.some((e) => e.kind === "room" && e.poly)) {
+    const { diagnostics, coverage } = lintWithCoverage(source);
+    if (hasFrontWarning(source, ir, device, floor.level, placement?.anchor === "top", diagnostics)) return false;
+    const stated = written.rotate || written.against || written.againstEdge;
+    if (!stated && frontUnchecked(coverage, ir, device, floor.level)) return false;
   }
-  if (hasFrontWarning(source, ir, device, floor.level, placement?.anchor === "top")) return false;
   if (!placement) return true;
   const { mode, anchor } = placement;
   if (mode === "centered" || anchor === "center") return false;

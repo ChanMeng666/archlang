@@ -40,12 +40,19 @@ used for the projection. At 0°, 90°, 180° and 270° it is `bottom`, `left`, `
 respectively. The drawing default for a missing rotation is 0° (bottom front). This is the
 convention for an ordinary `at` placement, including a freestanding one.
 
-If public `lint()` reports `W_FIXTURE_BACK_TO_ROOM` for the selected appliance, the tool
+If public `lintWithCoverage()` reports `W_FIXTURE_BACK_TO_ROOM` for the selected appliance, the tool
 leaves `front_edge` and `rotate` null. The closed footprint is still measured. The open state
 is `unknown` with reason `front-not-established`. When instances or loop copies share a
 statement, public `impact()` against an empty plan supplies the warning's element id.
 
-A centered placement needs an explicit `rotate` or `facing`. For a room anchor, the tool reads
+The same unknown result applies when the check skipped the polygon room containing the
+appliance's centre (including its boundary) or ran out of work on the selected floor.
+Only a written `rotate` (including zero), `against wall` or `against <room>.<edge>` supplies
+the front in that case. A plan budget stop names the affected codes. A furniture budget
+stop names only the family, so the tool treats that floor conservatively. It also leaves
+the front unknown if locating the centre would require over 20,000 skipped polygon edges.
+
+With coverage, a centered placement needs an explicit `rotate` or `facing`. The tool reads
 the selected statement with `parse()` to distinguish explicit zero from an absent turn.
 It accepts a derived turn and the upright default at the top edge. An implicit `anchor top`
 needs a wall on the floor and no `W_FIXTURE_FLOATING` for this piece. At a corner a local zero
@@ -61,7 +68,8 @@ component cannot establish a missing local direction.
   hanging pieces such as wall cabinets (`above-floor`) appear separately in `not_counted.items`.
   The [turning-space lists](../turning-space/turning_space.mjs) supply these assumptions.
 - `doorLeaves()` supplies the swept quarter-discs, including both leaves of a double.
-  `doors_without_swing` counts excluded types such as pocket doors. A hinged or double door
+  `doors_without_swing` counts excluded types such as pocket doors. The tool does not
+  measure the moving panels of folding (`bifold`) or garage doors. A hinged or double door
   without a host wall goes in `unhosted_swing_doors` instead. Its sweep is unknown. A known
   overlap still counts, otherwise the measured state is `unknown` with reason `unhosted-swing`.
 - Each `describe().routes` polyline counts even when hidden. A nonzero segment must enter the
