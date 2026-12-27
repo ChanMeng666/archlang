@@ -10,7 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.621, round 3, on the round 2 commit 63e9b422: seven plans whose room name goes back once the thickness figure beside it has left the floor. No step count moved.
+ * Taken: RM9.630 on 573967d5e: parallel jambs on curved doorways change the drawings, with identical step counts.
+ * Before that: RM9.621, round 3, on the round 2 commit 63e9b422: seven plans whose room name goes back once the thickness figure beside it has left the floor. No step count moved.
  * Before that: RM9.621: the wall-thickness figures leave the floor for one line, on main a647d5ef. The seven moved plans where a name moved too keep their old digests (PR #2498).
  * Before that: RM9.581 (PR #2466), the owner's decision A on the PR: a window's `at` the grid moves is reported (three plans, 64 steps each), and a door hint names only what goes with the other doors' (rerun-row6).
  * Before that: RM9.510 (PR #2435): a free wall end stops on its last point; 10 rows move, no step count does.
@@ -399,7 +400,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/aquarium.arch",
-    "2dd4d0abdcf4a6a7e56b8aca2026d09ef6d300e5360e4196a297fd10316097d8",
+    "416512587441914458e9b40b18164b238a8505f5fef031764de412a82f7eee0e",
     3350,
   ],
   [
@@ -459,7 +460,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hexagon-pavilion.arch",
-    "738fd3490f03ce0ce2b5f618f416c0194a81d1230e464a590e363065fd58bc0c", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 04a6f432).
+    "e1356ae8c80576344b5f8302e2016d1dfebfe33e211e6a92320355165026551c",
     1010,
   ],
   [
@@ -484,7 +485,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/library.arch",
-    "fc16fa570419ff55e6378745b300ec134f1bde165104667349511b2b375c52b0",
+    "a29916b2beb62d220da32f9078f15c74b53d32a625e82c82034d529ff3e69b7c",
     2777,
   ],
   [
@@ -749,22 +750,22 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
-    "b7f201c6e659aa5245f87ec6b8e018d29204c8554f0b4550a63fa12abeeb20d4",
+    "1fd623cb741418d081bf145b26e212fe766dd5b2fa27dc2a8c2e443714aad91b",
     68,
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-label.clean.arch",
-    "bf6a77e5b447ec29ed8129d22f58edc4ebfef36182e9d9edbcfa4e9aa4a1039b",
+    "073d2943bbacebe58c8c1511562e2ebb5defc02a03be0a5451bbe7951089a6af",
     68,
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-piece.arch",
-    "e1382a621f7348d919ead999ea7dfc3be5ef2205aac71f4c19c03c904b3e1e59",
+    "4d84482f7fc68ef833b37fdc99dcfbcc53ae57918727f7754ab0d98c750841d6",
     82,
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-piece.clean.arch",
-    "0829754926f96711a7a68190f8a98c3e0d6375fb114b9ea3f5d6d6c41c07fde8",
+    "9bc754e3f25e071fb9a29ee4dc5ed679b774a9c6cd4ec2d6816ce6b669ba7e77",
     82,
   ],
   [
