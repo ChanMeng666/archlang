@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   automatic dimensions in millimetres and quote the section marks they cover. With
   accessibility on, the playground describes unnamed rooms and entrances in words and
   labels automatic dimensions with their units, including on the Paths layer.
+- Curved walls now give hinged doors, double doors and cased openings parallel jambs the specified width apart. A doorway too wide to cross the inner face reports the maximum width (#2500). Clearance checks use the narrow face. In 3D, cased linings follow the cut and unsupported curved trim is omitted. Cuts across adjoining arcs follow both faces, including for windows.
 
 ### Fixed
 

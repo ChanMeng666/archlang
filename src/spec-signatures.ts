@@ -130,6 +130,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
     ],
     "related": [],
     "codes": [
+      "E_ARC_DOORWAY_WIDTH",
       "E_ATTACH_POS_RANGE",
       "E_ATTACH_WALL_REF",
       "E_DOOR_KIND_CLAUSE",
@@ -297,6 +298,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
     "position": "<pos>: mm along the wall (an EXPRESSION; a `%` suffix ENDS it — parenthesise a modulo), `center`, `<mm> from start`/`end`/`<room>.<edge>` (to the CENTRE; start = smaller x/y, on a wall its first point), `axis <label>`; by rooms only the last three, required for a door.",
     "related": [],
     "codes": [
+      "E_ARC_DOORWAY_WIDTH",
       "E_ATTACH_POS_RANGE",
       "E_ATTACH_WALL_REF",
       "E_OPENING_ABOVE_WALL",

@@ -8,6 +8,7 @@
  *  build of each fix free; the hinge-flipped text is never charged.
  */
 
+import { doorwayJambs, readDoorwayWidth } from "./curved-jambs.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import type { DoorNode, Point } from "../ast.js";
 import type { Span } from "../diagnostics.js";
@@ -412,7 +413,7 @@ function drawDoor(dr: RDoor, ctx: RenderCtx, curved: boolean): SceneNode[] {
   nodes.push({
     layer: "doors",
     // On a curve, the cut's own annular sector (`openingCover`): its jambs are the leaves' hinges.
-    prim: (curved ? openingCover(seg, dr.at, dr.width) : null) ?? { t: "polygon", pts: cover },
+    prim: (curved ? openingCover(seg, dr.at, dr.width, dr.jambs) : null) ?? { t: "polygon", pts: cover },
     paint: { fill: "none" },
   });
   // A NON-HINGED kind draws panels/tracks/cavity in the reveal instead of a leaf and
@@ -504,7 +505,7 @@ export const door: ElementDef = {
         required: true,
         read(keep) {
           ctx.next();
-          const v = parseSnapLength(ctx);
+          const v = readDoorwayWidth(ctx, parseSnapLength);
           if (!keep) return;
           width = v;
           before();
@@ -840,6 +841,7 @@ export const door: ElementDef = {
     );
     const lift = allowed.lift ? resolveLift(n, heads._head, id, ctx) : undefined;
     const door: RDoor = {
+      ...(doorKind === undefined || doorKind === "double" ? doorwayJambs(host, width, ctx, n) : {}),
       kind: "door",
       id,
       at,
@@ -914,7 +916,7 @@ export const door: ElementDef = {
    *  what the label, tag and north-arrow passes read (card ARC-W1), frozen there until card ARC1c. */
   annotationFootprint(resolved, ctx: RenderCtx): SceneNode[] | undefined {
     const dr = resolved as RDoor;
-    return dr.host && openingCover(dr.host, dr.at, dr.width) ? drawDoor(dr, ctx, false) : undefined;
+    return dr.host && openingCover(dr.host, dr.at, dr.width, dr.jambs) ? drawDoor(dr, ctx, false) : undefined;
   },
   /** A block at the door's centre, in the frame of its wall. Each kind is a door, `glazed_sliding` too. */
   cadPart(resolved): CadPart | undefined {

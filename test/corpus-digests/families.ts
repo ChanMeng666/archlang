@@ -15,7 +15,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["0fef2a3271d0208cb4e47b32ca2f112fa786fa3b9269b74b7c95793058b60abf", "examples/accessible.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 3edb64cc). Net stamp precision (was 3edb64cc). net room stamps and basis note (was 716e2346); RM9.45 round 4: half-up net rounding (was 21b55444)
-  ["c0d1f98e1a4e2f5722ae96f8a8d16fce988615989902f26c16caef1fc52c8d8b", "examples/aquarium.arch"],
+  // RM9.630: parallel jambs on curved doorways (was c0d1f98e).
+  ["5b0860b8f77f9d76156d9d7be1360974cf96a79c589793c074704125bc60d737", "examples/aquarium.arch"],
 
   // net room stamps and basis note (was b65120c0)
   ["6d3442eebc0865bbc16f0d75a065f5b5a00b2af9f12c845199c21cd30884079a", "examples/attached.arch"],
@@ -51,7 +52,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["2edee914869a3eadfb77257308192ce0f9ae513a59520a3f8081ff7e2edaf37f", "examples/garden-loft.arch"],
 
   // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 58abb823). RM9.510: a free wall end stops on its last point (was eaff6cd9); RM9.367: remove duplicate φ6000 (was 52385097). net room stamps and basis note (was bfca72ce); CV13 (was 8bd6a37e): example source edited (chairs added)
-  ["91ef1a92a21dbf7f6efba369c05f877a86c9882a197d565972bfae901b467daa", "examples/hexagon-pavilion.arch"],
+  // RM9.630: parallel jambs on curved doorways (was 91ef1a92).
+  ["7c0d35ee1c9f2571db6ec790055f09430e56c0c5367f6541160cd2166e240104", "examples/hexagon-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was dd250c54). RM9.299: dishwasher, dryer, fridge redrawn (was e06f4a10). net room stamps and basis note (was e8ebc133); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 3b2840c1); SR7.73: lounger drawn along its length (was af9a8542); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 61f4a6be); SR7.1 (was 41e2159a; chains stand off the building, not the ground); SR7.37 (was 4494e993; label mask); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
   ["a62b8b0e021b04843a62989a9c1c11aea2e8a5469cbeec6af1a6d0b82852ee1d", "examples/hillside-villa.arch"],
@@ -66,7 +68,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["52efb8bcc694f4b8c8181e8c8f55d6a2a0c97b4237b7257bfd88ca9a2266d86c", "examples/laneway-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was aa862393). RM9.367: remove duplicate R8000 and φ16000 (was 9f0141e2); RM9.299: fridge redrawn (was d6f42b85). net room stamps and basis note (was 95bfcd62); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 632355c7); CV11-examples (was b8a131dd): example source edited (hob landings added)
-  ["acc5957cb1135ed2d422f1238e94ad86073b9002b05fab61aaad153a07a1dcaa", "examples/library.arch"],
+  // RM9.630: parallel jambs on curved doorways (was acc5957c).
+  ["aaee6cab0a87fe7d30e70afd4e9e351e052192090d1a62eb8278385ffcae7895", "examples/library.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was e6264431). net room stamps and basis note (was 5c36c400); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was f7dd7ef9); RM9.424: the corner of two walls is mitred (was 6b09e3f2); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was fb9e573b)
   ["a2c03d969718c91f146ea1d843b8bb9583905fafb37c3e42b0f1c3204d983038", "examples/materials.arch"],

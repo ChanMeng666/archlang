@@ -47,7 +47,8 @@ const BASELINE: [string, string][] = [
   ["examples/accessible.arch", "e5ab913bb64bc0f2affb9480c9615d015b82daf01c7886764b6a2d6605fea53e"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was b2faf6f0). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5904 to 7021, for the index's columns (was bdc06201)
-  ["examples/aquarium.arch", "c59838a58b0a3f3b827b4d25a625b26893bcae295cf326d798c509d1077eb960"],
+  // RM9.630: parallel jambs on curved doorways (was c59838a5).
+  ["examples/aquarium.arch", "a3608721e7785994d51a756b51f206ba7ba138becc6e43f6fc9226de05e91602"],
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 635 to 670, for the index's columns (was 351e1f23)
   ["examples/attached.arch", "c2af278cce4bf7a2932fc292e264e6712c1f5cea68c8e9b990680ea8ca1cc234"],
@@ -87,7 +88,8 @@ const BASELINE: [string, string][] = [
   ["examples/garden-loft.arch", "d54fe13d4ec86cd38279e50238e3b94a2d8e09b28227eb8ddccfeb9ccdd07f81"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 88211fa6). RM9.438: example source edited (was 75cb61ec)
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 577 to 662, for the index's columns (was cacc16da)
-  ["examples/hexagon-pavilion.arch", "35d9fc4b21f7cfa43aea652b8ce333a0903c985c892f021958f8a4842d7adf58"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2efefa7a). RM9.510: a free wall end stops on its last point (was d77b9df2). RM9.367: remove duplicate φ6000 (was 848edfc6)
+  // RM9.630: parallel jambs on curved doorways (was 35d9fc4b).
+  ["examples/hexagon-pavilion.arch", "c164eaeef38c2c4f26b2855ab75544487199e7cc4b299e32be55c887a9e2d0b4"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2efefa7a). RM9.510: a free wall end stops on its last point (was d77b9df2). RM9.367: remove duplicate φ6000 (was 848edfc6)
 
   // RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0eec775a). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14231 to 17480, for the index's columns (was 742778c4)
@@ -105,7 +107,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.299: fridge redrawn (was 88d30042) — lint work on the new marks 7431 → 7541
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 7534 to 10772, for the index's columns (was e038f310)
-  ["examples/library.arch", "54a7680e681ca5c7ee9b76035d6ad7d2f749e572d42d6d9c487c1c1a7bd43ed8"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1bb4d6c7). RM9.367: remove duplicate R8000 and φ16000 (was 2023cea3)
+  // RM9.630: parallel jambs on curved doorways (was 54a7680e).
+  ["examples/library.arch", "14cddeccc43dcbd407392e083460c2260d03d5e4a2047f2e7a65cf741dbc8a10"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1bb4d6c7). RM9.367: remove duplicate R8000 and φ16000 (was 2023cea3)
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 2551 to 3249, for the index's columns (was c7adfe92)
   ["examples/materials.arch", "59df625feabac21f41b6464d80275e5b75f03d5108b9a8d3f510eb74b43a9c9d"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 425e7dae). RM9.424: the corner of two walls is mitred (was 22684d75); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was e75f66bf)

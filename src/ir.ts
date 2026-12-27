@@ -18,6 +18,7 @@
  * `E_STEP_LIMIT`, and the plan then resolves to no elements.
  */
 
+import { doorwayJambs } from "./elements/curved-jambs.js";
 import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
 import { placeRelational } from "./layout.js";
 import { dimensionRooms, isRectRoom, noRoomSizes } from "./ir/room-sizes.js";
@@ -2809,6 +2810,20 @@ function resolveBody(
       if (!namesIt) {
         const { host: seg, onWall } = hostInfoForWalls(standingWalls, el._written ?? el.at, ref);
         if (seg && onWall) {
+          if (entry && seg.arc && el.kind !== "window") {
+            doorwayJambs(
+              seg,
+              el.width,
+              {
+                ...ctx,
+                id: el.id,
+                walls: standingWalls,
+                sharedStatement: () => true,
+                diag: (d) => diagnostics.push(stampProvenance(d, entry.frame, entry.file)),
+              },
+              entry.node as import("./ast.js").DoorNode | import("./ast.js").OpeningNode,
+            );
+          }
           rehosted.set(el, seg);
           continue;
         }

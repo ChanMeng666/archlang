@@ -10,7 +10,10 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM1.4c on d35e7cd7e: the existing W_GRID_SNAPPED highlights only the written window coordinates in the bungalow, house and clinic. No step count moved.
+ * Taken: INT-4 on 57e71436f with f5d83762a. Retain row notes on the two overlapping radius plans and earlier drawing changes.
+ * Before that: INT-4 on 57e71436f with f5d83762a. RM9.630 parallel jambs and RM9.15 radius wording both affect radius-over-label and radius-over-piece. Their step counts remain 68 and 82.
+ * Before that: RM9.630 on 573967d5e: parallel jambs on curved doorways change the drawings, with identical step counts.
+ * Before that: RM1.4c on d35e7cd7e: the existing W_GRID_SNAPPED highlights only the written window coordinates in the bungalow, house and clinic. No step count moved.
  * RM9.528 (with RM9.529, RM9.530, RM9.569) on the fifth integration branch; agreed by the coordinator. Slides past a window are offered only where the piece fits, and a missing piece's hint says no position tried was clear. No drawing and no step count moves.
  * RM9.567 with the third integration's rows, on their merge; both changes applied to the old payload give this value. The stair's foot is read in the living room.
  * RM9.568 merged into wave 2 integration C, same 351 inputs; decided by the coordinator. Resolution steps are unchanged.
@@ -421,7 +424,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/aquarium.arch",
-    "2dd4d0abdcf4a6a7e56b8aca2026d09ef6d300e5360e4196a297fd10316097d8",
+    "416512587441914458e9b40b18164b238a8505f5fef031764de412a82f7eee0e",
     3350,
   ],
   [
@@ -451,7 +454,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-family.arch",
-    "c4f4afa816653cc794c8a1461ef8008bd02c045d896e7b5dd9806e868832341c", // RM9.613: a door onto a walled-in court is no entrance (was 9ffafd84)
+    // RM9.613: a door onto a walled-in court is no entrance (was 9ffafd84)
+    "c4f4afa816653cc794c8a1461ef8008bd02c045d896e7b5dd9806e868832341c",
     9450,
   ],
   [
@@ -481,7 +485,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hexagon-pavilion.arch",
-    "738fd3490f03ce0ce2b5f618f416c0194a81d1230e464a590e363065fd58bc0c", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 04a6f432).
+    // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 04a6f432).
+    "e1356ae8c80576344b5f8302e2016d1dfebfe33e211e6a92320355165026551c",
     1010,
   ],
   [
@@ -506,7 +511,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/library.arch",
-    "fc16fa570419ff55e6378745b300ec134f1bde165104667349511b2b375c52b0",
+    "a29916b2beb62d220da32f9078f15c74b53d32a625e82c82034d529ff3e69b7c",
     2777,
   ],
   [
@@ -775,12 +780,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     // "that `dims auto overall` draws from the arc's centre" with "mm" after R3000.
     // The figure drops ", so the two overprint each other on the drawing".
     // The leader drops ", so they overprint each other on the drawing".
-    "7fda7a8e2d26d5bd25c245a8dc795031ecc9cb213775fa7abce30293859e514c",
+    // RM9.630: parallel jambs on the curved doorway (was 7fda7a8e).
+    "47ab1df9917345d24a90b71d475ba9b247201e9aa278a2b694640389e452ffa2",
     68,
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-label.clean.arch",
-    "bf6a77e5b447ec29ed8129d22f58edc4ebfef36182e9d9edbcfa4e9aa4a1039b",
+    "073d2943bbacebe58c8c1511562e2ebb5defc02a03be0a5451bbe7951089a6af",
     68,
   ],
   [
@@ -788,12 +794,13 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     // RM9.15 (was e1382a62): the figure over the table replaces
     // "that `dims auto overall` draws from the arc's centre" with "mm" after R3000
     // and drops ", so the two overprint each other on the drawing".
-    "8eb1cd7fcc644af08b302d6151d691e96cb9049b1b6fcf0bd205eddeb51dad8b",
+    // RM9.630: parallel jambs on the curved doorway (was 8eb1cd7f).
+    "ead557bde1d8332562443de15e3f5ae6d3b43859ec104313013b999e7cbd66ec",
     82,
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-piece.clean.arch",
-    "0829754926f96711a7a68190f8a98c3e0d6375fb114b9ea3f5d6d6c41c07fde8",
+    "9bc754e3f25e071fb9a29ee4dc5ed679b774a9c6cd4ec2d6816ce6b669ba7e77",
     82,
   ],
   [

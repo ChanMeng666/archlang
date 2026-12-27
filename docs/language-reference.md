@@ -2125,8 +2125,14 @@ commands, native DXF `ARC` entities — so a curve is never drawn faceted at any
 the poché *fill* is tessellated (a fill has to be a polygon for every backend), at a fixed
 7.5° step. A curved wall goes through the same joinery every other wall does, in closed
 form, so an arc plan's output does not depend on anything being installed. A doorway on a
-curve is a **real hole**: the solid is severed and the jambs run radially, as an architect
-draws them.
+curve is a **real hole**: a hinged or double door or a cased opening has parallel jambs
+square to the wall at its centre, exactly `width` apart on both faces. The width must be less
+than twice the radius minus the wall thickness (`E_ARC_DOORWAY_WIDTH`).
+Windows on a single arc retain their radial cut. Across a smooth join between two arcs,
+the cut follows the adjoining faces up to the jambs, including for a window.
+The host circle remains the fallback at sharp turns, where a jamb misses a face,
+and beyond the 32-segment search. At a turn greater than 45 degrees the cut
+can leave a strip of the adjoining wall across the opening.
 
 **What declines rather than guesses.** `furniture … against wall <id>` on an arc segment
 raises [`E_FURN_AGAINST`](error-codes.md): a curve has no single back direction, so place
@@ -2554,7 +2560,7 @@ and architrave. A corner means the run **ends** there and the wall goes somewher
 else, so a wall's free end, a redundant collinear vertex, a partition teeing into a
 run that carries straight past it, and a **tangent** arc/straight hand-over are none
 of them corners. On a curve the nib is an **arc length**, not a chord, measured at
-the wall's centreline between the radial jambs.
+the narrow face for parallel jambs and at the centreline for radial window jambs.
 
 The same holds where a wall **tees into or crosses** the run, or meets it at a corner, for
 doors, windows and cased openings alike: a jamb must leave at least the larger of 100 mm and

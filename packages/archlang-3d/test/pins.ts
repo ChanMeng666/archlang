@@ -112,7 +112,8 @@ export const LANEWAY_GLB_SHA256 = "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d
  */
 export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "accessible.arch": "dd40ce66d84b073ea86a0c488c074917fae024829975633d49eafd84a5ed51a3",
-  "aquarium.arch": "9702bb6b96c882a882ae768bacaa62b732c165c67ad90fdeca8c9ed97cfe72eb",
+  // RM9.630: parallel jambs on curved doorways (was 9702bb6b).
+  "aquarium.arch": "75a8c1af595da4f47578e062adabf039da704b373ca8b7f4288cc8417699c27d",
   "attached.arch": "532b189b51b5f3c579a764918ada54a68a5f92114cb6a34d3f41a08b634d894d",
   "bungalow.arch": "826f83457593a69f1e4480eb9eca46c7b9963f85891ae4bf247d761c40af7c2f",
   "classroom-block.arch": "1fadc91d41efe3e3abd97f1567c1ab6a1ba9821abae6f97a97ab3ef98ef8c94f", // RM9.510: a free wall end stops on its last point (was 1d249027). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 2dc8654e)
@@ -124,12 +125,14 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "gallery-l.arch": "1e2dd5fb5c4decdf00cb876d91ca8baabc3ead09f0af5622f465e5634bd5c388",
   "garden-house.arch": "c3177cf21a11a71d27c895a552e0678f27d213d61df2b82a18ae0c97d36e86d6",
   "garden-loft.arch": "f6b17aa0c5a8ba04df80051749060ef73f1620e1024c9e9326136df566d087e9", // RM9.438: example source edited (was 35df1af3)
-  "hexagon-pavilion.arch": "fee83cab99c40098ffad23163fd6a319cebd3c95897d14b8333d52e394547994", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e9cb58d9). RM9.510: a free wall end stops on its last point (was 20ae57d7).
+  // RM9.630: parallel jambs on curved doorways (was fee83cab).
+  "hexagon-pavilion.arch": "c00a41ead01d5b3620d6c8b7f93a2ddadfd7a27b67e8c0cbfbe7404a2deab94b", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e9cb58d9). RM9.510: a free wall end stops on its last point (was 20ae57d7).
   "hillside-villa.arch": "c85de94ae192f1ac1fbb6b7e1b6e6edbae246d1b59512fe34eec327b4a4fe8c7",
   "imports.arch": "302dd35e4b6f071c1472946eff0272bf2dbe1dba541bb7774f92d0a1b075c7e8",
   "knob-flat.arch": "f8855f0e7088d2e1bc895cfb9ef6094faa8da1f87f0f4dbea970f772c641c2a0",
   "laneway-house.arch": "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d",
-  "library.arch": "db67f3e659a180cee99d2e37617ab3f3227322f8b6ed67ace62326c0d3040c4d",
+  // RM9.630: parallel jambs on curved doorways (was db67f3e6).
+  "library.arch": "9e097367e90bf49d0c4dae4f0b79df51a118883d3d59123a7b9a782733a158db",
   "materials.arch": "94ff41ba4130e889f97a3a162020925fdb9306082306cbb13119d60988a16ff1", // RM9.424: the corner of two walls is mitred (was 32608081)
   "museum-wing.arch": "a9143e0a7950b7e2fc4fee74c0d7e29ddf2f99ada0f55d4e64802c44d0c9f83c",
   "museum-wings.arch": "895de6b8c64c1783ed8a03ee4a144663bdb9de6c790f0b011b307ad575177c58",
@@ -155,7 +158,8 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "s2-cross": "69a45d89d0fea16ed9ef86df67419312583c32c338fbf5efd8d1907c04831389", // RM9.510: a free wall end stops on its last point (was 53c80421).
   "s3-y-60deg": "727a27a08f0a2ee1e55aab81cd47118dc2ab84d212bcffe199069e2d0344a9e9", // RM9.510: a free wall end stops on its last point (was 49d836ed).
   "s4-mixed-height": "e89966048224de4570b946583e8a11ff0f834b497256782ac892a70b3f0f2f1a",
-  "s5-door-on-arc": "0378e085cb1d29bbcdbd722639817259bf7eb494a0185845304ad3bb153f83bf",
+  // RM9.630: parallel jambs on curved doorways (was 0378e085).
+  "s5-door-on-arc": "529da89146631d74cf85c44d7931cb4c26b2170d4bc4dde74f031a8ed3275fd0",
   "s6-acute-20deg": "d24b30e03b4c44e325475110da02ce2d8bb1842478bd6b83306c918ac26bef45", // RM9.510: a free wall end stops on its last point (was 0ead6b09).
   "s7-collinear-diff-thickness": "cb683583ebcf0899425f0bd151d46f760199f6d667b8ad37afddd287ca1ee5a2", // RM9.510: a free wall end stops on its last point (was 7618b17b).
   "s8-duplicate-overlap": "c60e256e3cf2baf192703d5465b338ba731723b660ed489463197eec2ca25b22", // RM9.510: a free wall end stops on its last point (was 1a0d2cab).
@@ -186,7 +190,8 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
  */
 export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "accessible.arch": "53ba297a17834f9c11d05417d4b91bcaf059adbe89903f29b12915db534814b6",
-  "aquarium.arch": "bb6335b0ec7e673d03e6ed50683271f4f0cf30028fe8ef62ad1bd1e40d7f476d",
+  // RM9.630: parallel jambs on curved doorways (was bb6335b0).
+  "aquarium.arch": "5ce8dfdc1e2a5c667b14c6652e317f684dec6716c056104a11f80944403b9bc0",
   "attached.arch": "dfc566ae8baf876afd41f765f51707fbd9f199aa4707e453a50fd23693488e44",
   "bungalow.arch": "e2519e944c27868f458e35f43f9a216f24ca1b4d8b18e96f49803777ad5e2307",
   "classroom-block.arch": "89316767cd8f5425c847349786c262b38f813973f8aab3954b29bb65f743b6fd", // RM9.510: a free wall end stops on its last point (was aebc1f61). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3b0f7446)
@@ -198,12 +203,14 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "gallery-l.arch": "cbbee7b11b6c962918aa35d0d76cfe0a0d386c895930ffc1da4f9ac3b5ad71fa",
   "garden-house.arch": "32123cb0e70131adc76de3927d40fdc0db94512d81cfec7c09019bc5c1913148",
   "garden-loft.arch": "84dbab25285d05d779fec2dd8d17f25906a8398a2c6d3367faf30a19d9f79bba",
-  "hexagon-pavilion.arch": "13663035d629d0f06f1c2cae848733e4092fdef046c9033e575bb4ae9c764431", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 3a16b4e4). RM9.510: a free wall end stops on its last point (was dd7885d4).
+  // RM9.630: parallel jambs on curved doorways (was 13663035).
+  "hexagon-pavilion.arch": "380eb6d875e4519ddf46ff92a6005d8d3855796b87d36e9554f3962488c6e4dc", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 3a16b4e4). RM9.510: a free wall end stops on its last point (was dd7885d4).
   "hillside-villa.arch": "215e4a914fb2b6d4d1ee8a5955e0adc198309def38ae4a5ad4a883806757f4bc",
   "imports.arch": "4f2190f700290bda98d5227f95ee358eb96fb6d3b26ac4126daaabf8ba13dbca",
   "knob-flat.arch": "8e83d3debd16e4a4df16d077033352ac94998077c19e72158940ae9cc955c8bf", // RM8.6c: a ledger row alone (was b7392222)
   "laneway-house.arch": "e78858b1b5866495f7a0a54ef132c44e3a416768abb0a150f05851c13001e89d",
-  "library.arch": "4691e8d50b197668753b48017864dcf51d4508921c62e81e2cd4fe848ffeb8ae",
+  // RM9.630: parallel jambs on curved doorways (was 4691e8d5).
+  "library.arch": "153d25bc858c9237cda669313e019b34bd069b3185183e46545edd836b4ec43c",
   "materials.arch": "f6726d3cf0479e35d4b7c78cec08b1188f8699944126d9dc0f9c14a731a94128", // RM9.424: the corner of two walls is mitred (was 7921cee7)
   "museum-wing.arch": "8f34648eacd50c21e9e2152bfb1ca55a3532bdcea15324285c1324f9a603c4ac",
   "museum-wings.arch": "9ccc2f318828ac41ad7cc0db763da44390ae5b893bcb30532ecd9a92c24d4165",
@@ -229,7 +236,8 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "s2-cross": "accda73ff66820e2909ab69294eae158934cc568f68bfc9a633d1e3f666a5c2b", // RM9.510: a free wall end stops on its last point (was 485d6460).
   "s3-y-60deg": "788596269dff109d8ed0181b2a6341fd95e90b47121ee78e85444ee4d4827c74", // RM9.510: a free wall end stops on its last point (was 52e92a75).
   "s4-mixed-height": "efd90e8fd24cbeea245bda6403208d2c1dd3e1116c9765e58036e3101cbe8c71",
-  "s5-door-on-arc": "e9478a2721c0f806898ae61720773c76942f553a85876269d851ce1fa9f0d96f",
+  // RM9.630: parallel jambs on curved doorways (was e9478a27).
+  "s5-door-on-arc": "9d4131415ea1451313504b155f42cebd7f28562255c44ad4a457830ae14f381f",
   "s6-acute-20deg": "574a7c647a9502ad52c1397e0f3ff7605cb021b34511e19b14bf417cd5beeeb9", // RM9.510: a free wall end stops on its last point (was d5d235e5).
   "s7-collinear-diff-thickness": "36512bc6b814fa8f2e3614e9e16fefb2f7de220073b916f386602f4082314703", // RM9.510: a free wall end stops on its last point (was 3f991914).
   "s8-duplicate-overlap": "b8931bd5c0827316da6be891d72ff475104726c24e31c3e0a7a2714b68bf545d", // RM9.510: a free wall end stops on its last point (was ebac214b).

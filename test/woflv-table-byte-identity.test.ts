@@ -53,9 +53,11 @@ const BASELINE: [string, string, string][] = [
     // RM9.536: no line across a doorway; extents and view (was d8653a51) — DXF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a95383d). RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was 136f783e) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 2bfc7452) — DXF
-    "7ebbf290b84ba9b09653cc6c18c7866b6db611ab5275670fbf84b0396374fbcd",
+    // RM9.630: parallel jambs on curved doorways (was 2bfc7452).
+    "fb1d2c577058f664335040806a2325c6ee7c4f06c3a205915d7dd22a6465040e",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8de962ad). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 407c70af) — PDF
-    "50374c89b5530ac64031df87692bbbe636665510e6f8deb873c74dc57a2d08c3",
+    // RM9.630: parallel jambs on curved doorways (was 50374c89).
+    "794921fb00da67bedf7986d2c54d556d1f9b897633a695d08b02cf3e39d0e3aa",
   ],
   [
     "examples/attached.arch",
@@ -177,9 +179,11 @@ const BASELINE: [string, string, string][] = [
     // RM9.536: no line across a doorway; extents and view (was 62e33d1d) — DXF
     // RM9.520 moves the block of a cased opening on an arc 1.7 mm onto it (was 2c06b5cf) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 88355c4f) — DXF
-    "e60e9611f29ace21995d6114e871d1540db77e636137f054bfd092017f9c1e69", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 5329f641). RM9.510: a free wall end stops on its last point (was 9f4aa5a8). RM9.367: remove duplicate φ6000 (was 114a888c)
+    // RM9.630: parallel jambs on curved doorways (was 88355c4f).
+    "a146d4631778a2f6f056491b75161ea030ab8c99c38ee0780c3bcf74f08a16d7", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 5329f641). RM9.510: a free wall end stops on its last point (was 9f4aa5a8). RM9.367: remove duplicate φ6000 (was 114a888c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was eb81ceac) — PDF
-    "957db9f17bed30992126cc6bf36715f6d8257d65bf76e38fc19c63d4229dcef6", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e2b80d27). RM9.510: a free wall end stops on its last point (was c93804d6) — PDF. RM9.367: remove duplicate φ6000 (was f04f6e01)
+    // RM9.630: parallel jambs on curved doorways (was 957db9f1).
+    "b43ef80e3429520785b59851626105d5fb910abc5628482a4b794a655e1487fa", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e2b80d27). RM9.510: a free wall end stops on its last point (was c93804d6) — PDF. RM9.367: remove duplicate φ6000 (was f04f6e01)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was d46dd867)
   [
@@ -228,10 +232,12 @@ const BASELINE: [string, string, string][] = [
     // RM9.536: no line across a doorway; extents and view (was 85ab7bee) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 7cea85d4) — DXF
     // RM9.641: live automatic wall thickness (was d4825ab0) — DXF
-    "f48b84236e2d29fadfb31e1a86152de4f1f2cd130fb57d29750601b81788508f", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87ef0458). RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
+    // RM9.630: parallel jambs on curved doorways (was 7cea85d4).
+    "c11961e31529c68f459d18a117dfaffaaffea3076de7d1876582e5cf18dd5728", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87ef0458). RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
     // RM9.299: fridge redrawn (was 3e3cf9ab) — PDF
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was b420e738) — PDF
-    "17e9b954901e589b2bc101fb0275db4e97712db3c3dfc059ea40d7722f70c523", // RM9.621: the wall-thickness figures leave the floor for one line of words (was d9b01361). RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
+    // RM9.630: parallel jambs on curved doorways (was 17e9b954).
+    "ca8f38d79b83413a1579c4d1a10e264885c9a05bf44c52192e1ee3d5a354b60e", // RM9.621: the wall-thickness figures leave the floor for one line of words (was d9b01361). RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
   ],
   [
     "examples/materials.arch",
@@ -739,7 +745,8 @@ const worldOf = (name: string) => {
  * Every row's PDF pages without their compression (`pdfContent`), in table order: one digest for all, so a row
  * above that moves for its content moves this one too. Measured on the tree whose rows are above (RM9.384).
  */
-const PDF_CONTENT = "5c9d034814b8d6128f4beba803ddee0963f452625c56f47dbb8c3aa679592380"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+// RM9.630: parallel jambs on curved doorways (was 5c9d0348).
+const PDF_CONTENT = "ce7c8681746f512354b4d66008f211c36f82fbd2351bbd262800e9ff80f7cf0d"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {

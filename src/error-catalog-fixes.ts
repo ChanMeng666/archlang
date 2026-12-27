@@ -14,6 +14,7 @@
  */
 export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_ACC_PLACEMENT: "Move the `accTitle`/`accDescr` line up to the plan body, alongside `units`/`north`.",
+  E_ARC_DOORWAY_WIDTH: "Reduce the width below twice the wall radius minus the wall thickness.",
   E_ARC_RADIUS: "Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.",
   E_ARGCOUNT: "Pass exactly one argument per declared parameter.",
   E_ARITY: "Check the function's arity; most built-ins take one argument.",

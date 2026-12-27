@@ -32,7 +32,8 @@ const BASELINE: [string, string][] = [
   // Keep a blank line between digest rows (corpus-digests.test.ts).
   ["8b38509c80545ae419b96083f6cc9f1fcd89e429ba665d2e863a9790452977d0", "examples/accessible.arch"],
 
-  ["2b13cc2833c1ed10de7d5dee78e0330f57c4435d10c4d924c1c6490c800e835f", "examples/aquarium.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87c00670)
+  // RM9.630: parallel jambs on curved doorways (was 2b13cc28).
+  ["01489fc508b949f4ab8c562398f8f35894c959de46993cca23bd0bbdaa26cb6b", "examples/aquarium.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87c00670)
 
   // RM9.458: `depends` lists what a room in a `strip` reads (`on`, `params`); owner agreed 2026-12-24 (was 0da97f1c)
   ["4476ab1871ddc63037064bdc3dc355cefafb463d6492433d4a70b1a2aa49d255", "examples/attached.arch"],
@@ -61,7 +62,8 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was e31bd732)
   ["39a09c0d56f1bbc0a9b90f661a04f90352bc339ccbe5b278e1455e50c48dfa75", "examples/garden-loft.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 059c664d). RM9.438: example source edited (was 14b30258)
 
-  ["5a4556584efdff9b2a3179d3ad0d9b0ae2cca60f96193b57dce88f90ba3c53bd", "examples/hexagon-pavilion.arch"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9d45efcd). RM9.510: a free wall end stops on its last point (was 07ab7d29). RM9.367: remove duplicate φ6000 (was 9c421fb0)
+  // RM9.630: parallel jambs on curved doorways (was 5a455658).
+  ["41d5546cec434c4706b75742338b60b235dc68ad2467068a34b6bb0702b5c946", "examples/hexagon-pavilion.arch"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9d45efcd). RM9.510: a free wall end stops on its last point (was 07ab7d29). RM9.367: remove duplicate φ6000 (was 9c421fb0)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87c812dd). RM9.299: dishwasher, dryer, fridge redrawn (was 11d02fc0)
   ["5853b8e13ddfca857cbba9b55d0e09b34d8171e7cfba180d2ff6102f7462243a", "examples/hillside-villa.arch"],
@@ -75,7 +77,8 @@ const BASELINE: [string, string][] = [
   ["b446dbbb5fdc85b273af1ebc76b8903528c55f3ba478bd11415bbf4ec6d3d650", "examples/laneway-house.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 20cb90bd). RM1.5b: the north arrow's last decimal rounds a half away from zero (was 47890b83)
 
   // RM9.299: fridge redrawn (was 90d1377d)
-  ["98bf2104c4817dcefaf883c20231e49307ca90d4eecc73c4a444ee777228a252", "examples/library.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 515142ca). RM9.367: remove duplicate R8000 and φ16000 (was 220417b4)
+  // RM9.630: parallel jambs on curved doorways (was 98bf2104).
+  ["98bb83e7370e52034a04bf43e81f01620cdbc8b0a55bf51772fe1165a6d7503c", "examples/library.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 515142ca). RM9.367: remove duplicate R8000 and φ16000 (was 220417b4)
 
   ["7ca85f3c29577507f88f2fc2bc01491d3f0af878155ee392d5d0042896cde557", "examples/materials.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1edaa9d2). RM9.424: the corner of two walls is mitred (was c2398a6f); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 90ec665d)
 
