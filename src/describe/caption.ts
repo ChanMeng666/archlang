@@ -79,9 +79,9 @@ export interface Spoken {
 }
 
 /**
- * What writes the captions of an accessible drawing. No other drawing reads one, so it is handed to the
+ * What writes an accessible caption and names dimensions on an annotated Scene. Handed to the
  * compile from outside its path: `compile()` hands the spoken form (`src/compile-uncached.ts`), the
- * playground the form with `describe()`'s ids, out of `describe()`'s chunk (`src/describe-path.ts`), and
+ * playground the same words out of `describe()`'s chunk (`src/describe-path.ts`), and
  * its embed page, which never compiles with `accessible`, loads none of this file (card RM9.510).
  */
 export interface Captions {

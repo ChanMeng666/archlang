@@ -154,7 +154,7 @@ export function dimSwapFix(
 
 /**
  * The fix for `W_DIM_OVERLAP`: move this dimension out by whole dimension-chain tiers,
- * so its drawn band clears the one it collides with.
+ * so its drawn band clears the other hand-written dimensions and their proposed moves.
  *
  * The author's `offset` **is** the tier control (ArchLang never re-staggers a hand-written
  * dimension — ADR 0005, "no invisible architect"), so the fix edits exactly that clause and
@@ -163,9 +163,9 @@ export function dimSwapFix(
  * last — which gets a leading space. Offsets are into the original source, so
  * {@link import("./fix-apply.js").applyFixes} can apply it deterministically.
  *
- * `newOffset` is computed by the rule (the smallest whole number of `CHAIN_STEP` tiers that
- * provably separates the two bands), which is why this is `machine-applicable`: the number
- * is derived, not guessed. Replacing the clause DOES bake a literal in place of an authored
+ * The rule checks the rounded `newOffset` after moving by whole `CHAIN_STEP` tiers.
+ * Shared statements must agree across copies. The check sees hand-written `dim` bands
+ * only, since `dims auto` chains arrive later. Replacing the clause bakes a literal in place of an authored
  * expression — unavoidable, since the fix's whole content is a new number — but it is scoped
  * to the one clause, so every other expression in the statement survives verbatim.
  * Returns `null` without a span to write into (a synthesized `dims auto` chain never has one).

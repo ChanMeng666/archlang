@@ -104,7 +104,8 @@ export type LintSkipReason =
   | "no-main-entrance"
   /** The lint run spent its count of quoted fixture sets to re-lint (`MAX_HINT_VERIFICATIONS`,
    *  `src/lint/defining.ts`), so a later room's hint quotes none (PS2.17). For a door or opening,
-   *  the search for a checked position along its wall ran out of steps. */
+   *  the search for a checked position along its wall ran out of steps. For a hand-written dimension,
+   *  the search for a verified offset reached its storey allowance. */
   | "hint-budget"
   /** The plan reads as a building people do not live in (`dwellingReading`,
    *  `src/analyze/dwelling.ts`: a café or clinic label; or, with no bedroom or living room, an
@@ -216,6 +217,8 @@ export type LintSkipReason =
   /** The passages demolished walls leave open, or the key routes past them, take too many cells to search for a
    *  way around (`src/analyze/open-run-widths.ts`; RM9.543): a walk there is judged at the passage's width. */
   | "way-around-budget"
+  /** The street/path check fell back to treating walkable ground as open (RM1.3e). */
+  | "closed-ground-budget"
   /** The step-metered rules spent what one `lint()` run may over the storeys of a plan
    *  (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`): what the rule had not yet read on the storey is not
    *  judged. Each rule it stopped has an entry of its own, which names the rule's `codes`. */
@@ -330,6 +333,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "too many demolished walls on the storey to read which rooms they leave joined, so how a room is reached is not judged",
   "way-around-budget":
     "the passages demolished walls leave open are too many or too long to look for a wider way around, so a walk is judged at the width of the doors and passages on it",
+  "closed-ground-budget":
+    "too much ground geometry to check which barriers cut off the street or path, so walkable ground is treated as open",
 };
 
 /**
@@ -462,9 +467,11 @@ export function foldCoverage(
               ? "too many moves along a wall or door changes to check, so later ones are not offered"
               : n.reason === "hint-budget" && (family === "stairs" || family === "circulation")
                 ? "too many ways to lengthen a stair or clear a walk to check, so later hints name less"
-                : n.cap
-                  ? ENCLOSURE_CAP_WHY[n.cap]
-                  : SKIP_WHY[n.reason],
+                : n.reason === "hint-budget" && family === "annotation"
+                  ? "the step limit stopped the offset search, so some overlapping dimensions have no suggested move"
+                  : n.cap
+                    ? ENCLOSURE_CAP_WHY[n.cap]
+                    : SKIP_WHY[n.reason],
           ...(n.cap ? { cap: n.cap } : {}),
           ...(whole ? { codes: [...(n.codes ?? rules.find((r) => r.name === n.rule)?.codes ?? [])] } : {}),
           ...(n.room ? { rooms: [], roomIds: [] } : {}),

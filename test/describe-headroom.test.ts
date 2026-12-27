@@ -16,7 +16,14 @@
 
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { describe, type HeadroomFacts, makeVirtualWorld, resolvePlan, type SceneSummary } from "../src/index.js";
+import {
+  compile,
+  describe,
+  type HeadroomFacts,
+  makeVirtualWorld,
+  resolvePlan,
+  type SceneSummary,
+} from "../src/index.js";
 import { makeFrame, tp } from "../src/frame.js";
 import { HEADROOM_THRESHOLDS_MM, measureHeadroom } from "../src/analyze/headroom.js";
 import type { ResolvedPlan } from "../src/ir.js";
@@ -356,6 +363,180 @@ ${extra}}
     expect(d.diagnostics.filter((x) => x.severity === "error")).toEqual([]);
     return { r: d.levels![0]!.headroom!.rooms[0]!, clear: d.levels![0]!.heights?.clear_height };
   };
+
+  const bare = (height: number) => UNDER(height).replace(" slab 200", "");
+
+  it("caps a lining at the written height without inventing a clear height or capping the top storey", () => {
+    const src = bare(1900).replace("size 5300x4800", "size 5300x4800 uses bedroom");
+    const d = describe(src, { facts: ["headroom", "woflv"] });
+    expect(d.diagnostics).toEqual([]);
+    expect(d.heights).not.toHaveProperty("clear_height");
+    const r = d.headroom!.rooms[0]!;
+    // Only the two 800..1000 mm strips are below 1 m: 2 × (0.2 / 0.75) × 4.5 = 2.4 m².
+    expect(r.bands).toEqual({ from_2_m2: 0, from_1_to_2_m2: 20.1, under_1_m2: 2.4 });
+    expect(linesOf(r)).toEqual(["1000@266.67,0-266.67,4500", "1000@4733.33,0-4733.33,4500"]);
+    expect(d.woflv!.rooms[0]!.counted_m2).toBe(10.05);
+    const drawn = compile(src, { overlays: ["headroom", "woflv"] }).pages![0]!.svg;
+    expect(drawn).toContain(">1.00 m<");
+    expect(drawn).not.toContain(">2.00 m<");
+    expect(drawn).toContain(">10.05<");
+    // The top storey's own lining still reaches its 2.30 m flat.
+    const top = describe(TWO("").replace('level 2 "Attic"', 'level 2 "Attic" height 1900'), { facts: ["headroom"] });
+    expect(top.levels![1]!.headroom!.rooms[0]!.bands).toEqual({
+      from_2_m2: 8.1,
+      from_1_to_2_m2: 12,
+      under_1_m2: 2.4,
+    });
+  });
+
+  it("keeps the upper band at each exact height, including a plan height and a missing slab above", () => {
+    const inherited = bare(1000).replace('level 1 "Upper" height 1000', 'height 1000\n  level 1 "Upper"');
+    expect(room(bare(999), "upper").bands).toEqual({ from_2_m2: 0, from_1_to_2_m2: 0, under_1_m2: 22.5 });
+    expect(room(inherited, "upper").bands!.from_1_to_2_m2).toBe(20.1);
+    expect(room(bare(2000), "upper").bands!.from_2_m2).toBe(8.1);
+    const d = describe(bare(1999).replace("height 1500", "height 1500 clear 1300"), { facts: ["headroom"] });
+    expect(d.heights?.clear_height_omitted).toBe("no-slab-above");
+    expect(d.headroom!.rooms[0]!.bands!.from_2_m2).toBe(0);
+  });
+
+  const warnings = (plan: string) => {
+    const c = compile(plan, { overlays: ["headroom"] });
+    expect(c.errors).toEqual([]);
+    return c.diagnostics.filter((w) => w.code === "W_HEADROOM_NOT_DRAWN");
+  };
+
+  it("omits the room and withholds its WoFlV area when the slab leaves no clear height", () => {
+    const src = UNDER(1900).replace("slab 200", "slab 1900");
+    const d = describe(src, { facts: ["headroom", "woflv"] });
+    expect(d.heights?.clear_height_omitted).toBe("slab-above-too-thick");
+    expect(d.headroom!.rooms).toEqual([{ id: "upper", omitted: "slab-above-too-thick" }]);
+    expect(d.woflv!.rooms).toEqual([{ id: "upper", withheld: "coverage", withheld_by: ["slab-above-too-thick"] }]);
+    expect(d.woflv!.totals).toEqual({});
+    expect(d.levels![1]!.headroom!.rooms[0]!.floor_m2).toBe(9.3);
+    expect(warnings(src)).toMatchObject([{ level: 1, message: expect.stringContaining("slab") }]);
+    expect(warnings(UNDER(1900))).toEqual([]);
+    // A roof plane is enough, even with no lining. The loft reads the outer surface.
+    expect(warnings(src.replace(" ceiling 800 slope 3/4", ""))).toMatchObject([
+      { level: 1, message: expect.stringContaining("slab") },
+      { level: 2, message: expect.stringContaining("no lining") },
+    ]);
+    // A written clear still stands, even if the slab would leave no space.
+    const written = src.replace("height 1900", "height 1900 clear 950");
+    expect(room(written, "upper").bands!.under_1_m2).toBe(22.5);
+  });
+
+  it("names a covered terrace when a slab prevents measurement and explains which levels to edit", () => {
+    const src = UNDER(1900)
+      .replace("slab 200", "slab 1900")
+      .replace("size 5300x4800", 'size 5300x4800 label "Covered terrace"');
+    expect(warnings(src)).toMatchObject([
+      {
+        level: 1,
+        message: expect.stringContaining('room "Covered terrace"'),
+        hints: [
+          expect.stringContaining("slab-above-too-thick"),
+          expect.stringContaining(
+            "Raise this level's `height` or reduce the `slab` on the level above. A known `clear`",
+          ),
+        ],
+      },
+    ]);
+    // All three edits restore the measurement. An explicit clear leaves the slab conflict.
+    const clear = src.replace("height 1900", "height 1900 clear 1750");
+    expect(compile(clear).diagnostics.map((d) => d.code)).toContain("W_STOREY_TOO_LOW");
+    for (const plan of [src.replace("height 1900", "height 2500"), src.replace("slab 1900", "slab 200"), clear]) {
+      expect(room(plan, "upper").floor_m2).toBe(22.5);
+      expect(warnings(plan)).toEqual([]);
+    }
+    const bareRoof = src.replace(" ceiling 800 slope 3/4", "");
+    expect(warnings(bareRoof).map((d) => d.level)).toEqual([2]);
+    // The lining ends at x = 5000. Just touching its box still leaves the deck uncovered.
+    const deck = src
+      .replace("Covered terrace", "Deck")
+      .replace("at (-150,-150) size 5300x4800", "at (5000,0) size 1500x1500");
+    expect(warnings(deck)).toEqual([]);
+    expect(warnings(deck.replace("(5000,0)", "(4999,0)"))).toMatchObject([{ level: 1 }]);
+  });
+
+  it("checks a slab before room curvature", () => {
+    const src = UNDER(1900).replace("at (-150,-150) size 5300x4800", "circle at (2500,2250) radius 1500");
+    const thick = src.replace("slab 200", "slab 1901");
+    expect(room(src, "upper").omitted).toBe("curved-room");
+    expect(room(thick, "upper").omitted).toBe("slab-above-too-thick");
+    expect(warnings(thick)).toMatchObject([{ level: 1, message: expect.stringContaining("slab") }]);
+  });
+
+  it("warns across the roofed storey for a thick slab, skipping uncovered open air and an outline alone", () => {
+    const src = UNDER(1900)
+      .replace("slab 200", "slab 1901")
+      .replace(
+        "    roof",
+        `    room id=wing at (6000,0) size 1500x1500 label "Wing"
+    room id=patio at (6000,2000) size 1500x1500 label "Terrace"
+    roof`,
+      );
+    expect(warnings(src).map((w) => [w.level, w.hints![0]])).toEqual([
+      [1, 'The room is `upper`; `describe --facts headroom` reports it with `omitted: "slab-above-too-thick"`.'],
+      [1, 'The room is `wing`; `describe --facts headroom` reports it with `omitted: "slab-above-too-thick"`.'],
+    ]);
+    const eaves = src.replace(" ridge y pitch 45 eaves 600 ceiling 800 slope 3/4", "");
+    expect(warnings(eaves)).toEqual([]);
+    expect(warnings(eaves.replace("roof overhang 400", ""))).toEqual([]);
+  });
+
+  it("caps a carried lining on the middle storey and keeps its ridge when a thick slab prevents measurement", () => {
+    const src = bare(1000)
+      .replace("height 1500", "height 900")
+      .replace("  }\n}\n", "  }\n  level 3 height 2000 { room id=top at (0,0) size 5000x4500 }\n}\n");
+    const middle = (plan: string) => describe(plan, { facts: ["headroom"] }).levels![1]!.headroom!.rooms[0]!;
+    // The floor at 1 m loses the two low strips. All the remaining 20.1 m² lie under a 900 mm cap.
+    expect(middle(src)).toMatchObject({
+      no_headroom_m2: 2.4,
+      bands: { from_2_m2: 0, from_1_to_2_m2: 0, under_1_m2: 20.1 },
+    });
+    const thick = src.replace("height 2000", "height 2000 slab 901");
+    expect(middle(thick)).toEqual({ id: "loft", omitted: "slab-above-too-thick" });
+    const page = compile(thick, { overlays: ["headroom", "woflv"] }).pages![1]!;
+    expect(page.scene.nodes.some((n) => n.overlay && n.layerName === "A-ROOF")).toBe(true);
+    expect(page.svg).toContain("WoFlV AREAS");
+    expect(page.svg).not.toContain("A-CLNG-HGHT");
+    expect(warnings(thick)).toMatchObject([{ level: 2, message: expect.stringContaining("slab") }]);
+
+    // There is no lining on this level. Both a carried lining and a carried outer roof cover the veranda.
+    const veranda = thick.replace(
+      "room id=loft at (-150,-150) size 5300x4800",
+      'room id=loft at (-150,-150) size 5300x4800 label "Veranda"',
+    );
+    for (const plan of [veranda, veranda.replace(" ceiling 800 slope 3/4", "")]) {
+      expect(warnings(plan).filter((w) => w.level === 2)).toMatchObject([
+        { message: expect.stringContaining('room "Veranda" on level 2: the slab above leaves no clear height') },
+      ]);
+    }
+
+    // An outline that blocks the lower roof still points to the offending statement.
+    for (const roof of ["roof overhang 300", "roof polygon (-400,-400) (5500,-400) (5500,5000) (-400,5000)"]) {
+      const outlined = thick.replace("    room id=loft", `    ${roof}\n    room id=loft`);
+      expect(middle(outlined)).toEqual({ id: "loft", omitted: "roof-outline" });
+      const round = outlined.replace(
+        "room id=loft at (-150,-150) size 5300x4800",
+        "room id=loft circle at (2500,2250) radius 1500",
+      );
+      expect(middle(round).omitted).toBe("roof-outline");
+      expect(middle(round.replace("slab 901", "slab 200")).omitted).toBe("curved-room");
+      const warning = warnings(outlined).find((w) => w.level === 2)!;
+      expect(warning.hints).toEqual([expect.stringContaining("roof-outline"), expect.stringContaining("no planes")]);
+      const { span } = warning.relatedSpans![0]!;
+      expect(outlined.slice(span.start, span.end)).toBe(roof);
+    }
+    const hip = thick.replace(
+      "ridge y pitch 45 eaves 600 ceiling 800 slope 3/4",
+      "edges eave eave eave eave pitch 45 eaves 600 ceiling 800",
+    );
+    expect(middle(hip)).toEqual({ id: "loft", omitted: "roof-not-carried" });
+    expect(warnings(hip).find((w) => w.level === 2)!.relatedSpans).toMatchObject([
+      { message: "this roof has a nonrectangular patch" },
+    ]);
+  });
 
   it("a storey above caps the lining at the clear height describe reports (C5): 1.70 m reads no 2 m band", () => {
     const { r, clear } = upper(1900);

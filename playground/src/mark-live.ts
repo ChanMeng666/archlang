@@ -6,18 +6,15 @@
  */
 import { hasImport } from "./mark-span.js";
 
-/**
- * Whether the drawing on screen's `data-span`s index `doc`, the plan's text now: the drawing was
- * drawn from that very text (not the last good drawing of a text that no longer compiles, nor one
- * whose compile is still on its way), and the text imports nothing, since an imported component's
- * shapes carry spans into its library file, not into this one. When it is false the playground
- * marks nothing, in the source or on the drawing.
- */
-export const marksIndex = (drawn: string | undefined, doc: string): boolean => drawn === doc && !hasImport(doc);
+/** A drawing with imports needs the compiler's per-shape check as well as the usual text match. */
+export const marksIndex = (drawn: string | undefined, doc: string, local?: Map<string, string>): boolean =>
+  drawn === doc && (local !== undefined || !hasImport(doc));
 
 export interface MarkCtx {
   /** The text the drawing on screen was drawn from, when known. */
   drawnSrc: () => string | undefined;
+  /** Local ids and spans on the storey being shown, when the plan imports. */
+  localSpans: () => Map<string, string> | undefined;
   /** The plan's text now: the editor's, or the page's while there is no editor. */
   currentSource: () => string;
 }
@@ -26,7 +23,9 @@ export interface Marks {
   /** Mark a statement of the drawing on screen (null: none): the editor's caret. */
   set(span: string | null): void;
   /** A shape was clicked: mark its statement, and reveal it in the editor once there is one. */
-  pick(span: string): void;
+  pick(shape: Element): void;
+  /** The shape's span if it belongs to this source file. */
+  spanOf(shape: Element): string | null;
   /** How the editor reveals a picked statement (edit-mode.ts). */
   revealWith(reveal: (span: string) => void): void;
   /**
@@ -45,7 +44,7 @@ let one: Marks | undefined;
 /** The page's one mark (made on the first call, with the first call's `ctx`). */
 export const marks = (ctx: MarkCtx): Marks => (one ??= create(ctx));
 
-function create({ drawnSrc, currentSource }: MarkCtx): Marks {
+function create({ drawnSrc, currentSource, localSpans }: MarkCtx): Marks {
   // The pan/zoom stage that holds the drawing, and its viewport (index.html).
   const stage = document.querySelector<HTMLElement>(".pz-stage")!;
   const viewport = document.querySelector<HTMLElement>(".pz-viewport")!;
@@ -64,14 +63,30 @@ function create({ drawnSrc, currentSource }: MarkCtx): Marks {
   new MutationObserver(scale).observe(stage, { attributeFilter: ["style"] });
   stage.addEventListener("transitionend", scale);
   new ResizeObserver(scale).observe(viewport);
+  // A library statement can have the very same range, even the same words. Check the
+  // specific shape for clicks, the room card and both directions of highlighting.
+  const spanOf = (shape: Element): string | null => {
+    const s = shape.getAttribute("data-span");
+    const local = localSpans();
+    if (!s) return null;
+    if (!local) {
+      const drawn = drawnSrc();
+      return drawn !== undefined && !hasImport(drawn) ? s : null;
+    }
+    const id = shape.getAttribute("data-arch-id");
+    return id && local.get(id) === `${shape.getAttribute("data-arch-kind")}:${s}` ? s : null;
+  };
   const paint = () => {
     if (src !== currentSource()) {
       span = null;
       src = undefined;
     }
     for (const el of stage.querySelectorAll(".pg-mark")) el.classList.remove("pg-mark");
-    if (span !== null && marksIndex(drawnSrc(), src!))
-      for (const el of stage.querySelectorAll(`[data-span="${span}"]`)) el.classList.add("pg-mark");
+    if (span !== null && marksIndex(drawnSrc(), src!, localSpans())) {
+      for (const el of stage.querySelectorAll(`[data-span="${span}"]`)) {
+        if (spanOf(el)) el.classList.add("pg-mark");
+      }
+    }
     scale();
   };
   // A new drawing on the stage (a render, a storey, Paths; viewer.ts swaps the stage's child).
@@ -83,7 +98,11 @@ function create({ drawnSrc, currentSource }: MarkCtx): Marks {
   };
   return {
     set,
-    pick(s) {
+    spanOf,
+    pick(shape) {
+      // Reject a library offset before it can move a live caret or be held for later.
+      const s = spanOf(shape);
+      if (!s) return;
       set(s);
       reveal?.(s);
     },
@@ -92,6 +111,6 @@ function create({ drawnSrc, currentSource }: MarkCtx): Marks {
     },
     paint,
     held: () => (span !== null && src !== undefined ? { span, src } : undefined),
-    drawing: (text) => (marksIndex(drawnSrc(), text) ? stage.querySelector("svg") : null),
+    drawing: (text) => (marksIndex(drawnSrc(), text, localSpans()) ? stage.querySelector("svg") : null),
   };
 }

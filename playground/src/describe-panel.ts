@@ -3,6 +3,7 @@
  * the raw describe JSON tucked into a <details>. Zero-dep — pure DOM/CSS strings,
  * no graph library.
  */
+import { closedGroundNote } from "../../site-shared/closed-ground-note.js";
 import { adjacencyOmittedNote } from "../../site-shared/adjacency-note.js";
 import { escapeHtml } from "./escape.js";
 import type { SceneSummary } from "archlang";
@@ -65,9 +66,11 @@ export { adjacencyOmittedNote };
 /** Render the whole Describe section into `el` (or an empty-state hint on errors). */
 export function renderDescribe(el: HTMLElement, facts: Facts, ok: boolean, whole: Facts = facts): void {
   if (ok) {
+    const ground = closedGroundNote(whole);
     const omitted = adjacencyOmittedNote(whole, "playground");
     el.innerHTML =
       (omitted ? `<p class="ag-note">${escapeHtml(omitted)}</p>` : "") +
+      (ground ? `<p class="ag-note">${escapeHtml(ground)}</p>` : "") +
       `<div class="ag-wrap">${renderAccessGraph(facts)}</div>` +
       `<details class="describe-json"><summary>Raw describe JSON</summary>` +
       `<pre>${escapeHtml(JSON.stringify(facts, null, 2))}</pre></details>`;

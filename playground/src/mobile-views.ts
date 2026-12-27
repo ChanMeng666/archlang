@@ -64,4 +64,5 @@ export function mountMobileViews(
 }
 
 /** Whether the stacked phone layout is active — the same breakpoint as chrome.css. */
-export const isNarrow = (): boolean => window.matchMedia("(max-width: 900px)").matches;
+export const narrowLayout = (): MediaQueryList => window.matchMedia("(max-width: 900px)");
+export const isNarrow = (): boolean => narrowLayout().matches;

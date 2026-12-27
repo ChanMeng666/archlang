@@ -9,8 +9,8 @@
  * changes. A caret move never moves the focus. An edit (typing, a knob, Format, a fix, another
  * plan) clears the band at once, its text not drawn yet, unless it puts the drawn text back (a typo
  * undone), which marks the caret's statement again. While the drawing does not index the
- * editor's text (`drawing` null: an edit not yet drawn, a text that does not compile, a plan that
- * imports) nothing is marked; once a new drawing is on the stage the mark is taken again: the
+ * editor's text (an edit not yet drawn or one that does not compile), nothing is marked.
+ * Only spans from this file count. Once a new drawing is on the stage the mark is taken again: the
  * statement a click revealed while the caret has not moved since, else the one under the caret,
  * so a knob or an edit elsewhere re-marks the statement under an unmoved caret. After Format or
  * another plan that is the statement wherever CodeMirror put the caret.
@@ -22,6 +22,8 @@ import { spanAtCaret, spanRange } from "./mark-span.js";
 export interface SourceMarkCtx {
   /** The drawing on screen while its spans index `text`, the editor's (mark-live.ts), else null. */
   drawing: (text: string) => Element | null;
+  /** Only local spans can name a statement under this editor's caret. */
+  spanOf: (shape: Element) => string | null;
   /** The statement now marked (null: none): the page outlines what it drew. Told on every change. */
   setMark: (span: string | null) => void;
 }
@@ -72,11 +74,14 @@ export function mountSourceMark(view: EditorView, ctx: SourceMarkCtx): SourceMar
   const spansNow = (doc: Text = view.state.doc): string[] | null => {
     const svg = ctx.drawing(doc.toString());
     if (!svg) return null;
-    if (cached?.svg !== svg)
-      cached = {
-        svg,
-        spans: [...new Set([...svg.querySelectorAll("[data-span]")].map((el) => el.getAttribute("data-span") ?? ""))],
-      };
+    if (cached?.svg !== svg) {
+      const spans = new Set<string>();
+      for (const el of svg.querySelectorAll("[data-span]")) {
+        const span = ctx.spanOf(el);
+        if (span) spans.add(span);
+      }
+      cached = { svg, spans: [...spans] };
+    }
     return cached.spans;
   };
   const atCaret = (doc: Text, head: number): string | null => {

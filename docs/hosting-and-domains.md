@@ -103,9 +103,19 @@ docs site's `examples.html` is the file to watch if the example gallery keeps gr
 `packages/mcp-worker` deploys a third Worker, **`archlang-mcp`**, which runs a script on every
 request ([ADR 0026](adr/0026-hosted-mcp-worker.md)). It does not share anything with the
 two sites: its own `wrangler.jsonc`, its own job in `deploy.yml` (`deploy-mcp`), its own smoke
-site (`node scripts/smoke.mjs --site mcp --base <url>`). By hand, first run
-`npm run mcp-worker:build` at the deployed commit: the check compares the live drawing and its
-version with that build. The sites' job did not change when this one was added.
+site (`node scripts/smoke.mjs --site mcp --base <url>`).
+
+For a manual smoke check, use the deployed build or run `npm run mcp-worker:build` at the
+deployed commit with the same line endings and dependencies as CI. The local
+`packages/mcp-worker/dist/worker.js` must match the uploaded module byte for byte.
+Even at the same commit, a different checkout or installation can change the bundle.
+
+Each `POST /mcp` reply carries `X-ArchLang-Worker-Build`, the SHA-256 of the whole module
+apart from its first line, which declares the ID itself. Clients can ignore the header.
+Smoke compares it on each of the three RPCs, allowing each up to two minutes for rollout.
+If the live Worker still has no ID or reports another one, the check fails. For a mismatch,
+compare the local build ID with the deployment log before diagnosing an old edge.
+The SVG and DXF checks still compare the drawing bytes and their separate render version.
 
 | Route | Answers |
 |-------|---------|
@@ -126,7 +136,7 @@ version with that build. The sites' job did not change when this one was added.
   the handlers it calls in `src/app.ts` (a branch that can fall through, such as the OpenAI
   challenge path while its token is unset, with the 404 it falls to), the caps in `src/limits.ts`
   (and `MAX_ARGUMENT_DEPTH`, which `src/app.ts` declares), the bindings in `wrangler.jsonc`, and, for
-  `POST /mcp`, the `Accept` requirement, the 406 and 415, the other refusals and the answer of the
+  `POST /mcp`, the build header from `scripts/build.mjs`, the `Accept` requirement, the 406 and 415, the other refusals and the answer of the
   MCP SDK transport the Worker imports, each under the content type the transport sends. The route table that opens `src/app.ts` supplies
   only each route's summary, its first clause, and is cross-checked against `route()` both ways
   (path and method). A reply, a `return` or a body the generator cannot read stops it.

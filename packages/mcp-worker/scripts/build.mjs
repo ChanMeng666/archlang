@@ -131,9 +131,26 @@ const viewerHtml = template.replace("/*VIEWER_SCRIPT*/", () => script);
 writeFileSync(join(DIST, "viewer.html"), viewerHtml);
 
 // ---- 2. the Worker
-await build({
-  entryPoints: [join(PKG, "src", "worker.ts")],
+// Give the uncached MCP response an HTTP field that clients can ignore. Keep the JSON-RPC
+// envelope, package and protocol versions, and the cacheable drawing responses unchanged.
+const worker = await build({
+  stdin: {
+    resolveDir: PKG,
+    contents: `
+      import worker from "./src/worker.ts";
+      export default {
+        ...worker,
+        async fetch(req, env, ctx) {
+          const response = await worker.fetch(req, env, ctx);
+          if (req.method === "POST" && new URL(req.url).pathname === "/mcp")
+            response.headers.set("x-archlang-worker-build", __ARCHLANG_WORKER_BUILD_ID__);
+          return response;
+        }
+      };
+    `,
+  },
   outfile: join(DIST, "worker.js"),
+  write: false,
   bundle: true,
   format: "esm",
   platform: "browser",
@@ -157,6 +174,14 @@ await build({
   logLevel: "warning",
 });
 
+// Hash every emitted byte, including the wrapper above, viewer and resources. Bind the ID on
+// a separate first line so the hash excludes only its own declaration. Smoke verifies this
+// against the very file Wrangler uploads, with no sidecar to go stale.
+const [bundle] = worker.outputFiles;
+const buildId = createHash("sha256").update(bundle.contents).digest("hex");
+const declaration = Buffer.from(`const __ARCHLANG_WORKER_BUILD_ID__="${buildId}";\n`);
+writeFileSync(bundle.path, Buffer.concat([declaration, bundle.contents]));
+
 // What this build serves /svg/ as: the post-deploy smoke compares the live Worker with it. It changes
 // when the core does; a change to the Worker's own code alone leaves it as it was.
 writeFileSync(join(DIST, "render-version.txt"), RENDER_VERSION);
@@ -172,4 +197,5 @@ console.log(
 );
 console.log(`  dist/viewer.html  ${size(join(DIST, "viewer.html"))}`);
 console.log(`  dist/worker.js    ${size(join(DIST, "worker.js"))}`);
+console.log(`  Worker build      ${buildId}`);
 console.log(`  render version    ${RENDER_VERSION}`);

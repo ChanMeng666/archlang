@@ -148,10 +148,10 @@ export function spokenCaption(facts: CaptionFacts, plan: string, balcony: Readon
   let list = "";
   if (shown.length > 0) {
     // The room list: each of the first ROOM_CAP rooms as `<name> (<figure>)`, in order. A room
-    // with no name printed its id (or its empty label) there; a figure holds no bracket.
+    // with no printed name, including an empty label, uses its id here.
     let cursor = before.length;
     for (const [i, r] of shown.entries()) {
-      const printed = `${r.label ?? r.id} (`;
+      const printed = `${r.label || r.id} (`;
       must(caption.startsWith(printed, cursor), `room ${i + 1} of the list is "${printed}": ${caption}`);
       const close = caption.indexOf(")", cursor + printed.length);
       list += `${names.get(r.id)} (${caption.slice(cursor + printed.length, close + 1)}`;

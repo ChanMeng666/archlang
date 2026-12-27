@@ -73,8 +73,8 @@ As the [language reference](/reference) states it:
 - **Blocks.** Each door, window and catalogued fixture is a `BLOCK` with one `INSERT`, named by what
   it is, such as `DOOR-HINGED-900` or `WINDOW-FIXED-1500`. One door shape used four times is one
   block with four inserts.
-- **Dimensions.** Every `dim` and `dims auto` figure is a `DIMENSION` entity that measures along its
-  own line.
+- **Dimensions.** A `dim` or `dims auto` figure with nonzero length is a `DIMENSION` entity
+  that measures along its own line. A zero-length dimension uses plain `LINE` and `TEXT` entities.
 
 The cabin's file uses eight of those layers, `A-WALL-EXTR`, `A-WALL-INTR`, `A-DOOR`, `A-GLAZ`,
 `A-FLOR`, `A-AREA`, `A-ANNO-DIMS` and `A-ANNO-TEXT`. Each room has a closed centreline

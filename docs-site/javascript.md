@@ -83,7 +83,7 @@ when the parameters come from your application: a form, a database row, a model'
 | --- | --- |
 | `compile(source, options?)` | An object with `svg`, `diagnostics` and `scene`. `svg` is empty when there are errors, unless you pass `onError: "svg"`, which draws an error card instead. A multi-storey plan also returns `pages`, one drawing per storey. |
 | `describe(source)` | Facts about the plan: rooms with areas and adjacency, doors and what they connect, an access graph, totals. |
-| `lint(source)` | Advisory warnings as diagnostics, each with a code, a position and a fix. |
+| `lint(source)` | Advisory warnings with a code and message. Positions, hints and suggested edits are optional. A whole-plan warning such as `W_NO_ENTRANCE` has no position or edits. |
 | `toDxf(scene)` | DXF text. |
 | `toPdf(scene)` | A Promise of the PDF bytes, via the optional `pdfkit` package. |
 | `renderPng(scene)` | A Promise of the PNG bytes, via the optional `@resvg/resvg-js` package (Node). |

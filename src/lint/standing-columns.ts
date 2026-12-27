@@ -6,6 +6,7 @@
 
 import { type ColumnPart, columnParts, doorwayBox, type WalkSolids, walkSolids } from "../analyze/column-parts.js";
 import { wholeColumns } from "../analyze/column-inside.js";
+import { columnWidthReads, doorColumnWidths } from "../analyze/door-column-width.js";
 import { swingStandoff } from "../furniture-relation.js";
 import type { DoorSwing } from "../geometry.js";
 import { type BBox, rectsOverlap } from "../geometry/rect.js";
@@ -19,8 +20,8 @@ import { pairAllowance, type StoreyAllowance } from "./storey-allowance.js";
 import { pairReads } from "./pair-steps.js";
 
 /** File why columns went unread: one with no size, or an allowance that ran short. */
-function fileSkips(ctx: LintContext, allowance: StoreyAllowance): void {
-  if (ctx.columns.some((c) => !hasColumnBox(c))) ctx.skip("unsized-column");
+function fileSkips(ctx: LintContext, allowance: StoreyAllowance, sized = ctx.columns.every(hasColumnBox)): void {
+  if (!sized) ctx.skip("unsized-column");
   for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "column-budget" : stop);
 }
 
@@ -167,6 +168,8 @@ function readColumns(ctx: LintContext): LeafColumns {
 
 /** The columns as a doorway's approach meets them (card RM9.491). */
 export interface ApproachColumns {
+  /** Longest span clear of columns at the threshold, or null if the read was refused. */
+  gap(d: RDoor, inside?: readonly BBox[]): number | null;
   /** The parts clear of the walls that stand in this landing, in source order; `null` when they could not
    *  all be read. A part that only touches it is clear of it. */
   inside(landing: BBox): ColumnPart[] | null;
@@ -179,7 +182,13 @@ export interface ApproachColumns {
   file(): void;
 }
 
-const CLEAR: ApproachColumns = { inside: () => [], standing: () => [], unread: () => false, file: () => {} };
+const CLEAR: ApproachColumns = {
+  gap: (d) => d.width,
+  inside: () => [],
+  standing: () => [],
+  unread: () => false,
+  file: () => {},
+};
 
 const APPROACH = new WeakMap<LintContext, ApproachColumns>();
 
@@ -196,12 +205,23 @@ export function approachColumns(ctx: LintContext): ApproachColumns {
       const { parts, stop } = floorColumns(ctx);
       return stop ? null : paid(parts);
     };
+    let widths: ReturnType<typeof doorColumnWidths> | undefined;
     read = {
+      gap(d, inside) {
+        const parts = standing();
+        if (!parts) return null;
+        if (!widths) {
+          if (!allowance.take(pairReads(columnWidthReads(parts.length, 0)))) return null;
+          widths = doorColumnWidths(parts.map((p) => p.rect));
+        }
+        if (inside && !allowance.take(pairReads(columnWidthReads(parts.length + inside.length, 0)))) return null;
+        return widths(d, inside);
+      },
       inside: (landing) => standing()?.filter((p) => rectsOverlap(landing, p.rect)) ?? null,
       standing,
       unread: () => allowance.refused.size > 0 || floorColumns(ctx).stop !== undefined || !sized,
       file: () => {
-        fileSkips(ctx, allowance);
+        fileSkips(ctx, allowance, sized);
         const { stop } = floorColumns(ctx);
         if (stop) ctx.skip(stop === "budget" ? "column-budget" : stop);
       },

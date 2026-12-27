@@ -9,8 +9,9 @@
  * a window ({@link windowCover}, {@link lowUnitCover}, {@link pieceHobCover},
  * `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`),
  * a hob's nearest tall unit ({@link hobSideGap}, `W_HOB_FRIDGE_GAP`), a doorway's approach
- * ({@link blockedApproach}, {@link openingBlock}, `W_DOORWAY_BLOCKED`) and clear width (the access
- * graph's edge, `W_PATH_TOO_NARROW`), and a stair's landings and run ({@link storeyStairs},
+ * ({@link blockedApproach}, {@link openingBlock}, `W_DOORWAY_BLOCKED`) and clear width (the connector
+ * estimate capped by the uninterrupted span past columns at a pedestrian door, as on the walk
+ * for `W_PATH_TOO_NARROW`), and a stair's landings and run ({@link storeyStairs},
  * {@link minimumRun}, `W_STAIR_NO_LANDING`, `W_STAIR_TOO_STEEP`). Nothing is re-derived: a figure
  * here and the one a message quotes come from one function. Lengths are whole millimetres, rounded
  * as the messages round them ({@link mm}). Reads only; `lint()` never sees it.
@@ -139,9 +140,9 @@ export interface DoorwayFact {
   kind: "door" | "opening";
   door_kind?: string;
   width_mm: number;
-  /** The clear width the access graph carries (a door's active leaf less the leaf-and-stop
-   *  allowance; an opening's full width): what `W_PATH_TOO_NARROW` weighs. Absent when the
-   *  connector joins no two spaces. */
+  /** The connector's estimated clearance, per leaf for a separately drawn pair. A pedestrian
+   *  door in an axis-aligned straight wall is also limited by the longest gap past columns
+   *  in the reveal or within 1 mm of either face. Absent for a connector with no edge. */
   clear_width_mm?: number;
   /** `null` when the approach is not measured: a vehicle door (`"garage"`), a door on a stair landing,
    *  above the furniture and with no column in it (`"landing"`), or no straight orthogonal host (`"host"`). */
@@ -346,7 +347,9 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
     }
   const unread = () => (approachColumns(ctx).unread() ? { columns_unread: true as const } : {});
   const one = (c: RDoor | ROpening): DoorwayFact => {
-    const cw = clear.get(c.id);
+    let cw = clear.get(c.id);
+    if (cw !== undefined && c.kind === "door" && c.host && !c.host.arc && c.doorKind !== "garage")
+      cw = Math.min(cw, approachColumns(ctx).gap(c) ?? cw);
     const base = {
       id: c.id,
       kind: c.kind,
