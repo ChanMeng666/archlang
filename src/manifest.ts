@@ -1026,7 +1026,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         flag: "--refactor",
         arg: "<name>",
         description:
-          "instead of the fixes, apply one named refactoring that keeps the plan the same: `inline-let:<name>`, or `extract-let:<name>=<number>[@<line>[:<col>],…|@all]`. Refused (exit 2) unless every page's SVG, describe() and lint() come out identical",
+          "apply `inline-let:<name>`, `extract-let:<name>=<number>[@<line>[:<col>],…|@all]` or `relative-room:<id>` instead of fixes. Refused (exit 2) if SVG, describe() or lint() changes, except for the room's placement and the absolute and relational counts in describe().freedom. Room edits require identical spans",
       },
       EXPECTED_HASH_FLAG,
       IMPORT_ROOT_FLAG,
@@ -1052,6 +1052,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang fix plan.arch --refactor inline-let:WALL --json",
         note: "write the value of `let WALL` at each read and remove the `let`, under the same proof",
+      },
+      {
+        cmd: "archlang fix plan.arch --refactor relative-room:kitchen --dry-run",
+        note: "preview replacing a literal `at (x,y)` with an exact relation such as `right-of hall align top` to a unique earlier room, without a gap or level blocks",
       },
       {
         cmd: "archlang fix plan.arch --backup --json",

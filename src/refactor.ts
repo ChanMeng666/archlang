@@ -127,7 +127,11 @@ export interface RefactorDone {
 
 export type RefactorResult = RefactorDone | RefactorRefusal;
 
-const refuse = (reason: RefactorReason, message: string, more: Partial<RefactorRefusal> = {}): RefactorRefusal => ({
+export const refuse = (
+  reason: RefactorReason,
+  message: string,
+  more: Partial<RefactorRefusal> = {},
+): RefactorRefusal => ({
   ok: false,
   reason,
   message,
@@ -623,11 +627,11 @@ const shown = (v: unknown): string => {
 };
 
 /** The first place two values part, comparing key order too, with `span`s into this file moved by the
- *  edits. Iterative for the same reason as {@link eachNode}. */
-function firstDifference(
+ *  edits only when a mover is supplied. Iterative for the same reason as {@link eachNode}. */
+export function firstDifference(
   before: unknown,
   after: unknown,
-  moved: Mover,
+  moved?: Mover,
 ): Omit<RefactorDifference, "surface"> | undefined {
   const stack: Array<[unknown, unknown, string, boolean]> = [[before, after, "", true]];
   while (stack.length > 0) {
@@ -656,7 +660,7 @@ function firstDifference(
     for (let i = keys.length - 1; i >= 0; i--) {
       const k = keys[i]!;
       const s = x[k] as { start?: unknown; end?: unknown } | null;
-      if (here && k === "span" && s && typeof s.start === "number" && typeof s.end === "number") {
+      if (moved && here && k === "span" && s && typeof s.start === "number" && typeof s.end === "number") {
         const to = { start: moved(s.start, "start"), end: moved(s.end, "end") };
         const t = y[k] as { start?: unknown; end?: unknown } | null;
         if (to.start === undefined || to.end === undefined || t?.start !== to.start || t?.end !== to.end)
@@ -789,6 +793,15 @@ function treeDifference(withLet: PlanNode, without: PlanNode, name: string): str
 type Compiled = ReturnType<typeof compileUncached>;
 const pagesOf = (r: Compiled): string[] => (r.pages ? r.pages.map((p) => p.svg) : [r.svg]);
 
+/** The same byte-for-byte page proof for the library refactorings and the CLI's room edit. */
+export function drawingDifference(original: Compiled, twin: Compiled): RefactorDifference | undefined {
+  const [was, is] = [pagesOf(original), pagesOf(twin)];
+  if (was.length !== is.length)
+    return { surface: "pages", path: "count", before: String(was.length), after: String(is.length) };
+  for (let p = 0; p < was.length; p++) if (was[p] !== is[p]) return svgDifference(was[p]!, is[p]!, p);
+  return undefined;
+}
+
 /**
  * The first difference between what two texts produce, `after` being `before` with `edits` applied (in
  * order, none overlapping): the number of pages, each page's SVG byte for byte, then
@@ -804,10 +817,8 @@ export function outputDifference(
 ): RefactorDifference | undefined {
   const original = compiled?.before ?? compileUncached(before, opts);
   const twin = compiled?.after ?? compileUncached(after, opts);
-  const [was, is] = [pagesOf(original), pagesOf(twin)];
-  if (was.length !== is.length)
-    return { surface: "pages", path: "count", before: String(was.length), after: String(is.length) };
-  for (let p = 0; p < was.length; p++) if (was[p] !== is[p]) return svgDifference(was[p]!, is[p]!, p);
+  const drawing = drawingDifference(original, twin);
+  if (drawing) return drawing;
   const surfaces: Array<[RefactorDifference["surface"], () => [unknown, unknown]]> = [
     ["diagnostics", () => [original.diagnostics, twin.diagnostics]],
     ["describe", () => [describePlan(before, opts), describePlan(after, opts)]],
