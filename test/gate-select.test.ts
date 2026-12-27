@@ -2050,7 +2050,7 @@ describe("planTests: what the gate runs for a change set", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 5_000);
 
   it("caps own + guards + nearest at --max and puts the extras beyond it", () => {
     const related = Array.from({ length: 30 }, (_, i) => `test/near-${i}.test.ts`);
