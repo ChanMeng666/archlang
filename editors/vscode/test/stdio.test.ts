@@ -28,8 +28,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { compile } from "@chanmeng666/archlang";
+import { TextDocument } from "vscode-languageserver-textdocument";
 import {
+  CodeAction,
   CodeActionRequest,
+  CodeActionTriggerKind,
   CompletionRequest,
   DidCloseTextDocumentNotification,
   DidChangeConfigurationNotification,
@@ -139,7 +143,7 @@ describe("LSP server bundle — stdio round trip", () => {
         died,
       ]);
       expect(init.capabilities.hoverProvider).toBe(true);
-      expect(init.capabilities.codeActionProvider).toEqual({ codeActionKinds: ["quickfix"] });
+      expect(init.capabilities.codeActionProvider).toEqual({ codeActionKinds: ["quickfix", "refactor.rewrite"] });
       expect(init.serverInfo).toEqual({ name: "archlang-language-server", version: resolvedCoreVersion() });
 
       // 2. initialized + didOpen a broken plan → the server must push diagnostics.
@@ -244,7 +248,7 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
       });
       connection.listen();
       // The setting starts OFF: only the compile's diagnostics are published.
-      await Promise.race([
+      const init = await Promise.race([
         connection.sendRequest(InitializeRequest.type, {
           processId: process.pid,
           rootUri: null,
@@ -286,12 +290,45 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
       expect(third.uri).toBe(`${DOC_URI}.third.arch`);
       expect(third.diagnostics).toEqual([]);
 
+      // One file has both a lint fix and an independent rewrite.
+      const alias = TextDocument.create(
+        `${DOC_URI}.alias.arch`,
+        "arch",
+        1,
+        [
+          'plan "P" {',
+          'room at (0,5000) size 3000x3000 label "Powder"',
+          "column at (0,0) size 200x200",
+          "column at (1000,0) size 200x200",
+          "column at (2000,0) size 200x200",
+          "}",
+        ].join("\n"),
+      );
+      const ask = (
+        diagnostics: PublishDiagnosticsParams["diagnostics"],
+        only?: string[],
+        triggerKind: CodeActionTriggerKind = CodeActionTriggerKind.Invoked,
+      ) =>
+        Promise.race([
+          connection.sendRequest(CodeActionRequest.type, {
+            textDocument: { uri: alias.uri },
+            range: { start: { line: 0, character: 0 }, end: { line: 5, character: 1 } },
+            context: { diagnostics, only, triggerKind },
+          }),
+          died,
+        ]);
+      connection.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: { uri: alias.uri, version: 1, languageId: "arch", text: alias.getText() },
+      });
+      expect((await next()).diagnostics).toEqual([]);
+      expect(await ask([], ["quickfix"])).toEqual([]);
+
       // Turned on: every open document is published again, lint's warnings after the compile's.
       connection.sendNotification(DidChangeConfigurationNotification.type, {
         settings: { archlang: { lint: { enabled: true } } },
       });
       const again = new Map<string, PublishDiagnosticsParams>();
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 4; k++) {
         const p = await next();
         again.set(p.uri, p);
       }
@@ -304,6 +341,34 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
       expect(linted.diagnostics.find((d) => d.code === "W_NO_ENTRANCE")?.codeDescription?.href).toBe(
         "https://archlang.uk/errors#w-no-entrance",
       );
+      const warning = again.get(alias.uri)!.diagnostics.find((d) => d.code === "W_ALIAS_MATCH")!;
+      expect(warning.data).toMatchObject({ fixes: [{ fixId: "alias-uses" }] });
+      const automatic = await ask([], undefined, CodeActionTriggerKind.Automatic);
+      expect(automatic).toMatchObject([{ kind: "quickfix", diagnostics: [{ code: "W_ALIAS_MATCH" }] }]);
+      const offered = await ask([{ ...warning, data: { fixes: [] } }]);
+      expect(offered).toMatchObject([
+        { kind: "quickfix", isPreferred: true, diagnostics: [{ code: "W_ALIAS_MATCH" }] },
+        { kind: "refactor.rewrite", isPreferred: false },
+      ]);
+      const results = offered!.map((action) => {
+        if (!CodeAction.is(action)) throw new Error("Expected an edit, got a command");
+        const result = TextDocument.applyEdits(alias, action.edit!.changes![alias.uri]!);
+        expect(compile(result).diagnostics).toEqual([]);
+        return { kind: action.kind, result };
+      });
+      expect(init.capabilities.codeActionProvider).toEqual({ codeActionKinds: results.map((r) => r.kind) });
+      expect(results[1]!.result).toContain("for ");
+      const accepted = results[0]!.result;
+      expect(accepted).toBe(alias.getText().replace('"Powder"', '"Powder" uses wc'));
+      connection.sendNotification(DidChangeTextDocumentNotification.type, {
+        textDocument: { uri: alias.uri, version: 2 },
+        contentChanges: [{ text: accepted }],
+      });
+      const after = await next();
+      expect(after).toMatchObject({ uri: alias.uri, version: 2 });
+      expect(codes(after)).not.toContain("W_ALIAS_MATCH");
+      expect(await ask([warning], ["quickfix"])).toEqual([]);
+
       const fixed = FIXED;
 
       // Completion after `door between ` lists the rooms this file declares.

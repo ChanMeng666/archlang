@@ -24,7 +24,7 @@ export const INTENT_ENTRIES = defineEntries({
     "Two rooms the brief wants adjacent share no interior door.",
     "An intent `adjacency` edge names two concepts (e.g. hall ↔ bathroom) that are not joined by an interior door or cased opening in the plan's modeled connectivity.",
     "If the two rooms share a wall, add a `door` (or `opening`) on it, e.g. `door between <a> and <b>`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.",
-    "door on wall_hall_bath width 800   # connect the hall to the bathroom",
+    "door on wall_hall_bath at 50% width 800   # connect the hall to the bathroom",
   ),
   E_INTENT_NO_DOOR: e(
     "The plan has no modeled entrance, so `reachable` cannot hold.",
@@ -90,7 +90,7 @@ export const INTENT_ENTRIES = defineEntries({
     "A room cannot be reached from the entrance through modeled doors.",
     "An intent asserts `reachable: true` and the plan HAS an entrance, but one or more rooms are cut off — no chain of modeled doors reaches them from the exterior — or, on a multi-storey plan, a whole storey has no way in: no exterior door of its own and no stair, lift or escalator from a room you can reach.",
     "Add interior doors so every room connects back to the entrance. Advisory tier: reported and scored by `validateIntent` but does NOT fail `ok` (gate: false).",
-    "door on wall_hall_store width 800   # connect the isolated room",
+    "door on wall_hall_store at 50% width 800   # connect the isolated room",
   ),
   E_KEEP_LIMIT: e(
     "Too many keeps, or too many targets in one keep.",

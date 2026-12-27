@@ -30,9 +30,7 @@ below follows from it.
   make it look issuable, and one of them would be false: an arrow points at a compass
   direction on a drawing whose plan has been turned, and a scale bar measures an axis the
   projection foreshortens. A plan's `paper` declaration is ignored here.
-- **No roof.** ArchLang stores an eaves *outline*, not a pitch, so there is no datum from
-  which to build a roof surface. Inventing one would be approximating where the language
-  refuses — the same reason `roof` declines an `arc` edge. Deferred by name.
+- **This view omits roofs**, even when the plan specifies a pitch.
 - **Only walls and floor plates are solid.** Everything else a plan can carry is left out,
   and the list is complete rather than indicative: furniture, **columns**, `stair` /
   `elevator` / `escalator` shafts, outdoor ground, fences, the site boundary, wall hatches,
@@ -106,8 +104,10 @@ its courtyards and its holes already cut.
 
 Openings get their **real millimetres** from the vertical datum, never a fraction of the
 wall. A window is solid from the floor to its `sill`, glazed from `sill` to `head`, and
-solid again from `head` to the top of the wall; a door and a cased opening get the header
-alone. Those are the same numbers `archlang describe --json` reports under `heights`.
+solid again from `head` to the top of the wall. Doors and cased openings get the header
+alone. When the plan specifies heights, `archlang describe --json` reports each window's
+`sill` and `head` on its `windows[]` row. Look for `head` on the corresponding `doors[]`
+or `openings[]` row.
 
 ## CAD layers
 

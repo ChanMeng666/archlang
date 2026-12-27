@@ -75,7 +75,9 @@ on the drawing. They are no statement about a building code, drainage or accessi
 After a turn of 90 or 270, `w` runs up and down the page. Where one side of a room has walls of two
 thicknesses, as in the cabin's bedroom, take the thicker one off.
 
-`check.mjs` names the parts it compared and the other placed components, which it did not look at:
+`check.mjs` names the parts it compared. It also lists other placements with elements of their
+own under `Not looked at`. An empty placement has no elements to list. Importing a part under
+another name still gives `not-compared` even when the import draws nothing.
 
 | Code | Meaning |
 |---|---|

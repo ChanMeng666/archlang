@@ -1166,16 +1166,23 @@ function asRect(ring: readonly Pt[]): Rect | null {
   return axis ? [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)] : null;
 }
 
-/** Whether the closed rectangle `r` overlaps `ring`'s interior at all (a corner inside, or crossing). */
-function rectTouches(r: Rect, ring: readonly Pt[]): boolean {
-  const corners: Pt[] = [
-    [r[0], r[1]],
-    [r[2], r[1]],
-    [r[2], r[3]],
-    [r[0], r[3]],
-  ];
-  if (corners.some((c) => inRing(c, ring))) return true;
-  return ring.some((p) => p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]);
+/** Positive common area iff some edge enters the open rectangle, or (with no
+ * boundary in its interior) the rectangle lies entirely in the ring. An edge
+ * enters iff its projections overlap on x, y and the edge normal. Strict
+ * inequalities exclude a shared side or corner, including on a concavity. */
+function rectOverlaps([x0, y0, x1, y1]: Rect, ring: readonly Pt[]): boolean {
+  if (!(x0 < x1 && y0 < y1)) return false;
+  for (let i = 0; i < ring.length; i++) {
+    const [x, y] = ring[i]!;
+    const [u, v] = ring[(i + 1) % ring.length]!;
+    if (Math.max(x, u) <= x0 || Math.min(x, u) >= x1 || Math.max(y, v) <= y0 || Math.min(y, v) >= y1) continue;
+    const nx = y - v;
+    const ny = u - x;
+    const lo = nx * ((nx < 0 ? x1 : x0) - x) + ny * ((ny < 0 ? y1 : y0) - y);
+    const hi = nx * ((nx < 0 ? x0 : x1) - x) + ny * ((ny < 0 ? y0 : y1) - y);
+    if (lo < 0 && hi > 0) return true;
+  }
+  return where([(x0 + x1) / 2, (y0 + y1) / 2], ring) === true;
 }
 
 /**
@@ -1215,13 +1222,9 @@ function voidPieces(
   const taken: Rect[] = [];
   const apart = (r: Rect): boolean => taken.every((t) => t[2] < r[0] || r[2] < t[0] || t[3] < r[1] || r[3] < t[1]);
   const cutCell = (v: { id: string; r: Rect }): void => {
-    if (!rectTouches(v.r, outer)) return;
-    const corners = rect(v.r[0], v.r[1], v.r[2], v.r[3]).outer;
-    const strict =
-      corners.every((c) => inRing(c, outer)) &&
-      !outer.some((p) => p[0] >= v.r[0] && p[0] <= v.r[2] && p[1] >= v.r[1] && p[1] <= v.r[3]) &&
-      apart(v.r);
-    if (strict) {
+    if (!rectOverlaps(v.r, outer)) return;
+    const corners = rectPolygon(v.r).outer;
+    if (holeInside(corners, outer) && apart(v.r)) {
       holes.push(corners);
       taken.push(v.r);
     } else {

@@ -11,7 +11,7 @@
 
 import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, format, lint, planFromJson, planToJson } from "../src/index.js";
+import { compile, describe, diagnosticToJson, format, lint, planFromJson, planToJson } from "../src/index.js";
 import { toDxf } from "../src/export/dxf.js";
 import { PLAN_JSON_SCHEMA } from "../src/plan-json/schema.js";
 import { TWO_ROOMS } from "./tables/floor-boards-plans.js";
@@ -166,6 +166,29 @@ suite("floor boards — the measures' domains", () => {
     const out = compile(oneRoom(tail), { noCache: true });
     expect(out.diagnostics.map((d) => d.code)).toEqual(["E_FLOOR_BOARDS"]);
     expect(boardPatterns(out.svg).size).toBe(0);
+  });
+
+  it.each([
+    ["board width", "33554433x7000 joint 0"],
+    ["board length", "240x33554433 joint 1"],
+    ["joint", "240x7000 joint 33554433"],
+  ])("reports the upper limit for the %s in both the diagnostic and remedy", (measure, clause) => {
+    const src = oneRoom(`floor boards ${clause}`);
+    const ds = compile(src, { noCache: true }).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["E_FLOOR_BOARDS"]);
+    const d = diagnosticToJson(src, ds[0]!);
+    expect(d.message).toContain(`the ${measure}, which must be at most 33554432 mm, is 33554433`);
+    expect(d.fix).toContain("at most 33,554,432 mm");
+    const edge = src.replace("33554433", "33554432");
+    if (measure === "joint") {
+      // The joint itself is legal, but the pitch also includes the 240 mm board.
+      const pitch = compile(edge, { noCache: true }).diagnostics;
+      expect(pitch.map((x) => x.code)).toEqual(["E_OUT_OF_RANGE"]);
+      expect(pitch[0]!.message).toContain("33554672 mm");
+      expect(codes(src.replace("33554433", "33554192"))).toEqual([]);
+    } else {
+      expect(codes(edge)).toEqual([]);
+    }
   });
 
   it("holds the origin to the modelling range", () => {

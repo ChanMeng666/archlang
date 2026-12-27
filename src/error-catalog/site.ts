@@ -124,7 +124,8 @@ export const SITE_ENTRIES = defineEntries({
     "The site `boundary` encloses no lot.",
     "A `site { boundary … }` ring has fewer than 3 effective vertices once duplicate and collinear points are removed, so there is no lot to draw a property line round or to report an area for.",
     "Give the boundary at least 3 corners that are not all on one line.",
-    "site { street north\n  boundary (0,0) (10000,0) }   # error: two points is not a lot",
+    "site { street north\n  boundary (0,0) (10000,0) (20000,0) }   # error: all three points lie on one line",
+    "site { street north\n  boundary (0,0) (10000,0) (20000,10000) }   # fixed: the third point makes a triangle",
   ),
   E_SITE_BOUNDARY_SELF_INTERSECT: e(
     "The site `boundary` crosses itself.",
