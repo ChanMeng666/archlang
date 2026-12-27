@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang fix <file> --refactor relative-room:<id>` can replace a room's literal `at (x,y)` with an exact relation such as `right-of hall align top` (AF16). It requires no level blocks and exactly one earlier reference eligible for a provenance hint. Strip members and polygons do not count. Only the room's placement and the two corresponding counts in `describe().freedom` may change. Even a shifted lint span prevents the write.
 - Contributors can run an offline smoke test of the built MCP server over stdio and [look up the tests that pin each part of the CI workflow](docs/agents/ci-pins.md).
 - The checkout example [`window-pages.ts`](scripts/dxf-receiver/WINDOW-PAGES.md) links a ground-floor window across three HTML sheets. It checks the destination against the plan, north elevation and schedule, and can print the drawing numbers without links.
+- Added an offline example in `tools/candidate-comparison` that checks window positions and entry layouts against the original requirements before ranking them. It also compares clear spans with centreline widths at 13 partition positions.
 
 ### Changed
 
