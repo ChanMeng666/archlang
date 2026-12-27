@@ -19,14 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The worked example in `tools/stair-elevations/` follows one stair from the floor plan and height checks to two sections and the 3D preview. It shows which heights change when one floor moves (card AF102).
 - Nightly opens or updates one `flaky` issue with run links when a Playwright case passes only on retry in at least three distinct runs within 14 days. Nightly writes up to 20 such issues per run and warns if more qualify.
 - The [analysis guide](docs/analysis.md#where-does-the-walk-to-the-bedroom-first-fail) uses seven small plans to show how to check a chosen route from the entrance to a bedroom, including when the readings can only narrow down where the walk falls short.
+- `W_BED_HEAD_AT_WINDOW` warns when the head of a `bed` or `double_bed` overlaps more than 100 mm of an exterior window with a sill below 1500 mm. A plan that passed `validate --strict` may now fail, and the warning caps `score --taste` at 0.5. Move the bed to solid wall or set `bedHeadSillMm: null` to disable this advice. `finish` keeps the bed and names the warning in the room's report. TypeScript callers that construct a full `LintRuleset` object must now supply `bedHeadSillMm` (`number | null`). Partial lint overrides can still omit it.
 
 ### Fixed
 
 - Plan JSON now reports `opening host` when the exported wall category matches the demolished wall's id (such as `exterior`) and the compiler would reject the opening on import.
-
-### Bed placement
-
-- `W_BED_HEAD_AT_WINDOW` warns when the head of a `bed` or `double_bed` overlaps more than 100 mm of an exterior window with a sill below 1500 mm. A plan that passed `validate --strict` may now fail, and the warning caps `score --taste` at 0.5. Move the bed to solid wall or set `bedHeadSillMm: null` to disable this advice. `finish` keeps the bed and names the warning in the room's report. TypeScript callers that construct a full `LintRuleset` object must now supply `bedHeadSillMm` (`number | null`). Partial lint overrides can still omit it.
 
 ## [1.80.0] - 2026-12-27
 

@@ -152,14 +152,13 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   says whether the plan or the renderer was wrong, and proves nothing else moved (the swap-back law in
   `test/byte-identity-baseline.ts`'s header). Every other rule still reads only the plan's facts.
   Drafting-layer codes are also excepted from `finish`'s never-worse law (`NOT_GATED_DRAFTING`, read
-  from `LINT_CODE_LAYERS`; ADR 0024 §6, ADR 0025 §7). One validity code is named instead (owner
-  ruling RM-D150): `finish` may leave `W_HOB_NO_LANDING` only in a room whose `unresolved` note names it,
-  after every layout it tries fails to land the hob (`NAMED_NOT_GATED`, `src/furnish.ts`; the
-  amendments to ADR 0024 §6 and ADR 0025 §7).
-  **Proposed second exception (RM-D???, awaiting ratification by the project owner).** Under
-  RM9.347, `finish` would keep a bed with its head against a window only if the same room's
-  `unresolved` note on that storey names `W_BED_HEAD_AT_WINDOW`. RM-D150 covers the hob alone.
-  The proposal would leave all other diagnostic and furniture-conflict checks in force.
+  from `LINT_CODE_LAYERS`; ADR 0024 §6, ADR 0025 §7). Two validity warnings may increase only when
+  `finish` names the exact code in `unresolved` for the affected room on the same storey.
+  RM-D150 covers `W_HOB_NO_LANDING` when none of the kitchen layouts tried lands the hob
+  (`NAMED_NOT_GATED`, `src/furnish.ts`). RM-D455 (owner approval, 2026-12-27) lets
+  `finish` keep a bed with its head against a window and report `W_BED_HEAD_AT_WINDOW`.
+  RM-D455 covers no other code or furniture. All other diagnostic and furniture-conflict
+  checks remain in force (ADR 0024 §6 and ADR 0025 §7).
 - **The sheet-fit verdicts are excepted the same way** (owner ruling SR-D10; `planTableRows`,
   `src/sheet-tables.ts`): a drawing change that changes what the sheet draws (a table's or the legend's rows) may move `describe().sheet`'s
   `fits`, `drawing_fits` and `scale_denominator` when `scale_auto` is true (and so the top-level

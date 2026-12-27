@@ -723,13 +723,13 @@ hob's run laid first (worktop, hob, worktop, at each place the room's walls offe
 sink and the other pieces round it. The first one the never-worse check accepts is written; the
 second worktop is then the one piece a room may hold past the table's eight. A kitchen furnished
 one piece at a time is tried the same way. Only where none of them lands the hob is the first
-layout kept, and the room's note in `unresolved` names `W_HOB_NO_LANDING`. This is the only
-exception of this kind approved so far (RM-D150).
+layout kept, and the room's note in `unresolved` names `W_HOB_NO_LANDING` (RM-D150).
 
-**Proposed bed exception (RM-D???, awaiting project owner approval).** If the headboard is
-against a window, `finish` would keep the bed and name `W_BED_HEAD_AT_WINDOW` in the room's
-`unresolved` note. It tries the 1500 mm bed even beside a window before it tries the 900 mm
-bed. A narrower bed might still fit against solid wall.
+**Bed against a window (RM-D455, approved 2026-12-27).** In a narrow bedroom the window
+wall may be the only place a bed fits. `finish` keeps the bed and may add `W_BED_HEAD_AT_WINDOW`
+only when it names that code in `unresolved` for that room on that storey. The search tries
+the 1500 mm bed even beside a window before it tries the 900 mm bed. A narrower bed might
+still fit against solid wall. This exception covers no other warning or furniture.
 
 A WC stands with its centreline at least as far from each side face as `W_WC_SIDE_CLEARANCE`
 asks under `accessibility-advisory` (450 mm; [analysis](analysis.md)), the strictest ruleset the
@@ -757,10 +757,9 @@ otherwise leaves the first layout as it was.
 - **Relative placement.** A services fixture is written `against wall <id> offset …`; a
   free-standing piece `in <room> anchor … flush size WxH rotate …`. Never `at (x,y)`.
 - **Never worse.** A room's pieces are kept only when the plan still compiles and raises no
-  diagnostic it did not have, apart from the hob exception above. The proposed bed exception
-  would apply only when the room's note names the bed warning. For any other new finding
-  the next position is tried. When a required piece has no
-  position, the room is left empty and named in `unresolved` with the code that blocked it. An
+  diagnostic it did not have, apart from the two named warnings above. For any other new
+  finding the next position is tried. When a required piece has no position, the room is
+  left empty and named in `unresolved` with the code that blocked it. An
   optional piece that does not fit is left out.
 - **Scope.** Rectangular rooms, and polygons whose every edge is horizontal or vertical: in those a piece stands only where an anchor or a named wall can say, on the outermost runs and the corners that are vertices of the ring, never against a notch edge. A circle or a slanted polygon is reported in `unresolved` and left as it is. A room
   of a placed component is reported too: furnish the component, or write the piece yourself where
@@ -774,8 +773,8 @@ otherwise leaves the first layout as it was.
   `against wall <id>` mean that storey's room and wall when the same id stands on another level. A
   piece keeps off a shaft's flights and landings, and a flight that passes through the floor from
   the storey above or below. "Never worse" is judged storey by storey. Losing a diagnostic on
-  one storey cannot offset a gain on another. The hob exception requires a note in the same
-  room on the same storey. The proposed bed exception would too. `changes` and `unresolved`
+  one storey cannot offset a gain on another. Both the hob and bed exceptions require a
+  note naming the warning in the same room on the same storey. `changes` and `unresolved`
   entries carry the `level`.
 - **Time.** Each check of the "never worse" gate compiles and lints the whole building, so `finish`
   takes longer as storeys are added, and it grows faster than the storey count. As one measurement,
