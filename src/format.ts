@@ -26,7 +26,8 @@ import type {
   WallNode,
 } from "./ast.js";
 import { TITLE_FIELD_KEY } from "./ast.js";
-import { TITLE_FIELDS } from "./grammar/tokens.js";
+import { KEEP_GRADES, TITLE_FIELDS } from "./grammar/tokens.js";
+import { keepGradeOf } from "./keep.js";
 import { BOM, type Comment, lex, type Token } from "./lexer.js";
 import { parse } from "./parser.js";
 import { isNumericThemeKey, type Theme } from "./theme.js";
@@ -177,7 +178,7 @@ function slotOf(s: Statement, comments: Comment[], source: string): Slot {
           ? statementDoc(s, comments, source)
           : undefined;
   const { start, end } = s.span!;
-  return { start, end, block: woven !== undefined, doc: woven ?? statementDoc(s, comments, source) };
+  return { start, end, statement: s, block: woven !== undefined, doc: woven ?? statementDoc(s, comments, source) };
 }
 
 /** Build the `{ … }` Doc for a block body, weaving in its inner comments. */
@@ -435,7 +436,6 @@ function siteDoc(site: SiteNode | SiteNodeWithoutStreet): Doc {
 }
 
 function themeDoc(plan: PlanNode): Doc | undefined {
-  if (plan.themeFrom !== undefined) return `theme from ${quote(plan.themeFrom)}`;
   const entries = Object.entries(plan.theme ?? {});
   const base = plan.themeBase ? ` ${plan.themeBase}` : "";
   if (entries.length === 0) return base ? `theme${base}` : undefined;
@@ -467,6 +467,7 @@ interface Slot {
   start: number;
   end: number;
   block: boolean;
+  statement?: Statement;
   doc: Doc;
 }
 
@@ -508,8 +509,21 @@ function weaveSlots(slots: Slot[], comments: Comment[], source: string): Doc[] {
     const leadStart = lead.length ? lead[0]!.span.start : s.start;
     if (i > 0 && gapHasBlank(slots[i - 1]!.end, leadStart, source)) lines.push("");
     for (const c of lead) lines.push(c.text);
+    // Hoisting a setting can leave a grade-named call or assignment right after a keep.
+    // The parser takes a trailing grade first, so make the default explicit at that boundary.
+    let doc = s.doc;
+    const keep = s.statement;
+    const following = slots[i + 1]?.statement;
+    if (
+      keep?.kind === "keep" &&
+      !keep.grade &&
+      (following?.kind === "instance" || following?.kind === "assign") &&
+      (KEEP_GRADES as readonly string[]).includes(following.name)
+    ) {
+      doc = concat([doc, " ", keepGradeOf(keep)]);
+    }
     const tr = trailing.get(i) ?? [];
-    lines.push(tr.length ? concat([s.doc, "  ", tr.map((t) => t.text).join("  ")]) : s.doc);
+    lines.push(tr.length ? concat([doc, "  ", tr.map((t) => t.text).join("  ")]) : doc);
   });
   if (footer.length) {
     if (slots.length && gapHasBlank(slots[slots.length - 1]!.end, footer[0]!.span.start, source)) lines.push("");
@@ -583,6 +597,7 @@ export function formatPlan(plan: PlanNode, source: string): string {
 
   // Theme + per-element styles (hoisted under the settings).
   const sections: Doc[] = [];
+  if (plan.themeFrom !== undefined) sections.push(`theme from ${quote(plan.themeFrom)}`);
   const theme = themeDoc(plan);
   if (theme) sections.push(theme);
   for (const [kind, st] of Object.entries(plan.styles ?? {}))

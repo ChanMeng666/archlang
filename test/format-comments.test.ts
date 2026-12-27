@@ -320,3 +320,20 @@ describe("fmt prints `north` only where the source wrote it (RM1.2d)", () => {
     expect(formatPlan({ ...ast!, bodyStart: 0 }, "")).toContain("\n  north up\n");
   });
 });
+
+it("prints the default grade before a trailing comment when a setting moves (RM9.632)", () => {
+  const src = `plan "P" {
+    component soft() {}
+    room id=r at (0,0) size 2000x3000
+    keep fixed r.left at 0 # hold
+    north up
+    # still a call
+    soft()
+  }`;
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toContain("at 0 hard  # hold\n  # still a call\n  soft()");
+  expect(formatChecked(once.formatted)).toEqual(once);
+  expect(compile(src).svg).not.toBe("");
+  expect(compile(once.formatted).svg).toBe(compile(src).svg);
+});
