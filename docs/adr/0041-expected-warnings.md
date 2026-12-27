@@ -71,7 +71,9 @@ generate a miss.
 For rules that report on individual elements, check each expanded element independently.
 A shared source span alone would let one instance answer for all its siblings. Reject
 prefixes on `component`, `place`, `for`, `level` and group statements such as `walls from rooms`.
-A prefix on the group could also cover elements added later.
+A prefix on the group could also cover elements added later. A `room` in a `strip`
+and the `open` and `between` clauses of `walls from rooms` are group children and
+cannot carry a prefix.
 
 | Where the prefix is written | Result |
 | --- | --- |
@@ -116,7 +118,9 @@ along with the warning's span, severity, code, message, fixes and position. Show
 human output too. Omit `expectation` on every other diagnostic.
 
 **How should a miss count?** Report `W_EXPECT_UNFULFILLED` at the prefix, naming the
-requested code and identifying the reporting unit. Append misses in expansion order. If
+requested code and the resolved element id. For an expectation on the earlier member
+of a reported pair, identify the later member that owns the warning. Append misses
+in expansion order. If
 the bedroom gains a south-facing window, the author can clear the miss by removing the
 obsolete prefix. Classify the miss as `correctness` so it cannot itself be expected.
 Use the `drafting` layer and stage for this annotation. A `validity` warning would cap
@@ -148,8 +152,11 @@ form names none. The owner chose option 2 on 2026-12-27.
 
 Consult other rulesets only for unresolved expectations. Reuse complete
 results and run each remaining ruleset at most once per plan, with expectation processing
-disabled in those probes. Budget the work before each pass. Match before stage and display
-filters. A coverage skip is still visible and cannot satisfy an expectation. An error that
+disabled in those probes. Select only rules declaring an outstanding code. Prepay
+dispatch and share one step allowance across probes and storeys. If the allowance
+prevents a conclusion, record a coverage skip and omit the unverified miss.
+Match before stage and display filters. A coverage skip is still visible and cannot
+satisfy an expectation. An error that
 prevents lint from running produces no misses. Probe findings never enter the caller's
 diagnostics, scoring or evaluation. Use the reported run for the strict verdict and rank
 the remaining default and selected profile findings as today.

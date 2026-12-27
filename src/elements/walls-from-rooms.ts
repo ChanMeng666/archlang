@@ -53,7 +53,7 @@ import {
   type TileRoom,
   type TileWallSeg,
 } from "../room-tiling.js";
-import { failExpected } from "../clause-order.js";
+import { failExpected, refuseClauseExpectation } from "../clause-order.js";
 import { TOKEN_TEXT } from "../grammar/tokens.js";
 import { opening } from "./opening.js";
 import { parseWallStatus, wall } from "./wall.js";
@@ -92,11 +92,17 @@ export const wallsFromRooms: ElementDef = {
             ctx.fail("`except` needs at least one room id", ex);
           }
           while (ctx.isType("ident") && !(BODY_CLAUSES as readonly string[]).includes(ctx.peek().value)) {
+            if (ctx.isKeyword("expect") && ctx.isKeyword("reason", 2) && ctx.peek(3).type === "string") break;
             const t = ctx.next();
             except.push({ id: t.value, span: { start: t.start, end: t.end } });
           }
           continue;
         }
+        if (ctx.isKeyword("expect"))
+          refuseClauseExpectation(
+            ctx,
+            'An "open" or "between" clause in "walls from rooms" cannot take an "expect" prefix. Use a standalone element.',
+          );
         if (ctx.isKeyword("open") || ctx.isKeyword("between")) {
           if (pairs === undefined) pairs = [];
           pairs.push(parsePair(ctx));

@@ -240,16 +240,22 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     expect(text).toContain(`**Fix:** ${hosted}`);
   });
 
-  it("keeps the CLI surface on the CLI wording: llms-full.txt and SKILL.md carry every original step (RM9.162)", () => {
+  it("pins each skill step and the corresponding CLI wording (RM9.162)", () => {
     const skill = readFileSync(resolve(__dirname, "..", SKILL_SOURCE), "utf8").replace(/\r\n/g, "\n");
     const cliBundle = readFileSync(resolve(__dirname, "..", "llms-full.txt"), "utf8").replace(/\r\n/g, "\n");
-    for (const { id, cli, hosted } of HOSTED_SKILL_STEPS) {
-      expect(skill.split(cli).length, `${id} in SKILL.md`).toBe(2);
+    for (const { id, source, cli, hosted } of HOSTED_SKILL_STEPS) {
+      expect(skill.split(source ?? cli).length, `${id} in SKILL.md`).toBe(2);
       expect(cliBundle.split(cli).length, `${id} in llms-full.txt`).toBe(2);
       expect(hosted, id).not.toMatch(
         /\b[Rr]un `archlang|--dry-run|`archlang (?:spec|fix|finish|link|repair|preview|compile)\b/,
       );
     }
+    const mcp = readFileSync(resolve(__dirname, "..", "llms-full.mcp.txt"), "utf8");
+    for (const bundle of [cliBundle, mcp]) {
+      expect(bundle).toContain("makes **all unmatched warnings fail**");
+      expect(bundle).not.toContain("every advisory warning fail");
+    }
+    expect(() => wordHostedSkill(skill.replace("every advisory warning fail", "different"))).toThrow(/validate/);
     expect(cliBundle).toContain(HOSTED_FIXES.E_IMPORT_OUTSIDE_ROOT!.cli);
     // A step reworded in the skill makes the hosted render throw rather than serve the old text.
     expect(() => wordHostedSkill("no such step")).toThrow(/word it for the hosted context again/);

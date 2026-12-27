@@ -321,7 +321,7 @@ agents: deterministic, self-correcting (errors carry a machine code, a prose `fi
    which figure you report. The sheet labels rooms with net area. A starred label gives the room
    outline area where the net measurement is unavailable.
 7. **Gate on soundness — don't ship a flagged plan.** `archlang validate plan.arch --strict --json`
-   (parse + resolve + lint). `--strict` makes **every advisory warning fail** (exit `2`) — the gate a
+   (parse + resolve + lint). `--strict` makes **all unmatched warnings fail** (exit `2`) — the gate a
    generation pipeline runs before it ships. Add `--graph g.json` to also assert the intended
    room-to-room adjacency (`{ "living": ["kitchen","hall"], … }`); a mismatch fails. Read each
    `diagnostics[].fix`, edit, and re-run until it passes — or, if a warning is deliberate, say so.

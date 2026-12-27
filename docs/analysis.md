@@ -2996,14 +2996,27 @@ plan "Store" {
 
 Use one prefix per element and a quoted, nonblank reason. Errors, compile warnings,
 `correctness` findings and warnings about the whole plan cannot be expected.
+The prefix belongs on a standalone element. A `room` inside a `strip` and an `open`
+or `between` clause inside `walls from rooms` cannot take one.
 Each loop iteration and component instance answers separately. `W_DIM_INSIDE` and
 `W_DIM_OVERLAP` answer once per dimension statement, storey and named placement.
 
+Put the prefix on the element that receives the warning. For two pieces of furniture
+(`W_FURNITURE_OVERLAP`), two openings (`W_OPENING_OVERLAP`), two hand-written
+dimensions (`W_DIM_OVERLAP`) or two rooms sharing an unwalled boundary
+(`W_BOUNDARY_NO_WALL`), the later element in declaration order receives the warning.
+A prefix on the earlier one cannot match that pair. A miss names its target by id
+and points out the later id when the pair was reported. For a piece of furniture
+overlapping a column, the furniture receives the warning.
+
 The first matching warning stays in the report. Its `expectation.span` points back to the
 prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
-If no built-in ruleset finds the warning on that target, `W_EXPECT_UNFULFILLED` points
-to the prefix. Delete a stale prefix after changing the design, including after `finish`.
-Plan JSON v1 reports these prefixes in `dropped` and omits them from the exported plan.
+If the checks finish without finding the warning on that target, `W_EXPECT_UNFULFILLED`
+points to the prefix. A work limit that prevents a conclusion is reported in
+`coverage` under `annotation` with `reason: "plan-budget"` and the affected codes.
+Delete a stale prefix after changing the design, including after `finish`.
+Plan JSON v1 omits these prefixes and reports them in
+[`dropped[]`](language-reference.md) with `annotation: "expect"`.
 
 ### Coverage: what lint did not check
 

@@ -58,7 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang md` and the docs site's live examples honor `level=2` on an ArchLang fence. A missing storey is reported. Omitting the option still draws the lowest storey. The markdown-it render hook receives the selected storey as `context.level`.
 - `W_DIM_OVERLAP` checks other hand-written `dim` lines and proposed moves before suggesting an offset. It does not check `dims auto` chains. The PDF dependency fix names `pdfkit`.
 - When checking ground cut off from a street or path exceeds its budget, `describe` reports `access.closed_ground_omitted` and lint coverage records `closed-ground-budget`. Walkable ground still counts as open in that case.
-- Write `expect <CODE> reason "…"` before an element to mark one anticipated lint warning. Strict checks and `next` skip the match. Reports, scores and evaluation still count it. If no built-in ruleset finds it, `W_EXPECT_UNFULFILLED` points to the prefix. Plan JSON v1 reports the loss in `dropped`.
+- Write `expect <CODE> reason "…"` before an element to mark one anticipated lint warning. Strict checks and `next` skip the match. Reports, scores and evaluation still count it. When the built-in checks finish without a match, `W_EXPECT_UNFULFILLED` identifies the element. Work on these checks is bounded. Plan JSON v1 reports the loss in `dropped` with `annotation: "expect"`.
 
 ## [1.80.0] - 2026-12-27
 

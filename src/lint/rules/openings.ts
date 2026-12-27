@@ -1212,7 +1212,7 @@ export const openingOverlap: LintRule = {
         const diag: Diagnostic = {
           severity: "warning",
           code: "W_OPENING_OVERLAP",
-          ...ctx.at(later.el),
+          ...ctx.at(later.el, undefined, earlier.el.id),
           message: `${cap(nameL)} ${overlap > EPS ? "overlaps" : "almost meets"} ${nameE} on ${wallPhrase(later.seg)} — ${fact}. ${reason}`,
           hints,
         };

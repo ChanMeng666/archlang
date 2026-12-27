@@ -27,6 +27,8 @@ export interface ExpectedWarning {
   prefix: NonNullable<NodeBase["expectation"]>;
 }
 export const expectedWarnings = new WeakMap<ResolvedPlan, readonly ExpectedWarning[]>();
+/** A whole-statement deletion would leave this element's prefix behind, even on a miss. */
+export const prefixedElements = new WeakSet<ResolvedElement>();
 
 /**
  * A plugin's element the plugin froze or sealed, so it carries no `_plugin` mark (RM9.287): the

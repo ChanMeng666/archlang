@@ -277,7 +277,7 @@ export const dimOverlap: LintRule = {
         const d: Diagnostic = {
           severity: "warning",
           code: "W_DIM_OVERLAP",
-          ...ctx.at(later.dm),
+          ...ctx.at(later.dm, undefined, other.dm.id),
           message: `The dimension from ${pointWords(later.dm.from)} to ${pointWords(later.dm.to)} is drawn over the one from ${pointWords(other.dm.from)} to ${pointWords(other.dm.to)} — both land in the same chain tier (\`offset ${fmt2((sLater ?? 1) * later.dm.offset)}\` and \`offset ${fmt2((sOther ?? 1) * other.dm.offset)}\`), so their lines and texts collide.`,
           hints: [
             proposed === "budget"

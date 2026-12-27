@@ -25,6 +25,15 @@ import type { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "./clause-o
 import type { Token } from "./lexer.js";
 import type { ParseCtx } from "./registry.js";
 
+/** A group child is a clause. Recover past a well-formed prefix so the rest of the
+ * group is not misread as top-level statements. */
+export function refuseClauseExpectation(ctx: ParseCtx, message: string): void {
+  const { start, end } = ctx.peek();
+  if (ctx.peek(1).type !== "ident" || !ctx.isKeyword("reason", 2) || ctx.peek(3).type !== "string") ctx.fail(message);
+  ctx.diag({ severity: "error", code: "E_PARSE", message, span: { start, end } });
+  for (let i = 0; i < 4; i++) ctx.next();
+}
+
 /**
  * {@link ParseCtx.failNear} where the context has it (the built-in parser does), else
  * {@link ParseCtx.fail} at `t` or {@link ParseCtx.failAt} at `span`: a parse error where `t`

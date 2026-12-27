@@ -85,7 +85,13 @@ import { idToken } from "./identity.js";
 import type { ElementDef, ParseCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
 import { floorClause, roomUsesExpected, roomUsesOutdoorHint } from "./elements/room.js";
-import { missingClause, readClauses, ROOF_CLAUSE_EXAMPLES, type TailClause } from "./clause-order.js";
+import {
+  missingClause,
+  readClauses,
+  refuseClauseExpectation,
+  ROOF_CLAUSE_EXAMPLES,
+  type TailClause,
+} from "./clause-order.js";
 import {
   ATTRIBUTE_KEYWORDS,
   OUTDOOR_STEPS_WORDS,
@@ -3188,6 +3194,11 @@ class Parser {
         });
         continue;
       }
+      if (this.isKeyword("expect"))
+        refuseClauseExpectation(
+          this.ctx,
+          'A room inside a strip cannot take an "expect" prefix. Write it as a standalone room.',
+        );
       rooms.push(this.parseStripRoom());
     }
     this.eat("rcurly");

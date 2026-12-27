@@ -125,7 +125,7 @@ export const furnitureOverlap: LintRule = {
           out.push({
             severity: "warning",
             code: "W_FURNITURE_OVERLAP",
-            ...at(b),
+            ...at(b, undefined, a.id),
             message: `Furniture "${nameJ}" overlaps "${nameI}".`,
             hints:
               without === null

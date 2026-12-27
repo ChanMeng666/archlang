@@ -159,6 +159,7 @@ import {
   lotLineOffIr,
   openingTagsOfIr,
   expectedWarnings,
+  prefixedElements,
   stepsSpent,
   storeysOfIr,
   keepStateOfIr,
@@ -2554,6 +2555,7 @@ function resolveBody(
       if (e.node.expectation) {
         expected ??= [];
         expected.push({ element: el, prefix: e.node.expectation });
+        prefixedElements.add(el);
       }
       const kids = def?.yieldsElements?.(el) ?? [];
       if (def?.yieldsElements && def.yieldsElements !== BUILTIN_REGISTRY.byKind.get(el.kind)?.yieldsElements) {

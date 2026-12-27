@@ -23,6 +23,9 @@ import {
   repair,
   taste,
 } from "../src/index.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { storeyAllowance } from "../src/lint/storey-allowance.js";
 import { LINT_RULES } from "../src/lint.js";
 import { parse } from "../src/parser.js";
 import { runArch } from "./helpers/cli.js";
@@ -79,6 +82,23 @@ describe("expect syntax", () => {
     expect(lint(source)).toEqual([]);
   });
 
+  it("points to a prefix inside a group and names the unsupported clause", () => {
+    const rooms = `${room} room id=b at (1500,0) size 3000x2000`;
+    for (const [body, clause] of [
+      [`strip right at (0,0) gap 0 height 3000 { room size 2000 ${prefix} room size 1000 }`, "strip"],
+      [
+        `${rooms} walls from rooms exterior 100 partition 100 { expect W_OPENING_OVERLAP reason "gap" open between a and b }`,
+        "open",
+      ],
+    ] as const) {
+      const source = plan(body);
+      const at = source.indexOf("expect");
+      expect(compile(source).diagnostics.filter((d) => d.severity === "error")).toMatchObject([
+        { code: "E_PARSE", span: { start: at, end: at + 6 }, message: expect.stringContaining(clause) },
+      ]);
+    }
+  });
+
   it("preserves calls and assignments and checks no empty expansions", () => {
     for (const body of [
       `component expect(){ ${room} } expect()`,
@@ -109,6 +129,7 @@ describe("the primary reporting unit", () => {
       expectation: { span: [start, span.end] },
     });
     expect(lint(stale)).toMatchObject([{ code: miss, span }]);
+    expect(lint(stale)[0]!.message).toContain('room "a"');
     expect(lint(stale)[0]).not.toHaveProperty("expectation");
     expect(lint(stale.replace(prefix, ""))).toEqual([]);
   });
@@ -186,10 +207,41 @@ describe("the primary reporting unit", () => {
     const pair = plan(`${overlap} ${dim} ${overlap} ${dim}`);
     expect(matches(pair)[0]?.expectation?.span.start).toBe(pair.lastIndexOf(overlap));
     expect(misses(pair).map((d) => d.span?.start)).toEqual([pair.indexOf(overlap)]);
+    expect(misses(pair)[0]!.hints?.[0]).toContain("already has an expect prefix");
     const copies = plan(`for i in 0..3 { ${overlap} ${dim} }`);
     expect(lint(copies).map((d) => d.code)).toEqual([miss]);
     const calls = plan(`component draw(){ ${overlap} ${dim} } draw() draw()`);
     expect(lint(calls).map((d) => d.code)).toEqual([miss]);
+  });
+
+  it.each([
+    ["W_BOUNDARY_NO_WALL", "", "room id=a at (0,0) size 4000x3000", "room id=b at (4000,0) size 4000x3000"],
+    [
+      "W_FURNITURE_OVERLAP",
+      "",
+      "furniture id=a sofa at (0,0) size 2000x800",
+      "furniture id=b sofa at (200,0) size 2000x800",
+    ],
+    [
+      "W_OPENING_OVERLAP",
+      "wall id=w exterior thickness 200 {(0,0) (4000,0)}",
+      "door id=a on w at 900 width 1000",
+      "door id=b on w at 1200 width 900",
+    ],
+    ["W_DIM_OVERLAP", "", "dim (0,0)->(3000,0) offset 500", "dim (0,0)->(3000,0) offset 500"],
+  ])("names both ids and matches %s after moving the prefix to the later element", (warning, head, first, second) => {
+    const note = `expect ${warning} reason "Pair"`;
+    const before = plan(`${head} ${note} ${first} ${second}`);
+    const after = plan(`${head} ${first} ${note} ${second}`);
+    const [a, b] = warning === "W_DIM_OVERLAP" ? ["dim_1", "dim_2"] : ["a", "b"];
+    expect(compile(before).errors).toEqual([]);
+    expect(matches(before)).toEqual([]);
+    expect(misses(before)).toMatchObject([
+      { message: expect.stringContaining(`"${a}"`), hints: [expect.stringContaining(`"${b}"`)] },
+    ]);
+    expect(compile(after).errors).toEqual([]);
+    expect(matches(after)).toMatchObject([{ code: warning }]);
+    expect(misses(after)).toEqual([]);
   });
 
   it("marks only the first finding on a two-sided pocket door", () => {
@@ -222,6 +274,97 @@ describe("any built-in ruleset, one pass each", () => {
     expect(result.coverage?.families.flatMap((f) => f.skipped ?? [])).toContainEqual(
       expect.objectContaining({ reason: "single-storey" }),
     );
+  });
+
+  it("bounds rule visits and charged steps across storeys independently of the prefix count", () => {
+    const floors = 10;
+    const perFloor = 25;
+    const tower = (n: number) =>
+      plan(
+        Array.from({ length: floors }, (_, i) => {
+          const count = Math.floor(n / floors) + (i < n % floors ? 1 : 0);
+          const row = "room at (j*5000,0) size 5000x4000";
+          return `level ${i + 1} {
+        for j in 0..${count} { ${prefix} ${row} }
+        for j in ${count}..${perFloor} { ${row} }
+      }`;
+        }).join("\n"),
+      );
+    const checks = LINT_RULES.map((r) => vi.spyOn(r, "check"));
+    try {
+      const steps = countAnalysisSteps(() => lint(tower(0))).steps;
+      const profiles = LINT_PROFILE_NAMES.length;
+      for (const n of [1, 20]) {
+        for (const spy of checks) spy.mockClear();
+        const result = countAnalysisSteps(() => lint(tower(n)));
+        expect(result.value.filter((d) => d.code === miss)).toHaveLength(n);
+        expect(result.steps - steps).toBeLessThanOrEqual(6 * profiles * floors * (1 + perFloor));
+        const visits = Math.min(n, floors) * profiles;
+        const work = new Set();
+        const budgets = new Set();
+        for (const [i, spy] of checks.entries()) {
+          const eligible = LINT_RULES[i]!.codes.includes(code);
+          expect(spy.mock.calls.length, LINT_RULES[i]!.name).toBeLessThanOrEqual(floors + (eligible ? visits : 0));
+          if (!eligible) continue;
+          expect(spy.mock.calls.length).toBe(floors + visits);
+          for (const [ctx] of spy.mock.calls) work.add(ctx.work);
+          for (const [ctx] of spy.mock.calls.slice(floors)) budgets.add(ctx.building.planSteps);
+        }
+        expect(work.size).toBe(1);
+        expect(budgets.size).toBe(1);
+        expect(budgets).not.toContain(undefined);
+      }
+    } finally {
+      for (const spy of checks) spy.mockRestore();
+    }
+  });
+
+  it("prepays probes and records an incomplete check when the next profile cannot fit", () => {
+    const rule = LINT_RULES.find((r) => r.codes.includes(code))!;
+    const original = rule.check;
+    const spy = vi.spyOn(rule, "check").mockImplementation((ctx) => {
+      const budget = ctx.building.planSteps;
+      if (budget) {
+        expect(budget.left).toBeLessThan(MAX_EVAL_STEPS);
+        expect(storeyAllowance(budget).take(budget.left)).toBe(true);
+      }
+      return original(ctx);
+    });
+    try {
+      const result = lintWithCoverage(stale);
+      expect(spy).toHaveBeenCalledTimes(2);
+      expect(result.diagnostics).toEqual([]);
+      expect(result.coverage?.families.flatMap((f) => f.skipped ?? [])).toContainEqual(
+        expect.objectContaining({
+          reason: "plan-budget",
+          codes: [miss, code],
+          why: expect.stringContaining("expectations"),
+        }),
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("keeps a checked miss when the same rule ran out of work on another floor", () => {
+    const source = plan(
+      [1, 2].map((level) => `level ${level} { ${prefix} room id=a at (0,0) size 5000x4000 }`).join("\n"),
+    );
+    const rule = LINT_RULES.find((r) => r.codes.includes(code))!;
+    const original = rule.check;
+    const spy = vi.spyOn(rule, "check").mockImplementation((ctx) => {
+      if (ctx.ir.level === 1 && ctx.lintRules.length === 1) ctx.skip("plan-budget");
+      return original(ctx);
+    });
+    try {
+      const result = lintWithCoverage(source);
+      expect(result.diagnostics.filter((d) => d.code === miss)).toMatchObject([{ level: 2 }]);
+      expect(
+        result.coverage?.families.flatMap((f) => f.skipped ?? []).filter((s) => s.reason === "plan-budget"),
+      ).toMatchObject([{ codes: [miss, code] }]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("reuses complete runs, stops at a hit, and never leaks a probe", () => {
@@ -394,11 +537,42 @@ describe("rewriting", () => {
       furniture id=t dining_table at (1500,1500) size 1800x1000 in r
       expect W_SEAT_DRAWN_TWICE reason "pair" # keep
       furniture chair at (1800,1050) size 450x450 in r
-      furniture sofa at (3000,3000) size 1600x800`);
-    const report = applyFixes(chair, matches(chair)[0]!.fixes!, { maxApplicability: "maybe-incorrect" });
+      furniture chair at (3000,3000) size 450x450 in r`);
+    const note = 'expect W_SEAT_DRAWN_TWICE reason "pair"';
+    expect(matches(chair)).toMatchObject([{ code: "W_SEAT_DRAWN_TWICE" }]);
+    for (const src of [chair, chair.replace("W_SEAT_DRAWN_TWICE", "W_SEAT_FACING_WALL")]) {
+      const warning = lint(src).find((d) => d.code === "W_SEAT_DRAWN_TWICE")!;
+      expect(warning.hints?.[0]).toContain("and its expect prefix");
+      expect(warning).not.toHaveProperty("fixes");
+    }
+    const bare = chair.replace(note, " ".repeat(note.length));
+    const fixes = lint(bare).find((d) => d.code === "W_SEAT_DRAWN_TWICE")!.fixes!;
+    expect(fixes).toMatchObject([{ fixId: "seat-drawn-twice" }]);
+    const edit = fixes[0]!.edits[0]!;
+    const edited = bare.slice(0, edit.span.start) + edit.newText + bare.slice(edit.span.end);
+    expect(compile(edited).errors).toEqual([]);
+    expect(edited).toContain("chair at (3000,3000)");
+    expect(lint(edited).some((d) => d.code === "W_SEAT_DRAWN_TWICE")).toBe(false);
+    const report = applyFixes(chair, fixes, { maxApplicability: "maybe-incorrect" });
     expect(report.output).toBe(chair);
     expect(report.skipped[0]?.reason).toContain("detach");
   });
+  it.each([
+    ["W_DOOR_NEAR_CORNER", "W_DOOR_OFF_WALL", "door id=d at (2500,9000) width 900 wall exterior", "door"],
+    ["W_DIM_INSIDE", "W_DIM_INSIDE", "dim (0,4000)->(5000,4000) offset -500", "dim"],
+  ])("preserves the prefix through a raw %s target replacement", (expected, fixed, statement, kind) => {
+    const source = plan(`wall id=w1 exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+      room id=r at (0,0) size 5000x4000 label "Room"
+      expect ${expected} reason "size" ${statement}`);
+    const findings = [...compile(source).diagnostics, ...lint(source)];
+    const edit = findings.find((d) => d.code === fixed)!.fixes![0]!.edits[0]!;
+    expect(source.slice(edit.span.start, edit.span.end)).toBe(statement);
+    const output = source.slice(0, edit.span.start) + edit.newText + source.slice(edit.span.end);
+    expect(compile(output).errors).toEqual([]);
+    expect(parse(output).plan!.body.at(-1)).toMatchObject({ kind, expectation: { code: expected, reason: "size" } });
+    expect([...compile(output).diagnostics, ...lint(output)].some((d) => d.code === fixed)).toBe(false);
+  });
+
   it("reports the v1 loss in the CLI and reimports an unmarked warning", async () => {
     const out = planToJson(small);
     expect(out.dropped).toContainEqual({

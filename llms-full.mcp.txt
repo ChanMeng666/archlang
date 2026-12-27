@@ -318,7 +318,7 @@ agents: deterministic, self-correcting (errors carry a machine code, a prose `fi
    which figure you report. The sheet labels rooms with net area. A starred label gives the room
    outline area where the net measurement is unavailable.
 7. **Gate on soundness — don't ship a flagged plan.** The `validate` tool with `strict:true`
-   (parse + resolve + lint). `strict` makes **every advisory warning fail** (`ok:false`) — the gate a
+   (parse + resolve + lint). `strict` makes **all unmatched warnings fail** (`ok:false`) — the gate a
    generation pipeline runs before it ships. Add `graph` to also assert the intended
    room-to-room adjacency (`{ "living": ["kitchen","hall"], … }`); a mismatch fails. Read each
    `diagnostics[].fix`, edit, and re-run until it passes — or, if a warning is deliberate, say so.

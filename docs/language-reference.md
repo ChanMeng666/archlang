@@ -1078,7 +1078,9 @@ element in the same block. The quoted reason must contain a non-whitespace chara
 For example, put `expect W_ROOM_TOO_SMALL reason "Meter cupboard"` before a small
 room. The [warning stays in the report](analysis.md#expected-warnings).
 A second prefix, a group such as `walls from rooms`, a code for a different kind
-of element or a `correctness` warning is a source error.
+of element or a `correctness` warning is a source error. A room inside a `strip` and an
+`open` or `between` clause inside `walls from rooms` cannot take a prefix.
+Write a standalone element to attach an expectation.
 
 **Clause order.** In `room`, `furniture`, `door`, `window`, `opening` and `outdoor` (and a room
 inside a `strip`), the clauses after the placement come in any order, each at most once:
@@ -4967,6 +4969,15 @@ drops nothing has no note and no key. A row is `clause`, `count`, and where they
 carries it), `text` (the clause in words) and `level` (the storey that holds it; with `--level`
 only that storey's rows and the plan-wide ones are reported; keeps are plan-wide, so every
 storey's keeps are reported on each `--level` export).
+
+An `expect` prefix is omitted from Plan JSON v1. Its `dropped[]` row has
+`clause: "extension"`, `annotation: "expect"` and `text: "expect"`. The `count` and
+`ids` cover the expanded elements on that storey. For example, a prefix on room `a`
+in a plan without `level` blocks produces this row.
+
+```json
+{"clause":"extension","annotation":"expect","text":"expect","count":1,"ids":["a"]}
+```
 
 A wall's `arc`, the `paper`, the ground (`outdoor[]`), the fences (`fences[]`) and a room's
 `floor` are carried, and a document still says `version: 1`: the format only grows. A core older
