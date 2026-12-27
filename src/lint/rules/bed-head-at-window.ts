@@ -29,10 +29,11 @@ export const bedHeadAtWindow: LintRule = {
         if (!pairs.take(1)) break beds;
         if (!windowBehindHead(head, w, high)) continue;
         if (!pairs.take(PAIR_WARNING_STEPS)) break beds;
-        // One move clears the whole headboard. Only quote a sill when it can
-        // clear the one window and leave an opening below its head.
+        // Replace an explicit sill only. Introducing a plan's first height
+        // can turn on unrelated checks, including stair pitch. One window
+        // must clear the whole headboard and still have room for glass.
         const raise =
-          ctx.windows.length === 1 && high < w.head
+          w._sillAuthored && ctx.windows.length === 1 && high < w.head
             ? ` If a high window suits the room, use \`sill ${fmtWritten(high, (v) => v)}\` instead.`
             : "";
         out.push(

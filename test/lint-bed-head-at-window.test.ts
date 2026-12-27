@@ -64,6 +64,18 @@ describe(CODE, () => {
     expect(lint(full).map((d) => d.code)).toContain("W_FURNITURE_OVER_WINDOW");
   });
 
+  it("does not propose introducing a first height that would switch on stair checks", () => {
+    const src = readFileSync("test/keep-corpus/widen-before.arch", "utf8");
+    const ds = warnings(src);
+    expect(ds).toHaveLength(1);
+    expect(ds[0]!.hints![0]).not.toContain("sill 1500");
+    const steep = (s: string) => lint(s).some((d) => d.code === "W_STAIR_TOO_STEEP");
+    expect(steep(src)).toBe(false);
+    const high = src.replace("width 1500", "width 1500 sill 1500");
+    expect(warnings(high)).toEqual([]);
+    expect(steep(high)).toBe(true);
+  });
+
   it("reads the head, never a side, foot, size heuristic or label", () => {
     const on = (piece: string) => warnings(plan(WALL, WINDOW, "furniture " + piece));
     expect(on("double_bed at (1000,100) size 2000x1500 rotate 90")).toEqual([]);
