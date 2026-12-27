@@ -1,7 +1,8 @@
 /**
  * The vitest reporter `npm run check:quick` runs beside the default one: every test that took over {@link SLOW_MS}
- * under vitest's default limit, as JSON at `$SLOW_TESTS_OUT` (card RM9.591). A Windows runner is several times slower
- * than the machine a test is written on and PR CI runs few Windows tests, so such a test passes until it is on `main`.
+ * under vitest's default limit (card RM9.591), and every test that took {@link OWN_LIMIT_SHARE} or more of a limit it
+ * was given (RM9.629; such a row holds `limit`), as JSON at `$SLOW_TESTS_OUT`. A Windows runner is slower than the
+ * machine a test is written on and PR CI runs few Windows tests, so such a test passes until it is on a train.
  *
  * The limit is the one vitest gave the test (`task.timeout`), so one inherited from a `describe` or set for the file
  * by `vi.setConfig` counts, and one written as the default does not. The gate and Windows use vitest's
@@ -20,6 +21,13 @@ import { fileURLToPath } from "node:url";
  * slower, so 1.5 s here is close to vitest's default 5 s there.
  */
 export const SLOW_MS = 1500;
+
+/**
+ * The share of the limit it was given from which a test fails the gate. Over the 801 tests of 2 s or more in the two
+ * trains of 2026-12-26, Windows took 1.1 times Linux's time at the median, 1.8 at the 95th percentile and 2.4 at the
+ * 99th: a test under half its limit passes there but for the rare run past twice Linux's time. No test on `main` was at the line in Linux CI (the nearest: 49 %).
+ */
+export const OWN_LIMIT_SHARE = 0.5;
 
 /** The share of its own limit from which the nightly Windows run names a test. */
 export const NEAR_LIMIT = 0.7;
@@ -58,15 +66,28 @@ export function nearLimitReport(rows, coverage = false) {
   return `${heading}${lines.join("")}\n`;
 }
 
-/** What the gate says about `rows` (`{ file, test, ms }`), or undefined for none. */
+/** What the gate says about `rows` (`{ file, test, ms }`, and `limit` for one near its own), or undefined for none. */
 export function slowTestsReport(rows) {
-  if (rows.length === 0) return undefined;
-  return (
-    `over ${SLOW_MS / 1000} s here under vitest's default limit, which a Windows runner, several times slower, goes past:\n` +
-    rows.map((r) => `    - ${r.file} > ${r.test} (${(r.ms / 1000).toFixed(1)} s)`).join("\n") +
-    '\n    Give each its own limit, `it("…", { timeout: 60_000 }, () => …)`, or make it do less. The global ' +
-    "`testTimeout` is not raised (docs/testing.md)."
-  );
+  const secs = (ms) => (ms / 1000).toFixed(1);
+  const list = (some, more) => some.map((r) => `    - ${r.file} > ${r.test} (${secs(r.ms)} s${more(r)})`).join("\n");
+  const byDefault = rows.filter((r) => r.limit === undefined);
+  const own = rows.filter((r) => r.limit !== undefined);
+  const said = [];
+  if (byDefault.length > 0)
+    said.push(
+      `over ${SLOW_MS / 1000} s here under vitest's default limit, which a Windows runner, several times slower, goes past:\n` +
+        list(byDefault, () => "") +
+        '\n    Give each its own limit, `it("…", { timeout: 60_000 }, () => …)`, or make it do less. The global ' +
+        "`testTimeout` is not raised (docs/testing.md).",
+    );
+  if (own.length > 0)
+    said.push(
+      `${OWN_LIMIT_SHARE * 100} % or more of the test's own limit used here, and a Windows runner can take twice as long:\n` +
+        list(own, (r) => ` of its ${r.limit / 1000} s limit, ${Math.floor((100 * r.ms) / r.limit)} %`) +
+        "\n    First make each do less: a smaller plan, fewer cases, or one test split into several. Raise a limit only when " +
+        "the work cannot shrink, to 120 s at most (.claude/rules/tests.md).",
+    );
+  return said.length > 0 ? said.join("\n    Also ") : undefined;
 }
 
 /**
@@ -115,7 +136,9 @@ export default class SlowTestsReporter {
         else {
           const row = { file, test: names.join(" > "), ms: task.result?.duration ?? 0 };
           // 0 and Infinity are "no limit at all", which is a written one.
-          if (task.timeout > 0 && task.timeout <= this.limit && row.ms > SLOW_MS) rows.push(row);
+          if (task.timeout > 0 && task.timeout !== this.limit && row.ms >= task.timeout * OWN_LIMIT_SHARE)
+            rows.push({ ...row, limit: task.timeout });
+          else if (task.timeout > 0 && task.timeout <= this.limit && row.ms > SLOW_MS) rows.push(row);
           if (task.timeout === this.limit && row.ms > DEFAULT_LIMIT_MS) byDefault.push(row);
           const ms = this.coverage ? (task.meta?.bodyMs ?? row.ms) : row.ms;
           if (ms >= task.timeout * (this.coverage ? COVERAGE_SHARE : NEAR_LIMIT) && task.timeout > 0)
