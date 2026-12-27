@@ -112,9 +112,9 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "furniture at (1000,1000) r 400   # `furniture` replaced by a plugin whose resolve returns no `size`: error",
   ),
   E_NON_FINITE: e(
-    "A number is too large to be finite.",
-    "A numeric literal, the result of an arithmetic operation (`+ - * / %`), or a quantity the resolver derives from finite dimensions (an element's extent, a room's area, the plan's total area) is beyond what a floating-point number can hold, so it would be infinite. The check is per operation: an overflowing intermediate is refused even if a later `min()` would have clamped it. A literal or arithmetic result is replaced by 0 so the rest of the plan still resolves and reports; an element whose derived quantity overflows is diagnosed at its element and dropped from the plan, so nothing downstream measures it.",
-    "Use a realistic dimension. A plan is measured in millimetres, and a value above about 1e300 is never a building.",
+    "A number is outside the finite range or a paper scale is unusable.",
+    "A numeric literal, the result of an arithmetic operation (`+ - * / %`), or a quantity the resolver derives from finite dimensions (an element's extent, a room's area, the plan's total area) is beyond what a floating-point number can hold, so it would be infinite. The check is per operation: an overflowing intermediate is refused even if a later `min()` would have clamped it. A literal or arithmetic result is replaced by 0 so the rest of the plan still resolves and reports; an element whose derived quantity overflows is diagnosed at its element and dropped from the plan, so nothing downstream measures it. On a `paper` plan, both terms of `scale` and their quotient must be positive and finite. A zero term or a scale that makes the physical width or height of any page non-finite stops the drawing at `scale`.",
+    "Use realistic dimensions in millimetres. For a paper drawing, give a positive ratio such as `scale 1:100` or omit `scale` to let the drawing fit automatically.",
     /* @__PURE__ */ pure(() => `let k = 1${"0".repeat(60)}\nlet x = k * k * k * k * k * k   # error: 1e360 overflows`),
     "let k = 1000000000000000000000000000000000000000000000000000000000000\nlet x = k * 2   # fixed: stays finite",
   ),

@@ -488,6 +488,13 @@ range altogether is `E_NON_FINITE`, and a `stair` or `escalator` run longer than
 is `E_RUN_TOO_LONG`. A value that draws nothing (a `let` binding no element uses, a label's
 text, a `scale` without `paper`, a storey `level` number) is not held to the range.
 
+With `paper`, both terms of `scale` and their quotient must be positive and finite.
+A zero on either side, as in `scale 1:0` or `scale 0:1`, gives `E_NON_FINITE` at `scale`.
+An extreme enlargement can also make a page's physical width or height infinite when
+the page grows to hold the drawing. If this happens on any storey, the same error
+stops the whole set. Use a smaller enlargement or omit `scale` for automatic fitting.
+Without `paper`, the ratio is only a title-block annotation.
+
 ### Arrays & ranges
 
 ```

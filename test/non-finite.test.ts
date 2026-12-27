@@ -208,6 +208,68 @@ describe("nesting depth", () => {
   });
 });
 
+describe("physical sheet dimensions", () => {
+  const ratio = `1${"0".repeat(308)}:1`;
+  const tiny = "column at (0,0) size 1x1";
+
+  it("refuses the whole set at the scale when any grown page would be non-finite", () => {
+    for (const body of [
+      "column at (0,0) size 100x100",
+      "room at (0,0) size 100x100",
+      "dim (0,0)->(1,0) offset 100",
+      "units mm",
+      `level 0 { ${tiny} } level 1 { column at (0,0) size 1x100 }`,
+    ]) {
+      const src = wrap(`paper A4 scale ${ratio} ${body}`);
+      const r = compile(src);
+      const errors = r.diagnostics.filter((d) => d.severity === "error");
+      expect(
+        errors.map((d) => d.code),
+        body,
+      ).toEqual(["E_NON_FINITE"]);
+      const span = errors[0]!.span!;
+      expect(src.slice(span.start, span.end)).toBe(`scale ${ratio}`);
+      expect(r.svg).toBe("");
+      expect(r.scene).toBeUndefined();
+      expect(r.pages?.length ?? 0).toBe(0);
+      expect(describePlan(src).ok).toBe(false);
+    }
+  });
+
+  it("checks the actual size, allowing finite enlargements on every page", () => {
+    const src = wrap(`paper A4 scale ${ratio} level 0 { ${tiny} } level 1 { ${tiny} }`);
+    const r = compile(src);
+    expect(r.errors).toEqual([]);
+    expect(r.pages).toHaveLength(2);
+    for (const page of r.pages!) {
+      const size = /width="([^"]+)mm" height="([^"]+)mm"/.exec(page.svg)!;
+      expect([Number(size[1]), Number(size[2])]).toEqual([1e308, 1e308]);
+    }
+  });
+
+  it("uses the lot only on the page that draws it, including an otherwise empty upper storey", () => {
+    const levels = (upper: string) =>
+      wrap(`paper A4 scale ${ratio}
+        site { street south boundary (10,0) (11,0) (11,1) (10,1) }
+        level 0 { column at (10,0) size 1x1 }
+        level 1 { ${upper} }`);
+    // Each page spans 1 mm. Measuring the site on both would give the upper page 11 mm.
+    const finite = compile(levels(tiny));
+    expect(finite.errors).toEqual([]);
+    expect(finite.pages?.map((p) => p.scene.sheet!.page.w)).toEqual([1, 1]);
+    // Without a column upstairs, that page has the 1000 mm default frame.
+    expect(codes(levels(""))).toEqual(["E_NON_FINITE"]);
+  });
+
+  it("rejects ratios that underflow or overflow even with two positive terms", () => {
+    const small = `0.${"0".repeat(299)}1`;
+    const big = `1${"0".repeat(100)}`;
+    for (const scale of [`${big}:${small}`, `${small}:${big}`]) {
+      expect(codes(wrap(`paper A4 scale ${scale} ${tiny}`))).toEqual(["E_NON_FINITE"]);
+    }
+  });
+});
+
 describe("derived quantities (area, extent) are diagnosed, not printed as Infinity", () => {
   const E160 = "1" + "0".repeat(160);
   it("a room whose area overflows is one E_NON_FINITE at the room (non-finite precedes the range)", () => {

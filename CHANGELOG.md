@@ -62,6 +62,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Looking up a named import's bindings skips drawing calls in `else`. A whole-file import warns with `W_IMPORT_EMPTY_FILE` when its body contains only bindings or discarded levels.
 - In `compile().diagnostics`, a failed nested import points to the file containing the import. An error in a function body points to its definition even when an imported component calls it.
 - Function spelling hints skip non-callable names. An unfinished string at the end of the file no longer produces a span past the source.
+- Paper drawings reject zero scale terms and non-finite physical page sizes at the scale declaration.
+  A rejected ratio no longer produces fit warnings about an automatic scale. Equivalent decimal
+  ratios pass at the A4 and A0 limits. The title block, overflow warnings and `describe` now show
+  denominators below 0.1 with up to six significant digits, such as `1:0.00000333333`.
+  Larger denominators and 0.1 retain the previous formatting, including `1:33.3333` for `scale 3:100`.
+- Moving a wall out of range with `place` no longer repeats its error on each hosted door, window
+  or opening. Out-of-range widths and absolute centres written in the component still report.
+  Demolished walls skip the unused hatch tile check. Range errors identify the offending placement
+  and preserve small overruns at the model limit, including those of floor board origins and seams.
+- A standalone dimension or valid section mark counts as a drawing. Decimal grid ties such as
+  ±651.3 on a 100.2 mm grid snap away from zero to ±701.4.
 
 ## [1.80.0] - 2026-12-27
 
