@@ -5,24 +5,29 @@
  */
 export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: string]> = [
   ["examples/accessible.arch", "a4129468e4aef62a1a4661fcd6c35e2993a3aa5274ae51542538c2087a3ca10e"],
-  ["examples/aquarium.arch", "ab51ef2a74146c68becd5109fc83008911b8009b478246f86f339aae2bb6e1a3"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 13c2b005). RM9.520: two openings on arcs move 21 mm onto them (was d8653a51)
+  // RM9.630: parallel jambs on curved doorways (was ab51ef2a).
+  ["examples/aquarium.arch", "ba3a4854c86b884504aa88a9a9bb83cc7fcfb83dd2ff9e006d1fb736cb691f62"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 13c2b005). RM9.520: two openings on arcs move 21 mm onto them (was d8653a51)
   ["examples/attached.arch", "856a7a69e036bed60e0297f2e48bdb53a8a2bf27a6a790a2fe80d05aafa35324"],
   ["examples/bungalow.arch", "d203d5cb6c1c0b2bddf1553c4ae435a3e73614c9e35561a7156d631ef9248e0b"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was f79a98bc)
   ["examples/classroom-block.arch", "7715883100a23d3b7f1acd415aa79d7f01d740485569c813f079cf50389f73c2"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was f15d5ccb). RM9.510: a free wall end stops on its last point (was 605d276f). RM9.542: its first pupil pan stands 25 mm along its wall (was 3f4240d6)
   ["examples/clinic.arch", "30c85ba2e62e5c7c4be900711b2b7cecbfcbfa626ac797beb97e4562e77c5f33"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was bb0307e8)
   ["examples/corner-cafe.arch", "ae390c072d7f1547da0243c47edb70bea1399fafcc4864270c45eda6b550d87d"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8714677b)
-  ["examples/courtyard-family.arch", "23d176ceb64301d2362f8a0bf20827b1b7ea0aa0fc4f9eaffbf01578ee6721bd"],
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 23d176ce).
+  ["examples/courtyard-family.arch", "0daaad5d42f6e10848aa38581815d2a27995063c5a8dfb5c79129629959146ca"],
   ["examples/courtyard-house.arch", "eb5946f4355c130b7d87b263f10a30d8aaf35ac05d1287fe454b60b28ac23339"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was d2b9ae69)
   ["examples/furnished-flat.arch", "ccdebc3ed03f83d03b18bedd40cf10de7e2d2d5125d405d5011558eee70a5863"],
   ["examples/gallery-l.arch", "733ec50ecd116daf3f26609d5dbb5407da286355f9a3de812183f55632df6700"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 26e63719)
   ["examples/garden-house.arch", "983c190e11dc8d67adaecc0d843e4b27596dce4d8ecd4d5b5660778ee9600e5a"], // RM1.5b: -12395.01675 prints -12395.0168, away from zero (was ad9ad0a7)
   ["examples/garden-loft.arch", "0202405e4fd3256130cc18c76537c8962690275246f8786b19f3a1e8f888473f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 3741f49d)
-  ["examples/hexagon-pavilion.arch", "35ab3267bc424335ab76db6bfb20e0461d71e8db3d25e667548991c481061f84"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 0a46c758). RM9.510: a free wall end stops on its last point (was 62e33d1d).
+  // RM9.630: parallel jambs on curved doorways (was 35ab3267).
+  ["examples/hexagon-pavilion.arch", "f2637ca91ca0da0391e4c3eabcc87bfab50a05cffee0fdba10b1aaf5e90dc5ca"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 0a46c758). RM9.510: a free wall end stops on its last point (was 62e33d1d).
   ["examples/hillside-villa.arch", "7ae608d003aee1568bd0e22dbd6e0343d7da9399e35a8c6888d95fdf25fee5b9"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9e3ee8b3). RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9)
   ["examples/imports.arch", "e37d05c493d28710f71d5ceda0f3ff0415555c310f495461398e787eb081de96"],
-  ["examples/knob-flat.arch", "933316587c7959a7daa6aeab1367f785fe7337af14a58d983a3928a3d34df6e8"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6e320719)
+  // RM9.347: knob-flat bedroom window moved to the right wall (was 93331658).
+  ["examples/knob-flat.arch", "e2a26d9e165ef02cedd5049c4796ac9997a6e41df116c32aa6275564282b1ab0"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6e320719)
   ["examples/laneway-house.arch", "33bcf6e882bf7357e66df856dd40e45fcdf38da2656ecedc9aec9f46dfe45853"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2b51d133)
-  ["examples/library.arch", "6a423c8d0107eb91b7e033ba0f7177d607094f9508308012b6d7d9c6f9a28627"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 85ab7bee)
+  // RM9.630: parallel jambs on curved doorways (was 6a423c8d).
+  ["examples/library.arch", "12c4331ad9baee57790a9ba48ae2af28cab12ee33afab7705204c4738eee4473"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 85ab7bee)
   ["examples/materials.arch", "9bb0499729961a3bbdfb18e1277820cda3a34ce51dd35d42f77ef1fc2643b396"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was dc163494)
   ["examples/museum-wing.arch", "519084189e6162a8330041465c14e1f5a60a732963f679d9e0b765bca710f052"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was dc855079)
   ["examples/museum-wings.arch", "52111c074823f7c60690872cbae75bf8e9afe9ecc856043f55fbd3e594c388f3"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1d234ef9)

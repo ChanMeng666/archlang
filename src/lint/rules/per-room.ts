@@ -239,7 +239,14 @@ export function noFixturePaste(ctx: LintContext, r: RRoom): ReturnType<typeof pa
 const noun = (r: RRoom): string => (isWetRoom(r) ? (roomUses(r).has("bath") ? "bathroom" : "WC") : "kitchen");
 
 /** Why {@link pasteFixture} could quote no statement, as the clause a hint ends with. */
-export function pasteFailureWhy(ctx: LintContext, failure: PasteFailure): string {
+export function pasteFailureWhy(ctx: LintContext, failure: PasteFailure, category?: string): string {
+  if (
+    failure === "no-room" &&
+    (category === "bed" || category === "double_bed") &&
+    ctx.windows.length > 0 &&
+    ctx.rules.bedHeadSillMm !== null
+  )
+    return "no position tried on its walls cleared the doors and furniture while keeping the headboard away from low windows, so place the bed by hand or make room first";
   if (failure === "stove-unverified")
     return "this lint run reached its limit for checking stove placements between worktops, so place the stove by hand";
   return failure === "grid"

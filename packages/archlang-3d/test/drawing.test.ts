@@ -1209,7 +1209,8 @@ describe("the most a view may take", () => {
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   // RM9.297 (#2346): only the south sheet loses three seams at 3000 mm between chords of one arc.
-  ["aquarium", "b3eb885f669677e452546fb51cc90070ce49b0dc0cb722caf05b1456ec1171b6"],
+  // RM9.630: parallel jambs on curved doorways (was b3eb885f).
+  ["aquarium", "3e06afafbef6ad906a5106830b797fc88482f33142352d231ebdde654acbe10d"],
   ["gable-cottage", "b0feaf3d1e3a4cae1f4c2ee73935581767d53be1a448ab2ddc141bfc2ae46bd5"],
   ["garden-house", "b753a8538b00bf3d9842d07a2c26d67fcaa08ca36ca25e76323f4ccd7262fed6"],
   ["haus_winders", "97951d72cedc9b9f0bd6c9d28cdeb7abdce7896254b670fc3e65d3dc3fe4388c"],

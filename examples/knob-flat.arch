@@ -29,7 +29,7 @@ plan "One-Bed Flat (resizable)" {
   door between r_hall and r_bath at 900 from start width 800 hinge near start swing into r_bath
 
   window on r_live.top width 1800
-  window on r_bed.top  width 1200
+  window on r_bed.right width 1200
   window on r_bath.bottom width 600
 
   furniture counter      against r_live.left offset 400  size 600x600

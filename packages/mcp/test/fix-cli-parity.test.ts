@@ -21,6 +21,11 @@ const SHELL = "  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,400
 const plan = (body: string) => `plan "P" {\n${body}\n}\n`;
 /** A door 600 mm inside its room: the fix moves it onto the shell's top wall. */
 const OFF_WALL = `${SHELL}  room id=a at (0,0) size 6000x4000\n  door id=d at (3000,600) width 900 wall shell`;
+const STUCK = `  wall id=w exterior thickness 100 height 900 { (0,0) (5000,0) }
+  window on w at 50% width 800 head 900`;
+const MIXED = `${STUCK}
+  wall id=v exterior thickness 100 height 2000 { (0,4000) (5000,4000) }
+  window on v at 50% width 800 head 2400`;
 const KEEP = "\n  keep offset d from a.top 600";
 const loop = (n: number, body: string, name = "i") =>
   `  let ${name} = 0\n  while ${name} < ${n} {\n    ${body}\n    ${name} = ${name} + 1\n  }`;
@@ -47,6 +52,8 @@ const NEST4 = ["a", "b", "c", "d"].reduceRight((body, name) => loop(1, body, nam
 const CASES: Record<string, string> = {
   "a sound plan": CLEAN,
   "a fix it applies": plan(OFF_WALL),
+  "a window fix that repeats the existing head": plan(STUCK),
+  "one unchanged head and one that can be lowered": plan(MIXED),
   "a pass that would break a hard keep": plan(OFF_WALL + KEEP),
   "a pass that would move a soft keep only": plan(`${OFF_WALL + KEEP} soft`),
   "a keep already broken, which a pass does not make worse": plan(`${OFF_WALL}\n  keep fixed a.left at 50`),
@@ -109,6 +116,17 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
       }, 30000);
 
   // What each case is there for, so that agreeing on nothing is not a pass.
+  it("counts only the window head that changes and stops when the text stays the same", async () => {
+    const stuck = await both(plan(STUCK), false);
+    expect(stuck.mcp).toMatchObject({ passes: 0, applied: [] });
+    expect(stuck.reply.source).toBe(plan(STUCK));
+
+    const mixed = await both(plan(MIXED), false);
+    expect(mixed.mcp.passes).toBe(1);
+    expect(mixed.mcp.applied).toEqual([expect.objectContaining({ title: expect.stringContaining("2000 mm") })]);
+    expect(mixed.reply.source).toBe(plan(MIXED.replace("head 2400", "head 2000")));
+  });
+
   it("rolls back the pass that would break a hard keep, and says so", async () => {
     const { mcp } = await both(CASES["a pass that would break a hard keep"]!, false);
     expect(mcp).toMatchObject({ passes: 0, applied: [] });

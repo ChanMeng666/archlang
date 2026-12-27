@@ -110,17 +110,20 @@ one.
 
 ## What reading a document settles, and says
 
-A recogniser's output is rarely exact. Three things are settled on the way in, each with one
-warning, so a plan still comes out and nothing is changed silently:
+The reader treats `null` in an optional field as if the field were absent. It can also keep
+reading a plan in four situations where it issues a warning.
 
 | Warning | What was in the document | What ArchLang does |
 |---|---|---|
 | [`W_JSON_UNKNOWN_KEY`](error-codes.md#w_json_unknown_key) | a key the schema does not have (`confidence`, `doors`) | ignores it, and suggests the key it may have meant |
+| [`W_JSON_IGNORED_FIELD`](error-codes.md#w_json_ignored_field) | a known field that has no effect, such as a bed's `width` without `height` | uses the catalogue size for that bed, gives the first path for each reason and counts repeats |
 | [`W_JSON_RENAMED_ID`](error-codes.md#w_json_renamed_id) | one `id` on two rows | keeps the first room (or the first row), renames each other row with a numeric suffix (`MasterRoom`, `MasterRoom_2`), and lists the renames |
 | [`W_JSON_SWING_CONFLICT`](error-codes.md#w_json_swing_conflict) | a door with both `swing` and `swing_building`, pointing to different sides | reads `swing_building`, and says which side is drawn |
 
-Everything else that is wrong is an error with its JSON path, and no plan comes out: a missing
-`width`, a `kind` that is not a door, window or opening, a number written as a string.
+A missing opening `width`, an unknown opening `kind` or a number written as a string for a
+room's `width` stops the reader with an error at that JSON path. Other checks depend on the
+drawing. For example, the compiler checks a garage door's lift against its head height when
+the component containing the door is placed.
 
 A reference to a repeated id still means the row that keeps it: the first room that declares it,
 or the first row when no room does. In the example, the door `d1` is between

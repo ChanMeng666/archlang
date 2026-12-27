@@ -2,20 +2,23 @@
  * The words of the line `dims auto` writes outside its chains when a wall-thickness figure would
  * stand on a room's floor (card RM9.621): `Wall thickness: exterior 200 · interior 100, 150`.
  *
- * Only the words. Where the line stands, and whether it is drawn at all, is `scene-build.ts`'s.
+ * On this line `partition` and `interior` share the sheet's word for `interior`.
+ * The outside-shell check also treats both as indoor walls. Wall facts and takeoff keep the
+ * written categories distinct, and the legend lists wall materials by hatch.
+ * `scene-build.ts` decides where the line stands and whether it is drawn at all.
  */
 
 import type { RWall } from "./ir/types.js";
 import type { SheetText } from "./sheet-text.js";
 
 /**
- * The line's rows: one group per wall category, each `<name> <thickness>, <thickness>`, `exterior`
- * first, then `partition` (worded `interior`), then every other category by the name the plan gives
- * it, in source order. A group that does not fit on the row begun, `room` wide, starts the next one.
- * Thicknesses ascend, and two that print alike are one; under a decimal comma `;` stands between them. The caller hands the walls of the finished
- * building, of any shape, so a `status demolish` wall is not among them.
+ * `exterior` comes first, then the shared `interior` group, then every other category by its
+ * written name in source order. A group that does not fit on the current row, `room` wide,
+ * starts the next one. Thicknesses ascend and two that print alike are one. A decimal comma
+ * calls for `;` between figures. The caller supplies the walls of the finished building, of
+ * any shape, so a `status demolish` wall is not among them.
  *
- * One pass over the walls and one sort per category; `wide` measures each group once, never a row grown.
+ * One pass over the walls and one sort per group. `wide` measures each group at most twice.
  */
 export function thicknessRows(
   walls: readonly Pick<RWall, "category" | "thickness">[],
@@ -28,8 +31,9 @@ export function thicknessRows(
     ["partition", new Set<number>()],
   ]);
   for (const { category, thickness } of walls) {
-    if (!found.has(category)) found.set(category, new Set());
-    found.get(category)!.add(thickness);
+    const key = category === "interior" ? "partition" : category;
+    if (!found.has(key)) found.set(key, new Set());
+    found.get(key)!.add(thickness);
   }
   // Beside a decimal comma, `100,5, 200` would read as three numbers.
   const between = text.num(".") === "," ? "; " : ", ";

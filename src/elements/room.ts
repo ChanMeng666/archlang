@@ -73,8 +73,18 @@ import {
   polygonSelfIntersects,
 } from "../geometry/polygon.js";
 import { roomStamp } from "../room-stamp.js";
-import { fmt3, fmtMessage, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
-import { noteMetres, noteSnap, noteSquare, roomSizeLooksMetric } from "../ir/silent-accepts.js";
+import { fmt3, fmtMessage, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
+import {
+  noteMetres,
+  notePointSnap,
+  noteSnap,
+  noteSnapLength,
+  noteSnapSummary,
+  noteSquare,
+  parseSnapLength,
+  roomSizeLooksMetric,
+  type VertexSnap,
+} from "../ir/silent-accepts.js";
 import {
   BOARDS_CLAUSE_WORDS,
   BOARDS_MATERIAL,
@@ -712,7 +722,7 @@ function boardsOf(b: FloorBoards, ctx: ResolveCtx): RBoards | undefined {
     const off = [origin.x, origin.y, seam.x, seam.y].reduce((m, v) => (Math.abs(v) > Math.abs(m) ? v : m), 0);
     ctx.diag(
       outOfRangeDiagnostic(
-        `Floor boards: the origin, or the seam half a pitch beside it, reaches ${fmt3(off)} mm, outside the modelling range of ±${fmt3(limit)} mm`,
+        `Floor boards: the origin, or the seam half a pitch beside it, reaches ${fmtOutOfRange(off)} mm, outside the modelling range of ±${fmt3(limit)} mm`,
         b.originSpan ?? b.sizeSpan,
       ),
     );
@@ -817,7 +827,7 @@ export const room: ElementDef = {
       ctx.eatKeyword("at");
       const c = ctx.parsePoint();
       ctx.eatKeyword("radius");
-      const r = ctx.parseExpr();
+      const r = parseSnapLength(ctx);
       const node: RoomNode = { kind: "room", id, circle: { c, r }, line: kw.line };
       parseTail(ctx, node, kw.start);
       return node;
@@ -1173,6 +1183,7 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   const rv = evaluateIn(ctx, n.circle!.r);
   noteSquare(ctx, `Room "${id}"`, "a circle room's radius", n.circle!.r, rv, n.span);
   const r = ctx.snap(rv) || rv;
+  noteSnapLength(ctx, "Room", n.circle!.r, rv, r, n.span);
   const label = n.label !== undefined ? ctx.evalStr(n.label) : undefined;
   if (!(r > 0)) {
     ctx.diag({
@@ -1219,10 +1230,24 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
  * a centroid or a containment test worth computing.
  */
 function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
-  const written = n.polygon!.map((p) => ctx.snapPt(ctx.evalPt(p)));
+  const snaps: VertexSnap[] = [];
+  const written: Point[] = [];
+  let closes = false;
+  const points = n.polygon!;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]!;
+    const point = ctx.evalPt(p);
+    const at = ctx.snapPt(point);
+    // The arc back to the first corner uses that vertex once, in both the ring and its reports.
+    if (i >= 2 && i === points.length - 1 && n.arcs?.[i - 1] !== undefined)
+      closes = at.x === written[0]!.x && at.y === written[0]!.y;
+    if (!closes) notePointSnap(ctx, "Room", i, point, at, wordSpanOf(p) ?? n.span, snaps);
+    written.push(at);
+  }
+  noteSnapSummary(ctx, snaps, n.span);
   // A ring with an `arc` (card ARC2) carries its exact `edges` beside the tessellation `poly`;
   // a straight ring is the ring it always was.
-  const curved = n.arcs ? resolveRingArcs(n, id, written, ctx) : undefined;
+  const curved = n.arcs ? resolveRingArcs(n, id, written, closes, ctx) : undefined;
   const poly = curved ? curved.poly : written;
   const effective = effectiveVertices(poly);
   const label = n.label !== undefined ? ctx.evalStr(n.label) : undefined;
@@ -1294,14 +1319,11 @@ function resolveRingArcs(
   n: RoomNode,
   id: string,
   written: Point[],
+  closes: boolean,
   ctx: ResolveCtx,
 ): { edges: EdgeLoop; poly: Point[] } | undefined {
   const specs = n.arcs!;
-  const last = written.length - 1;
-  const first = written[0]!;
-  const end = written[last]!;
-  const closes = last >= 2 && specs[last - 1] !== undefined && end.x === first.x && end.y === first.y;
-  const ring = closes ? written.slice(0, last) : written;
+  const ring = closes ? written.slice(0, -1) : written;
   const m = ring.length;
   const edges: EdgeLoop = [];
   let any = false;

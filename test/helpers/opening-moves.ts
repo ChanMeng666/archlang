@@ -100,6 +100,7 @@ export const WATCHED = [
   "W_DOORWAY_BLOCKED",
   "W_HOB_UNDER_WINDOW",
   "W_FURNITURE_OVER_WINDOW",
+  "W_BED_HEAD_AT_WINDOW",
 ] as const;
 
 /** Every diagnostic `arch fix` reads: `compile()`'s, then `lint()`'s when it compiles. */

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compile, makeVirtualWorld } from "../src/index.js";
+import { compile, describe as describePlan, makeVirtualWorld } from "../src/index.js";
 import type { World } from "../src/index.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -39,6 +39,129 @@ function furnPrimCount(svg: string): number {
   const layer = /<g id="A-FURN"[^>]*>([\s\S]*?)<\/g>/.exec(svg);
   return layer ? (layer[1]!.match(/<(polygon|line|circle|path)\b/g) ?? []).length : 0;
 }
+
+describe("potential drawing in a whole-file import (RM9.635)", () => {
+  const source = 'plan "p" { import "m.arch" as wing place wing() as w at (0,0) room id=r at (2000,0) size 1000x1000 }';
+  const options = (body: string) => ({ world: makeVirtualWorld({ "m.arch": `plan "m" { ${body} }` }) });
+  const room = "room id=a at (0,0) size 1000x1000";
+
+  it.each(['import "m.arch": c as wing', 'import "m.arch" as wing'])(
+    "%s keeps the assignment in a mixed else and draws the room once",
+    (statement) => {
+      const src = `plan "p" { ${statement} place wing() as p at (0,0) }`;
+      const opts = options(`let W = 1000
+        component c() { room at (0,0) size W x 1000 }
+        if false { c() } else { W = 2300 c() }`);
+      const ds = compile(src, opts).diagnostics;
+      expect(ds.map((d) => [d.code, d.file])).toEqual([["W_REASSIGN_DEPRECATED", "m.arch"]]);
+      expect(describePlan(src, opts).rooms.map((r) => [r.id, r.bbox.w, r.bbox.h])).toEqual([["p.room_1", 2300, 1000]]);
+    },
+  );
+
+  it.each([
+    "let W = 1000",
+    `level 1 { ${room} }`,
+    `let W = 1000 level 1 { ${room} }`,
+    "zone z { let W = 1000 }",
+    "set wall(thickness: 200)",
+    "if true { for i in [1] { let W = i } } else { let W = 2 }",
+  ])("warns at the import for %s", (body) => {
+    const opts = options(body);
+    const ds = compile(source, opts).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["W_IMPORT_EMPTY_FILE"]);
+    expect(source.slice(ds[0]!.span!.start, ds[0]!.span!.end)).toBe('import "m.arch" as wing');
+    expect(describePlan(source, opts).rooms.map((r) => r.id)).toEqual(["r"]);
+  });
+
+  it("still runs the bindings in an empty component", () => {
+    expect(compile(source, options("let W = missing")).diagnostics.map((d) => [d.code, d.file])).toEqual([
+      ["W_IMPORT_EMPTY_FILE", undefined],
+      ["E_UNKNOWN_REF", "m.arch"],
+    ]);
+  });
+
+  const broken = "room id=a at (0,0) size";
+  it.each([broken, `zone z { ${broken} }`])("reports only the parse error for %s", (body) => {
+    expect(compile(source, options(body)).diagnostics.map((d) => d.code)).toEqual(["E_IMPORT_PARSE"]);
+  });
+
+  it.each([
+    `let W = 1000 ${room}`,
+    `zone z { if false { let n = 0 } else { for i in [1] { ${room} } } }`,
+    `component helper() { ${room} } helper()`,
+  ])("has a drawing with %s", (body) => {
+    const opts = options(body);
+    expect(compile(source, opts).diagnostics).toEqual([]);
+    expect(describePlan(source, opts).rooms.map((r) => r.id)).toEqual(["w.a", "r"]);
+  });
+
+  it("does not predict whether a branch or helper will draw at runtime", () => {
+    for (const body of [`if false { ${room} }`, "component c() {} place c() as inner at (0,0)"]) {
+      expect(compile(source, options(body)).diagnostics).toEqual([]);
+    }
+  });
+});
+
+describe("the file of a failed import (RM9.635)", () => {
+  const bad = 'import "missing.arch": *';
+  const root = (statement: string) => `plan "入口" { ${statement} room at (0,0) size 1000x1000 }`;
+  const check = (src: string, files: Record<string, string>, importer?: string) => {
+    const ds = compile(src, { world: makeVirtualWorld(files) }).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["E_IMPORT_NOT_FOUND"]);
+    const d = ds[0]!;
+    expect(d.file).toBe(importer);
+    const text = d.file === undefined ? src : files[d.file]!;
+    expect(text.slice(d.span!.start, d.span!.end)).toBe(bad);
+  };
+
+  it("uses the file containing the import, including through a subdirectory and a re-export", () => {
+    const mod = `plan "模块🏠" { let W = 1000 ${bad} }`;
+    check(root(bad), {});
+    check(root('import "m.arch": *'), { "m.arch": mod }, "m.arch");
+    check(
+      root('import "lib/a.arch": *'),
+      {
+        "lib/a.arch": 'plan "a" { import "./sub/m.arch": * }',
+        "lib/sub/m.arch": mod,
+      },
+      "lib/sub/m.arch",
+    );
+  });
+
+  it.each([
+    ["E_IMPORT_BAD_SPEC", 'import "@bad": *'],
+    ["E_IMPORT_PARSE", 'import "broken.arch": *'],
+    ["E_IMPORT_TOO_LARGE", 'import "blocked.arch": *'],
+    ["E_IMPORT_CONFLICT", 'import "leaf.arch" as taken'],
+    ["E_IMPORT_CONFLICT", 'import "leaf.arch": c as taken'],
+    ["E_IMPORT_NOT_EXPORTED", 'import "leaf.arch": missing'],
+    ["W_IMPORT_EMPTY_FILE", 'import "empty.arch" as wing'],
+  ])("%s points to the nested statement %s", (code, statement) => {
+    const files: Record<string, string> = {
+      "lib/wrapper.arch": `plan "模块🏠" { component taken() {} ${statement} }`,
+      "lib/leaf.arch": 'plan "m" { component c() {} }',
+      "lib/broken.arch": 'plan "m" { room id=a at (0,0) size }',
+      "lib/empty.arch": 'plan "m" { let W = 1000 }',
+    };
+    const world: World = {
+      ...makeVirtualWorld(files),
+      refusal: (p) => (p === "lib/blocked.arch" ? { code: "E_IMPORT_TOO_LARGE", message: "Too large" } : undefined),
+    };
+    const ds = compile(root('import "lib/wrapper.arch": *'), { world }).diagnostics;
+    expect(ds.map((d) => [d.code, d.file])).toEqual([[code, "lib/wrapper.arch"]]);
+    const d = ds[0]!;
+    expect(files[d.file!]!.slice(d.span!.start, d.span!.end)).toBe(statement);
+  });
+
+  it("a cycle names the statement that closes it", () => {
+    const back = 'import "../a.arch": *';
+    const b = `plan "b" { ${back} }`;
+    const world = makeVirtualWorld({ "a.arch": 'plan "a" { import "sub/b.arch": * }', "sub/b.arch": b });
+    const ds = compile(root('import "a.arch": *'), { world }).diagnostics;
+    expect(ds.map((d) => [d.code, d.file])).toEqual([["E_IMPORT_CYCLE", "sub/b.arch"]]);
+    expect(b.slice(ds[0]!.span!.start, ds[0]!.span!.end)).toBe(back);
+  });
+});
 
 describe("T4.3 — import in a virtual-FS (browser-like) World", () => {
   it("brings in the named components and renders them", () => {

@@ -65,7 +65,16 @@ import { fmt2, roundAway, snapToGrid } from "../num-format.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { clearStrips, clipToRect, polygonStandoff, type Strip, wallBody } from "../furniture-relation.js";
-import { aboveAt, clearancesClear, curvedNear, isWc, roomOf, wcWorld } from "./clearance-measure.js";
+import {
+  aboveAt,
+  bedHead,
+  clearancesClear,
+  curvedNear,
+  isWc,
+  roomOf,
+  wcWorld,
+  windowBehindHead,
+} from "./clearance-measure.js";
 import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
 import { drawStorey } from "./plan-steps.js";
@@ -328,8 +337,8 @@ function solidOfArc(
   pay(ctx.doors.length + ctx.openings.length);
   const len = arcLength(arc);
   const voids: [number, number][] = [];
-  for (const { at, width } of [...ctx.doors, ...ctx.openings]) {
-    const cut = arcOpeningVoid(arc, at, width, thickness);
+  for (const { at, width, jambs } of [...ctx.doors, ...ctx.openings]) {
+    const cut = arcOpeningVoid(arc, at, width, thickness, jambs);
     if (!cut) continue;
     const [lo, hi] = [cut[0] / len, cut[1] / len];
     voids.push([lo, hi]);
@@ -810,7 +819,7 @@ export const liesUnder = (a: string, b: string): boolean => isUnderlay(a) !== is
  * Is a piece of `category` with footprint `fr` and quarter-turn `rotate` clear of everything
  * the placement lint rules measure — the terms `W_FURNITURE_WALL_COLLISION`,
  * `W_FURNITURE_OVERLAP`, `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_FURN_CLEARANCE` (both
- * ways), `W_WC_SIDE_CLEARANCE` (both ways), `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW` and
+ * ways), `W_WC_SIDE_CLEARANCE` (both ways), `W_FURNITURE_OVER_WINDOW`, `W_BED_HEAD_AT_WINDOW`, `W_HOB_UNDER_WINDOW` and
  * `W_HOB_FRIDGE_GAP` (both ways) test, `W_FURNITURE_OVERLAP`'s columns included? The floor `W_FURNITURE_ON_VOID` and
  * `W_FURNITURE_ON_STAIR` keep clear is read too ({@link noFloorFor}), which also stands in for the landing a door
  * on a stair keeps no floor clear on (RM9.491). A rug is stood on, so it is in no piece's way (RM9.503). `self` is
@@ -874,6 +883,14 @@ export function placementClear(
     if (c > 0 && blocksFrontAt(ctx, f, c, piece, self)) return false;
   }
   if (!pay && placementsSpent(ctx)) return false; // refused just now, and filed there
+  // The headboard of a proposed bed must clear the low windows too, including on
+  // a position tried without a caller's step meter.
+  const high = ctx.rules.bedHeadSillMm;
+  const head = bedHead(category, fr, rotate);
+  if (head && high !== null) {
+    if (!takeFront(ctx, ctx.windows.length)) return false;
+    if (ctx.windows.some((w) => windowBehindHead(head, w, high) > 0)) return false;
+  }
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.
   return clearancesClear(ctx, fr, category, rotate, self, pay);

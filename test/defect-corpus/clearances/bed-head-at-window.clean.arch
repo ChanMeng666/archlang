@@ -1,0 +1,14 @@
+# class: clearances
+# twin-of: bed-head-at-window
+# origin: product-roadmap RM9.347, with the bed slid onto solid wall
+# expect: none
+# fact: the head starts at x 3000, 400 mm clear of the jamb at x 2600
+plan "Bed beside an exterior window" {
+  units mm
+  grid 50
+  wall id=shell exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+  room id=r at (0,0) size 5000x4000 label "Bedroom" uses bedroom
+  door at (1000,4000) width 1000 wall shell
+  window at (2000,0) width 1200 wall shell sill 900
+  furniture bed at (3000,100) size 1000x2000
+}

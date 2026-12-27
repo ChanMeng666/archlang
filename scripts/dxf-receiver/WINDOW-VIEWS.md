@@ -32,7 +32,7 @@ carry, and looks a window up only by facts the source states.
 
 | Drawing | It gives | It lacks | How the window is found |
 | --- | --- | --- | --- |
-| Plan (DXF, one per storey) | A block, its insertion point, the wall lines beside it | The window's id and the storey | The block at the window's own point. The width is measured twice: the length the block draws, and the gap between the wall ends there. Both must match the source to 0.0001 mm. |
+| Plan (DXF, one per storey) | A block, its insertion point, the wall lines beside it | The window's id and the storey | The block at the window's own point. The two glazing lines 25 mm either side of the axis must agree. Their length and the wall gap must each match the source to 0.0001 mm. The sill extends 40 mm past each jamb and is excluded. |
 | Elevation (SVG) | The side and scale in its title, the ground line, storey names with heights, the outline, the opening's edges | Any id on an opening | The opening whose centre is where the source puts it along the wall, and whose head is at the source's height. The width is the distance between its two jambs. |
 | Schedule (on the plan sheet) | A mark such as W01, the room's name, the width, the type | The window's id | The window rows that name the window's room. Their widths must be the widths of that room's windows, at the digits the row prints. |
 

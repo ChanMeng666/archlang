@@ -2,6 +2,7 @@
 
 import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
+import { describe as describePlan, planToJson } from "../src/index.js";
 import { parse } from "../src/parser.js";
 
 /**
@@ -35,6 +36,22 @@ describe("grid-snap rounding", () => {
   it("rounds a negative half away from zero, as the positive half goes", () => {
     // -1.5 → -2 → -200 ; -2.5 → -3 → -300 (was -100 and -200: a half toward +∞)
     expect(roomAt(at(100, -150, -250))).toEqual({ x: -200, y: -300 });
+  });
+
+  it("snaps a decimal tie and its neighbours in both the summary and Plan JSON", () => {
+    for (const sign of [1, -1]) {
+      for (const [x, expected] of [
+        [651.299, 601.2],
+        [651.3, 701.4],
+        [651.301, 701.4],
+      ] as const) {
+        const src = `plan "X" { grid 100.2 room at (${sign * x},0) size 3006x3006 }`;
+        const d = describePlan(src);
+        expect(d.diagnostics).toEqual([]);
+        expect(d.rooms[0]!.bbox.x).toBe(sign * expected);
+        expect(planToJson(src).json!.rooms[0]!.x).toBe(sign * expected);
+      }
+    }
   });
 
   it("snaps exact multiples to themselves", () => {

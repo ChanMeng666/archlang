@@ -89,6 +89,50 @@ describe("POST /check answers what `arch lint --json` prints", () => {
     expect(plain.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("keeps a leading BOM in source offsets and accepts a BOM on the JSON envelope", async () => {
+    const source = '\uFEFFplan "宅" { ? }';
+    const want = (await runArch(["lint", "-", "--json"], { input: source })).stdout;
+    for (const res of [
+      await check(source, { "content-type": "text/plain" }),
+      await checkJson({ source }),
+      await check("\uFEFF" + JSON.stringify({ source }), { "content-type": "application/json" }),
+    ]) {
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text + "\n").toBe(want);
+      const { code, span } = JSON.parse(text).diagnostics[0];
+      expect(code).toBe("E_PARSE");
+      expect(source.slice(span[0], span[1])).toBe("?");
+    }
+  });
+
+  it("selects the JSON form only for the exact media type, ignoring case and parameters", async () => {
+    const want = (await runArch(["lint", "-", "--json"], { input: TINY })).stdout;
+    for (const [type, body] of [
+      ["text/plain", TINY],
+      ["application/json-patch+json", TINY],
+      ["application/jsonx; charset=utf-8", TINY],
+      ["Application/JSON ; charset=UTF-8", JSON.stringify({ source: TINY })],
+    ] as const) {
+      const res = await check(body, { "content-type": type });
+      expect(res.status, type).toBe(200);
+      expect((await res.text()) + "\n", type).toBe(want);
+    }
+  });
+
+  it("reports the same spelling diagnostics over /mcp, /check and the CLI", async () => {
+    for (const theme of ["Rendered", "rendered"]) {
+      for (const kind of ["grand_pianno", "grand_piano"]) {
+        const source = `plan "p" { theme ${theme} furniture ${kind} at (0,0) size 1500x1500 }`;
+        const cli = JSON.parse((await runArch(["lint", "-", "--json"], { input: source })).stdout);
+        const tool = await callTool("lint", { source });
+        expect(tool.ok).toBe(true);
+        expect(tool.diagnostics).toEqual(cli.diagnostics);
+        expect(await (await checkJson({ source })).json()).toEqual(cli);
+      }
+    }
+  });
+
   it("a plan that does not compile is still a 200 whose report is not ok", async () => {
     const res = await checkJson({ source: 'plan "Broken" {\n  room at (0,0 size 4000x3000\n}\n' });
     expect(res.status).toBe(200);
@@ -123,6 +167,40 @@ describe("POST /check refuses as data, before any lint work", () => {
       `unknown lint profile "mars-residential" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
     );
     expect(await bad(checkJson({ source: TINY, profile: "x".repeat(500) }))).toContain(`"${"x".repeat(64)}"`);
+  });
+
+  it("refuses non-string profiles with a fixed message and no coercion", async () => {
+    for (const profile of [{ toString: 0 }, {}, ["residential-basic"], null, 42, false]) {
+      const res = await checkJson({ source: TINY, profile });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ ok: false, error: "profile must be a string" });
+    }
+    expect((await checkJson({ source: TINY, profile: "residential-basic" })).status).toBe(200);
+  });
+
+  it("input validation", async () => {
+    for (const prefix of ["", "\uFEFF"]) {
+      const start = prefix + TINY;
+      const source = start + " ".repeat(SOURCE_CAP_BYTES - Buffer.byteLength(start));
+      const at = await check(source, { "content-type": "text/plain" });
+      expect(at.status).toBe(200);
+      expect(await at.json()).toMatchObject({ ok: true });
+      const over = await check(source + " ", { "content-type": "text/plain" });
+      expect(over.status).toBe(413);
+      expect(await over.json()).toMatchObject({ ok: false, diagnostics: [{ code: "E_INPUT_TOO_LARGE" }] });
+    }
+    for (const [size, status] of [
+      [SOURCE_CAP_BYTES - 2, 200],
+      [SOURCE_CAP_BYTES - 1, 413],
+    ] as const) {
+      const input = new Uint8Array(size).fill(32);
+      input.set(new TextEncoder().encode(TINY + "\n# "));
+      input[size - 1] = 0xff;
+      const res = await check(input, { "content-type": "text/plain" });
+      expect(res.status).toBe(status);
+      if (status === 200) expect(await res.json()).toMatchObject({ ok: true });
+      else expect(await res.json()).toMatchObject({ ok: false, diagnostics: [{ code: "E_INPUT_TOO_LARGE" }] });
+    }
   });
 
   it("a source or a body over its cap is 413 E_INPUT_TOO_LARGE", async () => {

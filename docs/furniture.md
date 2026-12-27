@@ -724,8 +724,12 @@ sink and the other pieces round it. The first one the never-worse check accepts 
 second worktop is then the one piece a room may hold past the table's eight. A kitchen furnished
 one piece at a time is tried the same way. If none of these layouts fits a worktop on
 each side of the hob, `finish` keeps the first layout. The room's `unresolved` note names
-`W_HOB_NO_LANDING`. The other warning handled separately is `W_ROOM_MISSING_DEFINING`,
+`W_HOB_NO_LANDING`. The check for missing furniture (`W_ROOM_MISSING_DEFINING`) is
 described below.
+
+**Bed against a window.** In a narrow bedroom the window wall may be the only place
+a bed fits. `finish` tries the 1500 mm bed even beside a window before it tries the
+900 mm bed. The narrower bed might still fit against a solid wall.
 
 A WC stands with its centreline at least as far from each side face as `W_WC_SIDE_CLEARANCE`
 asks under `accessibility-advisory` (450 mm; [analysis](analysis.md)), the strictest ruleset the
@@ -757,7 +761,7 @@ otherwise leaves the first layout as it was.
   A room it cannot furnish stays empty, with the reason in `unresolved`.
   The comparison uses the default rules and `accessibility-advisory`. It excludes
   drafting warnings and the residential-advisory profiles. The furnishing stage
-  handles two warnings separately.
+  handles three warnings separately.
   - `W_ROOM_MISSING_DEFINING` is judged on the finished set of pieces for each use.
     If a defining piece cannot fit, `finish` omits that use's pieces. The room's
     `unresolved` note identifies the missing piece. It can name the omitted use
@@ -766,6 +770,9 @@ otherwise leaves the first layout as it was.
   - `W_HOB_NO_LANDING` can remain in a furnished kitchen. The room's note in
     `unresolved` names the code if `finish` finds no layout with enough worktop
     space on both sides of the hob.
+  - `W_BED_HEAD_AT_WINDOW` can be new when `finish` keeps a bed with its head
+    against a window. This is allowed only if the `unresolved` note for the same
+    room on the same storey names that code.
 - **Scope.** Rectangular rooms, and polygons whose every edge is horizontal or vertical: in those a piece stands only where an anchor or a named wall can say, on the outermost runs and the corners that are vertices of the ring, never against a notch edge. A circle or a slanted polygon is reported in `unresolved` and left as it is. A room
   of a placed component is reported too: furnish the component, or write the piece yourself where
   the instance is placed, `furniture rug in u1.bed anchor center size 800x600 rotate 0`.
@@ -777,7 +784,7 @@ otherwise leaves the first layout as it was.
   single-storey plan. Each storey's statements go inside its own block, so `in <room>` and
   `against wall <id>` mean that storey's room and wall when the same id stands on another level. A
   piece keeps off a shaft's flights and landings, and a flight that passes through the floor from
-  the storey above or below. The same checks and both exceptions apply on each storey.
+  the storey above or below. The same checks and all three exceptions apply on each storey.
   Fewer warnings on one storey cannot offset an increase in a checked count on another.
   `changes` and `unresolved` entries carry the `level`.
 - **Time.** Each check of the "never worse" gate compiles and lints the whole building, so `finish`

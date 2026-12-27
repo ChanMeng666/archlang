@@ -1,11 +1,11 @@
 /**
- * Silent accepts made audible (product-roadmap RM1.4 and RM1.4b, then AF10 step 2): six warnings, never errors,
+ * Silent accepts made audible (product-roadmap RM1.4 through RM1.4c, then AF10 step 2): warnings
  * for what the compiler used to take without a word.
  *
  * | code | trigger | fixture |
  * |---|---|---|
  * | `W_LENGTH_IN_METRES` | a room `size` with both sides under 100 mm, a wall thickness under 10 mm (U.2) | `test/silent-accepts/length-in-metres.arch` |
- * | `W_GRID_SNAPPED` | `grid` moved a written size, wall thickness or door `at (x,y)` (PS0.25, 6.10) | `test/silent-accepts/grid-snapped.arch` |
+ * | `W_GRID_SNAPPED` | `grid` moved a room or furniture size, wall thickness, room vertex or radius, or door or window width or `at (x,y)` (PS0.25, 6.10, RM1.4c) | `test/silent-accepts/grid-snapped.arch`, `test/grid-snapped.test.ts` |
  * | `W_SET_VALUE_WORD` | a `set` key the kind does not read (RM9.555), or a bare word its key does not (PS0.16; an error at 2.0, RM-D6) | `test/silent-accepts/set-value-word.arch` |
  * | `W_UNKNOWN_FURNITURE` | an unlabelled furniture word near a catalogued kind (U.3) | `test/silent-accepts/unknown-furniture.arch` |
  * | `W_UNKNOWN_THEME` | `theme <name>` that names no known theme (RM1.4b) | `test/silent-accepts/unknown-theme.arch` |

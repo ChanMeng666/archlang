@@ -968,7 +968,7 @@
             }
           },
           "400": {
-            "description": "not JSON: send { source, profile?, strict? } Or: the body must be an object: { source, profile?, strict? } Or: source must be a string Or: unknown lint profile … (available: …) Or: strict must be true or false",
+            "description": "not JSON: send { source, profile?, strict? } Or: the body must be an object: { source, profile?, strict? } Or: source must be a string Or: profile must be a string Or: unknown lint profile … (available: …) Or: strict must be true or false",
             "content": {
               "application/json; charset=utf-8": {
                 "schema": {
@@ -1972,7 +1972,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "pattern": "^(0|-?[1-9][0-9]{0,14})$"
+            "pattern": "^(0|-?[1-9][0-9]{0,15})$"
           }
         },
         {
@@ -2899,7 +2899,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "pattern": "^(0|-?[1-9][0-9]{0,14})$"
+            "pattern": "^(0|-?[1-9][0-9]{0,15})$"
           }
         },
         {
