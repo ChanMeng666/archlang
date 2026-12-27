@@ -47,7 +47,7 @@ export type RefactorRequest =
    *  place the number is written (`"all"`), or at its only place when `at` is omitted. */
   | { kind: "extract-let"; name: string; literal: string; at?: readonly RefactorPlace[] | "all" };
 
-/** The refactorings, as `arch fix --refactor` spells them. */
+/** The library's refactorings, as `arch fix --refactor` spells them. */
 export const REFACTOR_FORMS = ["inline-let:<name>", "extract-let:<name>=<number>[@<line>[:<col>],…|@all]"] as const;
 
 /** Which output moved, where in it, and the two values there. */
@@ -144,10 +144,15 @@ export const refuse = (
  * Read `--refactor`'s value. The forms are {@link REFACTOR_FORMS}; anything else is an error message.
  */
 export function parseRefactor(spec: string): RefactorRequest | { error: string } {
+  return parseLetRefactor(spec, REFACTOR_FORMS);
+}
+
+/** The CLI also offers a room edit. Let it supply the full list for usage errors. */
+export function parseLetRefactor(spec: string, helpForms: readonly string[]): RefactorRequest | { error: string } {
   const colon = spec.indexOf(":");
   const kind = colon < 0 ? spec : spec.slice(0, colon);
   const rest = colon < 0 ? "" : spec.slice(colon + 1);
-  const forms = `one of ${REFACTOR_FORMS.map((f) => `\`${f}\``).join(", ")}`;
+  const forms = `one of ${helpForms.map((f) => `\`${f}\``).join(", ")}`;
   if (kind === "inline-let") {
     if (!rest) return { error: `inline-let needs the name of a \`let\`: ${forms}` };
     return { kind, name: rest };

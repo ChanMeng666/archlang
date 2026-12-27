@@ -1026,7 +1026,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         flag: "--refactor",
         arg: "<name>",
         description:
-          "`inline-let:<name>`, `extract-let:<name>=<number>[@<line>[:<col>],…|@all]` or `relative-room:<id>`. Exit 2 on SVG, describe() or lint() changes except the room placement and two counts in describe().freedom. Room edits keep spans",
+          "instead of applying fixes, run one refactoring that keeps the plan the same. Choose `inline-let:<name>`, `extract-let:<name>=<number>[@<line>[:<col>],…|@all]` or `relative-room:<id>`. Exit 2 on SVG, describe() or lint() changes. Only `relative-room` may change the target's placement and the two corresponding counts in describe().freedom. It keeps spans and requires exactly one reference eligible for a provenance hint",
       },
       EXPECTED_HASH_FLAG,
       IMPORT_ROOT_FLAG,
@@ -1055,7 +1055,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       {
         cmd: "archlang fix plan.arch --refactor relative-room:kitchen --dry-run",
-        note: "preview replacing a literal `at (x,y)` with an exact relation such as `right-of hall align top` to a unique earlier room, without a gap or level blocks",
+        note: "preview replacing a literal `at (x,y)` with a gap-free relation such as `right-of hall align top` in a plan without level blocks. Only earlier named rectangles eligible for provenance hints count. Strip members and polygons are excluded",
       },
       {
         cmd: "archlang fix plan.arch --backup --json",

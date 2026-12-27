@@ -3,8 +3,16 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { relativeRoom, roomSummaryDifference } from "../src/cli/refactor-room.js";
-import { buildManifest, compile, describe as summary, lint } from "../src/index.js";
+import { relativeRoom, roomDiff, roomSummaryDifference } from "../src/cli/refactor-room.js";
+import {
+  buildManifest,
+  compile,
+  describe as summary,
+  lint,
+  parseRefactor,
+  REFACTOR_FORMS,
+  unifiedDiff,
+} from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 
 const a = "  room id=a at (0,0) size 3000x3000";
@@ -48,7 +56,7 @@ describe("fix --refactor relative-room", () => {
     expect(preview.status).toBe(0);
     const dry = JSON.parse(preview.stdout);
     expect(dry).toMatchObject({ ok: true, wrote: false, kind: "relative-room", name: "b", replaced: 1, pages: 1 });
-    expect(dry.diff).toContain("@@ -5,1 +5,1 @@");
+    expect(dry.diff).toContain("@@ -2,7 +2,7 @@");
     expect(dry.diff).toContain('+  room id=b right-of a align top size 2000x3000 label "厅"  # 中文\r\n');
     expect(readFileSync(file, "utf8")).toBe(source);
     const write = await runArch(["fix", file, ...fix, "--expected-hash", dry.source_hash, "--backup", "--json"]);
@@ -56,6 +64,7 @@ describe("fix --refactor relative-room", () => {
     expect(JSON.parse(write.stdout)).toMatchObject({ wrote: true, written_hash: dry.output_hash, diff: dry.diff });
     const after = readFileSync(file, "utf8");
     expect(after).toBe(source.replace("id=b at (3000,0)", "id=b right-of a align top"));
+    expect(dry.diff).toBe(unifiedDiff(source, after, `a/${file}`, `b/${file}`));
     expect(readFileSync(`${file}.bak`, "utf8")).toBe(source);
     check(source, after);
     expect((await runArch(["fix", file, ...fix, "--expected-hash", dry.source_hash])).status).toBe(4);
@@ -147,6 +156,22 @@ describe("fix --refactor relative-room", () => {
     check(source, r.source);
   });
 
+  it.each([
+    ["strip member", "strip right at (3000,-2000) gap 0 height 2000 { room id=c size 2000 }"],
+    ["polygon", "room id=c polygon (3000,-2000) (5000,-2000) (5000,0) (4100,0) (3000,0)"],
+  ])("counts only provenance references even when a %s is also exact", (_kind, other) => {
+    // Same-length replacement isolates the choice of reference from the lint span guard.
+    const clause = "at (3000,         0)";
+    const source = plan(`${a}\n  ${other}\n${b.replace("at (3000,0)", clause)}`);
+    const alternative = compile(source.replace(clause, "below c align left"));
+    expect(alternative.errors).toEqual([]);
+    expect(alternative.svg).toBe(compile(source).svg);
+    const r = relativeRoom(source, "b");
+    if (!r.ok) throw new Error(r.message);
+    expect(r.source).toBe(source.replace(clause, "right-of a align top"));
+    expect(relativeRoom(source.replace(`${a}\n`, ""), "b")).toMatchObject({ ok: false, reason: "no-place" });
+  });
+
   it("never treats an earlier room that depends on the target as a second reference", () => {
     const body = `${a}\n  room id=c right-of b size 2000x3000\n${b.replace("3000,0", "3000,         0")}`;
     const source = plan(body);
@@ -192,11 +217,26 @@ describe("fix --refactor relative-room", () => {
 
   it("names the form in help, rejects malformed requests and refuses incompatible flags", async () => {
     const command = buildManifest("9.9.9").commands.find((c) => c.name === "fix")!;
-    expect(command.flags.find((f) => f.flag === "--refactor")?.description).toContain("relative-room:<id>");
+    const help = command.flags.find((f) => f.flag === "--refactor")!.description;
+    expect(help).toContain("relative-room:<id>");
+    expect(help).toContain("instead of applying fixes");
+    expect(help).toContain("keeps the plan the same");
+    expect(help).toContain("Only `relative-room`");
+    expect(help).toContain("eligible for a provenance hint");
     for (const spec of ["relative-room", "relative-room:", "relative-room:b@all", "relative-room:b:a"])
       expect((await runArch(["fix", "-", "--refactor", spec], { input: good })).status).toBe(3);
     for (const flag of ["--unsafe", "--force", "--backup", "extra.arch"])
       expect((await runArch(["fix", "-", ...fix, flag], { input: good })).status).toBe(3);
+  });
+
+  it("lists all CLI forms in usage errors without adding a library form", async () => {
+    for (const spec of ["relative-rooms:b", "rename:a", "inline-let:", "extract-let:WALL"]) {
+      const r = await runArch(["fix", "-", "--refactor", spec], { input: good });
+      expect(r.status).toBe(3);
+      for (const form of [...REFACTOR_FORMS, "relative-room:<id>"]) expect(r.stderr).toContain(form);
+    }
+    expect(parseRefactor("relative-room:b")).toHaveProperty("error");
+    expect(parseRefactor("rename:a")).toEqual({ error: expect.not.stringContaining("relative-room") });
   });
 
   it("only reports a write when it emits the plan or writes a file", async () => {
@@ -210,12 +250,79 @@ describe("fix --refactor relative-room", () => {
     expect(readFileSync(file, "utf8")).toBe(good.replace("at (3000,0)", "right-of a align top"));
   });
 
-  it("a long unchanged prefix does not enter the diff", async () => {
-    const input = "\n".repeat(10_000) + good;
+  it.each(["", "\n", "\n\n", "\n\n\n", "one\ntwo\nthree\nfour\n"])(
+    "clips the three lines of patch context at either file boundary with prefix %j",
+    (prefix) => {
+      for (const suffix of ["", "end\n", "1\n2\n", "1\n2\n3\n4\n"]) {
+        const input = prefix + "old\n" + suffix;
+        const edit = { start: prefix.length, end: prefix.length + 3, text: "new" };
+        expect(roomDiff(input, edit, "a/x", "b/x")).toBe(unifiedDiff(input, prefix + "new\n" + suffix, "a/x", "b/x"));
+      }
+    },
+  );
+
+  it("marks an unterminated final line both as context and as the edit", () => {
+    const edit = { start: 0, end: 3, text: "new" };
+    const marker = "\\ No newline at end of file\n";
+    expect(roomDiff("old\nend", edit, "a/x", "b/x")).toBe(
+      `--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n-old\n+new\n end\n${marker}`,
+    );
+    expect(roomDiff("old", edit, "a/x", "b/x")).toBe(
+      `--- a/x\n+++ b/x\n@@ -1,1 +1,1 @@\n-old\n${marker}+new\n${marker}`,
+    );
+  });
+
+  it("keeps a long unchanged prefix and suffix out of the diff", async () => {
+    const input = "\n".repeat(10_000) + good.replace(shell, "\n".repeat(10_000) + shell);
     const r = await runArch(["fix", "-", ...fix, "--dry-run", "--json"], { input });
     expect(r.status).toBe(0);
     const { diff } = JSON.parse(r.stdout);
-    expect(diff).toContain("@@ -10003,1 +10003,1 @@");
+    expect(diff).toContain("@@ -10000,7 +10000,7 @@");
+    expect(diff).toBe(
+      `--- a/stdin\n+++ b/stdout\n@@ -10000,7 +10000,7 @@\n \n plan "房间 🏠" {\n ${a}\n-${b}\n+${b.replace("at (3000,0)", "right-of a align top")}\n \n \n \n`,
+    );
     expect(diff.length).toBeLessThan(300);
+  });
+
+  it("allows only the three required changes on shipped examples", () => {
+    // Small single-storey plans with both successful edits and ambiguous references.
+    const plans = ["accessible", "themed", "two-bed", "studio", "materials", "museum-wing", "sheet-notes"];
+    let accepted = 0;
+    let ambiguous = 0;
+    for (const example of plans) {
+      const source = readFileSync(`examples/${example}.arch`, "utf8");
+      const original = compile(source);
+      expect(original.errors, example).toEqual([]);
+      const before = summary(source);
+      const warnings = JSON.stringify(lint(source));
+      const targets = before.freedom.elements.filter((e) => e.kind === "room" && e.placement === "absolute");
+      expect(targets.length, example).toBeGreaterThan(0);
+      for (const { id } of targets) {
+        const key = `${example}/${id}`;
+        const r = relativeRoom(source, id);
+        if (!r.ok) {
+          expect(["no-place", "ambiguous-occurrences"], key).toContain(r.reason);
+          if (r.reason === "ambiguous-occurrences") ambiguous++;
+          continue;
+        }
+        expect(r.source, key).not.toBe(source);
+        const twin = compile(r.source);
+        expect(twin.errors, key).toEqual([]);
+        expect(twin.svg, key).toBe(original.svg);
+        expect(JSON.stringify(twin.diagnostics), key).toBe(JSON.stringify(original.diagnostics));
+        expect(JSON.stringify(lint(r.source)), key).toBe(warnings);
+        // Undo the exact three transitions on the result, then compare the complete default JSON.
+        const after = structuredClone(summary(r.source));
+        const target = after.freedom.elements.find((e) => e.kind === "room" && e.id === id)!;
+        expect(target.placement, key).toBe("relational");
+        target.placement = "absolute";
+        after.freedom.rooms.absolute++;
+        after.freedom.rooms.relational--;
+        expect(JSON.stringify(after), key).toBe(JSON.stringify(before));
+        accepted++;
+      }
+    }
+    expect(accepted).toBeGreaterThanOrEqual(10);
+    expect(ambiguous).toBeGreaterThanOrEqual(4);
   });
 });

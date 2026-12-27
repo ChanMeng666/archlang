@@ -1187,7 +1187,7 @@ Totals: 814 exports (265 values, 549 types), 490 flagged (66 values).
 | `RefactorRefusal` | type | none |
 | `RefactorRequest` | type | `test` |
 | `RefactorResult` | type | `test` |
-| `parseRefactor` | value | `src/cli`, `test` |
+| `parseRefactor` | value | `test` |
 | `refactor` | value | `src/cli`, `test` |
 
 ## `src/registry-register.ts`
