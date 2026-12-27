@@ -17,15 +17,14 @@
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63、AF97–103](v3.md#agent-design) · [空间复查分工 RM-D444](design/spatial-review.md) · [GR5 验收](design/gr5-replay.md) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
-**第二波已收尾（2026-12-26，[RM-D442](rulings.md#rm-d442)），下一阶段在新窗口开始。** 七十多张卡合入，余项在各卡“余下”行。沿用只用 Claude（[RM-D436](rulings.md#rm-d436)）、协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 排重（草稿 PR 即认领）。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
+**第三阶段已收尾（2026-12-27），下一阶段在新窗口开始。** 本阶段的卡都已合入，余项在 [RM9.631](cards.md#rm9-631) 和各卡“余下”行。沿用只用 Claude（[RM-D436](rulings.md#rm-d436)）、协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 排重（草稿 PR 即认领）。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | [RM9.627](cards.md#rm9-627)（先做，#2495 等着它）；[RM9.616](cards.md#rm9-616)；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/geometry/`、`src/analyze/` |
-| 检查 | [RM9.619](cards.md#rm9-619)、[RM9.612](cards.md#rm9-612) 余下 | `src/lint/` |
-| MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后量）；[RM4.2](cards.md#rm4-2) 余下；[RM9.621](cards.md#rm9-621)（写法已定）；[RM9.625](cards.md#rm9-625)（已量，等 owner 定 ADR 0018） | `packages/mcp-worker/`、`src/export/` |
-| 其他新卡 | [RM9.617](cards.md#rm9-617)、[RM9.620](cards.md#rm9-620)、[RM9.623](cards.md#rm9-623)、[RM9.624](cards.md#rm9-624)、[RM9.628](cards.md#rm9-628) | 见各卡 |
-| 测试 | [RM9.599](cards.md#rm9-599)（vitest 4，等 2.0 不再支持 Node 18）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
+| 核心 | [RM9.630](cards.md#rm9-630)（先做，#2500 等着）；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/geometry/`、`packages/archlang-3d/` |
+| 余项 | [RM9.631](cards.md#rm9-631)、[RM9.612](cards.md#rm9-612) 余下 | 见各卡 |
+| MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后量）；[RM4.2](cards.md#rm4-2) 余下 | `packages/mcp-worker/`、`src/export/` |
+| 测试 | [RM9.599](cards.md#rm9-599)（vitest 4，与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
