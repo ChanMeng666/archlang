@@ -78,11 +78,12 @@
  * `describe()` returns and what the live widget draws — the page says so in its preamble.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { OUTDOOR_KINDS } from "../src/ast.js";
 import { compile, describe as describePlan, lint, resolvePlan, type RRoof } from "../src/index.js";
 import { buildManifest } from "../src/manifest.js";
+import { exampleNames } from "./helpers/corpus.js";
 
 const PAGE = "docs-site/examples.md";
 
@@ -236,12 +237,12 @@ suite("docs-site/examples.md quotes figures the compiler agrees with", () => {
 
   it("links each top-level plan without a live editor to its file in the repository", () => {
     const live = new Set(secs.map((s) => `${s.example}.arch`));
-    const missing = readdirSync("examples").filter((f) => f.endsWith(".arch") && !live.has(f));
+    const missing = exampleNames().filter((f) => !live.has(f));
     const intro = readFileSync(PAGE, "utf8").split("<PagePictures")[0]!;
     const links = intro.matchAll(
       /\[`([\w-]+\.arch)`\]\(https:\/\/github\.com\/chanmeng666\/archlang\/blob\/main\/examples\/\1\)/g,
     );
-    expect(Array.from(links, (m) => m[1]).sort()).toEqual(missing.sort());
+    expect(Array.from(links, (m) => m[1]).sort()).toEqual(missing);
   });
 
   it("every headline figure re-derives from describe() on the file the section is about", () => {
