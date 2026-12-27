@@ -210,6 +210,7 @@ export function descendantOpenings(
           at: t.point(o.at),
           width: o.width,
           host: o.host && t.segment(o.host),
+          ...(o.jambs ? { jambs: o.jambs } : {}),
           // A slide is read along the wall, whose direction the frame carries with it.
           ...(o.doorKind ? { doorKind: o.doorKind } : {}),
           ...(o.slide ? { slide: o.slide } : {}),
@@ -484,9 +485,10 @@ export function afterDemolition(
     // On the new host's line, from the point it was written at, as `settleOnLine` puts it on the first.
     const written = o._written ?? o.at;
     const on = openingOnLine(written, seg);
-    const { _written: _, ...rest } = o;
+    const { _written: _, jambs: _old, ...rest } = o;
+    const form = seg.arc ? { jambs: o.kind === "window" ? "radial" : "parallel" } : {};
     const place = on ? { at: on, _written: written } : { at: written };
-    const stands = { ...rest, ...place, host: seg } as RDoor | RWindow | ROpening;
+    const stands = { ...rest, ...place, ...form, host: seg } as RDoor | RWindow | ROpening;
     copy.openings.push({
       at: place.at,
       width: o.width,
@@ -494,6 +496,7 @@ export function afterDemolition(
       ownerId: o.id,
       sill: o.kind === "opening" ? 0 : (o.sill ?? 0),
       head: o.head,
+      ...(stands.jambs ? { jambs: stands.jambs } : {}),
       ...hostedSegment(stands, target),
     });
     copies.set(target, copy);
@@ -571,10 +574,8 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
   const wallOfSegment = (seg: WallSegment): RWall | undefined => hostWallOf(seg, walls);
   for (const el of elements) {
     if ((el.kind === "door" || el.kind === "window" || el.kind === "opening") && el.host) {
-      // `kind`/`ownerId`/`sill`/`head` are APPENDED facts: the wall lowering reads
-      // `at` and `width` and nothing else — a door's hole and a window's hole are the same
-      // hole — so no drawing moves. They are here because this list is the only place a
-      // wall knows what is cut into it, which is what a 2.5D slice at a given height needs.
+      // Wall lowering reads the position, width, segment and jamb form. The
+      // owner and vertical extents also let a 2.5D slice identify the void.
       let wall = wallOfSegment(el.host);
       if (wall && !Object.isExtensible(wall.openings)) {
         // A plugin froze the list (RM9.311): the wall, or its copy when it is frozen too, takes a new one.
@@ -591,6 +592,7 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
         sill: el.kind === "opening" ? 0 : (el.sill ?? 0),
         head: el.head,
         ...(wall ? hostedSegment(el, wall) : {}),
+        ...(el.jambs ? { jambs: el.jambs } : {}),
       });
     }
   }

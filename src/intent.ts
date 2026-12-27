@@ -583,8 +583,8 @@ function totalFloorArea(summary: SceneSummary): number {
  * that differs from its printed components and rows, is judged as printed.
  */
 
-/** The shoelace area of a ring in mm², as `polygonArea` (`src/geometry/polygon.ts`) measures it,
- *  in the same operation order. Written here rather than imported: the import would make the
+/** The shoelace area of a ring in mm². This readback uses world coordinates, so its low bits
+ *  may differ from the local products in `polygonArea`. Importing that helper would make the
  *  playground's `compiler` chunk export `polygonArea` to this lazy one, bytes on the embed path's
  *  budget (`playground/e2e/startup-chunks.baseline.json`). */
 function ringAreaMm2(ring: readonly { x: number; y: number }[]): number {
@@ -597,8 +597,8 @@ function ringAreaMm2(ring: readonly { x: number; y: number }[]): number {
   return Math.abs(s) / 2;
 }
 
-/** An arc-edged ring's area in mm² (card ARC2), as `loopArea` (`src/geometry/band.ts`) measures
- *  it: the vertices' shoelace plus each arc's circular segment `(r²/2)(sweep − sin sweep)`. */
+/** An arc-edged ring in mm² (card ARC2). Add each circular segment `(r²/2)(sweep − sin sweep)`
+ *  to the world-coordinate shoelace, with the same rounding caveat as `ringAreaMm2`. */
 function arcRingAreaMm2(r: RoomSummary): number {
   const ring = r.floor_polygon;
   let s = 0;

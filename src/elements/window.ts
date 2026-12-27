@@ -695,6 +695,7 @@ export const windowEl: ElementDef = {
         width,
         host,
         ...kindFacts,
+        ...(host?.arc ? { jambs: "radial" as const } : {}),
         ...heights(host),
         span: n.span,
         ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
@@ -722,7 +723,17 @@ export const windowEl: ElementDef = {
       });
     }
     const host = ctx.hostSegment(at, n.wall);
-    return { kind: "window", id, at, width, host, ...kindFacts, ...heights(host), span: n.span };
+    return {
+      kind: "window",
+      id,
+      at,
+      width,
+      host,
+      ...kindFacts,
+      ...(host?.arc ? { jambs: "radial" as const } : {}),
+      ...heights(host),
+      span: n.span,
+    };
   },
 
   /** A window run to a corner, once the group has resolved ({@link settleCorner}). */

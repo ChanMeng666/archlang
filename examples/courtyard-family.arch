@@ -86,7 +86,7 @@ plan "Courtyard Family House" {
   window on nursery.bottom width 1400
   window on games.bottom width 2000
   window on bedroom.bottom at 4800 from start width 1200
-  window on bedroom.right width 1400
+  window on bedroom.right at 900 from start width 1400
 
   # ---- furniture: the street band ---------------------------------------------
   furniture car        at (1050,600)  size 1900x4300 in garage

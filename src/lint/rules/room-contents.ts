@@ -291,7 +291,7 @@ export const roomMissingDefining: LintRule = {
       const add =
         "stmts" in paste
           ? `Add ${paste.stmts.length === 1 ? "it" : "them"} (nothing to import), e.g. ${paste.stmts.map((s) => `\`${s}\``).join(" and ")}.`
-          : `Add \`furniture ${paste.item.category} in ${r.id} …\`${paste.footprint ? ` (${fmt2(paste.footprint.along)} along a wall, ${fmt2(paste.footprint.depth)} deep)` : ""}; ${pasteFailureWhy(ctx, paste.failure)}.`;
+          : `Add \`furniture ${paste.item.category} in ${r.id} …\`${paste.footprint ? ` (${fmt2(paste.footprint.along)} along a wall, ${fmt2(paste.footprint.depth)} deep)` : ""}; ${pasteFailureWhy(ctx, paste.failure, paste.item.category)}.`;
       out.push({
         severity: "warning",
         code: "W_ROOM_MISSING_DEFINING",
@@ -616,7 +616,9 @@ export const labelPieceMissing: LintRule = {
             ? [
                 `Add ${sized.length === 1 ? "it" : "them"}${withBrought} (nothing to import), e.g. ${paste.stmts.map((s) => `\`${s}\``).join(" and ")}.`,
               ]
-            : [`Add \`furniture ${paste.item.category} in ${r.id} …\`; ${pasteFailureWhy(ctx, paste.failure)}.`];
+            : [
+                `Add \`furniture ${paste.item.category} in ${r.id} …\`; ${pasteFailureWhy(ctx, paste.failure, paste.item.category)}.`,
+              ];
       if (unsized.length > 0)
         hints.push(
           `Add ${unsized.join(" and ")}: the catalogue gives ${unsized.length === 1 ? "it" : "them"} no default size.`,

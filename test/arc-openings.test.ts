@@ -5,7 +5,7 @@
  * The bug: a window on an `arc` segment was drawn as straight lines along the tangent at its centre,
  * so its jambs stood off the curve by about `hw² / 2R` (170 mm for a 1600 mm window on a 1900 mm
  * bay, more than half the 250 mm wall) and a door's leaf hung off the jamb by the same. Now every
- * line along the wall is a concentric arc, every jamb radial and on the joinery's own cut
+ * line along the wall is a concentric arc, every window jamb radial and on the joinery's own cut
  * (`arcOpeningSpan`, the span `openingCut` severs), and a door's leaf is DRAWN hinged on a jamb of the
  * cut. Card ARC1b moved the model onto the same jambs: the swing lint, the symmetry facts, `repair()`
  * and the 3D package read (`doorSwing`/`doorLeaves`) IS the drawn leaf. The annotation passes still
@@ -25,7 +25,17 @@ import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { beforeWindowCovers } from "./helpers/dxf-projection.js";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, doorLeaves, doorSwing, lint, renderAscii, resolvePlan, toDxf } from "../src/index.js";
+import {
+  applyFixes,
+  compile,
+  describe,
+  doorLeaves,
+  doorSwing,
+  lint,
+  renderAscii,
+  resolvePlan,
+  toDxf,
+} from "../src/index.js";
 import { clearResolveCache, type RDoor, type ROpening, type RWall, type RWindow } from "../src/ir.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
@@ -325,12 +335,209 @@ suite("the annotation passes read main's footprint of a curved opening (card ARC
 });
 
 suite("a door on a curve hangs on the cut's jambs, drawn and measured alike (cards ARC-W1, ARC1b)", () => {
+  for (const [kind, radius, thickness, width, station, leaves] of [
+    ["door", 2900, 300, 900, 2000, 1],
+    ["door", 5000, 100, 900, 2000, 1],
+    ["door double", 2100, 300, 1400, 2000, 2],
+    ["door", 2900, 300, 900, 500, 1],
+    ["opening", 3000, 1200, 1400, 2000, 0],
+    ["opening", 4500, 300, 1500, 2000, 0],
+  ] as const) {
+    it(`${kind} R${radius} at ${station} has the written width on both faces and across its leaves`, () => {
+      const src = drum(`  ${kind} on drum at ${station} width ${width}`, "", thickness, radius);
+      const ir = resolvePlan(src).ir!;
+      const wall = ir.walls[0]!;
+      const cut = openingCut(wall, wall.openings[0]!, new PointInterner())!;
+      const faces = cut.flatMap((e) => (e.t === "arc" ? [e.arc] : []));
+      expect(faces).toHaveLength(2);
+      for (const face of faces) expect(dist(face.a, face.b)).toBeCloseTo(width, 5);
+      const swings = ir.elements.flatMap((e) => (e.kind === "door" ? doorLeaves(e) : []));
+      expect(swings).toHaveLength(leaves);
+      for (const leaf of swings) expect(leaf.radius).toBeCloseTo(width / leaves, 6);
+    });
+  }
+
+  it("retains the single-arc window SVG and DXF bytes from c46b0d14a", () => {
+    const out = compile(
+      'plan "P" { units mm grid 0 wall id=w exterior thickness 300 { (-2900,0) arc (0,-2900) radius 2900 cw }  window id=g on w at 2000 width 1200 }',
+    );
+    expect(out.errors).toEqual([]);
+    // RM9.641 omits the window mask and keeps precise ARC angles. Check the
+    // live writer against INT-3 (69f8900c3) as well as the historical pair.
+    expect(sha256(toDxf(out.scene!))).toBe("7d4fbb6940ee7fe8081ad01861fed690d8c8781f118a3bf34e25b63b05a159f7");
+    expect(sha256(out.svg + beforeWindowCovers(out.scene!, toDxf))).toBe(
+      "d96037487844aa947a62320bff00abb6dc03c50098147dab2125e14a69fc6afb",
+    );
+  });
+
+  it("uses the standing wall for both the jambs and the width limit", () => {
+    const bow = "(-2900,0) arc (0,-2900) radius 2900 cw";
+    const line = "(-2900,2000) (-2900,-2000)";
+    const replaced = (old: string, now: string, width: number) => `plan "t" { units mm grid 0
+wall id=old exterior thickness 300 status demolish { ${old} }
+wall id=now exterior thickness 400 status new { ${now} }
+door id=d at (-2900,0) width ${width} }`;
+    for (const [old, now, width] of [
+      [line, bow, 900],
+      [bow, bow, 900],
+      [bow, line, 5600],
+    ] as const) {
+      const ir = resolvePlan(replaced(old, now, width)).ir!;
+      const door = ir.elements.find((e) => e.kind === "door") as RDoor;
+      if (width === 5600) {
+        const oldWall = ir.drawn!.walls.find((w) => w.id === "old")!;
+        expect(oldWall.openings[0]!.jambs).toBe("radial");
+        expect(openingCut(oldWall, oldWall.openings[0]!, new PointInterner())).not.toBeNull();
+      }
+      expect(door.host?.wallId).toBe("now");
+      expect(door.jambs).toBe(now === bow ? "parallel" : undefined);
+      expect(ir.walls[0]!.openings).toHaveLength(1);
+      expect(ir.walls[0]!.openings[0]!.jambs).toBe(door.jambs);
+    }
+    for (const [now, w] of [
+      [bow, 5450],
+      ["(-2900,0) arc (-1900,-1000) radius 1000 cw", 1700],
+    ] as const) {
+      const d = compile(replaced(bow, now, w)).diagnostics.find((d) => d.code === "E_ARC_DOORWAY_WIDTH");
+      expect(d?.message).toContain('"d"');
+      expect(d?.span).toBeDefined();
+    }
+  });
+
+  it("offers no nearer station for a chord wider than the inner diameter", () => {
+    const src =
+      'plan "P" { units mm grid 0 wall id=w exterior thickness 200 { (0,1000) arc (1000,0) radius 1000 cw major } opening id=o on w at 120% width 1900 }';
+    const range = compile(src).diagnostics.find((d) => d.code === "E_ATTACH_POS_RANGE")!;
+    expect(range.fixes ?? []).toEqual([]);
+    const valid = src.replace("1900", "1600");
+    const fix = compile(valid).diagnostics.find((d) => d.code === range.code)!.fixes!;
+    expect(compile(applyFixes(valid, fix).output).errors).toEqual([]);
+  });
+
+  it("offers a pair only when its new chord fits the inner radius and the run", () => {
+    const plan = (r: number, t: number, at: string) =>
+      `plan "P" { units mm grid 0 wall id=w exterior thickness ${t} { (0,0) arc (${2 * r},0) radius ${r} cw } door on w at ${at} width 1300 }`;
+    const hint = (s: string) =>
+      lint(s)
+        .find((d) => d.code === "W_LEAF_TOO_WIDE")!
+        .hints!.join(" ");
+    for (const s of [plan(800, 200, "50%"), plan(1000, 300, "1050")]) {
+      const h = hint(s);
+      expect(h).not.toMatch(/double|sliding|bifold/);
+      const narrower = s.replace("1300", h.match(/to (\d+) mm or less/)![1]!);
+      expect(compile(narrower).errors).toEqual([]);
+      expect(lint(narrower).map((d) => d.code)).not.toContain("W_LEAF_TOO_WIDE");
+    }
+    const s = plan(1000, 300, "50%");
+    const width = hint(s).match(/door double … width (\d+)/)![1]!;
+    expect(width).toBe("1520");
+    const fixed = s.replace("door on", "door double on").replace("1300", width);
+    expect(compile(fixed).errors).toEqual([]);
+    expect(lint(fixed).map((d) => d.code)).not.toContain("W_LEAF_TOO_WIDE");
+  });
+
+  it("finds a 93 mm pier at the narrow face and rechecks each suggested station", () => {
+    const s =
+      'plan "P" { units mm grid 0 wall id=w exterior thickness 300 { (-1000,0) arc (1000,0) radius 1000 cw } door id=a on w at 900 width 600 door id=b on w at 1731 width 600 }';
+    const d = lint(s).find((d) => d.code === "W_OPENING_OVERLAP")!;
+    expect(d.message).toContain("93 mm pier");
+    expect(d.message).toContain("wall centreline");
+    const moves = d.hints!.filter((h) => h.includes("on w at "));
+    expect(moves.length).toBeGreaterThan(0);
+    for (const hint of moves) {
+      const fixed = s.replace(
+        hint.startsWith("Move this") ? "on w at 1731" : "on w at 900",
+        hint.match(/on w at [0-9.]+/)![0],
+      );
+      expect(compile(fixed).errors).toEqual([]);
+      expect(lint(fixed).map((d) => d.code)).not.toContain(d.code);
+    }
+  });
+
+  it("the suggested attachment clears the corner and the suggested width clears the end", () => {
+    const body =
+      'plan "P" { units mm grid 0 wall id=w exterior thickness 300 { (-2900,0) arc (0,-2900) radius 2900 cw } ';
+    const bad = body + "wall partition thickness 100 { (0,-2900) (0,0) } door id=d on w at 120% width 900 }";
+    const d = compile(bad).diagnostics.find((d) => d.code === "E_ATTACH_POS_RANGE")!;
+    const fixed = applyFixes(bad, d.fixes!).output;
+    expect(compile(fixed).errors).toEqual([]);
+    expect(lint(fixed).map((d) => d.code)).not.toContain("W_DOOR_NEAR_CORNER");
+    const free = body + "door id=d on w at 400 width 900 }";
+    const warn = lint(free).find((d) => d.code === "W_OPENING_PAST_WALL_END")!;
+    const width = warn.hints!.join(" ").match(/use width ([0-9.]+)/)![1]!;
+    const narrower = free.replace("width 900", `width ${width}`);
+    expect(compile(narrower).errors).toEqual([]);
+    expect(lint(narrower).map((d) => d.code)).not.toContain(warn.code);
+  });
+
+  it("measures the corner and the meeting partition at the inner face", () => {
+    const codes = (kind: string, at: number) =>
+      lint(`plan "Corner" {
+  units mm
+  grid 0
+  wall id=w exterior thickness 300 { (-2900,0) arc (0,-2900) radius 2900 cw }
+  wall partition thickness 100 { (-2900,0) (0,0) }
+  ${kind} on w at ${at} width 900
+}`);
+    const corner = codes("door", 750).find((d) => d.code === "W_DOOR_NEAR_CORNER");
+    expect(corner?.message).toContain("259 mm");
+    expect(corner?.hints?.[0]).toContain("44 mm");
+    expect(codes("door", 794).some((d) => d.code === "W_DOOR_NEAR_CORNER")).toBe(false);
+    expect(codes("opening", 660).some((d) => d.code === "W_OPENING_AT_JUNCTION")).toBe(true);
+    expect(codes("opening", 660).find((d) => d.code === "W_OPENING_AT_JUNCTION")?.hints?.[0]).toContain("on w at 688");
+    expect(codes("opening", 688).some((d) => d.code === "W_OPENING_AT_JUNCTION")).toBe(false);
+  });
+
+  it("a partition stopping in the outer half can leave a short nib without entering the opening", () => {
+    const s =
+      'plan "P" { units mm grid 0 wall id=w exterior thickness 300 { (-2900,0) arc (0,-2900) radius 2900 cw } wall id=p partition thickness 100 { (-3000,0) (-4200,0) } opening id=d on w at 520 width 900 }';
+    expect(compile(s).errors).toEqual([]);
+    const warning = (src: string) => lint(src).find((d) => d.code === "W_OPENING_AT_JUNCTION")?.message;
+    expect(warning(s)).toContain("27 mm from the face");
+    expect(warning(s.replace("at 520", "at 480"))).toContain("stands inside its span");
+  });
+
+  it("detects overlap on the narrow face and clears it after increasing separation", () => {
+    const overlaps = (gap: number) =>
+      lint(
+        drum(`  door on drum at 1000 width 900\n  door on drum at ${1000 + gap} width 900`, "", 300, 2900).replace(
+          "grid 50",
+          "grid 0",
+        ),
+      ).filter((d) => d.code === "W_OPENING_OVERLAP");
+    expect(overlaps(930)[0]?.message).toContain("22 mm");
+    expect(overlaps(1500)).toEqual([]);
+  });
+
+  it("DXF rebuilds two parallel jambs from the serialized scene walls", () => {
+    const src =
+      'plan "P" {\n units mm\n grid 0\n wall id=w exterior thickness 200 { (-1000,0) arc (1000,0) radius 1000 cw }\n door on w at 50% width 900\n}';
+    const scene = compile(src).scene!;
+    expect(scene.walls![0]!.openings![0]!.jambs).toBe("parallel");
+    const dxf = toDxf(JSON.parse(JSON.stringify(scene)));
+    for (const x of [-450, 450])
+      expect(dxf).toMatch(new RegExp(`A-WALL-EXTR\n100\nAcDbLine\n10\n${x}\n20\n[^\n]+\n11\n${x}\n`));
+  });
+
   const cutJambs = (src: string, id: string): { door: RDoor; mids: Point[]; arc: Arc } => {
     const els = resolvePlan(src).ir!.elements;
     const door = els.find((e): e is RDoor => e.kind === "door" && e.id === id)!;
     const wall = els.find((e): e is RWall => e.kind === "wall" && e.id === door.host!.wallId)!;
-    const cut = openingCut(wall, { at: door.at, width: door.width }, new PointInterner())!;
-    const mids = cut.flatMap((e) => (e.t === "line" ? [{ x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }] : []));
+    const cut = openingCut(wall, door, new PointInterner())!;
+    const arc = door.host!.arc!;
+    const mids = cut.flatMap((e) => {
+      if (e.t !== "line") return [];
+      // Intersect the jamb segment with the centreline independently of the door drawing.
+      const dx = e.b.x - e.a.x,
+        dy = e.b.y - e.a.y;
+      const len = Math.hypot(dx, dy);
+      const x = e.a.x - arc.center.x,
+        y = e.a.y - arc.center.y;
+      const foot = -(dx * x + dy * y) / len;
+      const delta = Math.sqrt(arc.r ** 2 - ((dx * y - dy * x) / len) ** 2);
+      const u = [foot - delta, foot + delta].find((v) => v >= 0 && v <= len)! / len;
+      return [{ x: e.a.x + u * dx, y: e.a.y + u * dy }];
+    });
     return { door, mids, arc: door.host!.arc! };
   };
   /** The drawn swings: each `arc` on the doors layer, centred on its hinge, from the leaf's tip to the far jamb. */
@@ -373,7 +580,7 @@ suite("a door on a curve hangs on the cut's jambs, drawn and measured alike (car
       const s = door.hinge === "left" ? -1 : 1;
       const tangentHinge = { x: door.at.x + d.x * s * (door.width / 2), y: door.at.y + d.y * s * (door.width / 2) };
       expect(dist(leaf!.hinge, tangentHinge)).toBeGreaterThan(1);
-      expect(leaf!.radius).toBeLessThan(door.width);
+      expect(leaf!.radius).toBeCloseTo(door.width, 8);
     });
   }
 
@@ -394,13 +601,21 @@ suite("a door on a curve hangs on the cut's jambs, drawn and measured alike (car
     expect(Math.abs(u.x * v.y - u.y * v.x) / Math.hypot(u.x, u.y)).toBeLessThan(EPS);
   });
 
-  it("a door wider than its span can close draws the model's leaf, never a degenerate one", () => {
-    // 3000 mm on a 400 mm drum: the span's half-angle caps at π and the jambs meet.
-    const src = drum("  door id=d on drum at 20% width 3000", "", 250, 400);
-    const swings = drawnSwings(src);
-    expect(swings.length).toBeGreaterThan(0);
-    for (const sw of swings) expect(sw.r).toBeGreaterThan(1);
-  });
+  for (const kind of ["door", "opening"]) {
+    it(`${kind} must cross the inner circle, even at the last millimetre`, () => {
+      const plan = (w: number) =>
+        drum(`  ${kind} on drum at 20% width ${w}`, "", 200, 1000).replace("grid 50", "grid 0");
+      for (const width of [1800, 1801]) {
+        const d = compile(plan(width)).diagnostics.find((d) => d.code === "E_ARC_DOORWAY_WIDTH");
+        expect(d?.span).toBeDefined();
+        expect(d?.message).toContain("width 1799");
+        const fixed = applyFixes(plan(width), d!.fixes!).output;
+        expect(fixed).toBe(plan(1799));
+        expect(compile(fixed).errors).toEqual([]);
+      }
+      expect(compile(plan(1799)).errors).toEqual([]);
+    });
+  }
 
   it("the door's and the cased opening's covers are the cut's sector, concentric", () => {
     const src = drum("  door id=d1 on drum at 10% width 1000\n  opening id=o1 on drum at 40% width 1200");
@@ -501,7 +716,7 @@ suite("ARC1b moves a symmetry fact's numbers, never its group, axis or elements 
       axis: "x",
       elements: MIR,
       wasCentre: { x: 1300, y: 1004.9855 },
-      centre: { x: 1300, y: 1045.0104 },
+      centre: { x: 1300, y: 1040.9437 },
     },
     {
       R: 1300,
@@ -553,7 +768,8 @@ suite("Ruling B: the thickness figures read the tangent leaves too (review round
 `;
   it("its SVG is the pinned one, byte for byte", () => {
     expect(sha256(compile(CE1, { noCache: true }).svg)).toBe(
-      "15d02725c05de0d8e20456c2321c04a53c2cd2d6cfdfc3971f908aa181875c3b", // RM9.621: the wall-thickness figures leave the floor for one line of words (was ef5dd608). RM9.520: the door on the bay moves onto its arc, and the "250" figure with it (was ed30c818). net room stamps and basis note (was 601e400c); SR7.38 review M1 (was 94d5368d, the plan without its north window): main's SVG of this plan
+      // RM9.630: parallel jambs on curved doorways (was 15d02725).
+      "f028ca3f1e04073fefe3da9ba91a0b4e0d7ef8ab01260abc44dea91d4cfb642d", // RM9.621: the wall-thickness figures leave the floor for one line of words (was ef5dd608). RM9.520: the door on the bay moves onto its arc, and the "250" figure with it (was ed30c818). net room stamps and basis note (was 601e400c); SR7.38 review M1 (was 94d5368d, the plan without its north window): main's SVG of this plan
     );
   });
 

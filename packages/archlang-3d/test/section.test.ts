@@ -967,13 +967,15 @@ describe("T4: the rays find each planted fault", () => {
  * same points (`wallOwnership`).
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
-  ["aquarium", "924e6fd656528d8d7fb9fb97732bc4181809ff05d769eccd596d655ba7d41c3b"],
+  // RM9.630: parallel jambs on curved doorways (was 924e6fd6).
+  ["aquarium", "7550d1270092e96acfcdfc87600bb07c291c311b70675f80a309d6dbdd209d49"],
   ["gable-cottage", "8d402cd37bada8670d8c434d3dd7c4e21187f4b788940b4bb3c15e50e65cbb36"],
   ["garden-house", "fcf7a3860c25eebb4a4c8d0fc5d187d3b2d1469509c82d8e1ec9b7bf711640c3"],
   ["haus_winders", "0bcf3e08ffd458688687ada2b8587ac3668acc46b5c34a45f58b7d703a4201a4"],
   ["hillside-villa", "d9219d9e4527ed0968333fd54b0305d52c097c32d1ac0bbb435f2f0f77ec80ca"],
   ["laneway-house", "32098aa8847ef5eec5b724cfecb29d69e0e077746709a3cf56c607a4ecd4393a"],
-  ["s5-door-on-arc", "279b89fde4f80dfa0a720ab83c0205f1859ffb848a8cad7ade8488fff9cb8c36"],
+  // RM9.630: parallel jambs on curved doorways (was 279b89fd).
+  ["s5-door-on-arc", "236099ec65827b22895cf2b153c4ae8cdda933d0e94046661aa866d34b5bf0ce"],
   ["mono-canopy", "26b29545c8c4739f1c94abf0d7251847d3b6ec39e80c134be9c0d29fea0ccc2f"],
   ["two-storey", "2178e5eb07c7984f165d9566083436a2d2095865247b4cbedd0ed0215626696a"],
   ["veranda", "77a553e0a1d68d277b5b21070cb6de100f2ec0fef56a50920111c8c3c8e75dab"],

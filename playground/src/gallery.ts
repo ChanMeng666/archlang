@@ -25,6 +25,8 @@ export interface Gallery {
    * example (a shared link, a draft, an edit), and the trigger shows `neutral` instead.
    */
   setCurrent(label: string | null, neutral?: string): void;
+  /** The current card, or the trigger's wording when no card is marked. */
+  readonly current: { label: string | null; neutral: string };
   /** Add the playground-only samples' group after the examples (once; a second call does nothing). */
   addSamples(group: string, labels: readonly string[]): void;
   /** Build the example cards when the page carries none (the dev server: gen-static has not run). */
@@ -250,6 +252,9 @@ export function mountGallery(root: HTMLDetailsElement, onPick: (label: string) =
   let lastNeutral = "Edited plan";
 
   const gallery: Gallery = {
+    get current() {
+      return { label: lastLabel, neutral: lastNeutral };
+    },
     setCurrent(label, neutral = "Edited plan") {
       lastLabel = label;
       lastNeutral = neutral;
