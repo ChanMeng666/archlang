@@ -1,5 +1,6 @@
 /** Cases: writes the arc on the point it arrives at, and the paper beside the scale; comes back byte for byte, `bbox_outer` and `sheet` included; does the same thr… */
 
+import Ajv2020 from "ajv/dist/2020.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { describe as group, expect, it } from "vitest";
@@ -181,9 +182,127 @@ group("an arc carries its clause", () => {
 });
 
 group("the sheet", () => {
+  const valid = new Ajv2020({ strict: false }).compile(PLAN_JSON_SCHEMA);
+  const sheet = {
+    plan: "p",
+    paper: { size: "A4" },
+    rooms: [{ id: "r", x: 0, y: 0, width: 4000, height: 3000 }],
+    walls: [],
+    openings: [],
+    furniture: [],
+  };
+
+  it.each([
+    ["1:50", 50],
+    ["1:50.5", 50.5],
+    ["1.5:75", 50],
+    ["1.5:75.75", 50.5],
+  ] as const)("keeps an authored scale %s on paper", (scale, denominator) => {
+    const doc = { ...sheet, scale };
+    expect(valid(doc)).toBe(scale === "1:50");
+    const { source, diagnostics } = planFromJson(doc);
+    expect(diagnostics).toEqual([]);
+    expect(source).toContain(`  scale ${scale}\n`);
+    expect(describePlan(source!).sheet).toMatchObject({ scale_denominator: denominator, scale_auto: false });
+    const direct = plan(`paper A4\n  scale ${scale}\n  room id=r at (0,0) size 4000x3000`);
+    const trip = roundTrip(direct);
+    expect(trip.doc.scale).toBe(`1:${denominator}`);
+    expect(valid(trip.doc)).toBe(Number.isInteger(denominator));
+    expect(compile(source!).svg).toBe(compile(direct).svg);
+  });
+
+  it("applies the A4 drawing limit to a fractional scale instead of silently auto-fitting", () => {
+    // A4's long edge is 297 mm. The sheet can be at most 112977 times as long in model space.
+    for (const denominator of [112976.5, 112977.5]) {
+      const doc = { ...sheet, scale: `1:${denominator}` };
+      expect(valid(doc)).toBe(false);
+      const { source, diagnostics } = planFromJson(doc);
+      expect(diagnostics).toEqual([]);
+      const drawn = compile(source!);
+      if (denominator < 112977) {
+        expect(drawn.svg).toContain("<svg");
+        expect(describePlan(source!).sheet).toMatchObject({ scale_denominator: denominator, scale_auto: false });
+      } else {
+        expect(drawn.diagnostics.map((d) => d.code)).toContain("E_OUT_OF_RANGE");
+      }
+    }
+  });
+
+  it.each(["1/50", "1:50.", "1:2:3", "1:50\nroom", 50])("refuses scale %j before emission", (scale) => {
+    const doc = { ...sheet, scale };
+    expect(valid(doc)).toBe(false);
+    const r = planJsonToArch(doc);
+    expect(r.source).toBeUndefined();
+    expect(r.diagnostics).toMatchObject([
+      { code: "E_JSON_SCHEMA", message: expect.stringMatching(/^plan JSON \/scale:/) },
+    ]);
+  });
+
+  it("leaves a zero ratio on an unsheeted drawing and reports auto-fit on paper", () => {
+    const { paper: _paper, ...plain } = sheet;
+    for (const scale of ["0:50", "1:0"]) {
+      const annotation = { ...plain, scale };
+      expect(valid(annotation)).toBe(true);
+      const bare = planFromJson(annotation);
+      expect(bare.diagnostics).toEqual([]);
+      expect(bare.source).toContain(`  scale ${scale}\n`);
+      expect(compile(bare.source!).svg).toContain("<svg");
+      const doc = { ...sheet, scale };
+      expect(valid(doc)).toBe(true);
+      const { source, diagnostics } = planFromJson(doc);
+      expect(diagnostics).toEqual([
+        {
+          code: "W_JSON_IGNORED_FIELD",
+          severity: "warning",
+          message: expect.stringMatching(/^plan JSON \/scale: .*zero.*positive ratio/),
+        },
+      ]);
+      expect(source).not.toMatch(/^\s*scale /m);
+      expect(describePlan(source!).sheet?.scale_auto).toBe(true);
+      const omitted = planFromJson(sheet);
+      expect(omitted.diagnostics).toEqual([]);
+      expect(compile(source!).svg).toBe(compile(omitted.source!).svg);
+    }
+  });
+
+  it("omits a null scale and never reads the reported ratio on an auto-fitted sheet", () => {
+    const base = planFromJson(sheet).source;
+    for (const scale of [null, "1:0", "1:75", "1/50", 50, "1:2\nroom", {}]) {
+      const doc = { ...sheet, scale, paper: { ...sheet.paper, scale_auto: true } };
+      expect(valid(doc)).toBe(scale === "1:0" || scale === "1:75");
+      const back = planFromJson(doc);
+      expect(back.diagnostics).toEqual([]);
+      expect(back.source).toBe(base);
+    }
+    const plain = { ...sheet, scale: null, paper: { size: "A4", scale_auto: null } };
+    expect(valid(plain)).toBe(false);
+    expect(planFromJson(plain)).toEqual(planFromJson(sheet));
+  });
+
+  it("reads back exported edge cases, including zero annotations and fractional sheet scales", () => {
+    const room = 'room id=r at (0,0) size 4000x3000 label "客厅"';
+    for (const [head, scale, accepted] of [
+      ["scale 1:0", "1:0", true],
+      ["scale 0:50", "0:50", true],
+      ["scale 1.5:75", "1.5:75", false],
+      ["paper A4\n  scale 1:50.5", "1:50.5", false],
+      ["paper A4\n  scale 1:50.123456", "1:50.1235", false],
+      ["paper A4\n  scale 1:0", "1:50", true],
+    ] as const) {
+      const original = plan(`${head}\n  ${room}`);
+      const { json } = planToJson(original);
+      expect(json?.scale).toBe(scale);
+      expect(valid(json)).toBe(accepted);
+      const back = planFromJson(json);
+      expect(back.diagnostics).toEqual([]);
+      expect(compile(back.source!).svg).toContain("<svg");
+    }
+  });
+
   it.each(["paper A3 portrait", "paper A1 landscape", "paper A0"])("%s, no scale: auto-fitted both ways", (line) => {
     const source = plan(`${line}\n  wall id=w exterior thickness 200 { (0,0) (9000,0) }`);
     const { doc, back } = roundTrip(source);
+    expect(valid(doc)).toBe(true);
     expect(doc.paper?.scale_auto).toBe(true);
     // The document reports the fit, and the way back fits again rather than writing it down.
     expect(doc.scale).toBe(describePlan(source).scale);
@@ -227,6 +346,32 @@ group("the sheet", () => {
 
 group("what was there before stays", () => {
   const world = makeNodeWorld("examples");
+
+  const valid = new Ajv2020({ strict: false }).compile(PLAN_JSON_SCHEMA);
+  it.each(exampleNames())("reads every exported page of %s, checking the documented import gap", (name) => {
+    const out = planToJson(readFileSync(`examples/${name}`, "utf8"), { world });
+    const docs = out.pages?.map((page) => page.json) ?? [out.json];
+    expect(docs.length).toBeGreaterThan(0);
+    for (const doc of docs) {
+      expect(doc).toBeDefined();
+      expect(valid(doc)).toBe(true);
+      const back = planFromJson(doc);
+      expect(back.diagnostics.map((d) => d.code)).not.toContain("W_JSON_IGNORED_FIELD");
+      const errors = back.diagnostics.filter((d) => d.severity === "error");
+      if (name === "museum-wings.arch") {
+        // test/tables/plan-json-gaps.ts: imported placements flatten into dotted declarations.
+        expect(back.source).toBeUndefined();
+        expect(errors[0]).toMatchObject({
+          code: "E_JSON_SCHEMA",
+          message: expect.stringMatching(/\/rooms\/0\/id: .*dotted/),
+        });
+      } else {
+        expect(errors).toEqual([]);
+        expect(back.ast).toBeDefined();
+        expect(compile(back.source!).svg).toContain("<svg");
+      }
+    }
+  });
 
   it("no document gains a key unless the plan has an arc or a paper", () => {
     for (const name of exampleNames()) {

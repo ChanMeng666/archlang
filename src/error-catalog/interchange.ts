@@ -35,6 +35,13 @@ export const INTERCHANGE_ENTRIES = defineEntries({
     '{ "rooms": [ { "x": 0, "y": 0, "width": 4000, "height": 3000, "name": "Kitchen" } ] }   # warning at /rooms/0/name: did you mean `label`?',
     '{ "rooms": [ { "x": 0, "y": 0, "width": 4000, "height": 3000, "label": "Kitchen" } ] }',
   ),
+  W_JSON_IGNORED_FIELD: w(
+    "A recognized Plan JSON field has no effect on this row.",
+    "The field has the right type, but the drawing does not use it. A single furniture dimension cannot set a size. A window or cased opening does not use door fields. A placement or facing target can determine a fixture's turn. A zero scale on paper leaves the sheet to fit automatically. Each warning names the first JSON path for that reason and counts further occurrences.",
+    "Remove the field at the reported path or follow the message to make it apply. For example, supply both furniture dimensions to override the catalogue size.",
+    '{ "furniture": [ { "category": "bed", "x": 0, "y": 0, "width": 1200 } ] }   # warning at /furniture/0/width: missing height',
+    '{ "furniture": [ { "category": "bed", "x": 0, "y": 0, "width": 1200, "height": 2000 } ] }',
+  ),
   W_JSON_RENAMED_ID: w(
     "Plan JSON declares one id on more than one row; each row but one was renamed.",
     "A plan declares an id once, whatever kind of element holds it, so a document passed to `planFromJson` (`compile --from-json`, the MCP `compile` tool's `plan_json`) whose rows repeat an id would be written as source that does not compile (`E_DUP_ID`). A recogniser that names rooms by their type does this: two bedrooms both come out as `MasterRoom`. The first room that declares the id keeps it, because a room is what a reference names (a door's `relation`, a fixture's `room`); where no room declares it, the first row does, in the order the source is written (walls, rooms, `outdoor`, openings, furniture, columns, fences). Each other row takes the first free name of `<id>_2`, `<id>_3`, …, skipping any the plan itself gives a row that writes no id (`room_2`), and one warning lists every rename with its JSON path. The root and each component body are separate frames. A reference to the id still means the row that keeps it. Where a wall is renamed and no wall keeps the id, a reference that can only name a wall (an opening's `wall` or `on.wall`, a fixture's `against_wall`) is rewritten to the wall's new name, from the root into a component's body too (`x.k`), and the warning lists those paths; a category word such as `exterior` is left as it is. Raised by `planFromJson()`, never by `compile()`.",

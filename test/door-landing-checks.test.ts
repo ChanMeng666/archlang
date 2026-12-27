@@ -274,3 +274,54 @@ suite("the head of a door on a stair landing under a sloped roof", () => {
     expect(count(under("eaves 3000", ""), ROOF)).toBe(0);
   });
 });
+
+suite("the last stop of a stair with a landing door (RM9.645)", () => {
+  const wall = "wall id=m exterior thickness 200 { (-500,-100) (1500,-100) }";
+  const leaf = "door at (500,-100) width 800 wall m on s.landing";
+  const host = `${wall}\n    ${leaf}`;
+  const stop = (dir: string) => `stair id=s dir ${dir} width 1000 {
+      flight at (0,1000) size 1000x1680
+      landing at (0,0) size 1000x1000
+      flight at (1000,0) size 1680x1000
+    }`;
+  const plan = (upper: string, lower = "", next = "") => `plan "Last" {
+  height 2800
+  level 0 {
+    ${stop("up")}
+    ${lower}
+  }
+  level 1 {
+    ${stop("up")}
+    ${upper}
+  }
+  ${next}
+}`;
+  const hints = (src: string) => {
+    const ds = found(src, "W_STAIR_DIR_MISMATCH");
+    expect(ds).toHaveLength(1);
+    return ds[0]!.hints!;
+  };
+  it("explains both the move to the rising stop and the alternative of another stop", () => {
+    const src = plan(host);
+    const [end, climb] = hints(src);
+    expect(end).toContain("move each door on its landing to the storey the climb starts from (level 0)");
+    expect(end).toContain("host wall");
+    expect(end).toContain("write `dir down` on `s` on level 1");
+    expect(climb).toContain("a `level` above");
+    const down = (s: string) => s.replace(`level 1 {\n    ${stop("up")}`, `level 1 {\n    ${stop("down")}`);
+    expect(compile(down(src)).diagnostics.map((d) => d.code)).toContain("E_DOOR_LANDING");
+    const moved = down(plan("", host));
+    const continued = plan(host, "", `level 2 { ${stop("down")} }`);
+    for (const fixed of [moved, continued]) {
+      expect(compile(fixed).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      expect(lint(fixed)).toEqual([]);
+    }
+    expect(describe(moved).levels![0]!.doors[0]!.level).toBe(1400);
+  });
+
+  it("keeps the exact hint when only the lower stop has a door", () => {
+    const original = "Is it `dir down` here? Write `dir down` on `s` on level 1 if the stair ends on this storey.";
+    expect(hints(plan(""))[0]).toBe(original);
+    expect(hints(plan("", host))[0]).toBe(original);
+  });
+});

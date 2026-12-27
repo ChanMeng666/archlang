@@ -72,7 +72,7 @@ import {
   resolveOpeningHeights,
 } from "../datum.js";
 import { idAfterKind, isClause, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
-import { noteSnap, noteSquare } from "../ir/silent-accepts.js";
+import { notePointSnap, noteSnapLength, noteSquare, parseSnapLength } from "../ir/silent-accepts.js";
 import { fmtMessage, MODEL_RANGE_MM } from "../num-format.js";
 import { landingClause, landingNote, settleLanding } from "./door-landing.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
@@ -504,7 +504,7 @@ export const door: ElementDef = {
         required: true,
         read(keep) {
           ctx.next();
-          const v = ctx.parseExpr();
+          const v = parseSnapLength(ctx);
           if (!keep) return;
           width = v;
           before();
@@ -657,6 +657,7 @@ export const door: ElementDef = {
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Door "${id}"`, "a door's width", n.width, wv, n.span);
     const width = ctx.snap(wv) || wv;
+    noteSnapLength(ctx, "Door", n.width, wv, width, n.span);
     if (width <= 0) {
       ctx.diag({
         severity: "error",
@@ -677,7 +678,7 @@ export const door: ElementDef = {
     } else {
       const written = ctx.evalPt(n.at!);
       at = ctx.snapPt(written);
-      noteSnap(ctx, `Door "${id}"`, "at", [written.x, written.y], [at.x, at.y], n.atSpan ?? n.span, true);
+      notePointSnap(ctx, "Door", "at", written, at, n.atSpan ?? n.span);
       host = ctx.hostSegment(at, n.wall);
       if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
         const note = nearestWallNote(at, ctx.walls, ctx.sameFile);

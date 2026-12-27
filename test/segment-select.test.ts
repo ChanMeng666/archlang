@@ -301,6 +301,7 @@ suite("parse", () => {
     const f = (json!.furniture ?? []).find((x) => x.id === "a")!;
     expect(f.segment).toBe(0);
     expect(f.segment_select).toBe("north");
+    expect(json!.furniture[4]).toMatchObject({ id: "e", rotate: 180 });
     const back = planJsonToArch(json);
     expect(back.diagnostics).toEqual([]);
     expect(back.source).toContain("segment north");

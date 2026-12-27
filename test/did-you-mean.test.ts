@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { applyFixes, compile } from "../src/index.js";
 import type { Diagnostic } from "../src/diagnostics.js";
-import { spelling } from "../src/expr.js";
+import { closest, type Env, MAX_EVAL_STEPS, spelling, withStepMeter } from "../src/expr.js";
 import { KEYWORDS, STATEMENT_STARTS } from "../src/grammar/tokens.js";
 import { USE_KINDS } from "../src/ast.js";
 import { makeVirtualWorld } from "../src/world.js";
@@ -38,6 +38,58 @@ const ROOMS = [
 ];
 const MA = "machine-applicable";
 const MI = "maybe-incorrect";
+
+suite("function hints name only callables (RM9.635)", () => {
+  const loop = (expr: string, binding = "") =>
+    plan(binding, `for Width in [2000] { room at (0,0) size ${expr} x 1000 }`);
+
+  it.each([
+    ["1", ["missing"]],
+    ["other", ["missing", "other"]],
+  ] as const)("reports only the binding and argument errors for Width(%s)", (arg, names) => {
+    const src = plan("let Width = missing", `room at (0,0) size Width(${arg}) x 1000`);
+    const ds = compile(src).diagnostics;
+    expect(ds.map((d) => [d.code, src.slice(d.span!.start, d.span!.end)])).toEqual(
+      names.map((name) => ["E_UNKNOWN_REF", name]),
+    );
+  });
+
+  it("does not suggest a loop variable or the very spelling that failed", () => {
+    for (const call of ["Widt(1)", "Width(1)"]) {
+      const ds = compile(loop(call)).diagnostics;
+      expect(ds.map((d) => d.code)).toEqual(["E_UNKNOWN_FN"]);
+      expect(ds[0]!.hints).toBeUndefined();
+      if (call === "Width(1)") expect(ds[0]!.message).toContain("not a function (got number)");
+    }
+    expect(compile(loop("Width")).diagnostics).toEqual([]);
+    const shadowed = compile(loop("rodnd(1)", "let round = 1000")).diagnostics;
+    expect(shadowed.map((d) => [d.code, d.hints])).toEqual([["E_UNKNOWN_FN", undefined]]);
+  });
+
+  it.each([
+    ["Widt", "Widths", "let Widths(n) = n * 1000"],
+    ["rodnd", "round", ""],
+  ])("the suggestion for %s compiles with either argument", (typo, name, binding) => {
+    for (const arg of [1, 2]) {
+      const src = loop(`${typo}(${arg})`, binding);
+      const ds = compile(src).diagnostics;
+      expect(ds.map((d) => d.code)).toEqual(["E_UNKNOWN_FN"]);
+      expect(ds[0]!.hints).toEqual([`did you mean "${name}"?`]);
+      const replacement = ds[0]!.hints![0]!.split('"')[1]!;
+      expect(compile(src.replace(`${typo}(`, `${replacement}(`)).diagnostics).toEqual([]);
+    }
+  });
+
+  it("retains the exact edit-distance budget even for excluded names", () => {
+    const env: Env = new Map();
+    env.set("Width", { t: "num", v: 2000 });
+    env.set("round", { t: "builtin", name: "round" });
+    const remaining = (4 + 1) * (5 + 1) * 2;
+    const search = () => closest("Widt", env);
+    expect(withStepMeter(MAX_EVAL_STEPS - remaining, search)).toEqual({ used: MAX_EVAL_STEPS, value: null });
+    expect(withStepMeter(MAX_EVAL_STEPS - remaining + 1, search)).toHaveProperty("signal");
+  });
+});
 
 /** Each diagnostic carrying a spelling fix, as the text its span and its one edit cover. */
 function spelt(src: string): { code: string; span: string; hint: string | undefined; fix: [string, string, string] }[] {
