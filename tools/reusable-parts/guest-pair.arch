@@ -36,8 +36,8 @@ plan "Guest pair" {
   door id=d_room_b between hall_b and room_b at 3150 from room_b.left width 800 swing into room_b
   door id=d_wash_a between hall_a and wash_a at 550 from wash_a.left width 800 swing into wash_a
   door id=d_wash_b between hall_b and wash_b at 550 from wash_b.left width 800 swing into wash_b
-  window id=w_a on room_a.left at center width 1200
-  window id=w_b on room_b.left at center width 1200
+  window id=w_a on room_a.left at 275 from room_a.top width 250
+  window id=w_b on room_b.left at 275 from room_b.bottom width 250
 
   keep min clear wash_a 1700
   keep min clear wash_b 1700

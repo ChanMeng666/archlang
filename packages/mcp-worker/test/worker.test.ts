@@ -13,6 +13,7 @@ import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
 import { compile, ERROR_CATALOG, toDxf } from "../../../src/index.js";
 import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
 import { INSTRUCTIONS, LINK_DXF_SENTENCE, RESOURCE_DEFS, TOOL_ANNOTATIONS } from "../../mcp/src/tools.js";
+import { runArch } from "../../../test/helpers/cli.js";
 import { sha256 } from "../../../test/helpers/digest.js";
 import { DOCS_WORKER_CONFIG } from "../../../test/helpers/docs-worker.js";
 import { BROKEN_KEEP, connect, guidePlan } from "../../mcp/test/helpers.js";
@@ -147,6 +148,32 @@ describe("hosted MCP over Streamable HTTP", () => {
       expect(t.annotations?.title, t.name).toBe(t.title);
       if (t.name !== "read_me") expect(t.annotations, t.name).toEqual(stdio.get(t.name));
     }
+  });
+
+  it.each([
+    ["parse", 'plan "P" {'],
+    // Joining the keep targets would turn three room ids into a show route setting.
+    [
+      "readback",
+      `plan "P" {
+  room id=r at (0,0) size 5000x5000
+  room id=b at (5000,0) size 5000x5000
+  room id=show at (10000,0) size 5000x5000
+  room id=route at (15000,0) size 5000x5000
+  room id=ped at (20000,0) size 5000x5000
+  keep equal width r b show
+  route ped
+}`,
+    ],
+  ] as const)("fmt forwards the CLI's %s refusal over both transports", async (refusal, source) => {
+    const cli = await runArch(["fmt", "-", "--json"], { input: source });
+    expect(cli.status).toBe(2);
+    const report = JSON.parse(cli.stdout);
+    expect(report).toMatchObject({ ok: false, parsed: false, changed: false, formatted: source, refusal });
+    const params = { name: "fmt", arguments: { source } };
+    const stdio = await connect();
+    expect(toolText(await stdio.callTool(params))).toEqual(report);
+    expect(toolText(await rpc("tools/call", params))).toEqual(report);
   });
 
   it("compile links the viewer: on its definition and on every result", async () => {

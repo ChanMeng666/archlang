@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.7 adds the transform command: its ok and refusal envelopes are new rows",
+  "_reason": "RM9.632 on e7050558f adds refusal to fmt user for parse and readback failures",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "error_kind", "format", "ok"],
@@ -76,7 +76,17 @@
     "complete ok": ["items", "ok"],
     "complete user": ["items", "ok"],
     "fmt ok": ["changed", "formatted", "ok", "output_hash", "parsed", "source_hash"],
-    "fmt user": ["changed", "diagnostics", "error_kind", "formatted", "ok", "output_hash", "parsed", "source_hash"],
+    "fmt user": [
+      "changed",
+      "diagnostics",
+      "error_kind",
+      "formatted",
+      "ok",
+      "output_hash",
+      "parsed",
+      "refusal",
+      "source_hash"
+    ],
     "repair ok": ["changed", "changes", "ok", "output_hash", "source", "source_hash", "unresolved"],
     "repair user": ["changed", "changes", "ok", "output_hash", "source", "source_hash", "unresolved"],
     "fix ok": [

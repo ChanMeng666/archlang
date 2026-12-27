@@ -61,7 +61,8 @@ const writesTheWord = (src: string): boolean => {
 const WRITER_DXF = new Map<string, string>([
   ["examples/accessible.arch", "4a07fa48ed8186ebc6acc0038123fe42eaddaecb220f34a13b67bfe5d5592a25"],
 
-  ["examples/aquarium.arch", "2d2c232ba200916afef564179c85b8b7c297c3a0490fdbbcf1b7bdaaf0c34f49"],
+  // RM9.641 DXF with RM9.630 parallel jambs (was 2d2c232b).
+  ["examples/aquarium.arch", "104295d87a8a3c544f74c3ec025fba56884836542d3386933808d2dbd566c259"],
 
   ["examples/attached.arch", "87db96c9b6bd5309300754500c6f345fd6c5af20403e167ff2d0ce3aa824b08d"],
 
@@ -73,7 +74,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/corner-cafe.arch", "3567b9f4d0b3bbebf7a1adb1a1d8df3cf5e9ca8a95544d703790818eafbcd972"],
 
-  ["examples/courtyard-family.arch", "ace09f300bf24695fd917c0449cd3579b023f26d90a2bd5626e41f60314cfae6"],
+  // RM9.641 DXF with RM9.347 the moved bedroom window (was ace09f30).
+  ["examples/courtyard-family.arch", "99697b65201b803c1cfa0946bad6b060de34cae3a717f494724195f15f3f7316"],
 
   ["examples/courtyard-house.arch", "f930237e12e55dbd897bcad7a221f0def8de68b6e41dfdf3f556b7febb5983c5"],
 
@@ -85,16 +87,19 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/garden-loft.arch", "c33a8483fdc6f2ea87ea8a2296025adc33021d347f2ca2727169462819af60dd"],
 
-  ["examples/hexagon-pavilion.arch", "2ed63973bb5d8f66aa34d9b8bf0614d5aa9d179cba977ca3626c4f8820885422"],
+  // RM9.641 DXF with RM9.630 parallel jambs (was 2ed63973).
+  ["examples/hexagon-pavilion.arch", "6c674bd338d90061c67498bab36f900195754bb4aa83e0c301f9296b8e736d78"],
 
   ["examples/hillside-villa.arch", "882eab9e2a6dcd9360cbc0db5ab7f6660941585d68edc0ecdee06ea894e732bb"],
 
-  ["examples/knob-flat.arch", "0ba889ec84034373dd58f2b94dd33559e25c124288d9073c17a6f60042c2ab27"],
+  // RM9.641 DXF with RM9.347 the moved bedroom window (was 0ba889ec).
+  ["examples/knob-flat.arch", "e8033363a15825989bac5785a295520eb48000720bba9cbedcca552f2c78140f"],
 
   ["examples/laneway-house.arch", "a96ac40e26fe617cc38f21e6dec4b1a039550be9cc118709f73ed3d0da112e0d"],
 
   // RM9.641: live automatic wall thickness (was cce24d5d) — DXF
-  ["examples/library.arch", "489b634f16c810a3f16c3b37f40f747c30b24f8d830948b17aee0a7b5fcb523e"],
+  // RM9.641 DXF with RM9.630 parallel jambs (was 489b634f).
+  ["examples/library.arch", "2adaef0b60fed4a25db6d342a4e7b9cf892c2bfa1d786d7c63a8d26bd4ca3b7e"],
 
   ["examples/materials.arch", "4f9c63d9477a5b7f63a499852bda4e573850096b4398b8cfa4430d42be5b402b"],
 
@@ -118,7 +123,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/showcase/city-apartment.arch", "adc17e462c3229bf187e113f9e6a17d8d9b77c2c394b0884732fc73e7933fc5a"],
 
-  ["examples/showcase/courtyard-home.arch", "666559db5e13c1714a76351c5c88e4454a0aecd79dbda00ad53df6abce71c18d"],
+  // RM9.641 DXF with RM9.630 parallel jambs (was 666559db).
+  ["examples/showcase/courtyard-home.arch", "118161d25473f863323b6b8f24b746c2cd988597ca00b64e6e1b0af8170c34de"],
 
   ["examples/showcase/drafting-sheets.arch", "d35be4754f6ad272c56f95195b732d20c4ba1f616857e5997c81b45786e1df07"],
 
@@ -169,7 +175,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/showcase/kit-of-parts.inline.arch", "5c6af3165fd1373fced94e04ea1a0426e5482888ed0036f7f5e0e2d946b7a32a"],
 
-  ["examples/showcase/library-pavilion.arch", "6d267b84346b704f113f4112cd82f161d96f38dbf428ffa6b8dda84e57e94ec0"],
+  // RM9.641 DXF with RM9.630 parallel jambs (was 6d267b84).
+  ["examples/showcase/library-pavilion.arch", "6d47aed024dfb7ff58f5a4ab55d6342554c6f1b30aa38b20bdb253e3f0c369dd"],
 
   ["examples/showcase/renovation.arch", "03f349c2a6c90e5034f0df6860e11907b228cce5e1fa9f04a7562e5932da5fbf"],
 
