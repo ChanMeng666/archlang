@@ -22,6 +22,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import {
+  compile,
   describe,
   type Diagnostic,
   type DiagnosticOverprintJson,
@@ -31,6 +32,7 @@ import {
   lint,
 } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
+import { noLine } from "./helpers/thickness-line.js";
 
 const OVERLAP = "W_ANNOTATION_OVERLAP";
 const WITNESS_PATH = "test/fixtures/dense-office.arch";
@@ -110,18 +112,38 @@ const GALLEY = `plan "Galley" {
 }`;
 
 suite("a thickness figure over a piece: the report that remains", () => {
+  const advice = "A thickness no chain states is labelled once, on the longest straight wall of that thickness,";
+
   it("names the piece and the room it stands in, and the detail says so", () => {
     const [d, ...rest] = overlaps(GALLEY);
     expect(rest).toEqual([]);
     expect(d!.message).toBe('The wall-thickness figure 300 mm is printed over the counter in "Kitchen".');
-    expect(d!.hints?.[0]).toContain(
-      "Automatic dimensions label each wall thickness once, on the longest straight wall of that thickness,",
-    );
+    expect(d!.hints?.[0]).toContain(advice);
     expect(d!.hints?.[0]).not.toContain("dims auto all");
     expect(diagnosticOverprint(d!)).toEqual({
       subject: { kind: "dim-thickness", room: "r_k", text: "300" },
       over: [{ kind: "symbol", id: "run" }],
     } satisfies DiagnosticOverprintJson);
+  });
+
+  it("under `dims auto walls`, warns only for the thickness no chain states", () => {
+    // All four chains read 300 twice. The free partition meets none of them, and
+    // without room for the thickness line its 150 figure stands on the counter.
+    const walls = noLine(GALLEY.replace("dims auto all", "dims auto walls"));
+    const free = walls.replace(
+      "  room id=",
+      "  wall id=p partition thickness 150 { (500,850) (3500,850) }\n  room id=",
+    );
+    const drawing = compile(free);
+    expect(drawing.errors).toEqual([]);
+    const figures = drawing.scene!.nodes.flatMap((n) => (n.layer === "dims" && n.prim.t === "text" ? [n.prim] : []));
+    expect(figures.filter((t) => t.value === "300")).toHaveLength(8);
+    expect(figures.filter((t) => t.value === "150")).toHaveLength(1);
+    const [d, ...rest] = overlaps(free);
+    expect(rest).toEqual([]);
+    expect(d!.message).toBe('The wall-thickness figure 150 mm is printed over the counter in "Kitchen".');
+    expect(d!.hints?.[0]).toContain(advice);
+    expect(overlaps(walls)).toEqual([]);
   });
 });
 

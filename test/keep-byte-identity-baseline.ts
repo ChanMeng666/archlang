@@ -10,7 +10,10 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.15 on 493105c02 with the approved wording: three radius overlap warnings on two plans now state mm. Restoring the former text reproduces each old digest. Both step counts are unchanged.
+ * Taken: RM9.15 on 493105c02, reason clarified on d93f8df85. Three radius overlap warnings on two plans
+ * replace "that `dims auto overall` draws from the arc's centre" with "mm" after R3000.
+ * Both figures drop ", so the two overprint each other on the drawing".
+ * The leader drops ", so they overprint each other on the drawing". Both step counts are unchanged.
  * Before that: RM9.621, round 3, on the round 2 commit 63e9b422: seven plans whose room name goes back once the thickness figure beside it has left the floor. No step count moved.
  * Before that: RM9.621: the wall-thickness figures leave the floor for one line, on main a647d5ef. The seven moved plans where a name moved too keep their old digests (PR #2498).
  * Before that: RM9.581 (PR #2466), the owner's decision A on the PR: a window's `at` the grid moves is reported (three plans, 64 steps each), and a door hint names only what goes with the other doors' (rerun-row6).
@@ -750,7 +753,10 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
-    // RM9.15: mm in the warning for the radius figure and leader over the label (was b7f201c6).
+    // RM9.15 (was b7f201c6): the figure and leader over the label replace
+    // "that `dims auto overall` draws from the arc's centre" with "mm" after R3000.
+    // The figure drops ", so the two overprint each other on the drawing".
+    // The leader drops ", so they overprint each other on the drawing".
     "7fda7a8e2d26d5bd25c245a8dc795031ecc9cb213775fa7abce30293859e514c",
     68,
   ],
@@ -761,7 +767,9 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-piece.arch",
-    // RM9.15: mm in the warning for the radius figure over the table (was e1382a62).
+    // RM9.15 (was e1382a62): the figure over the table replaces
+    // "that `dims auto overall` draws from the arc's centre" with "mm" after R3000
+    // and drops ", so the two overprint each other on the drawing".
     "8eb1cd7fcc644af08b302d6151d691e96cb9049b1b6fcf0bd205eddeb51dad8b",
     82,
   ],

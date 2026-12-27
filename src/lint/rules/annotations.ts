@@ -985,7 +985,7 @@ export const annotationOverlap: LintRule = {
       const move = moves.length > 0 ? `${moves[0]![0]!.toUpperCase()}${listOf(moves).slice(1)}` : "";
       const why = {
         thickness:
-          "Automatic dimensions label each wall thickness once, on the longest straight wall of that thickness, at a run no crossing wall, opening, piece of furniture or stair stands on. This wall has no such run.",
+          "A thickness no chain states is labelled once, on the longest straight wall of that thickness, at a run no crossing wall, opening, piece of furniture or stair stands on. This wall has no such run.",
         radius: "The `R` call-out is lettered halfway along the line from the arc's centre to its midpoint.",
         diameter: "The `φ` call-out is lettered at the circle's centre.",
         chain: "A chain number sits outside the building's outer faces.",
