@@ -56,7 +56,7 @@ export function mountRoomCard(opts: RoomCardOpts): RoomCard {
   // would restore focus, but a library click has no jump. Leave toolbar and card controls alone.
   viewport.addEventListener("mousedown", (e) => {
     if (e.target !== viewport && !stage.contains(e.target as Node)) return;
-    if (isEditing() && document.activeElement?.closest(".cm-content")) e.preventDefault();
+    if (isEditing() && document.activeElement?.closest("#editor [contenteditable]")) e.preventDefault();
   });
 
   /** Follow the room's own floor even if the click was on a furnishing. */
