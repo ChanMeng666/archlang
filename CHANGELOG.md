@@ -110,7 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
-- In the repository only: `check:quick` now selects the public type surface test and checks for warnings in published samples outside the ordinary test limit when their inputs change (RM9.656).
+- In the repository only: `check:quick` checks public types and published samples outside the ordinary test limit, names the sample tests left to CI by its 80-second budget and reads Chinese filenames literally (RM9.656).
 
 ## [1.80.0] - 2026-12-27
 

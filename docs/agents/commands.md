@@ -8,12 +8,12 @@ index of what the names and headers don't say.
 - `npm run check:quick` (`scripts/check-quick.mjs`, selection in `scripts/gate-select.mjs`) gates local pushes.
   It refuses unfinished merges, unstaged new files, tools off lock, concurrent `docs:build` or stale `dist/`
   (run `npm run build`). For a merged train head, pass the printed `--base`. Beyond `--max` it checks
-  release compatibility, public types and published samples on their inputs (see `docs/testing.md` § 1),
+  release compatibility, public types and samples (80 s shared by types and samples, `docs/testing.md` § 1),
   playground startup via `size:embed`, and 3D pins for geometry and 3D `src/`. CI alone runs `typecheck:all`,
-  other folder scans and slow pins like `rendered-theme` and (except for catalogue edits)
+  other scans and slow pins like `rendered-theme` and (except for catalogue edits)
   `keep-byte-identity`. A quick pass is never merge evidence.
   Read `check:quick EXIT=0` on the exact tree before committing and pushing. Chaining commands with
-  `;` ignores a red gate. See the script header for all steps.
+  `;` ignores a red gate. See the script header.
 - `npm run backlog:archive` and `npm run sync:showcase` read the sibling checkouts `archlang-lab` and
   `archlang-showcase` in `CHANMENG_ROOT` (default the parent folder; `scripts/cloud-setup.sh` clones the
   ones `CLOUD_SIBLINGS` names) and stop with a message when one is absent. In the lab,

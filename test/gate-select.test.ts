@@ -64,6 +64,7 @@ import {
   planTests,
   playgroundNodeMissing,
   nodeMeets,
+  SAMPLE_SECS,
   scannedTrees,
   scanningGuards,
   stemRank,
@@ -81,7 +82,7 @@ import {
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 } from "../scripts/gate-select.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
-import { nearestTests } from "../scripts/nearest-tests.mjs";
+import { gitPaths, nearestTests } from "../scripts/nearest-tests.mjs";
 import { digestFiles, EXCLUDED, readTree } from "../scripts/digest-preview/select.js";
 import { EXTS as SURFACE_EXTS } from "../scripts/gen-surface.js";
 import { INDEX_PATHSPECS } from "../scripts/gen-test-index.js";
@@ -91,13 +92,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // The real checkout is read-only throughout these cases. Take its inventory once, after collection.
 let files: string[];
 beforeAll(() => {
-  files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
-    cwd: ROOT,
-    encoding: "utf8",
-  })
-    .split("\n")
-    .map((f) => f.trim().replace(/\\/g, "/"))
-    .filter(Boolean);
+  files = gitPaths(ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard");
 });
 type Pick = { file: string; secs?: number; why?: string; rule?: string };
 const files_ = (l: Pick[]): string[] => l.map((g) => g.file);
@@ -1627,7 +1622,7 @@ describe("handTests: the expectations written by hand (RM9.573)", () => {
 
   const planOf = (changed: string[]) => {
     const p = planTests({ ROOT, changed, files, related: nearestTests(ROOT, changed) });
-    return p as { picked: string[]; unrun: Hand[] };
+    return p as { picked: string[]; unrun: Hand[]; unrunSamples: Pick[] };
   };
   /** A real change that went red outside the session: `run` are in the plan, `said` at least named as not run. */
   it.each<[string, string[], { run: string[]; said?: string[] | RegExp }]>([
@@ -1695,7 +1690,7 @@ describe("handTests: the expectations written by hand (RM9.573)", () => {
       expect(run.length).toBeGreaterThan(0);
       const p = planOf(changed);
       expect(run.filter((f) => !p.picked.includes(f))).toEqual([]);
-      const heard = new Set([...p.picked, ...names(p.unrun)]);
+      const heard = new Set([...p.picked, ...names(p.unrun), ...names(p.unrunSamples)]);
       const expected = said instanceof RegExp ? files.filter((f) => said.test(f)) : said;
       if (said instanceof RegExp) expect(expected.length).toBeGreaterThan(0);
       expect(expected.filter((f) => !heard.has(f))).toEqual([]);
@@ -2077,11 +2072,133 @@ describe("planTests: what the gate runs for a change set", () => {
     const near = Array.from({ length: 20 }, (_, i) => `test/near-${i}.test.ts`);
     const inventory = [...ALWAYS_GUARDS, surface, ...samples];
 
+    it("charges the five required checks first, then fills the exact remaining seconds cheapest first", () => {
+      const required = [surface, ...samples.slice(0, 4)];
+      const costly = "test/tools-dishwasher-door.test.ts";
+      const cheap = "test/cli-new-template.test.ts";
+      const durations = {
+        ...Object.fromEntries(required.map((f) => [f, 2])),
+        "test/tools-extend-without-fork.test.ts": 40,
+        [costly]: 1.2,
+        [cheap]: 0.7,
+      };
+      const pick = (sampleSecs: number) =>
+        planTests({
+          ROOT,
+          files: inventory,
+          changed: ["src/lint/rules/bed-head-at-window.ts"],
+          related: [...required, cheap, ...near],
+          sampleSecs,
+          durations,
+          handSecs: 0,
+          pinSecs: 0,
+        });
+      const zero = pick(0);
+      expect(zero.picked).toEqual(expect.arrayContaining([...required]));
+      expect(files_(zero.unrunSamples)).toEqual([costly]);
+      expect(zero.picked).toContain(cheap); // Independently selected by import distance.
+      const exact = pick(48.7);
+      expect(exact.picked).toEqual(expect.arrayContaining([...required, cheap, ...near]));
+      expect(exact.picked).not.toContain(costly);
+      expect(files_(exact.unrunSamples)).toEqual([costly]);
+      expect(new Set(exact.picked).size).toBe(exact.picked.length);
+      expect(pick(49.9).unrunSamples).toEqual([]);
+    });
+
+    it("charges the missing table rows and keeps the four sample regressions under the default budget", () => {
+      expect(SAMPLE_SECS).toBe(80);
+      const p = planTests({
+        ROOT,
+        files: inventory,
+        changed: ["src/lint/rules/bed-head-at-window.ts"],
+        related: near,
+        durations: { [surface]: 6.6, "playground/test/samples.test.ts": 1.6 },
+      });
+      expect(p.picked).toEqual(expect.arrayContaining([...near, surface, ...samples.slice(0, 4)]));
+      expect(p.unrunSamples).toEqual([
+        expect.objectContaining({ file: "test/cli-new-template.test.ts", secs: 8.3 }),
+        expect.objectContaining({ file: "test/tools-dishwasher-door.test.ts", secs: 36.5 }),
+      ]);
+      expect(p.picked).not.toContain("test/tools-dishwasher-door.test.ts");
+    });
+
+    it.each([
+      ["through a variable", "const found = lint(s); expect(found).toEqual([]);"],
+      ["across lines", "expect(\n  lint(s),\n  'fixed plan',\n).toHaveLength(\n  0,\n);"],
+    ])("recognises a complete clean result %s without accepting a filtered list", async (_, check) => {
+      await withTmpDir((dir) => {
+        copyGate(dir);
+        const input = "dataset/plan.arch";
+        const reader = "test/new-reader.test.ts";
+        const filtered = "test/filtered.test.ts";
+        const read = `const s = readFileSync("${input}");\n`;
+        writeFileSync(join(dir, reader), read + check);
+        writeFileSync(join(dir, filtered), read + check.replace("lint(s)", "lint(s).filter(isError)"));
+        const extra = { ROOT: dir, files: [...ALWAYS_GUARDS, reader, filtered], max: 0 };
+        expect(plan([input], [], extra).picked).toEqual([...ALWAYS_GUARDS, reader]);
+      });
+    });
+
+    it("finds the strict-clean generated rows on dataset and lint changes", () => {
+      const dataset = "test/dataset.test.ts";
+      for (const path of ["dataset/generate.ts", "src/lint.ts"]) {
+        const p = plan([path], [], { files: [...ALWAYS_GUARDS, dataset], max: 0 });
+        expect(p.extras, path).toContainEqual(expect.objectContaining({ file: dataset, rule: "publishedSamples" }));
+      }
+    });
+
+    it("reads literal Git paths for a staged sample and an untracked sample and names every cut", async () => {
+      await withTmpDir((dir) => {
+        copyGate(dir);
+        const git = gitIn(dir);
+        git("init", "-q");
+        writeFileSync(join(dir, "package.json"), '{"workspaces":[]}');
+        const staged = "tools/卧室/房间.arch";
+        const other = "tools/厨房/房间.arch";
+        const reader = "test/卧室.test.ts";
+        const cut = ["test/贵.test.ts", "test/慢.test.ts"];
+        for (const f of [staged, other]) mkdirSync(dirname(join(dir, f)), { recursive: true });
+        for (const f of [reader, ...cut]) {
+          writeFileSync(join(dir, f), `expect(lint(readFileSync("${f === reader ? staged : other}"))).toEqual([]);`);
+        }
+        writeFileSync(join(dir, "test/.durations.json"), JSON.stringify(Object.fromEntries(cut.map((f) => [f, 999]))));
+        git("add", "-A");
+        git("commit", "-qm", "base");
+        writeFileSync(join(dir, staged), "a");
+        git("add", staged);
+        writeFileSync(join(dir, other), "b");
+        const args = ["scripts/check-quick.mjs", "--base", "HEAD", "--list", "--max", "0"];
+        const out = execFileSync(process.execPath, args, { cwd: dir, encoding: "utf8" });
+        expect(out).toContain("2 changed files");
+        expect(out).toContain(`+ ${reader} (published sample checks depend on ${staged}`);
+        for (const file of cut) {
+          expect(out).toContain(`NOT run: ${file}`);
+          expect(out).not.toContain(`+ ${file}`);
+        }
+      });
+    }, 5_000);
+
+    it("gives the refusal step table for #2522 priority over cheaper import walkers inside HAND_SECS", () => {
+      const af9 = "test/af9-fixes.test.ts";
+      const other = "test/compile-path-intent.test.ts";
+      const choose = (handSecs: number) =>
+        plan(["src/ir.ts", "src/resolve-full.ts", "src/ir/side-table-reads.ts"], [other, af9], {
+          files: [...ALWAYS_GUARDS, other, af9],
+          durations: { [af9]: 12.6, [other]: 1.2 },
+          max: 0,
+          handSecs,
+        }).picked;
+      expect(choose(12.6)).toEqual([...ALWAYS_GUARDS, af9]);
+      expect(choose(12.5)).toEqual([...ALWAYS_GUARDS, other]);
+    });
+
     it.each([
       ["RM9.630", "src/geometry/arc.ts", [surface]],
       ["RM9.347", "src/lint/rules/bed-head-at-window.ts", samples],
     ] as const)("%s keeps its regression tests beyond all 20 ordinary slots", (_, path, expected) => {
-      const p = plan([path], [...near, ...expected], { files: inventory, pinSecs: 0, handSecs: 0 });
+      // All six readers fit at these prices. The default-budget case above covers real cuts.
+      const durations = Object.fromEntries(inventory.map((f) => [f, 1]));
+      const p = plan([path], [...near, ...expected], { files: inventory, durations, pinSecs: 0, handSecs: 0 });
       expect(files_(p.extras)).toEqual(expect.arrayContaining([...expected]));
       expect(p.picked).toEqual(expect.arrayContaining(near));
       expect(new Set(p.picked).size).toBe(p.picked.length);
