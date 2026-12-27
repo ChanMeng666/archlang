@@ -1,7 +1,7 @@
 // Run from the checkout after npm run build. Only the caller supplies priorities.
 import { fileURLToPath } from "node:url";
 import { entrances, inventoryTrials, minGainM2, scan, windows } from "./cases.mjs";
-import { choose, compare, search } from "./compare.mjs";
+import { choose, measure, search } from "./compare.mjs";
 
 const spareBath = (row) => row.bathLossM2;
 const nearTarget = (target) => (row) => Math.abs(target - row.gainM2);
@@ -16,8 +16,8 @@ export function decisions(rows) {
 }
 
 export function replay() {
-  const window = compare(windows());
-  const hall = compare(entrances());
+  const window = measure(windows());
+  const hall = measure(entrances());
   const rows = hall.direct.rows;
   const gained = rows.filter((r) => r.gainM2 >= minGainM2);
   const inventory = inventoryTrials();
@@ -25,8 +25,8 @@ export function replay() {
   return {
     window: {
       ...window,
-      choiceSource: "direct",
-      choice: choose(window.direct.rows, { leastMove: (r) => r.moveMm }, true),
+      choiceSource: "screened",
+      choice: choose(window.screened.rows, { leastMove: (r) => r.moveMm }, true),
     },
     stops: { limited: search(windows(), 1), impossible: search(windows(100)) },
     hall: {
@@ -41,13 +41,16 @@ export function replay() {
   };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (process.argv.length > 2) {
-    console.error("Usage: node tools/candidate-comparison/replay.mjs");
-    process.exitCode = 2;
-  } else {
-    const report = replay();
-    console.log(JSON.stringify(report, null, 2));
-    if ([report.window, report.hall].some((r) => r.falseDrops.length || r.falseAccepts.length)) process.exitCode = 1;
+export function main(args, out, err, run = replay) {
+  if (args.length) {
+    err("Usage: node tools/candidate-comparison/replay.mjs");
+    return 2;
   }
+  const report = run();
+  out(JSON.stringify(report, null, 2));
+  return [report.window, report.hall].some((r) => r.falseDrops.length || r.falseAccepts.length) ? 1 : 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exitCode = main(process.argv.slice(2), console.log, console.error);
 }

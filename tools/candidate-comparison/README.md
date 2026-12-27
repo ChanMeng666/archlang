@@ -15,7 +15,7 @@ could not be read. An unexpected argument gives exit 2.
 
 ## Reading the replay
 
-Each problem lists the input order and the results of two passes. `direct` edits and
+Each problem lists the input order and the results of two methods. `direct` edits and
 checks every input. `screened` first tests necessary conditions specific to this drawing,
 then edits and checks **every survivor**. Each exact check includes compilation, lint,
 the original brief and `impact` against the original source. A lock must be checked and
@@ -30,29 +30,39 @@ for why a row never reaches a ranker.
   collecting results. It excludes common fixture loading and enumeration, the comparison
   of passes, ranking and JSON output. Time never decides when to stop or which draft wins.
 
-One Linux run on Node 24.22.3, in milliseconds. The first pair ran direct first. The
-second pair ran screened first in the same process to expose warm-up effects.
+## Timing without sharing the compile cache
 
-| Problem | Candidates | Full checks direct / screened | Leaks | False drops | Final false accepts | First direct / screened | Second direct / screened |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Window | 3 | 3 / 2 | 1 | 0 | 0 | 455 / 75 | 138 / 141 |
-| Entry | 51 | 51 / 6 | 4 | 0 | 0 | 4184 / 466 | 2497 / 330 |
+Each invocation runs six pairs per problem, alternating which method goes first.
+Before **each pass**, including the first, `search` calls the public `clearCache()`
+outside the timed region. Compiler results and stage memos can be reused within
+a pass only. Clearing those caches leaves the Node process running, so execution
+times can still vary. `timings` records the order and both times for every pair.
+The detailed rows and `elapsedMs` come from the last pair. A discrepancy stops
+that comparison early and preserves the offending pair for inspection.
 
-Keep direct evaluation for three windows. Saving one check gave no consistent time
-advantage. For this entry grid, use the six rechecks for selection. The replay always
-runs both paths for audit. The timings apply only to these inputs and will vary by run.
-To repeat the two orders after building, run this from the checkout.
+Three independent invocations on Linux with Node 24.22.3 gave 18 pairs per problem,
+nine in each order. Counts below are per pair. Times are medians over all 18 passes
+of each method, in milliseconds.
+
+| Problem | Candidates | Full checks direct / screened | Leaks | False drops | Final false accepts | Direct ms | Screened ms | Pairs faster screened |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Window | 3 | 3 / 2 | 1 | 0 | 0 | 87.5 | 60.8 | 17 / 18 |
+| Entry | 51 | 51 / 6 | 4 | 0 | 0 | 1483.2 | 211.9 | 18 / 18 |
+
+Use the rechecked survivors for selection in both examples. Even the window screen
+saved time in nine of nine direct-first pairs and eight of nine screened-first pairs.
+The entry screen saved 45 full checks each time. These observations are specific to
+the fixed drawings. Direct evaluation remains the reference for both audits.
+
+To repeat the measurement, run the replay three times in separate Node processes.
 
 ```sh
-node --input-type=module -e '
-import { windows, entrances } from "./tools/candidate-comparison/cases.mjs"
-import { search } from "./tools/candidate-comparison/compare.mjs"
-for (const p of [windows(), entrances()]) {
-  for (const screen of [false, true, true, false]) {
-    const r = search(p, p.inputs.length, screen)
-    console.log(r.candidates, r.recomputed, r.elapsedMs, r.accepted)
-  }
-}'
+(
+  set -e
+  for trial in 1 2 3; do
+    node tools/candidate-comparison/replay.mjs
+  done
+)
 ```
 
 ## The window and the original inventory
@@ -63,7 +73,10 @@ the only early check. At 1500 the wardrobe still covers glass. At 2500 the left 
 just clears the wardrobe at 1900. At 3300 the drawing is clean but the move costs
 2000 mm. This gives one eligible draft and `exhausted`. Trying just the first gives
 `budget-stop`. With a 100 mm move limit, trying all three gives `no-solution` **only in
-this set**. Missing required facts disqualify a row and can leave the answer `unknown`.
+this set**. A missing required fact blocks selection. With no eligible draft after a full
+pass, the answer is `unknown` only if some draft has unknowns and no definite reason
+to reject it. A definite refusal on every row establishes `no-solution` even if other
+facts are missing.
 
 The separate `inventory` exercise allows one kind of soft warning,
 `W_FURNITURE_OVER_WINDOW`. It still reports the strict result. Keeping the obstruction
@@ -72,7 +85,9 @@ cost just 5 and leave no warnings. Both fail before ranking. The other bed, `gue
 cannot stand in for `chosen`. Losing the named pane leaves its position unknown.
 
 The caller can grant a specific removal or supply an explicit old-to-new id for a
-rename. See the paired trials with identical source and different grants. The extra
+rename. The new id must be absent from the original inventory, even when removal is
+allowed. In `reuse-bed-id`, calling `chosen` by the existing name `guest` would count
+one bed twice. See the paired trials with identical source and different grants. The extra
 wardrobe in `temporary` creates no obligation in `restored`. The inventory always
 comes from the initial file and compares id, category and room.
 
@@ -121,3 +136,13 @@ Nine of 13 points pass. At 400 the margin is zero. At 450 the line is still exac
 placed but the room is 50 mm short. Using centrelines would also admit 450, 500 and
 550. Excluding 200 leaves eight passes, including 150 and 250. No interval between
 sampled points is certified.
+
+The three `placementControls` stand outside those counts. They perturb the actual
+wall x coordinate while the fixed target stays at 4150 − d. Positive error moves
+the wall east. Each violates the fixed position, even when the width is sufficient.
+
+| d (mm) | Placement residual (mm) | Clear width (mm) | Design margin (mm) |
+| ---: | ---: | ---: | ---: |
+| 350 | −25 | 3625 | +25 |
+| 450 | +25 | 3575 | −25 |
+| 450 | +50 | 3600 | 0 |

@@ -55,6 +55,7 @@ function check(original, source, fixed, softCode) {
 const paneX = (s) => resolvePlan(s).ir?.elements.find((e) => e.kind === "window" && e.id === "pane")?.at.x;
 const initialX = paneX(bedroom);
 const inventory = describe(bedroom).furniture;
+const inventoryIds = new Set(inventory.map((item) => item.id));
 const obstruction = "W_FURNITURE_OVER_WINDOW";
 
 // The authority is supplied by the caller. The original list never grows with a trial draft.
@@ -68,9 +69,12 @@ export function inspectBedroom(source, { remove, rename, allowObstruction = fals
     if (pane.facing !== "N" || pane.room !== "sleep" || pane.width !== 1200) reasons.push("north window changed");
     if (moveMm > maxMoveMm) reasons.push(`move ${moveMm} > ${maxMoveMm} mm`);
   }
+  // Even with a removal grant, one original id cannot stand in for another.
+  const collision = rename && inventoryIds.has(rename.to);
+  if (collision) reasons.push(`rename target ${rename.to} already in inventory`);
   const missing = [];
   for (const item of inventory) {
-    const id = rename?.from === item.id ? rename.to : item.id;
+    const id = !collision && rename?.from === item.id ? rename.to : item.id;
     if (!plan.furniture.some((f) => f.id === id && f.category === item.category && f.room === item.room)) {
       missing.push(item.id);
       if (remove !== item.id) reasons.push(`missing ${item.category} ${item.id}`);
@@ -101,6 +105,7 @@ export function inventoryTrials() {
     ["keep", bedroom],
     ["drop-bed", without(clear, "chosen")],
     ["drop-wardrobe", without(bedroom, "closet")],
+    ["reuse-bed-id", without(clear, "chosen"), { rename: { from: "chosen", to: "guest" } }],
     ["approved-bed-removal", without(clear, "chosen"), { remove: "chosen" }],
     ["approved-removal", without(bedroom, "closet"), { remove: "closet" }],
     ["rename", renamed],
@@ -171,48 +176,56 @@ export function entrances() {
   };
 }
 
-export function scan() {
-  const minimum = 3600;
-  const banned = 200;
-  const points = [];
-  for (let d = 0; d <= 600; d += 50) {
-    const source = edit(partition, "d", d);
-    const plan = describe(source);
-    const { measures } = validateIntent(source, {
-      roomDimensions: [
-        {
-          room: "west",
-          widthMm: { min: minimum, source: "Centreline control" },
-          clearSpanMm: { min: minimum, source: "West clear width" },
-        },
-      ],
-    });
-    const read = (key) => measures?.find((m) => m.path === `/roomDimensions/0/${key}`)?.measured?.[0];
-    const clear = read("clearSpanMm");
-    const centre = read("widthMm");
-    const fixed = plan.keeps?.find((k) => k.form === "fixed" && k.targets[0] === "west.right");
-    if (!plan.ok || !fixed?.holds || !Number.isFinite(clear) || !Number.isFinite(centre)) {
-      throw new Error(`Missing or inconsistent measurements at d=${d}`);
-    }
-    const margin = clear - minimum;
-    const reason = margin < 0 ? `short by ${-margin} mm` : margin === 0 ? "at minimum" : "above minimum";
-    points.push({
-      d,
-      direction: "west (-x)",
-      basis: "horizontal between wall faces",
-      unit: "mm",
-      clear,
-      centre,
-      solverResidual: fixed.residual_mm,
-      margin,
-      reason,
-      pass: margin >= 0,
-      centrePass: centre >= minimum,
-      withBan: d !== banned && margin >= 0,
-      reasonWithBan: d === banned ? "excluded" : reason,
-    });
+const minimum = 3600;
+const banned = 200;
+
+// Change the actual position independently of the target in the fixed keep.
+function spanPoint(d, placementError = 0) {
+  const source = edit(edit(partition, "d", d), "placement_error", placementError);
+  const plan = describe(source);
+  const { measures } = validateIntent(source, {
+    roomDimensions: [
+      {
+        room: "west",
+        widthMm: { min: minimum, source: "Centreline control" },
+        clearSpanMm: { min: minimum, source: "West clear width" },
+      },
+    ],
+  });
+  const read = (key) => measures?.find((m) => m.path === `/roomDimensions/0/${key}`)?.measured?.[0];
+  const clear = read("clearSpanMm");
+  const centre = read("widthMm");
+  const fixed = plan.keeps?.find((k) => k.form === "fixed" && k.targets[0] === "west.right");
+  if (!plan.ok || !Number.isFinite(fixed?.residual_mm) || !Number.isFinite(clear) || !Number.isFinite(centre)) {
+    throw new Error(`Missing or inconsistent measurements at d=${d}`);
   }
+  const margin = clear - minimum;
+  const clearance = margin < 0 ? `short by ${-margin} mm` : margin === 0 ? "at minimum" : "above minimum";
+  const reason = fixed.holds ? clearance : `fixed line off by ${fixed.residual_mm} mm, ${clearance}`;
+  const pass = fixed.holds && margin >= 0;
   return {
+    d,
+    placementError,
+    direction: "west (-x)",
+    basis: "horizontal between wall faces",
+    unit: "mm",
+    clear,
+    centre,
+    solverResidual: fixed.residual_mm,
+    margin,
+    reason,
+    pass,
+    centrePass: fixed.holds && centre >= minimum,
+    withBan: d !== banned && pass,
+    reasonWithBan: d === banned ? "excluded" : reason,
+  };
+}
+
+export function scan() {
+  const points = [];
+  for (let d = 0; d <= 600; d += 50) points.push(spanPoint(d));
+  return {
+    placementControls: [spanPoint(350, -25), spanPoint(450, 25), spanPoint(450, 50)],
     minimum,
     banned,
     points,

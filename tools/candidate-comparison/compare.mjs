@@ -1,8 +1,12 @@
+import { clearCache } from "@chanmeng666/archlang";
+
 // A count budget applies before a candidate can be screened or measured.
 export const eligible = (r) => r.reasons.length === 0 && r.unknown.length === 0;
 
 export function search({ inputs, exact, screen }, budget = inputs.length, prefilter = false) {
   if (!Number.isSafeInteger(budget) || budget < 0) throw new RangeError("Expected a non-negative candidate count");
+  // Clear before each pass, including the first. Reuse within one pass is part of its cost.
+  clearCache();
   const start = performance.now();
   const rows = [];
   let recomputed = 0;
@@ -21,7 +25,7 @@ export function search({ inputs, exact, screen }, budget = inputs.length, prefil
       ? "budget-stop"
       : accepted.length
         ? "exhausted"
-        : rows.some((r) => r.unknown.length)
+        : rows.some((r) => !r.reasons.length && r.unknown.length)
           ? "unknown"
           : "no-solution";
   return {
@@ -38,9 +42,10 @@ export function search({ inputs, exact, screen }, budget = inputs.length, prefil
 
 // Direct evaluation is the reference. Separate work that slipped through the screen
 // from errors in the final result. Compare identities, not just totals.
-export function compare(problem) {
-  const direct = search(problem);
-  const screened = search(problem, problem.inputs.length, true);
+export function compare(problem, screenedFirst = false) {
+  const first = search(problem, problem.inputs.length, screenedFirst);
+  const second = search(problem, problem.inputs.length, !screenedFirst);
+  const [direct, screened] = screenedFirst ? [second, first] : [first, second];
   const leaks = [];
   const falseDrops = [];
   const falseAccepts = [];
@@ -52,6 +57,23 @@ export function compare(problem) {
     if (!eligible(row) && eligible(other)) falseAccepts.push(row.id);
   }
   return { direct, screened, leaks, falseDrops, falseAccepts };
+}
+
+// Six pairs balance both orders. Retain the first disagreement for the CLI to report.
+export function measure(problem) {
+  const timings = [];
+  let pair;
+  for (let i = 0; i < 6; i++) {
+    const screenedFirst = i % 2 === 1;
+    pair = compare(problem, screenedFirst);
+    timings.push({
+      first: screenedFirst ? "screened" : "direct",
+      directMs: pair.direct.elapsedMs,
+      screenedMs: pair.screened.elapsedMs,
+    });
+    if (pair.falseDrops.length || pair.falseAccepts.length) break;
+  }
+  return { ...pair, timings };
 }
 
 // A ranker reads one eligible row and returns a cost to minimise. A tie grants no choice.
