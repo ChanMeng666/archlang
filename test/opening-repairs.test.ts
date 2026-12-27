@@ -90,6 +90,10 @@ describe("an offset with no datum", () => {
     }
   });
 
+  it("a window between rooms is still a grammar error", () => {
+    refusal(plan("between", pair(4000, "window between a and b at 1500 width 800")), "E_PARSE");
+  });
+
   it.each(["door", "window", "opening"])("a named wall already accepts %s at 1500", (kind) => {
     const src = plan("wall", "wall id=w exterior thickness 200 { (4000,0) (0,0) }", `${kind} on w at 1500 width 800`);
     expect(errors(src)).toEqual([]);
@@ -130,6 +134,37 @@ describe("no position fits the written width", () => {
     );
     repairs(src, nib, "width 900", ["width 750"]);
     refusal(src.replace("width 900", "width 800"), nib);
+  });
+
+  it("respects an off-centre end and the active leaf of a double door", () => {
+    const src = plan("end", pair(1300, "door between a and b at 550 from end width 1000"));
+    const [out] = repairs(src, nib, "width 1000", ["width 700"]);
+    expect(openingsOf(out!)[0]!.at.y).toBe(750);
+    const double = (h: number) => plan("leaves", pair(h, "door double between a and b at center width 1800"));
+    repairs(double(1800), nib, "width 1800", ["width 1400"]);
+    expect(refusal(double(1700), nib).fixes).toBeUndefined();
+  });
+
+  it("keeps a positive width that would snap to zero", () => {
+    const src = plan(
+      "snap",
+      "grid 500",
+      "room id=a at (0,0) size 2000x3000",
+      "wall id=w exterior thickness 100 { (0,0) (2000,0) }",
+      "wall partition thickness 500 { (500,0) (500,3000) }",
+      "wall partition thickness 500 { (1500,0) (1500,3000) }",
+      "window on a.top at center width 2000",
+    );
+    repairs(src, nib, "width 2000", ["width 249.999"]);
+    refusal(src.replace("width 2000", "width 250"), nib);
+  });
+
+  it("does not overwrite one width for every iteration", () => {
+    const src = plan("loop", pair(1100, "for i in 0..2 { door between a and b at center width 800 }"));
+    expect(errors(src).map((d) => [d.code, d.fixes])).toEqual([
+      [nib, undefined],
+      [nib, undefined],
+    ]);
   });
 
   it.each([1099, 400])("no door suggestion below the default passage width on a %i mm run", (h) => {
