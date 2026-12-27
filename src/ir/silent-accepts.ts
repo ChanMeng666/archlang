@@ -21,7 +21,7 @@ import type { ParseCtx, ResolveCtx } from "../registry.js";
 import { fmt3, fmtWritten, MODEL_RANGE_MM, snapToGrid } from "../num-format.js";
 
 /** A value a message may quote: finite and inside the modelling range. */
-const quotable = (v: number): boolean => Math.abs(v) <= MODEL_RANGE_MM;
+const quotable = (v: number): boolean => Number.isFinite(v) && Math.abs(v) <= MODEL_RANGE_MM;
 
 /**
  * A room side below this (mm) reads as metres when BOTH sides are below it: no room is under
@@ -205,7 +205,7 @@ export function noteThickness(
 ): void {
   const what = clause ?? "thickness";
   if (thicknessLooksMetric(written) && noteMetres(ctx, subject, what, [written], span)) return;
-  noteSnap(ctx, subject, what, [written], [drawn], span, clause);
+  noteSnap(ctx, subject, what, [written], [drawn], span, clause ? { snapClause: clause } : undefined);
 }
 
 /** Keep the entire width or radius expression, including a bare literal, beside the parse. */
@@ -227,7 +227,9 @@ export function noteSnapLength(
 ): void {
   if (drawn > 0 && written !== drawn) {
     const what = kind === "Room" ? "radius" : "width";
-    noteSnap(ctx, `${kind} "${cutName(ctx.id)}"`, what, [written], [drawn], wordSpanOf(e) ?? span, what);
+    noteSnap(ctx, `${kind} "${cutName(ctx.id)}"`, what, [written], [drawn], wordSpanOf(e) ?? span, {
+      snapClause: what,
+    });
   }
 }
 
@@ -256,10 +258,11 @@ export function notePointSnap(
   vertices?: VertexSnap[],
 ): void {
   if (p.x === at.x && p.y === at.y) return;
+  const what = clause === "at" ? "at" : "vertex";
   const hidden = vertices && vertices.length >= VERTEX_REPORTS;
   const subject = hidden ? undefined : `${kind} "${cutName(ctx.id)}"`;
-  if (!noteSnap(ctx, subject, clause === "at" ? "at" : "vertex", [p.x, p.y], [at.x, at.y], span, clause, vertices))
-    return;
+  const owner: SnapOwner | undefined = hidden ? undefined : { snapClause: clause, vertices };
+  if (!noteSnap(ctx, subject, what, [p.x, p.y], [at.x, at.y], span, owner)) return;
   if (vertices && typeof clause === "number") {
     // The first few entries are already paid for by ctx.diag. Charge each hidden entry
     // before allocating it, even on an arbitrarily long collinear chain.
@@ -294,8 +297,7 @@ export function noteSnap(
   written: readonly number[],
   drawn: readonly number[],
   span: Span | undefined,
-  snapClause?: SnapOwner["snapClause"],
-  vertices?: VertexSnap[],
+  owner?: SnapOwner,
 ): boolean {
   if (!(ctx.grid > 0) || written.every((v, i) => v === drawn[i])) return false;
   if (!written.every(quotable) || !drawn.every(quotable)) return false;
@@ -304,20 +306,17 @@ export function noteSnap(
   // value `fmt3` would round (`2749.9999`) is printed in full, never as the `2750` it is not.
   if (written.every((v, i) => fmt3(v) === b[i])) return false;
   if (subject === undefined) return true;
-  const owner: SnapOwner | undefined = snapClause === undefined ? undefined : { snapClause, vertices };
-  const point = what === "at" || what === "vertex";
+  const point = owner?.snapClause === "at" || typeof owner?.snapClause === "number";
   // Quoted without float noise only where the shorter form snaps where the value does (RM9.4).
-  const snap = (x: number) => snapToGrid(x, ctx.grid);
-  const a = written.map((v) => fmtWritten(v, snap));
+  const a = written.map((v) => fmtWritten(v, (x) => snapToGrid(x, ctx.grid)));
   const show = (xs: string[]): string => (point ? `(${xs.join(", ")})` : xs.join(" x "));
   const g = fmt3(ctx.grid);
-  const result = show(b);
   ctx.diag({
     severity: "warning",
     code: "W_GRID_SNAPPED",
-    message: `${subject} ${what} ${show(a)} was snapped to ${result} by \`grid ${g}\`${owner ? cutNote(subject) : ""}`,
+    message: `${subject} ${what} ${show(a)} was snapped to ${show(b)} by \`grid ${g}\`${owner ? cutNote(subject) : ""}`,
     hints: [
-      `The drawing, \`describe()\` and \`lint()\` all use ${result}. Write a multiple of ${g} mm, or set a finer \`grid\`, to keep the value as written.`,
+      `The drawing, \`describe()\` and \`lint()\` all use ${show(b)}. Write a multiple of ${g} mm, or set a finer \`grid\`, to keep the value as written.`,
     ],
     ...(span ? { span: owner ? ownedSpan(span, owner) : span } : {}),
   });

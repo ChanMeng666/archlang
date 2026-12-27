@@ -270,7 +270,7 @@ function loadModule(
   world: World,
   registry: Registry,
   diagnostics: Diagnostic[],
-  error: (code: string, message: string) => void,
+  diag: (code: string, message: string) => void,
   stack: Set<string>,
   cache: Map<string, Module | null>,
   parseModule: typeof parse,
@@ -278,7 +278,7 @@ function loadModule(
   const cached = cache.get(path);
   if (cached !== undefined) return cached;
   if (stack.has(path)) {
-    error("E_IMPORT_CYCLE", `Cyclic import of module "${path}"`);
+    diag("E_IMPORT_CYCLE", `Cyclic import of module "${path}"`);
     return null;
   }
   const src = world.read(path);
@@ -286,8 +286,8 @@ function loadModule(
     // A World that REFUSED the module (outside its root, not `.arch`, too large) says so with
     // its own catalogued code; every other miss is "not found".
     const refused = world.refusal?.(path);
-    if (refused) error(refused.code, refused.message);
-    else error("E_IMPORT_NOT_FOUND", `Cannot resolve imported module "${path}"`);
+    if (refused) diag(refused.code, refused.message);
+    else diag("E_IMPORT_NOT_FOUND", `Cannot resolve imported module "${path}"`);
     cache.set(path, null);
     return null;
   }
@@ -303,7 +303,7 @@ function loadModule(
       const at = d.span ? offsetToLineCol(src, d.span.start) : undefined;
       const where = at ? `${path}:${plainDigits(at.line)}:${plainDigits(at.col)}` : path;
       const code = d.code ?? "E_PARSE";
-      error("E_IMPORT_PARSE", `In module "${path}": ${code} at ${where} (run \`archlang explain ${code}\`)`);
+      diag("E_IMPORT_PARSE", `In module "${path}": ${code} at ${where} (run \`archlang explain ${code}\`)`);
     } else if (d.code === "W_WHILE_DEPRECATED" || d.code === "W_REASSIGN_DEPRECATED") {
       // W7: forwarded (unlike every other module warning) because the deprecation is
       // about the LANGUAGE FORM, not this plan's own content — an importer should still
@@ -362,15 +362,15 @@ function mergeImport(
 ): boolean {
   // These offsets identify the statement in its importer, even if the target cannot be read.
   const site = { span: imp.span, ...(importer !== undefined ? { file: importer } : {}) };
-  const error = (code: string, message: string) => {
+  const diag = (code: string, message: string) => {
     diagnostics.push({ severity: "error", code, message, ...site });
     return false;
   };
   const conflict = (name: string) =>
-    error("E_IMPORT_CONFLICT", `Imported name "${name}" conflicts with an existing component`);
+    diag("E_IMPORT_CONFLICT", `Imported name "${name}" conflicts with an existing component`);
   const r = resolveSpec(imp.spec, importer === undefined ? "" : dirOf(importer));
-  if ("error" in r) return error("E_IMPORT_BAD_SPEC", r.error);
-  const mod = loadModule(r.path, world, registry, diagnostics, error, stack, cache, parseModule);
+  if ("error" in r) return diag("E_IMPORT_BAD_SPEC", r.error);
+  const mod = loadModule(r.path, world, registry, diagnostics, diag, stack, cache, parseModule);
   if (!mod) return false;
 
   // `import "<path>" as <name>` — the whole file becomes one component (see
@@ -394,7 +394,7 @@ function mergeImport(
 
   const bind = (name: string, as: string): void => {
     const def = mod.comps.get(name);
-    if (!def) error("E_IMPORT_NOT_EXPORTED", `Module "${r.path}" has no exported component "${name}"`);
+    if (!def) diag("E_IMPORT_NOT_EXPORTED", `Module "${r.path}" has no exported component "${name}"`);
     else if (target.has(as)) conflict(as);
     else target.set(as, def);
   };

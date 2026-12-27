@@ -91,8 +91,8 @@ export function checkNumberDomain(
   let totalSpan: Span | undefined;
   for (const el of elements) {
     const def = registry.byKind.get(el.kind);
-    const pts = def?.bounds(el) ?? [];
-    const values = def?.measures?.(el) ?? [];
+    const pts = def ? def.bounds(el) : [];
+    const values = def?.measures ? def.measures(el) : [];
     let what: string | undefined;
     // How the author names it: its id, or a kind's own name (`ElementDef.nameOf`, a `section` mark).
     const name = def?.nameOf?.(el) ?? el.id;

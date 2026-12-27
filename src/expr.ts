@@ -230,25 +230,16 @@ export function asStr(v: Value): string {
   // allocate past the budget (1,100 references to a 1 Mi-character string threw
   // `RangeError: Invalid string length`). A string, number or boolean allocates nothing
   // new of any size.
-  if (v.t === "arr") chargeSteps(printedLength(v));
-  return printValue(v);
+  if (v.t !== "arr") return printScalar(v);
+  chargeSteps(printedLength(v.v));
+  return printValue(v.v);
 }
 
-/** A scalar's printed form (anything but an array). */
-function printScalar(v: Value): string {
-  switch (v.t) {
-    case "str":
-      return v.v;
-    case "num":
-      return fmtNum(v.v);
-    case "bool":
-      return v.v ? "true" : "false";
-    case "arr":
-      return ""; // unreachable: arrays are walked by the callers
-    case "fn":
-    case "builtin":
-      return "<function>";
-  }
+/** Only scalars reach this point, including references inside an interpolated array. */
+function printScalar(v: Exclude<Value, { t: "arr" }>): string {
+  if (v.t === "num") return fmtNum(v.v);
+  if (v.t === "str") return v.v;
+  return v.t === "bool" ? String(v.v) : "<function>";
 }
 
 /**
@@ -258,10 +249,9 @@ function printScalar(v: Value): string {
  * Maximum call stack size exceeded` out of `compile()`. Depth costs nothing here but its
  * items, which {@link printedLength} has already charged.
  */
-function printValue(v: Value): string {
-  if (v.t !== "arr") return printScalar(v);
+function printValue(items: Value[]): string {
   const out: string[] = ["["];
-  const stack: { items: Value[]; i: number }[] = [{ items: v.v, i: 0 }];
+  const stack: { items: Value[]; i: number }[] = [{ items, i: 0 }];
   while (stack.length > 0) {
     const top = stack[stack.length - 1]!;
     if (top.i >= top.items.length) {
@@ -285,17 +275,16 @@ function printValue(v: Value): string {
  * over (whose printed form doubles per level) is stopped by the walk before any length is
  * summed.
  */
-function printedLength(v: Value): number {
-  if (v.t !== "arr") return printScalar(v).length;
+function printedLength(values: Value[]): number {
   let n = 0;
-  const stack: Value[][] = [v.v];
+  const stack: Value[][] = [values];
   while (stack.length > 0) {
     const items = stack.pop()!;
     chargeSteps(items.length);
-    n += 2 + 2 * Math.max(0, items.length - 1);
+    n += 2 * Math.max(1, items.length); // brackets plus a two-character separator between items
     for (const x of items) {
       if (x.t === "arr") stack.push(x.v);
-      else n += x.t === "str" ? x.v.length : printScalar(x).length;
+      else n += printScalar(x).length;
     }
   }
   return n;
@@ -501,39 +490,48 @@ function parseAtom(ts: ExprTokens): Expr {
     ts.next();
     return parseTemplate(t, ts);
   }
+  if (t.type === "lbracket") {
+    ts.next();
+    const items: Expr[] = [];
+    while (ts.peek().type !== "rbracket" && ts.peek().type !== "eof") {
+      items.push(parseExpr(ts));
+      if (ts.peek().type === "comma") ts.next();
+      else break;
+    }
+    const close = ts.peek();
+    if (close.type !== "rbracket")
+      failWith(ts, `Expected "]" or "," in array but found ${describe(close)}`, close, [
+        TOKEN_TEXT.rbracket,
+        TOKEN_TEXT.comma,
+      ]);
+    ts.next();
+    return sealed(ts, { t: "arr", items, span: { start: t.start, end: close.end } } as Expr, items);
+  }
   if (t.type === "ident") {
     if (t.value === "true" || t.value === "false") {
       ts.next();
       return { t: "bool", value: t.value === "true" };
     }
     if (t.value === "if") return parseIfExpr(ts);
-  }
-  // A name followed by "(" is a call. Keep the same comma and closing-token
-  // diagnostics for expression lists, without another recursive stack frame.
-  const call = t.type === "ident" && ts.peek(1).type === "lparen";
-  if (call || t.type === "lbracket") {
-    if (call) ts.next(); // name
-    ts.next();
-    const end = call ? "rparen" : "rbracket";
-    const items: Expr[] = [];
-    while (ts.peek().type !== end && ts.peek().type !== "eof") {
-      items.push(parseExpr(ts));
-      if (ts.peek().type === "comma") ts.next();
-      else break;
+    // A name immediately followed by "(" is a function/built-in call.
+    if (ts.peek(1).type === "lparen") {
+      ts.next(); // name
+      ts.next(); // (
+      const args: Expr[] = [];
+      while (ts.peek().type !== "rparen" && ts.peek().type !== "eof") {
+        args.push(parseExpr(ts));
+        if (ts.peek().type === "comma") ts.next();
+        else break;
+      }
+      const close = ts.peek();
+      if (close.type !== "rparen")
+        failWith(ts, `Expected ")" or "," in call but found ${describe(close)}`, close, [
+          TOKEN_TEXT.rparen,
+          TOKEN_TEXT.comma,
+        ]);
+      ts.next();
+      return sealed(ts, { t: "call", callee: t.value, args, span: { start: t.start, end: close.end } } as Expr, args);
     }
-    const close = ts.peek();
-    if (close.type !== end)
-      failWith(
-        ts,
-        `Expected "${TOKEN_TEXT[end]}" or "," in ${call ? "call" : "array"} but found ${describe(close)}`,
-        close,
-        [TOKEN_TEXT[end], TOKEN_TEXT.comma],
-      );
-    ts.next();
-    const span = { start: t.start, end: close.end };
-    return sealed(ts, call ? { t: "call", callee: t.value, args: items, span } : { t: "arr", items, span }, items);
-  }
-  if (t.type === "ident") {
     // Recovery guard: a statement-start keyword that begins a new line is almost
     // certainly the next statement (the current one is incomplete) — refuse to
     // swallow it as a bare reference so the parser can resynchronize on it. A
@@ -1388,18 +1386,7 @@ function describe(t: Token): string {
 
 /** Nearest candidate within a small edit distance, for "did you mean" hints. */
 export function closest(name: string, candidates: string[] | Env, want: "fn" | ValueHint = "fn"): string | null {
-  // A search over a map pays for every name, even a binding it cannot suggest.
-  const names = () => (Array.isArray(candidates) ? candidates : candidates.keys());
-  chargeSteps(distanceCells(name, names()));
-  return (
-    nearest(
-      name,
-      names(),
-      Math.max(2, Math.floor(name.length / 3)) + 1,
-      want,
-      Array.isArray(candidates) ? undefined : candidates,
-    )?.word ?? null
-  );
+  return nearest(name, candidates, Math.max(2, Math.floor(name.length / 3)) + 1, want)?.word ?? null;
 }
 
 /**
@@ -1420,33 +1407,45 @@ export function spelling(
   exclude?: string,
   budget?: { steps: number },
 ): { word: string; unique: boolean } | null {
-  const limit = Math.floor(name.length * 0.4) + 1;
-  const pay = (n: number) => {
-    if (budget && budget.steps < n) return false;
-    chargeSteps(n);
-    if (budget) budget.steps -= n;
-    return true;
-  };
-  if (!pay(candidates.length) || candidates.includes(name)) return null;
+  if (!pay(budget, candidates.length) || candidates.includes(name)) return null;
   const near = [...new Set(candidates)].filter(
     (c) =>
       c !== exclude &&
       Math.abs(c.length - name.length) <= Math.max(2, Math.floor(name.length * 0.34)) &&
       (c.length >= 3 || c.toLowerCase() === name.toLowerCase()),
   );
-  if (!pay(distanceCells(name, near))) return null;
-  return nearest(name, near, limit);
+  return nearest(name, near, Math.floor(name.length * 0.4) + 1, undefined, budget);
+}
+
+/** Charge the optional hint budget and the evaluator together. */
+function pay(budget: { steps: number } | undefined, n: number) {
+  if (budget && budget.steps < n) return false;
+  chargeSteps(n);
+  if (budget) budget.steps -= n;
+  return true;
 }
 
 /** Both rules keep the first closest candidate strictly below the limit. A tie at
  *  the limit also disqualifies an automatic fix under the closed-set rule. */
-function nearest(name: string, names: Iterable<string>, limit: number, want?: "fn" | ValueHint, env?: Env) {
+function nearest(
+  name: string,
+  candidates: string[] | Env,
+  limit: number,
+  want?: "fn" | ValueHint,
+  budget?: { steps: number },
+) {
+  // Charge even the names ruled out by type, before allocating a distance row.
+  const names = () => (Array.isArray(candidates) ? candidates : candidates.keys());
+  let columns = 0;
+  for (const c of names()) columns += c.length + 1;
+  const cells = columns * (name.length + 1);
+  if (!pay(budget, cells)) return null;
   let best: string | null = null;
   let bestDist = limit;
   let within = 0;
-  for (const c of names) {
-    if (env) {
-      const v = env.get(c)!;
+  for (const c of names()) {
+    if (!Array.isArray(candidates)) {
+      const v = candidates.get(c)!;
       if (c === name || v === POISON || v === BUDGET_SUBSTITUTE) continue;
       const kind = v.t === "builtin" ? "fn" : v.t;
       if (want === "value" ? kind === "fn" : kind !== want) continue;
@@ -1459,13 +1458,6 @@ function nearest(name: string, names: Iterable<string>, limit: number, want?: "f
     }
   }
   return best === null ? null : { word: best, unique: within === 1 };
-}
-
-/** Count all cells before allocating a distance row, including candidates skipped by kind. */
-function distanceCells(name: string, candidates: Iterable<string>): number {
-  let cells = 0;
-  for (const c of candidates) cells += (name.length + 1) * (c.length + 1);
-  return cells;
 }
 
 /** The steps the current resolution has spent (0 outside one): a search that must stay within a

@@ -342,8 +342,8 @@ export function compileUncachedWithoutErrorCard(
   const warnings: CompileError[] = [];
   for (const { message, span, file, severity } of diagnostics) {
     const text = file === undefined ? source : linked?.modules?.get(file)?.src;
-    const out: CompileError = { message };
-    if (span && text !== undefined) Object.assign(out, offsetToLineCol(text, span.start));
+    const out: CompileError =
+      span && text !== undefined ? { message, ...offsetToLineCol(text, span.start) } : { message };
     if (file !== undefined) out.file = file;
     (severity === "error" ? errors : warnings).push(out);
   }
