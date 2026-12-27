@@ -701,6 +701,7 @@ describe("written turns and catalogued sizes (RM9.648)", () => {
     expect(out.json, JSON.stringify(out.diagnostics)).toBeDefined();
     const conv = sourceFromJson(JSON.stringify(out.json));
     if ("error" in conv) throw new Error(JSON.stringify(conv.error));
+    expect(conv.notes).toEqual([]);
     const run = (s: string): Run => {
       const drawing = compile(s);
       expect(drawing.svg, JSON.stringify(drawing.diagnostics)).toBeTruthy();

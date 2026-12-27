@@ -154,7 +154,6 @@ import {
   stepsGroundOfIr,
   lowerLandingsOfIr,
   instanceBodiesOfIr,
-  type InstancePlace,
   instancePlacesOfIr,
   isPluginElement,
   lotLineOffIr,
@@ -1399,6 +1398,7 @@ function resolveBody(
     {
       snap,
       placements,
+      grouped: new WeakSet(),
       executedWhiles,
       roofCalls: new Set(),
       budget,
@@ -2427,14 +2427,10 @@ function resolveBody(
   // 3(ii). Commit the instance groups in the original order, then resolve the root plan
   //        against the plan-wide arrays, which by then carry every instance.
   // A wrapper can draw only through a child, or draw its own first element later.
-  // The placement and its source location were paid for together in placeFrame.
+  // Expansion charges for the additional rows. The frames already carry
+  // the source locations used by provenance.
   const instances: RInstance[] = [];
-  const instancePlaces = new Map<string, InstancePlace>();
   for (const [name, frame] of placements) {
-    instancePlaces.set(name, {
-      ...(frame.span ? { span: frame.span } : {}),
-      ...(frame.file !== undefined ? { file: frame.file } : {}),
-    });
     instances.push({
       name,
       component: frame.component,
@@ -3079,7 +3075,7 @@ function resolveBody(
   if (stepsGrounds) stepsGroundOfIr.set(ir, stepsGrounds);
   if (landings && landings.size > 0) lowerLandingsOfIr.set(ir, landings);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);
-  if (instancePlaces.size > 0) instancePlacesOfIr.set(ir, instancePlaces);
+  if (placements.size > 0) instancePlacesOfIr.set(ir, placements);
   // Only on a storey the AF3 sweep dropped something from, so every other IR is the one it was.
   if (poisoned.size > 0 || quietIds.length > 0) {
     droppedForErrorValueOfIr.set(ir, [...[...poisoned].map((e) => e.id), ...quietIds]);

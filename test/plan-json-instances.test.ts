@@ -417,6 +417,17 @@ suite("placed frames and their geometry (RM9.648)", () => {
     ]);
   });
 
+  it("charges repeated component names even when every placed body is empty", () => {
+    const name = "c".repeat(60_000);
+    const src = (n: number) =>
+      plan(
+        `component ${name}() {}\ncomponent w() { place ${name}() as q at (0,0) }\n` +
+          Array.from({ length: n }, (_, i) => `place w() as p${i} at (0,0)\n`).join(""),
+      );
+    expect(describe(src(80)).instances).toHaveLength(160);
+    expect(compile(src(84)).diagnostics.map((d) => d.code)).toContain("E_STEP_LIMIT");
+  }, 30_000);
+
   it("an empty first placement leaves the drawable sibling in the document", () => {
     const src = `plan "p" {\n${leaf}component blank() {}\nplace blank() as skip at (0,0)\nplace c() as a at (2000,0)\n\n}`;
     const out = planToJson(src);

@@ -131,6 +131,8 @@ interface ExpandCtx {
   snap(v: number): number;
   /** Successful placements in source order. Their paths also guard against duplicate aliases. */
   placements: Map<string, Frame>;
+  /** A frame with an element already pays for its instance through the geometry group. */
+  grouped: WeakSet<Frame>;
   /**
    * `while` statements that ran at least one iteration in THIS expansion, keyed by
    * {@link whileSpanKey} — shared by reference across every recursive `expandScope` call
@@ -516,7 +518,10 @@ function expandScopeFrame(
   const spend = (at: { span?: Span }): boolean => {
     const b = ectx.budget;
     if (b.capped) return false;
-    if (++b.count <= MAX_ELEMENTS) return true;
+    if (++b.count <= MAX_ELEMENTS) {
+      if (ectx.frame) ectx.grouped.add(ectx.frame);
+      return true;
+    }
     b.capped = true;
     diag({
       severity: "error",
@@ -683,6 +688,12 @@ function expandScopeFrame(
             declareZone(zone, stmt.alias, undefined, true),
           ),
         );
+        // Only a frame without a group adds a new summary row. Pay for that
+        // row and both repeated names before returning to the enclosing loop.
+        if (!ectx.grouped.has(child)) {
+          stepSite(stmt.span, ectx.file, ectx.frame);
+          chargeSteps(1 + child.prefix.length + child.component.length);
+        }
         if (originBad) for (let i = first; i < out.length; i++) out[i]!.poisoned = true;
         break;
       }
@@ -943,9 +954,6 @@ function placeFrame(
     });
     return null;
   }
-  // Pay for each instance row and its repeated names before recording it. Even
-  // an empty component can be placed many times without spending an element.
-  chargeSteps(1 + path.length + stmt.name.length);
   const num = (e: Expr): number => ectx.snap(asNum(evalIn(e), diag, exprSpan(e)));
   const local = makeFrame({
     origin: { x: num(stmt.at.x), y: num(stmt.at.y) },
