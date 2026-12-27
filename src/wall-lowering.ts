@@ -55,7 +55,7 @@ export type JoinableWall = Pick<
 > & { id?: string; _capped?: SceneWall["_capped"] };
 
 /** A resolved wall as {@link Scene.walls} carries it: the joinery's inputs plus `category`;
- *  an opening is only the `at`/`width` it cuts (and its `seg`, where it has one). Arrays are shared with the wall, not copied. */
+ *  an opening is only the `at`/`width` it cuts (and its segment and jamb form where specified). Arrays are shared with the wall, not copied. */
 function sceneWall(w: RWall): SceneWall {
   const capped = wallEndsOf(w)?.kept;
   return {
@@ -80,7 +80,12 @@ function sceneWall(w: RWall): SceneWall {
     material: w.material,
     hatchScale: w.hatchScale,
     hatchAngle: w.hatchAngle,
-    openings: w.openings.map((o) => ({ at: o.at, width: o.width, ...(o.seg !== undefined ? { seg: o.seg } : {}) })),
+    openings: w.openings.map((o) => ({
+      at: o.at,
+      width: o.width,
+      ...(o.seg !== undefined ? { seg: o.seg } : {}),
+      ...(o.jambs === "parallel" ? { jambs: o.jambs } : {}),
+    })),
   };
 }
 
@@ -697,6 +702,7 @@ export function lowerWallSet(
   lineType?: LineType,
   work?: CompileWork,
   kept?: KeptJoin[],
+  covers?: ReadonlyMap<string, SceneNode>,
 ): SceneNode[] {
   // A `status new` wall's fill is its own group, drawn solid in the wall pen after the hatched
   // walls' fills (card SR7.32): a group of the joinery, so where a new wall meets an existing one
@@ -715,6 +721,14 @@ export function lowerWallSet(
     kept && keeping(kept),
   );
   if (!joined) return [];
+  // A compound reveal follows more than one circle. Share the exact joined
+  // cut with the unpainted cover rather than reconstructing it from one arc.
+  if (covers?.size)
+    for (const { opening, loop } of joined.cuts) {
+      if (loop.length <= 4 || opening.jambs !== "parallel" || !opening.ownerId) continue;
+      const cover = covers.get(opening.ownerId);
+      if (cover) cover.prim = emitLoops([loop]);
+    }
   const result = joined.result;
   const nodes: SceneNode[] = [];
   for (const h of hatches) {

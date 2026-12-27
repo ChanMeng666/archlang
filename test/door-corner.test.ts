@@ -136,9 +136,12 @@ const TANGENT = "(-3000,3000)"; // straight on along the tangent — no corner
 
 describe("W_DOOR_NEAR_CORNER — on a curve", () => {
   it("measures the nib as an arc length, which is nothing like the chord", () => {
-    // centre at arc-length 4100, jamb at 4550, junction at ARC_LEN ⇒ 162.4 mm of nib.
-    const expected = ARC_LEN - 4100 - 450;
-    expect(expected).toBeCloseTo(162.389, 3);
+    // The written station walks the centreline. Intersect the parallel jamb
+    // with the inner circle using the right triangle at the chord's midpoint.
+    const inner = R - 125;
+    const jamb = Math.atan2(450, Math.sqrt(inner ** 2 - 450 ** 2));
+    const expected = inner * ((ARC_LEN - 4100) / R - jamb);
+    expect(expected).toBeCloseTo(135.015, 3);
     const ds = corners(curved(4100, TURNS));
     expect(ds).toHaveLength(1);
     expect(nums(ds[0]!.message)).toEqual([250, Math.round(expected), Math.round(250 - expected)]);
@@ -151,14 +154,14 @@ describe("W_DOOR_NEAR_CORNER — on a curve", () => {
     const u = ((centre.x - 3000) * -3000 + (centre.y - 0) * 3000) / chordLen;
     const chordNib = chordLen - u - 450;
     expect(chordNib).toBeCloseTo(24.067, 2);
-    // The two answers are not the same rule with rounding — they are 138 mm apart, and
-    // the chord one would have called this plan 226 mm short instead of 88.
+    // The two answers are not the same rule with rounding — they are 111 mm apart, and
+    // the chord one would have called this plan 226 mm short instead of 115.
     expect(Math.abs(expected - chordNib)).toBeGreaterThan(100);
     expect(ds[0]!.message).not.toContain(`${Math.round(chordNib)} mm`);
   });
 
   it("says nothing when the door is clear of the curved junction", () => {
-    // centre 3800 ⇒ jamb at 4250 ⇒ 462 mm of nib.
+    // At station 3800 the inner face leaves over 400 mm.
     expect(corners(curved(3800, TURNS))).toEqual([]);
   });
 
@@ -176,7 +179,7 @@ describe("W_DOOR_NEAR_CORNER — on a curve", () => {
       `  wall id=w1 exterior thickness 250 {\n    (3000,0)\n    arc (-3000,0) radius 3000 cw\n    (-3000,4000)\n  }\n` +
         `  door on w1 at ${R * Math.PI - 612.389} width 900`,
     );
-    expect(nums(corners(half)[0]!.message)[1]).toBe(162);
+    expect(nums(corners(half)[0]!.message)[1]).toBe(Math.round(2875 * (612.389 / R - Math.asin(450 / 2875))));
   });
 });
 

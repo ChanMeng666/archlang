@@ -22,7 +22,8 @@
  * One room's measurement is capped (`MAX_NET_CURVES`, `MAX_NET_PROBE_WORK`), but nothing capped
  * rooms times that: 200 rooms each just under the caps cost `describe()` minutes. So each read
  * of one storey's rooms runs inside {@link withNetAreaBudget}: one meter for that storey, charged
- * each room's counts (the split's pair tests, then the walk's probe work, `netAreaDetail`)
+ * each room's initial split pairs, a shared split for overlapping lines when needed, then the
+ * walk's inside tests, neighbour lists, edge visits and interval comparisons (`netAreaDetail`)
  * BEFORE the work they pay for. Past {@link MAX_NET_PLAN_WORK} the meter closes: that room and
  * every later one on the storey omit the figure (`plan-budget`), exactly as a room past its own
  * cap does, and no further split or walk runs for that storey's net areas (finding which bands
@@ -100,8 +101,9 @@ export const roomKey = (r: NetAreaRoom): string =>
   ]);
 
 /**
- * The most net-area work one storey read may charge, summed over every room it measures (pair
- * tests plus probe work, `netAreaDetail`). Twice one room's probe cap, so a single room that meets
+ * The most net-area work one storey read may charge, summed over every room it measures.
+ * Each pays the initial split pairs plus `work + edgeWork` from `netAreaDetail`. The latter
+ * includes any shared split. Twice one room's combined walk cap, so a single room that meets
  * its own caps always fits; the corpus's largest storey is pinned far inside it in
  * `test/net-area-budget.test.ts`.
  */

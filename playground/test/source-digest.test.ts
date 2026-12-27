@@ -7,6 +7,7 @@ import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exampleFile, readExampleRows, SHOWCASE_DIR, showcaseDigests } from "../scripts/example-rows.mjs";
+import { LARGE_EXAMPLES } from "../src/large-examples.js";
 import { builtInNameFor, sourceDigest } from "../src/source-digest.js";
 
 // Node 18 has no global Web Crypto (`globalThis.crypto`); the page always does. As in share-worker.test.ts.
@@ -32,6 +33,17 @@ describe("built-in plan fingerprints", () => {
         expect(digest, name).toBe(digests[name]);
         expect(builtInNameFor(digest, digests), name).toBe(name);
       }
+    }
+  });
+
+  it("also identifies both deferred top-level plans without loading their modules", async () => {
+    const names = Object.keys(LARGE_EXAMPLES);
+    const builtIns = showcaseDigests(".", rows, names);
+    expect(Object.keys(builtIns).sort()).toEqual([...Object.keys(digests), ...names].sort());
+    for (const name of names) {
+      const src = readFileSync(`examples/${name}.arch`, "utf8").replace(/\r?\n/g, "\r\n");
+      expect(builtInNameFor(await sourceDigest(src), builtIns)).toBe(name);
+      expect(builtInNameFor(await sourceDigest(src + "# edit"), builtIns)).toBeUndefined();
     }
   });
 

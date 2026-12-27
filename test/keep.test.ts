@@ -94,6 +94,7 @@ suite("keep · the widening drill (design §9), through the CLI", () => {
       "W_HABITABLE_NO_WINDOW",
       "W_BOUNDARY_NO_WALL",
       "W_ROOM_OUTSIDE_SHELL",
+      "W_BED_HEAD_AT_WINDOW",
       // RM9.6 CV14: level 2 draws no void over the stair `st` climbing to it (the drill plan has none).
       "W_STAIR_NO_VOID",
     ]);

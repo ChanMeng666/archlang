@@ -115,7 +115,7 @@ function rectSpan(r: BBox, u: Vec): [number, number] {
 export function wallIntrusionDepth(
   fr: BBox,
   s: WallSegment,
-  openings: Array<{ at: { x: number; y: number }; width: number }>,
+  openings: Array<{ at: { x: number; y: number }; width: number; jambs?: import("./arc.js").JambForm }>,
   pay?: Pay,
 ): number {
   pay?.(1);
@@ -156,7 +156,7 @@ function arcIntrusionDepth(
   fr: BBox,
   arc: Arc,
   thickness: number,
-  openings: Array<{ at: { x: number; y: number }; width: number }>,
+  openings: Array<{ at: { x: number; y: number }; width: number; jambs?: import("./arc.js").JambForm }>,
   pay?: Pay,
 ): number {
   const hit = arcBandIntrusion(fr, arc, thickness);
@@ -164,7 +164,7 @@ function arcIntrusionDepth(
   pay?.(openings.length);
   const voids: Array<[number, number]> = [];
   for (const o of openings) {
-    const v = arcOpeningVoid(arc, o.at, o.width, thickness);
+    const v = arcOpeningVoid(arc, o.at, o.width, thickness, o.jambs);
     if (v) voids.push(v);
   }
   for (const [lo, hi] of hit.runs) {

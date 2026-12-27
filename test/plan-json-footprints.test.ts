@@ -154,7 +154,8 @@ const STRIPPED: readonly (readonly [name: string, docs: number, sha: string])[] 
   ["classroom-block.arch", 1, "eb6fab36dd77abdbe53fe762d2e48b67c483cddf899b2c7760b902055e531f9c"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3ec412f7)
   ["clinic.arch", 1, "77840d9705a5ba8642fb714e954f8ba8e168dac98bedd4fbcb3fc5821328fbb1"],
   ["corner-cafe.arch", 1, "d7a7ad5f91f47e1a78c1124b220f0af2501b463cdfa01e52b707bccffe44cb9d"],
-  ["courtyard-family.arch", 1, "8c99b8c79ddae507f48327712061a654c3e1fe5b32c3df8801ea1c4c5d6622c7"], // RM9.613: a door onto a walled-in court is no entrance (was 7cac40ba)
+  // RM9.347: courtyard-family bedroom window moved along the wall (was 8c99b8c7).
+  ["courtyard-family.arch", 1, "796c689859977cde4158ade8d1ecda696a17a6eac62480c169e312d19d90bf8e"], // RM9.613: a door onto a walled-in court is no entrance (was 7cac40ba)
   ["courtyard-house.arch", 1, "f51479709205c43ea5f73e568bb986d3e9f40edb3a0a19ba1b34cac91a8d212f"],
   ["furnished-flat.arch", 1, "12a1e2671a2b85c9a79d7341f967f1897037fa2dfbe6c58f6bc0fca98d3717f2"],
   ["gallery-l.arch", 1, "31d1d34a3e177faa0149e523bf224a27623a545dcf599c30bd997c367f11f2fc"],
@@ -163,7 +164,8 @@ const STRIPPED: readonly (readonly [name: string, docs: number, sha: string])[] 
   ["hexagon-pavilion.arch", 1, "4921f6a4fd71c65e17ca17933e06661380ea176095766c2829c743a6eff5ba64"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 352b2dab).
   ["hillside-villa.arch", 3, "bc37d12f3ac1744a9e3694f445d98176c6defb24bb9d4e15ec34336e01b256dc"],
   ["imports.arch", 1, "9ffce3ae4d10a5839ecc13772019cce93bebbbe98f2bf32d83302755bc1db380"],
-  ["knob-flat.arch", 1, "d648e5419fc6d7e7b6e9db8e26d75498edef745a7c41b72e39b414a8cd13f281"],
+  // RM9.347: knob-flat bedroom window moved to the right wall (was d648e541).
+  ["knob-flat.arch", 1, "d307e8eed6015bc5191a6c0d6f17ac33e41368e71c362c5ee0f5f690043031c7"],
   ["laneway-house.arch", 1, "439a23d2ceb2a88b5a676677674f8b23b712a4697b741fd9797658aacc2d557f"],
   ["library.arch", 1, "63f526651637c8a77edcdf536cd959f85be6c9762f3ebb9777288bfa8b572e47"],
   ["materials.arch", 1, "926a56a7cdf6457b6e6a8464526c7f4a0104eceebc74e2bf8a85a0c975ec5e9e"],

@@ -24,6 +24,11 @@ suite("the wall-thickness line (RM9.621)", () => {
     expect(line([wall("exterior", 100.001), wall("exterior", 100.002)])).toBe("Wall thickness: exterior 100");
   });
 
+  it("lists a shared thickness once across interior and partition, including after rounding", () => {
+    expect(line([wall("interior", 120), wall("partition", 120)])).toBe("Wall thickness: interior 120");
+    expect(line([wall("partition", 120.001), wall("interior", 120.002)])).toBe("Wall thickness: interior 120");
+  });
+
   it("gives any other category its own name, after the two, in source order", () => {
     expect(line([wall("window", 80), wall("exterior", 300), wall("brüstung", 120), wall("partition", 100)])).toBe(
       "Wall thickness: exterior 300 · interior 100 · window 80 · brüstung 120",
@@ -55,6 +60,22 @@ suite("the wall-thickness line (RM9.621)", () => {
     expect(
       line([wall("exterior", 300.5), wall("exterior", 200), wall("partition", 100), wall("window", 80)], text),
     ).toBe("墙厚: 外墙 200; 300,5 · 内墙 100 · window 80");
+    expect(line([wall("interior", 240.5)], text)).toBe("墙厚: 内墙 240,5");
+    const walls = [wall("Interior", 90), wall("window", 80), wall("interior", 240.5), wall("exterior", 300)];
+    expect(line(walls, text)).toBe("墙厚: 外墙 300 · 内墙 240,5 · Interior 90 · window 80");
+    expect(line([...walls, wall("partition", 120.5)], text)).toBe(
+      "墙厚: 外墙 300 · 内墙 120,5; 240,5 · Interior 90 · window 80",
+    );
+  });
+
+  it("moves the whole interior group to the next row even when its first thickness would fit", () => {
+    const walls = [wall("exterior", 300), wall("partition", 120), wall("interior", 240)];
+    const whole = "Wall thickness: exterior 300 · interior 120, 240";
+    expect(thicknessRows(walls, PLAIN, chars, whole.length)).toEqual([whole]);
+    expect(thicknessRows(walls, PLAIN, chars, whole.length - 1)).toEqual([
+      "Wall thickness: exterior 300",
+      "interior 120, 240",
+    ]);
   });
 
   it("fills a row to its last unit, and breaks one short of it", () => {

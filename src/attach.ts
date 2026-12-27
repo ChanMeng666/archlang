@@ -60,6 +60,7 @@ interface OutOfRange {
   past: boolean;
   unit: "percent" | "mm";
   door: boolean;
+  parallel: boolean;
   width: number;
   rel: RelationCtx;
 }
@@ -87,7 +88,7 @@ function attachPosFix(
   if (wall._derived?.open) return undefined;
   const voided = openBoundaryIds(rel.walls);
   const host = past ? segs[segs.length - 1] : segs[0];
-  const half = host && halfOn(host, f.width);
+  const half = host && halfOn(host, f.width, f.parallel);
   if (!host || half === undefined) return undefined;
   // A curve takes a hinged leaf or a pair of them, no straight panel (`E_DOOR_KIND_CURVED`).
   if (host.arc && rel.leaf && rel.leaf.doorKind !== "double") return undefined;
@@ -95,7 +96,7 @@ function attachPosFix(
   for (const w of rel.walls) points += w.points.length;
   if (!tryChargeAdvice(rel.walls.length + 7 * points + others.length)) return undefined;
   const all = rel.walls.flatMap((w) => segmentsOfWall(w));
-  const outs = keepOuts(host, all, voided, f.door, others, panelOf({ ...rel.leaf, width: f.width }));
+  const outs = keepOuts(host, all, voided, f.door, others, panelOf({ ...rel.leaf, width: f.width }), f.parallel);
   const len = segmentLength(host);
   const before = past ? total - len : 0;
   const step = rel.grid > 0 ? rel.grid : 1;
@@ -120,7 +121,17 @@ function attachPosFix(
         fixId: "attach-pos-range",
         edits: [{ span: attach.span, newText: `on ${attach.wall} at ${at}` }],
       };
-      return { code: "E_ATTACH_POS_RANGE", fixes: [fix], stands: { ...rel.leaf, at: p, width: f.width, host } };
+      return {
+        code: "E_ATTACH_POS_RANGE",
+        fixes: [fix],
+        stands: {
+          ...rel.leaf,
+          ...(host.arc && f.parallel ? { jambs: "parallel" as const } : {}),
+          at: p,
+          width: f.width,
+          host,
+        },
+      };
     }
     c = nearestClear(c + dir * step, half, outs, dir, step, -before);
   }
@@ -511,7 +522,7 @@ export function resolveAttachment(
   onLanding = false,
   /** The opening's width and the report whose fix waits for the group's openings (RM9.564);
    *  without it an out-of-range position carries no fix. */
-  opening?: { width: number; report: NonNullable<ResolveCtx["diagWithOpenings"]> },
+  opening?: { parallel: boolean; width: number; report: NonNullable<ResolveCtx["diagWithOpenings"]> },
 ): { at: Point; host: WallSegment } | null {
   const matches = wallsNamed(walls, attach.wall);
   if (matches.length === 0) {
@@ -547,7 +558,18 @@ export function resolveAttachment(
     // Where it fits depends on this wall: never one position for a statement that draws several.
     if (!opening || !rel || !ownStatement(rel)) diag(d);
     else {
-      const f = { attach, wall, segs, total, past, unit, door: onLanding, width: opening.width, rel };
+      const f = {
+        attach,
+        wall,
+        segs,
+        total,
+        past,
+        unit,
+        door: onLanding,
+        parallel: opening.parallel,
+        width: opening.width,
+        rel,
+      };
       // What a placed component is written into, a wall of the plan round it, is not known inside it.
       opening.report(d, (others, inInstance) => (inInstance ? undefined : attachPosFix(f, others)));
     }
@@ -725,7 +747,7 @@ export function resolveOpeningLead(
     rel,
     ctx.unplacedWall,
     kind === "door",
-    ctx.diagWithOpenings ? { width, report: ctx.diagWithOpenings } : undefined,
+    ctx.diagWithOpenings ? { width, parallel: kind !== "window", report: ctx.diagWithOpenings } : undefined,
   );
   return a ?? none;
 }

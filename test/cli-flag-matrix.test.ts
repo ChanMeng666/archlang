@@ -195,19 +195,16 @@ describe("import", () => {
 
 describe("batch", () => {
   const INPUTS = ["examples/studio.arch", "examples/two-bed.arch", "examples/bungalow.arch"];
-  const bytes = (dir: string): Record<string, string> =>
-    Object.fromEntries(readdirSync(dir).map((f) => [f, readFileSync(join(dir, f)).toString("base64")]));
 
-  // `--jobs` changes only how many files render at once, so byte identity IS its observable effect: a determinism law.
-  it("closes: batch --jobs, batch --out — one worker and four write byte-identical files", async () => {
-    const root = tmp();
-    const one = await runArch(["batch", ...INPUTS, "--out", join(root, "j1"), "--jobs", "1"]);
-    const four = await runArch(["batch", ...INPUTS, "--out", join(root, "j4"), "--jobs", "4"]);
-    expect(one.status).toBe(EXIT.OK);
-    expect(four.status).toBe(EXIT.OK);
-    const a = bytes(join(root, "j1"));
-    expect(Object.keys(a).sort()).toEqual(["bungalow.svg", "studio.svg", "two-bed.svg"]);
-    expect(bytes(join(root, "j4"))).toEqual(a);
+  // Both worker counts must reproduce the same three checked-in drawings, byte for byte.
+  it.each(["1", "4"])("closes: batch --jobs, batch --out — --jobs %s matches the published SVGs", async (jobs) => {
+    const dir = join(tmp(), `j${jobs}`);
+    const r = await runArch(["batch", ...INPUTS, "--out", dir, "--jobs", jobs]);
+    expect(r.status).toBe(EXIT.OK);
+    const names = readdirSync(dir).sort();
+    expect(names).toEqual(["bungalow.svg", "studio.svg", "two-bed.svg"]);
+    for (const name of names)
+      expect(readFileSync(join(dir, name)).equals(readFileSync(join("examples", name))), name).toBe(true);
   });
 
   it("closes: batch --format, batch --cols, batch --charset — txt output is ASCII at the asked width", async () => {
@@ -355,5 +352,169 @@ describe("fix and repair", () => {
     expect(quiet.stderr).toBe("");
     expect(readFileSync(join(dir, "o2.arch"), "utf8")).toBe(readFileSync(join(dir, "o1.arch"), "utf8"));
     expect(readFileSync(file, "utf8")).toBe(src);
+  });
+});
+
+describe("argument values before dispatch", () => {
+  const setup = (source = plan(SHELL)) => {
+    const cwd = tmp();
+    const file = join(cwd, "p.arch");
+    writeFileSync(file, source);
+    return {
+      cwd,
+      source,
+      async refuse(argv: string[], flag: string) {
+        const r = await runArch(argv, { cwd });
+        expect([r.status, r.stdout], argv.join(" ")).toEqual([EXIT.USAGE, ""]);
+        expect(r.stderr).toContain(flag);
+        expect(readdirSync(cwd)).toEqual(["p.arch"]);
+        expect(readFileSync(file)).toEqual(Buffer.from(source));
+        return r.stderr;
+      },
+    };
+  };
+
+  it("names every missing value, including short aliases and per-command forms", async () => {
+    const { refuse } = setup();
+    for (const c of manifest.commands) {
+      for (const f of c.flags) {
+        if (!f.arg) continue;
+        for (const flag of f.alias ? [f.flag, f.alias] : [f.flag]) {
+          await refuse([c.name, flag], flag);
+        }
+      }
+    }
+    await refuse(["validate", "p.arch", "--json", "--graph"], "--graph");
+    await refuse(["impact", "p.arch", "--set", "W=4000", "--json", "--lock"], "--lock");
+    await refuse(["context", "--json", "--section"], "--section");
+    await refuse(["validate", "missing.arch", "--graph", "--quiet", "--graph", "g.json"], "--graph");
+    for (const [cmd, flag] of [
+      ["validate", "--graph"],
+      ["validate", "--intent"],
+      ["score", "--brief"],
+      ["impact", "--against"],
+      ["describe", "--facts"],
+      ["describe", "--select"],
+      ["describe", "--room"],
+      ["describe", "--zone"],
+      ["validate", "--code"],
+      ["lint", "--code"],
+    ] as const) {
+      await refuse([cmd, "missing.arch", "--json", `${flag}=`], flag);
+      await refuse([cmd, "p.arch", flag, "", "--json"], flag);
+    }
+    await setup('plan "P" { @ }').refuse(["validate", "p.arch", "--code=", "--json"], "--code needs a value");
+    await refuse(["context", "--json", "--section="], "--section");
+    await refuse(["new", "--json", "--template="], "--template needs a name");
+  });
+
+  it("an option after -o stays an option, including a help request", async () => {
+    const { cwd, source, refuse } = setup();
+    for (const next of ["--jsn", "--json", "-q", "-x"]) {
+      const msg = await refuse(["compile", "p.arch", "-o", next], "-o needs a value");
+      if (next === "--jsn") expect(msg).toContain("did you mean `--json`");
+    }
+    for (const help of ["--help", "-h"]) {
+      const r = await runArch(["compile", "p.arch", "--out", help], { cwd });
+      expect(r.status).toBe(EXIT.OK);
+      expect(r.stdout).toContain("Usage:");
+      expect(r.stderr).toBe("");
+      expect(readdirSync(cwd)).toEqual(["p.arch"]);
+      expect(readFileSync(join(cwd, "p.arch"))).toEqual(Buffer.from(source));
+    }
+    const input = plan('level -1 "地下" { room at (0,0) size 3000x4000 label "" }');
+    const args = ["compile", "-", "--level", "-1"];
+    const stream = await runArch([...args, "-o", "-"], { input, cwd });
+    expect(stream.status).toBe(EXIT.OK);
+    expect(stream.stdout).toContain("<svg");
+    const named = await runArch([...args, "-f", "svg", "--out=--name"], { input, cwd });
+    expect(named.status).toBe(EXIT.OK);
+    expect(readFileSync(join(cwd, "--name"), "utf8")).toBe(stream.stdout);
+  });
+
+  it("shows how to pass a dash-leading value, using the long name for -o", async () => {
+    const { cwd, refuse } = setup();
+    const args = ["compile", "p.arch", "--accessible"];
+    for (const [flag, value, spelling] of [
+      ["-o", "-draft.svg", "--out=-draft.svg"],
+      ["--out", "-draft.svg", "--out=-draft.svg"],
+      ["--acc-id-prefix", "-p", "--acc-id-prefix=-p"],
+      ["--import-root", "-plans", "--import-root=-plans"],
+    ] as const) {
+      const msg = await refuse([...args, flag, value], `${flag} needs a value`);
+      expect(msg).toContain(spelling);
+    }
+    const long = await refuse([...args, "-o", `-${"x".repeat(60000)}`], "--out=");
+    expect(Buffer.byteLength(long)).toBeLessThan(512);
+    const prefixed = await runArch([...args, "--acc-id-prefix=-p", "-o", "-"], { cwd });
+    expect(prefixed.status).toBe(EXIT.OK);
+    expect(prefixed.stdout).toContain('id="-p-title"');
+    const named = await runArch([...args, "--acc-id-prefix=-p", "--out=-draft.svg"], { cwd });
+    expect(named.status).toBe(EXIT.OK);
+    expect(readFileSync(join(cwd, "-draft.svg"), "utf8")).toBe(prefixed.stdout);
+  });
+
+  it("reports empty numbers once and reserves spelling suggestions for actual unknown flags", async () => {
+    const { refuse } = setup();
+    for (const [cmd, flag] of [
+      ["compile", "--width"],
+      ["compile", "--level"],
+      ["compile", "--scale"],
+      ["complete", "--at"],
+      ["batch", "--jobs"],
+      ["preview", "--cols"],
+      ["describe", "--waste"],
+    ] as const) {
+      for (const empty of [[`${flag}=`], [flag, " "]]) {
+        const msg = await refuse([cmd, "p.arch", ...empty, "--json"], flag);
+        expect(msg.split("\n")[0]).toBe(`error: ${flag} needs a value`);
+        expect(msg).not.toMatch(/unknown flag|did you mean/);
+      }
+    }
+    const typo = await refuse(["compile", "p.arch", "--width=", "--jsn"], "--width needs a value");
+    expect(typo).toContain("did you mean `--json`");
+  });
+
+  it("rejects invalid sizes, counts and character sets with the original value", async () => {
+    const { refuse } = setup();
+    for (const [cmd, flags, extra] of [
+      ["compile", ["--width", "-w", "--scale", "-s"], ["-f", "png"]],
+      ["preview", ["--scale", "--width"], []],
+      ["preview", ["--cols"], ["--ascii"]],
+      ["batch", ["--jobs", "-j"], ["-o", "batch"]],
+    ] as const) {
+      for (const flag of flags) {
+        const counts = flag === "--cols" || flag === "--jobs" || flag === "-j";
+        for (const value of ["1e309", "-1", "0", "bad", ...(counts ? ["0.5"] : [])]) {
+          const msg = await refuse([cmd, "p.arch", ...extra, flag, value, "--json"], flag);
+          expect(msg).toContain(`"${value}"`);
+        }
+      }
+    }
+    await refuse(["batch", "p.arch", "--jobs=0.5", "--json"], "--jobs");
+    await refuse(["compile", "p.arch", "--width=bad", "-w", "10"], "--width");
+    for (const args of [
+      ["preview", "p.arch", "--ascii"],
+      ["compile", "p.arch", "-f", "txt"],
+    ]) {
+      const msg = await refuse([...args, "--charset", "ascci", "--json"], "--charset");
+      for (const word of ["ascci", "ascii", "unicode"]) expect(msg).toContain(word);
+    }
+    const long = await refuse(["compile", "p.arch", "--width", "x".repeat(60000)], "--width");
+    expect(Buffer.byteLength(long)).toBeLessThan(512);
+  });
+
+  it("keeps fractional raster scales and both text alphabets, with Unicode by default", async () => {
+    const { cwd } = setup();
+    const png = await runArch(["compile", "p.arch", "-f", "png", "--width", "10", "--scale", "0.5", "-o", "p.png"], {
+      cwd,
+    });
+    expect(png.status).toBe(EXIT.OK);
+    expect(readFileSync(join(cwd, "p.png")).readUInt32BE(16)).toBe(5);
+    for (const flags of [[], ["--charset=unicode"], ["--charset", "ascii"]]) {
+      const r = await runArch(["preview", "p.arch", "--ascii", "--cols", "20", ...flags], { cwd });
+      expect(r.status).toBe(EXIT.OK);
+      expect(r.stdout).toContain(flags.includes("ascii") ? "-" : "─");
+    }
   });
 });

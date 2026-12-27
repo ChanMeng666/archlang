@@ -8,20 +8,13 @@ import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
 import type { LevelNode } from "../src/ast.js";
 import { codesOf, STRICTER_PROFILES } from "../src/finish.js";
-import {
-  type FurnishCodes,
-  furnishCheckBound,
-  furnishStage,
-  gainedCodes,
-  NAMED_NOT_GATED,
-  NOT_GATED_DRAFTING,
-} from "../src/furnish.js";
+import { type FurnishCodes, furnishCheckBound, furnishStage, gainedCodes, NOT_GATED_DRAFTING } from "../src/furnish.js";
 import { rectsOverlap } from "../src/geometry/rect.js";
 import { compile, finish, lint } from "../src/index.js";
 import type { RFurniture, RRoom } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import type { World } from "../src/world.js";
-import { type NamedNote, unnamedHobGains } from "./helpers/finish-furnish-shared.js";
+import { type NamedNote, NAMED_ADVICE, unnamedAdviceGains } from "./helpers/finish-furnish-shared.js";
 import { runs } from "./setup/fast-check.js";
 
 /**
@@ -96,8 +89,8 @@ function perStorey(src: string, w?: World): Map<string, Map<string, number>> {
 }
 /**
  * What `after` gained over `before` on any one storey, the codes the law exempts aside;
- * `W_HOB_NO_LANDING` (`NAMED_NOT_GATED`, RM-D150) only in a room whose note in `unresolved` names it
- * ({@link unnamedHobGains}), under the default ruleset and every stricter profile.
+ * hob and bed advice (RM-D150, RM9.347) only in a room whose note in `unresolved` names it
+ * ({@link unnamedAdviceGains}), under the default ruleset and every stricter profile.
  */
 function gainedPerStorey(before: string, after: string, unresolved: readonly NamedNote[], w?: World): string[] {
   const was = perStorey(before, w);
@@ -107,12 +100,12 @@ function gainedPerStorey(before: string, after: string, unresolved: readonly Nam
       if (
         !NOT_GATED_DRAFTING.has(code) &&
         code !== "W_ROOM_MISSING_DEFINING" &&
-        code !== NAMED_NOT_GATED &&
+        !NAMED_ADVICE.has(code) &&
         n > (was.get(key)?.get(code) ?? 0)
       )
         out.push(`${key} ${code}`);
-  for (const k of unnamedHobGains(before, after, unresolved, w, [undefined, ...STRICTER_PROFILES]))
-    out.push(`${k} ${NAMED_NOT_GATED} (not named)`);
+  for (const k of unnamedAdviceGains(before, after, unresolved, w, [undefined, ...STRICTER_PROFILES]))
+    out.push(`${k} (not named)`);
   return out;
 }
 
