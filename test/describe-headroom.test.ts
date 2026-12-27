@@ -16,7 +16,14 @@
 
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, type HeadroomFacts, makeVirtualWorld, resolvePlan, type SceneSummary } from "../src/index.js";
+import {
+  compile,
+  describe,
+  type HeadroomFacts,
+  makeVirtualWorld,
+  resolvePlan,
+  type SceneSummary,
+} from "../src/index.js";
 import { makeFrame, tp } from "../src/frame.js";
 import { HEADROOM_THRESHOLDS_MM, measureHeadroom } from "../src/analyze/headroom.js";
 import type { ResolvedPlan } from "../src/ir.js";
