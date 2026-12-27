@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It refuses a different package format before checking the fields of this one. When a positive
   `tries` allowance falls short, it reports the requested and allowed position counts.
 - The remodel example now flags a possible match when a 200 mm wall changes id and one end shifts 10 mm sideways. It previously listed one wall as demolished and the other as new (RM9.612).
+- `finish` can now furnish an empty kitchen under `walls from rooms`. When a wall has no writable id, the kitchen fixtures name the room edge and their offsets along it.
 
 ## [1.80.0] - 2026-12-27
 
