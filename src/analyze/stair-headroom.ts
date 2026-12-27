@@ -30,8 +30,8 @@
  * `roof-outline`, the reason `describe --facts headroom` gives a room there (`settledOver`). One two carried
  * roofs stand over (`overlapping-ceilings`), and one some of which no single carried surface covers, outside the
  * roof's ring, by another roof's eaves or under another roof (`partly-uncovered`), are named, not measured. The
- * run's VOID is every piece of a `void` of this storey that overlaps a piece of the run: it counts for the line
- * ({@link StairUnderRoof.past}) and for what covers it, never for the heights.
+ * run's VOID includes the whole opening if any of its cells overlaps the run. All its cells count for
+ * the line ({@link StairUnderRoof.past}) and for what covers it, never for the heights.
  *
  * Every ring read is charged to the caller's step meter before it runs, as the carried record charges its own.
  *
@@ -373,6 +373,7 @@ function levelReach(
 
 /** How far the farthest of the boxes `rs` is past `line` of `c`, along the runs {@link runsPast} finds it past; 0 for none. */
 function reachPast(c: CarriedRoof, line: FloorLine, rs: readonly BBox[]): number {
+  charge(rs.length);
   const k = line.axis === "y" ? 1 : 0;
   let mm = 0;
   for (const r of rs) {
@@ -406,12 +407,23 @@ function covered(layers: RoofLayers, c: CarriedRoof, box: PlanBox): boolean {
 /** The boxes of the run that climbs to `a`, and of the voids over it. */
 function regionOf(a: StairArrival, voids: readonly RVoid[]): { pieces: readonly BBox[]; holes: BBox[] } {
   const pieces = piecesOf(a.run);
-  charge(voids.reduce((n, v) => n + (v.parts?.length ?? 1), pieces.length));
-  const holes = voids
-    .flatMap((v) => v.parts ?? [v])
-    .map((p): BBox => ({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h }));
-  charge(pieces.length * holes.length);
-  return { pieces, holes: holes.filter((h) => pieces.some((p) => shares(boxOf(p), boxOf(h)))) };
+  charge(voids.length);
+  const cells = voids.reduce((n, v) => n + (v.parts?.length ?? 1), 0);
+  charge(pieces.length + 2 * cells);
+  charge(pieces.length * cells);
+  // A redraw supplies the cells separately (voidPieces), with the same id as their opening.
+  // A cut introduced by another corner must not detach the low end of that opening.
+  const over = new Set<string>();
+  const parts = voids.flatMap((v) =>
+    (v.parts ?? [v]).map(({ at, size }) => {
+      const box = { x: at.x, y: at.y, w: size.w, h: size.h };
+      if (!over.has(v.id) && pieces.some((p) => shares(boxOf(p), boxOf(box)))) over.add(v.id);
+      return { id: v.id, box };
+    }),
+  );
+  const holes: BBox[] = [];
+  for (const { id, box } of parts) if (over.has(id)) holes.push(box);
+  return { pieces, holes };
 }
 
 /** The last flight of a climb, the edge it ends on and that edge as a segment, across the flight's width. */

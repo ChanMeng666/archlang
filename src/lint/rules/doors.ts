@@ -1232,7 +1232,8 @@ export const pocketRun: LintRule = {
         if (have >= need) continue;
         // Only offer the reverse when it is PROVED to work — never as a guess.
         const reversed = side === "left" ? "right" : "left";
-        const reverseFits = !pair && pocketRunMm(d, seg, openings, reversed) >= need;
+        const reverse = pair ? 0 : pocketRunMm(d, seg, openings, reversed);
+        const reverseFits = !pair && reverse >= need;
         const move = "Or move the door along its wall (`on <wall> at <pos>`) so the pocket lands on solid wall.";
         const lengthen = "Or lengthen the wall past the jamb by the shortfall.";
         const diag: Diagnostic = {
@@ -1243,7 +1244,11 @@ export const pocketRun: LintRule = {
           hints: pair
             ? [move, lengthen, "Or use one leaf: `slide left` or `slide right`."]
             : [
-                `Slide it the other way — \`slide ${reversed}\`${reverseFits ? " (that run is long enough)" : " — though that run is no longer"}.`,
+                reverseFits
+                  ? `Slide it the other way — \`slide ${reversed}\` (that run is long enough).`
+                  : reverse === have
+                    ? `Both runs are ${fmt3(need - have)} mm short. The ${reversed} side cannot help because that run is no longer than the ${side} run.`
+                    : `The ${side} run is ${fmt3(need - have)} mm short and the ${reversed} run is ${fmt3(need - reverse)} mm short.`,
                 move,
                 lengthen,
                 "Narrowing the door is not offered as a fix: it rewrites the width you asked for to satisfy the check, and would head toward `W_DOOR_CLEARANCE`.",

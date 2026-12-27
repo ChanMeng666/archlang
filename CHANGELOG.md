@@ -110,6 +110,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
+- Stair landings now measure continuous floor from the step across adjoining rooms. A shared landing
+  keeps one clearance row while `W_STAIR_HEAD_VOID` checks the width of the flight arriving from below.
+  `W_STAIR_PAST_ROOF` checks the whole polygonal opening over the stair, including cells beyond the flight.
+- When neither pocket fits, `W_POCKET_RUN` gives both shortfalls. It suggests reversing a single leaf
+  only when the opposite run is long enough.
 
 ## [1.80.0] - 2026-12-27
 

@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/resolve-full.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
-import { compile, type Diagnostic, lint as lintPlan } from "../src/index.js";
+import { applyFixes, compile, type Diagnostic, lint as lintPlan } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
@@ -31,6 +31,39 @@ const extra = (before: string, after: string): string[] => {
     .map((d) => `${d.code} ${d.message}`)
     .filter((m) => !seen.has(m));
 };
+
+describe("W_POCKET_RUN only suggests a reversal that fits", () => {
+  // A 900 mm panel needs 950 mm. The left jamb has 350 mm, the right has length - 1250.
+  const pocket = (length: number) =>
+    plan(`wall id=w partition thickness 100 { (0,0) (${length},0) }
+door pocket on w at 800 width 900 slide left`);
+  const runs = (src: string) => lint(src).filter((d) => d.code === "W_POCKET_RUN");
+
+  it.each([
+    [2000, 200],
+    [2199, 1],
+  ])("names both deficits on a %i mm wall", (length, short) => {
+    const src = pocket(length);
+    const [d] = runs(src);
+    expect(d!.hints?.[0]).toBe(`The left run is 600 mm short and the right run is ${short} mm short.`);
+    expect(d!.hints?.join(" ")).not.toContain("slide right");
+    expect(d!.fixes).toBeUndefined();
+    const [other] = runs(src.replace("slide left", "slide right"));
+    expect(other!.message).toContain(`(${short} mm short)`);
+    expect(other!.hints?.[0]).toBe(`The right run is ${short} mm short and the left run is 600 mm short.`);
+    expect(other!.fixes).toBeUndefined();
+  });
+
+  it.each([2200, 2201])("the quoted reversal and the edit both clear the warning at %i mm", (length) => {
+    const src = pocket(length);
+    const [d] = runs(src);
+    const text = /`(slide right)`/.exec(d!.hints![0]!)![1]!;
+    const pasted = src.replace("slide left", text);
+    expect(d!.fixes?.map((f) => f.fixId)).toEqual(["pocket-run"]);
+    expect(applyFixes(src, d!.fixes!).output).toBe(pasted);
+    expect(runs(pasted)).toEqual([]);
+  });
+});
 
 const BACK = { 0: [0, -1], 90: [1, 0], 180: [0, 1], 270: [-1, 0] } as const;
 
