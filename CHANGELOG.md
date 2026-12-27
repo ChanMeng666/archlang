@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The offline example in `tools/dishwasher-door` compares a dishwasher's closed and open footprints with furniture, door swings and route lines. Supply the door travel in millimetres or get `unknown` for the open state. It adds no lint rule.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
