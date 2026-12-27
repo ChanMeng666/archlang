@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Contributors can run an offline smoke test of the built MCP server over stdio and [look up the tests that pin each part of the CI workflow](docs/agents/ci-pins.md).
 - The checkout example [`window-pages.ts`](scripts/dxf-receiver/WINDOW-PAGES.md) links a ground-floor window across three HTML sheets. It checks the destination against the plan, north elevation and schedule, and can print the drawing numbers without links.
 - Added an offline example in `tools/candidate-comparison` that checks window positions and entry layouts against the original requirements before ranking them. It also compares clear spans with centreline widths at 13 partition positions.
+- The [cross-storey review example](tools/cross-storey/README.md) shows which parts of a two-storey edit remain unchecked and verifies the delivered plan against the recorded choice.
 
 ### Changed
 
