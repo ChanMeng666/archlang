@@ -85,6 +85,7 @@ import { nearestTests } from "../scripts/nearest-tests.mjs";
 import { digestFiles, EXCLUDED, readTree } from "../scripts/digest-preview/select.js";
 import { EXTS as SURFACE_EXTS } from "../scripts/gen-surface.js";
 import { INDEX_PATHSPECS } from "../scripts/gen-test-index.js";
+import { withTmpDir } from "./helpers/tmp.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // The real checkout is read-only throughout these cases. Take its inventory once, after collection.
@@ -2063,6 +2064,65 @@ describe("planTests: what the gate runs for a change set", () => {
     expect(p.picked).toEqual(expect.arrayContaining([...near, compat]));
   }, 30_000);
 
+  describe("public types and published samples (RM9.656)", () => {
+    const surface = "test/public-surface.test.ts";
+    const samples = [
+      "playground/test/samples.test.ts",
+      "test/tools-extend-without-fork.test.ts",
+      "test/tools-reusable-parts.test.ts",
+      "test/cli-transform.test.ts",
+      "test/tools-dishwasher-door.test.ts",
+      "test/cli-new-template.test.ts",
+    ];
+    const near = Array.from({ length: 20 }, (_, i) => `test/near-${i}.test.ts`);
+    const inventory = [...ALWAYS_GUARDS, surface, ...samples];
+
+    it.each([
+      ["RM9.630", "src/geometry/arc.ts", [surface]],
+      ["RM9.347", "src/lint/rules/bed-head-at-window.ts", samples],
+    ] as const)("%s keeps its regression tests beyond all 20 ordinary slots", (_, path, expected) => {
+      const p = plan([path], [...near, ...expected], { files: inventory, pinSecs: 0, handSecs: 0 });
+      expect(files_(p.extras)).toEqual(expect.arrayContaining([...expected]));
+      expect(p.picked).toEqual(expect.arrayContaining(near));
+      expect(new Set(p.picked).size).toBe(p.picked.length);
+    });
+
+    it("distinguishes a page edit from the surface map, and leaves even the first nearest slot free", () => {
+      const pick = (path: string) => plan([path], [surface, ...near], { files: inventory, max: 1 });
+      const page = plan(["docs/analysis.md"], [], { files: inventory, max: 0 });
+      expect(page.picked).toEqual(ALWAYS_GUARDS);
+      expect(pick("docs/agents/public-surface.md").picked).toEqual([...ALWAYS_GUARDS, surface, near[0]]);
+    });
+
+    it("discovers a new recipe through its helper and follows finish and repair past a cycle", async () => {
+      await withTmpDir((dir) => {
+        copyGate(dir);
+        const sample = "tools/example-kit/卧室.arch";
+        const reader = "test/new-reader.test.ts";
+        const other = "test/compile-only.test.ts";
+        const tree = {
+          "src/finish.ts": 'import "./shared.js";',
+          "src/shared.ts": 'import "./finish.js";',
+          "src/repair.ts": 'import "./move.js";',
+          "src/move.ts": "",
+          "test/read.ts": `export const plan = readFileSync("${sample}", "utf8");`,
+          [reader]: 'import { plan } from "./read.js"; expect(lint(plan)).toHaveLength(0);',
+          [other]: 'import { plan } from "./read.js"; expect(compile(plan).errors).toEqual([]);',
+        };
+        mkdirSync(join(dir, "src"));
+        for (const [path, text] of Object.entries(tree)) writeFileSync(join(dir, path), text);
+        const pick = (changed: string[], gone: string[] = []) =>
+          plan(changed, [], { ROOT: dir, files: [...ALWAYS_GUARDS, ...Object.keys(tree)], gone, max: 0 }).picked;
+        for (const path of [sample, "src/shared.ts", "src/move.ts"]) {
+          expect(pick([path]), path).toEqual([...ALWAYS_GUARDS, reader]);
+        }
+        expect(pick([], [sample])).toEqual([...ALWAYS_GUARDS, reader]);
+        expect(pick(["tools/other-kit/卧室.arch"])).toEqual(ALWAYS_GUARDS);
+        expect(pick(["src/unrelated.ts"])).toEqual(ALWAYS_GUARDS);
+      });
+    });
+  });
+
   it("caps own + guards + nearest at --max and puts the extras beyond it", () => {
     const related = Array.from({ length: 30 }, (_, i) => `test/near-${i}.test.ts`);
     const p = plan(["src/lint/rules/room-contents.ts"], related, { max: 7 });
@@ -2151,13 +2211,16 @@ describe("planTests: what the gate runs for a change set", () => {
     expect(by("namedTests").length).toBeLessThanOrEqual(5);
   }, 30_000);
 
-  it("beyond the always-run guards: no extra for an examples change, only docs-flags for a page it reads", () => {
+  it("beyond the always-run guards: sample checks for a plan, none for its SVG, docs-flags for a page it reads", () => {
     const always = ALWAYS_GUARDS.map((f: string) => ["alwaysGuards", f]);
     expect(plan(["docs/agents/commands.md"], []).extras.map((e) => [e.rule, e.file])).toEqual([
       ...always,
       ["textGuards", DOCS_FLAGS],
     ]);
-    expect(plan(["examples/studio.arch"], [], { max: 0 }).extras.map((e) => [e.rule, e.file])).toEqual(always);
+    expect(plan(["examples/studio.svg"], [], { max: 0 }).extras.map((e) => [e.rule, e.file])).toEqual(always);
+    const extras = plan(["examples/studio.arch"], [], { max: 0 }).extras;
+    expect(extras.filter((e) => e.rule !== "publishedSamples").map((e) => [e.rule, e.file])).toEqual(always);
+    expect(files_(extras)).toContain("test/playground-examples-rows.test.ts");
   }, 30_000);
 
   describe("the tests a kind of change has failed in CI (WAKE_RULES, RM9.512)", () => {
