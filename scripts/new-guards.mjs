@@ -184,7 +184,8 @@ const guardsIn = (body) =>
 
 /**
  * Post a scan's results: `api(method, path, body?)` is one REST call. A PR with a hit gets the comment; one that
- * passes gets its old comment edited, if every guard that comment names was run again. The file comes from a job
+ * passes gets its old comment edited if every named guard ran again. A conflict leaves any old comment alone:
+ * the guards saw main's copy of the file, so the scan cannot supersede the earlier report. The file comes from a job
  * that ran the PRs' code, so each field is checked, and the PR must be open at the head that was judged. One PR
  * that cannot be told stops no other. Returns `{ done, failed }`, PR numbers.
  */
@@ -207,6 +208,7 @@ export async function post(api, repo, results) {
         mine = some.find((c) => c.user?.type === "Bot" && String(c.body).startsWith(MARKER));
         if (some.length < 100) break;
       }
+      if (mine && conflicts.length > 0) continue;
       let body;
       if (report.length > 0) body = commentBody({ number, head, conflicts, report }, { sha, guards });
       else {
