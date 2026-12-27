@@ -19,6 +19,53 @@ const set = (source: string, name: string, value: string): string => {
 const found = (ds: ReturnType<typeof impact>["diagnostics"]["broke"]) =>
   ds.map((d) => [d.code, d.element, d.among, d.among_count, d.level]);
 
+suite("impact pairs grid reports by the clause on the element (RM1.4c)", () => {
+  const plan = (body: string) => `plan "T" {\n  grid 100\n  ${body}\n}\n`;
+  const opening = (kind: string, x: number, width: number) =>
+    plan(`wall id=w exterior thickness 200 { (0,0) (5100,0) }\n  ${kind} id=d at (${x},0) width ${width}`);
+  const snaps = (before: string, after: string) => {
+    const r = impact(before, after);
+    expect(r.ok).toBe(true);
+    const messages = (ds: typeof r.diagnostics.broke) =>
+      ds.filter((d) => d.code === "W_GRID_SNAPPED").map((d) => [d.element, d.message]);
+    return { broke: messages(r.diagnostics.broke), healed: messages(r.diagnostics.healed) };
+  };
+
+  it.each(["Door", "Window"])("%s moves onto the grid as its width moves off it", (name) => {
+    const kind = name.toLowerCase();
+    expect(snaps(opening(kind, 1230, 900), opening(kind, 1200, 950))).toEqual({
+      healed: [["d", name + ' "d" at (1230, 0) was snapped to (1200, 0) by `grid 100`']],
+      broke: [["d", name + ' "d" width 950 was snapped to 1000 by `grid 100`']],
+    });
+  });
+
+  it("a door's width heals while its position still snaps", () => {
+    expect(snaps(opening("door", 1230, 940), opening("door", 1230, 1200))).toEqual({
+      healed: [["d", 'Door "d" width 940 was snapped to 900 by `grid 100`']],
+      broke: [],
+    });
+  });
+
+  it("only the first vertex heals, even if the second moves to another off-grid value", () => {
+    const polygon = (x: number, y: number) => plan(`room id=p polygon (${x},0) (${y},0) (3000,3000) (0,3000)`);
+    for (const next of [3020, 3040]) {
+      expect(snaps(polygon(10, 3020), polygon(0, next))).toEqual({
+        healed: [["p", 'Room "p" vertex (10, 0) was snapped to (0, 0) by `grid 100`']],
+        broke: [],
+      });
+    }
+  });
+
+  it("a radius and a vertex on the same room are separate findings", () => {
+    const circle = plan("room id=r circle at (1500,1500) radius 1490");
+    const polygon = plan("room id=r polygon (10,0) (3000,0) (3000,3000) (0,3000)");
+    expect(snaps(circle, polygon)).toEqual({
+      healed: [["r", 'Room "r" radius 1490 was snapped to 1500 by `grid 100`']],
+      broke: [["r", 'Room "r" vertex (10, 0) was snapped to (0, 0) by `grid 100`']],
+    });
+  });
+});
+
 const TWICE = `plan "G" {
   units mm
   grid 50

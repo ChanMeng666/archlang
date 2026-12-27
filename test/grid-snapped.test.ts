@@ -6,7 +6,6 @@ import { allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.
 import { astDigest } from "./helpers/clause-order-law.js";
 import { worldFor } from "./helpers/world.js";
 import { nextDiagnostic } from "../src/next.js";
-import { MAX_DIAGNOSTICS } from "../src/diagnostics.js";
 
 const wall = "wall id=w exterior thickness 200 { (0,0) (5100,0) }\n";
 const pair = `room id=a at (0,0) size 5100x4100
@@ -123,7 +122,9 @@ room circle at (3000,3000) radius 40`,
   it("reports each written vertex once, including an arc endpoint, and no tessellated point", () => {
     const body = "room polygon (0,0) (2020,0) arc (3990,2000) radius 2000 (0,2000)";
     const src = plan(body);
-    expect(read(src).diagnostics.map((d) => d.message)).toEqual([
+    const { diagnostics } = read(src);
+    expect(diagnostics.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual(["(2020,0)", "(3990,2000)"]);
+    expect(diagnostics.map((d) => d.message)).toEqual([
       'Room "room_1" vertex (2020, 0) was snapped to (2000, 0) by `grid 100`',
       'Room "room_1" vertex (3990, 2000) was snapped to (4000, 2000) by `grid 100`',
     ]);
@@ -151,13 +152,55 @@ level 2 {
     ]);
   });
 
-  it("bounds the quoted id and the reports from a long collinear chain", () => {
-    const top = Array.from({ length: MAX_DIAGNOSTICS + 1 }, (_, i) => `(${i * 100 + 10},0)`).join(" ");
-    const src = plan(`room id=${"r".repeat(60_000)} polygon ${top} (50000,2000) (0,2000)`);
-    const { diagnostics } = read(src);
-    expect(diagnostics.slice(0, -1).map((d) => d.code)).toEqual(Array(MAX_DIAGNOSTICS).fill("W_GRID_SNAPPED"));
-    expect(diagnostics.at(-1)?.code).toBe("W_DIAGNOSTIC_LIMIT");
-    expect(diagnostics[0]!.message).toContain('…" vertex');
-    expect(JSON.stringify(diagnostics).length).toBeLessThan(500 * (MAX_DIAGNOSTICS + 1));
+  it("lists three changed vertices per room and counts only visible changes in the total", () => {
+    const { diagnostics } = read(
+      plan(`room id=a polygon (10,0) (3010,0) (3010,3000) (0.0001,3000)
+room id=b polygon (4010,0) (7010,0) (7010,3000) (4010,3000)`),
+    );
+    expect(diagnostics.map((d) => d.message)).toEqual([
+      'Room "a" vertex (10, 0) was snapped to (0, 0) by `grid 100`',
+      'Room "a" vertex (3010, 0) was snapped to (3000, 0) by `grid 100`',
+      'Room "a" vertex (3010, 3000) was snapped to (3000, 3000) by `grid 100`',
+      'Room "b" vertex (4010, 0) was snapped to (4000, 0) by `grid 100`',
+      'Room "b" vertex (7010, 0) was snapped to (7000, 0) by `grid 100`',
+      'Room "b" vertex (7010, 3000) was snapped to (7000, 3000) by `grid 100`',
+      'Room "b" had 4 vertices snapped by `grid 100`. Only the first 3 are listed.',
+    ]);
+  });
+
+  const cut = " (a name over 40 characters is cut at `…`)";
+  it("quotes the same shortened id and explains the cut on both door reports", () => {
+    const id = "d".repeat(60_000);
+    const { diagnostics } = read(plan(wall + `door id=${id} at (1230,0) width 940 wall w`));
+    const name = `Door "${"d".repeat(40)}…"`;
+    expect(diagnostics.map((d) => d.message)).toEqual([
+      name + " width 940 was snapped to 900 by `grid 100`" + cut,
+      name + " at (1230, 0) was snapped to (1200, 0) by `grid 100`" + cut,
+    ]);
+  });
+
+  it("keeps a later furniture error visible after 501 snapped vertices", () => {
+    const top = Array.from({ length: 501 }, (_, i) => `(${i * 100 + 10},0)`).join(" ");
+    const src = plan(`room id=${"r".repeat(60_000)} polygon ${top} (50000,2000) (0,2000)
+furniture chair at (500,500) size 0x600`);
+    const { diagnostics } = compile(src, { noCache: true });
+    expect(diagnostics.map((d) => d.code)).toEqual([
+      "W_GRID_SNAPPED",
+      "W_GRID_SNAPPED",
+      "W_GRID_SNAPPED",
+      "W_GRID_SNAPPED",
+      "E_FURN_SIZE",
+    ]);
+    expect(diagnostics.slice(0, 3).map((d) => src.slice(d.span!.start, d.span!.end))).toEqual([
+      "(10,0)",
+      "(110,0)",
+      "(210,0)",
+    ]);
+    expect(diagnostics[3]!.message).toBe(
+      `Room "${"r".repeat(40)}…" had 501 vertices snapped by \`grid 100\`. Only the first 3 are listed.` + cut,
+    );
+    expect(diagnostics.slice(0, 4).every((d) => d.message.endsWith(cut))).toBe(true);
+    expect(diagnostics[4]!.severity).toBe("error");
+    expect(JSON.stringify(diagnostics).length).toBeLessThan(2000);
   });
 });

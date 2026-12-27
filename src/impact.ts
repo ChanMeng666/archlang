@@ -2093,7 +2093,7 @@ function wallKeys(A: Side, B: Side, walls: ReadonlyMap<string, string | null>): 
 /** One diagnostic of one side, as {@link diagnosticDelta} compares it. */
 interface Finding {
   out: ImpactDiagnostic;
-  /** Channel, code and storey. */
+  /** Channel, code, storey and, for grid reports, the written clause. */
   head: string;
   /** The element it is about, by {@link FindingKeys.piece}; `""` on no element; absent when not told. */
   piece?: string;
@@ -2438,7 +2438,9 @@ function diagnosticDelta(
             stmts.set(at.copies, stmt);
           }
         }
-        const floor = ownerOfSpan(d.span)?.floor;
+        // The same element can report several snaps. Pair each written clause across
+        // edits even when the values, source offsets or order of its findings change.
+        const { floor, snapClause } = ownerOfSpan(d.span) ?? {};
         const kept = keptLabels(d.level);
         const labels: string[] = [];
         if (kept.size > 0)
@@ -2464,7 +2466,7 @@ function diagnosticDelta(
         };
         return {
           out,
-          head: `${channel}\u0000${out.code}\u0000${d.level ?? ""}`,
+          head: `${channel}\u0000${out.code}\u0000${d.level ?? ""}\u0000${snapClause ?? ""}`,
           ...(untold ? { could: pieces! } : { piece: at.element ? pieceOf(at.element) : "" }),
           stmt,
           ...(floor ? { floor } : {}),

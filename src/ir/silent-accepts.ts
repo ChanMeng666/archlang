@@ -2,8 +2,7 @@
  * Warnings for what the resolver used to accept without a word (product-roadmap RM1.4): a
  * length that reads as metres (`W_LENGTH_IN_METRES`) and a written size, vertex or door or window position that
  * `grid` moved (`W_GRID_SNAPPED`); and a length that is a binding times itself (`W_AREA_AS_LENGTH`,
- * AF10 step 2, first slice). All are warnings only: the plan compiles and draws exactly as before, and a plan that
- * triggers none gets no new byte anywhere.
+ * AF10 step 2, first slice). They leave the geometry alone. Each report costs evaluation steps.
  *
  * Each helper compares numbers the element has already computed and, only when it reports,
  * pushes one diagnostic through `ctx.diag`, which charges the step meter before the push
@@ -14,6 +13,7 @@
 
 import type { Point } from "../ast.js";
 import type { Span } from "../diagnostics.js";
+import { ownedSpan, type DiagnosticOwner } from "../diagnostic-owner.js";
 import { atLeastArea, type Dim, dimName, mayBe } from "../dimension.js";
 import { type Expr, exprSpan } from "../expr.js";
 import { recordWordSpan, wordSpanOf } from "../id-spans.js";
@@ -226,45 +226,64 @@ export function noteSnapLength(
 ): void {
   if (drawn > 0 && written !== drawn) {
     const what = kind === "Room" ? "radius" : "width";
-    noteSnap(ctx, `${kind} "${cutName(ctx.id)}"`, what, [written], [drawn], wordSpanOf(e) ?? span);
+    noteSnap(ctx, `${kind} "${cutName(ctx.id)}"`, what, [written], [drawn], wordSpanOf(e) ?? span, what);
   }
 }
 
-/** Compare the two points from the actual snap, in the element's own frame. */
+/** Leave room in the diagnostic list for later errors, even on very long rings. */
+const VERTEX_REPORTS = 3;
+
+/** Compare in the element's own frame. Count only changes visible at diagnostic precision,
+ *  even after the first few individual reports. The index is in the written ring. */
 export function notePointSnap(
   ctx: ResolveCtx,
   kind: "Door" | "Window" | "Room",
-  what: "at" | "vertex",
+  clause: "at" | number,
   p: Point,
   at: Point,
   span: Span | undefined,
-): void {
-  if (p.x === at.x && p.y === at.y) return;
-  const id = what === "at" ? ctx.id : cutName(ctx.id);
-  noteSnap(ctx, `${kind} "${id}"`, what, [p.x, p.y], [at.x, at.y], span, true);
+  moved = 0,
+): boolean {
+  if (p.x === at.x && p.y === at.y) return false;
+  const what = clause === "at" ? "at" : "vertex";
+  const subject = moved < VERTEX_REPORTS ? `${kind} "${cutName(ctx.id)}"` : undefined;
+  return noteSnap(ctx, subject, what, [p.x, p.y], [at.x, at.y], span, clause);
+}
+
+/** One total per overflowing room, with its own key distinct from any single vertex. */
+export function noteSnapSummary(ctx: ResolveCtx, moved: number, span: Span | undefined): void {
+  if (moved <= VERTEX_REPORTS) return;
+  const id = cutName(ctx.id);
+  ctx.diag({
+    severity: "warning",
+    code: "W_GRID_SNAPPED",
+    message: `Room "${id}" had ${moved} vertices snapped by \`grid ${fmt3(ctx.grid)}\`. Only the first ${VERTEX_REPORTS} are listed.${cutNote(id)}`,
+    ...(span ? { span: ownedSpan(span, { snapClause: "vertices" }) } : {}),
+  });
 }
 
 /**
  * `W_GRID_SNAPPED`: `grid` moved the written values `written` to `drawn`. Reports only when a
  * value prints differently once snapped (a value already on the grid is never reported), and
- * names both. `point` prints the pair as a coordinate `(x, y)`, otherwise as `w x h`.
+ * names both. An omitted subject only counts the change for the polygon summary.
  */
 export function noteSnap(
   ctx: Pick<ResolveCtx, "diag" | "grid">,
-  subject: string,
+  subject: string | undefined,
   what: string,
   written: readonly number[],
   drawn: readonly number[],
   span: Span | undefined,
-  point = false,
-): void {
-  // The common case, a value already on the grid, returns here having allocated nothing.
-  if (!(ctx.grid > 0) || written.every((v, i) => v === drawn[i])) return;
-  if (!written.every(quotable) || !drawn.every(quotable)) return;
+  snapClause?: DiagnosticOwner["snapClause"],
+): boolean {
+  if (!(ctx.grid > 0) || written.every((v, i) => v === drawn[i])) return false;
+  if (!written.every(quotable) || !drawn.every(quotable)) return false;
   const b = drawn.map(fmt3);
   // Reported when the value prints differently once snapped, and then quoted as written: a
   // value `fmt3` would round (`2749.9999`) is printed in full, never as the `2750` it is not.
-  if (written.every((v, i) => fmt3(v) === b[i])) return;
+  if (written.every((v, i) => fmt3(v) === b[i])) return false;
+  if (subject === undefined) return true;
+  const point = snapClause === "at" || typeof snapClause === "number";
   // Quoted without float noise only where the shorter form snaps where the value does (RM9.4).
   const a = written.map((v) => fmtWritten(v, (x) => snapToGrid(x, ctx.grid)));
   const show = (xs: string[]): string => (point ? `(${xs.join(", ")})` : xs.join(" x "));
@@ -272,10 +291,11 @@ export function noteSnap(
   ctx.diag({
     severity: "warning",
     code: "W_GRID_SNAPPED",
-    message: `${subject} ${what} ${show(a)} was snapped to ${show(b)} by \`grid ${g}\``,
+    message: `${subject} ${what} ${show(a)} was snapped to ${show(b)} by \`grid ${g}\`${snapClause === undefined ? "" : cutNote(subject)}`,
     hints: [
       `The drawing, \`describe()\` and \`lint()\` all use ${show(b)}. Write a multiple of ${g} mm, or set a finer \`grid\`, to keep the value as written.`,
     ],
-    ...(span ? { span } : {}),
+    ...(span ? { span: snapClause === undefined ? span : ownedSpan(span, { snapClause }) } : {}),
   });
+  return true;
 }

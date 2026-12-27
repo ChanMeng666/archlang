@@ -925,7 +925,6 @@ class Parser {
               // A refused grid (above) is no write the warning could call the winner.
               this.settingWritten("grid", this.spanFrom(start));
             }
-            this.ctx.hasGrid = plan.grid > 0;
             break;
           }
           case "paper":

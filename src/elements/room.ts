@@ -79,6 +79,7 @@ import {
   notePointSnap,
   noteSnap,
   noteSnapLength,
+  noteSnapSummary,
   noteSquare,
   parseSnapLength,
   roomSizeLooksMetric,
@@ -1228,12 +1229,14 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
  * a centroid or a containment test worth computing.
  */
 function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
+  let moved = 0;
   const written = n.polygon!.map((p, i) => {
     const point = ctx.evalPt(p);
     const at = ctx.snapPt(point);
-    notePointSnap(ctx, "Room", "vertex", point, at, wordSpanOf(p) ?? n.arcs?.[i - 1]?.span ?? n.span);
+    if (notePointSnap(ctx, "Room", i, point, at, wordSpanOf(p) ?? n.span, moved)) moved++;
     return at;
   });
+  noteSnapSummary(ctx, moved, n.span);
   // A ring with an `arc` (card ARC2) carries its exact `edges` beside the tessellation `poly`;
   // a straight ring is the ring it always was.
   const curved = n.arcs ? resolveRingArcs(n, id, written, ctx) : undefined;

@@ -265,7 +265,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_GARAGE_OPENING_UNDERSIZED`](#w_garage_opening_undersized) | warning | A garage's vehicle door is too narrow to drive a car through. |
 | [`W_GARAGE_TOO_NARROW`](#w_garage_too_narrow) | warning | A garage is too narrow, or too shallow, to park in. |
 | [`W_GLYPH_UNSUPPORTED`](#w_glyph_unsupported) | warning | PDF/PNG text has characters no embedded font can draw. |
-| [`W_GRID_SNAPPED`](#w_grid_snapped) | warning | `grid` moved a size, a room vertex or a door or window position written as `at (x,y)`. |
+| [`W_GRID_SNAPPED`](#w_grid_snapped) | warning | The grid rounded a dimension, a polygon room vertex or a door or window coordinate. |
 | [`W_HABITABLE_NO_WINDOW`](#w_habitable_no_window) | warning | A living room, dining room or kitchen has no window. |
 | [`W_HATCH_SCALE`](#w_hatch_scale) | warning | Hatch scale must be positive; using 1. |
 | [`W_HEADROOM_NOT_DRAWN`](#w_headroom_not_drawn) | warning | A room is missing some or all of its headroom lines, or a line is drawn without its label. |
@@ -5080,9 +5080,9 @@ room at (0,0) size 4000x3000 label "ห้องครัว"   # -f pdf / -f pn
 
 ## W_GRID_SNAPPED
 
-*warning* — `grid` moved a size, a room vertex or a door or window position written as `at (x,y)`.
+*warning* — The grid rounded a dimension, a polygon room vertex or a door or window coordinate.
 
-**Cause.** `grid <g>` rounds a written value to a multiple of `g` (under `grid 100`, `size 2750x7000` is drawn 2800 deep). Reported for room and furniture sizes, wall thicknesses (`walls from rooms` too), polygon room vertices, circle room radii and door and window widths and explicit `at (x,y)` coordinates. A position computed along a wall or room edge is not reported. `validate` ranks this warning last for `next` (tier `info`).
+**Cause.** Under `grid 100`, a room written as `size 2750x7000` measures 2800 by 7000 mm. The warning covers rectangular room sizes (including the centreline size from `clear`), furniture sizes, `wall` thickness, the `exterior` and `partition` defaults in `walls from rooms`, circular room radii, polygon room vertices, and door and window widths and explicit `at (x,y)` coordinates. For each polygon room it lists up to three changed vertices and gives the total if more changed. Computed door and window centres are outside this check. The grid can also round values silently, including `between … thickness` and `open between … width` in `walls from rooms`, sizes of columns, stairs, elevators, voids and outdoor elements, and `width` and `at (x,y)` on a plain `opening`. `validate` ranks this warning last for `next` (tier `info`).
 
 **Fix.** Write a multiple of the grid, or set a finer `grid`.
 
