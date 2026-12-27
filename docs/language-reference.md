@@ -1157,20 +1157,25 @@ wall id=x_kitchen partition thickness 100 status demolish { (3000,0) (3000,5000)
 wall id=n_study partition thickness 100 status new { (6000,0) (6000,5000) }
 ```
 
-**Retaining** (an annotation): `retaining left|right`, after `status` and before the points, marks
-the side of the wall that earth lies on. The side is `left` or `right` of the wall's drawn
-direction, walking from its first point toward the next, the same rule as a door's `swing in`
-(`right`). The page's y axis points down, so on a wall drawn toward +x, `right` is the lower side
-of the page. The side is required: `retaining` alone is `E_RETAINING_SIDE`, and so is a marker on
-a `between` or `around` wall, whose drawn direction comes from the rooms rather than from the
-source (write that wall by its points instead). The marker is not a structural or
-retaining-capacity check: the compiler infers nothing from it and no lint reads it. It draws a soil
-band on the side it names, along that face: one wall thickness wide (from half a thickness to 1.5
-thicknesses off the centreline), the `soil` pattern over the soil tint, at most one band per wall
-edge, straight or arc. On the inside of a corner (where the wall turns toward the earth) the two bands
-stop where they are as far from both edges, the mitre between two straight edges, however sharp the
-corner short of an exact 180° return (below), so neither reaches onto the other edge's earth-free side. A straight edge too short for its
-band to reach past the corner draws none, and an edge, straight or arc, whose two corner cuts
+**Retaining**. The `retaining left|right` annotation marks which face of the wall touches earth.
+Write it before the points and after `status` if present. Read the side as you walk from the first
+point toward the next. A door's `swing in` opens to the right. The page's y axis points down, so on
+a wall drawn from left to right, `retaining right` draws a soil band below the wall and
+`retaining left` draws it above. A `status demolish` wall no longer holds back earth, so it has no
+band, but `describe` still lists its side.
+
+A missing side or a word other than `left` or `right` gives `E_RETAINING_SIDE`. A marker on a
+`between` or `around` wall gives the same error because the rooms determine the wall's direction.
+Write the wall by its points instead. The compiler does not check the wall's structure or
+retaining capacity, and no lint rule reads the marker.
+
+The band runs along the marked face and is one wall thickness wide (from half a thickness to 1.5
+thicknesses off the centreline). It has the `soil` pattern over the soil tint. Each wall edge,
+straight or curved, has at most one band. On the inside of a corner (where the wall turns toward
+the earth) the two bands stop where they are as far from both edges, the mitre between two straight
+edges, however sharp the corner short of an exact 180° return (below), so neither reaches onto the
+other edge's earth-free side. A straight edge too short for its band to reach past the corner
+draws none, and an edge, straight or arc, whose two corner cuts
 close its band off short of the outer offset ends the band in a point. Where an arc meets another edge at a sharp inside corner
 and the bands' outer edges cannot be joined, each band is cut along its edge where the other edge
 becomes the nearer, so both still end where they are as far from both edges, narrowing to a point
@@ -1208,8 +1213,7 @@ a thickness: where the band faces the arc's centre, the pattern reaches past the
 and leaves a strip inside its inner arc bare; facing away, it stops short of the outer arc and reaches
 into the wall. At radius 100 m, 200 thick, over 60°, the difference is 95 mm. Each chord a long, flat
 arc needs beyond the usual ones is 16 steps of the evaluation budget, and each point of a band's fill
-counts toward the drawing budget (`E_DRAWING_LIMIT`). A `status demolish`
-wall draws no band, since it no longer holds the earth; `describe` still lists its side. The band has no legend row, and nothing about it
+counts toward the drawing budget (`E_DRAWING_LIMIT`). The band has no legend row, and nothing about it
 comes from `terrain`: its place and width come only from the wall and the side. SVG, PDF and DXF
 draw the same outline and the soil pattern in it (in the PDF as the SVG's own pattern, in a DXF on
 `L-PLNT` with a `HATCH` of the soil pattern, as an `outdoor soil` surface is). It widens the wall's extent, so a plan with no `paper` grows its page to
