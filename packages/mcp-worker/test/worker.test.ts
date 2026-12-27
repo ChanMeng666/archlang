@@ -276,6 +276,22 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(ok.output.length).toBeLessThan(20_000);
   });
 
+  it("uses the Playground library for link only and omits unusable DXF URLs", async () => {
+    for (const name of ["bathrooms", "missing"]) {
+      const source = `plan "p" { import "lib/${name}.arch": bathroom }`;
+      const out = toolText(await rpc("tools/call", { name: "link", arguments: { source } }));
+      expect(out.ok).toBe(name === "bathrooms");
+      expect(out.embed).toContain(`#z=${encodePlanHash(source)}`);
+      expect(out).not.toHaveProperty("dxf");
+      const rendered = toolText(await rpc("tools/call", { name: "compile", arguments: { source } }));
+      expect(rendered.diagnostics).toContainEqual(expect.objectContaining({ code: "E_IMPORT_NOT_FOUND" }));
+      if (HAS_DEFLATE_RAW) {
+        const file = await worker.fetch(new Request(`${ORIGIN}/dxf/${encodePlanHash(source)}`), env, ctx);
+        expect(file.status).toBe(422);
+      }
+    }
+  });
+
   it("link mints the same URLs the CLI does (one encoder)", async () => {
     const out = toolText(await rpc("tools/call", { name: "link", arguments: { source: TINY } }));
     expect(out.embed).toBe(`https://playground.archlang.uk/embed.html#z=${encodePlanHash(TINY)}`);
@@ -1020,6 +1036,60 @@ function memoryCaches() {
   return { default: cache };
 }
 
+describe.skipIf(!HAS_DEFLATE_RAW)("conditional downloads and HEAD", () => {
+  const get = (path: string, method: string, wildcard: boolean, e: Env) =>
+    worker.fetch(new Request(ORIGIN + path, { method, headers: wildcard ? { "if-none-match": "*" } : {} }), e, ctx);
+
+  it.each(["svg", "dxf"])("%s checks existence and strips every HEAD body, including refusals", async (format) => {
+    const valid = `/${format}/${encodePlanHash(TINY)}`;
+    const cases: [string, number, Env][] = [
+      [valid, 200, {}],
+      [`/${format}/a`, 400, {}],
+      [`/v/%ZZ/${format}/a`, 404, {}],
+      [`/${format}/${encodePlanHash(" ".repeat(SOURCE_CAP_BYTES + 1))}`, 413, {}],
+      [`/${format}/${encodePlanHash("?")}`, 422, {}],
+      [valid, 429, { RATE_SVG: exhausted }],
+    ];
+    if (format === "dxf") cases.push([`/dxf/L2/${encodePlanHash('plan "p" { level 1 {} }')}`, 404, {}]);
+    for (const [path, status, bindings] of cases) {
+      const plain = await get(path, "GET", false, bindings);
+      expect(plain.status, path).toBe(status);
+      const conditional = await get(path, "GET", true, bindings);
+      expect(conditional.status, path).toBe(status === 200 ? 304 : status);
+      for (const [response, wildcard] of [
+        [plain, false],
+        [conditional, true],
+      ] as const) {
+        const head = await get(path, "HEAD", wildcard, bindings);
+        expect(head.status).toBe(response.status);
+        expect([...head.headers]).toEqual([...response.headers]);
+        expect(head.body).toBeNull();
+        expect((await head.arrayBuffer()).byteLength).toBe(0);
+      }
+      if (status === 200) {
+        expect(conditional.headers.get("etag")).toBe(plain.headers.get("etag"));
+        expect(conditional.body).toBeNull();
+      } else expect(await conditional.text()).toBe(await plain.text());
+    }
+  });
+
+  it("answers a cached wildcard without spending the compilation allowance", async () => {
+    const mem = memoryCaches();
+    vi.stubGlobal("caches", mem);
+    try {
+      for (const format of ["svg", "dxf"]) {
+        const path = `/${format}/${encodePlanHash(TINY)}`;
+        mem.default.store.set(`${ORIGIN}/v/${RV}${path}`, new Response("cached"));
+        const res = await get(path, "GET", true, { RATE_SVG: exhausted });
+        expect(res.status).toBe(304);
+        expect(res.body).toBeNull();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe.skipIf(!HAS_DEFLATE_RAW)("GET /svg/<payload> and the pinned /v/<render version>/svg/<payload>", () => {
   const get = (path: string, init: RequestInit = {}, w = worker, e: Env = env) =>
     w.fetch(new Request(`${ORIGIN}${path}`, init), e, ctx);
@@ -1417,10 +1487,11 @@ describe.skipIf(!HAS_DEFLATE_RAW)("GET /dxf/<payload>, its storeys and the pinne
     const F = encodePlanHash(flat);
     expect(await (await get(`/dxf/L4/${F}`)).text()).toBe(await (await get(`/dxf/${F}`)).text());
     expect((await get(`/dxf/L1/${F}`)).status).toBe(404);
-    // One spelling a level: these would be other cache keys for the same file, so they name nothing.
+    // Only one spelling per level. A canonical number missing from this plan also returns 404.
     for (const level of ["02", "+2", "2.0", "-0", "1e1", "two", "", "1234567890123456", "%32"]) {
       const res = await get(`/dxf/L${level}/${V}`);
       expect(res.status, `L${level}`).toBe(level === "" ? 400 : 404);
+      if (level === "1234567890123456") expect(await res.text()).toContain("this plan has no level 1234567890123456");
     }
     // Basements and a ground floor numbered 0 are levels.
     // A level past six digits is one too (the language caps none).
@@ -1442,6 +1513,26 @@ describe.skipIf(!HAS_DEFLATE_RAW)("GET /dxf/<payload>, its storeys and the pinne
     // An error anywhere in the plan is a 422 on every storey's path, before any storey is looked up.
     const bad = encodePlanHash('plan "Bad" { room at (0,0) size 0x0 }');
     expect((await get(`/dxf/L9/${bad}`)).status).toBe(422);
+  });
+
+  it("serves canonical 16-digit safe levels and rejects unsafe or alternate spellings", async () => {
+    const levels = [Number.MIN_SAFE_INTEGER, 0, 999999999999999, 1000000000000000, Number.MAX_SAFE_INTEGER];
+    const source = `plan "p" { ${levels.map((n, i) => `level ${n} {room at (0,0) size 3000x400${i}}`).join(" ")} }`;
+    const out = toolText(await rpc("tools/call", { name: "link", arguments: { source } }));
+    expect(out.dxf.levels).toEqual(levels);
+    const path = new URL(out.dxf.url).pathname;
+    const payload = path.slice(path.lastIndexOf("/") + 1);
+    const pages = compile(source, { noCache: true }).pages!;
+    for (const [i, level] of levels.entries()) {
+      const res = await get(`/dxf/L${level}/${payload}`);
+      expect(res.status, String(level)).toBe(200);
+      expect(await res.text()).toBe(toDxf(pages[i]!.scene, { roomAreas: true }));
+    }
+    for (const level of ["02", "9007199254740992", "-9007199254740992", "10000000000000000"]) {
+      const invalid = await get(`/dxf/L${level}/${payload}`);
+      expect(invalid.status).toBe(404);
+      expect(await invalid.json()).toMatchObject({ error: expect.stringContaining("not a level number") });
+    }
   });
 
   it("the URL `link` returns downloads the file, and each level it lists is reachable", async () => {

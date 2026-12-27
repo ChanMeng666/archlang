@@ -137,6 +137,28 @@ describe("one Node encoder", () => {
 });
 
 describe("archlang link", () => {
+  it.each(["p", "宅"])("only links sources the browser can inflate, counting %s in UTF-8", async (name) => {
+    const plan = `plan "${name}" {}`;
+    const source = plan + " ".repeat(1_048_576 - Buffer.byteLength(plan));
+    const at = await run(["link", "-", "--json"], source);
+    expect(at.status).toBe(0);
+    const links = JSON.parse(at.stdout);
+    expect(links.ok).toBe(true);
+    for (const url of [links.playground, links.embed]) {
+      expect(decodePlanHash(payloadOf(url))).toBe(source);
+      if (HAS_DEFLATE_RAW) expect(await srcFromHash(new URL(url).hash)).toBe(source);
+    }
+    const over = await run(["link", "-", "--json"], source + " ");
+    expect(over.status).toBe(2);
+    const refusal = JSON.parse(over.stdout);
+    expect(refusal).toMatchObject({ ok: false, error: expect.stringMatching(/1048577.*1048576/) });
+    expect(refusal).not.toHaveProperty("playground");
+    expect(refusal).not.toHaveProperty("embed");
+    const plain = await run(["link", "-"], source + " ");
+    expect(plain).toMatchObject({ status: 2, stdout: "" });
+    expect(plain.stderr).toContain(refusal.error);
+  });
+
   it("prints the playground URL alone on stdout", async () => {
     const r = await run(["link", "examples/studio.arch"]);
     expect(r.status).toBe(0);
