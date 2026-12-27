@@ -289,9 +289,13 @@ export async function inspectPages(html: string, v: Views, paper = false) {
       style.parentElement === doc.head && style.attributes.length === 0 && style.textContent === expectedStyle,
       "Unexpected stylesheet",
     );
+    // A closed popover hides its subtree. SVG conditional processing can suppress an
+    // otherwise intact image or frame based on the viewer's language or capabilities.
     requireThat(
       !doc.querySelector(
-        "base, script, link, [hidden], [style], [transform], [display], [visibility], [opacity], [target], [download], [clip-path], [mask], [filter], [inert]",
+        'base, script, link, [hidden], [popover], [inert], [aria-hidden="true" i], [target], [download], ' +
+          "[style], [transform], [display], [visibility], [opacity], [clip], [clip-path], [mask], [filter], " +
+          "[systemLanguage], [requiredExtensions], [requiredFeatures]",
       ),
       "Unsupported page override",
     );

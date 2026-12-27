@@ -110,7 +110,7 @@ ${pages.join("\n")}
   return html;
 }
 
-async function main(args: string[]) {
+async function main(args: string[], checkBuild: typeof buildFirst) {
   const { values } = parseArgs({
     args,
     options: {
@@ -126,7 +126,7 @@ async function main(args: string[]) {
   ) {
     throw new Error("Use --write FILE [--reverse] or --check FILE, with --paper for a link-free copy.");
   }
-  const stop = buildFirst(fileURLToPath(new URL("../..", import.meta.url)));
+  const stop = checkBuild(fileURLToPath(new URL("../..", import.meta.url)));
   if (stop) throw new Error(stop);
   const { revise } = await import("./door-change.js");
   const { source, views, CHANGE } = await import("./window-views.js");
@@ -144,9 +144,13 @@ async function main(args: string[]) {
 }
 
 /** Run the same argument parsing, filesystem handoff and exit path in the checkout and in tests. */
-export async function runWindowPages(args: string[], output: Pick<Console, "log" | "error"> = console) {
+export async function runWindowPages(
+  args: string[],
+  output: Pick<Console, "log" | "error"> = console,
+  checkBuild: typeof buildFirst = buildFirst,
+) {
   try {
-    output.log(await main(args));
+    output.log(await main(args, checkBuild));
     return 0;
   } catch (error) {
     output.error(`window-pages: ${(error as Error).message.slice(0, 240)}`);

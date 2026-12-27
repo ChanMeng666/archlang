@@ -92,6 +92,14 @@ describe("host navigation on the three drawings of RM9.372 (RM9.373)", () => {
     ["wrong type", "<style>", '<style type="text/plain">', "Unexpected stylesheet"],
     ["inline override", "<nav ", '<nav style="display:none" ', "Unsupported page override"],
     ["external CSS", "</head>", '<link rel="stylesheet" href="other.css"></head>', "Unsupported page override"],
+    ["popover sheet", "<article ", "<article popover ", "Unsupported page override"],
+    ["manual popover index", "<nav ", '<nav popover="manual" ', "Unsupported page override"],
+    ["popover reference", "<footer>", '<footer popover="auto">', "Unsupported page override"],
+    ["hidden heading", "<h2>", '<h2 aria-hidden="TRUE">', "Unsupported page override"],
+    ["conditional image", "<image ", '<image systemLanguage="zz" ', "Unsupported page override"],
+    ["conditional frame", "<rect ", '<rect requiredExtensions="urn:missing" ', "Unsupported page override"],
+    ["unsupported feature", "<svg ", '<svg requiredFeatures="urn:missing" ', "Unsupported page override"],
+    ["empty clip", "<svg ", '<svg clip="rect(0,0,0,0)" ', "Unsupported page override"],
     ["second heading", "</h2>", "</h2><h2>A601</h2>", "ambiguous sheet heading"],
     ["nested duplicate", "</h2>", "</h2><div><h2>A101</h2></div>", "ambiguous sheet heading"],
     ["missing heading", "<h2>", "<h3>", "Missing or ambiguous sheet heading"],
@@ -123,6 +131,12 @@ describe("host navigation on the three drawings of RM9.372 (RM9.373)", () => {
       "A201",
       "A601",
     ]);
+    await expect(inspectPages(paper.replace("<article ", "<article popover "), drawings, true)).rejects.toThrow(
+      "Unsupported page override",
+    );
+    await expect(
+      inspectPages(paper.replace("<nav ", '<nav aria-hidden="false" '), drawings, true),
+    ).resolves.toMatchObject({ paper: true, jumps: [] });
     const firstNav = paper.slice(paper.indexOf("<nav "), paper.indexOf("</nav>") + "</nav>".length);
     await expect(inspectPages(paper.replace(firstNav, ""), drawings, true)).rejects.toThrow("sheet tabs");
     await expect(inspectPages(paper.replace(firstNav, `<header>${firstNav}</header>`), drawings, true)).rejects.toThrow(
@@ -202,19 +216,36 @@ describe("host navigation on the three drawings of RM9.372 (RM9.373)", () => {
   });
 });
 
-// Exercise the command's real parser, disk I/O, output streams and returned exit code in-process.
-async function command(...args: string[]) {
+// Vitest resolves the core from source. Only the standalone command needs a fresh dist/.
+async function invoke(args: string[], checkBuild: () => string | undefined) {
   const stdout: string[] = [];
   const stderr: string[] = [];
-  const code = await runWindowPages(args, {
-    log: (line: string) => stdout.push(line),
-    error: (line: string) => stderr.push(line),
-  });
+  const code = await runWindowPages(
+    args,
+    {
+      log: (line: string) => stdout.push(line),
+      error: (line: string) => stderr.push(line),
+    },
+    checkBuild,
+  );
   return { code, stdout: stdout.join("\n"), stderr: stderr.join("\n") };
 }
 
-// The dist freshness check starts git. Keep the usual five-second limit explicit.
+const command = (...args: string[]) => invoke(args, () => undefined);
+
 describe("window-pages command", { timeout: 5_000 }, () => {
+  it("stops before writing or reading if the build check fails", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "window-pages-")), "unbuilt.html");
+    for (const mode of ["--write", "--check"]) {
+      expect(await invoke([mode, file], () => "build required")).toEqual({
+        code: 1,
+        stdout: "",
+        stderr: "window-pages: build required",
+      });
+    }
+    expect(existsSync(file)).toBe(false);
+  });
+
   it("writes a new copy, reopens its bytes and refuses to overwrite it", async () => {
     const file = join(mkdtempSync(join(tmpdir(), "window-pages-")), "linked copy.html");
     const written = await command("--write", file, "--reverse");
