@@ -15,6 +15,7 @@ import {
   roofValleys,
   type RRoof,
 } from "../src/index.js";
+import { WHOLE } from "./corpus-digests/whole.js";
 import { allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.js";
 import { isRidge } from "./helpers/roof-storeys-law.js";
 import { THREE_STAIRS } from "./tables/stair-under-roof-plans.js";
@@ -73,12 +74,13 @@ it("keeps the inferred courtyard and the legacy error payloads", () => {
   expect(digest(legacy(single, " wall"))).toBe("feaea1c7acfc37714ff638a1b84ad359808b97e1cce8e124a20bc8e520dcaae2");
 });
 
-const base = readFileSync("test/fixtures/roof-planes/measured-living-room.arch", "utf8");
+const measured = "test/fixtures/roof-planes/measured-living-room.arch";
+const base = readFileSync(measured, "utf8");
 const split = readFileSync("test/tables/measured-living-room-split.arch", "utf8");
 
-it("delegates both parenthesised singleton selectors, including the second storey", () => {
-  const spell = (wrap: boolean) => base.replace(/wall (ring[12])/g, wrap ? "wall ($1)" : "wall $1  ");
-  expect(digest(spell(true))).toBe(digest(spell(false)));
+// Padding the old spelling also gives the original WHOLE row on d459309bc.
+it.each(["wall $1  ", "wall ($1)"])("preserves the two-storey digest with %s", (selector) => {
+  expect(digest(base.replace(/wall (ring[12])/g, selector))).toBe(WHOLE.of(measured));
 });
 
 it("keeps the measured openings on both storeys and matches the 420 mm planes byte for byte", () => {
