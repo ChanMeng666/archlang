@@ -96,3 +96,30 @@ suite("finish law 5 — a sheet finish wrote holds the drawing", () => {
     expect(overflows(finish(asWas, { world, reissue: true }).source)).toEqual([]);
   }, 120000);
 });
+
+suite("finish — a run on a derived edge survives both stages", () => {
+  const kitchen = `plan "Kitchen" {
+  units mm
+  room id=k at (700,300) size 5000x3200 uses kitchen
+  walls from rooms exterior 200 partition 100
+  door on k.bottom at center width 900 swing into k
+}
+`;
+  for (const reissue of [false, true])
+    it(`writes the run before the sheet and reaches a fixpoint (reissue: ${reissue})`, () => {
+      const once = finish(kitchen, { reissue });
+      const written = once.changes.filter((c) => c.stage === "furnish");
+      expect(written.map((c) => c.text)).toEqual([
+        "furniture kitchen_sink against k.top offset 500 in k",
+        "furniture counter against k.top offset 1200 in k",
+        "furniture stove against k.top offset 1800 in k",
+        "furniture counter against k.top offset 2400 in k",
+        "furniture fridge against k.top offset 3000 in k",
+      ]);
+      expect(once.changes[written.length]?.stage).toBe("sheet");
+      expect(once.unresolved).toEqual([]);
+      expect(compile(once.source).diagnostics).toEqual([]);
+      expect(overflows(once.source)).toEqual([]);
+      expect(finish(once.source, { reissue })).toMatchObject({ source: once.source, changes: [], changed: false });
+    });
+});
