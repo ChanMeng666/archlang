@@ -34,6 +34,7 @@ import pkg from "../package.json" with { type: "json" };
 // @ts-expect-error plain repository example outside the TypeScript program
 import { startingPlan } from "../../../tools/editor-host/shared-wall.mjs";
 import { playgroundLibraryJson } from "../../../scripts/gen-mcp-playground-libs.js";
+import { PINNED_ZLIB } from "../../../test/helpers/zlib-bytes.js";
 import { loadPlanLinks } from "../src/server.js";
 import {
   ACC_ID_PREFIX_MAX,
@@ -1495,10 +1496,15 @@ const payloadOf = (url: unknown): string => /^#z=([A-Za-z0-9_-]+)/.exec(new URL(
 describe("link tool", () => {
   it("bundles exactly the CLI Playground modules and resolves only those modules", async () => {
     const packed = readFileSync(new URL("../src/playground-libs.json", import.meta.url), "utf8");
-    expect(packed).toBe(playgroundLibraryJson());
-    const payloads = JSON.parse(packed) as Record<string, string>;
-    const modules = Object.fromEntries(Object.entries(payloads).map(([path, z]) => [path, decodePlanHash(z)]));
-    expect(modules).toEqual(playgroundLibs());
+    const generated = playgroundLibraryJson();
+    // CI pins the compressed bytes. System zlib can encode the same module differently.
+    if (PINNED_ZLIB) expect(packed).toBe(generated);
+    const originals = playgroundLibs();
+    for (const archive of [packed, generated]) {
+      const payloads = JSON.parse(archive) as Record<string, string>;
+      const modules = Object.fromEntries(Object.entries(payloads).map(([path, z]) => [path, decodePlanHash(z)]));
+      expect(modules).toEqual(originals);
+    }
     const client = await connect();
     const source = 'plan "p" { import "lib/bathrooms.arch": bathroom }';
     expect(await call(client, "link", { source })).toEqual({
