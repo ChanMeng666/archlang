@@ -16,7 +16,7 @@
  * `lint/ruleset.ts` (re-exported here, so the public surface is unchanged).
  */
 
-import { checkExpectations } from "./lint/expectations.js";
+import { checkExpectations } from "./lint/rules/expectations.js";
 import { resolvePlan } from "./resolve-full.js";
 import { roomUses } from "./analyze/room-uses.js";
 import { createRegistry, type Runtime } from "./registry.js";
@@ -199,7 +199,8 @@ function lintRun(
   const runtime = opts.plugins?.length ? { registry: createRegistry(opts.plugins) } : undefined;
   const out = lintResolved(ir, levels, rules, work, plan, runtime);
   const run = (profile?: string) =>
-    lintResolved(ir, levels, resolveRuleset(profile ? LINT_PROFILES[profile] : {}), newLintWork(), plan, runtime).diagnostics;
+    lintResolved(ir, levels, resolveRuleset(profile ? LINT_PROFILES[profile] : {}), newLintWork(), plan, runtime)
+      .diagnostics;
   // A caller override is not itself a built-in profile. It cannot stand in for the
   // unmodified profile if a declaration remains unresolved.
   const reports = new Map<string | undefined, Diagnostic[]>();
@@ -296,7 +297,10 @@ function lintResolved(
 
 /** Validation ranks default warnings and displays a selected profile. Share their
  * complete runs so neither is probed again, even for a stale declaration. */
-export function lintForValidation(source: string, opts: Pick<LintOptions, "world" | "profile"> = {}): {
+export function lintForValidation(
+  source: string,
+  opts: Pick<LintOptions, "world" | "profile"> = {},
+): {
   lint: Diagnostic[];
   profileLint?: Diagnostic[];
 } {

@@ -80,7 +80,7 @@ export function lintFindings(
 export interface LintReport {
   /** The count and the codes (PS7.6), first, so output cut short still says how much there is. */
   summary: string;
-  /** No error, and with `strict` no warning either: what the CLI's exit code says. */
+  /** No error, and with `strict` no unexpected warning either: what the CLI's exit code says. */
   ok: boolean;
   strict: boolean;
   /** Each diagnostic as `diagnosticToJson` writes it, with its ruleset number (`rule`, RM1.6b)

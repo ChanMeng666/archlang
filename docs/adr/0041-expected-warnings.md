@@ -1,11 +1,11 @@
 # 41. Expected warnings stay in the report
 
-- **Status:** Proposed
+- **Status:** Accepted (owner ruling, 2026-12-27)
 - **Date:** 2026-12
 - **Relates to:** [ADR 0015](0015-cli-as-agent-interface.md) (CLI diagnostics),
   [ADR 0022](0022-exact-decisions-and-bounded-input.md) (bounded work) and
   [ADR 0032](0032-taste-separate-score.md) (the validity cap).
-- **Scope:** A language proposal. The syntax below is not implemented.
+- **Scope:** Source expectations for individual lint warnings.
 
 ## Context
 
@@ -32,13 +32,11 @@ The rulings of 2026-11-18 and 2026-12-02 set these constraints.
 - `--strict` and `next` skip matches. The score cap and evaluation count them exactly as before.
   The new form requires a byte-identity law and room in the generated spec.
 
-## Proposed binding
-
-The remaining choices are open. The examples use the recommendations below.
+## Binding
 
 ### Where to write it
 
-**Prefix or suffix?** Prefer a prefix on one element statement. The parser can attach it
+**Where?** Use a prefix on one element statement. The parser can attach it
 before reading the element, without changing how each element ends. Here is one bedroom
 from the plan above. Its window is declared elsewhere.
 
@@ -53,13 +51,11 @@ own span separate from the element's span. Read `expect` contextually so `expect
 with at least one non-whitespace character after decoding. Reject `reason ""`, a dangling
 prefix or an ineligible target at the offending token, even in an unused component.
 
-**How many prefixes?** The owner could allow a sequence of distinct codes, each with its
-own reason and independent miss check, rejecting duplicates. For the first version I
-recommend rejecting a second prefix. This bounds the work to one expectation per element
+**How many prefixes?** Reject a second prefix. This bounds the work to one expectation per element
 and keeps the annotation short. If two different warnings on the same element are intentional,
 the author cannot pass strict validation while both remain.
 
-**Which warnings qualify?** Prefer an exact lookup in `LINT_CODE_CATEGORIES`.
+**Which warnings qualify?** Use an exact lookup in `LINT_CODE_CATEGORIES`.
 Admit `suspicious`, `style` and `pedantic` warnings. Reject `E_ROOM_SIZE` and
 `W_DIM_TEXT_MISMATCH` (a `correctness` warning even though its layer is `drafting`).
 Reject unknown codes, wildcards and compile warnings such as `W_ROOM_OVERLAP`. Accepting
@@ -77,7 +73,7 @@ A shared source span alone would let one instance answer for all its siblings. R
 prefixes on `component`, `place`, `for`, `level` and group statements such as `walls from rooms`.
 A prefix on the group could also cover elements added later.
 
-| Where the prefix is written | Result under the proposal |
+| Where the prefix is written | Result |
 | --- | --- |
 | Before one room | Only a finding raised on that room can match. Another room with the same label or an empty label has its own result. |
 | Inside a `component`, before its room | Each call checks its own room. An unused definition creates no checks. |
@@ -104,7 +100,7 @@ statement checks for door, stair and furniture edits govern fixes, leaving the i
 findings in the report. Even `W_DIM_TEXT_MISMATCH` reports per element and is ineligible
 on category grounds.
 
-**One or all?** Within each reporting unit prefer the first matching warning in rule
+**One or all?** Within each reporting unit mark the first matching warning in rule
 emission order. Marking every match would let a second defect pass strict validation.
 Index declarations by unit and code, then visit each finding and each outstanding
 declaration once per ruleset. Charge each expanded record to the step budget before
@@ -112,22 +108,22 @@ allocation. Share the source reason and keep match state off the cached parse tr
 
 ## What consumers see
 
-**Inline reason or source reference?** Prefer an optional `expectation` object on the
+**Inline reason or source reference?** Use an optional `expectation` object on the
 original warning in `lint()` and its JSON projection. Its `span` points to the prefix in the
 warning's source file. Copying a long reason into every match could multiply it thousands of
 times in a loop. The existing `expected` array lists parser alternatives. Leave it untouched,
 along with the warning's span, severity, code, message, fixes and position. Show the mark in
 human output too. Omit `expectation` on every other diagnostic.
 
-**How should a miss count?** Recommend `W_EXPECT_UNFULFILLED` at the prefix, naming the
+**How should a miss count?** Report `W_EXPECT_UNFULFILLED` at the prefix, naming the
 requested code and identifying the reporting unit. Append misses in expansion order. If
 the bedroom gains a south-facing window, the author can clear the miss by removing the
 obsolete prefix. Classify the miss as `correctness` so it cannot itself be expected.
-Prefer the `drafting` layer and stage for this annotation. A `validity` warning would cap
+Use the `drafting` layer and stage for this annotation. A `validity` warning would cap
 the taste score for a stale note alone.
 
 **What if `finish` removes the warning?** The never-worse check in `src/furnish.ts`
-excludes every drafting code through `NOT_GATED_DRAFTING`. Under the proposed layer it
+excludes every drafting code through `NOT_GATED_DRAFTING`. Under this layer it
 can accept a change that removes the last matching finding and leaves the prefix behind.
 The input could pass `--strict` and the result fail on `W_EXPECT_UNFULFILLED`. Revalidate
 the result and let the author decide whether to remove the prefix. A `validity` miss
@@ -139,13 +135,9 @@ In `examples/two-bed.arch`, the UK residential profile reports `W_ROOM_TOO_SMALL
 the second bedroom against `minDoubleBedroomAreaM2` (11.5 m² net). The default sets that
 threshold to `null`. The same code can also come from a generic or per-use area limit
 (`src/lint/rules/per-room.ts`). The code alone cannot identify a profile, and the source
-form names none. The owner has two options.
+form names none. The owner chose option 2 on 2026-12-27.
 
-1. **Check each run independently.** This avoids extra lint passes, but the default reports a miss
-   even when `--profile uk-residential-advisory` finds the expected warning. Default
-   `next` can ask to remove the prefix, `at_stage.clean` is false at drafting, and both
-   `validate --strict` and `compile --strict` fail without a profile.
-2. **Accept a match in any built-in ruleset (recommended).** A prefix predicts that this
+**Accept a match in any built-in ruleset.** A prefix predicts that this
    code will fire on this unit somewhere among the default and named rulesets. Mark the
    warning in each run that emits it. In a silent run, a match elsewhere produces neither
    a warning nor a miss. Thus the bedroom expectation alone leaves default strict checks
@@ -154,7 +146,7 @@ form names none. The owner has two options.
    is that a different profile can keep a stale reason alive after the intended one stops
    warning.
 
-For option 2, consult other rulesets only for unresolved expectations. Reuse complete
+Consult other rulesets only for unresolved expectations. Reuse complete
 results and run each remaining ruleset at most once per plan, with expectation processing
 disabled in those probes. Budget the work before each pass. Match before stage and display
 filters. A coverage skip is still visible and cannot satisfy an expectation. An error that
@@ -186,8 +178,9 @@ Both cap a taste score of 0.8 at 0.5 and neither plan is sound in evaluation.
   preserve the attachment on reparse. Formatting twice must give the same text. An inline
   prefix would crowd the element line. `ast --json` can show the original prefix and span
   once on its statement, before expansion.
-- **Plan JSON v1.** Prefer omitting the prefix and reporting it in `planToJson().dropped`.
-  List clause `expect`, count and target ids per storey, including placed copies. Show it in
+- **Plan JSON v1.** Omit the prefix and report the `expect` clause in `planToJson().dropped`
+  with count and target ids per storey, including placed copies. The v1 report uses
+  `clause: "extension"` with `annotation: "expect"` to keep its public clause type closed. Show it in
   `compile -f json` export notes and its `--json` envelope. Reimport restores no expectations,
   so the same drawing can fail strict validation again. An optional field on each supported
   target would preserve more cases but needs a mapping for flattened loops and shared

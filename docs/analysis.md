@@ -2617,7 +2617,7 @@ plan. It has `hints` and a `fix` but no position or edits. Warnings never block 
 | Circulation quality | `W_ROOM_NO_CLEAR_PATH`, `W_PATH_TOO_NARROW`, `W_CIRCUITOUS_PATH` |
 | Circulation and privacy | `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR`, `W_ENTRANCE_INTO_PRIVATE`, `W_CORRIDOR_DRAWN_INSIDE` |
 | Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOF_CONFLICT`, `W_ROOM_OUTSIDE_SHELL`, `W_ROOM_PAST_ROOF`, `W_WALL_OUTSIDE_SHELL` |
-| Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED`, `W_SCALE_WITHOUT_PAPER` |
+| Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED`, `W_SCALE_WITHOUT_PAPER`, `W_EXPECT_UNFULFILLED` |
 
 Every code is documented — with cause, fix, and example — in the
 [error catalog](error-codes.md), or run `archlang explain W_SWING_OBSTRUCTED`. (In human
@@ -2979,6 +2979,31 @@ alphabetically. When `validate --graph` or `--intent` fails with no diagnostics 
 alone, of the whole set like `ok` (a display filter does not narrow it), and it lives in the CLI:
 `lint()` returns what it always did. Read it first: output cut short (`head -c 200`) still tells you
 how many warnings stand, in how many distinct codes, and the leading codes.
+
+### Expected warnings
+
+A deliberate exception belongs directly before the element that triggers the warning.
+For example, this store is smaller than the default minimum.
+
+```arch
+plan "Store" {
+  expect W_ROOM_TOO_SMALL reason "Only the meter and fuse box go here"
+  room id=store at (0,0) size 1500x2000
+  walls from rooms exterior 100 partition 100
+  door on store.bottom at center width 800
+}
+```
+
+Use one prefix per element and a quoted, nonblank reason. Errors, compile warnings,
+`correctness` findings and warnings about the whole plan cannot be expected.
+Each loop iteration and component instance answers separately. `W_DIM_INSIDE` and
+`W_DIM_OVERLAP` answer once per dimension statement, storey and named placement.
+
+The first matching warning stays in the report. Its `expectation.span` points back to the
+prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
+If no built-in ruleset finds the warning on that target, `W_EXPECT_UNFULFILLED` points
+to the prefix. Delete a stale prefix after changing the design, including after `finish`.
+Plan JSON v1 reports these prefixes in `dropped` and omits them from the exported plan.
 
 ### Coverage: what lint did not check
 

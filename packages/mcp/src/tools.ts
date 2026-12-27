@@ -1416,8 +1416,14 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       const compiled = compile(source, { noCache: true });
       const diagnostics = strictLabel ? strictLabel(compiled.diagnostics, strict) : compiled.diagnostics;
       // Older cores do not have expectations or the shared validation run.
-      const together = (coreNamespace as { lintForValidation?: (s: string, opts: { profile?: string }) =>
-        { lint: Diagnostic[]; profileLint?: Diagnostic[] } }).lintForValidation;
+      const together = (
+        coreNamespace as {
+          lintForValidation?: (
+            s: string,
+            opts: { profile?: string },
+          ) => { lint: Diagnostic[]; profileLint?: Diagnostic[] };
+        }
+      ).lintForValidation;
       const { lint: lintDiags, profileLint } = together
         ? together(source, { profile })
         : { lint: lint(source), profileLint: profile !== undefined ? lint(source, { profile }) : undefined };

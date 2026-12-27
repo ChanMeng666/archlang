@@ -495,7 +495,12 @@ export async function renderArtifact(
   io: CliIo = nodeIo(),
 ): Promise<Rendered> {
   const world = makeNodeWorld(baseDir);
-  const { svg, diagnostics: compiled, scene, pages } = compile(source, {
+  const {
+    svg,
+    diagnostics: compiled,
+    scene,
+    pages,
+  } = compile(source, {
     width: args.width,
     noCache: true,
     world,

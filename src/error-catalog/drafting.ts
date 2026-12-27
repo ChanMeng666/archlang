@@ -191,7 +191,7 @@ export const DRAFTING_ENTRIES = defineEntries({
     "An expected warning did not occur.",
     "No built-in lint ruleset reported the requested warning on this element or dimension group.",
     "Remove the obsolete expect prefix or check its code and target.",
-    'expect W_DIM_INSIDE reason "Space is tight"\\ndim (0,0)->(3000,0) offset 500',
+    'expect W_DIM_INSIDE reason "Space is tight"\ndim (0,0)->(3000,0) offset 500',
     "dim (0,0)->(3000,0) offset 500",
   ),
   W_SCALE_WITHOUT_PAPER: w(

@@ -2551,7 +2551,10 @@ function resolveBody(
     .flatMap((e) => {
       const el = e.resolved!;
       const def = registry.byKind.get(el.kind);
-      if (e.node.expectation) (expected ??= []).push({ element: el, prefix: e.node.expectation });
+      if (e.node.expectation) {
+        expected ??= [];
+        expected.push({ element: el, prefix: e.node.expectation });
+      }
       const kids = def?.yieldsElements?.(el) ?? [];
       if (def?.yieldsElements && def.yieldsElements !== BUILTIN_REGISTRY.byKind.get(el.kind)?.yieldsElements) {
         const saved = currentStepSite();

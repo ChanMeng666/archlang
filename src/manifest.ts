@@ -509,7 +509,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       { cmd: "archlang compile plan.arch", note: "render SVG next to the input (plan.svg)" },
       {
         cmd: "archlang compile plan.arch --strict -o plan.svg",
-        note: "write the drawing only if the plan passes without warnings",
+        note: "write the drawing only if no errors or unexpected warnings remain",
       },
       { cmd: "archlang compile - -o - < plan.arch", note: "compile source from stdin straight to SVG on stdout" },
       {
@@ -935,7 +935,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       { cmd: "archlang lint plan.arch --json", note: "architectural soundness warnings as data, each with a fix" },
       {
         cmd: "archlang lint plan.arch --profile accessibility-advisory --strict",
-        note: "gate on the accessibility ruleset (any warning exits 2)",
+        note: "gate on the accessibility ruleset (unexpected warnings exit 2)",
       },
       {
         cmd: "archlang lint plan.arch --code W_ROOM_UNREACHABLE,W_NO_ENTRANCE --json",

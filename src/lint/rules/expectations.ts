@@ -3,13 +3,29 @@
  * dimensions pool these declarations, on exactly the keys the emitting rules use.
  * All match state belongs to this invocation, including for a memoised resolution.
  */
-import { noteAnalysisSteps } from "../analysis-steps.js";
-import { ownerOfSpan } from "../diagnostic-owner.js";
-import type { Diagnostic } from "../diagnostics.js";
-import type { ResolvedLevel, ResolvedPlan, RDim } from "../ir.js";
-import { type ExpectedWarning, expectedWarnings } from "../ir/side-tables.js";
-import { ONCE_PER_PLACEMENT_CODES, reportKey } from "./rules/dims.js";
-import { LINT_PROFILE_NAMES } from "./ruleset.js";
+import { noteAnalysisSteps } from "../../analysis-steps.js";
+import { chargeSteps } from "../../expr.js";
+import { meterStorey } from "../storey-steps.js";
+import { ownerOfSpan } from "../../diagnostic-owner.js";
+import type { Diagnostic } from "../../diagnostics.js";
+import type { ResolvedLevel, ResolvedPlan, RDim } from "../../ir.js";
+import { type ExpectedWarning, expectedWarnings } from "../../ir/side-tables.js";
+import { ONCE_PER_PLACEMENT_CODES, reportKey } from "./dims.js";
+import { LINT_PROFILE_NAMES } from "../ruleset.js";
+
+import type { LintRule } from "../context.js";
+
+// A plan-wide postcondition. No single storey can report a miss before the other
+// storeys and profiles have spoken (checkExpectations below).
+export const expectUnfulfilled: LintRule = {
+  name: "expect-unfulfilled",
+  family: "annotation",
+  layer: "drafting",
+  category: "correctness",
+  stage: "drafting",
+  codes: ["W_EXPECT_UNFULFILLED"],
+  check: () => [],
+};
 
 interface Unit extends ExpectedWarning {
   level?: number;
@@ -41,8 +57,8 @@ export function checkExpectations(
     owners.set(level, byId);
     for (const declaration of declarations) {
       const { element, prefix } = declaration;
-      const key = element.kind === "dim" && ONCE_PER_PLACEMENT_CODES.has(prefix.code)
-        ? reportKey(element as RDim) : undefined;
+      const key =
+        element.kind === "dim" && ONCE_PER_PLACEMENT_CODES.has(prefix.code) ? reportKey(element as RDim) : undefined;
       let unit = key === undefined ? undefined : groups.get(key);
       if (!unit) {
         unit = { ...declaration, level, ordinal: units.length + 1, matched: false };
@@ -71,12 +87,23 @@ export function checkExpectations(
     }
   };
   for (const report of reports.values()) visit(report, true);
+  let spent = 0;
   for (const profile of [undefined, ...LINT_PROFILE_NAMES]) {
     if (!remaining) return;
     if (reports.has(profile)) continue;
     // Pay for dispatch across the resolved plan before opening this pass. Geometric
     // work runs under the same storey, plan and per-rule caps as the reported run.
-    noteAnalysisSteps(size);
+    const reservation = meterStorey(undefined, spent, () => chargeSteps(size));
+    if (reservation.stop) {
+      for (const report of reports.values())
+        report.push({
+          severity: "error",
+          code: "E_STEP_LIMIT",
+          message: "Checking expected warnings across built-in rulesets exceeded the analysis step budget.",
+        });
+      return;
+    }
+    spent += reservation.spent;
     visit(probe(profile), false);
   }
   if (!remaining) return;

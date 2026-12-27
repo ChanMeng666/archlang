@@ -662,10 +662,15 @@ function droppedFromStorey(
     if (count > 0) rows.push({ clause, count, ids: [...new Set(ids)], ...(text !== undefined ? { text } : {}), ...on });
   };
   const predicted = expectedWarnings.get(storey);
-  if (predicted) rows.push({
-    clause: "extension", annotation: "expect", text: "expect",
-    count: predicted.length, ids: predicted.map(({ element }) => element.id), ...on,
-  });
+  if (predicted)
+    rows.push({
+      clause: "extension",
+      annotation: "expect",
+      text: "expect",
+      count: predicted.length,
+      ids: predicted.map(({ element }) => element.id),
+      ...on,
+    });
   // The walls and elements `resolvedToJson` lists, a demolished wall among them.
   const { walls, elements } = drawnView(storey);
   // `material_scale`/`material_angle` are written only beside a `material`, and the default

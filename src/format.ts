@@ -607,7 +607,7 @@ export function formatPlan(plan: PlanNode, source: string): string {
     slots.push({ start: imp.span!.start, end: imp.span!.end, block: false, doc: importDoc(imp) });
   for (const def of plan.components.values())
     slots.push({ start: def.span!.start, end: def.span!.end, block: true, doc: componentDoc(def, comments, source) });
-  for (const s of plan.body) slots.push(...slotsOf(s, comments, source));
+  for (const s of plan.body) pushAll(slots, slotsOf(s, comments, source));
   if (plan.title?.span)
     slots.push({
       start: plan.title.span.start,

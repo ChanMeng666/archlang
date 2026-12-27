@@ -5,6 +5,7 @@
  */
 
 import type { LintRule } from "../context.js";
+import { expectUnfulfilled } from "./expectations.js";
 import { aliasMatch } from "./alias-match.js";
 import { annotationOverlap, scaleWithoutPaper, thicknessUnplaced, titleOverflow } from "./annotations.js";
 import { roomNoClearPath } from "./circulation.js";
@@ -277,16 +278,7 @@ export const LINT_RULES: readonly LintRule[] = [
   // A door or cased opening with a void right in front of it (RM9.534). Appended LAST, so no existing diagnostic moves
   // within the array.
   doorOntoVoid,
-  // The check runs after the whole plan and the other built-in rulesets (lint/expectations.ts).
-  {
-    name: "expect-unfulfilled",
-    family: "annotation",
-    layer: "drafting",
-    category: "correctness",
-    stage: "drafting",
-    codes: ["W_EXPECT_UNFULFILLED"],
-    check: () => [],
-  },
+  expectUnfulfilled,
 ];
 
 export type { LintContext, LintRule } from "../context.js";

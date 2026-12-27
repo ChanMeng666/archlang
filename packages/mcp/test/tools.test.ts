@@ -1349,6 +1349,22 @@ describe("describe tool: what a failure says (RM9.18)", () => {
 // ---------------------------------------------------------------------------
 
 describe("validate tool", () => {
+  it("retains a predicted warning without failing strict validate or compile", async () => {
+    const client = await connect();
+    const source =
+      'plan "A" { expect W_ROOM_TOO_SMALL reason "Store" room id=a at (0,0) size 1500x2000 walls from rooms exterior 100 partition 100 door on a.bottom at center width 800 }';
+    for (const tool of ["validate", "compile"]) {
+      expect(await call(client, tool, { source, strict: true })).toMatchObject({
+        ok: true,
+        diagnostics: [{ code: "W_ROOM_TOO_SMALL", expectation: { span: [11, 49] } }],
+      });
+      expect(await call(client, tool, { source: source.replace("1500", "4000"), strict: true })).toMatchObject({
+        ok: false,
+        diagnostics: [{ code: "W_EXPECT_UNFULFILLED" }],
+      });
+    }
+  });
+
   it("`graph` passes when the intended adjacency matches the interior doors", async () => {
     const out = await call(await connect(), "validate", { source: TWO_ROOMS, graph: { a: ["b"], b: ["a"] } });
     expect(out.ok).toBe(true);

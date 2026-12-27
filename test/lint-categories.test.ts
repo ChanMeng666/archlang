@@ -182,7 +182,9 @@ describe("lint rule categories: the table", () => {
     const unowned = ["W_NO_ENTRANCE", "W_TITLE_OVERFLOW", "W_SCALE_WITHOUT_PAPER", "W_FLOOR_UNASSIGNED"];
     for (const code of Object.keys(ERROR_CATALOG)) {
       const category = LINT_CODE_CATEGORIES[code];
-      expect(!!expectationTargets(code), code).toBe(!!category && category !== "correctness" && !unowned.includes(code));
+      expect(!!expectationTargets(code), code).toBe(
+        !!category && category !== "correctness" && !unowned.includes(code),
+      );
     }
   });
 

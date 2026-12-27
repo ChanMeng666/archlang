@@ -604,7 +604,14 @@ export function buildLintContext(
     },
     placeAt: (p) => namingOf().naming.placeAt(p),
     at: (el, level) => ({
-      ...(el.span ? { span: el.id === undefined ? el.span : ownedSpan(el.span, { id: el.id, ...(level !== undefined ? { level } : {}) }) } : {}),
+      ...(el.span
+        ? {
+            span:
+              el.id === undefined
+                ? el.span
+                : ownedSpan(el.span, { id: el.id, ...(level !== undefined ? { level } : {}) }),
+          }
+        : {}),
       ...(el._file !== undefined ? { file: el._file } : {}),
     }),
     frameOf: (el) => {

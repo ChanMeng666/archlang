@@ -2812,9 +2812,13 @@ class Parser {
    */
   private parseOneBodyStatement(components: Map<string, ComponentDef>, selfName?: string): Statement {
     // Never recurse on another prefix or carry a pending prefix across recovery.
-    const prefix = this.isKeyword("expect") && this.peek(1).type !== "lparen" && this.peek(1).type !== "equals"
-      ? this.parseExpectation()
-      : undefined;
+    const prefix =
+      this.peek().type === "ident" &&
+      this.peek().value === "expect" &&
+      this.peek(1).type !== "lparen" &&
+      this.peek(1).type !== "equals"
+        ? this.parseExpectation()
+        : undefined;
     const t = this.peek();
     const start = t.start;
     const scope: BodyScope = { block: this.blockDepth > 0, component: selfName !== undefined };
