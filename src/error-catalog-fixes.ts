@@ -257,6 +257,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   W_IMPORT_DROPPED: "Read the report (`--json`). Add what matters by hand in the `.arch` file (a `furniture` piece, a `dim`, a stair), or accept the loss: none of these changes the walls, rooms and openings the checks read.",
   W_IMPORT_EMPTY_FILE: "Draw in the module's plan body, or import one of its named components with `import \"<file>\": <name>`.",
   W_IMPORT_SECTION: "Write a `section` of the same name in this plan, at this plan's coordinates (the module can keep its own), or import a named component with `import \"<file>\": <name>`.",
+  W_JSON_IGNORED_FIELD: "Remove the field at the reported path or follow the message to make it apply. For example, supply both furniture dimensions to override the catalogue size.",
   W_JSON_RENAMED_ID: "Give each row its own `id` in the document, and point each reference at the row it means. Or accept the names in the warning.",
   W_JSON_SWING_CONFLICT: "To set the side by hand, delete `swing_building` and keep `swing`. To keep the building-relative word, delete `swing` or set it to the side the warning names.",
   W_JSON_UNKNOWN_KEY: "Rename the key to the one the message suggests (doors, windows and cased openings are all rows of `openings`, told apart by `kind`), or delete it. The keys are in `archlang://plan-schema`, also `schemas/plan.schema.json`.",

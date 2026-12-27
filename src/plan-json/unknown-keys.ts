@@ -11,14 +11,11 @@
 import type { Diagnostic } from "../diagnostics.js";
 import { spelling } from "../expr.js";
 import { DOOR_KIND_CLAUSES, type DoorKind, WINDOW_KIND_HINGED, type WindowKind } from "../grammar/tokens.js";
-import type { Validator } from "./from-json.js";
+import { KEY_MAX, printed, type Validator } from "./from-json.js";
 import { PLAN_JSON_SCHEMA } from "./schema.js";
 
 /** The most keys named, one line each however many rows repeat the key; one more line counts the rest. */
 export const UNKNOWN_KEY_LINES = 20;
-
-/** The longest key quoted or searched for a near spelling: no key of the schema is half as long. */
-const KEY_MAX = 60;
 
 /** The parts of a JSON Schema node this reads. */
 interface Shape {
@@ -26,6 +23,7 @@ interface Shape {
   description?: string;
   additionalProperties?: unknown;
   properties?: Record<string, Shape>;
+  required?: readonly string[];
   items?: Shape;
   oneOf?: readonly Shape[];
   anyOf?: readonly Shape[];
@@ -107,6 +105,51 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 /** Produced by `planToJson` and ignored on input, by the schema's own words: read past, never offered. */
 const outputOnly = (s: Shape): boolean => s.description?.startsWith("Output-only") ?? false;
 
+/** Treat a null optional property as absent. Follow only the schema's bounded depth, leaving
+ * unknown data, required values and array entries (notably a straight edge's null arc) alone.
+ * Copy only containers on a changed path, never edit the caller's document. */
+export function omitNullOptions(json: unknown): unknown {
+  const root = PLAN_JSON_SCHEMA as unknown as Shape;
+  const visit = (value: unknown, schema: Shape): unknown => {
+    if (typeof value !== "object" || value === null) return value;
+    const shape = schema.$ref ? root.properties![schema.$ref.slice("#/properties/".length)]! : schema;
+    if (outputOnly(shape)) return value;
+    if (Array.isArray(value)) {
+      if (!shape.items) return value;
+      let copy: unknown[] | undefined;
+      for (let i = 0; i < value.length; i++) {
+        const next = visit(value[i], shape.items);
+        if (next !== value[i]) {
+          copy ??= value.slice();
+          copy[i] = next;
+        }
+      }
+      return copy ?? value;
+    }
+    if (!isObj(value)) return value;
+    const object = shape.properties ? shape : (shape.oneOf ?? shape.anyOf)?.find((s) => s.properties);
+    const props = object?.properties;
+    if (!object || !props) return value;
+    let copy: Record<string, unknown> | undefined;
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(props, key)) continue;
+      const v = value[key];
+      if (v === null && !object.required?.includes(key)) {
+        copy ??= { ...value };
+        delete copy[key];
+      } else if (typeof v === "object" && v !== null) {
+        const next = visit(v, props[key]!);
+        if (next !== v) {
+          copy ??= { ...value };
+          copy[key] = next;
+        }
+      }
+    }
+    return copy ?? value;
+  };
+  return visit(json, root);
+}
+
 /** The words whose hint stands though the key they lead to is written: the two sides of a rectangle go together. */
 const STANDS: ReadonlySet<string> = new Set(["size", "depth"]);
 
@@ -120,12 +163,13 @@ const taken = (row: Record<string, unknown>, to: string, props: Record<string, S
 /** The clause a `side` is of, by what the opening is: a leaf hangs on one, a panel slides to one; "" where neither does. */
 function sideOf(row: Record<string, unknown>): string {
   const word = (table: object, v: unknown): boolean => typeof v === "string" && Object.hasOwn(table, v);
-  // The kind word itself may still be written as `type`.
-  const written = row.kind === "window" ? row.window_kind : row.door_kind;
-  const sort = written ?? row.type;
-  if (row.kind === "window")
-    return word(WINDOW_KIND_HINGED, sort) && WINDOW_KIND_HINGED[sort as WindowKind] ? "hinge" : "";
-  if (row.kind === "opening") return "";
+  // Apply the proposed `type` rename first: it supplies the opening kind, or the subtype if `kind` is there.
+  const hasKind = Object.hasOwn(row, "kind");
+  const kind = hasKind ? row.kind : row.type;
+  const written = kind === "window" ? row.window_kind : row.door_kind;
+  const sort = written ?? (hasKind ? row.type : undefined);
+  if (kind === "window") return word(WINDOW_KIND_HINGED, sort) && WINDOW_KIND_HINGED[sort as WindowKind] ? "hinge" : "";
+  if (kind !== undefined && kind !== "door") return "";
   const takes = DOOR_KIND_CLAUSES[word(DOOR_KIND_CLAUSES, sort) ? (sort as DoorKind) : "hinged"];
   return takes.hinge ? "hinge" : takes.slide ? "slide" : "";
 }
@@ -146,15 +190,6 @@ function aliasOf(
   }
   return words[key];
 }
-
-/** What JSON leaves as it is and a terminal or an editor does not: C1 controls, line separators, text direction. */
-const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
-
-/** `key` as one step of a printed path: escaped so it stays on one line and reads as written, and cut when long. */
-const printed = (key: string): string =>
-  JSON.stringify(key.length > KEY_MAX ? `${key.slice(0, KEY_MAX)}…` : key)
-    .slice(1, -1)
-    .replace(UNSEEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 /**
  * Push one `W_JSON_UNKNOWN_KEY` per unknown key of each kind of row to `val`, in document order. A key

@@ -65,7 +65,12 @@ and to that loop's order.
 ## Tools
 
 Every tool takes ArchLang `source` (a `plan "…" { … }` string) and returns
-structured JSON. `compile` also accepts `plan_json` (the Plan-JSON / RPLAN shape) in place of `source`; a call with both is refused. A key Plan JSON does not have is ignored and named by a `W_JSON_UNKNOWN_KEY` warning.
+structured JSON. `compile` also accepts `plan_json` (the Plan-JSON / RPLAN shape) in place of
+`source`. A call with both is refused. The reader treats optional fields set to `null` as absent.
+It warns about unknown keys (`W_JSON_UNKNOWN_KEY`), known fields that have no effect
+(`W_JSON_IGNORED_FIELD`), repeated ids that it renames (`W_JSON_RENAMED_ID`) and conflicting
+door swings (`W_JSON_SWING_CONFLICT`, where `swing_building` takes precedence over `swing`).
+
 A plan argument over 4 MiB (UTF-8 bytes; `plan_json` as compact JSON) is refused with
 `E_INPUT_TOO_LARGE` before it is parsed. The CLI has no such limit. A whole JSON-RPC message over
 16 MiB closes the connection without an answer.
