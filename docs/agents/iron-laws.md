@@ -156,6 +156,10 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   ruling RM-D150): `finish` may leave `W_HOB_NO_LANDING` only in a room whose `unresolved` note names it,
   after every layout it tries fails to land the hob (`NAMED_NOT_GATED`, `src/furnish.ts`; the
   amendments to ADR 0024 §6 and ADR 0025 §7).
+  **Proposed second exception (RM-D???, awaiting ratification by the project owner).** Under
+  RM9.347, `finish` would keep a bed with its head against a window only if the same room's
+  `unresolved` note on that storey names `W_BED_HEAD_AT_WINDOW`. RM-D150 covers the hob alone.
+  The proposal would leave all other diagnostic and furniture-conflict checks in force.
 - **The sheet-fit verdicts are excepted the same way** (owner ruling SR-D10; `planTableRows`,
   `src/sheet-tables.ts`): a drawing change that changes what the sheet draws (a table's or the legend's rows) may move `describe().sheet`'s
   `fits`, `drawing_fits` and `scale_denominator` when `scale_auto` is true (and so the top-level

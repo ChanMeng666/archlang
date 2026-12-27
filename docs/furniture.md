@@ -723,8 +723,13 @@ hob's run laid first (worktop, hob, worktop, at each place the room's walls offe
 sink and the other pieces round it. The first one the never-worse check accepts is written; the
 second worktop is then the one piece a room may hold past the table's eight. A kitchen furnished
 one piece at a time is tried the same way. Only where none of them lands the hob is the first
-layout kept, and the room's note in `unresolved` names `W_HOB_NO_LANDING`, the one code `finish`
-names instead of refusing.
+layout kept, and the room's note in `unresolved` names `W_HOB_NO_LANDING`. This is the only
+exception of this kind approved so far (RM-D150).
+
+**Proposed bed exception (RM-D???, awaiting project owner approval).** If the headboard is
+against a window, `finish` would keep the bed and name `W_BED_HEAD_AT_WINDOW` in the room's
+`unresolved` note. It tries the 1500 mm bed even beside a window before it tries the 900 mm
+bed. A narrower bed might still fit against solid wall.
 
 A WC stands with its centreline at least as far from each side face as `W_WC_SIDE_CLEARANCE`
 asks under `accessibility-advisory` (450 mm; [analysis](analysis.md)), the strictest ruleset the
@@ -752,8 +757,8 @@ otherwise leaves the first layout as it was.
 - **Relative placement.** A services fixture is written `against wall <id> offset …`; a
   free-standing piece `in <room> anchor … flush size WxH rotate …`. Never `at (x,y)`.
 - **Never worse.** A room's pieces are kept only when the plan still compiles and raises no
-  diagnostic it did not have, `W_HOB_NO_LANDING` aside: a kitchen is kept even where no layout
-  lands its hob both sides, and then its note in `unresolved` names that code (above). Otherwise
+  diagnostic it did not have, apart from the hob exception above. The proposed bed exception
+  would apply only when the room's note names the bed warning. For any other new finding
   the next position is tried. When a required piece has no
   position, the room is left empty and named in `unresolved` with the code that blocked it. An
   optional piece that does not fit is left out.
@@ -768,8 +773,10 @@ otherwise leaves the first layout as it was.
   single-storey plan. Each storey's statements go inside its own block, so `in <room>` and
   `against wall <id>` mean that storey's room and wall when the same id stands on another level. A
   piece keeps off a shaft's flights and landings, and a flight that passes through the floor from
-  the storey above or below. "Never worse" is judged storey by storey: no storey may gain a
-  diagnostic (`W_HOB_NO_LANDING` only where a note names it, as above), whatever another storey lost. `changes` and `unresolved` entries carry the `level`.
+  the storey above or below. "Never worse" is judged storey by storey. Losing a diagnostic on
+  one storey cannot offset a gain on another. The hob exception requires a note in the same
+  room on the same storey. The proposed bed exception would too. `changes` and `unresolved`
+  entries carry the `level`.
 - **Time.** Each check of the "never worse" gate compiles and lints the whole building, so `finish`
   takes longer as storeys are added, and it grows faster than the storey count. As one measurement,
   not a promise: `--only furnish` on the same floor of seven furnished rooms and a hall took about
