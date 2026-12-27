@@ -363,6 +363,80 @@ suite("RM3.1 — the same two shapes without derived walls stay flattened, and `
   });
 });
 
+suite("placed frames and their geometry (RM9.648)", () => {
+  const leaf = "component c() { room id=r at (0,0) size 1000x1000 }\n";
+  const wrapper = (direct: string) => leaf + `component w() { place c() as q at (100,0)${direct} }\n`;
+  const place = "place w() as p at (0,0) rotate 90";
+  const parent = { name: "p", component: "w", at: { x: 0, y: 0 }, rotate: 90 };
+  const child = { name: "p.q", component: "c", at: { x: 0, y: 100 }, rotate: 90 };
+
+  // Whole planToJson results measured on 6b7a5e543. Geometry still follows the
+  // first direct element, including the order of the flattened place losses.
+  it.each([
+    ["", ["p.q", "m.q"], "291ead70986025189983c4879b24d4d5d3d9597927537d3cd4b2354624185ac0"],
+    [
+      " room id=t at (2000,0) size 1000x1000",
+      ["p.q", "p", "m.q", "m"],
+      "efd6fee9b452bcce973a6a2de94e5f3958683e3dd47423d36b4834b14b15c8df",
+    ],
+  ] as const)("lists the parent before its child with direct content %j", (direct, ids, digest) => {
+    const src = `plan "p" {\n${wrapper(direct)}${place}\nplace w() as m at (6000,0) mirror x\n}`;
+    const summary = describe(src, { facts: ["provenance"] });
+    expect(summary.ok).toBe(true);
+    expect(summary.instances).toEqual([
+      parent,
+      child,
+      { name: "m", component: "w", at: { x: 6000, y: 0 }, rotate: 0, mirror: "x" },
+      { name: "m.q", component: "c", at: { x: 5900, y: 0 }, rotate: 0, mirror: "x" },
+    ]);
+    expect(summary.provenance?.instances?.map((i) => [i.name, i.how])).toEqual([
+      ["p", "literal"],
+      ["p.q", "literal"],
+      ["m", "literal"],
+      ["m.q", "literal"],
+    ]);
+    const out = planToJson(src);
+    expect(out.json?.rooms.map((r) => r.id)).toEqual(direct ? ["p.q.r", "p.t", "m.q.r", "m.t"] : ["p.q.r", "m.q.r"]);
+    expect(out.dropped).toEqual([{ clause: "place", count: ids.length, ids }]);
+    expect(sha(JSON.stringify(out))).toBe(digest);
+    // Nested, dotted ids still cannot be declared by the reader.
+    const back = planFromJson(out.json);
+    expect(back.source).toBeUndefined();
+    expect(back.diagnostics.map((d) => d.code)).toEqual(ids.map(() => "E_JSON_SCHEMA"));
+  });
+
+  it("starts a fresh list for the same aliases upstairs", () => {
+    const s = describe(plan(wrapper("") + `level 1 { ${place} } level 2 { place w() as p at (1000,0) }`));
+    expect(s.ok).toBe(true);
+    expect(s.levels?.map((l) => l.instances)).toEqual([
+      [parent, child],
+      [
+        { ...parent, at: { x: 1000, y: 0 }, rotate: 0 },
+        { ...child, at: { x: 1100, y: 0 }, rotate: 0 },
+      ],
+    ]);
+  });
+
+  it("an empty first placement leaves the drawable sibling in the document", () => {
+    const src = `plan "p" {\n${leaf}component blank() {}\nplace blank() as skip at (0,0)\nplace c() as a at (2000,0)\n\n}`;
+    const out = planToJson(src);
+    expect(sha(JSON.stringify(out))).toBe("d6d156eb458700dbe8636920732c3cac62eadbe2b02756ab73f5e2a37f3fb07d");
+    expect(out.dropped).toEqual([{ clause: "place", count: 1, ids: ["skip"] }]);
+    expect(out.json?.instances?.map((p) => p.name)).toEqual(["a"]);
+    const back = arch(out.json);
+    const original = describe(src);
+    expect(original.instances?.map((p) => p.name)).toEqual(["skip", "a"]);
+    expect(describe(back)).toEqual({
+      ...original,
+      instances: original.instances!.slice(1),
+      zones: original.zones!.slice(1),
+    });
+    expect(compile(src).svg).toBeDefined();
+    expect(compile(back).svg).toBe(compile(src).svg);
+    expect(noSpans(back)).toEqual(noSpans(src));
+  });
+});
+
 suite("PS3.9 — validating `components` and `instances` on input", () => {
   const payload = (): Record<string, unknown> => JSON.parse(JSON.stringify(json(TWINS))) as Record<string, unknown>;
   const codesAt = (j: unknown): string[] =>

@@ -110,6 +110,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
+- Plan JSON preserves explicit zero turns and rooms named `__proto__`. A default mirror depth
+  snapped to zero against a wall or room edge now compiles on return. Export reports openings
+  that gain a host and explicit zones reopened under a placement name. Unknown room types such
+  as `constructor` now give no uses.
+- `ast --json` includes written settings such as height, clear height and schedules, with their
+  recorded spans. `describe().instances` lists outer placements before their children even when
+  the outer component draws nothing directly (RM9.648).
 
 ## [1.80.0] - 2026-12-27
 

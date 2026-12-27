@@ -129,8 +129,8 @@ interface ExpandCtx {
   alias?: string | undefined;
   /** Grid snap, so a `place` origin lands on the module like every other coordinate. */
   snap(v: number): number;
-  /** Instance paths already taken, so `as west` twice is an error, not a silent merge. */
-  seenInstances: Set<string>;
+  /** Successful placements in source order. Their paths also guard against duplicate aliases. */
+  placements: Map<string, Frame>;
   /**
    * `while` statements that ran at least one iteration in THIS expansion, keyed by
    * {@link whileSpanKey} — shared by reference across every recursive `expandScope` call
@@ -336,6 +336,11 @@ export const rootZoneFrame = (): ZoneFrame => ({ path: [], declared: new Map() }
 /** `{ zone: "a.b" }`, or `{}` at plan level — spread onto an {@link Entry}. */
 const zoneOf = (z: ZoneFrame): { zone?: string } => (z.path.length > 0 ? { zone: z.path.join(".") } : {});
 
+// Keep the first declaration's label and schedule grouping even if a later block
+// adds members. Only the export needs to know that the implicit zone was reopened.
+const reopened = new WeakSet<RZone>();
+export const hasZoneBlock = (zone: RZone): boolean => !zone.instance || reopened.has(zone);
+
 /**
  * Open a nested zone named `id` on top of `frame`, recording the declaration the first
  * time that path is seen. This is the ONE way a zone segment is pushed: a `zone` block
@@ -348,7 +353,10 @@ function declareZone(frame: ZoneFrame, id: string, label?: string, instance = fa
   const key = path.join(".");
   // First declaration wins — a zone re-opened (by a loop, or written twice) merges its
   // members rather than declaring a second, identically-named group.
-  if (!frame.declared.has(key)) {
+  const first = frame.declared.get(key);
+  if (first) {
+    if (first.instance && !instance) reopened.add(first);
+  } else {
     frame.declared.set(key, {
       id,
       path: key,
@@ -926,7 +934,7 @@ function placeFrame(
     });
   }
   const path = ectx.frame?.prefix ? `${ectx.frame.prefix}.${stmt.alias}` : stmt.alias;
-  if (ectx.seenInstances.has(path)) {
+  if (ectx.placements.has(path)) {
     diag({
       severity: "error",
       message: `Instance name "${path}" is already used — every \`place … as <name>\` must be unique (it is the id namespace)`,
@@ -935,7 +943,9 @@ function placeFrame(
     });
     return null;
   }
-  ectx.seenInstances.add(path);
+  // Pay for each instance row and its repeated names before recording it. Even
+  // an empty component can be placed many times without spending an element.
+  chargeSteps(1 + path.length + stmt.name.length);
   const num = (e: Expr): number => ectx.snap(asNum(evalIn(e), diag, exprSpan(e)));
   const local = makeFrame({
     origin: { x: num(stmt.at.x), y: num(stmt.at.y) },
@@ -946,7 +956,9 @@ function placeFrame(
     ...(stmt.span ? { span: stmt.span } : {}),
     ...(ectx.file !== undefined ? { file: ectx.file } : {}),
   });
-  return ectx.frame ? { ...composeFrame(ectx.frame, local), parent: ectx.frame, local } : local;
+  const frame = ectx.frame ? { ...composeFrame(ectx.frame, local), parent: ectx.frame, local } : local;
+  ectx.placements.set(path, frame);
+  return frame;
 }
 
 /** The relational direction a strip's fill direction is: each room stands that side of the one before. */
