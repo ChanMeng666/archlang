@@ -18,6 +18,7 @@ import { NULL_WORLD } from "../src/world.js";
 import { longPile, stackedOnRuns, stackedWindows, wideCuts } from "./helpers/metering-plans.js";
 import { sha256 } from "./helpers/digest.js";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
+import { DECIDED } from "./tables/stage-decisions.js";
 
 const sha = (v: unknown): string => sha256(JSON.stringify(v));
 
@@ -99,39 +100,120 @@ suite("the split's straight-edge queries (card RM9.135 (2))", () => {
 });
 
 suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))", () => {
-  // Each digest is `lintWithCoverage()`'s whole answer, taken with this digest on the tree before the
-  // change, where every pair searched both openings' moves afresh. The first two run out of their hint
-  // allowance part-way (150 windows at one place: 4,071 of the 11,175 warnings carry no move).
+  // AF12b. DECIDED is the independently maintained list of lint codes. Compare the
+  // keys explicitly, then recover the entire pre-AF12b report using its original
+  // digest. Never mutate the shared layer map or run the expensive checks twice.
+  const previousCodes = Object.values(DECIDED)
+    .flat()
+    .filter((code) => code !== "W_EXPECT_UNFULFILLED")
+    .sort();
+  function expectPreviousReport(report: ReturnType<typeof lintWithCoverage>, previousDigest: string): void {
+    const { W_EXPECT_UNFULFILLED, ...layers } = report.layers;
+    expect(W_EXPECT_UNFULFILLED).toBe("drafting");
+    expect(Object.keys(layers).sort()).toEqual(previousCodes);
+    expect(sha({ ...report, layers })).toBe(previousDigest);
+  }
+
+  // The first two cases run out of their hint allowance part-way (150 windows
+  // at one place: 4,071 of the 11,175 warnings carry no move).
   const cases: Array<
-    [n: number, step: number, grid: number | undefined, warnings: number, digest: string, runTests: number]
+    [
+      n: number,
+      step: number,
+      grid: number | undefined,
+      warnings: number,
+      digest: string,
+      previousDigest: string,
+      runTests: number,
+    ]
   > = [
-    [150, 0, undefined, 11_175, "681b1e4f37c2f54aac81f78f1afe7167d815b92be1e1ba7c4f503a4d362426d2", 24_017], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list, RM9.552 words a skipped search (was c695be5a).
-    [130, 13, 100, 6_782, "ee4097b2bbce7d1ddd74c0c3d79dcd0007e6f8123cf94e574dd3bcb3e22552ad", 17_002], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was 24eaf679).
-    [100, 7, undefined, 4_950, "be8baa2a8e2017e4a209e54adbb2d474446ac15fe92eaecb7ba9179b69ec7c30", 10_917], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was 60bf9848).
-    [40, 450, undefined, 79, "a7ad6292973431bea612be50bd68cc14071ce26d2d55afcd0dedbac49a412b9e", 1_234], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was d0b69741).
+    [
+      150,
+      0,
+      undefined,
+      11_175,
+      "7c655f92cd9487ec42eac49a09d4ff5a6af4d87a8080527038b45b36449500fb",
+      "681b1e4f37c2f54aac81f78f1afe7167d815b92be1e1ba7c4f503a4d362426d2",
+      24_017,
+    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list, RM9.552 words a skipped search (was c695be5a).
+    [
+      130,
+      13,
+      100,
+      6_782,
+      "6015eda688d7e0fb3d884ee65cadbe85f226c1ed9366e31bab63de9e74aebc0d",
+      "ee4097b2bbce7d1ddd74c0c3d79dcd0007e6f8123cf94e574dd3bcb3e22552ad",
+      17_002,
+    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was 24eaf679).
+    [
+      100,
+      7,
+      undefined,
+      4_950,
+      "c21afb7000f2790d7bed7ff7f79ed46ec19e13838b0d0815997611c2991ad423",
+      "be8baa2a8e2017e4a209e54adbb2d474446ac15fe92eaecb7ba9179b69ec7c30",
+      10_917,
+    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was 60bf9848).
+    [
+      40,
+      450,
+      undefined,
+      79,
+      "78d852eb21527f7a0e45f59722ff41bbec34df870148bea275420697eb94cc41",
+      "a7ad6292973431bea612be50bd68cc14071ce26d2d55afcd0dedbac49a412b9e",
+      1_234,
+    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was d0b69741).
   ];
-  for (const [n, step, grid, warnings, digest, runTests] of cases)
+  for (const [n, step, grid, warnings, digest, previousDigest, runTests] of cases)
     it(`${n} windows ${step} mm apart${grid ? ` on a ${grid} mm grid` : ""} lint to the same bytes`, () => {
       const src = stackedWindows(n, step, grid);
       const r = lintWithCoverage(src);
       expect(r.diagnostics).toHaveLength(warnings);
       expect(sha(r)).toBe(digest);
+      expectPreviousReport(r, previousDigest);
       expect(lintWork(src).inLineRunTests).toBe(runTests);
     }, 30_000);
 
   // On a wall drawn as several runs in line, reading an opening's junctions is counted as well, once
   // for every pair it is in: the count taken on the tree before the change, as the digests are.
-  const onRuns: Array<[n: number, step: number, parts: number, warnings: number, digest: string, runTests: number]> = [
-    [60, 0, 4, 1_770, "34dfef6a850a1fcb09a800a15ad5563ab5c45c0c52510bfb99882e228249d8db", 13_113], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was d108adc7).
-    [60, 7, 6, 1_770, "b8e30eb90641b60f0e55707e94e84cf7f73f3d320e3387e29150358351dfb512", 13_133], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was f77fe21f).
-    [150, 0, 4, 11_175, "06edf60c63b1223ea5015c047a0846e98a954b6b2d839f40bf7991601a890af2", 58_245], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list, RM9.552 words a skipped search (was 0c14cdd6).
+  const onRuns: Array<
+    [n: number, step: number, parts: number, warnings: number, digest: string, previousDigest: string, runTests: number]
+  > = [
+    [
+      60,
+      0,
+      4,
+      1_770,
+      "c4774967c22890b908bc96ce20803a1a16bf8e5daed16587789266e3e1aa6c50",
+      "34dfef6a850a1fcb09a800a15ad5563ab5c45c0c52510bfb99882e228249d8db",
+      13_113,
+    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was d108adc7).
+    [
+      60,
+      7,
+      6,
+      1_770,
+      "42793eb09275b2a38f87f5bbb4d7b08d57d3a89922c2fff8ffc093c4dad6eb99",
+      "b8e30eb90641b60f0e55707e94e84cf7f73f3d320e3387e29150358351dfb512",
+      13_133,
+    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was f77fe21f).
+    [
+      150,
+      0,
+      4,
+      11_175,
+      "40e9c3842a7a1ad1696c98ea4499f5ba5616fc729d21c88f9db4e96c09c55ee2",
+      "06edf60c63b1223ea5015c047a0846e98a954b6b2d839f40bf7991601a890af2",
+      58_245,
+    ], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list, RM9.552 words a skipped search (was 0c14cdd6).
   ];
-  for (const [n, step, parts, warnings, digest, runTests] of onRuns)
+  for (const [n, step, parts, warnings, digest, previousDigest, runTests] of onRuns)
     it(`${n} windows ${step} mm apart on a wall of ${parts} runs in line lint to the same bytes and count`, () => {
       const src = stackedOnRuns(n, step, parts);
       const r = lintWithCoverage(src);
       expect(r.diagnostics).toHaveLength(warnings);
       expect(sha(r)).toBe(digest);
+      expectPreviousReport(r, previousDigest);
       expect(lintWork(src).inLineRunTests).toBe(runTests);
     }, 30_000);
 
