@@ -448,8 +448,11 @@ product (`2 * 1000`).
 
 The modelling range is **±33,554,432 mm** (2²⁵ mm, about 33.5 km). ArchLang checks
 each element's bounds, including rectangle corners, ring vertices and wall faces.
-For a span defined by two endpoints, only the endpoints are checked. A room can span
-twice the limit (67,108,864 mm) from x = −33,554,432 to x = 33,554,432.
+For a rectangular room, ArchLang derives the corners from `at` and `size`. It checks
+the corner coordinates without separately limiting the width or height. For example,
+`room at (-33554432,0) size 67108864x1000` spans twice the limit. Both ends are in
+range. A turning stair has an extra check. The width and height of each `flight`
+and `landing` must each be at most 33,554,432 mm.
 
 ArchLang also checks coordinates and lengths the bounds do not capture, such as an
 opening's centre and width, a wall's thickness and arc radii, a dimension's offset and
@@ -458,13 +461,16 @@ a room's `label … at` anchor. The same limit applies to every `axes` position,
 orientation test is exact ([ADR 0020](adr/0020-algebraic-core.md)).
 
 The check runs on final plan coordinates after `place`, `strip` and relational placement.
-It catches a component placed 40 km away even if every number in it is small. For
-`floor boards`, ArchLang also checks the origin and the seam point half a pitch away
-in the component's own coordinates.
+It catches a component placed 40 km away even if every number in it is small.
+ArchLang reports `E_OUT_OF_RANGE` once at the offending element's statement and
+withdraws its other diagnostics. It drops the element from the plan along with any
+doors, windows or openings it hosts. Nothing draws or measures the dropped element.
 
-An element outside the range is reported once, as `E_OUT_OF_RANGE`
-at its statement (its other diagnostics are withdrawn, and a door, window or opening in a
-dropped wall goes with it), and dropped from the plan, so nothing draws or measures it.
+For `floor boards`, ArchLang first checks the origin and the seam point half a pitch
+away in the component's own coordinates. If either point is out of range there,
+ArchLang reports `E_OUT_OF_RANGE` and keeps the room without its boards. If both
+points pass but one falls outside the range after placement, the final check drops
+the room.
 
 The settings that scale a drawn length are held too, so the drawing they produce stays
 inside the range. A wall's hatch `scale` and a theme `lineWeight` are held by what they draw
@@ -5212,9 +5218,10 @@ two lint rules read this one:
 which is the building's **lowest** floor unless a `datum level <n>` names another (next
 section). Going up from the datum, add the height of each storey you leave. Going
 down, subtract the height of each storey you enter. For equal heights, multiply the
-common height by the number of storeys above or below the datum, counting downwards
-as negative. Gaps in level numbers add no height. For example, if the only storeys are
-levels 1 and 2, each 3000 mm high, their default elevations are 0 and 3000 mm.
+common height by the number of storeys you travel from the datum floor to this floor.
+Count upwards as positive and downwards as negative. Gaps in level numbers add no height.
+For example, if the only storeys are levels 1 and 2, each 3000 mm high, their default
+elevations are 0 and 3000 mm.
 A single-storey plan, and the lowest storey of a plan
 with no `datum`, is `0`.
 
@@ -5487,16 +5494,16 @@ organisational unit the brief talks about. It is the answer to "how big is the w
 on a building too large to hold in your head.
 
 Removing a `zone … { }` wrapper preserves the geometry, ids and auto-id numbering.
-Removing all zones drops the group headings and subtotals from `schedule rooms` and
-`schedule outdoor`. The museum above loses three subtotals. Without a grouped schedule,
-the drawing stays byte-identical. Two points about the museum are worth stating
-plainly:
+It can change the row order in `schedule rooms` and `schedule outdoor`. Each room's
+`no` follows its position in the table, so it can change too. A schedule that loses
+its grouping also loses its group headings and subtotals. The museum above loses
+three subtotals. Without a grouped schedule, the drawing stays byte-identical.
 
-- **A zone is not a scope.** A `let` or a `set` written inside one is visible after the
-  closing brace, exactly as it would be without the braces. (This is *why* the byte-identity
-  law is total rather than approximate.)
-- **A zone draws nothing** — no outline, no tint, no label on the drawing. The only place it
-  becomes visible is the room schedule (below) and `describe()`.
+Two rules apply to every zone.
+
+- **Scope.** A `let` or `set` inside a zone stays visible after the closing brace.
+- **Drawing.** A zone adds no outline, tint or label to the plan. Its membership
+  appears in `describe()` and in the room and outdoor schedules.
 
 **Membership is declared, never inferred.** A room is in the west wing because you wrote it
 inside `zone west`, not because the compiler noticed it sits on the west side. ArchLang
@@ -5872,15 +5879,24 @@ An authored sheet is kept. If the drawing would not fit it with every statement 
 `finish` leaves out the tables first, then `dims auto`, then the title, and names each one in
 `unresolved`. `--reissue` lets it replace `paper` and `scale` instead (and nothing else).
 
-Run it after lint is clean. `finish` rejects changes that add compile errors or increase
-the count of a diagnostic code, both plan-wide and on each storey. It checks the default
-rules and `accessibility-advisory`. The comparison excludes drafting warnings and the
-residential-advisory profiles. For example, `finish` can add `dims auto all` and leave
-`unresolved` empty even if no chain reaches a courtyard window. Running `lint` then
-reports `W_OPENING_NOT_DIMENSIONED`.
+Run it after lint is clean. `finish` rejects changes that add compile errors. It
+compares diagnostic counts by code across the plan and on each storey. It checks
+the default rules and `accessibility-advisory`. The comparison excludes drafting
+warnings and the residential-advisory profiles. For example, `finish` can add
+`dims auto all` and leave `unresolved` empty even if no chain reaches a courtyard
+window. Running `lint` then reports `W_OPENING_NOT_DIMENSIONED`.
 
-If `finish` cannot fit a worktop on each side of the hob, it can still furnish the
-kitchen. In that case the room's `unresolved` note names `W_HOB_NO_LANDING`.
+An increase in a checked count normally rules out a change. The furnishing stage
+handles two warnings separately.
+
+- `W_ROOM_MISSING_DEFINING` is checked by use on the finished set of pieces. If a
+  dining table cannot fit in a kitchen-diner, `finish` can keep the kitchen and
+  omit the dining furniture. The room's `unresolved` note names the omitted use
+  and missing piece, sometimes without a code. Running `lint` can then report
+  the warning.
+- `W_HOB_NO_LANDING` can occur if `finish` finds no layout with a worktop on
+  each side of the hob. `finish` keeps the kitchen and names the code in the room's
+  `unresolved` note.
 
 `finish` lists rejected sheet statements in `unresolved` with the `codes` they would
 have raised. It writes the rest. If `dims auto all` fails the check, `finish` tries

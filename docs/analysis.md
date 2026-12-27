@@ -529,10 +529,9 @@ each room's full name even if the sheet shortens it. The key is
 - `no` is the drawn number: 1-based **source order**, zero-padded to one uniform width
   across the table (`01`…`09`, `001`…`100`) — cite it the way a reviewer will ("room 02").
 - `name` is the room's `label`, falling back to its `id` when unlabelled (`bath` above).
-- `area_m2` and `net_area_m2` are byte-identical to that room's `rooms[].area_m2` and
-  `rooms[].net_area_m2`, and the drawn `TOTAL` row is `totals.floor_area_m2` and
-  `totals.net_floor_area_m2` — one derivation feeds both the drawing and this JSON, so the
-  table on the sheet and the facts here can never disagree.
+- `area_m2` and `net_area_m2` match the room's `rooms[].area_m2` and
+  `rooms[].net_area_m2`. The drawn `TOTAL` row uses `totals.floor_area_m2` and
+  `totals.net_floor_area_m2`. Shortening a name on the sheet leaves these figures unchanged.
 
 The `legend` setting has **no counterpart here**, deliberately: it is pure rendering, and
 every fact it shows (the wall materials, the fixture categories placed) is already in
