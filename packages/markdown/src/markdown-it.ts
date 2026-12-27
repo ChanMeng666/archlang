@@ -28,7 +28,9 @@ export interface MarkdownItLike {
 
 /** What a `render` hook gets besides the fence. */
 export interface MarkdownItFenceContext {
-  /** The first level= value, unquoted. Absent when the fence selects no storey. */
+  /** The first `level=` flag wins, quoted or bare. Without one this is undefined.
+   * The author's text has only its surrounding quotes removed. It is unvalidated.
+   * Escape it before inserting it into HTML. */
   readonly level?: string;
   /** The fence as markdown-it would render it without this plugin (highlighted code). */
   highlighted(): string;

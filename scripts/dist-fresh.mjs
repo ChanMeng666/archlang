@@ -112,8 +112,12 @@ export function distState(root) {
 export const distNote = (state) =>
   state === "fresh"
     ? undefined
-    : `dist/ ${state === "missing" ? "is not built" : "was built from another src/ or build config (or by another tsup or esbuild) than this one"}, and the workspace typechecks ` +
-      "read the core from it, so they can report errors that are not in the source. Run `npm run build` first.";
+    : (state === "missing"
+        ? "dist/ is not built"
+        : "dist/ was built from another src/ tree, site-shared/ tree, packages/markdown/src/render.ts or build config, " +
+          "or with another version of tsup or esbuild") +
+      ", and the workspace typechecks read the core from it, so they can report errors that are not in the source. " +
+      "Run `npm run build` first.";
 
 const isEntry = (() => {
   try {

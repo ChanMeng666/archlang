@@ -29,8 +29,9 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import type { MarkdownRenderer } from "vitepress";
 import MarkdownIt from "markdown-it";
 import { importSource } from "./helpers/tmp.js";
 import { archMarkdownIt } from "../packages/markdown/src/markdown-it.js";
@@ -182,7 +183,7 @@ describe("every live ```arch fence on the public docs site compiles", () => {
       expect(publishedInfo(info)).toBe(false);
   });
 
-  it("the actual VitePress hook passes the selected storey to ArchLive and preserves the default tag", async () => {
+  async function installSiteHook(md: MarkdownIt | MarkdownRenderer) {
     // config.ts also imports generated site data. Load just its plain JS hook with the
     // same sources as the site, so the test can run before the first docs build.
     const config = readFileSync(CONFIG, "utf8");
@@ -192,16 +193,44 @@ describe("every live ```arch fence on the public docs site compiles", () => {
     expect(end).toBeGreaterThan(start);
     const hook = config.slice(start, end + "\n    }".length);
     const deps = { archMarkdownIt, indentedCodeAsFence, liveLevelAttr, withVersion, CORE_VERSION: "1" };
-    const { install } = await importSource<{ install(md: MarkdownIt, deps: object): void }>(
+    const { install } = await importSource<{ install(md: MarkdownIt | MarkdownRenderer, deps: object): void }>(
       `export function install(md, { ${Object.keys(deps).join(", ")} }) { ({ ${hook} }).config(md) }`,
     );
-    const md = new MarkdownIt();
     install(md, deps);
+  }
+
+  it("the actual VitePress hook passes the selected storey to ArchLive and preserves the default tag", async () => {
+    const md = new MarkdownIt();
+    await installSiteHook(md);
     const render = (suffix: string) => md.render(`~~~arch${suffix}\n${two}\n~~~\n`).split("\n")[0];
     const b64 = Buffer.from(two + "\n").toString("base64");
     expect(render(" level=2")).toBe(`<ArchLive b64="${b64}" level="2">`);
     expect(render("")).toBe(`<ArchLive b64="${b64}">`);
   });
+
+  const vitepress = existsSync("node_modules/vitepress/package.json");
+  it.skipIf(!vitepress && !process.env.CI)(
+    `the no-JS fallback highlights only explicit lines${vitepress ? "" : " (SKIPPED: vitepress not installed)"}`,
+    async () => {
+      const { createMarkdownRenderer } = await import("vitepress");
+      const grammar = JSON.parse(readFileSync("editors/archlang.tmLanguage.json", "utf8"));
+      const md = await createMarkdownRenderer("docs-site", {
+        languages: [{ ...grammar, name: "arch" }],
+        theme: "github-light",
+      });
+      await installSiteHook(md);
+      const lines = (suffix: string) => {
+        const html = md.render(`~~~arch ${suffix}\nplan "Two" {\n  level 1 {}\n  level 2 {}\n}\n~~~\n`);
+        const fallback = html.split("<template #fallback>")[1]?.split("</template>")[0];
+        expect(fallback).toContain("<pre");
+        return [...fallback!.matchAll(/class="(line[^"]*)"/g)].map((m) => m[1]);
+      };
+      for (const flags of ["level=2", 'level="2"', "level='2'", "level=2 level=3"])
+        expect(lines(flags), flags).toEqual(["line", "line", "line", "line"]);
+      for (const flags of ["{2}", "level=3 {2}", "{2} level=3"])
+        expect(lines(flags), flags).toEqual(["line", "line highlighted", "line", "line"]);
+    },
+  );
 
   it("no live fence renders an error card to the reader", { timeout: 60_000 }, () => {
     const broken = archFences
