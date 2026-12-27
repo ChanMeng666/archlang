@@ -10,7 +10,9 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.347 at cc4c431f0, including main 6a41b3b2f. The bed-head warning changes 26 rows. Two bedroom windows moved in courtyard-family and knob-flat. Only courtyard-family gains one step.
+ * Taken: RM9.347 on 602a73bee with the second review changes. Only test/plans/plan-soundness/repro/family-apartment.arch moves (was a75b03d2de52e5bd2cef2780a76b9fa15992595e19ad721fc1dc4054ad3d2893).
+ * The Bedroom 3 hint puts the bed clear of the window. Restoring the old placement in both copies of the hint recovers the full payload byte for byte. The step count stays at 769.
+ * Before that: RM9.347 at cc4c431f0, including main 6a41b3b2f. The bed-head warning changes 26 rows. Two bedroom windows moved in courtyard-family and knob-flat. Only courtyard-family gains one step.
  * Before that: RM9.621, round 3, on the round 2 commit 63e9b422: seven plans whose room name goes back once the thickness figure beside it has left the floor. No step count moved.
  * Before that: RM9.621: the wall-thickness figures leave the floor for one line, on main a647d5ef. The seven moved plans where a name moved too keep their old digests (PR #2498).
  * Before that: RM9.581 (PR #2466), the owner's decision A on the PR: a window's `at` the grid moves is reported (three plans, 64 steps each), and a door hint names only what goes with the other doors' (rerun-row6).
@@ -2162,7 +2164,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/family-apartment.arch",
-    "a75b03d2de52e5bd2cef2780a76b9fa15992595e19ad721fc1dc4054ad3d2893",
+    "c7bd33312abb561b53d02a480fc506ca5e61d59db94361722706d05243e9c9c5",
     769,
   ],
   [

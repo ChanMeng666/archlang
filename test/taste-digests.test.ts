@@ -743,6 +743,17 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "generic",
     "test/defect-corpus/clearances/bed-blocks-alcove.clean.arch",
   ],
+  // RM9.347 adds the low window and solid backing pair.
+  [
+    "391f81943d23f0bbef8f2a43d35e8fc00d2ca9cb88f0867e0e5369286dd89ee9",
+    "generic",
+    "test/defect-corpus/clearances/bed-head-at-window.arch",
+  ],
+  [
+    "83b6dbd91f4dd02fbe7d85e703264757c733b9e5ad1e79a1c03f03b5da61c86d",
+    "generic",
+    "test/defect-corpus/clearances/bed-head-at-window.clean.arch",
+  ],
   // RM9.21 (was 00775ce7)
   [
     "e55084d039df3c8320d2d497f36e18e51186d2ac2ee7fdfc9fff56560b0727aa",
@@ -2366,6 +2377,17 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bed-blocks-alcove.clean.arch",
   ],
+  // RM9.347 adds the low window and solid backing pair.
+  [
+    "dcbf01e642e7e2a6564bf99b908fb60513065e9fa55aec6270b5700256eba77c",
+    "cn-residential-advisory",
+    "test/defect-corpus/clearances/bed-head-at-window.arch",
+  ],
+  [
+    "53cad9fe718ee8e33b70bc03df20230ee14edb13836e03a4a1ffcc8613cf6e09",
+    "cn-residential-advisory",
+    "test/defect-corpus/clearances/bed-head-at-window.clean.arch",
+  ],
   // RM9.21 (was a7c4f741)
   [
     "ed94a81a21dcfcfc1301908caa19ea264226a56a16e86744d1a4763b1c069742",
@@ -3988,6 +4010,17 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "e319040e0eed9979309711d5b2139e6757f44c5441783538fc79f3a005b6b2fa",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bed-blocks-alcove.clean.arch",
+  ],
+  // RM9.347 adds the low window and solid backing pair.
+  [
+    "afb6ab7ecfeaef87307521376020c0709ca59cc5d169993150f470d20423d6e8",
+    "us-residential-advisory",
+    "test/defect-corpus/clearances/bed-head-at-window.arch",
+  ],
+  [
+    "10bc2c35a83629a65df73e4a4b764217831471a3aed23872d691fbc22ecfb76f",
+    "us-residential-advisory",
+    "test/defect-corpus/clearances/bed-head-at-window.clean.arch",
   ],
   // RM9.21 (was 8cdce8ef)
   [

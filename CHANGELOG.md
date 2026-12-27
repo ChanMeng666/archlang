@@ -24,9 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Plan JSON now reports `opening host` when the exported wall category matches the demolished wall's id (such as `exterior`) and the compiler would reject the opening on import.
 
-### Added
+### Bed placement
 
-- `W_BED_HEAD_AT_WINDOW` warns when the head of a `bed` or `double_bed` overlaps more than 100 mm of an exterior window with a sill below 1500 mm. A plan that passed `validate --strict` may now fail, and the warning caps `score --taste` at 0.5. Move the bed to solid wall or set `bedHeadSillMm: null` to disable this advice. `finish` keeps the bed and names the warning in the room's report.
+- `W_BED_HEAD_AT_WINDOW` warns when the head of a `bed` or `double_bed` overlaps more than 100 mm of an exterior window with a sill below 1500 mm. A plan that passed `validate --strict` may now fail, and the warning caps `score --taste` at 0.5. Move the bed to solid wall or set `bedHeadSillMm: null` to disable this advice. `finish` keeps the bed and names the warning in the room's report. TypeScript callers that construct a full `LintRuleset` object must now supply `bedHeadSillMm` (`number | null`). Partial lint overrides can still omit it.
 
 ## [1.80.0] - 2026-12-27
 

@@ -217,8 +217,9 @@ const JUDGED_BY_PIECES = "W_ROOM_MISSING_DEFINING";
  */
 export const NAMED_NOT_GATED = "W_HOB_NO_LANDING";
 
-/** A bedroom may have only the window wall to take a bed (RM9.347). Keep that
- * layout and name the advice in the room's note. Only the hob has an upgrade. */
+/** The search tries every position for the 1500 mm bed, including those by
+ * windows, before the 900 mm bed. Keep the selected bed and name the advice
+ * in its room's note (RM9.347). Only the hob has an upgrade. */
 const BED_HEAD_ADVICE = "W_BED_HEAD_AT_WINDOW";
 
 /** The default ruleset and the universal advisory profiles: a position is pruned by the strictest

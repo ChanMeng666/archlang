@@ -90,13 +90,28 @@ describe(CODE, () => {
     expect(lint(full).map((d) => d.code)).toContain("W_FURNITURE_OVER_WINDOW");
   });
 
+  const narrowBedroom = plan(
+    "wall id=w exterior thickness 200 { (0,0) (1500,0) (1500,4000) (0,4000) close }",
+    'room id=r at (0,0) size 1500x4000 label "Bedroom" uses bedroom',
+    "window at (750,0) width 900 wall w",
+    "door at (750,4000) width 900 wall w",
+  );
+  it("explains the window constraint when a missing bed cannot be placed", () => {
+    const source = narrowBedroom.replace("\n}", "\nfurniture wardrobe at (100,2500) size 200x200\n}");
+    const suggestion = (src: string) => lint(src).find((d) => d.code === "W_ROOM_MISSING_DEFINING")?.hints?.[0];
+    expect(compile(source).errors).toEqual([]);
+    expect(suggestion(source)).toContain("doors and furniture while keeping the headboard away from low windows");
+    const high = source.replace("width 900 wall w", "width 900 wall w sill 1600");
+    const statement = suggestion(high)?.split("`")[1];
+    expect(statement).toBe("furniture bed in r anchor top flush size 900x2000");
+    const pasted = high.replace("\n}", `\n${statement}\n}`);
+    expect(warnings(pasted)).toEqual([]);
+    expect(suggestion(pasted)).toBeUndefined();
+    expect(warnings(pasted.replace("sill 1600", "sill 900"))).toHaveLength(1);
+  });
+
   it("keeps the only bed and names the gained warning in exactly its room", () => {
-    const source = plan(
-      "wall id=w exterior thickness 200 { (0,0) (1500,0) (1500,4000) (0,4000) close }",
-      'room id=r at (0,0) size 1500x4000 label "Bedroom" uses bedroom',
-      "window at (750,0) width 900 wall w",
-      "door at (750,4000) width 900 wall w",
-    );
+    const source = narrowBedroom;
     const result = finish(source, { only: "furnish" });
     expect(result.source).toContain("furniture bed in r anchor top-left flush size 900x2000 rotate 0");
     expect(warnings(result.source)).toHaveLength(1);
