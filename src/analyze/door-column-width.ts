@@ -30,7 +30,8 @@ export function doorColumnWidths(parts: readonly BBox[]) {
     if (!host || host.arc) return width;
     const horiz = host.a.y === host.b.y;
     if (horiz === (host.a.x === host.b.x)) return width;
-    const line = horiz ? at.y : at.x;
+    // As in doorwayBox, the door locates the jambs along the wall. Only the host locates its faces.
+    const line = horiz ? host.a.y : host.a.x;
     // Allow for round-off when a decimal face and the end of a post meet exactly at the limit.
     const half = host.thickness / 2 + FLUSH_MM + VERTEX_EPS;
     const lo = (horiz ? at.x : at.y) - width / 2;

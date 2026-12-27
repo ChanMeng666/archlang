@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   axis-aligned wall can narrow a pedestrian door.
   The doorway clearance and walk now use the widest uninterrupted span left at
   the threshold. An exit with furniture inside also accounts for that column
-  when reporting how much width remains (RM9.503).
+  when reporting how much width remains. The same column can trigger both
+  `W_PATH_TOO_NARROW` for the passage width and `W_DOORWAY_BLOCKED` for
+  the clear floor needed in front of the door (RM9.503).
 
 ## [1.80.0] - 2026-12-27
 
