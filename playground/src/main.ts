@@ -455,8 +455,9 @@ if (typeof ResizeObserver !== "undefined")
     if (statusState === "paths") paintStatus();
   }).observe(preview);
 statusDismiss.addEventListener("click", () => {
+  // Dismissing a flash must not also dismiss a Paths explanation it covered.
+  if (!flashOn || statusState !== "paths") statusDismissed = true;
   if (flashOn) endFlash();
-  statusDismissed = true;
   paintStatus();
 });
 statusAction.addEventListener("click", () => {
@@ -748,7 +749,7 @@ const previewCtl = createPreview({
   getRooms: () => lastRooms,
   getSummary: () => lastSummary,
   factsState: () => (factsOf ? undefined : factsOwed),
-  canJumpToSource: () => editing && edit !== undefined && edit.canJumpToSource(),
+  canJumpToSource: () => editing && edit?.canJumpToSource() === true,
   jumpToOffset,
   pick: pickSpan,
   onPathsChange: () => redraw(),

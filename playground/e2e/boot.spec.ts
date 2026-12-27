@@ -179,6 +179,7 @@ test.describe("boot", { tag: "@prod" }, () => {
     await expect(built).toBeVisible();
     await expect.poll(() => built.evaluate((el) => getComputedStyle(el).getPropertyValue("--s"))).not.toBe("");
     await expect.poll(sheetOverStage).toBeGreaterThan(1.05);
+    await page.evaluate(() => document.fonts.ready);
     const before = await roomLabelPx();
     expect(before, "room labels readable at first sight").toBeGreaterThanOrEqual(8);
     release();
@@ -216,6 +217,7 @@ test.describe("boot", { tag: "@prod" }, () => {
     await pickPlan(page, "Two-bed flat");
     await waitForPlan(page);
     await expect(page.locator('.pz-stage svg [data-arch-id="r_bed2"]').first()).toBeAttached();
+    await expect(page.locator(".pz-stage.pz-glide-fast, .pz-stage.pz-glide-base")).toHaveCount(0);
     await expect.poll(sheetOverStage).toBeLessThan(0.95);
     expect(await sheetOverStage()).toBeGreaterThan(0.93);
     const offset = await page.locator(".pz-stage svg").evaluate((el) => {

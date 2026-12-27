@@ -3,6 +3,7 @@ import { compile, describe, describeLevel } from "../../src/index.js";
 import { prerenderFacts } from "../scripts/facts-html.mjs";
 import { escapeHtml } from "../src/escape.js";
 import { parseViewBox, stageFrame } from "../src/stage-frame.js";
+import { stageBox } from "../src/stage-size.js";
 
 // The shipping default need not have paper or storeys. Give the real boot code two different
 // sheets with a common plan origin. A #z= link would bypass adoption and compile immediately.
@@ -38,7 +39,13 @@ export async function paperHouse(page: Page) {
   const frame = viewBox(drawing.pages![0]!.svg);
   const { x, y, w, h } = stageFrame(box, parseViewBox(frame)!, box)!;
   const style = `--vw:${box.w}; --vh:${box.h}; --fx:${x}; --fy:${y}; --fw:${w}; --fh:${h}`;
-  const svg = first.replace("<svg ", `<svg data-prerendered data-frame="${frame}" style="${style}" `);
+  const px = stageBox(box.w, box.h);
+  const svg = first.replace(
+    /^<svg\b[^>]*>/,
+    (root) =>
+      `<svg data-prerendered data-frame="${frame}" style="${style}" width="${px.w}" height="${px.h}"` +
+      root.slice(4).replace(/\s(?:width|height)="[^"]*"/g, ""),
+  );
 
   await page.route("/", async (route) => {
     const response = await route.fetch();

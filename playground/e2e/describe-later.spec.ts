@@ -279,6 +279,38 @@ test.describe("the first drawing does not wait for describe()", () => {
     await expect(page.locator("#statusLive")).not.toHaveText(reason);
   });
 
+  test("Paths explains an obstructed landing and recognises a clear stair with no outside door", async ({ page }) => {
+    // From the circulation model's no_threshold case. Only the void changes.
+    const source = `plan "Head at void" {
+  units mm
+  level 1 "Ground" {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=hall at (0,0) size 8000x6000 label "Hall" uses hall
+    door id=front on shell at 22000 width 1000 swing into hall
+    stair id=st at (2000,2000) size 1000x3000 dir up
+  }
+  level 2 "Upper" {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=landing at (0,0) size 8000x6000 label "Landing" uses hall circulation
+    void id=gal at (1500,500) size 2000x1500
+    stair id=st at (2000,2000) size 1000x3000 dir down
+  }
+}`;
+    await gotoEdit(page, `${await shareHash(source)}&level=2`);
+    await page.locator('[data-pz="paths"]').click();
+    await waitForPlan(page);
+    const landing = page.locator(".pz-stage svg");
+    await expect(landing).toContainText("Landing");
+    await expect(page.locator("#statusText")).toHaveText(
+      "No clear way in. Check for obstructions at doorways and stair landings.",
+    );
+    await setEditorSource(page, source.replace("    void id=gal at (1500,500) size 2000x1500\n", ""));
+    await waitForPlan(page);
+    await expect(landing).toContainText("Landing");
+    await expect(page.locator('[data-pz="paths"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#status")).toBeHidden();
+  });
+
   test("Paths distinguishes no rooms from a blocked entrance and clears after an edit", async ({ page }) => {
     const walls = 'plan "Walls" { wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) } }';
     await gotoEdit(page, await shareHash(walls));
@@ -287,10 +319,17 @@ test.describe("the first drawing does not wait for describe()", () => {
     const text = page.locator("#statusText");
     await expect(text).toBeVisible();
     await expect(text).toHaveText("This storey has no rooms to reach.");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator(".mview[data-mview=code]").click();
+    await expect(text).toBeHidden();
+    await page.locator(".mview[data-mview=plan]").click();
+    await expect(text).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 720 });
     const blocked = SIMPLE_PLAN.replace("\n}", "\n  furniture sofa at (200,200) size 5600x3600 in main\n}");
     await setEditorSource(page, blocked);
     await expect(text).toHaveText("No clear way in. Check for furniture or columns blocking the path.");
-    await setEditorSource(page, SIMPLE_PLAN);
+    await setEditorSource(page, blocked.replace("5600x3600", "2400x900"));
+    await waitForPlan(page);
     await expect(page.locator('[data-pz="paths"]')).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#status")).toBeHidden();
     await expect(text).not.toContainText("No clear way in");
