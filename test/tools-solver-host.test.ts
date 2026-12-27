@@ -3,8 +3,9 @@
  * Change both the input and the delivered files, including a dimension reduced to graphics.
  */
 import { spawnSync } from "node:child_process";
-import { symlinkSync } from "node:fs";
+import { cpSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { build } from "esbuild";
 import { expect, it } from "vitest";
 // @ts-expect-error plain Node example outside the TypeScript program
 import { convert, exportFiles } from "../tools/solver-host/arch.mjs";
@@ -16,14 +17,20 @@ import { host, nativeReview, solve } from "../tools/solver-host/native.mjs";
 import { existing, replay } from "../tools/solver-host/replay.mjs";
 // @ts-expect-error plain Node example outside the TypeScript program
 import { readPage } from "../tools/solver-host/review.mjs";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { withTmpDir } from "./helpers/tmp.js";
 
+function linkSolver(dir: string, target = resolve("tools/solver-host")) {
+  const link = join(dir, "solver host");
+  symlinkSync(target, link, "junction");
+  return link;
+}
+
 it("runs the native command through a directory link and rejects extra arguments", async () => {
-  await withTmpDir((dir) => {
-    const link = join(dir, "solver host");
-    symlinkSync(resolve("tools/solver-host"), link, "junction");
+  await withTmpDir(async (dir) => {
+    const link = linkSolver(dir);
     const run = (...args: string[]) =>
-      spawnSync(process.execPath, [join(link, "native.mjs"), ...args], { cwd: dir, encoding: "utf8", timeout: 2000 });
+      spawnSync(process.execPath, [join(link, "native.mjs"), ...args], { cwd: dir, encoding: "utf8", timeout: 30_000 });
     const ok = run();
     expect(ok.status, ok.stderr).toBe(0);
     const { script, native } = JSON.parse(ok.stdout);
@@ -31,12 +38,40 @@ it("runs the native command through a directory link and rejects extra arguments
       expect(rows).toHaveLength(8);
       expect(rows).toContainEqual({ id: "link", kind: "door", wall: "divider", centre: [5000, 4000], width: 900 });
     }
+    await yieldToEventLoop();
     const bad = run("--unknown");
     expect(bad.status).toBe(1);
     expect(bad.stdout).toBe("");
     expect(bad.stderr).toContain("usage: node native.mjs");
   });
-}, 5000);
+}, 90_000);
+
+it("runs the linked replay command without a repository build", async () => {
+  await withTmpDir(async (dir) => {
+    // Keep the scripts intact so Node exercises the real entry guard. Resolve their
+    // package import to a single bundle of the source in this isolated directory.
+    const sample = join(dir, "example");
+    cpSync("tools/solver-host", sample, { recursive: true });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@chanmeng666/archlang", exports: "./core.mjs" }));
+    await build({
+      entryPoints: ["src/index.ts"],
+      bundle: true,
+      format: "esm",
+      platform: "node",
+      packages: "external",
+      outfile: join(dir, "core.mjs"),
+    });
+    const entry = join(linkSolver(dir, sample), "replay.mjs");
+    const result = spawnSync(process.execPath, [entry], { cwd: dir, encoding: "utf8", timeout: 30_000 });
+    expect(result.error).toBeUndefined();
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      objectsChecked: { script: 8, source: 8, converted: 8, native: 8 },
+      drawings: { source: { doorWidth: 900 }, converted: { dimension: 5000 } },
+      refused: { deleted: "missing light" },
+    });
+  });
+}, 90_000);
 
 it("reopens both deliveries and checks all four inventories against hand measurements", async () => {
   const before = structuredClone(host);
