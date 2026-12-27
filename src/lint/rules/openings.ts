@@ -423,14 +423,19 @@ export function keepouts(
     { lo: -Infinity, hi: 0 },
     { lo: len, hi: Infinity },
   ];
-  for (const j of js) out.push({ lo: j.lo - need, hi: j.hi + need });
+  for (const j of js) {
+    const { scale, shift } = junctionMeasure(o, j);
+    const margin = shift + need / scale;
+    out.push({ lo: j.lo - margin, hi: j.hi + margin });
+  }
   for (const p of all) {
     if (u.leaves.includes(p) || !onOneRun(ctx, o.seg, p.seg)) continue;
     const q = alongOf(o, p);
-    out.push({ lo: q.lo - ctx.rules.minMullionMm, hi: q.hi + ctx.rules.minMullionMm });
+    const mullion = ctx.rules.minMullionMm / Math.min(narrowScale(o), narrowScale(p));
+    out.push({ lo: q.lo - mullion, hi: q.hi + mullion });
   }
   if (o.el.kind === "door") {
-    const corner = o.seg.thickness * ctx.rules.minCornerNibRatio;
+    const corner = (o.seg.thickness * ctx.rules.minCornerNibRatio) / narrowScale(o);
     if (isCorner(o.seg, "a", ctx.wallSegs)) out.push({ lo: -Infinity, hi: corner });
     if (isCorner(o.seg, "b", ctx.wallSegs)) out.push({ lo: len - corner, hi: Infinity });
   }
@@ -543,11 +548,32 @@ export function clearMove(
   return null;
 }
 
+/** Project a junction onto the narrowest face shared by both walls. A partition
+ * ending in the outer half of a drum does not reach its inner face. The returned
+ * shift is in centreline stations so the move search and warning use the same gap. */
+function junctionMeasure(o: OnRun, j: Junction): { scale: number; shift: number } {
+  const arc = o.seg.arc;
+  if (!arc || o.el.jambs !== "parallel") return { scale: 1, shift: 0 };
+  const rho = Math.max(
+    arc.r - o.seg.thickness / 2,
+    Math.min(arc.r + o.seg.thickness / 2, distPointToWallSegment(arc.center, j.wall) - j.wall.thickness / 2),
+  );
+  const scale = rho / arc.r;
+  const halfWall = (j.hi - j.lo) / 2;
+  const halfDoor = arc.r * Math.asin(Math.min(1, o.el.width / (2 * rho)));
+  return { scale, shift: halfWall * (1 / scale - 1) + halfDoor - (o.hi - o.lo) / 2 };
+}
+
+function nibAt(o: OnRun, j: Junction, gap: number): number {
+  const { scale, shift } = junctionMeasure(o, j);
+  return Math.max(0, (gap - shift) * scale);
+}
+
 /** The nearest meeting-wall face to a span, in mm, and whose it is (for "that leaves N mm"). */
-function nearestNib(lo: number, hi: number, js: readonly Junction[]): { nib: number; j: Junction } | null {
+function nearestNib(o: OnRun, lo: number, hi: number, js: readonly Junction[]): { nib: number; j: Junction } | null {
   let best: { nib: number; j: Junction } | null = null;
   for (const j of js) {
-    const nib = j.hi <= lo ? lo - j.hi : j.lo >= hi ? j.lo - hi : 0;
+    const nib = nibAt(o, j, Math.max(lo - j.hi, j.lo - hi));
     if (best === null || nib < best.nib) best = { nib, j };
   }
   return best;
@@ -692,7 +718,7 @@ function moveHints(
     if (!work.take(js.length + connections * (1 + rings) + m.placed.length * ctx.wallSegs.length)) return out;
     const result = check(m.placed.map((p) => ({ el: p.leaf.el, at: p.at })));
     if (result === null) continue;
-    const near = nearestNib(m.lo, m.hi, js);
+    const near = nearestNib(o, m.lo, m.hi, js);
     const leaves =
       near === null
         ? ""
@@ -778,7 +804,6 @@ export const openingAtJunction: LintRule = {
       // jamb: there is no sliver of wall to carry anything, because there is no wall there at
       // all (a hall that opens its full width into a room). A door's frame, or a window's,
       // still needs a nib, so only a leaf-less opening is excused, and only at 0 mm.
-      const scale = narrowScale(o);
       const short = (nib: number): boolean => nib < need - EPS && !(o.el.kind === "opening" && nib <= FLUSH_MM);
       const inside = mine.filter((j) => j.lo < o.hi - EPS && j.hi > o.lo + EPS);
       let left: { j: Junction; nib: number } | null = null;
@@ -802,11 +827,11 @@ export const openingAtJunction: LintRule = {
         if (inside.includes(j)) continue;
         if (j.hi <= o.lo + EPS) {
           if (pier(j, true)) continue;
-          const nib = scale * Math.max(0, o.lo - j.hi);
+          const nib = nibAt(o, j, o.lo - j.hi);
           if (short(nib) && (!left || nib < left.nib)) left = { j, nib };
         } else {
           if (pier(j, false)) continue;
-          const nib = scale * Math.max(0, j.lo - o.hi);
+          const nib = nibAt(o, j, j.lo - o.hi);
           if (short(nib) && (!right || nib < right.nib)) right = { j, nib };
         }
       }
@@ -1067,7 +1092,7 @@ function overlapCandidates(ctx: LintContext, all: readonly OnRun[], min: number)
   return pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
 }
 
-/** `q`'s span in `p`'s along-run coordinates (the two are on one run). */
+/** Convert a centreline angle expressed in mm to the narrow face. */
 function narrowScale(o: OnRun): number {
   return o.el.jambs === "parallel" && o.seg.arc ? 1 - o.seg.thickness / (2 * o.seg.arc.r) : 1;
 }

@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**196 errors** · **139 warnings**
+**197 errors** · **139 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -18,6 +18,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | Code | Severity | Summary |
 | --- | --- | --- |
 | [`E_ACC_PLACEMENT`](#e_acc_placement) | error | `accTitle`/`accDescr` used outside the plan level. |
+| [`E_ARC_DOORWAY_WIDTH`](#e_arc_doorway_width) | error | The doorway is too wide for the curved wall. |
 | [`E_ARC_RADIUS`](#e_arc_radius) | error | Arc radius too small for its chord. |
 | [`E_ARGCOUNT`](#e_argcount) | error | Component called with the wrong number of arguments. |
 | [`E_ARITY`](#e_arity) | error | Built-in function called with the wrong number of arguments. |
@@ -370,6 +371,26 @@ component c() { accDescr "x" }   # error: only allowed at plan level
 ```arch static
 component c() { }
 accDescr "x"   # fixed: at plan level, beside units
+```
+
+## E_ARC_DOORWAY_WIDTH
+
+*error* — The doorway is too wide for the curved wall.
+
+**Cause.** Parallel jambs need to cross the narrow face of the wall.
+
+**Fix.** Reduce the width below twice the wall radius minus the wall thickness.
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) arc (2000,0) radius 1000 cw }
+door on w at 50% width 1800
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) arc (2000,0) radius 1000 cw }
+door on w at 50% width 1700
 ```
 
 ## E_ARC_RADIUS

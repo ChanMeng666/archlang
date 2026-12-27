@@ -1394,14 +1394,8 @@ export const doorClearance: LintRule = {
  *
  * ## On a curve
  *
- * The remaining wall is an **arc length, not a chord**, and the jambs are **radial** — so
- * the along-run coordinate comes from `arcOpeningVoid` (`src/geometry/arc-opening.ts`), which is built on
- * `arcAngleOffset`, the one rule in the codebase for "how far round is this?". Nothing
- * tessellates: the arc's facet count is a rendering decision and a measurement must not
- * move with it (the same reason a circular room's area is exact `piR^2`). The nib is
- * quoted at the wall's **centreline** radius — the datum the straight case projects onto
- * and the one `at <pos>` walks — so a concave nib is a little shorter at its inner face
- * and a convex one a little longer.
+ * Parallel jambs leave the shortest nib at the narrow face. Measure the arc to
+ * the corner there, then convert the move back to centreline station units.
  *
  * Kind-independent: a jamb is a jamb, whether the leaf swings, slides, folds or parks
  * overhead. No machine-applicable fix is offered — every remedy rewrites a number the
@@ -1430,6 +1424,10 @@ export const doorNearCorner: LintRule = {
       const worst = tightestCorner(d, view.run, wallSegs, need, view.owns);
       if (!worst) continue;
       const short = shortfall(need, worst.have);
+      const move =
+        seg.arc && d.jambs === "parallel"
+          ? Math.ceil((need - worst.have) / (1 - seg.thickness / (2 * seg.arc.r)) / (ir.grid || 1)) * (ir.grid || 1)
+          : short;
       out.push(
         cite(rules, "minCornerNibRatio", {
           severity: "warning",
@@ -1442,10 +1440,10 @@ export const doorNearCorner: LintRule = {
             `(${mm(short)} mm short).`,
           hints: [
             d._relation
-              ? `Move the door ${mm(short)} mm further from that corner along the wall: the position in \`${relationText(d._relation)}\` is the one number to change.`
+              ? `Move the door ${mm(move)} mm further from that corner along the wall: the position in \`${relationText(d._relation)}\` is the one number to change.`
               : isDerivedWall(ir.walls, seg)
-                ? `Move the door ${mm(short)} mm further from that corner along the wall: its \`at (x,y)\` is the one position to change.`
-                : `Move the door ${mm(short)} mm further from that corner — \`on ${seg.wallId} at <pos>\` measures along the run, so the position is the one number to change.`,
+                ? `Move the door ${mm(move)} mm further from that corner along the wall: its \`at (x,y)\` is the one position to change.`
+                : `Move the door ${mm(move)} mm further from that corner — \`on ${seg.wallId} at <pos>\` measures along the run, so the position is the one number to change.`,
             isDerivedWall(ir.walls, seg)
               ? "Or move the rooms so the corner moves away from the jamb: the wall is derived from them."
               : `Or lengthen wall "${seg.wallId}" past the door, so the corner moves away from the jamb instead.`,

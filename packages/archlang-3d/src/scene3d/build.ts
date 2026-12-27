@@ -559,7 +559,10 @@ function wallsAndOpenings(
       cut: ring(outer),
       centre: umPoint(at),
       jambs,
-      ...(op.jambs === "parallel" ? { jambForm: op.jambs } : {}),
+      ...(op.jambs ? { jambForm: op.jambs } : {}),
+      ...(op.jambs === "radial" && hosted?.host?.arc && cut.loop.length > 4
+        ? { hostCircle: { c: umPoint(hosted.host.arc.center), r: um(hosted.host.arc.r) } }
+        : {}),
       ...(leaves.length > 0 ? { leaves } : {}),
       width: um(op.width),
       sill: um(sill),

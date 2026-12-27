@@ -425,7 +425,7 @@ const LEADS_ON = Math.cos((75 * Math.PI) / 180);
 function bareEnds(o: Opening, t: number, head: number, walls: BoxTree<Body>): [string | null, string | null] {
   const f = jambFrame(o);
   if (!f) return [null, null];
-  const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm);
+  const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm, o.hostCircle);
   const [j0, j1] = o.jambs;
   /** At jamb `k`: the way out of the opening along the wall, and the `+v` side across it. */
   const axes = (k: 0 | 1): { out: Pt; side: Pt } => {
@@ -866,7 +866,7 @@ function planDoor(
   const tm = t / MM;
   const kind = o.kind;
   const door = kind === "door";
-  const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm);
+  const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm, o.hostCircle);
   // No trim where it cannot stand: a cut another opening's overlaps, or a door on a curved host,
   // whose closed leaf is the chord between its jambs (inside the arc's lining).
   const blocked = cutOverlap(o, cuts);
@@ -1091,7 +1091,7 @@ function planWindow(
     });
     return { kind: "none", result };
   }
-  const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm);
+  const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm, o.hostCircle);
   const ends = sector ? null : cutEnds(o, f.w);
   const hasSill = o.sill > 0;
   const zs = e + o.sill;

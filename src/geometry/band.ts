@@ -1049,10 +1049,9 @@ export interface CutOpening {
  * point: an opening 1 mm off the line is still on the wall for every other reader, and a cut
  * 1 mm out would leave a 1 mm skin of wall across the doorway (card RM8.8d). An opening written
  * at a point past {@link onWallReach} (`W_DOOR_OFF_WALL` and its kin) keeps its own point. One the
- * author hosted by name goes to its segment's line from any distance ({@link CutOpening.seg}). On a CURVED host it is the annular
- * sector between `r ± h`, bounded by RADIAL jamb lines: the half-angle is `hw / r`, so
- * the opening spans its width by ARC LENGTH, exactly as `on <wall> at <pos>` walks a
- * curve by run length rather than by chord. An opening past the same reach of it has no cut.
+ * author hosted by name goes to its segment's line from any distance ({@link CutOpening.seg}). On a curved host a window spans its
+ * width along the centreline between radial jambs. Parallel jambs span a chord of
+ * that width on each face. An opening past the same reach of it has no cut.
  *
  * `breadth` is how far across the wall the volume reaches, the wall's thickness unless a caller
  * wants a thinner one in the same place (the glass in a window's hole).
@@ -1125,7 +1124,7 @@ function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: numb
   // The span every drawing of the opening reads too (`arcOpeningSpan`), so its jambs stand here.
   if (!jambsFit(arc, op.width, w.thickness, op.jambs)) return null;
   const span = arcOpeningSpan(arc, op.at, op.width);
-  const i = segs.indexOf(host);
+  const i = op.seg !== undefined && segs[op.seg] === host ? op.seg : segs.indexOf(host);
   const offset = op.jambs === "parallel" ? hw : 0;
   const [outer1, inner1] = pastEnd(segs, i, 1, span, h, w.thickness / 2, offset);
   const [outer0, inner0] = pastEnd(segs, i, -1, span, h, w.thickness / 2, offset);
@@ -1211,7 +1210,16 @@ function pastEnd(
       if (pointKey(s.a) === pointKey(s.b)) continue; // the closing segment of a ring drawn back to its start
       break;
     }
-    if (arcs.push(step > 0 ? s.arc : reverseArc(s.arc)) > MAX_SEGMENTS_ACROSS) return fallback;
+    const next = step > 0 ? s.arc : reverseArc(s.arc);
+    const prev = arcs.at(-1);
+    if (prev) {
+      // At a sharp corner the joint itself can replace a jamb in the reveal.
+      // Keep the host cut where the transverse component dominates the forward one.
+      const a = arcTangentAt(prev, prev.b);
+      const b = arcTangentAt(next, next.a);
+      if (a.x * b.x + a.y * b.y < Math.SQRT1_2) return fallback;
+    }
+    arcs.push(next);
     more = left > 0;
     if (k !== i) left -= s.arc.r * Math.abs(s.arc.sweep);
   }
@@ -1219,6 +1227,7 @@ function pastEnd(
   const band: BandFaces = {};
   const points = [arcs[0]!.a, ...arcs.map((a) => a.b)];
   wallBand({ thickness: 2 * h, points, arcs, closed: false }, new PointInterner(), band, null);
+  if (!band.plus?.length || !band.minus?.length) return fallback;
   // Parallel jambs translate the centre normal along the tangent. Radial ones rotate it.
   const angle = offset ? thc : thc + dir * half;
   const line = polarPoint({ x: 0, y: 0 }, angle, 1);
@@ -1262,7 +1271,7 @@ function pastEnd(
     }
     return null;
   };
-  const [plus, minus] = [follow(band.plus!), follow(band.minus!)];
+  const [plus, minus] = [follow(band.plus), follow(band.minus)];
   if (!plus || !minus || !other) return fallback;
   return arcs[0]!.sweep < 0 ? [plus, minus] : [minus, plus];
 }

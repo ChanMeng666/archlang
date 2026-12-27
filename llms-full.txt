@@ -833,7 +833,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
 
 **`archlang context`** — print the full bundled agent context (spec + workflow + CLI + errors)
   - input: none → output: the full agent context (llms-full.txt), one --section of it, the one-screen --level starter, or --for topics of the spec
-  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 230 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 230 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 61 KB; errors = the diagnostic catalog, 105 KB) · `--for <topic,…>` print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling · `--json` structured result on stdout, messages on stderr
+  - flags: `--level <starter|full>` starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 231 KB bundle (default, unchanged) · `--section <spec|workflow|cli|errors>` print only one section of the bundle instead of all 231 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 61 KB; errors = the diagnostic catalog, 105 KB) · `--for <topic,…>` print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling · `--json` structured result on stdout, messages on stderr
   - example: `archlang context` — the cold-start bundle: spec + workflow + CLI reference + every diagnostic
 
 **`archlang new`** (aliases: `init`) — scaffold a starter .arch, or copy a shipped example
@@ -856,11 +856,12 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
 ## 4. Diagnostic catalog
 
 Every diagnostic carries a stable code and a `fix`. Look one up with `archlang explain <CODE>`.
-**196 errors** (abort rendering) · **139 warnings** (advisory; `validate --strict` fails on them too).
+**197 errors** (abort rendering) · **139 warnings** (advisory; `validate --strict` fails on them too).
 
 ### Errors
 
 - `E_ACC_PLACEMENT` — `accTitle`/`accDescr` used outside the plan level. **Fix:** Move the `accTitle`/`accDescr` line up to the plan body, alongside `units`/`north`.
+- `E_ARC_DOORWAY_WIDTH` — The doorway is too wide for the curved wall. **Fix:** Reduce the width below twice the wall radius minus the wall thickness.
 - `E_ARC_RADIUS` — Arc radius too small for its chord. **Fix:** Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.
 - `E_ARGCOUNT` — Component called with the wrong number of arguments. **Fix:** Pass exactly one argument per declared parameter.
 - `E_ARITY` — Built-in function called with the wrong number of arguments. **Fix:** Check the function's arity; most built-ins take one argument.

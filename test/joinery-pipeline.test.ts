@@ -102,7 +102,7 @@ describe("the joinery on the compile path — every shipped example", () => {
     });
   }
 
-  it("hexagon-pavilion's drum: every line touching a face is RADIAL, never a cap", () => {
+  it("hexagon-pavilion's drum: parallel jambs and radial spokes, never a cap", () => {
     // The 1200 mm drum is a closed curve written as the two semicircles it is — the only
     // spelling there is, since no `close`-an-arc form exists. Read `close` as the test for
     // "is this a ring" and the band caps it twice at its seam, each cap a straight tail of
@@ -156,7 +156,8 @@ describe("the joinery on the compile path — every shipped example", () => {
       { t: "line" }
     >[];
     expect(jambs).toHaveLength(12);
-    for (const j of jambs) expect(Math.hypot(j.b.x - j.a.x, j.b.y - j.a.y)).toBeCloseTo(1200, 6);
+    const depth = Math.sqrt(3600 ** 2 - 700 ** 2) - Math.sqrt(2400 ** 2 - 700 ** 2);
+    for (const j of jambs) expect(Math.hypot(j.b.x - j.a.x, j.b.y - j.a.y)).toBeCloseTo(depth, 6);
   });
 
   it("aquarium's drum: nothing reaches past its outer face, so its seam is not capped", () => {

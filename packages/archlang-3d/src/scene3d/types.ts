@@ -130,6 +130,8 @@ export type DoorKind = "hinged" | "sliding" | "barn" | "bifold" | "pocket" | "ga
 
 export interface Opening {
   jambForm?: "parallel" | "radial";
+  /** A window crossing two circles has no single radius recoverable from its cut polygon. */
+  hostCircle?: { c: Pt; r: Um };
   id: string;
   source: Source;
   kind: "door" | "window" | "opening";

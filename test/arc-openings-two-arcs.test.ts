@@ -296,7 +296,7 @@ suite("every other opening on a curve is cut as before", () => {
   door id=o on w at 4500 width 900
 }`,
     "a jamb exactly where the two arcs meet": source(
-      { ...CASES["small radius, then large"]!, at: atRun(450) },
+      { ...CASES["small radius, then large"]!, at: atRun(2900 * Math.asin(450 / 2750)) },
       "door",
       0,
       false,

@@ -3456,7 +3456,7 @@ function levelNodes(
       const z1 = e + head;
       const fw = FRAME_WIDTH_MM * MM;
       const fd = FRAME_DEPTH_MM * MM;
-      const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm);
+      const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm, o.hostCircle);
       if (sector) {
         // A curved host (red-team round 1): the jambs are the cut's two ends on the centreline (core
         // card ARC1b; before it the tangent's at the opening's centre), so a chord pane between them,

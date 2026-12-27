@@ -55,7 +55,7 @@ export type JoinableWall = Pick<
 > & { id?: string; _capped?: SceneWall["_capped"] };
 
 /** A resolved wall as {@link Scene.walls} carries it: the joinery's inputs plus `category`;
- *  an opening is only the `at`/`width` it cuts (and its `seg`, where it has one). Arrays are shared with the wall, not copied. */
+ *  an opening is only the `at`/`width` it cuts (and its segment and jamb form where specified). Arrays are shared with the wall, not copied. */
 function sceneWall(w: RWall): SceneWall {
   const capped = wallEndsOf(w)?.kept;
   return {
@@ -84,7 +84,7 @@ function sceneWall(w: RWall): SceneWall {
       at: o.at,
       width: o.width,
       ...(o.seg !== undefined ? { seg: o.seg } : {}),
-      ...(o.jambs ? { jambs: o.jambs } : {}),
+      ...(o.jambs === "parallel" ? { jambs: o.jambs } : {}),
     })),
   };
 }

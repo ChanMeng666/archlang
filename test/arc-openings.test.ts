@@ -303,6 +303,68 @@ suite("the annotation passes read main's footprint of a curved opening (card ARC
 });
 
 suite("a door on a curve hangs on the cut's jambs, drawn and measured alike (cards ARC-W1, ARC1b)", () => {
+  for (const [kind, radius, thickness, width, station, leaves] of [
+    ["door", 2900, 300, 900, 2000, 1],
+    ["door", 5000, 100, 900, 2000, 1],
+    ["door double", 2100, 300, 1400, 2000, 2],
+    ["door", 2900, 300, 900, 500, 1],
+    ["opening", 3000, 1200, 1400, 2000, 0],
+    ["opening", 4500, 300, 1500, 2000, 0],
+  ] as const) {
+    it(`${kind} R${radius} at ${station} has the written width on both faces and across its leaves`, () => {
+      const src = drum(`  ${kind} on drum at ${station} width ${width}`, "", thickness, radius);
+      const ir = resolvePlan(src).ir!;
+      const wall = ir.walls[0]!;
+      const cut = openingCut(wall, wall.openings[0]!, new PointInterner())!;
+      const faces = cut.flatMap((e) => (e.t === "arc" ? [e.arc] : []));
+      expect(faces).toHaveLength(2);
+      for (const face of faces) expect(dist(face.a, face.b)).toBeCloseTo(width, 5);
+      const swings = ir.elements.flatMap((e) => (e.kind === "door" ? doorLeaves(e) : []));
+      expect(swings).toHaveLength(leaves);
+      for (const leaf of swings) expect(leaf.radius).toBeCloseTo(width / leaves, 6);
+    });
+  }
+
+  it("measures the corner and the meeting partition at the inner face", () => {
+    const codes = (kind: string, at: number) =>
+      lint(`plan "Corner" {
+  units mm
+  grid 0
+  wall id=w exterior thickness 300 { (-2900,0) arc (0,-2900) radius 2900 cw }
+  wall partition thickness 100 { (-2900,0) (0,0) }
+  ${kind} on w at ${at} width 900
+}`);
+    const corner = codes("door", 750).find((d) => d.code === "W_DOOR_NEAR_CORNER");
+    expect(corner?.message).toContain("259 mm");
+    expect(corner?.hints?.[0]).toContain("44 mm");
+    expect(codes("door", 794).some((d) => d.code === "W_DOOR_NEAR_CORNER")).toBe(false);
+    expect(codes("opening", 660).some((d) => d.code === "W_OPENING_AT_JUNCTION")).toBe(true);
+    expect(codes("opening", 660).find((d) => d.code === "W_OPENING_AT_JUNCTION")?.hints?.[0]).toContain("on w at 688");
+    expect(codes("opening", 688).some((d) => d.code === "W_OPENING_AT_JUNCTION")).toBe(false);
+  });
+
+  it("detects overlap on the narrow face and clears it after increasing separation", () => {
+    const overlaps = (gap: number) =>
+      lint(
+        drum(`  door on drum at 1000 width 900\n  door on drum at ${1000 + gap} width 900`, "", 300, 2900).replace(
+          "grid 50",
+          "grid 0",
+        ),
+      ).filter((d) => d.code === "W_OPENING_OVERLAP");
+    expect(overlaps(930)[0]?.message).toContain("22 mm");
+    expect(overlaps(1500)).toEqual([]);
+  });
+
+  it("DXF rebuilds two parallel jambs from the serialized scene walls", () => {
+    const src =
+      'plan "P" {\n units mm\n grid 0\n wall id=w exterior thickness 200 { (-1000,0) arc (1000,0) radius 1000 cw }\n door on w at 50% width 900\n}';
+    const scene = compile(src).scene!;
+    expect(scene.walls![0]!.openings![0]!.jambs).toBe("parallel");
+    const dxf = toDxf(JSON.parse(JSON.stringify(scene)));
+    for (const x of [-450, 450])
+      expect(dxf).toMatch(new RegExp(`A-WALL-EXTR\n100\nAcDbLine\n10\n${x}\n20\n[^\n]+\n11\n${x}\n`));
+  });
+
   const cutJambs = (src: string, id: string): { door: RDoor; mids: Point[]; arc: Arc } => {
     const els = resolvePlan(src).ir!.elements;
     const door = els.find((e): e is RDoor => e.kind === "door" && e.id === id)!;
