@@ -199,6 +199,58 @@ test.describe("the marked statement (RM9.64)", () => {
   });
 });
 
+// The same library statement draws both beds. Its offset is in range even in the importer,
+// where it points to an unrelated line of comment.
+const IMPORTED = `plan "导入 🏠" {
+  units mm
+  import "lib/furniture-sets.arch": single_bed_set
+  room id=main at (0,0) size 6000x4000 label "Bedroom"
+  place single_bed_set() as left_bed at (500,1000)
+  place single_bed_set() as right_bed at (5500,1000) mirror x
+${filler(90, "unrelated")}
+}`;
+
+test("an imported shape neither queues a jump nor moves an open editor's caret", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/${await shareHash(IMPORTED)}`);
+  await waitForPlan(page);
+  const beds = page.locator('.pz-stage svg [data-arch-label="bed"][data-arch-primary][data-span]');
+  await expect(beds).toHaveCount(2);
+  const span = (await beds.first().getAttribute("data-span"))!;
+  await expect(beds.last()).toHaveAttribute("data-span", span);
+  const start = Number(span.split(":")[0]);
+  expect(start).toBeGreaterThan(IMPORTED.indexOf("# unrelated"));
+  expect(start).toBeLessThan(IMPORTED.length);
+  const loaded = page.waitForResponse(/mark-live-/);
+  await beds.first().click({ force: true });
+  await loaded;
+  const card = page.getByRole("dialog", { name: "Bedroom" });
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Close" }).click();
+  await page.locator("#sourceToggle").click();
+  const active = page.locator(".cm-activeLine");
+  await expect(active).toContainText('plan "导入 🏠"');
+  await waitForPlan(page);
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(active).toContainText("units mm");
+  await beds.last().click({ force: true });
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("button", { name: "Jump to source" })).toHaveCount(0);
+  await expect(active).toContainText("units mm");
+  await expect(marked(page)).toHaveCount(0);
+  await expect(band(page)).toHaveCount(0);
+});
+
+test("import in a comment or label leaves local click-to-source working", async ({ page }) => {
+  const local = PLAN.replace('label "Main"', 'label "import" # import');
+  await gotoEdit(page, await shareHash(local));
+  await page.locator('.pz-stage svg [data-arch-label="bed"][data-arch-primary]').click({ force: true });
+  await expect(page.locator(".cm-activeLine")).toContainText(BED);
+  await expect(band(page)).toContainText(BED);
+  await expect(page.locator(".room-card .rc-jump")).toBeVisible();
+});
+
 test.describe("the marked statement in view mode (RM9.64)", () => {
   test("a click marks the shape; opening Source shows its statement banded", async ({ page }) => {
     await page.goto(`/${await shareHash(PLAN)}`);

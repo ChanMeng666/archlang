@@ -6,7 +6,16 @@
  */
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { JOINT_ON_BOTH, openMore, pickPlan, SIMPLE_PLAN, shareHash, waitForPlan } from "./fixtures.js";
+import {
+  gotoEdit,
+  JOINT_ON_BOTH,
+  openMore,
+  pickPlan,
+  setEditorSource,
+  SIMPLE_PLAN,
+  shareHash,
+  waitForPlan,
+} from "./fixtures.js";
 
 const CHUNK = /\/assets\/describe-[\w-]+\.js(?:\?.*)?$/;
 
@@ -223,6 +232,107 @@ test.describe("the first drawing does not wait for describe()", () => {
     await waitForPlan(page);
     await expect.poll(() => stage.locator("svg").innerHTML()).not.toBe(drawn);
     expect(await stage.getAttribute("style")).toBe(view);
+    // One room has an entrance walk even though there are no room-to-room routes.
+    await expect(page.locator("#status")).not.toHaveClass(/\bshow\b/);
+  });
+
+  test("Paths waits for the selected storey's facts and explains a missing way in", async ({ page }) => {
+    const source = `plan "Paths" {
+  units mm
+  height 3000
+  level 1 {
+    wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=entry at (0,0) size 6000x4000 label "Entry"
+    door at (3000,4000) width 900 wall exterior hinge left swing in
+  }
+  level 2 { room id=upper at (0,0) size 4000x3000 label "楼上" }
+}`;
+    const release = await hold(page);
+    await page.goto(`/${await shareHash(source)}&level=2`);
+    await expect(pending(page)).toHaveCount(1, { timeout: 15_000 });
+    const paths = page.locator('[data-pz="paths"]');
+    const notice = page.locator("#status");
+    const reason = "Paths found no entrance or reachable stair, lift or escalator on this storey.";
+    await paths.click();
+    await expect(page.locator("html[data-rendering]")).toHaveCount(0);
+    await expect(pending(page)).toHaveCount(1);
+    await expect(notice).not.toHaveClass(/\bshow\b/);
+    release();
+    await waitForPlan(page);
+    await expect(page.locator(".pz-stage svg")).toContainText("楼上");
+    await expect(notice).toBeVisible();
+    await expect(page.locator("#statusText")).toHaveText(reason);
+    await expect(page.locator("#statusLive")).toHaveText(reason);
+    await expect(page.locator("#sourceToggle")).not.toHaveAttribute("data-status");
+    await page.locator("#storeys button").first().click();
+    await waitForPlan(page);
+    await expect(page.locator(".pz-stage svg")).toContainText("Entry");
+    await expect(paths).toHaveAttribute("aria-pressed", "true");
+    await expect(notice).toBeHidden();
+    await expect(page.locator("#statusLive")).not.toHaveText(reason);
+    await page.locator("#storeys button").nth(1).click();
+    await waitForPlan(page);
+    await expect(page.locator("#statusText")).toHaveText(reason);
+    await paths.click();
+    await waitForPlan(page);
+    await expect(notice).toBeHidden();
+    await expect(page.locator("#statusLive")).not.toHaveText(reason);
+  });
+
+  test("Paths explains an obstructed landing and recognises a clear stair with no outside door", async ({ page }) => {
+    // From the circulation model's no_threshold case. Only the void changes.
+    const source = `plan "Head at void" {
+  units mm
+  level 1 "Ground" {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=hall at (0,0) size 8000x6000 label "Hall" uses hall
+    door id=front on shell at 22000 width 1000 swing into hall
+    stair id=st at (2000,2000) size 1000x3000 dir up
+  }
+  level 2 "Upper" {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=landing at (0,0) size 8000x6000 label "Landing" uses hall circulation
+    void id=gal at (1500,500) size 2000x1500
+    stair id=st at (2000,2000) size 1000x3000 dir down
+  }
+}`;
+    await gotoEdit(page, `${await shareHash(source)}&level=2`);
+    await page.locator('[data-pz="paths"]').click();
+    await waitForPlan(page);
+    const landing = page.locator(".pz-stage svg");
+    await expect(landing).toContainText("Landing");
+    await expect(page.locator("#statusText")).toHaveText(
+      "No clear way in. Check for obstructions at doorways and stair landings.",
+    );
+    await setEditorSource(page, source.replace("    void id=gal at (1500,500) size 2000x1500\n", ""));
+    await waitForPlan(page);
+    await expect(landing).toContainText("Landing");
+    await expect(page.locator('[data-pz="paths"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#status")).toBeHidden();
+  });
+
+  test("Paths distinguishes no rooms from a blocked entrance and clears after an edit", async ({ page }) => {
+    const walls = 'plan "Walls" { wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) } }';
+    await gotoEdit(page, await shareHash(walls));
+    await page.locator('[data-pz="paths"]').click();
+    await waitForPlan(page);
+    const text = page.locator("#statusText");
+    await expect(text).toBeVisible();
+    await expect(text).toHaveText("This storey has no rooms to reach.");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator(".mview[data-mview=code]").click();
+    await expect(text).toBeHidden();
+    await page.locator(".mview[data-mview=plan]").click();
+    await expect(text).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const blocked = SIMPLE_PLAN.replace("\n}", "\n  furniture sofa at (200,200) size 5600x3600 in main\n}");
+    await setEditorSource(page, blocked);
+    await expect(text).toHaveText("No clear way in. Check for furniture or columns blocking the path.");
+    await setEditorSource(page, blocked.replace("5600x3600", "2400x900"));
+    await waitForPlan(page);
+    await expect(page.locator('[data-pz="paths"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#status")).toBeHidden();
+    await expect(text).not.toContainText("No clear way in");
   });
 });
 

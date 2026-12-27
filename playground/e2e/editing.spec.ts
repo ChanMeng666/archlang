@@ -7,6 +7,7 @@ import {
   BROKEN_PLAN,
   enterEdit,
   gotoEdit,
+  openMore,
   RESIZED_PLAN,
   SIMPLE_PLAN,
   setEditorSource,
@@ -38,6 +39,33 @@ test.describe("editing", () => {
     await setEditorSource(page, RESIZED_PLAN);
     await expect.poll(() => page.locator(".pz-stage svg").getAttribute("viewBox")).not.toBe(first);
     await expect(page.locator("#status")).not.toHaveClass(/err/);
+  });
+
+  test("phone Code wraps a long unbroken line and follows the 900px breakpoint", async ({ page }) => {
+    const line = `# ${"LongWord".repeat(24)}`;
+    const source = `${SIMPLE_PLAN}\n${line}`;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/${await shareHash(source)}&edit`);
+    await waitForPlan(page);
+    await page.locator(".mview[data-mview=code]").click();
+    const comment = page.locator(".cm-line").filter({ hasText: "LongWord" });
+    const rows = () =>
+      comment.evaluate((el) =>
+        Math.round(el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight)),
+      );
+    const overflow = () => page.locator(".cm-scroller").evaluate((el) => el.scrollWidth - el.clientWidth);
+    await expect(comment).toHaveText(line);
+    await expect.poll(rows).toBeGreaterThan(1);
+    await expect.poll(overflow).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 901, height: 844 });
+    await expect.poll(rows).toBe(1);
+    await expect.poll(overflow).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 900, height: 844 });
+    await expect.poll(rows).toBeGreaterThan(1);
+    await expect.poll(overflow).toBeLessThanOrEqual(1);
+    // Only the presentation changed. No hard breaks were inserted in the document.
+    await expect(comment).toHaveText(line);
+    expect(await srcFromHash(await page.evaluate(() => location.hash))).toBe(source);
   });
 
   test("surfaces an E_ code in the diagnostics panel and applies its fix", async ({ page }) => {
@@ -260,6 +288,29 @@ test.describe("editing", () => {
     // One undo step: Ctrl+Z brings the broken text back.
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), AUTOSAVE_KEY)).toBe(broken);
+  });
+
+  test("a re-fitted snapshot forgets the previous plan's Undo point even if it cannot draw", async ({ page }) => {
+    // A clean replacement would set its own restore point, hiding a missing refit → planReplaced.
+    await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+    await setEditorSource(page, BROKEN_PLAN);
+    const undo = page.locator("#errors").getByRole("button", { name: "Undo my last change" });
+    await expect(undo).toBeVisible(); // the same text as an ordinary edit can be undone
+    await openMore(page);
+    await page.locator("#saved").click();
+    await page.locator(".snap-pop .snap-save").click();
+    await expect(page.locator(".snap-pop .snap-row")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await setEditorSource(page, RESIZED_PLAN);
+    await expect(page.locator("#errors .diag-error")).toHaveCount(0);
+    await expect(page.locator("html")).not.toHaveAttribute("data-stale");
+    await openMore(page);
+    await page.locator("#saved").click();
+    await page.locator(".snap-pop .snap-restore").click();
+    await expect(page.locator(".cm-content")).toContainText("romo");
+    await expect(page.locator("html")).toHaveAttribute("data-stale", "");
+    await expect(page.locator("#errors .diag-error").first()).toBeVisible();
+    await expect(undo).toHaveCount(0);
   });
 
   test("no Undo my last change before any plan has drawn without errors", async ({ page }) => {

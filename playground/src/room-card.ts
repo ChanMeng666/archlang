@@ -31,12 +31,12 @@ interface RoomCardOpts {
   stage: HTMLElement;
   /** describe() of the storey on screen at the last good compile. */
   getSummary: () => SceneSummary | null;
-  /** Whether the editor is open (the card then offers "Jump to source"). */
-  isEditing: () => boolean;
+  /** The editor is open and the drawing's offsets point into its document. */
+  canJumpToSource: () => boolean;
   jumpToOffset: (offset: number) => void;
 }
 
-export function mountRoomCard({ viewport, stage, getSummary, isEditing, jumpToOffset }: RoomCardOpts): RoomCard {
+export function mountRoomCard({ viewport, stage, getSummary, canJumpToSource, jumpToOffset }: RoomCardOpts): RoomCard {
   const card = document.createElement("section");
   card.className = "room-card";
   card.setAttribute("role", "dialog");
@@ -55,7 +55,7 @@ export function mountRoomCard({ viewport, stage, getSummary, isEditing, jumpToOf
     return el && Number.isFinite(start) ? start : undefined;
   }
 
-  function render(room: FactsRoom, summary: SceneSummary) {
+  function render(room: FactsRoom, summary: SceneSummary, canJump = canJumpToSource()) {
     const f = roomCardFacts(room, summary);
     const head = document.createElement("div");
     head.className = "rc-head";
@@ -86,7 +86,7 @@ export function mountRoomCard({ viewport, stage, getSummary, isEditing, jumpToOf
     row("Openings", openingsText(f));
     card.replaceChildren(head, dl);
 
-    const start = isEditing() ? spanOf(room.id) : undefined;
+    const start = canJump ? spanOf(room.id) : undefined;
     if (start !== undefined) {
       const jump = document.createElement("button");
       jump.type = "button";
@@ -123,10 +123,11 @@ export function mountRoomCard({ viewport, stage, getSummary, isEditing, jumpToOf
       if (!room || !summary) return close();
       const wasOpen = !card.hidden;
       roomId = room.id;
-      render(room, summary);
+      const canJump = canJumpToSource();
+      render(room, summary, canJump);
       card.hidden = false;
       card.scrollTop = 0;
-      if (takeFocus || !isEditing()) {
+      if (takeFocus || !canJump) {
         if (!wasOpen || (takeFocus && !card.contains(document.activeElement))) returnTo = document.activeElement;
         card.focus({ preventScroll: true });
       }
