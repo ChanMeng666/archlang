@@ -675,11 +675,11 @@ describe("the work is counted and bounded", () => {
   it("reports the street fallback once, on the storey that exceeded its ground budget", () => {
     const body = (n: number) => {
       const src = strips(n);
-      return src.slice(src.indexOf("{") + 1, src.lastIndexOf("}"));
+      return src.slice(src.indexOf("units mm") + "units mm".length, src.lastIndexOf("}"));
     };
-    const src = `plan "Yards" { level 0 { ${body(20)} } level 2 { ${body(200)} } }`;
+    const src = `plan "Yards" { units mm\n level 0 { ${body(20)} } level 2 { ${body(200)} } }`;
     const summary = describePlan(src);
-    expect(summary.ok).toBe(true);
+    expect(summary.ok, JSON.stringify(summary.diagnostics)).toBe(true);
     expect(summary.access).not.toHaveProperty("closed_ground_omitted");
     expect(summary.access.edges.find((e) => e.doorId === "back")?.closedGround).toBe("lawn");
     const upper = summary.levels![1]!.access;

@@ -126,11 +126,22 @@ describe("Markdown storeys", () => {
     expect(r.status).toBe(3);
     const { images } = JSON.parse(r.stdout);
     expect(images).toHaveLength(4);
-    for (const row of images) expect(row).toMatchObject({ ok: false, error_kind: "arguments", error: expect.any(String) });
+    for (const row of images)
+      expect(row).toMatchObject({ ok: false, error_kind: "arguments", error: expect.any(String) });
     expect(images[0].error).toContain('level="9"');
     expect(r.stdout.length).toBeLessThan(2000);
     expect(readFileSync(doc, "utf8")).toBe(md);
     expect(existsSync(join(dir, "doc-1.svg"))).toBe(false);
+  });
+
+  it("reports a level on a flat plan to the terminal, leaving the fence intact", async () => {
+    const { doc } = writeDoc();
+    const flat = fence(" level=1").replace(src, 'plan "Flat" { room at (0,0) size 2000x2000 }');
+    writeFileSync(doc, flat);
+    const r = await run(["md", doc]);
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain('block 1: level="1" cannot be drawn because this plan has no level blocks');
+    expect(readFileSync(doc, "utf8")).toBe(flat);
   });
 
   it("passes a safe level to ArchLive and selects matching artwork and facts", () => {

@@ -220,7 +220,11 @@ export const dimOverlap: LintRule = {
     // The same edit can move several bands, even across placements. Only a single-use
     // statement can independently seek a farther tier. Shared ones retain the proof below.
     const counts = new Map<string, number>();
-    for (const b of bands) counts.set(b.key, (counts.get(b.key) ?? 0) + 1);
+    for (const dm of dims) {
+      if (!dm.span) continue;
+      const key = dimKey(dm);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
     const shared = (b: Band) => counts.get(b.key)! > 1 || ctx.building.sharedDims?.has(b.key);
     const size = { back, fore, step };
     const reserved: Band[] = [];
@@ -271,13 +275,9 @@ export const dimOverlap: LintRule = {
         // the sign is 1, and `1 * x` is `x` exactly.
         const sLater = offsetSign(ctx, later.dm);
         const sOther = offsetSign(ctx, other.dm);
-        const newOffset =
-          sLater === null
-            ? null
-            : shared(later)
-              ? retier(later, other, size, sLater)
-              : freeTier(later, other, sLater);
-
+        const proposed =
+          sLater === null ? null : shared(later) ? retier(later, other, size, sLater) : freeTier(later, other, sLater);
+        const newOffset = proposed && Math.abs(proposed) <= MODEL_RANGE_MM ? proposed : null;
         const d: Diagnostic = {
           severity: "warning",
           code: "W_DIM_OVERLAP",
@@ -316,23 +316,20 @@ export const dimOverlap: LintRule = {
         later.key,
         (asked.get(later.key) ?? offset) === offset && asked.get(later.key) !== null ? offset : null,
       );
-    // A statement's bands as that offset would leave them, with how far each goes, and every other
-    // statement's: built once however many placements report it.
-    const reads = new Map<string, { siblings: Moved[]; others: Band[] }>();
-    const readOf = (key: string, offset: number): { siblings: Moved[]; others: Band[] } => {
+    // Build the moves once per statement, without copying all unrelated bands into every list.
+    const reads = new Map<string, Moved[]>();
+    const readOf = (key: string, offset: number): Moved[] => {
       let r = reads.get(key);
       if (!r) {
-        r = { siblings: [], others: [] };
+        r = [];
         for (const was of bands) {
           const now = was.key === key ? bumped(was, offset) : null;
-          if (now) r.siblings.push({ was, now, dx: now.mid.x - was.mid.x, dy: now.mid.y - was.mid.y });
-          else if (was.key !== key) r.others.push(was);
+          if (now) r.push({ was, now, dx: now.mid.x - was.mid.x, dy: now.mid.y - was.mid.y });
         }
         reads.set(key, r);
       }
       return r;
     };
-    if (search.refused.has("plan-budget")) ctx.skip("plan-budget");
     for (const { d, later, offset } of bumps) {
       if (asked.get(later.key) === null) continue;
       const drawn = drawnBy.get(later.report)!;
@@ -345,11 +342,19 @@ export const dimOverlap: LintRule = {
         unfitForAll.set(d, "they do not all need the same edit");
         continue;
       }
-      const { siblings, others } = readOf(later.key, offset);
+      // Pay for the reservation checks and both list entries before collecting this placement.
+      if (!search.take(drawn.length * (2 + reserved.length))) {
+        delete d.fixes;
+        d.hints = ["No free tier was verified. Move the dimensions to clear margins or give them separate offsets."];
+        continue;
+      }
+      const siblings = readOf(later.key, offset);
+      const accepted: Band[] = [];
       const clears = (dm: RDim): boolean => {
         const own = siblings.find((m) => m.was.dm === dm)!;
-        if (others.some((b) => meet(own.now, b)) || reserved.some((b) => b.key !== later.key && meet(own.now, b)))
-          return false;
+        const blocks = (b: Band) => b.key !== later.key && meet(own.now, b);
+        if (bands.some(blocks) || reserved.some(blocks)) return false;
+        accepted.push(own.now);
         // Two that go the same way as far stand to each other as they did.
         return siblings.every(
           (m) =>
@@ -358,13 +363,14 @@ export const dimOverlap: LintRule = {
             meet(own.was, m.was),
         );
       };
-      if (Math.abs(offset) > MODEL_RANGE_MM || !drawn.every(clears)) {
+      if (!drawn.every(clears)) {
         d.hints = ["Move these dimensions to clear margins or give them separate offsets."];
         unfitForAll.set(d, "that edit would draw one of them over another dimension");
       } else {
-        for (const dm of drawn) reserved.push(siblings.find((m) => m.was.dm === dm)!.now);
+        for (const b of accepted) reserved.push(b);
       }
     }
+    if (search.refused.has("plan-budget")) ctx.skip("plan-budget");
     return out;
   },
 };
@@ -626,6 +632,10 @@ interface Band {
   halfY: number;
 }
 
+function dimKey(dm: RDim): string {
+  return `${dm._file ?? ""}:${dm.span!.start}:${dm.span!.end}`;
+}
+
 function band(dm: RDim, dimFont: number): Band {
   const span = dm.span!;
   const u = unit(sub(dm.to, dm.from));
@@ -645,7 +655,7 @@ function band(dm: RDim, dimFont: number): Band {
     dm,
     span,
     at: span.start,
-    key: `${dm._file ?? ""}:${span.start}:${span.end}`,
+    key: dimKey(dm),
     report: reportKey(dm),
     u,
     n,
@@ -674,7 +684,7 @@ export const ONCE_PER_PLACEMENT_CODES: ReadonlySet<string> = new Set(["W_DIM_INS
  * `_instance`, so its key is exactly the statement key it always was.
  */
 function reportKey(dm: RDim): string {
-  const stmt = `${dm._file ?? ""}:${dm.span!.start}:${dm.span!.end}`;
+  const stmt = dimKey(dm);
   return dm._instance === undefined ? stmt : `${stmt}@${dm._instance}`;
 }
 

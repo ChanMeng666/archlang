@@ -312,7 +312,8 @@ export function buildDoorAccessGraph(
     edges,
   );
   // Reading the edges above triggers the lazy ground check only for doors that need it.
-  if (ground.closedGroundOmitted) graph.closed_ground_omitted = ground.closedGroundOmitted;
+  const omitted = ground.closedGroundOmitted;
+  if (omitted) graph.closed_ground_omitted = omitted;
   return graph;
 }
 

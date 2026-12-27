@@ -302,6 +302,28 @@ describe("W_DIM_OVERLAP — two hand dims drawn on top of each other", () => {
     },
   );
 
+  it("reserves the one safe edit of a shared statement on both storeys", () => {
+    const src = `plan "Paired" {
+      component dimsOnWall() {
+        dim (0,0)->(9000,0) offset 400
+        dim (0,0)->(9000,0) offset 450
+        dim (0,0)->(9000,0) offset 450
+      }
+      level 0 { place dimsOnWall() as u at (0,0) }
+      level 2 { place dimsOnWall() as v at (0,0) mirror x }
+    }`;
+    expect(compile(src).errors).toEqual([]);
+    const ds = over(src);
+    expect(ds.map((d) => d.level)).toEqual([0, 0, 2, 2]);
+    const fixes = ds.flatMap((d) => d.fixes ?? []);
+    expect(fixes.map((f) => f.edits[0]!.newText)).toEqual(["offset 846"]);
+    const fixed = applyFixes(src, fixes).output;
+    expect(compile(fixed).errors).toEqual([]);
+    const left = over(fixed);
+    expect(left.map((d) => d.level)).toEqual([0, 2]);
+    for (const d of left) expect(d.message).toContain("(`offset 450` and `offset 400`)");
+  });
+
   it("uses the first gap on the same side and does not offer an offset past the model range", () => {
     const draw = (...offsets: number[]) =>
       `plan "Tiers" { ${offsets.map((o) => `dim (0,0)->(9000,0) offset ${o}`).join("\n")} }`;

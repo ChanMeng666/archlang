@@ -152,7 +152,7 @@ const rendered = ref(false);
 const result = computed(() =>
   compile(compiled.value, rendered.value ? { noCache: true, theme: THEMES.rendered } : { noCache: true }),
 );
-const page = computed(() => livePage(result.value, result.value.pages, props.level));
+const selectedPage = computed(() => livePage(result.value, result.value.pages, props.level));
 // The last drawing that compiled, and its facts (U10): a typing error keeps it on screen, dimmed
 // (`is-stale`), and says what is wrong in the strip under it, as the playground and the embed do,
 // so the widget never changes height under the reader.
@@ -169,9 +169,9 @@ function factsOf(src: string): string | null {
   }
 }
 const good = computed(() =>
-  preview.value || result.value.errors.length || !page.value
+  preview.value || result.value.errors.length || !selectedPage.value
     ? null
-    : { svg: page.value.svg, facts: factsOf(compiled.value), rendered: rendered.value },
+    : { svg: selectedPage.value.svg, facts: factsOf(compiled.value), rendered: rendered.value },
 );
 // One last good drawing per colour scheme. A drawing of the other scheme is never INLINED in its
 // place (the rendered SVG would redefine `id="poche"` and restyle every other widget); when the
@@ -211,7 +211,7 @@ const renderedSrc = computed(() => (rendered.value && svg.value ? svgDataUri(svg
 const errorMsg = computed(() => {
   const e = result.value.errors[0];
   if (!e) {
-    if (page.value) return "";
+    if (selectedPage.value) return "";
     if (props.level === "") return "level= needs a whole storey number, for example level=2";
     return result.value.pages?.length
       ? `Level ${String(props.level).slice(0, 32)} is not a storey of this plan`
