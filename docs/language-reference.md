@@ -6120,16 +6120,18 @@ rest of Latin Extended), Greek and Cyrillic. **Chinese, Japanese and Korean** la
 use the optional `@chanmeng666/archlang-font-cjk` package, a renamed subset of Noto
 Sans CJK covering GB 2312, Big5, JIS X 0208, KS X 1001 and every Hangul syllable. npm
 installs it by default alongside `pdfkit` and `@resvg/resvg-js`, and it is loaded only
-when a label needs it, so a plan without CJK text renders exactly as before. Kanji and
-Traditional characters use the Simplified Chinese glyph forms of that face. A character
-no embedded font can draw still renders as an empty box, and the CLI names it with a
-warning: `W_CJK_FONT_MISSING` when the CJK package was left out (e.g.
-`--omit=optional`), `W_GLYPH_UNSUPPORTED` for any other script (Thai, Arabic, …).
+when a label needs it. Kanji and Traditional characters use the Simplified Chinese glyph
+forms of that face. A missing glyph appears as an empty box. The CLI reports
+`W_CJK_FONT_MISSING` if installing the optional package would supply the glyph
+(including symbols such as →), or `W_GLYPH_UNSUPPORTED` if neither font covers it
+(for example, 𠮷).
 SVG output is unaffected either way: it uses the viewer's own fonts.
 
 **PNG size.** A plan with no `paper` is drawn at one pixel per millimetre unless `--width` or
 `--scale` says otherwise. Drawing it takes about 8 bytes of memory a pixel. A PNG may hold
-1,000,000,000 pixels; a larger one is refused with exit 3, and the message names a width that fits.
+1,000,000,000 pixels. The renderer scales the viewport before rounding to whole pixels.
+If either side rounds to zero, increase `--width` or `--scale`. If the result exceeds the
+pixel limit, reduce the width or scale. Both cases give exit 3 before the pixel buffer is allocated.
 A large one under that limit can still run out of memory: a square plan 23 m across with no `paper`
 is about 950,000,000 pixels, some 8 GB. Set `--width` for a plan that size. The size is never changed
 for you.

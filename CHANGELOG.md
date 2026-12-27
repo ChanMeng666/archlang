@@ -78,6 +78,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A straight flight needing more than 64 extra risers can now get a length that satisfies both the going and riser limits. A block stair that runs out of trials no longer offers the going minimum alone. At a last stop drawn `dir up`, the hint explains where to move a landing door if the stair ends there.
 - `W_STAIR_NO_VOID` checks the landing side of the first riser after a turn on a skipped floor. A line inside a polygonal stairwell stays open where its internal cells meet.
 - Exact headroom under a pitched roof, matching decimal lift positions and exactly half-overlapping stair or escalator footprints no longer fail their limits because of floating-point noise.
+- PDF keeps the printed scale on small-scale sheets such as 1:100000. PDF and PNG draw labels such as `室Č` even on the first line of a wrapped name when the optional CJK font is installed. Without it, the install hint now covers `→` and leaves `𠮷` to the unsupported-glyph warning.
+- PNG checks the pixel limit after zooming the fractional viewport. A width and scale that round a side to zero now give an argument error with advice to increase them.
+- DXF keeps shallow arcs joined to wall caps and door openings, omits the outlines of window masks, and gives a marked exterior wall priority over an equal-thickness partition in the same fill group when exporting the load-bearing layer. This applies to existing, new and demolished walls.
+- In DXF, whole-millimetre automatic wall thicknesses follow edits to the dimension points. Authored text and fractional readings retain their overrides.
 
 ## [1.80.0] - 2026-12-27
 
