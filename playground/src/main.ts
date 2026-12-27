@@ -392,8 +392,8 @@ const cleanSvg = () => lastSvg.replace(/ data-span="\d+:\d+"/g, "");
 // ---- the status (ruling PG-D3) ----
 // `#status` is a notice on the stage and `#statusText` its text. It is shown only while the plan is
 // compiling (once that has taken long enough to notice: `BUSY_AFTER_MS`), while it is broken (until
-// dismissed), and for a while after an action (`flash`). It is a child of <main>, so it is drawn in
-// every view, the phone's Code view included (over the output pane in edit mode on a desktop,
+// dismissed), when Paths has no walk to draw, and for a while after an action (`flash`). Except for
+// Paths, it shows in every view, the phone's Code view included (over the output pane in edit mode,
 // `--split`, and under the output tabs, `--stage-top`). The live region is `#statusLive`, a visually
 // hidden mirror that is a child of <body>, so it is never inside a `display: none` box (card PG5b ②).
 // The notice may carry one action (`#statusAction`): a broken plan's "Show in source" in view mode,
@@ -404,7 +404,7 @@ function sayStatus(text: string | null) {
   statusText.textContent = text;
   if (statusLive.textContent !== (text ?? "")) statusLive.textContent = text;
 }
-type StatusState = "ok" | "busy" | "err";
+type StatusState = "ok" | "busy" | "err" | "paths";
 let statusState: StatusState = "ok";
 /** The resting error is the plan's own (it has a place in the source to show). */
 let statusFromSource = false;
@@ -415,7 +415,8 @@ const BUSY_AFTER_MS = 400;
 
 /** Set the resting status: its state and its text (a flash on screen keeps it until it ends). */
 function setStatus(state: StatusState, text: string, fromSource = false) {
-  if (state !== statusState) statusDismissed = false;
+  if (state !== statusState || (state === "paths" && text !== (flashOn ? flashResting : statusText.textContent)))
+    statusDismissed = false;
   statusState = state;
   statusFromSource = state === "err" && fromSource;
   statusEl.classList.toggle("err", state === "err");
@@ -433,7 +434,8 @@ function currentAction(): NoticeAction | undefined {
 }
 /** Show the notice exactly when there is something to say, and the Source button's dot with it. */
 function paintStatus() {
-  const shown = flashOn || (statusState !== "ok" && !statusDismissed);
+  const visible = statusState === "paths" ? preview.getClientRects().length > 0 : statusState !== "ok";
+  const shown = flashOn || (visible && !statusDismissed);
   if (shown) {
     // Under the output tabs in edit mode (the stage's overlay row starts there), at the top in view mode.
     const top = stageRow.offsetParent ? stageRow.offsetTop : 0;
@@ -444,9 +446,14 @@ function paintStatus() {
   const act = shown ? currentAction() : undefined;
   statusAction.hidden = !act;
   if (act) statusAction.textContent = act.label;
-  if (statusState === "ok") delete sourceBtn.dataset.status;
+  if (statusState === "ok" || statusState === "paths") delete sourceBtn.dataset.status;
   else sourceBtn.dataset.status = statusState;
 }
+// A Paths notice belongs to the Plan view alone, including when the phone switches to Code.
+if (typeof ResizeObserver !== "undefined")
+  new ResizeObserver(() => {
+    if (statusState === "paths") paintStatus();
+  }).observe(preview);
 statusDismiss.addEventListener("click", () => {
   if (flashOn) endFlash();
   statusDismissed = true;
@@ -567,7 +574,7 @@ function loadSource(src: string, refit = true) {
   void render(src, refit);
 }
 
-/** Move the editor caret to a byte offset and reveal it (click-to-source; edit mode only). */
+/** Move the editor caret to a UTF-16 offset and reveal it (click-to-source; edit mode only). */
 function jumpToOffset(offset: number) {
   edit?.jumpToOffset(offset);
 }
@@ -679,7 +686,7 @@ function leaveEdit() {
   mobileViews.show(activeTab() === "preview3d" ? "3d" : "plan");
 }
 
-/** Where the first error of the plan on screen starts (a byte offset), for "Show in source". */
+/** Where the first error of the plan on screen starts (a UTF-16 offset), for "Show in source". */
 let firstErrorAt: number | undefined;
 /** A broken plan's notice in view mode: open the source with the caret on its first error; on a
  *  phone, the Checks view, where the diagnostics are. */
@@ -741,7 +748,7 @@ const previewCtl = createPreview({
   getRooms: () => lastRooms,
   getSummary: () => lastSummary,
   factsState: () => (factsOf ? undefined : factsOwed),
-  isEditing: () => editing && edit !== undefined,
+  canJumpToSource: () => editing && edit !== undefined && edit.canJumpToSource(),
   jumpToOffset,
   pick: pickSpan,
   onPathsChange: () => redraw(),
@@ -967,6 +974,8 @@ function factsLanded(seq: number, facts: PlanFacts | null) {
     flash("Paths did not load. The drawing is shown without it. Reload the page to try again");
   if (facts?.paths) {
     lastPaths = facts.paths;
+    const reason = core?.emptyPathsReason(lastSummary);
+    if (reason) setStatus("paths", reason);
     // The same drawing with its walks: the view, and what is open over it, stay as they are.
     previewCtl.show(displayed(lastSvg, lastGood.req, false), false, false);
     if (checksOn) checks?.shown();
@@ -974,6 +983,7 @@ function factsLanded(seq: number, facts: PlanFacts | null) {
     if (!in3d()) void preview3d?.then((p) => p?.locate(source, activeLevel));
   }
 }
+
 /** The Paths layer's drawing of the last good render (undefined: none asked for, or still owed). */
 let lastPaths: CompileResult["paths"];
 
@@ -1347,9 +1357,10 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     return false; // keep last good preview
   }
   delete root.dataset.stale;
-  // A plan that compiles is fine: the notice goes, and the live region keeps the verdict.
-  // Unless it is an accessible drawing whose caption is still to come (`factsLanded`).
+  // A good drawing needs no notice unless its caption is still to come or Paths has no walk.
+  const reason = result.paths && core?.emptyPathsReason(lastSummary);
   if (req.accessible && !result.whole) setStatus("busy", "The drawing's description is still loading…");
+  else if (reason) setStatus("paths", reason);
   else setStatus("ok", okStatus(diagnostics.filter((d) => d.severity === "warning").length));
   if (pendingLinkLevel !== null) {
     if (pendingLinkLevel !== activeLevel)
@@ -1373,6 +1384,8 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // under the view, so a stair and the walls around it stay where they were (card RM9.214).
   // Only over a drawing this visit has shown: the built-in one a link or a draft hid was never on screen.
   const storey = !refit && levelWas !== activeLevel && (shownOnStage !== undefined || adoptedBuiltIn);
+  // An open room card checks this drawing's source as show() refreshes it.
+  shownOnStage = { source, level: activeLevel };
   previewCtl.show(displaySvg, refit, fade, storey);
   // The 3D inspector's "Plan" asked for this storey fitted (`plan`): the sheet now on the stage.
   if (fitOnLanding === activeLevel) {
@@ -1380,7 +1393,6 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     fitOnLanding = undefined;
   }
   if (!in3d()) void preview3d?.then((p) => p?.locate(source, activeLevel));
-  shownOnStage = { source, level: activeLevel };
   // A plan on `paper` just opened: its drawing's box follows from the worker (`framePlan`).
   framing = refit && result.onPaper ? { seq: req.seq, source } : undefined;
   if (checksOn) checks?.shown();

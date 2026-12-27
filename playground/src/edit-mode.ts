@@ -27,7 +27,7 @@ import { forceLinting } from "@codemirror/lint";
 import { EditorView } from "@codemirror/view";
 import { createEditor } from "./editor-setup.js";
 import { mountSourceMark } from "./source-mark.js";
-import { type MarkCtx, marks as markOn } from "./mark-live.js";
+import { type MarkCtx, marks as markOn, marksIndex } from "./mark-live.js";
 import { spanInText } from "./mark-span.js";
 import { renderDescribe, renderNoFacts } from "./describe-panel.js";
 import { renderLint } from "./lint-panel.js";
@@ -77,7 +77,9 @@ export interface EditMode {
   replaceDoc(src: string, newPlan?: boolean): void;
   /** Change the document to `src` by its one changed range, as its own undo step (a knob). */
   setDoc(src: string): void;
-  /** Move the caret to a byte offset and reveal it (a diagnostic, a room card's Jump to source). */
+  /** Can a room card use the drawing's offsets in this editor? */
+  canJumpToSource(): boolean;
+  /** Move the caret to a UTF-16 offset and reveal it (a diagnostic, a room card's Jump to source). */
   jumpToOffset(offset: number): void;
   selectRange(from: number, to: number): void;
   /**
@@ -271,7 +273,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   const heldSpan = held && spanInText(held.span, held.src, currentSource());
   if (heldSpan) mark.reveal(heldSpan, false);
 
-  /** Move the editor caret to a byte offset and reveal it (click-to-source). */
+  /** Move the editor caret to a UTF-16 offset and reveal it (click-to-source). */
   function jumpToOffset(offset: number) {
     const pos = Math.max(0, Math.min(offset, view.state.doc.length));
     view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
@@ -493,6 +495,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   return {
     lintUrl: LINT_URL,
     getDoc: currentSource,
+    canJumpToSource: () => marksIndex(ctx.marks.drawnSrc(), currentSource()),
     replaceDoc(src, newPlan = false) {
       if (newPlan) restore.planReplaced();
       // Its own undo step: one Ctrl+Z reverts exactly this replacement (Format, Repair,

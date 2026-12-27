@@ -6,7 +6,16 @@
  */
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { JOINT_ON_BOTH, openMore, pickPlan, SIMPLE_PLAN, shareHash, waitForPlan } from "./fixtures.js";
+import {
+  gotoEdit,
+  JOINT_ON_BOTH,
+  openMore,
+  pickPlan,
+  setEditorSource,
+  SIMPLE_PLAN,
+  shareHash,
+  waitForPlan,
+} from "./fixtures.js";
 
 const CHUNK = /\/assets\/describe-[\w-]+\.js(?:\?.*)?$/;
 
@@ -223,6 +232,68 @@ test.describe("the first drawing does not wait for describe()", () => {
     await waitForPlan(page);
     await expect.poll(() => stage.locator("svg").innerHTML()).not.toBe(drawn);
     expect(await stage.getAttribute("style")).toBe(view);
+    // One room has an entrance walk even though there are no room-to-room routes.
+    await expect(page.locator("#status")).not.toHaveClass(/\bshow\b/);
+  });
+
+  test("Paths waits for the selected storey's facts and explains a missing way in", async ({ page }) => {
+    const source = `plan "Paths" {
+  units mm
+  height 3000
+  level 1 {
+    wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=entry at (0,0) size 6000x4000 label "Entry"
+    door at (3000,4000) width 900 wall exterior hinge left swing in
+  }
+  level 2 { room id=upper at (0,0) size 4000x3000 label "楼上" }
+}`;
+    const release = await hold(page);
+    await page.goto(`/${await shareHash(source)}&level=2`);
+    await expect(pending(page)).toHaveCount(1, { timeout: 15_000 });
+    const paths = page.locator('[data-pz="paths"]');
+    const notice = page.locator("#status");
+    const reason = "Paths found no entrance or reachable stair, lift or escalator on this storey.";
+    await paths.click();
+    await expect(page.locator("html[data-rendering]")).toHaveCount(0);
+    await expect(pending(page)).toHaveCount(1);
+    await expect(notice).not.toHaveClass(/\bshow\b/);
+    release();
+    await waitForPlan(page);
+    await expect(page.locator(".pz-stage svg")).toContainText("楼上");
+    await expect(notice).toBeVisible();
+    await expect(page.locator("#statusText")).toHaveText(reason);
+    await expect(page.locator("#statusLive")).toHaveText(reason);
+    await expect(page.locator("#sourceToggle")).not.toHaveAttribute("data-status");
+    await page.locator("#storeys button").first().click();
+    await waitForPlan(page);
+    await expect(page.locator(".pz-stage svg")).toContainText("Entry");
+    await expect(paths).toHaveAttribute("aria-pressed", "true");
+    await expect(notice).toBeHidden();
+    await expect(page.locator("#statusLive")).not.toHaveText(reason);
+    await page.locator("#storeys button").nth(1).click();
+    await waitForPlan(page);
+    await expect(page.locator("#statusText")).toHaveText(reason);
+    await paths.click();
+    await waitForPlan(page);
+    await expect(notice).toBeHidden();
+    await expect(page.locator("#statusLive")).not.toHaveText(reason);
+  });
+
+  test("Paths distinguishes no rooms from a blocked entrance and clears after an edit", async ({ page }) => {
+    const walls = 'plan "Walls" { wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) } }';
+    await gotoEdit(page, await shareHash(walls));
+    await page.locator('[data-pz="paths"]').click();
+    await waitForPlan(page);
+    const text = page.locator("#statusText");
+    await expect(text).toBeVisible();
+    await expect(text).toHaveText("This storey has no rooms to reach.");
+    const blocked = SIMPLE_PLAN.replace("\n}", "\n  furniture sofa at (200,200) size 5600x3600 in main\n}");
+    await setEditorSource(page, blocked);
+    await expect(text).toHaveText("No clear way in. Check for furniture or columns blocking the path.");
+    await setEditorSource(page, SIMPLE_PLAN);
+    await expect(page.locator('[data-pz="paths"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#status")).toBeHidden();
+    await expect(text).not.toContainText("No clear way in");
   });
 });
 

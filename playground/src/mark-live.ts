@@ -84,6 +84,10 @@ function create({ drawnSrc, currentSource }: MarkCtx): Marks {
   return {
     set,
     pick(s) {
+      // A span has no file id. Reject a library offset before it can move a live caret or
+      // be held for an editor opened later. CRLF mapping is still edit-mode's.
+      const drawn = drawnSrc();
+      if (drawn === undefined || hasImport(drawn)) return;
       set(s);
       reveal?.(s);
     },

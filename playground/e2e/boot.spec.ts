@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { FACTS_LINE, servedFacts } from "../scripts/check-facts.mjs";
 import { splitLabel } from "../src/plan-label.js";
+import { paperHouse } from "./built-in.js";
 import {
   BROKEN_PLAN,
   DEFAULT_PLAN,
@@ -163,25 +164,36 @@ test.describe("boot", { tag: "@prod" }, () => {
           .sort((a, b) => a - b);
         return hs[Math.floor(hs.length / 2)] ?? 0;
       });
-    await page.goto("/");
-    await expect(page.locator("#viewPlan")).toBeVisible();
-    const html = await (await page.request.get("/")).text();
-    test.skip(!/<svg data-prerendered[^>]* data-frame="/.test(html), "the default plan is not on paper");
-    // Before any compile (the CSS fit), and after the app is up (the pan/zoom view): the same view.
-    expect(await sheetOverStage(), "framed: the sheet is bigger than the stage").toBeGreaterThan(1.05);
+    await paperHouse(page);
+    // Hold the entry module so the first measurement really is the CSS fit, before adoption.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/assets/index-*.js", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/", { waitUntil: "commit" });
+    const built = page.locator(".pz-stage svg[data-prerendered][data-frame]");
+    await expect(built).toBeVisible();
+    await expect.poll(() => built.evaluate((el) => getComputedStyle(el).getPropertyValue("--s"))).not.toBe("");
+    await expect.poll(sheetOverStage).toBeGreaterThan(1.05);
     const before = await roomLabelPx();
     expect(before, "room labels readable at first sight").toBeGreaterThanOrEqual(8);
+    release();
+    await expect(page.locator("#viewPlan")).toBeVisible();
+    await expect(page.locator(".pz-stage svg[data-prerendered]")).toHaveCount(0);
     await waitForPlan(page);
+    expect(await sheetOverStage(), "adopted sheet still frames the drawing").toBeGreaterThan(1.05);
     expect(await roomLabelPx()).toBeCloseTo(before, 0);
     // FIT: the whole sheet, as ever.
     await page.locator('button[data-pz="fit"]').click();
     await expect.poll(sheetOverStage).toBeLessThan(0.95);
   });
 
-  // The same contract for a plan opened in the app, which holds whatever the default is (card
-  // RM9.232 made it a plan with no `paper`, so the case above skips): a plan on paper picked from
-  // the gallery shows its whole sheet first, then its drawing once the worker has measured it; FIT
-  // shows the whole sheet; a plan with no `paper` fits whole.
+  // A gallery pick frames the drawing once measured. FIT shows the sheet. A later pick without
+  // paper must get its own fit even after the visitor has changed the view.
   test("a plan on paper picked from the gallery opens framed on its drawing, and FIT shows the whole sheet", async ({
     page,
   }) => {
@@ -199,9 +211,19 @@ test.describe("boot", { tag: "@prod" }, () => {
     await expect.poll(sheetOverStage, { timeout: 10_000 }).toBeGreaterThan(1.05);
     await page.locator('button[data-pz="fit"]').click();
     await expect.poll(sheetOverStage).toBeLessThan(0.95);
+    await page.locator('button[data-pz="in"]').click();
+    await expect.poll(sheetOverStage).toBeGreaterThan(1.05);
     await pickPlan(page, "Two-bed flat");
     await waitForPlan(page);
+    await expect(page.locator('.pz-stage svg [data-arch-id="r_bed2"]').first()).toBeAttached();
     await expect.poll(sheetOverStage).toBeLessThan(0.95);
+    expect(await sheetOverStage()).toBeGreaterThan(0.93);
+    const offset = await page.locator(".pz-stage svg").evaluate((el) => {
+      const s = el.getBoundingClientRect();
+      const v = el.closest(".pz-viewport")!.getBoundingClientRect();
+      return Math.max(Math.abs(s.left + s.right - v.left - v.right), Math.abs(s.top + s.bottom - v.top - v.bottom)) / 2;
+    });
+    expect(offset, "centred on both axes").toBeLessThan(2);
   });
 
   test("a broken plan shows a status on the stage and a dot on Source", async ({ page }) => {
@@ -553,11 +575,8 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
   test("a default with storeys shows its switcher before any compile, and a storey picked is drawn", async ({
     page,
   }) => {
-    const html = await (await page.request.get("/")).text();
-    const data = /<script type="application\/json" id="planData">([^<]*)<\/script>/.exec(html);
-    const { pages } = JSON.parse(data?.[1] ?? "{}") as { pages?: { level: number; name?: string }[] };
-    test.skip(!pages || pages.length < 2, "the default plan has one storey");
-    const levels = pages!.map((p) => p.level);
+    await paperHouse(page);
+    const levels = [1, 2];
     await emulateConnection(page, SAVE_DATA);
     const seen = watchCompiler(page);
     await page.goto("/");
@@ -566,12 +585,14 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
     await expect(buttons).toHaveText(levels.map((n) => `L${n}`));
     await expect(buttons.first()).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#facts")).toHaveText(new RegExp(` · level ${levels[0]}$`));
+    await expect(page.locator(".pz-stage svg")).toContainText("Hall");
     expect(seen, "the switcher needs no compile").toEqual([]);
     const before = await page.locator(".pz-stage svg").innerHTML();
     await buttons.nth(1).click();
     await expect(page.locator("html[data-booting]")).toHaveCount(0, { timeout: 15_000 });
     await waitForPlan(page);
     await expect(buttons.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".pz-stage svg")).toContainText("Study");
     await expect.poll(() => page.locator(".pz-stage svg").innerHTML()).not.toBe(before);
     await expect(page.locator("#facts")).toHaveText(new RegExp(` · level ${levels[1]}$`));
   });
