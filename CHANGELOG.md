@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The worked example in `tools/stair-elevations/` follows one stair from the floor plan and height checks to two sections and the 3D preview. It shows which heights change when one floor moves (card AF102).
+- Nightly opens or updates one `flaky` issue with run links when a Playwright case passes only on retry in at least three distinct runs within 14 days. Nightly writes up to 20 such issues per run and warns if more qualify.
 
 ## [1.80.0] - 2026-12-27
 

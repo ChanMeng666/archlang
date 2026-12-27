@@ -66,10 +66,50 @@ function collected(site: string): string[] {
   return out.sort();
 }
 
+// The only allowed failure is the flaky case upload. Include job-level keys and
+// unnamed steps in the scan, and check the action and path as well as its name.
+function onlyFlakyUploadIsLenient(block: string): boolean {
+  const lenient = block.split(/^ {6}- /m).filter((step) => step.includes("continue-on-error"));
+  const [upload] = lenient;
+  return (
+    lenient.length === 1 &&
+    upload !== undefined &&
+    upload.startsWith("name: Upload flaky cases\n") &&
+    upload.split("continue-on-error").length === 2 &&
+    upload.includes("\n        continue-on-error: true\n") &&
+    upload.includes("\n        uses: actions/upload-artifact@") &&
+    upload.includes(["\n          path: $", "{{ runner.temp }}/flaky.json\n"].join("")) &&
+    !upload.includes("\n        run:")
+  );
+}
+
 const SITES = [
   { job: "e2e-playground-chromium", site: "playground" },
   { job: "e2e-docs-shard", site: "docs-site" },
 ];
+
+describe.each([...SITES.map(({ job }) => job), "e2e-playground-engines"])("%s failure handling", (job) => {
+  const block = jobBlock(job);
+  it("permits only the flaky artifact upload to fail", () => {
+    expect(onlyFlakyUploadIsLenient(block)).toBe(true);
+    expect(onlyFlakyUploadIsLenient(block.replaceAll("flaky.json", "other.json"))).toBe(false);
+    expect(onlyFlakyUploadIsLenient(block.replaceAll("actions/upload-artifact@", "actions/checkout@"))).toBe(false);
+    expect(onlyFlakyUploadIsLenient(block.replaceAll("    steps:", "    continue-on-error: true\n    steps:"))).toBe(
+      false,
+    );
+  });
+
+  it("rejects a lenient Playwright step even if the upload stays lenient", () => {
+    const steps = block.split(/^ {6}- /m);
+    const runs = steps.filter((s) => s.includes("npx playwright test "));
+    expect(runs.length).toBeGreaterThan(0);
+    for (const step of runs) {
+      const lines = step.split("\n");
+      lines.splice(1, 0, "        continue-on-error: true");
+      expect(onlyFlakyUploadIsLenient(block.replace(step, lines.join("\n")))).toBe(false);
+    }
+  });
+});
 
 describe.each(SITES)("$job", ({ job, site }) => {
   const block = jobBlock(job);
@@ -117,7 +157,7 @@ describe.each(SITES)("$job", ({ job, site }) => {
         "--output={{ github.workspace }}/playground/test-results-alone",
     );
     // Its failures are seen: nothing swallows them, and the flaky reader and the upload know its folders.
-    expect(block).not.toContain("continue-on-error");
+    expect(onlyFlakyUploadIsLenient(block)).toBe(true);
     expect(block).toContain(`matrix.shard == ${shard} && 'playground/test-results-alone/results.json'`);
     for (const dir of ["test-results-alone", "playwright-report-alone"])
       expect(block).toContain(`\n            playground/${dir}\n`);
