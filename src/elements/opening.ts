@@ -20,7 +20,7 @@ import {
   strayWallClause,
   wallClause,
 } from "../attach.js";
-import { fixesFrom, offWallFix, settleOffWall, openingWidthFix } from "../fix-producers.js";
+import { fixesFrom, noteOpeningLines, offWallFix, settleOffWall, openingWidthFix } from "../fix-producers.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { openingCover } from "./glyph-lib.js";
 import { noteSquare } from "../ir/silent-accepts.js";
@@ -121,7 +121,7 @@ export const opening: ElementDef = {
       ...(between ? { between } : {}),
     };
     Object.assign(node, wall, heightsInOrder(heights));
-    return node;
+    return noteOpeningLines(node, ctx.peek(-1).line);
   },
 
   idPrefix: () => "opening",

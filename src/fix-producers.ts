@@ -158,6 +158,15 @@ function rewrite(
   return [{ ...suggestion, edits: [{ span: node.span, newText: emitOpening(node.kind, node, opts) }] }];
 }
 
+// A whole-statement rewrite cannot safely replace a line break: the
+// parser gives us the tokens on either side, but not an intervening comment.
+// Keep the line information out of the public tree.
+const wrapped = new WeakSet<ExprPoint>();
+export function noteOpeningLines<T extends OpeningLikeNode>(node: T, last: number): T {
+  if (node.at && node.line !== last) wrapped.add(node.at);
+  return node;
+}
+
 /** Project each segment in run coordinates. A redundant vertex has one
  * foot even when both of its adjoining segments attain the minimum. */
 export function projectPointOntoWall(wall: AttachableWall, at: Point) {
@@ -180,7 +189,7 @@ export function projectPointOntoWall(wall: AttachableWall, at: Point) {
         host = seg;
         before = total;
         along = s;
-        unique = !seg.arc || length(sub(at, seg.arc.center)) > 1e-6;
+        unique = true;
       } else if (length(sub(segmentPointAlong(seg, s), segmentPointAlong(host, along))) > 1e-6) unique = false;
     }
     total += len;
@@ -273,7 +282,8 @@ export function offWallFix(
     ...offWallHint(kind, ctx, node, at),
   });
   if (!report || !node.span || !canAttach(ctx, node)) return;
-  const { file } = report as Diagnostic;
+  const diagnostic = report as Diagnostic;
+  const { file } = diagnostic;
   pending.set(at, (o, own) => {
     // A small bounded read is covered by the diagnostic's fixed charge.
     // Pay for larger groups and long walls before expanding any lists.
@@ -293,10 +303,16 @@ export function offWallFix(
       walls.some((w) => w !== wall && (w.id === wall.id || w.category === wall.id))
     )
       return;
+    const centre = host.arc && length(sub(at, host.arc.center)) <= 1e-6;
+    const noFit = () => {
+      if (host.arc)
+        diagnostic.hints = [
+          centre ? "The whole arc is equally near its centre." : "Too little clear arc. Reduce the width or move it.",
+        ];
+    };
     if (host.arc && o.kind === "door" && o.doorKind && o.doorKind !== "double") return;
     const half = halfOn(host, width, chord);
-    if (half === undefined) return;
-    const foot = segmentPointAlong(host, along);
+    if (half === undefined || centre) return noFit();
     const others: Standing[] = [];
     for (const e of own) {
       if (e !== o && (e.kind === "door" || e.kind === "window" || e.kind === "opening"))
@@ -309,11 +325,11 @@ export function offWallFix(
     const all = tied && !node.wall ? [] : walls.flatMap((w) => (w === wall ? segs : segmentsOfWall(w)));
     const outs = keepOuts(run, all, openBoundaryIds(walls), door, others, panelOf(o), chord);
     const fits = (p: Point) => clearAt(alongHost(run, p) ?? -1, half, outs);
-    if (!fits(foot)) return;
+    if (!fits(segmentPointAlong(host, along))) return noFit();
     // Check the text after rounding, grid snap and settlement on the host.
     // Falling back to a distance cannot rescue an impossible original foot.
     for (const mm of [false, true]) {
-      if (mm && tied && !node.wall) return;
+      if (mm && tied && !node.wall) break;
       const text = numStr(mm ? before + along : pct);
       const pos = (mm ? +text : percentOf(total, +text)) - before;
       if (pos < 0 || (!pos && before) || pos > segmentLength(host)) continue;
@@ -329,7 +345,7 @@ export function offWallFix(
         }
         near.unique = false;
       }
-      if (tied) near.unique = false;
+      if (tied || wrapped.has(node.at!)) near.unique = false;
       const fixes = reprint(
         ctx,
         node,
@@ -348,10 +364,11 @@ export function offWallFix(
           ),
         walls,
       );
-      Object.assign(report, detail(fixes));
+      Object.assign(diagnostic, detail(fixes));
       proposed.set(o, { ...o, host, at: landed });
       return;
     }
+    noFit();
   });
 }
 

@@ -59,6 +59,7 @@ import {
   doorOpenRangeFix,
   emitOpening,
   fixesFrom,
+  noteOpeningLines,
   offWallFix,
   settleOffWall,
   openingWidthFix,
@@ -646,7 +647,7 @@ export const door: ElementDef = {
     // A `double` door slides nothing, so it records no insertion point for one.
     else if (doorKind !== undefined && doorKind !== "double") node.slideSpan = { start: slideAt, end: slideAt };
     Object.assign(node, open, lift, heightsInOrder(heights));
-    return node;
+    return noteOpeningLines(node, ctx.peek(-1).line);
   },
 
   idPrefix: () => "door",

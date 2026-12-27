@@ -37,7 +37,7 @@
  *
  * **The result is never worse than the input**: it holds no hard conflict (an overlap, a
  * piece through a wall, in a door's landing or in its swing, or on a stair) the input did not,
- * and no piece goes onto floor no room covers or through a wall. A piece whose move would do
+ * and no piece loses floor support or crosses a solid wall. A piece whose move would do
  * either is left where it stands and reported — see `checkedRun`.
  *
  * Each trial shares one step meter (`MAX_EVAL_STEPS`) across its moved pieces.
@@ -1653,7 +1653,7 @@ export function homesOf(source: string): Homes {
 }
 
 /** A narrow piece can shrink to a line. Read the closed floor on it from both sides. */
-function lineOnFloor(r: BBox, rooms: readonly RRoom[]): boolean {
+function missingLength(r: BBox, rooms: readonly RRoom[]): number {
   const swap = r.w > 0;
   const c = swap ? r.y : r.x;
   const lo = swap ? r.x : r.y;
@@ -1663,7 +1663,9 @@ function lineOnFloor(r: BBox, rooms: readonly RRoom[]): boolean {
       room.circle
         ? (r.x - room.circle.c.x) ** 2 + (r.y - room.circle.c.y) ** 2 <= room.circle.r ** 2
         : pointInRoomBox(r, roomBox(room)),
-    );
+    )
+      ? 0
+      : 1;
   const spans: [number, number][] = [];
   const cover = (a: number, b: number) => {
     if (b > lo && a < lo + size) spans.push([Math.max(a, lo), Math.min(b, lo + size)]);
@@ -1680,21 +1682,26 @@ function lineOnFloor(r: BBox, rooms: readonly RRoom[]): boolean {
       for (const side of [-1, 1] as const) for (const [a, b] of sideCover(edges, 1, c, side)) cover(a, b);
     }
   }
-  return mergedLength(spans) >= size - SAME_MM;
+  return Math.max(0, size - mergedLength(spans));
 }
+
+const FLOOR_INSET_MM = 100;
 
 /** Subtract the union of the rooms from the inset footprint. The same strip sweep as
  * area measurement handles notches, overlapping floors, shared edges and courtyards.
  * Read unrounded mm²: even a sliver can disappear in the schedule's rounded m². */
-function onSomeFloor(r: BBox, rooms: readonly RRoom[]): boolean | undefined {
-  if (!rooms.length) return false;
-  const m = Math.min(100, r.w / 2, r.h / 2);
+function missingFloor(r: BBox, rooms: readonly RRoom[]): number | undefined {
+  // Without rooms the plan declares no floor boundary.
+  if (!rooms.length) return 0;
+  const m = Math.min(FLOOR_INSET_MM, r.w / 2, r.h / 2);
   const at = { x: r.x + m, y: r.y + m };
   const size = { w: r.w - 2 * m, h: r.h - 2 * m };
   chargeSteps(rooms.length);
-  if (!size.w || !size.h) return lineOnFloor({ ...at, ...size }, rooms);
+  // Compare like dimensions on both sides of a move: length for a
+  // collapsed inset, or a single uncovered point for a square one.
+  if (!size.w || !size.h) return missingLength({ ...at, ...size }, rooms);
   const piece: RRoom = { kind: "room", id: "", at, size };
-  const missing = roomUnion(
+  return roomUnion(
     [piece],
     () =>
       rooms.map((room) => {
@@ -1703,7 +1710,6 @@ function onSomeFloor(r: BBox, rooms: readonly RRoom[]): boolean | undefined {
       }),
     tryChargeSteps,
   )?.netMm2;
-  return missing === undefined ? undefined : missing <= SAME_MM ** 2;
 }
 
 /** One run id per segment. A closing seam can be inside a run too. */
@@ -1759,8 +1765,8 @@ function wallCrossed(p: Point, q: Point, walls: readonly RWall[], cuts: Readonly
 }
 
 /**
- * The pieces to pin for leaving the building's floor: each one that MOVED from floor a room
- * covers ({@link onSomeFloor}) onto floor none covers, or whose centre crossed a wall on the way
+ * Pin each moved piece whose uncovered footprint grew ({@link missingFloor}),
+ * even if it already straddled a gap, or whose centre crossed a wall on the way
  * ({@link wallCrossed}; through a doorway is not through a wall, nor is a move back onto the floor
  * of the room the piece declares). Moving into the next room with
  * no wall between (an open-plan pair, an L-shaped room's nook, a zone line) is not leaving. No
@@ -1791,11 +1797,14 @@ export function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
       });
       // OriginView translates the discretised ring but not its exact arcs.
       const absolute = rooms.some((r) => r.edges);
-      const floor = (local: BBox, plan: BBox) => (absolute ? onSomeFloor(plan, st.rooms) : onSomeFloor(local, rooms));
-      const fromFloor = floor(was, b.rect);
-      const toFloor = fromFloor && floor(is, a.rect);
-      if (fromFloor === undefined || toFloor === undefined) return undefined;
-      if (fromFloor && !toFloor) return "put it on floor no room covers";
+      const missing = (local: BBox, plan: BBox) =>
+        absolute ? missingFloor(plan, st.rooms) : missingFloor(local, rooms);
+      const fromGap = missing(was, b.rect);
+      if (fromGap === undefined) return undefined;
+      const toGap = missing(is, a.rect);
+      if (toGap === undefined) return undefined;
+      const tolerance = Math.min(was.w, was.h) <= 2 * FLOOR_INSET_MM ? SAME_MM : SAME_MM ** 2;
+      if (toGap > fromGap + tolerance) return "put it on floor no room covers";
       // Moving back into a declared room is the one intended wall crossing.
       const declared = a.room !== undefined ? rooms.find((r) => r.id === a.room && !r.circle) : undefined;
       if (declared && !rectInRoomBox(was, roomBox(declared)) && rectInRoomBox(is, roomBox(declared))) return null;
@@ -1958,7 +1967,7 @@ function noteDependentPlacements(result: RepairResult, book: SpanBook): void {
  * One run of the passes, held to **THE NO-WORSE LAW**: the source it returns has no hard
  * conflict its input did not ({@link hardConflictsOf} — no new `W_FURNITURE_OVERLAP`,
  * `W_FURNITURE_WALL_COLLISION`, `W_DOORWAY_BLOCKED`, `W_SWING_OBSTRUCTED` or
- * `W_FURNITURE_ON_STAIR` instance), and no piece it moved went onto floor no room covers or
+ * `W_FURNITURE_ON_STAIR` instance), and no piece it moved lost floor support or
  * through a wall ({@link leftHomeOf}); a piece whose move off a stair a later push undid is
  * pinned too, so the pieces it pushed are back where the input has them.
  *

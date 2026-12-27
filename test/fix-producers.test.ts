@@ -204,6 +204,38 @@ describe("off-wall placements (RM9.637)", () => {
     expect(diag(plan(arc, "window at (1000,-1500) width 4000")).fixes).toBeUndefined();
   });
 
+  it.each(["cw", "ccw"])("explains a window that cannot fit and a point at the arc centre (%s)", (dir) => {
+    const curve = arc.replace("cw", dir);
+    const at = dir === "cw" ? "(1000,-1500)" : "(1000,1500)";
+    // A quarter run here is 2500π/4 < 2000. One jamb would pass the end.
+    for (const [statement, hint] of [
+      [`window at ${at} width 4000`, "Reduce the width"],
+      ["window at (2500,0) width 800", "equally near its centre"],
+      ["door at (2500,0) width 800", "equally near its centre"],
+    ] as const) {
+      const src = plan(curve, statement);
+      const warning = diag(src);
+      expect(warning.fixes).toBeUndefined();
+      expect(warning.hints).toEqual([expect.stringContaining(hint)]);
+      expect(describePlan(src).diagnostics.find((d) => d.code === warning.code)?.hints).toEqual(warning.hints);
+    }
+    paste(plan(curve, `window at ${at} width 800`), "window on w at 25% width 800");
+    const chosen = plan(curve, "window on w at 50% width 800");
+    expect(compile(chosen).diagnostics).toEqual([]);
+    expect(lint(chosen)).toEqual([]);
+  });
+
+  it.each(["door", "window", "opening"])("keeps a comment inside a %s out of automatic rewrites", (kind) => {
+    for (const eol of ["\n", "\r\n"]) {
+      const src = plan(arc, `${kind} at (1000,-1500) # keep me${eol} width 800`);
+      // The default pass must retain every byte. The explicit opt-in
+      // still has to give a valid attachment and clear the warning.
+      paste(src, `${kind} on w at 25% width 800`, true);
+    }
+    const out = paste(plan(arc, `${kind} at (1000,-1500) width 800 # keep me`), `${kind} on w at 25% width 800`);
+    expect(out).toContain("width 800 # keep me");
+  });
+
   it("does not let a distance fallback cut into a meeting wall", () => {
     const meeting = "wall id=p partition thickness 100 { (450,0) (450,3000) }";
     const x = wall.replace("5000", "33554000");

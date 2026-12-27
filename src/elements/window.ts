@@ -28,7 +28,14 @@ import {
   wallClause,
 } from "../attach.js";
 import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
-import { fixesFrom, offWallFix, settleOffWall, openingWidthFix, windowKindClauseFix } from "../fix-producers.js";
+import {
+  fixesFrom,
+  noteOpeningLines,
+  offWallFix,
+  settleOffWall,
+  openingWidthFix,
+  windowKindClauseFix,
+} from "../fix-producers.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { notePointSnap, noteSnapLength, noteSquare, parseSnapLength } from "../ir/silent-accepts.js";
 import {
@@ -626,7 +633,7 @@ export const windowEl: ElementDef = {
       ...(attach ? { attach } : {}),
     };
     Object.assign(node, wall, hinge, heightsInOrder(heights));
-    return node;
+    return noteOpeningLines(node, ctx.peek(-1).line);
   },
 
   idPrefix: () => "window",
