@@ -370,7 +370,7 @@ entrance. For the studio:
 | `entranceId` | the first entrance in source order. With one entrance every walk starts there; with several, each room names its own |
 | `cellSizeMm` / `bodyRadiusMm` | the nav-grid quantum (distances are rounded to it, so they're coarse) and the radius obstacles were inflated by |
 | `rooms[].walkDistanceMm` | walking distance to the room from its **nearest** entrance, over the eroded grid |
-| `rooms[].bottleneckClearWidthMm` | the narrowest unavoidable clear width on the widest way in from **any** entrance (a door width, or a pinch at furniture or a column). Where furniture leaves a pair's wider leaf less open than its narrower one clears, it is the narrower leaf's, on a plan up to 5,625 m² (past it the grid is too coarse to tell, and it is the wider's), while `access.edges[].estimatedClearWidth` stays the wider's |
+| `rooms[].bottleneckClearWidthMm` | the narrowest unavoidable clear width on the widest way in from **any** entrance (a door width, or a pinch at furniture or a column). Reaching one part of the room is enough, so a pinch farther across it may first show up in the [next room](#where-does-the-walk-to-the-bedroom-first-fail). Where furniture leaves a pair's wider leaf less open than its narrower one clears, it is the narrower leaf's, on a plan up to 5,625 m² (past it the grid is too coarse to tell, and it is the wider's), while `access.edges[].estimatedClearWidth` stays the wider's |
 | `rooms[].detourRatio` | `walkDistance ÷ straight-line` from the room's own entrance (the walk-nearest one, not the straightest) — how far the route wanders from a beeline (`≥ ~1`) |
 | `rooms[].entranceId` | the entrance this room's walk starts at: its nearest, ties to the one written first. **Present only when the walk has more than one entrance** |
 | `routes[]` | key functional routes (kitchen → nearest living/dining, bedroom → nearest bath), same three metrics |
@@ -480,6 +480,70 @@ grid destroyed: at 100 × 60 m the cell used to reach 775 mm, so a 900 mm door w
 single cell, the 300 mm body radius was a third of one, and a compliant 1.8 m corridor
 and an illegal 1.0 m one reported the same clear width. See
 [ADR 0008](adr/0008-circulation-as-facts.md#addendum-2026-07-resolution-scales-with-area-not-a-fixed-cell-count).
+
+### Where does the walk to the bedroom first fail?
+
+Pick a route **in travel order** and a minimum clear width. Here we ask for **900 mm**
+from outside through `front` into `entry`, through `pass` into `hall`, then through
+`direct` into bedroom `bed`. From the repository root, run this command with each
+filename below.
+
+```bash
+npm run -s cli -- describe docs/lessons/entry-route/blocked.arch --json \
+  --facts clearances,egress --select rooms,windows,access,circulation,clearances,egress
+```
+
+1. **Check each crossing.** Match ids on the same storey. `rooms[].adjacent` reports
+   shared boundaries. Find `front` in `access.entrances`, then match each
+   `access.edges[]` row by `doorId` and the two ends of `between` in either order.
+   Subtract 900 from `estimatedClearWidth` for the width margin in mm. If there is
+   no crossing, name the boundary and leave the margin unknown.
+2. **Check the approach.** Match the id in `clearances.doorways[]`. If
+   `approach.blocked_by` names an obstacle, subtract `approach.need_mm` from
+   `approach.blocked_by.clear_mm` for the **depth** margin. A measured cased
+   opening **wider than 1200 mm** always has `approach.blocked_by: null`.
+   Read `stretch.clear_mm` for the longest continuous gap, with `stretch.pieces`
+   and any `stretch.columns` for the obstacles. Compare the gap separately with
+   your target and `stretch.need_mm` (1200 mm). At exactly 1200 mm the ordinary
+   depth check still applies. Look for `stretch` itself because `width_mm` rounds
+   to whole millimetres. A null `approach` means the check was unmeasured.
+3. **Check the floor between crossings.** `access.rooms[].reachable` follows
+   connectors. Read `circulation.rooms[]` by `roomId` for the walk. Its
+   `bottleneckClearWidthMm` is the best width reaching **any part** of the room
+   from any entrance. A good reading on entering a hall can hide a pinch
+   halfway across it. Here the walk through `front` reaches `entry` at 940 mm
+   (+40). Where `pass` clears 1000 mm (+100), the walk into `hall` still gives
+   940 mm. For a missing walk, check `blocked` and `unmeasured`.
+
+   Where there is only one way in, compare the first room below target with
+   every crossing so far. If its reading is lower than all their clear widths
+   and the approaches are clear, the floor narrows somewhere after you reach
+   the last room that met the target. It can narrow **inside that room**.
+   These facts cannot pinpoint the spot or name the obstacle. Check the plan
+   before blaming the next door.
+4. **Call a failure first only after verifying every earlier leg.** Try
+   `alternate.arch` with just `--json --select access`. You can report that
+   `direct` is 60 mm short. The walk up to it is unknown, so the first failure is
+   unknown too. Keep that distinction when a required measurement is missing,
+   a crossing is ambiguous or several ways in could explain a room's result.
+   For example, `access.open_runs_omitted` leaves passages through demolished walls
+   unknown even when no edge is listed.
+
+| File | Reading with all the facts above |
+|---|---|
+| [`no-door.arch`](lessons/entry-route/no-door.arch) | `hall` and `bed` share a boundary. Wall `divider` has no crossing. The walk stops at that wall and `bed` is unmeasured (`no_door_route`). |
+| [`narrow.arch`](lessons/entry-route/narrow.arch) | The first shortfall is opening `pass` at 800 mm (−100). A walk reaches `bed`, still at 800 mm. |
+| [`blocked.arch`](lessons/entry-route/blocked.arch) | `direct` clears 900 mm. Just inside it, bed `cot` leaves 100 mm of the 300 mm approach depth (−200). The door graph gives three hops out, yet `circulation.blocked` gives `bed` a `widestWayInMm` of 0 on this grid. |
+| [`pinch.arch`](lessons/entry-route/pinch.arch) | All approaches are clear. The narrowest crossing is 900 mm, yet the walk drops from 940 mm in `hall` to 700 mm in `bed` (−200). The source shows a 700 mm gap between wardrobes `wardA` and `wardB` in `hall`. |
+| [`alternate.arch`](lessons/entry-route/alternate.arch) | Door `direct` is 900 mm nominal and 840 mm clear (−60). The only other crossing, `bypass`, clears 1100 mm. The widest walk to `bed` gives 940 mm (+40) via that opening. |
+| [`camera-only.arch`](lessons/entry-route/camera-only.arch) | In the playground’s 3D preview, **Walk** mode lets you jump the camera to Bedroom via **Go to a room**. The walk stops between `entry` and `hall` because `pass` is a window. From `hall` you can still walk to `bed`. |
+| [`clear.arch`](lessons/entry-route/clear.arch) | The only route reaches `bed` through the 960 mm door `direct`, with 900 mm clear. The walk meets the target exactly (0 mm spare). |
+
+Use [egress](#egress--the-doors-between-each-room-and-the-outside) to cross-check the
+drawn connections. In `alternate.arch`, follow `bed`'s `shortest_route` into `steps`
+and look up its `via` in `nodes`. It goes out through `direct`. The first compulsory
+node (`next_must_pass`) is `hall`. Both ways share `front`, so `second_route` is
+false even with the detour. The target is yours and the walk is a grid estimate.
 
 ## Positioning axes — the datum grid, as facts
 
@@ -1390,7 +1454,7 @@ the key is absent. Lengths are whole millimetres, rounded as the messages round 
 | `tall_units[]` | `W_FURNITURE_OVER_WINDOW` | per window the unit stands in front of: `covered_mm` along the span, `across_mm` into the band |
 | `low_units[]` | `W_FURNITURE_OVER_WINDOW` | the pieces standing against a `sill 0` window, with the same rows as `tall_units[]` (a cooking surface is not one; a long `island` is, measured on its whole outline, while `hobs[]` lists it with that window marked `under` when its hob plate stands in front of it); the key is absent when there are none |
 | `hobs[]` | `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP` | each cooking surface, and each long `island` (its drawn hob plate): per window band the hob reaches, `covered_mm`, `across_mm`, `off_face_mm` (the piece's side nearest the host, past the wall's face) and `under` (the rule's reading); `tall_unit_gap`, the nearest tall unit inside a side's landing |
-| `doorways[]` | `W_DOORWAY_BLOCKED`, `W_PATH_TOO_NARROW` | `width_mm`, `clear_width_mm` (the access graph's), `approach` (`need_mm`, `blocked_by` with the depth left from the wall's face, and `kind: "column"` for a column; `columns_unread: true` when a storey has too many columns to read, or a plugin draws one with no size); a cased opening wider than a doorway adds `stretch` (the longest clear stretch, against 1200 mm, with `columns` where some stand in it); `approach: null` with `unmeasured` (`garage`, `landing` for a door on a stair landing with no column in front of it, `host`) when it is not read |
+| `doorways[]` | `W_DOORWAY_BLOCKED`, `W_PATH_TOO_NARROW` | `width_mm`, `clear_width_mm` (the access graph's) and `approach` (`need_mm`, `blocked_by` with the depth left from the wall's face and `kind: "column"` for a column). `columns_unread: true` means the storey has too many columns to read or a plugin draws one with no size. For a measured cased opening wider than 1200 mm, `approach.blocked_by` is always `null`. Read `stretch.clear_mm` (longest clear gap) against `stretch.need_mm` (1200 mm), with `pieces` and any `columns` in the approach. An unread approach has `approach: null` with `unmeasured` (`garage`, `landing` for a door on a stair landing with no column in front of it, or `host`). |
 | `furniture[]` | `W_FURN_CLEARANCE` | each piece of furniture (`id`, `category`, `room`) and `catalogue_front_mm`, the front clearance the catalogue lists for its category, read through the function the rule reads; the key is absent when the catalogue lists none, never `0`; the row list is absent when the storey has no furniture. It is what the catalogue lists: not a building standard, and not a finding that the piece fits. Nor does the rule say the space in front is free: `W_FURN_CLEARANCE` reports a freestanding piece standing in that depth and, in front of a kitchen sink, basin or WC, two kinds that need a wall: a washer, dryer, dishwasher, fridge or stove, and a sanitary fixture or worktop that leaves less than 330 mm at the middle of the front. It never reports a rug or other underlay, an overhead piece, a wall or a door leaf, so no warning does not mean the space is clear. A declared `clear front` at least as deep takes the number's place: `W_FURN_CLEAR_FRONT` judges that piece, and the declared depth is in `describe().furniture[].clear` |
 | `stairs[]` | `W_STAIR_NO_LANDING`, `W_STAIR_TOO_STEEP` | `run_mm`, `min_run_mm` (on a `dir up` flight of a plan that authors heights, but not on the last stop of its shaft; on a block stair whose flights cannot hold the goings whole, their run once lengthened to hold them), and per landing this storey owes, `end` (`foot`, `head`, or `turn` for a landing between a block stair's flights, its shorter leg, on the stop the climb starts from), `need_mm`, `clear_mm` and `by` (a wall, a void, `no-floor`, `own-piece`, or `landing-end` where a landing between the flights simply stops); `null` past the stair rules' work budget |
 
@@ -2848,10 +2912,11 @@ ruling RM-D150).
 
 `W_DOORWAY_BLOCKED` keeps a doorway's approach clear: the span, jamb to jamb, `doorwayLandingMm`
 (300 mm) past each face of the wall, for a door and for a leaf-less `opening` alike (a counter
-across an opening is a servery hatch and does not count). A `column` counts where it stands clear of
-the walls. A door on a stair landing is read against columns only, and a move it is offered keeps it on
-the landing. What stands in a **reach-in closet** does not count, since it is reached from the room outside, not
-walked in to: a rectangular room whose only use is `storage`, with straight walls at least 2100 mm high on all four
+across an opening is a servery hatch and does not count). For a cased opening wider than
+1200 mm, the rule needs one continuous 1200 mm stretch clear to that depth.
+A `column` counts where it stands clear of the walls. A door on a stair landing is read against
+columns only, and a move it is offered keeps it on the landing. What stands in a **reach-in closet**
+does not count, since it is reached from the room outside, not walked in to: a rectangular room whose only use is `storage`, with straight walls at least 2100 mm high on all four
 sides, at most 700 mm deep between them whatever the ruleset, whose doors and openings are all in one long side and
 lead to one room. `W_PATH_TOO_NARROW` measures the walk to the closet itself as if it were empty, and the walk to every
 other room with its contents in place, so no route runs through it, to another closet either. `repair` does not move its

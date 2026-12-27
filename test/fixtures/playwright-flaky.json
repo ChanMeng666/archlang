@@ -1,0 +1,36 @@
+{
+  "suites": [
+    {
+      "title": "links.spec.ts",
+      "file": "links.spec.ts",
+      "suites": [
+        {
+          "title": "Share",
+          "specs": [
+            {
+              "file": "links.spec.ts",
+              "line": 7,
+              "title": "复制链接",
+              "tests": [
+                {
+                  "projectName": "chromium",
+                  "status": "flaky",
+                  "results": [
+                    { "status": "failed", "retry": 0, "error": { "message": "Locator did not match" } },
+                    { "status": "passed", "retry": 1 }
+                  ]
+                },
+                { "projectName": "firefox", "status": "expected", "results": [{ "status": "passed", "retry": 0 }] },
+                {
+                  "projectName": "webkit",
+                  "status": "unexpected",
+                  "results": [{ "status": "timedOut", "retry": 0 }, { "status": "failed", "retry": 1 }]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
