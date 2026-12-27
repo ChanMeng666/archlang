@@ -135,6 +135,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recorded spans. `describe().instances` lists outer placements before their children even when
   the outer component draws nothing directly. It also lists placements that draw nothing at all,
   such as `place b() as e at (0,0)` for `component b() {}` (RM9.648).
+- The VS Code language server now finds definitions and applies renames on the right lines in CR-only files. Completing a room name keeps its edge in `against bay.top` and `door on bay.top`. With lint enabled, quick fixes include suggestions such as adding `uses wc` for “Powder”. The server also advertises `refactor.rewrite` and keeps point diagnostics within their line.
 
 ## [1.80.0] - 2026-12-27
 

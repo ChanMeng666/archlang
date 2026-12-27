@@ -12,7 +12,7 @@ server over IPC when an `arch` document opens.
   synchronizes the `archlang.lint.enabled` setting.
 - `src/server.ts` negotiates diagnostic capabilities, tracks open documents and wires
   requests to `src/handlers.ts`. The handlers provide hover, completion, go to definition,
-  rename, document formatting, signature help and quick fixes. An explicit code action
+  rename, document formatting, signature help and quick fixes for compiler and lint diagnostics. An explicit code action
   request that allows `refactor.rewrite` can also turn repeated statements into a `for` loop.
 - `src/problems.ts` publishes diagnostics with the version of the text checked and
   clears them on close. `src/diagnostics.ts` maps compiler diagnostics and optional
@@ -22,8 +22,10 @@ server over IPC when an `arch` document opens.
   applicability and half-open UTF-16 edit offsets into that version of the document.
   Each publication allows 1,024 alternatives and edits combined and 32,768 UTF-16
   units of titles, fix ids and replacement text. A rejected group consumes neither
-  allowance. Quick fixes are computed from the current source, independently of
-  the metadata sent back by the client. The server supports `--stdio` so
+  allowance. The server advertises `quickfix` and `refactor.rewrite`. Lint actions
+  have a separate allowance of the same size per selection, including the repeated
+  diagnostic messages and hints. Automatic quick fixes reuse lint results for the
+  current document version and ignore client-supplied fixes. The server supports `--stdio` so
   `test/stdio.test.ts` can check publications and requests against the built bundle.
 - `src/markdown.ts` — the Markdown-preview plugin: a markdown-it fence rule for `arch`
   fences (pure, compile injected). `extension.ts` exposes it as `extendMarkdownIt` on the

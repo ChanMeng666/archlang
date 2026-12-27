@@ -594,7 +594,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/lock-relabel.test.ts` — RM9.455: a new label neither breaks a lock nor hides another change from it. Imports `src/index.ts`, `test/tables/id-deltas.ts`.
 - `test/lock-wall-words.test.ts` — What a lock reads of a wall besides its place, and which rows of a comparison pair openings by a number that says nothing (card RM9.491). Imports `src/index.ts`.
 - `test/lock.test.ts` — The lock check (preview-and-remodel card B1, decision D6): `impact(before, after, { lock })` and `arch impact --against old.arch --lock <id,…>`. Imports `src/index.ts`, `test/helpers/cli.ts`.
-- `test/lsp-codeactions.test.ts` — codeActions. Imports `src/lsp.ts`.
+- `test/lsp-codeactions.test.ts` — codeActions. Imports `src/index.ts`, `src/lsp.ts`.
 - `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/lsp-features.test.ts` — T5.3 — full LSP feature core (pure functions over source + offset). Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
 - `test/lsp-id-rename.test.ts` — RM9.53 step 3: go to definition and rename for room and wall ids, through the resolver's reference index (`src/lsp-ids.ts`). Imports `src/id-spans.ts`, `src/index.ts`, `src/lsp-ids.ts`.
