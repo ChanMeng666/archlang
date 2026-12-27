@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Plan JSON reports `opening host` when a demolished wall is replaced by one of another category or when the exported category matches the demolished wall's id (such as `exterior`) and the opening would be rejected on import.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

@@ -45,7 +45,7 @@ import { storeyGroundOf } from "../analyze/ground-walk.js";
 import { openRunsStop } from "../analyze/storey-walk.js";
 import { facetsOf, type KindsWith, kindsWith } from "../elements/facets.js";
 import { arcJson } from "./arc-json.js";
-import { WallGrid } from "../geometry.js";
+import { WallGrid, type WallSegment } from "../geometry.js";
 import { edgeStart } from "../geometry/band.js";
 import { rectRing } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -155,10 +155,10 @@ function relationTravels(e: RDoor | RWindow | ROpening): boolean {
  */
 function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): string[] {
   const { elements, walls } = drawnView(storey);
-  // The category of each opening's wall after a demolition: a root row writes it, while the sheet
-  // cuts the wall that was there, and a body's row writes the wall that was there.
-  const after = new Map<string, string | undefined>();
-  if (storey.drawn) for (const e of storey.elements) if (isOpening(e)) after.set(e.id, e.host?.category);
+  // A root row writes the standing host's category. The drawing and a component body's row
+  // still use the original host. Keep both the category and the identity of the standing wall.
+  const after = new Map<string, WallSegment>();
+  if (storey.drawn) for (const e of storey.elements) if (isOpening(e) && e.host) after.set(e.id, e.host);
   const out: string[] = [];
   const check = (list: readonly ResolvedElement[], among: RWall[], prefix = ""): void => {
     let grid: WallGrid | undefined;
@@ -166,11 +166,19 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
       if (!isOpening(e) || !e.host || e._instance !== undefined || relationTravels(e)) continue;
       if (e.kind === "opening" && e._derived) continue;
       const id = prefix + e.id;
-      const stands = after.get(id) ?? e.host.category;
-      const says = prefix ? e.host.category : stands;
+      const standing = after.get(id);
+      const category = standing?.category ?? e.host.category;
+      const says = prefix ? e.host.category : category;
+      // Even if the lookup finds the drawn wall again, resolve refuses a reference naming a
+      // demolished wall by id (including a placed wall's local name, e.g. `u.exterior`).
+      const namesDemolished =
+        standing !== undefined &&
+        standing.wallId !== prefix + e.host.wallId &&
+        (says === e.host.wallId || e.host.wallId.endsWith(`.${says}`));
       grid ??= new WallGrid(among);
       const back = grid.hostInfo(e._written ?? e.at, says).host;
-      if (says !== stands || back?.wallId !== e.host.wallId || back?.index !== e.host.index) out.push(id);
+      if (namesDemolished || says !== category || back?.wallId !== e.host.wallId || back?.index !== e.host.index)
+        out.push(id);
     }
   };
   if (carried)
