@@ -68,8 +68,11 @@ const refusal = (body: string, k = "0.5"): string => {
 };
 
 describe("arch transform --scale: the trial's H2 in one command", () => {
-  it("shrinks the plan in place and leaves it clean under validate --strict", async () => {
+  it("starts clean under validate --strict", async () => {
     expect((await runArch(["validate", file, "--strict"])).status).toBe(0);
+  });
+
+  it("shrinks the plan in place and leaves it clean under validate --strict", async () => {
     const r = await runArch(["transform", file, "--scale", "0.9", "--json"]);
     expect(r.status).toBe(0);
     const out = json(r.stdout);
@@ -468,25 +471,27 @@ describe("arch transform --scale over the examples", () => {
     .filter((f) => f.endsWith(".arch"))
     .sort();
 
-  it("doubles every example it accepts exactly, touching nothing but numbers", () => {
-    const refused: Record<string, string> = {};
-    for (const f of files) {
-      const source = readFileSync(join(dirOf, f), "utf8");
-      const r = scaleSource(source, "2");
-      if (!r.ok) {
-        refused[f] = r.reason;
-        continue;
-      }
-      expect([f, r.numbers.rounded]).toEqual([f, 0]);
-      expect([f, frame(r.source)]).toEqual([f, frame(source)]);
-      expect(scaleSource(source, "2")).toEqual(r);
+  const refused: Record<string, string> = {
+    "imports.arch": "imports",
+    "laneway-house.arch": "mixed-use",
+    "museum-wings.arch": "imports",
+  };
+
+  it("still exercises every expected refusal", () => {
+    expect(files).toEqual(expect.arrayContaining(Object.keys(refused)));
+  });
+
+  it.each(files)("doubles %s exactly, touching only numbers, or gives its expected refusal", (f) => {
+    const source = readFileSync(join(dirOf, f), "utf8");
+    const r = scaleSource(source, "2");
+    if (!r.ok) {
+      expect(r.reason).toBe(refused[f]);
+      return;
     }
-    // The examples this command cannot scale, each with the reason it gives.
-    expect(refused).toEqual({
-      "imports.arch": "imports",
-      "laneway-house.arch": "mixed-use",
-      "museum-wings.arch": "imports",
-    });
+    expect(refused[f]).toBeUndefined();
+    expect([f, r.numbers.rounded]).toEqual([f, 0]);
+    expect([f, frame(r.source)]).toEqual([f, frame(source)]);
+    expect(scaleSource(source, "2")).toEqual(r);
   });
 });
 

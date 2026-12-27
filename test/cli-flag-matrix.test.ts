@@ -195,19 +195,16 @@ describe("import", () => {
 
 describe("batch", () => {
   const INPUTS = ["examples/studio.arch", "examples/two-bed.arch", "examples/bungalow.arch"];
-  const bytes = (dir: string): Record<string, string> =>
-    Object.fromEntries(readdirSync(dir).map((f) => [f, readFileSync(join(dir, f)).toString("base64")]));
 
-  // `--jobs` changes only how many files render at once, so byte identity IS its observable effect: a determinism law.
-  it("closes: batch --jobs, batch --out — one worker and four write byte-identical files", async () => {
-    const root = tmp();
-    const one = await runArch(["batch", ...INPUTS, "--out", join(root, "j1"), "--jobs", "1"]);
-    const four = await runArch(["batch", ...INPUTS, "--out", join(root, "j4"), "--jobs", "4"]);
-    expect(one.status).toBe(EXIT.OK);
-    expect(four.status).toBe(EXIT.OK);
-    const a = bytes(join(root, "j1"));
-    expect(Object.keys(a).sort()).toEqual(["bungalow.svg", "studio.svg", "two-bed.svg"]);
-    expect(bytes(join(root, "j4"))).toEqual(a);
+  // Both worker counts must reproduce the same three checked-in drawings, byte for byte.
+  it.each(["1", "4"])("closes: batch --jobs, batch --out — --jobs %s matches the published SVGs", async (jobs) => {
+    const dir = join(tmp(), `j${jobs}`);
+    const r = await runArch(["batch", ...INPUTS, "--out", dir, "--jobs", jobs]);
+    expect(r.status).toBe(EXIT.OK);
+    const names = readdirSync(dir).sort();
+    expect(names).toEqual(["bungalow.svg", "studio.svg", "two-bed.svg"]);
+    for (const name of names)
+      expect(readFileSync(join(dir, name)).equals(readFileSync(join("examples", name))), name).toBe(true);
   });
 
   it("closes: batch --format, batch --cols, batch --charset — txt output is ASCII at the asked width", async () => {

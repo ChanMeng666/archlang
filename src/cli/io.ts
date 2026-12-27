@@ -416,11 +416,15 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
         res.valueError ??= invalidValue(spec.key, name, raw, value);
         // `--level=` and `--level ""`: `Number("")` is 0, which would write storey 0 unasked.
         if (spec.kind === "number" && raw.trim() === "") {
-          (res.unknownFlags ??= []).push(`${name}=`);
+          res.unknownFlags ??= [];
+          res.unknownFlags.push(`${name}=`);
           continue;
         }
         const prev = base?.repeatable === true ? bag[spec.key] : undefined;
-        if (base?.repeatable !== true && Object.hasOwn(bag, spec.key)) (res.repeatedFlags ??= []).push(name);
+        if (base?.repeatable !== true && Object.hasOwn(bag, spec.key)) {
+          res.repeatedFlags ??= [];
+          res.repeatedFlags.push(name);
+        }
         bag[spec.key] = typeof prev === "string" ? `${prev},${raw}` : value;
       }
       continue;
@@ -428,7 +432,8 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
     // A `-`-leading token that isn't a flag this command takes is an error, never a
     // filename. Bare `-` stays the stdin sentinel. No value is consumed for it.
     if (a !== "-" && a.startsWith("-")) {
-      (res.unknownFlags ??= []).push(a);
+      res.unknownFlags ??= [];
+      res.unknownFlags.push(a);
     } else res._.push(a);
   }
   return res;
