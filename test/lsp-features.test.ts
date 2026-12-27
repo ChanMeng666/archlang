@@ -30,6 +30,36 @@ const SRC = [
 const at = (needle: string, plus = 1): number => SRC.indexOf(needle) + plus;
 
 describe("T5.3 — hover", () => {
+  it("documents plan height and storeys, and distinguishes room placement from iteration", () => {
+    const src = `plan "P" {
+height 3000
+level 1 {
+room id=bay at (0,0) size 3000x3000
+furniture chair in bay centered size 400x400
+for i in 0..2 { furniture chair at (500+i*1000,500) size 400x400 in bay }
+}
+}`;
+    expect(compile(src).errors).toEqual([]);
+    const items = completion(src, src.indexOf("height"));
+    for (const [word, doc] of [
+      ["height", "default floor-to-floor"],
+      ["level", "One storey"],
+    ] as const) {
+      expect(hover(src, src.indexOf(word))?.contents).toContain(doc);
+      expect(items.find((i) => i.label === word)).toMatchObject({ kind: "keyword", doc: expect.stringContaining(doc) });
+      expect(completion(src, src.indexOf("room id")).some((i) => i.label === word)).toBe(false);
+    }
+    expect(hover(src, src.indexOf("in bay"))?.contents).toContain("positions and owns");
+    const partial = src.slice(0, src.indexOf(" centered"));
+    expect(hover(partial, partial.indexOf("in bay"))?.contents).toContain("positions and owns");
+    expect(hover(src, src.lastIndexOf("in bay"))?.contents).toContain("owns the fixture");
+    expect(hover(src, src.indexOf("in 0"))?.contents).toContain("loop variable");
+    const wall = 'plan "P" { wall id=level exterior thickness 200 height 900 { (0,0) (4000,0) } }';
+    expect(compile(wall).errors).toEqual([]);
+    expect(hover(wall, wall.indexOf("level"))).toBeNull();
+    expect(hover(wall, wall.indexOf("height"))).toBeNull();
+  });
+
   it("shows an element signature + docs for a keyword", () => {
     const h = hover(SRC, at("room at"));
     expect(h).not.toBeNull();
@@ -360,6 +390,49 @@ describe("rename reaches a block stair's winders (RM9.458)", () => {
 });
 
 describe("T5.3 — signature help", () => {
+  it("uses the callee's definition through shadowing, even just after a comma in a partial call", () => {
+    const start = `plan "P" {
+let f(a) = a
+if true { let f(x,y) = x+y room at (0,0) size f(1000,`;
+    const src = `${start}2000) x 3000 }
+let width = f(1200)
+}`;
+    expect(compile(src).errors).toEqual([]);
+    expect(definition(src, src.indexOf("f(1000"))?.start).toBe(src.indexOf("f(x,y)"));
+    for (const text of [src, start, `${start} } }`])
+      expect(signatureHelp(text, start.length)).toEqual({
+        label: "let f(x, y)",
+        params: ["x", "y"],
+        activeParameter: 1,
+      });
+    expect(signatureHelp(src, src.indexOf("1200"))?.label).toBe("let f(a)");
+  });
+
+  it("distinguishes same-named component and function calls in both namespaces during recovery", () => {
+    const head = `plan "P" {
+component f(w) { column at (0,0) size w x w }
+let f(x,y) = x+y
+`;
+    for (const [call, rest, label] of [
+      ["let width = f(1000,", "2000)", "let f(x, y)"],
+      ["f(", "200)", "component f(w)"],
+      ["place f(", "200) as east at (0,0)", "component f(w)"],
+    ]) {
+      const partial = head + call;
+      const src = `${partial}${rest}\n}`;
+      expect(compile(src).errors).toEqual([]);
+      expect(signatureHelp(src, partial.length)?.label).toBe(label);
+      expect(signatureHelp(partial, partial.length)?.label).toBe(label);
+    }
+  });
+
+  it("ignores sibling and later bindings in a partial expression", () => {
+    const head = 'plan "P" { if true { let f(a) = a }\nlet width = f(';
+    expect(signatureHelp(head, head.length)).toBeNull();
+    const src = `${head}\nlet f(x,y) = x+y\n}`;
+    expect(signatureHelp(src, head.length)).toBeNull();
+  });
+
   it("describes a component call and tracks the active argument", () => {
     const sig0 = signatureHelp(SRC, SRC.indexOf("bed(300") + 4);
     expect(sig0!.label).toContain("bed(x, y)");
@@ -412,6 +485,35 @@ describe("completion offers nothing where nothing can be written (RM9.561)", () 
 });
 
 describe("completion lists what the block binds (RM9.560)", () => {
+  it.each(["", "let i = 2\n"])("binds the loop name in its body only, after %j", (outer) => {
+    const src = `plan "P" {
+${outer}let n = 2
+for i in 0..n { column at (i*1000,0) size 200x200 }
+}`;
+    const variables = (at: number) =>
+      completion(src, at)
+        .filter((c) => c.kind === "variable")
+        .map((c) => c.detail);
+    expect(compile(src).errors).toEqual([]);
+    const before = outer ? ["let i = …", "let n = …"] : ["let n = …"];
+    expect(variables(src.indexOf("..n") + 2)).toEqual(before);
+    expect(variables(src.indexOf("{ column"))).toEqual(before);
+    expect(variables(src.indexOf("i*"))).toContain("for i in …");
+    expect(variables(src.indexOf("}\n") + 1)).toEqual(before);
+    const codes = compile(src.replace("..n", "..i")).diagnostics.map((d) => d.code);
+    expect(codes).toEqual(outer ? [] : ["E_UNKNOWN_REF"]);
+  });
+
+  it("distinguishes braces in the iterable from an empty or unfinished loop body", () => {
+    const head = 'plan "P" { for i in if true { [0,1] } else { [] } {';
+    for (const src of [`${head} } }`, `${head}   `, `${head} if true {}   `]) {
+      const has = (at: number) => completion(src, at).some((c) => c.detail === "for i in …");
+      expect(has(src.indexOf("[0"))).toBe(false);
+      expect(has(head.length)).toBe(true);
+      expect(has(src.length)).toBe(!src.endsWith("}"));
+    }
+  });
+
   const room = "room id=r at (0,0) size 3000x3000";
   it.each([
     ["component", "component hut() { room at (0,0) size w| x 3000 }\nlet w = 3000\nhut()", "w", "variable"],
