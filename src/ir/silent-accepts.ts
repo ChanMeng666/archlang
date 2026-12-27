@@ -1,6 +1,6 @@
 /**
  * Warnings for what the resolver used to accept without a word (product-roadmap RM1.4): a
- * length that reads as metres (`W_LENGTH_IN_METRES`) and a written size, or a door or window position, that
+ * length that reads as metres (`W_LENGTH_IN_METRES`) and a size, vertex or opening centre that
  * `grid` moved (`W_GRID_SNAPPED`); and a length that is a binding times itself (`W_AREA_AS_LENGTH`,
  * AF10 step 2, first slice). All are warnings only: the plan compiles and draws exactly as before, and a plan that
  * triggers none gets no new byte anywhere.
@@ -12,10 +12,12 @@
  * `NaN`, `Infinity` or an exponent.
  */
 
+import type { Point } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { atLeastArea, type Dim, dimName, mayBe } from "../dimension.js";
 import { type Expr, exprSpan } from "../expr.js";
-import type { ResolveCtx } from "../registry.js";
+import { recordWordSpan, wordSpanOf } from "../id-spans.js";
+import type { ParseCtx, ResolveCtx } from "../registry.js";
 import { fmt3, fmtWritten, MODEL_RANGE_MM, snapToGrid } from "../num-format.js";
 
 /** A value a message may quote: finite and inside the modelling range. */
@@ -205,6 +207,43 @@ export function noteThickness(
   noteSnap(ctx, subject, clause, [written], [drawn], span);
 }
 
+/** Keep the entire width or radius expression, including a bare literal, beside the parse. */
+export function parseSnapLength(ctx: ParseCtx): Expr {
+  const start = ctx.peek().start;
+  const e = ctx.parseExpr();
+  recordWordSpan(e, ctx.spanFrom(start));
+  return e;
+}
+
+/** A width or radius that snapped to zero keeps its written value. A refused length has its own error. */
+export function noteSnapLength(
+  ctx: ResolveCtx,
+  kind: "Door" | "Window" | "Room",
+  e: Expr,
+  written: number,
+  drawn: number,
+  span: Span | undefined,
+): void {
+  if (drawn > 0 && written !== drawn) {
+    const what = kind === "Room" ? "radius" : "width";
+    noteSnap(ctx, `${kind} "${cutName(ctx.id)}"`, what, [written], [drawn], wordSpanOf(e) ?? span);
+  }
+}
+
+/** Compare the two points from the actual snap, in the element's own frame. */
+export function notePointSnap(
+  ctx: ResolveCtx,
+  kind: "Door" | "Window" | "Room",
+  what: "at" | "derived centre" | "vertex",
+  p: Point,
+  at: Point,
+  span: Span | undefined,
+): void {
+  if (p.x === at.x && p.y === at.y) return;
+  const id = what === "at" ? ctx.id : cutName(ctx.id);
+  noteSnap(ctx, `${kind} "${id}"`, what, [p.x, p.y], [at.x, at.y], span, true);
+}
+
 /**
  * `W_GRID_SNAPPED`: `grid` moved the written values `written` to `drawn`. Reports only when a
  * value prints differently once snapped (a value already on the grid is never reported), and
@@ -235,7 +274,9 @@ export function noteSnap(
     code: "W_GRID_SNAPPED",
     message: `${subject} ${what} ${show(a)} was snapped to ${show(b)} by \`grid ${g}\``,
     hints: [
-      `The drawing, \`describe()\` and \`lint()\` all use ${show(b)}. Write a multiple of ${g} mm, or set a finer \`grid\`, to keep the value as written.`,
+      what === "derived centre"
+        ? `The grid rounds the centre coordinates. Choose a position whose centre lies on the grid, or set a finer \`grid\`.`
+        : `The drawing, \`describe()\` and \`lint()\` all use ${show(b)}. Write a multiple of ${g} mm, or set a finer \`grid\`, to keep the value as written.`,
     ],
     ...(span ? { span } : {}),
   });

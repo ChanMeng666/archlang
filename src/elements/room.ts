@@ -74,7 +74,15 @@ import {
 } from "../geometry/polygon.js";
 import { roomStamp } from "../room-stamp.js";
 import { fmt3, fmtMessage, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
-import { noteMetres, noteSnap, noteSquare, roomSizeLooksMetric } from "../ir/silent-accepts.js";
+import {
+  noteMetres,
+  notePointSnap,
+  noteSnap,
+  noteSnapLength,
+  noteSquare,
+  parseSnapLength,
+  roomSizeLooksMetric,
+} from "../ir/silent-accepts.js";
 import {
   BOARDS_CLAUSE_WORDS,
   BOARDS_MATERIAL,
@@ -817,7 +825,7 @@ export const room: ElementDef = {
       ctx.eatKeyword("at");
       const c = ctx.parsePoint();
       ctx.eatKeyword("radius");
-      const r = ctx.parseExpr();
+      const r = parseSnapLength(ctx);
       const node: RoomNode = { kind: "room", id, circle: { c, r }, line: kw.line };
       parseTail(ctx, node, kw.start);
       return node;
@@ -1173,6 +1181,7 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   const rv = evaluateIn(ctx, n.circle!.r);
   noteSquare(ctx, `Room "${id}"`, "a circle room's radius", n.circle!.r, rv, n.span);
   const r = ctx.snap(rv) || rv;
+  noteSnapLength(ctx, "Room", n.circle!.r, rv, r, n.span);
   const label = n.label !== undefined ? ctx.evalStr(n.label) : undefined;
   if (!(r > 0)) {
     ctx.diag({
@@ -1219,7 +1228,12 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
  * a centroid or a containment test worth computing.
  */
 function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
-  const written = n.polygon!.map((p) => ctx.snapPt(ctx.evalPt(p)));
+  const written = n.polygon!.map((p, i) => {
+    const point = ctx.evalPt(p);
+    const at = ctx.snapPt(point);
+    notePointSnap(ctx, "Room", "vertex", point, at, wordSpanOf(p) ?? n.arcs?.[i - 1]?.span ?? n.span);
+    return at;
+  });
   // A ring with an `arc` (card ARC2) carries its exact `edges` beside the tessellation `poly`;
   // a straight ring is the ring it always was.
   const curved = n.arcs ? resolveRingArcs(n, id, written, ctx) : undefined;
