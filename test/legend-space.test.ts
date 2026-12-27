@@ -82,12 +82,17 @@ function inkIn(svg: string, r: Rect): number {
 }
 const world = { read: (path: string) => readFileSync(`examples/${path}`, "utf8") };
 /** The big blank band across the top of the sparse sheet, where every fault below is planted. */
-const TOP: Rect = { x: 8, y: 8, width: 404, height: 70 };
+const TOP: Rect = { x: 8, y: 8, width: 404, height: 69 };
+/** The words under the plan that `dims auto` writes for its wall thicknesses (card RM9.621). They make the
+ *  drawing deeper, and a sheet centres its drawing, so the plan stands 1 mm (50 at 1:50) higher on the paper
+ *  and the band above it is 1 mm less high, on either grid. */
+const LINE = "Wall thickness: exterior 200 · interior 100";
 
 suite("legend space on a delivered sheet (RM9.375)", () => {
   it("returns verified rectangles in paper millimetres with the size that really fits", () => {
     const answer = checked(place(sparseSvg, base, fonts));
     expect(answer).toMatchObject({ unit: "mm", paper: { width: 420, height: 297 }, cells: [420, 297], refused: [] });
+    expect(sparseSvg).toContain(LINE);
     expect(answer.candidates[0]).toEqual(TOP);
     expect(answer.candidates).toHaveLength(7);
     const p = page(sparseSvg);
@@ -117,7 +122,7 @@ suite("legend space on a delivered sheet (RM9.375)", () => {
     // The grid moves a corner by at most its own cell, and never past what the shapes allow.
     const fine = checked(place(sparseSvg, { ...base, cellsPerMm: 2 }, fonts));
     expect(fine.cells).toEqual([840, 594]);
-    expect(fine.candidates[0]).toEqual({ x: 7.5, y: 7.5, width: 405, height: 71.5 });
+    expect(fine.candidates[0]).toEqual({ x: 7.5, y: 7.5, width: 405, height: 70.5 });
     const p = page(denseSvg);
     for (const cellsPerMm of [1, 2] as const) {
       for (const legend of asks) {

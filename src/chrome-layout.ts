@@ -606,7 +606,7 @@ export function northArrowInk(cx: number, cy: number, r: number, fs: number, deg
 }
 
 /** Do two rectangles share an interior point? (Touching edges do not.) */
-const rectsOverlap = (a: BBox, b: BBox): boolean =>
+export const rectsOverlap = (a: BBox, b: BBox): boolean =>
   a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 /**

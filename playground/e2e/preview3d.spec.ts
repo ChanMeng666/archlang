@@ -2547,7 +2547,7 @@ test.describe("3D inspection", () => {
     await dock.getByRole("button", { name: "Plan", exact: true }).click();
     await expect(page.locator('#storeys [data-level="2"]')).toHaveAttribute("aria-pressed", "true");
     const sheet = page.locator(".pz-stage svg");
-    await expect(sheet).toHaveAttribute("viewBox", "-7762.5 -12850 29700 42000");
+    await expect(sheet).toHaveAttribute("viewBox", "-7762.5 -12750 29700 42000");
     /** The sheet's margins inside the stage, px: top, bottom, left, right. */
     const margins = () =>
       sheet.evaluate((el) => {

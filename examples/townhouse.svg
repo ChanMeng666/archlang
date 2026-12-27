@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="297mm" height="420mm" viewBox="-5031.25 -4450 14850 21000" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="297mm" height="420mm" viewBox="-5031.25 -4400 14850 21000" font-family="Helvetica, Arial, sans-serif">
 <defs><pattern id="poche" patternUnits="userSpaceOnUse" width="60" height="60" patternTransform="rotate(45)"><rect width="60" height="60" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="60" stroke="#b9b1a4" stroke-width="6.3"/></pattern></defs>
-<rect x="-5031.25" y="-4450" width="14850" height="21000" fill="#ffffff"/>
+<rect x="-5031.25" y="-4400" width="14850" height="21000" fill="#ffffff"/>
 <g id="A-FLOR" inkscape:groupmode="layer" inkscape:label="A-FLOR">
 <polygon points="3200,0 5200,0 5200,7000 3200,7000" fill="#fbfaf7"/>
 <polygon points="0,0 3200,0 3200,4600 0,4600" fill="#fbfaf7"/>
@@ -128,8 +128,8 @@
 <polygon points="2260,10850 2260,10910 540,10910 540,10850" fill="none" stroke="#1b1b1b" stroke-width="9"/>
 </g>
 <g id="A-ANNO-TEXT" inkscape:groupmode="layer" inkscape:label="A-ANNO-TEXT">
-<text x="3600" y="2415" font-size="175" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
-<text x="3600" y="2607.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">11.9 m²</text>
+<text x="3600" y="3465" font-size="175" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Hall</text>
+<text x="3600" y="3657.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">11.9 m²</text>
 <text x="1600" y="2265" font-size="175" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Living</text>
 <text x="1600" y="2457.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">13.0 m²</text>
 <text x="1600" y="5765" font-size="175" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Cloakroom</text>
@@ -258,21 +258,14 @@
 <line x1="5307.57" y1="-892.43" x2="5392.43" y2="-807.57" stroke="#0E5484" stroke-width="9"/>
 <line x1="-192.43" y1="-892.43" x2="-107.57" y2="-807.57" stroke="#0E5484" stroke-width="9"/>
 <text x="2600" y="-937.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 2600 -937.5)">5500</text>
-<line x1="1625" y1="7050" x2="1625" y2="6950" stroke="#0E5484" stroke-width="9"/>
-<line x1="1667.43" y1="7007.57" x2="1582.57" y2="7092.43" stroke="#0E5484" stroke-width="9"/>
-<line x1="1667.43" y1="6907.57" x2="1582.57" y2="6992.43" stroke="#0E5484" stroke-width="9"/>
-<text x="1625" y="6771.25" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 1625 6771.25)">100</text>
-<line x1="3100" y1="3650" x2="3300" y2="3650" stroke="#0E5484" stroke-width="9"/>
-<line x1="3142.43" y1="3692.43" x2="3057.57" y2="3607.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="3342.43" y1="3692.43" x2="3257.57" y2="3607.57" stroke="#0E5484" stroke-width="9"/>
-<text x="3478.75" y="3650" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 3478.75 3650)">200</text>
 <line x1="5050" y1="3550" x2="5350" y2="3550" stroke="#0E5484" stroke-width="9"/>
 <line x1="5092.43" y1="3592.43" x2="5007.57" y2="3507.57" stroke="#0E5484" stroke-width="9"/>
 <line x1="5392.43" y1="3592.43" x2="5307.57" y2="3507.57" stroke="#0E5484" stroke-width="9"/>
 <text x="5528.75" y="3550" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 5528.75 3550)">300</text>
+<text x="1785" y="11800" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central">Wall thickness: exterior 300 · interior 100, 200</text>
 </g>
 <g><polygon points="6016.25,-1672.5 5903.75,-1312.5 6016.25,-1391.25 6128.75,-1312.5" fill="#333333" transform="rotate(0 6016.25 -1447.5)"/><text x="6016.25" y="-1776.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
-<g><rect x="-4281.25" y="14650" width="500" height="70" fill="#333333"/><rect x="-3781.25" y="14650" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-4281.25" y="14820" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-3281.25" y="14820" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
-<g><rect x="7368.75" y="14650" width="1700" height="1150" fill="none" stroke="#333333" stroke-width="9"/><text x="7453.75" y="14765" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="8983.75" y="14765" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Three-storey Terrace</text><text x="7453.75" y="14995" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="8983.75" y="14995" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="7368.75" y1="14880" x2="9068.75" y2="14880" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15225" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="8983.75" y="15225" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="7368.75" y1="15110" x2="9068.75" y2="15110" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15455" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="8983.75" y="15455" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="7368.75" y1="15340" x2="9068.75" y2="15340" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15685" font-size="76" fill="#888888" dominant-baseline="central">LEVEL</text><text x="8983.75" y="15685" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1 — Ground floor</text><line x1="7368.75" y1="15570" x2="9068.75" y2="15570" stroke="#333333" stroke-width="4.5"/></g>
-<text x="-4781.25" y="16425" font-size="125" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
+<g><rect x="-4281.25" y="14700" width="500" height="70" fill="#333333"/><rect x="-3781.25" y="14700" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-4281.25" y="14870" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-3281.25" y="14870" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
+<g><rect x="7368.75" y="14700" width="1700" height="1150" fill="none" stroke="#333333" stroke-width="9"/><text x="7453.75" y="14815" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="8983.75" y="14815" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Three-storey Terrace</text><text x="7453.75" y="15045" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="8983.75" y="15045" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="7368.75" y1="14930" x2="9068.75" y2="14930" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15275" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="8983.75" y="15275" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="7368.75" y1="15160" x2="9068.75" y2="15160" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15505" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="8983.75" y="15505" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="7368.75" y1="15390" x2="9068.75" y2="15390" stroke="#333333" stroke-width="4.5"/><text x="7453.75" y="15735" font-size="76" fill="#888888" dominant-baseline="central">LEVEL</text><text x="8983.75" y="15735" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1 — Ground floor</text><line x1="7368.75" y1="15620" x2="9068.75" y2="15620" stroke="#333333" stroke-width="4.5"/></g>
+<text x="-4781.25" y="16475" font-size="125" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>

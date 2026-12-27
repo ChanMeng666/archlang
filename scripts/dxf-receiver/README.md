@@ -56,7 +56,7 @@ These are observations for this drawing. A future transfer can retain more infor
 
 | Scene passed to `toDxf` | Linear dimensions | Door inserts | Window inserts | Closed room loops | Area basis note | Room names and figures |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Original | 18 | 2 | 2 | 2 | 1 | 4 |
+| Original | 16 | 2 | 2 | 2 | 1 | 4 |
 | Object spread | 0 | 0 | 0 | 0 | 1 | 4 |
 | `structuredClone` | 0 | 0 | 0 | 0 | 0 | 4 |
 | JSON round trip | 0 | 0 | 0 | 0 | 0 | 4 |

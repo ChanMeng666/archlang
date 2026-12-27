@@ -50,8 +50,10 @@ function automaticDimensions(scene: Scene) {
   chargeSteps(scene.nodes.length);
   const dimensions: ReturnType<typeof dimension> = [];
   const strokes: DimStroke[] = [];
-  for (const { layer, elementKind, prim } of scene.nodes) {
+  for (const { layer, elementKind, prim, marginInk } of scene.nodes) {
     if (layer !== "dims" || elementKind !== undefined) continue;
+    // The line of wall thicknesses (card RM9.621) is words of its own, never the text of a figure.
+    if (prim.t === "text" && marginInk && strokes.length === 0) continue;
     if (prim.t === "line") {
       strokes.push(prim);
       continue;

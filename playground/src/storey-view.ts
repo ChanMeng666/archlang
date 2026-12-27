@@ -1,7 +1,7 @@
 /**
  * Another storey of the plan on screen, drawn under the same view (card RM9.214): a stair and the
  * walls round it stay under the same pixels. Each storey is its own page, whose viewBox starts at
- * its own plan point (`riverside-house`: (-7650, -10390) and (-7762.5, -12850)), so a view kept as
+ * its own plan point (`riverside-house`: (-7650, -10127.5) and (-7762.5, -12750)), so a view kept as
  * it was moved the drawing by the difference.
  *
  * Only the main page's preview loads this (`preview.ts`): the embed page draws one page, and its
