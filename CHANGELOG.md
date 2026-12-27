@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Early guard reports name both paths in a case clash. A scan with merge conflicts leaves an existing PR comment unchanged.
+- `sync:main --json` marks deleted import targets with `[deleted]`. `check:quick` also looks for tests that still import a deleted or renamed module or read a removed file.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

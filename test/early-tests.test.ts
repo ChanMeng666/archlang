@@ -346,6 +346,12 @@ describe("what a failure points at, and whose it is", () => {
     const capped = early.hitsOf(at(many), ["src/a.ts"], () => "");
     expect(capped.hits).toHaveLength(early.MAX_HITS);
     expect(capped.more).toBe(5_000 - early.MAX_HITS);
+
+    const almost = many.split("\n").slice(0, early.MAX_HITS - 1);
+    const pair = at([...almost, '+ "a.ts: differs only by case from A.ts",'].join("\n"));
+    const last = early.hitsOf(pair, ["src/a.ts", "src/A.ts"], () => "");
+    expect(last.hits).toHaveLength(early.MAX_HITS);
+    expect(last.more).toBe(1);
   });
 
   it("a case clash with main's path first still names the member that added the other spelling", () => {
@@ -624,20 +630,22 @@ describe("a guard new to main, on the open PRs", () => {
 
 describe("the hint, where it runs: the hooks of test/setup/yield-between-tests.ts", () => {
   const said: string[] = [];
-  const spies = (["warn", "log"] as const).map((k) =>
-    vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void said.push(`${k} ${a.join(" ")}`)),
-  );
-  const github = process.env.GITHUB_ACTIONS;
-  afterAll(() => {
-    for (const s of spies) s.mockRestore();
-    if (github === undefined) delete process.env.GITHUB_ACTIONS;
-    else process.env.GITHUB_ACTIONS = github;
+  beforeAll(() => {
+    const github = process.env.GITHUB_ACTIONS;
+    const spies = (["warn", "log"] as const).map((k) =>
+      vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void said.push(`${k} ${a.join(" ")}`)),
+    );
+    // Simulate a hint already captured on a slow runner.
+    console.warn(stretchHint("test/earlier.test.ts", "earlier", LONG_STRETCH_MS));
+    return () => {
+      for (const s of spies) s.mockRestore();
+      if (github === undefined) delete process.env.GITHUB_ACTIONS;
+      else process.env.GITHUB_ACTIONS = github;
+    };
   });
 
-  // A slow earlier test can already have triggered the setup hook by the time this suite starts.
-  beforeAll(() => console.warn(stretchHint("test/earlier.test.ts", "earlier", LONG_STRETCH_MS)));
-
   it("holds the loop", () => {
+    said.length = 0;
     process.env.GITHUB_ACTIONS = "true";
     startStretch(-1e9); // long before this process began
   });

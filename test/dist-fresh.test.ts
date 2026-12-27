@@ -28,7 +28,7 @@ describe("scripts/dist-fresh.mjs", { timeout: 30_000 }, () => {
     execFileSync("git", ["init", "-q"], { cwd: root });
     put("src/deep/a.ts", "a", 100);
     put("dist/index.d.ts", "d", 200);
-  });
+  }, 30_000);
 
   it("the hook that starts git has its own Windows timeout", ({ task }) => {
     // Vitest 3 stores the hook's limit on its wrapper for any returned cleanup. Suite limits cover tests only.

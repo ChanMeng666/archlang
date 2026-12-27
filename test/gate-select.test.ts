@@ -671,9 +671,9 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     const { dir, git, write, run } = repo();
     try {
       write("src/old.ts", "export {};");
-      write("src/gone.ts", "export {};");
+      write("src/旧文件.ts", "export {};");
       write("src/live.ts", "export {};");
-      write("src/helper.ts", 'import "./gone.js";');
+      write("src/helper.ts", 'import "./旧文件.js";');
       write("test/direct.test.ts", 'import "../src/old.js";');
       write("test/indirect.test.ts", 'import "../src/helper.js";');
       write("test/other.test.ts", 'import "../src/live.js";');
@@ -683,7 +683,7 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
       git("add", "-A");
       git("commit", "-q", "-m", "inputs");
       git("mv", "src/old.ts", "src/new.ts");
-      git("rm", "-q", "src/gone.ts", "old-data.txt");
+      git("rm", "-q", "src/旧文件.ts", "old-data.txt");
       git("commit", "-q", "-m", "rename and delete");
       unlinkSync(join(dir, "test/deleted.test.ts"));
       const listed = run("--base", "HEAD~1", "--list");
@@ -693,6 +693,13 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
       expect(listed.stdout).toContain("test/data.test.ts");
       expect(listed.stdout).not.toContain("test/deleted.test.ts");
       expect(listed.stdout).not.toContain("test/other.test.ts");
+      const deleted = ["src/old.ts", "src/旧文件.ts", "old-data.txt", "test/deleted.test.ts"];
+      expect(nearestTests(dir, [], deleted)).toEqual([
+        "test/data.test.ts",
+        "test/direct.test.ts",
+        "test/indirect.test.ts",
+      ]);
+      expect(nearestTests(dir, [])).toEqual([]); // Non-gate callers see only their own inputs.
       // A live replacement wins even when a missing .ts was the old resolution.
       write("src/old.mjs", "export {};");
       expect(nearestTests(dir, [], ["src/old.ts"])).toEqual([]);
