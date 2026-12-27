@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The editor checks each placed room's full id before renaming a room with a missing or empty label. It can rename a room past a comment in an `against` clause and handle a 32,768-letter binding in an unfinished plan.
-- Completion keeps component ids private when the component shares a line with `plan`, offers loop variables only inside the body and suggests `height` and `level` at plan level. Hover explains both keywords and the `in` of furniture placement. Signature help follows the inner function when names overlap.
+- Editor rename checks whether changing a placed room's full id would change its inferred use when the label is missing or empty. It skips comments in furniture and keep segment references and handles 32,768-letter binding names in unfinished plans.
+- Reference completion separates inline components and storeys. Loop variables appear in the body, including after a rejected statement. Completion and signature help prefer the inner function in nested blocks. The editor suggests `height` and `level` at plan level and explains them on hover. Furniture `in` distinguishes placement from ownership.
 
 ## [1.80.0] - 2026-12-27
 

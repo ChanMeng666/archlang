@@ -116,6 +116,39 @@ describe("RM9.53: a room or wall id is renamed at its declaration and every refe
     expect(describePlan(out).rooms).toEqual([{ ...describePlan(src).rooms[0], id: "pod" }]);
   });
 
+  it.each([
+    [
+      "bay",
+      "bay.top",
+      [
+        "room id=bay at (0,0) size 3000x3000",
+        "wall id=shell exterior thickness 200 around [bay]",
+        "furniture desk against wall shell segment containing # bay",
+        " bay.top offset 1500 side right size 1200x600",
+      ],
+    ],
+    [
+      "shell",
+      "shell #",
+      [
+        "wall id=shell exterior thickness 200 { (0,0) (3000,0) (3000,3000) close }",
+        "keep fixed shell # shell",
+        " segment 0 at 0",
+      ],
+    ],
+  ] as const)("ignores a comment repeating %s inside a segment reference", (name, ref, lines) => {
+    const partial = ['plan "P" {', ...lines].join("\r\n");
+    expect(reason(partial, ref, "pod")).toContain("the plan has an error");
+    const src = `${partial}\r\n}`;
+    const out = renamed(src, ref, "pod");
+    expect(out).toBe(src.replaceAll(name, "pod").replace("# pod", `# ${name}`));
+    expect(renamed(src, name, "pod")).toBe(out);
+    expect(renameOutcome(src, src.indexOf("# ") + 2, "pod")).toBeNull();
+    expect(errorsOf(src)).toEqual([]);
+    expect(errorsOf(out)).toEqual([]);
+    expect(JSON.stringify(describePlan(out))).toBe(JSON.stringify(describePlan(src)).replaceAll(name, "pod"));
+  });
+
   it("the same rename from any reference, and back again, gives the same text", () => {
     const want = forms("hall", "b", "c", "w");
     const sym = idSymbols(FORMS).find((s) => s.name === "a")!;
@@ -668,6 +701,30 @@ level 1 { place c("") as west at (0,0) mirror x }
     expect(errorsOf(out)).toEqual([]);
     expect(rooms(out)).toEqual(rooms(labelled).map((r) => ({ ...r, id: r.id.replace(".kitchen", ".x_kitchen") })));
     expect(codes(out)).toEqual(codes(labelled));
+  });
+
+  it("checks the authored room when a replacement resolver returns no span", () => {
+    const base = createRegistry().byKind.get("room")!;
+    const plugin: ElementDef = {
+      ...base,
+      resolve(node, ctx) {
+        const { span: _span, ...room } = base.resolve(node, ctx);
+        return room;
+      },
+      reads: () => ({ exprs: [] }),
+    };
+    const registry = createRegistry([plugin]);
+    const partial = 'plan "P" {\r\nroom id=bay at (0,0) size 3000x3000';
+    expect(reason(partial, "bay", "kitchen", registry)).toContain("the plan has an error");
+    expect(reason(`${partial} }`, "bay", "kitchen", registry)).toBe(why("bay", "kitchen"));
+    expect(reason(`${partial} label "" }`, "bay", "kitchen", registry)).toContain("empty `label`");
+    const src = `${partial} label "茶室" }`;
+    const out = renamed(src, "bay", "kitchen", registry);
+    expect(out).toBe(forced(src, "bay", "kitchen"));
+    const opts = { plugins: [plugin] };
+    expect(compile(src, opts).errors).toEqual([]);
+    expect(compile(out, opts).errors).toEqual([]);
+    expect(describePlan(out, opts).rooms).toEqual([{ ...describePlan(src, opts).rooms[0], id: "kitchen" }]);
   });
 
   it("an id that reads the same is renamed, and a labelled room's id is free", () => {

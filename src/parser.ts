@@ -343,6 +343,14 @@ function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexR
   return { plan, diagnostics: capDiagnostics(diagnostics, src.length, p.droppedError) };
 }
 
+// Keep the parsed delimiters beside the AST. A rejected statement can have no
+// span, and its closing brace can be the last token of an unfinished outer block.
+const BLOCK_SPANS = new WeakMap<Statement[], Span>();
+
+export function blockBodySpan(body: Statement[]): Span | undefined {
+  return BLOCK_SPANS.get(body);
+}
+
 class Parser {
   private pos = 0;
   /** How many `{ … }` statement blocks enclose the cursor (see {@link MAX_NEST_DEPTH}). */
@@ -2908,7 +2916,7 @@ class Parser {
   }
 
   private parseBlockBodyInner(components: Map<string, ComponentDef>, selfName?: string): Statement[] {
-    this.eat("lcurly");
+    const open = this.eat("lcurly");
     this.lead = "";
     const body: Statement[] = [];
     while (!this.isType("rcurly") && !this.isType("eof")) {
@@ -2933,6 +2941,7 @@ class Parser {
         this.lead = stmtTok.value;
       }
     }
+    BLOCK_SPANS.set(body, { start: open.end, end: this.peek().start });
     // A block still open at end of input keeps what it parsed: the missing `}` is
     // reported (once, however many blocks owe one), and the statement holding this block
     // survives instead of turning the whole construct into one error node.

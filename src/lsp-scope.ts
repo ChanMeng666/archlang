@@ -16,12 +16,13 @@
  * first, so a `let` renamed here may be one it reads, which nothing says.
  */
 
-import type { ComponentDef, ForNode, PlanNode, Statement } from "./ast.js";
+import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import { exprChildren } from "./cursor.js";
 import { eachExpr, statementBodies } from "./cursor-walk.js";
 import type { Span } from "./diagnostics.js";
 import { type Expr, exprSpan } from "./expr.js";
 import type { Token } from "./lexer.js";
+import { blockBodySpan } from "./parser.js";
 
 export interface Binding {
   name: string;
@@ -81,17 +82,6 @@ export function tokenFrom(tokens: Token[], offset: number): number {
     else hi = mid;
   }
   return lo;
-}
-
-/** The loop variable starts after the body's opening brace. The iterable can have braces
- * of its own (an if-expression). Work back from the first statement or an empty body's
- * closing brace, including a body still open at EOF. */
-function loopBody(tokens: Token[], loop: ForNode): Span {
-  const last = tokens[tokenFrom(tokens, loop.span!.end) - 1]!;
-  const closed = last.type === "rcurly" && last.start >= (loop.body.at(-1)?.span?.end ?? 0);
-  const end = closed ? last.start : tokens.at(-1)!.start;
-  const first = loop.body[0]?.span?.start ?? end;
-  return { start: tokens[tokenFrom(tokens, first) - 1]!.end, end };
 }
 
 /** Every binding and every name read in `plan`; `exprsOf` gives a statement's expressions, and
@@ -224,7 +214,7 @@ export function resolveNames(
       if (s.kind === "zone") walk(s.body, from, scope, storey);
       else if (s.kind === "while") walk(s.body, block(from), s.span);
       else if (s.kind === "for") {
-        const b = add(bind(s.varName, at + 1, "loopvar", `for ${s.varName} in …`, loopBody(tokens, s)));
+        const b = add(bind(s.varName, at + 1, "loopvar", `for ${s.varName} in …`, blockBodySpan(s.body) ?? s.span));
         walk(s.body, block(from, new Map([[s.varName, b]])), s.span);
       } else if (s.kind === "if" && s.span) {
         // The `}` after the last statement of the first block parts the two.

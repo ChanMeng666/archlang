@@ -98,6 +98,52 @@ room id=bay at (0,0) size 3000x3000`;
     },
   );
 
+  it.each(["hut", "hut)", "hut(w", "hut(\r\nw,"])("keeps ids private in an unfinished component %j", (header) => {
+    const prefix = `plan "P" {\r\ncomponent ${header} { room id=lo at (0,0) size 3000x3000`;
+    const inside = `${prefix} furniture chair in `;
+    const outside = `${prefix} }\r\nroom id=bay at (0,0) size 3000x3000\r\nfurniture chair in `;
+    for (const [start, name] of [
+      [inside, "lo"],
+      [outside, "bay"],
+    ] as const) {
+      for (const src of [start, `${start}${name} centered size 400x400 }`])
+        expect(completion(src, start.length).map((i) => i.label)).toEqual([name]);
+    }
+  });
+
+  it.each(["level 2", 'level -2 "Lower" height (2800)', "level 2 height if true { 3000 } else { 2800 }"])(
+    "separates inline storeys and reads slots on the line of %s",
+    (header) => {
+      const head = `plan "P" { level 1 { room id=lo at (0,0) size 3000x3000 } ${header} { room id=hi at (0,0) size 3000x3000`;
+      for (const slot of [
+        " furniture chair in ",
+        "\r\nfurniture chair in ",
+        " window on ",
+        " room id=next right-of ",
+      ]) {
+        const start = head + slot;
+        for (const src of [start, `${start}hi } }`])
+          expect(completion(src, start.length).map((i) => i.label)).toEqual(["hi"]);
+      }
+    },
+  );
+
+  it("uses the current inline statement for furniture, openings and loops", () => {
+    const head = 'plan "P" { component c() { room id=lo at (0,0) size 3000x3000 ';
+    const labels = (tail: string) => completion(head + tail, head.length + tail.length).map((i) => i.label);
+    expect(labels("furniture chair in ")).toEqual(["lo"]);
+    expect(labels("furniture id=door chair against ")).toEqual(["wall", "lo"]);
+    expect(labels("door id=room on ")).toEqual(["lo"]);
+    for (const tail of [
+      "furniture chair in lo centered for furniture in ",
+      "door on lo.top at 10% width 800 keep on ",
+    ]) {
+      const items = labels(tail);
+      expect(items).toContain("room");
+      expect(items).not.toContain("lo");
+    }
+  });
+
   it("a half-typed `wall` reads no category from the next line", () => {
     const head = 'plan "H" {\n  wall\n  room id=a at (0,0) size 3000x3000';
     expect(labelsAfter("  door at (0,0) width 900 wall ", head)).toEqual([]);

@@ -21,8 +21,8 @@
  * rename ({@link stray}).
  *
  * Step meter: not on the `compile()` path. A request resolves the plan (twice for a rename, once
- * per text for a definition), each under the resolver's own budget. Building the index is linear
- * in the lookups made, plus, for each resolution group, the ids declared in it and below it
+ * per text for a definition), each under the resolver's own budget. Each candidate spelling in
+ * a lookup costs a binary search of the comments, plus, for each group, the ids declared in it and below it
  * (`idDeclsOf`); a rename adds one pass over the tokens and the expressions.
  */
 
@@ -37,7 +37,7 @@ import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { parse } from "./parser.js";
 import { echoName, writtenLabel } from "./element-name.js";
 import type { RRoom } from "./ir.js";
-import { lex } from "./lexer.js";
+import { type Comment, lex } from "./lexer.js";
 import { isLexWord } from "./lex-word.js";
 import { eachExpr, eachStatement, statementBodies } from "./cursor-walk.js";
 import { resolveParsed } from "./resolve-plan.js";
@@ -83,13 +83,27 @@ const WORD = /[\p{L}\p{N}_]/u;
  * Where `ref` is written in `[span.start, span.end)` as a whole dotted name: `hall` in `hall.top`
  * and in `facing hall`, never in `hallway` or `west.hall`.
  */
-function locate(source: string, span: Span, ref: string): number[] {
+function locate(source: string, span: Span, ref: string, comments: readonly Comment[]): number[] {
   const text = source.slice(span.start, span.end);
   const found: number[] = [];
   for (let i = text.indexOf(ref); i >= 0; i = text.indexOf(ref, i + 1)) {
-    const before = span.start + i === 0 ? "" : source[span.start + i - 1]!;
-    const after = source[span.start + i + ref.length] ?? "";
-    if (before !== "." && !WORD.test(before) && !WORD.test(after)) found.push(span.start + i);
+    // A lookup can span a whole clause. Find the first comment ending after
+    // the match without scanning every earlier comment for each lookup.
+    const pos = span.start + i;
+    let lo = 0;
+    let hi = comments.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (comments[mid]!.span.end <= pos) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo < comments.length && comments[lo]!.span.start <= pos) {
+      i = comments[lo]!.span.end - span.start - 1;
+      continue;
+    }
+    const before = pos === 0 ? "" : source[pos - 1]!;
+    const after = source[pos + ref.length] ?? "";
+    if (before !== "." && !WORD.test(before) && !WORD.test(after)) found.push(pos);
   }
   return found;
 }
@@ -129,7 +143,7 @@ function buildIndex(source: string, registry: Registry): IdIndex | undefined {
     const edge = refSpanOf(s, "againstEdge");
     if (edge) edges.set(s.againstEdge.span.start, edge);
   });
-  const symbols = symbolsOf(source, scopes, read, edges);
+  const symbols = symbolsOf(source, scopes, read, edges, plan.comments);
   return { plan, symbols, diagnostics: value.diagnostics, categories, rooms, read, reached };
 }
 
@@ -144,6 +158,7 @@ export function symbolsOf(
   scopes: readonly IdScope[],
   read?: Set<number>,
   edges?: ReadonlyMap<number, Span>,
+  comments: readonly Comment[] = lex(source).comments,
 ): IdSymbol[] {
   const symbols = new Map<string, IdSymbol>();
   /** Which declaration each use span names: one, or the rename of both is refused. */
@@ -171,7 +186,7 @@ export function symbolsOf(
       if (!d) continue;
       // Every lookup that found something, of any kind, was read where it is written once.
       const written = u.span && (edges?.get(u.span.start) ?? u.span);
-      const at = written && u.file === undefined ? locate(source, written, u.ref) : [];
+      const at = written && u.file === undefined ? locate(source, written, u.ref, comments) : [];
       if (at.length === 1) read?.add(at[0]!);
       if (!d.span || !RENAMED_KINDS.includes(d.kind) || (u.kind !== "" && u.kind !== d.kind)) continue;
       const s = symbols.get(key(d.span))!;
@@ -427,15 +442,26 @@ export function renameId(
   // Only the final segment is edited. Keep each placement's prefix: the dot in
   // `west.kitchen` and the underscore in `west.x_kitchen` split words differently.
   if (target.kind === "room") {
+    const named = idNameAt(index.plan, target.decl.start);
+    const missing = named?.node.label === undefined;
+    const changed = (id: string, next: string) => ({
+      refused: `this room ${missing ? "has no `label`" : "has an empty `label`"}, so its id is read for what the room is, and "${echoName(next)}" reads differently from "${echoName(id)}"; give the room a \`label\` first`,
+    });
+    let matched = false;
     for (const room of index.rooms) {
-      if (room.label !== undefined || !inside(room.span, target.decl.start)) continue;
+      if (!inside(room.span, target.decl.start)) continue;
+      matched = true;
+      if (room.label !== undefined) continue;
       const id = room.id;
       const next = id.slice(0, -old.length) + newName;
-      if (readAs(id) === readAs(next)) continue;
-      const named = idNameAt(index.plan, target.decl.start);
-      return {
-        refused: `this room ${named?.node.label === undefined ? "has no `label`" : "has an empty `label`"}, so its id is read for what the room is, and "${echoName(next)}" reads differently from "${echoName(id)}"; give the room a \`label\` first`,
-      };
+      if (readAs(id) !== readAs(next)) return changed(id, next);
+    }
+    // A plugin replacing `room` may omit the resolved span. In that case
+    // retain the original check on the declaration without a label.
+    if (!matched && named) {
+      const template = named.statement.kind === "room" ? named.statement.label : undefined;
+      const empty = template?.t === "str" && template.parts.length === 1 && template.parts[0] === "";
+      if ((missing || empty) && readAs(old) !== readAs(newName)) return changed(old, newName);
     }
   }
   const unseen = stray(index, source, old) ?? stray(index, source, newName);

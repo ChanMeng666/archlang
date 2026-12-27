@@ -60,6 +60,35 @@ for i in 0..2 { furniture chair at (500+i*1000,500) size 400x400 in bay }
     expect(hover(wall, wall.indexOf("height"))).toBeNull();
   });
 
+  it.each(["wall id=w exterior thickness 200", "strip right at (0,0) gap 0", "level 1"])(
+    "does not describe a partial %s height as the plan default",
+    (prefix) => {
+      const start = `plan "P" {\r\n${prefix} height`;
+      for (const src of [start, `${start} # typing\r\n}`]) expect(hover(src, start.length)).toBeNull();
+      const setting = 'plan "P" {\r\nheight';
+      expect(hover(setting, setting.length)?.contents).toContain("default floor-to-floor");
+    },
+  );
+
+  it.each(["chair at (0,0)", "id=desk chair against bay.top", "chair id=c against wall shell"])(
+    "describes ownership after an unfinished furniture %s",
+    (placed) => {
+      const start = `plan "P" { level 1 { furniture ${placed} size 400x400 in`;
+      for (const src of [start, `${start} bay } }`, `${start} # bay\r\n}`]) {
+        const doc = hover(src, start.length)?.contents;
+        expect(doc).toContain("declares the room that owns the fixture");
+        expect(doc).not.toMatch(/centered|anchor|loop/);
+      }
+    },
+  );
+
+  it("does not take an id for a placement keyword", () => {
+    for (const fixture of ["id=at chair", "chair id=against"]) {
+      const src = `plan "P" { furniture ${fixture} in`;
+      expect(hover(src, src.length)?.contents).toContain("positions and owns");
+    }
+  });
+
   it("shows an element signature + docs for a keyword", () => {
     const h = hover(SRC, at("room at"));
     expect(h).not.toBeNull();
@@ -426,6 +455,39 @@ let f(x,y) = x+y
     }
   });
 
+  it("keeps the component signature in a zone missing its id", () => {
+    const start = 'plan "P" { component hut(a,b) { column at (0,0) size a x b }\r\nzone "West wing" { hut(100,';
+    for (const prefix of [start, start.replace("{ hut(100,", "{ hut(300,400) hut(100,")])
+      for (const src of [prefix, `${prefix}200) } }`, `${prefix} # next\r\n}`])
+        expect(signatureHelp(src, prefix.length)).toEqual({
+          label: "component hut(a, b)",
+          params: ["a", "b"],
+          activeParameter: 1,
+        });
+  });
+
+  it.each([
+    ["hut", "let hut(n) = n", "let hut(n)"],
+    ["floor", "", "floor(x) → number"],
+  ])("keeps %s in the component namespace after a malformed zone header", (name, declaration, expression) => {
+    const head = `plan "P" { component ${name}(w,h) {} ${declaration}\r\n`;
+    const statement = `${head}zone "West wing" { ${name}(1,`;
+    const value = `${head}let n = ${name}(1`;
+    expect(signatureHelp(statement, statement.length)?.label).toBe(`component ${name}(w, h)`);
+    expect(signatureHelp(value, value.length)?.label).toBe(expression);
+  });
+
+  it("completes the nearest visible function before a partial or complete call", () => {
+    const start = 'plan "P" { let f(a) = a\r\nif true { let f(x,y) = x+y room at (0,0) size ';
+    const full = `${start}f(1000,2000) x 3000 } let n = f(5) }`;
+    const details = (src: string, at: number) =>
+      completion(src, at)
+        .filter((c) => c.label === "f")
+        .map((c) => c.detail);
+    for (const src of [start, `${start}f(1000,`, full]) expect(details(src, start.length)).toEqual(["let f(x, y) = …"]);
+    expect(details(full, full.indexOf("f(5)"))).toEqual(["let f(a) = …"]);
+  });
+
   it("ignores sibling and later bindings in a partial expression", () => {
     const head = 'plan "P" { if true { let f(a) = a }\nlet width = f(';
     expect(signatureHelp(head, head.length)).toBeNull();
@@ -502,6 +564,24 @@ for i in 0..n { column at (i*1000,0) size 200x200 }
     expect(variables(src.indexOf("}\n") + 1)).toEqual(before);
     const codes = compile(src.replace("..n", "..i")).diagnostics.map((d) => d.code);
     expect(codes).toEqual(outer ? [] : ["E_UNKNOWN_REF"]);
+  });
+
+  it.each([
+    "strip right at (0,0) gap 0 height 3000 { room id=r size 3000 }",
+    "level 1 {}",
+    "section A (0,0)->(1000,0) look north",
+    "show route exit",
+    "sheet text {}",
+  ])("keeps the parsed loop boundaries around a rejected %s", (rejected) => {
+    const head = 'plan "P" { for i in 0..2 {';
+    const partial = `${head} ${rejected}\r\n  `;
+    const full = `${partial}column at (i,0) size 200x200 } }`;
+    const has = (src: string, at: number) => completion(src, at).some((c) => c.detail === "for i in …");
+    expect(has(full, full.indexOf("0..2"))).toBe(false);
+    expect(has(full, head.length)).toBe(true);
+    expect(has(full, full.indexOf("i,0"))).toBe(true);
+    expect(has(full, full.lastIndexOf("}"))).toBe(false);
+    expect(has(partial, partial.length)).toBe(true);
   });
 
   it("distinguishes braces in the iterable from an empty or unfinished loop body", () => {

@@ -300,14 +300,23 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
     const { stmt } = nodeAt(a.plan, tok.start);
     // A plan setting is outside the statement list. A wall's height and an id named
     // `level` are not plan keywords.
-    if (word === "height" && stmt && stmt.kind !== "error") return null;
+    if (word === "height" && stmt && (stmt.kind !== "error" || stmt.span?.start !== tok.start)) return null;
     if (word === "level" && stmt?.span?.start !== tok.start) return null;
-    const partial = stmt?.kind === "error" && stmt.span && a.tokens[tokenFrom(a.tokens, stmt.span.start)];
-    if (word === "in" && (stmt?.kind === "furniture" || (partial && isIdentTok(partial, "furniture")))) {
+    const start = stmt?.span ? tokenFrom(a.tokens, stmt.span.start) : -1;
+    if (
+      word === "in" &&
+      (stmt?.kind === "furniture" || (stmt?.kind === "error" && isIdentTok(a.tokens[start], "furniture")))
+    ) {
+      // Only the first placement word can be a positioning `in`. The optional
+      // id may stand on either side of the category, even on a partial line.
+      const lead = idAt(a.tokens, start + 1);
+      const category = lead >= 0 ? lead + 1 : start + 1;
+      const after = idAt(a.tokens, category + 1);
+      const placement = a.tokens[(after >= 0 ? after : category) + 1];
       const doc =
-        stmt.kind === "furniture" && !stmt.place
-          ? "`in <room>` declares the room that owns the fixture."
-          : "With `centered` or `anchor`, the room named by `in <room>` both positions and owns the fixture.";
+        placement === tok
+          ? "With `centered` or `anchor`, the room named by `in <room>` both positions and owns the fixture."
+          : "`in <room>` declares the room that owns the fixture.";
       return { contents: `**in** — ${doc}`, span };
     }
   }
@@ -516,9 +525,7 @@ const DERIVED_WALL_CATEGORIES = ["exterior", "partition"] as const;
  * Every authored room and wall id and every wall category word in `tokens`, with the body it is
  * visible in, and the body enclosing `offset`. Read off the TOKENS, not the AST: completion runs on
  * the source being typed, which mostly does not parse. A `component` body and a `level` body are
- * each their own id space. A component signature ends in the `)` before the `{`, wherever
- * `component NAME (` began. A level starts on the brace's line or the preceding line, or
- * the line of a parenthesised header expression. A declaration is the
+ * each their own id space. A declaration is the
  * statement's shape, wherever it stands on its line: `room id=<a>`, `wall id=<w>`, `wall <category>
  * id=<w>` or `wall <category> thickness`, the category on the `wall`'s own line; never after `set`
  * or `against`. One pass, so the cost is linear in the tokens.
@@ -526,29 +533,42 @@ const DERIVED_WALL_CATEGORIES = ["exterior", "partition"] as const;
 function declaredNames(tokens: Token[], offset: number): { names: Declared[]; scope: number } {
   const names: Declared[] = [];
   const stack: number[] = []; // per open `{`: the body it belongs to, or -1
-  const heads: number[] = []; // per token: the first token of its line
+  let header: "component" | "level" | undefined;
+  let arms = 0; // braces still owed by if-expressions in a level header
   let stair = -1; // the id of the last stair statement a door may name a landing of, until one is seen
-  const parens: number[] = []; // open `(`
-  const opener = new Map<number, number>(); // `)` → its `(`
   let scope = -1;
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
     if (t.type === "eof") break;
-    heads.push(i > 0 && t.line === tokens[i - 1]!.line ? heads[i - 1]! : i);
     const current = stack[stack.length - 1] ?? -1;
     const prev = tokens[i - 1];
-    if (t.type === "lparen") parens.push(i);
-    else if (t.type === "rparen") {
-      const o = parens.pop();
-      if (o !== undefined) opener.set(i, o);
-    } else if (t.type === "lcurly") {
-      const before = opener.get(i - 1);
-      const owner = before !== undefined ? heads[before]! : heads[i] === i ? (i > 0 ? heads[i - 1]! : -1) : heads[i]!;
-      const component =
-        before !== undefined && isIdentTok(tokens[before - 2], "component") && isIdentTok(tokens[before - 1]);
-      stack.push(component || isIdentTok(tokens[owner], "level") ? i : current);
+    // A component may lack either or both parentheses while being typed.
+    // `datum level 1` is a reference, not a storey header.
+    if (
+      isIdentTok(t, "component") &&
+      prev?.type !== "equals" &&
+      isIdentTok(tokens[i + 1]) &&
+      (tokens[i + 2]?.type === "lparen" || tokens[i + 2]?.type === "rparen" || tokens[i + 2]?.type === "lcurly")
+    )
+      header = "component";
+    else if (
+      isIdentTok(t, "level") &&
+      prev?.type !== "equals" &&
+      !isIdentTok(prev, "datum") &&
+      tokens[i + (tokens[i + 1]?.type === "minus" ? 2 : 1)]?.type === "number"
+    )
+      header = "level";
+    else if (header === "level" && isIdentTok(t, "if")) arms += 2;
+    else if (t.type === "lcurly") {
+      if (arms > 0) {
+        arms--;
+        stack.push(current);
+      } else {
+        stack.push(header ? i : current);
+        header = undefined;
+      }
     } else if (t.type === "rcurly") stack.pop();
-    else if (heads[i] === i && isIdentTok(t, "stair")) {
+    else if (isIdentTok(t, "stair") && prev?.type !== "equals") {
       stair = idAt(tokens, i + 1);
     } else if (isIdentTok(t, "down") && isIdentTok(prev, "dir")) stair = -1;
     else if (stair >= 0 && isIdentTok(t, "landing") && tokens[i + 1]?.type === "ident") {
@@ -580,15 +600,30 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
   return { names, scope };
 }
 
-/** Index of the first token on the line of `tokens[i]`: the statement's head word. */
-function lineHead(tokens: Token[], i: number): number {
-  let j = i;
-  while (j > 0 && tokens[j - 1]!.line === tokens[i]!.line) j--;
-  return j;
-}
+/** Find the statement owning a reference slot even after other statements on
+ * this line. A room, wall or category named `door` is still a value. */
+const REFERENCE_HEADS = new Set(["room", "door", "window", "opening", "furniture", "for", "keep"]);
+const NAMING = new Set(["wall", "on", "into", "between", "and", "in", "against"]);
 
-/** The words of an opening's statement that a room's, a wall's or a category's name follows. */
-const NAMING = ["wall", "on", "into", "between", "and"];
+function referenceHead(tokens: Token[], anchor: number): { at: number; placed: boolean } {
+  let placed = false;
+  for (let i = anchor - 1; i >= 0; i--) {
+    const t = tokens[i]!;
+    if (t.line !== tokens[anchor]!.line || t.type === "lcurly" || t.type === "rcurly") break;
+    if (t.type !== "ident") continue;
+    const before = tokens[i - 1];
+    if (
+      before?.type === "equals" ||
+      isIdentTok(before, "for") ||
+      closesFurniturePrefix(tokens, i - 1) ||
+      (before?.type === "ident" && NAMING.has(before.value))
+    )
+      continue;
+    if (REFERENCE_HEADS.has(t.value)) return { at: i, placed };
+    placed ||= ["on", "at", "between", "width"].includes(t.value);
+  }
+  return { at: -1, placed };
+}
 
 /**
  * What the word at `offset` names when it is a reference to a room or a wall of this file, or null:
@@ -598,14 +633,12 @@ const NAMING = ["wall", "on", "into", "between", "and"];
  * line before is a finished statement, not a slot.
  */
 function referenceSlot(
-  source: string,
   tokens: Token[],
   anchor: number,
-  offset: number,
+  { at, placed }: ReturnType<typeof referenceHead>,
 ): "rooms" | "walls" | "on" | "landings" | "against" | null {
-  const t = tokens[anchor];
-  if (!t || t.type !== "ident" || source.slice(t.end, offset).includes("\n")) return null;
-  const head = tokens[lineHead(tokens, anchor)]!;
+  const t = tokens[anchor]!;
+  const head = tokens[at];
   const opening = isIdentTok(head, "door") || isIdentTok(head, "window") || isIdentTok(head, "opening");
   const furniture = isIdentTok(head, "furniture");
   switch (t.value) {
@@ -618,20 +651,10 @@ function referenceSlot(
     case "into":
       return isIdentTok(tokens[anchor - 1], "swing") ? "rooms" : null;
     case "on":
-      // A door's `on` after its placement names a stair landing, not the wall it is in. The walk back
-      // ends at the statement's own word: a line may hold several.
-      if (opening)
-        for (let i = anchor - 1, placed = false; i >= 0 && tokens[i]!.line === t.line; i--) {
-          const before = tokens[i - 1];
-          // A room, wall or category of such a name is a value, not a clause or a statement.
-          if (before?.type === "equals" || NAMING.some((w) => isIdentTok(before, w))) continue;
-          if (["door", "window", "opening"].some((w) => isIdentTok(tokens[i], w)))
-            return placed && isIdentTok(tokens[i], "door") ? "landings" : "on";
-          placed ||= ["on", "at", "between", "width"].some((w) => isIdentTok(tokens[i], w));
-        }
-      return opening ? "on" : null;
+      // A door's second `on` names a stair landing.
+      return placed && isIdentTok(head, "door") ? "landings" : opening ? "on" : null;
     case "wall":
-      return isIdentTok(tokens[anchor - 1], "against") || (opening && head !== t) ? "walls" : null;
+      return isIdentTok(tokens[anchor - 1], "against") || opening ? "walls" : null;
     case "in":
       return furniture ? "rooms" : null;
     case "against":
@@ -655,13 +678,15 @@ function referenceSlot(
  * member is a public-surface commitment bought for an icon.
  */
 function referenceItems(source: string, tokens: Token[], anchor: number, offset: number): CompletionItem[] | null {
-  const slot = referenceSlot(source, tokens, anchor, offset);
+  const t = tokens[anchor];
+  if (t?.type !== "ident" || source.slice(t.end, offset).includes("\n")) return null;
+  const head = referenceHead(tokens, anchor);
+  const slot = referenceSlot(tokens, anchor, head);
   if (slot === null) return null;
   const { names, scope } = declaredNames(tokens, offset);
   // `room id=study right-of ▸`: the room being declared is not its own neighbour.
-  const relational = ["right-of", "left-of", "below", "above"].includes(tokens[anchor]!.value);
-  const statement = lineHead(tokens, anchor);
-  const own = relational ? names.find((d) => d.what === "room" && d.at === statement) : undefined;
+  const relational = ["right-of", "left-of", "below", "above"].includes(t.value);
+  const own = relational ? names.find((d) => d.what === "room" && d.at === head.at) : undefined;
   const visible = names.filter((d) => d.scope === scope && !(d.what === "room" && d.name === own?.name));
   const of = (what: Declared["what"]): CompletionItem[] =>
     visible
@@ -792,16 +817,17 @@ export function completion(
   for (const [name, sig] of Object.entries(BUILTIN_SIGS)) items.push({ label: name, kind: "function", detail: sig });
 
   if (a) {
-    const locals = new Map<string, CompletionItem>();
+    const locals = new Map<string, Binding>();
     for (let i = 0; i < a.bindings.length; i++) {
       const b = a.bindings[i]!;
       if (!visible(a, i, caret, offset)) continue;
-      // An inner loop shadows the outer name only inside the loop body.
-      if (locals.has(b.name) && b.kind !== "loopvar") continue;
-      const kind: CompletionKind = b.kind === "component" ? "component" : b.kind === "fn" ? "function" : "variable";
-      locals.set(b.name, { label: b.name, kind, detail: b.detail });
+      const previous = locals.get(b.name);
+      if (!previous || scopeSize(b) < scopeSize(previous)) locals.set(b.name, b);
     }
-    for (const item of locals.values()) items.push(item);
+    for (const b of locals.values()) {
+      const kind: CompletionKind = b.kind === "component" ? "component" : b.kind === "fn" ? "function" : "variable";
+      items.push({ label: b.name, kind, detail: b.detail });
+    }
   }
   // De-dup by label (in-scope bindings can repeat keyword names harmlessly), among what may stand
   // here: a parameter `title` is no keyword where only an expression goes.
@@ -1090,8 +1116,16 @@ function calleeBinding(a: Analysis, token: Token): Binding | undefined {
   const found = occurrenceAt(a, token.start);
   if (found || !a.opaque.some((sp) => inSpan(sp, token.start))) return found?.to;
   const { stmt } = nodeAt(a.plan, token.start);
+  const before = a.tokens[tokenFrom(a.tokens, token.start) - 1];
+  // An invalid zone header can swallow its first statement in the same
+  // error node. A call just inside its opening brace still starts a statement.
   const component =
-    stmt?.span?.start === token.start || isIdentTok(a.tokens[tokenFrom(a.tokens, token.start) - 1], "place");
+    stmt?.span?.start === token.start ||
+    isIdentTok(before, "place") ||
+    (before?.type === "lcurly" &&
+      stmt?.kind === "error" &&
+      stmt.span !== undefined &&
+      isIdentTok(a.tokens[tokenFrom(a.tokens, stmt.span.start)], "zone"));
   let nearest: Binding | undefined;
   for (let i = 0; i < a.bindings.length; i++) {
     const b = a.bindings[i]!;
@@ -1134,6 +1168,15 @@ export function signatureHelp(
     const kind = binding.kind === "component" ? "component" : "let";
     return { label: `${kind} ${fnSig(binding.name, params)}`, params: [...params], activeParameter: top.commas };
   }
+  // Recovery can lose the entire enclosing block (e.g. a zone with no
+  // id). Its calls have no occurrence, but the component is still declared.
+  const component = a.plan.components.get(top.callee.value);
+  if (component && !isBuiltin(top.callee.value))
+    return {
+      label: `component ${fnSig(component.name, component.params)}`,
+      params: [...component.params],
+      activeParameter: top.commas,
+    };
   if (isBuiltin(top.callee.value)) {
     const sig = BUILTIN_SIGS[top.callee.value]!;
     const m = /\(([^)]*)\)/.exec(sig);
