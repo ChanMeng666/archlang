@@ -162,3 +162,24 @@ describe("Open in Claude / ChatGPT", () => {
     expect(isChatHost(undefined)).toBe(false);
   });
 });
+
+it("qualifies the copied access facts when only upstairs has an inferred courtyard", () => {
+  const two = `plan "Court" {
+    level -1 { room at (20000,0) size 3000x3000 }
+    level 2 {
+      wall id=house exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }
+      wall exterior thickness 200 { (0,4000) (0,8000) (4000,8000) (4000,4000) }
+      room at (0,0) size 4000x4000 label "家"
+      door on house at 10000 width 900
+    }
+  }`;
+  const facts = describePlan(two);
+  expect(facts.ok).toBe(true);
+  expect(facts.levels![1]!.access.edges[0]!.closedGround).toBeDefined();
+  expect(promptFor(two)).toContain("Access on level 2: courtyard closure inferred from walls");
+  expect(promptFor(STUDIO)).not.toContain("inferred");
+  facts.levels![0]!.access.closed_ground_omitted = "budget";
+  const prompt = buildLlmPrompt({ source: two, facts, diagnostics: [] });
+  expect(prompt).toContain("Access on level -1: the street or path check");
+  expect(prompt).toContain("Access on level 2: courtyard closure inferred");
+});

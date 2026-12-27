@@ -44,6 +44,8 @@ Same source, plan and 3D preview. The 3D preview is extruded from the same .arch
 
 A fenced block tagged `arch` renders as the compiled floor plan in VS Code's built-in Markdown preview (`Ctrl+Shift+V`, or `Cmd+Shift+V` on macOS). `archlang` works as a fence tag too. If the plan has an error, the preview shows the error and your source instead.
 
+Use `arch level=2` on the opening fence to draw level 2. Without `level=` the preview shows the lowest storey. Negative levels work too. If the requested level is invalid or absent, the preview explains why and shows the source.
+
 ````
 ```arch
 plan "Studio" {

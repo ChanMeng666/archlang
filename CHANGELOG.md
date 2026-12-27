@@ -110,6 +110,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
+- VS Code's Markdown preview now draws the storey requested with `arch level=2`. If the storey is missing or the number is invalid, the preview shows the problem and the source.
+- The review sheet, playground facts and copied prompt, reachability assertion and entrance-based taste criteria now say when they infer a closed courtyard from walls or when a ground check reaches its limit. On a storey without a drawn street or path, `describe` reports an incomplete courtyard check in `access.walled_courts_omitted`.
 
 ## [1.80.0] - 2026-12-27
 
