@@ -1,11 +1,13 @@
 // RM9.88. Compare one appliance on one floor using only the package's public plan-view facts.
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, doorLeaves, resolvePlan } from "@chanmeng666/archlang";
+import { describe, doorLeaves, impact, instanceTransform, lint, parse, resolvePlan } from "@chanmeng666/archlang";
+import { ABOVE_FLOOR, NOT_IN_THE_WAY } from "../turning-space/turning_space.mjs";
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_ROWS = 5000;
 const MAX_SEGMENTS = 20_000;
+const MAX_DIAGNOSTICS = 50_000;
 const MAX_HITS = 16;
 const MAX_TEXT = 128;
 const RANGE_MM = 2 ** 25;
@@ -15,20 +17,53 @@ function footprint({ at, size }) {
   return { left: at.x, top: at.y, right: at.x + size.w, bottom: at.y + size.h };
 }
 
-// The footprint is already in plan axes. The front starts at the bottom and turns clockwise.
-function extended(box, rotate, mm) {
-  switch (rotate) {
-    case 0:
-      return { ...box, bottom: box.bottom + mm };
-    case 90:
-      return { ...box, left: box.left - mm };
-    case 180:
-      return { ...box, top: box.top - mm };
-    case 270:
-      return { ...box, right: box.right + mm };
-    default:
-      throw new RangeError("Expected a quarter-turn");
+// A lint span names a statement, which may produce several pieces on one storey.
+// Only in that case ask public impact for the ids of the warnings added to an empty plan.
+function hasFrontWarning(source, ir, device, level, needsBacking) {
+  if (!ir.walls.length) return needsBacking;
+  const sameStatement = (row) => row.span?.start === device.span.start && row.span?.end === device.span.end;
+  const warning = (row) =>
+    row.level === level &&
+    (row.code === "W_FIXTURE_BACK_TO_ROOM" || (needsBacking && row.code === "W_FIXTURE_FLOATING"));
+  const diagnostics = lint(source);
+  if (diagnostics.length > MAX_DIAGNOSTICS) throw new RangeError("Too many lint diagnostics");
+  if (!diagnostics.some((d) => warning(d) && sameStatement(d))) return false;
+  if (!ir.elements.some((e) => e.kind === "furniture" && e !== device && sameStatement(e))) return true;
+  const rows = impact('plan "Empty" { units mm }', source).diagnostics.broke;
+  if (rows.length > MAX_DIAGNOSTICS) throw new RangeError("Too many impact diagnostics");
+  return rows.some((d) => warning(d) && (d.element === device.id || d.element === undefined));
+}
+
+// A missing rotate also represents an explicit zero. Read the one public statement
+// to distinguish that from centering or an unresolved corner, even inside a turned instance.
+function frontEstablished(source, floor, ir, device, fact) {
+  if (!device.span) return false;
+  let placement;
+  if (fact.room) {
+    const text = source.slice(device.span.start, device.span.end);
+    const written = parse(`plan "Piece" { units mm\n${text}\n}`).plan?.body[0];
+    if (written?.kind !== "furniture") return false;
+    if (!written.rotate && !written.facing) placement = written.place;
   }
+  if (hasFrontWarning(source, ir, device, floor.level, placement?.anchor === "top")) return false;
+  if (!placement) return true;
+  const { mode, anchor } = placement;
+  if (mode === "centered" || anchor === "center") return false;
+  if (!ir.walls.length) return false;
+  if (anchor === "top") return true;
+  // A local zero at another edge or a corner cannot establish a unique back.
+  // A rotation of the instance alone is still local zero.
+  const frame = fact.instance && floor.instances?.find((i) => i.name === fact.instance);
+  const upright = frame ? instanceTransform(frame).k * 90 : 0;
+  return (fact.rotate ?? 0) !== upright;
+}
+
+// The footprint is already in plan axes. The front starts at the bottom and turns clockwise.
+const FRONT = { 0: "bottom", 90: "left", 180: "top", 270: "right" };
+
+function extended(box, edge, mm) {
+  const sign = edge === "left" || edge === "top" ? -1 : 1;
+  return { ...box, [edge]: box[edge] + sign * mm };
 }
 
 function overlaps(a, b) {
@@ -77,35 +112,59 @@ function measure(bounds, device, elements, routes) {
   };
   if (box.left >= box.right || box.top >= box.bottom) throw new RangeError("Box below measurement precision");
   const hits = [];
+  const notCounted = [];
   let count = 0;
+  let excluded = 0;
+  let unhosted = 0;
   let withoutSwing = 0;
-  function hit(kind, id, index) {
-    count++;
-    if (count <= MAX_HITS) hits.push({ kind, id: id.length <= MAX_TEXT ? id : null, index });
+  function record(kind, id, category, index, reason) {
+    const n = reason ? ++excluded : ++count;
+    if (n > MAX_HITS) return;
+    const list = reason ? notCounted : hits;
+    list.push({
+      kind,
+      id: id.length <= MAX_TEXT ? id : null,
+      category: category.length <= MAX_TEXT ? category : null,
+      index,
+      ...(reason ? { reason } : {}),
+    });
   }
 
   for (const [index, item] of elements.entries()) {
     if (item.kind === "furniture" && item !== device && overlaps(box, footprint(item))) {
-      hit("furniture", item.id, index);
+      const reason = NOT_IN_THE_WAY.includes(item.category)
+        ? ABOVE_FLOOR.includes(item.category)
+          ? "above-floor"
+          : "underlay"
+        : undefined;
+      record("furniture", item.id, item.category, index, reason);
     } else if (item.kind === "door") {
+      const category = item.doorKind ?? "hinged";
       const leaves = doorLeaves(item);
-      if (!leaves.length) withoutSwing++;
-      if (leaves.some((leaf) => swingMeets(leaf, box))) hit("door", item.id, index);
+      if (!leaves.length) {
+        if (category === "hinged" || category === "double") unhosted++;
+        else withoutSwing++;
+      } else if (leaves.some((leaf) => swingMeets(leaf, box))) {
+        record("door", item.id, category, index);
+      }
     }
   }
   let remaining = MAX_SEGMENTS;
   for (const [index, route] of routes.entries()) {
     remaining -= route.points.length - 1;
     if (remaining < 0) throw new RangeError("Too many route segments on this floor");
-    if (routeMeets(route.points, box)) hit("route", route.id, index);
+    if (routeMeets(route.points, box)) record("route", route.id, route.kind, index);
   }
   return {
-    status: count ? "overlap" : "clear",
+    status: count ? "overlap" : unhosted ? "unknown" : "clear",
+    ...(unhosted && !count ? { reason: "unhosted-swing" } : {}),
     bounds_mm: bounds,
     count,
     hits,
     omitted: count - hits.length,
+    not_counted: { count: excluded, items: notCounted, omitted: excluded - notCounted.length },
     doors_without_swing: withoutSwing,
+    unhosted_swing_doors: unhosted,
   };
 }
 
@@ -133,14 +192,15 @@ export function dishwasherDoor(source, level, id, travelMm = null, reference = n
   const ir = resolved.levels.length ? resolved.levels.find((s) => s.level === level)?.ir : resolved.ir;
   if (!floor || !ir) throw new RangeError("Level unavailable");
   const routes = floor.routes ?? [];
-  if (Math.max(ir.elements.length, floor.furniture.length, routes.length) > MAX_ROWS) {
+  if (Math.max(ir.elements.length, floor.furniture.length, routes.length, floor.instances?.length ?? 0) > MAX_ROWS) {
     throw new RangeError("Too many rows on this floor");
   }
   const fact = floor.furniture.find((f) => f.id === id);
   const device = ir.elements.find((e) => e.kind === "furniture" && e.id === id);
   if (fact?.category !== "dishwasher" || !device) throw new RangeError("No such dishwasher on this level");
 
-  const rotate = fact.rotate ?? 0;
+  const rotate = frontEstablished(source, floor, ir, device, fact) ? (fact.rotate ?? 0) : null;
+  const front = rotate === null ? null : FRONT[rotate];
   const body = footprint(device);
   const check = (box) => measure(box, device, ir.elements, routes);
   const result = {
@@ -148,14 +208,15 @@ export function dishwasherDoor(source, level, id, travelMm = null, reference = n
     level,
     id,
     rotate,
-    scope: "2D full-width projection vs furniture boxes, door swings and drawn or hidden route lines",
+    front_edge: front,
+    scope: "2D full-width projection vs floor furniture boxes, hosted door swings and drawn or hidden route lines",
     travel_mm: travelMm,
     travel_source: travelMm === null ? null : (reference ?? "caller"),
     closed: check(body),
-    open: { status: "unknown", reason: "missing-travel" },
+    open: { status: "unknown", reason: front ? "missing-travel" : "front-not-established" },
   };
-  if (travelMm !== null) {
-    const open = extended(body, rotate, travelMm);
+  if (travelMm !== null && front) {
+    const open = extended(body, front, travelMm);
     if (
       Object.values(open).some((n) => Math.abs(n) > RANGE_MM) ||
       open.right - open.left > RANGE_MM ||
