@@ -167,7 +167,7 @@ describe("storeys in the Markdown preview", () => {
       [two, "", "whole storey number"],
       [two, "<bad>".repeat(12000), "whole storey number"],
       ['plan "x" { <bogus> }', "3", "E_PARSE"],
-    ]) {
+    ] as const) {
       const html = render("arch level=" + value, source);
       expect(html).toContain(reason);
       expect(html).not.toContain("<svg");

@@ -85,6 +85,9 @@ describe("Open in Claude / ChatGPT", () => {
 
   it("prefills a short prompt that carries the share link and says what z is", () => {
     const prompt = buildChatPrompt(SHARE);
+    expect(prompt).toBe(
+      `ArchLang floor plan: ${SHARE}\nz=b64url(deflate-raw(.arch)): zlib.decompress(base64.urlsafe_b64decode(z+'=='),-15).decode()`,
+    );
     expect(prompt).toContain(SHARE);
     expect(prompt.startsWith(`ArchLang floor plan: ${SHARE}\n`)).toBe(true); // the ask, then the link
     expect(prompt).toContain("z=b64url(deflate-raw(.arch))");

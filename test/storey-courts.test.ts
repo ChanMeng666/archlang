@@ -67,7 +67,7 @@ it("distinguishes an open wall, a gate and a street check, even with the same cl
   }
 });
 
-// 41 × 41 contacts exceed the wall-face cap even before the shell is counted.
+// The 40 × 40 crossings use all 1,600 contacts. The shell takes the storey past the cap.
 const grid = `for i in 0..40 {
     wall partition thickness 100 { (20000,i*1000) (61000,i*1000) }
     wall partition thickness 100 { (20500+i*1000,-500) (20500+i*1000,41000) }
