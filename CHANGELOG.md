@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang md` and the docs site's live examples honor `level=2` on an ArchLang fence. A missing storey is reported. Omitting the option still draws the lowest storey. The markdown-it render hook receives the selected storey as `context.level`.
 - `W_DIM_OVERLAP` checks other hand-written `dim` lines and proposed moves before suggesting an offset. It does not check `dims auto` chains. The PDF dependency fix names `pdfkit`.
 - When checking ground cut off from a street or path exceeds its budget, `describe` reports `access.closed_ground_omitted` and lint coverage records `closed-ground-budget`. Walkable ground still counts as open in that case.
+- `batch --error-svg` still writes the error card but reports the broken input and exits 2. `compile --from-json --error-svg` can draw a card for invalid Plan JSON. PNG cards, streamed previews and PNG/PDF batches report missing glyphs. Separate storey exports identify the affected levels and oversized PNG exports suggest a width for the whole set.
+- `watch` rejects unknown formats and conflicting JSON streams before watching, and `--quiet` hides its banner. Rendering commands reject JSON and drawing output sharing stdout, including `/dev/stdout` and `/dev/fd/1`. Installer output and the `md -o -` summary go to stderr. Markdown image links escape spaces, parentheses and URL fragments in file names.
 
 ## [1.80.0] - 2026-12-27
 

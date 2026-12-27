@@ -351,7 +351,7 @@ Totals: 814 exports (265 values, 549 types), 489 flagged (66 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `renderErrorSvg` | value | `playground`, `test` |
+| `renderErrorSvg` | value | `playground`, `src/cli`, `test` |
 
 ## `src/backends/error-svg.ts`
 
@@ -1463,7 +1463,7 @@ Totals: 814 exports (265 values, 549 types), 489 flagged (66 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `CompileError` | type | none |
-| `CompileOptions` | type | `playground`, `test` |
+| `CompileOptions` | type | `playground`, `src/cli`, `test` |
 | `CompilePage` | type | `src/cli` |
 | `CompileResult` | type | `scripts`, `test` |
 | `CompileWarning` | type | none |
