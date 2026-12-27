@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Plan JSON now reports `opening host` when the exported wall category matches the demolished wall's id (such as `exterior`) and the compiler would reject the opening on import.
+- MCP `lint` reports unknown furniture and theme names and returns `ok:false` even when only a lint rule finds an error. Strict `compile` labels overlapping rooms as errors alongside other errors. Plan JSON refuses `accessible: true`, `overlay` and `overlays`.
+- CLI and MCP `link` refuse sources over 1 MiB of UTF-8 before issuing URLs. The CLI exits 2. MCP resolves Playground library imports and warns when they prevent hosted SVG and DXF downloads.
+- Hosted `/check` aligns plain-text diagnostic offsets with the CLI, recognizes the exact JSON media type, and returns 400 for a non-string profile. Improved input validation.
+- Hosted DXF downloads accept safe integer levels up to 16 digits. The list of downloadable levels excludes unsafe integers. SVG and DXF downloads preserve errors under `If-None-Match: *`. Failed HEAD requests return no body.
 
 ## [1.80.0] - 2026-12-27
 
