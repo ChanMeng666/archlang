@@ -653,9 +653,16 @@ furniture id=desk desk in west.main centered size 1600x800
 archlang describe museum.arch --room west.main --json
 ```
 
-A dotted name in a **declaration** position (`room id=west.main`, `let west.x`,
-`place … as west.main`) is [`E_DOTTED_DECL`](error-codes.md#e_dotted_decl): the
-namespace belongs to the `place`, so a dotted name can only ever be a reference.
+Use plain names for **declarations**, including ids, bindings, import and
+placement aliases, zones, and component and function parameters. A dotted name
+such as `west.main` is a reference. Declaring it gives
+[`E_DOTTED_DECL`](error-codes.md#e_dotted_decl) and suggests `main`. When the
+last part starts with a digit, the suggestion replaces dots with underscores,
+so `axis.3` becomes `axis_3`. Write nested zones as `zone west { zone main { … } }`.
+
+Parameters may shadow an outer `let`. Repeating a name in the same parameter
+list gives [`E_REDEF`](error-codes.md#e_redef) at the second occurrence.
+The placeholder `_` may appear more than once.
 Reusing an instance name is [`E_DUP_INSTANCE`](error-codes.md#e_dup_instance).
 
 **`rotate` and `mirror` are exact.** `rotate 0|90|180|270` and `mirror x|y` are

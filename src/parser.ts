@@ -1348,7 +1348,7 @@ class Parser {
    */
   private parseZone(components: Map<string, ComponentDef>, selfName?: string): ZoneNode {
     const kw = this.eatKeyword("zone");
-    const id = this.eatIdent().value;
+    const id = this.declName(this.eatIdent());
     const label = this.isType("string") ? this.eatString() : undefined;
     const body = this.parseBlockBody(components, selfName);
     return { kind: "zone", id, ...(label !== undefined ? { label } : {}), body, line: kw.line };
@@ -1527,7 +1527,7 @@ class Parser {
       });
     }
     let orientation: PaperOrientation = "landscape";
-    if (this.isOneOf(PAPER_ORIENTATIONS)) {
+    if (this.isOneOf(PAPER_ORIENTATIONS) && !this.isTrailer(this.peek(1))) {
       orientation = this.eatIdent().value as PaperOrientation;
     }
     plan.paper = { size: size as PaperSize, orientation };
@@ -1546,7 +1546,7 @@ class Parser {
     // starts a statement on the next line (`dims auto` then `walls from rooms …`) is left
     // to that statement.
     const startsStatement = this.statementStarts.has(this.peek().value) && this.isKeyword("from", 1);
-    if (this.isOneOf(AUTO_DIMS_MODES) && !startsStatement) {
+    if (this.isOneOf(AUTO_DIMS_MODES) && !startsStatement && !this.isTrailer(this.peek(1))) {
       mode = this.eatIdent().value as AutoDimsMode;
       if (mode === "rooms" && this.isTrailingWord("clear")) {
         this.next();
@@ -1595,10 +1595,8 @@ class Parser {
       }
     } else {
       plan.schedule = "rooms";
-      // `net` rides on `rooms` only. A word on the next line can also start a statement: an inline
-      // macro call of a component named `net` (`net()`), as `dims auto` guards `walls` above. So `net`
-      // is taken only when no `(` follows it.
-      if (this.isKeyword(SCHEDULE_MODIFIERS.rooms) && this.peek(1).type !== "lparen") {
+      // A bare `net` may wrap, but a call or assignment starts a new statement.
+      if (this.isKeyword(SCHEDULE_MODIFIERS.rooms) && !this.isTrailer(this.peek(1))) {
         this.next();
         plan.scheduleNet = true;
       }
@@ -1839,10 +1837,12 @@ class Parser {
       !datumWritten &&
       terrain === undefined
     ) {
+      const choices = FIELDS.map((field) => `a \`${field}\``);
+      const last = choices.pop();
       this.report({
         severity: "error",
         code: "E_SITE_NO_STREET",
-        message: "`site` declares nothing — write a `street`, a `hemisphere`, a `boundary`, a `ground` or a `datum`",
+        message: `\`site\` declares nothing — write ${choices.join(", ")} or ${last}`,
         span,
         hints: ["add `street north|south|east|west` inside the block, e.g. `site { street south }`"],
       });
@@ -2094,21 +2094,22 @@ class Parser {
    * A name in a DECLARATION position. A dotted name (`west.main`) addresses an element
    * inside a `place`d instance — it can only ever be a REFERENCE, because the namespace
    * belongs to the `place`, not to the statement being declared. Report it (once, with
-   * the undotted suggestion) and keep the last segment so the rest of the statement
-   * still parses.
+   * the undotted suggestion) and recover with a legal identifier. A numeric axis label
+   * such as the 3 of `axis.3` cannot stand as an identifier by itself.
    */
   private declName(t: Token): string {
-    const dot = t.value.indexOf(".");
+    const dot = t.value.lastIndexOf(".");
     if (dot < 0) return t.value;
-    const tail = t.value.slice(t.value.lastIndexOf(".") + 1);
+    const tail = t.value.slice(dot + 1);
+    const name = /^\d/.test(tail) ? t.value.replaceAll(".", "_") : tail;
     this.report({
       severity: "error",
       code: "E_DOTTED_DECL",
       message: `"${t.value}" cannot be DECLARED — a dotted name addresses an element inside a \`place\`d instance, so it is a reference only`,
       span: { start: t.start, end: t.end },
-      hints: [`declare it as "${tail}" and address it from outside as "<instance>.${tail}"`],
+      hints: [`declare it as "${name}" and address it from outside as "<instance>.${name}"`],
     });
-    return tail;
+    return name;
   }
 
   private parseNorth(): NorthDir {
@@ -2480,12 +2481,75 @@ class Parser {
     this.fail(`\`keep site\` takes ${measures.join(", ")} (found ${describe(m)})`, m, { near: measures });
   }
 
+  /** The element that would start at the cursor in statement position, including contextual forms. */
+  private elementAt(keyword: string): ElementDef | undefined {
+    // The dims mode `walls` can also name a binding or component. Neither trailer
+    // can start the element's required `from rooms` clause.
+    if (keyword === "walls" && this.isTrailer(this.peek(1))) return undefined;
+    const def = this.registry.byKeyword.get(keyword);
+    return def && (!def.contextual || def.contextual(this.ctx)) ? def : undefined;
+  }
+
   /** Whether the next token can be one more target of a keep's list (see {@link parseKeep}). */
   private keepRefFollows(): boolean {
     const t = this.peek();
     if (t.type !== "ident" || isKeepGrade(t.value) || this.statementStarts.has(t.value)) return false;
-    const after = this.peek(1).type;
-    return after !== "equals" && after !== "lparen";
+    if (this.isTrailer(this.peek(1)) || this.atSheetText() || this.atDatum()) return false;
+    // `show route` alone can be two targets. Only a real route kind completes the setting.
+    if (
+      this.atShowRoute() &&
+      this.peek(2).type === "ident" &&
+      (ROUTE_KINDS as readonly string[]).includes(this.peek(2).value) &&
+      !this.isTrailer(this.peek(3))
+    )
+      return false;
+    const def = this.elementAt(t.value);
+    if (!def) return true;
+    // The contextual prefix alone can still be two targets (`route ped`), or a target and
+    // a call (`route ped(1, 2)`). A route needs a second point, a section an arrow, and a
+    // roof window a width. Allow for `id=name` before the kind, which can itself be an
+    // assignment after a target. A numbered section is already unambiguous.
+    if (this.peek(1).type !== "ident") return false;
+    const named = this.peek(1).value === "id" && this.peek(2).type === "equals";
+    if (named) {
+      const word = this.peek(4);
+      if (
+        this.peek(3).type !== "ident" ||
+        word.type !== "ident" ||
+        !(def.kind === "roof_window" ? word.value === "at" : (ROUTE_KINDS as readonly string[]).includes(word.value))
+      )
+        return true;
+    }
+    const point = named ? 5 : 2;
+    if (this.peek(point).type !== "lparen") return true;
+    const after = this.afterKeepParens(point);
+    const next = this.peek(after);
+    if (next.type === "lparen" || next.type === "arrow") return false;
+    if (def.kind !== "roof_window" || next.value !== "width") return true;
+    const width = this.peek(after + 1);
+    if (width.type !== "lparen") return this.isTrailer(width);
+    // A call width(...) ends here. In a real window, a parenthesized width
+    // continues with an operator or the required length clause.
+    const tail = this.afterKeepParens(after + 1);
+    const end = this.peek(tail);
+    return (
+      end.type === "rcurly" ||
+      end.type === "eof" ||
+      (end.type === "ident" && (end.value !== "length" || this.peek(tail + 1).type === "equals"))
+    );
+  }
+
+  /** The first token after a possible point or argument list, relative to the cursor. */
+  private afterKeepParens(point: number): number {
+    let depth = 1;
+    for (let i = point + 1; ; i++) {
+      const token = this.peek(i);
+      // Even a missing ')' cannot make successive keeps scan the same suffix. A new keep
+      // head (two adjacent names) cannot occur inside a point or a call.
+      if (token.type === "eof" || (token.value === "keep" && this.peek(i + 1).type === "ident")) return i;
+      if (token.type === "lparen") depth++;
+      if (token.type === "rparen" && --depth === 0) return i + 1;
+    }
   }
 
   /** Whether the next token can start one more level of a `stacked` keep's list. */
@@ -2535,19 +2599,37 @@ class Parser {
     return { t: "el", id: t.value, span: { start: t.start, end: t.end } };
   }
 
+  /** Component and function parameters share one local scope, independent of outer bindings. */
+  private parseParams(): string[] {
+    this.eat("lparen");
+    const params: string[] = [];
+    const seen = new Set<string>();
+    while (!this.isType("rparen") && !this.isType("eof")) {
+      const t = this.eatIdent();
+      params.push(this.declName(t));
+      if (t.value !== "_" && seen.has(t.value)) {
+        const name = t.value.length > 48 ? `${t.value.slice(0, 48)}…` : t.value;
+        this.report({
+          severity: "error",
+          code: "E_REDEF",
+          message: `Parameter "${name}" is already defined in the same list`,
+          span: { start: t.start, end: t.end },
+        });
+      }
+      seen.add(t.value);
+      if (this.isType("comma")) this.next();
+      else break;
+    }
+    this.eat("rparen");
+    return params;
+  }
+
   private parseLet(): LetNode {
     const kw = this.eatKeyword("let");
     const name = this.declName(this.eatIdent());
     // `let NAME(params) = body` defines a value-function (closure).
     if (this.isType("lparen")) {
-      this.next();
-      const params: string[] = [];
-      while (!this.isType("rparen") && !this.isType("eof")) {
-        params.push(this.eatIdent().value);
-        if (this.isType("comma")) this.next();
-        else break;
-      }
-      this.eat("rparen");
+      const params = this.parseParams();
       this.eat("equals");
       const body = parseExprPratt(this.ctx);
       return { kind: "let", id: "", name, value: { t: "fnlit", params, body }, line: kw.line };
@@ -2804,6 +2886,13 @@ class Parser {
    */
   private parseOneBodyStatement(components: Map<string, ComponentDef>, selfName?: string): Statement {
     const t = this.peek();
+    const node = this.readBodyStatement(t, components, selfName);
+    node.span = this.spanFrom(t.start);
+    return node;
+  }
+
+  /** Every return, including a placement refusal, gets its consumed range from the caller. */
+  private readBodyStatement(t: Token, components: Map<string, ComponentDef>, selfName?: string): Statement {
     const start = t.start;
     const scope: BodyScope = { block: this.blockDepth > 0, component: selfName !== undefined };
     if (t.type !== "ident")
@@ -2823,7 +2912,17 @@ class Parser {
     if (this.atShowRoute()) {
       this.next();
       this.next();
-      if (this.isType("ident") && this.peek().line === t.line) this.next();
+      const kind = this.peek();
+      // A real kind may wrap. Keep a misspelling on the same line in this refusal too,
+      // without consuming a following statement when the kind is missing.
+      if (
+        kind.type === "ident" &&
+        !this.isTrailer(this.peek(1)) &&
+        ((ROUTE_KINDS as readonly string[]).includes(kind.value) ||
+          (kind.line === t.line && !this.isStatementKeyword(kind) && !this.elementAt(kind.value)))
+      ) {
+        this.next();
+      }
       const msg = "`show route` is a plan-level statement: write it outside any `level`, `component` or block";
       this.report({ severity: "error", message: msg, code: "E_PARSE", span: this.spanFrom(start) });
       return { kind: "error", id: "", line: t.line, message: msg };
@@ -2837,17 +2936,13 @@ class Parser {
       return { kind: "error", id: "", line: t.line, message: msg };
     }
     // A fixed word (`for`, `zone`, `keep`, and the plan-level ones a block refuses): its handler
-    // reads it, or refuses it where it stands (AF4, {@link bodyForms}). A refusal's error node is
-    // returned as it was built, with no span, as every refusal here has always returned it.
+    // reads it, or refuses it where it stands (AF4, {@link bodyForms}).
     const form = this.bodyForms.get(t.value);
     let node: Statement;
     if (form) {
       node = form.read(start, t, components, selfName);
-      if (node.kind === "error") return node;
     } else {
-      const found = this.registry.byKeyword.get(t.value);
-      // A contextual keyword starts its element only where the element says (`section A (`).
-      const def = found && (!found.contextual || found.contextual(this.ctx)) ? found : undefined;
+      const def = this.elementAt(t.value);
       if (def && !this.elementOpens(def, scope)) return this.refuseElement(def, start, t);
       if (def) {
         this.lastIdSpan = undefined;
@@ -2879,7 +2974,6 @@ class Parser {
         );
       }
     }
-    node.span = this.spanFrom(start);
     return node;
   }
 
@@ -3012,7 +3106,7 @@ class Parser {
         let alias: string | undefined;
         if (this.isKeyword("as")) {
           this.next();
-          alias = this.eatIdent().value;
+          alias = this.declName(this.eatIdent());
         }
         items.push({ name, alias });
         if (this.isType("comma")) {
@@ -3119,14 +3213,7 @@ class Parser {
   private parseComponent(components: Map<string, ComponentDef>): ComponentDef {
     const kw = this.eatKeyword("component");
     const name = this.declName(this.eatIdent());
-    this.eat("lparen");
-    const params: string[] = [];
-    while (!this.isType("rparen") && !this.isType("eof")) {
-      params.push(this.eatIdent().value);
-      if (this.isType("comma")) this.next();
-      else break;
-    }
-    this.eat("rparen");
+    const params = this.parseParams();
     const body = this.parseBlockBody(components, name);
     return { name, params, body, line: kw.line };
   }
