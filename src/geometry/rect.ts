@@ -49,7 +49,10 @@ export function mergedLength(intervals: Array<[number, number]>): number {
 function microns(mm: number): number {
   const scaled = mm * 1000;
   const whole = Math.round(scaled);
-  return whole / 1000 === mm ? whole : scaled;
+  // A placement may add or reflect several coordinates. Allow 0.00002 µm
+  // (about three ulps at the model limit) for those operations, including
+  // cancellation back near zero. A 0.001 mm change is 50,000 times larger.
+  return Math.abs(scaled - whole) <= 0.00002 ? whole : scaled;
 }
 
 const depthMm = (hi: number, lo: number): number => (hi - lo) / 1000;

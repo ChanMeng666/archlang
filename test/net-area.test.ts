@@ -519,23 +519,136 @@ suite("RM9.634: adjacent and coincident boundaries", () => {
     }
   });
 
-  it("omits a strip whose two sides cannot be probed reliably", () => {
-    const src = plan(`schedule rooms\n${straight}
-      wall partition thickness 100 { (0,4049.999999985) (4000,4049.999999985) }`);
-    expect(detail(src)).toMatchObject({ ok: false, reason: "inconsistent" });
-    const s = describePlan(src);
-    expect(s.ok).toBe(true);
-    expect(s.rooms[0]).not.toHaveProperty("net_area_m2");
-    expect(s.schedule![0]).not.toHaveProperty("net_area_m2");
-    expect(s.totals).not.toHaveProperty("net_floor_area_m2");
+  it("keeps a sloping T and a tangent circle in every orientation, near and far", () => {
+    const junction = `room id=a polygon (0,0) (4000,2000) (2500,5000) (-1500,3000)
+      wall exterior thickness 100 { (-2000,-1000) (6000,3000) }
+      wall partition thickness 100 { (2000,1000) (1250,2500) }`;
+    const tangent = `room id=r circle at (0,0) radius 2000.7
+      wall exterior thickness 100 { (2050.7,-3000) (2050.7,3000) }`;
+    // The T takes a half exterior strip and the partition beyond it.
+    const deduction = 50 * Math.hypot(4000, 2000) + 100 * (Math.hypot(750, 1500) - 50);
+    for (const [body, expected, covered] of [
+      [junction, 14.61, deduction],
+      [tangent, 12.58, 0],
+    ] as const) {
+      for (const t of [0, 10_000_000, -33_000_000, 33_000_000]) {
+        for (const angle of [0, 90, 180, 270]) {
+          for (const mirror of ["", " mirror x"]) {
+            const src = plan(`schedule rooms
+              component u() { ${body} }
+              place u() as g at (${t},${t}) rotate ${angle}${mirror}`);
+            const d = detail(src);
+            if (!d.ok) throw new Error(d.reason);
+            expect(d.covered).toBeCloseTo(covered, 3);
+            const s = describePlan(src);
+            expect(s.ok).toBe(true);
+            expect(s.rooms[0]!.net_area_m2).toBe(expected);
+            expect(s.schedule![0]!.net_area_m2).toBe(expected);
+            expect(s.totals.net_floor_area_m2).toBe(expected);
+          }
+        }
+      }
+    }
   });
 
-  it("rejects an unclosed integral even when its area falls between zero and the gross area", () => {
+  it("distinguishes a tangent from a real circular segment", () => {
+    const r = 2000.7;
+    for (const depth of [-1, 0, 0.001, 10]) {
+      const x = r + 50 - depth;
+      const d = detail(
+        plan(`room id=r circle at (0,0) radius ${r}
+        wall exterior thickness 100 { (${x},-3000) (${x},3000) }`),
+      );
+      if (!d.ok) throw new Error(d.reason);
+      const h = r - depth;
+      expect(d.covered).toBeCloseTo(depth <= 0 ? 0 : r * r * Math.acos(h / r) - h * Math.sqrt(r * r - h * h), 5);
+    }
+  });
+
+  it("keeps the reading when a wall extends a few ulps outside the room", () => {
+    const t = 33_000_000;
+    for (const [x, expected] of [
+      [t + 1000, 15.8],
+      [t + 4050, 16],
+    ] as const) {
+      const s = describePlan(
+        plan(`schedule rooms
+        room id=a at (${t},${t}) size 4000x4000
+        wall partition thickness 100 { (${x},${t - 1.1e-8}) (${x},${t + 2000}) }`),
+      );
+      expect(s.ok).toBe(true);
+      expect(s.rooms[0]!.net_area_m2).toBe(expected);
+      expect(s.totals.net_floor_area_m2).toBe(expected);
+    }
+  });
+
+  it("measures a strip when both tiny offsets are representable", () => {
+    const src = plan(`schedule rooms\n${straight}
+      wall partition thickness 100 { (0,4049.999999985) (4000,4049.999999985) }`);
+    const d = detail(src);
+    if (!d.ok) throw new Error(d.reason);
+    expect(d.covered).toBeCloseTo(4000 * 1.5e-8, 8);
+    const s = describePlan(src);
+    expect(s.ok).toBe(true);
+    expect(s.rooms[0]!.net_area_m2).toBe(16);
+    expect(s.schedule![0]!.net_area_m2).toBe(16);
+    expect(s.totals.net_floor_area_m2).toBe(16);
+  });
+
+  it("retains the cut near the end of a long oblique wall and closes the integral", () => {
     // The entire band covers only about 100,000 mm². Counting both long edges
     // in the same direction would still pass a range test on a 2,200 m² room.
     const src = plan(`room id=a polygon (33000000,10000) (33200000,10000.1) (33200000,21000.1) (33000000,21000)
       wall partition thickness 0.5 { (33000000,20999.75) (33200000,20999.85) }`);
-    expect(detail(src)).toMatchObject({ ok: false, reason: "inconsistent" });
+    const d = detail(src);
+    if (!d.ok) throw new Error(d.reason);
+    expect(d.covered).toBeCloseTo(100_000, 5);
+    expect(describePlan(src).totals.net_floor_area_m2).toBe(2199.9);
+  });
+
+  function stamps(slopes: number, diagonals: number) {
+    const copies = Array.from(
+      { length: slopes + diagonals },
+      (_, i) => `place ${i < slopes ? "u" : "v"}() as c${i} at (${(i % 20) * 5000},${Math.floor(i / 20) * 5000})`,
+    );
+    const src = plan(`component u() { ${slant(4)} }
+      component v() { ${straight} wall partition thickness 100 { (0,0) (4000,4000) } }
+      ${copies.join("\n")}`);
+    const { scene } = compile(src);
+    return scene!.nodes.flatMap(({ layer, prim }) =>
+      layer === "labels" && prim.t === "text" && prim.value.includes("m²") ? [prim.value] : [],
+    );
+  }
+
+  it("keeps all 340 unscheduled net stamps while charging extra probes separately", () => {
+    expect(stamps(340, 0)).toEqual(Array.from({ length: 340 }, () => "15.6 m²"));
+  });
+
+  it("avoids charging endpoint noise with five stamp units to spare", () => {
+    // 678 setup + 339 × 683 scans + 3 × 284 sloping + 336 × 348 diagonal = 349,995.
+    const labels = stamps(3, 336);
+    expect(labels).toHaveLength(339);
+    expect(labels.filter((v) => v === "15.6 m²")).toHaveLength(3);
+    expect(labels.filter((v) => v === "15.4 m²")).toHaveLength(336);
+  });
+
+  it("keeps an arc-edged room on the correct side of a tie after translation", () => {
+    for (const t of [0, 33_000_000, -33_000_000]) {
+      for (const [h, expected] of [
+        [652.3009, 1.04],
+        [652.30092, 1.05],
+      ] as const) {
+        const src = plan(`schedule rooms
+          room id=a polygon (${t},${t}) arc (${t + 1000},${t}) radius 500 cw
+            (${t + 1000},${t + h}) (${t},${t + h})`);
+        expect(detail(src).gross).toBeCloseTo(1000 * h + Math.PI * 125_000, 4);
+        const s = describePlan(src);
+        expect(s.ok).toBe(true);
+        expect(s.rooms[0]).toMatchObject({ area_m2: expected, net_area_m2: expected });
+        expect(s.schedule![0]!.net_area_m2).toBe(expected);
+        expect(s.totals.net_floor_area_m2).toBe(expected);
+      }
+    }
   });
 
   it("offers the additional work before the walk and omits the reading on refusal", () => {

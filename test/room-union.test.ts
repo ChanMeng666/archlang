@@ -212,3 +212,30 @@ it("prints the same area on either side of the origin with an extra collinear ve
     }
   }
 });
+
+it("preserves the strict millimetre threshold when placing, turning and reflecting a room pair", () => {
+  for (const [x, overlap] of [
+    [3999.201, false],
+    [3999.2, false],
+    [3999.199, true],
+  ] as const) {
+    const pair = `room id=a at (0.2,0) size 4000x12000
+      room id=b at (${x},0) size 4000x12000`;
+    const check = (body: string) => {
+      const s = describe(plan(`schedule rooms\n${body}`));
+      expect(s.ok).toBe(true);
+      expect(s.diagnostics.some((d) => d.code === "W_ROOM_OVERLAP")).toBe(overlap);
+      const total = overlap ? 95.99 : 96;
+      expect(s.totals).toMatchObject({ floor_area_m2: total, net_floor_area_m2: total });
+    };
+    check(pair);
+    for (const t of [0, 10_000_000, 33_000_000, -33_000_000]) {
+      for (const angle of [0, 90, 180, 270]) {
+        for (const mirror of ["", " mirror x"]) {
+          check(`component u() { ${pair} }
+            place u() as g at (${t + 0.1},${t}) rotate ${angle}${mirror}`);
+        }
+      }
+    }
+  }
+});

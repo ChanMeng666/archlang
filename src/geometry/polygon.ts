@@ -461,7 +461,7 @@ interface WindowedRing {
   edges: Array<[Point, Point]>;
   /** Its vertices and edge midpoints, each one the only points a containment test asks about. */
   points: Point[];
-  /** Its winding: {@link polygonSignedArea2}, summed in that order in the same pass. */
+  /** Winding from the world-coordinate shoelace accumulated during the window scan. */
   w: number;
 }
 
@@ -491,6 +491,8 @@ export function overlapWindow(a: readonly Point[], b: readonly Point[], eps: num
     for (let i = 0; i < ring.length; i++) {
       const p = ring[i]!;
       const q = ring[(i + 1) % ring.length]!;
+      // Preserve the overlap test's winding arithmetic. polygonSignedArea2
+      // translates the vertices first for area measurements.
       area2 += p.x * q.y - q.x * p.y;
       if (inWindow(p)) points.push(p);
       const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };

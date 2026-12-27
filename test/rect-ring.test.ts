@@ -54,6 +54,10 @@ describe("RM9.634: translated geometry", () => {
           expect(countOverlappingRectPairs([a, b])).toBe(depth > 1000 ? 1 : 0);
         }
         expect(rectsOverlap(a, box(shift + 3999.5999, 4000))).toBe(true);
+        const placed = (x: number) => box(x + (shift + 0.1), 4000);
+        const pair = [placed(0.2), placed(3999.2)];
+        expect(countOverlappingRectPairs(pair)).toBe(0);
+        expect(countOverlappingRectPairs([placed(0.2), placed(3999.199)])).toBe(1);
       }
     }
   });

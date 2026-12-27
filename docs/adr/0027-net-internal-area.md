@@ -69,23 +69,33 @@ lines and true arcs) is split at every crossing with every other, in closed form
 (`src/geometry/intersect.ts`). A piece lies on the boundary of the covered region exactly when
 one side of it is in the room and in a band and the other side is not. Each such piece adds
 `½∮(x dy − y dx)` in closed form: a line by its two ends, an arc by its ends, centre and swept
-angle. A piece that two edges share is counted once. No tessellation, no sampling and no
-bounding box enters the figure. On a rectilinear plan every crossing is an exact
-vertical × horizontal intersection, so the sum is exact in floating point. An arc piece reads
+angle. Point keys find possible duplicates. Only pieces on the same line or circle with the
+same interval count once. Compare the shorter line segment against the longer support so
+roundoff at a short cap is local. A line tangent to a circle splits it at the perpendicular
+foot. Straight and arc-edged room areas use shoelace products relative to the first vertex.
+
+On an axis-aligned micron grid the two probes stay clear of distinct edges. Otherwise
+each offset is at most half the distance to the nearest distinct edge. When floating point
+cannot separate a probe from the midpoint, a piece outside the room box contributes
+nothing. Bound the remaining uncertainty by the sum of the absolute integrals of all
+such pieces. No tessellation or sampling enters the area. An arc piece reads
 its angle through `Math.atan2`, which is not exactly rounded across engines, so a room crossed
 by a curved band may differ in the last ulps between platforms, far below the 0.01 m² it is
 printed to.
 
-The figure is **omitted** (no `net_area_m2` on the room) rather than approximated in four named
-cases:
+The figure is **omitted** (no `net_area_m2` on the room) in the following cases.
 
 - The room's box meets more than `MAX_NET_CURVES` (2,000) room and band edges. The pair loop
   is quadratic in them, and the cap bounds it. No shipped room reaches 140.
 - The walk over the split's pieces would cost more than `MAX_NET_PROBE_WORK` (20,000,000), a
-  count charged after the split and before the walk: 2 × pieces × (the nearby bands' boxes and
-  edges + the edges of the fullest y-band of the room's ring). A ring of hundreds of vertices
-  crossed by hundreds of free-standing walls stays under the edge cap and still took a minute
-  to walk. No shipped room is charged more than 175,000.
+  count charged after the split and before the walk. The two probes per piece cost
+  2 × pieces × (nearby band boxes and edges + the fullest y-band of the room ring).
+  Off the axis-aligned micron grid, also prepay a second pass over the curve pairs, one
+  neighbour list per curve, every list entry, one visit per entry per piece of its curve
+  and a pool of one duplicate comparison per piece.
+- The candidate comparisons exhaust that pool with another comparison still needed.
+- Unresolved pieces could change the printed net area at 0.01 m² precision, or the oriented
+  boundary fails to close within 0.000001 mm on the adaptive walk.
 - The boundary integral is not finite, or falls outside `[−ε, area + ε]` with
   `ε = 10⁻⁹ · area + 10⁻³ mm²`. That is the signature of a configuration the split did not
   resolve. No shipped room triggers it.
@@ -163,7 +173,7 @@ Room labels on plan sheets now use the net floor area defined above. The area is
 
 A deducted figure is rounded to two decimals as in the schedule, then rounded half up to one decimal for the stamp. A room without a deduction keeps its original outline stamp. An explicit `schedule rooms net` retains its named net stamps. The schedule still includes the centreline column, `takeoff` still reports `area_centreline_m2`, and `describe().rooms[].area_m2` still measures the outline. The model has no finish layers.
 
-Without a room schedule, stamp measurement shares 350,000 work units across the plan, ascending by level and in room source order. It charges wall-band setup, the room boundary and candidate scan, then the split pairs and boundary probes before doing that work. The first refused charge closes the allowance. That room and subsequent rooms print starred outlines. Sheet fit and drawing read the same decisions.
+Without a room schedule, stamp measurement shares 350,000 work units across the plan, ascending by level and in room source order. It charges wall-band setup, the room boundary and candidate scan, then the split pairs and the two inside tests per piece before doing that work. The additional neighbour and interval checks use a separate step meter shared by the same levels, capped at `MAX_EVAL_STEPS`. This keeps stamp decisions independent of whether resolution or drawing reads them first. The first refused charge closes the allowance. That room and subsequent rooms print starred outlines. Sheet fit and drawing read the same decisions.
 
 ## Overlapping rooms in totals
 
