@@ -13,8 +13,8 @@ import type { ROpening } from "../ir.js";
 import { add, mul, nearestWallNote, normal, segmentDirAt } from "../geometry.js";
 import {
   leadOf,
-  percentOf,
   parseAttachTarget,
+  percentOf,
   placedBy,
   resolveOpeningLead,
   strayWallClause,
@@ -179,21 +179,26 @@ export const opening: ElementDef = {
     const at = ctx.snapPt(ctx.evalPt(n.at!));
     if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
       const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
-      offWallFix(
-        ctx,
-        n,
-        at,
-        width,
-        {
-          severity: "warning",
-          message: `Opening "${id}" does not lie on any wall`,
-          code: "W_OPENING_OFF_WALL",
-          span: n.span,
-          relatedSpans: note ? [note] : undefined,
-          ...offWallHint("opening", ctx, n, at),
-        },
-        { canAttach, reprint, percentOf },
-      );
+      ctx.diag({
+        severity: "warning",
+        message: `Opening "${id}" does not lie on any wall`,
+        code: "W_OPENING_OFF_WALL",
+        span: n.span,
+        relatedSpans: note ? [note] : undefined,
+        ...fixesFrom(
+          canAttach(ctx, n)
+            ? reprint(
+                ctx,
+                n,
+                "off",
+                `${at.x},${at.y}`,
+                () => offWallFix("opening", n, at, ctx.walls, width, ctx.snapPt, percentOf),
+                ctx.walls,
+              )
+            : null,
+        ),
+        ...offWallHint("opening", ctx, n, at),
+      });
     }
     const host = ctx.hostSegment(at, n.wall);
     return {

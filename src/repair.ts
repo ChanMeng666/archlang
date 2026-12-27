@@ -1653,7 +1653,12 @@ function lineOnFloor(r: BBox, rooms: readonly RRoom[]): boolean {
   const c = swap ? r.y : r.x;
   const lo = swap ? r.x : r.y;
   const size = swap ? r.w : r.h;
-  if (!size) return rooms.some((room) => pointInRoomBox(r, roomBox(room)));
+  if (!size)
+    return rooms.some((room) =>
+      room.circle
+        ? (r.x - room.circle.c.x) ** 2 + (r.y - room.circle.c.y) ** 2 <= room.circle.r ** 2
+        : pointInRoomBox(r, roomBox(room)),
+    );
   const spans: [number, number][] = [];
   const cover = (a: number, b: number) => {
     if (b > lo && a < lo + size) spans.push([Math.max(a, lo), Math.min(b, lo + size)]);
@@ -1719,7 +1724,7 @@ function wallCrossed(p: Point, q: Point, walls: readonly RWall[], cuts: Readonly
   const dy = q.y - p.y;
   chargeSteps(walls.length);
   for (const w of walls) {
-    chargeSteps(3 * w.points.length);
+    chargeSteps(4 * w.points.length);
     const segs = segmentsOfWall(w);
     let runs: number[] | undefined;
     for (const s of segs) {
@@ -1731,13 +1736,14 @@ function wallCrossed(p: Point, q: Point, walls: readonly RWall[], cuts: Readonly
       const t = ((s.a.x - p.x) * ey - (s.a.y - p.y) * ex) / den;
       const u = ((s.a.x - p.x) * dy - (s.a.y - p.y) * dx) / den;
       if (t <= 0 || t >= 1 || u < 0 || u > 1) continue;
-      const run = (runs ??= straightRuns(segs, w.closed))[s.index];
+      const ids = (runs ??= straightRuns(segs, w.closed));
+      const run = ids[s.index];
       const dir = unit2({ x: ex, y: ey });
       const along = u * Math.hypot(ex, ey);
       chargeSteps(w.openings.length);
       const through = w.openings.some((o) => {
         const host = o.ownerId === undefined ? undefined : cuts.get(o.ownerId);
-        if (host === undefined || runs![o.seg ?? host] !== run) return false;
+        if (host === undefined || ids[o.seg ?? host] !== run) return false;
         return Math.abs(along - dot2(sub2(o.at, s.a), dir)) <= o.width / 2 + SAME_MM;
       });
       if (!through) return w;
@@ -1771,8 +1777,12 @@ export function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
     if (read?.level !== a.level) read = { level: a.level, viewOf: viewsOf(st) };
     const view = read.viewOf(b);
     const [was, is] = [view.rect(b.rect), view.rect(a.rect)];
-    const rooms = st.rooms.map(view.room);
     const result = withStepMeter(used, () => {
+      chargeSteps(3 * st.rooms.length);
+      const rooms = st.rooms.map((r) => {
+        chargeSteps(r.poly?.length ?? 0);
+        return view.room(r);
+      });
       // OriginView translates the discretised ring but not its exact arcs.
       const absolute = rooms.some((r) => r.edges);
       const floor = (local: BBox, plan: BBox) => (absolute ? onSomeFloor(plan, st.rooms) : onSomeFloor(local, rooms));
@@ -1784,6 +1794,10 @@ export function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
       const declared = a.room !== undefined ? rooms.find((r) => r.id === a.room && !r.circle) : undefined;
       if (declared && !rectInRoomBox(was, roomBox(declared)) && rectInRoomBox(is, roomBox(declared))) return null;
       const centre = (r: BBox): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+      if (b._instance !== undefined) {
+        chargeSteps(st.walls.length);
+        for (const w of st.walls) chargeSteps(2 * w.points.length + w.openings.length);
+      }
       const w = wallCrossed(centre(was), centre(is), view.walls(st.walls), st.cuts);
       return w ? `carry it through ${wallPhraseOf(w)}` : null;
     });

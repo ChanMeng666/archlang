@@ -684,21 +684,26 @@ export const door: ElementDef = {
       host = ctx.hostSegment(at, n.wall);
       if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
         const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
-        offWallFix(
-          ctx,
-          n,
-          at,
-          width,
-          {
-            severity: "warning",
-            message: `Door "${id}" does not lie on any wall`,
-            code: "W_DOOR_OFF_WALL",
-            span: n.span,
-            relatedSpans: note ? [note] : undefined,
-            ...offWallHint("door", ctx, n, at),
-          },
-          { canAttach, reprint, percentOf, defaultHead: DOOR_HEAD },
-        );
+        ctx.diag({
+          severity: "warning",
+          message: `Door "${id}" does not lie on any wall`,
+          code: "W_DOOR_OFF_WALL",
+          span: n.span,
+          relatedSpans: note ? [note] : undefined,
+          ...fixesFrom(
+            canAttach(ctx, n)
+              ? reprint(
+                  ctx,
+                  n,
+                  "off",
+                  `${at.x},${at.y}`,
+                  () => offWallFix("door", n, at, ctx.walls, width, ctx.snapPt, percentOf),
+                  ctx.walls,
+                )
+              : null,
+          ),
+          ...offWallHint("door", ctx, n, at),
+        });
       }
     }
     // —— Kind, and the clauses it does and does not accept ——

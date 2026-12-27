@@ -532,7 +532,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `rel-place.ts` | Where a rectangle stands against the side of another: the one arithmetic behind a relational room (`right-of a`, `src/layout.ts`) and a `strip` (`src/ir/expand.ts`), so the two cannot drift. Pure; the caller snaps the result to the grid. | none |
 | `repair-check.ts` | Check repair trials through resolve and the drawing estimate before accepting a furniture edit. | none |
 | `repair-origin.ts` | What a placed piece's surroundings look like measured from its own component's origin, for `repair()`. | none |
-| `repair.ts` | `repair(source)` — an explicit, opt-in source-to-source corrector. | none |
+| `repair.ts` | `repair(source)` — an explicit, opt-in source-to-source corrector. | charges the step meter |
 | `reroll.ts` | `reroll(source)` — detect a run of ≥3 CONSECUTIVE statements in arithmetic progression and offer a proven-equivalent `for` loop (Szalinski, PLDI 2020, `uwplse/szalinski` `src/solve.rs`, minus the e-graph — fit an AP over sorted… | none |
 | `resolve-full.ts` | The resolver as every entry of the package runs it: with the reader of the site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038), the measures of every other keep (`KEEP_MEASURES`, `src/keep-measure.ts`) and the checks of a plugin's… | none |
 | `resolve-plan.ts` | A source parsed, linked and resolved, for every reading of a plan but its drawing. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and `compile()` runs these steps itself (`src/pipeline.ts`). | none |

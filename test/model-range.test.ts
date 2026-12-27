@@ -79,6 +79,27 @@ suite("straight window extents (RM9.637)", () => {
     }
   });
 
+  it("checks the sill at the settled centre, also through a placed frame", () => {
+    const beside = (gap: number) =>
+      plan(
+        `wall id=w exterior thickness 200 { (0,${MODEL_RANGE_MM - gap}) (3000,${MODEL_RANGE_MM - gap}) }\n` +
+          `window at (1500,${MODEL_RANGE_MM - gap - 200}) width 100 wall w`,
+      );
+    const placed = (frame: string) =>
+      plan(
+        "component c() { wall id=w exterior thickness 200 { (0,0) (3000,0) }\n" +
+          `window id=v on w at 1500 width 1000 }\nplace c() as p at ${frame}`,
+      );
+    for (const source of [
+      beside,
+      (gap: number) => placed(`(${gap - MODEL_RANGE_MM},0) rotate 90`),
+      (gap: number) => placed(`(0,${gap - MODEL_RANGE_MM}) mirror y`),
+    ]) {
+      expect(compile(source(140)).diagnostics).toEqual([]);
+      expect(compile(source(139)).diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+    }
+  });
+
   it("accepts the free-standing interior window 100 mm inside the outer wall face limit", () => {
     const src = plan(
       "wall id=w interior thickness 200 { (0,33554232) (3000,33554232) }\nwindow id=v on w at 1500 width 1000",

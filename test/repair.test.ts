@@ -774,6 +774,14 @@ furniture id=b table at (2000,-500) size 1000x400
     }
   });
 
+  it("keeps a collinear run together across the closing seam", () => {
+    const points = "(2000,0) (5000,0) (5000,1000) (0,1000) (0,0) close";
+    const src = across(11950, 1200, points);
+    const after = homesOf(src.replace("(2000,-500)", "(2000,50)"));
+    expect(after.pieces.size).toBe(2);
+    expect(leftHomeOf(homesOf(src), after).size).toBe(0);
+  });
+
   const notch = "room polygon (0,0) (4000,0) (4000,4000) (1800,4000) (1800,2000) (1200,2000) (1200,4000) (0,4000)";
   const tables = (floor: string) => `plan "P" {
 ${floor}
@@ -797,6 +805,33 @@ furniture id=b table at (1000,1000) size 2000x1000
       tables(notch).replace(notch, `level 0 { room at (0,0) size 4000x4000 }\nlevel 1 {\n${notch}`) + "\n}";
     expect(compile(upstairs).diagnostics).toEqual([]);
     expect(repair(upstairs).unresolved[0]?.reason).toContain("floor no room covers");
+  });
+
+  it("checks lines and points left by a 100 mm inset, including the closed boundary", () => {
+    for (const [size, x] of [
+      ["2000x200", 1000],
+      ["200x200", 1300],
+    ] as const) {
+      const src = tables(notch).replace("(1000,1000) size 2000x1000", `(1000,1000) size ${size}`);
+      const before = homesOf(src);
+      expect(before.pieces.size).toBe(2);
+      for (const y of [1900, 1901]) {
+        const after = homesOf(src.replace("(1000,1000)", `(${x},${y})`));
+        expect(after.pieces.size).toBe(2);
+        expect([...leftHomeOf(before, after).keys()]).toEqual(y === 1900 ? [] : ["|b"]);
+      }
+    }
+  });
+
+  it("checks both copies of a rotated and reflected component in their own frames", () => {
+    const src = `plan "P" {
+component c() { ${notch}
+furniture id=b table at (1000,1000) size 2000x1000 }
+place c() as a at (0,0) rotate 90
+place c() as b at (5000,0) mirror y
+}`;
+    const after = homesOf(src.replace("(1000,1000)", "(1000,1500)"));
+    expect([...leftHomeOf(homesOf(src), after).keys()]).toEqual(["|a.b", "|b.b"]);
   });
 
   it("allows the same move on continuous floor, including several rooms and an exact inset boundary", () => {

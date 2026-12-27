@@ -17,6 +17,7 @@ import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
 import { add, mul, nearestWallNote, normal, offCurve, segmentDirAt, wallFaceProbes } from "../geometry.js";
 import type { WallSegment } from "../geometry.js";
+import { standingPoint } from "../geometry/band.js";
 import {
   eatEnumValue,
   percentOf,
@@ -709,21 +710,26 @@ export const windowEl: ElementDef = {
     notePointSnap(ctx, "Window", "at", at0, at, wordSpanOf(n.at!) ?? n.span);
     if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
       const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
-      offWallFix(
-        ctx,
-        n,
-        at,
-        width,
-        {
-          severity: "warning",
-          message: `Window "${id}" does not lie on any wall`,
-          code: "W_WINDOW_OFF_WALL",
-          span: n.span,
-          relatedSpans: note ? [note] : undefined,
-          ...offWallHint("window", ctx, n, at),
-        },
-        { canAttach, reprint, percentOf, defaultHead: WINDOW_HEAD },
-      );
+      ctx.diag({
+        severity: "warning",
+        message: `Window "${id}" does not lie on any wall`,
+        code: "W_WINDOW_OFF_WALL",
+        span: n.span,
+        relatedSpans: note ? [note] : undefined,
+        ...fixesFrom(
+          canAttach(ctx, n)
+            ? reprint(
+                ctx,
+                n,
+                "off",
+                `${at.x},${at.y}`,
+                () => offWallFix("window", n, at, ctx.walls, width, ctx.snapPt, percentOf),
+                ctx.walls,
+              )
+            : null,
+        ),
+        ...offWallHint("window", ctx, n, at),
+      });
     }
     const host = ctx.hostSegment(at, n.wall);
     return {
@@ -763,10 +769,13 @@ export const windowEl: ElementDef = {
     const across = t / 2 + SILL_PROJECTION * t;
     const along = w.width / 2 + SILL_HORN * Math.max(t, w._corner?.other.thickness ?? 0);
     if (w.host && !w.host.arc && !w._corner) {
-      const d = segmentDirAt(w.host, w.at);
+      // Range validation runs before settleOnLine. Bound the drawn centre
+      // even when the authored point is just beside the wall.
+      const at = standingPoint(w);
+      const d = segmentDirAt(w.host, at);
       const x = Math.abs(d.x) * along + Math.abs(d.y) * across;
       const y = Math.abs(d.y) * along + Math.abs(d.x) * across;
-      return [w.at.x, w.at.y, w.width, across, along, w.at.x - x, w.at.x + x, w.at.y - y, w.at.y + y];
+      return [w.at.x, w.at.y, w.width, across, along, at.x - x, at.x + x, at.y - y, at.y + y];
     }
     let r = along + across;
     // On a curve the drawing stands on the centreline arc, which `at` may lie off by the distance

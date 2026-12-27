@@ -110,7 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
-- `repair` leaves furniture in place when a move would cross a solid run of a folded wall or leave part of its inset footprint over a gap between rooms. Off-wall fixes respect a named wall, measure curves along their arcs, leave ties for review and check the printed position against wall ends and other openings. `finish --only sheet --reissue` keeps comments inside `paper` and `scale`. `applyFixes` retains insertions into empty source. A straight window near the modelling limit no longer counts its width across the wall (RM9.637).
+- `repair` leaves furniture in place when a move would cross a solid run of a folded wall or leave part of its inset footprint over a gap between rooms. Off-wall fixes measure curves along their arcs and no longer suggest putting a sliding door on a curve. `finish --only sheet --reissue` keeps comments inside `paper` and `scale`. `applyFixes` retains insertions into empty source. A straight window near the modelling limit no longer counts its width across the wall (RM9.637).
 
 ## [1.80.0] - 2026-12-27
 

@@ -1025,7 +1025,7 @@ export function sheetStage(
     title: add.title,
   };
   const whole = write(full);
-  if (whole.changes.length === 0) return untouched(source, unresolved);
+  if (!whole.refusal && whole.changes.length === 0) return untouched(source, unresolved);
   const first = check(whole);
   if (first.ok) return done(whole, first.out, []);
 
@@ -1041,7 +1041,7 @@ export function sheetStage(
     }
     const edits = write({ ...full, dims: null });
     // `dims auto` was the only statement missing: nothing is left to write.
-    if (edits.changes.length === 0) return untouched(source, [...unresolved, leftOut("dims", tries)]);
+    if (!edits.refusal && edits.changes.length === 0) return untouched(source, [...unresolved, leftOut("dims", tries)]);
     const v = check(edits);
     if (v.ok) return done(edits, v.out, [leftOut("dims", tries)]);
   }
@@ -1054,7 +1054,7 @@ export function sheetStage(
   const left: FinishNote[] = [];
   const attempt = (pick: Pick): Verdict | null => {
     const edits = write(pick);
-    if (edits.changes.length === (best?.edits.changes.length ?? 0)) return null; // it writes nothing
+    if (!edits.refusal && edits.changes.length === (best?.edits.changes.length ?? 0)) return null; // it writes nothing
     const v = check(edits);
     if (v.ok) {
       kept = pick;
