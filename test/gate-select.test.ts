@@ -2464,18 +2464,26 @@ describe("planTests: what the gate runs for a change set", () => {
       for (const f of TEXT_GUARDS) expect(files).toContain(f);
     }, 30_000);
 
-    it("lint-fix-texts: every error-catalogue file and the fix producers (the catalogue wakes the opaque guard too, RR.16 (5))", () => {
-      const fixTexts = (changed: string[]) => whys(changed).filter(([f]) => f === FIX_TEXTS);
-      for (const f of [
-        "src/error-catalog.ts",
-        "src/error-catalog-fixes.ts",
-        "src/error-catalog-fixes-intent.ts",
-        "src/error-catalog/layout.ts",
-      ])
-        expect(fixTexts([f]), f).toEqual([[FIX_TEXTS, `the error catalogue changed (${f})`]]);
-      expect(guards(["src/fix-producers.ts"])).toEqual([FIX_TEXTS]);
+    // Each source now also runs sample discovery. Give Vitest a turn after each independent plan.
+    const fixTexts = (f: string) => whys([f]).filter(([file]) => file === FIX_TEXTS);
+    it.each([
+      "src/error-catalog.ts",
+      "src/error-catalog-fixes.ts",
+      "src/error-catalog-fixes-intent.ts",
+      "src/error-catalog/layout.ts",
+    ])(
+      "lint-fix-texts: the catalogue at %s (also wakes the opaque guard, RR.16 (5))",
+      (f) => {
+        expect(fixTexts(f), f).toEqual([[FIX_TEXTS, `the error catalogue changed (${f})`]]);
+      },
+      10_000,
+    );
+
+    it("lint-fix-texts: both fix producers", () => {
+      const producers = whys(["src/fix-producers.ts"]);
+      expect(producers.map(([f]) => f)).toEqual([FIX_TEXTS]);
       expect(guards(["src/lint-fix-producers.ts"])).toEqual([FIX_TEXTS]);
-      expect(whys(["src/fix-producers.ts"])).toEqual([[FIX_TEXTS, "the fix producers changed (src/fix-producers.ts)"]]);
+      expect(producers).toEqual([[FIX_TEXTS, "the fix producers changed (src/fix-producers.ts)"]]);
     }, 30_000);
 
     it("a CHANGELOG-only or docs/backlog.md-only change pulls none of them", () => {
@@ -2548,39 +2556,48 @@ describe("planTests: what the gate runs for a change set", () => {
       expect(woken.length / src.length).toBeLessThan(0.5);
     }, 30_000);
 
-    it("RR.16 (4): lint-fix-texts wakes on a lone module whose own source composes fix text, read from it", () => {
-      const fixTexts = (changed: string[]) => whys(changed).filter(([f]) => f === FIX_TEXTS);
-      const composes: [string, string][] = [
-        ["src/elements/door.ts", "a module with a `message:` property"],
-        ["src/elements/furniture.ts", "a module with a `message:` property"],
-        ["src/keep.ts", "a module with a `message:` property"],
-        ["src/lock.ts", "a module with a `message:` property"],
-        ["src/diagnostics.ts", "a module with a `message:` property"],
-        // In the closure since the core's index exports it (RM9.137).
-        ["src/while-fix.ts", "a module with a `message:` property"],
-        ["src/lint/element-phrases.ts", "a module whose header names message text"],
-      ];
-      for (const [f, why] of composes) {
+    it.each([
+      ["src/elements/door.ts", "a module with a `message:` property"],
+      ["src/elements/furniture.ts", "a module with a `message:` property"],
+      ["src/keep.ts", "a module with a `message:` property"],
+      ["src/lock.ts", "a module with a `message:` property"],
+      ["src/diagnostics.ts", "a module with a `message:` property"],
+      // In the closure since the core's index exports it (RM9.137).
+      ["src/while-fix.ts", "a module with a `message:` property"],
+      ["src/lint/element-phrases.ts", "a module whose header names message text"],
+    ] as const)(
+      "RR.16 (4): lint-fix-texts wakes when %s composes fix text",
+      (f, why) => {
         expect(files, f).toContain(f);
-        expect(fixTexts([f]), f).toEqual([[FIX_TEXTS, `${why} changed (${f})`]]);
-      }
+        expect(fixTexts(f), f).toEqual([[FIX_TEXTS, `${why} changed (${f})`]]);
+      },
+      10_000,
+    );
+
+    it.each([
       // Element modules that draw or register but compose no text wake nothing.
-      for (const f of ["src/elements/glyphs-bath.ts", "src/elements/index.ts", "src/elements/defs.ts"]) {
-        expect(files, f).toContain(f);
-        expect(composesFixText(ROOT, f), f).toBeUndefined();
-        expect(guards([f]), f).not.toContain(FIX_TEXTS);
-      }
+      "src/elements/glyphs-bath.ts",
+      "src/elements/index.ts",
+      "src/elements/defs.ts",
       // Outside the guard's transitive import closure (src/cli/*), or `message:` only in
       // doc-comment prose (src/lint/ruleset.ts): no trigger.
-      for (const f of ["src/cli/io.ts", "src/cli/link.ts", "src/lint/ruleset.ts"]) {
+      "src/cli/io.ts",
+      "src/cli/link.ts",
+      "src/lint/ruleset.ts",
+    ])(
+      "RR.16 (4): %s composes no fix text for the guard",
+      (f) => {
         expect(files, f).toContain(f);
         expect(composesFixText(ROOT, f), f).toBeUndefined();
         expect(guards([f]), f).not.toContain(FIX_TEXTS);
-      }
-      // Not code under src/, or gone from disk: nothing to read.
+      },
+      10_000,
+    );
+
+    it("RR.16 (4): no source to read", () => {
       expect(composesFixText(ROOT, "CHANGELOG.md")).toBeUndefined();
       expect(composesFixText(ROOT, "src/no-such-module.ts")).toBeUndefined();
-    }, 60_000);
+    });
 
     it("RR.16 (5): opaque-literal-guard wakes on the published IndexNow key and on the error catalogue", () => {
       const key = files.find((f) => /^docs-site\/public\/[0-9a-f]{32}\.txt$/.test(f));

@@ -1300,7 +1300,9 @@ export function planTests({
   addExtras("namedTests", namedTests(changed, candidates, durations));
   addExtras("wakeRules", wokenTests(changed, candidates));
   addExtras("treeGuards", treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, durations));
-  if (changed.some((f) => f.startsWith("src/") && CODE.test(f))) {
+  // With no remaining import hits, corpusPins' intersection is empty. Avoid a second
+  // scan of the same test folders after discovering the published samples.
+  if (nearest.length && changed.some((f) => f.startsWith("src/") && CODE.test(f))) {
     addExtras(
       "corpusPins",
       corpusPins(scanningGuards(ROOT, ["examples"], candidates, SCANNED_DIRS, durations), nearest, pinSecs, durations),
