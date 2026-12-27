@@ -23,7 +23,7 @@ import { buildMesh, DOOR_POSES, type DoorPose } from "../mesh/build.js";
 import type { Mesh3D } from "../mesh/types.js";
 import { makeNodeWorld } from "../node.js";
 import { loadChromium, PLAYWRIGHT_MISSING } from "../replay/chromium.js";
-import { type ReplayView, storeysOf, viewLabel } from "../replay/timeline.js";
+import { type ReplayView, viewLabel } from "../replay/timeline.js";
 import { SWIFTSHADER_ARGS } from "../replay/video.js";
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
 import { meshWarnings } from "../scene3d/terrain.js";
@@ -230,7 +230,12 @@ async function cmdBuild(p: Parsed): Promise<number> {
   let mesh = b.mesh;
   let levels = b.scene.levels;
   if (storey !== "all") {
-    const available = storeysOf(mesh);
+    // Mesh nodes are ordered by level. Count the groups writeGlb writes, including a roof
+    // alone: the replay can hide that storey, but the GLB still carries its nodes.
+    const available: number[] = [];
+    for (const node of mesh.nodes) {
+      if (node.level !== available.at(-1)) available.push(node.level);
+    }
     const level = available[storey - 1];
     if (level === undefined) {
       const n = available.length;

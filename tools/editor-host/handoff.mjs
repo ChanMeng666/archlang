@@ -102,6 +102,11 @@ function problem(given, sent, installed) {
     ["host", sent, ORDER],
   ]) {
     if (value === null || typeof value !== "object" || Array.isArray(value)) return unknown("unreadable", { from });
+    if (from === "package") {
+      // Only this version promises the depth and fields below. An absent format is still a missing field.
+      if (value.format !== undefined && value.format !== FORMAT) return refuse("wrong-format");
+      if (tooDeep(value)) return unknown("unreadable", { from });
+    }
     const missing = fields.find((field) => value[field] === undefined);
     if (missing) return unknown("missing", { from, field: missing });
     const extra = Object.keys(value).find((field) => !fields.includes(field));
@@ -119,7 +124,6 @@ function problem(given, sent, installed) {
     const value = field.split(".").reduce((part, name) => part?.[name], given);
     if (!ok(value)) return unknown(value == null ? "missing" : "malformed", { from: "package", field });
   }
-  if (given.format !== FORMAT) return refuse("wrong-format");
   if (given.tool !== sent.tool || installed !== sent.tool)
     return refuse("wrong-tool", { package: given.tool, host: sent.tool, installed });
   if (given.units !== sent.units) return refuse("wrong-units");
@@ -184,10 +188,8 @@ export function receive(text, sent, { installed, permit = { expires: 1, now: 0 }
   try {
     given = JSON.parse(text);
   } catch {
-    // Still undefined, and answered with the next line.
-  }
-  if (given === undefined || tooDeep(given))
     return closed({ answer: "unknown", reason: { code: "unreadable", from: "package" } });
+  }
   const found = problem(given, sent, installed);
   if (found) return closed(found);
 
@@ -216,8 +218,10 @@ export function receive(text, sent, { installed, permit = { expires: 1, now: 0 }
   const { from, to, step } = next.positions;
   const count = Math.floor((to - from) / step) + 1;
   if (!(step > 0) || !(count >= 1 && count <= MAX_TRIES)) return stop("refused", "positions");
-  // Each position is a try.
-  if (count > looking.grant.permissions.tries) return stop("refused", "tries-exhausted");
+  // The permit covers this search's positions. The parent and the chosen draft each
+  // pass a separate grant check without spending a position.
+  const { tries } = looking.grant.permissions;
+  if (count > tries) return stop("refused", "tries-exhausted", { positions: count, tries });
   const prefer = next.prefer ?? null;
   if (prefer !== null && prefer !== "least-move") return stop("unknown", "unknown-preference", { prefer });
   const [first, last] = [wallLine(original.source), wallLine(parent.source)];
@@ -276,7 +280,9 @@ export function handTo(text, sent, permit, { execArgv = [] } = {}) {
     encoding: "utf8",
     timeout: 60_000,
   });
-  let found = child.error?.code ?? child.signal ?? `exit ${child.status}`;
+  // A child that exits before reading the package can also give the writer EOF or EPIPE.
+  // Report the exit consistently, whatever the pipe could hold.
+  let found = child.status === null ? (child.error?.code ?? child.signal) : `exit ${child.status}`;
   if (child.status === 0) {
     try {
       const row = JSON.parse(child.stdout);

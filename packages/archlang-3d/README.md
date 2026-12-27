@@ -74,7 +74,9 @@ a part as `door:<id>:casing`) under a `level:L<n>` node, with its facts in `extr
 of the id is `%3A` and so on in the name, and as written in the facts. The shells are closed, and Khronos
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
 
-To export one storey, count from the lowest as in `view`. For a cellar at `level -1` and a
+To export one storey, count the levels with GLB nodes from the lowest. A level with only a
+hidden roof counts here and in `view --roof`. The default replay skips it. A level with no
+nodes takes no number. For a cellar at `level -1` and a
 ground floor at `level 0`, `--storey 1` exports the cellar and `--storey 2` the ground floor.
 Each keeps its original position and the same nodes as in the combined GLB. Omit the flag or
 use `--storey all` for the whole building. A number outside the range exits 3 without writing.
