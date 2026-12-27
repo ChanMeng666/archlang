@@ -6,14 +6,14 @@ index of what the names and headers don't say.
 ## Non-obvious scripts
 
 - `npm run check:quick` (`scripts/check-quick.mjs`, selection in `scripts/gate-select.mjs`) gates local pushes.
-  See the script header for the full list.
-  It refuses uncommitted merges, unstaged new files, tool versions off lock, concurrent `docs:build`
-  or stale `dist/` (run `npm run build`). For a merged train head, pass the printed `--base`.
-  It runs `release-compat` for `.ts` files the core entry or test reaches, `size:embed` for playground inputs
-  and 3D pins for core geometry and 3D `src/`. CI's alone: guards that scan a folder no selection rule reads,
-  `typecheck:all`, slow corpus pins (`rendered-theme`; `keep-byte-identity` but for the catalogue): a quick pass
-  is never merge evidence. Commit and push only after reading `check:quick EXIT=0` on the exact tree you
-  commit: a chained `check; commit; push` ignores a red gate.
+  It refuses unfinished merges, unstaged new files, tools off lock, concurrent `docs:build` or stale `dist/`
+  (run `npm run build`). For a merged train head, pass the printed `--base`. Beyond `--max` it checks
+  release compatibility, public types and samples (80 s shared by types and samples, `docs/testing.md` § 1),
+  playground startup via `size:embed`, and 3D pins for geometry and 3D `src/`. CI alone runs `typecheck:all`,
+  other scans and slow pins like `rendered-theme` and (except for catalogue edits)
+  `keep-byte-identity`. A quick pass is never merge evidence.
+  Read `check:quick EXIT=0` on the exact tree before committing and pushing. Chaining commands with
+  `;` ignores a red gate. See the script header.
 - `npm run backlog:archive` and `npm run sync:showcase` read the sibling checkouts `archlang-lab` and
   `archlang-showcase` in `CHANMENG_ROOT` (default the parent folder; `scripts/cloud-setup.sh` clones the
   ones `CLOUD_SIBLINGS` names) and stop with a message when one is absent. In the lab,

@@ -18,6 +18,7 @@
  * them and says so in the legend.
  */
 
+import { closedGroundNote } from "../../site-shared/closed-ground-note.js";
 import { resolvePlan } from "../resolve-full.js";
 import { compile, describe, describeLevel, diagnosticToJson, lint } from "../index.js";
 import type { Diagnostic, Scene, SceneNode, World } from "../index.js";
@@ -510,7 +511,8 @@ export function reviewSheetAndWarnings(
   const doors = elements.filter((e): e is RDoor => e.kind === "door");
   const openings = elements.filter((e): e is ROpening => e.kind === "opening");
   const summary = describe(source, world ? { world } : {});
-  const access = (level !== undefined ? describeLevel(summary, level) : summary).access;
+  const page = level !== undefined ? describeLevel(summary, level) : summary;
+  const access = page.access;
   const nodeAt = new Map<string, Point>(rooms.map((r) => [r.id, roomLabelAnchor(r)]));
   const connectorById = new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c]));
   // A pair of leaves is one connector, marked at the middle of the pair.
@@ -614,6 +616,17 @@ export function reviewSheetAndWarnings(
     `<text x="${PAD + 86}" y="${ky}" font-size="${LEGEND_FONT}" fill="${MUTED}" dominant-baseline="central">access graph (describe().access): a room reached from an entrance on this storey; one not reached; a door or opening; an entrance. Red: a ringed element and its numbered warnings.</text>`,
   );
   y += LEGEND_LINE + 8;
+  // Once per sheet, even when the only door leads into a court and there is no entrance to label.
+  const ground = closedGroundNote(page);
+  if (ground) {
+    for (const line of wrap(ground, LEGEND_FONT, innerW)) {
+      legend.push(
+        `<text x="${PAD}" y="${fmt(y + 9)}" font-size="${LEGEND_FONT}" fill="${INK}" dominant-baseline="central">${xmlText(line)}</text>`,
+      );
+      y += LEGEND_LINE;
+    }
+    y += 6;
+  }
   const textX = PAD + 34;
   const textW = innerW - 34;
   for (const m of marks) {

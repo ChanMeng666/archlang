@@ -34,7 +34,9 @@ server over IPC when an `arch` document opens.
   only an `import` condition, so `require` cannot reach it) before returning. The Markdown
   preview activates the extension too, so the language server starts only once an `arch`
   document is open. Every SVG id is prefixed per fence so two plans on one page do not share
-  patterns. Styles: `markdown-preview.css`. Tests: `test/markdown.test.ts`.
+  patterns. An optional `level=` selects a page of the compiled result. The first flag wins,
+  quoted titles are ignored, and an invalid or missing storey uses the diagnostic panel.
+  Styles: `markdown-preview.css`. Tests: `test/markdown.test.ts`.
 - `dist/core.mjs` — the core, bundled ONCE by `esbuild.mjs`; `dist/extension.js` and
   `dist/server.js` leave it external and load it by `import()`.
 

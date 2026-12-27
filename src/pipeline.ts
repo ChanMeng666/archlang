@@ -58,13 +58,6 @@ import { noteAnalysisSteps } from "./analysis-steps.js";
 import { withoutTerrainMissOnError } from "./terrain.js";
 import { pushAll } from "./many.js";
 
-/** Project a span-carrying diagnostic onto the legacy `{message, line, col}` shape. */
-function toLegacy(source: string, d: Diagnostic): CompileError {
-  if (!d.span) return { message: d.message };
-  const { line, col } = offsetToLineCol(source, d.span.start);
-  return { message: d.message, line, col };
-}
-
 /**
  * `W_UNKNOWN_THEME` (product-roadmap RM1.4b): the plan's `theme <name>` is neither a built-in
  * theme (`THEMES`) nor one this call registers (`opts.themes`), so it selects nothing and the plan
@@ -343,14 +336,34 @@ export function compileUncachedWithoutErrorCard(
   // A truncated error still blocks rendering above and yields E_DIAGNOSTIC_LIMIT here; the layer's own
   // error is always kept.
   const diagnostics = capDiagnostics(all, source.length, false, layerError);
-  const legacy = (severity: Diagnostic["severity"]) =>
-    diagnostics.filter((d) => d.severity === severity).map((d) => toLegacy(source, d));
+  // Preserve report order, then resolve each file's spans together so they share one line table.
+  const errors: CompileError[] = [];
+  const warnings: CompileError[] = [];
+  const byFile = new Map<string | undefined, [CompileError, Span | undefined][]>();
+  for (const { message, span, file, severity } of diagnostics) {
+    const out: CompileError = { message };
+    (severity === "error" ? errors : warnings).push(out);
+    let group = byFile.get(file);
+    if (!group) {
+      group = [];
+      byFile.set(file, group);
+    }
+    group.push([out, span]);
+  }
+  for (const [file, group] of byFile) {
+    // Never substitute the entry source for a missing module (e.g. a plugin report).
+    const text = file === undefined ? source : linked?.modules?.get(file)?.src;
+    for (const [out, span] of group) {
+      if (span && text !== undefined) Object.assign(out, offsetToLineCol(text, span.start));
+      if (file !== undefined) out.file = file;
+    }
+  }
 
   // `pages` is spread so a single-storey result has no such key at all (append-only).
   return {
     svg,
-    errors: legacy("error"),
-    warnings: legacy("warning"),
+    errors,
+    warnings,
     diagnostics,
     ast: plan,
     scene,

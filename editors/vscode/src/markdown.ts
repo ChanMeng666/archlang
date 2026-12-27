@@ -11,6 +11,7 @@
 /** The slice of the core's `compile()` result this plugin reads. */
 export interface CoreCompileResult {
   svg: string;
+  pages?: readonly { level: number; svg: string }[];
   diagnostics: ReadonlyArray<{ severity: "error" | "warning"; message: string; code?: string }>;
 }
 export type CoreCompile = (source: string) => CoreCompileResult;
@@ -37,6 +38,15 @@ function escapeHtml(s: string): string {
 /** The first word of a fence info string (` ```arch title=x ` -> `arch`). */
 function fenceLang(info: string): string {
   return info.trim().split(/\s+/, 1)[0]?.toLowerCase() ?? "";
+}
+
+/** Match the Markdown plugins' levelOf without loading another workspace in the extension.
+ * Ignore flags inside quoted or bracketed titles. Only the first level= counts, even if empty. */
+function fenceLevel(info: string): string | undefined {
+  const flags = info.replace(/(^|[\s=])("[^"]*"|'[^']*')|\[[^[\]]*\]/g, (text, before?: string, quoted?: string) =>
+    /\s/.test(quoted ?? text) ? (before ?? "") : text,
+  );
+  return /(?:^|\s)level=(\S*)/.exec(flags)?.[1]?.replace(/^(["'])(.*)\1$/, "$2");
 }
 
 /** Attributes whose value may hold a `url(#id)` paint or reference. */
@@ -83,7 +93,13 @@ function wrapperAttrs(extraClass: string, line: number | undefined): string {
 }
 
 /** The HTML for one arch fence body. Never throws. `line` is the fence's first source line. */
-export function renderArchFence(compile: CoreCompile, source: string, prefix: string, line?: number): string {
+export function renderArchFence(
+  compile: CoreCompile,
+  source: string,
+  prefix: string,
+  line?: number,
+  level?: string,
+): string {
   let result: CoreCompileResult;
   try {
     result = compile(source);
@@ -94,9 +110,21 @@ export function renderArchFence(compile: CoreCompile, source: string, prefix: st
   }
   const errors = result.diagnostics.filter((d) => d.severity === "error");
   if (errors.length === 0 && result.svg !== "") {
-    // The SVG is the compiler's own output: nothing is stripped, and the compiler emits
-    // no script. Only its ids are namespaced (see namespaceSvgIds).
-    return `<div ${wrapperAttrs("", line)}>${namespaceSvgIds(result.svg, prefix)}</div>\n`;
+    const svg = level === undefined ? result.svg : result.pages?.find((page) => String(page.level) === level)?.svg;
+    if (svg === undefined) {
+      const n = Number(level);
+      const message =
+        !Number.isInteger(n) || String(n) !== level
+          ? "level= needs a whole storey number, for example level=2"
+          : result.pages?.length
+            ? `level="${level}" is not a storey of this plan`
+            : `level="${level}" cannot be drawn because this plan has no level blocks`;
+      errors.push({ severity: "error", message });
+    } else {
+      // The SVG is the compiler's own output: nothing is stripped, and the compiler emits
+      // no script. Only its ids are namespaced (see namespaceSvgIds).
+      return `<div ${wrapperAttrs("", line)}>${namespaceSvgIds(svg, prefix)}</div>\n`;
+    }
   }
   const lines = errors.length
     ? errors.map((d) => `${d.code ?? "error"}: ${d.message}`)
@@ -121,7 +149,7 @@ export function installArchFence<T extends MarkdownItLike>(md: T, compile: CoreC
       // Unique per fence within one render: the source line when mapped, else a counter.
       const line = token.map?.[0];
       const prefix = `arch${line ?? `c${counter++}`}-`;
-      return renderArchFence(compile, token.content, prefix, line);
+      return renderArchFence(compile, token.content, prefix, line, fenceLevel(token.info));
     }
     if (fallback) return fallback(tokens, idx, options, env, self);
     return `<pre><code>${escapeHtml(token.content)}</code></pre>\n`;
