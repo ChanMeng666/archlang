@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The compiler now checks the codes for `keep` errors and warnings and intent violations against the diagnostic catalogue at build time. Their messages and JSON field order are unchanged.
+- In the repository only: Biome now rejects descending selector specificity in the playground stylesheets and the `<arch-plan>` demo. Their base styles now precede the more specific rules.
+
 ### Fixed
 
 - `W_GRID_SNAPPED` now reports door and window widths, polygon room vertices and circle room radii when the grid moves them. A window written with `at (x,y)` now highlights just the coordinates. Each polygon room lists up to three moved vertices and gives the total if more moved. Snapping rules are unchanged. The extra warnings count toward the evaluation step limit and can make `validate --strict` fail.
