@@ -101,10 +101,9 @@ const FRAGMENT =
 /**
  * Every code whose example does not reproduce it, with why.
  *
- * 67 of 272 when last counted (card AF5; the cap in the last test below is the live bound), so
- * **205 catalog examples are executed and held to their own code**. That ratio is the honest state of a field documented as illustrative, not a to-do list: adding a
- * building to each fragment would make the catalog's snippets longer than the prose they
- * illustrate, which is the opposite of what `arch explain` is for.
+ * The coverage test counts the examples outside this list and caps the list's size.
+ * Each of those examples must raise its own code. Adding a building to every fragment
+ * would make the snippets in `arch explain` longer than the prose they illustrate.
  */
 const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["E_INTENT_FIXTURE_COUNT", INTENT],
@@ -364,7 +363,8 @@ suite("error catalog — every example that can raise its code does", () => {
     // E_JSON_MIRROR and E_JSON_SCHEMA are executed here now. E_UNKNOWN_PROFILE
     // (the caller's `profile` option, raised in test/lint-unknown-profile.test.ts) did not raise it:
     // E_DUP_INSTANCE's example now holds the component it places, so it is executed and left the list.
-    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(67);
+    // E_IMPORT_BAD_SPEC, E_SITE_BOUNDARY_DEGENERATE and E_STRIP_SIZE now reproduce their codes, leaving 64.
+    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(64);
   });
 });
 
