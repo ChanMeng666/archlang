@@ -79,9 +79,7 @@ it("explains uncertain changes instead of assuming that they widen", () => {
   expect(ajv.validate(next, "a")).toBe(false);
   expect(diff(old, next)).toEqual([expect.stringContaining("cannot prove")]);
   expect(diff({}, { anyOf: [{ not: { const: 3 } }] })).toEqual([expect.stringContaining("cannot prove")]);
-  expect(diff({}, { dependentSchemas: { a: { if: { required: ["b"] }, then: false } } })).toEqual([
-    expect.stringContaining("cannot prove"),
-  ]);
+  tightening({}, { dependentSchemas: { a: { not: { required: ["b"] } } } }, { a: 1, b: 2 }, "cannot prove");
 });
 
 it("keeps type restrictions when a union replaces a type or a type replaces a union", () => {
