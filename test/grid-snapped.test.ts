@@ -1,4 +1,4 @@
-/** RM1.4c. Each fixture's twin names the result independently, including half steps away from zero. */
+/** W_GRID_SNAPPED on door and window widths and centres, room vertices and radii (RM1.4c). */
 import { describe, expect, it } from "vitest";
 import { compile, parse, planToJson, resolve } from "../src/index.js";
 import { nextDiagnostic } from "../src/next.js";
