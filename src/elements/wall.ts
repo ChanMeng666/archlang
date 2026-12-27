@@ -2,7 +2,7 @@
 
 import type { ArcDirWord, ExprPoint, Point, WallArcNode, WallNode, WallRelationNode, WallsPairRoom } from "../ast.js";
 import type { Span } from "../diagnostics.js";
-import { recordWordSpan, wordSpanOf } from "../id-spans.js";
+import { numericEdit, numericSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { ARC_DIRS } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
@@ -18,7 +18,7 @@ import { PointInterner, wallBand } from "../geometry/band.js";
 import { DEFAULT_MATERIAL, hatchedWalls, hatchesUsed, isKnownMaterial, KNOWN_MATERIALS } from "../hatches.js";
 import { lowerWallSet } from "../wall-lowering.js";
 import { fmt3, MAX_ANGLE_DEG, outOfRangeDiagnostic } from "../num-format.js";
-import { noteSquare, noteThickness, parseSnapLength } from "../ir/silent-accepts.js";
+import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
 import { exprSpan } from "../expr.js";
 import { resolveWallRelation } from "../wall-relation.js";
 import { holdsSoil, soilBandNodes, soilBands } from "./wall-soil-band.js";
@@ -438,7 +438,7 @@ function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx):
                   title: `use the minimum radius ${min}`,
                   applicability: "machine-applicable" as const,
                   fixId: "arc-radius-min",
-                  edits: [{ span, newText: min }],
+                  edits: [numericEdit(span, min)],
                 },
               ],
             }
@@ -490,8 +490,10 @@ export function readArcClause(ctx: ParseCtx, first: boolean): { to: ExprPoint; a
   const start = ctx.peek().start;
   const to = ctx.parsePoint();
   recordWordSpan(to, ctx.spanFrom(start));
-  ctx.eatKeyword("radius");
-  const radius = parseSnapLength(ctx);
+  const keyword = ctx.eatKeyword("radius");
+  const radiusStart = ctx.peek().start;
+  const radius = ctx.parseExpr();
+  recordWordSpan(radius, numericSpan(keyword, ctx.spanFrom(radiusStart)));
   let dir: ArcDirWord | undefined;
   let major: boolean | undefined;
   // `cw|ccw` then `major`, each at most once, in the canonical order the

@@ -44,7 +44,7 @@ import type { RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import type { RBoards, RelConstraint, RRoom } from "../ir.js";
 import { chargeSteps, closest } from "../expr.js";
 import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
-import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
+import { noteIdUse, numericEdit, numericSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { type ClearEdge, type ClearInput, recordClearInput, refuseClear, SHARED_EDGE } from "../room-clear.js";
 import { ARC_STEP_DEG, type Arc, arcExtremes, arcFromChord } from "../geometry/arc.js";
 import { type EdgeLoop, loopBBox } from "../geometry/band.js";
@@ -427,10 +427,10 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
         return node.clear === undefined;
       },
       read(keep) {
-        ctx.next();
+        const keyword = ctx.next();
         const sizeStart = ctx.peek().start;
         const size = ctx.parseDimensions();
-        const sizeSpan = ctx.spanFrom(sizeStart);
+        const sizeSpan = numericSpan(keyword, ctx.spanFrom(sizeStart));
         if (!keep) return;
         node.size = size;
         node.sizeSpan = sizeSpan;
@@ -1409,7 +1409,7 @@ function solveRingArc(
               title: `use the minimum radius ${min}`,
               applicability: "machine-applicable" as const,
               fixId: "arc-radius-min",
-              edits: [{ span, newText: min }],
+              edits: [numericEdit(span, min)],
             },
           ],
         }

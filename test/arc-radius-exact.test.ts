@@ -288,6 +288,13 @@ suite("arc radius — the `arc-radius-min` fix always clears the error", () => {
       expect(arc?.b).toEqual({ x: 3000, y: 0 });
     });
 
+    it.each(["(L/8)", "-500", "(500)"])(`${kind}: separates radius%s from the new number`, (expr) => {
+      const src = source("4000", expr).replace("radius ", "radius");
+      const fixed = paste(src, " 2000");
+      expect(fixed).toBe(source("4000", "2000"));
+      expect(compile(fixed.replace("L = 4000", "L = 3000"), { noCache: true }).diagnostics).toEqual([]);
+    });
+
     it(`${kind}: keeps a 0.0001 mm chord and withholds the fix when the grid collapses it`, () => {
       const src = source("0.0001", "0").replace("let L = 0.0001\n", "").replace("(L,0)", "(0.0001,0)");
       expect(paste(src, "0.001")).toBe(src.replace("radius 0", "radius 0.001"));

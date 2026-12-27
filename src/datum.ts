@@ -321,14 +321,19 @@ export function resolveOpeningHeights(
 ): { sill: number; head: number; _head?: number } {
   const wallHeight = hostWallHeight(host, ctx.walls, ctx.storeyHeight);
 
+  // Dropping the only height clause can restore the defaults. With a written
+  // pair, never repair one by comparing a rejected value's fallback with the other.
+  const defaultsFit = onLanding || defaults.head <= wallHeight;
   let sill = defaults.sill;
+  let sillValid = true;
   if (clauses.sill !== undefined) {
     const v = evaluateIn(ctx, clauses.sill);
     if (isPlacedHeight(v)) sill = v;
-    else
-      ctx.diag(
-        heightRangeDiagnostic(subject, "sill", v, clauses.sillSpan ?? stmtSpan, ownStatement(ctx, [clauses.sill])),
-      );
+    else {
+      sillValid = false;
+      const drop = defaultsFit && clauses.head === undefined && ownStatement(ctx, [clauses.sill]);
+      ctx.diag(heightRangeDiagnostic(subject, "sill", v, clauses.sillSpan ?? stmtSpan, drop));
+    }
   }
 
   let head = defaults.head;
@@ -336,13 +341,14 @@ export function resolveOpeningHeights(
   if (clauses.head !== undefined) {
     const v = evaluateIn(ctx, clauses.head);
     if (isDrawableHeight(v)) written = head = v;
-    else
-      ctx.diag(
-        heightRangeDiagnostic(subject, "head", v, clauses.headSpan ?? stmtSpan, ownStatement(ctx, [clauses.head])),
-      );
+    else {
+      const drop = defaultsFit && clauses.sill === undefined && ownStatement(ctx, [clauses.head]);
+      ctx.diag(heightRangeDiagnostic(subject, "head", v, clauses.headSpan ?? stmtSpan, drop));
+    }
   }
 
-  if (sill >= head) {
+  const headValid = clauses.head === undefined || written !== undefined;
+  if (sillValid && headValid && sill >= head) {
     const span = clauses.sillSpan ?? clauses.headSpan ?? stmtSpan;
     const raised = { sill, head, written };
     const own = ownStatement(ctx, [clauses.sill, clauses.head]);
@@ -361,10 +367,10 @@ export function resolveOpeningHeights(
 
   // Diagnose both constraints before recovering either height. A default substituted
   // for a refused head must never be reported as the head the author wrote.
-  if (!onLanding && head > wallHeight && (clauses.head === undefined || written !== undefined)) {
+  if (!onLanding && headValid && head > wallHeight) {
     const span = clauses.headSpan ?? stmtSpan;
     const authoredHere = hostHeightAuthored(host, ctx.walls);
-    const fits = sill < wallHeight;
+    const fits = sillValid && sill < wallHeight;
     const inheritedNote = authoredHere
       ? "Raise the host wall's own `height`, or lower this `head`."
       : `The host wall does NOT declare a height — the ${fmtMessage(wallHeight)} mm is inherited from the ` +
@@ -378,7 +384,7 @@ export function resolveOpeningHeights(
         `${subject} has a \`head\` of ${fmtMessage(head)} mm but its host wall is only ${fmtMessage(wallHeight)} mm tall — ` +
         `the opening would run out through the top of the wall`,
       hints: [
-        fits
+        !sillValid || fits
           ? inheritedNote
           : `Lower the \`sill\` below ${fmtMessage(wallHeight)} mm and set the \`head\` to that height, or raise the wall to fit a head above the sill.` +
             (authoredHere ? "" : ` ${inheritedNote}`),

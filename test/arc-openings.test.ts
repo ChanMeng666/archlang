@@ -599,6 +599,15 @@ door id=d at (-2900,0) width ${width} }`;
   });
 
   for (const kind of ["door", "opening"]) {
+    it(`${kind} keeps width separate when the literal touches the keyword`, () => {
+      const src = drum(`  ${kind} on drum at 20% width(1800)head 2000`, "", 200, 1000).replace("grid 50", "grid 0");
+      const ds = compile(src, { noCache: true }).diagnostics;
+      expect(ds.map((d) => d.code)).toEqual(["E_ARC_DOORWAY_WIDTH"]);
+      const fixed = applyFixes(src, ds[0]!.fixes!).output;
+      expect(fixed).toBe(src.replace("width(1800)", "width 1799"));
+      expect(compile(fixed, { noCache: true }).diagnostics).toEqual([]);
+    });
+
     it(`${kind} must cross the inner circle, even at the last millimetre`, () => {
       const plan = (w: number) =>
         drum(`  ${kind} on drum at 20% width ${w}`, "", 200, 1000).replace("grid 50", "grid 0");
