@@ -43,6 +43,17 @@ describe("walk map", () => {
     expect(floor.roomAt(pose.position)).toBeNull();
   });
 
+  it("fits omitted tops without drawing them or growing the route grid", () => {
+    const floor = building("deck");
+    const map = mapFloor({
+      ...floor,
+      outdoorFaces: () => [],
+      outdoorOmission: () => ({ left: -3000000, near: -500000, right: 7000000, far: 7200000 }),
+    });
+    expect(map).toEqual({ incomplete: true, outdoor: "", extent: { x: -3000, z: -500, width: 10000, depth: 7700 } });
+    expect(floor.extent.depth).toBe(4400);
+  });
+
   it("leaves water and a lower patio outside the map", () => {
     for (const floor of [building("water"), building("patio", "site { ground -400 }")]) {
       expect(floor.place(3000, 6000, 0, 0)).toBeUndefined();

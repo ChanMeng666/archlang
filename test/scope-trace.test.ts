@@ -3,7 +3,8 @@
  * and what is compared is the value an element read. And the whole-plan warning of PS4.6, which pairs
  * by the floor it is about. The same edit on two storeys, in two instances, and with an element gone.
  */
-import { describe as suite, expect, it } from "vitest";
+import { describe as suite, expect, it, vi } from "vitest";
+import * as pieces from "../src/analyze/unassigned-pieces.js";
 import type { RoomNode } from "../src/ast.js";
 import { bindingSide, BindingChanges, definitionsOf, timesZero } from "../src/impact-bindings.js";
 import { impact, lint, makeVirtualWorld, NULL_WORLD, parse, resolvePlan } from "../src/index.js";
@@ -591,6 +592,34 @@ suite("a warning about a piece of floor (PS4.6)", () => {
       expect(r.summary.join("\n")).not.toContain("Unassigned floors not compared");
     }
   }, 30_000);
+
+  it("does not infer a changed warning when the old cover on the split face cannot be traced", () => {
+    const shell = (split: boolean) =>
+      plan(`  wall exterior thickness 200 { (0,0) (12000,0) (12000,6000) (0,6000) close }
+  room id=a at (0,200) size ${split ? 1000 : 5900}x5800
+  ${split ? "wall partition thickness 100 { (5900,0) (5900,6000) }\n  room id=b at (5900,0) size 6100x6000" : ""}`);
+    const a = shell(false);
+    const b = shell(true);
+    // Both actual faces warn by share alone. Only the cross-plan reading needs the pieces.
+    const read = vi.spyOn(pieces, "unassignedPieces");
+    try {
+      for (const [before, after] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        expect(floors(impact(before, after))).toEqual([1, 1]);
+        read.mockClear().mockReturnValueOnce("unread");
+        const r = impact(before, after);
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(r.ok).toBe(true);
+        expect(floors(r)).toEqual([0, 0]);
+        expect(r.coverage.diagnostics.not_read).toContain("W_FLOOR_UNASSIGNED");
+        expect(r.summary).toContain("Unassigned floors not compared (could not trace the empty floor)");
+      }
+    } finally {
+      read.mockRestore();
+    }
+  });
 
   it("reports an unaffordable comparison of changed walls without guessing a floor change", () => {
     const a = hall(195, 4000);

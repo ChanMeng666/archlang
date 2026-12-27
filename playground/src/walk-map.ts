@@ -228,6 +228,7 @@ export function walkMap(
     labelScale = 0;
     const map = mapFloor(floor);
     extent = map.extent;
+    title.textContent = map.incomplete ? "Outdoor map incomplete" : "Explore";
     // All top triangles have the same winding. Overlapping surfaces must stay filled.
     if (map.outdoor) layer(map.outdoor, "hairline").setAttribute("fill-rule", "nonzero");
     for (const f of level.floors) {

@@ -1113,7 +1113,7 @@ export function impactOf(
         summary: [],
       }
     : { ...head, ...tail, summary: [] };
-  out.summary = summaryOf(out, why, roofs);
+  out.summary = summaryOf(out, why, roofs, floorsOmitted);
   return out;
 }
 
@@ -2160,7 +2160,11 @@ function pairFindings(
  * Apply the three tests of emptyFloor (enclosure.ts) to this face: minimum area, cover share,
  * then a standing circle in a single piece. No approximation of a curved room or wall.
  */
-function warnsOnPart(whole: FloorShape, part: FloorShape, admit: (n: number) => boolean): boolean | undefined {
+function warnsOnPart(
+  whole: FloorShape,
+  part: FloorShape,
+  admit: (n: number) => boolean,
+): boolean | "unread" | undefined {
   const original = floorMeasurement(whole);
   const split = floorMeasurement(part);
   if (!original || !split) return undefined;
@@ -2181,7 +2185,7 @@ function warnsOnPart(whole: FloorShape, part: FloorShape, admit: (n: number) => 
   if (1 - c.unassigned / c.area < minFaceCoverRatio - 1e-6) return true;
   const free = unassignedPieces(pieces, admit);
   if (free === "unafforded") return undefined;
-  if (free === "unread") return false;
+  if (free === "unread") return free;
   for (const piece of free) {
     if (!enough(piece.area)) continue;
     const fits = holdsCircle(piece, minStandableMm, admit);
@@ -2201,7 +2205,7 @@ function warnsOnPart(whole: FloorShape, part: FloorShape, admit: (n: number) => 
  * the other faces once per original, and the work of sharedFloor and warnsOnPart.
  * An incomplete comparison makes no claim about which floor warnings changed.
  */
-function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[]; n: number } | undefined {
+function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[]; n: number } | "unread" | undefined {
   const same = pairFindings(as, bs, (x) => (x.floor ? `${x.head}\u0000${floorKey(x.floor)}` : undefined), false);
   let left = MAX_EVAL_STEPS;
   const admit = (n: number): boolean => {
@@ -2263,7 +2267,7 @@ function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[];
       if (2 * group.area < floor.area) continue;
       if (group.parts.size > 1) {
         const warned = warnsOnPart(floor, part, admit);
-        if (warned === undefined) return undefined;
+        if (typeof warned !== "boolean") return warned;
         if (!warned) continue;
       }
     }
@@ -2349,7 +2353,7 @@ function diagnosticDelta(
   sentTo?: ReadonlyMap<ResolvedElement, readonly string[]>,
   upper?: UpperFindings,
   budget?: WhyBudget,
-): ImpactReport["diagnostics"] & { floorsOmitted: boolean } {
+): ImpactReport["diagnostics"] & { floorsOmitted: "budget" | "unread" | undefined } {
   // A storey with no partner of its own number keeps the names, and so does the lowest when its number is not
   // the same on both sides.
   const paired = lowestOf(A) === lowestOf(B) ? keys : undefined;
@@ -2476,7 +2480,8 @@ function diagnosticDelta(
   };
   // The findings with the fewest statements to go to are matched first. The sort is stable.
   const all = { a: project(A).sort((p, q) => p.to.length - q.to.length), b: project(B) };
-  const floors = pairFloors(all.a, all.b);
+  const floorPairs = pairFloors(all.a, all.b);
+  const floors = floorPairs === "unread" ? undefined : floorPairs;
   const zero = floors ?? { ...all, n: 0 };
   const isFloor = (x: Finding): boolean => x.floor !== undefined;
   const one = pairFindings(
@@ -2558,7 +2563,7 @@ function diagnosticDelta(
   const fresh = new Set(broke);
   const kept = sorted(all.b.filter((x) => x.out.severity === "error" && (!fresh.has(x) || matched.has(x))));
   return {
-    floorsOmitted: !floors,
+    floorsOmitted: floorPairs === "unread" ? floorPairs : floors ? undefined : "budget",
     broke: sorted([...broke.filter((x) => !matched.has(x)), ...came]),
     healed: sorted([...healed, ...gone]),
     unchanged_count: unchanged,
@@ -2860,7 +2865,12 @@ const UNKNOWN_WORD: Partial<Record<ImpactUnknown["reason"], string>> = {
   budget: "not listed (step budget exhausted)",
 };
 
-function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string[] {
+function summaryOf(
+  r: ImpactReport,
+  budget: WhyBudget,
+  roofs?: RoofDiff,
+  floorsOmitted?: "budget" | "unread",
+): string[] {
   const out: string[] = [];
   /** A row's own name, which the row's JSON has already: the copy here is paid for (RM9.513). */
   const own = (name: string): string => (pays(budget, name.length, 1) ? name : NOT_LISTED);
@@ -2984,8 +2994,12 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
         `  ${d.code}${d.element !== undefined ? ` on ${d.element}` : amongPhrase(d)}${d.level !== undefined ? ` (level ${d.level})` : ""}: ${d.message}`,
       );
   };
-  if (r.coverage.diagnostics.not_read?.includes("W_FLOOR_UNASSIGNED"))
-    out.push("Unassigned floors not compared (comparison budget exhausted)");
+  if (floorsOmitted)
+    out.push(
+      floorsOmitted === "unread"
+        ? "Unassigned floors not compared (could not trace the empty floor)"
+        : "Unassigned floors not compared (comparison budget exhausted)",
+    );
   diag("Broke", r.diagnostics.broke);
   diag("Healed", r.diagnostics.healed);
   out.push(`Unchanged diagnostics: ${r.diagnostics.unchanged_count}`);

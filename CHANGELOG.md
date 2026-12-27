@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- The walk map keeps the terrace in view and says when outdoor surfaces could only be drawn in part. Revisiting a storey reuses its clipped surfaces.
+- `impact` reports an incomplete comparison of unassigned floors when it cannot trace the empty floor across a split or join.
+- The fix for `W_STAIR_NO_VOID` now says where to open the floor on a storey the stair passes without stopping.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

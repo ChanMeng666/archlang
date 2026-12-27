@@ -35,6 +35,8 @@ interface Face {
   far: number;
 }
 export interface OutdoorFloor {
+  /** Extent of all candidate dry tops in µm if any cut could not be read. */
+  omitted: () => { left: number; right: number; near: number; far: number } | undefined;
   /** Dry top triangles at floor height. Only the locator asks for them. */
   faces: () => Iterable<Ring3>;
   /** Whether what lies on top at `p` is level with the floor: it stops a climb from below, water or not. */
@@ -82,6 +84,7 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
   if (!level.outdoor.length && !level.fences.length) return undefined;
   const surfaces = new Map(level.outdoor.map((o) => [o.id, o]));
   const faces: Face[] = [];
+  const bounds = { left: Infinity, right: -Infinity, near: Infinity, far: -Infinity };
   for (const n of mesh.nodes) {
     if (n.kind !== "outdoor" || n.level !== level.level || n.part) continue;
     const o = surfaces.get(n.id);
@@ -96,7 +99,7 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
         // The shells are wound outward: this is over 0 on a face that looks up.
         const turn = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
         if (turn <= 0) continue;
-        faces.push({
+        const face: Face = {
           order: faces.length,
           ring,
           height: (p) => {
@@ -111,7 +114,14 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
           right: Math.max(a[0], b[0], c[0]),
           near: Math.min(a[1], b[1], c[1]),
           far: Math.max(a[1], b[1], c[1]),
-        });
+        };
+        faces.push(face);
+        if (face.level && !face.wet) {
+          bounds.left = Math.min(bounds.left, face.left);
+          bounds.right = Math.max(bounds.right, face.right);
+          bounds.near = Math.min(bounds.near, face.near);
+          bounds.far = Math.max(bounds.far, face.far);
+        }
       }
   }
   /** The places of flights that lead up, through whatever is laid under them, and of those the mesh drew flat. */
@@ -155,35 +165,58 @@ export function outdoorFloor(level: Level, mesh: Mesh3D): OutdoorFloor | undefin
     const { roofed } = sky;
     return roofed !== undefined && !roofed.some((r) => within(p, r));
   };
-  return {
-    *faces() {
-      const cuts = new SlabCuts();
-      if (!cuts.charge(faces.length * 2)) return;
-      const water = faces.filter((f) => f.wet);
-      for (const f of faces) {
-        if (!f.level || f.wet) continue;
-        // One allowance per map, including candidates and their three edges.
-        if (!cuts.charge(4 * water.length)) return;
-        const masks: Polygon[] = [];
-        for (const w of water) {
-          if (w.left >= f.right || w.right <= f.left || w.near >= f.far || w.far <= f.near) continue;
-          const outer = above(w, f);
-          if (outer.length >= 3) masks.push({ outer });
-        }
-        if (!masks.length) {
-          yield f.ring;
-          continue;
-        }
-        // Omit unresolved cuts. Never paint the whole terrace over a pool.
-        const split = cuts.cut({ outer: f.ring }, masks, "roof");
-        if (cuts.refused) return;
-        for (const p of split?.clear ?? []) {
-          const corners = (p.holes ?? []).reduce((n, h) => n + h.length, p.outer.length);
-          if (!cuts.charge(corners ** 2)) return;
-          // Earcut's winding is opposite to the mesh tops. Keep overlaps filled.
-          for (const [a, b, c] of triangles(p)) yield [a, c, b];
-        }
+  // The locator can revisit a storey. Spend its allowance only on first use,
+  // retaining even a partial result and never filling across unresolved water.
+  let rings: Ring3[] | undefined;
+  let incomplete = false;
+  function clip(result: Ring3[]): boolean {
+    let complete = true;
+    if (bounds.left === Infinity) return true;
+    const cuts = new SlabCuts();
+    if (!cuts.charge(faces.length * 2)) return false;
+    const water = faces.filter((f) => f.wet);
+    for (const f of faces) {
+      if (!f.level || f.wet) continue;
+      // One allowance per map, including candidates and their three edges.
+      if (!cuts.charge(4 * water.length)) return false;
+      const masks: Polygon[] = [];
+      for (const w of water) {
+        if (w.left >= f.right || w.right <= f.left || w.near >= f.far || w.far <= f.near) continue;
+        const outer = above(w, f);
+        if (outer.length >= 3) masks.push({ outer });
       }
+      if (!masks.length) {
+        result.push(f.ring);
+        continue;
+      }
+      // Omit unresolved cuts. Never paint the whole terrace over a pool.
+      const split = cuts.cut({ outer: f.ring }, masks, "roof");
+      if (cuts.refused) return false;
+      if (!split) {
+        complete = false;
+        continue;
+      }
+      for (const p of split.clear) {
+        const corners = (p.holes ?? []).reduce((n, h) => n + h.length, p.outer.length);
+        if (!cuts.charge(corners ** 2)) return false;
+        // Earcut's winding is opposite to the mesh tops. Keep overlaps filled.
+        for (const [a, b, c] of triangles(p)) result.push([a, c, b]);
+      }
+    }
+    return complete;
+  }
+  function read(): Ring3[] {
+    if (!rings) {
+      rings = [];
+      incomplete = !clip(rings);
+    }
+    return rings;
+  }
+  return {
+    faces: () => read().values(),
+    omitted: () => {
+      read();
+      return incomplete ? { ...bounds } : undefined;
     },
     laid: (p) => topAt(p)?.level === true,
     under: (p) => {
