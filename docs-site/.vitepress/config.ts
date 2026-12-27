@@ -883,6 +883,20 @@ export default defineConfig({
       // A four-space-indented block would otherwise be a bare `<pre>` that no VitePress style
       // contains: it gets the fenced block's wrapper and horizontal scroll instead.
       md.use(indentedCodeAsFence);
+      // VitePress takes the first number in the highlighter's attributes as a line
+      // number. Keep level= on the live widget, but leave only the author's line
+      // highlights (e.g. {2}) for Shiki. A quoted title can itself contain " level=".
+      const highlight = md.options.highlight;
+      if (highlight) {
+        md.options.highlight = (code, lang, attrs) => {
+          if (lang === "arch" && attrs.includes("level=") && !/(?:^|\s)static(?:\s|$)/.test(attrs)) {
+            attrs = attrs.replace(/(?:^|[\s=])(?:"[^"]*"|'[^']*')|(?:^|\s)(level=\S*)/g, (text, flag) =>
+              flag ? "" : text,
+            );
+          }
+          return highlight(code, lang, attrs);
+        };
+      }
       // The fence rewrite is the reusable `@chanmeng666/archlang-markdown` plugin (card EMB.2),
       // dogfooded: its `render` hook keeps this site's own output, the <ArchLive> widget.
       md.use(archMarkdownIt, {

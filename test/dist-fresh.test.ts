@@ -59,6 +59,7 @@ describe("scripts/dist-fresh.mjs", { timeout: 30_000 }, () => {
       expect(distState(root)).toBe("fresh");
       put(file, "changed", 100);
       expect(distState(root)).toBe("behind");
+      expect(distNote(distState(root))).toContain(file.startsWith("site-shared/") ? "site-shared/" : file);
     },
   );
 
