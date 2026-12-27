@@ -12,6 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The compiler now checks the codes for `keep` errors and warnings and intent violations against the diagnostic catalogue at build time. Their messages and JSON field order are unchanged.
 - In the repository only: Biome now rejects descending selector specificity in the playground stylesheets and the `<arch-plan>` demo. Their base styles now precede the more specific rules.
 
+### Fixed
+
+- Paper drawings reject zero scale terms and non-finite physical page sizes at the scale declaration.
+  Equivalent decimal ratios now pass at the A4 and A0 denominator limits. The title block, overflow
+  warnings and `describe` keep small positive denominators such as `1:0.00001`.
+- A dropped wall no longer causes a second range error for an opening or window that inherited its
+  position. Independently invalid widths still report. Demolished walls skip the unused hatch tile check.
+  Range errors preserve fractional overruns at the model limit and identify the offending component placement.
+- A standalone dimension or valid section mark counts as a drawing. Decimal grid ties such as
+  ±651.3 on a 100.2 mm grid snap away from zero to ±701.4.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

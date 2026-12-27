@@ -343,6 +343,97 @@ suite("sheet — describe() reports it (append-only)", () => {
   });
 });
 
+suite("written paper scales", () => {
+  const column = "column at (0,0) size 100x100";
+  const sheet = (scale: string, paper = "A4") => `plan "S" { paper ${paper} scale ${scale} ${column} }`;
+
+  it("auto-fits only an omitted scale and leaves a paperless annotation alone", () => {
+    const room = "room at (0,0) size 4000x3000";
+    expect(describePlan(`plan "S" { paper A4 ${room} }`).sheet).toMatchObject({
+      scale_auto: true,
+      scale_denominator: 50,
+    });
+    for (const ratio of ["1:0", "0:1", "0:0"]) {
+      const src = `plan "S" { paper A4 scale ${ratio} ${room} }`;
+      const r = compile(src);
+      expect(r.diagnostics.map((d) => d.code)).toEqual(["E_NON_FINITE"]);
+      const span = r.diagnostics[0]!.span!;
+      expect(src.slice(span.start, span.end)).toBe(`scale ${ratio}`);
+      expect(r.svg).toBe("");
+      expect(describePlan(src.replace("paper A4 ", ""))).toMatchObject({ ok: true, scale: ratio, diagnostics: [] });
+    }
+  });
+
+  it("prints a positive denominator in ordinary decimal digits everywhere", () => {
+    for (const [ratio, digits] of [
+      ["1:100", "100"],
+      ["1:50.5", "50.5"],
+      ["10000:1", "0.0001"],
+      ["25000:1", "0.00004"],
+      ["100000:1", "0.00001"],
+      ["10000000:1", "0.0000001"],
+    ] as const) {
+      const src = sheet(ratio);
+      const r = compile(src);
+      expect(r.svg).toContain(`>1:${digits}</text>`);
+      expect(describePlan(src)).toMatchObject({
+        ok: true,
+        scale: `1:${digits}`,
+        sheet: { scale_auto: false, scale_denominator: Number(digits) },
+      });
+      if (Number(digits) < 1) {
+        expect(r.diagnostics.map((d) => d.code)).toEqual(["W_DRAWING_OVERFLOW"]);
+        expect(r.diagnostics[0]!.message).toContain(`at 1:${digits} `);
+      }
+    }
+  });
+
+  it("compares the written decimal ratio at each paper limit, including fractional excess", () => {
+    for (const [paper, ratio, max] of [
+      ["A4", "0.09:10167.93", 112977],
+      ["A0", "0.09:2539.8", 28220],
+    ] as const) {
+      expect(describePlan(sheet(ratio, paper))).toMatchObject({
+        ok: true,
+        scale: `1:${max}`,
+        sheet: { scale_denominator: max, scale_auto: false },
+      });
+      expect(compile(sheet(ratio, paper)).svg).toContain(`>1:${max}</text>`);
+      expect(compile(sheet(`1:${max}`, paper)).errors).toEqual([]);
+      for (const bad of [`1:${max + 1}`, `1:${max}.5`, `${ratio}0000001`]) {
+        const r = compile(sheet(bad, paper));
+        expect(r.diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+        expect(r.diagnostics[0]!.message).toContain(`exceeds the maximum denominator of ${max} on ${paper}`);
+        expect(r.diagnostics[0]!.message).not.toContain(" mm");
+      }
+    }
+    const huge = compile(sheet(`1:1${"0".repeat(306)}`));
+    expect(huge.diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+    expect(huge.diagnostics[0]!.message).toContain("beyond the numeric range");
+    expect(huge.diagnostics[0]!.message).not.toMatch(/0 mm|Infinity|NaN/);
+  });
+});
+
+suite("standalone annotations", () => {
+  it("counts a dimension or a valid section mark as a drawing", () => {
+    const dim = compile('plan "p" { dim (0,0)->(4000,0) }');
+    expect(dim.diagnostics).toEqual([]);
+    expect(dim.svg).toContain(">4000</text>");
+    expect(dim.scene!.nodes.filter((n) => n.layer === "dims" && n.prim.t === "line")).toHaveLength(5);
+    const section = compile('plan "p" { section A (0,0)->(4000,0) look north }');
+    expect(section.diagnostics).toEqual([]);
+    expect(section.scene!.nodes.filter((n) => n.layer === "annotations" && n.prim.t === "line")).toHaveLength(4);
+  });
+
+  it("still warns for an empty plan, unused automatic dimensions and a hidden route", () => {
+    for (const body of ["units mm", "dims auto", "route ped (0,0) (4000,0)"]) {
+      const r = compile(`plan "p" { ${body} }`);
+      expect(r.scene!.nodes).toEqual([]);
+      expect(r.diagnostics.map((d) => d.code)).toEqual(["W_EMPTY_PLAN"]);
+    }
+  });
+});
+
 suite("sheet — W_SCALE_OVERFLOW", () => {
   it("warns (and never errors) when the declared scale does not fit", () => {
     // 8 × 6 m at 1:1 needs 8 m of paper.

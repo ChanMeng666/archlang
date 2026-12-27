@@ -34,6 +34,7 @@
  */
 
 import { chromeBandDepth, GAP_F, tableBandDepth } from "./chrome-layout.js";
+import { decimalPair } from "./num-format.js";
 import { axisReach } from "./axes.js";
 import type { RenderSizes } from "./scene.js";
 import type { AutoDimsMode, Point } from "./ast.js";
@@ -518,15 +519,23 @@ export function chooseScaleDenominator(
   return { denom: AUTO_SCALE_DENOMINATORS[AUTO_SCALE_DENOMINATORS.length - 1]!, fits: false };
 }
 
-/** Parse `"1:50"` → 50. Returns null for anything that is not `<n>:<n>` with n > 0. */
-export function scaleDenominator(scale: string | undefined): number | null {
+/** Retain the decimal terms for comparing a ratio with the paper's integer limit. */
+export function readScale(scale: string | undefined) {
   if (scale === undefined) return null;
   const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(scale);
   if (!m) return null;
   const a = Number(m[1]);
   const b = Number(m[2]);
-  if (!(a > 0) || !(b > 0)) return null;
-  return b / a;
+  if (!(a > 0 && b > 0 && Number.isFinite(a) && Number.isFinite(b))) return null;
+  const [left, right] = decimalPair(a, b);
+  // An exact 1:N must measure the same as the equivalent decimal pair on every page.
+  const denom = right % left === 0n ? Number(right / left) : b / a;
+  return denom > 0 && Number.isFinite(denom) ? { left, right, denom } : null;
+}
+
+/** Parse `"1:50"` → 50. Returns null without a finite, positive scale. */
+export function scaleDenominator(scale: string | undefined): number | null {
+  return readScale(scale)?.denom ?? null;
 }
 
 /**
