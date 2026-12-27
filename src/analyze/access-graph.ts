@@ -136,6 +136,9 @@ export interface AccessGraph {
    *  total. `edges` then holds the doors and openings alone, and `rooms` is empty: which rooms a wall
    *  that came out had parted is not known, so no room is said to be reached or cut off. */
   open_runs_omitted?: "budget" | "plan-budget";
+  /** The street/path check ran out of work. Doors onto walkable ground still count as ways in,
+   *  even where barriers might shut that ground off. Water is still checked. */
+  closed_ground_omitted?: "budget";
 }
 
 /**
@@ -304,10 +307,13 @@ export function buildDoorAccessGraph(
     doors,
     balconyReader(rooms, ground.outdoors),
   );
-  return accessGraphOf(
+  const graph = accessGraphOf(
     rooms.map((r) => r.id),
     edges,
   );
+  // Reading the edges above triggers the lazy ground check only for doors that need it.
+  if (ground.closedGroundOmitted) graph.closed_ground_omitted = ground.closedGroundOmitted;
+  return graph;
 }
 
 /**

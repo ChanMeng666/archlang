@@ -25,7 +25,7 @@ import {
   isInPlaceImageTarget,
   keepSourceReplacement,
 } from "../markdown.js";
-import type { InPlaceEdit } from "../markdown.js";
+import type { ArchBlock, InPlaceEdit } from "../markdown.js";
 import { readGuarded, sha256Hex } from "./source-hash.js";
 import {
   type Args,
@@ -76,6 +76,8 @@ import {
   runPool,
   runWithInstall,
 } from "./serialize.js";
+// Bundle the Markdown plugins' pure info-string reader. No plugin or compiler dependency at runtime.
+import { levelOf } from "../../packages/markdown/src/render.js";
 import { COMBINE_MAX_LEVELS } from "./combine-levels.js";
 import { buildReviewSheet } from "./review.js";
 
@@ -927,6 +929,33 @@ export async function cmdBatch(args: Args, io: CliIo): Promise<number> {
   return exit;
 }
 
+/** The original opener carries all the flags. ArchBlock.info historically holds only the language. */
+async function renderBlock(
+  md: string,
+  b: ArchBlock,
+  format: "svg" | "png",
+  args: Args,
+  baseDir: string,
+  io: CliIo,
+): Promise<Rendered> {
+  const start = b.range[0];
+  const level = levelOf([md.slice(start, md.indexOf("\n", start))]);
+  // Match the plugins' exact spelling, including negative storeys. An impossible selection lets
+  // compile errors take precedence and never renders the lowest storey for an invalid flag.
+  const n = Number(level);
+  const valid = Number.isInteger(n) && String(n) === level;
+  const page = level === undefined ? "first" : { level: valid ? n : NaN };
+  const r = await renderArtifact(b.source, format, args, baseDir, page, undefined, io);
+  if (!r.badLevel) return r;
+  const error = !valid
+    ? "level= needs a whole storey number, for example level=2"
+    : r.levels.length
+      ? `level="${level}" is not a storey of this plan`
+      : `level="${level}" cannot be drawn because this plan has no level blocks`;
+  if (!args.json) io.stderr.write(`error: block ${b.index + 1}: ${error}\n`);
+  return { ...r, error };
+}
+
 /** Alt text for an embedded block's image link. */
 function blockAlt(index: number): string {
   return `Floor plan ${index + 1}`;
@@ -979,7 +1008,7 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
 
   for (const b of blocks) {
     const imgName = `${outBase}-${b.index + 1}.${format}`;
-    const r = await renderArtifact(b.source, format, args, baseDir, "first", undefined, io);
+    const r = await renderBlock(md, b, format, args, baseDir, io);
     if (r.error || r.bytes === undefined) {
       images.push({
         input: `block ${b.index + 1}`,
@@ -987,7 +1016,7 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
         format,
         error: r.error,
         errorCode: r.errorCode,
-        renderFailure: renderFailure(r),
+        renderFailure: r.badLevel ? "arguments" : renderFailure(r),
         diagnostics: r.diagnostics,
         source: b.source,
       });
@@ -1107,7 +1136,7 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
   // Render every block first; nothing is written until the file is checked unchanged.
   for (const b of blocks) {
     const imgAbs = resolvePath(dir, `${base}-${b.index + 1}.${format}`);
-    const r = await renderArtifact(b.source, format, args, baseDir, "first", undefined, io);
+    const r = await renderBlock(md, b, format, args, baseDir, io);
     if (r.error || r.bytes === undefined) {
       images.push({
         input: `block ${b.index + 1}`,
@@ -1115,7 +1144,7 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
         format,
         error: r.error,
         errorCode: r.errorCode,
-        renderFailure: renderFailure(r),
+        renderFailure: r.badLevel ? "arguments" : renderFailure(r),
         diagnostics: r.diagnostics,
         source: b.source,
       });

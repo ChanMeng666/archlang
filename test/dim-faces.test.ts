@@ -274,6 +274,50 @@ describe("W_DIM_OVERLAP — two hand dims drawn on top of each other", () => {
     expect(over(output), "cleared in ONE application, not left for the fixpoint").toEqual([]);
   });
 
+  it.each(["", "rotate 90", "mirror x", "rotate 270 mirror y"])(
+    "leaves every existing tier and every other proposed move clear in one application (%s)",
+    (frame) => {
+      // 9000 mm long: font 180, tier step 396. The 450s cannot move to 846 or 1242.
+      const src = `plan "Tiers" {
+        component chain() {
+          ${[400, 450, 450, 846, 1242].map((o) => `dim (0,0)->(9000,0) offset ${o}`).join("\n")}
+        }
+        level 0 { room at (0,0) size 2000x2000 }
+        level 1 { place chain() as u at (100,200) ${frame} }
+      }`;
+      expect(compile(src).errors).toEqual([]);
+      const ds = over(src);
+      expect(ds.map((d) => d.level)).toEqual([1, 1]);
+      const fixes = ds.flatMap((d) => d.fixes ?? []);
+      expect(fixes.map((f) => f.edits[0]!.newText)).toEqual(["offset 1638", "offset 2034"]);
+      for (const [i, f] of fixes.entries()) {
+        expect(ds[i]!.hints![0]).toContain(f.edits[0]!.newText);
+        const one = applyFixes(src, [f]).output;
+        expect(compile(one).errors).toEqual([]);
+        expect(over(one)).toHaveLength(1);
+      }
+      const fixed = applyFixes(src, fixes).output;
+      expect(compile(fixed).errors).toEqual([]);
+      expect(over(fixed)).toEqual([]);
+    },
+  );
+
+  it("uses the first gap on the same side and does not offer an offset past the model range", () => {
+    const draw = (...offsets: number[]) =>
+      `plan "Tiers" { ${offsets.map((o) => `dim (0,0)->(9000,0) offset ${o}`).join("\n")} }`;
+    const src = draw(-400, -450, -846, -2034);
+    const d = over(src);
+    expect(d).toHaveLength(1);
+    const out = applyFixes(src, d[0]!.fixes!).output;
+    expect(out).toContain("offset -1242");
+    expect(compile(out).errors).toEqual([]);
+    expect(over(out)).toEqual([]);
+    const end = draw(33554432, 33554432);
+    expect(compile(end).errors).toEqual([]);
+    expect(over(end)).toHaveLength(1);
+    expect(over(end)[0]).not.toHaveProperty("fixes");
+  });
+
   it("is not raised for any shipped example", () => {
     for (const name of [
       "studio.arch",

@@ -75,4 +75,6 @@ export function archMarkdownIt(md: MarkdownItLike, options: ArchMarkdownItOption
   };
 }
 
+// A custom render hook can select the same storey as the built-in renderer.
+export { levelOf } from "./render.js";
 export default archMarkdownIt;

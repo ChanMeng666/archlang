@@ -45,11 +45,12 @@ import { unchainedOpenings } from "../unchained-openings.js";
 import { fixesFrom } from "../../fix-producers.js";
 import { dimBumpFix, dimSwapFix, dimTextFix } from "../../lint-fix-producers.js";
 import { CHAIN_STEP, SHEET_MM } from "../../sheet.js";
-import { fmt2, fmt3, fmtMessage } from "../../num-format.js";
+import { fmt2, fmt3, fmtMessage, MODEL_RANGE_MM } from "../../num-format.js";
 import { textWidth } from "../../text-metrics.js";
 import type { LintContext, LintRule } from "../context.js";
 import { openingName, wallPhrase } from "../element-phrases.js";
 import { capFirst } from "../../naming.js";
+import { storeyAllowance } from "../storey-allowance.js";
 import { unfitForAll } from "../fix-for-all.js";
 
 export const dimInside: LintRule = {
@@ -216,6 +217,38 @@ export const dimOverlap: LintRule = {
     const out: Diagnostic[] = [];
     const seen = new Set<string>();
     const drawnBy = byStatement(dims);
+    // The same edit can move several bands, even across placements. Only a single-use
+    // statement can independently seek a farther tier. Shared ones retain the proof below.
+    const counts = new Map<string, number>();
+    for (const b of bands) counts.set(b.key, (counts.get(b.key) ?? 0) + 1);
+    const shared = (b: Band) => counts.get(b.key)! > 1 || ctx.building.sharedDims?.has(b.key);
+    const size = { back, fore, step };
+    const reserved: Band[] = [];
+    const search = storeyAllowance(ctx.building.planSteps);
+    // Check the rounded source edit, both on its own and with the other edits. Each retry
+    // jumps past the blocker. Charge a whole scan before building even one candidate.
+    const freeTier = (b: Band, other: Band, sign: 1 | -1): number | null => {
+      let k = tiersPast(b, other, size);
+      const off = b.dm.offset;
+      const dir = Math.sign(off);
+      while (search.take(1 + bands.length + reserved.length)) {
+        const offset = Math.round(sign * (off + dir * k * step));
+        if (Math.abs(offset) > MODEL_RANGE_MM) return null;
+        if (Math.abs(offset) <= Math.abs(off)) {
+          k++;
+          continue;
+        }
+        const now = movedBand(b, sign * offset);
+        const blocks = (a: Band) => a.key !== b.key && meet(now, a);
+        const hit = bands.find(blocks) ?? reserved.find(blocks);
+        if (!hit) {
+          reserved.push(now);
+          return offset;
+        }
+        k = Math.max(k + 1, tiersPast(b, hit, size));
+      }
+      return null;
+    };
     /** The first dimension each one is drawn over. */
     const over = new Map<RDim, Band>();
     /** The reports whose fix may bump several dimensions, held until every pair is read. */
@@ -238,7 +271,13 @@ export const dimOverlap: LintRule = {
         // the sign is 1, and `1 * x` is `x` exactly.
         const sLater = offsetSign(ctx, later.dm);
         const sOther = offsetSign(ctx, other.dm);
-        const newOffset = sLater === null ? null : retier(later, other, { back, fore, step }, sLater);
+        const newOffset =
+          sLater === null
+            ? null
+            : shared(later)
+              ? retier(later, other, size, sLater)
+              : freeTier(later, other, sLater);
+
         const d: Diagnostic = {
           severity: "warning",
           code: "W_DIM_OVERLAP",
@@ -246,7 +285,7 @@ export const dimOverlap: LintRule = {
           message: `The dimension from ${pointWords(later.dm.from)} to ${pointWords(later.dm.to)} is drawn over the one from ${pointWords(other.dm.from)} to ${pointWords(other.dm.to)} — both land in the same chain tier (\`offset ${fmt2((sLater ?? 1) * later.dm.offset)}\` and \`offset ${fmt2((sOther ?? 1) * other.dm.offset)}\`), so their lines and texts collide.`,
           hints: [
             newOffset === null
-              ? "Move one of them out a tier — a larger `offset` on one of them clears the other's line and text."
+              ? "No free tier was verified. Move the dimension to a clear margin or change its endpoints."
               : `Move one of them out a tier — \`offset ${fmt2(newOffset)}\` clears the other's line and text.`,
           ],
           // Offered only when the colliding dim was written in the diagnostic's own source, and
@@ -257,17 +296,16 @@ export const dimOverlap: LintRule = {
           ...(newOffset === null ? {} : fixesFrom(dimBumpFix(later.dm, newOffset))),
         };
         out.push(d);
-        if (d.fixes) bumps.push({ d, later, offset: newOffset! });
+        if (d.fixes && shared(later)) bumps.push({ d, later, offset: newOffset! });
       }
     }
     // One `offset` bumps every dimension the statement draws (RM9.538): right only where each of them
     // needs that same offset, and at it stands clear of every other statement's dimension and of any
     // sibling it did not meet before. Another storey's or placement's are not seen here, so a
     // statement that draws one is read too, unless nothing else can draw from it.
-    const size = { back, fore, step };
     const bumped = (b: Band, offset: number): Band | null => {
       const sign = offsetSign(ctx, b.dm);
-      return sign === null ? null : band({ ...b.dm, offset: sign * offset }, dimFont);
+      return sign === null ? null : movedBand(b, sign * offset);
     };
     const bandOf = new Map(bands.map((b) => [b.dm, b]));
     // The one offset every report of a statement asks for, `null` where they differ. Those fixes are not
@@ -294,10 +332,10 @@ export const dimOverlap: LintRule = {
       }
       return r;
     };
+    if (search.refused.has("plan-budget")) ctx.skip("plan-budget");
     for (const { d, later, offset } of bumps) {
       if (asked.get(later.key) === null) continue;
       const drawn = drawnBy.get(later.report)!;
-      if (drawn.length === 1 && later.dm._instance === undefined && (ctx.building.storeyCount ?? 1) <= 1) continue;
       const needs = (dm: RDim): boolean => {
         const other = over.get(dm);
         const sign = offsetSign(ctx, dm);
@@ -310,7 +348,8 @@ export const dimOverlap: LintRule = {
       const { siblings, others } = readOf(later.key, offset);
       const clears = (dm: RDim): boolean => {
         const own = siblings.find((m) => m.was.dm === dm)!;
-        if (others.some((b) => meet(own.now, b))) return false;
+        if (others.some((b) => meet(own.now, b)) || reserved.some((b) => b.key !== later.key && meet(own.now, b)))
+          return false;
         // Two that go the same way as far stand to each other as they did.
         return siblings.every(
           (m) =>
@@ -319,7 +358,12 @@ export const dimOverlap: LintRule = {
             meet(own.was, m.was),
         );
       };
-      if (!drawn.every(clears)) unfitForAll.set(d, "that edit would draw one of them over another dimension");
+      if (Math.abs(offset) > MODEL_RANGE_MM || !drawn.every(clears)) {
+        d.hints = ["Move these dimensions to clear margins or give them separate offsets."];
+        unfitForAll.set(d, "that edit would draw one of them over another dimension");
+      } else {
+        for (const dm of drawn) reserved.push(siblings.find((m) => m.was.dm === dm)!.now);
+      }
     }
     return out;
   },
@@ -688,6 +732,16 @@ function crossBand(t: number, sameSide: boolean, back: number, fore: number): [n
  * negating a rounded plan-space value could miss the source value by 1 mm on a tie.
  */
 function retier(later: Band, other: Band, size: { back: number; fore: number; step: number }, sign: 1 | -1): number {
+  const off = later.dm.offset;
+  return Math.round(sign * (off + Math.sign(off) * tiersPast(later, other, size) * size.step));
+}
+
+/** A bump farther out preserves the text side, line direction and measured label width. */
+function movedBand(b: Band, offset: number): Band {
+  return { ...b, mid: dimLineMid({ ...b.dm, offset }) };
+}
+
+function tiersPast(later: Band, other: Band, size: { back: number; fore: number; step: number }): number {
   const { back, fore, step } = size;
   const off = later.dm.offset;
   const dir = off > 0 ? 1 : -1;
@@ -700,8 +754,7 @@ function retier(later: Band, other: Band, size: { back: number; fore: number; st
   // (never `ceil`) so an exact multiple still lands strictly beyond, never touching. The
   // near edge is the tick reach `back` either way: the number rides the side it travels to.
   const need = dir > 0 ? hi + back - off : off - (lo - back);
-  const k = Math.max(1, Math.floor(need / step) + 1);
-  return Math.round(sign * (off + dir * k * step));
+  return Math.max(1, Math.floor(need / step) + 1);
 }
 
 /**

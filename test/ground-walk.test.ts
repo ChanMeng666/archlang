@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { describe as describePlan, lint, resolvePlan, suggestTopology } from "../src/index.js";
+import { describe as describePlan, lint, lintWithCoverage, resolvePlan, suggestTopology } from "../src/index.js";
 import { storeyGroundOf } from "../src/analyze/ground-walk.js";
 import { openGround } from "../src/lint/ground-hint.js";
 import { closedGroundWork } from "./helpers/ground-work.js";
@@ -672,6 +672,25 @@ describe("the work is counted and bounded", () => {
           (_, i) => `outdoor lawn at (${-1900 + (i % 100) * 110},${5200 + Math.floor(i / 100) * 90}) size 200x150`,
         ).join("\n  "),
     });
+  it("reports the street fallback once, on the storey that exceeded its ground budget", () => {
+    const body = (n: number) => {
+      const src = strips(n);
+      return src.slice(src.indexOf("{") + 1, src.lastIndexOf("}"));
+    };
+    const src = `plan "Yards" { level 0 { ${body(20)} } level 2 { ${body(200)} } }`;
+    const summary = describePlan(src);
+    expect(summary.ok).toBe(true);
+    expect(summary.access).not.toHaveProperty("closed_ground_omitted");
+    expect(summary.access.edges.find((e) => e.doorId === "back")?.closedGround).toBe("lawn");
+    const upper = summary.levels![1]!.access;
+    expect(upper.closed_ground_omitted).toBe("budget");
+    expect(upper.entrances).toContain("back");
+    const notes = lintWithCoverage(src).coverage!.families.flatMap((f) =>
+      (f.skipped ?? []).filter((s) => s.reason === "closed-ground-budget").map((s) => [f.family, f.status, s.levels]),
+    );
+    expect(notes).toEqual([["reachability", "partial", [2]]]);
+  });
+
   it("past the cap no ground is closed, and no more than the cap is spent", () => {
     expect(closedGroundWork(strips(20)).closed).toBe("lawn");
     // 200 stop at the side probes, 1,500 at the pair tests.

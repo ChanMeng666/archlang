@@ -216,6 +216,8 @@ export type LintSkipReason =
   /** The passages demolished walls leave open, or the key routes past them, take too many cells to search for a
    *  way around (`src/analyze/open-run-widths.ts`; RM9.543): a walk there is judged at the passage's width. */
   | "way-around-budget"
+  /** The street/path check fell back to treating walkable ground as open (RM1.3e). */
+  | "closed-ground-budget"
   /** The step-metered rules spent what one `lint()` run may over the storeys of a plan
    *  (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`): what the rule had not yet read on the storey is not
    *  judged. Each rule it stopped has an entry of its own, which names the rule's `codes`. */
@@ -330,6 +332,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "too many demolished walls on the storey to read which rooms they leave joined, so how a room is reached is not judged",
   "way-around-budget":
     "the passages demolished walls leave open are too many or too long to look for a wider way around, so a walk is judged at the width of the doors and passages on it",
+  "closed-ground-budget":
+    "too much ground geometry to check which barriers cut off the street or path, so walkable ground is treated as open",
 };
 
 /**
