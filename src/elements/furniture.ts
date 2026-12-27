@@ -41,7 +41,7 @@ import { clipHalfPlane, pointInPolygon } from "../geometry/polygon.js";
 import { FIXTURE_CATEGORIES, fixtureGlyph } from "./fixtures-glyphs.js";
 import { noteDimension, noteSnap } from "../ir/silent-accepts.js";
 import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
-import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
+import { noteIdUse, notingIds, numericSpan, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec, orientationMatters } from "../fixtures-catalog.js";
@@ -223,13 +223,13 @@ export const furniture: ElementDef = {
         word: "size",
         rank: 1,
         read(keep) {
-          ctx.next();
+          const keyword = ctx.next();
           const sizeStart = ctx.peek().start;
           const dimSpan = ctx.isType("dimension") ? { start: sizeStart, end: ctx.peek().end } : undefined;
           const v = ctx.parseDimensions();
           if (!keep) return;
           size = v;
-          sizeSpan = dimSpan;
+          sizeSpan = dimSpan && numericSpan(keyword, dimSpan);
           sizeValueSpan = ctx.spanFrom(sizeStart);
           sizeEnd = sizeValueSpan.end;
         },

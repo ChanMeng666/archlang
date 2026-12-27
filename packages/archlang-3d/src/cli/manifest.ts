@@ -241,6 +241,7 @@ export const DIAGNOSTIC_CODES = [
   "W3D_FLOOR_OVERLAP",
   "W3D_TERRAIN_TOO_LARGE",
   "W3D_TERRAIN_INCOMPLETE",
+  "W3D_GLB_PRECISION",
 ] as const;
 
 export function buildManifest() {

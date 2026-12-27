@@ -238,6 +238,90 @@ suite("W_STAIR_NO_LANDING", () => {
     `The stair in the middle of the plan has no landing at its foot: the floor ends ${mm} mm past the bottom step, where a landing as long as the flight is wide needs 1000 mm (${1000 - mm} mm short).`;
   const landing = (src: string) => describePlan(src, { facts: ["clearances"] }).clearances!.stairs![0]!.landings[0];
 
+  const passage = (second: string, connector = "opening", width = 1400) => `plan "Passage" {
+  room id=a at (100,100) size 4000x4700
+  room id=b ${second} size 4000x3200
+  wall id=w partition thickness 100 { (100,4850) (4100,4850) }
+  ${connector} at (2100,4850) width ${width} wall w
+  stair at (1600,1100) size 1000x3000 dir up
+}`;
+
+  it("continues the floor through a cased opening between rooms drawn to either face or to the centreline", () => {
+    const faces = passage("at (100,4900)");
+    const centre = passage("at (100,4850)").replace("x4700", "x4750");
+    for (const src of [faces, centre, passage("below a gap 100"), passage("below a gap 100", "opening", 500)]) {
+      expect(landing(src)).toEqual({ end: "foot", need_mm: 1000, clear_mm: 1000, by: null });
+      expect(of(src, "W_STAIR_NO_LANDING")).toEqual([]);
+    }
+  });
+
+  it("counts only the clear width and wall thickness, leaving closed leaves solid", () => {
+    // The step is at 4100. The two faces are 700 and 800 mm away.
+    const gap = passage("below a gap 101");
+    expect(landing(gap)).toMatchObject({ clear_mm: 800, by: { kind: "no-floor" } });
+    expect(of(gap, "W_STAIR_NO_LANDING")[0]!.message).toContain("200 mm short");
+    for (const src of [passage("below a gap 100", "opening", 499), passage("at (100,4900)", "door")]) {
+      expect(landing(src)).toMatchObject({ clear_mm: 700, by: { kind: "wall", id: "w" } });
+      expect(of(src, "W_STAIR_NO_LANDING")[0]!.message).toContain("300 mm short");
+    }
+  });
+
+  it("uses the actual jambs and faces on a sloping partition", () => {
+    // A 3:4 slope puts the faces of this 120 mm wall 75 mm each side vertically.
+    const src = `plan "Oblique" {
+  room polygon (100,100) (4100,100) (4100,6275) (100,3275)
+  room polygon (100,3425) (4100,6425) (4100,8100) (100,8100)
+  wall id=w partition thickness 120 { (100,3350) (4100,6350) }
+  opening at (2100,4850) width 1400 wall w
+  stair at (1600,1100) size 1000x3000 dir up
+}`;
+    expect(landing(src)?.clear_mm).toBe(1000);
+    expect(of(src, "W_STAIR_NO_LANDING")).toEqual([]);
+    expect(landing(src.replace("width 1400", "width 600"))?.by).toMatchObject({ kind: "wall" });
+  });
+
+  it("still declines a curved wall even at a cased opening", () => {
+    const src = passage("at (100,4900)")
+      .replace("(100,4850) (4100,4850)", "(100,5050) arc (4100,5050) radius 10100 cw")
+      .replace("opening at (2100,4850) width 1400 wall w", "opening on w at 50% width 1400");
+    expect(landing(src)?.clear_mm).toBeNull();
+    expect(of(src, "W_STAIR_NO_LANDING")).toEqual([]);
+    const stairs = lintCoverage(src)!.families.find((f) => f.family === "stairs")!;
+    expect(stairs.skipped?.map((s) => s.reason)).toContain("curved-landing-wall");
+  });
+
+  it("measures joined rooms, stopping at the first gap even if there is floor at the midpoint", () => {
+    const floor = (extra: string) => `plan "Floor" {
+  room at (0,0) size 4000x4400 label "厅"
+  stair at (1000,1000) size 1000x3000 dir up
+  ${extra}
+}`;
+    const rooms = (y: number) =>
+      floor(`room at (0,${y}) size 1500x1000 label "厅"
+  room at (1500,${y}) size 2500x1000 label ""`);
+    const deck = floor("outdoor deck at (1000,4400) size 1000x600");
+    for (const src of [rooms(4400), deck]) {
+      expect(landing(src)).toEqual({ end: "foot", need_mm: 1000, clear_mm: 1000, by: null });
+      expect(of(src, "W_STAIR_NO_LANDING")).toEqual([]);
+    }
+    for (const src of [rooms(4401), floor("outdoor water at (1000,4000) size 1000x1000")]) {
+      expect(landing(src)).toEqual({ end: "foot", need_mm: 1000, clear_mm: 400, by: { kind: "no-floor" } });
+      expect(of(src, "W_STAIR_NO_LANDING").map((d) => d.message)).toEqual([
+        expect.stringContaining("the floor ends 400 mm past the bottom step"),
+      ]);
+    }
+  });
+
+  it("reads a notch in the room ring inside the band even where the centreline continues", () => {
+    const src = `plan "Notch" {
+  room polygon (0,0) (4000,0) (4000,5000) (1700,5000) (1700,4600) (1600,4600) (1600,5000) (0,5000)
+  stair at (1000,1000) size 1000x3000 dir up
+}`;
+    expect(landing(src)?.clear_mm).toBe(600);
+    expect(of(src, "W_STAIR_NO_LANDING")[0]!.message).toContain("400 mm short");
+    expect(landing(src.replaceAll("4600", "4800"))?.clear_mm).toBe(800);
+  });
+
   it("walkable outdoor ground beyond the foot is floor; water is not, and the topmost surface decides", () => {
     const paving = "  outdoor paving at (3300,2400) size 1400x1500\n";
     const water = "  outdoor water at (3300,2400) size 1400x1500\n";
@@ -258,7 +342,7 @@ suite("W_STAIR_NO_LANDING", () => {
     const strip = (deep: number) => outside(`  outdoor paving at (3300,2400) size 1400x${deep}\n`);
     expect(of(strip(600), "W_STAIR_NO_LANDING").map((d) => d.message)).toEqual([ends(600)]);
     expect(landing(strip(600))).toEqual({ end: "foot", need_mm: 1000, clear_mm: 600, by: { kind: "no-floor" } });
-    // Shallower than half the landing: the centreline point a room is read at is off it too.
+    // Shallower than half the landing, still measured from the step.
     expect(of(strip(300), "W_STAIR_NO_LANDING").map((d) => d.message)).toEqual([ends(300)]);
     // Water drawn over the paving 600 mm out cuts it there.
     expect(
@@ -267,7 +351,7 @@ suite("W_STAIR_NO_LANDING", () => {
         "W_STAIR_NO_LANDING",
       ).map((d) => d.message),
     ).toEqual([ends(600)]);
-    // A 100 mm path down the flight's centreline, a 20 × 20 tile on the point a room is read at, and
+    // A 100 mm path down the flight's centreline, a 20 × 20 tile at the midpoint, and
     // paving that begins 400 mm past the step: none is a floor at the step.
     for (const ground of [
       "  outdoor paving at (3950,2400) size 100x1500\n",
@@ -442,6 +526,56 @@ suite("W_STAIR_SIDE_ENTRY", () => {
 });
 
 suite("W_STAIR_HEAD_VOID", () => {
+  // The foot on level 0 starts on the same edge where the lower flight arrives.
+  // Its middle half misses the 150 mm strip at the side of the arrival square.
+  const shared = (axis: "x" | "y", lower = 1200, upper = 1200, shift = 0, hole = true) => {
+    const xy = (x: number, y: number, separator = ",") =>
+      axis === "y" ? `${x}${separator}${y}` : `${y}${separator}${x}`;
+    const size = xy(1200, 3000, "x");
+    return `plan "Return" {
+  component a() { stair id=s at (0,0) size ${size} dir up width ${lower} }
+  component b() { stair id=s at (0,0) size ${size} dir up width ${upper} }
+  component c() { stair id=s at (0,0) size ${size} dir down width ${upper} }
+  level -1 { place a() as m at (${xy(1000, 2000 + shift)}) }
+  level 0 {
+    place b() as m at (${xy(1000, 5000)}) mirror ${axis}
+    void at (${xy(1000, 2000)}) size ${size}
+    ${hole ? `void at (1000,1000) size ${xy(150, 800, "x")}` : ""}
+  }
+  level 1 { place c() as m at (${xy(1000, 5000)}) mirror ${axis} }
+}`;
+  };
+
+  it.each(["x", "y"] as const)("checks a shared head mirrored on %s without duplicating the clearance", (axis) => {
+    const readings = (src: string) => {
+      const d = describePlan(src, { facts: ["clearances"] });
+      expect(d.ok).toBe(true);
+      return d.levels![1]!.clearances!.stairs![0]!.landings;
+    };
+    const foot = { end: "foot", need_mm: 1200, clear_mm: 1200, by: null };
+    const exact = shared(axis);
+    expect(readings(exact)).toEqual([foot]);
+    expect(of(exact, "W_STAIR_HEAD_VOID").map((d) => d.message)).toEqual([
+      expect.stringContaining("on level 0: the floor ends 200 mm past the top step"),
+    ]);
+    const shifted = shared(axis, 1200, 1200, 1);
+    expect(readings(shifted)).toEqual([foot, { ...foot, end: "head" }]);
+    expect(of(shifted, "W_STAIR_HEAD_VOID")).toHaveLength(1);
+    const clear = shared(axis, 1200, 1200, 0, false);
+    expect(readings(clear)).toEqual([foot]);
+    expect(of(clear, "W_STAIR_HEAD_VOID")).toEqual([]);
+  });
+
+  it("uses the incoming width for both axes of the head square", () => {
+    const wide = shared("y", 1200, 800);
+    expect(of(wide, "W_STAIR_HEAD_VOID").map((d) => d.hints?.[0])).toEqual([
+      expect.stringContaining("1200 × 1200 mm landing"),
+    ]);
+    const narrow = shared("y", 800, 1200);
+    expect(describePlan(narrow).ok).toBe(true);
+    expect(of(narrow, "W_STAIR_HEAD_VOID")).toEqual([]);
+  });
+
   it("a void on the landing beyond the head, not the stairwell itself", () => {
     const lower = "    stair id=st at (1000,1500) size 1000x3000 dir up";
     const upper = (v: string) => `    stair id=st at (1000,1500) size 1000x3000 dir down\n    ${v}`;
@@ -722,6 +856,25 @@ suite("the counted work", () => {
     const sawtooth = `  outdoor paving polygon (0,90000) (1000,90000) ${saw}`;
     expect(refusedAtBudget(1, onPaving, 1998, { count: 999 })).toBe(false);
     expect(refusedAtBudget(1, onPaving, 1998, { count: 999, first: sawtooth })).toBe(true);
+  });
+
+  it("charges the edges of a room crossing the landing before measuring the band", () => {
+    // The near boundary oscillates between 600 and 620 mm past the step.
+    // At 28 points, 29 edges enter the band and two others cross its depths.
+    const plan = (count: number) => {
+      const saw = Array.from({ length: count }, (_, i) => `(${1740 - 14 * i},${4600 + (i % 2) * 20})`).join(" ");
+      return `plan "Floor" {
+  room polygon (0,0) (4000,0) (4000,4600) ${saw} (0,4600)
+  stair at (1000,1000) size 1000x3000 dir up
+}`;
+    };
+    const reasons = (src: string) =>
+      lintCoverage(src)!
+        .families.find((f) => f.family === "stairs")!
+        .skipped?.map((s) => s.reason) ?? [];
+    expect(reasons(plan(28))).not.toContain("stair-budget");
+    expect(of(plan(28), "W_STAIR_NO_LANDING")[0]!.message).toContain("the floor ends 600 mm");
+    expect(reasons(plan(29))).toContain("stair-budget");
   });
 
   it("an interior stair is judged whatever ground lies round the building (the 2026-11-29 review's 37-gon lawn)", () => {

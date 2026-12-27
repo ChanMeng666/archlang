@@ -118,6 +118,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `arch fmt` preserves a blank line between standalone comments and before the following statement, including above the plan header. Consecutive blank lines there become one.
 - Plan JSON now explains that a zero or non-finite scale on paper triggers automatic fitting on import.
 - In the repository only: the window examples measure both DXF glazing lines and the wall gap separately. The projecting sill no longer inflates the width.
+- `batch --error-svg` still writes the error card but reports the broken input and exits 2. `compile --from-json --error-svg` can draw a card for invalid Plan JSON. PNG cards, streamed previews and PNG/PDF batches report missing glyphs. Separate storey exports identify the affected levels and oversized PNG exports suggest a width for the whole set.
+- `watch` rejects unknown formats and conflicting JSON streams before watching, and `--quiet` hides its banner. Rendering commands reject JSON and drawing output sharing stdout, including `/dev/stdout` and `/dev/fd/1`. Installer output and the `md -o -` summary go to stderr. Markdown image links escape spaces, parentheses and URL fragments in file names.
+- In the 3D preview, a void flush with a nonrectangular slab or finish keeps the surface and records the skipped cut. Crossing voids are reported and outside contact alone is ignored. Short windows leave glass between the rails, and the first of two overlapping roof windows takes the opening. Rectangular floors lift only above 100 mm² of overlap, with each warning giving the actual height difference.
+- GLB export tries local origins when single precision would flatten or reverse a face. All nodes except furniture share an origin across storeys. If every candidate loses faces, the exporter keeps the result with the fewest losses. `archlang3d build` warns with the count and `--strict` refuses the export. Large integer storey numbers use decimal digits in node keys and group names (RM9.644).
+- The error catalogue shows working import and door repairs. The CLI reference lists each command's `-f` choices and states that `batch` defaults to SVG regardless of the output directory name. The guides clarify overall dimensions, overlapping room areas, opening heights and zone subtotals.
+- Arc radius fixes preserve wall and room endpoint expressions. Curved walls now check the outer face
+  against the modelling limit. Window head fixes require space above the sill, and a rejected head
+  no longer triggers a wall-height error based on its fallback. Room alignment suggestions respect the
+  placement direction. Floor board errors now name the 33,554,432 mm maximum for width, length and joint.
+- Plan JSON preserves explicit zero turns and rooms named `__proto__`. A default mirror depth
+  snapped to zero against a wall or room edge now compiles on return. Export reports openings
+  that gain a host and explicit zones reopened under a placement name. Unknown room types such
+  as `constructor` now give no uses.
+- `ast --json` includes written settings such as height, clear height and schedules, with their
+  recorded spans. `describe().instances` lists outer placements before their children even when
+  the outer component draws nothing directly. It also lists placements that draw nothing at all,
+  such as `place b() as e at (0,0)` for `component b() {}` (RM9.648).
+- The VS Code language server now finds definitions and applies renames on the right lines in CR-only files. Completing a room name keeps its edge in `against bay.top` and `door on bay.top`. With lint enabled, quick fixes include suggestions such as adding `uses wc` for “Powder”. The server also advertises `refactor.rewrite` and keeps point diagnostics within their line.
+- Stair landings now measure continuous floor from the step across adjoining rooms and cased openings
+  in straight walls. Circular rooms use their true boundary. A shared landing keeps one clearance row
+  while `W_STAIR_HEAD_VOID` checks the width of the flight arriving from below.
+  `W_STAIR_PAST_ROOF` checks the whole polygonal opening over the stair against the roof's floor line.
+  A distant part of the opening outside the roof no longer hides the headroom reading.
+- When neither pocket fits, `W_POCKET_RUN` gives both shortfalls. It suggests reversing a single leaf
+  only when the opposite run is long enough.
 - Equal areas round alike on room and outdoor labels. A room with no wall deduction
   at exactly 9.45 m² reads 9.5 regardless of its proportions. A 9.075 m² room
   reads 9.08 in the schedule, `describe`, Plan JSON and quantities.

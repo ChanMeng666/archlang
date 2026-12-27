@@ -44,16 +44,9 @@ import type { RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import type { RBoards, RelConstraint, RRoom } from "../ir.js";
 import { chargeSteps, closest } from "../expr.js";
 import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
-import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
+import { noteIdUse, numericEdit, numericSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { type ClearEdge, type ClearInput, recordClearInput, refuseClear, SHARED_EDGE } from "../room-clear.js";
-import {
-  ARC_STEP_DEG,
-  type Arc,
-  arcExtremes,
-  arcFromChord,
-  minArcRadius,
-  smallestSpanningRadius,
-} from "../geometry/arc.js";
+import { ARC_STEP_DEG, type Arc, arcExtremes, arcFromChord } from "../geometry/arc.js";
 import { type EdgeLoop, loopBBox } from "../geometry/band.js";
 import { toPathLoop } from "../geometry/joinery.js";
 import {
@@ -64,7 +57,7 @@ import {
   roomRing,
 } from "../geometry/room-ring.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
-import { readArcClause } from "./wall.js";
+import { arcRadiusAdvice, readArcClause } from "./wall.js";
 import {
   effectiveVertices,
   pointInPolygon,
@@ -434,10 +427,10 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
         return node.clear === undefined;
       },
       read(keep) {
-        ctx.next();
+        const keyword = ctx.next();
         const sizeStart = ctx.peek().start;
         const size = ctx.parseDimensions();
-        const sizeSpan = ctx.spanFrom(sizeStart);
+        const sizeSpan = numericSpan(keyword, ctx.spanFrom(sizeStart));
         if (!keep) return;
         node.size = size;
         node.sizeSpan = sizeSpan;
@@ -697,16 +690,19 @@ function boardsOf(b: FloorBoards, ctx: ResolveCtx): RBoards | undefined {
     ctx.diag({
       severity: "error",
       code: "E_FLOOR_BOARDS",
-      message: `Floor boards: ${what} is ${fmtMessage(value)}`,
+      message: `Floor boards: ${what} is ${value > MODEL_RANGE_MM ? fmtOutOfRange(value) : fmtMessage(value)}`,
       span,
     });
     return undefined;
   };
   const limit = MODEL_RANGE_MM;
-  if (!(width > 0 && width <= limit)) return bad("the board width, which must be positive,", width, b.sizeSpan);
-  if (!(length > 0 && length <= limit)) return bad("the board length, which must be positive,", length, b.sizeSpan);
-  if (!(joint >= 0 && joint <= limit))
-    return bad("the joint, which must be zero or more,", joint, b.jointSpan ?? b.sizeSpan);
+  if (!(width > 0)) return bad("the board width, which must be positive,", width, b.sizeSpan);
+  if (width > limit) return bad(`the board width, which must be at most ${fmt3(limit)} mm,`, width, b.sizeSpan);
+  if (!(length > 0)) return bad("the board length, which must be positive,", length, b.sizeSpan);
+  if (length > limit) return bad(`the board length, which must be at most ${fmt3(limit)} mm,`, length, b.sizeSpan);
+  if (!(joint >= 0)) return bad("the joint, which must be zero or more,", joint, b.jointSpan ?? b.sizeSpan);
+  if (joint > limit)
+    return bad(`the joint, which must be at most ${fmt3(limit)} mm,`, joint, b.jointSpan ?? b.sizeSpan);
   if (!Number.isFinite(along))
     return bad("the direction, which must be a finite angle,", along, b.alongSpan ?? b.sizeSpan);
   // A pitch the SVG's two or the DXF's four decimals print as 0 draws no field.
@@ -932,7 +928,8 @@ export const room: ElementDef = {
     // than reimplemented; it declines beyond a small edit distance, and the fix declines
     // with it (see `roomAlignFix`).
     if (rel.alignBad) {
-      const hint = closest(rel.alignBad.word, [...REL_ALIGNS]);
+      const guess = closest(rel.alignBad.word, [...REL_ALIGNS]) as RelAlign | null;
+      const hint = guess === null ? null : (relAlignCounterpart(rel.dir, guess) ?? guess);
       ctx.diag({
         severity: "error",
         message:
@@ -1334,7 +1331,8 @@ function resolveRingArcs(
     const a = ring[k]!;
     const b = ring[(k + 1) % m]!;
     const spec = specs[k];
-    const solved = spec ? solveRingArc(spec, a, b, [n.polygon![k]!, n.polygon![(k + 1) % m]!], id, n, ctx) : null;
+    // A closing arc still owns the last written point, even if this instance snaps it onto the first.
+    const solved = spec ? solveRingArc(spec, a, b, [n.polygon![k]!, n.polygon![k + 1]!], id, n, ctx) : null;
     const arc = solved && spec && sagWithin(solved, spec, id, n, ctx) ? solved : null;
     if (arc) any = true;
     edges.push(arc ? { t: "arc", arc } : { t: "line", a, b });
@@ -1386,18 +1384,12 @@ function sagWithin(arc: Arc, spec: WallArcNode, id: string, n: RoomNode, ctx: Re
   return false;
 }
 
-/**
- * One ring `arc` clause solved through `arcFromChord` (as a wall's, `resolveArcs` in `./wall.ts`),
- * or `null` after `E_ROOM_ARC_RADIUS`: no circle of the radius passes through both vertices. The
- * fix writes the smallest radius that passes the same predicate once printed, re-parsed and
- * snapped, for the end point as printed, so applying it always clears the error; `chord` is the two
- * vertices as written.
- */
+/** A ring arc uses the same radius check and repair as a wall. */
 function solveRingArc(
   spec: WallArcNode,
   a: Point,
   b: Point,
-  chord: readonly [ExprPoint, ExprPoint],
+  [from, to]: readonly [ExprPoint, ExprPoint],
   id: string,
   n: RoomNode,
   ctx: ResolveCtx,
@@ -1406,35 +1398,21 @@ function solveRingArc(
   const r = ctx.snap(rv) || rv;
   const arc = arcFromChord(a, b, r, spec.dir ?? "ccw", spec.major === true);
   if (arc) return arc;
-  const half = minArcRadius(a, b);
-  const bFixed = ctx.snapPt({ x: Number(fmt3(b.x)), y: Number(fmt3(b.y)) });
-  const printed = (v: number): number => {
-    const p = Number(fmt3(v));
-    return ctx.snap(p) || p;
-  };
-  const min = half > 0 ? smallestSpanningRadius(a, bFixed, ctx.grid >= 0.001 ? ctx.grid : 0.001, printed) : 0;
+  const { problem, hint, min, span } = arcRadiusAdvice(a, b, r, spec, ctx);
   ctx.diag({
     severity: "error",
-    message:
-      r > 0
-        ? `Room "${id}" has an arc edge of radius ${fmt3(r)} spanning a ${fmt3(half * 2)} mm chord — no circle of that radius passes through both vertices (the minimum is ${fmt3(min)})`
-        : `Room "${id}" has an arc edge with a non-positive radius`,
+    message: `Room "${id}" has an arc edge ${problem}`,
     code: "E_ROOM_ARC_RADIUS",
     span: spec.span ?? n.span,
-    hints: [`The radius must be at least half the chord: ${fmt3(min)}.`],
-    ...(spec.span && min > 0 && ownStatement(ctx, [spec.radius, ...chord.flatMap((p) => [p.x, p.y])])
+    hints: [hint],
+    ...(span && min && ownStatement(ctx, [spec.radius, from.x, from.y, to.x, to.y])
       ? {
           fixes: [
             {
-              title: `use the minimum radius ${fmt3(min)}`,
+              title: `use the minimum radius ${min}`,
               applicability: "machine-applicable" as const,
               fixId: "arc-radius-min",
-              edits: [
-                {
-                  span: spec.span,
-                  newText: `arc (${fmt3(b.x)}, ${fmt3(b.y)}) radius ${fmt3(min)}${spec.dir ? ` ${spec.dir}` : ""}${spec.major ? " major" : ""}`,
-                },
-              ],
+              edits: [numericEdit(span, min)],
             },
           ],
         }

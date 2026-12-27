@@ -141,3 +141,48 @@ describe("unionRing: the outline of a void's cells", () => {
     expect(unionRing(frame)).toBeNull();
   });
 });
+
+describe("a rectangular void near the edge of an L (RM9.644)", () => {
+  it("still removes the entire rectangular slab when the two outlines coincide", () => {
+    const mesh = meshOf(`plan "Square" {
+      wall exterior thickness 200 { (0,0) (2000,0) (4000,0) (4000,4000) (0,4000) close }
+      void id=v at (-100,-100) size 4200x4200
+    }`);
+    expect(mesh.nodes.map((n) => n.key)).toEqual(["L1/roof:roof", "L1/wall:exterior_1"]);
+    expect(mesh.assumptions.filter((a) => a.rule === "void-not-cut-non-rect" || a.field === "shells_dropped")).toEqual(
+      [],
+    );
+  });
+
+  it("keeps a flush slab and finish on every side and cuts both 1 mm inside", () => {
+    for (const [x, y, dx, dy] of [
+      [500, -100, 0, 1],
+      [3100, 500, -1, 0],
+      [500, 3100, 0, -1],
+      [-100, 500, 1, 0],
+    ] as const) {
+      for (const inset of [0, 1]) {
+        const mesh = meshOf(`plan "L" {
+          wall exterior thickness 200 { (0,0) (4000,0) (4000,2000) (2000,2000) (2000,4000) (0,4000) close }
+          room id=r polygon (-100,-100) (4100,-100) (4100,2100) (2100,2100) (2100,4100) (-100,4100) label ""
+          void id=v at (${x + dx * inset},${y + dy * inset}) size 1000x1000
+        }`);
+        for (const key of ["L1/slab:slab", "L1/floor:r"])
+          expect(planAreaMm2(mesh, key)).toBe(4200 ** 2 - 2000 ** 2 - inset * 1000 ** 2);
+        expect(mesh.assumptions.filter((a) => a.field === "shells_dropped")).toEqual([]);
+        expect(mesh.assumptions.filter((a) => a.rule === "void-not-cut-non-rect")).toEqual(
+          inset
+            ? []
+            : ["slab", "floor:r"].map((value) => ({
+                kind: "void",
+                id: "v",
+                field: "cut",
+                value,
+                provenance: "default",
+                rule: "void-not-cut-non-rect",
+              })),
+        );
+      }
+    }
+  });
+});

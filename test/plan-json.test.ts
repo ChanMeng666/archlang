@@ -8,6 +8,9 @@ import {
   planToJson,
   planJsonToArch,
   astToJson,
+  lint,
+  parse,
+  type PlanNode,
   compile,
   describe as describePlan,
   roomTypeForUses,
@@ -840,5 +843,132 @@ describe("plan-json — 6.3: a frame's reflection reaches doors and dimensions",
     expect(k.verticals!.map((v) => Object.keys(v))).toEqual([["kind", "id", "dir", "footprint"]]);
     expect(k.verticals![0]).toMatchObject({ kind: "stair", id: "a.st", dir: "up" });
     expect(JSON.stringify(k.verticals)).not.toMatch(/tail|mirror/);
+  });
+});
+
+describe("wire keys and parsed plan settings (RM9.648)", () => {
+  it("serializes __proto__ as a room key, with and without neighbours", () => {
+    for (const connected of [true, false]) {
+      const src = `plan "p" {
+        wall id=w partition thickness 100 { (4000,0) (4000,3000) }
+        room id=__proto__ at (0,0) size 4000x3000
+        room id=b at (4000,0) size 3000x3000
+        room id=alone at (9000,0) size 3000x3000
+        ${connected ? "door id=d at (4000,1500) width 900" : ""}
+      }`;
+      const out = planToJson(src);
+      expect(out.diagnostics).toEqual([]);
+      const wire = JSON.stringify(out.json);
+      const graph = connected
+        ? '{"__proto__":["b"],"b":["__proto__"],"alone":[]}'
+        : '{"__proto__":[],"b":[],"alone":[]}';
+      expect(wire).toContain(`"input_graph":${graph}`);
+      expect(JSON.stringify(describePlan(src).input_graph)).toBe(graph);
+      const back = planFromJson(JSON.parse(wire));
+      expect(back.diagnostics).toEqual([]);
+      expect(compile(src).svg).toBeTruthy();
+      expect(compile(back.source!).svg).toBe(compile(src).svg);
+      expect(describePlan(back.source!)).toEqual(describePlan(src));
+      const messages = (s: string) => lint(s).map(({ span: _span, ...d }) => d);
+      expect(messages(back.source!)).toEqual(messages(src));
+    }
+  });
+
+  it("keeps the inspection bytes of a plan with no settings", () => {
+    const doc = astToJson(parse('plan "p" {}').plan!);
+    expect(JSON.stringify(doc)).toBe(
+      '{"kind":"plan","name":"p","units":"mm","grid":0,"north":"up","components":[],"imports":[],"body":[],"bodyStart":10}',
+    );
+  });
+
+  it("covers every parsed setting and its spans, including mutually exclusive headers", () => {
+    // A new PlanNode key must either be covered here or identified as internal,
+    // synthetic, trivia, or part of the basic projection checked above.
+    type Setting = Exclude<
+      keyof PlanNode,
+      | "slab"
+      | "slabSpan"
+      | "_storey"
+      | "comments"
+      | "imperial"
+      | "unitMeant"
+      | "headerSpan"
+      | "name"
+      | "units"
+      | "grid"
+      | "components"
+      | "imports"
+      | "body"
+      | "bodyStart"
+    >;
+    const settings: Record<Setting, string> = {
+      paper: "paper A3 portrait",
+      paperSpan: "paper A3 portrait",
+      scale: "scale 1:50",
+      scaleSpan: "scale 1:50",
+      north: "north up hidden",
+      northSpan: "north up hidden",
+      hide: "north up hidden",
+      height: "height 2700",
+      heightSpan: "height 2700",
+      clear: "height 2700 clear 2400",
+      clearSpan: "height 2700 clear 2400",
+      site: "site { street east }",
+      siteWithoutStreet: "site { hemisphere north }",
+      datum: "datum level 1 level 1 { room at (0,0) size 4000x3000 }",
+      autoDims: "dims auto rooms",
+      axes: "axes { x at 0, 4000 }",
+      schedule: "schedule rooms",
+      scheduleNet: "schedule rooms net",
+      openingSchedule: "schedule openings",
+      openingScheduleSizes: "schedule openings sizes",
+      outdoorSchedule: "schedule outdoor",
+      fixtureSchedule: "schedule fixtures",
+      legend: "legend",
+      legendAll: "legend all",
+      showRoutes: "show route ped",
+      notes: 'notes "图"',
+      sheetText: 'sheet text { level "层" }',
+      title: 'title { project "Town" }',
+      accTitle: 'accTitle ""',
+      accDescr: 'accDescr "Home"',
+      theme: "theme { lineWeight: 2 }",
+      lineWeightSpan: "theme { lineWeight: 2 }",
+      themeBase: "theme custom {}",
+      themeBaseSpan: "theme custom {}",
+      themeFrom: 'theme from "#123456"',
+      styles: 'style room { fill: "#ff00ff" }',
+    };
+    for (const [key, clause] of Object.entries(settings)) {
+      const { plan, diagnostics } = parse(`plan "图" { ${clause} }`);
+      expect(diagnostics, key).toEqual([]);
+      const value = plan![key as Setting];
+      expect(value, key).toBeDefined();
+      expect(astToJson(plan!), key).toHaveProperty(key, value);
+    }
+  });
+
+  it("keeps height, clear and schedule together in the AST while Plan JSON reports its losses", () => {
+    const src = 'plan "p" { height 2700 clear 2400 schedule rooms room id=r at (0,0) size 4000x3000 }';
+    const { plan, diagnostics } = parse(src);
+    expect(diagnostics).toEqual([]);
+    const { height, heightSpan, clear, clearSpan, schedule } = plan!;
+    expect(astToJson(plan!)).toMatchObject({ height, heightSpan, clear, clearSpan, schedule });
+    const out = planToJson(src);
+    expect(out.dropped).toEqual([
+      { clause: "clear height", count: 1, text: "clear 2400" },
+      { clause: "schedule rooms", count: 1 },
+    ]);
+    const back = planFromJson(out.json);
+    expect(back.diagnostics).toEqual([]);
+    expect(compile(back.source!).svg).toBeTruthy();
+    expect(compile(back.source!).svg).not.toBe(compile(src).svg);
+    const before = describePlan(src);
+    const after = describePlan(back.source!);
+    expect(before.heights?.clear_height).toBe(2400);
+    expect(before.schedule).toBeDefined();
+    expect(after.heights).toEqual({ storey_height: 2700, elevation: 0, walls: [] });
+    expect(after.schedule).toBeUndefined();
+    expect(lint(back.source!).map((d) => d.code)).toEqual(lint(src).map((d) => d.code));
   });
 });

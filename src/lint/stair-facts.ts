@@ -12,14 +12,16 @@
  */
 
 import type { Point } from "../ast.js";
-import { pointInRoomBox } from "../analyze.js";
 import { outdoorsOf } from "../analyze/access-graph.js";
 import { oppositeSide, type Side } from "../algebra/d4.js";
 import { groundWalkable, outdoorRing } from "../elements/outdoor.js";
 import { normal, rectCorners, sub, unit, type WallSegment } from "../geometry.js";
-import { VERTEX_EPS, rectRing } from "../geometry/polygon.js";
+import { type Arc, arcContainsRay } from "../geometry/arc.js";
+import { circleCircle, lineCircleParams } from "../geometry/intersect.js";
+import { VERTEX_EPS, polygonEdges, rectRing } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
-import type { ROpening, ROutdoor, RStair, RStairPiece, RVoid } from "../ir.js";
+import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
+import type { ROutdoor, RRoom, RStair, RStairPiece, RVoid } from "../ir.js";
 import {
   boardedFlight,
   flightEnd,
@@ -50,7 +52,7 @@ export const NON_DWELLING_LANDING_MM = 1200;
 /**
  * The most counted work the stair rules spend on one storey before they decline it (`stair-budget`
  * coverage skip), charged BEFORE the work: one unit per (landing, wall piece / opening / void / room /
- * outdoor surface) the landing measure reads, one per ring edge near a landing off every room and
+ * outdoor surface) the landing measure reads, another for each threshold, one per nearby floor edge and
  * {@link groundWork} for measuring the ground it stands on, and one per (door, stair) and per (door or opening, stair) pair the swing and
  * side-entry rules compare. A count, never a time. The busiest shipped plan spends a few hundred;
  * three hundred stairs, doors and walls on one storey about two hundred thousand.
@@ -78,6 +80,8 @@ export interface Landing {
   rect: BBox;
   /** That flight's width. */
   width: number;
+  /** Width to check for a void at a head that shares this foot. Keep the foot as the clearance row. */
+  arrivalWidth?: number;
   /** On a `turn`, the leg read ({@link turnLegs}). */
   turn?: TurnLeg;
 }
@@ -156,7 +160,11 @@ function landingsOf(v: RStair, ctx: LintContext): { landings: Landing[]; headUnr
   const { flight, edge: head } = flightEnd(below, true);
   const rect = rectOf(flight);
   const same = head === tail && rect.x === own.x && rect.y === own.y && rect.w === own.w && rect.h === own.h;
-  if (same) return { landings, headUnread: false };
+  if (same) {
+    // Keep one clearance row, but the head still needs the full landing clear of voids.
+    if (v.dir === "up") landings[0]!.arrivalWidth = below.width;
+    return { landings, headUnread: false };
+  }
   if (block && !sameBlock(v, below)) return { landings, headUnread: true };
   landings.push({ end: "head", edge: head, rect, width: below.width });
   return { landings, headUnread: false };
@@ -218,11 +226,14 @@ export const landingDepth = (width: number, ctx: LintContext): number =>
 
 // ── The shared measure, once per storey ─────────────────────────────────────
 
-/** A wall's straight body as a quad, a cased opening's span cut out. */
+/** A straight wall span, either solid or the floor through a cased opening. */
 interface WallBody {
   seg: WallSegment;
   quad: Point[];
+  part: "wall" | "jamb" | "threshold";
 }
+
+type IndoorFloor = RRoom | { kind: "threshold"; poly: Point[] };
 
 /** What first stands in a landing, and how far past the step. `ownPiece`: another piece of the
  *  same block stair, which the walking grid keeps off as it keeps off any other run. `landingEnds`:
@@ -298,16 +309,16 @@ export function storeyStairs(ctx: LintContext): StoreyStairs | null {
     // The storey's outdoor surfaces, which a landing's floor may stand on (RM9.31).
     const ground = outdoorsOf(ctx.ir);
     // Charged before any of it runs: every landing reads every wall piece, void, room and outdoor
-    // surface once, each leg of a landing between the flights the same, and a block stair's every
-    // landing its own other pieces, so a straight stair's sum does not move.
+    // surface once, each leg of a landing between the flights the same. Each opening adds at
+    // most one more wall piece and one threshold. A block stair also reads its other pieces.
     const base =
       nLandings *
-        (ctx.wallSegs.length + ctx.openings.length + ctx.voids.length + ctx.rooms.length + ground.length + 1) +
+        (ctx.wallSegs.length + 2 * ctx.openings.length + ctx.voids.length + ctx.rooms.length + ground.length + 1) +
       stairs.reduce((a, v, i) => a + landings[i]!.reduce((n, l) => n + ownPieces(v, l).length, 0), 0);
     if (base <= MAX_STAIR_WORK) {
       // What is left after it. Measuring the ground ({@link groundDepth}) is charged here, landing by
-      // landing, before it runs, and only by a landing that reads it (off every room): past the
-      // budget, the storey is declined as a whole.
+      // landing, before it runs. A single rectangular room containing the band needs only the
+      // room read above. Past the budget, the storey is declined as a whole.
       const meter: GroundMeter = { left: MAX_STAIR_WORK - base, over: false };
       const bodies = wallBodies(ctx);
       const arcs = ctx.wallSegs.filter((s) => s.arc !== undefined);
@@ -401,8 +412,8 @@ function hasArea(ps: readonly Point[]): boolean {
 /** {@link wallBodies} by the storey's segments: a stair read again as redrawn finds them made. */
 const BODIES = new WeakMap<LintContext["wallSegs"], WallBody[]>();
 
-/** A wall's straight body as quads, with each leaf-less cased opening's span cut out (a doorway
- *  with no leaf is passable; a door's closed leaf stands in the wall, so it stays). A curved wall
+/** Cut a straight wall into quads. Keep each cased opening's cut as floor through the wall,
+ *  using the very same jambs and faces. A door's closed leaf stays solid. A curved wall
  *  is not here: a landing it stands near is not judged (`curved-landing-wall`). */
 function wallBodies(ctx: LintContext): WallBody[] {
   const made = BODIES.get(ctx.wallSegs);
@@ -418,26 +429,20 @@ function wallBodies(ctx: LintContext): WallBody[] {
     const h = seg.thickness / 2;
     // The spans of this segment's cased openings, as [from, to] along it.
     const cuts: Array<[number, number]> = [];
-    for (const o of ctx.openings as ROpening[]) {
+    for (const o of ctx.openings) {
       const host = o.host;
       if (!host || host.wallId !== seg.wallId || host.index !== seg.index) continue;
       const t = (o.at.x - seg.a.x) * dir.x + (o.at.y - seg.a.y) * dir.y;
       cuts.push([t - o.width / 2, t + o.width / 2]);
     }
     cuts.sort((p, q) => p[0] - q[0]);
-    let from = 0;
-    const pieces: Array<[number, number]> = [];
-    for (const [c0, c1] of cuts) {
-      if (c0 > from) pieces.push([from, Math.min(c0, len)]);
-      from = Math.max(from, c1);
-    }
-    if (from < len) pieces.push([from, len]);
-    for (const [t0, t1] of pieces) {
-      if (t1 - t0 <= VERTEX_EPS) continue;
+    const span = (t0: number, t1: number, open: boolean): void => {
+      if (t1 - t0 <= VERTEX_EPS) return;
       const p0 = { x: seg.a.x + dir.x * t0, y: seg.a.y + dir.y * t0 };
       const p1 = { x: seg.a.x + dir.x * t1, y: seg.a.y + dir.y * t1 };
       out.push({
         seg,
+        part: open ? "threshold" : cuts.length ? "jamb" : "wall",
         quad: [
           { x: p0.x + n.x * h, y: p0.y + n.y * h },
           { x: p1.x + n.x * h, y: p1.y + n.y * h },
@@ -445,7 +450,14 @@ function wallBodies(ctx: LintContext): WallBody[] {
           { x: p0.x - n.x * h, y: p0.y - n.y * h },
         ],
       });
+    };
+    let from = 0;
+    for (const [c0, c1] of cuts) {
+      span(from, Math.min(c0, len), false);
+      span(Math.max(from, c0), Math.min(c1, len), true);
+      from = Math.max(from, c1);
     }
+    span(from, len, false);
   }
   return out;
 }
@@ -487,12 +499,10 @@ export function ownLandingClear(v: RStair, need: number): [foot: number, head: n
  * How deep the floor stands clear beyond landing `l`'s step, up to `need`: the nearest wall body
  * (cased openings cut out), another of the stair's own `pieces` or, at a foot, `void`, met across
  * the MIDDLE HALF of the flight's width (so a flank wall drawn to the flight's edge, or 50 mm into
- * it, is not read as standing across it), and the floor itself: the point halfway to that depth
- * must lie in a room, or, off every room, walkable `ground` must cover the landing that deep
- * ({@link groundDepth}: an exterior stair steps off onto paving or a balcony, RM9.31; its work is
- * taken from `meter` first). `null` when the full depth is clear. A `turn` stands at height, on
- * nothing of this storey, so only walls are read of it: a void under it is no matter, and it needs no
- * room.
+ * it, is not read as standing across it), and the floor itself: rooms, thresholds and walkable ground
+ * must cover that band continuously from the step ({@link groundDepth}, charged to `meter` first).
+ * `null` when the full depth is clear. A `turn` stands at height, on nothing of this storey, so
+ * only walls are read of it: a void under it is no matter, and it needs no room.
  */
 function landingBlock(
   l: Landing,
@@ -506,46 +516,69 @@ function landingBlock(
   const r = l.rect;
   const probe = beyond(r, l.edge, need, l.width / 2);
   let best: LandingBlock | null = null;
-  const consider = (poly: readonly Point[], what: LandingBlock["what"]): void => {
+  const consider = (poly: readonly Point[], what: LandingBlock["what"], jamb = false): void => {
     // A touch is not an overlap: a wall whose face is the landing's edge stands beside it, not in it,
     // and so does a void that ends at the step (the stairwell of a flight below, under this one).
-    const d = standsAt(poly, l, probe, l.end === "turn" || "void" in what);
+    const d = standsAt(poly, l, probe, jamb || l.end === "turn" || "void" in what);
     if (d === null) return;
     if (d + VERTEX_EPS < need && (best === null || d < best.depth)) best = { depth: d, what };
   };
-  for (const b of bodies) consider(b.quad, { wall: b.seg });
+  const indoors: IndoorFloor[] = [];
+  for (const b of bodies) {
+    // A jamb exactly on the side of the band leaves the full clear width.
+    if (b.part !== "threshold") consider(b.quad, { wall: b.seg }, b.part === "jamb");
+    else if (l.end !== "turn" && standsAt(b.quad, l, probe, true) !== null)
+      indoors.push({ kind: "threshold", poly: b.quad });
+  }
   for (const p of pieces) consider(rectCorners(p.x, p.y, p.w, p.h), { ownPiece: true });
   if (l.end === "foot")
     for (const vd of ctx.voids)
       consider(rectRing({ x: vd.at.x, y: vd.at.y, w: vd.size.w, h: vd.size.h }), { void: vd });
-  // The floor: halfway to the measured depth, on the flight's centreline, must be in a room. Off
-  // every room, walkable outdoor ground is floor only as deep as it covers the band the walls are
-  // read across ({@link groundDepth}): ground has no walls, so its own extent is the measure.
   const blocked = best as LandingBlock | null;
   const clear = blocked === null ? need : blocked.depth;
   if (l.end !== "turn" && clear > 0 && ctx.rooms.length > 0) {
-    const p = outFrom(r, l.edge, clear / 2);
-    const inRoom = ctx.rooms.some((room) => {
-      const box = ctx.roomRects.get(room.id);
-      return box !== undefined && pointInRoomBox(p, box);
-    });
-    if (!inRoom) {
-      const near = groundNear(l, clear, ground);
-      const soft = softGround(near, p, ctx.building, meter);
-      const g = groundDepth(l, clear, near, meter, soft);
-      // Past the budget the storey is declined as a whole (`storeyStairs`), so what is returned is not read.
-      if (g === "none") return { depth: 0, what: { noFloor: true } };
-      if (g !== null && g + VERTEX_EPS < clear)
-        return { depth: g, what: { noFloor: true, ground: near.some(soft) ? "soft" : true } };
+    const band = beyond(r, l.edge, clear, l.width / 2);
+    for (const room of ctx.rooms) {
+      if (!nearBand(room, band)) continue;
+      // A rectangle can prove the whole landing indoors without reading any outdoor rings.
+      const { at, size } = room;
+      if (
+        !room.poly &&
+        at.x <= band.x &&
+        at.y <= band.y &&
+        at.x + size.w >= band.x + band.w &&
+        at.y + size.h >= band.y + band.h
+      )
+        return blocked;
+      indoors.push(room);
     }
+    const near = ground.filter((o) => nearBand(o, band));
+    // A paved site may have a complex outline. Do not charge it to an indoor landing.
+    if (indoors.length && near.length) {
+      const inside = groundDepth(l, clear, indoors, meter, () => false);
+      if (inside === null || inside + VERTEX_EPS >= clear) return blocked;
+    }
+    const soft = softGround(near, outFrom(r, l.edge, clear / 2), ctx.building, meter);
+    // Rooms and thresholds supply floor even over a soft outdoor surface. Paint them last.
+    const g = groundDepth(l, clear, [...near, ...indoors], meter, soft);
+    if (g !== null && g + VERTEX_EPS < clear)
+      return { depth: g, what: { noFloor: true, ...(near.length ? { ground: near.some(soft) ? "soft" : true } : {}) } };
   }
   return blocked;
 }
 
 /** A point in a landing's own frame: `u` past the step (outward), `v` across the flight. */
 interface BandPt {
+  p: Point;
   u: number;
   v: number;
+}
+
+interface BandEdge {
+  a: BandPt;
+  b: BandPt;
+  band: boolean;
+  arc?: Arc;
 }
 
 /** The middle half of landing `l`'s band, `depth` deep, as `v` bounds across the flight. */
@@ -554,13 +587,9 @@ function bandAcross(l: Landing, depth: number): { lo: number; hi: number } {
   return l.edge === "top" || l.edge === "bottom" ? { lo: b.x, hi: b.x + b.w } : { lo: b.y, hi: b.y + b.h };
 }
 
-/** The outdoor surfaces whose box meets landing `l`'s band `depth` deep (an index only: the
- *  measure reads their shapes), in element order. */
-function groundNear(l: Landing, depth: number, ground: readonly ROutdoor[]): ROutdoor[] {
-  const b = beyond(l.rect, l.edge, depth, l.width / 2);
-  return ground.filter(
-    (o) => o.at.x <= b.x + b.w && o.at.x + o.size.w >= b.x && o.at.y <= b.y + b.h && o.at.y + o.size.h >= b.y,
-  );
+/** A box only rejects distant floors. The measure reads each remaining ring. */
+function nearBand({ at, size }: RRoom | ROutdoor, b: BBox): boolean {
+  return at.x <= b.x + b.w && at.x + size.w >= b.x && at.y <= b.y + b.h && at.y + size.h >= b.y;
 }
 
 /**
@@ -579,8 +608,9 @@ function softGround(
   return (o) => !groundWalkable(o.surface) || o.surface === "planting" || (o.surface === "lawn" && inAir);
 }
 
-/** The edges one surface's ring brings to {@link groundDepth}: a rectangle's four, a polygon's own. */
-const ringEdges = (o: ROutdoor): number => o.poly?.length ?? 4;
+/** Charge for the actual boundary read, including a circle's single arc. */
+const ringEdges = (o: IndoorFloor | ROutdoor): number =>
+  o.kind === "room" ? roomCurveCount(o) : (o.poly?.length ?? 4);
 
 /**
  * The counted work {@link groundDepth} may spend measuring a landing, an upper bound, given `band`
@@ -599,28 +629,27 @@ export const groundWork = (band: number, lines: number, rings: number): number =
 };
 
 /**
- * How deep walkable outdoor ground covers landing `l`'s band past its step, up to `depth`: the
+ * How deep the floor covers landing `l`'s band past its step, up to `depth`: the
  * band is the middle half of the flight's width, the one the walls are read across. A point is on
  * walkable ground when the TOPMOST surface holding it (the last, in element order, which is draw
- * order) is not `soft` ({@link softGround}). Measured on the surfaces' shapes (`outdoorRing`),
- * never their boxes, and exactly: the cover of a line across the band can only change at a depth
- * where an edge reaching into the band ends, crosses the band's side, or crosses another such edge,
+ * order) is not `soft` ({@link softGround}), or a room or cased opening covers it. Measured on the surfaces' shapes,
+ * never their boxes. The cover of a line across the band can only change at an edge end,
+ * a depth extreme of an arc, a crossing of the band's side or a crossing of two edges,
  * so one line between each two such depths decides its slab. Only an edge whose depths meet the
  * band's is read on a line (the others cross none of them), and only one that also reaches across
  * into it moves the cover. Returns the depth of the first slab not covered (a gap no wider than
- * {@link VERTEX_EPS} is a seam, not a gap), `depth` when every one is, `"none"` when no surface is
- * near the band, or `null` when `meter` has too
+ * {@link VERTEX_EPS} is a seam, not a gap), `depth` when every one is, or `null` when `meter` has too
  * little left: first for reading the nearby rings, then for {@link groundWork}, each taken before
  * that work runs.
  */
 function groundDepth(
   l: Landing,
   depth: number,
-  near: readonly ROutdoor[],
+  near: readonly (IndoorFloor | ROutdoor)[],
   meter: GroundMeter,
   soft: (o: ROutdoor) => boolean,
-): number | "none" | null {
-  if (near.length === 0) return "none";
+): number | null {
+  if (near.length === 0) return 0;
   if (
     !spend(
       meter,
@@ -630,48 +659,83 @@ function groundDepth(
     return null;
   const { lo, hi } = bandAcross(l, depth);
   const across = l.edge === "top" || l.edge === "bottom";
-  const at = (p: Point): BandPt => ({ u: pastEdge(l.rect, l.edge, p), v: across ? p.x : p.y });
-  /** A ring's edges that cross some line across the band, and which of them reach into it. */
-  const rings: Array<{ walk: boolean; lines: Array<{ a: BandPt; b: BandPt; band: boolean }> }> = [];
-  near.forEach((o) => {
-    const pts = outdoorRing(o).map(at);
-    const lines: Array<{ a: BandPt; b: BandPt; band: boolean }> = [];
-    pts.forEach((a, i) => {
-      const b = pts[(i + 1) % pts.length]!;
+  const at = (p: Point): BandPt => ({ p, u: pastEdge(l.rect, l.edge, p), v: across ? p.x : p.y });
+  const rings: Array<{ walk: boolean; lines: BandEdge[] }> = [];
+  let arcs = 0;
+  for (const o of near) {
+    const lines: BandEdge[] = [];
+    const line = (a: BandPt, b: BandPt): void => {
       if (Math.min(a.u, b.u) >= depth || Math.max(a.u, b.u) <= 0) return;
       lines.push({ a, b, band: Math.min(a.v, b.v) < hi && Math.max(a.v, b.v) > lo });
-    });
-    if (lines.length > 0) {
-      // Keep the unwalkable rings in draw order: a bed can cover paving.
-      rings.push({ walk: !soft(o), lines });
+    };
+    if (o.kind === "room") {
+      for (const e of roomEdges(o)) {
+        if (e.t === "line") line(at(e.a), at(e.b));
+        else {
+          const { arc } = e;
+          const { u } = at(arc.center);
+          if (u - arc.r >= depth || u + arc.r <= 0) continue;
+          lines.push({ a: at(arc.a), b: at(arc.b), band: true, arc });
+          arcs++;
+        }
+      }
+    } else {
+      for (const [a, b] of polygonEdges(o.kind === "threshold" ? o.poly : outdoorRing(o))) line(at(a), at(b));
     }
-  });
+    // Keep the unwalkable rings in draw order: a bed can cover paving.
+    if (lines.length) rings.push({ walk: o.kind !== "outdoor" || !soft(o), lines });
+  }
   const bandEdges = rings.flatMap((ring, k) => ring.lines.filter((e) => e.band).map((e) => ({ ring: k, ...e })));
   const lineCount = rings.reduce((n, ring) => n + ring.lines.length, 0);
-  if (!spend(meter, groundWork(bandEdges.length, lineCount, rings.length))) return null;
+  // Charge each arc as two edges: up to two hits per line or pair, and eight cuts
+  // (two ends, two depth extremes and two crossings of each side).
+  if (!spend(meter, groundWork(bandEdges.length + arcs, lineCount + arcs, rings.length))) return null;
   const cuts: number[] = [0, depth];
-  const inside = (u: number): boolean => u > 0 && u < depth;
-  for (const { a, b } of bandEdges) {
-    if (inside(a.u)) cuts.push(a.u);
-    if (inside(b.u)) cuts.push(b.u);
-    for (const side of [lo, hi])
-      if ((a.v - side) * (b.v - side) < 0) {
-        const u = a.u + ((side - a.v) * (b.u - a.u)) / (b.v - a.v);
-        if (inside(u)) cuts.push(u);
+  const cut = (u: number): void => {
+    if (u > 0 && u < depth) cuts.push(u);
+  };
+  for (const { a, b, arc } of bandEdges) {
+    cut(a.u);
+    cut(b.u);
+    if (arc) {
+      const c = at(arc.center);
+      cut(c.u - arc.r);
+      cut(c.u + arc.r);
+      for (const side of [lo, hi]) {
+        if (Math.abs(side - c.v) > arc.r) continue;
+        const offset = Math.sqrt(arc.r ** 2 - (side - c.v) ** 2);
+        cut(c.u - offset);
+        cut(c.u + offset);
       }
+    } else {
+      for (const side of [lo, hi])
+        if ((a.v - side) * (b.v - side) < 0) cut(a.u + ((side - a.v) * (b.u - a.u)) / (b.v - a.v));
+    }
   }
   for (let i = 0; i < bandEdges.length; i++)
     for (let j = i + 1; j < bandEdges.length; j++) {
       const e = bandEdges[i]!;
       const f = bandEdges[j]!;
       if (e.ring === f.ring) continue;
+      // The supporting circles may add harmless cuts outside the arcs. Only the
+      // swept part of each arc contributes floor on the line between two cuts.
+      if (e.arc && f.arc) {
+        for (const p of circleCircle(e.arc.center, e.arc.r, f.arc.center, f.arc.r)) cut(at(p).u);
+        continue;
+      }
+      const arc = e.arc ?? f.arc;
+      if (arc) {
+        const { a, b } = e.arc ? f : e;
+        for (const t of lineCircleParams(a.p, sub(b.p, a.p), arc.center, arc.r))
+          if (t >= 0 && t <= 1) cut(a.u + t * (b.u - a.u));
+        continue;
+      }
       const den = (e.b.u - e.a.u) * (f.b.v - f.a.v) - (e.b.v - e.a.v) * (f.b.u - f.a.u);
       if (den === 0) continue;
       const t = ((f.a.u - e.a.u) * (f.b.v - f.a.v) - (f.a.v - e.a.v) * (f.b.u - f.a.u)) / den;
       const s = ((f.a.u - e.a.u) * (e.b.v - e.a.v) - (f.a.v - e.a.v) * (e.b.u - e.a.u)) / den;
       if (t < 0 || t > 1 || s < 0 || s > 1) continue;
-      const u = e.a.u + t * (e.b.u - e.a.u);
-      if (inside(u)) cuts.push(u);
+      cut(e.a.u + t * (e.b.u - e.a.u));
     }
   cuts.sort((a, b) => a - b);
   /** Is the line `u` past the step covered by walkable ground, side to side? */
@@ -680,8 +744,17 @@ function groundDepth(
     let runs: Array<{ from: number; to: number; walk: boolean }> = [{ from: lo, to: hi, walk: false }];
     for (const ring of rings) {
       const xs: number[] = [];
-      for (const { a, b } of ring.lines)
-        if (a.u <= u !== b.u <= u) xs.push(a.v + ((u - a.u) * (b.v - a.v)) / (b.u - a.u));
+      for (const { a, b, arc } of ring.lines) {
+        if (arc) {
+          const c = at(arc.center);
+          const d = arc.r ** 2 - (u - c.u) ** 2;
+          if (d <= 0) continue;
+          const p = outFrom(l.rect, l.edge, u);
+          const offset = Math.sqrt(d);
+          for (const v of [c.v - offset, c.v + offset])
+            if (arcContainsRay(arc, across ? { x: v, y: p.y } : { x: p.x, y: v })) xs.push(v);
+        } else if (a.u <= u !== b.u <= u) xs.push(a.v + ((u - a.u) * (b.v - a.v)) / (b.u - a.u));
+      }
       xs.sort((a, b) => a - b);
       for (let i = 0; i + 1 < xs.length; i += 2) {
         const from = Math.max(lo, xs[i]!);

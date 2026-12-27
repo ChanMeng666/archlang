@@ -28,9 +28,8 @@ export function buildInputGraph(
     adj.get(a)!.add(b);
     adj.get(b)!.add(a);
   }
-  const out: Record<string, string[]> = {};
-  for (const id of order) {
-    out[id] = [...adj.get(id)!].sort((x, y) => (rank.get(x) ?? 0) - (rank.get(y) ?? 0));
-  }
-  return out;
+  // Define own data properties even for a room named `__proto__`.
+  return Object.fromEntries(
+    order.map((id) => [id, [...adj.get(id)!].sort((x, y) => (rank.get(x) ?? 0) - (rank.get(y) ?? 0))]),
+  );
 }

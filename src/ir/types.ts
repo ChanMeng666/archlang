@@ -58,11 +58,10 @@ export interface RBase {
   span?: Span;
   /**
    * Dotted path of the innermost `zone` block this element was written inside
-   * (`"west"`, `"west.galleries"`), or absent when it sits in no zone. Pure declared
-   * metadata — read by `describe().zones` and the grouped room schedule, never by any
-   * geometry. Internal: set during resolve, never serialized into the Scene/SVG/exports
-   * (the `_` prefix keeps it out), so a zoned plan renders byte-identically to the same
-   * plan with the wrappers deleted.
+   * (`"west"`, `"west.galleries"`), or absent when it sits in no zone. Resolve sets this
+   * internal field for `describe().zones` and the grouped room schedule. The `_` prefix
+   * keeps the field itself out of serialized elements. Removing zone wrappers preserves
+   * geometry and room ids but can change the SVG by removing schedule subtotals.
    *
    * A `place`d instance IS implicitly a zone (see {@link RBase._instance}), so an element
    * inside one carries the instance path here too — an author who composes by wing gets
