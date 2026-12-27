@@ -1,6 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { DEFAULT_PLAN, downloadFromShare, gotoEdit, pickPlan, shareHash, waitForPlan } from "./fixtures.js";
+import { DEFAULT_PLAN, downloadFromShare, gotoEdit, openMore, pickPlan, shareHash, waitForPlan } from "./fixtures.js";
 
 /**
  * Card RM9.64: one marked statement, banded in the source and outlined on the drawing. The caret
@@ -311,7 +311,82 @@ test("matching auto id, keyword and offsets on another floor cannot impersonate 
   await expect(marked(page)).toHaveCount(0);
 });
 
-test("an imported room explains the missing jump and leaves typing focus alone", async ({ page }) => {
+const STALE_NOTE = "The drawing is out of date. It will update when the source compiles.";
+const IMPORT_NOTE = "This room comes from an imported file.";
+
+async function expectRoomNote(card: Locator, text: string) {
+  const note = card.locator(".rc-note");
+  await expect(note).toHaveText(text);
+  await expect(card).toHaveAccessibleDescription(text);
+  const rowStyle = (el: Element) => {
+    const style = getComputedStyle(el);
+    return [style.fontSize, style.lineHeight, style.color];
+  };
+  expect(await note.evaluate(rowStyle)).toEqual(await card.locator("dd").first().evaluate(rowStyle));
+  await expect(note).toHaveCSS("margin-top", "8px");
+}
+
+// Leave the room intact and break a different statement. Wait for the actual error so
+// a click during the debounce alone cannot satisfy the test.
+async function breakLastLine(page: Page) {
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("Home");
+  await page.keyboard.insertText("  room id=unfinished at (");
+  await expect(page.locator("#status")).toHaveClass(/err/);
+  await waitForPlan(page);
+  await expect(page.locator("html[data-stale]")).toHaveCount(1);
+  await expect(page.locator(".cm-activeLine")).toContainText("room id=unfinished");
+}
+
+test("a stale drawing explains why a local room cannot jump until the edit is fixed", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await gotoEdit(page, await shareHash(IMPORTED));
+  await openMore(page);
+  await page.locator("#theme").selectOption("blueprint");
+  await page.keyboard.press("Escape");
+  await waitForPlan(page);
+  await breakLastLine(page);
+  await page.locator('.pz-stage svg [data-arch-id="main"][data-arch-primary]').click({ force: true });
+  const card = page.getByRole("dialog", { name: "Bedroom" });
+  const jump = card.getByRole("button", { name: "Jump to source" });
+  await expectRoomNote(card, STALE_NOTE);
+  await expect(card).not.toContainText(IMPORT_NOTE);
+  await expect(jump).toHaveCount(0);
+  await expect(page.locator(".cm-content")).toBeFocused();
+  await expect(page.locator(".cm-activeLine")).toContainText("room id=unfinished");
+  await expect(band(page)).toHaveCount(0);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator("html[data-stale]")).toHaveCount(0);
+  await waitForPlan(page);
+  await expect(card).toHaveAccessibleDescription("");
+  await expect(card.locator(".rc-note")).toHaveCount(0);
+  await jump.click();
+  await expect(band(page)).toContainText("room id=main");
+});
+
+test("a keyboard jump that has gone stale returns focus to the card and explains why", async ({ page }) => {
+  await gotoEdit(page, await shareHash(PLAN));
+  await page.locator('.pz-stage svg [data-arch-id="main"][data-arch-primary]').click({ force: true });
+  const card = page.getByRole("dialog", { name: "Main" });
+  const jump = card.getByRole("button", { name: "Jump to source" });
+  await expect(jump).toBeVisible();
+  await expect(band(page)).toContainText("room id=main");
+  await breakLastLine(page);
+  await jump.focus();
+  await expect(jump).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(jump).toHaveCount(0);
+  await expect(card).toBeFocused();
+  await expect(card).toHaveAccessibleDescription(STALE_NOTE);
+  await expect(page.locator(".cm-activeLine")).toContainText("room id=unfinished");
+  await expect(band(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+});
+
+async function openImportedRoom(page: Page) {
   // The bundled kits supply furniture only. Give the actual loader one room in place of the bed.
   const room = "room id=annex at (0,0) size 4000x3000";
   const { source, span } = await collision(room);
@@ -326,12 +401,32 @@ test("an imported room explains the missing jump and leaves typing focus alone",
   const floor = page.locator('.pz-stage svg [data-arch-id="annex"][data-arch-primary]');
   const card = page.getByRole("dialog", { name: "annex" });
   const jump = card.getByRole("button", { name: "Jump to source" });
-  const note = "This room has no matching statement in the open file.";
   const editor = page.locator(".cm-content");
   await expect(floor).toHaveAttribute("data-span", span);
+  return { floor, card, jump, editor, span, room };
+}
+
+test("after undo a stale room explains its import again", async ({ page }) => {
+  const { floor, card, jump } = await openImportedRoom(page);
+  await breakLastLine(page);
+  await floor.click({ force: true });
+  await expect(card).toHaveAccessibleDescription(STALE_NOTE);
+  await expect(card).not.toContainText(IMPORT_NOTE);
+  await expect(jump).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator("html[data-stale]")).toHaveCount(0);
+  await waitForPlan(page);
+  await expectRoomNote(card, IMPORT_NOTE);
+  await expect(card).not.toContainText(STALE_NOTE);
+  await expect(jump).toHaveCount(0);
+});
+
+test("an imported room explains the missing jump and leaves typing focus alone", async ({ page }) => {
+  const { floor, card, jump, editor, span, room } = await openImportedRoom(page);
   await editor.focus();
   await floor.click({ force: true });
-  await expect(card).toContainText(note);
+  await expectRoomNote(card, IMPORT_NOTE);
+  await expect(card).not.toContainText(STALE_NOTE);
   await expect(jump).toHaveCount(0);
   await expect(editor).toBeFocused();
   await expect(page.locator(".cm-activeLine")).toContainText('plan "Same span"');
@@ -340,7 +435,8 @@ test("an imported room explains the missing jump and leaves typing focus alone",
   await page.locator("#storeys button").nth(1).click();
   await waitForPlan(page);
   await expect(floor).toHaveAttribute("data-span", span);
-  await expect(card).not.toContainText(note);
+  await expect(card).not.toContainText(IMPORT_NOTE);
+  await expect(card).toHaveAccessibleDescription("");
   await jump.click();
   await expect(editor).toBeFocused();
   await expect(band(page)).toContainText(room);

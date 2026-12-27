@@ -329,6 +329,65 @@ suite("runCompileJob", () => {
   });
 });
 
+suite("local source spans in drawings with imports (RM9.240)", () => {
+  // Draw a library shape in every case. Verify the map the editor receives after
+  // structured cloning, against literal statements and expected ids in the importer.
+  function targets(body: string) {
+    const files = { "kit.arch": 'plan "Kit" { units mm component pin() { column id=peg at (0,0) size 300x300 } }' };
+    const source = `plan "Local" {
+  units mm
+  import "kit.arch": pin
+  ${body}
+  place pin() as external at (15000,0)
+}`;
+    const result = runCompileJob(req(source, { files }));
+    expect(result.errors).toEqual([]);
+    expect(result.svg).toContain('data-arch-id="external.peg"');
+    const spans = structuredClone(result.localSpans)?.get(null);
+    expect(spans?.has("external.peg")).toBe(false);
+    return (id: string, kind: string, statement: string) => {
+      const start = source.indexOf(statement);
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(spans?.get(id)).toBe(`${kind}:${start}:${start + statement.length}`);
+    };
+  }
+
+  it("points each strip room at its own declaration", () => {
+    const check = targets(`strip right at (0,0) gap 0 height 4000 {
+    room id=a size 3000
+    room id=b size 4000 label "Study"
+  }`);
+    check("a", "room", "room id=a size 3000");
+    check("b", "room", 'room id=b size 4000 label "Study"');
+  });
+
+  it("keeps both qualified ids of a local component, including a mirrored placement", () => {
+    const check = targets(`component pod() { room id=desk at (0,0) size 3000x2000 }
+  place pod() as west at (0,0)
+  place pod() as east at (9000,0) mirror x`);
+    check("west.desk", "room", "room id=desk at (0,0) size 3000x2000");
+    check("east.desk", "room", "room id=desk at (0,0) size 3000x2000");
+  });
+
+  it("points distinct automatic ids at the same statement in a for loop", () => {
+    const check = targets("for i in 0..2 { column at (i*2000,0) size 400x400 }");
+    check("column_1", "column", "column at (i*2000,0) size 400x400");
+    check("column_2", "column", "column at (i*2000,0) size 400x400");
+  });
+
+  it("maps named and anonymous openings to their open clauses inside walls", () => {
+    const check = targets(`room id=a at (0,0) size 4000x3000
+  room id=b at (4000,0) size 3000x3000
+  room id=c at (7000,0) size 3000x3000
+  walls from rooms exterior 200 partition 100 {
+    open id=pass between a and b width 1200
+    open between b and c width 900
+  }`);
+    check("pass", "opening", "open id=pass between a and b width 1200");
+    check("b|c:open", "opening", "open between b and c width 900");
+  });
+});
+
 /** A stand-in for a module Worker that runs the job itself, a turn later, as a worker would. */
 class FakeWorker extends EventTarget {
   static made = 0;

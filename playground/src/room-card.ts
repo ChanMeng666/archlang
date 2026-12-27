@@ -26,18 +26,21 @@ export interface RoomCard {
   refresh(): void;
 }
 
+/** A verified local offset, a reason it cannot be used, or no source annotation. */
+export type RoomSource = number | "imported" | "stale" | undefined;
+
 interface RoomCardOpts {
   viewport: HTMLElement;
   stage: HTMLElement;
   /** describe() of the storey on screen at the last good compile. */
   getSummary: () => SceneSummary | null;
   isEditing: () => boolean;
-  sourceOffset: (shape: Element) => number | undefined;
+  roomSource: (shape: Element) => RoomSource;
   jumpToOffset: (offset: number) => void;
 }
 
 export function mountRoomCard(opts: RoomCardOpts): RoomCard {
-  const { viewport, stage, getSummary, isEditing, sourceOffset, jumpToOffset } = opts;
+  const { viewport, stage, getSummary, isEditing, roomSource, jumpToOffset } = opts;
   const card = document.createElement("section");
   card.className = "room-card";
   card.setAttribute("role", "dialog");
@@ -56,10 +59,10 @@ export function mountRoomCard(opts: RoomCardOpts): RoomCard {
     if (isEditing() && document.activeElement?.closest(".cm-content")) e.preventDefault();
   });
 
-  /** The source offset of the statement that drew room `id`, when the drawing carries it. */
-  function spanOf(id: string): number | undefined {
+  /** Follow the room's own floor even if the click was on a furnishing. */
+  function sourceOf(id: string): RoomSource {
     const el = stage.querySelector(`[data-arch-kind="room"][data-arch-id="${CSS.escape(id)}"][data-span]`);
-    return el ? sourceOffset(el) : undefined;
+    return el ? roomSource(el) : undefined;
   }
 
   function render(room: FactsRoom, summary: SceneSummary) {
@@ -92,12 +95,19 @@ export function mountRoomCard(opts: RoomCardOpts): RoomCard {
     row("Next to", f.neighbours.length > 0 ? f.neighbours.join(", ") : "no other room");
     row("Openings", openingsText(f));
     card.replaceChildren(head, dl);
+    card.removeAttribute("aria-describedby");
 
     if (!isEditing()) return;
-    if (spanOf(room.id) === undefined) {
+    const source = sourceOf(room.id);
+    if (typeof source !== "number") {
       const note = document.createElement("p");
-      note.textContent = "This room has no matching statement in the open file.";
+      note.id = "roomCardSource";
+      note.className = "rc-note";
+      if (source === "stale") note.textContent = "The drawing is out of date. It will update when the source compiles.";
+      else if (source === "imported") note.textContent = "This room comes from an imported file.";
+      else note.textContent = "No source location is available for this room.";
       card.append(note);
+      card.setAttribute("aria-describedby", note.id);
       return;
     }
     const jump = document.createElement("button");
@@ -106,9 +116,11 @@ export function mountRoomCard(opts: RoomCardOpts): RoomCard {
     jump.textContent = "Jump to source";
     jump.addEventListener("click", () => {
       // The reader could have edited the source while this card was open.
-      const start = spanOf(room.id);
-      if (isEditing() && start !== undefined) jumpToOffset(start);
-      else render(room, summary);
+      const start = sourceOf(room.id);
+      if (isEditing() && typeof start === "number") return jumpToOffset(start);
+      render(room, summary);
+      // The focused button has gone. Announce the card with its new explanation.
+      card.focus({ preventScroll: true });
     });
     card.append(jump);
   }

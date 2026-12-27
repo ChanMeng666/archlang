@@ -29,6 +29,7 @@ import { createEditor } from "./editor-setup.js";
 import { mountSourceMark } from "./source-mark.js";
 import { type MarkCtx, marks as markOn } from "./mark-live.js";
 import { spanInText, spanRange } from "./mark-span.js";
+import type { RoomSource } from "./room-card.js";
 import { renderDescribe, renderNoFacts } from "./describe-panel.js";
 import { renderLint } from "./lint-panel.js";
 import { applicableFix, keepFocus, renderDiagnostics, renderFailure } from "./diagnostics-panel.js";
@@ -77,8 +78,8 @@ export interface EditMode {
   replaceDoc(src: string, newPlan?: boolean): void;
   /** Change the document to `src` by its one changed range, as its own undo step (a knob). */
   setDoc(src: string): void;
-  /** The room's position in this editor, when it has a matching statement here. */
-  sourceOffset(shape: Element): number | undefined;
+  /** The room's position in this editor or why the card cannot jump there. */
+  roomSource(shape: Element): RoomSource;
   /** Move the caret to a UTF-16 offset and reveal it (a diagnostic, a room card's Jump to source). */
   jumpToOffset(offset: number): void;
   selectRange(from: number, to: number): void;
@@ -495,12 +496,15 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   return {
     lintUrl: LINT_URL,
     getDoc: currentSource,
-    sourceOffset(shape) {
-      const span = marks.spanOf(shape);
+    roomSource(shape) {
       const drawn = ctx.marks.drawnSrc();
-      if (!span || drawn === undefined) return;
+      const span = shape.getAttribute("data-span");
+      if (drawn === undefined || !span) return;
+      // A stale drawing says nothing about which rooms the current file imports.
       const mapped = spanInText(span, drawn, currentSource());
-      return mapped ? spanRange(mapped)[0] : undefined;
+      if (!mapped) return "stale";
+      if (marks.spanOf(shape)) return spanRange(mapped)[0];
+      return ctx.marks.localSpans() ? "imported" : undefined;
     },
     replaceDoc(src, newPlan = false) {
       if (newPlan) restore.planReplaced();

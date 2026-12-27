@@ -32,7 +32,7 @@
  * on the stage under the switch, in both modes. The status is a notice on the stage and a dot on
  * Source, shown only while the plan is compiling or broken (or for a moment after an action).
  */
-import type { Diagnostic, PlanNode, RoomSummary, SceneSummary } from "archlang";
+import type { Diagnostic, PlanNode, SceneSummary } from "archlang";
 import type { ActionsHandle } from "./actions.js";
 import type { CompileClient, CompileRequest, CompileResult, DrawingFrame, PlanFacts } from "./compile-worker.js";
 import type { ChecksPanel } from "./checks-panel.js";
@@ -355,8 +355,7 @@ let lastSvg = "";
  * Scene of that drawing on demand (`sceneFor`), the one output no render sends from the worker.
  */
 let lastGood: { req: CompileRequest; level: number | null } | null = null;
-let lastRooms: RoomSummary[] = [];
-/** The plan and storey `lastRooms`, `lastSummary` and the facts line are of. */
+/** The plan and storey reported by the facts line. */
 let factsOf: { source: string; level: number | null; all: boolean } | undefined;
 /** describe() of the storey on screen, at the last good compile (the room facts card reads it). */
 let lastSummary: SceneSummary | null = null;
@@ -749,11 +748,11 @@ const previewCtl = createPreview({
   viewport: pzViewport,
   stage: pzStage,
   toolbar: pzToolbar,
-  getRooms: () => lastRooms,
+  getRooms: () => lastSummary?.rooms ?? [],
   getSummary: () => lastSummary,
   factsState: () => (factsOf ? undefined : factsOwed),
   isEditing: () => editing && edit !== undefined,
-  sourceOffset: (shape) => edit?.sourceOffset(shape),
+  roomSource: (shape) => edit?.roomSource(shape),
   jumpToOffset,
   pick: pickSpan,
   onPathsChange: () => redraw(),
@@ -913,8 +912,7 @@ function updateAnalysis() {
     const same = ok && factsOf?.source === source && factsOf.level === activeLevel && factsOf.all === all;
     if (!same) {
       factsOf = undefined;
-      lastRooms = [];
-      lastSummary = null;
+      if (ok) lastSummary = null; // a new drawing whose facts are not in yet
       renderFactsOwed(factsEl, ok, source, activeLevel, all ? lastPages!.length : 0, factsOwed === "failed");
     }
     // The editor's own renders wait for `describe()`; without it, its other panels still follow.
@@ -927,8 +925,8 @@ function updateAnalysis() {
   // cannot disagree about what one floor's facts are. A single-storey plan never gets
   // here with a level, and `activeLevel === null` leaves the summary untouched.
   const summary = activeLevel === null ? whole : core.describeLevel(whole, activeLevel);
-  lastRooms = ok ? (summary.rooms ?? []) : [];
-  lastSummary = ok ? summary : null;
+  // On error the stage keeps the last good drawing. Keep its rooms clickable too.
+  if (ok) lastSummary = summary;
   factsOf = { source, level: activeLevel, all: showingAll() };
   // Under the 3D preview's combined view the facts line is every storey's, added up: describe()'s
   // own totals are the lowest storey's, so the line would otherwise say "level 1" under a building.
@@ -1752,7 +1750,6 @@ async function choose(): Promise<Choice> {
     // compile needed until a use asks for one.
     doc = built.source;
     lastSummary = built.summary;
-    lastRooms = built.summary.rooms ?? [];
     factsOf = { source: built.source, level: built.pages?.[0]?.level ?? null, all: false };
     // A plan with storeys shows its switcher with the drawing (card SR4c): the lowest storey is on
     // screen, as the live render's first drawing would be; picking another is a use, which brings
