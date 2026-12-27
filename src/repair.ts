@@ -40,6 +40,11 @@
  * and no piece goes onto floor no room covers or through a wall. A piece whose move would do
  * either is left where it stands and reported — see `checkedRun`.
  *
+ * Each trial shares one step meter (`MAX_EVAL_STEPS`) across its moved pieces.
+ * `leftHomeOf` charges room boundaries, floor strips, wall segments and the
+ * openings on crossed walls before reading them. If the allowance runs out,
+ * a move that still needs checking is left in place and reported.
+ *
  * That pass is run to a **cycle** and the cycle's canonical member is what ships, so
  * `repair(repair(s))` equals `repair(s)` byte for byte. See {@link repair} for why one
  * pass does not have that property and why the remedy cannot be closed-form.
@@ -1736,7 +1741,8 @@ function wallCrossed(p: Point, q: Point, walls: readonly RWall[], cuts: Readonly
       const t = ((s.a.x - p.x) * ey - (s.a.y - p.y) * ex) / den;
       const u = ((s.a.x - p.x) * dy - (s.a.y - p.y) * dx) / den;
       if (t <= 0 || t >= 1 || u < 0 || u > 1) continue;
-      const ids = (runs ??= straightRuns(segs, w.closed));
+      runs ??= straightRuns(segs, w.closed);
+      const ids = runs;
       const run = ids[s.index];
       const dir = unit2({ x: ex, y: ey });
       const along = u * Math.hypot(ex, ey);
