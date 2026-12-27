@@ -33,8 +33,8 @@
  * (RM9.588). A line without a label is never silent: one more `W_HEADROOM_NOT_DRAWN` names its room and why, or the storey where the reads ran out.
  *
  * One `W_HEADROOM_NOT_DRAWN` names each room left out and each room under a carried roof's outer
- * surface, where only the 0.00 m line can be drawn (RM-D242). A room with no lining is named beside
- * a measured lining or where the storey has a roof plane of its own or carried up from below, unless
+ * surface, where only the 0.00 m line can be drawn (RM-D242). A room missing a lining or left without
+ * clear height by a slab is named on a storey with a roof plane of its own or carried up from below, unless
  * the room reads as open to the sky. A curved room or a room past a spent budget is named where a
  * lining or lower roof reaches it. On a roofed storey with no measured lining every curved room is named.
  * With the option off nothing here runs.
@@ -224,11 +224,11 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       const unlined = m.omitted === undefined && m.carried === "unlined";
       if (!unlined && m.omitted === undefined) return;
       const room = elements[k]!;
-      if (m.omitted === "no-lining" && (!scope || isOpenAirForHeadroom(room))) return;
-      // The slab and curvature are known before the lining is checked. A spent budget tells us neither.
+      const needsRoofedStorey = m.omitted === "no-lining" || m.omitted === "slab-above-too-thick";
+      if (needsRoofedStorey && (!scope || isOpenAirForHeadroom(room))) return;
+      // Curvature is known before the lining is checked. A spent budget tells us neither.
       const needsRoof =
         m.omitted === "budget" ||
-        m.omitted === "slab-above-too-thick" ||
         (m.omitted === "curved-room" && (scope !== "unmeasured" || isOpenAirForHeadroom(room)));
       if (needsRoof && !m.carried && !m.notCarried && !m.possibleRoof && !reaches(room)) return;
       const outlined = m.omitted === "roof-outline";

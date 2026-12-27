@@ -21,10 +21,9 @@
  *
  * A room with no roof of its own storey over it is measured under the roof of a storey below that is carried
  * up to it, when there is one (`src/analyze/carried-roof.ts`, which says which roof and which of its surfaces):
- * the bands are then of the floor where that surface is above this storey's floor, capped at this storey's
- * clear height (a top storey's written `clear` too); the floor past the line where it meets the floor is
- * `no_headroom_m2`, beside the bands; that line is one of the lines, at threshold 0, where the room reaches
- * within 1 mm of it; and a room under the roof's outer surface, no lining being declared there, is `unlined`.
+ * the bands use the same cap as a lining, plus a top storey's written `clear`. The floor past the line
+ * where the surface meets the floor is `no_headroom_m2`, beside the bands. The line is at threshold 0
+ * where the room reaches within 1 mm of it. A room under the roof's outer surface is `unlined`.
  *
  * Where a wing's roof meets the main roof, both linings are read as `src/analyze/roof-valleys.ts` joins them: in
  * the strip the wing's wall centrelines run on in, the ceiling is the higher of the two, and a line may run
@@ -81,6 +80,7 @@ import {
   underOf,
 } from "./carried-roof.js";
 import { area, edges } from "./charged-slabs.js";
+import { headroomCap, type HeadroomCap } from "./headroom-cap.js";
 import { charge } from "./ring-charge.js";
 import { dormerSeams, joinRoofs, type RoofMeeting } from "./roof-valleys.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
@@ -1063,19 +1063,9 @@ function reaching(
   };
 }
 
-type HeadroomCap = number | "slab-above-too-thick" | undefined;
-
-/**
- * One cap per storey (C5) for the facts and both overlays. Without a known ceiling the next floor
- * still bounds the lining at the written height. The default storey height supplies no such bound.
- */
+/** C5 for the facts and both overlays. The top storey's own lining has no floor above it. */
 export const headroomCaps = (storeys: readonly ResolvedPlan[]): HeadroomCap[] =>
-  storeys.map((s, i) => {
-    if (i + 1 === storeys.length) return undefined;
-    const ceiling = ceilingOf(s);
-    if (ceiling?.omitted === "slab-above-too-thick") return ceiling.omitted;
-    return ceiling?.clearHeight ?? (s._heightWritten ? s.storeyHeight : undefined);
-  });
+  storeys.map((s, i) => (i + 1 < storeys.length ? headroomCap(s, true) : undefined));
 
 /**
  * Every storey's rooms measured, in the order given and each storey's rooms in source order, each
@@ -1113,13 +1103,13 @@ export function measureHeadroom(
               st ??= storeyOf(ir, cap ?? Number.POSITIVE_INFINITY, layers);
               m = measureRoom(room, over.length > 0 ? carriedStorey(st, ir, over) : st, over);
             }
+            // Keep the blocking roof's reason and source notes even when the slab also rules out bands.
+            const missing = m.omitted === "no-lining" || m.omitted === "slab-above-too-thick";
             if (notCarried && m.omitted) {
-              out.push({ ...m, omitted: m.omitted === "no-lining" ? "roof-not-carried" : m.omitted, notCarried });
+              out.push({ ...m, omitted: missing ? "roof-not-carried" : m.omitted, notCarried });
               continue;
             }
-            // No lining, and an outline keeps the roof below from it: that is the reason.
-            const outlined =
-              outlines && m.omitted === "no-lining" ? { omitted: "roof-outline" as const, outlines, hidden } : {};
+            const outlined = outlines && missing ? { omitted: "roof-outline" as const, outlines, hidden } : {};
             out.push({ ...m, ...outlined, ...carriedAs(over), ...(over.length > 0 ? { under: over } : {}) });
             continue;
           } catch (signal) {

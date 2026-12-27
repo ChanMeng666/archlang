@@ -110,7 +110,7 @@ export type StairRoofReading = Pick<StairStepFact, "under_roof" | "under_roof_om
  * The least clear height over a stair that arrives under the roof of a storey below, mm above the floor it
  * arrives on (at 0.001 mm): at its head, along the edge where its top step meets that floor across the
  * flight's width, and over its whole footprint. Floor past the line where that roof meets this floor counts
- * 0. Each is capped at the storey's clear height, as `describe --facts headroom` caps it.
+ * 0. Each is capped at the reported clear height or, under another floor, the written storey height.
  *
  * `W_STAIR_HEADROOM_LOW` judges the roof, not that cap: it warns only when the roof itself is below
  * `stairHeadroomMm` at the stair's head, and then gives this headroom in
@@ -149,10 +149,11 @@ export type StairUnderRoofFact =
     }
   | {
       /** Not measured: two roofs of the storeys below stand over the stair (`overlapping-ceilings`), some
-       *  of it has no single roof over it (`partly-uncovered`), or the reading passed the step budget
+       *  of it has no single roof over it (`partly-uncovered`), the slab above leaves no clear height
+       *  (`slab-above-too-thick`), or the reading passed the step budget
        *  (`budget`). At that budget's edge `lint()` and `describe()` can part: `lint()` reads the roofs and
        *  the stairs under a meter each, `describe()` both under one, so one can finish where the other stops. */
-      omitted: "overlapping-ceilings" | "partly-uncovered" | "budget";
+      omitted: "overlapping-ceilings" | "partly-uncovered" | "slab-above-too-thick" | "budget";
     };
 
 /** One stair's steps, on a storey `ir`. */

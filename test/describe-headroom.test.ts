@@ -399,6 +399,12 @@ ${extra}}
     expect(d.headroom!.rooms[0]!.bands!.from_2_m2).toBe(0);
   });
 
+  const warnings = (plan: string) => {
+    const c = compile(plan, { overlays: ["headroom"] });
+    expect(c.errors).toEqual([]);
+    return c.diagnostics.filter((w) => w.code === "W_HEADROOM_NOT_DRAWN");
+  };
+
   it("omits the room and withholds its WoFlV area when the slab leaves no clear height", () => {
     const src = UNDER(1900).replace("slab 200", "slab 1900");
     const d = describe(src, { facts: ["headroom", "woflv"] });
@@ -407,17 +413,34 @@ ${extra}}
     expect(d.woflv!.rooms).toEqual([{ id: "upper", withheld: "coverage", withheld_by: ["slab-above-too-thick"] }]);
     expect(d.woflv!.totals).toEqual({});
     expect(d.levels![1]!.headroom!.rooms[0]!.floor_m2).toBe(9.3);
-    const warnings = (plan: string) =>
-      compile(plan, { overlays: ["headroom"] }).diagnostics.filter((w) => w.code === "W_HEADROOM_NOT_DRAWN");
     expect(warnings(src)).toMatchObject([{ level: 1, message: expect.stringContaining("slab") }]);
     expect(warnings(UNDER(1900))).toEqual([]);
-    // With no lining, only the loft under the carried outer roof needs an overlay warning.
+    // A roof plane is enough, even with no lining. The loft reads the outer surface.
     expect(warnings(src.replace(" ceiling 800 slope 3/4", ""))).toMatchObject([
+      { level: 1, message: expect.stringContaining("slab") },
       { level: 2, message: expect.stringContaining("no lining") },
     ]);
     // A written clear still stands, even if the slab would leave no space.
     const written = src.replace("height 1900", "height 1900 clear 950");
     expect(room(written, "upper").bands!.under_1_m2).toBe(22.5);
+  });
+
+  it("warns across the roofed storey for a thick slab, skipping open air and an outline alone", () => {
+    const src = UNDER(1900)
+      .replace("slab 200", "slab 1901")
+      .replace(
+        "    roof",
+        `    room id=wing at (6000,0) size 1500x1500 label "Wing"
+    room id=patio at (6000,2000) size 1500x1500 label "Terrace"
+    roof`,
+      );
+    expect(warnings(src).map((w) => [w.level, w.hints![0]])).toEqual([
+      [1, 'The room is `upper`; `describe --facts headroom` reports it with `omitted: "slab-above-too-thick"`.'],
+      [1, 'The room is `wing`; `describe --facts headroom` reports it with `omitted: "slab-above-too-thick"`.'],
+    ]);
+    const eaves = src.replace(" ridge y pitch 45 eaves 600 ceiling 800 slope 3/4", "");
+    expect(warnings(eaves)).toEqual([]);
+    expect(warnings(eaves.replace("roof overhang 400", ""))).toEqual([]);
   });
 
   it("caps a carried lining on the middle storey and keeps its ridge when a thick slab prevents measurement", () => {
@@ -436,6 +459,25 @@ ${extra}}
     expect(page.scene.nodes.some((n) => n.overlay && n.layerName === "A-ROOF")).toBe(true);
     expect(page.svg).toContain("WoFlV AREAS");
     expect(page.svg).not.toContain("A-CLNG-HGHT");
+    expect(warnings(thick)).toMatchObject([{ level: 2, message: expect.stringContaining("slab") }]);
+
+    // An outline that blocks the lower roof still points to the offending statement.
+    for (const roof of ["roof overhang 300", "roof polygon (-400,-400) (5500,-400) (5500,5000) (-400,5000)"]) {
+      const outlined = thick.replace("    room id=loft", `    ${roof}\n    room id=loft`);
+      expect(middle(outlined)).toEqual({ id: "loft", omitted: "roof-outline" });
+      const warning = warnings(outlined).find((w) => w.level === 2)!;
+      expect(warning.hints).toEqual([expect.stringContaining("roof-outline"), expect.stringContaining("no planes")]);
+      const { span } = warning.relatedSpans![0]!;
+      expect(outlined.slice(span.start, span.end)).toBe(roof);
+    }
+    const hip = thick.replace(
+      "ridge y pitch 45 eaves 600 ceiling 800 slope 3/4",
+      "edges eave eave eave eave pitch 45 eaves 600 ceiling 800",
+    );
+    expect(middle(hip)).toEqual({ id: "loft", omitted: "roof-not-carried" });
+    expect(warnings(hip).find((w) => w.level === 2)!.relatedSpans).toMatchObject([
+      { message: "this roof has a nonrectangular patch" },
+    ]);
   });
 
   it("a storey above caps the lining at the clear height describe reports (C5): 1.70 m reads no 2 m band", () => {

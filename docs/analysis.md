@@ -1546,8 +1546,12 @@ A stair arrives on a storey when the stop of its id on the nearest storey below 
 when it is drawn `dir down` there. On the lowest storey, or on a plan with no `level`, that is a stair drawn
 `dir down` that no storey above draws: it climbs from a storey you did not draw. The storey's own roof is read first, on the same
 terms as one below, so a roof gives the same figure on whichever of the two storeys it is written. `under_roof` reads the record `describe --facts headroom` reads: floor past
-the line where the roof meets this floor counts 0, and each height is capped at the storey's clear height as
-the headroom fact caps it. Under a roof that declares no lining above this floor the height is read to the
+the line where the roof meets this floor counts 0. Both the head and the flight are capped at the reported
+`clear_height`. Under another floor, if that figure is missing, the storey's written `height` sets the
+limit, including a height inherited from the plan. The 3000 mm default sets no limit. If the slab above
+leaves no clear height and the storey writes no `clear`, an otherwise measurable stair reads
+`under_roof: { "omitted": "slab-above-too-thick" }`.
+Under a roof that declares no lining above this floor the height is read to the
 roof's outer surface, so it is an upper limit: the keys are `head_at_most_mm` and `flight_at_most_mm`, with
 `unlined: true`, and the clear height is less by the roof's build-up. A declared lining gives `head_mm` and
 `flight_mm`. `past_line: true` says the stair or the void over it goes more than 1 mm past that line
@@ -1570,8 +1574,8 @@ When the step budget runs out, each unread arrival has `under_roof: { "omitted":
 The tread and riser counts remain available. Storeys share the roof measurement budget in
 level order. With `--level N`, only that storey's arrivals are measured, still using the roofs
 and stair stops below it. At the budget's edge `lint` and `describe` can differ. `lint` reads the roofs and the
-stairs under a meter each, `describe` both under one, so one can finish where the other stops. The head figure is
-capped at the storey's clear height; `W_STAIR_HEADROOM_LOW` judges the roof before that cap (below). On the plan of issue #1878 the stair at y 5000 to 5900 under a 50° gable reads
+stairs under a meter each, `describe` both under one, so one can finish where the other stops.
+`W_STAIR_HEADROOM_LOW` judges the roof before applying the storey's cap (below). On the plan of issue #1878 the stair at y 5000 to 5900 under a 50° gable reads
 `{ "roof_level": 2, "unlined": true, "head_at_most_mm": 229.28, "flight_at_most_mm": 229.28 }`. The playground's
 `describe` (`describeWithoutClearHeights`) does not read the `stairs` fact.
 
@@ -1628,16 +1632,19 @@ Opt-in like `stairs`; without `--facts` the key is absent and every other byte o
 storey's plan, each labelled with its height where a label fits. It also draws the roof's ridge, which
 has no label: on the roof's own storey, and on each storey above that the roof covers, over the rooms
 read under it. The overlay names omitted and `unlined` rooms with `W_HEADROOM_NOT_DRAWN` and changes no figure here.
-For `no-lining`, the overlay skips rooms that read as open to the sky (a terrace, a deck, a “Roof garden”).
-It names the others, including a “Winter garden”, if another room on the storey was measured under a
-finished roof lining, even within a single height band. A hint quotes a known `clear_height` because
+For `no-lining` and `slab-above-too-thick`, the overlay skips rooms that read as open to the sky
+(a terrace, a deck, a “Roof garden”). It names the others, including a “Winter garden”, if another room
+on the storey was measured under a finished roof lining, even within a single height band.
+For `no-lining` a hint quotes a known `clear_height` because
 that figure alone cannot tell you whether the storey's flat ceiling covers the room.
 
 If no room was measured under a finished lining, the overlay still warns when the storey has a standing
 roof plane of its own or a roof carried up to a room from below. Bands under a carried roof's outer
 surface give only upper limits, so this rule still applies. Even a pitched entrance canopy is enough
-to warn that the hall is unmeasured. An eaves outline alone is insufficient. Alongside the `no-lining`
-warnings, every round room or room with an arc edge that is not open air is named for its shape (`curved-room`).
+to warn that the hall is unmeasured. An eaves outline alone is insufficient. When an outline hides a
+roof below, the warning still identifies the outline (`roof-outline`), even under a slab that leaves
+no clear height. A lower roof that cannot be carried up keeps its `roof-not-carried` note too.
+Alongside the `no-lining` warnings, every round room or room with an arc edge that is not open air is named for its shape (`curved-room`).
 Otherwise a curved room is named only where a lining's box or a lower roof reaches it.
 
 Once the measurement runs out of steps, the remaining rooms read `budget`. The overlay warns about the budget
@@ -1656,10 +1663,12 @@ These figures apply on the roof's own storey. An attic above a hip roof reads
 `roof-not-carried` when the roof reaches that floor.
 
 The clear height at a point is the lining's height there, vertical and above the storey's own
-finished floor, so a `datum` moves none of it. Where a storey stands above, it is never more than
-the storey's `clear_height` under that slab, the figure `heights` reports: the lining is read
-capped flat there, and a cap at exactly a threshold is in the upper band like any flat ceiling. The thresholds are 1.00 m and 2.00 m
-(`thresholds_mm: [1000, 2000]`), and a point at exactly a threshold is in the upper band. The floor
+finished floor, so a `datum` moves none of it. Where another storey stands above, the lining is capped
+flat at the `clear_height` that `heights` reports. If the floor above gives no `slab` and there is no
+`clear_height`, the `height` written on this level or inherited from the plan caps the lining.
+The default 3000 mm sets no cap. A slab that leaves no clear height prevents measurement unless
+the storey writes its own `clear`. The thresholds are 1.00 m and 2.00 m
+(`thresholds_mm: [1000, 2000]`). A point exactly at a threshold, including a flat cap there, is in the upper band. The floor
 is measured between finished faces: the room's shape clipped to the lining (which stops at the
 bearing walls' inner faces), less every wall's band and every `void` of the storey, overlaps taken
 once. Two rooms either side of a 100 mm partition each lose 50 mm along it.
@@ -1694,7 +1703,7 @@ weights them (a schedule, a counted area) works from the unrounded figures, not 
 | `uncovered_m2`, `uncovered_reason` | floor of the room no lining covers, and why: `no-lining`, or `roof-junction` (past that line, where another roof stands against the eaves), or an array of both; present only when it rounds to at least 0.01 m² |
 | `uncovered_by_reason_m2` | only when `uncovered_reason` is an array, an object with the area in m² under each key, `no-lining` and `roof-junction`. Each figure rounds independently, so their sum can differ from `uncovered_m2` by 0.01 m² |
 | `lines[]` | each boundary between two different bands, and at `threshold_mm: 0` the line where a lower storey's roof meets the floor: `threshold_mm`, `from` and `to` (mm, plan coordinates, to 0.01 mm), ordered by threshold, then `from.x`, then `from.y` |
-| `omitted` | instead of every figure, why the room is not measured: `no-lining` (no lining over it), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `roof-not-carried` (a lower roof reaches this storey but has a nonrectangular patch), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
+| `omitted` | instead of every figure, why the room is not measured: `slab-above-too-thick` (the slab above leaves no clear height and the level writes no `clear`), `no-lining` (no lining over it), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `roof-not-carried` (a lower roof reaches this storey but has a nonrectangular patch), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
 
 A line is where the lining crosses a threshold inside a sloped patch, or a seam between two patches
 whose sides fall in different bands (a flat collar at exactly 2.00 m beside its slope). A room's
@@ -1755,8 +1764,8 @@ result has `budget: true` and no meeting.
 A `roof overhang` whose roof and lining patches are all axis-aligned rectangles can also serve as
 the ceiling of the storeys above it. The surface is lowered by the difference of the two floors' elevations, the sum of the
 storey `height`s between them. It carries only when every storey from the roof's up to the one below
-the room writes its `height` (its own, or the plan's); over the 3000 mm default the room stays
-`no-lining`.
+the room writes its `height` (its own, or the plan's). The default 3000 mm cannot establish how
+high the roof stands above the room.
 
 - **Hips and other nonrectangular patches.** If the lower roof covers the room and rises above
   this floor, but any patch fails the rectangle test, `headroom` omits the room with
@@ -1778,12 +1787,12 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   storey's flat ceiling with `clear <mm>` on its `level` instead of the roof's `flat <mm>`.
 - **Which rooms.** The search is per room: its own storey first, then each storey below, and the first
   with a roof over the room settles it. A roof marked `status demolish` does not count. An `overhang` counts by its wall ring, not by its eaves, and a
-  `polygon` only when it covers the whole room, by itself or together with others of its storey. So an upper storey that writes a roof of its own reads
-  that one: `no-lining` when its planes declare no lining, and `roof-outline` when it has no planes at all
-  (an eaves outline) while a lower storey's roof would otherwise be read; with the overlay on,
-  `W_HEADROOM_NOT_DRAWN` names that statement. `roof-outline` is given only where the room would
-  otherwise read `no-lining`: `curved-room` and the other reasons come first, and over an unwritten
-  storey height, where nothing is carried, the room stays `no-lining`. A `polygon` roof does not carry.
+  `polygon` only when it covers the whole room, by itself or together with others of its storey.
+  A roof on the room's own storey with planes and no lining ordinarily gives `no-lining`.
+  If an eaves outline hides a roof that would otherwise be carried up, `roof-outline` takes the place
+  of `no-lining` or `slab-above-too-thick` and `W_HEADROOM_NOT_DRAWN` points to the outline.
+  Other reasons such as `curved-room` keep their place. Where an unwritten storey height prevents
+  the carry, the outline hides no roof. A `polygon` roof does not carry.
 - **The 0 m line.** Where the surface meets the floor, reported at its true position when the room
   reaches to within 1 mm of it. Floor past it is `no_headroom_m2`.
 - **Another roof at the eaves.** Where another roof of the lower storey stands against part of the
@@ -1808,7 +1817,9 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   ceilings on the two sides of that wall may differ. Where one side has no headroom and the other has, the 0 m line runs
   along it, and with it each line the other side's height is at or over.
 
-A `clear` on the upper storey, written or derived, caps the surface, as it does a lining. On a
+The receiving storey's `clear_height`, written or derived, caps the carried surface even on the top
+storey. With another floor above, the same fallback to a written `height` and the same
+`slab-above-too-thick` omission apply as for a lining on the room's own storey. On a
 9 m × 7 m house with 400 mm walls, a 37° gable with `eaves 1250` and a storey `height 2570`, the attic
 floor meets the roof at y 1551.70 and 5448.30: 1320 / tan 37° in from each outer wall face.
 `carriedRoofs()` gives the surfaces, lines and junctions of each roof by itself for the storeys of `resolvePlan()`: a
@@ -2621,7 +2632,9 @@ and `eaves`. A lining is shaped by its `ceiling`, its `slope` (the roof's `pitch
 where it has one, never by `eaves`. One of them alone may not be enough: a `flat` must stay below the lining's peak, and
 a higher one does nothing for a head whose edge is under the slope. A lining must also stay under the roof's outer
 planes. One that does not reach above the floor is not read until it does. The warning gives the headroom at the
-head, which `under_roof` (`describe --facts stairs`) gives too, capped at the storey's clear height. The warning writes it in hundredths of a millimetre, always as a
+head with the same clear or written height cap as `under_roof` (`describe --facts stairs`). When the slab
+prevents measurement, the rule still checks the roof and gives the height to that surface.
+The warning writes it in hundredths of a millimetre, always as a
 figure under the limit, or only as less than the limit where no hundredth says it truly; the fact is to the
 nearest 0.001 mm, so an `at_most` figure can be up to 0.0005 mm under the height read. The rule judges the roof before the cap, so a
 low ceiling alone is the clear-height rules' to report. A roof written on the stair's own storey is judged as one written below. Under a roof with hips or a `roof polygon` both rules judge the faces, and the hint does not work out where the stair would fit. It says whether the roof is high enough anywhere inside the walls. Under a roof 2553.20 mm over a stair's head, an attic

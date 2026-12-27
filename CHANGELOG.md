@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Correction to the `describe --facts headroom` entry in 1.75.0 (RM9.139). Under another storey, the roof lining is capped at the reported `clear_height`. When that figure is missing, the storey's written `height` now limits the bands and lines. If the slab above leaves no clear height and no `clear` was written, the room is omitted with `slab-above-too-thick`. The headroom overlay and WoFlV areas use the same measurement.
+- Correction to the `describe --facts headroom` entry in 1.75.0 (RM9.139). Under another storey, the roof lining is capped at the reported `clear_height`. When that figure is missing, the storey's written `height` now limits the bands and lines. If the slab above leaves no clear height and no `clear` was written, the room is omitted with `slab-above-too-thick`. The headroom overlay and WoFlV areas use the same measurement. The overlay names unmeasured indoor rooms on roofed storeys and keeps the note pointing to a blocking roof. Arriving stairs use the same limit under another floor.
 
 ## [1.80.0] - 2026-12-27
 
