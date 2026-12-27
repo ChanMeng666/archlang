@@ -722,7 +722,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
   - example: `archlang preview plan.arch --ascii --json` — a zero-dependency text plan an agent can read on stdout
 
 **`archlang link`** — print a playground URL that opens the plan, rendered, with nothing to install
-  - input: <file.arch|-> → output: the playground URL; --json gives { ok, playground, embed, bytes } (embed: the plan alone, for an iframe; bytes: the compressed plan). A plan that does not compile still gets a link: ok false with an errors count, one warning on stderr; exits 0 on a plan that does not parse, and `errors` is the diagnostic count (`archlang validate --json` lists them)
+  - input: <file.arch|-> → output: the playground URL. --json gives { ok, playground, embed, bytes } (iframe URL and compressed size). Over 1 MiB (1,048,576 UTF-8 bytes before compression), exit 2 with no URL, ok false and error_kind arguments. Within the limit, compile errors still give a link and exit 0, with a warning and an errors count (`archlang validate --json` lists them)
   - flags: `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
   - example: `archlang link plan.arch` — a URL to give the user: it opens the plan in the hosted playground
 

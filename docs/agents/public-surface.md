@@ -811,9 +811,9 @@ Totals: 814 exports (265 values, 549 types), 490 flagged (66 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `inputTooLarge` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `test` |
+| `inputTooLarge` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
 | `rateLimited` | value | `packages/mcp-worker`, `playground`, `test` |
-| `utf8ByteLength` | value | `packages/archlang-3d`, `test` |
+| `utf8ByteLength` | value | `packages/archlang-3d`, `packages/mcp-worker`, `test` |
 
 ## `src/intent-concepts.ts`
 
@@ -978,7 +978,7 @@ Totals: 814 exports (265 values, 549 types), 490 flagged (66 values).
 | --- | --- | --- |
 | `LintReport` | type | none |
 | `LintReportOptions` | type | none |
-| `lintReport` | value | `packages/mcp-worker`, `test` |
+| `lintReport` | value | `packages/mcp`, `packages/mcp-worker`, `test` |
 
 ## `src/lint/ruleset.ts`
 
@@ -1560,4 +1560,4 @@ Totals: 814 exports (265 values, 549 types), 490 flagged (66 values).
 | `NULL_WORLD` | value | `test` |
 | `World` | type | `dataset`, `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `WorldRefusal` | type | none |
-| `makeVirtualWorld` | value | `packages/archlang-3d`, `scripts`, `src/cli`, `test`, `tools` |
+| `makeVirtualWorld` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test`, `tools` |
