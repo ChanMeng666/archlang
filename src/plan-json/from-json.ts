@@ -73,7 +73,7 @@ const IGNORED = {
   against_edge: "`rotate` ignored because `against_edge` sets the turn. Remove `rotate` or use an absolute placement.",
   facing: "`rotate` ignored because `facing` sets the turn. Remove `rotate` or remove `facing` to set a turn.",
   scale:
-    "`scale` ignored because a zero ratio cannot set a paper scale. Give a positive ratio or omit it for automatic fitting.",
+    "`scale` ignored because a zero or non-finite ratio cannot set a paper scale. Give a finite, positive ratio or omit it for automatic fitting.",
 };
 
 /**
@@ -299,7 +299,7 @@ export function validatePlanJson(json: unknown, val: Validator): PlanJson | null
     if (!isStr(json.scale) || !/^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/.test(json.scale))
       val.err("/scale", 'expected a scale ratio such as "1:50" or "1:50.5"');
     else if (paper && scaleDenominator(json.scale) === null) {
-      // Zero is valid as an annotation without paper. On paper the sheet would fit automatically.
+      // Auto-fit on import if the paper ratio is zero or non-finite. Without paper it is only an annotation.
       val.ignore("/scale", "scale");
       fit = true;
     }

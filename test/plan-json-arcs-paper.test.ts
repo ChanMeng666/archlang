@@ -265,6 +265,21 @@ group("the sheet", () => {
     }
   });
 
+  it("reports automatic fitting when a paper scale exceeds the finite range", () => {
+    const doc = { ...sheet, scale: `1:${"9".repeat(309)}` };
+    expect(valid(doc)).toBe(true);
+    const { source, diagnostics } = planFromJson(doc);
+    expect(diagnostics).toEqual([
+      {
+        code: "W_JSON_IGNORED_FIELD",
+        severity: "warning",
+        message: expect.stringMatching(/^plan JSON \/scale: .*non-finite.*positive ratio.*automatic fitting/),
+      },
+    ]);
+    expect(source).toBe(planFromJson(sheet).source);
+    expect(describePlan(source!).sheet?.scale_auto).toBe(true);
+  });
+
   it("omits a null scale and never reads the reported ratio on an auto-fitted sheet", () => {
     const base = planFromJson(sheet).source;
     for (const scale of [null, "1:0", "1:75", "1/50", 50, "1:2\nroom", {}]) {
