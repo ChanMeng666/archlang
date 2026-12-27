@@ -103,11 +103,6 @@ header {
 .tb-brand .badge:hover {
   border-color: var(--plum);
 }
-.tb-brand a:focus-visible {
-  outline: 2px solid var(--plum-deep);
-  outline-offset: 2px;
-  border-radius: 2px;
-}
 
 /* squared carbon controls — the header's buttons, the gallery trigger and everything in the two menus */
 .hd-btn,
@@ -135,6 +130,31 @@ header {
 .tools-panel select option {
   color: var(--src-fg);
   background: var(--src-surface);
+}
+.tools-group > button,
+.tools-group > select {
+  text-align: left;
+}
+.tools-row > button {
+  flex: 1 1 auto;
+}
+/* The stage switch has its own paper controls. Keep button bases ahead of hover and focus. */
+.stage-switch button {
+  font-family: var(--font-display);
+  font-variation-settings:
+    "wdth" 85,
+    "wght" 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  min-width: 44px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
 }
 .hd-btn:hover,
 .tools-panel select:hover,
@@ -230,10 +250,6 @@ header {
   gap: 6px;
   min-width: 0;
 }
-.tools-group > button,
-.tools-group > select {
-  text-align: left;
-}
 .tools-h {
   margin: 0 0 2px;
   font-family: var(--font-display);
@@ -268,13 +284,6 @@ header {
   text-decoration: none;
   padding: 5px 6px;
   border-radius: 2px;
-}
-.tools-group a:hover {
-  background: color-mix(in srgb, var(--plum) 8%, transparent);
-}
-.tools-group a:focus-visible {
-  outline: 2px solid var(--plum-deep);
-  outline-offset: 1px;
 }
 /* More is one column (RM9.354): Edit, then View, then Links — high-frequency actions on top. */
 #more .tools-panel {
@@ -314,9 +323,6 @@ header {
   text-transform: none;
   transition: transform var(--dur-fast) var(--ease-out);
 }
-.tools-links[open] > summary::after {
-  transform: rotate(90deg);
-}
 .tools-links-body {
   display: flex;
   flex-direction: row;
@@ -333,14 +339,6 @@ header {
   border-radius: 2px;
   padding-block: 3px;
   color: var(--src-muted);
-}
-.tools-links a:hover {
-  color: var(--src-fg);
-  background: color-mix(in srgb, var(--plum) 8%, transparent);
-}
-.tools-links a:focus-visible {
-  outline: 2px solid var(--plum-deep);
-  outline-offset: 1px;
 }
 .tools-links .community-link {
   display: grid;
@@ -370,13 +368,6 @@ header {
 .tools-tech > summary::-webkit-details-marker {
   display: none;
 }
-.tools-tech > summary:hover {
-  color: var(--src-fg);
-}
-.tools-tech[open] > summary {
-  margin-bottom: 4px;
-  text-decoration: none;
-}
 .tools-note-lead,
 .tools-note-tech {
   margin: 0;
@@ -386,21 +377,11 @@ header {
   line-height: 1.45;
   color: var(--src-muted);
 }
-/* More's summary is the ⋯ glyph alone (its name is "More"): a square control. */
-#more > summary {
-  min-width: 34px;
-  text-align: center;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-}
 /* Export's rows: Copy SVG / Copy PNG, then one button per download format. */
 .tools-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-.tools-row > button {
-  flex: 1 1 auto;
 }
 .tools-sub {
   margin: 4px 0 0;
@@ -432,6 +413,34 @@ header {
   text-decoration: none;
   border-bottom: 1px solid var(--src-border);
 }
+
+/* Header, menu and Make your own links share one order, with hover and focus after the base links. */
+.mo a {
+  color: var(--redline-ink);
+}
+.mo-top a {
+  text-decoration: none;
+}
+.tb-brand a:focus-visible {
+  outline: 2px solid var(--plum-deep);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.tools-group a:hover {
+  background: color-mix(in srgb, var(--plum) 8%, transparent);
+}
+.tools-group a:focus-visible {
+  outline: 2px solid var(--plum-deep);
+  outline-offset: 1px;
+}
+.tools-links a:hover {
+  color: var(--src-fg);
+  background: color-mix(in srgb, var(--plum) 8%, transparent);
+}
+.tools-links a:focus-visible {
+  outline: 2px solid var(--plum-deep);
+  outline-offset: 1px;
+}
 .noscript-note a:hover {
   border-bottom-color: var(--plum-deep);
 }
@@ -439,6 +448,9 @@ header {
   outline: 2px solid var(--plum-deep);
   outline-offset: 2px;
   border-radius: 2px;
+}
+.mo-top a:hover {
+  text-decoration: underline;
 }
 
 main {
@@ -645,10 +657,6 @@ html:not([data-mode="edit"]) main > .pane + .pane {
   height: 0;
   z-index: 8;
 }
-.stage-switch-row[hidden],
-html[data-mode="edit"] .stage-switch {
-  display: none;
-}
 .stage-switch {
   position: absolute;
   top: 10px;
@@ -662,22 +670,9 @@ html[data-mode="edit"] .stage-switch {
   backdrop-filter: blur(6px);
   box-shadow: 0 1px 6px rgb(28 36 48 / 0.1);
 }
-.stage-switch button {
-  font-family: var(--font-display);
-  font-variation-settings:
-    "wdth" 85,
-    "wght" 600;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  min-width: 44px;
-  height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 2px;
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
+.stage-switch-row[hidden],
+html[data-mode="edit"] .stage-switch {
+  display: none;
 }
 .stage-switch button:hover {
   background: color-mix(in srgb, var(--redline) 12%, transparent);
@@ -876,11 +871,11 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   .stage-status-act {
     min-height: 44px;
   }
-  main:has(#storeys:not([hidden])) .stage-status {
-    top: calc(var(--stage-top, 0px) + 130px);
-  }
   html[data-mode="edit"] .stage-status {
     top: calc(var(--stage-top, 0px) + 10px);
+  }
+  main:has(#storeys:not([hidden])) .stage-status {
+    top: calc(var(--stage-top, 0px) + 130px);
   }
   html[data-mode="edit"] main:has(#storeys:not([hidden])) .stage-status {
     top: calc(var(--stage-top, 0px) + 70px);
@@ -1123,15 +1118,15 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   outline: 2px solid var(--plum-deep);
   outline-offset: 1px;
 }
-/* Always present and rendered (a live region): empty, it has no height, and the negative
-   margin takes back the panel's gap, so it takes no room. */
-.gal-empty:empty {
-  margin-top: -12px;
-}
 .gal-empty {
   margin: 0;
   font-size: 13px;
   color: var(--src-muted);
+}
+/* Always present and rendered (a live region): empty, it has no height, and the negative
+   margin takes back the panel's gap, so it takes no room. */
+.gal-empty:empty {
+  margin-top: -12px;
 }
 .gal-all {
   align-self: flex-start;
@@ -1167,6 +1162,7 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 /* Touch-sized targets (ruling MP-D2): on a phone, and on any screen whose main pointer is a finger
    (a touch tablet wider than 900 px keeps the desktop layout, but not its 26–29 px targets).
    Every header control, menu item and output tab is at least 44 × 44 px. */
+/* Under Disclosure states below, #more > summary raises its minimum width from 34 to 44 px on touch targets. */
 @media (max-width: 900px), (pointer: coarse) {
   /* The brand's two links keep their look and the header its width (a 320 px phone has none to
      spare); each gets a 44 px hit area instead. */
@@ -1226,10 +1222,6 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
     min-height: 44px;
     font-size: 14px;
     border-bottom: 0;
-  }
-  /* ⋯ is the narrowest control: square at the touch size (its desktop rule says 34 px). */
-  #more > summary {
-    min-width: 44px;
   }
   .tools-group a {
     display: flex;
@@ -1446,16 +1438,19 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   main > .pane {
     display: none;
   }
+  .pane + .pane {
+    border-left: 0;
+  }
+  main[data-mview="checks"] > .pane + .pane {
+    border-top: 1px solid var(--hairline);
+  }
   /* view mode: the stage, whatever view edit mode last showed; edit mode: Plan, 3D and Facts are
      the output pane (main.ts opens the view's tab), Code the editor's, Checks both */
   html:not([data-mode="edit"]) main > .pane:nth-child(2),
+  html[data-mode="edit"] main[data-mview="checks"] > .pane,
   html[data-mode="edit"] main:is([data-mview="plan"], [data-mview="3d"], [data-mview="facts"]) > .pane:nth-child(2),
-  html[data-mode="edit"] main[data-mview="code"] > .pane:first-child,
-  html[data-mode="edit"] main[data-mview="checks"] > .pane {
+  html[data-mode="edit"] main[data-mview="code"] > .pane:first-child {
     display: flex;
-  }
-  .pane + .pane {
-    border-left: 0;
   }
   /* The switcher above is the phone's one view control (card PG5b ①): no tab row under it. */
   main .out-tabs {
@@ -1474,9 +1469,6 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   main[data-mview="checks"] .src-tab,
   main[data-mview="checks"] #editor {
     display: none;
-  }
-  main[data-mview="checks"] > .pane + .pane {
-    border-top: 1px solid var(--hairline);
   }
   main[data-mview="checks"] #errors {
     flex: 1;
@@ -1743,9 +1735,6 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 .mo-door:has(> .mo-more) > .mo-act {
   margin-right: var(--mo-more);
 }
-.mo-act > .mo-copy {
-  flex: 1;
-}
 .mo-more {
   grid-column: 1 / -1;
 }
@@ -1841,9 +1830,6 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 .mo-go:hover {
   text-decoration: underline;
 }
-.mo a {
-  color: var(--redline-ink);
-}
 /* Copyable text: it wraps, so a long command never pushes the sheet sideways on a phone. */
 .mo-copy {
   align-self: stretch;
@@ -1851,6 +1837,9 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+}
+.mo-act > .mo-copy {
+  flex: 1;
 }
 .mo-copyrow {
   display: flex;
@@ -1945,17 +1934,36 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   font-size: 0.9rem;
   font-weight: 600;
 }
-.mo-top a {
-  text-decoration: none;
-}
-.mo-top a:hover {
-  text-decoration: underline;
-}
 .mo-status {
   min-height: 1.3em;
   margin: 8px 0 0;
   font-size: 0.85rem;
   color: var(--ink-muted);
+}
+
+/* Disclosure states follow the base styles for all summary elements. */
+.tools-links[open] > summary::after {
+  transform: rotate(90deg);
+}
+.tools-tech > summary:hover {
+  color: var(--src-fg);
+}
+.tools-tech[open] > summary {
+  margin-bottom: 4px;
+  text-decoration: none;
+}
+/* More's summary is the ⋯ glyph alone (its name is "More"): a square control. */
+#more > summary {
+  min-width: 34px;
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+@media (max-width: 900px), (pointer: coarse) {
+  /* ⋯ is the narrowest control: square at the touch size (its desktop rule says 34 px). */
+  #more > summary {
+    min-width: 44px;
+  }
 }
 
 /* Walk placement on the active drawing — view mode only. Edit mode uses the 3D tab's Walk
@@ -1974,11 +1982,11 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   cursor: pointer;
   font-size: 12px;
 }
-html:not([data-mode="edit"]) .pane:has(#preview.active) #walkFromPlan {
-  display: block;
-}
 html[data-mode="edit"] #walkFromPlan {
   display: none;
+}
+html:not([data-mode="edit"]) .pane:has(#preview.active) #walkFromPlan {
+  display: block;
 }
 
 /* First-visit knobs tip (RM9.238): hide rules only — visual dress is inline in index.html so it

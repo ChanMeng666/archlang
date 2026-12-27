@@ -169,6 +169,7 @@
   backdrop-filter: blur(6px);
   box-shadow: 0 1px 6px rgb(28 36 48 / 0.1);
 }
+/* Base buttons for the toolbar, room index and checks, before their interaction states. */
 .pz-toolbar button {
   font: inherit;
   font-size: 12px;
@@ -180,6 +181,35 @@
   border-radius: 2px;
   background: transparent;
   color: var(--ink);
+  cursor: pointer;
+}
+.room-index button {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  font: inherit;
+  font-size: 12.5px;
+  padding: 4px 11px;
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  background: var(--paper-panel);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.checks-list button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: left;
   cursor: pointer;
 }
 .pz-toolbar button:hover {
@@ -410,6 +440,7 @@
 /* While the facts are owed (facts-strip.ts `renderFactsOwed`): the line's own room is kept by a hidden
    line of its shape, so nothing moves when it comes; the words over it wait 0.4 s, so a quick load
    shows none. */
+/* See .facts-pending > span and .facts-line[data-shape] > span under Motion for the delay and overlay. */
 .facts-line[data-shape] {
   position: relative;
   text-overflow: clip; /* no "…" for the hidden shape */
@@ -417,24 +448,6 @@
 .facts-line[data-shape]::before {
   content: attr(data-shape);
   visibility: hidden;
-}
-.facts-line[data-shape] > span {
-  position: absolute;
-  inset: 8px 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--ink-muted);
-}
-.facts-pending > span {
-  animation: facts-owed 0s linear 0.4s both;
-}
-@keyframes facts-owed {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 
 /* A room's facts card (room-card.ts): a sheet-world card in the drawing's top-left corner,
@@ -565,20 +578,6 @@
   height: 1px;
   overflow: hidden;
   white-space: nowrap;
-}
-.room-index button {
-  display: block;
-  width: 100%;
-  min-height: 28px;
-  font: inherit;
-  font-size: 12.5px;
-  padding: 4px 11px;
-  border: 1px solid var(--hairline);
-  border-radius: 2px;
-  background: var(--paper-panel);
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
 }
 .room-index button:focus-visible {
   outline: 2px solid var(--plum-deep);
@@ -848,21 +847,6 @@
   display: grid;
   gap: 4px;
 }
-.checks-list button {
-  display: flex;
-  gap: 8px;
-  width: 100%;
-  padding: 6px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: 12.5px;
-  line-height: 1.4;
-  text-align: left;
-  cursor: pointer;
-}
 .checks-list button:hover {
   border-color: var(--hairline);
 }
@@ -1085,9 +1069,6 @@
   color: var(--ink-muted);
   user-select: none;
 }
-.describe-json[open] summary {
-  margin-bottom: 8px;
-}
 .describe-json pre {
   margin: 0;
   padding: 10px 12px;
@@ -1266,9 +1247,6 @@
   color: var(--redline-ink);
   flex: none;
 }
-.diag-warning .diag-head code {
-  color: var(--warn-ink);
-}
 /* A button (card RM9.522) that reads as the row's sentence: the keyboard's way to the source. */
 .diag-msg {
   flex: 1;
@@ -1304,6 +1282,7 @@
   font-size: 10px;
   color: var(--ink-muted);
   flex: none;
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 .diagrow.open .diag-toggle {
   transform: rotate(90deg);
@@ -1330,6 +1309,7 @@
   padding: 2px 10px 10px;
   font-size: 12.5px;
   line-height: 1.5;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .diagrow.open .diag-detail,
 .diag-more[open] .diag-detail {
@@ -1342,9 +1322,6 @@
   flex-wrap: wrap;
   gap: 8px;
   padding: 0 10px 8px;
-}
-.diag-actions .diag-apply {
-  margin-left: 0;
 }
 .diag-undo {
   font: inherit;
@@ -1417,6 +1394,10 @@
   color: var(--ink-muted);
   user-select: none;
 }
+/* Disclosure states for the raw JSON and diagnostic details. */
+.describe-json[open] summary {
+  margin-bottom: 8px;
+}
 .diag-more > summary:hover {
   color: var(--ink);
 }
@@ -1430,9 +1411,6 @@
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--redline-ink);
-}
-.diag-warning .diag-meta code {
-  color: var(--warn-ink);
 }
 .diag-detail p {
   margin: 4px 0;
@@ -1950,16 +1928,17 @@
   outline: 2px solid var(--ink);
   outline-offset: -3px;
 }
-/* What floats over the canvas: dim at rest, whole on hover or focus. */
+/* M26: the controls floating over the canvas dim at rest and brighten on hover or focus. */
 .p3d-float {
   position: absolute;
   z-index: 4;
   opacity: 0.62;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
-.p3d-stage:hover .p3d-float,
 .p3d-float:focus-within,
 .p3d-float:focus-visible,
-.p3d-float:has([aria-expanded="true"]) {
+.p3d-float:has([aria-expanded="true"]),
+.p3d-stage:hover .p3d-float {
   opacity: 1;
 }
 .p3d-btn {
@@ -1979,11 +1958,6 @@
 .p3d-btn:hover {
   background: color-mix(in srgb, var(--redline) 10%, var(--paper-panel));
   color: var(--redline-ink);
-}
-.p3d-btn:focus-visible,
-.p3d-info-btn:focus-visible {
-  outline: 2px solid var(--redline-ink);
-  outline-offset: 1px;
 }
 .p3d-btn[aria-pressed="true"] {
   background: var(--ink);
@@ -2090,6 +2064,11 @@
 .p3d-info-btn:hover,
 .p3d-info-btn[aria-expanded="true"] {
   color: var(--redline-ink);
+}
+.p3d-btn:focus-visible,
+.p3d-info-btn:focus-visible {
+  outline: 2px solid var(--redline-ink);
+  outline-offset: 1px;
 }
 .p3d-info {
   position: absolute;
@@ -2368,11 +2347,11 @@
   top: 12px;
   bottom: auto;
 }
-html:not([data-mode="edit"]) .p3d-stage > .knobs {
-  top: 52px;
-}
 .p3d-stage[data-refused] > .knobs {
   display: none;
+}
+html:not([data-mode="edit"]) .p3d-stage > .knobs {
+  top: 52px;
 }
 /* …and under the storeys too, when a plan has them (card PG5b ③: the chip covered the knobs'
    heading). The phone's knobs are the foot sheet, clear of the corner already. */
@@ -2660,6 +2639,9 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   cursor: pointer;
   vertical-align: baseline;
 }
+.diag-actions .diag-apply {
+  margin-left: 0;
+}
 .diag-apply:hover {
   background: color-mix(in srgb, var(--plum) 10%, transparent);
   border-color: var(--plum-deep);
@@ -2727,6 +2709,12 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   display: block;
   width: 100%;
   margin: 6px 0 0;
+}
+
+/* Warning colours override the base code styles in both parts of a diagnostic. */
+.diag-warning .diag-head code,
+.diag-warning .diag-meta code {
+  color: var(--warn-ink);
 }
 
 /* ≤900px (the phone layout, chrome.css): touch-sized preview controls, a diagnostic
@@ -2996,6 +2984,7 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
    transitions. Wheel, drag, pinch, knob and divider drags and typing recompiles never animate.
    Under reduced motion every duration is 0ms (tokens.css), so each change lands at once and no
    offset is ever seen. */
+/* The M20 diagnostic transitions and M26's .p3d-float transition live with their base rules above. */
 
 /* M1, M3: a control's hover and pressed colours fade in at --dur-press. */
 :is(
@@ -3202,22 +3191,14 @@ html[data-stale] .pz-stage > svg {
 }
 
 /* M20: a diagnostic row's detail fades in as its caret turns. */
-.diag-toggle {
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-.diag-detail {
-  transition: opacity var(--dur-fast) var(--ease-out);
-}
+/* See .diag-toggle (transform) and .diag-detail (opacity) above for the two transitions. */
 @starting-style {
   .diagrow.open .diag-detail {
     opacity: 0;
   }
 }
 
-/* M26: the 3D preview's floating controls dim and wake; its coach mark comes in and fades out. */
-.p3d-float {
-  transition: opacity var(--dur-fast) var(--ease-out);
-}
+/* M26: the 3D coach mark comes in and fades out. */
 .p3d-coach {
   transition: opacity var(--dur-base) var(--ease-out);
 }
@@ -3252,6 +3233,26 @@ html[data-stale] .pz-stage > svg {
 .copy-swap.is-done > .copy-done {
   opacity: 1;
   visibility: visible;
+}
+
+/* Show the pending facts over the hidden placeholder only after a short delay. */
+.facts-pending > span {
+  animation: facts-owed 0s linear 0.4s both;
+}
+.facts-line[data-shape] > span {
+  position: absolute;
+  inset: 8px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-muted);
+}
+@keyframes facts-owed {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* Intent's "Use this plan's facts": a text button beside Check (U9). */
