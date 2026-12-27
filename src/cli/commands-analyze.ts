@@ -188,6 +188,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
   const wantZones = args.zone === undefined ? null : csv(args.zone);
   // `--facts` names opt-in derived facts; like `--select`, an unknown name is a usage error.
   const facts = args.facts === undefined ? [] : csv(args.facts);
+  const given = new Set<string>();
   for (const f of facts) {
     if (!(DESCRIBE_FACTS as readonly string[]).includes(f)) {
       return usageError(
@@ -195,6 +196,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
         `unknown --facts name "${f}"${didYouMean(f, DESCRIBE_FACTS)} (available: ${echoList(DESCRIBE_FACTS)})`,
       );
     }
+    given.add(f);
   }
   // An opt-in fact is absent unless computed, so selecting one without asking for it would
   // silently print nothing — a usage error with the fix, rather than an empty answer.
@@ -202,13 +204,14 @@ export function cmdDescribe(args: Args, io: CliIo): number {
   for (const k of selected ?? []) {
     if ((DESCRIBE_FACTS as readonly string[]).includes(k)) needed.add(k);
   }
-  if (args.waste !== undefined) needed.add("quantities");
-  const given = new Set(facts);
-  if ([...needed].some((k) => !given.has(k))) {
-    const list = [...new Set([...needed, ...given])].join(",");
+  const missingSelection = [...needed].some((k) => !given.has(k));
+  const missingWaste = args.waste !== undefined && !given.has("quantities");
+  if (missingSelection || missingWaste) {
+    if (missingWaste) needed.add("quantities");
+    for (const f of given) needed.add(f);
     const action = args.facts === undefined ? "add" : "replace the existing --facts list with";
-    const flag = selected?.length ? "--select" : "--waste";
-    return usageError(io, `${flag} requires more facts, ${action} --facts ${list}`);
+    const flag = missingSelection ? "--select" : "--waste";
+    return usageError(io, `${flag} requires more facts, ${action} --facts ${[...needed].join(",")}`);
   }
   // `--waste` feeds the quantities fact alone; asked for without it, it would silently do nothing.
   if (args.waste !== undefined) {

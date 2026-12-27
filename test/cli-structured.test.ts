@@ -317,6 +317,14 @@ it("gives one complete --facts retry, keeping existing facts without repeating s
   }
 });
 
+it("includes the quantities fact needed for waste in the same retry", async () => {
+  const args = ["describe", "-", "--select", "walls,rooms", "--waste", "10", "--json"];
+  const r = await run([...args, "--facts", "syntax"], SIMPLE);
+  expect(r.status).toBe(3);
+  expect(r.stderr).toContain("replace the existing --facts list with --facts walls,quantities,syntax");
+  expect((await run([...args, "--facts", "walls,quantities,syntax"], SIMPLE)).status).toBe(0);
+});
+
 it("bounds the retry to fact names even for a long repeated selection", async () => {
   const r = await run(["describe", "-", "--select", "walls,".repeat(10_000) + "quantities"], SIMPLE);
   expect(r.status).toBe(3);

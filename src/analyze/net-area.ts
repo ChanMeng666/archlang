@@ -158,18 +158,24 @@ export function netAreaWorkUnits(
   return units;
 }
 
+/** Work for the two membership probes and the additional edge checks, excluding the split. */
+interface WalkCost {
+  /** Two inside tests per piece ({@link netAreaProbeWork}). */
+  work: number;
+  /** Extra visits to edges and candidate intervals. Zero for a micron grid. */
+  edgeWork: number;
+}
+
 /** The measurement behind {@link roomNetAreaMm2}, unclamped, for callers that must see it. */
 export type NetAreaDetail =
-  | { ok: true; gross: number; covered: number; curves: number; work: number }
-  | {
+  | ({ ok: true; gross: number; covered: number; curves: number } & WalkCost)
+  | ({
       ok: false;
       gross: number;
       /** `plan-budget`: the caller's per-call total ({@link NetAreaAdmit}) refused a charge. */
       reason: "too-many-edges" | "too-much-work" | "inconsistent" | "plan-budget";
       curves: number;
-      /** The probe work charged ({@link netAreaProbeWork}); absent when refused before it was counted. */
-      work?: number;
-    };
+    } & Partial<WalkCost>);
 
 /**
  * The room's net internal area in mm² (see the module header), or `undefined` when it is
@@ -574,7 +580,8 @@ export function pieceCount(splits: readonly (readonly Split[])[]): number {
  * share it. Curves that do not bound `S` may be included; their pieces have `S` on both sides
  * or neither and contribute nothing. `onPiece`, when given, sees every counted piece.
  *
- * The caller bounds the work: it is quadratic in `curves.length` (`MAX_NET_CURVES`).
+ * The caller bounds the pairwise split and the walk separately. Net area also charges
+ * the adaptive distance and interval scans before requesting them.
  */
 export function regionBoundary(
   curves: readonly Curve[],
@@ -584,13 +591,16 @@ export function regionBoundary(
   splits: readonly (readonly Split[])[] = splitCurves(curves),
   // Only net area prepays the additional scans. Other consumers have their own
   // budgets and keep the original point keys and probes.
-  adaptive?: boolean,
+  netMode?: "grid" | "adaptive",
 ): number {
   // The finer buckets separate even adjacent micron-grid intervals without changing
   // the interner used to build or draw the wall bands.
-  const seen = new PointInterner(adaptive === undefined ? 1 : 100);
-  const counted = new Map<string, Interval[]>();
+  const adaptive = netMode === "adaptive";
+  const seen = new PointInterner(netMode ? 100 : 1);
+  const counted = new Map<string, Interval[] | null>();
   let area = 0;
+  let dx = 0;
+  let dy = 0;
   for (const [i, c] of curves.entries()) {
     const ts: Split[] = [
       { t: 0, p: curvePoint(c, 0) },
@@ -601,7 +611,8 @@ export function regionBoundary(
       const { t: t0, p: p0 } = ts[k]!;
       const { t: t1, p: p1 } = ts[k + 1]!;
       // The same crossing can arrive from both incident edges a few ulps apart.
-      if (!(t1 > t0) || (adaptive && t1 - t0 <= T_EPS && closePoint(p0, p1))) continue;
+      if (!(t1 > t0)) continue;
+      if (adaptive && closePoint(p0, p1) && (c.t === "line" || Math.abs(c.arc.sweep * (t1 - t0)) < Math.PI)) continue;
       const tm = (t0 + t1) / 2;
       const m = curvePoint(c, tm);
       const dir = curveTangent(c, tm);
@@ -614,16 +625,23 @@ export function regionBoundary(
       // One copy of a piece two curves share: keyed by its interned ends and middle.
       const ids = [seen.get(p0), seen.get(p1)].map(keyOf).sort();
       const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
-      const candidate = { curve: c, p0, p1, mid: m };
       const bucket = counted.get(key);
-      if (bucket) {
-        if (adaptive === undefined || bucket.some((piece) => sameInterval(piece, candidate))) continue;
-        // A bucket crowded with tiny intervals must never turn the walk quadratic in pieces.
-        if (bucket.length >= curves.length) return Number.NaN;
-        bucket.push(candidate);
-      } else counted.set(key, [candidate]);
+      if (bucket === null) continue;
+      if (netMode) {
+        const candidate = { curve: c, p0, p1, mid: m };
+        if (bucket) {
+          if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
+          // Refuse before a crowded bucket could exceed the prepaid comparison count.
+          if (bucket.length >= (adaptive ? curves.length : 1)) return Number.NaN;
+          bucket.push(candidate);
+        } else counted.set(key, [candidate]);
+      } else counted.set(key, null);
       const v = curveIntegral(c, t0, t1, p0, p1, origin);
       area += plus ? v : -v;
+      if (adaptive) {
+        dx += plus ? p1.x - p0.x : p0.x - p1.x;
+        dy += plus ? p1.y - p0.y : p0.y - p1.y;
+      }
       if (onPiece) {
         const length =
           c.t === "line" ? Math.hypot(p1.x - p0.x, p1.y - p0.y) : Math.abs(c.arc.r * c.arc.sweep * (t1 - t0));
@@ -631,7 +649,9 @@ export function regionBoundary(
       }
     }
   }
-  return area;
+  // A closed boundary has zero total displacement, even with holes or multiple
+  // components. Reject a missed or duplicated segment even if the area looks plausible.
+  return Math.hypot(dx, dy) <= ON_MM ? area : Number.NaN;
 }
 
 /**
@@ -641,10 +661,10 @@ export function regionBoundary(
 export function netAreaDetail(r: NetAreaRoom, bands: readonly NetAreaBand[], admit?: NetAreaAdmit): NetAreaDetail {
   // The room as a region: its own boundary curves and its own inside test.
   const { curves: roomCurves, inside: inRoom, insideCost, box: roomBox, gross } = roomRegion(r);
-  if (!(gross > 0)) return { ok: true, gross: Math.max(0, gross), covered: 0, curves: 0, work: 0 };
+  if (!(gross > 0)) return { ok: true, gross: Math.max(0, gross), covered: 0, curves: 0, work: 0, edgeWork: 0 };
 
   const near = bands.filter((b) => boxesMeet(b.box, roomBox, 0));
-  if (near.length === 0) return { ok: true, gross, covered: 0, curves: 0, work: 0 };
+  if (near.length === 0) return { ok: true, gross, covered: 0, curves: 0, work: 0, edgeWork: 0 };
   const inBands = (p: Point): boolean =>
     near.some(
       (b) =>
@@ -664,40 +684,47 @@ export function netAreaDetail(r: NetAreaRoom, bands: readonly NetAreaBand[], adm
     return { ok: false, gross, reason: "plan-budget", curves: curves.length };
   const splits = splitCurves(curves);
   const bandEdges = near.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0);
-  const pieces = pieceCount(splits);
-  const work = netAreaProbeWork(pieces, near.length + bandEdges, insideCost);
-  if (work > MAX_NET_PROBE_WORK) return { ok: false, gross, reason: "too-much-work", curves: curves.length, work };
-  if (admit && !admit(work)) return { ok: false, gross, reason: "plan-budget", curves: curves.length, work };
-
-  // The base walk pays for one grid check per curve (curves ≤ pieces) and a single
-  // interval check per grid piece. Otherwise prepay both the nearest-edge scan and
-  // at most one bucket of curves.length interval comparisons per piece.
-  const adaptive = !curves.every(gridLine);
-  if (adaptive) {
-    const extra = 2 * pieces * curves.length;
-    if (work + extra > MAX_NET_PROBE_WORK)
-      return { ok: false, gross, reason: "too-much-work", curves: curves.length, work };
-    if (admit && !admit(extra)) return { ok: false, gross, reason: "plan-budget", curves: curves.length, work };
+  // Check alignment while counting the pieces of the prepaid split. A grid
+  // bucket contains at most one interval. Otherwise allow a full bucket scan
+  // and one nearest-edge scan per piece, before the first probe or allocation.
+  let pieces = 0;
+  let grid = true;
+  for (let i = 0; i < splits.length; i++) {
+    pieces += splits[i]!.length + 1;
+    grid &&= gridLine(curves[i]!);
   }
-  const covered = regionBoundary(curves, inS, { x: roomBox.minX, y: roomBox.minY }, undefined, splits, adaptive);
+  const work = netAreaProbeWork(pieces, near.length + bandEdges, insideCost);
+  const edgeWork = grid ? 0 : 2 * pieces * curves.length;
+  if (work + edgeWork > MAX_NET_PROBE_WORK)
+    return { ok: false, gross, reason: "too-much-work", curves: curves.length, work, edgeWork };
+  if (admit && !admit(work + edgeWork))
+    return { ok: false, gross, reason: "plan-budget", curves: curves.length, work, edgeWork };
+
+  const covered = regionBoundary(
+    curves,
+    inS,
+    { x: roomBox.minX, y: roomBox.minY },
+    undefined,
+    splits,
+    grid ? "grid" : "adaptive",
+  );
 
   const eps = 1e-9 * gross + 1e-3;
   if (!Number.isFinite(covered) || covered < -eps || covered > gross + eps) {
-    return { ok: false, gross, reason: "inconsistent", curves: curves.length, work };
+    return { ok: false, gross, reason: "inconsistent", curves: curves.length, work, edgeWork };
   }
-  return { ok: true, gross, covered, curves: curves.length, work };
+  return { ok: true, gross, covered, curves: curves.length, work, edgeWork };
 }
 
 /**
- * The most probe work one room's net area may cost ({@link netAreaProbeWork}). Past it the
+ * The most probe work one room may cost (both counts in {@link WalkCost}). Past it the
  * walk is not run and the figure is omitted (`too-much-work`), like a room past
- * {@link MAX_NET_CURVES}. The corpus maximum is pinned beside it in `test/net-area.test.ts`
- * and stays far inside it.
+ * {@link MAX_NET_CURVES}. `test/net-area.test.ts` pins the inside-probe counts independently.
  */
 export const MAX_NET_PROBE_WORK = 20_000_000;
 
 /**
- * An upper bound on the work of the boundary walk, as a count: every piece is probed on both
+ * An upper bound on the inside tests alone. Every piece is probed on both
  * sides, and each probe may ask every nearby band (its box, then each of its edges) and then
  * the room's own inside test (the fullest y-band of its ring).
  */
@@ -715,8 +742,8 @@ export function netAreaPairWork(curves: number): number {
 
 /**
  * A caller's per-call total (U.22, `src/analyze/net-area-memo.ts`). Offered each count of one
- * room's measurement BEFORE the work it pays for (the split's pair tests, then the walk's probe
- * work), it answers whether that work may run; a refusal omits the figure (`plan-budget`).
+ * room's measurement BEFORE the work it pays for (the split's pair tests, then the walk's inside
+ * tests plus any extra edge visits). A refusal omits the figure (`plan-budget`).
  */
 export type NetAreaAdmit = (units: number) => boolean;
 

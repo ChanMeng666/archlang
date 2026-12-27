@@ -470,6 +470,31 @@ suite("RM9.634: adjacent and coincident boundaries", () => {
     expect(s.totals.net_floor_area_m2).toBe(16);
   });
 
+  it("counts one half-annulus when a second wall retraces its circle in reverse", () => {
+    const src = plan(`${curved}
+      wall partition thickness 100 { (-2049.99,0) arc (2049.99,0) radius 2049.99 ccw }
+      wall partition thickness 100 { (2049.99,0) arc (-2049.99,0) radius 2049.99 cw }`);
+    const d = detail(src);
+    if (!d.ok) throw new Error(d.reason);
+    expect(d.covered).toBeCloseTo((Math.PI * 0.01 * 3999.99) / 2, 5);
+  });
+
+  it("retains both net measurements where an arc meets a cap almost exactly at its endpoint", () => {
+    for (const at of ["(0,0)", "(123450,67890)"]) {
+      const s = describePlan(
+        plan(`component u() {
+        wall exterior thickness 200 { (0,0) (16000,0) (16000,12000) (0,12000) close }
+        wall partition thickness 100 { (0,6000) arc (16000,6000) radius 9000 cw }
+        room id=n polygon (0,0) (16000,0) (16000,6000) arc (0,6000) radius 9000 ccw
+        room id=s polygon (0,6000) arc (16000,6000) radius 9000 cw (16000,12000) (0,12000)
+      }
+      place u() as g at ${at}`),
+      );
+      expect(s.ok).toBe(true);
+      expect(s.rooms.map((r) => r.net_area_m2)).toEqual([36.57, 147.94]);
+    }
+  });
+
   const slant = (rise: number) => `room id=a polygon (0,0) (4000,${rise}) (4000,${4000 + rise}) (0,4000)
     wall partition thickness 100 { (0,3950) (4000,${3950 + rise}) }`;
 
@@ -505,11 +530,19 @@ suite("RM9.634: adjacent and coincident boundaries", () => {
     expect(s.totals).not.toHaveProperty("net_floor_area_m2");
   });
 
+  it("rejects an unclosed integral even when its area falls between zero and the gross area", () => {
+    // The entire band covers only about 100,000 mm². Counting both long edges
+    // in the same direction would still pass a range test on a 2,200 m² room.
+    const src = plan(`room id=a polygon (33000000,10000) (33200000,10000.1) (33200000,21000.1) (33000000,21000)
+      wall partition thickness 0.5 { (33000000,20999.75) (33200000,20999.85) }`);
+    expect(detail(src)).toMatchObject({ ok: false, reason: "inconsistent" });
+  });
+
   it("offers the additional work before the walk and omits the reading on refusal", () => {
     const charges: number[] = [];
-    const d = detail(plan(slant(4)), (n) => charges.push(n) < 3);
+    const d = detail(plan(slant(4)), (n) => charges.push(n) < 2);
     // 8 curves, 16 pieces, two inside probes of cost 8 and two scans of at most 8 each.
-    expect(charges).toEqual([28, 256, 256]);
-    expect(d).toMatchObject({ ok: false, reason: "plan-budget" });
+    expect(charges).toEqual([28, 512]);
+    expect(d).toMatchObject({ ok: false, reason: "plan-budget", work: 256, edgeWork: 256 });
   });
 });
