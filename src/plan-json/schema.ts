@@ -36,7 +36,7 @@ import { SEGMENT_SELECT_RE } from "./segment-select-text.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
 import { VERTICAL_KINDS } from "../vertical.js";
 import { ROOM_TYPES } from "./room-type-uses.js";
-import { OPENING_KIND_ENUM, SCALE_RE } from "./from-json.js";
+import { OPENING_KIND_ENUM } from "./from-json.js";
 import { KEEP_JSON_FORMS, KEEP_JSON_GRADES, KEEP_JSON_MEASURES } from "./keep-json.js";
 import { pure } from "../pure.js";
 
@@ -129,7 +129,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     grid: { type: "number", description: "Snap module in millimetres; 0 or omitted disables snapping." },
     scale: {
       type: "string",
-      pattern: SCALE_RE.source,
+      // Match validatePlanJson. This exported constant keeps a literal type.
+      pattern: "^\\d+(?:\\.\\d+)?:\\d+(?:\\.\\d+)?$",
       description:
         'Drawing scale, e.g. "1:50". Annotation only without `paper`. On paper, use a positive ratio or omit it for automatic fitting.',
     },
