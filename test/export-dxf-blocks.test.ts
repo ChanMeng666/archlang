@@ -149,6 +149,8 @@ const sceneOf = (src: string): Scene => {
 const dxfOf = (src: string): string => toDxf(sceneOf(src));
 const inserts = (dxf: string): Ent[] => ents(dxf).filter((e) => e.type === "INSERT");
 const dims = (dxf: string): Ent[] => ents(dxf).filter((e) => e.type === "DIMENSION");
+const atStations = (d: Ent, x1: number, y1: number, x2: number, y2: number): boolean =>
+  num(d, 13) === x1 && num(d, 23) === y1 && num(d, 14) === x2 && num(d, 24) === y2;
 
 const BOX = "wall id=e exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }";
 
@@ -446,6 +448,24 @@ suite("a dimension", () => {
     expect(() => expectedPage(damaged, ir, rooms)).toThrow("Automatic dimension layout disagrees");
   });
 
+  it("checks automatic ink against the line before expecting a live dimension", () => {
+    const source = plan(`${W}
+      dims auto walls
+      dim (0,1000)->(200,1000) offset 100 text "200"`);
+    const { scene, errors } = compile(source, { annotate: true, noCache: true });
+    expect(errors).toEqual([]);
+    const ir = resolvePlan(source).ir!;
+    const read = () => expectedPage(scene!, ir, []).dimensions;
+    const figures = read().filter((d) => d.mm === 200);
+    expect(figures.map((d) => d.override)).toEqual(["200", ""]);
+    const automatic = scene!.nodes.find(
+      (n) => n.layer === "dims" && n.elementKind === undefined && n.prim.t === "text" && n.prim.value === "200",
+    );
+    if (automatic?.prim.t !== "text") throw new Error("Missing thickness figure");
+    automatic.prim = { ...automatic.prim, value: "201" };
+    expect(read).toThrow("Automatic dimension prints 201 on a 200 mm line");
+  });
+
   it("keeps repeated spans at the drawing budget's dimension and node bounds", () => {
     // Stress the reader alone. Repeat one real chain span up to the dimension bound,
     // then pad with unrelated ink up to the node bound. No source needs to hit both.
@@ -607,9 +627,10 @@ suite("a dimension", () => {
       expect(pages).toHaveLength(3);
       for (const { scene } of pages!) {
         const dxf = toDxf(scene);
-        const figures = dims(dxf).filter((d) => str(d, 1) === "300");
+        const figures = dims(dxf).filter((d) => atStations(d, 5050, y, 5350, y));
         expect(figures).toHaveLength(1);
         const dim = figures[0]!;
+        expect(str(dim, 1)).toBeUndefined();
         expect([num(dim, 11), num(dim, 21)]).toEqual([x, y]);
         const text = blocks(dxf)
           .get(str(dim, 2)!)!
@@ -796,16 +817,26 @@ suite("the offline DXF receiver", () => {
     // (card RM9.621); where it has no place they are.
     const drawn = compile(partitionSource, { noCache: true }).scene!;
     expect(thicknessLine(drawn)).toEqual(["Wall thickness: exterior 200 · interior 100"]);
-    const count = (dxf: string) => {
-      const n = new Map<string, number>();
-      for (const d of dims(dxf)) n.set(str(d, 1)!, (n.get(str(d, 1)!) ?? 0) + 1);
-      return n;
-    };
-    const [now, stayed] = [drawn, compile(noLine(partitionSource), { noCache: true }).scene!].map((s) =>
-      count(toDxf(s)),
-    );
-    const left = [...stayed!].flatMap(([k, n]) => Array.from({ length: n - (now!.get(k) ?? 0) }, () => k));
-    expect(left.sort()).toEqual(["100", "200"]);
+    const now = dims(toDxf(drawn));
+    const stayed = toDxf(compile(noLine(partitionSource), { noCache: true }).scene!);
+    const withFigures = dims(stayed);
+    expect(withFigures).toHaveLength(now.length + 2);
+    for (const [x1, y1, x2, y2, value, x, y] of [
+      [4450, -1850, 4550, -1850, "100", 4907.5, -1850],
+      [10325, -100, 10325, 100, "200", 10325, -457.5],
+    ] as const) {
+      const here = (d: Ent) => atStations(d, x1, y1, x2, y2);
+      expect(now.filter(here)).toEqual([]);
+      const matching = withFigures.filter(here);
+      expect(matching).toHaveLength(1);
+      const dim = matching[0]!;
+      expect(str(dim, 1)).toBeUndefined();
+      expect([num(dim, 11), num(dim, 21)]).toEqual([x, y]);
+      const text = blocks(stayed)
+        .get(str(dim, 2)!)!
+        .ents.filter((e) => e.type === "TEXT");
+      expect(text.map((e) => [str(e, 1), num(e, 11), num(e, 21)])).toEqual([[value, x, y]]);
+    }
     expect(readTags(files.original).items.loops).toEqual([
       ["A-AREA", "left", "Living", true, 36],
       ["A-AREA", "right", "Study", true, 60],

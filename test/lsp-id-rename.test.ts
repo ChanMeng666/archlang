@@ -10,6 +10,7 @@ import {
   compile,
   createRegistry,
   definition,
+  describe as describePlan,
   hover,
   lint,
   registerElement,
@@ -87,6 +88,65 @@ describe("RM9.53: a room or wall id is renamed at its declaration and every refe
     expect(renamed(FORMS, "b right-of", "bed")).toBe(forms("a", "bed", "c", "w"));
     expect(renamed(FORMS, "c below", "store")).toBe(forms("a", "b", "store", "w"));
     expect(renamed(FORMS, "w partition", "w_stub")).toBe(forms("a", "b", "c", "w_stub"));
+  });
+
+  it.each([
+    ["\n", "", ""],
+    ["\r\n", "let bay = 1500\r\n", " offset bay"],
+    ["\n", "", " offset bay.cx"],
+  ])("edits the edge token past a comment (%j, %j, %j)", (eol, binding, offset) => {
+    const plan = (name: string) =>
+      [
+        'plan "P" {',
+        `${binding}room id=${name} at (0,0) size 3000x3000`,
+        "furniture chair against # bay",
+        ` ${name}.top${offset.replace("bay.cx", `${name}.cx`)} size 400x400`,
+        "}",
+      ].join(eol);
+    const src = plan("bay");
+    const out = renamed(src, "bay.top", "pod");
+    expect(out).toBe(plan("pod"));
+    expect(renamed(src, "bay at", "pod")).toBe(out);
+    expect(renameOutcome(src, src.indexOf("# bay") + 2, "pod")).toBeNull();
+    expect(errorsOf(src)).toEqual([]);
+    expect(errorsOf(out)).toEqual([]);
+    const relation = offset ? " offset 1500" : "";
+    expect(describePlan(src).furniture[0]).toMatchObject({ room: "bay", relation: `against bay.top${relation}` });
+    expect(describePlan(out).furniture[0]).toMatchObject({ room: "pod", relation: `against pod.top${relation}` });
+    expect(describePlan(out).rooms).toEqual([{ ...describePlan(src).rooms[0], id: "pod" }]);
+  });
+
+  it.each([
+    [
+      "bay",
+      "bay.top",
+      [
+        "room id=bay at (0,0) size 3000x3000",
+        "wall id=shell exterior thickness 200 around [bay]",
+        "furniture desk against wall shell segment containing # bay",
+        " bay.top offset 1500 side right size 1200x600",
+      ],
+    ],
+    [
+      "shell",
+      "shell #",
+      [
+        "wall id=shell exterior thickness 200 { (0,0) (3000,0) (3000,3000) close }",
+        "keep fixed shell # shell",
+        " segment 0 at 0",
+      ],
+    ],
+  ] as const)("ignores a comment repeating %s inside a segment reference", (name, ref, lines) => {
+    const partial = ['plan "P" {', ...lines].join("\r\n");
+    expect(reason(partial, ref, "pod")).toContain("the plan has an error");
+    const src = `${partial}\r\n}`;
+    const out = renamed(src, ref, "pod");
+    expect(out).toBe(src.replaceAll(name, "pod").replace("# pod", `# ${name}`));
+    expect(renamed(src, name, "pod")).toBe(out);
+    expect(renameOutcome(src, src.indexOf("# ") + 2, "pod")).toBeNull();
+    expect(errorsOf(src)).toEqual([]);
+    expect(errorsOf(out)).toEqual([]);
+    expect(JSON.stringify(describePlan(out))).toBe(JSON.stringify(describePlan(src)).replaceAll(name, "pod"));
   });
 
   it("the same rename from any reference, and back again, gives the same text", () => {
@@ -597,6 +657,74 @@ describe("RM9.53: a room with no `label` is read by its id", () => {
     const wc = two("room id=wc at (0,0) size 4000x3000");
     expect(codes(wc)).not.toContain("W_ALIAS_MATCH");
     expect(codes(forced(wc, "wc", "powder"))).toContain("W_ALIAS_MATCH");
+  });
+
+  it.each(["", ' label ""'])("checks the full placed id in both directions with suffix %j", (suffix) => {
+    const src = `plan "P" {
+component c() { room id=kitchen at (0,0) size 3000x3000${suffix} }
+place c() as west at (0,0)
+}`;
+    const changed = forced(src, "kitchen", "x_kitchen");
+    expect(errorsOf(src)).toEqual([]);
+    expect(errorsOf(changed)).toEqual([]);
+    expect(describePlan(src).rooms[0]).toMatchObject({ id: "west.kitchen", uses: [] });
+    expect(describePlan(changed).rooms[0]).toMatchObject({ id: "west.x_kitchen", uses: ["kitchen"] });
+    const before = codes(src);
+    expect(codes(changed).filter((c) => !before.includes(c))).toEqual(["W_HABITABLE_NO_WINDOW", "W_ROOM_NO_FIXTURE"]);
+    expect(reason(src, "kitchen", "x_kitchen")).toContain('"west.x_kitchen" reads differently from "west.kitchen"');
+    expect(reason(changed, "x_kitchen", "kitchen")).toContain('"west.kitchen" reads differently from "west.x_kitchen"');
+
+    // Both full names read alike even though the local names alone differ.
+    const out = renamed(src, "kitchen", "zq");
+    expect(out).toBe(forced(src, "kitchen", "zq"));
+    expect(errorsOf(out)).toEqual([]);
+    expect(describePlan(out).rooms).toEqual([{ ...describePlan(src).rooms[0], id: "west.zq" }]);
+  });
+
+  it("checks a second placement on another storey and accepts a real label there", () => {
+    const src = `plan "P" {
+component c(n) { room id=kitchen at (0,0) size 3000x3000 label "{n}" }
+level 0 { place c("茶室") as east at (9000,0) rotate 90 }
+level 1 { place c("") as west at (0,0) mirror x }
+}`;
+    const rooms = (text: string) => describePlan(text).levels!.flatMap((l) => l.rooms);
+    expect(errorsOf(src)).toEqual([]);
+    expect(rooms(src).map((r) => [r.id, r.label, r.uses])).toEqual([
+      ["east.kitchen", "茶室", []],
+      ["west.kitchen", "", []],
+    ]);
+    expect(reason(src, "kitchen", "x_kitchen")).toContain('"west.x_kitchen" reads differently');
+    const labelled = src.replace('c("")', 'c("Kitchen")');
+    const out = renamed(labelled, "kitchen", "x_kitchen");
+    expect(out).toBe(forced(labelled, "kitchen", "x_kitchen"));
+    expect(errorsOf(labelled)).toEqual([]);
+    expect(errorsOf(out)).toEqual([]);
+    expect(rooms(out)).toEqual(rooms(labelled).map((r) => ({ ...r, id: r.id.replace(".kitchen", ".x_kitchen") })));
+    expect(codes(out)).toEqual(codes(labelled));
+  });
+
+  it("checks the authored room when a replacement resolver returns no span", () => {
+    const base = createRegistry().byKind.get("room")!;
+    const plugin: ElementDef = {
+      ...base,
+      resolve(node, ctx) {
+        const { span: _span, ...room } = base.resolve(node, ctx);
+        return room;
+      },
+      reads: () => ({ exprs: [] }),
+    };
+    const registry = createRegistry([plugin]);
+    const partial = 'plan "P" {\r\nroom id=bay at (0,0) size 3000x3000';
+    expect(reason(partial, "bay", "kitchen", registry)).toContain("the plan has an error");
+    expect(reason(`${partial} }`, "bay", "kitchen", registry)).toBe(why("bay", "kitchen"));
+    expect(reason(`${partial} label "" }`, "bay", "kitchen", registry)).toContain("empty `label`");
+    const src = `${partial} label "茶室" }`;
+    const out = renamed(src, "bay", "kitchen", registry);
+    expect(out).toBe(forced(src, "bay", "kitchen"));
+    const opts = { plugins: [plugin] };
+    expect(compile(src, opts).errors).toEqual([]);
+    expect(compile(out, opts).errors).toEqual([]);
+    expect(describePlan(out, opts).rooms).toEqual([{ ...describePlan(src, opts).rooms[0], id: "kitchen" }]);
   });
 
   it("an id that reads the same is renamed, and a labelled room's id is free", () => {

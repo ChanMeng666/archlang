@@ -21,6 +21,7 @@ import {
   USE_KINDS,
   VERTICAL_DIRS,
 } from "../ast.js";
+import { TURNS } from "../furniture-facing.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
 import {
   DOOR_ENUMS,
@@ -130,7 +131,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
       type: "string",
       pattern: "^\\d+:\\d+$",
       description:
-        'Drawing scale, e.g. "1:50". Annotation only without `paper`; with it, the operative scale of the sheet.',
+        'Drawing scale, e.g. "1:50". Annotation only without `paper`. On paper, use a positive ratio or omit it for automatic fitting.',
     },
     paper: {
       type: "object",
@@ -355,7 +356,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           id: { type: "string", description: "Unique wall id." },
           category: {
             type: "string",
-            description: 'Free-form category, e.g. "exterior" or "partition"; also a host reference.',
+            description:
+              'Free-form category such as "exterior" or "partition", also a host reference. The category "id" requires a nonempty id field.',
           },
           points: { type: "array", minItems: 2, description: "Polyline vertices in order.", items: WALL_POINT_SCHEMA },
           thickness: { type: "number", description: "Wall thickness in millimetres." },
@@ -448,7 +450,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           door_kind: {
             enum: [...DOOR_KINDS],
             description:
-              "Door kind (default `hinged`, in which case this is omitted). A non-hinged kind has no swing arc; `hinge` is not accepted on one.",
+              "Door only. Door kind (default `hinged`, in which case this is omitted). A non-hinged kind has no swing arc; `hinge` is not accepted on one.",
           },
           window_kind: {
             enum: [...WINDOW_KINDS],
@@ -457,7 +459,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           slide: {
             enum: [...DOOR_ENUMS.slide],
             description:
-              "Which way a sliding-family panel travels to open, along the wall's direction (as `hinge` is). Sliding family only.",
+              "Which way a sliding-family panel travels to open, along the wall's direction (as `hinge` is). Only on a door with a sliding-family `door_kind`.",
           },
           mirror: {
             type: "boolean",
@@ -469,7 +471,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             minimum: 0,
             maximum: 1,
             description:
-              "How far the panel is DRAWN open, 0–1 (default 0.5). A drawing fact only — no measured output reads it. Sliding family only.",
+              "How far the panel is DRAWN open, 0–1 (default 0.5). A drawing fact only — no measured output reads it. Only on a door with a sliding-family `door_kind`.",
           },
           lift: {
             enum: [...DOOR_LIFTS],
@@ -509,14 +511,24 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         required: ["category"],
         properties: {
           instance: INSTANCE_MARKER,
-          category: { type: "string", description: "Furniture category, e.g. bed, sofa, wc, basin, stove." },
+          category: {
+            type: "string",
+            description:
+              "Furniture category, e.g. bed, sofa, wc, basin, stove. The category `id` requires a nonempty id field.",
+          },
           id: { type: "string", description: "Unique furniture id." },
           room: { type: "string", description: "Owning room id (`in <room>`)." },
           x: { type: "number", description: "Top-left corner X in millimetres (resolved footprint)." },
           y: { type: "number", description: "Top-left corner Y in millimetres (resolved footprint)." },
-          width: { type: "number", description: "Plan-axis width in millimetres." },
-          height: { type: "number", description: "Plan-axis height in millimetres." },
-          rotate: { enum: [0, 90, 180, 270], description: "Quarter-turn rotation of the drawn symbol." },
+          width: {
+            type: "number",
+            description: "Plan-axis width in millimetres. Give width and height together or omit both.",
+          },
+          height: {
+            type: "number",
+            description: "Plan-axis height in millimetres. Give width and height together or omit both.",
+          },
+          rotate: { enum: [...TURNS], description: "Quarter-turn rotation of the drawn symbol." },
           mirror: {
             type: "boolean",
             description:
@@ -735,7 +747,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description: "Which body it resolved to: `n` is `variants[n - 1]` of its component. Omitted for `body`.",
           },
           at: { ...POINT_SCHEMA, description: "Where the component's local (0,0) lands, in plan coordinates." },
-          rotate: { enum: [0, 90, 180, 270], description: "Quarter-turn of the instance (omitted when 0)." },
+          rotate: { enum: [...TURNS], description: "Quarter-turn of the instance (omitted when 0)." },
           mirror: { enum: ["x", "y"], description: "Axis reflection of the instance, applied before the rotation." },
         },
       },

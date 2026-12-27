@@ -39,6 +39,12 @@ export function coreSubpaths(serverSource: string): string[] {
   return [...out].sort();
 }
 
+/** The transport and the shared handlers both load core modules lazily. */
+export function serverCoreSubpaths(mcp: string): string[] {
+  const sources = ["server.ts", "tools.ts"].map((file) => readFileSync(resolve(mcp, "src", file), "utf8"));
+  return coreSubpaths(sources.join("\n"));
+}
+
 /** The lowest version a `^x.y.z` / `~x.y.z` / `x.y.z` range admits. Anything else is refused. */
 export function rangeMinimum(range: string): string {
   const v = range.trim().replace(/^[\^~]/, "");
@@ -72,9 +78,8 @@ function viewExports(version: string): unknown {
 
 async function main(): Promise<void> {
   const mcp = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const server = readFileSync(resolve(mcp, "src", "server.ts"), "utf8");
   const pkg = JSON.parse(readFileSync(resolve(mcp, "package.json"), "utf8"));
-  const subpaths = coreSubpaths(server);
+  const subpaths = serverCoreSubpaths(mcp);
   if (subpaths.length === 0) {
     console.log("check-core-exports: the server loads no core subpath; nothing to check");
     return;

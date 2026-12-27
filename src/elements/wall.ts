@@ -2,6 +2,7 @@
 
 import type { ArcDirWord, ExprPoint, Point, WallArcNode, WallNode, WallRelationNode, WallsPairRoom } from "../ast.js";
 import type { Span } from "../diagnostics.js";
+import { recordWordSpan } from "../id-spans.js";
 import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { ARC_DIRS } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
@@ -481,7 +482,9 @@ export function readArcClause(ctx: ParseCtx, first: boolean): { to: ExprPoint; a
   if (first) {
     ctx.fail("An `arc` edge needs a preceding point to curve away from", arcKw);
   }
+  const start = ctx.peek().start;
   const to = ctx.parsePoint();
+  recordWordSpan(to, ctx.spanFrom(start));
   ctx.eatKeyword("radius");
   const radius = ctx.parseExpr();
   let dir: ArcDirWord | undefined;

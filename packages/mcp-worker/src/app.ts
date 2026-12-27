@@ -40,6 +40,7 @@ import {
   lintReport,
   rateLimited,
   toDxf,
+  utf8ByteLength,
 } from "@chanmeng666/archlang";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { decodePlanHashWeb } from "@chanmeng666/archlang/share";
@@ -304,13 +305,13 @@ function countResults(env: Env, calls: Map<string, string>, body: string): void 
 // ---------------------------------------------------------------------------
 
 /**
- * Read at most `cap` bytes of the body: the text, or the number of bytes read when it stopped
+ * Read at most `cap` bytes of the body: the raw bytes, or the number of bytes read when it stopped
  * (more than `cap`; `exact` false), or the declared length when that alone is over.
  */
-async function readCapped(req: Request, cap: number): Promise<string | { bytes: number; exact: boolean }> {
+async function readCapped(req: Request, cap: number): Promise<Uint8Array | { bytes: number; exact: boolean }> {
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (declared > cap) return { bytes: declared, exact: true };
-  if (!req.body) return "";
+  if (!req.body) return new Uint8Array();
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -330,7 +331,7 @@ async function readCapped(req: Request, cap: number): Promise<string | { bytes: 
     all.set(c, at);
     at += c.byteLength;
   }
-  return new TextDecoder().decode(all);
+  return all;
 }
 
 /**
@@ -446,7 +447,7 @@ async function handleMcp(req: Request, env: Env, origin: string, assets: HostedA
   }
 
   const body = await readCapped(req, BODY_CAP_BYTES);
-  if (typeof body !== "string") {
+  if ("bytes" in body) {
     await discardBody(req);
     countRefusal(env, "too-large body");
     const d = inputTooLarge(body.bytes, BODY_CAP_BYTES, "request body", body.exact) as Diagnostic;
@@ -457,7 +458,7 @@ async function handleMcp(req: Request, env: Env, origin: string, assets: HostedA
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(body);
+    parsed = JSON.parse(new TextDecoder().decode(body));
   } catch {
     return jsonResponse(
       { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error: invalid JSON" } },
@@ -606,13 +607,16 @@ async function handleSvg(
     etag,
     ...(pinned === undefined ? { "content-location": pinnedPath } : {}),
   };
-  if (matchesIfNoneMatch(req.headers.get("if-none-match"), etag)) return new Response(null, { status: 304, headers });
+  const validator = req.headers.get("if-none-match")?.trim() ?? null;
+  const wildcard = validator === "*";
+  if (!wildcard && matchesIfNoneMatch(validator, etag)) return new Response(null, { status: 304, headers });
 
   // The edge-cache key is the PINNED path, whichever route asked: a new compiler is a new key, so
   // a deploy can never serve a drawing the previous compiler made.
   const key = new Request(new URL(pinnedPath, url.origin).toString(), { method: "GET" });
   const cache = typeof caches !== "undefined" ? caches.default : undefined;
   const hit = await cache?.match(key);
+  if (hit && wildcard) return new Response(null, { status: 304, headers });
   if (hit) return bodyless(new Response(hit.body, { status: 200, headers }));
 
   // A miss compiles: that is what the per-address limit meters.
@@ -639,6 +643,7 @@ async function handleSvg(
   // Stored under the pinned key with the pinned (immutable) lifetime; each route sets its own
   // headers on the way out.
   if (cache) ctx.waitUntil(cache.put(key, new Response(svg, { headers: { ...SVG_BASE, "cache-control": IMMUTABLE } })));
+  if (wildcard) return new Response(null, { status: 304, headers });
   return bodyless(new Response(svg, { status: 200, headers }));
 }
 
@@ -712,9 +717,8 @@ async function handleDxf(
   const { payload, pinned, level } = path;
   const rv = assets.renderVersion;
 
-  // A level is an integer in its one decimal spelling: `L02` and `L+2` name no storey. At most 15
-  // digits, the integers a number prints in full.
-  if (level !== undefined && !/^(0|-?[1-9][0-9]{0,14})$/.test(level))
+  // Only the canonical spelling of a safe integer can identify a storey unambiguously.
+  if (level !== undefined && (!/^(0|-?[1-9][0-9]{0,15})$/.test(level) || !Number.isSafeInteger(Number(level))))
     return jsonResponse({ ok: false, error: "not a level number: /dxf/L<level>/<payload>" }, 404);
   const tail = level === undefined ? payload : `L${level}/${payload}`;
 
@@ -745,12 +749,15 @@ async function handleDxf(
     etag,
     ...(pinned === undefined ? { "content-location": pinnedPath } : {}),
   };
-  if (matchesIfNoneMatch(req.headers.get("if-none-match"), etag)) return new Response(null, { status: 304, headers });
+  const validator = req.headers.get("if-none-match")?.trim() ?? null;
+  const wildcard = validator === "*";
+  if (!wildcard && matchesIfNoneMatch(validator, etag)) return new Response(null, { status: 304, headers });
 
   // The edge-cache key is the PINNED path, level included, whichever route asked.
   const key = new Request(new URL(pinnedPath, url.origin).toString(), { method: "GET" });
   const cache = typeof caches !== "undefined" ? caches.default : undefined;
   const hit = await cache?.match(key);
+  if (hit && wildcard) return new Response(null, { status: 304, headers });
   if (hit) return bodyless(new Response(hit.body, { status: 200, headers }));
 
   // A miss compiles: that is what the per-address limit meters, in the bucket /svg/ misses fill too.
@@ -785,6 +792,7 @@ async function handleDxf(
   const dxf = toDxf(storey, { roomAreas: true });
 
   if (cache) ctx.waitUntil(cache.put(key, new Response(dxf, { headers: { ...DXF_BASE, "cache-control": IMMUTABLE } })));
+  if (wildcard) return new Response(null, { status: 304, headers });
   return bodyless(new Response(dxf, { status: 200, headers }));
 }
 
@@ -798,17 +806,20 @@ async function handleDxf(
  * `?profile=` and `?strict=1` in the query. Every text is measured like a tool argument.
  */
 export function checkRequest(
-  body: string,
+  body: string | Uint8Array,
   contentType: string | null,
   query: URLSearchParams,
 ): { source: string; profile?: string; strict: boolean } | { status: 400 | 413; body: unknown } {
   let source: unknown;
   let profile: unknown;
   let strict: unknown;
-  if ((contentType ?? "").toLowerCase().startsWith("application/json")) {
+  let sourceBytes: number | undefined;
+  const mediaType = (contentType ?? "").split(";", 1)[0]!.trim().toLowerCase();
+  // The contract generator reads the media type from startsWith. Require an exact match.
+  if (mediaType.length === "application/json".length && mediaType.startsWith("application/json")) {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(body);
+      parsed = JSON.parse(typeof body === "string" ? body : new TextDecoder().decode(body));
     } catch {
       return { status: 400, body: { ok: false, error: "not JSON: send { source, profile?, strict? }" } };
     }
@@ -816,26 +827,33 @@ export function checkRequest(
       return { status: 400, body: { ok: false, error: "the body must be an object: { source, profile?, strict? }" } };
     ({ source, profile, strict } = parsed as Record<string, unknown>);
   } else {
-    source = body;
+    if (typeof body === "string") source = body;
+    else {
+      sourceBytes = body.byteLength;
+      source = new TextDecoder("utf-8", { ignoreBOM: true }).decode(body);
+    }
     profile = query.get("profile") ?? undefined;
     const s = query.get("strict");
     strict = s === null ? undefined : s === "1" || s === "true" ? true : s === "0" || s === "false" ? false : s;
   }
   if (typeof source !== "string") return { status: 400, body: { ok: false, error: "source must be a string" } };
+  if (profile !== undefined && typeof profile !== "string")
+    return { status: 400, body: { ok: false, error: "profile must be a string" } };
   for (const [name, value] of [
-    ["source", source],
+    ["source", Math.max(sourceBytes ?? 0, utf8ByteLength(source))],
     ["profile", profile],
   ] as const) {
-    const d = typeof value === "string" ? inputTooLarge(value, SOURCE_CAP_BYTES, name) : undefined;
+    if (value === undefined) continue;
+    const d = inputTooLarge(value, SOURCE_CAP_BYTES, name);
     if (d) return { status: 413, body: envelope(d) };
   }
-  if (profile !== undefined && (typeof profile !== "string" || !LINT_PROFILE_NAMES.includes(profile)))
+  if (profile !== undefined && !LINT_PROFILE_NAMES.includes(profile))
     return {
       status: 400,
       body: {
         ok: false,
         // The name is echoed cut to 64 characters: it is the caller's text.
-        error: `unknown lint profile ${JSON.stringify(String(profile).slice(0, 64))} (available: ${LINT_PROFILE_NAMES.join(", ")})`,
+        error: `unknown lint profile ${JSON.stringify(profile.slice(0, 64))} (available: ${LINT_PROFILE_NAMES.join(", ")})`,
       },
     };
   if (strict !== undefined && typeof strict !== "boolean")
@@ -882,7 +900,7 @@ async function handleCheck(req: Request, url: URL, env: Env): Promise<Response> 
     return jsonResponse(envelope(d), 429, { "retry-after": String(RATE_PERIOD_SECONDS) });
   }
   const body = await readCapped(req, BODY_CAP_BYTES);
-  if (typeof body !== "string") {
+  if ("bytes" in body) {
     await discardBody(req);
     countRefusal(env, "too-large /check");
     return jsonResponse(envelope(inputTooLarge(body.bytes, BODY_CAP_BYTES, "request body", body.exact)!), 413);
@@ -912,9 +930,11 @@ export function makeWorker(assets: HostedAssets) {
     async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
       // Measurement only (scripts/measure-cpu.mjs against `wrangler dev --var MEASURE_CPU:1`): the
       // handler's elapsed time as a response header. Unset in wrangler.jsonc, so never deployed.
-      if (env.MEASURE_CPU !== "1") return route(req, env, ctx, assets);
-      const t0 = performance.now();
+      const t0 = env.MEASURE_CPU === "1" ? performance.now() : undefined;
       const res = await route(req, env, ctx, assets);
+      // The download handlers already drop successful HEAD bodies. Cover every other
+      // response here too, including early refusals and unexpected errors.
+      if (t0 === undefined) return req.method === "HEAD" && res.body !== null ? new Response(null, res) : res;
       // Read the body inside the timed span: a streamed reply is still being produced until then.
       const body = await res.arrayBuffer();
       const ms = performance.now() - t0;
