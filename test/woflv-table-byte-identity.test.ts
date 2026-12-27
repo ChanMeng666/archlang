@@ -41,7 +41,8 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/accessible.arch",
     // RM9.536: no line across a doorway; extents and view (was a4129468) — DXF
-    "649cc5e543ec3e298f7093b55d9c6d1dd4f01841b7fc5187e47b3f217945a5e5",
+    // RM9.641: remove window masks and preserve ARC angles (was 649cc5e5) — DXF
+    "4fdbd15807d43d189820a8f82825c119bd2bc890c4e8bdf09ac8aad84aa9107e",
     // RM9.535: no box round a doorway (was cf7fb697) — PDF
     "68c231a1e2e5571fd87e47e0401560456d07c5577368b1e57dffa6c596d33dec",
   ],
@@ -51,14 +52,18 @@ const BASELINE: [string, string, string][] = [
     // RM9.520: two openings on arcs move 21 mm onto them (was d8653a51) — DXF
     // RM9.536: no line across a doorway; extents and view (was d8653a51) — DXF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a95383d). RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was 136f783e) — DXF
-    "2bfc74526387cea96606f483a44ec6ed7874e173d1a1add18aaba8a608156584",
+    // RM9.641: remove window masks and preserve ARC angles (was 2bfc7452) — DXF
+    // RM9.630: parallel jambs on curved doorways (was 2bfc7452).
+    "fb1d2c577058f664335040806a2325c6ee7c4f06c3a205915d7dd22a6465040e",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8de962ad). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 407c70af) — PDF
-    "50374c89b5530ac64031df87692bbbe636665510e6f8deb873c74dc57a2d08c3",
+    // RM9.630: parallel jambs on curved doorways (was 50374c89).
+    "794921fb00da67bedf7986d2c54d556d1f9b897633a695d08b02cf3e39d0e3aa",
   ],
   [
     "examples/attached.arch",
     // RM9.536: no line across a doorway; extents and view (was 856a7a69) — DXF
-    "70514fb7724906400287566829ffacaead47a3fcd4bbcb9fddbaea2d2a9422fc",
+    // RM9.641: remove window masks and preserve ARC angles (was 70514fb7) — DXF
+    "a90cbf6fae0eec9f5fd3ee12786db56b37b4c6e75ed5f78d84875529fffe4dfb",
     // RM9.535: no box round a doorway (was 6c55b829) — PDF
     "67dc5a021135bca90aa0b0068867c2285c9747256d3c5aeca8667150f0e2da0d",
   ],
@@ -67,7 +72,8 @@ const BASELINE: [string, string, string][] = [
     "examples/bungalow.arch",
     // RM9.299: fridge redrawn (was 0bb34a44) — DXF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was a4258db3). RM9.536: no line across a doorway; extents and view (was f79a98bc) — DXF
-    "34b2eb1214881bb2e5a4a5a18e6b0482e6470428b451f06b8d0ef8e647d3ab3c",
+    // RM9.641: remove window masks and preserve ARC angles (was 34b2eb12) — DXF
+    "1f8dec7513c8a167ccb4d321e2ed770340e7c17b67aa0838faa778ff9953dbd3",
     // RM9.299: fridge redrawn (was 3ace0f04) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 82e34066). RM9.535: no box round a doorway, page at most 14,400 pt (was 4c668b99) — PDF
     "570674ec585969bd0ffae6b6bc68eedaf7a8ed477f42dcca3f7eab635397f163",
@@ -76,7 +82,8 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/classroom-block.arch",
     // RM9.536: no line across a doorway; extents and view (was 3f4240d6) — DXF
-    "1072b3105690730536374014f0c56ae4b04a0382b82ffb61b6ca127fe8eafaaf", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 677bee6f). RM9.510: a free wall end stops on its last point (was 68631ad3). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 711a467c)
+    // RM9.641: remove window masks and preserve ARC angles (was 1072b310) — DXF
+    "a1eca81827a6e906093d8f616f65e67251e566c44b2e189fe8854e98ef05496d", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 677bee6f). RM9.510: a free wall end stops on its last point (was 68631ad3). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 711a467c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was d14627e5) — PDF
     "74de1752e50b67b44c84f487117a4fcc8e4e8c8cf80211444463e22656ae0941", // RM9.621: the wall-thickness figures leave the floor for one line of words (was bde7296a). RM9.510: a free wall end stops on its last point (was 41d644f0) — PDF. RM9.542: its first pupil pan stands 25 mm along its wall (was d0171c4a) — PDF
   ],
@@ -84,7 +91,8 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/clinic.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59d01525). RM9.536: no line across a doorway; extents and view (was bb0307e8) — DXF
-    "b738781160ca76c718cdc90879e714c623ca022425e8e2bd935c8d1c324d66ea",
+    // RM9.641: remove window masks and preserve ARC angles (was b7387811) — DXF
+    "bc9842c973877cc905d13ccd0cffd6b38b758704a7f00a3372bc1333475809e5",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was cfd55eb8). RM9.535: no box round a doorway, page at most 14,400 pt (was 3c5998d1) — PDF
     "183aa11822d46285dd04e11eb26c5bbc11b0274e058407a21b59abd3f92776dd",
   ],
@@ -93,7 +101,8 @@ const BASELINE: [string, string, string][] = [
     "examples/corner-cafe.arch",
     // RM9.299: fridge redrawn (was 27dd0fd3) — DXF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was d6989ed4). RM9.536: no line across a doorway; extents and view (was 8714677b) — DXF
-    "85e40620ab570150e00977f5ea890effc5f088a9bb94cf7d33f905585fa4d0ba",
+    // RM9.641: remove window masks and preserve ARC angles (was 85e40620) — DXF
+    "8d98b16d879358055038bf79fe6749b452f945a93df9a4dc09559add7f7aaf17",
     // RM9.299: fridge redrawn (was 4d62c3ac) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5c74bf28). RM9.535: no box round a doorway, page at most 14,400 pt (was 782d5e56) — PDF
     "25abf0982e2f68f39b781ab5dbb966163a8cfa921dc4dcad1b15ee249423ac9d",
@@ -104,18 +113,22 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was fd419127) — DXF
     // RM9.299: bunk_bed and crib redrawn (was e50ba601) — DXF
     // RM9.536: no line across a doorway; extents and view (was 23d176ce) — DXF
-    "1c8b7e1253081148925f93e1af2ca70c038c471a6ad080e49e9a73f0d2c16611",
+    // RM9.641: remove window masks and preserve ARC angles (was 1c8b7e12) — DXF
+    // RM9.347: courtyard-family bedroom window moved along the wall (was 1c8b7e12).
+    "726282be99019e10850e92754ff8551e57ca09d7445b4f7843bae3425d4d8858",
     // RM9.299: fridge redrawn (was 6686358a) — PDF
     // RM9.299: bunk_bed and crib redrawn (was 1f6235e1) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was f64d14cc) — PDF
-    "fe0ee96d1315df9c0813a0d4a7272c3bb4e4cf47d3e514b06122db387b2bc64d",
+    // RM9.347: courtyard-family bedroom window moved along the wall (was fe0ee96d).
+    "50df9416854296b4fcd9c548ba6719a694412b632461adb4b1d55e6ea3c2d191",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 0f4e8d4f)
   [
     "examples/courtyard-house.arch",
     // RM9.299: fridge redrawn (was 7b3ad1aa) — DXF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 95762716). RM9.536: no line across a doorway; extents and view (was d2b9ae69) — DXF
-    "59e69dc110e6415f1d425d8adf0db8a0e7618a88071665169e927879a2be0919",
+    // RM9.641: remove window masks and preserve ARC angles (was 59e69dc1) — DXF
+    "78ec34d212bbb791e8360efb7245ae1fddf22f43a2ecf83576c79e35974bf22b",
     // RM9.299: fridge redrawn (was ca7a1f2e) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was fd0bb52d). RM9.535: no box round a doorway, page at most 14,400 pt (was 5a476288) — PDF
     "d7a89827e8c0f923b92bf26f634628494e1992962b6b2e886d8e62a9361a4b3b",
@@ -126,7 +139,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 96af6ee5) — DXF
     // RM9.299: vanity redrawn (was 6fb73aab) — DXF
     // RM9.536: no line across a doorway; extents and view (was ccdebc3e) — DXF
-    "cc7391e7922e2e24317ffcaa752da64c05e59ccacecb6250ffdf6c1c36fbca5a",
+    // RM9.641: remove window masks and preserve ARC angles (was cc7391e7) — DXF
+    "858905bb8c9c509357b361eaeaaf5564d39601bec986e792363202727ad54bc9",
     // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 46e94ca2) — PDF
     // RM9.299: vanity redrawn (was 87317e81) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 65068111) — PDF
@@ -135,7 +149,8 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/gallery-l.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5e0e27da). RM9.536: no line across a doorway; extents and view (was 26e63719) — DXF
-    "e9d69105cd99e0cdfa73ed8e3ff83299c56290f12e0a03b91b028a4234fc1812",
+    // RM9.641: remove window masks and preserve ARC angles (was e9d69105) — DXF
+    "ae3864ff667e65112614e9f15bf9e1dc47a3264c78c7474a7b63e280cb74b55f",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 685f64dc). RM9.535: no box round a doorway, page at most 14,400 pt (was c4e0ffab) — PDF
     "051167d177830ec4b9267072179fb9083d46c72c80efaf9c2fbed492cdb209ac",
   ],
@@ -144,7 +159,8 @@ const BASELINE: [string, string, string][] = [
     "examples/garden-house.arch", // RM9.299: the bicycle redrawn (was 24632571, 3351890f)
     // RM9.299: dryer, fridge redrawn (was 1e41e8e2) — DXF
     // RM9.536: no line across a doorway; extents and view (was ad9ad0a7) — DXF
-    "dfbe0fb025e0eb23a97f22bc8a083e9b339257ac0be4c41b12218eebe370038b", // RM1.5b: a printed negative half rounds away from zero (was 2baf785d)
+    // RM9.641: remove window masks and preserve ARC angles (was dfbe0fb0) — DXF
+    "1c5afe29d90c64cebd56bab5b90746e9cfb07b35be8a3f99a3dbfce1b6257f4c", // RM1.5b: a printed negative half rounds away from zero (was 2baf785d)
     // RM9.299: dryer, fridge redrawn (was 47aeea63) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 21a17057) — PDF
     "a15d0d378e6e59ebd6707da4ba7f4e026169c330646b54e91d0b595a67075f9b",
@@ -153,7 +169,8 @@ const BASELINE: [string, string, string][] = [
     "examples/garden-loft.arch",
     // RM9.299: fridge redrawn (was 7a20fc59) — DXF
     // RM9.536: no line across a doorway; extents and view (was 3741f49d) — DXF
-    "78152d211f15a03ac4d7d2470b2df0df59bf5706b5da96de85a118143520bd6a", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 191f627b). RM9.438: example source edited (was 59f7f50c)
+    // RM9.641: remove window masks and preserve ARC angles (was 78152d21) — DXF
+    "cbf0a257c20403ad1822fdab1b0ccbb4fff065f78e40f7fa389c380f0d57f9f5", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 191f627b). RM9.438: example source edited (was 59f7f50c)
     // RM9.299: fridge redrawn (was db621a31) — PDF
     // RM9.535: no box round a doorway (was 9cc264ef) — PDF
     "53bd43ceb57ba22b1505f78b388a36c106bd87e94fbac0fc2f7b737a21d70aab", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 300d7cdf). RM9.438: example source edited (was b5455276)
@@ -163,9 +180,12 @@ const BASELINE: [string, string, string][] = [
     "examples/hexagon-pavilion.arch",
     // RM9.536: no line across a doorway; extents and view (was 62e33d1d) — DXF
     // RM9.520 moves the block of a cased opening on an arc 1.7 mm onto it (was 2c06b5cf) — DXF
-    "88355c4fe1339dc8e206a385692c910f07e371c201a72fe0c4306528ed049378", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 5329f641). RM9.510: a free wall end stops on its last point (was 9f4aa5a8). RM9.367: remove duplicate φ6000 (was 114a888c)
+    // RM9.641: remove window masks and preserve ARC angles (was 88355c4f) — DXF
+    // RM9.630: parallel jambs on curved doorways (was 88355c4f).
+    "a146d4631778a2f6f056491b75161ea030ab8c99c38ee0780c3bcf74f08a16d7", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 5329f641). RM9.510: a free wall end stops on its last point (was 9f4aa5a8). RM9.367: remove duplicate φ6000 (was 114a888c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was eb81ceac) — PDF
-    "957db9f17bed30992126cc6bf36715f6d8257d65bf76e38fc19c63d4229dcef6", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e2b80d27). RM9.510: a free wall end stops on its last point (was c93804d6) — PDF. RM9.367: remove duplicate φ6000 (was f04f6e01)
+    // RM9.630: parallel jambs on curved doorways (was 957db9f1).
+    "b43ef80e3429520785b59851626105d5fb910abc5628482a4b794a655e1487fa", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e2b80d27). RM9.510: a free wall end stops on its last point (was c93804d6) — PDF. RM9.367: remove duplicate φ6000 (was f04f6e01)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was d46dd867)
   [
@@ -174,7 +194,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9) — DXF
     // RM9.536: no line across a doorway; extents and view (was e738f4c9) — DXF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 10a40329). RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was 3388ee7a) — DXF
-    "34947a39c16cb9ae4dec54493904def263c17008c7f5b51ced1c2096e9576919",
+    // RM9.641: remove window masks and preserve ARC angles (was 34947a39) — DXF
+    "cfbaf2e6cc64a9fd76aa70dc03deb911e08e30a7001552059ec8b2f0637700d9",
     // RM9.299: dishwasher, dryer, fridge redrawn (was 78b27ced) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was db05432c). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was de2f9466) — PDF
     "f99436e79b1dc4e2f9990ebe0863269453adf28c11b2da2b53959752a54fe304",
@@ -182,7 +203,8 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/imports.arch",
     // RM9.536: no line across a doorway; extents and view (was e37d05c4) — DXF
-    "185b3c4235ce40d4eb8812e0fa9702e59383f615f46f72e7f1db413b62c3f9ad",
+    // RM9.641: remove window masks and preserve ARC angles (was 185b3c42) — DXF
+    "e41a61f41b95397125a801f73ae8a127ab301c568f13b0e80f4f99fa62e952db",
     // RM9.535: no box round a doorway (was 429f10b7) — PDF
     "15372cf4b530b15369ad191797559963b49ef1c4c787de4286804ff680f187c8",
   ],
@@ -190,15 +212,19 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/knob-flat.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 3bc5c9cd). RM9.536: no line across a doorway; extents and view (was 6e320719) — DXF
-    "4ce3a95da48f03caa13dad0a01d2c599bf59e1cd8d317e106f1be3e17573ae31",
+    // RM9.641: remove window masks and preserve ARC angles (was 4ce3a95d) — DXF
+    // RM9.347: knob-flat bedroom window moved to the right wall (was 4ce3a95d).
+    "4dc376755ecb53d6f88fdf3a95bf6696c9daab5f0e7c6fd4cd7a7fbaf551aa09",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5fdee424). RM9.535: no box round a doorway (was f2e23293) — PDF
-    "41f1b45ff27b2dc54f3663a44c929dc97409eed77b8baa9bd202333cf8f96e77",
+    // RM9.347: knob-flat bedroom window moved to the right wall (was 41f1b45f).
+    "5c943bdb2cd70f859700cfd5bf68a66261999a940aa073c358767cc2e424c080",
   ],
   [
     "examples/laneway-house.arch",
     // RM9.299: fridge redrawn (was 4f1ee650) — DXF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was e54d9b53). RM9.536: no line across a doorway; extents and view (was 2b51d133) — DXF
-    "4afb26d34069f88d812161bc644b06512101668c5a236ed701628de59ce48404",
+    // RM9.641: remove window masks and preserve ARC angles (was 4afb26d3) — DXF
+    "d9d3d56e4455e7a70414d776254b1614340a3b640465589f957dc22e989337c4",
     // RM9.299: fridge redrawn (was d0b1de8f) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was af9b42e6). RM9.535: no box round a doorway (was 283753f6) — PDF
     "f7be4c8b2b8ce4f027ccacd03b193145ddeb82e59a0541b59f4250257f0d903a",
@@ -208,15 +234,20 @@ const BASELINE: [string, string, string][] = [
     "examples/library.arch",
     // RM9.299: fridge redrawn (was e80db5cf) — DXF
     // RM9.536: no line across a doorway; extents and view (was 85ab7bee) — DXF
-    "7cea85d470531b0f0e66b1a7b5997151897a669985fc268ddcc45142f6e0c85e", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87ef0458). RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
+    // RM9.641: remove window masks and preserve ARC angles (was 7cea85d4) — DXF
+    // RM9.641: live automatic wall thickness (was d4825ab0) — DXF
+    // RM9.630: parallel jambs on curved doorways (was 7cea85d4).
+    "c11961e31529c68f459d18a117dfaffaaffea3076de7d1876582e5cf18dd5728", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87ef0458). RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
     // RM9.299: fridge redrawn (was 3e3cf9ab) — PDF
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was b420e738) — PDF
-    "17e9b954901e589b2bc101fb0275db4e97712db3c3dfc059ea40d7722f70c523", // RM9.621: the wall-thickness figures leave the floor for one line of words (was d9b01361). RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
+    // RM9.630: parallel jambs on curved doorways (was 17e9b954).
+    "ca8f38d79b83413a1579c4d1a10e264885c9a05bf44c52192e1ee3d5a354b60e", // RM9.621: the wall-thickness figures leave the floor for one line of words (was d9b01361). RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
   ],
   [
     "examples/materials.arch",
     // RM9.536: no line across a doorway; extents and view (was dc163494) — DXF
-    "23b36765e34e195b05b44cab7234995296ea631d56d1bf4c5e9968ad3bddc065", // RM9.621: the wall-thickness figures leave the floor for one line of words (was f5b1092e). RM9.424: the corner of two walls is mitred (was bbe38da7)
+    // RM9.641: remove window masks and preserve ARC angles (was 23b36765) — DXF
+    "8dbfc2c4af3dee5e581cdb3ed61f3099ec089c6482cd6e9e83e3a00729b680e7", // RM9.621: the wall-thickness figures leave the floor for one line of words (was f5b1092e). RM9.424: the corner of two walls is mitred (was bbe38da7)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 86d35b75) — PDF
     "21f49422ac0d83903b793f9cc0ae37efb0ab4d033aa9b20a99a27d8312559a20", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 84f8f9e3). RM9.424: the corner of two walls is mitred (was 52b38313)
   ],
@@ -224,7 +255,8 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/museum-wing.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was ee6babc7). RM9.536: no line across a doorway; extents and view (was dc855079) — DXF
-    "301184bc1022ac6f3f625d7eef1259ad5ed10ae6077a2beb3f71df99321500ec",
+    // RM9.641: remove window masks and preserve ARC angles (was 301184bc) — DXF
+    "ce301b5358b2d3935fc62f4298f7b2eef73d9f5a372b0de839df280e261b8c19",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was eee55566). RM9.535: no box round a doorway, page at most 14,400 pt (was c6f479fe) — PDF
     "ed19303d07a600c7a97251b537ab0d32ae8c29a9cd7ca0790312fe2c84b6cb5a",
   ],
@@ -232,7 +264,8 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/museum-wings.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was a319a0cc). RM9.536: no line across a doorway; extents and view (was 1d234ef9) — DXF
-    "01e0d34d7b87ce8c7ee7fd3e91ecbf99d90bbf0491526ce9d630cd6d5c884ce2",
+    // RM9.641: remove window masks and preserve ARC angles (was 01e0d34d) — DXF
+    "ce0225ed7ee313200990c034d3dfb79ccd465d6b4af70cbed9526ced2d281950",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5c193b79). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 1fabfde5) — PDF
     "19bd5a14f2caec1d5b15037b0dbab4eacd756e32d62ab25e21fd76b0d0a0680e",
   ],
@@ -240,21 +273,24 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/museum.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5360b7f0). RM9.536: no line across a doorway; extents and view (was cd1321f0) — DXF
-    "af7a8a15175bca126207d85e521f448e750dfae1c9bc4729c65fdeab2ce2d567",
+    // RM9.641: remove window masks and preserve ARC angles (was af7a8a15) — DXF
+    "728163e7cb6f588ce3ab965a9f934698f21730ee4afc05909667d3faf0690e86",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was d3a71c64). RM9.535: no box round a doorway, page at most 14,400 pt (was 81bbf59d) — PDF
     "95a7db6bacb163a7e04f8d84d7e777b22b9b8d28823d1dcdd04cec0a059c897b",
   ],
   [
     "examples/one-room.arch",
     // RM9.536: no line across a doorway; extents and view (was a266f59d) — DXF
-    "37f02ae8d7fa10c3f38b21167449b58f75e7bfb7c0b877718c4af335f5d87127",
+    // RM9.641: remove window masks and preserve ARC angles (was 37f02ae8) — DXF
+    "4e083ca7c55d03f722b47fc8ccfd8942406fd3836038fade5968d4dc6c609a45",
     // RM9.535: no box round a doorway (was 457ef21b) — PDF
     "6a2197744e30bf09f810a45c910c2e6591a7ffeac70e6bb36cc1e441d2d2e917",
   ],
   [
     "examples/parametric.arch",
     // RM9.536: no line across a doorway; extents and view (was b85b0384) — DXF
-    "a34efd49f6b00ace77c91b49fe97cf7c66dcef092325f5bb5e8ff6c919a696ae",
+    // RM9.641: remove window masks and preserve ARC angles (was a34efd49) — DXF
+    "31148033fc0e707a7c0945e983c818a2b32a6338ab392b58c3cc1cba878a3bc3",
     // RM9.535: no box round a doorway, page at most 14,400 pt (was f4b17844) — PDF
     "049e1f7b8185fe056804512c2747d1a0b8c1502a6879cda9f467b7d7e6ad793a",
   ],
@@ -263,7 +299,8 @@ const BASELINE: [string, string, string][] = [
     "examples/practice-office.arch",
     // RM9.299: fridge redrawn (was 8ebd88a1) — DXF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2ce07ace). RM9.536: no line across a doorway; extents and view (was d3314251) — DXF
-    "45a349e8634f4c6b47a36be994fb3f6d453018172a2bef5d2e13e3be4a683119",
+    // RM9.641: remove window masks and preserve ARC angles (was 45a349e8) — DXF
+    "ce4d8d4f730c7bc4a024fed0f0b646d775eba2736deebace0b5de558c9fc4dd8",
     // RM9.299: fridge redrawn (was 5ef5c481) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 600d939d). RM9.535: no box round a doorway, page at most 14,400 pt (was 32de14c9) — PDF
     "89e3442bb4b5ec017ae96af432ca58bf7c52e9a1b182808055529b9d181f0417",
@@ -273,7 +310,8 @@ const BASELINE: [string, string, string][] = [
     "examples/relational.arch",
     // RM9.299: fridge redrawn (was 913b5883) — DXF
     // RM9.536: no line across a doorway; extents and view (was bd380d0b) — DXF
-    "78167349106b22d1799901ed3ba966ca506cb3c4b338f9bf3a146e90e3e651a8",
+    // RM9.641: remove window masks and preserve ARC angles (was 78167349) — DXF
+    "af4aa4fbfc4babb51238e77d58ff8310b6996e620ff48e984b257bf9c5e0986c",
     // RM9.299: fridge redrawn (was 88b62702) — PDF
     // RM9.535: no box round a doorway (was 9644b507) — PDF
     "8bc91ea8ba2ad8a9220ac9f7c8eb9551badbbaa233f602440c7f47b770589140",
@@ -283,7 +321,8 @@ const BASELINE: [string, string, string][] = [
     "examples/remodel.arch",
     // RM9.299: fridge redrawn (was cf7d1b1c) — DXF
     // RM9.536: no line across a doorway; extents and view (was 9bc9c03d) — DXF
-    "a30439574bcdf6c4a2b52deef058e921ad5addd5fbc03246fa62fa2aeadaac79",
+    // RM9.641: remove window masks and preserve ARC angles (was a3043957) — DXF
+    "ef382dc7f84bc1577c4f4dad5493e9bb75ec87a0977b5458c0dd799383f34291",
     // RM9.299: fridge redrawn (was aedd1418) — PDF
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was e8cf7d1f) — PDF
     "3e0798cca5758b657a753f6e1de0d22a40551b754ca9d02846d24a4bea522ba4",
@@ -291,7 +330,8 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/sheet-notes.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0170e0ba). RM9.536: no line across a doorway; extents and view (was 4369e301) — DXF
-    "5dcc0d0c3d068e08cf27654c1f55a195094ec89bb0c474fa8378ec01d63d3e30",
+    // RM9.641: remove window masks and preserve ARC angles (was 5dcc0d0c) — DXF
+    "e345d09a14b6a68f4bcffb4a0c75c91814db6c5a2e9aa5e4d36f6524e3156bf4",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 024cc64a). RM9.535: no box round a doorway, page at most 14,400 pt (was b783c5ae) — PDF
     "e8e6b236631b1e41be478caf044926a9667cad4aa581fe7d11037e918a65d391",
   ],
@@ -300,7 +340,8 @@ const BASELINE: [string, string, string][] = [
     "examples/studio.arch",
     // RM9.299: fridge redrawn (was f86d0c3f) — DXF
     // RM9.536: no line across a doorway; extents and view (was d65e6bc4) — DXF
-    "310d5ad9b34df824c87ea0732ccdb1c0c67d3116a7389daa1eed79bf5d97d608",
+    // RM9.641: remove window masks and preserve ARC angles (was 310d5ad9) — DXF
+    "85e82b45ede0f7a9e5db0121e35d4e778e33f57ceec2eec92be3586d23f0d175",
     // RM9.299: fridge redrawn (was 6e0b05ab) — PDF
     // RM9.535: no box round a doorway (was 3e022c8f) — PDF
     "3f26df456c148f07eb5ba1727e258c4e738b8e00c27a5b239f729799cb7f9c19",
@@ -310,7 +351,8 @@ const BASELINE: [string, string, string][] = [
     "examples/terrace-row.arch",
     // RM9.299: fridge redrawn (was ae74fd13) — DXF
     // RM9.536: no line across a doorway; extents and view (was 1beaa037) — DXF
-    "e8e14a388f39941db119e6b7e57c3027be32e6a25a0fa6cf256680751a1fa88c",
+    // RM9.641: remove window masks and preserve ARC angles (was e8e14a38) — DXF
+    "3d5a25b1d9ee63d1106071ec1b2a851719d10df26b3f1a60b5abb716782a3914",
     // RM9.299: fridge redrawn (was 379e78b4) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 6f830389) — PDF
     "298889d8a97606bf289b195d8c22f33a4ee56faae59e684933f73cf05b2b5a77",
@@ -318,7 +360,8 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/themed.arch",
     // RM9.536: no line across a doorway; extents and view (was 9e4d8403) — DXF
-    "cdb97cdd6ccff176038d8e6477ec6ba529c0ae1f4168d85d87ffb315fb6880d9",
+    // RM9.641: remove window masks and preserve ARC angles (was cdb97cdd) — DXF
+    "5cb692f208be224f4abad9f1dd6bae549d71c15ee37a0db0765745099178d509",
     // RM9.535: no box round a doorway (was a6e100d8) — PDF
     "f4a5d85a5cbc518bae5220b09ae7c8163c537f5e9ff8b2081ec7b42e830f90c8",
   ],
@@ -326,7 +369,8 @@ const BASELINE: [string, string, string][] = [
     "examples/tiny-house.arch",
     // RM9.299: fridge redrawn (was b525afbb) — DXF
     // RM9.536: no line across a doorway; extents and view (was 5bcc0055) — DXF
-    "1d050fb8ce1594dde5573e4ba60f432a480e434ff9f5a191d366dc1fbe0d25f2", // RM9.438: example source edited (was b64afb0e)
+    // RM9.641: remove window masks and preserve ARC angles (was 1d050fb8) — DXF
+    "c38b30d44bf62283a54e44ab6469872c4dd9467827e6856bd2e97af4d176110b", // RM9.438: example source edited (was b64afb0e)
     // RM9.299: fridge redrawn (was ed34b5cf) — PDF
     // RM9.535: no box round a doorway (was 2283bfb1) — PDF
     "d864f1a8c1a00ca2609bce6161adae05e2da390828352209c1aba8d468689e1c", // RM9.438: example source edited (was b963ba23)
@@ -336,7 +380,9 @@ const BASELINE: [string, string, string][] = [
     "examples/townhouse.arch",
     // RM9.299: fridge redrawn (was 7461e840) — DXF
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8775f6cd). RM9.536: no line across a doorway; extents and view (was d4179a71) — DXF
-    "b1e5e7db22300f45624294d1caa2ce2d89dbae63a23cc5a60a3b17c2800b74e2",
+    // RM9.641: remove window masks and preserve ARC angles (was b1e5e7db) — DXF
+    // RM9.641: live automatic wall thickness (was 0dd6de57) — DXF
+    "790e0853b5801899c711b358c27121193b93529783fe960774cd61fe4aaba6b0",
     // RM9.299: fridge redrawn (was 2c7d98cb) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was fb67d696). RM9.535: no box round a doorway, page at most 14,400 pt (was 71383548) — PDF
     "424b49b5e52710251175352be25ec524e05a35abb128eda3026ba267ab751256",
@@ -345,14 +391,17 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/transit-hall.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 609c78c1). RM9.536: no line across a doorway; extents and view (was f9348ac0) — DXF
-    "80b62e6468684b12b959d9d7401f3f99d0591734ca1c54e01da8c35556108912",
+    // RM9.641: remove window masks and preserve ARC angles (was 80b62e64) — DXF
+    "be0fcfca4b028d2e077b0f516ce3ecfe584c93a1a7ea617c42d45990a6d79092",
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8dc72a9a). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 772616a7) — PDF
     "4dc4a45d3f392f1c31719fc5ea5b4def831dd6df6f2bdd765242b0689a0e08d6",
   ],
   [
     "examples/turning-stair.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 63546cc2). RM9.536: no line across a doorway; extents and view (was 680f5ac4) — DXF
-    "0d8f41391d2bf7da33030aa7ec8cb78e57d837501df11102441dd8e3a58a4711",
+    // RM9.641: remove window masks and preserve ARC angles (was 0d8f4139) — DXF
+    // RM9.641: live automatic wall thickness (was 1d2e83b6) — DXF
+    "d6afe65aa7439f7ec5c7b4ff2ded6f25cdab74afdf908f540a6f830b4d253705",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was d72f4e7e). RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
     "84cc0e25423c9fee415ce6399217cd885f865f7b5fe09e0d38c6f79899661bf2",
   ],
@@ -361,7 +410,8 @@ const BASELINE: [string, string, string][] = [
     "examples/two-bed.arch",
     // RM9.299: fridge redrawn (was e5aa6504) — DXF
     // RM9.536: no line across a doorway; extents and view (was 22963798) — DXF
-    "497112cb3cd469ec2ec9919b8ea813e505cec4c0f945052c715ba66675d90b57",
+    // RM9.641: remove window masks and preserve ARC angles (was 497112cb) — DXF
+    "c37a10c0a04be21a7223fb4e633102ff4e30d0f4de5fa8333eac07b0c0475f01",
     // RM9.299: fridge redrawn (was 4f98c16b) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was ac48f795) — PDF
     "d7dbe460b4f2c7ef360f61c774adedb36f2c19ad42e1de31d3b9edb971281a72",
@@ -370,7 +420,8 @@ const BASELINE: [string, string, string][] = [
     "examples/two-storey.arch",
     // RM9.299: fridge redrawn (was f63da5fe) — DXF
     // RM9.536: no line across a doorway; extents and view (was fddd7b21) — DXF
-    "9dd2f8afabe9b24ba450e4488b6e4e7c88b6f38e2f73ad31ca7dbb5f90623125", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 44071e0b). RM9.438: example source edited (was 5eb468fd)
+    // RM9.641: remove window masks and preserve ARC angles (was 9dd2f8af) — DXF
+    "6d7f63a5d58040fd8e50e813eac8d52faf1d7393f849252fcace3ecc18e829d8", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 44071e0b). RM9.438: example source edited (was 5eb468fd)
     // RM9.299: fridge redrawn (was b3ec0d78) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 54e86b1f) — PDF
     "f512f14dd8e705b5538c3c457ecfcf299b9be01eb009790be6a35031a72e1b92", // RM9.621: the wall-thickness figures leave the floor for one line of words (was fecf0692). RM9.438: example source edited (was 0eec74a0)
@@ -378,42 +429,48 @@ const BASELINE: [string, string, string][] = [
   [
     "test/fixtures/roof-planes/entry-canopy.arch",
     // RM9.536: no line across a doorway; extents and view (was eaf6a490) — DXF
-    "8ac2d1e7557c2c358708d0d2fb46111ab96d35585165ab71c90675f5d830d3c9",
+    // RM9.641: remove window masks and preserve ARC angles (was 8ac2d1e7) — DXF
+    "4a65b9ddf70db8edb3d7e20e275b8b3fa8d35d1d4a13167ecde63928b7213e3e",
     // RM9.535: no box round a doorway (was 9d1431fb) — PDF
     "f76b8930a3b15fb19e9c753955fb1f15e4f773b8b61d3f61a47dae190fb2e6c9",
   ],
   [
     "test/fixtures/roof-planes/gable-room.arch",
     // RM9.536: no line across a doorway; extents and view (was b8acfde6) — DXF
-    "d2fff9500b6e68bcb36fe1d0eeab26ad4a96eb9eb0eda80d7bcc1b7b563dcd44",
+    // RM9.641: remove window masks and preserve ARC angles (was d2fff950) — DXF
+    "84cd29ea0da23fdc73e8b2a458e5b5488ade48c1bd2d432f0c0d9c0886125a47",
     // RM9.535: no box round a doorway (was 3688902c) — PDF
     "4a64364bea67050ad364dacf6b13b4688b3a537a17fc724ce593a1f103faf7c6",
   ],
   [
     "test/fixtures/roof-planes/measured-living-room.arch", // RM9.210
     // RM9.536: no line across a doorway; extents and view (was dad4a40b) — DXF
-    "297f6b98127fd7d667163fd05e48ab9166c697ef6d2105b3f7fb985ee02f49d6",
+    // RM9.641: remove window masks and preserve ARC angles (was 297f6b98) — DXF
+    "7232ae3627097f2339492ee2e5a135c267071d38c587950a8e44d3f73018ac7b",
     // RM9.535: no box round a doorway (was 37aa7f22) — PDF
     "8f34563da07809dbc7c7599f8db6c4eaff0bc06e094cc49dc2569509b0646601",
   ],
   [
     "inline:gable-ceiling",
     // RM9.536: no line across a doorway; extents and view (was 1b6f4727) — DXF
-    "05cb3ddb553e32421688e5de8d1dc0082c04a65cf81aec3ecc8712cc42c96bf3",
+    // RM9.641: remove window masks and preserve ARC angles (was 05cb3ddb) — DXF
+    "a2c610f2736d19be706f998ae0f1dbd9a0138b6f0a05ec3d344aa9cc6c57c1ae",
     // RM9.535: no box round a doorway (was 6b538665) — PDF
     "b0fe51993f505998e1b619ca73babefcb9cf22dc5f0986620968be38c2ad3a61",
   ],
   [
     "inline:gable-ceiling-flat",
     // RM9.536: no line across a doorway; extents and view (was 1b6f4727) — DXF
-    "05cb3ddb553e32421688e5de8d1dc0082c04a65cf81aec3ecc8712cc42c96bf3",
+    // RM9.641: remove window masks and preserve ARC angles (was 05cb3ddb) — DXF
+    "a2c610f2736d19be706f998ae0f1dbd9a0138b6f0a05ec3d344aa9cc6c57c1ae",
     // RM9.535: no box round a doorway (was 6b538665) — PDF
     "b0fe51993f505998e1b619ca73babefcb9cf22dc5f0986620968be38c2ad3a61",
   ],
   [
     "inline:mono-ceiling-flat",
     // RM9.536: no line across a doorway; extents and view (was 5b59f182) — DXF
-    "94f9eda3ec8f6a9285b7edadf594bc3f802a5c3004ccae8a30d9a38d76ea4890",
+    // RM9.641: remove window masks and preserve ARC angles (was 94f9eda3) — DXF
+    "9bf733d2c4e9fa79c136a2f49bcd53ee0d9177fea22142256d1f2b098a1e7a7d",
     // RM9.535: no box round a doorway (was f0beabe7) — PDF
     "fd94f142b36f5004d541f47d484e631e21bd9a6d01a046b960f4c3cc2525055d",
   ],
@@ -426,7 +483,8 @@ const BASELINE: [string, string, string][] = [
   [
     "inline:polygon-rise",
     // RM9.536: no line across a doorway; extents and view (was 2d2b98dd) — DXF
-    "ad85767a73b11ce91d5aa3b1af05a70c476c517d7f5b5ee7f3db7e4abef22891",
+    // RM9.641: remove window masks and preserve ARC angles (was ad85767a) — DXF
+    "dee512bea7647b26a207ae49e86ff4533c0968a7534df125c523150d08836dd0",
     // RM9.535: no box round a doorway (was 40d2f71e) — PDF
     "241c92f9f32a5d5f19531ea1ea62c03f28ba1f609cf436eb3549da7b070505be",
   ],
@@ -449,14 +507,16 @@ const BASELINE: [string, string, string][] = [
   [
     "inline:slope-reassigned-after-roof",
     // RM9.536: no line across a doorway; extents and view (was 61247eab) — DXF
-    "018c1c56f2b444872d40a6cb9e5118209c197dbb15b582d9b90f52a1a9b421f6",
+    // RM9.641: remove window masks and preserve ARC angles (was 018c1c56) — DXF
+    "c97c761cee3668914da473718a452f307cc325de532a40526aa4d2d619d3beda",
     // RM9.535: no box round a doorway (was bec2003b) — PDF
     "ce26eb0ca3ed823e8bd8e5519eeba89eaf34bdc7bed615cd200f7f379597593e",
   ],
   [
     "inline:slope-called-after-roof",
     // RM9.536: no line across a doorway; extents and view (was abc4a0ba) — DXF
-    "861c2bbdca02fdd1549fb82136563825597219215c1cfec236ebf625928bd11e",
+    // RM9.641: remove window masks and preserve ARC angles (was 861c2bbd) — DXF
+    "e7989d1b041219aad451d9dd689954b249a7ded2645ca97c04595e2dd6cda429",
     // RM9.535: no box round a doorway (was 39ef726a) — PDF
     "4128cbdd051a9a1ea64dea45459bcceb4389d0c207c973ec54410d844c973168",
   ],
@@ -473,7 +533,8 @@ const BASELINE: [string, string, string][] = [
   [
     "inline:placed-gable-turned",
     // RM9.536: no line across a doorway; extents and view (was 0db77e98) — DXF
-    "02c9fde46258768d8509c998cdc981f69d541f8987406354427941edd6cae343",
+    // RM9.641: remove window masks and preserve ARC angles (was 02c9fde4) — DXF
+    "87c19b78af58a93c066aff24d1522aba0f54bfc63cbb0579023a25c558565e5a",
     // RM9.535: no box round a doorway (was 32dfa0c1) — PDF
     "3bd554fcf96ad2d736e9456da55a0d6988e838bf9beeafd61197cfe38ea35c46",
   ],
@@ -510,49 +571,56 @@ const BASELINE: [string, string, string][] = [
   [
     "inline:woflv-no-use",
     // RM9.536: no line across a doorway; extents and view (was a1aae370) — DXF
-    "4e05997a38b09be60a594cd092670d79fc3e9042acb742b966788c194a48ea46",
+    // RM9.641: remove window masks and preserve ARC angles (was 4e05997a) — DXF
+    "2f23351d7ec931ecd63f2657f887cb1f8a070a9ff8c70afada89b7dd0d756076",
     // RM9.535: no box round a doorway (was e13c6be0) — PDF
     "2c82cd625b6e1552618d2ba8dda5999c09088d0486dec845e28a316cae560c3e",
   ],
   [
     "inline:woflv-storage",
     // RM9.536: no line across a doorway; extents and view (was b8acfde6) — DXF
-    "d2fff9500b6e68bcb36fe1d0eeab26ad4a96eb9eb0eda80d7bcc1b7b563dcd44",
+    // RM9.641: remove window masks and preserve ARC angles (was d2fff950) — DXF
+    "84cd29ea0da23fdc73e8b2a458e5b5488ade48c1bd2d432f0c0d9c0886125a47",
     // RM9.535: no box round a doorway (was 3688902c) — PDF
     "4a64364bea67050ad364dacf6b13b4688b3a537a17fc724ce593a1f103faf7c6",
   ],
   [
     "inline:woflv-terrace",
     // RM9.536: no line across a doorway; extents and view (was edf20163) — DXF
-    "4a08c1fc9f087c5b8ecc8388d42e197cdbc8907bafc9a1cece0b5e6f5a754005",
+    // RM9.641: remove window masks and preserve ARC angles (was 4a08c1fc) — DXF
+    "f25251542cb70ee338e34330790eb7d334483d792f7ca2dded9a7e897e2231e1",
     // RM9.535: no box round a doorway (was 44163b82) — PDF
     "bb5f945d8a61541a056e0d7b8ac915d673c2d8bfb95bff5b996a4b63d2dbc884",
   ],
   [
     "inline:woflv-stair",
     // RM9.536: no line across a doorway; extents and view (was af67df8b) — DXF
-    "fa2b3bcf872db78dfbbda44663ae38ae0709a0ae00c1403d069defafd3b23c0d",
+    // RM9.641: remove window masks and preserve ARC angles (was fa2b3bcf) — DXF
+    "68c24397c9201e1f421e8cde427e50d11a44727ea5bc153727c03d73c5808658",
     // RM9.535: no box round a doorway (was 4260b041) — PDF
     "ca18df384ebe3d6c7304e2fc79749066eeaa98e51c9ad15961252e18a0fff9be",
   ],
   [
     "inline:woflv-column",
     // RM9.536: no line across a doorway; extents and view (was 73c8af95) — DXF
-    "a2b490c50979d80e581df0ba12d707e3bd90020396f54cb3f77f945c1fdafddd",
+    // RM9.641: remove window masks and preserve ARC angles (was a2b490c5) — DXF
+    "a1f1248ead52744e0258baf3226487c9beac03f59846baa165ce1ae19d5b58b3",
     // RM9.535: no box round a doorway (was 5b5fec4e) — PDF
     "7c8f358145b0519f243cf7eea40aa10702160ca246516a13e2bc3cb57b59596f",
   ],
   [
     "inline:woflv-fireplace",
     // RM9.536: no line across a doorway; extents and view (was 075467e8) — DXF
-    "0133dd7f011ea9195a0a7cff13fbf36e61ffc9eb4d503b9e568f10e86251c481",
+    // RM9.641: remove window masks and preserve ARC angles (was 0133dd7f) — DXF
+    "8b1c635a5d474fbcb1a450e2f04f4554fa553e0bf8bc6f4f27ca4f1942515ef7",
     // RM9.535: no box round a doorway (was c398a38b) — PDF
     "493a68095e80b2b05022b1f35ef01fa65320b099dec82feb5d91a1baccdca96a",
   ],
   [
     "inline:woflv-raised",
     // RM9.536: no line across a doorway; extents and view (was b8acfde6) — DXF
-    "d2fff9500b6e68bcb36fe1d0eeab26ad4a96eb9eb0eda80d7bcc1b7b563dcd44",
+    // RM9.641: remove window masks and preserve ARC angles (was d2fff950) — DXF
+    "84cd29ea0da23fdc73e8b2a458e5b5488ade48c1bd2d432f0c0d9c0886125a47",
     // RM9.535: no box round a doorway (was 3688902c) — PDF
     "4a64364bea67050ad364dacf6b13b4688b3a537a17fc724ce593a1f103faf7c6",
   ],
@@ -589,28 +657,32 @@ const BASELINE: [string, string, string][] = [
   [
     "inline:woflv-overlap",
     // RM9.536: no line across a doorway; extents and view (was 6e771169) — DXF
-    "95514bfebb07c1d6f5faecac5dfc4b13886c6bdd63595e719b958d1268419527",
+    // RM9.641: remove window masks and preserve ARC angles (was 95514bfe) — DXF
+    "da5a23453183755227cee36c16875a3529767cd38016539e39bacb7e56d82f05",
     // RM9.535: no box round a doorway (was 75a1b108) — PDF
     "2a22ea3208fe9c90053d438cc802d4220a0e577363e394110c1a4e4d808e69e6",
   ],
   [
     "inline:woflv-lift",
     // RM9.536: no line across a doorway; extents and view (was 2dfbcaa1) — DXF
-    "be0082bc6374123e5cf2b42ebdc373d3061b168fe6e56c929f47d9c6fd1e6d47",
+    // RM9.641: remove window masks and preserve ARC angles (was be0082bc) — DXF
+    "a551e6597b1f570ce2a212d7f76b3d099a24fb7b98cfbbdfc1400994c1a93a4f",
     // RM9.535: no box round a doorway (was 4a73cfdf) — PDF
     "64473395bc556e81bc26c1e894b557ad14403341e1364a7a6d0038df790ce1ec",
   ],
   [
     "inline:woflv-escalator",
     // RM9.536: no line across a doorway; extents and view (was 9f70f19c) — DXF
-    "6c1033133489b3f08d18de6212d2ccab6cc14a0083139339c4a69ce22a5cc8c1",
+    // RM9.641: remove window masks and preserve ARC angles (was 6c103313) — DXF
+    "20346c84d88d9bded8caec1e51db937ec2d6c1f529f828aaf2792a0ac5fbe6d6",
     // RM9.535: no box round a doorway (was 7a4503d6) — PDF
     "501305ec1535af9d535c16b8f0aa98cd4f0649c62b39dcf422c1870027cbbcb7",
   ],
   [
     "inline:woflv-sliver",
     // RM9.536: no line across a doorway; extents and view (was 06772c60) — DXF
-    "7772c30d766d2c2692bae9a05c974ad8f529b285ddc7bef9b0f3b2df2718ab85",
+    // RM9.641: remove window masks and preserve ARC angles (was 7772c30d) — DXF
+    "c04704163166b30a7e46f1b0776576e1045305c86c4155b66bfefc85f1d50f11",
     // RM9.535: no box round a doorway (was cca731ea) — PDF
     "64779c88d2a0f8783f4d44d8fa48be09cb987ec8cf46cfc63ead6ef0f66d63c5",
   ],
@@ -659,7 +731,9 @@ const BASELINE: [string, string, string][] = [
   [
     "inline:woflv-turning-stair-roof",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 63546cc2). RM9.536: no line across a doorway; extents and view (was 680f5ac4) — DXF
-    "0d8f41391d2bf7da33030aa7ec8cb78e57d837501df11102441dd8e3a58a4711",
+    // RM9.641: remove window masks and preserve ARC angles (was 0d8f4139) — DXF
+    // RM9.641: live automatic wall thickness (was 1d2e83b6) — DXF
+    "d6afe65aa7439f7ec5c7b4ff2ded6f25cdab74afdf908f540a6f830b4d253705",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was d72f4e7e). RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
     "84cc0e25423c9fee415ce6399217cd885f865f7b5fe09e0d38c6f79899661bf2",
   ],
@@ -675,7 +749,9 @@ const worldOf = (name: string) => {
  * Every row's PDF pages without their compression (`pdfContent`), in table order: one digest for all, so a row
  * above that moves for its content moves this one too. Measured on the tree whose rows are above (RM9.384).
  */
-const PDF_CONTENT = "5c9d034814b8d6128f4beba803ddee0963f452625c56f47dbb8c3aa679592380"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+// RM9.630: parallel jambs on curved doorways (was 5c9d0348).
+// RM9.347: both bedroom windows moved (was 5c9d0348).
+const PDF_CONTENT = "ea42023a9e624cc1542069da4864fd9315595a04616b50552214e4804efc14fb"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {

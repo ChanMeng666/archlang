@@ -13,9 +13,11 @@ import {
   RESIDENT,
   VERSION,
   allowedFlags,
+  displayName,
   parseArgs,
   parseOverlays,
   setImportRoot,
+  stdoutJsonConflict,
   usageError,
   usageErrorFor,
 } from "./io.js";
@@ -84,9 +86,13 @@ async function dispatch(argv: readonly string[], io: CliIo): Promise<CommandResu
   // 4. Unknown verb: a typo gets a did-you-mean, not a bare rejection.
   const command = findCommand(MANIFEST, cmd);
   if (!command) {
-    const hint = closest(cmd, [...MANIFEST_COMMAND_NAMES]);
+    const verb = displayName(cmd);
+    const hint = closest(verb, [...MANIFEST_COMMAND_NAMES]);
     const mean = hint ? ` — did you mean \`${CLI_NAME} ${hint}\`?` : "";
-    return usageError(io, `unknown command "${cmd}"${mean} (try \`${CLI_NAME} help\`)`);
+    return usageError(
+      io,
+      `unknown command "${verb}"${mean} (try \`${CLI_NAME} help\`)\nusage: ${CLI_NAME} <command> [input] [flags]`,
+    );
   }
 
   // Parsed against the RESOLVED command, so a flag it does not declare is rejected below
@@ -100,11 +106,26 @@ async function dispatch(argv: readonly string[], io: CliIo): Promise<CommandResu
   }
 
   // 6. A flag this command does not take is a usage error, never a filename.
-  if (args.unknownFlags?.length) {
-    const bad = args.unknownFlags[0]!;
+  if (args.firstUnknownFlag) {
+    const bad = displayName(args.firstUnknownFlag);
     const hint = closest(bad, allowedFlags(command));
     const mean = hint ? ` — did you mean \`${hint}\`?` : "";
-    return usageErrorFor(io, command.name, `unknown flag "${bad}" for \`${CLI_NAME} ${command.name}\`${mean}`);
+    const reason = `unknown flag "${bad}" for \`${CLI_NAME} ${command.name}\`${mean}`;
+    return usageErrorFor(io, command.name, args.valueError ? `${args.valueError}; ${reason}` : reason);
+  }
+  if (args.valueError) return usageErrorFor(io, command.name, args.valueError);
+
+  // Check the resolved verb (including aliases) before even checking the import root.
+  const { name, input } = command;
+  if (args._.length > 1 && (input.startsWith("<file.") || input === "<doc.md>"))
+    return usageErrorFor(io, name, `${name} takes one file, got also "${displayName(args._[1]!)}"`);
+  if (args.write && args._[0] === "-" && (name === "fmt" || name === "reroll"))
+    return usageErrorFor(io, name, "--write needs a file path; drop --write to read stdin");
+  if (args.json && args.o !== undefined) {
+    if (args.o === "-" && ["transform", "finish", "fix", "repair", "new"].includes(name))
+      return stdoutJsonConflict(io, name);
+    if (name === "repair")
+      return usageErrorFor(io, name, "repair --json only reports the result; drop --json to write a file or omit -o");
   }
 
   // 7. `--import-root <dir>`: set once for the run, so every command that compiles honours it

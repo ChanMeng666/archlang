@@ -93,8 +93,10 @@ const K3_DIGESTS: [string, string][] = [
   // RM9.15: W_KEEP_VIOLATED suffix (was 7ea57d2b).
   // INT-2: RM9.631 changes the W_STAIR_NO_VOID fix in validate. RM9.15 changes the W_KEEP_VIOLATED suffix.
   // Restoring the suffix gives ab12d89b, the fix gives 1a4d91e0, and both give 7ea57d2b.
-  ["widen-after", "3d1876c9113a9daa665cc407ca28927f93a378918294c2ea471ea3c8822e6d1a"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 7ea57d2b)
-  ["widen-before", "79218bd8c17fc6cc1b38f3c03057493fcaa7f2d31d4fa8afa795d5a1ee80a32c"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was a4620b68). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 56eacd44)
+  // RM9.347: bed-head warning added (was 7ea57d2b).
+  ["widen-after", "079b614dbf72653780e08e6ad4d704db3700d5eb14c96086c7f943e524bec73b"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 7ea57d2b)
+  // RM9.347: bed-head warning added (was 56eacd44).
+  ["widen-before", "c9d2853807593cb99322fd4accc1c2a0570798a6fe119de6b5e4ca77e42f295b"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was a4620b68). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 56eacd44)
 ];
 
 /** AF7 (RM-D69): `main`'s K3 digest of each row AF7 re-measured; `k3DigestOf` with AF7's related
@@ -126,7 +128,8 @@ const AF7_MAIN: [string, string][] = [
   // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was e0aeced7).
   // INT-2: RM9.631 changes the W_STAIR_NO_VOID fix in validate. RM9.15 changes the W_KEEP_VIOLATED suffix.
   // Restoring the suffix gives a4ed4751, the fix gives 061494ce, and both give e0aeced7.
-  ["widen-after", "096ff363bd2cfeac5f8801f7adc20769d94f276409e10a9b01f79c7baa1159d0"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 823939ef). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7). RM9.631: catalogue fix of W_STAIR_NO_VOID (was e0aeced7)
+  // RM9.347: bed-head warning added (was e0aeced7).
+  ["widen-after", "acb3ad030336a93c9b59bfc1de6272092bd87579286cf0524b89522c36ee50b0"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 823939ef). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7). RM9.631: catalogue fix of W_STAIR_NO_VOID (was e0aeced7)
 ];
 
 suite("keep · K3, the keep rows: a digest table over the corpus", () => {

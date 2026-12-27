@@ -180,6 +180,8 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
         head: integer,
       },
       {
+        jambForm: oneOf("parallel", "radial"),
+        hostCircle: object({ c: pt, r: integer }),
         doorKind: oneOf("hinged", "sliding", "barn", "bifold", "pocket", "garage", "double", "glazed_sliding"),
         on: object(
           { stair: id, landing: integer },
