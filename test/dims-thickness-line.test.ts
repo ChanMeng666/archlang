@@ -75,6 +75,26 @@ suite("the wall-thickness line of `dims auto` (RM9.621)", () => {
     expect(touched(s)).toEqual([]);
   });
 
+  it("groups partition and interior under one translated heading only on the thickness line (#2544)", () => {
+    const body = [
+      "units mm",
+      "wall exterior thickness 300 { (0,0) (9000,0) (9000,5000) (0,5000) close }",
+      "wall partition thickness 120 { (3000,0) (3000,5000) }",
+      "wall interior thickness 240 { (6000,0) (6000,5000) }",
+      'room id=a at (0,0) size 3000x5000 label "A"',
+      'room id=b at (3000,0) size 3000x5000 label "B"',
+      'room id=c at (6000,0) size 3000x5000 label "C"',
+      "dims auto all",
+    ];
+    const german = 'sheet text { wall_thickness "Wandstärke" exterior "außen" interior "innen" }';
+    expect(rows(page(plan(...body)))).toEqual(["Wall thickness: exterior 300 · interior 120, 240"]);
+    const src = plan(german, ...body);
+    expect(rows(page(src))).toEqual(["Wandstärke: außen 300 · innen 120, 240"]);
+    const facts = describePlan(src, { facts: ["walls", "quantities"] });
+    expect(facts.walls?.map((w) => w.category)).toEqual(["exterior", "partition", "interior"]);
+    expect(facts.quantities?.walls.map((w) => w.category)).toEqual(["exterior", "interior", "partition"]);
+  });
+
   it("leaves a plan alone where no figure stands on a floor", () => {
     // Each partition reads on a walls chain, so no figure is drawn at all.
     const chained = page(plan("dims auto walls", SHELL, PARTITION, ROOMS));

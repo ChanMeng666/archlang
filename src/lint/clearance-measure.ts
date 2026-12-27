@@ -23,6 +23,7 @@ import {
   area2,
   type ClearWorld,
   clearStrips,
+  stripOn,
   type DeclaredWorld,
   clipToRect,
   type Strip,
@@ -539,6 +540,42 @@ export function hobWindowCover(band: WindowBand, r: BBox, tol: number, body: BBo
 export function pieceHobCover(band: WindowBand, f: HobSource, tol: number): WindowCover | null {
   const hob = hobRect(f);
   return hob === null ? null : hobWindowCover(band, hob, tol, rectOf(f));
+}
+
+/**
+ * This advice covers the two domestic beds drawn by drawBedFrame. Other symbols
+ * such as bunk beds also draw a headboard but are outside its scope. The head is
+ * the back of the symbol (glyphs-bedroom.ts). A glyph mirror leaves it in place
+ * and the resolved turn includes any component reflection.
+ */
+export function bedHead(category: string, rect: BBox, rotate: number | undefined): Strip | null {
+  return category === "bed" || category === "double_bed" ? stripOn(rect, backEdgeOfDeg(rotate), 0) : null;
+}
+
+/** ArchLang's own allowance along the wall for a jamb just inside the corner of the bed. */
+const BED_HEAD_JAMB_ALLOWANCE_MM = 100;
+
+/** Millimetres of the head against the opening, or zero within the allowance.
+ *  Only straight hosts parallel to the head are measured. */
+export function windowBehindHead(head: Strip, w: RWindow, high: number): number {
+  const s = w.host;
+  if (!s || s.category !== "exterior" || s.arc || w.sill >= high) return 0;
+  const along = head.u.x === 0 ? "x" : "y";
+  const across = head.u.x === 0 ? "y" : "x";
+  if (s.a[across] !== s.b[across]) return 0;
+  // Measure towards the head, to the near face of the host, allowing the same
+  // drawing slack as a low unit against the glass, on either side of flush.
+  const distance = (s.a[across] - head.face) * head.u[across];
+  if (distance < 0 || Math.abs(distance - s.thickness / 2) > WALL_COLLISION_SLACK_MM) return 0;
+  // Clip the jambs to the host segment. A window past a free end has no cut beyond it.
+  const a = s.a[along];
+  const b = s.b[along];
+  const lo = Math.max(head.lo, Math.min(a, b), w.at[along] - w.width / 2);
+  const hi = Math.min(head.hi, Math.max(a, b), w.at[along] + w.width / 2);
+  const overlap = hi - lo;
+  // Subtracting two fractional plan coordinates can leave roundoff at exactly 100 mm.
+  const roundoff = 4 * Number.EPSILON * Math.max(Math.abs(lo), Math.abs(hi));
+  return overlap > BED_HEAD_JAMB_ALLOWANCE_MM + roundoff ? overlap : 0;
 }
 
 /** Does this window reach the floor? `sill 0` can only be authored: the default is 900 mm. */

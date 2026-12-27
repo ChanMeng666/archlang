@@ -13,6 +13,7 @@ import {
 } from "../src/llm-prompt.js";
 import { buildLlmPrompt } from "../src/llm-prompt-text.js";
 import { EXAMPLES } from "../src/examples.js";
+import { LARGE_EXAMPLES } from "../src/large-examples.js";
 import { encodeSrc } from "../src/share-write.js";
 import { supportsDeflateRaw } from "./helpers.js";
 
@@ -143,7 +144,9 @@ describe("Open in Claude / ChatGPT", () => {
       // zlib (pako, zlib-ng) was measured to add on Hillside Villa, with room to spare.
       const HEADROOM = 80;
       expect(Object.keys(EXAMPLES).length).toBeGreaterThan(20);
-      for (const [label, source] of Object.entries(EXAMPLES)) {
+      const plans = { ...EXAMPLES };
+      for (const [name, load] of Object.entries(LARGE_EXAMPLES)) plans[name] = await load();
+      for (const [label, source] of Object.entries(plans)) {
         const hash = await encodeSrc(source);
         expect(hash.startsWith("#z=")).toBe(true);
         const prompt = buildChatPrompt(`https://playground.archlang.uk/${hash}`);

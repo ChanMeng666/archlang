@@ -48,7 +48,7 @@ plan "Flat with one thing to fix" {
   furniture stove        against r_live.left offset 1000 size 600x600
   furniture kitchen_sink against r_live.left offset 2100 size 800x600
   furniture sofa         in r_live anchor top-right flush size 800x1600 label "Sofa"
-  furniture bed          in r_bed  anchor top-right flush size 1400x2000 label "Bed"
+  furniture bed          in r_bed  anchor bottom-right flush size 1400x2000 rotate 180 label "Bed"
   furniture shower       in r_bath anchor top-right flush size 900x900
   furniture wc           against r_bath.bottom offset 1500 size 400x700
   furniture basin        against r_bath.bottom offset 600 size 600x450

@@ -768,7 +768,7 @@ interface BuiltInPlan {
    * the lowest storey's, the one the live render shows first; absent for a single-storey plan.
    */
   pages?: LevelPage[];
-  /** Every showcase plan's fingerprint (`#planData`, card SR4c): basename → `sourceDigest`. */
+  /** Every deferred plan's fingerprint (`#planData`, card SR4c): basename → `sourceDigest`. */
   builtIns?: Record<string, string>;
 }
 /**
@@ -1651,7 +1651,7 @@ function pickExample(label: string) {
   void up()
     .then(async () => {
       const { EXAMPLES, samples, exampleLabelFor, exampleSource } = await loadExamples();
-      // A showcase plan's source loads on its first pick (examples.ts `LAZY_SOURCES`).
+      // A deferred plan's source loads on its first pick (examples.ts `LAZY_SOURCES`).
       const source = EXAMPLES[label] ?? (await exampleSource(label)) ?? samples.sampleSource(label);
       if (source === undefined) return;
       const prev = currentSource();
@@ -1864,19 +1864,19 @@ function up(): Promise<void> {
 
 /**
  * The gallery label of the built-in plan `src` is word for word, if any (card SR4c, finding M1): a
- * top-level example by its source (`exampleLabelFor`, in the examples chunk), a showcase one by its
- * fingerprint against the page's (`#planData` `builtIns`, src/source-digest.js), with no chunk
- * loaded first. A showcase plan so known has its source loaded behind it, so an edit back to it
- * word for word names it again. Undefined for any other text, and where Web Crypto is missing.
+ * loaded example by its source, a deferred one by its fingerprint in `#planData`.
+ * Load a recognised source in the background so an edit back to it names it again.
+ * Without fingerprints the top-level examples are still compared word for word.
  */
 async function builtInLabelFor(src: string, examples: Examples): Promise<string | undefined> {
   const known = examples.exampleLabelFor(src);
-  if (known !== undefined || !planData?.builtIns) return known;
+  if (known !== undefined) return known;
+  if (!planData?.builtIns) return examples.matchLargeExample(src).catch(() => undefined);
   let name: string | undefined;
   try {
     name = builtInNameFor(await sourceDigest(src), planData.builtIns);
   } catch {
-    return undefined;
+    return examples.matchLargeExample(src).catch(() => undefined);
   }
   const label = name === undefined ? undefined : examples.exampleLabelForName(name);
   if (label !== undefined) void examples.exampleSource(label).catch(() => undefined);
@@ -1910,7 +1910,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
       sharedSrc ?? savedSrc ?? EXAMPLES[DEFAULT_EXAMPLE] ?? (await examples.exampleSource(DEFAULT_EXAMPLE)) ?? "";
     // The gallery names the plan this visit opens: the default, or the example a link
     // or a draft is word for word, or neither (a plan of someone's own is no example).
-    // A showcase plan is known by its fingerprint (`builtInLabelFor`), its source not yet loaded.
+    // A deferred plan is known by its fingerprint (`builtInLabelFor`), its source not yet loaded.
     const builtIn = sharedSrc !== null || savedSrc !== null ? await builtInLabelFor(initialDoc, examples) : undefined;
     if (!sharedSrc && !savedSrc) markPlan(DEFAULT_EXAMPLE);
     else
