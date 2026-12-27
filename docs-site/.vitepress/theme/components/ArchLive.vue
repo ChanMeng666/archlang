@@ -13,6 +13,7 @@ import { PLAYGROUND_EDIT_FLAG, toBase64Url } from "archlang/share";
 // the same tables as the VS Code grammar and the playground's CodeMirror mode — so this
 // widget can never colour a keyword the parser doesn't have, or miss one it does.
 import { highlightArch } from "../arch-highlight.js";
+import { livePage } from "../live-level.js";
 import { factsText } from "../facts-text.js";
 
 // Only /examples passes a build-time preview alongside the source. The data belongs
@@ -32,7 +33,13 @@ interface ExamplePreview {
 // `page` — an example's basename (`examples/<page>.arch`): the bar then links to that plan's
 // static page on the playground host, a plain `<a>` in the served bytes a crawler can follow
 // (test/playground-examples-rows.test.ts asserts every example on /examples passes one).
-const props = defineProps<{ src?: string | ExamplePreview; b64?: string; rows?: number; page?: string }>();
+const props = defineProps<{
+  src?: string | ExamplePreview;
+  b64?: string;
+  rows?: number;
+  page?: string;
+  level?: string | number;
+}>();
 const staticPage = computed(() =>
   props.page ? `https://playground.archlang.uk/examples/${encodeURIComponent(props.page)}.html` : "",
 );
@@ -79,7 +86,8 @@ const mounted = ref(false);
 // document load, whereas the gallery also needs to stay light on in-site navigation.
 const widget = ref<HTMLElement | null>(null);
 const plainEl = ref<HTMLElement | null>(null);
-const preview = shallowRef(example);
+// Gallery previews always show the lowest storey.
+const preview = shallowRef(props.level === undefined ? example : null);
 let observer: IntersectionObserver | undefined;
 function stopObserving(): void {
   observer?.disconnect();
@@ -144,6 +152,7 @@ const rendered = ref(false);
 const result = computed(() =>
   compile(compiled.value, rendered.value ? { noCache: true, theme: THEMES.rendered } : { noCache: true }),
 );
+const selectedPage = computed(() => livePage(result.value, result.value.pages, props.level));
 // The last drawing that compiled, and its facts (U10): a typing error keeps it on screen, dimmed
 // (`is-stale`), and says what is wrong in the strip under it, as the playground and the embed do,
 // so the widget never changes height under the reader.
@@ -152,16 +161,17 @@ function factsOf(src: string): string | null {
     // No `noCache`: `describe()` takes `DescribeOptions` (plugins/world/tolerance) and
     // has no result cache to bypass — it re-derives from `parse()`, whose memo is keyed
     // on the source text. The option was an ignored excess property (caught by vue-tsc).
-    const t = describe(src).totals;
+    const summary = describe(src);
+    const t = livePage(summary, summary.levels, props.level)?.totals;
     return t ? factsText(t) : null;
   } catch {
     return null;
   }
 }
 const good = computed(() =>
-  preview.value || result.value.errors.length
+  preview.value || result.value.errors.length || !selectedPage.value
     ? null
-    : { svg: result.value.svg, facts: factsOf(compiled.value), rendered: rendered.value },
+    : { svg: selectedPage.value.svg, facts: factsOf(compiled.value), rendered: rendered.value },
 );
 // One last good drawing per colour scheme. A drawing of the other scheme is never INLINED in its
 // place (the rendered SVG would redefine `id="poche"` and restyle every other widget); when the
@@ -200,7 +210,13 @@ const renderedSrc = computed(() => (rendered.value && svg.value ? svgDataUri(svg
 /** The first error, as the CLI prints it: `E_CODE message line:col`. */
 const errorMsg = computed(() => {
   const e = result.value.errors[0];
-  if (!e) return "";
+  if (!e) {
+    if (selectedPage.value) return "";
+    if (props.level === "") return "level= needs a whole storey number, for example level=2";
+    return result.value.pages?.length
+      ? `Level ${String(props.level).slice(0, 32)} is not a storey of this plan`
+      : "This plan has no level blocks to select from";
+  }
   const code = result.value.diagnostics.find((d) => d.severity === "error")?.code;
   const at = e.line !== undefined ? ` ${e.line}:${e.col ?? 1}` : "";
   return `${code ? `${code} ` : ""}${e.message}${at}`;
@@ -273,6 +289,13 @@ const initialHref = example?.href
   ? `${example.href}&${PLAYGROUND_EDIT_FLAG}`
   : served?.querySelector(".archlive-open")?.getAttribute("href");
 const openHref = ref(initialHref ?? srcUrl());
+// Apply the selection to every kind of edit link, including the synchronous one
+// shown before compression completes. Leave the plan encoder independent of the view.
+const editHref = computed(() => {
+  const n = Number(props.level);
+  const valid = Number.isSafeInteger(n) && String(n) === String(props.level);
+  return valid ? `${openHref.value}&level=${n}` : openHref.value;
+});
 let hrefTimer: ReturnType<typeof setTimeout> | undefined;
 let hrefTicket = 0;
 async function refreshHref(): Promise<void> {
@@ -377,7 +400,7 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
           <!-- `plan-open`: a control, not a prose link, so doc-pages.css's prose-link rules leave it be. -->
           <a
             class="archlive-open plan-open"
-            :href="openHref"
+            :href="editHref"
             target="_blank"
             rel="noopener"
             @pointerenter="refreshHref"

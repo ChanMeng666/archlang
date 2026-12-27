@@ -20,12 +20,12 @@
  * `shaftNeighbours`, which the context already holds) is left before the roofs are asked for: it reads, skips and
  * costs nothing, so its coverage and the steps `lint()` notes are what they were without this rule.
  *
- * The height judged is the roof's own at the head: where only the storey's clear height under a storey above is
- * below the limit (the cap `under_roof` applies), that is not the roof's doing and not this rule's to report.
- * The headroom the warning prints is the capped one, `under_roof`'s: the true headroom there, which is lower
- * than the roof's height when the cap binds, and so below the limit too. It is given in hundredths of a
- * millimetre ({@link heightWords}), or left out where no hundredth under the limit is true, so it can differ from
- * the fact, which is rounded to the nearest 0.001 mm.
+ * The rule judges the roof's own height at the head. A low storey cap alone never triggers it.
+ * The warning prints the capped headroom from `under_roof` when available. If the slab leaves no clear
+ * height, the stair carries `clear_height_omitted: "slab-above-too-thick"` in place of `under_roof`.
+ * The warning still prints the uncapped height to the roof surface.
+ * The warning uses hundredths of a millimetre ({@link heightWords}) or omits the
+ * number when rounding would hide the shortfall. The fact rounds to the nearest 0.001 mm.
  *
  * Under a roof with hips or a `roof polygon` (`src/analyze/stair-plain-roof.ts`, RM9.572) the same two findings are given in
  * words of their own: there is no one line to name, and where the stair would fit is not worked out, so no hint says it does.

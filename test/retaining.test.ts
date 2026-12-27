@@ -54,7 +54,7 @@ const probe = (a: Point, b: Point, side: Side, d = 500): Point => {
 };
 
 suite("retaining: what `describe()` echoes", () => {
-  it("each marked wall of the storey, in source order, with the side as written", () => {
+  it("lists only marked walls with their written sides and leaves `heights` absent", () => {
     const src = plan(
       [
         "  wall id=s exterior thickness 300 retaining right { (0,0) (8000,0) (8000,4000) (0,4000) close }",
@@ -208,6 +208,8 @@ suite("retaining: the refusals (E_RETAINING_SIDE), reported and never thrown", (
   const refusal = (src: string, clause: string) => {
     const ds = diagnosticsOf(src);
     expect(ds.map((x) => x.code)).toEqual(["E_RETAINING_SIDE"]);
+    // The CLI supplies the catalogue remedy as `fix`. The diagnostic carries no hints.
+    expect(ds[0]!.hints).toBeUndefined();
     const at = src.indexOf(clause);
     expect(ds[0]!.span).toEqual({ start: at, end: at + clause.length });
     return ds[0]!;
@@ -242,8 +244,6 @@ suite("retaining: the refusals (E_RETAINING_SIDE), reported and never thrown", (
       const src = plan(`${rooms}\n  wall id=p partition thickness 100 retaining left ${form}\n${AFTER}`);
       const d = refusal(src, "retaining left");
       expect(d.message).toContain(`\`${form.split(" ")[0]}\``);
-      // The remedy is the catalogue's, which the CLI attaches as `fix`; the diagnostic repeats none.
-      expect(d.hints).toBeUndefined();
       expect(ERROR_CATALOG.E_RETAINING_SIDE!.fix).toContain("by its points");
       expect(kept(src)).toEqual(["room", "room", "wall", "room"]);
       expect(parse(src, BUILTIN_REGISTRY).plan!.body[2]).not.toHaveProperty("retaining");

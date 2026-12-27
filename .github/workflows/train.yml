@@ -51,12 +51,12 @@
 #     date is the train's name, so the same merges are the same commits: the head must be the SHA handed
 #     over, which covers members, pins, parents, trees and messages. Else nothing is pushed.
 #   What that does not prove: that the artifacts' content is what the generators give. The members' code makes
-#   it, wherever it runs. For an artifact its generator writes whole, the train PR's own CI judges that:
-#   `check:drift` (in the required `Node 22` and `Windows (tests + drift)` checks) generates it again on
-#   machines of its own. For the few written in part (`partial` in .claude/hooks/generated-artifacts.json) the
-#   generator keeps the text outside its markers, so drift is green on a change there and only a reader can
-#   see it: the build names each one it regenerated, "not covered by drift: read its whole diff". Law 3 asks
-#   for that review whenever a member could have run code: none of these paths is low tier.
+#   it, wherever it runs. The required Node 22 and Windows checks regenerate whole artifacts. But
+#   check:drift itself can execute generated TypeScript (src/manifest.ts imports src/context-size.ts
+#   and src/spec-topics.ts), so it cannot independently judge that code. A partial generator also
+#   preserves edits outside its markers. Both jobs name regenerated src/*.ts and partial artifacts
+#   in the review focus, and the PR body asks for a review of each whole diff. Even a dry run checks
+#   the final artifact list. Law 3 still governs review of the train head.
 # Landing and abandoning run main's scripts only, in `train` alone.
 #
 # `concurrency: train` serialises the runs (a third dispatch replaces a pending one; GitHub keeps one
@@ -225,7 +225,7 @@ jobs:
             echo "::error::this run is for $GITHUB_SHA but main is now $tip (a re-run, or main moved): dispatch again."
             exit 1
           fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=1" --jq '.total_count' >/dev/null || {
+          timeout -k 5s 60s gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=1" --jq '.total_count' >/dev/null || {
             echo "::error::TRAIN_TOKEN cannot read check runs, so a landing could never see the train PR's CI (owner action)."
             exit 1
           }
@@ -281,7 +281,7 @@ jobs:
           PRS: ${{ inputs.prs }}
           FIXES_RED_MAIN: ${{ inputs.fixes_red_main }}
         run: |
-          gh auth setup-git
+          timeout -k 5s 60s gh auth setup-git
           args=()
           case "$MODE" in
             build) args=(--open "$RUNNER_TEMP/ready.json") ;;

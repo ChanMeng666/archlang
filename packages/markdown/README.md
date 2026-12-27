@@ -173,7 +173,7 @@ broken one showed its error line.
 | `className` | `"arch-plan"` | The class of the wrapping `<div>`; an error adds `<className>--error`. |
 | `idPrefix` | `"arch-"` | Every drawing uses the same ids, so each plan's ids (and the references to them) get `<idPrefix><n>-`, n its place on the page, and two plans on one page keep their own hatches. `false` leaves them as compiled. |
 | `as` (remark) | `"html"` | `"html"` inserts a raw HTML node; `"image"` an image node (MDX), whose alt text is the plan's name, and the level when the fence gives one. |
-| `render` | none | Render a fence yourself. markdown-it gets `(fence, { highlighted, rendered })`, remark gets `(fence)` and returns an mdast node. Return `undefined` for the default. |
+| `render` | none | Render a fence yourself. markdown-it gets `(fence, { highlighted, rendered, level })`. The first `level=` flag wins, whether its value is quoted or bare. For example, `arch level="2" level=1` gives the string `"2"`. With no flag, `level` is `undefined`. Apart from removing surrounding quotes, the hook receives the author's text without validation. Escape it before inserting it into HTML. The remark hook gets `(fence)` and returns an mdast node. Return `undefined` for the default. |
 
 ## Licence
 

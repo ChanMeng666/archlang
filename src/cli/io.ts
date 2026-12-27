@@ -683,6 +683,16 @@ export function stdoutMultiPage(io: CliIo, command: string, levels: readonly num
   );
 }
 
+/** How many candidates a usage error may echo before it stops being bounded itself. */
+const ECHO_CAP = 20;
+
+/** `a, b, c, … (+N more)` — an error message that lists options must stay small. */
+export function echoList(items: readonly (string | number)[]): string {
+  const shown = items.slice(0, ECHO_CAP);
+  const more = items.length - shown.length;
+  return `${shown.join(", ")}${more > 0 ? `, … (+${more} more)` : ""}`;
+}
+
 /** The exit-3 usage error for a `--level <n>` that the plan does not declare. */
 export function unknownLevel(io: CliIo, command: string, want: number, levels: readonly number[]): number {
   if (levels.length === 0) {

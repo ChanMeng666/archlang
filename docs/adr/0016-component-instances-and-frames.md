@@ -186,6 +186,6 @@ entirely — losing machine-applicability for exactly the plans that need it mos
   placed stair, escalator or lift is drawn, and entered by the nav grid, from the image of
   its authored end; a mirrored stair's break line is mirrored too (`_mirror`). The fixed
   convention still decides the tail at the root and inside the component.
-- **Limitation, deliberate.** Handed fixture *glyphs* are re-oriented by quarter-turn under a
-  mirror rather than reflected; reflection is not a Scene primitive. For ArchLang's
-  rectilinear fixture symbols the two are the same picture.
+- **Handed fixtures.** A mirror reflects the fixture symbol and reverses its
+  handedness. For example, `mirror x` moves the return of an unrotated `sofa_l`
+  from the left to the right. A quarter-turn preserves handedness.

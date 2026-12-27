@@ -145,7 +145,7 @@ export function planToGeoJson(plan) {
   return {
     type: "FeatureCollection",
     // Foreign members (RFC 7946 §6.1). `walls_derived`: the document holds `walls from rooms` as the
-    // statement, so those walls are not in `walls`, and not here: read `describe().derived_walls`.
+    // statement, so those walls are not in `walls`, and not here. Read `walls` from `describe --facts walls --json` for the pieces.
     name: plan.plan,
     units: "m",
     ...(plan.walls_from_rooms ? { walls_derived: true } : {}),
