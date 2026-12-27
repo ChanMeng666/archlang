@@ -494,7 +494,7 @@ export const EXAMPLES: Record<string, string> = Object.fromEntries(
 /** On the dev server or without Web Crypto, compare a link or draft to the
  * two deferred top-level sources directly, as when both were bundled. */
 export async function matchLargeExample(src: string): Promise<string | undefined> {
-  await Promise.all(
+  await Promise.allSettled(
     Object.keys(LARGE_EXAMPLES).map(async (name) => {
       const label = exampleLabelForName(name);
       if (label) await exampleSource(label);
