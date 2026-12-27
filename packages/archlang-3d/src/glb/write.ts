@@ -145,28 +145,92 @@ function face(p: ArrayLike<number>, a: number, b: number, c: number): [number, n
   return [determinant(uy, uz, vy, vz), determinant(uz, ux, vz, vx), determinant(ux, uy, vx, vy)];
 }
 
-/** The first face lost in Float32 metres supplies a nearby integer µm anchor.
- * A translation applies to every primitive, so retry the entire node, including
- * earlier shells and slots. Neither the mesh nor well-conditioned bytes change. */
-function lostFace(n: MeshNode, origin?: number[]): number[] | undefined {
-  for (const { positions, indices } of n.shells) {
-    const rounded = Float32Array.from(positions, (v, i) => (v - (origin?.[i % 3] ?? 0)) / 1e6);
-    for (let i = 0; i < indices.length; i += 3) {
-      const a = 3 * indices[i]!;
-      const b = 3 * indices[i + 1]!;
-      const c = 3 * indices[i + 2]!;
-      const [x, y, z] = face(positions, a, b, c);
-      if (x === 0 && y === 0 && z === 0) continue;
-      const [u, v, w] = face(rounded, a, b, c);
-      if (!(x * u + y * v + z * w > 0)) {
+/** Score the whole assembly in the same Float32 metres as the POSITION
+ * accessor. A node can have several shells and material slots. */
+function assess(nodes: MeshNode[], origin?: number[], stopAt = Infinity) {
+  const losses = new Map<MeshNode, number>();
+  let count = 0;
+  let first: { anchor: number[]; positions: number[] } | undefined;
+  for (const n of nodes) {
+    for (const { positions, indices } of n.shells) {
+      const rounded = Float32Array.from(positions, (v, i) => (v - (origin?.[i % 3] ?? 0)) / 1e6);
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = 3 * indices[i]!;
+        const b = 3 * indices[i + 1]!;
+        const c = 3 * indices[i + 2]!;
+        const [x, y, z] = face(positions, a, b, c);
+        if (x === 0 && y === 0 && z === 0) continue;
+        const [u, v, w] = face(rounded, a, b, c);
+        if (x * u + y * v + z * w > 0) continue;
         // If two corners merged, anchor at one of those. The third may be kilometres away.
-        const bc = rounded[b] === rounded[c] && rounded[b + 1] === rounded[c + 1] && rounded[b + 2] === rounded[c + 2];
-        const at = bc ? b : a;
-        return positions.slice(at, at + 3);
+        if (!first) {
+          const bc =
+            rounded[b] === rounded[c] && rounded[b + 1] === rounded[c + 1] && rounded[b + 2] === rounded[c + 2];
+          const at = bc ? b : a;
+          first = { anchor: positions.slice(at, at + 3), positions };
+        }
+        losses.set(n, (losses.get(n) ?? 0) + 1);
+        if (++count >= stopAt) return { origin, count, losses, first };
       }
     }
   }
-  return undefined;
+  return { origin, count, losses, first };
+}
+
+/** At most 18 retries, in integer µm. The first anchor often suffices. The
+ * centre limits the largest coordinate, the corners and eight evenly spaced
+ * vertices of the affected shell give different rounding on long thin faces. */
+function* alternatives(nodes: MeshNode[], first: { anchor: number[]; positions: number[] }) {
+  yield first.anchor;
+  const lo = first.anchor.slice();
+  const hi = first.anchor.slice();
+  for (const n of nodes) {
+    for (const { positions } of n.shells) {
+      for (let i = 0; i < positions.length; i++) {
+        const k = i % 3;
+        lo[k] = Math.min(lo[k]!, positions[i]!);
+        hi[k] = Math.max(hi[k]!, positions[i]!);
+      }
+    }
+  }
+  yield lo.map((v, k) => Math.round((v + hi[k]!) / 2));
+  for (let mask = 0; mask < 8; mask++) yield lo.map((v, k) => (mask & (1 << k) ? hi[k]! : v));
+  const vertices = first.positions.length / 3;
+  const samples = Math.min(vertices, 8);
+  for (let i = 0; i < samples; i++) {
+    const at = 3 * Math.floor((i * vertices) / samples);
+    yield first.positions.slice(at, at + 3);
+  }
+}
+
+/** A cut and its infill must round in the very same coordinate frame, even
+ * when only one part needed a retry. Keep the original on ties and record
+ * residual loss on each affected node if no single origin works for all. */
+function placements(nodes: MeshNode[]) {
+  const groups = new Map<string | MeshNode, MeshNode[]>();
+  for (const n of nodes) {
+    const host = n.kind === "wall" ? n.id : n.extras.host;
+    const key = typeof host === "string" ? `${n.level}/${host}` : n;
+    const group = groups.get(key);
+    if (group) group.push(n);
+    else groups.set(key, [n]);
+  }
+  const result = new Map<MeshNode, { origin: number[] | undefined; lost: number }>();
+  for (const group of groups.values()) {
+    const n = group[0]!;
+    const origin =
+      n.kind === "furniture" ? n.shells.find((s) => s.positions.length >= 3)?.positions.slice(0, 3) : undefined;
+    let best = assess(group, origin);
+    if (best.first) {
+      for (const candidate of alternatives(group, best.first)) {
+        const trial = assess(group, candidate, best.count);
+        if (trial.count < best.count) best = trial;
+        if (best.count === 0) break;
+      }
+    }
+    for (const part of group) result.set(part, { origin: best.origin, lost: best.losses.get(part) ?? 0 });
+  }
+  return result;
 }
 
 /** The GLB of `mesh`: same Mesh3D and `generator`, same bytes. */
@@ -234,6 +298,7 @@ export async function writeGlb(mesh: Mesh3D, opts: { generator?: string } = {}):
     return a;
   }
 
+  const placement = placements(mesh.nodes);
   const levels = new Map<number, ReturnType<Document["createNode"]>>();
   for (const n of mesh.nodes) {
     let group = levels.get(n.level);
@@ -244,19 +309,7 @@ export async function writeGlb(mesh: Mesh3D, opts: { generator?: string } = {}):
     }
     const name = glbNodeName(n);
     const gmesh = doc.createMesh(name);
-    // One anchor for the whole piece, including all its slots. Subtract in integer µm
-    // before converting to metres so translated copies have identical local coordinates.
-    let origin =
-      n.kind === "furniture" ? n.shells.find((s) => s.positions.length >= 3)?.positions.slice(0, 3) : undefined;
-    const anchor = lostFace(n, origin);
-    if (anchor) {
-      if (lostFace(n, anchor)) {
-        throw new Error(
-          `GLB Float32 positions collapse or reverse a face of ${n.key.slice(0, 160)} even with a local origin`,
-        );
-      }
-      origin = anchor;
-    }
+    const { origin, lost } = placement.get(n)!;
     // One primitive per material slot, `body` (the kind's material) first; a node without slotted
     // shells (everything but a T0 piece) is one primitive, as before.
     for (const g of slotGroups(n.shells)) {
@@ -281,10 +334,9 @@ export async function writeGlb(mesh: Mesh3D, opts: { generator?: string } = {}):
           .setMaterial(mat),
       );
     }
-    const node = doc
-      .createNode(name)
-      .setMesh(gmesh)
-      .setExtras({ archlang: nodeExtras(n) });
+    const archlang = nodeExtras(n);
+    if (lost) archlang.float32LostFaces = lost;
+    const node = doc.createNode(name).setMesh(gmesh).setExtras({ archlang });
     if (origin) node.setTranslation([origin[0]! / 1e6, origin[1]! / 1e6, origin[2]! / 1e6]);
     group.addChild(node);
   }

@@ -59,7 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `W_DIM_OVERLAP` checks other hand-written `dim` lines and proposed moves before suggesting an offset. It does not check `dims auto` chains. The PDF dependency fix names `pdfkit`.
 - When checking ground cut off from a street or path exceeds its budget, `describe` reports `access.closed_ground_omitted` and lint coverage records `closed-ground-budget`. Walkable ground still counts as open in that case.
 - In the 3D preview, a void flush with a nonrectangular slab or finish keeps the surface and records the skipped cut. Crossing voids are reported and outside contact alone is ignored. Short windows leave glass between the rails, and the first of two overlapping roof windows takes the opening. Rectangular floors lift only above 100 mm² of overlap, with each warning giving the actual height difference.
-- GLB export retries a node with a local origin if single precision would flatten or reverse a face, and reports a failure if the retry still loses a face. Large integer storey numbers use decimal digits in node keys and group names (RM9.644).
+- GLB export tries local origins when single precision would flatten or reverse a face. Walls and their openings share an origin. If every candidate loses faces, the exporter keeps the result with the fewest losses and records the count. Large integer storey numbers use decimal digits in node keys and group names (RM9.644).
 
 ## [1.80.0] - 2026-12-27
 

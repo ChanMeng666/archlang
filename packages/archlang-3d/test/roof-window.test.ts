@@ -349,14 +349,19 @@ describe("roof windows in the built roof", () => {
   });
 
   it("separates a rotated shared edge from a 0.01 mm overlap", () => {
-    for (const [centre, overlap] of [
-      ["2860,4520", false],
-      ["2859.992,4519.994", true],
+    for (const [centre, length, overlap] of [
+      ["2860,4520", 1600, false],
+      // Centres differ by exactly 1000 mm along (0.8, 0.6). With unequal
+      // lengths the rounded seam endpoints project 0.6 µm into the neighbour.
+      ["2860,4520", 1400.003, false],
+      ["2859.992,4519.994", 1400.003, true],
+      ["2859.992,4519.994", 1600, true],
     ] as const) {
       const { mesh } = built(
-        more(fixture("rotated"), `roof_window id=b at (${centre}) width 1000 length 1600 roof roof_1\n`),
+        more(fixture("rotated"), `roof_window id=b at (${centre}) width 1000 length ${length} roof roof_1\n`),
       );
-      expect(nodesOf(mesh, "glass").map((n) => n.id)).toEqual(overlap ? ["light"] : ["b", "light"]);
+      for (const part of ["frame", "glass"])
+        expect(nodesOf(mesh, part).map((n) => n.id)).toEqual(overlap ? ["light"] : ["b", "light"]);
       expect(omitted(mesh)).toEqual(overlap ? [["b", { omitted: "overlaps roof window light" }]] : []);
     }
   });

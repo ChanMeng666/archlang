@@ -16,11 +16,12 @@ import {
   type FloorFinish,
   KIND_PALETTE,
   type KindMaterial,
+  type MeshNode,
   linearRgb,
   PALETTE,
   slotGroups,
 } from "../src/index.js";
-import { WebIO } from "@gltf-transform/core";
+import { type Node, WebIO } from "@gltf-transform/core";
 import {
   bodyMaterialName,
   checkNaming,
@@ -289,6 +290,44 @@ describe("the reproducibility leak check (plan §8.5 L7)", () => {
 });
 
 describe("Float32 face preservation (RM9.644)", () => {
+  function readFaces(node: Node, original: MeshNode) {
+    expect(node.getMesh()!.listPrimitives()).toHaveLength(1);
+    const offset = node.getTranslation();
+    const [prim] = node.getMesh()!.listPrimitives();
+    const positions = prim!.getAttribute("POSITION")!;
+    const normals = prim!.getAttribute("NORMAL")!;
+    const indices = prim!.getIndices()!;
+    // Compare all indexed corners in draw order, including duplicates at creases.
+    const expected = original.shells.flatMap((s) => s.indices.flatMap((i) => s.positions.slice(3 * i, 3 * i + 3)));
+    const read = Array.from({ length: indices.getCount() }, (_, i) => {
+      const v = indices.getScalar(i);
+      return positions.getElement(v, []).map((p, k) => (p + offset[k]!) * 1000);
+    });
+    expect(read.length * 3).toBe(expected.length);
+    const error = Math.max(...read.flat().map((p, i) => Math.abs(p - expected[i]! / 1000)));
+    const crosses: number[][] = [];
+    let minFacing = Infinity;
+    for (let i = 0; i < read.length; i += 3) {
+      const a = read[i]!;
+      const [u, v] = [1, 2].map((j) => read[i + j]!.map((p, k) => p - a[k]!)) as [number[], number[]];
+      const cross = [0, 1, 2].map((k) => {
+        const j = (k + 1) % 3,
+          l = (k + 2) % 3;
+        return u[j]! * v[l]! - u[l]! * v[j]!;
+      });
+      crosses.push(cross);
+      for (const j of [0, 1, 2]) {
+        const normal = normals.getElement(indices.getScalar(i + j), []);
+
+        minFacing = Math.min(
+          minFacing,
+          cross.reduce((sum, p, k) => sum + p * normal[k]!, 0),
+        );
+      }
+    }
+    return { read, error, crosses, minFacing };
+  }
+
   const cases = [
     {
       name: "a 0.5 mm² ear",
@@ -316,36 +355,12 @@ describe("Float32 face preservation (RM9.644)", () => {
           .getRoot()
           .listNodes()
           .find((n) => n.getName() === key.slice(3))!;
-        const offset = node.getTranslation();
-        const [prim] = node.getMesh()!.listPrimitives();
-        const positions = prim!.getAttribute("POSITION")!;
-        const normals = prim!.getAttribute("NORMAL")!;
-        const indices = prim!.getIndices()!;
-        // Compare all indexed corners in draw order, including duplicates at creases.
-        const expected = original.shells.flatMap((s) => s.indices.flatMap((i) => s.positions.slice(3 * i, 3 * i + 3)));
-        const read = Array.from({ length: indices.getCount() }, (_, i) => {
-          const v = indices.getScalar(i);
-          return positions.getElement(v, []).map((p, k) => (p + offset[k]!) * 1000);
-        });
-        expect(read.length * 3).toBe(expected.length);
-        const error = Math.max(...read.flat().map((p, i) => Math.abs(p - expected[i]! / 1000)));
+        const { read, error, crosses, minFacing } = readFaces(node, original);
         expect(error).toBeLessThan(0.0003);
+        expect(minFacing, key).toBeGreaterThan(0);
         let ears = 0;
-        for (let i = 0; i < read.length; i += 3) {
-          const a = read[i]!;
-          const [u, v] = [1, 2].map((j) => read[i + j]!.map((p, k) => p - a[k]!)) as [number[], number[]];
-          const cross = [0, 1, 2].map((k) => {
-            const j = (k + 1) % 3,
-              l = (k + 2) % 3;
-            return u[j]! * v[l]! - u[l]! * v[j]!;
-          });
-          for (const j of [0, 1, 2]) {
-            const normal = normals.getElement(indices.getScalar(i + j), []);
-            expect(
-              cross.reduce((sum, p, k) => sum + p * normal[k]!, 0),
-              key,
-            ).toBeGreaterThan(0);
-          }
+        for (const [i, cross] of crosses.entries()) {
+          const a = read[3 * i]!;
           if (Math.abs(Math.abs(cross[1]!) - 1) < 0.001) {
             expect(Math.sign(cross[1]!)).toBe(a[1]! > (original.kind === "floor" ? 1 : -1) ? 1 : -1);
             ears++;
@@ -358,6 +373,85 @@ describe("Float32 face preservation (RM9.644)", () => {
         else expect(ears).toBe(2);
       }
     });
+
+  // The distance is radial. Round each authored point to whole millimetres
+  // before meshing, so the wall joins can create very thin cap triangles.
+  function rotatedHouse(km: number, degrees: number) {
+    const a = (degrees * Math.PI) / 180;
+    const c = Math.cos(a),
+      s = Math.sin(a);
+    const p = (x: number, y: number) =>
+      `(${Math.round(km * 8e5 + x * c - y * s)},${Math.round(km * 6e5 + x * s + y * c)})`;
+    return `plan "P" {
+      wall id=w exterior thickness 200 { ${p(0, 0)} ${p(10000, 0)} ${p(10000, 8000)} ${p(0, 8000)} close }
+      wall id=h partition thickness 100 { ${p(0, 4000)} ${p(10000, 4000)} }
+      wall id=v partition thickness 100 { ${p(5000, 0)} ${p(5000, 4000)} }
+      window on w at 2011 width 1000
+      window on w at 14000 width 1200
+      window on w at 22500 width 1000
+    }`;
+  }
+
+  it.each([0, 1, 10, 30])("preserves the faces of seeded rotated houses at %i km", async (km) => {
+    let seed = 0xdfd6e8ec;
+    for (let sample = 0; sample < 12; sample++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const r = adaptPlan(rotatedHouse(km, (seed * 360) / 2 ** 32));
+      if (!r.ok) throw new Error(r.refusal.message);
+      const mesh = buildMesh(r.scene);
+      const doc = await new WebIO().readBinary(await writeGlb(mesh));
+      const nodes = doc
+        .getRoot()
+        .listNodes()
+        .filter((n) => n.getMesh());
+      expect(nodes.map((n) => n.getName())).toEqual(mesh.nodes.map(glbNodeName));
+      expect(nodes).toHaveLength(11);
+      for (const [j, node] of nodes.entries()) {
+        expect(node.getExtras().archlang).not.toHaveProperty("float32LostFaces");
+        const { error, minFacing } = readFaces(node, mesh.nodes[j]!);
+        expect(minFacing, node.getName()).toBeGreaterThan(0);
+        // Half a Float32 spacing at 30 km is just under 1 mm. Rebased
+        // houses span less than 16 m and stay within half a micrometre.
+        expect(error).toBeLessThan(node.getTranslation().some((v) => v !== 0) ? 0.0005 : 1);
+      }
+    }
+  });
+
+  it("shares the cut edges with both windows and a door 32.9 km away", async () => {
+    const r = adaptPlan(`plan "Gap" {
+      wall id=w exterior thickness 200 { (32900000,0) (32910000,0) }
+      window id=x on w at 501 width 1000
+      window id=y on w at 3517 width 1000
+      door id=z on w at 7001 width 1000
+    }`);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const doc = await new WebIO().readBinary(await writeGlb(buildMesh(r.scene)));
+    const nodes = doc.getRoot().listNodes();
+    const wall = nodes.find((n) => n.getName() === "wall:w")!;
+    const origin = wall.getTranslation();
+    expect(origin).not.toEqual([0, 0, 0]);
+    const xs = (name: string) => {
+      const node = nodes.find((n) => n.getName() === name)!;
+      expect(node.getTranslation()).toEqual(origin);
+      const p = node.getMesh()!.listPrimitives()[0]!.getAttribute("POSITION")!;
+      return Array.from(
+        { length: p.getCount() },
+        (_, i) => (p.getElement(i, [])[0]! + node.getTranslation()[0]) * 1000 - 32900000,
+      );
+    };
+    const cuts = xs("wall:w");
+    for (const [left, parts] of [
+      [1, ["window:x:frame", "window:x:glass"]],
+      [3017, ["window:y:frame", "window:y:glass"]],
+      [6501, ["door:z", "door:z:lining", "door:z:casing"]],
+    ] as const) {
+      for (const edge of [left, left + 1000]) {
+        const cut = cuts.find((x) => Math.abs(x - edge) < 0.0005)!;
+        expect(cut).toBeDefined();
+        for (const part of parts) expect(Math.min(...xs(part).map((x) => Math.abs(x - cut))), part).toBe(0);
+      }
+    }
+  });
 
   function sampleWall() {
     const r = adaptPlan('plan "P" { wall id=w exterior thickness 100 { (0,0) (4000,0) } }');
@@ -398,17 +492,41 @@ describe("Float32 face preservation (RM9.644)", () => {
         indices: [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2],
       },
     ];
-    await expect(writeGlb(mesh)).rejects.toThrow(/Float32.*L1\/wall:w.*local origin/);
+    const doc = await new WebIO().readBinary(await writeGlb(mesh));
+    const node = doc
+      .getRoot()
+      .listNodes()
+      .find((n) => n.getName() === "wall:w")!;
+    const { crosses, error } = readFaces(node, wall);
+    expect(crosses[0]![1]).toBeLessThan(0);
+    expect(error).toBeLessThan(0.002);
+    expect(node.getExtras().archlang).not.toHaveProperty("float32LostFaces");
   });
 
-  it("refuses a node with two remote thin strips when one translation cannot preserve both", async () => {
+  it("keeps the better origin and records the remaining lost faces on two strips 66 km apart", async () => {
     const { mesh, wall } = sampleWall();
     const original = wall.shells[0]!;
     wall.shells = [-1, 1].map((sign) => ({
       ...original,
       positions: original.positions.map((p, i) => (i % 3 === 0 ? sign * 33_000_000_000 + p / 4000 : p)),
     }));
-    await expect(writeGlb(mesh)).rejects.toThrow(/Float32.*L1\/wall:w.*local origin/);
+    const bytes = await writeGlb(mesh);
+    const doc = await new WebIO().readBinary(bytes);
+    const node = doc
+      .getRoot()
+      .listNodes()
+      .find((n) => n.getName() === "wall:w")!;
+    // The world origin flattens both 1 mm strips. The selected origin
+    // preserves the first one. The second has eight flat triangles.
+    const { crosses, error } = readFaces(node, wall);
+    const flat = (face: number[]) => face.every((v) => v === 0);
+    const split = original.indices.length / 3;
+    expect(crosses.slice(0, split).filter(flat)).toHaveLength(0);
+    expect(crosses.slice(split).filter(flat)).toHaveLength(8);
+    expect(error).toBeLessThan(1.001);
+    expect(node.getExtras().archlang).toMatchObject({ float32LostFaces: 8 });
+    const { nodes, levels } = await readGlbNodes(bytes);
+    expect(checkNaming(nodes, levels, mesh)).toMatchObject({ ok: true, facts: { float32LostFaces: 8 } });
   });
 });
 

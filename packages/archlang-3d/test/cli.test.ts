@@ -302,14 +302,21 @@ describe("archlang3d section and elevation (card DS13)", () => {
 });
 
 describe("archlang3d build GLB boundaries (RM9.644)", () => {
-  async function build(source: string, code = 0) {
+  async function build(source: string, code = 0, lost = 0) {
     const dir = mkdtempSync(join(tmpdir(), "a3d-boundary-"));
     try {
       const file = join(dir, "test.arch");
       const output = join(dir, "test.glb");
       writeFileSync(file, `plan "层" { ${source} }`);
-      const r = await cli(["build", file, "--strict", "-o", output]);
+      const r = await cli(["build", file, "--strict", "--json", "-o", output]);
       expect(r.code, r.err).toBe(code);
+      const report = JSON.parse(r.out);
+      expect(report).toMatchObject(code ? { ok: false, code: "E3D_STRICT" } : { ok: true, verify: { failed: 0 } });
+      if (!code) {
+        const facts = report.verify.results.find((check: { id: string }) => check.id === "V-GLTF-02").facts;
+        if (lost) expect(facts.float32LostFaces).toBe(lost);
+        else expect(facts).not.toHaveProperty("float32LostFaces");
+      }
       if (code) {
         expect(r.err).toContain("E3D_STRICT W3D_FLOOR_OVERLAP");
         expect(() => readFileSync(output)).toThrow(/ENOENT/);
@@ -320,6 +327,35 @@ describe("archlang3d build GLB boundaries (RM9.644)", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }
+
+  it("exports the rotated 10 × 8 m house 1 km away after the first local origin fails", async () => {
+    // 53.9477°, with whole-mm authored coordinates.
+    const bytes = await build(`
+    wall id=w exterior thickness 200 { (800000,600000) (805885,608085) (799417,612793) (793532,604708) close }
+    wall id=h partition thickness 100 { (796766,602354) (802651,610439) }
+    wall id=v partition thickness 100 { (802943,604042) (799709,606396) }
+    window on w at 2011 width 1000
+    window on w at 14000 width 1200
+    window on w at 22500 width 1000`);
+    const { nodes } = await readGlbNodes(bytes!);
+    expect(nodes.filter((n) => n.extras.kind === "wall").map((n) => n.name)).toEqual(["wall:h", "wall:v", "wall:w"]);
+    expect(nodes.filter((n) => n.extras.kind === "window")).toHaveLength(6);
+    for (const n of nodes) expect(n.extras).not.toHaveProperty("float32LostFaces");
+  });
+
+  it("still writes the file and reports the remaining face count in JSON for two distant 1 mm jambs", async () => {
+    const bytes = await build(
+      `wall id=w exterior thickness 200 { (-33000000,0) (33000000,0) }
+      window on w at 501 width 1000
+      window on w at 65999499 width 1000`,
+      0,
+      12,
+    );
+    const { nodes } = await readGlbNodes(bytes!);
+    expect(nodes.filter((n) => n.extras.float32LostFaces).map((n) => [n.key, n.extras.float32LostFaces])).toEqual([
+      ["L1/wall:w", 12],
+    ]);
+  });
 
   it("exports decimal level groups and matching node keys including above 10²⁰", async () => {
     for (const level of ["100000000000000000000", "1000000000000000000000", "-1000000000000000000000"]) {
