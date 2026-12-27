@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as early from "../scripts/early-tests.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -328,6 +328,15 @@ describe("what a failure points at, and whose it is", () => {
     });
   });
 
+  it("reads both names in a case clash, including spaces, directories and extensionless files", () => {
+    const files = ["a b/图", "A B/图", "Readme", "readme/x.md"];
+    const paths = (message: string) =>
+      early.hitsOf({ file: "guard", message }, files, () => "").hits.map((h: Hit) => h.path);
+    expect(paths("a b/图: differs only by case from A B/图")).toEqual(["a b/图", "A B/图"]);
+    expect(paths("readme/: differs only by case from Readme")).toEqual(["readme/", "Readme"]);
+    expect(paths("README.md: see a b/图 and A B/图")).toEqual([undefined]);
+  });
+
   it("is bounded: a line is cut before it is matched, and the hits are capped and counted", () => {
     const at = (diff: string) => ({ file: "test/g.test.ts", test: "t", message: "", diff });
     const long = early.hitsOf(at(`+ ${"w".repeat(200_000)}`), ["src/a.ts"], () => "");
@@ -337,6 +346,25 @@ describe("what a failure points at, and whose it is", () => {
     const capped = early.hitsOf(at(many), ["src/a.ts"], () => "");
     expect(capped.hits).toHaveLength(early.MAX_HITS);
     expect(capped.more).toBe(5_000 - early.MAX_HITS);
+  });
+
+  it("a case clash with main's path first still names the member that added the other spelling", () => {
+    const r = repo();
+    const file = "test/g.test.ts";
+    const base = r.commit({ [file]: "guard\n", "src/a.ts": "same\n" });
+    // Build the pair in the index alone so even a case-insensitive checkout can represent it.
+    const blob = r.git("rev-parse", "HEAD:src/a.ts");
+    r.git("-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", `100644,${blob},src/A.ts`);
+    r.git("commit", "-q", "-m", "other spelling");
+    const members = [{ number: 4, pinned: r.git("rev-parse", "HEAD") }];
+    const text = "src/a.ts: differs only by case from src/A.ts";
+    const failure = { file, test: "paths", diff: `+ "${text}",`, message: "" };
+    expect(early.guardFindings(r.dir, [failure], { base, members })).toEqual([
+      {
+        lines: [`${file} > paths (this guard: main's)`, `  main  src/a.ts  ${text}`, `  #4  src/A.ts  ${text}`],
+        mains: false,
+      },
+    ]);
   });
 
   it("of two stacked PRs, names the one that brought the commit, whatever their order", () => {
@@ -535,6 +563,18 @@ describe("a guard new to main, on the open PRs", () => {
     expect(bodies[0]).toContain("pass on this PR");
   });
 
+  it("a conflict leaves the old comment alone even when the guard passed on main's copy", async () => {
+    const old = mine(5, ["test/g.test.ts"]);
+    const { calls, api } = github({ 7: [old], 8: [old] });
+    const row = { head: H, conflicts: ["src/conflict.ts"] };
+    const rows = [
+      { ...row, number: 7, report: [] },
+      { ...row, number: 8, report: ["another hit"] },
+    ];
+    expect(await fresh.post(api, "o/r", results(rows))).toEqual({ done: [], failed: [] });
+    expect(writes(calls)).toEqual([]);
+  });
+
   it("checks what the scan hands over: names, commits, and that the PR is open at the judged head", async () => {
     const { calls, api } = github({ 8: [] }, { 7: { state: "closed" }, 9: { head: { sha: S } } });
     const row = (number: number, more = {}) => ({ number, head: H, report: ["x"], ...more });
@@ -593,6 +633,9 @@ describe("the hint, where it runs: the hooks of test/setup/yield-between-tests.t
     if (github === undefined) delete process.env.GITHUB_ACTIONS;
     else process.env.GITHUB_ACTIONS = github;
   });
+
+  // A slow earlier test can already have triggered the setup hook by the time this suite starts.
+  beforeAll(() => console.warn(stretchHint("test/earlier.test.ts", "earlier", LONG_STRETCH_MS)));
 
   it("holds the loop", () => {
     process.env.GITHUB_ACTIONS = "true";

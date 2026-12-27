@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { getHooks } from "vitest/suite";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { distNote, distState, noteReading, stamp } from "../scripts/dist-fresh.mjs";
 
@@ -27,6 +28,12 @@ describe("scripts/dist-fresh.mjs", { timeout: 30_000 }, () => {
     execFileSync("git", ["init", "-q"], { cwd: root });
     put("src/deep/a.ts", "a", 100);
     put("dist/index.d.ts", "d", 200);
+  });
+
+  it("the hook that starts git has its own Windows timeout", ({ task }) => {
+    // Vitest 3 stores the hook's limit on its wrapper for any returned cleanup. Suite limits cover tests only.
+    const { beforeEach } = getHooks(task.suite ?? task.file);
+    expect(beforeEach.map((hook) => Reflect.get(hook, Symbol.for("VITEST_CLEANUP_TIMEOUT")))).toEqual([30_000]);
   });
 
   it("without a record, a source newer than the build is behind", () => {

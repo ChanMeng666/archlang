@@ -667,6 +667,40 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     }
   }, 60_000);
 
+  it("ranks importers of deleted and renamed files, never a deleted test or a replaced module", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      write("src/old.ts", "export {};");
+      write("src/gone.ts", "export {};");
+      write("src/live.ts", "export {};");
+      write("src/helper.ts", 'import "./gone.js";');
+      write("test/direct.test.ts", 'import "../src/old.js";');
+      write("test/indirect.test.ts", 'import "../src/helper.js";');
+      write("test/other.test.ts", 'import "../src/live.js";');
+      write("test/deleted.test.ts", 'import "../src/old.js";');
+      write("test/data.test.ts", 'read("old-data.txt");');
+      write("old-data.txt", "data");
+      git("add", "-A");
+      git("commit", "-q", "-m", "inputs");
+      git("mv", "src/old.ts", "src/new.ts");
+      git("rm", "-q", "src/gone.ts", "old-data.txt");
+      git("commit", "-q", "-m", "rename and delete");
+      unlinkSync(join(dir, "test/deleted.test.ts"));
+      const listed = run("--base", "HEAD~1", "--list");
+      expect(listed.status, listed.stderr).toBe(0);
+      expect(listed.stdout).toContain("test/direct.test.ts");
+      expect(listed.stdout).toContain("test/indirect.test.ts");
+      expect(listed.stdout).toContain("test/data.test.ts");
+      expect(listed.stdout).not.toContain("test/deleted.test.ts");
+      expect(listed.stdout).not.toContain("test/other.test.ts");
+      // A live replacement wins even when a missing .ts was the old resolution.
+      write("src/old.mjs", "export {};");
+      expect(nearestTests(dir, [], ["src/old.ts"])).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("a merged train head: the branch's own test stays under --max 1, and the plan names the --base to use", () => {
     const { dir, git, write, run } = repo();
     try {
