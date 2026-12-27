@@ -10,7 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.621, round 3, on the round 2 commit 63e9b422: seven plans whose room name goes back once the thickness figure beside it has left the floor. No step count moved.
+ * Taken: RM1.4c on d35e7cd7e: the existing W_GRID_SNAPPED highlights only the written window coordinates in the bungalow, house and clinic. No step count moved.
+ * Before that: RM9.621, round 3, on the round 2 commit 63e9b422: seven plans whose room name goes back once the thickness figure beside it has left the floor. No step count moved.
  * Before that: RM9.621: the wall-thickness figures leave the floor for one line, on main a647d5ef. The seven moved plans where a name moved too keep their old digests (PR #2498).
  * Before that: RM9.581 (PR #2466), the owner's decision A on the PR: a window's `at` the grid moves is reported (three plans, 64 steps each), and a door hint names only what goes with the other doors' (rerun-row6).
  * Before that: RM9.510 (PR #2435): a free wall end stops on its last point; 10 rows move, no step count does.
@@ -609,7 +610,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/bungalow.arch",
-    "b8abf5d9d54b8a13f4a8dda5a12d8e0b4cb053e9fbbb64809e4f1682c821ffcd",
+    "3bc118ac9a97c5032feb8c5dc378508bac640c72049e4f567cd4fee698dc908c",
     657,
   ],
   [
@@ -2044,7 +2045,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/2-house.arch",
-    "fb7121f181915d9d24d39e6a97ac7e0e00e9fe4b21b5f3c846428af4ead0eb12",
+    "b206c3ae3bc143e748367d65a40a3d18c3a5e4729b2dbf4bff1b232355fe1de3",
     982,
   ],
   [
@@ -2064,7 +2065,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/6-clinic.arch",
-    "e068a65a2f61166c638ab1488e84b2743beb545df88ca6d257a78ab08055b38e",
+    "159c1c370fd5071a662b2bf8e99afa60f5eb72b1f90fdd58a28c72d4d5562a6f",
     786,
   ],
   [

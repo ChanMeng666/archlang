@@ -110,13 +110,13 @@ const API: ClauseLawApi = {
 const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/accessible.arch"),
-    "dc7eee7fa846731b57e8be34bb4e0208ca2c1bbd594aad91fbd045b9ad6c01a6",
+    "768d74d1028e3f17173cddbc78cf4438ff49ae6d3208a7a3d516d09a53e6470b", // RM1.4c: window atSpan only (was dc7eee7f)
     "examples/accessible.arch",
   ],
   [
     WHOLE.of("examples/aquarium.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 295d276e)
-    "8ed143c564a6a56e077dd4ca1ba3e87bc0e9164525b125e3d0e0950f884db2cd",
+    "af217b1e4c5539417f52b53a818b7ada0df8c841655ebed812141616673f1673", // RM1.4c: window atSpan only (was 8ed143c5)
     "examples/aquarium.arch",
   ],
   [
@@ -129,27 +129,27 @@ const BASELINE: [string, string, string][] = [
     WHOLE.of("examples/bungalow.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 37e4e7f9)
     // CV13 (was 4f704af6): example source edited (chairs added); CV11-examples (was a52b6fc9): example source edited (hob landings added)
-    "84b3a14ec75b34775fa4969838dd5e8b4aa89608d9b175976c336dad49f1a413",
+    "20ced920dcd70da767ce22e56584089d55c19b4adc9f4a70bfaa38473e58aef2", // RM1.4c: window atSpan only (was 84b3a14e)
     "examples/bungalow.arch",
   ],
   [
     WHOLE.of("examples/classroom-block.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 3418a51e)
     // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was bb6dfd67)
-    "eaa60f2de505de871ee2780d1fc3c08418202e5f3457a5443c043251391780ee",
+    "840156cc5b6b69a9bedaf483388362fbdbbc5f14e4515f21c21793fc0ef6a80c", // RM1.4c: window atSpan only (was eaa60f2d)
     "examples/classroom-block.arch",
   ],
   [
     WHOLE.of("examples/clinic.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was c23e64a1)
-    "7b3e95106ff67570b2ab399073f9b4857a497b397b93b0dbab769f560b753571",
+    "7561ced5efff52527f7da4ab9424e8ddeb5b64f928c16572b6e7db2daea5c017", // RM1.4c: window atSpan only (was 7b3e9510)
     "examples/clinic.arch",
   ],
   [
     WHOLE.of("examples/corner-cafe.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 492b9b4b)
     // SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was dda14082); CV11-examples (was e8a6df55): example source edited (hob landings added)
-    "e11061ea81b16b37b1b85eeae29b9f36ec2f678b7b58f93de10aae54a381c669",
+    "d8666394d4f818756e147552ba4fdb030347f88fda5dafae7aad41e9e7399237", // RM1.4c: window atSpan only (was e11061ea)
     "examples/corner-cafe.arch",
   ],
   [
@@ -157,14 +157,14 @@ const BASELINE: [string, string, string][] = [
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was d98a3db2)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was e466b6cb)
     // SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was 3ae32a8b); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 08675f4d); CV11-examples (was 5dc7f53b): example source edited (hob landings added)
-    "73830c8ed5296951f8c5c3fd7e7625e8b07ed82418d158d8812a0e04fbc6d0e3",
+    "ac8ac952ff2ad2ed6bac7e4a952a8c3daa616ae654e42ab3cb85886cf200cd19", // RM1.4c: window atSpan only (was 73830c8e)
     "examples/courtyard-family.arch",
   ],
   [
     WHOLE.of("examples/courtyard-house.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 25a92395)
     // CV13 (was c6d8fe29): example source edited (chairs added); CV11-examples (was 689a6f05): example source edited (hob landings added)
-    "9fc57f410cca8885082d4d70fe41521eda88e6b3d36b3c76fe7cb016c5da69aa",
+    "e41fe71b822d3f1b3ee3288a83a88f6dd2957f702c0d3c403f6955a94f2716c3", // RM1.4c: window atSpan only (was 9fc57f41)
     "examples/courtyard-house.arch",
   ],
   [
@@ -207,7 +207,7 @@ const BASELINE: [string, string, string][] = [
     // CO.1: the parse holds the 3 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was db3a5d1e)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 664292dc)
     // RM1.5b: hillside-villa writes its garage door `at 2800`, was 2750: the same place (was 924a6a28). SR7.73: lounger drawn along its length (was 95c0d952); CV14: example source edited (stairwell void added) (was b122bb73); CV11-examples (was 4b224a4d): example source edited (hob landings added)
-    "a907639c44860ea6d78517f9bf66083333447a9e0028440e6fd56c9ad4a54d9b",
+    "912e56f11b81eeeab418f66ea82022e2b4f39aae7947c100acc3c1478d1e5fba", // RM1.4c: window atSpan only (was a907639c)
     "examples/hillside-villa.arch",
   ],
   [
@@ -232,7 +232,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     WHOLE.of("examples/lib/doors.arch"),
-    "a5dba0f9a73e1af91a7d37d88bc1160d847ae0df2ff65c3824e233844a01df4b",
+    "99aef9e77324dd038da75f8736e8d894680db0826178ddb53d2840bd712d0c98", // RM1.4c: window atSpan only (was a5dba0f9)
     "examples/lib/doors.arch",
   ],
   [
@@ -249,7 +249,7 @@ const BASELINE: [string, string, string][] = [
     WHOLE.of("examples/library.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 2656d94d)
     // SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was f36e34c0); CV11-examples (was 6e737b91): example source edited (hob landings added)
-    "e0476630a7680b60699ca3b0e737522a902b0796ab00a82ab371af36d947c67e",
+    "4db5651af76172fa50891c2a972f165d32198f6e69816bdfcfacbe4bb58f9f4c", // RM1.4c: window atSpan only (was e0476630)
     "examples/library.arch",
   ],
   [
@@ -262,18 +262,18 @@ const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/museum-wing.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 581493cd)
-    "a72166e067573e40945a4da25e9441b148a58a333c5e4098327eccb58fdb0c1d",
+    "bf24ccbeff9e91875a2f43f11680a6a4daaf297ca65969020e8340924c6d459f", // RM1.4c: window atSpan only (was a72166e0)
     "examples/museum-wing.arch",
   ],
   [
     WHOLE.of("examples/museum-wings.arch"),
-    "5138c8eb05d19204ef65fa34ac995bd1e465d387b82a5bb77c9023a383fd5cd8",
+    "e1e2a7546aaea34953d878d023c15a563fa0e2f1324de5349f0cff17a68f01eb", // RM1.4c: window atSpan only (was 5138c8eb)
     "examples/museum-wings.arch",
   ],
   [
     WHOLE.of("examples/museum.arch"),
     // CO.1: the parse holds the 5 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was 939b54bd)
-    "b03609154b4439003583696a97f6728d05ecdf87f269125deb6190c2bb949dd1",
+    "a9fbe332acc4610ceb74877dd1c017392008c785f64eb168ad067e1bbf4dfba6", // RM1.4c: window atSpan only (was b0360915)
     "examples/museum.arch",
   ],
   [
@@ -285,14 +285,14 @@ const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/parametric.arch"),
     // RM-D228, RM9.124 (4) B (was 1cb3caef): the example declares `paper A4 landscape` (was a4d1f8cf): the example's comment lines cut
-    "b48f5d07618729f9aac460ad79a1716fe4aa31a84344c515dc103025173c3946",
+    "62d7f1ace942ec877957b2f373ceae2119c6a490ec371183b2f2e53d261df928", // RM1.4c: window atSpan only (was b48f5d07)
     "examples/parametric.arch",
   ],
   [
     WHOLE.of("examples/practice-office.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 7166b9fa)
     // CV11-examples (was 8ab3a59a): example source edited (hob landings added)
-    "2134258e7cc4b3822ee52f78ac7d22712881037479af0c0cbd22f40fcfd6a600",
+    "14a93889c44e9e312edbfc6aedba226a02e25b221e4218c27c661fa72c1ce5eb", // RM1.4c: window atSpan only (was 2134258e)
     "examples/practice-office.arch",
   ],
   [
@@ -333,7 +333,7 @@ const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/showcase/courtyard-home.arch"),
     // RM9.438: example source edited (was 17fe4162). SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 7f35ef86)
-    "6955f30689fa218ab323425f2f23ff44f13d8bcba124ef4b1676168aeb7c5050",
+    "fb7797449c817626a1284b835ab6c5354091176df4d6b6b0c98f723291956d7a", // RM1.4c: window atSpan only (was 6955f306)
     "examples/showcase/courtyard-home.arch",
   ],
   [
@@ -393,7 +393,7 @@ const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/showcase/ferry-terminal.arch"),
     // SR7.1a: `dims auto all` replaces the hand dims; two trees smaller and moved clear of the chains (was 02eaddb0)
-    "98b8b41dfe9bfae289f708044f4c66f2dd611204c53cbd108ec0f8f6cdeb81c9",
+    "f1e41b7cb6e226bb779a7bb182b8a273ef5c102cc2d458b622e45de340b2b93c", // RM1.4c: window atSpan only (was 98b8b41d)
     "examples/showcase/ferry-terminal.arch",
   ],
   [
@@ -451,7 +451,7 @@ const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/showcase/library-pavilion.arch"),
     // SR7.1a review of the dims auto showcase: the reading-room comment says what the R4500 call-out crosses, two lines longer, so the AST's byte spans after it shift (the parse digest only; the surface digest is unchanged) (was 9efcfdd0); SR7.1a: `dims auto all` replaces the hand dims; section A lengthened; three chairs a reading table; the room label placed (was 4d22d065); review of #1152: the void comment states when 3D cuts a void as one hole (was 01bf7950); comment corrected: a polygon void in a round room cuts true in 3D since SR8.1 (was 9e88899f)
-    "60b1adc3da7b343ce2243c0bd71e3676f5671f9670c42328d49e4297c6f6d98e",
+    "f70a4f36e6c62cf8d57829e7882f3a57242a289ea03fa6b02ae9710392c11bd3", // RM1.4c: window atSpan only (was 60b1adc3)
     "examples/showcase/library-pavilion.arch",
   ],
   [
@@ -482,39 +482,39 @@ const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/studio.arch"),
     // RM9.211 (was 20c91dd1): header comment corrected, comment only at the same byte length (owner approved the re-pin, 2026-12-18); the payload pin above is unchanged; CV11-examples (was b148bf3f): example source edited (hob landings added)
-    "91a7d52a95cc7a5567218bdc08f6703442e785876ba6b3d098dec1bf20a3f083",
+    "27bf0f19284dfa41c37cf234f024b583f0a64dec571c854d8b0f36378ddc9886", // RM1.4c: window atSpan only (was 91a7d52a)
     "examples/studio.arch",
   ],
   [
     WHOLE.of("examples/terrace-row.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 3d73f2d0)
     // CV08 (was 4833269d): example source edited (sofa turned to face the room); CV11-examples (was 293020ff): example source edited (hob landings added)
-    "47f52f88fca5c36e2b5b3db62967bacd8e710fc83c2bb414bfa7de5e753e4c38",
+    "2d844e84cbf2231e2536ad151423494c42bc4b02b7a767871ce521ad3140d8da", // RM1.4c: window atSpan only (was 47f52f88)
     "examples/terrace-row.arch",
   ],
   [
     WHOLE.of("examples/themed.arch"),
-    "2f0d2f5cfc6554329a83ecb771ca74b3f5003b8e2a740a90afcd45acbe2a4ccb",
+    "71c5dae0a6ac99abdc1d2535794935720b0c0d974da39f352a390d852ddd2270", // RM1.4c: window atSpan only (was 2f0d2f5c)
     "examples/themed.arch",
   ],
   [
     WHOLE.of("examples/tiny-house.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was f9d5547a)
     // RM9.438: example source edited (was 9fd791a6). CV11-examples (was 7bbc5132): example source edited (hob landings added)
-    "a285b1eef527f10f7f0d15d83c6a03921b16953fa77fcf7e2672e113155345d9",
+    "ed42dfe7240d5ebd1f4973a2fb029714cfd8ac757dd21fd27f99d77902c2e7bc", // RM1.4c: window atSpan only (was a285b1ee)
     "examples/tiny-house.arch",
   ],
   [
     WHOLE.of("examples/townhouse.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 355d36bd)
     // CV13 (was 15248124): example source edited (chairs added); CV08 (was fe053841): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b1a3d925); CV11-examples (was 2a4a5862): example source edited (hob landings added)
-    "9e5d64a8cd5ccc2a718a36deac5de8c926a0ca8ee8713cd470aa48f40ba22c58",
+    "160e79d986f430f9c8809ff151f77d7b03d9a9f01e0ae82706c8c745c2324026", // RM1.4c: window atSpan only (was 9e5d64a8)
     "examples/townhouse.arch",
   ],
   [
     WHOLE.of("examples/transit-hall.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 1d864acd)
-    "9f31aba2701e1be11a7bf5205e4503d92e92c6e455e1510a358b30ad81663e3a",
+    "f223147065fdc47eef131911d4e4d13d7266c4dba2c866a8388a9cbf96c83715", // RM1.4c: window atSpan only (was 9f31aba2)
     "examples/transit-hall.arch",
   ],
   [
