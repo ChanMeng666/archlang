@@ -127,6 +127,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   against the modelling limit. Window head fixes require space above the sill, and a rejected head
   no longer triggers a wall-height error based on its fallback. Room alignment suggestions respect the
   placement direction. Floor board errors now name the 33,554,432 mm maximum for width, length and joint.
+- Plan JSON preserves explicit zero turns and rooms named `__proto__`. A default mirror depth
+  snapped to zero against a wall or room edge now compiles on return. Export reports openings
+  that gain a host and explicit zones reopened under a placement name. Unknown room types such
+  as `constructor` now give no uses.
+- `ast --json` includes written settings such as height, clear height and schedules, with their
+  recorded spans. `describe().instances` lists outer placements before their children even when
+  the outer component draws nothing directly. It also lists placements that draw nothing at all,
+  such as `place b() as e at (0,0)` for `component b() {}` (RM9.648).
 
 ## [1.80.0] - 2026-12-27
 

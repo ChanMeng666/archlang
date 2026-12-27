@@ -154,7 +154,6 @@ import {
   stepsGroundOfIr,
   lowerLandingsOfIr,
   instanceBodiesOfIr,
-  type InstancePlace,
   instancePlacesOfIr,
   isPluginElement,
   lotLineOffIr,
@@ -1382,6 +1381,7 @@ function resolveBody(
   // up holding every `zone` the plan declares — and every `place`d instance, which is
   // implicitly one — in first-declaration order.
   const zoneFrame = rootZoneFrame();
+  const placements = new Map<string, Frame>();
   const executedWhiles = new Set<string>();
   const budget: ElementBudget = { count: 0, capped: false };
   const errorValue = { skipped: false };
@@ -1397,7 +1397,8 @@ function resolveBody(
     0,
     {
       snap,
-      seenInstances: new Set<string>(),
+      placements,
+      grouped: new WeakSet(),
       executedWhiles,
       roofCalls: new Set(),
       budget,
@@ -1430,13 +1431,10 @@ function resolveBody(
    * AF7: where a conflict notes an element of instance `path` (dotted, from this plan's root): the
    * `place` statement that made the instance, or, when that one is in a module, the nearest
    * enclosing `place` that is in the compiled source (AF1's same-file rule), never `stop`'s or
-   * above it (the group a pass resolves, whose `place` its diagnostics already carry). Only a plan
-   * that raised a conflict reads it; the prefix map is built at the first read.
+   * above it (the group a pass resolves, whose `place` its diagnostics already carry).
    */
-  let frameOfPrefix: Map<string, Frame> | undefined;
   const placeOfInstance = (path: string, stop?: Frame): { span: Span; instance: string } | undefined => {
-    frameOfPrefix ??= new Map(groups.flatMap((g) => (g.frame ? [[g.frame.prefix, g.frame] as const] : [])));
-    for (let f = frameOfPrefix.get(path); f !== undefined && f !== stop; f = f.parent) {
+    for (let f = placements.get(path); f !== undefined && f !== stop; f = f.parent) {
       if (f.span && f.file === undefined) return { span: f.span, instance: f.prefix };
     }
     return undefined;
@@ -1471,7 +1469,6 @@ function resolveBody(
   //    elements, so a component cannot reference anything outside itself (ADR 0016 §3).
   const walls: RWall[] = [];
   const rooms2: RRoom[] = [];
-  const instances: RInstance[] = [];
   /** Entries a `place` could not carry into plan coordinates — excluded from `elements`. */
   const dropped = new Set<Entry>();
   let activeEnv: Env = new Map();
@@ -2313,7 +2310,7 @@ function resolveBody(
 
   // 3(i). The instance groups, DEEPEST FIRST, so every descendant of a group has resolved
   //      before the group does. Each group's effects are held in `placed` and committed
-  //      below in the original group order, so the plan-wide wall/room arrays, `instances`
+  //      below in the original group order, so the plan-wide wall/room arrays, instance bodies
   //      and the diagnostic order are exactly what one pass in that order produces.
   const placed = new Map<ResolveGroup, PlacedGroup>();
   /** The ids of the instances' refused pairwise walls, as the root names them (`west.p`). */
@@ -2429,26 +2426,27 @@ function resolveBody(
 
   // 3(ii). Commit the instance groups in the original order, then resolve the root plan
   //        against the plan-wide arrays, which by then carry every instance.
+  // A wrapper can draw only through a child, or draw its own first element later.
+  // Expansion charges for the additional rows. The frames already carry
+  // the source locations used by provenance.
+  const instances: RInstance[] = [];
+  for (const [name, frame] of placements) {
+    instances.push({
+      name,
+      component: frame.component,
+      at: { x: frame.tx, y: frame.ty },
+      rotate: frame.rotate,
+      ...(frame.mirror ? { mirror: frame.mirror } : {}),
+    });
+  }
   const instanceBodies = new Map<string, InstanceBody>();
-  const instancePlaces = new Map<string, InstancePlace>();
   for (const grp of groups) {
     const done = placed.get(grp);
     if (!done) continue;
     for (const d of done.diagnostics) diagnostics.push(d);
-    instancePlaces.set(grp.frame!.prefix, {
-      ...(grp.frame!.span ? { span: grp.frame!.span } : {}),
-      ...(grp.frame!.file !== undefined ? { file: grp.frame!.file } : {}),
-    });
     instanceBodies.set(grp.frame!.prefix, {
       local: grp.entries.flatMap((e, i) => (dropped.has(e) ? [] : [done.local[i]!])),
       imported: grp.entries.some((e) => e.file !== undefined),
-    });
-    instances.push({
-      name: grp.frame!.prefix,
-      component: grp.frame!.component,
-      at: { x: grp.frame!.tx, y: grp.frame!.ty },
-      rotate: grp.frame!.rotate,
-      ...(grp.frame!.mirror ? { mirror: grp.frame!.mirror } : {}),
     });
     const derived: RWall[] = [];
     for (const t of done.carried) {
@@ -3077,7 +3075,7 @@ function resolveBody(
   if (stepsGrounds) stepsGroundOfIr.set(ir, stepsGrounds);
   if (landings && landings.size > 0) lowerLandingsOfIr.set(ir, landings);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);
-  if (instancePlaces.size > 0) instancePlacesOfIr.set(ir, instancePlaces);
+  if (placements.size > 0) instancePlacesOfIr.set(ir, placements);
   // Only on a storey the AF3 sweep dropped something from, so every other IR is the one it was.
   if (poisoned.size > 0 || quietIds.length > 0) {
     droppedForErrorValueOfIr.set(ir, [...[...poisoned].map((e) => e.id), ...quietIds]);
