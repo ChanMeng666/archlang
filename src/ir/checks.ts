@@ -15,8 +15,8 @@
 import { ownedSpan } from "../diagnostic-owner.js";
 import type { PlanNode, Point } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
-import { fmt3, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
-import { tryChargeSteps, elementSite } from "../expr.js";
+import { fmt3, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
+import { elementFrames, tryChargeSteps, elementSite } from "../expr.js";
 import type { Registry } from "../registry.js";
 import type { ResolvedSheet } from "../sheet.js";
 import { drawingBounds, renderSizes } from "../sheet.js";
@@ -29,6 +29,8 @@ import { roomRing, roomRingSag } from "../geometry/room-ring.js";
 import { roomOverlapNamer } from "../naming.js";
 import { classifyLabelUses } from "../vocabulary.js";
 import type { RWall, RRoom, ResolvedElement, ResolvedPlan } from "./types.js";
+import type { Frame } from "../frame.js";
+import { stampProvenance } from "./expand.js";
 import { drawnView } from "./sheet.js";
 import { yieldedWalls } from "./side-tables.js";
 import { drawnLotLine } from "../lot-line.js";
@@ -46,7 +48,7 @@ export function farthest(values: readonly number[]): number | undefined {
 /** The one `E_OUT_OF_RANGE` diagnostic: names the value, the limit and the unit. */
 export function outOfRange(what: string, value: number, span: Span | undefined, file?: string): Diagnostic {
   return outOfRangeDiagnostic(
-    `${what} reaches ${fmt3(value)} mm, outside the modelling range of ±${fmt3(MODEL_RANGE_MM)} mm ` +
+    `${what} reaches ${drawnSize(value)}, outside the modelling range of ±${fmt3(MODEL_RANGE_MM)} mm ` +
       `(2^25 mm, about 33.5 km)`,
     span,
     file,
@@ -124,9 +126,9 @@ export function checkNumberDomain(
       if (!Number.isFinite(total) && totalSpan === undefined) totalSpan = span;
     }
   }
-  // A door can precede its wall. Report failures in source order once the
-  // whole storey's failed hosts are known, including walls from rooms. A door
-  // lost with its host has no drawing. Step 3b drops it along with that wall.
+  // An opening can precede its wall. Report failures in source order once the
+  // whole storey's failed hosts are known, including walls from rooms. Step 3b
+  // drops every opening lost with its host.
   if (outside.size) {
     const lost = new Set<string>();
     for (const el of outside) {
@@ -134,7 +136,7 @@ export function checkNumberDomain(
       else for (const w of yieldedWalls(registry.byKind.get(el.kind), el)) lost.add(w.id);
     }
     // An invalid plan can reuse a wall id (E_DUP_ID). If a wall of that
-    // name survives, its doors must still be checked and dropped on error.
+    // name survives, its openings must still be checked and dropped on error.
     if (lost.size) {
       for (const el of elements) {
         if (outside.has(el)) continue;
@@ -143,17 +145,30 @@ export function checkNumberDomain(
       }
     }
     for (const el of outside) {
-      if (el.kind === "door" && el.host && lost.has(el.host.wallId)) {
-        // Keep an independent error in the door's own numbers.
-        const own = [el.width, el.lift?.rises ?? 0, el.lift?.depth ?? 0];
+      let d = domainOf.get(el)!;
+      if (
+        (el.kind === "door" || el.kind === "window" || el.kind === "opening") &&
+        el.host &&
+        lost.has(el.host.wallId)
+      ) {
+        // An attached centre came from the wall. Keep the opening's own measurements.
+        const own = [el.width];
+        if (el.kind === "door" && el.lift) own.push(el.lift.rises ?? 0, el.lift.depth);
         if (!el._placement || el._placement === "absolute") own.push(el.at.x, el.at.y);
-        if (own.every((v) => Math.abs(v) <= MODEL_RANGE_MM)) {
-          domainOf.delete(el);
-          outside.delete(el);
-          continue;
+        if (own.every(Number.isFinite)) {
+          const far = farthest(own);
+          if (far === undefined) {
+            domainOf.delete(el);
+            outside.delete(el);
+            continue;
+          }
+          d = outOfRange(`The geometry of ${el.kind} "${el.id}"`, far, el.span, el._file);
         }
       }
-      diagnostics.push(domainOf.get(el)!);
+      const frame = elementFrames.get(el) as Frame | undefined;
+      const diagnostic = stampProvenance(d, frame, el._file);
+      domainOf.set(el, diagnostic);
+      diagnostics.push(diagnostic);
     }
   }
   if (!Number.isFinite(total)) {
@@ -200,7 +215,7 @@ export function checkDrawnSizes(
     diagnostics.push(penOutOfRange(lw, sizes.wallStroke, ast.lineWeightSpan));
   }
   for (const w of walls) {
-    if (!(w.hatchScale > 1)) continue;
+    if (w.status === "demolish" || !(w.hatchScale > 1)) continue;
     const tile = hatchTileMm(hatchOf(w), sizes.hatchGap);
     if (tile <= MODEL_RANGE_MM) continue;
     diagnostics.push(
@@ -218,7 +233,7 @@ const DRAWN_LIMIT = `the modelling range of ±${fmt3(MODEL_RANGE_MM)} mm (2^25 m
 
 /** A drawn size for a message: millimetres, or a phrase when it left the finite numbers. */
 function drawnSize(v: number): string {
-  return Number.isFinite(v) ? `${fmt3(v)} mm` : "a size past the number range";
+  return Number.isFinite(v) ? `${fmtOutOfRange(v)} mm` : "a size past the number range";
 }
 
 /**
@@ -274,6 +289,9 @@ export function checkPlanDrawable(elements: ResolvedElement[], diagnostics: Diag
       e.kind === "room" ||
       e.kind === "furniture" ||
       e.kind === "column" ||
+      e.kind === "dim" ||
+      (e.kind === "section" && e.toward !== null) ||
+      (e.kind === "route" && e._shown && e.points.length >= 2) ||
       e.kind === "stair" ||
       e.kind === "elevator" ||
       e.kind === "escalator" ||

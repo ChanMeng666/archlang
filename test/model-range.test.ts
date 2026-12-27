@@ -14,7 +14,7 @@
  */
 import { describe as suite, expect, it } from "vitest";
 import fc from "fast-check";
-import { compile, describe, ERROR_CATALOG, format, lint, planToJson, resolve } from "../src/index.js";
+import { compile, describe, ERROR_CATALOG, format, lint, makeVirtualWorld, planToJson, resolve } from "../src/index.js";
 import { fmtSource, MAX_ANGLE_DEG, MODEL_RANGE_MM, maxScaleDenominator } from "../src/num-format.js";
 import { lex } from "../src/lexer.js";
 import { scaleDenominator } from "../src/sheet.js";
@@ -147,6 +147,38 @@ suite("every coordinate and length is held, wherever it is written", () => {
     // The out-of-range room is dropped from the resolved plan; the in-range one stays.
     const rooms = resolve(r.ast!).ir.elements.filter((e) => e.kind === "room");
     expect(rooms.map((x) => x.id)).toEqual(["near.r"]);
+  });
+
+  it("points from an imported room only to the placement that crossed the limit", () => {
+    const room = "room id=r at (0,0) size 1000x1000";
+    const module = `plan "m" { component c() { ${room} } }`;
+    const world = makeVirtualWorld({ "m.arch": module });
+    for (const turn of ["", " mirror x", " rotate 90"]) {
+      const sign = turn ? "-" : "";
+      const near = `place c() as a at (${sign}33553432,0)${turn}`;
+      const far = `place c() as b at (${sign}33553433,0)${turn}`;
+      const src = plan(`import "m.arch": c\n${near}\n${far}`);
+      const { diagnostics } = compile(src, { world, noCache: true });
+      expect(diagnostics).toHaveLength(1);
+      const d = diagnostics[0]!;
+      expect(d).toMatchObject({ code: "E_OUT_OF_RANGE", file: "m.arch", instance: "b", component: "c" });
+      expect(d.message).toContain(`"b.r" reaches ${sign}33554433 mm`);
+      expect(module.slice(d.span!.start, d.span!.end)).toBe(room);
+      expect(d.relatedSpans).toHaveLength(1);
+      const placed = d.relatedSpans![0]!;
+      expect(placed.file).toBeUndefined();
+      expect(src.slice(placed.span.start, placed.span.end)).toBe(far);
+    }
+  });
+
+  it("quotes the first fractional overrun on either side without printing the legal endpoint", () => {
+    for (const sign of ["", "-"]) {
+      const src = (x: string) => plan(`dim (0,0)->(${sign}${x},0)`);
+      expect(compile(src("33554432")).diagnostics).toEqual([]);
+      const { diagnostics } = compile(src("33554432.0001"));
+      expect(diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+      expect(diagnostics[0]!.message).toContain(`reaches ${sign}33554432.0001 mm`);
+    }
   });
 
   it("furniture in a dropped room raises no second error (the room was authored)", () => {
@@ -548,6 +580,29 @@ suite("an out-of-range element is reported exactly once", () => {
     expect(all(plan(`${W}\n${R}\ndoor at (5000,4000) width 900`))).toContain("W_DOOR_OFF_WALL");
   });
 
+  it("drops inherited opening errors in either order but keeps independent widths and absolute centres", () => {
+    const wall = "wall id=w interior thickness 200 { (0,33554433) (3000,33554433) }";
+    for (const kind of ["door", "window", "opening"]) {
+      for (const [position, own] of [
+        ["on w at 1500 width 1000", undefined],
+        ["on w at 1500 width 33554434", 33554434],
+        ["at (1500,33554433) width 1000", 33554433],
+      ] as const) {
+        const opening = `${kind} id=o ${position}`;
+        for (const first of [true, false]) {
+          const src = plan((first ? [wall, opening] : [opening, wall]).join("\n"));
+          const r = compile(src, { noCache: true });
+          const expected = ['wall "w"'];
+          if (own) expected.splice(first ? 1 : 0, 0, `${kind} "o" reaches ${own} mm`);
+          expect(r.diagnostics.map((d) => d.code), src).toEqual(expected.map(() => "E_OUT_OF_RANGE"));
+          expected.forEach((part, i) => expect(r.diagnostics[i]!.message, src).toContain(part));
+          expect(resolve(r.ast!).ir.elements).toEqual([]);
+        }
+      }
+      expect(compile(plan(`${wall.replaceAll("33554433", "0")}\n${kind} id=o on w at 1500 width 1000`)).errors).toEqual([]);
+    }
+  });
+
   it("an opening hosted on a dropped wall goes with it, silently (the wall's report is the one report)", () => {
     const src = plan(
       `wall id=w exterior thickness 200 { (0,0) (${P},0) }\ndoor on w at 1000 width 900\nwindow on w at 3000 width 900`,
@@ -584,6 +639,20 @@ suite("the settings that scale a drawn length are held too", () => {
     plan(`wall id=w exterior thickness 200 material brick ${clause} { (0,0) (${FAR},0) }`);
   const smallWall = (clause: string) =>
     plan(`wall id=w exterior thickness 200 material brick ${clause} { (0,0) (10000,0) }\n${R}`);
+
+  it("holds only a drawn hatch to the tile limit, keeping demolished walls in the drawing bounds", () => {
+    const wall = (status: string, scale: number) =>
+      plan(`wall id=w interior thickness 200 material brick scale ${scale} status ${status} { (0,0) (3000,0) }`);
+    for (const scale of [1, 1000000]) {
+      const r = compile(wall("demolish", scale));
+      expect(r.diagnostics).toEqual([]);
+      expect(r.svg).toContain("stroke-dasharray");
+      expect(r.svg).not.toContain("<pattern ");
+      expect(r.scene!.bounds.maxX - r.scene!.bounds.minX).toBeGreaterThanOrEqual(3000);
+    }
+    expect(compile(wall("existing", 1)).svg).toContain("<pattern ");
+    expect(one(wall("existing", 1000000))).toEqual(["E_OUT_OF_RANGE"]);
+  });
 
   it("hatch scale is held by the TILE it draws on this drawing, not as an input cap", () => {
     // A small plan with a coarse hatch compiles: its tile is metres, not kilometres.
