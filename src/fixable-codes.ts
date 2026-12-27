@@ -183,7 +183,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     codes: { E_OPENING_DATUM: "opening-datum" },
     when: {
       [MI]: "a bare offset fits from an end or a parallel datum can be replaced",
-      [HP]: "no position, a percentage or an offset needing a manual edit",
+      [HP]: "the position is missing or the offset or percentage needs a manual edit",
     },
   },
   {
