@@ -20,7 +20,6 @@ import {
   rerollChecked,
   astToJson,
   completion,
-  parseRefactor,
   refactor,
   diagnosticToJson,
   unifiedDiff,
@@ -51,6 +50,7 @@ import {
   usageErrorFor,
   withSource,
 } from "./io.js";
+import { parseFixRefactor, relativeRoom, roomDiff } from "./refactor-room.js";
 import { closest } from "../expr.js";
 import { readGuarded, sha256Hex, withGuardedSource } from "./source-hash.js";
 
@@ -441,8 +441,8 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
 
 /**
  * `arch fix --refactor <name>`: one named refactoring (card AF16) through `fix`'s write path, so
- * `--dry-run`, `-o`, `--backup` and `--expected-hash` mean what they mean there. The library proves that
- * every page's SVG, `describe()` and `lint()` are the same before and after; a refusal writes nothing,
+ * `--dry-run`, `-o`, `--backup` and `--expected-hash` mean what they mean there. A relative room
+ * changes only its placement and two counts in `describe().freedom`. A refusal writes nothing,
  * says which output moved and where, and exits 2 (3 when the request itself cannot be read).
  */
 function fixRefactor(
@@ -454,10 +454,19 @@ function fixRefactor(
 ): number {
   for (const flag of ["unsafe", "force"] as const)
     if (args[flag]) return usageErrorFor(io, "fix", `--${flag} chooses among fixes; --refactor applies none`);
-  const request = parseRefactor(args.refactor ?? "");
+  const request = parseFixRefactor(args.refactor ?? "");
   if ("error" in request) return usageErrorFor(io, "fix", `--refactor: ${request.error}`);
+  const target = args.o ?? input;
+  if (request.kind === "relative-room") {
+    if (args._.length !== 1) return usageErrorFor(io, "fix", "relative-room takes exactly one input file");
+    if (target === "-" && args.backup)
+      return usageErrorFor(io, "fix", "--backup needs a file to back up, but the target is stdout");
+  }
   const { source } = read;
-  const r = refactor(source, request, { world });
+  const r =
+    request.kind === "relative-room"
+      ? relativeRoom(source, request.name, { world }, sha256Hex(source) === read.hash)
+      : refactor(source, request, { world });
   const label = args.refactor ?? "";
 
   if (!r.ok) {
@@ -492,14 +501,12 @@ function fixRefactor(
     return EXIT.USER;
   }
 
-  const target = args.o ?? (input === "-" ? "-" : input);
-  const wrote = !args.dryRun;
-  const diff = unifiedDiff(
-    source,
-    r.source,
-    `a/${input === "-" ? "stdin" : input}`,
-    `b/${target === "-" ? "stdout" : target}`,
-  );
+  // With JSON on stdout and no file target the caller receives only the diff.
+  const wrote = !args.dryRun && !(r.kind === "relative-room" && target === "-" && args.json);
+  const from = `a/${input === "-" ? "stdin" : input}`;
+  const to = `b/${target === "-" ? "stdout" : target}`;
+  const diff =
+    r.kind === "relative-room" ? roomDiff(source, r.edits[0]!, from, to) : unifiedDiff(source, r.source, from, to);
   let backup: string | undefined;
   if (wrote && target !== "-") {
     const w = writeBack({ io, args, read, target, bytes: r.source, backup: args.backup });
@@ -509,7 +516,9 @@ function fixRefactor(
   const what =
     r.kind === "inline-let"
       ? `inlined \`${r.name}\` at ${r.replaced} read${r.replaced === 1 ? "" : "s"}`
-      : `named ${r.replaced} number${r.replaced === 1 ? "" : "s"} \`${r.name}\``;
+      : r.kind === "relative-room"
+        ? `placed \`${r.name}\` using \`${r.edits[0]!.text}\``
+        : `named ${r.replaced} number${r.replaced === 1 ? "" : "s"} \`${r.name}\``;
   if (args.json) {
     const out: Record<string, unknown> = {
       ok: true,
@@ -533,7 +542,11 @@ function fixRefactor(
     if (target === "-" && wrote) io.stdout.write(r.source);
     if (!args.quiet) {
       io.stderr.write(diff);
-      io.stderr.write(`  ${what}; ${r.pages} page${r.pages === 1 ? "" : "s"}, describe() and lint() identical\n`);
+      const proof =
+        r.kind === "relative-room"
+          ? "SVG and lint() identical, only placement and its two counts changed in describe().freedom"
+          : `${r.pages} page${r.pages === 1 ? "" : "s"}, describe() and lint() identical`;
+      io.stderr.write(`  ${what}; ${proof}\n`);
       if (r.mentions)
         io.stderr.write(
           `  a comment still names \`${r.name}\` on line ${r.mentions.slice(0, 5).join(", ")}${r.mentions.length > 5 ? ` and ${r.mentions.length - 5} more` : ""} of the text read; kept as written\n`,

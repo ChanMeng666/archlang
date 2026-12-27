@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `WalkFloor.outdoorFaces()` reuses its first clipping result. The optional `outdoorOmission()` returns the bounds of all candidate dry tops in µm when the locator could not draw them all.
+
+### Fixed
+
+- `archlang3d build --storey <n>` and `view --storey <n>` now name levels skipped because
+  they contain just a hidden roof, including when the number is out of range.
+  Both commands still count levels with visible nodes from the lowest, even with `view --roof`.
+  The combined GLB keeps those roofs.
+
 ## [0.18.0] - 2026-12-27
 
 The peer range stays `^1.76.0`. What changes though the plan does not: the facts line of a replay in a plan with halls,

@@ -2566,8 +2566,10 @@ partial list replacement or several coordinates edited together can stay undecid
   enough unassigned floor with the original rooms. It needs at least 0.5 m² outside rooms and other
   cover. If at least 95% is covered, one connected piece of at least 0.5 m² must fit a circle
   600 mm across. A thin strip alone can therefore fall short even if its area exceeds 0.5 m².
-  If the comparison runs out of steps, `coverage.diagnostics.not_read` names `W_FLOOR_UNASSIGNED`
-  and the summary says so. No floor warning is then counted as broken, healed or unchanged.
+  If the comparison cannot trace the outline of the empty floor, it leaves that storey's floor
+  warnings out of the broken, healed and unchanged counts. Other storeys are still compared.
+  If the shared step budget runs out, it leaves out floor warnings on every storey.
+  In both cases, `coverage.diagnostics.not_read` names `W_FLOOR_UNASSIGNED` and the summary says why.
   A side that does not resolve keys its errors by no element. The errors both sides have
   are listed in `diagnostics.unchanged_errors` (`Errors both sides have` in the text) and counted in
   `unchanged_count`.

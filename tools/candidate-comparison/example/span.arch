@@ -1,0 +1,12 @@
+plan "Partition displacement" {
+  units mm
+  let d = 0
+  let placement_error = 0
+  let wall_x = 4150 - d + placement_error
+  room id=west at (0,0) size wall_x x 5000
+  room id=east at (wall_x,0) size (8000 - wall_x) x 5000
+  walls from rooms exterior 200 partition 100
+  door id=entry on west.bottom at 1000 from start width 900 swing into west
+  door id=inner between west and east at center width 900 swing into east
+  keep fixed west.right at (4150 - d)
+}

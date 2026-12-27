@@ -4,7 +4,8 @@
  * at the storey's floor; the lower, the sloping and the unwritten is not walked, and no height is made up for it.
  */
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { MAX_SLAB_CUT_WORK, SlabCuts } from "../src/mesh/slab-cuts.js";
 import { adaptPlan, buildMesh, walkBuilding, walkRoute } from "../src/index.js";
 import type { WalkFloor, WalkPose } from "../src/replay/walk.js";
 import { WORLD } from "./corpus.js";
@@ -182,7 +183,7 @@ describe("what does not lie at the floor is not walked, and nothing is made up f
 
   // The locator puts every ring in a single nonzero-fill path. Count its
   // crossings, independently of the mesh's point and height queries.
-  const painted = (f: WalkFloor, [x, y]: P) => {
+  const windingAt = (f: WalkFloor, [x, y]: P) => {
     let winding = 0;
     for (const ring of f.outdoorFaces?.() ?? []) {
       let [a, b] = ring[ring.length - 1]!;
@@ -192,8 +193,9 @@ describe("what does not lie at the floor is not walked, and nothing is made up f
         [a, b] = [u, v];
       }
     }
-    return winding !== 0;
+    return winding;
   };
+  const painted = (f: WalkFloor, p: P) => windingAt(f, p) !== 0;
   const pool = "outdoor id=p water at (0,5000) size 6000x1000";
   const bridge = "outdoor id=b deck at (2000,4900) size 2000x1200";
   it.each<[string, (p: P) => P]>([
@@ -206,6 +208,67 @@ describe("what does not lie at the floor is not walked, and nothing is made up f
     expect([4600, 5300, 6600].map((y) => painted(f, map([1100, y])))).toEqual([true, false, true]);
     expect(painted(f, map([4900, 5300]))).toBe(false);
     expect(painted(f, map([2800, 5300]))).toBe(true);
+    // Just before the water, both the clipped patio and the uncut bridge cover the point.
+    expect(Math.abs(windingAt(f, map([2800, 4950])))).toBe(2);
+    expect(f.outdoorOmission?.()).toBeUndefined();
+  });
+
+  it("clips lazily once, even if the first map is incomplete", () => {
+    for (const refused of [false, true]) {
+      const f = floorOf(ground(`${PATIO}\n  ${pool}`));
+      const charge = vi.spyOn(SlabCuts.prototype, "charge");
+      try {
+        if (refused) charge.mockReturnValueOnce(false);
+        const first = [...f.outdoorFaces!()];
+        expect(charge).toHaveBeenCalled();
+        charge.mockClear();
+        expect([...f.outdoorFaces!()]).toEqual(first);
+        expect(painted(f, [1100, 5300])).toBe(false);
+        expect(painted(f, [1100, 6600])).toBe(!refused);
+        expect(f.outdoorOmission!()).toEqual(
+          refused ? { left: 0, right: 6000000, near: 4200000, far: 7200000 } : undefined,
+        );
+        expect(charge).not.toHaveBeenCalled();
+      } finally {
+        charge.mockRestore();
+      }
+    }
+  });
+
+  it("reports a missing split and still clips the next dry face", () => {
+    const f = floorOf(ground(`${PATIO}\n  ${pool}\n  ${bridge}`));
+    const cut = vi.spyOn(SlabCuts.prototype, "cut").mockReturnValueOnce(null);
+    try {
+      expect(f.outdoorOmission!()).toEqual({ left: 0, right: 6000000, near: 4200000, far: 7200000 });
+      expect(cut.mock.calls.length).toBeGreaterThan(1);
+      expect(painted(f, [1100, 5300])).toBe(false);
+      expect(painted(f, [4900, 5300])).toBe(false);
+      expect(painted(f, [2800, 5300])).toBe(true);
+    } finally {
+      cut.mockRestore();
+    }
+  });
+
+  it("keeps the resolved part and full bounds when the second cut runs out of work", () => {
+    const f = floorOf(ground(`${PATIO}\n  ${pool}`));
+    const original = SlabCuts.prototype.cut;
+    const cut = vi
+      .spyOn(SlabCuts.prototype, "cut")
+      .mockImplementationOnce(original)
+      .mockImplementationOnce(function (this: SlabCuts) {
+        this.charge(MAX_SLAB_CUT_WORK);
+        return null;
+      });
+    try {
+      const first = [...f.outdoorFaces!()];
+      expect(first.length).toBeGreaterThan(0);
+      expect(f.outdoorOmission!()).toEqual({ left: 0, right: 6000000, near: 4200000, far: 7200000 });
+      expect(painted(f, [1100, 5300])).toBe(false);
+      expect([...f.outdoorFaces!()]).toEqual(first);
+      expect(cut).toHaveBeenCalledTimes(2);
+    } finally {
+      cut.mockRestore();
+    }
   });
 
   it("the locator keeps a patio above water and leaves a hole for a pool inside one face", () => {

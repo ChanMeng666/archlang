@@ -396,6 +396,7 @@ itself, and just the order shows it. If the host records the wrong draft too, no
 
 | What is wrong | Answer |
 |---|---|
+| A different package format | `refused` (`wrong-format`) before checking the fields specific to this version |
 | Another parent draft, original, import, request, next task, unit, storey or tool version | `refused`, with the part named (`wrong-parent`, `wrong-import`, …) |
 | A part missing on either side, or a picture where the source should be | `unknown` (`missing`). Nothing is rebuilt from a preview |
 | A limit or position that is null, not a number or not a length, even when both sides agree on it | `unknown` (`missing` or `malformed`), with the field named |
@@ -409,7 +410,11 @@ itself, and just the order shows it. If the host records the wrong draft too, no
 Permission is never handed over. The second process has what its own host gives it in `permit`.
 With no permit the new draft is `try-only`, whatever the first process was allowed to do.
 A permit without an expiry or a time allows nothing, and neither does one with a field it does
-not know. Each position is a try, so `tries` has to cover them all. A refusal shows no draft.
+not know. For one call to `receive`, `tries` must cover every position in the search, including
+those that fail the limits. Checking the parent and checking the chosen draft use separate
+grants and cost no extra positions. One position needs one try. If a positive allowance falls
+short, `tries-exhausted` gives the number of `positions` requested and the `tries` allowed.
+A refusal shows no draft.
 
 The two distances come from the measured wall, so `wall_x` may be written 3950, 395cm or 3.95m.
 
@@ -418,6 +423,7 @@ task names none, `tie` if two are equally near. If the task allows a person to t
 `person-decides`. Either way both sources come back in `recover`, and no draft is picked.
 `handTo()` starts the second process. If that gives no answer, the answer is `unknown` (`no-answer`),
 also when it ends well and prints nothing, or nothing `handTo()` can read.
+If it exits with a nonzero code, `reason.found` reports that exit even when the pipe closes early.
 
 This is the shared-wall example and nothing wider: one storey, no imported files in the
 measuring (an unchanged import gives `unknown`), one number to change. The draft handed over
