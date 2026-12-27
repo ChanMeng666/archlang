@@ -2122,6 +2122,7 @@ function pairFindings(
   bs: Finding[],
   keyOf: (x: Finding) => string | undefined,
   said: boolean,
+  onPair?: (x: Finding) => void,
 ): { a: Finding[]; b: Finding[]; n: number } {
   let n = 0;
   const round = (key: (x: Finding) => string | undefined): void => {
@@ -2142,6 +2143,7 @@ function pairFindings(
       if (!q || i >= q.length) return true;
       next.set(k!, i + 1);
       taken.add(q[i]!);
+      onPair?.(x);
       n++;
       return false;
     });
@@ -2203,10 +2205,16 @@ function warnsOnPart(
  *
  * All storeys share MAX_EVAL_STEPS. Charge every pair (MAX_ENCLOSURE_FACES per side),
  * the other faces once per original, and the work of sharedFloor and warnsOnPart.
- * An incomplete comparison makes no claim about which floor warnings changed.
+ * An unread contour invalidates its storey, including earlier matches. Exhausting
+ * the shared allowance invalidates the comparison across all storeys.
  */
-function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[]; n: number } | "unread" | undefined {
-  const same = pairFindings(as, bs, (x) => (x.floor ? `${x.head}\u0000${floorKey(x.floor)}` : undefined), false);
+function pairFloors(as: Finding[], bs: Finding[]) {
+  const unread = new Set<number | undefined>();
+  const counts = new Map<number | undefined, number>();
+  const count = ({ out: { level } }: Finding) => {
+    counts.set(level, (counts.get(level) ?? 0) + 1);
+  };
+  const same = pairFindings(as, bs, (x) => (x.floor ? `${x.head}\u0000${floorKey(x.floor)}` : undefined), false, count);
   let left = MAX_EVAL_STEPS;
   const admit = (n: number): boolean => {
     left -= n;
@@ -2242,8 +2250,10 @@ function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[];
   }
   near.sort((m, n) => n.by - m.by);
   const taken = new Set<Finding>();
+  let omitted = 0;
   for (const { x, y, whole } of near) {
-    if (taken.has(x) || taken.has(y)) continue;
+    const level = x.out.level;
+    if (unread.has(level) || taken.has(x) || taken.has(y)) continue;
     if (whole) {
       const group = contained.get(whole)!;
       const floor = whole.floor!;
@@ -2267,16 +2277,24 @@ function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[];
       if (2 * group.area < floor.area) continue;
       if (group.parts.size > 1) {
         const warned = warnsOnPart(floor, part, admit);
-        if (typeof warned !== "boolean") return warned;
+        if (warned === undefined) return undefined;
+        if (warned === "unread") {
+          unread.add(level);
+          omitted += counts.get(level) ?? 0;
+          continue;
+        }
         if (!warned) continue;
       }
     }
     taken.add(x).add(y);
+    count(x);
   }
+  const remaining = (x: Finding) => !taken.has(x) && (!x.floor || !unread.has(x.out.level));
   return {
-    a: same.a.filter((x) => !taken.has(x)),
-    b: same.b.filter((y) => !taken.has(y)),
-    n: same.n + taken.size / 2,
+    a: same.a.filter(remaining),
+    b: same.b.filter(remaining),
+    n: same.n + taken.size / 2 - omitted,
+    unread,
   };
 }
 
@@ -2353,7 +2371,7 @@ function diagnosticDelta(
   sentTo?: ReadonlyMap<ResolvedElement, readonly string[]>,
   upper?: UpperFindings,
   budget?: WhyBudget,
-): ImpactReport["diagnostics"] & { floorsOmitted: "budget" | "unread" | undefined } {
+): ImpactReport["diagnostics"] & { floorsOmitted: "budget" | ReadonlySet<number | undefined> | undefined } {
   // A storey with no partner of its own number keeps the names, and so does the lowest when its number is not
   // the same on both sides.
   const paired = lowestOf(A) === lowestOf(B) ? keys : undefined;
@@ -2480,8 +2498,7 @@ function diagnosticDelta(
   };
   // The findings with the fewest statements to go to are matched first. The sort is stable.
   const all = { a: project(A).sort((p, q) => p.to.length - q.to.length), b: project(B) };
-  const floorPairs = pairFloors(all.a, all.b);
-  const floors = floorPairs === "unread" ? undefined : floorPairs;
+  const floors = pairFloors(all.a, all.b);
   const zero = floors ?? { ...all, n: 0 };
   const isFloor = (x: Finding): boolean => x.floor !== undefined;
   const one = pairFindings(
@@ -2563,7 +2580,7 @@ function diagnosticDelta(
   const fresh = new Set(broke);
   const kept = sorted(all.b.filter((x) => x.out.severity === "error" && (!fresh.has(x) || matched.has(x))));
   return {
-    floorsOmitted: floorPairs === "unread" ? floorPairs : floors ? undefined : "budget",
+    floorsOmitted: !floors ? "budget" : floors.unread.size ? floors.unread : undefined,
     broke: sorted([...broke.filter((x) => !matched.has(x)), ...came]),
     healed: sorted([...healed, ...gone]),
     unchanged_count: unchanged,
@@ -2869,7 +2886,7 @@ function summaryOf(
   r: ImpactReport,
   budget: WhyBudget,
   roofs?: RoofDiff,
-  floorsOmitted?: "budget" | "unread",
+  floorsOmitted?: "budget" | ReadonlySet<number | undefined>,
 ): string[] {
   const out: string[] = [];
   /** A row's own name, which the row's JSON has already: the copy here is paid for (RM9.513). */
@@ -2994,12 +3011,13 @@ function summaryOf(
         `  ${d.code}${d.element !== undefined ? ` on ${d.element}` : amongPhrase(d)}${d.level !== undefined ? ` (level ${d.level})` : ""}: ${d.message}`,
       );
   };
-  if (floorsOmitted)
-    out.push(
-      floorsOmitted === "unread"
-        ? "Unassigned floors not compared (could not trace the empty floor)"
-        : "Unassigned floors not compared (comparison budget exhausted)",
-    );
+  if (floorsOmitted === "budget") out.push("Unassigned floors not compared (comparison budget exhausted)");
+  else if (floorsOmitted) {
+    const level = floorsOmitted.values().next().value;
+    const where =
+      floorsOmitted.size > 1 ? ` on ${floorsOmitted.size} storeys` : level === undefined ? "" : ` on level ${level}`;
+    out.push(`Unassigned floors not compared${where} (could not trace the empty floor)`);
+  }
   diag("Broke", r.diagnostics.broke);
   diag("Healed", r.diagnostics.healed);
   out.push(`Unchanged diagnostics: ${r.diagnostics.unchanged_count}`);

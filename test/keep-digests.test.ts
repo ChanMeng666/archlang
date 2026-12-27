@@ -74,13 +74,13 @@ const K3_DIGESTS: [string, string][] = [
   ["min-clear", "367f2a9efad686f70a06504e9dbc2b5665195590d8553a4df762f8dc50118c78"], // round 2: the `skipped` reasons beside skipped_walls (round 1: the nib no longer counts in the hall)
   ["offset-fixed", "f8afef106464365ae24ae204ed60ac392b2bb90d25913872d7acc47cd85ce29c"], // AF7 (RM-D69): only added related notes (was 08450960, AF7_MAIN)
   ["on-axis", "fa54ca816608e2c83b235ecf8327db9fad097880213b18db4f85be001d0b7934"], // AF7 (RM-D69): only added related notes (was 1a2d6ca6, AF7_MAIN)
-  ["paper", "e9ae2934eabade4eedef7c445a57750c875c12cceca3baa9d12e9dbd35a151d9"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was b676836d). RM9.528: what lights a room, stair arrivals and slides that fit (was e9c7b5c4). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was eb8f3fea)
+  ["paper", "e9ae2934eabade4eedef7c445a57750c875c12cceca3baa9d12e9dbd35a151d9"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was b676836d). RM9.528: what lights a room, stair arrivals and slides that fit (was e9c7b5c4). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was eb8f3fea). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 84a84bf7)
   ["refused-limit", "8744e79cb97e882640c5f1feda1291407d108e8e1348b5b7075df6a2df182a9f"],
   ["refused-placement", "a54c926667dd5d3c3e815c8150d0ab89373a4ee031be63c8aee78c22f5c356d2"], // RM2.3: a keep in a component is accepted (was 7b35c19d, see the header) // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 8f764cae)
   ["refused", "6cef484f7bdc41f15c34025e8e3b10b393a92d47c3581f1a0f51332d87b33cda"], // round 1: numbers through num-format // AF7 (RM-D69): only added related notes (was 99ea1ef2, AF7_MAIN) // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was b09fe496)
   ["single-storey-stacked", "48276ef85686d15aa6c05f90629dd4df8935276e3208cc394867f8688a05a48e"], // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was df3b4580)
-  ["widen-after", "ab12d89b65defaa77a443ba0d60f5a0dbc39969cdd9ee765d31c7dba67dd886e"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400)
-  ["widen-before", "79218bd8c17fc6cc1b38f3c03057493fcaa7f2d31d4fa8afa795d5a1ee80a32c"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was a4620b68)
+  ["widen-after", "ab12d89b65defaa77a443ba0d60f5a0dbc39969cdd9ee765d31c7dba67dd886e"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 7ea57d2b)
+  ["widen-before", "79218bd8c17fc6cc1b38f3c03057493fcaa7f2d31d4fa8afa795d5a1ee80a32c"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was a4620b68). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 56eacd44)
 ];
 
 /** AF7 (RM-D69): `main`'s K3 digest of each row AF7 re-measured; `k3DigestOf` with AF7's related
@@ -98,7 +98,7 @@ const AF7_MAIN: [string, string][] = [
   ["offset-fixed", "084509601305bc7bf6b27649efd0c3124fdbac2ab6e97daaf69e22aa05ed021e"],
   ["on-axis", "1a2d6ca631da7360538737b946c0e143b5586b5a905d10497d270f30e0c9890c"],
   ["refused", "af0204c4528cc834b8eebbc41a35ba6eff8ea3ce5462ed3f43045f2ae3df9ff3"], // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 99ea1ef2)
-  ["widen-after", "a4ed475161333d1f0a38fd9170b4f261aa70514a724664fc77a2dc29851b2089"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 823939ef). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7)
+  ["widen-after", "a4ed475161333d1f0a38fd9170b4f261aa70514a724664fc77a2dc29851b2089"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 823939ef). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7). RM9.631: catalogue fix of W_STAIR_NO_VOID (was e0aeced7)
 ];
 
 suite("keep · K3, the keep rows: a digest table over the corpus", () => {

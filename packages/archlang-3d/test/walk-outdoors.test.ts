@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { SlabCuts } from "../src/mesh/slab-cuts.js";
+import { MAX_SLAB_CUT_WORK, SlabCuts } from "../src/mesh/slab-cuts.js";
 import { adaptPlan, buildMesh, walkBuilding, walkRoute } from "../src/index.js";
 import type { WalkFloor, WalkPose } from "../src/replay/walk.js";
 import { WORLD } from "./corpus.js";
@@ -232,6 +232,42 @@ describe("what does not lie at the floor is not walked, and nothing is made up f
       } finally {
         charge.mockRestore();
       }
+    }
+  });
+
+  it("reports a missing split and still clips the next dry face", () => {
+    const f = floorOf(ground(`${PATIO}\n  ${pool}\n  ${bridge}`));
+    const cut = vi.spyOn(SlabCuts.prototype, "cut").mockReturnValueOnce(null);
+    try {
+      expect(f.outdoorOmission!()).toEqual({ left: 0, right: 6000000, near: 4200000, far: 7200000 });
+      expect(cut.mock.calls.length).toBeGreaterThan(1);
+      expect(painted(f, [1100, 5300])).toBe(false);
+      expect(painted(f, [4900, 5300])).toBe(false);
+      expect(painted(f, [2800, 5300])).toBe(true);
+    } finally {
+      cut.mockRestore();
+    }
+  });
+
+  it("keeps the resolved part and full bounds when the second cut runs out of work", () => {
+    const f = floorOf(ground(`${PATIO}\n  ${pool}`));
+    const original = SlabCuts.prototype.cut;
+    const cut = vi
+      .spyOn(SlabCuts.prototype, "cut")
+      .mockImplementationOnce(original)
+      .mockImplementationOnce(function (this: SlabCuts) {
+        this.charge(MAX_SLAB_CUT_WORK);
+        return null;
+      });
+    try {
+      const first = [...f.outdoorFaces!()];
+      expect(first.length).toBeGreaterThan(0);
+      expect(f.outdoorOmission!()).toEqual({ left: 0, right: 6000000, near: 4200000, far: 7200000 });
+      expect(painted(f, [1100, 5300])).toBe(false);
+      expect([...f.outdoorFaces!()]).toEqual(first);
+      expect(cut).toHaveBeenCalledTimes(2);
+    } finally {
+      cut.mockRestore();
     }
   });
 
