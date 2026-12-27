@@ -99,6 +99,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The NOTES line limit counts a supplementary character such as 𠀀 once. The sheet still wraps the text at its drawn width.
 - `describe --select` suggests one complete `--facts` list. `impact - --against -` rejects two stdin operands before reading input (exit 3).
 - In the repository only: `check:quick` selects `release-compat` for changes to TypeScript reachable from the public core entry or the test itself, including MCP tools. `size:embed` now reports forbidden startup markers even below budget.
+- An unfinished `transform -o` no longer overwrites the input. The CLI reports missing option values,
+  extra files on single-file commands, invalid render sizes, counts and character sets, and invalid
+  completion offsets. `fmt` and `reroll` reject `--write` on stdin. `transform`, `finish`, `fix`, `repair`
+  and `new` reject `-o -` with `--json`, and `repair --json` also rejects a named output. Backups keep
+  the original bytes. CLI and MCP `fix` count only edits that change the text and stop when a pass
+  leaves it unchanged. For values starting with `-` other than negative numbers or a lone `-`, use
+  `--flag=value` (for example, `--out=-draft.svg`). Passing these values as separate arguments now
+  exits with code 3. Empty `--facts`, `--select`, `--room`, `--zone` and `--code` values also exit
+  with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
+  (RM9.639).
 
 ## [1.80.0] - 2026-12-27
 

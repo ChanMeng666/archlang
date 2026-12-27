@@ -339,3 +339,55 @@ describe("batch -o never writes two inputs onto one file", () => {
     expect(JSON.parse(r.stdout).results).toHaveLength(2);
   }, 60000);
 });
+
+describe("source output and a JSON report", () => {
+  it("rejects an explicit stdout target but keeps JSON alone", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "arch-json-"));
+    const input = 'plan "P" { let W = 3000\n room id=r at (0,0) size W x 4000 }';
+    const file = join(cwd, "p.arch");
+    writeFileSync(file, input);
+    for (const args of [
+      ["transform", "p.arch", "--scale", "2"],
+      ["finish", "p.arch"],
+      ["fix", "p.arch", "--refactor", "inline-let:W"],
+      ["repair", "p.arch"],
+      ["new"],
+      ["init"],
+    ]) {
+      const r = await runArch([...args, "--json", "-o", "-"], { cwd });
+      expect([r.status, r.stdout], args.join(" ")).toEqual([3, ""]);
+      expect(r.stderr).toContain("`-o -`");
+      expect(r.stderr).toContain("--json");
+      expect(readdirSync(cwd)).toEqual(["p.arch"]);
+      expect(readFileSync(file)).toEqual(Buffer.from(input));
+
+      const report = await runArch([...args.map((arg) => (arg === "p.arch" ? "-" : arg)), "--json"], { cwd, input });
+      expect(report.status, args.join(" ")).toBe(0);
+      expect(JSON.parse(report.stdout).ok).toBe(true);
+    }
+  });
+
+  it("repair --json refuses named targets whether or not they exist, and both remedies work", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "arch-repair-"));
+    const file = join(cwd, "p.arch");
+    const target = join(cwd, "other.arch");
+    const bytes = Buffer.from([255, 0, 128]);
+    writeFileSync(file, PLAN);
+    writeFileSync(target, bytes);
+    for (const out of ["other.arch", "absent.arch"]) {
+      const r = await runArch(["repair", "p.arch", "-o", out, "--json"], { cwd });
+      expect([r.status, r.stdout]).toEqual([3, ""]);
+      expect(r.stderr).toContain("drop --json");
+      expect(r.stderr).toContain("omit -o");
+      expect(readdirSync(cwd).sort()).toEqual(["other.arch", "p.arch"]);
+      expect(readFileSync(file)).toEqual(Buffer.from(PLAN));
+      expect(readFileSync(target)).toEqual(bytes);
+    }
+    const report = await runArch(["repair", "p.arch", "--json"], { cwd });
+    expect(report.status).toBe(0);
+    expect(JSON.parse(report.stdout).source).toBe(PLAN);
+    const write = await runArch(["repair", "p.arch", "--out", "other.arch"], { cwd });
+    expect(write.status).toBe(0);
+    expect(readFileSync(target)).toEqual(Buffer.from(PLAN));
+  });
+});
