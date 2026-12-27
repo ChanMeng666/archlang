@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- A curved doorway now has parallel jambs. Its lining and casing follow the curved head,
+  and a wall meeting just one face can leave room for the jamb lining. Scene3D openings
+  may carry `jambForm` (parallel or radial) and `hostCircle` (the centre and radius for
+  a radial opening crossing arcs).
+
 ## [0.18.0] - 2026-12-27
 
 The peer range stays `^1.76.0`. What changes though the plan does not: the facts line of a replay in a plan with halls,

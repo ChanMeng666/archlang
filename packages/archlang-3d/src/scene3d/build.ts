@@ -535,7 +535,9 @@ function wallsAndOpenings(
     most,
   );
   const cutsOf = new Map<number, string[]>();
-  const chordWalls = new Set<number>();
+  // All owners of a shared vertex (including a straight neighbour and
+  // the storey outline) must round the same half-micrometre tie alike.
+  let wallPoint = umPoint;
   const openings: Opening[] = [];
   for (const cut of own.cuts) {
     const host = ir.walls[cut.wall];
@@ -556,7 +558,7 @@ function wallsAndOpenings(
     const hosted = el as RDoor | RWindow | ROpening | undefined;
     const at = inCut(op.at, hosted?.host ?? null, cut.loop);
     const point = op.jambs === "parallel" ? chordPoint : umPoint;
-    if (op.jambs === "parallel") chordWalls.add(cut.wall);
+    if (op.jambs === "parallel") wallPoint = chordPoint;
     const jambs = jambsOf(at, op.width, hosted?.host ?? null, op.jambs);
     const leaves = door
       ? doorLeaves(at === op.at ? door : { ...door, at }).map(
@@ -595,14 +597,14 @@ function wallsAndOpenings(
     source: source(o.wall),
     category: o.wall.category,
     material: o.wall.material,
-    footprint: o.pieces.map((p) => polygon(p.outer, p.holes, chordWalls.has(o.index) ? chordPoint : umPoint)),
-    body: o.body.map((p) => polygon(p.outer, p.holes, chordWalls.has(o.index) ? chordPoint : umPoint)),
+    footprint: o.pieces.map((p) => polygon(p.outer, p.holes, wallPoint)),
+    body: o.body.map((p) => polygon(p.outer, p.holes, wallPoint)),
     height: um(o.wall.height),
     ...authored(o.wall),
     thickness: um(o.wall.thickness),
     cuts: cutsOf.get(o.index) ?? [],
   }));
-  return { walls, openings, footprint: own.outline.map(ring), gone, outlineOf };
+  return { walls, openings, footprint: own.outline.map((r) => r.map(wallPoint)), gone, outlineOf };
 }
 
 /**

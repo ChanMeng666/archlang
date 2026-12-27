@@ -292,6 +292,14 @@ describe("a doorway's lining and casing (§2.1)", () => {
       expect(drum(3000, spoke(45 - off))).toEqual([["start:wall c"], 1, 0]);
     });
 
+    it("retains the return behind a partition on just one curved face", () => {
+      const meet = (y: number) =>
+        trimOf(`grid 0 wall id=w exterior thickness 200 { (-3000,0) arc (3000,0) radius 3000 cw }
+        opening id=o on w at 50% width 3000 wall id=c partition thickness 100 { (1550,${y}) (1550,0) }`);
+      expect(meet(-2550)).toEqual([undefined, 2, 0]);
+      expect(meet(-4000)).toEqual([["end:wall c"], 1, 0]);
+    });
+
     it("on a curved wall sees the arc's free end", () => {
       const free = (at: string, dir: string) =>
         trimOf(`wall id=w exterior thickness 200 { (0,3000) arc (3000,0) radius 3000 cw }

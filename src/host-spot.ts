@@ -9,6 +9,7 @@
  */
 import type { Point } from "./ast.js";
 import { segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
+import { jambsFit } from "./geometry/arc.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { isCorner } from "./corner-nib.js";
 import {
@@ -58,6 +59,7 @@ export function panelOf(o: { doorKind?: string; slide?: string; width: number })
 /** Half the length an opening takes of `host`'s run: on a curve, more than half its width. */
 export function halfOn(host: WallSegment, width: number, chord = false): number | undefined {
   if (!host.arc) return width / 2;
+  if (chord && !jambsFit(host.arc, width, host.thickness, "parallel")) return undefined;
   const v = arcOpeningVoid(
     host.arc,
     segmentPointAlong(host, segmentLength(host) / 2),

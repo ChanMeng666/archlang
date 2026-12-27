@@ -20,7 +20,9 @@ export function readDoorwayWidth(ctx: ParseCtx) {
 export function doorwayJambs(host: WallSegment | null, width: number, ctx: ResolveCtx, node: DoorNode | OpeningNode) {
   if (!host?.arc) return {};
   if (!jambsFit(host.arc, width, host.thickness, "parallel")) {
-    if (ctx.walls.some((w) => w.id === host.wallId && w.status === "demolish")) return { jambs: "parallel" as const };
+    // Keep the old radial cut in the demolition drawing. The standing
+    // opening is re-hosted and checked separately on its replacement.
+    if (ctx.walls.some((w) => w.id === host.wallId && w.status === "demolish")) return { jambs: "radial" as const };
     const limit = 2 * host.arc.r - host.thickness;
     const step = ctx.grid || 1;
     const candidate = (Math.ceil(limit / step) - 1) * step;

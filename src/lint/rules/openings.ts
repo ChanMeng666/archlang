@@ -369,6 +369,7 @@ function runCoord(seg: WallSegment, s: number): string {
 function runSpan(seg: WallSegment, lo: number, hi: number): string {
   const a = runCoord(seg, lo);
   const b = runCoord(seg, hi);
+  if (seg.arc) return `${a}–${b} along the wall centreline`;
   if (a.startsWith("(")) return `${a}–${b}`;
   const axis = a.slice(0, 2);
   const [p, q] = [a.slice(2), b.slice(2)].map(Number).sort((m, k) => m - k);
@@ -752,7 +753,7 @@ function moveHints(
     out.push(
       `No position along this run clears it and still serves the same rooms. ${
         free > 0
-          ? `The longest clear stretch of wall it overlaps, after the nibs and mullions, is ${mm(free)} mm, against its ${mm(u.hi - u.lo)} mm span.`
+          ? `The longest clear stretch of wall it overlaps, after the nibs and mullions, is ${mm(free)} mm, against its ${mm(u.hi - u.lo)} mm span${o.seg.arc ? " along the wall centreline" : ""}.`
           : "No stretch of wall it overlaps is clear once the nibs and mullions are kept."
       } Move it to another wall the same rooms share, or move the wall that meets it.`,
     );
@@ -1072,6 +1073,10 @@ function overlapCandidates(ctx: LintContext, all: readonly OnRun[], min: number)
       lo = c - o.el.width / 2;
       hi = c + o.el.width / 2;
     }
+    // An arc group is a single segment. A radial window can meet a parallel
+    // door on it, so allow for the inner radius on either side of a pair.
+    const clearance = o.seg.arc ? min / (1 - o.seg.thickness / (2 * o.seg.arc.r)) : min;
+    hi += clearance;
     const g = groups.get(view.group);
     if (g) g.push({ i, lo, hi });
     else groups.set(view.group, [{ i, lo, hi }]);
@@ -1084,7 +1089,7 @@ function overlapCandidates(ctx: LintContext, all: readonly OnRun[], min: number)
     g.sort((p, q) => p.lo - q.lo || p.i - q.i);
     let active: typeof g = [];
     for (const x of g) {
-      active = active.filter((y) => y.hi + min + PAIR_SLACK_MM > x.lo);
+      active = active.filter((y) => y.hi + PAIR_SLACK_MM > x.lo);
       charge(active.length + 1);
       for (const y of active) add(x.i, y.i);
       active.push(x);

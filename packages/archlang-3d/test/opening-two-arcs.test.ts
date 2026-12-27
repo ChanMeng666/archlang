@@ -2,6 +2,7 @@
  * A doorway across two arcs of different radius is open in 3D too (card RM9.628): the core's cut now goes right
  * through the wall there, and this package builds the wall from the joinery the cut went into.
  */
+import { compile, describe as facts, toDxf } from "@chanmeng666/archlang";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, validateScene3D } from "../src/index.js";
@@ -17,6 +18,22 @@ const inside = (ring: readonly XY[], [x, y]: XY): boolean => {
 };
 
 describe("an opening across two arcs of different radius", () => {
+  it("reports the same width between jambs in the description, schedule, DXF and 3D", () => {
+    const src =
+      'plan "P" { units mm grid 0 wall id=w exterior thickness 300 { (-1000,0) arc (1000,0) radius 1000 cw } door id=d on w at 50% width 900 schedule openings }';
+    const c = compile(src);
+    expect(c.errors).toEqual([]);
+    expect(facts(src).doors[0]!.width).toBe(900);
+    const labels = c.scene!.nodes.flatMap((n) => (n.prim.t === "text" ? [n.prim.value] : []));
+    expect(labels.slice(-5)).toEqual(["D01", "exterior", "900", "hinged", "left"]);
+    const lines = [...toDxf(c.scene!).matchAll(/A-WALL-EXTR\n100\nAcDbLine\n10\n(-?\d+)\n20\n[^\n]+\n11\n\1\n/g)];
+    expect(lines.map((m) => Number(m[1])).sort((a, b) => a - b)).toEqual([-450, 450]);
+    const p = adaptPlan(src);
+    if (!p.ok) throw Error(JSON.stringify(p));
+    const [a, b] = p.scene.levels[0]!.openings[0]!.jambs;
+    expect(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1000).toBe(900);
+  });
+
   it("retains the six parallel portal linings of hexagon-pavilion", () => {
     const plan = adaptPlan(readFileSync(new URL("../../../examples/hexagon-pavilion.arch", import.meta.url), "utf8"));
     if (!plan.ok) throw new Error(JSON.stringify(plan));

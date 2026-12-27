@@ -2106,7 +2106,8 @@ than twice the radius minus the wall thickness (`E_ARC_DOORWAY_WIDTH`).
 Windows on a single arc retain their radial cut. Across a smooth join between two arcs,
 the cut follows the adjoining faces up to the jambs, including for a window.
 The host circle remains the fallback at sharp turns, where a jamb misses a face,
-and beyond the 32-segment search.
+and beyond the 32-segment search. At a turn greater than 45 degrees the cut
+can leave a strip of the adjoining wall across the opening.
 
 **What declines rather than guesses.** `furniture … against wall <id>` on an arc segment
 raises [`E_FURN_AGAINST`](error-codes.md): a curve has no single back direction, so place

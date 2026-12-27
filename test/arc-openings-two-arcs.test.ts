@@ -6,7 +6,7 @@
  * wall's own centreline, steps across its thickness, and asks the joined outline whether there is wall.
  */
 import { describe as suite, expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, renderAscii } from "../src/index.js";
 import { joinWallSet } from "../src/wall-join.js";
 import { arcOpeningSpan, polarPoint } from "../src/geometry/arc.js";
 import { edgeStart, loopsContain, openingCut, PointInterner } from "../src/geometry/band.js";
@@ -91,6 +91,22 @@ const source = (c: Case, kind: string, q: number, mirror: boolean, width = 900):
   ${kind} id=o at ${put(c.at)} width ${width} wall w
 }`;
 };
+
+it.each([
+  ["cw", false, "small radius, then large", false],
+  ["ccw", true, "small radius, then large", false],
+  ["corner", false, "a corner between the two", false],
+  ["one face past the join", false, "small radius, then large", true],
+] as const)("carves the compound cover in ASCII: %s", (_, mirror, name, tail) => {
+  const src = source(CASES[name]!, "opening", 0, mirror);
+  const c = compile(tail ? src.replace("at (0,-2900) width 900 wall w", "on w at 4100 width 900") : src);
+  expect(c.errors).toEqual([]);
+  const scene = c.scene!;
+  const cover = scene.nodes.find((n) => n.layer === "openings" && n.prim.t === "path")!.prim;
+  if (cover.t !== "path") throw Error("missing cover");
+  expect(cover.loops[0]!.edges.length).toBe(tail ? 5 : 6);
+  expect(renderAscii(scene, { cols: 160 }).match(/·/g)?.length).toBeGreaterThan(8);
+});
 
 type Hosted = RDoor | RWindow | ROpening;
 const read = (src: string) => {

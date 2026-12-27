@@ -594,7 +594,7 @@ Totals: 814 exports (265 values, 549 types), 490 flagged (66 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `toDxf` | value | `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test` |
+| `toDxf` | value | `packages/archlang-3d`, `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test` |
 
 ## `src/export/pdf.ts`
 

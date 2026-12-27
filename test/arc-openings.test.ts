@@ -359,6 +359,11 @@ door id=d at (-2900,0) width ${width} }`;
     ] as const) {
       const ir = resolvePlan(replaced(old, now, width)).ir!;
       const door = ir.elements.find((e) => e.kind === "door") as RDoor;
+      if (width === 5600) {
+        const oldWall = ir.drawn!.walls.find((w) => w.id === "old")!;
+        expect(oldWall.openings[0]!.jambs).toBe("radial");
+        expect(openingCut(oldWall, oldWall.openings[0]!, new PointInterner())).not.toBeNull();
+      }
       expect(door.host?.wallId).toBe("now");
       expect(door.jambs).toBe(now === bow ? "parallel" : undefined);
       expect(ir.walls[0]!.openings).toHaveLength(1);
@@ -371,6 +376,56 @@ door id=d at (-2900,0) width ${width} }`;
       const d = compile(replaced(bow, now, w)).diagnostics.find((d) => d.code === "E_ARC_DOORWAY_WIDTH");
       expect(d?.message).toContain('"d"');
       expect(d?.span).toBeDefined();
+    }
+  });
+
+  it("offers no nearer station for a chord wider than the inner diameter", () => {
+    const src =
+      'plan "P" { units mm grid 0 wall id=w exterior thickness 200 { (0,1000) arc (1000,0) radius 1000 cw major } opening id=o on w at 120% width 1900 }';
+    const range = compile(src).diagnostics.find((d) => d.code === "E_ATTACH_POS_RANGE")!;
+    expect(range.fixes ?? []).toEqual([]);
+    const valid = src.replace("1900", "1600");
+    const fix = compile(valid).diagnostics.find((d) => d.code === range.code)!.fixes!;
+    expect(compile(applyFixes(valid, fix).output).errors).toEqual([]);
+  });
+
+  it("offers a pair only when its new chord fits the inner radius and the run", () => {
+    const plan = (r: number, t: number, at: string) =>
+      `plan "P" { units mm grid 0 wall id=w exterior thickness ${t} { (0,0) arc (${2 * r},0) radius ${r} cw } door on w at ${at} width 1300 }`;
+    const hint = (s: string) =>
+      lint(s)
+        .find((d) => d.code === "W_LEAF_TOO_WIDE")!
+        .hints!.join(" ");
+    for (const s of [plan(800, 200, "50%"), plan(1000, 300, "1050")]) {
+      const h = hint(s);
+      expect(h).not.toMatch(/double|sliding|bifold/);
+      const narrower = s.replace("1300", h.match(/to (\d+) mm or less/)![1]!);
+      expect(compile(narrower).errors).toEqual([]);
+      expect(lint(narrower).map((d) => d.code)).not.toContain("W_LEAF_TOO_WIDE");
+    }
+    const s = plan(1000, 300, "50%");
+    const width = hint(s).match(/door double … width (\d+)/)![1]!;
+    expect(width).toBe("1520");
+    const fixed = s.replace("door on", "door double on").replace("1300", width);
+    expect(compile(fixed).errors).toEqual([]);
+    expect(lint(fixed).map((d) => d.code)).not.toContain("W_LEAF_TOO_WIDE");
+  });
+
+  it("finds a 93 mm pier at the narrow face and rechecks each suggested station", () => {
+    const s =
+      'plan "P" { units mm grid 0 wall id=w exterior thickness 300 { (-1000,0) arc (1000,0) radius 1000 cw } door id=a on w at 900 width 600 door id=b on w at 1731 width 600 }';
+    const d = lint(s).find((d) => d.code === "W_OPENING_OVERLAP")!;
+    expect(d.message).toContain("93 mm pier");
+    expect(d.message).toContain("wall centreline");
+    const moves = d.hints!.filter((h) => h.includes("on w at "));
+    expect(moves.length).toBeGreaterThan(0);
+    for (const hint of moves) {
+      const fixed = s.replace(
+        hint.startsWith("Move this") ? "on w at 1731" : "on w at 900",
+        hint.match(/on w at [0-9.]+/)![0],
+      );
+      expect(compile(fixed).errors).toEqual([]);
+      expect(lint(fixed).map((d) => d.code)).not.toContain(d.code);
     }
   });
 

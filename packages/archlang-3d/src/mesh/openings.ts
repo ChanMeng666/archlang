@@ -493,7 +493,10 @@ function bareEnds(o: Opening, t: number, head: number, walls: BoxTree<Body>): [s
     return found;
   };
   const end = (k: 0 | 1): string | null => {
-    if (o.jambForm === "parallel") {
+    let low = -t / 2,
+      high = t / 2;
+    const chord = o.jambForm === "parallel";
+    if (chord) {
       // Probe just beyond the two actual ends of the jamb. A chord crosses
       // the band obliquely, so half the thickness may still be inside it.
       let lo = Infinity,
@@ -505,26 +508,26 @@ function bareEnds(o: Opening, t: number, head: number, walls: BoxTree<Body>): [s
         hi = Math.max(hi, v);
       }
       if (!(lo < hi)) return "no wall";
-      const support = at(k, MM, (lo + hi) / 2);
-      if (!support.length) return "no wall";
-      const other = [...support, ...at(k, MM, hi + FACE_UM), ...at(k, MM, lo - FACE_UM)].find((b) => b.id !== o.host);
-      return other ? `wall ${other.id}` : null;
+      low = lo;
+      high = hi;
     }
-    if (!at(k, MM, 0).length) return "no wall";
-    const reach = t / 2 + FACE_UM;
+    const middle = (low + high) / 2;
+    if (!at(k, MM, middle).length) return "no wall";
+    const reach = Math.max(high, -low) + FACE_UM;
     // A side a little off square starts a little further on there than at the jamb.
     const within = reach * LEADS_ON + MM;
     const beside = (v: number) =>
       [...new Set([...at(k, MM, v), ...at(k, within, v)])]
+        .filter((b) => !chord || b.id !== o.host)
         .map((b) => ({ b, v, ...slant(b, k, v, within) }))
         .filter((m) => m.left <= MM);
-    const [plus, minus] = [beside(reach), beside(-reach)];
+    const [plus, minus] = [beside(high + FACE_UM), beside(low - FACE_UM)];
     const met = [...plus, ...minus];
     if (met.length === 0) return null;
     if (plus.length === 0 || minus.length === 0) {
       if (met.some((m) => m.cos > LEADS_ON)) return null;
       const past = maxOf(met.map((m) => (m.b.thickness + reach * Math.max(0, m.cos)) / m.sin)) + FACE_UM;
-      if (at(k, past, 0).length > 0 && at(k, past, (met[0] as { v: number }).v).length === 0) return null;
+      if (at(k, past, middle).length > 0 && at(k, past, (met[0] as { v: number }).v).length === 0) return null;
     }
     return `wall ${met.map((m) => m.b.id).sort()[0]}`;
   };
