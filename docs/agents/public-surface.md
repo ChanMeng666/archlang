@@ -509,7 +509,7 @@ Totals: 814 exports (265 values, 549 types), 490 flagged (66 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `formatDiagnostic` | value | `src/cli`, `test`, `tools` |
-| `strictDiagnostics` | value | `packages/mcp`, `src/cli`, `test` |
+| `strictDiagnostics` | value | `packages/mcp`, `src/cli`, `test`, `tools` |
 
 ## `src/diagnostics.ts`
 
