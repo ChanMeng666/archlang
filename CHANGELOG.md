@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `archlang fix <file> --refactor relative-room:<id>` can replace a room's literal `at (x,y)` with an exact relation such as `right-of hall align top` (AF16). It requires no level blocks and exactly one earlier reference eligible for a provenance hint. Strip members and polygons do not count. Only the room's placement and the two corresponding counts in `describe().freedom` may change. Even a shifted lint span prevents the write.
+- Contributors can run an offline smoke test of the built MCP server over stdio and [look up the tests that pin each part of the CI workflow](docs/agents/ci-pins.md).
 
 ### Changed
 
