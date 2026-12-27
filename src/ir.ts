@@ -1528,7 +1528,7 @@ function resolveBody(
   const evalNum = markNativeEvaluator((e: Expr): number => {
     const before = refusalHits;
     const causes = rootCauses.size;
-    const v = evalExpr(e, activeEnv, evalDiag);
+    const v = evalExpr(e, activeEnv, evalDiag, 0, "num");
     // error value: E_TYPE, E_NON_FINITE, passed on
     if (isBad(v) || v.t !== "num" || !Number.isFinite(v.v)) countPoison(before, rootCauses.size > causes);
     // The proven dimension of what `e` just made, for the slot that reads it (`ctx.dimOf`). An

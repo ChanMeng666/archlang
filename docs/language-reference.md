@@ -6104,7 +6104,9 @@ to branch on a change.
   and (when known) `line`/`col`.
 - `warnings` are advisory (e.g. *door does not lie on any wall*, *rooms overlap*)
   and do not block rendering.
-- `errors`/`warnings` are **projections** of `diagnostics` — kept for back-compat.
+- `errors` and `warnings` are projections of `diagnostics`. For an imported module, the optional
+  `file` names the module and `line` and `col` count from its start. Without `file`, positions
+  refer to the entry source. A report with no known position omits both numbers.
 - `scene` is the backend-neutral {@link Scene} IR — the geometry computed once and
   shared by every backend.
 

@@ -100,7 +100,7 @@ export async function runWithInstall<T>(io: CliIo, fn: () => Promise<T>, pkg: st
 }
 
 /**
- * Render-time warnings (a glyph no embedded font can draw) are collected into `warnings`,
+ * Render-time diagnostics (a missing glyph or an unrepresentable PDF page) are collected,
  * deduplicated, so a multi-storey render names each problem once.
  */
 const collectInto =
@@ -487,7 +487,7 @@ export async function renderArtifact(
   io: CliIo = nodeIo(),
 ): Promise<Rendered> {
   const world = makeNodeWorld(baseDir);
-  const { svg, diagnostics, scene, pages } = compile(source, {
+  const { svg, diagnostics, scene, pages, ast } = compile(source, {
     width: args.width,
     noCache: true,
     world,
@@ -571,10 +571,15 @@ export async function renderArtifact(
   try {
     // Multi-storey: serialize the requested page(s). A single-storey plan has no `pages`,
     // so it takes the one-artifact path below exactly as before.
-    // Render-time warnings ride after the compile diagnostics; with none, the list is
-    // the same array it always was.
-    const warnings: Diagnostic[] = [];
-    const withWarnings = (): Diagnostic[] => (warnings.length > 0 ? [...diagnostics, ...warnings] : diagnostics);
+    // Discard the entire artifact if even one page cannot be drawn. The PDF
+    // exporter knows the page size and the caller knows where scale was written.
+    const reports: Diagnostic[] = [];
+    const rendered = (artifact: Omit<Rendered, "levels" | "diagnostics">): Rendered => {
+      const failure = reports.at(-1);
+      if (failure?.severity === "error")
+        return { levels, diagnostics: [...diagnostics, { ...failure, span: ast?.scaleSpan }] };
+      return { ...artifact, levels, diagnostics: reports.length ? [...diagnostics, ...reports] : diagnostics };
+    };
     if (pages && pages.length > 0) {
       if (page === "all") {
         const out: RenderedPage[] = [];
@@ -583,24 +588,25 @@ export async function renderArtifact(
             level: p.level,
             ...(p.name !== undefined ? { name: p.name } : {}),
             caption: p.scene.caption,
-            bytes: await serialize(io, p.scene, p.svg, format, args, warnings),
+            bytes: await serialize(io, p.scene, p.svg, format, args, reports),
           });
+          if (reports.at(-1)?.severity === "error") break;
         }
-        return { pages: out, levels, diagnostics: withWarnings() };
+        return rendered({ pages: out });
       }
       if (typeof page === "object" && "combine" in page) {
-        const joined = await combinedArtifact(io, pages, format, args, page.width, warnings);
-        return { ...joined, levels, diagnostics: withWarnings() };
+        const joined = await combinedArtifact(io, pages, format, args, page.width, reports);
+        return rendered(joined);
       }
       const want = page === "first" ? pages[0]! : pages.find((p) => p.level === page.level);
       if (!want) return { diagnostics, levels, badLevel: true };
-      const bytes = await serialize(io, want.scene, want.svg, format, args, warnings);
-      return { bytes, caption: want.scene.caption, levels, diagnostics: withWarnings() };
+      const bytes = await serialize(io, want.scene, want.svg, format, args, reports);
+      return rendered({ bytes, caption: want.scene.caption });
     }
     // A `--level` on a single-storey plan is a usage error, not a silently ignored flag.
     if (typeof page === "object" && "level" in page) return { diagnostics, levels, badLevel: true };
-    const bytes = await serialize(io, scene, svg, format, args, warnings);
-    return { bytes, caption: scene.caption, levels, diagnostics: withWarnings() };
+    const bytes = await serialize(io, scene, svg, format, args, reports);
+    return rendered({ bytes, caption: scene.caption });
   } catch (e) {
     return undrawn(e, diagnostics, levels);
   }

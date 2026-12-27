@@ -183,8 +183,8 @@ export interface Diagnostic {
 type Cause = NonNullable<Diagnostic["cause"]>;
 
 /** A cause's root key: its code, span, file and the dependent's instance, as JSON (no collisions). */
-const rootKey = (code?: string, span?: Span, file?: string, instance?: string): string =>
-  JSON.stringify([code, span?.start, span?.end, file ?? null, instance ?? null]);
+const rootKey = ({ code, span, file }: Pick<Diagnostic, "code" | "span" | "file">, instance?: string): string =>
+  JSON.stringify([code, span?.start, span?.end, file, instance]);
 
 /**
  * What a dependent says without its cause (RM9.4), keyed by its own `cause` object: its own hints,
@@ -211,8 +211,8 @@ export function causeToDomain(
     const c = d.cause;
     const plain = c && plainOf.get(c);
     if (!c || !plain?.wall) return;
-    const k = rootKey(c.code, c.span, c.file, d.instance);
-    const root = gone.find((r) => rootKey(r.code, r.span, r.file, r.instance) === k);
+    const k = rootKey(c, d.instance);
+    const root = gone.find((r) => rootKey(r, r.instance) === k);
     const to = root && domainOf(root);
     if (!to?.code || !to.span || to.instance !== d.instance || !list.includes(to)) return;
     const cause: Cause = { code: to.code, span: to.span, ...(to.file !== undefined ? { file: to.file } : {}) };
@@ -244,7 +244,7 @@ export function rootsFirst(list: Diagnostic[]): Diagnostic[] {
   if (!list.some((d) => d.cause)) return list;
   const roots = new Map<string, Diagnostic[]>();
   for (const d of list) {
-    const k = rootKey(d.code, d.span, d.file, d.instance);
+    const k = rootKey(d, d.instance);
     const at = roots.get(k);
     if (at) at.push(d);
     else roots.set(k, [d]);
@@ -252,7 +252,7 @@ export function rootsFirst(list: Diagnostic[]): Diagnostic[] {
   const out = new Set<Diagnostic>();
   for (const d of list) {
     const c = d.cause;
-    const rs = c && roots.get(rootKey(c.code, c.span, c.file, d.instance));
+    const rs = c && roots.get(rootKey(c, d.instance));
     if (rs) for (const r of rs) out.add(r);
     out.add(c && !rs ? withoutCause(d, c) : d);
   }
@@ -280,11 +280,17 @@ const LINE_TABLE_MAX = 8;
 
 function lineStartsOf(source: string): Uint32Array {
   for (const t of lineTables) if (t.src === source) return t.starts;
-  let count = 1;
-  for (let k = source.indexOf("\n"); k !== -1; k = source.indexOf("\n", k + 1)) count++;
-  const starts = new Uint32Array(count);
-  let i = 1;
-  for (let k = source.indexOf("\n"); k !== -1; k = source.indexOf("\n", k + 1)) starts[i++] = k + 1;
+  // Count, then fill an exactly sized table for the module or entry file.
+  const scan = (table?: Uint32Array) => {
+    let n = 1;
+    for (let k = source.indexOf("\n"); k !== -1; k = source.indexOf("\n", k + 1)) {
+      if (table) table[n] = k + 1;
+      n++;
+    }
+    return n;
+  };
+  const starts = new Uint32Array(scan());
+  scan(starts);
   if (lineTables.length >= LINE_TABLE_MAX) lineTables.pop();
   lineTables.unshift({ src: source, starts });
   return starts;
@@ -303,15 +309,8 @@ export function clearLineTableCache(): void {
  * `src/lexer.ts`), so an offset on line 1 reads the same `col` as in the source without it.
  */
 export function offsetToLineCol(source: string, offset: number): { line: number; col: number } {
-  const at = lineColIn(source, offset);
-  if (at.line === 1 && at.col > 1 && source.charCodeAt(0) === 0xfeff) return { line: 1, col: at.col - 1 };
-  return at;
-}
-
-function lineColIn(source: string, offset: number): { line: number; col: number } {
-  const clamped = Math.max(0, Math.min(offset, source.length));
-  if (!(clamped > 0)) return { line: 1, col: 1 }; // 0, and NaN (which counts no units)
-  const o = Math.ceil(clamped); // a fractional offset counts the units below it
+  const o = Math.min(Math.ceil(offset), source.length);
+  if (!(o > 0)) return { line: 1, col: 1 }; // includes NaN, which counts no units
   const starts = lineStartsOf(source);
   // The last line start at or before `o`.
   let lo = 0;
@@ -321,7 +320,9 @@ function lineColIn(source: string, offset: number): { line: number; col: number 
     if (starts[mid]! <= o) lo = mid;
     else hi = mid - 1;
   }
-  return { line: lo + 1, col: o - starts[lo]! + 1 };
+  // At a positive offset, only the first line can lose a column to a BOM.
+  const start = lo === 0 && source.charCodeAt(0) === 0xfeff ? 1 : starts[lo]!;
+  return { line: lo + 1, col: o - start + 1 };
 }
 
 /**

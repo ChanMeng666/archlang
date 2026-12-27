@@ -110,6 +110,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
+- For extreme paper enlargements that PDF cannot represent, `toPdf` reports `E_OUT_OF_RANGE` through
+  `onDiagnostic` and returns zero bytes. The CLI points to `scale`, exits 2 and writes no PDF.
+- Hatch tiles outside the modelling range now identify the placed component instance. In
+  `compile().errors` and `warnings`, imported positions name their file and use its line and column.
+  Unknown lengths no longer suggest function names. In `impact`, grid warnings on `walls from rooms`
+  distinguish `exterior` from `partition` through the optional `clause` field.
 
 ## [1.80.0] - 2026-12-27
 
