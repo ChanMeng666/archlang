@@ -236,6 +236,9 @@ export const MAX_LINE_CHARS = 2_000;
 export const MAX_HITS = 100;
 export const MAX_FAILURES = 20;
 
+// The two repository paths that test/no-control-bytes.test.ts reports together, even for directories.
+const CASE_CLASH = ": differs only by case from ";
+
 /** The received side of a failure: the diff's `+` lines, or its message when it has no diff. */
 export const receivedLines = ({ diff, message }) => {
   const plus = String(diff ?? "")
@@ -249,6 +252,7 @@ export const receivedLines = ({ diff, message }) => {
 
 /** A path as a guard prints it (`analyze/x.ts`, scanned from `src/`) as a tracked one, or undefined. */
 function trackedPath(said, files) {
+  if (said.endsWith("/")) return files.some((f) => f.startsWith(said)) ? said : undefined;
   if (files.includes(said)) return said;
   if (files.includes(`src/${said}`)) return `src/${said}`;
   const ends = files.filter((f) => f.endsWith(`/${said}`));
@@ -265,10 +269,10 @@ export function filesNamed(source, files) {
 }
 
 /**
- * What a failure says, `{ hits, more }`: every line of its received side as `{ text, path?, line? }`, one per
- * `file:line` it holds, else the tracked file it names, else the text alone. When none has a line number, the lines
- * of the files the guard names that hold a string of it (a step's or a job's name) follow. `more` counts what
- * `MAX_HITS` left out. `read(path)` gives a tracked file's text.
+ * What a failure says, `{ hits, more }`: every line of its received side as `{ text, path?, line?, clash? }`, one per
+ * `file:line` it holds, else both sides of a case clash, the one tracked file it names or the text alone.
+ * When none has a line number, the lines of the files the guard names that hold a string of it (a step's
+ * or a job's name) follow. `more` counts what `MAX_HITS` left out. `read(path)` gives a tracked file's text.
  */
 export function hitsOf(failure, files, read) {
   const received = receivedLines(failure);
@@ -290,6 +294,15 @@ export function hitsOf(failure, files, read) {
       continue;
     }
     const text = raw.replace(/^"/, "").replace(/",?$/, "");
+    const clash = text.indexOf(CASE_CLASH);
+    if (clash > 0) {
+      // Split on the guard's wording: either path can contain spaces or have no extension.
+      for (const name of [text.slice(0, clash), text.slice(clash + CASE_CLASH.length)]) {
+        const path = tracked(name);
+        add(path === undefined ? { text } : { path, text, clash: true });
+      }
+      continue;
+    }
     const before = hits.length;
     for (const m of text.matchAll(PATH_LINE)) {
       const path = tracked(m[1]);
@@ -349,7 +362,7 @@ export function guardFindings(root, failures, { base, members }) {
       encoding: "utf8",
       maxBuffer: 1 << 28,
       stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
+    }).trimEnd();
   const memo = (f) => {
     const seen = new Map();
     return (key) => {
@@ -374,6 +387,18 @@ export function guardFindings(root, failures, { base, members }) {
     const commits = git("log", "--no-merges", "--format=%H", `${base}..HEAD`, "--", path).split("\n").filter(Boolean);
     return [...new Set(commits.map(owner))];
   });
+  // A clash is about an exact name, including a directory entry (-t). Editing a file under that
+  // directory cannot introduce the spelling. Read each tree and its ancestry at most once per scan.
+  const names = memo((tip) => new Set(git("ls-tree", "-r", "-t", "-z", "--name-only", tip).split("\0")));
+  const commits = memo((tip) => new Set(git("rev-list", `${base}..${tip}`).split("\n")));
+  const introducers = memo((path) => {
+    const name = path.replace(/\/$/, "");
+    if (names(base).has(name)) return [];
+    const added = members.filter((m) => names(m.pinned).has(name));
+    // Independent PRs can both add the name. A stacked PR inherits it from an earlier member.
+    const first = added.filter((m) => !added.some((p) => p.pinned !== m.pinned && commits(m.pinned).has(p.pinned)));
+    return first.length > 0 ? first.map((m) => `#${m.number}`) : ["the merge itself"];
+  });
   return failures.map((f) => {
     const guard = changers(f.file);
     const lines = [
@@ -381,13 +406,13 @@ export function guardFindings(root, failures, { base, members }) {
     ];
     const { hits, more } = hitsOf(f, files, read);
     const owners = [];
-    for (const { path, line, text } of hits) {
+    for (const { path, line, text, clash } of hits) {
       if (path === undefined) {
         lines.push(`  ${text}`);
         owners.push("unknown");
         continue;
       }
-      const by = line === undefined ? changers(path) : [lineOwner({ path, line })];
+      const by = line !== undefined ? [lineOwner({ path, line })] : clash ? introducers(path) : changers(path);
       const who = by.length > 0 ? by.join(", ") : "main";
       owners.push(who);
       lines.push(`  ${who}  ${path}${line === undefined ? "" : `:${line}`}  ${text}`.trimEnd());

@@ -67,7 +67,8 @@
  * `--json` prints `{ upToDate, head, oldHead, scripted, hand, pushed, focus, law3 }` on stdout, `focus` being
  * `{ overlap, hand, importLinked, changedExports, changedExportBodies }` and `law3` `{ required, line, repin }`
  * (`repin`: the comment's two lines, or null), both `null` when nothing was merged
- * (`hand`: every conflict resolved by hand; `focus.hand`: those not low tier). Progress goes to stderr.
+ * (`hand`: every conflict resolved by hand; `focus.hand`: those not low tier). `focus.importLinked` lists
+ * paths, marking a deleted path on either side of the import with `[deleted]`. Progress goes to stderr.
  * Exit codes: 0 done, 2 stopped for an agent, 1 error. Zero dependencies, plain Node.
  */
 import { spawnSync } from "node:child_process";
@@ -618,6 +619,10 @@ export function conflictLines(hand, partial, hint) {
   return lines;
 }
 
+const named = ({ file, deleted }) => (deleted ? `${file} [deleted]` : file);
+const linkedName = (link, via) =>
+  via.length ? `${named(link)} (${via.map((v) => `${v.how} ${named(v)}`).join(", ")})` : named(link);
+
 /**
  * The lines of the final report (text mode). `other` names the side merged in (`main` here; the merge
  * train passes "the rest of the train").
@@ -633,10 +638,9 @@ export function reportLines({ head, scripted, regenerated = [], focus, other = "
   };
   section(`overlap (both the PR and ${other} changed)`, focus.overlap);
   section("hand-resolved conflicts", focus.hand);
-  const named = ({ file, deleted }) => (deleted ? `${file} [deleted]` : file);
   section(
     `import-linked (${other} changed; one import from a PR file)`,
-    focus.importLinked.map((l) => `${named(l)} (${l.via.map((v) => `${v.how} ${named(v)}`).join(", ")})`),
+    focus.importLinked.map((l) => linkedName(l, l.via)),
   );
   section(`export declarations ${other} added/removed (grep their callers in the PR)`, focus.changedExports);
   section(`exports whose body ${other} changed (grep their callers in the PR)`, focus.changedExportBodies);
@@ -644,9 +648,13 @@ export function reportLines({ head, scripted, regenerated = [], focus, other = "
   return out;
 }
 
-/** The `--json` object's `focus`: the import-linked entries as file names. */
+/** Keep ordinary JSON entries as bare paths. If the PR deleted a dependency, mark it, not its live importer. */
 export function focusJson(focus) {
-  return { ...focus, importLinked: focus.importLinked.map((l) => l.file) };
+  const links = focus.importLinked.map((link) => {
+    const deleted = link.via.filter((v) => v.deleted);
+    return linkedName(link, deleted);
+  });
+  return { ...focus, importLinked: links };
 }
 
 class Stop extends Error {

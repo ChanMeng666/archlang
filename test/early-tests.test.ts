@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as early from "../scripts/early-tests.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -328,6 +328,15 @@ describe("what a failure points at, and whose it is", () => {
     });
   });
 
+  it("reads both names in a case clash, including spaces, directories and extensionless files", () => {
+    const files = ["a b/图", "A B/图", "Readme", "readme/x.md"];
+    const paths = (message: string) =>
+      early.hitsOf({ file: "guard", message }, files, () => "").hits.map((h: Hit) => h.path);
+    expect(paths("a b/图: differs only by case from A B/图")).toEqual(["a b/图", "A B/图"]);
+    expect(paths("readme/: differs only by case from Readme")).toEqual(["readme/", "Readme"]);
+    expect(paths("README.md: see a b/图 and A B/图")).toEqual([undefined]);
+  });
+
   it("is bounded: a line is cut before it is matched, and the hits are capped and counted", () => {
     const at = (diff: string) => ({ file: "test/g.test.ts", test: "t", message: "", diff });
     const long = early.hitsOf(at(`+ ${"w".repeat(200_000)}`), ["src/a.ts"], () => "");
@@ -337,7 +346,68 @@ describe("what a failure points at, and whose it is", () => {
     const capped = early.hitsOf(at(many), ["src/a.ts"], () => "");
     expect(capped.hits).toHaveLength(early.MAX_HITS);
     expect(capped.more).toBe(5_000 - early.MAX_HITS);
+
+    const almost = many.split("\n").slice(0, early.MAX_HITS - 1);
+    const pair = at([...almost, '+ "a.ts: differs only by case from A.ts",'].join("\n"));
+    const last = early.hitsOf(pair, ["src/a.ts", "src/A.ts"], () => "");
+    expect(last.hits).toHaveLength(early.MAX_HITS);
+    expect(last.more).toBe(1);
   });
+
+  it("a case clash with main's path first still names the member that added the other spelling", () => {
+    const r = repo();
+    const file = "test/g.test.ts";
+    const base = r.commit({ [file]: "guard\n", "src/a.ts": "same\n" });
+    // Build the pair in the index alone so even a case-insensitive checkout can represent it.
+    const blob = r.git("rev-parse", "HEAD:src/a.ts");
+    r.git("-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", `100644,${blob},src/A.ts`);
+    r.git("commit", "-q", "-m", "other spelling");
+    const members = [{ number: 4, pinned: r.git("rev-parse", "HEAD") }];
+    const text = "src/a.ts: differs only by case from src/A.ts";
+    const failure = { file, test: "paths", diff: `+ "${text}",`, message: "" };
+    expect(early.guardFindings(r.dir, [failure], { base, members })).toEqual([
+      {
+        lines: [`${file} > paths (this guard: main's)`, `  main  src/a.ts  ${text}`, `  #4  src/A.ts  ${text}`],
+        mains: false,
+      },
+    ]);
+  }, 30_000);
+
+  it("credits a directory spelling to its creator, not edits or new files underneath either spelling", () => {
+    const r = repo();
+    const file = "test/g.test.ts";
+    const base = r.commit({ [file]: "guard\n", "docs/a.md": "start\n", README: "start\n" });
+    const edit = r.commit({ "docs/a.md": "edit\n", "docs/b.md": "more\n", README: "edit\n" });
+    // Keep the colliding names in the index alone, including a file versus a directory.
+    const blob = r.git("rev-parse", "HEAD:docs/a.md");
+    const add = (name: string) =>
+      r.git("-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", `100644,${blob},${name}`);
+    add("Docs/new.md");
+    add("readme/page.md");
+    r.git("commit", "-q", "-m", "other spellings");
+    const creator = r.git("rev-parse", "HEAD");
+    add("Docs/extra.md");
+    r.git("commit", "-q", "-m", "later addition");
+    const later = { number: 3, pinned: r.git("rev-parse", "HEAD") };
+    const members = [later, { number: 2, pinned: creator }, { number: 1, pinned: edit }];
+    const dir = "docs/: differs only by case from Docs/";
+    const mixed = "readme/: differs only by case from README";
+    const clash = { file, test: "paths", message: `${dir}\n${mixed}`, diff: "" };
+    const ordinary = { ...clash, message: "docs/a.md: bad" };
+    const [pair, other] = early.guardFindings(r.dir, [clash, ordinary], { base, members });
+    expect(pair).toEqual({
+      lines: [
+        `${file} > paths (this guard: main's)`,
+        `  main  docs/  ${dir}`,
+        `  #2  Docs/  ${dir}`,
+        `  #2  readme/  ${mixed}`,
+        `  main  README  ${mixed}`,
+      ],
+      mains: false,
+    });
+    expect(other.lines[1]).toBe("  #1  docs/a.md  docs/a.md: bad");
+    expect(early.guardFindings(r.dir, [clash], { base: creator, members: [later] })[0].mains).toBe(true);
+  }, 30_000);
 
   it("of two stacked PRs, names the one that brought the commit, whatever their order", () => {
     const t = train();
@@ -433,6 +503,7 @@ describe("a guard new to main, on the open PRs", () => {
     const pr = r.commit({ "src/b.ts": "bad\n", "CHANGELOG.md": "theirs\n" });
     r.git("checkout", "-q", "-b", "clean", base);
     const clean = r.commit({ "src/c.ts": "fine\n" });
+    const partial = r.commit({ "CHANGELOG.md": "conflict only\n" });
     r.git("checkout", "-q", "main");
     const sha = r.commit({ "src/a.ts": "a2\n", "CHANGELOG.md": "ours\n", "test/g.test.ts": "guard\n" });
     const seen: string[] = [];
@@ -450,8 +521,10 @@ describe("a guard new to main, on the open PRs", () => {
       { number: 7, sha: pr },
       { number: 8, sha: clean },
       { number: 9, sha: "f".repeat(40) },
+      { number: 10, sha: partial },
     ];
-    const rows = fresh.scan(r.dir, { sha, guards: ["test/g.test.ts"], prs, run });
+    const log: string[] = [];
+    const rows = fresh.scan(r.dir, { sha, guards: ["test/g.test.ts"], prs, run, log: (s: string) => log.push(s) });
     expect(rows[0]).toEqual({
       number: 7,
       head: pr,
@@ -461,7 +534,10 @@ describe("a guard new to main, on the open PRs", () => {
     expect(rows[1]).toEqual({ number: 8, head: clean, conflicts: [], report: [] });
     // One PR that cannot be read stops no other.
     expect(rows[2]).toMatchObject({ number: 9, error: expect.any(String) });
-    expect(seen).toEqual(["ours\na2\n", "ours\na2\n"]);
+    expect(rows[3]).toEqual({ number: 10, head: partial, conflicts: ["CHANGELOG.md"], report: [] });
+    expect(log[1]).toBe("#8: passes");
+    expect(log[3]).toBe("#10: no hits outside conflicting files");
+    expect(seen).toEqual(["ours\na2\n", "ours\na2\n", "ours\na2\n"]);
     // No worktree, branch or index change stays behind.
     expect(r.git("worktree", "list").split("\n")).toHaveLength(1);
     expect(r.git("status", "--porcelain")).toBe("");
@@ -535,6 +611,29 @@ describe("a guard new to main, on the open PRs", () => {
     expect(bodies[0]).toContain("pass on this PR");
   });
 
+  it("conflicts block an all-clear but keep hits on other files, even after a passing comment", async () => {
+    const old = mine(5, ["test/g.test.ts"]);
+    const pass = { ...old, id: 6, body: fresh.passBody({ head: H }, results([])) };
+    const { calls, api, bodies } = github({ 7: [old], 8: [pass], 9: [{ ...old, id: 7 }], 10: [quoted] });
+    const row = { head: H, conflicts: ["src/conflict.ts", "CHANGELOG.md"] };
+    const rows = [
+      { ...row, number: 7, report: [] },
+      ...[8, 9, 10].map((number) => ({ ...row, number, report: ["src/b.ts:1 new hit"] })),
+    ];
+    expect(await fresh.post(api, "o/r", results(rows))).toEqual({ done: [8, 9, 10], failed: [] });
+    expect(writes(calls)).toEqual([
+      "PATCH /repos/o/r/issues/comments/6",
+      "PATCH /repos/o/r/issues/comments/7",
+      "POST /repos/o/r/issues/10/comments",
+    ]);
+    expect(bodies).toHaveLength(3);
+    for (const body of bodies) {
+      expect(body).toContain("src/b.ts:1 new hit");
+      expect(body).toContain("Not judged, as they conflict with `main`: `src/conflict.ts`, `CHANGELOG.md`.");
+      expect(body).not.toContain("pass on this PR");
+    }
+  });
+
   it("checks what the scan hands over: names, commits, and that the PR is open at the judged head", async () => {
     const { calls, api } = github({ 8: [] }, { 7: { state: "closed" }, 9: { head: { sha: S } } });
     const row = (number: number, more = {}) => ({ number, head: H, report: ["x"], ...more });
@@ -584,17 +683,22 @@ describe("a guard new to main, on the open PRs", () => {
 
 describe("the hint, where it runs: the hooks of test/setup/yield-between-tests.ts", () => {
   const said: string[] = [];
-  const spies = (["warn", "log"] as const).map((k) =>
-    vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void said.push(`${k} ${a.join(" ")}`)),
-  );
-  const github = process.env.GITHUB_ACTIONS;
-  afterAll(() => {
-    for (const s of spies) s.mockRestore();
-    if (github === undefined) delete process.env.GITHUB_ACTIONS;
-    else process.env.GITHUB_ACTIONS = github;
+  beforeAll(() => {
+    const github = process.env.GITHUB_ACTIONS;
+    const spies = (["warn", "log"] as const).map((k) =>
+      vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void said.push(`${k} ${a.join(" ")}`)),
+    );
+    // Simulate a hint already captured on a slow runner.
+    console.warn(stretchHint("test/earlier.test.ts", "earlier", LONG_STRETCH_MS));
+    return () => {
+      for (const s of spies) s.mockRestore();
+      if (github === undefined) delete process.env.GITHUB_ACTIONS;
+      else process.env.GITHUB_ACTIONS = github;
+    };
   });
 
   it("holds the loop", () => {
+    said.length = 0;
     process.env.GITHUB_ACTIONS = "true";
     startStretch(-1e9); // long before this process began
   });

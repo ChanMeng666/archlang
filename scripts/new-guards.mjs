@@ -17,7 +17,8 @@
  *     tests' environment, but code there could still find it. The results go to `--out` as JSON,
  *     and `judged=true` to $GITHUB_OUTPUT when a PR got a verdict.
  *   node scripts/new-guards.mjs post <file>
- *     One comment on each PR with a hit, edited in place by a later run, also when the guards it names pass again.
+ *     Post or update hits even with conflicts, listing the files left unjudged. Mark a previous report as passing
+ *     only when all its guards pass again without conflicts.
  *     Runs none of the PRs' code, and trusts nothing the file says that it can check.
  * It reports and decides nothing: no PR is closed and no check is set. Zero dependencies. Exit codes: 0, or 2.
  */
@@ -102,7 +103,7 @@ export function newGuards(root, before, sha) {
 
 /**
  * Run `guards` on each PR (`[{ number, sha }]`, its commits fetched) merged with `sha`: one row per PR,
- * `{ number, head, conflicts, report }`, `report` empty when every guard passed, or `{ number, head, error }` when
+ * `{ number, head, conflicts, report }`, `report` empty for no hits outside conflicts, or `{ number, head, error }` when
  * they gave no verdict (a guard that could not load is none).
  */
 export function scan(root, { sha, guards, prs, run = runGuards, log = () => {} }) {
@@ -129,7 +130,8 @@ export function scan(root, { sha, guards, prs, run = runGuards, log = () => {} }
         rows.push({ ...row, error: e instanceof Error ? e.message.split("\n")[0] : String(e) });
       }
       const last = rows.at(-1);
-      log(`#${pr.number}: ${last.error ?? (last.report.length > 0 ? `\n${last.report.join("\n")}` : "passes")}`);
+      const clean = last.conflicts?.length ? "no hits outside conflicting files" : "passes";
+      log(`#${pr.number}: ${last.error ?? (last.report.length > 0 ? `\n${last.report.join("\n")}` : clean)}`);
     }
   } finally {
     // Unlinked first: a removal must never reach the packages through the link.
@@ -184,7 +186,8 @@ const guardsIn = (body) =>
 
 /**
  * Post a scan's results: `api(method, path, body?)` is one REST call. A PR with a hit gets the comment; one that
- * passes gets its old comment edited, if every guard that comment names was run again. The file comes from a job
+ * passes gets its old comment edited if every named guard ran again without conflicts. A conflict blocks only
+ * an all-clear because the guards saw main's copy of that file. The scan results come from a job
  * that ran the PRs' code, so each field is checked, and the PR must be open at the head that was judged. One PR
  * that cannot be told stops no other. Returns `{ done, failed }`, PR numbers.
  */
@@ -210,6 +213,7 @@ export async function post(api, repo, results) {
       let body;
       if (report.length > 0) body = commentBody({ number, head, conflicts, report }, { sha, guards });
       else {
+        if (conflicts.length > 0) continue;
         const named = mine ? guardsIn(String(mine.body)) : [];
         if (named.length === 0 || !named.every((g) => guards.includes(g))) continue;
         body = passBody({ head }, { sha, guards: named });

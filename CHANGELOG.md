@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `impact` reports an incomplete comparison of unassigned floors when it cannot trace the empty floor across a split or join.
 - The fix for `W_STAIR_NO_VOID` now says where to open the floor on a storey the stair passes without stopping.
 
+### Fixed
+
+- Early guard reports name the PRs that introduced conflicting path spellings. A scan with merge conflicts still reports failures in other files and lists the files it could not judge. It cannot mark a previous failure as passing.
+- `sync:main --json` marks deleted import targets with `[deleted]`. `check:quick` also looks for tests that still import a deleted or renamed module or read a removed file.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
