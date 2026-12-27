@@ -532,6 +532,11 @@ const PAGE_META = [
     "ADR 40 — load_bearing is an annotation",
     "A wall's load_bearing word is the author's note, drawn as a core band with a legend row and an opt-in DXF layer; nothing is checked or inferred from it.",
   ],
+  [
+    "/adr/0041-expected-warnings",
+    "ADR 41 — expected warnings",
+    "The proposal keeps intentional warnings visible and counted in scoring and evaluation while letting strict validation and next skip them.",
+  ],
 ] as const;
 
 type PageMeta = { readonly title: string; readonly description: string };

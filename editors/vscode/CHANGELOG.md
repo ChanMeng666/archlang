@@ -14,6 +14,12 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- In Problems, select an ArchLang diagnostic code to open its explanation. Clients that support diagnostic data also
+  receive local compiler and lint fixes with the document version their offsets refer to. A fix group that exceeds
+  the limits leaves room for smaller fixes on later diagnostics.
+
 ## [0.66.0] - 2026-12-27
 
 ### Changed
