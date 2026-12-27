@@ -39,7 +39,7 @@ import { type EdgeLoop, loopBBox, loopsContain, PointInterner, unionBBox, wallBa
 import { segmentsOfWall } from "../geometry.js";
 import type { RDoor, ResolvedPlan, RRoom, RWall, RWindow } from "../ir.js";
 import type { WallStatus } from "../grammar/tokens.js";
-import { fmt0 } from "../num-format.js";
+import { fmt0, roundArea } from "../num-format.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./net-area-memo.js";
 import { meteredRoomFigure, storeyFigureAdmit } from "./net-area-figures.js";
 import {
@@ -131,7 +131,6 @@ export interface QuantityFacts {
   windows: WindowQuantity[];
 }
 
-const r2 = (n: number): number => Math.round(n * 100) / 100;
 /** Whole millimetres, through the one number formatter. */
 const mm = (n: number): number => Number(fmt0(n));
 /** Plain code-unit order, never locale-dependent. */
@@ -275,7 +274,7 @@ export function wallQuantities(runs: readonly RWall[], heights: boolean, faces?:
       count: c.count,
       length_centreline_mm: mm(c.centre),
       ...(faces ? { length_face_mm: mm(c.face) } : {}),
-      ...(faces && heights ? { face_area_before_openings_m2: r2(c.area / 1_000_000) } : {}),
+      ...(faces && heights ? { face_area_before_openings_m2: roundArea(c.area) } : {}),
     }));
 }
 
@@ -320,7 +319,7 @@ export function quantityFacts(
       id: r.id,
       perimeter_centreline_mm: mm(curvesLength(roomRegion(r).curves)),
       ...(per !== undefined ? { perimeter_net_mm: mm(per) } : {}),
-      ...(net !== undefined ? { area_net_m2: r2(net / 1_000_000) } : {}),
+      ...(net !== undefined ? { area_net_m2: roundArea(net) } : {}),
       ...(rings &&
         (boundaries?.[i] ?? {
           net_floor_rings_omitted: net === undefined ? ("net-area" as const) : ("budget" as const),

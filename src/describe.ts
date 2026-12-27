@@ -126,6 +126,7 @@ import { doorSummaries, openingSummaries, windowSummaries } from "./describe/ope
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "./lint/plan-steps.js";
 import { storeyAllowance } from "./lint/storey-allowance.js";
+import { roundArea } from "./num-format.js";
 import { r2 } from "./describe/shared.js";
 import { r3 } from "./describe/shared-rows.js";
 import { barriersOf } from "./wall-band.js";
@@ -480,7 +481,7 @@ function lotFacts(ring: readonly Point[] | undefined): Pick<SiteFacts, "lot_area
   if (!ring || ring.length < 3) return {};
   const b = polygonBounds(ring);
   return {
-    lot_area_m2: r2(polygonArea(ring) / 1_000_000),
+    lot_area_m2: roundArea(polygonArea(ring)),
     lot_bbox: { x: b.x, y: b.y, w: b.w, h: b.h },
   };
 }
@@ -769,7 +770,7 @@ function summarizeStorey(
       at: { ...v.at },
       size: { ...v.size },
       room: owner ? owner.id : null,
-      ...(v.poly ? { polygon: v.poly.map((p) => ({ ...p })), area_m2: r2(polygonArea(v.poly) / 1_000_000) } : {}),
+      ...(v.poly ? { polygon: v.poly.map((p) => ({ ...p })), area_m2: roundArea(polygonArea(v.poly)) } : {}),
       ...(v.rail ? { rail: [...v.rail] } : v.railEdges ? { rail: [...v.railEdges] } : {}),
     };
   });
@@ -781,7 +782,7 @@ function summarizeStorey(
     id: o.id,
     kind: o.surface,
     ...(o.label !== undefined ? { label: o.label } : {}),
-    area_m2: r2(outdoorAreaMm2(o) / 1_000_000),
+    area_m2: roundArea(outdoorAreaMm2(o)),
     bbox: { x: o.at.x, y: o.at.y, w: o.size.w, h: o.size.h },
     // Present on a balcony and absent on every other kind, INCLUDING when the list is
     // empty: `rail: []` on a balcony means "no railing", which is a different fact from
@@ -991,7 +992,7 @@ function summarizeStorey(
     floor_area_m2: floorArea,
     // The shell's enclosure, beside the centreline sum: every resolving summary carries exactly
     // one of the two keys.
-    ...(gia.ok ? { gross_internal_area_m2: r2(gia.mm2 / 1_000_000) } : { gross_internal_area_omitted: gia.reason }),
+    ...(gia.ok ? { gross_internal_area_m2: roundArea(gia.mm2) } : { gross_internal_area_omitted: gia.reason }),
     ...(leavesOut.length > 0 ? { gross_internal_area_leaves_out: leavesOut } : {}),
     // Never a sum over a subset: one omitted room omits the total.
     ...(netFloor !== undefined ? { net_floor_area_m2: netFloor } : {}),

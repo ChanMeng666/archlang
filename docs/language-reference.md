@@ -4429,7 +4429,7 @@ The keyword takes a subject — `rooms`, `openings`, `outdoor` or `fixtures` —
 error with a did-you-mean, never a silently ignored word. The subjects compose: write any of
 them, in any order, as often as you like, and each table you named draws once.
 
-Room labels show the net floor area by default, even without a schedule. When a wall covers part of the room, the label rounds the schedule’s two-decimal net figure half up to one decimal (9.45 prints as 9.5). With no deduction it keeps the original outline figure. The calculation deducts walls standing on the floor and follows the room outline along open edges. When the net figure is unavailable, the schedule shows `-` and the label prints the outline area with an asterisk. The sheet states the basis whenever a wall deduction changes a printed figure or an outline figure is marked. The note also explains the asterisk.
+Room labels show the net floor area by default, even without a schedule. The label rounds the measured area half up to one decimal. The schedule rounds the same measurement independently to two decimals. For example, 9.4473 m² prints as 9.4 on the label and 9.45 in the table. Exactly 9.45 m² prints as 9.5 on the label. The calculation deducts walls standing on the floor and follows the room outline along open edges. When the net figure is unavailable, the schedule shows `-` and the label prints the outline area with an asterisk. The sheet states the basis whenever a wall deduction changes a printed figure or an outline figure is marked. The note also explains the asterisk.
 
 **`schedule rooms net`** adds the translated word `net` where the reported figures differ, for example `10.4 m² net`. Both forms of the schedule retain the centreline and net columns.
 

@@ -75,7 +75,7 @@ import { dashedPattern } from "./elements/glyph-lib.js";
 import type { RenderSizes, SceneNode } from "./scene.js";
 import type { Theme } from "./theme.js";
 import { FAMILY_OF, FIXTURE_CATEGORIES, fixtureGlyph, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
-import { fmt2 } from "./num-format.js";
+import { fmt2, roundArea } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
 import { r2 } from "./describe/shared.js";
@@ -249,8 +249,8 @@ export function roomScheduleFromAreas(
       no: String(i + 1).padStart(width, "0"),
       id: r.id,
       name: nameOrId(r),
-      area_m2: r2(roomAreaMm2(r) / 1_000_000),
-      ...(net !== undefined ? { net_area_m2: r2(net / 1_000_000) } : {}),
+      area_m2: roundArea(roomAreaMm2(r)),
+      ...(net !== undefined ? { net_area_m2: roundArea(net) } : {}),
       ...(r._zone !== undefined ? { zone: r._zone } : {}),
     };
   });
@@ -448,7 +448,7 @@ export function outdoorSchedule(
     id: o.id,
     name: nameOrId(o),
     kind: o.surface,
-    area_m2: r2(outdoorAreaMm2(o) / 1_000_000),
+    area_m2: roundArea(outdoorAreaMm2(o)),
     ...(o._zone !== undefined ? { zone: o._zone } : {}),
   }));
   const groups: ScheduleGroup[] = [];
@@ -1561,7 +1561,7 @@ export const BOLD = 600;
 
 /**
  * An area cell: always two decimal places, so the column reads as a column
- * (`12.00`, not `12`). Deterministic — the input is the row's already-`r2`-rounded
+ * (`12.00`, not `12`). Deterministic — the input is the row's already rounded
  * number, so fixing it to the same 2dp cannot drift (the idiom the in-plan area label
  * uses at 1dp). {@link fmt2} stays the formatter for every *geometric* number here. An
  * omitted net area (see `analyze/net-area.ts`) draws `-`, the table's ASCII "no value"

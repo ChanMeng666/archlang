@@ -21,7 +21,7 @@ import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import { segmentsOfWall } from "../geometry.js";
 import type { RDoor, ResolvedPlan, ROpening, ROutdoor, RRoom } from "../ir.js";
-import { fmt2 } from "../num-format.js";
+import { fmt2, roundArea } from "../num-format.js";
 import { r2 } from "./shared.js";
 import type { RoomSummary, SceneSummary } from "./types.js";
 import type { SceneNode } from "../scene.js";
@@ -195,8 +195,8 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
 export function roomAreaFigures(r: RRoom, bands: readonly NetAreaBand[]): Pick<RoomSummary, "area_m2" | "net_area_m2"> {
   const net = memoRoomNetAreaMm2(r, bands);
   return {
-    area_m2: r2(roomAreaMm2(r) / 1_000_000),
-    ...(net === undefined ? {} : { net_area_m2: r2(net / 1_000_000) }),
+    area_m2: roundArea(roomAreaMm2(r)),
+    ...(net === undefined ? {} : { net_area_m2: roundArea(net) }),
   };
 }
 

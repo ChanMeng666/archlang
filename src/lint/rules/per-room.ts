@@ -25,7 +25,7 @@ import { litOtherwise, type OtherLight, otherLight } from "../../analyze/dayligh
 import type { WallSegment } from "../../geometry.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
-import { fmt2, fmtWritten } from "../../num-format.js";
+import { fmt2, fmtWritten, roundArea } from "../../num-format.js";
 import { deficitMm, mm, shortfall } from "../measure.js";
 import { missedDoorHints } from "../missed-doors.js";
 import type { UseKind } from "../../ast.js";
@@ -86,16 +86,15 @@ export const WET_FIX = zoneFixtureCategories("wet");
 export const KITCHEN_FIX = zoneFixtureCategories("kitchen");
 
 /** Square metres of a room (exact for a polygon too), rounded to 2 decimals. */
-export const areaM2 = (r: RRoom): number => Math.round((roomAreaMm2(r) / 1_000_000) * 100) / 100;
+export const areaM2 = (r: RRoom): number => roundArea(roomAreaMm2(r));
 
 /**
- * A room's net floor in m² (ADR 0027), from the same memo as `describe().rooms[].net_area_m2`
- * rounded once to whole mm² for a limit, as in intent. This drops floating-point noise at
- * the boundary. Absent where describe omits it (past the net-area budgets).
+ * Keep the existing threshold comparison separate from display rounding. The outline
+ * rule historically compares hundredths after conversion to m², the residential
+ * profiles compare whole mm², even when the outline stands in for missing net area.
  */
-export function netAreaM2(ctx: LintContext, r: RRoom): number | undefined {
-  const mm2 = memoRoomNetAreaMm2(r, storeyNetAreaBands(ctx.ir.walls));
-  return mm2 === undefined ? undefined : Math.round(mm2) / 1_000_000;
+function areaForLimit(mm2: number, byNet: boolean): number {
+  return byNet ? roundArea(mm2, 1_000_000) : roundArea(mm2 / 1_000_000, 100, "m2");
 }
 
 /** Why a room's net area is omitted under the storey's meter (`netAreaOmission`), or `null`. */
@@ -588,15 +587,17 @@ export const perRoomRules: LintRule = {
       // per-use floor is measured on the room's net floor (ADR 0027), as the clauses measure it;
       // the drawn area stands in, said in a hint, only where the net area is omitted.
       const byNet = rules.roomAreaMeasure === "net" && floor !== null && floor.use !== null;
-      const net = byNet ? netAreaM2(ctx, r) : undefined;
+      const net = byNet ? memoRoomNetAreaMm2(r, storeyNetAreaBands(ir.walls)) : undefined;
       // Where the net area is omitted, the coverage report says why: the storey's total or the room's own cap.
       const omitted = byNet && net === undefined ? netAreaOmissionOf(ctx, r) : null;
       if (omitted !== null) ctx.skip(omitted === "budget" ? "net-area-budget" : "net-area-cap", r);
-      // A drawn floor standing in for a missing net figure needs the same precision.
-      const a = net ?? (byNet ? Math.round(roomAreaMm2(r)) / 1_000_000 : areaM2(r));
+      const mm2 = net ?? roomAreaMm2(r);
+      const a = areaForLimit(mm2, byNet);
       if (floor !== null && a < floor.m2) {
-        // Keep the printed area unless it would make a real shortfall read as "5 under 5".
-        const shown = byNet && fmt2(a) === fmt2(floor.m2) ? fmtWritten(a) : fmt2(a);
+        // Show the more precise reading when the row would say "5 under 5".
+        const printed = roundArea(mm2);
+        const precise = byNet || mm2 / 1_000_000 >= floor.m2 ? a : mm2 / 1_000_000;
+        const shown = printed >= floor.m2 ? fmtWritten(precise) : String(printed);
         const limit = byNet ? fmtWritten(floor.m2) : fmt2(floor.m2);
         const noun = floor.double
           ? "a double bedroom"
@@ -621,7 +622,7 @@ export const perRoomRules: LintRule = {
             ...at(r),
             message:
               floor.use === null
-                ? `${capFirst(nameOf(r, "room"))} is only ${a} m² (under ${rules.minRoomAreaM2} m²).`
+                ? `${capFirst(nameOf(r, "room"))} is only ${shown} m² (under ${rules.minRoomAreaM2} m²).`
                 : `${capFirst(nameOf(r, "room"))} is only ${shown} m²${net !== undefined ? " of net floor" : ""} (under ${limit} m², the floor for ${noun}).`,
             hints:
               floor.use === null
