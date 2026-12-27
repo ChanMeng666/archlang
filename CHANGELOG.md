@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `W_BED_HEAD_AT_WINDOW` warns when the head of a `bed` or `double_bed` rests against a window in an exterior wall. A sill at least 1500 mm high clears the headboard by default. Move the bed along the wall until its head is clear of the opening.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

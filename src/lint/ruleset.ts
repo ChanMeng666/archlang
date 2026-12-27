@@ -507,6 +507,9 @@ export interface LintRuleset {
    * **Default 750:** the UK small single, the narrowest standard UK bed (Which?, as above) [M].
    */
   bedMinWidthMm: number | null;
+  /** A sill at or above this height (mm) clears a bed's headboard for `W_BED_HEAD_AT_WINDOW`.
+   *  Default 1500, a design convention. `null` turns off the advisory. */
+  bedHeadSillMm: number | null;
   /**
    * The furthest (mm), measured on the drawing from the square end cap, a wall may stop short of another wall it runs straight toward before
    * `W_WALL_END_SHORT` warns (issue #346). A free end further off than this is a stub or a
@@ -583,6 +586,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   exitApproachPullMm: null,
   bedMinLengthMm: 1900,
   bedMinWidthMm: 750,
+  bedHeadSillMm: 1500,
   wallGapMm: 100,
 };
 

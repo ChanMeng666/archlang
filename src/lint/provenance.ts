@@ -255,6 +255,7 @@ const DEFAULTS: Readonly<Record<string, RuleProvenance>> = /* @__PURE__ */ pure(
   exitApproachPullMm: conv("the same as exitApproachMm"),
   bedMinLengthMm: which(),
   bedMinWidthMm: which(),
+  bedHeadSillMm: conv("a high window above the headboard of a bed"),
   wallGapMm: CONVENTION,
 }));
 

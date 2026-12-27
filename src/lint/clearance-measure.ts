@@ -23,6 +23,7 @@ import {
   area2,
   type ClearWorld,
   clearStrips,
+  stripOn,
   type DeclaredWorld,
   clipToRect,
   type Strip,
@@ -539,6 +540,36 @@ export function hobWindowCover(band: WindowBand, r: BBox, tol: number, body: BBo
 export function pieceHobCover(band: WindowBand, f: HobSource, tol: number): WindowCover | null {
   const hob = hobRect(f);
   return hob === null ? null : hobWindowCover(band, hob, tol, rectOf(f));
+}
+
+/**
+ * Only the two symbols drawn by drawBedFrame have this headboard. It runs along the
+ * symbol's back (glyphs-bedroom.ts). A glyph mirror leaves that edge in place and a
+ * component reflection is already in the resolved turn. The zero-depth strip gives
+ * the edge and its outward normal, even on a square or transposed bed.
+ */
+export function bedHead(category: string, rect: BBox, rotate: number | undefined): Strip | null {
+  return category === "bed" || category === "double_bed" ? stripOn(rect, backEdgeOfDeg(rotate), 0) : null;
+}
+
+/** The bed's head and the opening must run together for positive length. On a sloping
+ *  or curved wall a straight, quarter-turned head can at most touch at one point. */
+export function windowBehindHead(head: Strip, w: RWindow, high: number): boolean {
+  const s = w.host;
+  if (!s || s.category !== "exterior" || s.arc || w.sill >= high) return false;
+  const along = head.u.x === 0 ? "x" : "y";
+  const across = head.u.x === 0 ? "y" : "x";
+  if (s.a[across] !== s.b[across]) return false;
+  // Measure towards the head, to the near face of the host, allowing the same
+  // drawing slack as a low unit against the glass, on either side of flush.
+  const distance = (s.a[across] - head.face) * head.u[across];
+  if (distance <= 0 || Math.abs(distance - s.thickness / 2) > WALL_COLLISION_SLACK_MM) return false;
+  // Clip the jambs to the host segment. A window past a free end has no cut beyond it.
+  const a = s.a[along];
+  const b = s.b[along];
+  const lo = Math.max(head.lo, Math.min(a, b), w.at[along] - w.width / 2);
+  const hi = Math.min(head.hi, Math.max(a, b), w.at[along] + w.width / 2);
+  return hi > lo;
 }
 
 /** Does this window reach the floor? `sill 0` can only be authored: the default is 900 mm. */
