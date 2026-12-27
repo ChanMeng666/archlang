@@ -18,21 +18,6 @@
  * Before that: INT-4 on 57e71436f with f5d83762a. RM9.630 parallel jambs and RM9.15 radius wording both affect radius-over-label and radius-over-piece. Their step counts remain 68 and 82.
  * Before that: RM9.630 on 573967d5e: parallel jambs on curved doorways change the drawings, with identical step counts.
  * Before that: RM1.4c on d35e7cd7e: the existing W_GRID_SNAPPED highlights only the written window coordinates in the bungalow, house and clinic. No step count moved.
- * RM9.528 (with RM9.529, RM9.530, RM9.569) on the fifth integration branch; agreed by the coordinator. Slides past a window are offered only where the piece fits, and a missing piece's hint says no position tried was clear. No drawing and no step count moves.
- * RM9.567 with the third integration's rows, on their merge; both changes applied to the old payload give this value. The stair's foot is read in the living room.
- * RM9.568 merged into wave 2 integration C, same 351 inputs; decided by the coordinator. Resolution steps are unchanged.
- * RM9.572 merged into wave 2 integration C, same 351 inputs; decided by the coordinator. Resolution steps are unchanged.
- * RM9.567 on main e5718fcb with the RM9.532 branch (11969404) merged; agreed by the reviewer of 9dc171e9. These two rows only, with the generator's values; the rows that branch moves or adds are its own to take. Resolution steps are unchanged.
- * RM9.532 on main e5718fcb merged, same 351 inputs; decided by the coordinator (branch review of 9db3d1da). Resolution steps are unchanged.
- * RM1.2f on main 52e2fce26 with #2401 merged, same 351 inputs; decided by the coordinator (option A of the branch review). Resolution steps are unchanged.
- * RM1.3c on main 1.76.0 (76ef572a) merged, same 351 inputs; decided by the coordinator (#2388). Resolution steps are unchanged.
- * RM9.460 on d62fe01a2, same 351 inputs. Resolution steps are unchanged.
- * RM9.424 on main 7edd65b6, same 351 inputs. Checked again by the generator with trains to #2254 and #2207 merged: these two rows and no other. The corner of two walls is mitred: only the drawings move. Resolution steps are unchanged.
- * RM9.458 on 3cb6886dd, same 351 inputs; decided by the coordinator (#2231). Resolution steps are unchanged.
- * RM9.438 on 122e3b685, same 351 inputs (RM-D390). Resolution steps are unchanged.
- * RM9.367 on 138fa273e, same 351 inputs (RM-D390). Match curve call-outs before drawing.
- * RM9.376 on 5992e43c5. Only eval/goldens/compact-studio.arch changes (was 661e65e7).
- * RM9.299 kitchen review 1 on cf9e926fe. Only the drawings move. Resolution steps are unchanged.
  * Before that: INT-2 on 18aa49025. RM9.15 and RM9.631 affect disjoint plans. All evaluation counts stay fixed.
  * Before that: RM9.631 on c46b0d14a (#2515): W_STAIR_NO_VOID catalogue fix on intermediate storeys in validate --json only.
  * Before that: RM9.15 on 493105c02, reason clarified on d93f8df85. Three radius overlap warnings on two plans
