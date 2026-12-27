@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `archlang fix <file> --refactor relative-room:<id>` can replace a room's literal `at (x,y)` with an exact relation such as `right-of hall align top` (AF16). It requires no level blocks and exactly one earlier reference eligible for a provenance hint. Strip members and polygons do not count. Only the room's placement and the two corresponding counts in `describe().freedom` may change. Even a shifted lint span prevents the write.
+
 ### Changed
 
 - The compiler now checks the codes for `keep` errors and warnings and intent violations against the diagnostic catalogue at build time. Their messages and JSON field order are unchanged.
