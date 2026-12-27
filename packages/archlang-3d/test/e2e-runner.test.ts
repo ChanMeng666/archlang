@@ -80,6 +80,7 @@ describe("the e2e script (card RM8.8b item 6)", () => {
 
   it("rejects a missing test name before vitest can take a file filter for the name", () => {
     expect(() => e2ePasses(["glb", "-t"], FILES)).toThrow("-t needs a test name pattern");
+    expect(() => e2ePasses(["-t=", "glb"], FILES)).toThrow("-t needs a test name pattern");
     expect(() => e2ePasses(["--testNamePattern", "--pass=suite"], FILES)).toThrow("needs a test name pattern");
   });
 

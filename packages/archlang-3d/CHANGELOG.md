@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `archlang3d build --storey <n>` counts a level whose only GLB nodes are a hidden roof.
+  Storeys above it move up one number for each such level. The roof keeps its hidden flag.
+  The combined GLB and replay are unchanged.
+
 ## [0.18.0] - 2026-12-27
 
 The peer range stays `^1.76.0`. What changes though the plan does not: the facts line of a replay in a plan with halls,

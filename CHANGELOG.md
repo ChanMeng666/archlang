@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The editor-host handoff reports a nonzero exit even when the second process closes its input early.
+  It refuses a different package format before checking the fields of this one. When a positive
+  `tries` allowance falls short, it reports the requested and allowed position counts.
+
 ## [1.80.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

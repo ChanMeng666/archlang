@@ -55,10 +55,11 @@ export function e2ePasses(args: readonly string[], files: readonly string[]): st
   const filters: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] as string;
-    if (arg === "-t" || arg === "--testNamePattern" || arg === "--test-name-pattern") {
-      const pattern = args[++i];
+    const flag = arg.endsWith("=") ? arg.slice(0, -1) : arg;
+    if (flag === "-t" || flag === "--testNamePattern" || flag === "--test-name-pattern") {
+      const pattern = arg === flag ? args[++i] : undefined;
       if (!pattern || pattern.startsWith("-"))
-        throw new Error(`${arg} needs a test name pattern (use --testNamePattern=-… for a leading dash)`);
+        throw new Error(`${flag} needs a test name pattern (use --testNamePattern=-… for a leading dash)`);
       options.push(arg, pattern);
     } else if (arg.startsWith(PASS_OPTION)) only.push(arg.slice(PASS_OPTION.length));
     else if (arg.startsWith("-")) options.push(arg);
