@@ -26,6 +26,10 @@
   A crossing void is reported and contact from outside is ignored. Short window rails leave room for glass.
   Overlapping roof windows keep the first opening, allowing for rounding along rotated seams.
   Rectangular floors lift only above 100 mm² of overlap. Each warning gives the pair's height difference (RM9.644).
+- The house with a stair behind the walls and an angled picket fence in [#2545](https://github.com/ChanMeng666/archlang/issues/2545)
+  now draws from both east and west. Sections through the flight can also fit within the same drawing limit
+  by reusing the parts outside the stair's sweep. When a view still exceeds the limit, the message can
+  point to the largest contributors and suggest what to simplify. Where a hidden stair is left out, the false marks it left on slanted fences go too. Thanks to @SunboX for reporting #2545.
 
 ## [0.18.0] - 2026-12-27
 
