@@ -844,7 +844,7 @@ function bodiesUnder(bodies: readonly WallSegment[], c: number, width: number, r
 interface HostFit {
   R0: number;
   R1: number;
-  js: JunctionSpan[];
+  js: readonly JunctionSpan[];
   need: number;
 }
 
@@ -1215,10 +1215,9 @@ function placeOnRun(
       const max = fittingWidth(j.fault, ctx.grid);
       hint = "No width fits here. Move the opening or wall.";
       if (max > 0) {
-        const text = `width ${numStr(max)}`;
-        const min = kind === "window" ? 1 : MIN_DOOR_WIDTH_MM;
-        if (activeLeafWidth({ ...ctx.leaf, width: max }) < min)
-          hint = `At most ${numStr(max)} mm fits here, too narrow for a ${min} mm passage.`;
+        const text = `width ${plainDigits(max)}`;
+        if (kind !== "window" && activeLeafWidth({ ...ctx.leaf, width: max }) < MIN_DOOR_WIDTH_MM)
+          hint = `At most ${numStr(max)} mm fits here, too narrow for a ${MIN_DOOR_WIDTH_MM} mm passage.`;
         else {
           hint = `The widest opening at this centre is \`${text}\`.`;
           if (clause && ctx.widthSpan && ownStatement(ctx)) moves.push({ span: ctx.widthSpan, text, title: hint });
@@ -1932,9 +1931,13 @@ function edgeHints(
  */
 function fittingWidth(fault: NonNullable<ReturnType<typeof nibFault>>, grid: number): number {
   const { fit, flushOk, run, c } = fault;
-  const step = grid || 0.001;
   for (;;) {
-    const w = Math.floor((2 * fault.half + JUNCTION_EPS) / step) * step;
+    const cap = 2 * fault.half + JUNCTION_EPS;
+    // A positive width that snaps to zero keeps its original value.
+    const w =
+      grid && cap >= grid
+        ? Math.floor(cap / grid) * grid
+        : Math.min(Math.floor(cap * 1000), grid ? Math.ceil(grid * 500) - 1 : Infinity) / 1000;
     if (!(w > 0 && w < fault.width)) return 0;
     chargeSteps(2 * fit.js.length + 1);
     const next = nibFault(c, w, fit, flushOk, run);
