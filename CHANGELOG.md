@@ -110,6 +110,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code 3. `new --json --template=` now reports its error on stderr and leaves stdout empty
   (RM9.639).
 - The `dims auto` wall thickness line now lists `partition` and `interior` walls together under one `interior` heading. It uses the translation from `sheet text` for both and prints shared thicknesses once (#2544, thanks to @SunboX).
+- The Plan JSON schema accepts decimals on either side of a scale such as `1.5:75.75`. Exporting
+  a sheet keeps the denominator's full precision, so reading `1:50.123456` back keeps that scale.
+  The title block still shows the rounded figure.
+- In the repository only: the release check now detects restrictions from `dependentRequired`,
+  `dependentSchemas` and new `anyOf` rules. It accepts optional decimal parts in a scale pattern
+  and explains when it cannot prove a change is compatible.
 
 ## [1.80.0] - 2026-12-27
 
