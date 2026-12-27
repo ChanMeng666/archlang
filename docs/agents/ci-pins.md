@@ -11,8 +11,10 @@ step's condition can leave its command completely unchecked.
 | `on` | The `push` and `merge_group` triggers and the branch filters for pushes and PRs. Running the verdict with a simulated event says nothing about whether GitHub sends it. |
 | `changes.outputs` | The output bindings, including `windows_tests` from `steps.early.outputs.tests`. Also inspect the `tests` path filter, the picker command, and the `TESTS` binding and command in `windows-early`. |
 | Aggregator jobs | The **job-level** `if: always()` on `build`, `node-22`, `windows`, `e2e-playground`, `check-3d` and `e2e-docs`. Their verdict **step** conditions have separate pins. Only the Windows aggregator's verdict script runs in a test. |
+| Aggregator inputs | The `needs.<job>.result` bindings in all six verdict steps and the `needs` lists of `build`, `e2e-playground`, `check-3d` and `e2e-docs`. |
 | Other job conditions | The `!cancelled()` job guards on `builds`, the E2E workers and `check-3d-pass`, the benchmark's job guard, and the `node-22` aggregator's own `FULL_CI` expression. |
 | `node-22-checks` | The `check:drift` and `eval:ci` commands. Workflow-wide script checks also leave the placement of `typecheck`, `lint:ci` and `check:test-wiring` open. On older Node shards the last-shard guards alone cannot catch a changed command. |
+| `windows-tests` → `Generated artifacts are in sync` | CI's `npm run check:drift` command. Tests pin only the step's `if: matrix.shard == 7`. |
 | `builds` | The core build, `typecheck:all`, `playground:build:only`, `mcp:build:only`, `mcp-worker:build:only`, VS Code's `vscode:build:only` and `check-dist-resources.mjs`. The viewer test checks a different Worker build in Playground E2E. |
 | `builds` → tests needing the build | Whether `test:dist` actually runs or belongs to this job. Even a comment can satisfy the file-wide text check. |
 | E2E setup | The later `docs:build:only` in `e2e-docs-shard`, the playground builds and the Firefox/WebKit test command. Spec-list checks cover the two sharded jobs below. |
