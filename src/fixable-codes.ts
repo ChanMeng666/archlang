@@ -182,8 +182,8 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     applicability: [MI, HP],
     codes: { E_OPENING_DATUM: "opening-datum" },
     when: {
-      [MI]: "a parallel datum edge is swapped for an edge that meets the run at an end",
-      [HP]: "the position names no datum or there is no position",
+      [MI]: "a bare offset fits from an end or a parallel datum can be replaced",
+      [HP]: "no position, a percentage or an offset needing a manual edit",
     },
   },
   {

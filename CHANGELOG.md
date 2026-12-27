@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang md` and the docs site's live examples honor `level=2` on an ArchLang fence. A missing storey is reported. Omitting the option still draws the lowest storey. The markdown-it render hook receives the selected storey as `context.level`.
 - `W_DIM_OVERLAP` checks other hand-written `dim` lines and proposed moves before suggesting an offset. It does not check `dims auto` chains. The PDF dependency fix names `pdfkit`.
 - When checking ground cut off from a street or path exceeds its budget, `describe` reports `access.closed_ground_omitted` and lint coverage records `closed-ground-budget`. Walkable ground still counts as open in that case.
+- For an opening on a room edge or between rooms, a bare offset such as `at 1500` can now suggest `at 1500 from start` and `at 1500 from end` when both placements fit. If no position on the host fits the width, `E_OPENING_NIB` can suggest a narrower width at the same centre (RM9.657).
 
 ## [1.80.0] - 2026-12-27
 

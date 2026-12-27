@@ -242,22 +242,26 @@ export function parseAttachTarget(
   ctx: ParseCtx,
   between = false,
 ): { at?: ExprPoint; atSpan?: Span; attach?: OpeningAttach; between?: OpeningBetween } {
-  if (ctx.isKeyword("on")) {
-    const onTok = ctx.next();
-    const wallTok = ctx.eatIdent();
-    const wall = wallTok.value;
-    const wallSpan = { start: wallTok.start, end: wallTok.end };
-    // `on <room>.<edge>` may leave its position out (a window then stands at the edge's
-    // centre); every other `on` target needs its `at`, exactly as before.
-    if (!ctx.isKeyword("at") && isEdgeName(wall)) {
-      return {
-        attach: { wall, pos: { kind: "default" }, span: { start: onTok.start, end: ctx.peek(-1).end }, wallSpan },
-      };
+  // Both relational leads end in the same optional position. A named wall
+  // requires it, even when the next word is another clause.
+  const position = (start: number, optional: boolean, wallSpan?: Span) => {
+    const wall = wallSpan ? { wallSpan } : {};
+    if (!ctx.isKeyword("at") && optional) {
+      return { pos: { kind: "default" } as const, span: { start, end: ctx.peek(-1).end }, ...wall };
     }
-    const atStart = ctx.peek().start;
+    const at = ctx.peek().start;
     ctx.eatKeyword("at");
     const { pos, end } = parseAttachPos(ctx);
-    return { attach: { wall, pos, span: { start: onTok.start, end }, wallSpan, posSpan: { start: atStart, end } } };
+    return { pos, span: { start, end }, ...wall, posSpan: { start: at, end } };
+  };
+  const name = (): WallsPairRoom => {
+    const t = ctx.eatIdent();
+    return { id: t.value, span: { start: t.start, end: t.end } };
+  };
+  if (ctx.isKeyword("on")) {
+    const { start } = ctx.next();
+    const { id: wall, span } = name();
+    return { attach: { wall, ...position(start, isEdgeName(wall), span) } };
   }
   if (ctx.isKeyword("between")) {
     if (!between) {
@@ -265,23 +269,10 @@ export function parseAttachTarget(
         "A window is placed on one room's exterior edge (`window on <room>.<edge> [at …]`), not `between` two rooms",
       );
     }
-    const kw = ctx.next();
-    const room = (): WallsPairRoom => {
-      const t = ctx.eatIdent();
-      return { id: t.value, span: { start: t.start, end: t.end } };
-    };
-    const a = room();
+    const { start } = ctx.next();
+    const a = name();
     ctx.eatKeyword("and");
-    const b = room();
-    let pos: AttachPos = { kind: "default" };
-    let end = b.span.end;
-    let posSpan: Span | undefined;
-    if (ctx.isKeyword("at")) {
-      const atStart = ctx.next().start;
-      ({ pos, end } = parseAttachPos(ctx));
-      posSpan = { start: atStart, end };
-    }
-    return { between: { a, b, pos, span: { start: kw.start, end }, ...(posSpan ? { posSpan } : {}) } };
+    return { between: { a, b: name(), ...position(start, true) } };
   }
   ctx.eatKeyword("at");
   const start = ctx.peek().start;
@@ -676,22 +667,14 @@ export function resolveOpeningLead(
   what: string,
 ): { at: Point; host: WallSegment | null; relation?: OpeningRelation; corner?: WindowCorner } | undefined {
   if (!n.between && !n.attach) return undefined;
-  const rel: RelationCtx = {
-    widthSpan: refSpanOf(n, "width"),
-    grid: ctx.grid,
-    walls: ctx.walls,
-    snapPt: ctx.snapPt,
-    diag: ctx.diag,
-    rootDiag: ctx.rootDiag,
-    sameFile: ctx.sameFile,
-    sharedStatement: ctx.sharedStatement,
-    refusedDerivation: ctx.refusedDerivation,
-    evaluate: (e) => evaluateIn(ctx, e),
-    datums: ctx.datums,
-    imperial: ctx.imperial,
-    diagWithOpenings: ctx.diagWithOpenings,
-    leaf: n.doorKind ? { doorKind: n.doorKind, slide: n.slide } : undefined,
-  };
+  // Delegate reads to the resolve context, including members inherited by plugin
+  // wrappers. Keep this group's walls for advice deferred past the next group.
+  const rel: RelationCtx = Object.create(ctx, {
+    walls: { value: ctx.walls },
+    evaluate: { value: (e: Expr) => evaluateIn(ctx, e) },
+    widthSpan: { value: refSpanOf(n, "width") },
+    leaf: { value: n.doorKind ? { doorKind: n.doorKind, ...(n.slide ? { slide: n.slide } : {}) } : undefined },
+  });
   const none = { at: { x: 0, y: 0 }, host: null };
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
   const attach = n.attach!;
