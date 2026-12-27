@@ -2,7 +2,7 @@
 
 import type { ArcDirWord, ExprPoint, Point, WallArcNode, WallNode, WallRelationNode, WallsPairRoom } from "../ast.js";
 import type { Span } from "../diagnostics.js";
-import { recordWordSpan } from "../id-spans.js";
+import { recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { ARC_DIRS } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
@@ -18,7 +18,7 @@ import { PointInterner, wallBand } from "../geometry/band.js";
 import { DEFAULT_MATERIAL, hatchedWalls, hatchesUsed, isKnownMaterial, KNOWN_MATERIALS } from "../hatches.js";
 import { lowerWallSet } from "../wall-lowering.js";
 import { fmt3, MAX_ANGLE_DEG, outOfRangeDiagnostic } from "../num-format.js";
-import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
+import { noteSquare, noteThickness, parseSnapLength } from "../ir/silent-accepts.js";
 import { exprSpan } from "../expr.js";
 import { resolveWallRelation } from "../wall-relation.js";
 import { holdsSoil, soilBandNodes, soilBands } from "./wall-soil-band.js";
@@ -328,14 +328,15 @@ export const wall: ElementDef = {
     return pts;
   },
 
-  /** Its thickness and every arc radius: lengths the band's points do not carry as values. A
-   *  `retaining` wall adds its soil band's reach, 1.5 thicknesses, beyond each radius, but for a
-   *  demolished one, which draws no band. */
+  /** Check the outer radius even when a short arc keeps every point near the origin.
+   *  A retaining wall's soil already reaches farther, measured from the same centreline. */
   measures(resolved): number[] {
     const w = resolved as RWall;
     const out = [w.thickness];
-    for (const a of w.arcs ?? []) if (a) out.push(a.r);
-    if (holdsSoil(w)) for (const v of [...out]) out.push(v + 1.5 * w.thickness);
+    const soil = holdsSoil(w);
+    const reach = (soil ? 1.5 : 0.5) * Math.max(0, w.thickness);
+    if (soil) out.push(w.thickness + reach);
+    for (const a of w.arcs ?? []) if (a) out.push(a.r + reach);
     return out;
   },
 
@@ -421,44 +422,23 @@ function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx):
     const r = ctx.snap(rv) || rv;
     const arc = arcFromChord(a, b, r, spec.dir ?? "ccw", spec.major === true);
     if (!arc) {
-      // `half` is shown (the chord); `min` is what the fix writes: the smallest radius at
-      // the printed precision — or on the grid, when the plan snaps radii — that passes the
-      // SAME predicate once printed, re-parsed and snapped, so applying it always clears
-      // this error (rounding `half` to nearest used to fail about half the time).
-      // The fix also rewrites the end point as printed (`fmt3`), so the minimum is solved
-      // for THAT chord — the one the resolver will see after the fix — not the authored one
-      // (an expression end point can carry more than 3 decimals).
-      const chord = [n.points[k]!, n.points[k + 1]!];
-      const own = ownStatement(ctx, [spec.radius, ...chord.flatMap((p) => [p.x, p.y])]);
-      const half = minArcRadius(a, b);
-      const bFixed = ctx.snapPt({ x: Number(fmt3(b.x)), y: Number(fmt3(b.y)) });
-      const printed = (v: number): number => {
-        const p = Number(fmt3(v));
-        return ctx.snap(p) || p;
-      };
-      const min = half > 0 ? smallestSpanningRadius(a, bFixed, ctx.grid >= 0.001 ? ctx.grid : 0.001, printed) : 0;
+      const { problem, hint, min, span } = arcRadiusAdvice(a, b, r, spec, ctx);
+      const from = n.points[k]!;
+      const to = n.points[k + 1]!;
       ctx.diag({
         severity: "error",
-        message:
-          r > 0
-            ? `Wall "${id}" has an arc edge of radius ${fmt3(r)} spanning a ${fmt3(half * 2)} mm chord — no circle of that radius passes through both endpoints (the minimum is ${fmt3(min)})`
-            : `Wall "${id}" has an arc edge with a non-positive radius`,
+        message: `Wall "${id}" has an arc edge ${problem}`,
         code: "E_ARC_RADIUS",
         span: spec.span ?? n.span,
-        hints: [`The radius must be at least half the chord: ${fmt3(min)}.`],
-        ...(spec.span && min > 0 && own
+        hints: [hint],
+        ...(span && min && ownStatement(ctx, [spec.radius, from.x, from.y, to.x, to.y])
           ? {
               fixes: [
                 {
-                  title: `use the minimum radius ${fmt3(min)}`,
+                  title: `use the minimum radius ${min}`,
                   applicability: "machine-applicable" as const,
                   fixId: "arc-radius-min",
-                  edits: [
-                    {
-                      span: spec.span,
-                      newText: `arc (${fmt3(b.x)}, ${fmt3(b.y)}) radius ${fmt3(min)}${spec.dir ? ` ${spec.dir}` : ""}${spec.major ? " major" : ""}`,
-                    },
-                  ],
+                  edits: [{ span, newText: min }],
                 },
               ],
             }
@@ -470,6 +450,31 @@ function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx):
     any = true;
   }
   return any ? out : undefined;
+}
+
+/** The fix changes only the radius expression. Check the printed, re-snapped value
+ *  against the original resolved chord, including endpoints finer than 0.001 mm. */
+export function arcRadiusAdvice(a: Point, b: Point, r: number, spec: WallArcNode, ctx: ResolveCtx) {
+  const half = minArcRadius(a, b);
+  if (!(half > 0))
+    return {
+      problem: "with coincident endpoints",
+      hint: "Move one endpoint so the endpoints stay distinct after grid snapping.",
+    };
+  const printed = (v: number): number => {
+    const p = Number(fmt3(v));
+    return ctx.snap(p) || p;
+  };
+  const min = fmt3(smallestSpanningRadius(a, b, Math.max(ctx.grid, 0.001), printed));
+  return {
+    problem:
+      r > 0
+        ? `of radius ${fmt3(r)} spanning a ${fmt3(half * 2)} mm chord — no circle of that radius passes through both endpoints (the minimum is ${min})`
+        : "with a non-positive radius",
+    hint: `The radius must be at least half the chord: ${min}.`,
+    min,
+    span: wordSpanOf(spec.radius),
+  };
 }
 
 /**
@@ -486,7 +491,7 @@ export function readArcClause(ctx: ParseCtx, first: boolean): { to: ExprPoint; a
   const to = ctx.parsePoint();
   recordWordSpan(to, ctx.spanFrom(start));
   ctx.eatKeyword("radius");
-  const radius = ctx.parseExpr();
+  const radius = parseSnapLength(ctx);
   let dir: ArcDirWord | undefined;
   let major: boolean | undefined;
   // `cw|ccw` then `major`, each at most once, in the canonical order the
