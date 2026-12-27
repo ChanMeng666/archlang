@@ -22,8 +22,9 @@
  *
  * The rule judges the roof's own height at the head. A low storey cap alone never triggers it.
  * The warning prints the capped headroom from `under_roof` when available. If the slab leaves no clear
- * height (`slab-above-too-thick`), the fact omits the figure and the warning prints the uncapped height
- * to the roof surface. The warning uses hundredths of a millimetre ({@link heightWords}) or omits the
+ * height, the stair carries `clear_height_omitted: "slab-above-too-thick"` in place of `under_roof`.
+ * The warning still prints the uncapped height to the roof surface.
+ * The warning uses hundredths of a millimetre ({@link heightWords}) or omits the
  * number when rounding would hide the shortfall. The fact rounds to the nearest 0.001 mm.
  *
  * Under a roof with hips or a `roof polygon` (`src/analyze/stair-plain-roof.ts`, RM9.572) the same two findings are given in

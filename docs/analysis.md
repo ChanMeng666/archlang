@@ -1605,6 +1605,7 @@ unchanged. A storey with no stair reports `[]`.
 | `flights[]` | per flight, in climbing order: `treads`, and `risers`, one per tread plus one at its head onto the landing or the floor above |
 | `landings[]` | Each landing in climbing order (none on a straight stair). `risers` counts the risers across it, 0 on a level landing or n − 1 for `winders n`. The preceding flight's head riser steps onto the landing. Winders at the end of a stair count n risers, including the last step onto the floor above. Winder landings also give `winders` and `walking_line_going_mm`. `after_riser` counts risers from the foot of the climb to the landing or its first winder. Where `riser_mm` is present, `level_mm` adds that many unrounded risers to the storey's `heights.elevation`, then rounds to 0.001 mm. Otherwise `level_omitted` is `"no-height"` for an upward stair in a plan with no stated heights, or `"dir-down"` for every downward stop, even on the lowest storey. It is `"no-stop-above"` where `riser_omitted` is, and `"skips-storey"` on a stair that passes a storey which does not draw it: `riser_mm` is there, but not which storey the landing belongs to. |
 | `under_roof` | only on a stair that arrives on this storey under a roof with planes, its own storey's or [that of a storey below](#an-attic-under-a-lower-storeys-roof): the least clear height, to 0.001 mm, at its head (along the edge where its top step meets this floor, across the flight's width) and over its footprint, and `roof_level`, the storey the roof is written on (0 on a plan with no `level`); see below |
+| `clear_height_omitted` | `slab-above-too-thick` in place of `under_roof` when the stair arrives under a roof but the slab above prevents measurement |
 | `under_roof_omitted` | `roof-outline`, in place of `under_roof`: a roof with no planes (an eaves outline) keeps a lower storey's roof from the stair. `roof-not-carried`: a storey between the stair's and the roof's writes no `height`, so how far the roof is above this floor is not known |
 
 A stair arrives on a storey when the stop of its id on the nearest storey below is `dir up`, or, with none,
@@ -1614,8 +1615,10 @@ terms as one below, so a roof gives the same figure on whichever of the two stor
 the line where the roof meets this floor counts 0. Both the head and the flight are capped at the reported
 `clear_height`. Under another floor, if that figure is missing, the storey's written `height` sets the
 limit, including a height inherited from the plan. The 3000 mm default sets no limit. If the slab above
-leaves no clear height and the storey writes no `clear`, an otherwise measurable stair reads
-`under_roof: { "omitted": "slab-above-too-thick" }`.
+leaves no clear height and the storey writes no `clear`, an otherwise measurable stair has no
+`under_roof`. The stair itself carries `"clear_height_omitted": "slab-above-too-thick"`, the same
+reason as the storey's `heights.clear_height_omitted`. This key means there is a roof over the
+stair but the clear height cannot be measured.
 Under a roof that declares no lining above this floor the height is read to the
 roof's outer surface, so it is an upper limit: the keys are `head_at_most_mm` and `flight_at_most_mm`, with
 `unlined: true`, and the clear height is less by the roof's build-up. A declared lining gives `head_mm` and
