@@ -11,7 +11,7 @@ import type { PlanNode } from "./ast.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
 import { NULL_WORLD, type World } from "./world.js";
 import { type Diagnostic, capDiagnostics } from "./diagnostics.js";
-import { withoutTerrainMissOnError } from "./terrain.js";
+import { withoutTerrainMissOnError } from "./terrain-diagnostics.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 
