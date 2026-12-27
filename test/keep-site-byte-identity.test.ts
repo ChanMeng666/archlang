@@ -112,8 +112,10 @@ const BASELINE: [string, string][] = WHOLE.rows([
   ["test/keep-corpus/refused.arch", "5092101cc42915e4a5f5eca98dfafdad47c72dc9ee8836d1afa58838a40397ad"],
   ["test/keep-corpus/single-storey-stacked.arch", "910eb9dae07a03aabad774866090c9d3b50378ffb960a9e3ea5754fb6c391584"],
   // RM9.15: W_KEEP_VIOLATED suffix (was 4d32a4a3).
-  ["test/keep-corpus/widen-after.arch", "75608ba99e154135b68b0ee6bda110da8d5ca9b3404e590eb81c36339059376f"],
-  ["test/keep-corpus/widen-before.arch", "29730b42f2f59ba5c368c525ad7fcad66853fafdaa883b041c4a688d79d22f4e"],
+  // RM9.347: bed-head warning added (was 4d32a4a3).
+  ["test/keep-corpus/widen-after.arch", "1d2ca414c9f25482282ecb340bf5a00c231e010005e380246c8fb52ce79bb065"],
+  // RM9.347: bed-head warning added (was 29730b42).
+  ["test/keep-corpus/widen-before.arch", "18486306202e6c5b9e71122149e05517b38f30dc71b898ec48f123b6d3b3aab4"],
 ]);
 
 suite("keep site: a plan that writes none of the forms is unchanged", () => {

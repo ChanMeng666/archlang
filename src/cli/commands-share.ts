@@ -4,9 +4,10 @@
  * minting and the `--json` shape are `linkResult` (`link.ts`), shared with the MCP `link` tool.
  */
 
-import { compile, diagnosticToJson, makeVirtualWorld, type World } from "../index.js";
+import { compile, diagnosticToJson, inputTooLarge, makeVirtualWorld, type World } from "../index.js";
 import { type Args, baseDirOf, type CliIo, EXIT, emitJson, makeNodeWorld, withSource } from "./io.js";
 import { linkResult, PLAYGROUND_LIB_DIR, playgroundLibs } from "./link.js";
+import { SHARE_INFLATE_CAP_BYTES } from "./share-codec.web.mjs";
 
 /** `\r\n` and `\r` as `\n`: a module checked out with other line ends is the same module. */
 const lf = (s: string): string => s.replace(/\r\n?/g, "\n");
@@ -24,6 +25,13 @@ const lf = (s: string): string => s.replace(/\r\n?/g, "\n");
  */
 export function cmdLink(args: Args, io: CliIo): number {
   return withSource(io, args, (source, input) => {
+    const over = inputTooLarge(source, SHARE_INFLATE_CAP_BYTES, "share link source");
+    if (over) {
+      const error = `${over.message} bytes. Shorten the source before sharing it.`;
+      if (args.json) emitJson(io, { ok: false, error, diagnostics: [diagnosticToJson(source, over)] }, "arguments");
+      else io.stderr.write(`error: ${error}\n`);
+      return EXIT.USER;
+    }
     const libs = playgroundLibs();
     // An install without the library (a trimmed package) cannot say what the playground resolves.
     if (libs === null && !args.quiet)

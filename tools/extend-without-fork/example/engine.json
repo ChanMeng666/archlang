@@ -168,8 +168,8 @@
               "id": "w_bed",
               "kind": "window",
               "at": {
-                "x": 6750,
-                "y": 0
+                "x": 8500,
+                "y": 2000
               },
               "width": 1200,
               "sill": 900,
@@ -401,11 +401,11 @@
         {
           "id": "w_bed",
           "room": "bed",
-          "facing": "N",
+          "facing": "E",
           "width": 1200,
           "at": {
-            "x": 6750,
-            "y": 0
+            "x": 8500,
+            "y": 2000
           },
           "wall": "exterior",
           "sill": 900,

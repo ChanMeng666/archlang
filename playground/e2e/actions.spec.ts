@@ -59,6 +59,28 @@ async function payload(download: Download): Promise<Buffer> {
 }
 
 test.describe("header actions", () => {
+  test("Format distinguishes invalid syntax from an unsafe reprint without overwriting either", async ({ page }) => {
+    await gotoEdit(page);
+    const unsafe = [
+      'plan "P" {',
+      ...["r", "b", "show", "route", "ped"].map((id, i) => `room id=${id} at (${i * 2000},0) size 2000x3000`),
+      "keep equal width r b show",
+      "route ped",
+      "}",
+    ].join("\n");
+    for (const [src, message] of [
+      ['plan "Oops" {', "Fix the syntax errors before formatting."],
+      [unsafe, "Formatting would change how the plan is read. The source was left unchanged."],
+    ] as const) {
+      await setEditorSource(page, src);
+      const status = await watchStatus(page);
+      await openMore(page);
+      await page.locator("#formatSrc").click();
+      await status.expectFlash(message);
+      expect(await page.locator(".cm-content .cm-line").allTextContents()).toEqual(src.split("\n"));
+    }
+  });
+
   test("Format rewrites the source to canonical style", async ({ page }) => {
     await gotoEdit(page);
     await setEditorSource(page, UNFORMATTED);

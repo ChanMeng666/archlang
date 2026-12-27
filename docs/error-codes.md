@@ -5,19 +5,20 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**196 errors** · **140 warnings**
+**197 errors** · **142 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
 
 - **correctness** (5): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
-- **suspicious** (74): very likely a mistake, though a deliberate plan can look like this.
+- **suspicious** (75): very likely a mistake, though a deliberate plan can look like this.
 - **style** (7): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
 
 | Code | Severity | Summary |
 | --- | --- | --- |
 | [`E_ACC_PLACEMENT`](#e_acc_placement) | error | `accTitle`/`accDescr` used outside the plan level. |
+| [`E_ARC_DOORWAY_WIDTH`](#e_arc_doorway_width) | error | The doorway is too wide for the curved wall. |
 | [`E_ARC_RADIUS`](#e_arc_radius) | error | Arc radius too small for its chord. |
 | [`E_ARGCOUNT`](#e_argcount) | error | Component called with the wrong number of arguments. |
 | [`E_ARITY`](#e_arity) | error | Built-in function called with the wrong number of arguments. |
@@ -112,7 +113,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`E_LEVEL_NEST`](#e_level_nest) | error | `level` used inside a block or component. |
 | [`E_LOCKED_ELEMENT_CHANGED`](#e_locked_element_changed) | error | An element `archlang impact --lock` names changed between the two versions. |
 | [`E_LOCK_UNNAMED`](#e_lock_unnamed) | error | `archlang impact --lock` names an element whose id was not written, or no element at all. |
-| [`E_NON_FINITE`](#e_non_finite) | error | A number is too large to be finite. |
+| [`E_NON_FINITE`](#e_non_finite) | error | A number is outside the finite range or a paper scale is unusable. |
 | [`E_NUMBER_EXPONENT`](#e_number_exponent) | error | A number is written with an exponent. |
 | [`E_OPENING_ABOVE_WALL`](#e_opening_above_wall) | error | An opening's head is above the wall it is cut in. |
 | [`E_OPENING_DATUM`](#e_opening_datum) | error | An opening's position names no datum that applies to its run. |
@@ -221,10 +222,11 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_BALCONY_NO_DOOR`](#w_balcony_no_door) | warning | A balcony with no way onto it. |
 | [`W_BATH_VIA_BEDROOM`](#w_bath_via_bedroom) | warning | Bathroom is reachable only through a bedroom. |
 | [`W_BEDROOM_NO_WINDOW`](#w_bedroom_no_window) | warning | Bedroom has no window. |
+| [`W_BED_HEAD_AT_WINDOW`](#w_bed_head_at_window) | warning | The head of a bed is against a window. |
 | [`W_BED_UNDERSIZED`](#w_bed_undersized) | warning | A bed is drawn smaller than the smallest standard bed. |
 | [`W_BOUNDARY_NO_WALL`](#w_boundary_no_wall) | warning | Two rooms meet with no wall between them. |
 | [`W_CIRCUITOUS_PATH`](#w_circuitous_path) | warning | A room is reached by a very roundabout path. |
-| [`W_CJK_FONT_MISSING`](#w_cjk_font_missing) | warning | PDF/PNG text has CJK characters, but the optional CJK font package is not installed. |
+| [`W_CJK_FONT_MISSING`](#w_cjk_font_missing) | warning | PDF or PNG text needs glyphs from the missing optional CJK font package. |
 | [`W_CLEAR_HEIGHT_MISMATCH`](#w_clear_height_mismatch) | warning | A storey's written clear height disagrees with the one its heights give. |
 | [`W_CONNECTOR_AMBIGUOUS`](#w_connector_ambiguous) | warning | A door or cased opening does not join two rooms cleanly. |
 | [`W_CORRIDOR_DRAWN_INSIDE`](#w_corridor_drawn_inside) | warning | The only way in reads as the balcony: a corridor, hall or entry with no door out opens only into the dwelling. |
@@ -266,7 +268,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_GARAGE_OPENING_UNDERSIZED`](#w_garage_opening_undersized) | warning | A garage's vehicle door is too narrow to drive a car through. |
 | [`W_GARAGE_TOO_NARROW`](#w_garage_too_narrow) | warning | A garage is too narrow, or too shallow, to park in. |
 | [`W_GLYPH_UNSUPPORTED`](#w_glyph_unsupported) | warning | PDF/PNG text has characters no embedded font can draw. |
-| [`W_GRID_SNAPPED`](#w_grid_snapped) | warning | `grid` moved a written size, or the position of a door or a window. |
+| [`W_GRID_SNAPPED`](#w_grid_snapped) | warning | The grid rounded a dimension, a polygon room vertex or a door or window coordinate. |
 | [`W_HABITABLE_NO_WINDOW`](#w_habitable_no_window) | warning | A living room, dining room or kitchen has no window. |
 | [`W_HATCH_SCALE`](#w_hatch_scale) | warning | Hatch scale must be positive; using 1. |
 | [`W_HEADROOM_NOT_DRAWN`](#w_headroom_not_drawn) | warning | A room is missing some or all of its headroom lines, or a line is drawn without its label. |
@@ -276,6 +278,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_IMPORT_DROPPED`](#w_import_dropped) | warning | Part of an imported plan has no ArchLang form and was left out. |
 | [`W_IMPORT_EMPTY_FILE`](#w_import_empty_file) | warning | Whole-file import binds an empty component. |
 | [`W_IMPORT_SECTION`](#w_import_section) | warning | A module imported whole has a section mark that is left out. |
+| [`W_JSON_IGNORED_FIELD`](#w_json_ignored_field) | warning | A recognized Plan JSON field has no effect on this row. |
 | [`W_JSON_RENAMED_ID`](#w_json_renamed_id) | warning | Plan JSON declares one id on more than one row; each row but one was renamed. |
 | [`W_JSON_SWING_CONFLICT`](#w_json_swing_conflict) | warning | Plan JSON door has a `swing` that its `swing_building` contradicts; `swing_building` is drawn. |
 | [`W_JSON_UNKNOWN_KEY`](#w_json_unknown_key) | warning | Plan JSON has a key the format does not have; it was ignored. |
@@ -371,6 +374,26 @@ component c() { accDescr "x" }   # error: only allowed at plan level
 ```arch static
 component c() { }
 accDescr "x"   # fixed: at plan level, beside units
+```
+
+## E_ARC_DOORWAY_WIDTH
+
+*error* — The doorway is too wide for the curved wall.
+
+**Cause.** Parallel jambs need to cross the narrow face of the wall.
+
+**Fix.** Reduce the width below twice the wall radius minus the wall thickness.
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) arc (2000,0) radius 1000 cw }
+door on w at 50% width 1800
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) arc (2000,0) radius 1000 cw }
+door on w at 50% width 1700
 ```
 
 ## E_ARC_RADIUS
@@ -830,9 +853,9 @@ door at (0,0) width 900   # fixed: a positive width
 
 *error* — A dotted name cannot be declared.
 
-**Cause.** A dotted name like `west.main` addresses an element INSIDE a `place`d instance. The namespace belongs to the `place`, so a dotted name is only ever a reference — it can never be declared with `id=`, `let`, `as`, or `for`.
+**Cause.** A dotted name like `west.main` refers to an element in a placed instance. Declarations with `id=`, `let`, `as`, `for` or `zone` and component and function parameters need plain names.
 
-**Fix.** Declare the short name and address it from outside as `<instance>.<name>`.
+**Fix.** Use a plain name. The parser suggests `main` for `west.main` and `axis_3` for `axis.3`.
 
 ```arch static
 room id=main at (0,0) size 3000x3000   # then, in the plan: furniture bed in west.main centered
@@ -1423,9 +1446,9 @@ let x = a[min(5, len(a) - 1)]   # fixed: clamped against len(a)
 
 *error* — The source is larger than this host accepts.
 
-**Cause.** An MCP server refuses a source above its byte cap before parsing it: the hosted one because each request has a CPU ceiling, the stdio one (4 MiB) because the syntax tree of a much larger text takes over a gigabyte of memory. `compile()` itself has no size cap: its budgets are counts, and every input it is given returns a diagnostic.
+**Cause.** An MCP server refuses a source above its byte cap before parsing it: the hosted one because each request has a CPU ceiling, the stdio one (4 MiB) because the syntax tree of a much larger text takes over a gigabyte of memory. The CLI and MCP `link` commands also enforce the Playground limit of 1 MiB (1,048,576 UTF-8 bytes before compression). Above that limit the CLI exits 2 without a link. Local CLI `compile` has no source byte limit. Its work and drawing budgets still apply.
 
-**Fix.** Compile it with the command line, which has no cap: `npx -y @chanmeng666/archlang compile plan.arch`. The stdio MCP server `npx -y @chanmeng666/archlang-mcp` takes up to 4 MiB. Or send a smaller plan.
+**Fix.** For `link`, shorten the UTF-8 source to 1 MiB or less before compression. To compile locally without a source byte limit, run `npx -y @chanmeng666/archlang compile plan.arch`. The stdio MCP server `npx -y @chanmeng666/archlang-mcp` accepts up to 4 MiB for `compile`.
 
 ```arch static
 tools/call compile { source: <more bytes than the host's cap> }   # error on an MCP server, before any compile work
@@ -2001,11 +2024,11 @@ window on s at 1200 width 1200   # assigned window_1: archlang impact new.arch -
 
 ## E_NON_FINITE
 
-*error* — A number is too large to be finite.
+*error* — A number is outside the finite range or a paper scale is unusable.
 
-**Cause.** A numeric literal, the result of an arithmetic operation (`+ - * / %`), or a quantity the resolver derives from finite dimensions (an element's extent, a room's area, the plan's total area) is beyond what a floating-point number can hold, so it would be infinite. The check is per operation: an overflowing intermediate is refused even if a later `min()` would have clamped it. A literal or arithmetic result is replaced by 0 so the rest of the plan still resolves and reports; an element whose derived quantity overflows is diagnosed at its element and dropped from the plan, so nothing downstream measures it.
+**Cause.** A numeric literal, the result of an arithmetic operation (`+ - * / %`), or a quantity the resolver derives from finite dimensions (an element's extent, a room's area, the plan's total area) is beyond what a floating-point number can hold, so it would be infinite. The check is per operation: an overflowing intermediate is refused even if a later `min()` would have clamped it. A literal or arithmetic result is replaced by 0 so the rest of the plan still resolves and reports; an element whose derived quantity overflows is diagnosed at its element and dropped from the plan, so nothing downstream measures it. On a `paper` plan, both terms of `scale` and their quotient must be positive and finite. A zero term or a scale that makes the physical width or height of any page non-finite stops the drawing at `scale`.
 
-**Fix.** Use a realistic dimension. A plan is measured in millimetres, and a value above about 1e300 is never a building.
+**Fix.** Use realistic dimensions in millimetres. For a paper drawing, give a positive ratio such as `scale 1:100` or omit `scale` to let the drawing fit automatically.
 
 ```arch static
 let k = 1000000000000000000000000000000000000000000000000000000000000
@@ -2453,9 +2476,9 @@ component r(n) { r(n) }   # error: never terminates
 
 *error* — Name already defined in this scope.
 
-**Cause.** A `let` re-declares a name already bound in the same scope.
+**Cause.** A `let` repeats a binding in the same scope, or a component or function repeats a parameter name other than `_`.
 
-**Fix.** Rename one binding, or use `NAME = …` to reassign instead of redeclaring.
+**Fix.** Rename the duplicate parameter or binding. To update a binding, use `NAME = …`.
 
 ```arch static
 let x = 1
@@ -4102,6 +4125,30 @@ room at (0,0) size 3000x4000 label "Bedroom"
 window on w at 1500 width 1200   # fixed: a window on its wall
 ```
 
+## W_BED_HEAD_AT_WINDOW
+
+*warning* — The head of a bed is against a window.
+
+**Category.** suspicious
+
+**Cause.** The headboard of a `bed` or `double_bed` runs along a window opening on an exterior wall. The head is the pillow edge after turning the symbol. It must lie within 30 mm of the wall face and overlap the opening by more than 100 mm. ArchLang sets this allowance and the default sill threshold (`bedHeadSillMm`, 1500 mm). At or above the threshold the check is silent. An omitted `sill` means 900 mm.
+
+**Fix.** Move the bed so the whole headboard rests against solid wall.
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (5000,0) }
+window at (2000,0) width 1200 wall w sill 900
+furniture bed at (1500,100) size 1000x2000
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (5000,0) }
+window at (2000,0) width 1200 wall w sill 900
+furniture bed at (3000,100) size 1000x2000
+```
+
 ## W_BED_UNDERSIZED
 
 *warning* — A bed is drawn smaller than the smallest standard bed.
@@ -4165,9 +4212,9 @@ room id=bed at (0,0) size 3000x3000 label "Bed"   # only door is on the far side
 
 ## W_CJK_FONT_MISSING
 
-*warning* — PDF/PNG text has CJK characters, but the optional CJK font package is not installed.
+*warning* — PDF or PNG text needs glyphs from the missing optional CJK font package.
 
-**Cause.** PDF and PNG draw text with an embedded font so the output does not depend on the host. The bundled Roboto has no Chinese, Japanese or Korean glyphs; those come from the optional `@chanmeng666/archlang-font-cjk` package, which npm installs by default but which is absent here (e.g. `--omit=optional`). The file still renders; the CJK characters come out as empty boxes.
+**Cause.** The bundled Roboto font lacks these glyphs. The optional `@chanmeng666/archlang-font-cjk` subset includes Chinese, Japanese and Korean characters and symbols such as →. npm normally installs it unless optional dependencies are omitted. Without it, the affected characters appear as empty boxes. A character outside both fonts, such as 𠮷, gets `W_GLYPH_UNSUPPORTED` instead.
 
 **Fix.** Install the font package (`npm install @chanmeng666/archlang-font-cjk`), or render to SVG, which uses the viewer's fonts.
 
@@ -4492,7 +4539,7 @@ door at (0,0) width 800 wall exterior   # fixed: 800 mm
 
 **Category.** suspicious
 
-**Cause.** The nib of wall between a door's jamb and the corner its host wall turns at is shorter, along the run, than the wall is thick across it. The run is the door's whole straight run, so a redundant in-line vertex, or a joint where another wall of the same thickness carries the line on, does not hide the corner beyond it. **The drawing is correct** — the nib IS drawn, and mitred into the neighbouring run — so this is a fact about the plan, not a rendering fault; it was first mis-diagnosed as one during the v1.30 joinery review before it was measured. At page scale such a sliver stops reading as wall continuing to the corner and reads as a chamfer on the corner, and its returned face has nowhere to carry the frame and architrave a jamb is fixed to. The warning states the nib required, the nib measured, and the shortfall. **The threshold is the wall's own thickness** (× `minCornerNibRatio` in the lint ruleset, default 1.0): it is the only length in the drawing intrinsic to the wall being measured, so the rule needs no new absolute constant and scales by itself — a 100 mm partition asks for 100 mm, a 400 mm shell for 400 — and it is the dimension the defect is about. Unlike `W_POCKET_RUN` the threshold is one-limbed, because both sides of the comparison belong to the same wall and there is no narrow-door pathology to guard against. **What counts as a corner:** the host segment's run must END at that point and the wall must go somewhere else from it, so a wall's free end, a redundant collinear vertex, a partition teeing into a wall that carries straight past it, and a TANGENT arc/straight hand-over are all excluded — nothing is mitred at any of them. **On a curve the nib is an arc length, not a chord**, measured at the wall's centreline radius from the radial jambs, in closed form (nothing tessellates, so the number cannot move with a facet count). Kind-independent: a jamb is a jamb whether the leaf swings, slides, folds or parks overhead. Scoped to doors deliberately — a window nib is a different detail with no frame to hang.
+**Cause.** The nib of wall between a door's jamb and the corner its host wall turns at is shorter, along the run, than the wall is thick across it. The run is the door's whole straight run, so a redundant in-line vertex, or a joint where another wall of the same thickness carries the line on, does not hide the corner beyond it. **The drawing is correct** — the nib IS drawn, and mitred into the neighbouring run — so this is a fact about the plan, not a rendering fault; it was first mis-diagnosed as one during the v1.30 joinery review before it was measured. At page scale such a sliver stops reading as wall continuing to the corner and reads as a chamfer on the corner, and its returned face has nowhere to carry the frame and architrave a jamb is fixed to. The warning states the nib required, the nib measured, and the shortfall. **The threshold is the wall's own thickness** (× `minCornerNibRatio` in the lint ruleset, default 1.0): it is the only length in the drawing intrinsic to the wall being measured, so the rule needs no new absolute constant and scales by itself — a 100 mm partition asks for 100 mm, a 400 mm shell for 400 — and it is the dimension the defect is about. Unlike `W_POCKET_RUN` the threshold is one-limbed, because both sides of the comparison belong to the same wall and there is no narrow-door pathology to guard against. **What counts as a corner:** the host segment's run must END at that point and the wall must go somewhere else from it, so a wall's free end, a redundant collinear vertex, a partition teeing into a wall that carries straight past it, and a TANGENT arc/straight hand-over are all excluded — nothing is mitred at any of them. **On a curve the nib is an arc length, not a chord**, measured from the parallel jamb at the wall's narrow face, in closed form (nothing tessellates, so the number cannot move with a facet count). Kind-independent: a jamb is a jamb whether the leaf swings, slides, folds or parks overhead. Scoped to doors deliberately — a window nib is a different detail with no frame to hang.
 
 **Fix.** Move the door further from the corner by the shortfall the warning quotes (`on <wall> at <pos>` measures along the run, so the position is the one number to change), or lengthen the wall past the door so the corner moves away from the jamb instead. There is no machine-applicable fix: every remedy rewrites a number the author chose. Narrowing the leaf would also close the gap and is deliberately NOT offered — rewriting the width you asked for to satisfy a checker is the constraint-laundering pattern this project rules out, and it heads toward `W_DOOR_CLEARANCE`.
 
@@ -5107,9 +5154,9 @@ room at (0,0) size 4000x3000 label "ห้องครัว"   # -f pdf / -f pn
 
 ## W_GRID_SNAPPED
 
-*warning* — `grid` moved a written size, or the position of a door or a window.
+*warning* — The grid rounded a dimension, a polygon room vertex or a door or window coordinate.
 
-**Cause.** `grid <g>` rounds a written value to a multiple of `g` (under `grid 100`, `size 2750x7000` is drawn 2800 deep). Reported for a rectangle room or furniture `size`, a wall thickness (`walls from rooms` too) and the `at (x,y)` of a door or a window, with the value as written and as drawn. The snapping is unchanged. Informational: `validate` ranks it last for `next` (tier `info`).
+**Cause.** Under `grid 100`, a room written as `size 2750x7000` measures 2800 by 7000 mm. The warning covers rectangular room sizes (including the centreline size from `clear`), furniture sizes, `wall` thickness, the `exterior` and `partition` defaults in `walls from rooms`, circular room radii, polygon room vertices, and door and window widths and explicit `at (x,y)` coordinates. For each polygon room it lists up to three changed vertices and gives the total if more changed. Computed door and window centres are outside this check. The grid can also round values silently, including wall points, room and furniture `at` positions, circle centres, arc radii, `between … thickness` and `open between … width` in `walls from rooms`, sizes of columns, stairs, elevators, voids and outdoor elements, and `width` and `at (x,y)` on a plain `opening`. `validate` ranks this warning last for `next` (tier `info`).
 
 **Fix.** Write a multiple of the grid, or set a finer `grid`.
 
@@ -5277,7 +5324,7 @@ archlang import --from openplan3d plan.json   # warning: 3 textAnnotations not i
 
 *warning* — Whole-file import binds an empty component.
 
-**Cause.** `import "<file>" as <name>` turns a module's TOP-LEVEL drawable statements into one component, but that module's plan body has none (it may only declare `component`s, or only `level` blocks — a storey is a page, so levels are dropped).
+**Cause.** `import "<file>" as <name>` turns a module's drawable top-level statements into one component. This module has none. A `let` binding, a `set` rule or a `component` declaration draws nothing on its own. The import leaves out `level` blocks because each storey needs its own page.
 
 **Fix.** Draw in the module's plan body, or import one of its named components with `import "<file>": <name>`.
 
@@ -5302,6 +5349,24 @@ import "wing.arch" as wing   # warning when wing.arch writes section A
 ```arch static
 import "wing.arch" as wing
 section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its own section A
+```
+
+## W_JSON_IGNORED_FIELD
+
+*warning* — A recognized Plan JSON field has no effect on this row.
+
+**Cause.** The field has the right type, but the drawing does not use it. A single furniture dimension cannot set a size. A window or cased opening does not use door fields. A placement or facing target can determine a fixture's turn. A zero scale on paper leaves the sheet to fit automatically. Each warning names the first JSON path for that reason and counts further occurrences.
+
+**Fix.** Remove the field at the reported path or follow the message to make it apply. For example, supply both furniture dimensions to override the catalogue size.
+
+```arch static
+{ "furniture": [ { "category": "bed", "x": 0, "y": 0, "width": 1200 } ] }   # warning at /furniture/0/width: missing height
+```
+
+**Fixed.**
+
+```arch static
+{ "furniture": [ { "category": "bed", "x": 0, "y": 0, "width": 1200, "height": 2000 } ] }
 ```
 
 ## W_JSON_RENAMED_ID

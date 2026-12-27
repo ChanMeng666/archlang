@@ -83,6 +83,37 @@ describe("spans count UTF-16 code units", () => {
   });
 });
 
+describe("unterminated strings stop at the token end (RM9.635)", () => {
+  it.each(['"', '"文字🏠', '"\\', '"escaped\\"'])("at EOF or before an empty last line: %s", (token) => {
+    const prefix = 'plan "🏠" { room at (0,0) size 1 x ';
+    for (const newline of ["", "\n"]) {
+      const src = prefix + token + newline;
+      const ds = compile(src).diagnostics;
+      // An escaped newline is part of the token. A plain newline ends it.
+      const literal = { start: prefix.length, end: token.endsWith("\\") ? src.length : prefix.length + token.length };
+      expect(only(ds, "E_TYPE").span).toEqual(literal);
+      expect(ds.filter((d) => d.code === "E_PARSE").map((d) => d.span)).toEqual([
+        literal,
+        { start: src.length, end: src.length },
+      ]);
+    }
+  });
+
+  it("a final backslash in a binding consumes no character past EOF", () => {
+    const src = 'plan "P" { let x = "\\';
+    const ds = compile(src).diagnostics;
+    expect(ds.filter((d) => d.code === "E_PARSE").map((d) => d.span)).toEqual([
+      { start: 19, end: 21 },
+      { start: 21, end: 21 },
+    ]);
+  });
+
+  it("a complete literal still includes both quotes", () => {
+    const src = 'plan "p" { room at (0,0) size 1 x "x" }';
+    expect(text(src, only(compile(src).diagnostics, "E_TYPE").span!)).toBe('"x"');
+  });
+});
+
 describe("the pages say so", () => {
   const read = (p: string): string =>
     readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");

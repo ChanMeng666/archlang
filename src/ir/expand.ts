@@ -29,7 +29,7 @@ import { scopeTrace } from "../scope-trace.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeFrame } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
-import type { Env, EnvFallback, Expr, Value } from "../expr.js";
+import type { Env, EnvFallback, EvalReport, Expr, Value } from "../expr.js";
 import { idSpanOf, noteReached, recordIdSpan } from "../id-spans.js";
 import {
   asBool,
@@ -47,6 +47,7 @@ import {
   exprSpan,
   firstOverflow,
   leaveStack,
+  noteAliasSlot,
   POISON,
   resetOverflowReports,
   setEnvFallback,
@@ -485,11 +486,11 @@ function expandScopeFrame(
 ): Entry[] {
   // Every diagnostic raised while expanding THIS body inherits the body's provenance:
   // which file its spans are measured in, and which placed instance it belongs to.
-  const diag = (d: Diagnostic) => {
+  const diag: EvalReport = (d, bodyFile) => {
     // A diagnostic is retained work: charged to the step budget, so a loop raising one per
     // iteration is stopped before its reports fill memory (`DIAGNOSTIC_STEPS`).
     chargeSteps(DIAGNOSTIC_STEPS);
-    diagnostics.push(stampProvenance(d, ectx.frame, ectx.file));
+    diagnostics.push(stampProvenance(d, ectx.frame, bodyFile === null ? undefined : (bodyFile ?? ectx.file)));
   };
   const out: Entry[] = [];
   const trace = scopeTrace();
@@ -541,8 +542,14 @@ function expandScopeFrame(
           break;
         }
         const v = evalIn(stmt.value);
-        // A function may call itself: add it to its own closure for recursion.
-        if (v.t === "fn") v.closure.set(stmt.name, v);
+        // Only a definition binds its own name for recursion. An alias shares the original
+        // function object, including the names and source captured at its definition.
+        if (v.t === "fn") {
+          if (stmt.value.t === "fnlit") {
+            v.file = ectx.file ?? null;
+            v.closure.set(stmt.name, v);
+          } else noteAliasSlot(v, stmt.name);
+        }
         scope.vars.set(stmt.name, v);
         trace?.bind(scope, stmt.name, v, stmt.value, stmt, scope, ectx.file, ectx.alias);
         break;
@@ -827,11 +834,11 @@ function expandScopeFrame(
  * report stands, and the keep is dropped rather than measured against the substitute value the
  * evaluator returns (ADR 0033).
  */
-export function keepValueOf(e: Expr, env: () => Env, diag: (d: Diagnostic) => void): number | undefined {
+export function keepValueOf(e: Expr, env: () => Env, diag: EvalReport): number | undefined {
   let raised = false;
-  const report = (d: Diagnostic): void => {
+  const report: EvalReport = (d, bodyFile) => {
     raised = true;
-    diag(d);
+    diag(d, bodyFile);
   };
   const x = evalExpr(e, env(), report);
   const v = asNum(x, report, exprSpan(e));

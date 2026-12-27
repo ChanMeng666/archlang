@@ -320,3 +320,161 @@ describe("fmt prints `north` only where the source wrote it (RM1.2d)", () => {
     expect(formatPlan({ ...ast!, bodyStart: 0 }, "")).toContain("\n  north up\n");
   });
 });
+
+it("prints the default grade before a trailing comment when a setting moves (RM9.632)", () => {
+  const src = `plan "P" {
+    component soft() {}
+    room id=r at (0,0) size 2000x3000
+    keep fixed r.left at 0 # hold
+    north up
+    # still a call
+    soft()
+  }`;
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toContain("at 0 hard  # hold\n  # still a call\n  soft()");
+  expect(formatChecked(once.formatted)).toEqual(once);
+  expect(compile(src).svg).not.toBe("");
+  expect(compile(once.formatted).svg).toBe(compile(src).svg);
+});
+
+describe("blank lines beside standalone comments (RM9.632 B1)", () => {
+  const room = "room id=r at (0,0) size 2000x3000";
+  const printed = "room id=r at (0, 0) size 2000x3000";
+  const check = (src: string, expected: string[]) => {
+    const once = formatChecked(src);
+    expect(once.parsed).toBe(true);
+    expect(once.formatted).toBe(expected.join("\n") + "\n");
+    expect(formatChecked(once.formatted)).toEqual(once);
+    const svg = compile(src).svg;
+    expect(svg).not.toBe("");
+    expect(compile(once.formatted).svg).toBe(svg);
+  };
+
+  it.each(["\n", "\r\n"])("keeps one blank in header, leading and footer gaps with %j", (newline) => {
+    check(
+      [
+        "# file",
+        "",
+        "  ",
+        "# doc",
+        "\t",
+        'plan "P" {',
+        "# group",
+        "north up",
+        "",
+        "  ",
+        "# room",
+        "",
+        room + " # tail",
+        "",
+        "# one",
+        "",
+        "\t",
+        "# two",
+        "}",
+      ].join(newline),
+      [
+        "# file",
+        "",
+        "# doc",
+        "",
+        'plan "P" {',
+        "  units mm",
+        "  north up",
+        "",
+        "  # group",
+        "",
+        "  # room",
+        "",
+        `  ${printed}  # tail`,
+        "",
+        "  # one",
+        "",
+        "  # two",
+        "}",
+      ],
+    );
+  });
+
+  it("keeps the gap across a setting hoisted away from the following statement", () => {
+    check(['plan "P" {', "# before", "", "north up", room, "}"].join("\n"), [
+      'plan "P" {',
+      "  units mm",
+      "  north up",
+      "",
+      "  # before",
+      "",
+      `  ${printed}`,
+      "}",
+    ]);
+  });
+
+  it("keeps gaps after a block's first comment and a comment within a multiline statement", () => {
+    check(
+      [
+        'plan "P" {',
+        "zone west {",
+        "# block",
+        "",
+        "",
+        "room id=r at (0,0)",
+        "# middle",
+        "",
+        "size 2000x3000",
+        "column at (200,300) size 200x200",
+        "}",
+        "}",
+      ].join("\n"),
+      [
+        'plan "P" {',
+        "  units mm",
+        "",
+        "  zone west {",
+        "    # block",
+        "",
+        `    ${printed}`,
+        "    # middle",
+        "",
+        "    column at (200, 300) size 200x200",
+        "  }",
+        "}",
+      ],
+    );
+  });
+
+  it("leaves title and axes row spacing alone", () => {
+    check(
+      [
+        'plan "P" {',
+        "title {",
+        "# project",
+        "",
+        'project "Hi"',
+        "}",
+        "axes {",
+        "# top",
+        "",
+        "x at 0",
+        "}",
+        room,
+        "}",
+      ].join("\n"),
+      [
+        'plan "P" {',
+        "  units mm",
+        "",
+        "  title {",
+        "    # project",
+        '    project "Hi"',
+        "  }",
+        "  axes {",
+        "    # top",
+        "    x at 0",
+        "  }",
+        `  ${printed}`,
+        "}",
+      ],
+    );
+  });
+});

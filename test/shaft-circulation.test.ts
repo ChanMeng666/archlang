@@ -935,3 +935,33 @@ describe("a stair's written `width` is the width the walk arrives at, and the cl
     });
   }
 });
+
+describe("exact shaft boundaries (RM9.645)", () => {
+  it.each(["stair", "escalator"])("accepts exactly half the %s and equal lift coordinates", (kind) => {
+    for (const [offset, sign] of [
+      [0, 1],
+      [10000000, 1],
+      [0, -1],
+    ] as const) {
+      const at = (x: number) => offset + sign * x;
+      for (const delta of [-0.001, 0, 0.001]) {
+        // Integer tenths: 6456 - 2226 = 4230, half of 8460. Move a micron each way.
+        const src = `plan "Shafts" {
+  level -1 {
+    elevator id=e at (${offset} + ${sign} * (100.1 + 200.2),0) size 1000x1000
+    ${kind} id=s at (${at(222.6)},2000) size 846x3000 dir up
+  }
+  level 1 {
+    elevator id=e at (${at(300.3 + delta)},0) size 1000x1000
+    ${kind} id=s at (${at(645.6 + delta)},2000) size 846x3000 dir down
+  }
+}`;
+        expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+        const hits = lint(src).filter((d) => d.code === "W_SHAFT_FOOTPRINT_MISMATCH");
+        expect(hits.map((d) => d.message.split(" ")[1])).toEqual(
+          delta === 0 ? [] : delta < 0 ? ["elevator"] : ["elevator", kind],
+        );
+      }
+    }
+  });
+});

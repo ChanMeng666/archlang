@@ -184,6 +184,18 @@ describe("the primary reporting unit", () => {
     expect(misses(input)).toMatchObject([{ level: 3, span: { start: input.lastIndexOf(note) } }]);
   });
 
+  it("marks the bed in the window rule and reports a miss after moving it clear", () => {
+    const src = readFileSync("test/defect-corpus/clearances/bed-head-at-window.arch", "utf8").replace(
+      "furniture bed",
+      'expect W_BED_HEAD_AT_WINDOW reason "layout" furniture bed',
+    );
+    expect(compile(src).errors).toEqual([]);
+    expect(matches(src)).toMatchObject([{ code: "W_BED_HEAD_AT_WINDOW" }]);
+    const clear = src.replace("1500,100", "400,100");
+    expect(compile(clear).errors).toEqual([]);
+    expect(misses(clear)).toMatchObject([{ message: expect.stringContaining("W_BED_HEAD_AT_WINDOW") }]);
+  });
+
   it("leaves a miss after closing an exterior ring and respects the default area threshold", () => {
     const open = plan(`expect W_EXTERIOR_RING_OPEN reason "access"
       wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) (0,1000) }
@@ -270,7 +282,7 @@ describe("the primary reporting unit", () => {
     const note = 'expect W_LEAF_ACROSS_DOORWAY reason "pair"';
     const front = "door id=d_front";
     const bed = "door id=d_bed";
-    const reversed = source.replace(/(  door id=d_front[^\n]*)\n(  door id=d_bed[^\n]*)/, "$2\n$1");
+    const reversed = source.replace(/( {2}door id=d_front[^\n]*)\n( {2}door id=d_bed[^\n]*)/, "$2\n$1");
     expect(reversed.indexOf(bed)).toBeLessThan(reversed.indexOf(front));
     for (const pair of [source, reversed]) {
       const before = pair.replace(bed, `${note} ${bed}`);
@@ -376,12 +388,30 @@ describe("any built-in ruleset, one pass each", () => {
   const walkCodes = ["W_PATH_TOO_NARROW", "W_CIRCUITOUS_PATH"];
 
   it("charges navigation cells across rules, levels and profiles", () => {
-    const cells = 500 * 500; // 50 m square at the 100 mm grid pitch
-    const source = walks(50000, [...walkCodes, ...walkCodes]);
-    // Four reported grids are independent. Dispatch also takes steps, so
-    // fewer than twenty more grids fit in the shared probe allowance.
-    const additional = lintWork(source).navCells - 4 * cells;
-    expect(additional).toBe((Math.ceil(MAX_EVAL_STEPS / cells) - 1) * cells);
+    const cells = 100 * 100;
+    const floors = [...walkCodes, ...walkCodes];
+    const rule = LINT_RULES.find((r) => r.codes.includes(walkCodes[0]!))!;
+    const original = rule.check;
+    let visits = 0;
+    const spy = vi.spyOn(rule, "check").mockImplementation((ctx) => {
+      // The reported pass visits each floor first. Prepay a fixed share of the
+      // first probe's allowance so small real grids reach the same boundary.
+      if (++visits === floors.length + 1) {
+        const budget = ctx.building.planSteps;
+        expect(budget).toBeDefined();
+        expect(storeyAllowance(budget).take(MAX_EVAL_STEPS - 20 * cells)).toBe(true);
+      }
+      return original(ctx);
+    });
+    try {
+      const additional = lintWork(walks(10000, floors)).navCells - floors.length * cells;
+      // Dispatch also takes steps. The twentieth grid cannot fit, even if
+      // requested on another floor, by the other rule or in another profile.
+      expect(visits).toBeGreaterThan(floors.length);
+      expect(additional).toBe(19 * cells);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it.each(walkCodes)("refuses an unaffordable %s grid before building it", (warning) => {
@@ -589,6 +619,22 @@ describe("strict, next, scoring and evaluation", () => {
 });
 
 describe("rewriting", () => {
+  it("keeps the prefix and a single title when formatting retries with settings in place", () => {
+    const source = plan(`component bath() { column at (3000,3000) size 200x200 }
+      ${prefix} # retain
+      ${room} uses living
+      north up
+      bath()
+      title { project "A" }`);
+    const once = format(source, { checked: true });
+    expect(once.parsed).toBe(true);
+    expect(once.formatted).toContain(`${prefix}  # retain\n  room id=a`);
+    expect(once.formatted).toContain("\n  north up\n  bath()\n");
+    expect(once.formatted.match(/title \{/g)).toHaveLength(1);
+    expect(format(once.formatted, { checked: true })).toEqual(once);
+    expect(matches(once.formatted)).toMatchObject([{ code }]);
+  });
+
   it("formats escaped text and comments in order, on its own line, twice", () => {
     const src = small.replace(prefix, 'expect # one\n W_ROOM_TOO_SMALL reason "北 \\"garden\\"" # two\n # three');
     const formatted = format(src);

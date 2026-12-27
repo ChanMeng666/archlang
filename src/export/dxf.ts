@@ -92,7 +92,7 @@ import { areaRooms } from "../scene-drawn.js";
 import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import type { RRoom } from "../ir.js";
-import { MODEL_RANGE_MM, fmt4 as num } from "../num-format.js";
+import { MODEL_RANGE_MM, makeNumFmt, fmt4 as num } from "../num-format.js";
 import { fmtLiteral } from "../num-format-literal.js";
 import { plainText } from "../text-safe.js";
 import { inkWidth } from "../text-metrics.js";
@@ -182,6 +182,10 @@ interface BlockFrame {
   at: Point;
   turn: CadTurn;
 }
+
+// At the model limit half a step is under 0.0003 mm. Discarding smaller
+// rotation noise keeps repeated copies of one symbol in the same CAD block.
+const arcDegrees = makeNumFmt(1e9);
 
 /** An angle in the file's degrees, into a frame turned by `turn`. */
 const intoFrame = (deg: number, turn: CadTurn): number => (((deg - turn) % 360) + 360) % 360;
@@ -308,8 +312,15 @@ class DxfBuilder {
     this.point(10, center);
     this.pair(40, num(radius));
     this.pair(100, "AcDbArc");
-    this.pair(50, num(this.deg(startDeg)));
-    this.pair(51, num(this.deg(endDeg)));
+    // A half step at four decimal degrees moves a 30 km arc end by 26 mm.
+    const start = this.deg(startDeg);
+    const end = this.deg(endDeg);
+    const a = Number(arcDegrees(start));
+    const b = Number(arcDegrees(end));
+    // Do not round a positive sweep to zero, even across 360 degrees.
+    const collapsed = intoFrame(a, 0) === intoFrame(b, 0);
+    this.pair(50, fmtLiteral(collapsed ? start : a));
+    this.pair(51, fmtLiteral(collapsed ? end : b));
   }
 
   /** A native CIRCLE entity (an axis bubble), so CAD sees a circle, not two arcs. */
@@ -754,6 +765,18 @@ const DEMO_WALL_LAYER: DxfLayer = { name: "A-WALL-DEMO", color: 8, pen: "heavy" 
 const LOAD_WALL_LAYER: DxfLayer = { name: "A-WALL-LOAD", color: 7, pen: "heavy" };
 const LOAD_NEW_WALL_LAYER: DxfLayer = { name: "A-WALL-LOAD-NEWW", color: 7, pen: "heavy" };
 const LOAD_DEMO_WALL_LAYER: DxfLayer = { name: "A-WALL-LOAD-DEMO", color: 8, pen: "heavy" };
+
+// Joinery breaks ties by class order. Keep each marked exterior separate until
+// its hatch and face have been split, then use the load layer for its status.
+const LOAD_EXTERIOR = "load-exterior";
+const LOAD_NEW_EXTERIOR = "load-new-exterior";
+const LOAD_DEMO_EXTERIOR = "load-demo-exterior";
+function classLayer(cls: string): string {
+  if (cls === LOAD_EXTERIOR) return LOAD_WALL_LAYER.name;
+  if (cls === LOAD_NEW_EXTERIOR) return LOAD_NEW_WALL_LAYER.name;
+  if (cls === LOAD_DEMO_EXTERIOR) return LOAD_DEMO_WALL_LAYER.name;
+  return cls;
+}
 
 /** A void's railing layer (`elements/void.ts`), declared only when a railing is drawn: the
  *  railing is stroked `extraThin`. */
@@ -1506,18 +1529,26 @@ function wallRefiling(scene: Scene, loadBearingLayer: boolean): Map<SceneNode, R
   // sublist in its own order, so each split reproduces the nodes that call drew.
   const standing = scene.walls.filter((w) => w.status !== "demolish");
   const demolished = scene.walls.filter((w) => w.status === "demolish");
-  // On request, the walls annotated `load_bearing` are classes of their own, listed after the others
-  // (so an even junction stays where it was filed); with none, or unasked, the classes are unchanged.
+  // On equal thickness in the same fill group, a marked exterior outranks
+  // partitions. New and demolished work each share one unmarked class, so
+  // their marked exteriors must precede that entire class.
   const marked = loadBearingLayer && scene.walls.some((w) => w.loadBearing);
   const classes = [
-    ...WALL_CLASS_LAYERS,
-    ...(standing.some((w) => w.status === "new") ? [NEW_WALL_LAYER.name] : []),
+    WALL_CLASS_LAYERS[0],
+    ...(marked ? [LOAD_EXTERIOR] : []),
+    WALL_CLASS_LAYERS[1],
+    ...(standing.some((w) => w.status === "new") ? [...(marked ? [LOAD_NEW_EXTERIOR] : []), NEW_WALL_LAYER.name] : []),
     ...(marked ? [LOAD_WALL_LAYER.name, LOAD_NEW_WALL_LAYER.name] : []),
   ];
-  const standingClass = (w: SceneWall): string =>
-    marked && w.loadBearing ? (w.status === "new" ? LOAD_NEW_WALL_LAYER : LOAD_WALL_LAYER).name : standingLayerOf(w);
-  const demolishedClass = (w: SceneWall): string =>
-    (marked && w.loadBearing ? LOAD_DEMO_WALL_LAYER : DEMO_WALL_LAYER).name;
+  const standingClass = (w: SceneWall): string => {
+    if (!marked || !w.loadBearing) return standingLayerOf(w);
+    if (w.status === "new") return w.category === "exterior" ? LOAD_NEW_EXTERIOR : LOAD_NEW_WALL_LAYER.name;
+    return w.category === "exterior" ? LOAD_EXTERIOR : LOAD_WALL_LAYER.name;
+  };
+  const demolishedClass = (w: SceneWall): string => {
+    if (!marked || !w.loadBearing) return DEMO_WALL_LAYER.name;
+    return w.category === "exterior" ? LOAD_DEMO_EXTERIOR : LOAD_DEMO_WALL_LAYER.name;
+  };
   // Each split claims only its own call's outline by line type as well as geometry: a standing
   // set and a demolished one can join to byte-equal outlines (two coincident walls), and only
   // the line type tells the solid node from the dashed one.
@@ -1532,7 +1563,7 @@ function wallRefiling(scene: Scene, loadBearingLayer: boolean): Map<SceneNode, R
       classifyWallSet(
         demolished,
         demolishedClass,
-        [DEMO_WALL_LAYER.name, ...(marked ? [LOAD_DEMO_WALL_LAYER.name] : [])],
+        marked ? [LOAD_DEMO_EXTERIOR, DEMO_WALL_LAYER.name, LOAD_DEMO_WALL_LAYER.name] : [DEMO_WALL_LAYER.name],
         kept,
       ),
       "dashed",
@@ -1574,13 +1605,13 @@ function refileSplit(
             const plain = m.hatch.material === DEFAULT_MATERIAL || isSolidFill(m.hatch.material);
             for (const c of m.byClass) {
               if (c.region.length === 0) continue;
-              b.hatch(c.cls, c.region, plain ? NEW_WORK_FILL : m.hatch);
+              b.hatch(classLayer(c.cls), c.region, plain ? NEW_WORK_FILL : m.hatch);
             }
           }
           return;
         }
         for (const c of fill.byClass) {
-          if (c.region.length > 0) b.hatch(c.cls, c.region, prim);
+          if (c.region.length > 0) b.hatch(classLayer(c.cls), c.region, prim);
         }
       });
     } else if (
@@ -1592,7 +1623,7 @@ function refileSplit(
       JSON.stringify(prim) === outline
     ) {
       out.set(node, (b) => {
-        for (const f of split.faces) for (const run of f.runs) pathLoop(b, f.cls, run, lt);
+        for (const f of split.faces) for (const run of f.runs) pathLoop(b, classLayer(f.cls), run, lt);
       });
     }
   }
@@ -1607,6 +1638,11 @@ function isUnpaintedCover({ layer, layerName, prim, paint }: SceneNode): boolean
   // A `load_bearing` wall's core band (RM9.63) is the drawing's way to show an annotation, in paper
   // and pen fills: a file shows it by layer, and only on request ({@link toDxf}'s `loadBearingLayer`).
   if (isCoreBand({ layerName })) return true;
+  // The window's fill masks the wall by one pen in the drawing. Outlining it would
+  // add a frame outside both wall faces and enlarge the CAD extents.
+  if (layer === "windows" && (prim.t === "polygon" || prim.t === "path")) {
+    return (paint.stroke ?? "none") === "none" && (paint.fill ?? "none") !== "none";
+  }
   if (layer !== "doors" && layer !== "openings") return false;
   if (prim.t === "text" || prim.t === "hatch") return false;
   return (paint.fill ?? "none") === "none" && (paint.stroke ?? "none") === "none";

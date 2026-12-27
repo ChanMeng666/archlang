@@ -151,7 +151,7 @@ const unitOf = (v: Point): Point | null => {
 export function onRun(el: Hosted, order: number, seg = el.host): OnRun | null {
   if (!seg) return null;
   if (seg.arc) {
-    const span = arcOpeningVoid(seg.arc, el.at, el.width, seg.thickness);
+    const span = arcOpeningVoid(seg.arc, el.at, el.width, seg.thickness, el.jambs, true);
     return span ? { el, order, seg, lo: span[0], hi: span[1] } : null;
   }
   const u = unitOf(sub(seg.b, seg.a));
@@ -178,7 +178,16 @@ export function openingsOnRuns(ctx: LintContext): OnRun[] {
  * to keep one nib can put a nearer face's formerly flush jamb inside its nib. */
 function widestAtCentre(o: OnRun, length: number, junctions: readonly JunctionSpan[], grid: number): number {
   const centre = (o.lo + o.hi) / 2;
-  const faces = junctions.map((j) => Math.max(0, j.lo - centre, centre - j.hi)).sort((a, b) => b - a);
+  const arc = o.el.jambs === "parallel" ? o.seg.arc : undefined;
+  const chord = (d: number, scale: number) =>
+    arc ? 2 * arc.r * scale * Math.sin(Math.min(Math.PI / 2, Math.max(0, d) / arc.r)) : 2 * d;
+  const faces = junctions
+    .map((j) => {
+      const { scale } = junctionMeasure(o, j);
+      const distance = Math.max(0, j.lo - centre, centre - j.hi) - ((j.hi - j.lo) * (1 / scale - 1)) / 2;
+      return { scale, distance, width: chord(distance, scale) };
+    })
+    .sort((a, b) => b.width - a.width);
   const need = requiredOpeningNib(o.seg.thickness);
   // The resolver retains a positive written width when snapping would round it to zero.
   const snapWidthDown = (w: number): number => {
@@ -187,10 +196,13 @@ function widestAtCentre(o: OnRun, length: number, junctions: readonly JunctionSp
     if (snapped > 0 || grid <= 0) return Math.max(0, snapped);
     return Math.max(0, Math.min(Math.floor((w + EPS) * 1000), Math.ceil(grid * 500) - 1)) / 1000;
   };
-  let width = snapWidthDown(2 * Math.min(centre, length - centre, faces.at(-1) ?? Infinity));
-  for (const distance of faces) {
-    const nib = distance - width / 2;
-    if (nib < need - EPS && !(o.el.kind === "opening" && nib <= FLUSH_MM)) width = snapWidthDown(2 * (distance - need));
+  let width = snapWidthDown(
+    Math.min(chord(Math.min(centre, length - centre), narrowScale(o)), faces.at(-1)?.width ?? Infinity),
+  );
+  for (const { distance, scale } of faces) {
+    const nib = (distance - (arc ? arc.r * Math.asin(Math.min(1, width / (2 * arc.r * scale))) : width / 2)) * scale;
+    if (nib < need - EPS && !(o.el.kind === "opening" && nib <= FLUSH_MM))
+      width = Math.min(width, snapWidthDown(chord(distance - need / scale, scale)));
   }
   return width;
 }
@@ -357,6 +369,7 @@ function runCoord(seg: WallSegment, s: number): string {
 function runSpan(seg: WallSegment, lo: number, hi: number): string {
   const a = runCoord(seg, lo);
   const b = runCoord(seg, hi);
+  if (seg.arc) return `${a}–${b} along the wall centreline`;
   if (a.startsWith("(")) return `${a}–${b}`;
   const axis = a.slice(0, 2);
   const [p, q] = [a.slice(2), b.slice(2)].map(Number).sort((m, k) => m - k);
@@ -423,14 +436,19 @@ export function keepouts(
     { lo: -Infinity, hi: 0 },
     { lo: len, hi: Infinity },
   ];
-  for (const j of js) out.push({ lo: j.lo - need, hi: j.hi + need });
+  for (const j of js) {
+    const { scale, shift } = junctionMeasure(o, j);
+    const margin = shift + need / scale;
+    out.push({ lo: j.lo - margin, hi: j.hi + margin });
+  }
   for (const p of all) {
     if (u.leaves.includes(p) || !onOneRun(ctx, o.seg, p.seg)) continue;
     const q = alongOf(o, p);
-    out.push({ lo: q.lo - ctx.rules.minMullionMm, hi: q.hi + ctx.rules.minMullionMm });
+    const mullion = ctx.rules.minMullionMm / Math.min(narrowScale(o), narrowScale(p));
+    out.push({ lo: q.lo - mullion, hi: q.hi + mullion });
   }
   if (o.el.kind === "door") {
-    const corner = o.seg.thickness * ctx.rules.minCornerNibRatio;
+    const corner = (o.seg.thickness * ctx.rules.minCornerNibRatio) / narrowScale(o);
     if (isCorner(o.seg, "a", ctx.wallSegs)) out.push({ lo: -Infinity, hi: corner });
     if (isCorner(o.seg, "b", ctx.wallSegs)) out.push({ lo: len - corner, hi: Infinity });
   }
@@ -543,11 +561,32 @@ export function clearMove(
   return null;
 }
 
+/** Project a junction onto the narrowest face shared by both walls. A partition
+ * ending in the outer half of a drum does not reach its inner face. The returned
+ * shift is in centreline stations so the move search and warning use the same gap. */
+function junctionMeasure(o: OnRun, j: JunctionSpan): { scale: number; shift: number } {
+  const arc = o.seg.arc;
+  if (!arc || o.el.jambs !== "parallel") return { scale: 1, shift: 0 };
+  const rho = Math.max(
+    arc.r - o.seg.thickness / 2,
+    Math.min(arc.r + o.seg.thickness / 2, distPointToWallSegment(arc.center, j.wall) - j.wall.thickness / 2),
+  );
+  const scale = rho / arc.r;
+  const halfWall = (j.hi - j.lo) / 2;
+  const halfDoor = arc.r * Math.asin(Math.min(1, o.el.width / (2 * rho)));
+  return { scale, shift: halfWall * (1 / scale - 1) + halfDoor - (o.hi - o.lo) / 2 };
+}
+
+function nibAt(o: OnRun, j: Junction, gap: number): number {
+  const { scale, shift } = junctionMeasure(o, j);
+  return Math.max(0, (gap - shift) * scale);
+}
+
 /** The nearest meeting-wall face to a span, in mm, and whose it is (for "that leaves N mm"). */
-function nearestNib(lo: number, hi: number, js: readonly Junction[]): { nib: number; j: Junction } | null {
+function nearestNib(o: OnRun, lo: number, hi: number, js: readonly Junction[]): { nib: number; j: Junction } | null {
   let best: { nib: number; j: Junction } | null = null;
   for (const j of js) {
-    const nib = j.hi <= lo ? lo - j.hi : j.lo >= hi ? j.lo - hi : 0;
+    const nib = nibAt(o, j, Math.max(lo - j.hi, j.lo - hi));
     if (best === null || nib < best.nib) best = { nib, j };
   }
   return best;
@@ -692,7 +731,7 @@ function moveHints(
     if (!work.take(js.length + connections * (1 + rings) + m.placed.length * ctx.wallSegs.length)) return out;
     const result = check(m.placed.map((p) => ({ el: p.leaf.el, at: p.at })));
     if (result === null) continue;
-    const near = nearestNib(m.lo, m.hi, js);
+    const near = nearestNib(o, m.lo, m.hi, js);
     const leaves =
       near === null
         ? ""
@@ -714,7 +753,7 @@ function moveHints(
     out.push(
       `No position along this run clears it and still serves the same rooms. ${
         free > 0
-          ? `The longest clear stretch of wall it overlaps, after the nibs and mullions, is ${mm(free)} mm, against its ${mm(u.hi - u.lo)} mm span.`
+          ? `The longest clear stretch of wall it overlaps, after the nibs and mullions, is ${mm(free)} mm, against its ${mm(u.hi - u.lo)} mm span${o.seg.arc ? " along the wall centreline" : ""}.`
           : "No stretch of wall it overlaps is clear once the nibs and mullions are kept."
       } Move it to another wall the same rooms share, or move the wall that meets it.`,
     );
@@ -779,7 +818,10 @@ export const openingAtJunction: LintRule = {
       // all (a hall that opens its full width into a room). A door's frame, or a window's,
       // still needs a nib, so only a leaf-less opening is excused, and only at 0 mm.
       const short = (nib: number): boolean => nib < need - EPS && !(o.el.kind === "opening" && nib <= FLUSH_MM);
-      const inside = mine.filter((j) => j.lo < o.hi - EPS && j.hi > o.lo + EPS);
+      const inside = mine.filter((j) => {
+        const { shift } = junctionMeasure(o, j);
+        return j.lo - shift < o.hi - EPS && j.hi + shift > o.lo + EPS;
+      });
       let left: { j: Junction; nib: number } | null = null;
       let right: { j: Junction; nib: number } | null = null;
       // An opening `open between` DERIVED spans the clear span: each jamb sits on the face of the
@@ -799,13 +841,13 @@ export const openingAtJunction: LintRule = {
         );
       for (const j of mine) {
         if (inside.includes(j)) continue;
-        if (j.hi <= o.lo + EPS) {
+        if (j.hi + junctionMeasure(o, j).shift <= o.lo + EPS) {
           if (pier(j, true)) continue;
-          const nib = Math.max(0, o.lo - j.hi);
+          const nib = nibAt(o, j, o.lo - j.hi);
           if (short(nib) && (!left || nib < left.nib)) left = { j, nib };
         } else {
           if (pier(j, false)) continue;
-          const nib = Math.max(0, j.lo - o.hi);
+          const nib = nibAt(o, j, j.lo - o.hi);
           if (short(nib) && (!right || nib < right.nib)) right = { j, nib };
         }
       }
@@ -820,12 +862,15 @@ export const openingAtJunction: LintRule = {
       const freeEndOf = (j: Junction): string => (allFree ? "" : atFreeEnd(j));
       const facts: string[] = [];
       for (const j of inside) {
-        const lo = Math.max(j.lo, o.lo);
-        const hi = Math.min(j.hi, o.hi);
+        const { scale, shift } = junctionMeasure(o, j);
+        const halfWall = ((j.hi - j.lo) / 2) * (1 / scale - 1);
+        const doorShift = shift - halfWall;
+        const lo = Math.max(j.lo - halfWall, o.lo - doorShift);
+        const hi = Math.min(j.hi + halfWall, o.hi + doorShift);
         facts.push(
           j.boundary
-            ? `${openBoundaryPhrase(j.wall)}${freeEndOf(j) && `${freeEndOf(j)},`} lies inside its span (${span}; it is measured over ${runSpan(o.seg, j.lo, j.hi)}, ${mm(hi - lo)} mm of the opening)`
-            : `${wallPhrase(j.wall)} stands inside its span (${span}; that wall occupies ${runSpan(o.seg, j.lo, j.hi)}, ${mm(hi - lo)} mm of the opening)`,
+            ? `${openBoundaryPhrase(j.wall)}${freeEndOf(j) && `${freeEndOf(j)},`} lies inside its span (${span}; it is measured over ${runSpan(o.seg, j.lo, j.hi)}, ${mm((hi - lo) * scale)} mm of the opening)`
+            : `${wallPhrase(j.wall)} stands inside its span (${span}; that wall occupies ${runSpan(o.seg, j.lo, j.hi)}, ${mm((hi - lo) * scale)} mm of the opening)`,
         );
       }
       for (const [side, at] of [
@@ -834,7 +879,7 @@ export const openingAtJunction: LintRule = {
       ] as const) {
         if (!side) continue;
         const { j } = side;
-        const face = j.hi <= o.lo + EPS ? j.hi : j.lo;
+        const face = side === left ? j.hi : j.lo;
         const met = j.boundary ? `edge of ${openBoundaryPhrase(j.wall)}` : `face of ${wallPhrase(j.wall)}`;
         facts.push(
           `its jamb at ${runCoord(o.seg, at)} is ${mm(side.nib)} mm from the ${met} (at ${runCoord(o.seg, face)})${freeEndOf(j)}`,
@@ -1028,6 +1073,10 @@ function overlapCandidates(ctx: LintContext, all: readonly OnRun[], min: number)
       lo = c - o.el.width / 2;
       hi = c + o.el.width / 2;
     }
+    // An arc group is a single segment. A radial window can meet a parallel
+    // door on it, so allow for the inner radius on either side of a pair.
+    const clearance = o.seg.arc ? min / (1 - o.seg.thickness / (2 * o.seg.arc.r)) : min;
+    hi += clearance;
     const g = groups.get(view.group);
     if (g) g.push({ i, lo, hi });
     else groups.set(view.group, [{ i, lo, hi }]);
@@ -1040,7 +1089,7 @@ function overlapCandidates(ctx: LintContext, all: readonly OnRun[], min: number)
     g.sort((p, q) => p.lo - q.lo || p.i - q.i);
     let active: typeof g = [];
     for (const x of g) {
-      active = active.filter((y) => y.hi + min + PAIR_SLACK_MM > x.lo);
+      active = active.filter((y) => y.hi + PAIR_SLACK_MM > x.lo);
       charge(active.length + 1);
       for (const y of active) add(x.i, y.i);
       active.push(x);
@@ -1066,7 +1115,12 @@ function overlapCandidates(ctx: LintContext, all: readonly OnRun[], min: number)
   return pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
 }
 
-/** `q`'s span in `p`'s along-run coordinates (the two are on one run). */
+/** Convert a centreline angle expressed in mm to the narrow face. */
+function narrowScale(o: OnRun): number {
+  return o.el.jambs === "parallel" && o.seg.arc ? 1 - o.seg.thickness / (2 * o.seg.arc.r) : 1;
+}
+
+/** Project the second opening onto the first opening's run. */
 function alongOf(p: OnRun, q: OnRun): { lo: number; hi: number } {
   if (sameSeg(p.seg, q.seg)) return { lo: q.lo, hi: q.hi };
   const u = unitOf(sub(p.seg.b, p.seg.a))!;
@@ -1177,7 +1231,8 @@ export const openingOverlap: LintRule = {
         const earlier = all[i]!;
         if (!onOneRun(ctx, later.seg, earlier.seg)) continue;
         const e = alongOf(later, earlier);
-        const overlap = Math.min(later.hi, e.hi) - Math.max(later.lo, e.lo);
+        const overlap =
+          Math.min(narrowScale(later), narrowScale(earlier)) * (Math.min(later.hi, e.hi) - Math.max(later.lo, e.lo));
         if (overlap <= EPS && -overlap >= min - EPS) continue;
         // Two hinged leaves closing onto one shared latch jamb are ONE double door, which is how
         // the language draws a pair (`isDoubleDoorPair`, the rule `W_SWING_OBSTRUCTED` exempts).

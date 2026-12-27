@@ -1160,9 +1160,8 @@ export interface SceneSummary {
    */
   freedom: FreedomReport;
   /**
-   * The ROOM SCHEDULE exactly as the sheet draws it — `{ no, id, name, area_m2,
-   * net_area_m2 }` per room in source order, so an agent can read the numbered table it just
-   * rendered without OCR'ing the SVG. Present **only when the plan sets `schedule rooms`**;
+   * The ROOM SCHEDULE in sheet order, with the same numbers and names before clipping.
+   * Each room has `{ no, id, name, area_m2, net_area_m2 }`. Present **only when the plan sets `schedule rooms`**;
    * absent otherwise, so existing summaries are unchanged. `area_m2` and `net_area_m2` match
    * {@link RoomSummary.area_m2} and {@link RoomSummary.net_area_m2}, and the drawn TOTALs
    * match {@link totals}`.floor_area_m2` and `.net_floor_area_m2`.
@@ -1172,8 +1171,8 @@ export interface SceneSummary {
    */
   schedule?: ScheduleRow[];
   /**
-   * The OUTDOOR SCHEDULE exactly as the sheet draws it: `{ id, name, kind, area_m2, zone? }` per
-   * `outdoor` that has a written id or a label, in drawn (zone-grouped, then source) order. Present
+   * The OUTDOOR SCHEDULE in sheet order, with the same numbers and names before clipping.
+   * Each `outdoor` with a written id or label has `{ id, name, kind, area_m2, zone? }`. Present
    * **only when the plan sets `schedule outdoor`**. `area_m2` matches {@link OutdoorSummary.area_m2};
    * the drawn SUBTOTALs and TOTAL are these rows' areas summed and rounded to 2dp. Nothing here enters
    * {@link schedule} or `totals.floor_area_m2`.

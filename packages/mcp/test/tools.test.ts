@@ -28,11 +28,13 @@ import {
   rankFixes,
 } from "@chanmeng666/archlang";
 import { PNG_MAX_WIDTH, PNG_MIN_WIDTH } from "../src/png.js";
-import { decodePlanHash, PLAYGROUND_ORIGIN, planLinks } from "@chanmeng666/archlang/link";
+import { decodePlanHash, PLAYGROUND_ORIGIN, planLinks, playgroundLibs } from "@chanmeng666/archlang/link";
 import { describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
 // @ts-expect-error plain repository example outside the TypeScript program
 import { startingPlan } from "../../../tools/editor-host/shared-wall.mjs";
+import { playgroundLibraryJson } from "../../../scripts/gen-mcp-playground-libs.js";
+import { PINNED_ZLIB } from "../../../test/helpers/zlib-bytes.js";
 import { loadPlanLinks } from "../src/server.js";
 import {
   ACC_ID_PREFIX_MAX,
@@ -104,6 +106,22 @@ const LABEL_OVER_WC = readFileSync(
 // ---------------------------------------------------------------------------
 
 describe("lint tool", () => {
+  it("includes spelling warnings in CLI order and clears them when corrected", async () => {
+    const client = await connect();
+    for (const [theme, kind, expected] of [
+      ["Rendered", "grand_pianno", ["W_UNKNOWN_FURNITURE", "W_UNKNOWN_THEME"]],
+      ["rendered", "grand_pianno", ["W_UNKNOWN_FURNITURE"]],
+      ["Rendered", "grand_piano", ["W_UNKNOWN_THEME"]],
+      ["rendered", "grand_piano", []],
+    ] as const) {
+      const source = `plan "宅" { theme ${theme} furniture ${kind} at (0,0) size 1500x1500 }`;
+      const out = await call(client, "lint", { source });
+      expect(Object.keys(out)).toEqual(["ok", "diagnostics", "source_hash"]);
+      expect(out.ok).toBe(true);
+      expect(codes(out)).toEqual(expected);
+    }
+  });
+
   it("returns no diagnostics for a sound plan", async () => {
     const out = await call(await connect(), "lint", { source: CLEAN });
     expect(out.ok).toBe(true);
@@ -999,6 +1017,24 @@ describe("compile tool", () => {
     expect(long).toBe(coreCompile(TWO_ROOMS, { noCache: true, accessible: { idPrefix: at } }).svg);
   });
 
+  it("rejects drawing options on Plan JSON and accepts the suggested SVG call", async () => {
+    const client = await connect();
+    const source = 'plan "p" {room at (0,0) size 3000x4000}';
+    for (const option of [{ accessible: true }, { overlay: "circulation" }, { overlays: ["headroom", "woflv"] }]) {
+      const refused = await call(client, "compile", { source, format: "json", ...option });
+      expect(refused).toMatchObject({ ok: false, error_kind: "arguments", diagnostics: [] });
+      expect(refused.error).toContain(Object.keys(option)[0]!);
+      expect(refused.error).toContain('"svg"');
+      expect(refused).not.toHaveProperty("output");
+      expect(await call(client, "compile", { source, format: "svg", ...option })).toMatchObject({ ok: true });
+    }
+    for (const args of [{}, { accessible: false }])
+      expect(await call(client, "compile", { source, format: "json", ...args })).toMatchObject({
+        ok: true,
+        output: planToJson(source).json,
+      });
+  });
+
   it("annotate changes nothing for txt, which always compiled with it", async () => {
     const client = await connect();
     const plain = (await call(client, "compile", { source: TWO_ROOMS, format: "txt" })).output as string;
@@ -1480,6 +1516,57 @@ describe("validate tool", () => {
 const payloadOf = (url: unknown): string => /^#z=([A-Za-z0-9_-]+)/.exec(new URL(url as string).hash)?.[1] ?? "";
 
 describe("link tool", () => {
+  it("bundles exactly the CLI Playground modules and resolves only those modules", async () => {
+    const refresh = "Run npm run gen:mcp-playground-libs to refresh the bundled Playground library";
+    const packed = readFileSync(new URL("../src/playground-libs.json", import.meta.url), "utf8");
+    const generated = playgroundLibraryJson();
+    // CI pins the compressed bytes. System zlib can encode the same module differently.
+    if (PINNED_ZLIB) expect(packed, refresh).toBe(generated);
+    const originals = playgroundLibs();
+    for (const archive of [packed, generated]) {
+      const payloads = JSON.parse(archive) as Record<string, string>;
+      const modules = Object.fromEntries(Object.entries(payloads).map(([path, z]) => [path, decodePlanHash(z)]));
+      expect(modules, refresh).toEqual(originals);
+    }
+    const client = await connect();
+    const source = 'plan "p" { import "lib/bathrooms.arch": bathroom }';
+    expect(await call(client, "link", { source })).toEqual({
+      ok: true,
+      ...planLinks(source),
+      warning: expect.stringMatching(/Playground library.*\/svg\/.*\/dxf\//),
+      source_hash: sha256(source),
+    });
+    const missing = source.replace("bathrooms", "missing");
+    expect(await call(client, "link", { source: missing })).toMatchObject({
+      ok: false,
+      errors: 1,
+      ...planLinks(missing),
+    });
+    expect(codes(await call(client, "compile", { source }))).toContain("E_IMPORT_NOT_FOUND");
+  });
+
+  it.each(["p", "宅"])("checks the uncompressed UTF-8 size for %s before minting either URL", async (name) => {
+    const client = await connect();
+    const plan = `plan "${name}" {}`;
+    const source = plan + " ".repeat(1_048_576 - Buffer.byteLength(plan));
+    const at = await call(client, "link", { source });
+    expect(at.ok).toBe(true);
+    for (const key of ["playground", "embed"]) expect(decodePlanHash(payloadOf(at[key]))).toBe(source);
+    const over = await call(client, "link", { source: source + " " });
+    expect(over).toMatchObject({ ok: false, error_kind: "arguments", argument: "source" });
+    expect(over.error).toMatch(/1048577.*1048576/);
+    expect(over.diagnostics).toEqual([
+      {
+        severity: "error",
+        code: "E_INPUT_TOO_LARGE",
+        message: expect.stringMatching(/1048577.*1048576/),
+        fix: ERROR_CATALOG.E_INPUT_TOO_LARGE!.fix,
+      },
+    ]);
+    expect(over).not.toHaveProperty("playground");
+    expect(over).not.toHaveProperty("embed");
+  });
+
   it("returns the playground and embed URLs, both carrying the plan in the fragment", async () => {
     const client = await connect();
     const out = await call(client, "link", { source: CLEAN });

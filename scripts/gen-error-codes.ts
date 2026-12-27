@@ -204,6 +204,7 @@ const owners: readonly [readonly ElementKind[], readonly string[]][] = [
       "W_HOB_FRIDGE_GAP",
       "W_ACCESSIBLE_WC_SIDE_WALL",
       "W_BED_UNDERSIZED",
+      "W_BED_HEAD_AT_WINDOW",
       "W_FURNITURE_ON_STAIR",
       "W_FURNITURE_ON_VOID",
       "W_TABLE_NO_SEAT",

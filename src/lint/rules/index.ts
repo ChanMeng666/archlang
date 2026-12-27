@@ -7,6 +7,7 @@
 import type { LintRule } from "../context.js";
 import { expectUnfulfilled } from "./expectations.js";
 import { aliasMatch } from "./alias-match.js";
+import { bedHeadAtWindow } from "./bed-head-at-window.js";
 import { annotationOverlap, scaleWithoutPaper, thicknessUnplaced, titleOverflow } from "./annotations.js";
 import { roomNoClearPath } from "./circulation.js";
 import { dimInside, dimOverlap, dimTextMismatch, openingNotDimensioned } from "./dims.js";
@@ -278,6 +279,7 @@ export const LINT_RULES: readonly LintRule[] = [
   // A door or cased opening with a void right in front of it (RM9.534). Appended LAST, so no existing diagnostic moves
   // within the array.
   doorOntoVoid,
+  bedHeadAtWindow,
   expectUnfulfilled,
 ];
 

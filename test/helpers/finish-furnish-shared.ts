@@ -7,7 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
-import { NAMED_NOT_GATED, NOT_GATED_DRAFTING } from "../../src/furnish.js";
+import { NOT_GATED_DRAFTING } from "../../src/furnish.js";
 import { compile, lint } from "../../src/index.js";
 import type { World } from "../../src/world.js";
 import { exampleNames } from "./corpus.js";
@@ -38,12 +38,12 @@ export function codes(src: string, w: World | undefined = world): Map<string, nu
 /** A note of `finish`'s `unresolved`, as far as the named-code exemption reads it. */
 export type NamedNote = { room?: string; level?: number; codes?: string[] };
 
-/**
- * The `W_HOB_NO_LANDING` reports of `src` under each of `profiles` (`undefined`: the default ruleset),
- * keyed `<profile>|<level>|<room>`: the room is the one the hob's statement names (`in <room>`, every
- * statement `finish` writes names one), `?` for a statement that names none.
- */
-export function hobReportsByRoom(
+// Check each exemption independently of the implementation's list.
+export const NAMED_ADVICE = new Set(["W_HOB_NO_LANDING", "W_BED_HEAD_AT_WINDOW"]);
+
+/** Every statement finish writes names its room. Include the code so a
+ * kitchen note cannot excuse a bed, even in a room with both uses. */
+export function namedReportsByRoom(
   src: string,
   w: World | undefined = world,
   profiles: readonly (string | undefined)[] = [undefined],
@@ -52,47 +52,42 @@ export function hobReportsByRoom(
   const env = w ? { world: w } : {};
   for (const profile of profiles)
     for (const d of lint(src, profile ? { ...env, profile } : env)) {
-      if (d.code !== NAMED_NOT_GATED) continue;
+      if (!d.code || !NAMED_ADVICE.has(d.code)) continue;
       const stmt = d.span ? src.slice(d.span.start, d.span.end) : "";
-      const key = `${profile ?? ""}|${d.level ?? ""}|${/ in ([A-Za-z_][\w-]*)/.exec(stmt)?.[1] ?? "?"}`;
+      const key = `${profile ?? ""}|${d.level ?? ""}|${/ in ([A-Za-z_][\w-]*)/.exec(stmt)?.[1] ?? "?"}|${d.code}`;
       out.set(key, (out.get(key) ?? 0) + 1);
     }
   return out;
 }
 
-/**
- * The rooms (`<profile>|<level>|<room>`) that report `W_HOB_NO_LANDING` more often after `finish` than
- * before and whose `unresolved` note does NOT name the code: the one exception to never-worse (owner
- * ruling RM-D150) holds only for a room whose note names it, so each key here is a broken law.
- */
-export function unnamedHobGains(
+/** Increases in a profile without the matching storey, room and code in unresolved. */
+export function unnamedAdviceGains(
   before: string,
   after: string,
   unresolved: readonly NamedNote[],
   w: World | undefined = world,
   profiles: readonly (string | undefined)[] = [undefined],
 ): string[] {
-  const named = new Set(
-    unresolved.filter((u) => u.room && u.codes?.includes(NAMED_NOT_GATED)).map((u) => `${u.level ?? ""}|${u.room}`),
-  );
-  const was = hobReportsByRoom(before, w, profiles);
-  return [...hobReportsByRoom(after, w, profiles)]
+  const named = new Set(unresolved.flatMap((u) => (u.codes ?? []).map((code) => `${u.level ?? ""}|${u.room}|${code}`)));
+  const was = namedReportsByRoom(before, w, profiles);
+  return [...namedReportsByRoom(after, w, profiles)]
     .filter(([k, n]) => n > (was.get(k) ?? 0) && !named.has(k.slice(k.indexOf("|") + 1)))
     .map(([k]) => k);
 }
 
 /**
  * The codes `after` gained over `before`, those the law exempts aside: the drafting-layer codes
- * (`NOT_GATED_DRAFTING`, ADR 0032) and `W_HOB_NO_LANDING` (`NAMED_NOT_GATED`, RM-D150), the latter
- * only in a room whose note in `unresolved` names it ({@link unnamedHobGains}). With no `unresolved`
+ * (`NOT_GATED_DRAFTING`, ADR 0032) and the two room advisories (RM-D150, RM9.347), the latter
+ * only in a room whose note in `unresolved` names it ({@link unnamedAdviceGains}). With no `unresolved`
  * the code is counted like any other.
  */
 export const gainedBy = (before: string, after: string, w?: World, unresolved?: readonly NamedNote[]): string[] => {
   const was = codes(before, w);
   const out = [...codes(after, w)]
-    .filter(([c, n]) => !NOT_GATED_DRAFTING.has(c) && !(unresolved && c === NAMED_NOT_GATED) && n > (was.get(c) ?? 0))
+    .filter(([c, n]) => !NOT_GATED_DRAFTING.has(c) && !(unresolved && NAMED_ADVICE.has(c)) && n > (was.get(c) ?? 0))
     .map(([c]) => c);
-  if (unresolved && unnamedHobGains(before, after, unresolved, w).length > 0) out.push(NAMED_NOT_GATED);
+  if (unresolved)
+    for (const key of unnamedAdviceGains(before, after, unresolved, w)) out.push(key.slice(key.lastIndexOf("|") + 1));
   return out;
 };
 export const errorsOf = (src: string): string[] =>

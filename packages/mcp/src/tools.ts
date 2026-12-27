@@ -31,6 +31,7 @@ import {
   type IntentCheckResult,
   lint,
   LINT_PROFILE_NAMES,
+  makeVirtualWorld,
   type NextInput,
   nextDiagnostic,
   PLAN_JSON_SCHEMA,
@@ -55,6 +56,7 @@ import type { webcrypto } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson } from "./canonical-json.js";
 import { jsonBytesOver } from "./json-bytes.js";
+import libraryPayloads from "./playground-libs.json" with { type: "json" };
 import {
   compilePngSentence,
   fitPngWidth,
@@ -92,7 +94,7 @@ export const JSON_PAGES_NEED_NEWER_CORE =
   "per-storey Plan JSON needs an @chanmeng666/archlang whose planToJson returns `pages`; the installed core projects only the lowest storey: upgrade it";
 
 const newerCore = coreNamespace as Partial<
-  Pick<typeof coreNamespace, "PNG_PREVIEW_WIDTH" | "isOptionalDepError" | "diagnosticRule">
+  Pick<typeof coreNamespace, "PNG_PREVIEW_WIDTH" | "isOptionalDepError" | "diagnosticRule" | "lintReport">
 >;
 
 /**
@@ -275,6 +277,9 @@ export interface LinkUnavailable {
   ok: false;
   error: string;
 }
+
+// Built by scripts/gen-mcp-playground-libs.ts from the same modules as the CLI. No user files.
+const playground = makeVirtualWorld(libraryPayloads);
 
 /** The share-link minter, `@chanmeng666/archlang/link`. */
 export type PlanLinksModule = typeof import("@chanmeng666/archlang/link");
@@ -808,9 +813,9 @@ async function pngResult(
 export interface DxfDownload {
   /** The DXF file of the plan's lowest storey, or of its only one. Opening it sends the plan to that server. */
   url: string;
-  /** How many storeys the plan has: one file each. */
+  /** The number of storeys, including any without a safe numeric path. */
   storeys: number;
-  /** A plan with `level` blocks: each storey's level number, lowest first. Its file is `<origin>/dxf/L<level>/<payload>`. */
+  /** A plan with `level` blocks: its safely addressable levels, lowest first. Its file is `<origin>/dxf/L<level>/<payload>`. */
   levels?: number[];
 }
 
@@ -824,7 +829,7 @@ export function dxfDownload(origin: string, embed: string, pages?: readonly { le
   return {
     url: `${origin}/dxf/${payload}`,
     storeys: pages?.length ?? 1,
-    ...(pages ? { levels: pages.map((p) => p.level) } : {}),
+    ...(pages ? { levels: pages.map((p) => p.level).filter(Number.isSafeInteger) } : {}),
   };
 }
 
@@ -1171,6 +1176,14 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           error: "`overlays` is empty; name at least one overlay, or drop it",
           diagnostics: [],
         });
+      if (format === "json" && (a.accessible || a.overlay !== undefined || a.overlays !== undefined)) {
+        const option = a.accessible ? "accessible" : a.overlay !== undefined ? "overlay" : "overlays";
+        return failed("arguments", {
+          format,
+          error: `${option} changes a drawing; drop it for format "json" or use format "svg"`,
+          diagnostics: [],
+        });
+      }
       // The core's order (as the CLI's `--overlay a,b`), repeats dropped, so any listing draws the same bytes.
       const wantedOverlays = a.overlays ?? (a.overlay === undefined ? [] : [a.overlay]);
       const overlays = (["circulation", "headroom", "woflv"] as const).filter((n) => wantedOverlays.includes(n));
@@ -1182,7 +1195,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         // The text renderer needs `annotate` and always had it, so the argument changes nothing there.
         ...(format === "txt" || a.annotate ? { annotate: true } : {}),
       });
-      const diags = [...r.notes, ...toJson(r.source, diagnostics)];
+      // Label even a failed compile, but use the original errors to decide whether lint can run.
+      const labelled = a.strict && strictLabel ? strictLabel(diagnostics, true) : diagnostics;
+      const diags = [...r.notes, ...toJson(r.source, labelled)];
       if (errorCount(diagnostics) > 0 || !scene) return failed("source", { format, diagnostics: diags });
       // A `level` this plan does not declare is refused with the real set — never silently
       // answered with the ground floor, which would look like a successful render of it. Checked
@@ -1197,11 +1212,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           diagnostics: diags,
         });
       if (a.strict) {
-        // As `validate` and the CLI do: a strict run reports `W_ROOM_OVERLAP` as an error.
-        const labelled = strictLabel ? [...r.notes, ...toJson(r.source, strictLabel(diagnostics, true))] : diags;
         const findings = toJsonWithRule(r.source, lint(r.source));
-        if (labelled.length || findings.some((d) => !("expectation" in d)))
-          return failed("source", { format, diagnostics: [...labelled, ...findings] });
+        if (diags.length || findings.some((d) => !("expectation" in d)))
+          return failed("source", { format, diagnostics: [...diags, ...findings] });
         diags.push(...findings);
       }
       // `json` is the plan's model, not a drawing of the Scene: the same projection `plan_json`
@@ -1366,6 +1379,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           error: `unknown lint profile "${echoName(profile)}" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
           diagnostics: [],
         });
+      // The CLI report includes spelling warnings from resolution. Keep the compact tool
+      // envelope and the original projection on cores without the report or its metadata.
+      if (newerCore.lintReport && newerCore.diagnosticRule && diagnosticOverprint) {
+        const { ok, diagnostics } = newerCore.lintReport(source, { profile });
+        return ok ? jsonCompact({ ok, diagnostics }) : failedCompact("source", { diagnostics });
+      }
       // `lint()` is silent on a plan that does not resolve: report the resolve errors alone, as `arch lint`
       // and `POST /check` do (`lintFindings`). Resolve, never compile: a drawing-budget error is not lint's.
       const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
@@ -1643,7 +1662,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
           declined.set(s.suggestion, s.reason);
         }
-        if (report.applied.length === 0) break;
+        if (report.output === current) break; // Even an accepted edit can replace text with itself.
         // The re-check compiles alone, as `archlang fix`'s does, so the count before is compile's alone too:
         // with lint's in it, an error only lint raises (a fixture check past its meter, `E_STEP_LIMIT`) hid
         // one the pass added. Lint's errors are read after the last pass.
@@ -1660,11 +1679,18 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           stopReason = `pass ${pass + 1} would break a hard keep (W_KEEP_VIOLATED ${keepsBefore} → ${keepsAfter}); rolled back`;
           break;
         }
+        const before = current;
         current = report.output;
         kept = after;
         passes++;
-        for (const f of report.applied)
+        for (const f of report.applied) {
+          // A productive pass can also contain no-ops. Spans refer to the pre-pass text.
+          const unchanged = f.edits.every(
+            ({ span, newText }) => span.end - span.start === newText.length && before.startsWith(newText, span.start),
+          );
+          if (unchanged) continue;
           applied.push({ code: codeOf.get(f), title: f.title, applicability: f.applicability });
+        }
       }
       // Unless the fourth pass was kept, `current` is what the last pass read, so its diagnostics stand, as
       // the CLI's do (a fresh compile need not return the same fix objects once a memo has evicted them).
@@ -1844,10 +1870,36 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     hashingGuarded(async ({ source }) => {
       const link = await opts.loadLinks();
       if ("error" in link) return failed("environment", { error: link.error });
-      const compiled = compile(source, { noCache: true });
+      const { SHARE_INFLATE_CAP_BYTES } = await import("@chanmeng666/archlang/share");
+      const over = inputTooLarge(source, SHARE_INFLATE_CAP_BYTES, "share link source");
+      if (over)
+        return failed("arguments", {
+          argument: "source",
+          error: `${over.message} bytes. Shorten the source before sharing it.`,
+          diagnostics: [diagnosticToJson(source, over)],
+        });
+      // The download route reads no modules. Track actual reads so it never advertises
+      // a file that needs a Playground library, without compiling the plan twice.
+      let imported = false;
+      const compiled = compile(source, {
+        noCache: true,
+        world: {
+          read(path) {
+            const payload = playground.read(path);
+            if (payload === null) return null;
+            imported = true;
+            return link.decodePlanHash(payload);
+          },
+        },
+      });
       const result = link.linkResult(source, compiled.diagnostics);
-      // A plan with an error has no file: the route would answer its diagnostics (422), as the page does.
-      if (opts.dxfOrigin === undefined || !result.ok) return json(result);
+      if (imported)
+        return json({
+          ...result,
+          warning:
+            "This plan imports a Playground library. The hosted /svg/ and /dxf/ URLs cannot load it. Open the playground or embed link instead.",
+        });
+      if (opts.dxfOrigin === undefined || !result.ok || !compiled.scene) return json(result);
       return json({ ...result, dxf: dxfDownload(opts.dxfOrigin, result.embed, compiled.pages) });
     }),
   );
@@ -2071,21 +2123,24 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Format a plan canonically",
       annotations: { ...TOOL_ANNOTATIONS, title: "Format a plan canonically" },
       description:
-        "Return `source` in the language's one canonical layout (indentation, line width 80, comments kept, every number written as the author wrote it), so the text compiles to the same plan. Nothing is written anywhere: take `formatted` and write it yourself. Returns the same JSON as the CLI's `fmt --json`: { ok, parsed, changed, formatted, output_hash, diagnostics? }; `changed` is false when `source` was already canonical, and `output_hash` is the SHA-256 of `formatted`. " +
-        "Use it to tidy a plan before you keep it; `repair`, `fix` and `finish` rewrite a plan's content, `fmt` only its layout. " +
+        "Format `source` in the canonical layout (indentation, line width 80, comments kept, every number written as the author wrote it). Nothing is written. The JSON matches the CLI's `fmt --json` report. Use `formatted` for the text, `changed` to see whether it differs from `source`, and `output_hash` for its SHA-256. " +
+        "Use it to tidy a plan before you keep it. Use `repair`, `fix` or `finish` to change its content. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'A source with a parse error is refused, never rewritten: `ok:false`, `parsed:false`, `error_kind` "source", `formatted` is `source` unchanged and `diagnostics` holds the parse errors (the CLI exits 2). The same call returns the same result, so edit the plan before calling again.',
+        'On refusal, `ok` and `parsed` are false, `error_kind` is "source", `formatted` holds the unchanged input and `diagnostics` explains why. The `refusal` field is "parse" for invalid input or "readback" when formatting would change how the plan is read. Older compilers may omit this field.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
     hashingGuarded(async ({ source }) => {
       const formatChecked = formatCheckedSource;
       if (!formatChecked) return failed("environment", { error: PARSE_NEEDS_NEWER_CORE, diagnostics: [] });
-      const { formatted, parsed, diagnostics } = formatChecked(source);
+      const result = formatChecked(source);
+      const { formatted, parsed, diagnostics } = result;
       const body = {
         parsed,
         changed: formatted !== source,
         formatted,
         output_hash: await sha256Hex(formatted),
+        // Older cores can report diagnostics without a refusal reason.
+        ...(!parsed && "refusal" in result ? { refusal: result.refusal } : {}),
         ...(parsed ? {} : { diagnostics: toJson(source, diagnostics) }),
       };
       return parsed ? json({ ok: true, ...body }) : failed("source", body);

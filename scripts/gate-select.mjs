@@ -387,7 +387,7 @@ export function docsFlagsReads(ROOT, files, gone = []) {
  * read out of its text. The import graph ranks a guard by distance, so the capped list can cut it even
  * for a change to the very module it imports (#867). Empty when the guard cannot be read.
  */
-export function guardImports(ROOT, guard) {
+export function guardImports(ROOT, guard, gone = null) {
   let text = "";
   try {
     text = readFileSync(join(ROOT, guard), "utf8");
@@ -396,7 +396,7 @@ export function guardImports(ROOT, guard) {
   }
   const out = new Set();
   for (const m of text.matchAll(SPEC)) {
-    const dep = resolveSpec(ROOT, guard, m[1]);
+    const dep = resolveSpec(ROOT, guard, m[1], gone);
     if (dep && !isTest(dep)) out.add(dep);
   }
   return out;
@@ -416,19 +416,19 @@ const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
 
 const closures = new Map();
 /** Every non-test module `guard` reaches through its imports, transitively (`guardImports` per step); memoised. */
-export function guardClosure(ROOT, guard) {
+export function guardClosure(ROOT, guard, gone = null) {
   const key = `${ROOT}\0${guard}`;
-  const hit = closures.get(key);
+  const hit = !gone && closures.get(key);
   if (hit) return hit;
   const seen = new Set();
-  const queue = [...guardImports(ROOT, guard)];
+  const queue = [...guardImports(ROOT, guard, gone)];
   while (queue.length > 0) {
     const f = queue.pop();
     if (seen.has(f)) continue;
     seen.add(f);
-    for (const dep of guardImports(ROOT, f)) if (!seen.has(dep)) queue.push(dep);
+    for (const dep of guardImports(ROOT, f, gone)) if (!seen.has(dep)) queue.push(dep);
   }
-  closures.set(key, seen);
+  if (!gone) closures.set(key, seen);
   return seen;
 }
 
@@ -1137,7 +1137,7 @@ export const FIRST_SECS = 1.5;
 /**
  * What the gate would run, as a pure function of the change set. `related` is the import-distance order
  * (`nearestTests`), `files` the tracked and untracked files, `gone` the paths the branch deleted or renamed
- * away (only the text guards read them). `mine` is the subset of `changed` this branch wrote itself, when it
+ * away (read by the text guards and release compatibility check). `mine` is the subset of `changed` this branch wrote itself, when it
  * also merges another branch (a train head); all of `changed` otherwise. Two parts:
  *   - capped by `max` (`--max`), together and in this order: the changed test files, the branch's own (`mine`)
  *     first, the directory-scanning guards an `examples/` or `docs/**\/*.md` change wakes, then the nearest
@@ -1145,9 +1145,10 @@ export const FIRST_SECS = 1.5;
  *   - beyond `max`: the always-run and triggered text guards, the tests `WAKE_RULES` wakes, named tests, tree
  *     scanners, corpus pins and the 3D package's pins (`pins3d`). Each rule has its own budget so a full scanner list leaves room for corpus pins.
  * A test `WAKE_RULES` wakes is only ever added: it leaves every other pick in place, and lengthens the gate.
- * Last, the hand-written expectations (`handTests`), which displace nothing either: each changed module's own tests
+ * Then the hand-written expectations (`handTests`), which displace nothing either: each changed module's own tests
  * first of all (`OWN_SECS`), the others within `handSecs`. Those that do not fit are `unrun`, and the 3D pins
  * that do not fit theirs `unrun3d`, for `check:quick` to name.
+ * Finally, release compatibility runs for changes to the core type entry graph or the test's imports, beyond all caps.
  * Returns `{ own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d }`; each extra is
  * `{ file, why, rule }`; `first` is the cheap whole-tree and text guards, which `check:quick` runs before the rest.
  */
@@ -1219,6 +1220,19 @@ export function planTests({
     if (fits || g.own) addExtras("handTests", [g]);
     else unrun.push(g);
   }
+  // checkPublicTypes opens src/index.ts directly. The test also imports the MCP server and error
+  // catalogue. Follow both graphs, including type-only imports and re-exports.
+  // Add it after the capped picks so the usual test batch pays for it without displacing another test.
+  const compat = "test/release-compat.test.ts";
+  const sources = [...changed, ...gone].filter((f) => f.endsWith(".ts") && !TEST_DIRS.test(f));
+  if (sources.length && files.includes(compat) && !capped.includes(compat) && !extras.some((e) => e.file === compat)) {
+    const entry = "src/index.ts";
+    const goneSet = gone.length ? new Set(gone) : null;
+    const core = guardClosure(ROOT, entry, goneSet);
+    const imports = guardClosure(ROOT, compat, goneSet);
+    const by = sources.find((f) => f === entry || core.has(f) || imports.has(f));
+    if (by) addExtras("wakeRules", [{ file: compat, why: `release compatibility reads ${by}` }]);
+  }
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||
     ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);
@@ -1227,7 +1241,7 @@ export function planTests({
   const picked = [...extras.map((e) => e.file), ...capped];
   // The hand-written rule may still run one the 3D budget cut, and never names one the 3D rule names.
   const unrun3d = threeD.cut.filter((g) => !picked.includes(g.file));
-  const left = unrun.filter((g) => !unrun3d.some((c) => c.file === g.file));
+  const left = unrun.filter((g) => !picked.includes(g.file) && !unrun3d.some((c) => c.file === g.file));
   return { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun: left, unrun3d };
 }
 

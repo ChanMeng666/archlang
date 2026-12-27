@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { buildSync } from "esbuild";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { noteReading, stamp } from "../scripts/dist-fresh.mjs";
@@ -27,7 +28,12 @@ const checkout = (embedHeadroom: number) => {
     mkdirSync(dirname(join(dir, f)), { recursive: true });
     writeFileSync(join(dir, f), text);
   };
-  for (const f of ["scripts/embed-path-size.mjs", "scripts/dist-fresh.mjs", "playground/scripts/chunk-walk.mjs"]) {
+  for (const f of [
+    "scripts/embed-path-size.mjs",
+    "scripts/dist-fresh.mjs",
+    "playground/scripts/chunk-walk.mjs",
+    "playground/scripts/startup-contents.mjs",
+  ]) {
     mkdirSync(dirname(join(dir, f)), { recursive: true });
     copyFileSync(join(ROOT, f), join(dir, f));
   }
@@ -37,9 +43,10 @@ const checkout = (embedHeadroom: number) => {
   write("playground/dist/assets/embed-1.js", EMBED);
   write(
     "playground/dist/assets/index-1.js",
-    'import("./compiler-1.js");import("./describe-1.js");import("./actions-1.js");',
+    'import("./compiler-1.js");import("./describe-1.js");import("./actions-1.js");import("./samples-1.js");import("./examples-1.js");import("./compile-worker-1.js");',
   );
-  for (const c of ["compiler", "describe", "actions"]) write(`playground/dist/assets/${c}-1.js`, `/* ${c} */`);
+  for (const c of ["compiler", "describe", "actions", "samples", "examples", "compile-worker"])
+    write(`playground/dist/assets/${c}-1.js`, `/* ${c} */`);
   write(
     "playground/e2e/startup-chunks.baseline.json",
     JSON.stringify({
@@ -61,6 +68,48 @@ const checkout = (embedHeadroom: number) => {
 };
 
 describe("scripts/embed-path-size.mjs --brief", () => {
+  it("fails below budget when the entry bundles room-card's editor selector", () => {
+    const { dir, write, run } = checkout(1000);
+    const entry = "playground/dist/assets/index-1.js";
+    const imports = readFileSync(join(dir, entry), "utf8");
+    for (const selector of [".cm-content", ".cm-editor"]) {
+      write("playground/src/room-card.ts", `document.body.closest("${selector}");`);
+      const bundle = buildSync({
+        absWorkingDir: dir,
+        stdin: { contents: 'import "./room-card.js";', resolveDir: join(dir, "playground/src") },
+        bundle: true,
+        minify: true,
+        write: false,
+      });
+      write(entry, bundle.outputFiles[0]!.text + imports);
+      const result = run("--no-build", "--brief");
+      expect(result.status, result.stderr).toBe(selector === ".cm-content" ? 1 : 0);
+      if (selector === ".cm-content") expect(result.stderr).toMatch(/assets\/index-1\.js.*cm-content/);
+    }
+  }, 30_000);
+
+  it("rejects editor markers in boot dependencies and embed, even below budget", () => {
+    const { write, run } = checkout(1000);
+    const asset = (name: string, text: string) => write(`playground/dist/assets/${name}-1.js`, text);
+    const leak = 'target.closest(".cm-content");';
+    asset("edit-mode", leak);
+    asset("samples", 'import("./edit-mode-1.js");');
+    expect(run("--no-build").status).toBe(0);
+    asset("samples", 'import "./room-card-1.js";');
+    asset("room-card", leak);
+    const boot = run("--brief", "--no-build");
+    expect(boot.status).toBe(1);
+    expect(boot.stderr).toMatch(/assets\/room-card-1\.js.*cm-content/);
+    asset("room-card", "");
+    asset("embed", 'target.closest(".cm-gutters");');
+    const embed = run("--json", "--no-build");
+    expect(embed.status).toBe(1);
+    expect(embed.stderr).toMatch(/assets\/embed-1\.js.*cm-gutters/);
+    expect(JSON.parse(embed.stdout).within).toBe(true);
+    asset("embed", EMBED);
+    expect(run("--no-build").status).toBe(0);
+  }, 30_000);
+
   it("prints the measure, the budget and what is left of each path; exit 1 one byte over, 0 on the budget", () => {
     const total = gz(EMBED);
     const exact = checkout(0).run("--no-build", "--brief");

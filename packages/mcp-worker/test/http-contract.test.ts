@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { describe, expect, it } from "vitest";
 import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
+import { sha256 } from "../../../test/helpers/digest.js";
 import { CHECK_SCOPE, FRESH, IMMUTABLE, makeWorker } from "../src/app.js";
 import { resourcePaths } from "../scripts/resource-paths.mjs";
 import {
@@ -729,7 +730,24 @@ function cases(c: Doc): Case[] {
             req: new Request(url(fill({ payload: encodePlanHash(BROKEN), pinned: RV })), { method: M }),
             inflate: true,
           });
-          out.push({ key: k(304), req: new Request(url(ok), { method: M, headers: { "if-none-match": "*" } }) });
+          // A wildcard must establish that the drawing exists, which inflates the plan on a cache miss.
+          out.push({
+            key: k(304),
+            req: new Request(url(ok), { method: M, headers: { "if-none-match": "*" } }),
+            inflate: true,
+          });
+          // An exact validator must match before the compile quota or inflation, even on Node 18.
+          // As in etagOf, the pin is the render version. Only DXF includes the format and optional level.
+          const drawing = path.includes("/dxf/") ? `dxf/${storey ? "L1/" : ""}${payload}` : payload;
+          const etag = `"${sha256(`${RV}\n${drawing}`).slice(0, 32)}"`;
+          out.push({
+            key: k(304),
+            req: new Request(url(ok), { method: M, headers: { "if-none-match": etag } }),
+            env: { RATE_SVG: exhausted },
+            check: (res) => {
+              expect(res.headers.get("etag")).toBe(etag);
+            },
+          });
         }
         if (params.some((x) => x.name === "pinned")) {
           out.push({ key: k(302), req: new Request(url(fill({ payload, pinned: "0.0.0-other" })), { method: M }) });
@@ -817,6 +835,8 @@ describe("requests built from the contract get the statuses it states, on the Wo
       (k) => !exercised.has(k) && !k.endsWith(" 500") && !skipped.has(k) && !transportOnly(contract).includes(k),
     );
     expect(unexercised).toEqual([]);
+    // Skipping the wildcard must never hide a missing exact-validator request.
+    for (const key of statedKeys(contract)) if (key.endsWith(" 304")) expect(exercised).toContain(key);
     for (const k of [
       "OTHER /check 405",
       "POST /check 413",
