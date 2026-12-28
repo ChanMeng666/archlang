@@ -128,6 +128,94 @@ for i in 0..2 { furniture chair at (500+i*1000,500) size 400x400 in bay }
   });
 });
 
+describe("zone fill completion", () => {
+  it.each([
+    ["zone west |", "#b9d9fa"],
+    ['zone west "" f|', "#b9d9fa"],
+    ['zone west "西区" fi|ll', "#b9d9fa"],
+    ['zone fill fi| "#A01b23"', "#A01b23"],
+    ['zone west "West" fi| "#123456"', "#123456"],
+    ["zone schedule |", "#b9d9fa"],
+    ["zone east {} zone west |", "#b9d9fa"],
+    ["let zone = 1000\n  let span = zone # comment\n  zone west |", "#b9d9fa"],
+  ])("inserts one usable colour at %s", (header, colour) => {
+    const marked = `plan "P" {\n  ${header} { outdoor lawn at (0,0) size 1000x2000 }\n}`;
+    const caret = marked.indexOf("|");
+    const src = marked.replace("|", "");
+    let from = caret;
+    let to = caret;
+    const items = completion(src, caret, undefined, (start, end) => {
+      from = start;
+      to = end;
+    });
+    expect(items).toMatchObject([{ label: "fill", kind: "keyword" }]);
+    const item = items[0]!;
+    expect(item.doc).toMatch(/six hex digits.*fill "#b9d9fa".*innermost.*outdoor.*place/);
+    const fixed = src.slice(0, from) + (item.insertText ?? item.label) + src.slice(to);
+    expect(fixed).toContain(`fill "${colour}" {`);
+    const result = compile(fixed);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.svg).toContain(`fill="${colour.toLowerCase()}"`);
+  });
+
+  it("offers fill at the first token even without a plan wrapper", () => {
+    const header = "zone west ";
+    expect(completion(header, header.length).map((i) => i.label)).toEqual(["fill"]);
+  });
+
+  const rooms = `plan "P" {
+  wall partition thickness 100 { (3000,0) (3000,3000) }
+  room id=zone at (0,0) size 3000x3000
+  room id=west at (3000,0) size 3000x3000
+  `;
+
+  it("keeps both room ids after door between zone and | and accepts west", () => {
+    const prefix = rooms + "door between zone and ";
+    const rest = " at center width 900\n}";
+    const labels = completion(prefix + rest, prefix.length).map((i) => i.label);
+    expect(labels).toEqual(["zone", "west"]);
+    expect(compile(prefix + labels[1] + rest).diagnostics).toEqual([]);
+  });
+
+  it.each([
+    "door between west and zone width |",
+    "room id=next below zone gap |",
+    "door between west and zone width 900 swing into zone hinge |",
+    "let zone = 900\n  wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\n  door on w1 at 50% width zone hinge |",
+    "set zone west |",
+  ])("keeps ordinary completions at %s", (body) => {
+    const prefix = rooms + body.slice(0, -1);
+    const labels = completion(prefix + "\n}", prefix.length).map((i) => i.label);
+    expect(labels).not.toContain("fill");
+    expect(labels).toContain("units");
+    if (body.startsWith("let ")) expect(labels).toContain("zone");
+  });
+
+  it.each([
+    "zone |",
+    "zone west|",
+    "zone west {|",
+    "zone west { |",
+    "zone west fill |",
+    "zone zone fill |",
+    'zone west fill "#b9d9fa" |',
+    'zone west | fill "#b9d9fa"',
+    'zone west | "Label"',
+    'zone west "西|区"',
+    "zone west # fi|",
+    "zone west\n fi|",
+    'zone west "Y"\r fi|',
+    "zone a.b |",
+    "place wing() as zone at |",
+    "room id=zone label |",
+    "let zone = 1\n fi|",
+    'room at (0,0) size 1000x2000 label "zone west |"',
+  ])("does not offer a fill clause at %s", (body) => {
+    const src = `plan "P" {\n  ${body}\n}`.replaceAll("\n", body.includes("\r") ? "\r" : "\n");
+    expect(completion(src.replace("|", ""), src.indexOf("|")).map((i) => i.label)).not.toContain("fill");
+  });
+});
+
 describe("T5.3 — completion", () => {
   it("offers element keywords, control keywords, and in-scope bindings", () => {
     const items = completion(SRC, at("bed(300")); // plan scope

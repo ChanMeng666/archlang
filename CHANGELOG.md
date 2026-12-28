@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: `check:quick` now names offline tool checks affected by a change, runs those that fit the existing budgets and reports any left to CI. It reuses file contents and import lookups within a selection. The stair elevations example runs against source as well as in CI's package check (RM9.680).
 - When several closed walls qualify, `E_ROOF_AMBIGUOUS` lists the first few so you can choose one. For a short loop of open exterior walls it can suggest a `wall (…)` clause to insert after `overhang` and any `verge`. A named open wall still gets a `close` hint even alongside a partition. The messages for repeated selectors, invalid wall lists, curved walls and self-intersecting overhangs also changed (RM9.676).
 
+### Added
+
+- The editor offers `fill "#b9d9fa"` after a zone id or label and keeps a colour already written.
+  Compilation warns when `zone fill "#b9d9fa"` gives the zone a label (`W_ZONE_FILL_LABEL`)
+  or a later fill on a placed instance has no effect (`W_ZONE_FILL_INSTANCE`). Both still draw.
+
 ## [1.82.0] - 2026-12-28
 
 ### Added

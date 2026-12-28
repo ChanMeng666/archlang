@@ -14,6 +14,11 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- Complete `fill` after a zone id or label to insert a quoted colour. The Problems panel
+  explains when a colour is a label or a fill on a placed instance has no effect.
+
 ## [0.68.0] - 2026-12-28
 
 ### Added

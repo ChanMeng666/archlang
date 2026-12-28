@@ -756,8 +756,8 @@ export function furnishStage(
        * in its zone), and kept only when it lands the hob both sides or clears the zone, holds every
        * piece `first` holds (a multiset, by word) and every piece that defines its uses, and raises no
        * code (drafting ones included) more often than the plan with `first` (`accepted`, its codes:
-       * only a first proposal the gate took is upgraded). Otherwise `first` stands, as before. One
-       * compile check, charged to {@link MAX_UPGRADE_CHECKS_PER_ROOM}.
+       * only a first proposal the gate took is upgraded). Otherwise `first` stands, as before.
+       * The anchor and room-edge searches share {@link MAX_UPGRADE_CHECKS_PER_ROOM} and then spend remaining piece checks.
        */
       let upgrades = MAX_UPGRADE_CHECKS_PER_ROOM;
       const upgradeOf = (

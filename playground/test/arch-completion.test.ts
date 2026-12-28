@@ -58,6 +58,19 @@ describe("arch-completion KIND_TO_CM", () => {
 });
 
 describe("archCompletionSource", () => {
+  it("replaces the whole zone clause word and keeps an existing colour", () => {
+    for (const tail of ["", ' "#ABC123"']) {
+      const doc = `plan "P" { zone west "西" fill${tail} { outdoor lawn at (0,0) size 1000x1000 } }`;
+      const pos = doc.indexOf(" fill") + 3;
+      const result = archCompletionSource(stubContext({ doc, pos }))!;
+      const item = result.options.find((o) => o.label === "fill")!;
+      expect(item.info).toContain("outdoor");
+      const fixed = doc.slice(0, result.from) + item.apply + doc.slice(result.to ?? pos);
+      expect(fixed).toContain(`"西" fill${tail || ' "#b9d9fa"'} {`);
+      expect(compile(fixed).diagnostics).toEqual([]);
+    }
+  });
+
   it("offers the core's in-scope items at the cursor", () => {
     const result = archCompletionSource(stubContext({}))!;
     expect(result).not.toBeNull();

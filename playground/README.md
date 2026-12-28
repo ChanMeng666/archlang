@@ -54,6 +54,7 @@ consumes the built core (`../dist/index.js`). Deployed at
   LLM**. The stage toolbar is **− + ⤢ ⛶ · Checks · Paths**, one row on a phone too.
 - **Editor:** syntax highlighting, inline lint (from the compiler's `diagnostics`),
   and **autocomplete** (reuses the core `completion()` language service).
+  After a zone id or label, completing `fill` inserts a quoted colour or keeps the one you wrote.
 - **Preview:** live SVG with **pan / zoom / fit** and a floating toolbar; a **facts
   strip** showing `describe()` totals (rooms/doors/windows/area/entrance); and a
   **Paths** toggle that overlays the human-**circulation** routes

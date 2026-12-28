@@ -182,4 +182,6 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   W_WALL_END_SHORT: ["wall"],
   W_WALL_OUTSIDE_SHELL: ["wall"],
   W_WINDOW_OFF_WALL: ["window"],
+  W_ZONE_FILL_INSTANCE: ["zone"],
+  W_ZONE_FILL_LABEL: ["zone"],
 };

@@ -6,7 +6,7 @@
  * What a plan without the clause draws is held by `test/zone-fill-byte-identity.test.ts`.
  */
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, finish, format, lint } from "../src/index.js";
+import { compile, describe, ERROR_CATALOG, finish, format, lint } from "../src/index.js";
 import { drawBudgetDiagnostic, drawUnits, MAX_DRAW_UNITS, storeyPassUnits } from "../src/draw-budget.js";
 import { withStepMeter } from "../src/expr.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
@@ -285,6 +285,145 @@ suite("the header", () => {
   const errors = (src: string) => compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
   const at = (src: string, d: { span?: { start: number; end: number } }): string =>
     src.slice(d.span!.start, d.span!.end);
+
+  it.each([BLUE, "#Ab03F0"])("keeps %s as a real label and offers a pasteable header", (colour) => {
+    const head = `zone fill "${colour}"`;
+    const src = plan(`  ${head} { outdoor paving at (0,0) size 1000x2000 }`);
+    const result = compile(src);
+    expect(result.errors).toEqual([]);
+    expect(tints(result.scene!)).toEqual({ "0,0 1000x2000": "#f1efeb" });
+    expect(describe(src).zones).toMatchObject([{ id: "fill", label: colour, path: "fill" }]);
+    expect(describe(src).diagnostics).toEqual([]);
+    expect(lint(src)).toEqual([]);
+    expect(result.diagnostics.map((d) => d.code)).toEqual(["W_ZONE_FILL_LABEL"]);
+    const warning = result.diagnostics[0]!;
+    expect(warning.severity).toBe("warning");
+    expect(at(src, warning)).toBe(head);
+    const suggested = /`(zone [^`]+)`/.exec(warning.hints!.join())![1]!;
+    expect(suggested).toBe(`zone west fill "${colour}"`);
+    const fixed = compile(src.replace(head, suggested));
+    expect(fixed.diagnostics).toEqual([]);
+    expect(tints(fixed.scene!)).toEqual({ "0,0 1000x2000": colour.toLowerCase() });
+  });
+
+  it.each([false, true])("asks for unused ids when correcting two colours (west taken: %s)", (taken) => {
+    const src = plan(`  zone ${taken ? "west fill" : "fill"} "${BLUE}" { outdoor paving at (0,0) size 1000x2000 }
+  zone fill "#7bca10" { outdoor lawn at (2000,0) size 1000x2000 }`);
+    const warnings = compile(src).diagnostics;
+    expect(warnings.map((d) => d.code)).toEqual(
+      taken ? ["W_ZONE_FILL_LABEL"] : ["W_ZONE_FILL_LABEL", "W_ZONE_FILL_LABEL"],
+    );
+    expect(ERROR_CATALOG.W_ZONE_FILL_LABEL!.fix).toContain("unused id");
+    const repair = (reuse: boolean) =>
+      warnings.reduce((text, d) => {
+        const hint = d.hints!.join();
+        expect(hint).toContain("different unused id for each colour");
+        const example = /`(zone [^`]+)`/.exec(hint)![1]!;
+        const header = at(src, d);
+        const id = reuse || header.includes(BLUE) ? "west" : "east";
+        return text.replace(header, example.replace("west", id));
+      }, src);
+    expect(compile(repair(true)).diagnostics.map((d) => d.code)).toContain("E_ZONE_FILL_CONFLICT");
+    const fixed = compile(repair(false));
+    expect(fixed.diagnostics).toEqual([]);
+    expect(tints(fixed.scene!)).toEqual({ "0,0 1000x2000": BLUE, "2000,0 1000x2000": "#7bca10" });
+  });
+
+  it("only flags an executed colour label on the id fill without a fill clause", () => {
+    const src = plan(`  zone garden "${BLUE}" { outdoor lawn at (0,0) size 1000x2000 }
+  zone fill "${BLUE}" fill "${SAND}" {}
+  zone fill "" {}
+  zone fill "庭院" {}
+  zone fill "#12345" {}
+  zone fill "#1234567" {}
+  zone fill "#12345g" {}
+  if false { zone fill "${BLUE}" {} }`);
+    expect(compile(src).diagnostics).toEqual([]);
+  });
+
+  it("explains an instance-first path, including added ground, and the enclosing zone fixes it", () => {
+    const wing = `  component wing() {
+    outdoor paving at (0,0) size 1000x2000
+    zone garden { outdoor lawn at (1000,0) size 1000x2000 }
+  }`;
+    const placed = "place wing() as west at (0,0)";
+    const extra = "outdoor paving at (3000,0) size 1000x2000";
+    const src = plan(`${wing}\n  ${placed}\n  zone west fill "${BLUE}" { ${extra} }`);
+    const got = compile(src);
+    expect(got.diagnostics.map((d) => d.code)).toEqual(["W_ZONE_FILL_INSTANCE"]);
+    const warning = got.diagnostics[0]!;
+    expect(at(src, warning)).toBe(`"${BLUE}"`);
+    expect(warning.message).toContain("placed instance");
+    expect(warning.hints!.join()).toMatch(/place.*outdoor.*new filled zone/);
+    expect(ERROR_CATALOG.W_ZONE_FILL_INSTANCE!.cause).toMatch(/outdoor.*innermost.*without a fill.*usual tint/);
+    expect(tints(got.scene!)).toEqual({
+      "0,0 1000x2000": "#f1efeb",
+      "1000,0 1000x2000": "#eef3e7",
+      "3000,0 1000x2000": "#f1efeb",
+    });
+    expect(describe(src).diagnostics).toEqual([]);
+    expect(lint(src)).toEqual([]);
+    for (const colour of [BLUE, SAND]) {
+      const fixed = compile(plan(`${wing}\n  zone court fill "${colour}" { ${placed}\n    ${extra} }`));
+      expect(fixed.diagnostics).toEqual([]);
+      expect(tints(fixed.scene!)).toEqual({
+        "0,0 1000x2000": colour,
+        "1000,0 1000x2000": "#eef3e7",
+        "3000,0 1000x2000": colour,
+      });
+    }
+  });
+
+  it("limits the warning to the placement where an instance took the name first", () => {
+    const src = plan(`  component wing() { outdoor paving at (0,0) size 1000x2000 }
+  component yard() { zone west fill "${BLUE}" { outdoor lawn at (2000,0) size 1000x2000 } }
+  zone north { place wing() as west at (0,0) }
+  place yard() as north at (0,0)
+  place yard() as south at (5000,0)`);
+    const got = compile(src);
+    expect(got.diagnostics.map((d) => d.code)).toEqual(["W_ZONE_FILL_INSTANCE"]);
+    expect(got.diagnostics[0]!.message).toContain("where a placed instance used the name first");
+    expect(tints(got.scene!)).toEqual({
+      "0,0 1000x2000": "#f1efeb",
+      "2000,0 1000x2000": "#eef3e7",
+      "7000,0 1000x2000": BLUE,
+    });
+  });
+
+  it("uses the first declaration per storey and full path, once for a repeated header", () => {
+    const src = plan(`  component wing() { outdoor paving at (0,0) size 1000x2000 }
+  level 1 {
+    zone west fill "${BLUE}" {}
+    place wing() as west at (0,0)
+  }
+  level 2 {
+    zone court fill "${SAND}" {
+      place wing() as west at (3000,0) rotate 90
+      for i in 0..4 { zone west fill "${BLUE}" {} }
+    }
+    zone west fill "${BLUE}" { place wing() as east at (6000,0) mirror x }
+  }`);
+    const got = compile(src);
+    expect(got.diagnostics.map((d) => [d.code, d.level])).toEqual([["W_ZONE_FILL_INSTANCE", 2]]);
+    expect(got.pages!.map((p) => Object.values(tints(p.scene!)))).toEqual([[BLUE], [SAND, BLUE]]);
+  });
+
+  it("points into an imported component once across two placements", () => {
+    const lib = plan(`  component wing() { zone fill "${BLUE}" { outdoor paving at (0,0) size 1000x2000 } }`);
+    const src = plan('  import "lib.arch": wing\n  place wing() as west at (0,0)\n  place wing() as east at (3000,0)');
+    const got = compile(src, { world: { read: () => lib } as unknown as World });
+    expect(got.diagnostics.map((d) => d.code)).toEqual(["W_ZONE_FILL_LABEL"]);
+    expect(got.diagnostics[0]!.file).toMatch(/lib\.arch$/);
+    expect(at(lib, got.diagnostics[0]!)).toBe(`zone fill "${BLUE}"`);
+  });
+
+  it("caps a flood at the ordinary warning limit and keeps the drawing", () => {
+    const src = plan(`  outdoor paving at (0,0) size 1000x2000\n${'  zone fill "#b9d9fa" {}\n'.repeat(502)}`);
+    const got = compile(src);
+    expect(got.errors).toEqual([]);
+    expect(got.diagnostics.filter((d) => d.code === "W_ZONE_FILL_LABEL")).toHaveLength(500);
+    expect(got.diagnostics.at(-1)?.code).toBe("W_DIAGNOSTIC_LIMIT");
+  });
 
   it("`fill` stays an ordinary name everywhere else", () => {
     const src = plan(
