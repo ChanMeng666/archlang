@@ -960,7 +960,8 @@ suite("a stair with both its ends in one room is read as it was", () => {
   const digest = (src: string): string =>
     sha256([compile(src, { noCache: true }).svg, JSON.stringify(describe(src)), JSON.stringify(lint(src))].join(" "));
   const PINNED: ReadonlyArray<[string, string]> = [
-    ["garden-house.arch", "e01686a5e4f5e98210db8e60a23d56c56abe932db7e6fb3735b9baabd8e15048"],
+    // RM9.667: round deducted stamps once (was e01686a5).
+    ["garden-house.arch", "542e5e5bee014b002b2e78a0e61d6a87073c3fba09caf186d0bab413ba1a4a4f"],
     ["hillside-villa.arch", "fbdde8f5037677f5e506da4cfa48930d0c2f9347fb75d115a1357a3a8c2337dc"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8e4277dc)
     ["townhouse.arch", "0cfb237de00fc3f1ac71cd55a8401c261f9d57dfea5284da6e2196e855218eef"],

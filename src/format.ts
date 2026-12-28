@@ -34,7 +34,7 @@ import { parse } from "./parser.js";
 import { isNumericThemeKey, type Theme } from "./theme.js";
 import { styleKeyFor } from "./theme-style-key.js";
 import { concat, type Doc, hardline, indent, join, printDoc } from "./doc.js";
-import type { Diagnostic } from "./diagnostics.js";
+import { type Diagnostic, sourceLineBreak } from "./diagnostics.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
 // the formatter and `arch fix` render an expression byte-identically. A number prints
 // through the one literal printer: `fmtSource` (3 dp) for `formatPlan`'s other caller,
@@ -142,8 +142,11 @@ export function readsBack(original: PlanNode, text: string, repairing = false): 
 /** Try the canonical order, then keep every setting in place. A caller may
  * use the candidate only if the reparse matches the intended, possibly edited AST. */
 export function checkedPlan(plan: PlanNode, source: string, mode: "fmt" | "repair"): string | undefined {
+  // The printer reads gaps and retained source runs in LF. CR-only input can use
+  // the same offsets throughout. Values and comment text still come from the AST.
+  const printSource = sourceLineBreak(source) === "\r" ? source.replaceAll("\r", "\n") : source;
   for (const inPlace of [false, true]) {
-    const print = () => formatPlan(plan, source, inPlace);
+    const print = () => formatPlan(plan, printSource, inPlace);
     const formatted = mode === "fmt" ? withLosslessLiterals(print) : print();
     if (readsBack(plan, formatted, mode === "repair")) return formatted;
   }
