@@ -259,6 +259,8 @@ values live in the brand token block (byte-identical in `playground/src/styles/t
 - **An element for your own program** needs no fork and no pull request: pass it to
   `compile(source, { plugins })`. [`tools/extend-without-fork/`](tools/extend-without-fork/) has a
   complete example.
+- **A program that reads a plan** can use the [receiver examples](tools/receiver/). They compare
+  two recorded npm releases offline and show how to check the objects and units a program receives.
 - **A new language form** ships with a byte-identity test: plans that do not use it render,
   describe and lint exactly as before.
 - **The compiler stays pure**: no I/O, clock, randomness or Node APIs in `src/` outside the CLI, and
