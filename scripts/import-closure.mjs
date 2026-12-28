@@ -1,7 +1,7 @@
 /**
  * What a set of modules really bundles: their imports, followed transitively, read off the sources. `check:quick`
- * asks it two questions (card RM9.602): which files the built playground is made of (`playgroundInputs`), and which
- * core modules decide the geometry the 3D package's pins hold (`core3dModules`). Neither is a list of paths kept by hand.
+ * uses it for offline tool checks, the built playground (`playgroundInputs`) and the core modules that decide
+ * the geometry the 3D package's pins hold (`core3dModules`).
  *
  * Unlike the ranking walk of `scripts/nearest-tests.mjs`, a comment's import and a type-only one do not count: neither
  * reaches a bundle, and one of either kind joins the core into a single knot. Zero dependencies, plain Node.
@@ -39,26 +39,67 @@ const read = (ROOT, f) => {
   }
 };
 
-/** The repository files `roots` reach, themselves included. `aliases` maps a bare specifier to a repository file. */
-export function importClosure(ROOT, roots, aliases = {}) {
+/** The repository files `roots` reach, themselves included. Reuse `cache` only within one graph. */
+export function importClosure(ROOT, roots, aliases = {}, { gone, cache, entries } = {}) {
   const seen = new Set();
   const queue = [...roots];
+  const barrels = new Set();
   while (queue.length > 0) {
     const f = queue.pop();
-    if (seen.has(f) || !existsSync(join(ROOT, f))) continue;
-    seen.add(f);
-    if (!CODE.test(f)) continue;
-    for (const raw of valueImports(read(ROOT, f))) {
-      const spec = raw.replace(/[?#].*$/, ""); // `?raw`
-      const to = Object.hasOwn(aliases, spec)
-        ? aliases[spec]
-        : spec.startsWith(".")
-          ? resolveSpec(ROOT, f, spec)
-          : null;
-      if (to !== null) queue.push(to);
+    if (seen.has(f)) continue;
+    let edges = cache?.get(f);
+    if (!edges) {
+      if (!existsSync(join(ROOT, f)) && !gone?.has(f)) continue;
+      edges = { deps: [], entries: [] };
+      const text = CODE.test(f) ? read(ROOT, f) : "";
+      for (const raw of new Set(valueImports(text))) {
+        const spec = raw.replace(/[?#].*$/, ""); // `?raw`
+        const to = Object.hasOwn(aliases, spec)
+          ? aliases[spec]
+          : spec.startsWith(".")
+            ? resolveSpec(ROOT, f, spec, gone)
+            : null;
+        if (to === null) continue;
+        const named = entries?.has(to) && namedSources(ROOT, text, spec, to, gone);
+        if (named) {
+          edges.entries.push(to);
+          edges.deps.push(...named);
+        } else edges.deps.push(to);
+      }
+      cache?.set(f, edges);
     }
+    seen.add(f);
+    queue.push(...edges.deps);
+    for (const entry of edges.entries) barrels.add(entry);
   }
+  for (const entry of barrels) seen.add(entry);
   return seen;
+}
+
+/**
+ * A named import from a public entry reaches its implementation, not every other export.
+ * Keep the entry's own imports too (e.g. parse lives in src/index.ts). A namespace,
+ * dynamic import or unfamiliar binding falls back to the whole entry.
+ */
+function namedSources(ROOT, text, spec, entry, gone) {
+  const code = uncommented(text);
+  if ([...code.matchAll(LAZY_IMPORT)].some((m) => m[1] === spec)) return;
+  const names = new Set();
+  for (const m of code.matchAll(STATIC_IMPORT)) {
+    if (m[1] !== spec) continue;
+    const binding = /^import\s*\{([^}]*)\}/.exec(m[0]);
+    if (!binding) return;
+    for (const part of binding[1].split(",")) names.add(part.trim().split(/\s+as\s+/)[0]);
+  }
+  if (!names.size) return;
+  const deps = [];
+  for (const m of uncommented(read(ROOT, entry)).matchAll(STATIC_IMPORT)) {
+    const list = /^export\s*\{([^}]*)\}/.exec(m[0]);
+    if (list && !list[1].split(",").some((p) => names.has(p.trim().split(/\s+as\s+/).at(-1)))) continue;
+    const dep = resolveSpec(ROOT, entry, m[1], gone);
+    if (dep) deps.push(dep);
+  }
+  return deps;
 }
 
 const VITE = "playground/vite.config.js";

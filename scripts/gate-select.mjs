@@ -865,9 +865,9 @@ const REQUIRED_SAMPLES = new Set([
   "test/tools-reusable-parts.test.ts",
 ]);
 // Local check:quick --only measurements (RM9.656), the slower of two runs rounded
-// up to a tenth. Six have no quick table row. Extend-without-fork took 37.9 s
+// up to a tenth. Extend-without-fork took 37.9 s
 // here against 7.3 s in the table, so use the local measurement as a floor.
-// Keep these estimates local to this budget, never reprice the other rules.
+// Offline checks reuse these prices only when no other rule has selected the test.
 const SAMPLE_TIMES = {
   "test/cli-new-template.test.ts": 8.3,
   "test/cli-transform.test.ts": 12.6,
@@ -875,14 +875,19 @@ const SAMPLE_TIMES = {
   "test/tools-candidate-comparison.test.ts": 13.7,
   "test/tools-dishwasher-door.test.ts": 36.5,
   "test/tools-reusable-parts.test.ts": 13.5,
+  // Standalone check:quick --only times for missing offline checks (RM9.680).
+  "test/tools-bed-access.test.ts": 7.1,
+  "test/tools-stair-elevations.test.ts": 3.8,
 };
+
+function samplePrice(f, durations) {
+  const secs = durations[f] ?? SAMPLE_TIMES[f] ?? UNKNOWN_SECS;
+  return f === "test/tools-extend-without-fork.test.ts" ? Math.max(secs, 37.9) : secs;
+}
 
 function pickSamples(samples, surface, durations, budget) {
   // Work in tenths so e.g. 1.1 + 2.2 fits exactly 3.3 recorded seconds.
-  const price = (f) => {
-    const secs = durations[f] ?? SAMPLE_TIMES[f] ?? UNKNOWN_SECS;
-    return f === "test/tools-extend-without-fork.test.ts" ? Math.max(secs, 37.9) : secs;
-  };
+  const price = (f) => samplePrice(f, durations);
   let left = Math.round(budget * 10) - (surface ? Math.round(price(surface) * 10) : 0);
   const take = [];
   const rest = [];
@@ -906,7 +911,105 @@ function pickSamples(samples, surface, durations, budget) {
       take.push(g);
     }
   }
-  return { take, cut };
+  return { take, cut, left };
+}
+
+// ---- offline checks in tools/ -----------------------------------------------------------------
+// The same suite can exercise several commands (the remodel checks share one CLI bundle).
+// Discover the programs in the index, including a path deleted or renamed away. A suite is
+// named for the tool or the command. The wiring test checks the convention against the tree.
+export function toolChecks(files, gone = new Set()) {
+  const tracked = new Set(files);
+  const checks = new Map();
+  for (const path of new Set([...files, ...gone])) {
+    const m = /^tools\/([^/]+)\/((?:[\w-]+_)?check(?:_[\w-]+)?)\.(?:mjs|py)$/.exec(path);
+    if (!m) continue;
+    const command = `test/${m[2].replaceAll("_", "-")}.test.ts`;
+    const file = m[2] !== "check" && tracked.has(command) ? command : `test/tools-${m[1]}.test.ts`;
+    if (!tracked.has(file) || gone.has(file)) continue;
+    if (!checks.has(file)) checks.set(file, { file, dir: `tools/${m[1]}/`, programs: [] });
+    checks.get(file).programs.push(path);
+  }
+  return [...checks.values()];
+}
+
+// Include paths opened at runtime, including plans named by JSON cases, relative
+// imports inside those plans and paths from the repo root in Python helpers.
+function toolData(ROOT, inputs, file, dir, known, gone) {
+  for (const path of inputs) {
+    if (gone.has(path) || (path !== file && !path.startsWith("tools/"))) continue;
+    if (!CODE.test(path) && !/\.(?:py|arch|json)$/.test(path)) continue;
+    const text = readFileSync(join(ROOT, path), "utf8");
+    for (const m of text.matchAll(QUOTED)) {
+      const p = m[1];
+      if (!/\.(?:arch|json|txt)$/.test(p)) continue;
+      for (const f of [p, posix.join(posix.dirname(path), p), posix.join(dir, p)]) {
+        if (known.has(f)) inputs.add(f);
+      }
+      // A suite may join a separate example directory and file name.
+      if (path === file && !p.includes("/")) {
+        for (const f of known) if (f.startsWith(dir) && f.endsWith(`/${p}`)) inputs.add(f);
+      }
+    }
+  }
+}
+
+/** Follow the suite and program imports in one value graph, including esbuild entry points. */
+export function offlineChecks(ROOT, files, touched, gone = new Set()) {
+  const aliases = { "@chanmeng666/archlang": "src/index.ts", "@chanmeng666/archlang-3d": "packages/archlang-3d/src/index.ts" };
+  const graph = { gone, cache: new Map(), entries: new Set(Object.values(aliases)) };
+  const checks = toolChecks(files, gone);
+  const known = new Set([...files, ...gone]);
+  for (const check of checks) {
+    const { file, dir, programs } = check;
+    const text = readFileSync(join(ROOT, file), "utf8");
+    const roots = [file, ...programs];
+    for (const m of text.matchAll(/\bentryPoints:\s*\[([^\]]*)\]/g)) {
+      for (const q of m[1].matchAll(QUOTED)) roots.push(q[1]);
+    }
+    if (programs.some((p) => p.endsWith(".py"))) {
+      for (const f of known) if (f.startsWith(dir) && f.endsWith(".py")) roots.push(f);
+    }
+    const inputs = importClosure(ROOT, roots, aliases, graph);
+    if (touched.some((f) => !CODE.test(f))) toolData(ROOT, inputs, file, dir, known, gone);
+    const by = touched.find((f) => inputs.has(f));
+    if (by) check.why = `${programs.join(", ")} for ${by}`;
+  }
+  return checks;
+}
+
+// Keep all prior picks. Buy only missing checks, cheapest first, in the unused part
+// of the named-test and published-sample budgets. Both charge tenths of a second.
+function pickTools(checks, held, named, sampleLeft, durations) {
+  const run = [];
+  const extra = [];
+  const cut = [];
+  const pending = [];
+  for (const check of checks) {
+    if (held.has(check.file)) run.push({ ...check, budget: "already selected" });
+    else if (check.why) pending.push({ ...check, secs: samplePrice(check.file, durations) });
+  }
+  let slots = NAMED_MAX_FILES - named.length;
+  let left = NAMED_MAX_SECS * 10 - named.reduce((n, g) => n + Math.round(g.secs * 10), 0);
+  pending.sort((a, b) => a.secs - b.secs || (a.file < b.file ? -1 : 1));
+  for (const check of pending) {
+    const cost = Math.round(check.secs * 10);
+    // Use the smaller remainder that fits, keeping the larger one for a dearer check.
+    if (cost <= sampleLeft && (slots === 0 || sampleLeft <= left || cost > left)) {
+      sampleLeft -= cost;
+      check.budget = "published samples";
+    } else if (slots > 0 && cost <= left) {
+      slots--;
+      left -= cost;
+      check.budget = "named tests";
+    } else {
+      cut.push(check);
+      continue;
+    }
+    run.push(check);
+    extra.push(check);
+  }
+  return { run, extra, cut, skipped: checks.length - run.length - cut.length };
 }
 
 // ---- hand-written expectations ----------------------------------------------------------------
@@ -1436,8 +1539,8 @@ export const FIRST_SECS = 1.5;
  * Public surface and published sample checks share sampleSecs outside the ordinary slots.
  * unrunSamples names the ones no rule runs. Release compatibility runs for
  * changes to the core type entry graph or the test's imports, beyond all caps.
- * Returns `{ own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d, unrunSamples }`; each extra is
- * `{ file, why, rule }`; `first` is the cheap whole-tree and text guards, which `check:quick` runs before the rest.
+ * Offline checks use spare named and sample budgets last. `tools` reports the selected, skipped and cut suites.
+ * Each extra is `{ file, why, rule }`. The cheap guards in `first` run before the rest.
  */
 export function planTests({
   ROOT,
@@ -1516,7 +1619,8 @@ export function planTests({
     samples.take.filter((s) => !s.extra),
   );
   addExtras("textGuards", textGuards(ROOT, changed, files, gone));
-  addExtras("namedTests", namedTests(changed, candidates, durations));
+  const named = namedTests(changed, candidates, durations);
+  addExtras("namedTests", named);
   addExtras("wakeRules", wokenTests(changed, candidates));
   addExtras("treeGuards", treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, durations));
   // With no remaining import hits, corpusPins' intersection is empty. Avoid a second
@@ -1550,19 +1654,28 @@ export function planTests({
     const by = publicInput ?? inputOf(compat);
     if (by) addExtras("wakeRules", [{ file: compat, why: `release compatibility reads ${by}` }]);
   }
+  const tools = pickTools(
+    offlineChecks(ROOT, files, touched, goneSet ?? new Set()),
+    new Set([...capped, ...extras.map((e) => e.file)]),
+    named,
+    samples.left,
+    durations,
+  );
+  addExtras("offlineChecks", tools.extra);
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||
     ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);
   const first = extras.filter(cheap).map((e) => e.file);
   const picked = [...extras.map((e) => e.file), ...capped];
-  const total = new Set([...related, ...guards.map((g) => g.file), ...picked, ...samples.cut.map((g) => g.file)]).size;
+  const cuts = [...samples.cut, ...tools.cut].map((g) => g.file);
+  const total = new Set([...related, ...guards.map((g) => g.file), ...picked, ...cuts]).size;
   // The hand-written rule may still run one the 3D budget cut, and never names one the 3D rule names.
   const unrun3d = threeD.cut.filter((g) => !picked.includes(g.file));
-  const reported = new Set([...picked, ...unrun3d.map((g) => g.file)]);
+  const reported = new Set([...picked, ...unrun3d.map((g) => g.file), ...tools.cut.map((g) => g.file)]);
   const unrunSamples = samples.cut.filter((g) => !reported.has(g.file));
   for (const g of unrunSamples) reported.add(g.file);
   const left = unrun.filter((g) => !reported.has(g.file));
-  return { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun: left, unrun3d, unrunSamples };
+  return { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun: left, unrun3d, unrunSamples, tools };
 }
 
 // ---- which deterministic CI steps a change set needs -----------------------------------------

@@ -58,6 +58,7 @@
  *      for warnings run for lint, finish and repair inputs and the sample sources they read. Neither costs a slot.
  *      Together they have 80 recorded seconds. The surface and four regression checks always run when
  *      triggered. The rest fit cheapest first, with each omission named at the end.
+ *      The offline tool checks use spare named-test and sample budgets after these picks, counting a suite only once.
  *      All of it is in `scripts/gate-select.mjs`.
  *      A changed module that decides the core's geometry also runs the 3D package's tests that hold a pinned value
  *      (`pins3d`; within 100 recorded seconds, the ones left out named at the end; RM9.602), and so does a changed module
@@ -500,6 +501,18 @@ if (!flag("--no-tests")) {
     pinSecs: PIN_SECS,
   });
   const { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d, unrunSamples } = plan;
+  const { run, skipped, cut } = plan.tools;
+  guardNotes.push(
+    `offline tool checks: ${run.length} selected, ${skipped} skipped (unrelated), ${cut.length} left to CI`,
+    ...run.map((g) => `    + ${g.file} (${g.why ?? g.programs.join(", ")}, ${g.budget})`),
+  );
+  if (cut.length) {
+    unrunNotes.push(
+      "Offline tool checks beyond the remaining named-test and sample budgets. CI runs them. " +
+        "Run locally with `npm run check:quick -- --only <file>...`:\n" +
+        cut.map((g) => `    NOT run: ${g.file} (${g.secs}s, ${g.why})`).join("\n"),
+    );
+  }
   if (total > picked.length) {
     cutNote = `ran ${picked.length} of ${total} related tests; CI runs the rest`;
   }
