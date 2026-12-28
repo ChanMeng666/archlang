@@ -207,7 +207,8 @@ Try a change through the CLI rather than by looking at SVG:
 ## Quality gates
 
 **Before you open a PR**, run `npm run check:quick`: Biome, the typecheck the change needs, the
-generated-file drift check and the nearest tests, on the files you changed. After a `docs/*.md` or
+generated-file drift check, the nearest tests and [offline tool checks](docs/testing.md#offline-tool-checks)
+that fit the local budgets. After a `docs/*.md` or
 `docs-site/` edit, also run `npm run docs:build` (the test suite never compiles the site).
 
 CI runs everything else on the PR: the full suite, the drift check, every workspace's typecheck,

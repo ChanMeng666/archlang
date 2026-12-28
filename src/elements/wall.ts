@@ -19,6 +19,7 @@ import { DEFAULT_MATERIAL, hatchedWalls, hatchesUsed, isKnownMaterial, KNOWN_MAT
 import { lowerWallSet } from "../wall-lowering.js";
 import { fmt3, MAX_ANGLE_DEG, outOfRangeDiagnostic } from "../num-format.js";
 import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
+import { describeToken } from "../lexer.js";
 import { exprSpan } from "../expr.js";
 import { resolveWallRelation } from "../wall-relation.js";
 import { holdsSoil, soilBandNodes, soilBands } from "./wall-soil-band.js";
@@ -151,7 +152,7 @@ export const wall: ElementDef = {
       }
       failExpected(
         ctx,
-        `Expected a point "(x,y)", "arc (x,y) radius R" or "close" in wall body but found ${describe(ctx)}`,
+        `Expected a point "(x,y)", "arc (x,y) radius R" or "close" in wall body but found ${describeToken(ctx.peek())}`,
         POLYLINE_BODY,
       );
     }
@@ -523,7 +524,12 @@ export function parseWallStatus(ctx: ParseCtx): WallStatus | undefined {
   ctx.next();
   const t = ctx.peek();
   if (t.type !== "ident" || !(WALL_STATUSES as readonly string[]).includes(t.value)) {
-    failNear(ctx, `Expected ${enumList(WALL_STATUSES)} after \`status\` but found ${describe(ctx)}`, WALL_STATUSES, t);
+    failNear(
+      ctx,
+      `Expected ${enumList(WALL_STATUSES)} after \`status\` but found ${describeToken(t)}`,
+      WALL_STATUSES,
+      t,
+    );
   }
   return ctx.next().value as WallStatus;
 }
@@ -599,7 +605,7 @@ function misspeltLoadBearing(ctx: ParseCtx): void {
       ctx.failAt(`Write \`${LOAD_BEARING}\`, with an underscore`, { start: t.start, end: b.end });
     }
   }
-  failExpected(ctx, `Expected lcurly but found ${describe(ctx)}`, [TOKEN_TEXT.lcurly], { t, near: [LOAD_BEARING] });
+  failExpected(ctx, `Expected lcurly but found ${describeToken(t)}`, [TOKEN_TEXT.lcurly], { t, near: [LOAD_BEARING] });
 }
 
 /** `between <A> and <B>` or `around [<A> <B> …]` (at least one room), from the keyword. */
@@ -625,10 +631,3 @@ function parseRelation(ctx: ParseCtx): WallRelationNode {
 
 /** What a `wall`'s or a `fence`'s `{ … }` body reads next (AF4): a point, an `arc`, `close`, or its `}`. */
 export const POLYLINE_BODY = [TOKEN_TEXT.lparen, "arc", "close", TOKEN_TEXT.rcurly];
-
-function describe(ctx: ParseCtx): string {
-  const t = ctx.peek();
-  if (t.type === "eof") return "end of input";
-  if (t.type === "string") return `string ${JSON.stringify(t.value)}`;
-  return `"${t.value}"`;
-}
