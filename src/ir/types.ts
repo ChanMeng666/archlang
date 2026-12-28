@@ -911,6 +911,13 @@ export interface REscalator extends RBase {
   _tail?: Side;
 }
 
+/** A roof's selected circuit. Segment i leaves point i, in traversal order. */
+export interface RoofWallRing {
+  ids: string[];
+  points: Point[];
+  segments: { wallId: string; reversed: boolean; thickness: number }[];
+}
+
 /**
  * A resolved roof projection. The ring is ALWAYS concrete — the `overhang` sugar is
  * discharged at resolve into the same explicit vertex list the `polygon` form writes —
@@ -923,6 +930,8 @@ export interface RRoof extends RBase {
   /** The `overhang` form: the id of the closed wall ring it follows, named or inferred.
    *  Read by `describe --facts depends` and by the lint rules `opening-head-slope` and `roof-conflict`. Internal. */
   _follows?: string;
+  /** Ordered support for a list of open walls. Internal. */
+  _wallRing?: RoofWallRing;
   /** Set on a roof whose planes were written and refused by an error of its own: its `planes` alone, or with its
    *  `outline`, which then says nothing about where it lies. Read by `roof_window`. Internal. */
   _refused?: "planes" | "outline";

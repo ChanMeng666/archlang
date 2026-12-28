@@ -344,7 +344,7 @@ export function roofOf(
   source: Source,
   ledger: Assumption[],
   retained?: Surface[],
-  wall?: string,
+  wall?: string | string[],
   valleys?: RoofValleys,
   dormered?: Dormered,
 ): Roof {
@@ -390,7 +390,13 @@ export function roofOf(
       rule: "roof-plane-degenerate",
     });
   if (planes.length === 0) {
-    const flat = { id: r.id, source, form: "flat" as const, ring, ...(wall ? { wall } : {}) };
+    const flat = {
+      id: r.id,
+      source,
+      form: "flat" as const,
+      ring,
+      ...(Array.isArray(wall) ? { walls: wall } : wall ? { wall } : {}),
+    };
     // A height the plan writes says the roof is level; the core's own field, absent on a core before card RM9.464.
     if (r.eaves !== undefined) {
       row({
@@ -425,7 +431,7 @@ export function roofOf(
     source,
     form: r.edges ? "edges" : declared.some((s) => s.ridge) ? "gable" : "mono",
     ring,
-    ...(own ? { wall: own } : {}),
+    ...(Array.isArray(wall) ? { walls: wall } : typeof own === "string" ? { wall: own } : {}),
     provenance: "authored",
     planes,
     fields: { form: "authored", eaves: unwritten ? "default" : "authored", planes: "derived" },

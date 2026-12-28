@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `Roof.walls` keeps the ordered supports of `roof overhang … wall (wn,we,ws,ww)`. A listed flat roof uses the same height and warnings as a `roof polygon` with the same outline. A wing can meet the main roof along any listed wall.
+
 ### Fixed
 
 - `archlang3d roof-plan` clips wall tops at upper slabs, taller walls and roofs, and places

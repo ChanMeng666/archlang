@@ -226,17 +226,27 @@ function ceilings({ layers }: RoofsAbove, rooms: readonly RRoom[]) {
     // Two roofs on one ring can disagree without overlapping at the steeper
     // roof's floor line. Mark the first candidate during the charged visit to
     // the second. No extra scan of ordinary wings on separate rings.
-    const first = new Map<RWall, { shared: boolean }>();
+    const first = new Map<RWall | string, { shared: boolean }>();
     return layer.flatMap(({ carried: roof, half, wall }) => {
       // Even a shallow plane wholly below this floor still claims its ring.
       const candidate = { shared: false };
       if (wall) {
-        const prior = first.get(wall);
+        // Each selection owns its geometry. Identify the same set even for a
+        // different start or winding. Only the lookup key ignores order.
+        let key: RWall | string;
+        if ("thickness" in wall) key = wall;
+        else {
+          chargeSteps(wall.ids.length);
+          const chars = wall.ids.reduce((n, id) => n + id.length + 1, 0);
+          chargeSteps(chars * (2 + Math.ceil(Math.log2(wall.ids.length))));
+          key = [...wall.ids].sort().join("\0");
+        }
+        const prior = first.get(key);
         if (prior) {
           prior.shared = true;
           return [];
         }
-        first.set(wall, candidate);
+        first.set(key, candidate);
       }
       if (!roof || !read.some((r) => r.over.includes(roof))) return [];
       const other = read.some(({ ring, over }) => {
@@ -397,12 +407,14 @@ function piecesOfRoof(
       if (roofedOver(roofs.layers, roof, edgeFloor(roof, line))) continue;
       const { axis, at, up } = line;
       const o = axis === "y" ? "x" : "y";
-      const [lo, hi] = axis === "y" ? [roof.box[0], roof.box[2]] : [roof.box[1], roof.box[3]];
+      const k = axis === "y" ? 0 : 1;
+      const lo = roof.box[k] - (roof.halves?.[k] ?? half);
+      const hi = roof.box[k + 2]! + (roof.halves?.[k + 2] ?? half);
       const onLine = (u: number): Point => (axis === "y" ? { x: u, y: at } : { x: at, y: u });
       chargeSteps(1 + 3 * open.ends.length);
       const met: ShellEnd[] = [];
       for (const e of open.ends) {
-        if (e.at[o] < lo - half - NOISE || e.at[o] > hi + half + NOISE) continue;
+        if (e.at[o] < lo - NOISE || e.at[o] > hi + NOISE) continue;
         const inside = up * (e.at[axis] - at);
         const reaches = inside <= e.wall.thickness / 2 + MEETS_ROOF_MM + NOISE;
         if (reaches) met.push(e);
@@ -420,7 +432,7 @@ function piecesOfRoof(
         if (inside > LINE_MM / 2) piece(e.wall, e.wall.thickness, e.at, onLine(e.at[o]));
         if (inside >= 0) continue;
         const u = crossing(e, line);
-        if (u !== undefined && u >= lo - half && u <= hi + half) along.push(u);
+        if (u !== undefined && u >= lo && u <= hi) along.push(u);
       }
       let from = along.reduce((m, u) => Math.min(m, u));
       const to = along.reduce((m, u) => Math.max(m, u));

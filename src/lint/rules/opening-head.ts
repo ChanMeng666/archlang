@@ -67,6 +67,7 @@
  * opening, and the ring reads, crossings and cuts of only the roofs whose boxes meet it.
  */
 
+import { followsWalls, followsWall } from "../../roof-support.js";
 import { noteAnalysisSteps } from "../../analysis-steps.js";
 import {
   type CarriedRoof,
@@ -522,22 +523,21 @@ function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts, b
       return known;
     };
     const meets = (c: Cover): boolean => {
-      const { ring, _follows: follows } = c.roof;
+      const { ring } = c.roof;
       charge(2 * ring.length);
       const [a, b] = probes.map((q) => pointInPolygon(q.x, q.y, ring));
       if (settled(c.roof)) return false;
-      if (rooms.length > 1 && (follows === host.wallId || (a !== b && !shared(c, probes[a ? 1 : 0]!)))) return true;
-      return follows === undefined
-        ? elsewhere(ctx, c, planed, rooms, host, fills)
-        : outside(ctx, centre, follows, host);
+      if (rooms.length > 1 && (followsWall(c.roof, host.wallId) || (a !== b && !shared(c, probes[a ? 1 : 0]!))))
+        return true;
+      return !followsWalls(c.roof) ? elsewhere(ctx, c, planed, rooms, host, fills) : outside(ctx, centre, c.roof, host);
     };
     /**
      * Does another roof that names no wall declare planes over `q`, the side of the opening `c` leaves open, and over
      * the wall along the whole width? One that only comes up to the wall is not compared there, so it settles nothing.
      */
     const shared = (c: Cover, q: Point): boolean => {
-      if (c.roof._follows !== undefined) return false;
-      const others = near(planed, [q], 0).filter((o) => o !== c && o.roof._follows === undefined);
+      if (followsWalls(c.roof)) return false;
+      const others = near(planed, [q], 0).filter((o) => o !== c && !followsWalls(o.roof));
       charge(3 * others.reduce((t, o) => t + o.roof.ring.length, 0));
       return others.some(({ roof: { ring } }) => {
         if (!pointInPolygon(q.x, q.y, ring)) return false;
@@ -560,9 +560,9 @@ function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts, b
       return joinedRoofs.meetings.find((m) => {
         if (m.main !== roof && m.wing !== roof) return false;
         if (m.walls.some(([s, t]) => ends.every((q) => distPointToSegment(q, s, t) <= half(host)))) return true;
-        if (host.wallId === m.main._follows || host.wallId === m.wing._follows) return false;
+        if (followsWall(m.main, host.wallId) || followsWall(m.wing, host.wallId)) return false;
         charge(ctx.ir.walls.length);
-        const ring = ctx.ir.walls.find((v) => v.id === m.main._follows)!.points;
+        const ring = m.main._wallRing?.points ?? ctx.ir.walls.find((v) => v.id === m.main._follows)!.points;
         charge(4 * ring.length * 4);
         return [...ends, ...probes].every((q) => pointInPolygon(q.x, q.y, ring));
       });
@@ -629,8 +629,20 @@ function overBeside({ roof: { ring } }: Cover, { host, p, d, n, w, beside }: Pla
 }
 
 /** Is `p`, on a wall that is not the ring `id` a roof follows, off that ring's floor and off its walls? */
-function outside(ctx: LintContext, p: Point, id: string, host: WallSegment): boolean {
-  if (host.wallId === id) return false;
+function outside(ctx: LintContext, p: Point, roof: RRoof, host: WallSegment): boolean {
+  if (followsWall(roof, host.wallId)) return false;
+  if (roof._wallRing) {
+    const { points, ids } = roof._wallRing;
+    charge(ids.length + ctx.ir.walls.length + 4 * points.length);
+    const set = new Set(ids);
+    return (
+      !pointInPolygon(p.x, p.y, points) &&
+      ctx.ir.walls.every(
+        (w) => !set.has(w.id) || segmentsOfWall(w).every((s) => distPointToWallSegment(p, s) > half(s) + VERTEX_EPS),
+      )
+    );
+  }
+  const id = roof._follows;
   charge(ctx.ir.walls.length);
   const ring = ctx.ir.walls.find((w) => w.id === id);
   if (!ring) return true;

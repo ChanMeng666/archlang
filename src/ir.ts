@@ -19,6 +19,7 @@
  */
 
 import { doorwayJambs } from "./elements/curved-jambs.js";
+import { indexRoofWalls } from "./roof-support.js";
 import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
 import { placeRelational } from "./layout.js";
 import { dimensionRooms, isRectRoom, noRoomSizes } from "./ir/room-sizes.js";
@@ -1891,6 +1892,8 @@ function resolveBody(
     if (grp.frame && notingIds())
       for (const rec of keepSink.list) if (rec.frame === grp.frame && rec.file === undefined) noteKeepIds(rec.node);
     ctx.walls = grpWalls;
+    let roofWalls: Map<string, RWall> | undefined;
+    ctx.roofWallIndex = () => (roofWalls ??= indexRoofWalls(grpWalls));
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
     ctx.rooms = grpRooms;
     delete ctx.datums;
@@ -2655,6 +2658,12 @@ function resolveBody(
             roof?: string;
             facing?: { target: string };
           };
+          const listed = !plugin && e.node.kind === "roof" ? e.node.walls : undefined;
+          const listedStart = own.length;
+          if (listed) {
+            chargeSteps(listed.length * (2 + (inst?.length ?? 0)));
+            for (const w of listed) own.push(w.id);
+          }
           if (!plugin) {
             // `in <room>` on a piece at fixed coordinates only says whose it is: still its room's.
             if (e.node.kind === "furniture" && e.node.room !== undefined) own.push(e.node.room);
@@ -2667,6 +2676,7 @@ function resolveBody(
           if (!plugin && refusedIds.size > 0)
             out = out.filter((_, i) => {
               const kind = refusedIds.get(out[i]!);
+              if (kind === "wall" && listed && i >= listedStart && i < listedStart + listed.length) return true;
               const slots =
                 kind === "wall"
                   ? [n.attach?.wall, n.wall, n.against?.wall, n.curve?.ref]
@@ -2690,6 +2700,10 @@ function resolveBody(
             const r = el as { _againstWall?: string; _follows?: string };
             if (r._againstWall !== undefined) out.push(r._againstWall);
             if (r._follows !== undefined) out.push(r._follows);
+            if (el.kind === "roof" && el._wallRing) {
+              chargeSteps(el._wallRing.ids.length);
+              pushAll(out, el._wallRing.ids);
+            }
           }
           readsOf.set(e, out);
           ids = out;

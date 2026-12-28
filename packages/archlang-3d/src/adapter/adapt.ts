@@ -106,7 +106,7 @@ export function authoredSlabs(
 }
 
 /**
- * Whether any storey keeps a flat roof that follows a wall: written `roof overhang`, without a slope and not
+ * Whether a roof names a list (including a pitched roof), or any storey keeps a flat roof that follows a wall: written `roof overhang`, without a slope and not
  * `status demolish`. The parsed statement tells the form, found by its span as in {@link writtenHeights}; where
  * two files of one plan give two roofs the same span, a `roof polygon` may count too, which costs a question and
  * changes no answer.
@@ -115,17 +115,19 @@ export function followsWall(plan: PlanNode | undefined, storeys: readonly Storey
   const flat = storeys.flatMap((s) =>
     s.ir.elements.filter((e) => e.kind === "roof" && !e.surfaces?.length && e.status !== "demolish"),
   );
-  if (flat.length === 0) return false;
+  if (!flat.length && !storeys.some((s) => s.ir.elements.some((e) => e.kind === "roof"))) return false;
   const at = new Set(flat.map((r) => (r.span ? `${r.span.start}:${r.span.end}` : "")));
   // Nothing says how a roof without its span was written, so the core is asked.
-  if (at.has("")) return true;
+  // Imported roofs may have no matching local statement. Ask the public report in that case too.
+  if (at.has("") || plan?.imports.length) return true;
   const seen = new Set<object>();
   const work: unknown[] = [plan];
   while (work.length > 0) {
     const v = work.pop();
     if (typeof v !== "object" || v === null || seen.has(v)) continue;
     seen.add(v);
-    const n = v as { kind?: unknown; overhang?: unknown; span?: { start: number; end: number } };
+    const n = v as { kind?: unknown; walls?: unknown; overhang?: unknown; span?: { start: number; end: number } };
+    if (n.kind === "roof" && Array.isArray(n.walls)) return true;
     if (n.kind === "roof" && n.overhang !== undefined && n.span && at.has(`${n.span.start}:${n.span.end}`)) return true;
     for (const x of v instanceof Map ? v.values() : Object.values(v)) work.push(x);
   }
@@ -133,27 +135,29 @@ export function followsWall(plan: PlanNode | undefined, storeys: readonly Storey
 }
 
 /**
- * Per storey (by level number, in `levels` order), the wall each `roof overhang` follows, by the roof's id
- * (card RM9.417), read from the core's public `describe()` (`depends`: a roof's `hostWallId`, the wall the
+ * Per storey (by level number, in `levels` order), the wall or ordered walls each `roof overhang` follows, by the roof's id
+ * (card RM9.417), read from the core's public `describe()` (`depends`: a roof's `hostWallIds` or `hostWallId`, the walls the
  * plan names or the core infers). The resolved plan's own copy is an underscore field, outside the core's
  * promise (ADR 0031), so it is not read, and the roof's ring alone cannot tell: it may run parallel to more
  * walls than one. A `roof polygon` follows none. Called only where {@link followsWall} says so
  * or a wing's roof, always a `roof overhang`, meets a main one.
  */
-export function followedWalls(
-  source: string,
-  world: World | undefined,
-  levels: readonly number[],
-): Array<ReadonlyMap<string, string>> {
+export function followedWalls(source: string, world: World | undefined, levels: readonly number[]) {
   const d = core.describe(source, { ...(world ? { world } : {}), facts: ["depends"] });
-  return levels.map((n) => {
+  const roofWallLists: Map<string, string[]>[] = [];
+  const roofWalls = levels.map((n) => {
     const depends = d.levels ? d.levels.find((l) => l.level === n)?.depends : d.depends;
+    const lists = new Map<string, string[]>();
+    for (const row of depends?.elements ?? [])
+      if (row.kind === "roof" && row.hostWallIds) lists.set(row.id, row.hostWallIds);
+    roofWallLists.push(lists);
     return new Map(
       (depends?.elements ?? []).flatMap(
         (e): Array<[string, string]> => (e.kind === "roof" && e.hostWallId !== undefined ? [[e.id, e.hostWallId]] : []),
       ),
     );
   });
+  return { roofWalls, roofWallLists };
 }
 
 /**
@@ -366,7 +370,7 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
         : {}),
       ...(valleys?.some((v) => v.meetings.length > 0) || followsWall(res.plan ?? undefined, storeys)
         ? {
-            roofWalls: followedWalls(
+            ...followedWalls(
               source,
               opts.world,
               storeys.map((s) => s.level),

@@ -1295,10 +1295,11 @@ nothing proves, which `depends.unknown` lists instead), sorted by `id`:
 | Field | Meaning |
 |-------|---------|
 | `id`, `kind` | the element, as in the rest of the summary |
-| `on` | the ids it derives from, sorted: a relational room's reference room; the room before it in its `strip`, which it starts from; the two rooms of `between A and B`; the room of `on <room>.<edge>`, `against <room>.<edge>` and `segment containing <room>.<edge>`; a `facing` target; the room of `in <room> anchor` or `centered` (and of `in <room>` on an `against wall` piece with no `side`, which picks the face from it); `swing into <room>`; a pairwise wall's rooms; the element `dim radius` or `diameter` measures; every room whose datum (`r.top`, `r.cx`, a compass alias, `from r.left`) it reads; and its host wall, or the wall it backs onto, when that wall is authored — so a roof following an authored ring (`roof overhang 500 wall ring`) lists `ring` here, while one following a derived ring names it only as `hostWallId` |
+| `on` | the ids it derives from, sorted: a relational room's reference room; the room before it in its `strip`, which it starts from; the two rooms of `between A and B`; the room of `on <room>.<edge>`, `against <room>.<edge>` and `segment containing <room>.<edge>`; a `facing` target; the room of `in <room> anchor` or `centered` (and of `in <room>` on an `against wall` piece with no `side`, which picks the face from it); `swing into <room>`; a pairwise wall's rooms; the element `dim radius` or `diameter` measures; every room whose datum (`r.top`, `r.cx`, a compass alias, `from r.left`) it reads; and every authored wall it follows or backs onto. A roof lists its authored supports here in sorted order. `hostWallIds` preserves their traversal order for a list. A derived ring appears only in `hostWallId` |
 | `params` | the bound names its own expressions read, sorted: a `let`, a module `let`, a component or function parameter, a `for` variable, and the user functions it calls (never a built-in). A room in a `strip` also reads the names in the strip's `at`, in its `gap` when a room comes before it, and in its shared `height` or `width` when it writes none of its own |
 | `axes` | the positioning-axis labels it is placed at (`at axis 3`, `at axis B`) or reads (`axis.3`), sorted. Always present, like `on` and `params`, and empty when it reads none |
-| `hostWallId` | the wall it is hosted on or backed onto, authored or derived: a door's, window's or cased opening's host (as in `access.edges[]`), an `against wall` piece's wall, the ring a `roof … overhang` follows. Absent when there is none |
+| `hostWallIds` | only for `roof overhang` with two or more walls, such as `wall (wn,we,ws,ww)`. The complete list of resolved ids in traversal order replaces `hostWallId` |
+| `hostWallId` | the wall it is hosted on or backed onto, authored or derived: a door's, window's or cased opening's host (as in `access.edges[]`), an `against wall` piece's wall, the single ring a `roof overhang` follows (including `wall (ring)`). Absent when there is no single host |
 | `contacts` | on an authored wall or a furniture piece only: the rectangular rooms' edges it lies ON, as `{ room, edge }` sorted by room then edge. A wall's straight segment lies on an edge when its centreline is on the edge's line and overlaps it by a positive length; a piece's back edge (the footprint side its `rotate` puts the back on) the same way. "On the line" is equal on the 0.001 mm lattice, so even 0.001 mm off is not a contact; each value is put on the lattice by itself, not the difference rounded once as a `keep` residual is. A room already in `on` is left out (the element follows it), and so are a curved segment, a corner-only touch, and polygon or circle rooms (they have no named edges). The edge is spelled as the datum reads at the plan root (`top` is the smaller `y`), not as a turned component spells it, so in a turned instance it turns with the instance. At most 64 per element, taken as whole rooms in room-id order (so the room set does not depend on how the plan is turned). Absent when there is none; a derived wall never has one. When a contact was left out (an element past 64, or a storey past the search's budget), `depends.contacts_truncated` is `true` |
 
 `depends.unknown[]`, present only when there is one, lists the elements of a plugin's
@@ -1307,7 +1308,7 @@ does not prove what they read, as `{ id, kind, reason, span?, file? }` sorted by
 `reason` is `reads-undeclared` (no `reads`), `reads-invalid` (a malformed one, or an id
 naming no element of the storey) or `no-statement` (the element carries no span that finds
 its statement; no `span` then). Such an element gets no row, so an empty list never means
-"depends on nothing". A plugin's element with a row gets no `hostWallId` or `contacts`
+"depends on nothing". A plugin's element with a row gets no `hostWallId`, `hostWallIds` or `contacts`
 from the core: its resolved shape is its own. The language reference gives the details
 (`reads`).
 
@@ -1328,9 +1329,10 @@ list, `contacts` included, is charged to a step budget before the row takes it, 
 character it prints as compact JSON, and the storeys of a plan share 5,000,000 steps. The
 [keeps'](language-reference.md#keep--declared-invariants-checked-and-never-solved) `constrains` are paid for last, from the same budget. A row whose lists do not fit says
 `omitted: "budget"`: its `on`, `params` and `axes` are then empty and `contacts` is absent, which
-says nothing about what it depends on. It keeps its `id` (or `name`) and `kind`. Its `hostWallId` is
-charged like the lists and is left out when it does not fit, except a roof's, which it always keeps. The
-storey's `depends.omitted` is `"budget"` when any of its rows says so. No list is ever cut short.
+says nothing about what it depends on. It keeps its `id` (or `name`) and `kind`. A `roof overhang` row keeps
+its `hostWallId` or its complete `hostWallIds`, even when `on` is empty for budget. Other elements
+keep `hostWallId` only when it fits. The storey's `depends.omitted` is `"budget"` when any of its
+rows says so. No list is ever cut short.
 `impact` lists these rows under `unknown` with the reason `budget`.
 
 What it does not record, so you can tell an empty list from a missing one:
@@ -1382,9 +1384,10 @@ wall, or an opening `between` two rooms), `on` (an opening on a wall or a room e
 and `in` (a furniture piece), `radius` and `diameter` (a curve `dim`), `overhang` (a roof
 following a ring) and, on a `derived` row, `open-between`. `along` is how far along its host an
 opening stands (`center`, `percent`, `mm`, `from`, `axis`, `corner`, `default`), or a piece's
-anchor in its room. `hostWallId` is the wall an element is hosted on or backed onto, as `depends`
-gives it; a derived wall is named there only, never in `to`. Every id in `to` is an id of the
-storey as it resolved: a wall the statement names by its category (`door on exterior`) is listed
+anchor in its room. As in `depends`, `hostWallId` names a single host or backing wall.
+A derived wall appears there only, never in `to`. A `roof overhang` listing two or more walls
+has `hostWallIds` instead, in traversal order. Its `to` follows that same order.
+Every id in `to` is an id of the storey as it resolved: a wall the statement names by its category (`door on exterior`) is listed
 by the id it got (`exterior_1`). `on <a>.<word>` is `to` the room `<a>` when it was read as that
 room's edge, and `to` the wall when `<a>` is a placed instance with a wall of that id
 (`door on west.north`, where `north` is a wall of the instance `west`).
@@ -1438,8 +1441,9 @@ however many elements or instances it makes, and one step per character of a lis
 each name a file is imported by. A row that does not fit says `omitted: "budget"`, as the
 storey's `provenance.omitted` then does, and keeps only what was already paid for:
 
-- an element row keeps `id`, `kind` and `how`. It keeps `relation` when its statement was read,
-  and `hostWallId`, `loops`, `component`, `instance` and `file` when those fitted. It never has
+- an element row keeps `id`, `kind` and `how`. A roof listing two or more walls also keeps
+  its complete `hostWallIds`. The row keeps `relation` when its statement was read and
+  `hostWallId`, `loops`, `component`, `instance` and `file` when those fitted. It never has
   `to`, `align`, `along`, `params`, `on` or `axes`;
 - a derived wall keeps `name`, `how` and `relation`; an instance keeps `name`, `component`, `how`,
   `rotate` and `mirror`;

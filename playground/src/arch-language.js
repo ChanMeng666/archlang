@@ -26,7 +26,7 @@ const archStream = StreamLanguage.define({
 
   // Where an `id=<name>` binding stands on this line: 1 after `id`, 2 after its `=`. The name that
   // follows is the author's, whatever word it spells (`room id=section`), as in the TextMate grammar.
-  startState: () => ({ id: 0 }),
+  startState: () => ({ id: 0, walls: false }),
 
   token(stream, state) {
     if (stream.sol()) state.id = 0;
@@ -63,13 +63,16 @@ const archStream = StreamLanguage.define({
     }
     if (stream.match(/^(->|==|!=|<=|>=|&&|\|\||\.\.)/)) return "operator";
     if (stream.match(/^[+\-*/%=:,<>!\[\]]/)) return "operator";
+    if (binding === 3 && stream.peek() === "(") state.walls = true;
+    if (state.walls && /[){}]/.test(stream.peek())) state.walls = false;
     if (stream.match(/^[(){}]/)) return "bracket";
 
     // Identifier / keyword.
     const id = stream.match(/^[A-Za-z_][A-Za-z0-9_]*/);
     if (id) {
       const word = id[0];
-      if (binding === 2) return "variableName";
+      if (binding === 2 || state.walls) return "variableName";
+      if (word === "wall") state.id = 3;
       if (word === "id") state.id = 1;
       if (CONTROL.has(word)) return "keyword";
       if (ELEMENT.has(word)) return "typeName";

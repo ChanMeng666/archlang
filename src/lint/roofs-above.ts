@@ -5,6 +5,7 @@
  * import it.
  */
 
+import { followsWalls } from "../roof-support.js";
 import {
   carrier,
   floorPastRoofs,
@@ -45,7 +46,7 @@ export const roofsAbove: RoofReader = (levels, plan) => {
       if (!roofed.has(j))
         roofed.set(
           j,
-          levels[j]!.ir.elements.some((e) => standingRoof(e) && e._follows !== undefined && !!e.surfaces),
+          levels[j]!.ir.elements.some((e) => standingRoof(e) && followsWalls(e) && !!e.surfaces),
         );
       if (roofed.get(j)) return true;
     }
@@ -122,8 +123,7 @@ export const roofsAbove: RoofReader = (levels, plan) => {
         const { ir } = levels[i]!;
         // The storey's own are read only where it has one with planes on a wall ring; the reading below is then left as it is.
         const layers =
-          typeof roofs === "string" ||
-          !ir.elements.some((e) => standingRoof(e) && e._follows !== undefined && e.surfaces)
+          typeof roofs === "string" || !ir.elements.some((e) => standingRoof(e) && followsWalls(e) && e.surfaces)
             ? roofs && (typeof roofs === "string" ? roofs : roofs.layers)
             : metered(() => withOwnRoofs(roofs?.layers, ir, i));
         overStairs.set(

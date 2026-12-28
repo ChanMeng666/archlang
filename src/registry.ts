@@ -122,6 +122,8 @@ export interface ResolveCtx {
   storeyHeight: number;
   /** Resolved walls, ready before openings resolve (walls resolve first). */
   walls: RWall[];
+  /** Built lazily once in each resolution scope that uses ordered roof selectors. */
+  roofWallIndex?(): ReadonlyMap<string, RWall>;
   /** Resolved rooms (absolute ones carry final coords; relational ones are placed
    *  after resolve, so their `at` is still a placeholder here). */
   rooms: RRoom[];

@@ -55,6 +55,7 @@
  * inside its roof's outline on its own storey, so inside the drawing's bounds and their margin.
  */
 
+import { followsWalls } from "../roof-support.js";
 import type { Point } from "../ast.js";
 import { type Diagnostic, MAX_DIAGNOSTICS } from "../diagnostics.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
@@ -174,7 +175,7 @@ function whyOutlined(m: HeadroomMeasure, i: number, levelAt: (storey: number) =>
     ...new Set(
       m.outlines!.map(
         ({ roof, down }) =>
-          `the \`roof ${roof._follows === undefined ? "polygon" : "overhang"}\` on level ${levelAt(i - down)}`,
+          `the \`roof ${!followsWalls(roof) ? "polygon" : "overhang"}\` on level ${levelAt(i - down)}`,
       ),
     ),
   ];

@@ -19,6 +19,9 @@
       "include": "#component-def"
     },
     {
+      "include": "#wall-list"
+    },
+    {
       "include": "#numbers"
     },
     {
@@ -81,6 +84,27 @@
           "name": "entity.name.function.arch"
         }
       }
+    },
+    "wall-list": {
+      "begin": "\\b(wall)\\s*(\\()",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.element.arch"
+        }
+      },
+      "end": "\\)|(?=[{}])",
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*",
+          "name": "variable.other.arch"
+        },
+        {
+          "include": "#operators"
+        }
+      ]
     },
     "numbers": {
       "patterns": [

@@ -116,7 +116,7 @@ export interface Wall {
   /**
    * The wall's centreline as written, an arc in chords, a closed wall's back at its first point (card RM9.417):
    * its own length, which its owned region does not tell, because a shared corner is one wall's. Only on a storey
-   * with a flat roof that follows no wall.
+   * with a flat roof over a wall list or polygon.
    */
   line?: Pt[];
   /** For a wall rejoined at the roof cut, the decision on the original body and openings. */
@@ -397,6 +397,8 @@ export interface Roof {
    * polygon`, whatever its outline runs along, and on any other pitched roof.
    */
   wall?: string;
+  /** Every wall of a listed overhang on this storey, in traversal order. */
+  walls?: string[];
   provenance: Provenance;
   /**
    * The written height of a flat roof's top above its storey's floor (`roof … eaves <mm>` with no pitch, card

@@ -16,6 +16,7 @@
  * `undefined`, and the caller draws the ridge whole.
  */
 
+import { followsWalls } from "../roof-support.js";
 import type { Point } from "../ast.js";
 import type { ResolvedPlan, RRoof, RRoom, RWall } from "../ir.js";
 import { type Arc, arcContainsRay } from "../geometry/arc.js";
@@ -117,22 +118,22 @@ export function ridgeCutter(
     const reverse = a[along] > b[along];
     const [lo, hi] = reverse ? [b[along], a[along]] : [a[along], b[along]];
 
-    const follows = own?._follows;
+    const follows = own && followsWalls(own);
     let walls: readonly RWall[] = ir.walls;
-    if (follows !== undefined) {
+    if (follows) {
       if (!byId) {
         if (!spend(ir.walls.length)) return undefined;
         byId = new Map(ir.walls.map((w) => [w.id, w]));
       }
-      const ring = byId.get(follows);
-      walls = ring ? [ring] : [];
+      if (own._wallRing && !spend(own._wallRing.ids.length)) return undefined;
+      walls = (own._wallRing?.ids ?? [own._follows!]).flatMap((id) => byId!.get(id) ?? []);
     }
     if (!spend(1 + walls.length)) return undefined;
     const solid: Solid[] = [];
     for (const wall of walls) {
       const spans = crossings(wall, along, at);
       if (!spans) return undefined;
-      const eaves = own !== undefined && (follows !== undefined || wall.category === "exterior");
+      const eaves = own !== undefined && (follows || wall.category === "exterior");
       for (const span of spans) solid.push({ span, eaves });
     }
     if (!spend(sortCost(solid.length))) return undefined;
@@ -140,10 +141,10 @@ export function ridgeCutter(
     const shown = (end: Point, far: Point, sign: 1 | -1): number | undefined => {
       const spans = sign > 0 ? solid : solid.map(({ span: [u, v], eaves }) => ({ span: [-v, -u] as Span, eaves }));
       const [t, stop] = [sign * end[along], sign * far[along]];
-      const cut = endAt(t, stop, spans, follows === undefined);
+      const cut = endAt(t, stop, spans, !follows);
       if (cut === t) return end[along];
       const back = (v: number): number => (sign > 0 ? v : 0 - v);
-      if (!own || follows !== undefined) return back(cut);
+      if (!own || follows) return back(cut);
       const inside = covered(end, own);
       if (inside === undefined) return undefined;
       const noEaves = spans.map(({ span }) => ({ span, eaves: false }));

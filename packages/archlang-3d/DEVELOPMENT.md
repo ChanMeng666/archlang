@@ -138,9 +138,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   under a plane. The slab lies at the storey height, or at the tallest wall where every wall but a chimney is lower
   (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. One with a written
   height (`Roof.top`, `roof … eaves <mm>` with no pitch, card RM9.464) has its top there; `gapUnder` ledgers the walls and posts that end below it
-  (`roof-flat-gap`), and one that lies in a storey above has a `roof-over-storey-above-not-read` row. Any other `roof overhang` lies
-  on the wall it follows (`Roof.wall`, which the adapter reads from the core's public `describe()`, `depends`,
-  because the resolved plan keeps it in an underscore field). A `roof polygon` lies at the storey height when a
+  (`roof-flat-gap`), and one that lies in a storey above has a `roof-over-storey-above-not-read` row. Without a written top,
+  a single closed wall sets the height (`Roof.wall`). Listed walls (`Roof.walls`) and `roof polygon`
+  share the outline calculation. The adapter reads `hostWallId` or `hostWallIds` from the core's public
+  `describe()`, `depends`. The outline calculation chooses the storey height when a
   column (more than 1 cm² of it), or a wall without a `height` of its own, stands under its outline. Otherwise it
   takes the height that the greatest length of wall inside the outline has, measured along each wall's own line
   (`Wall.line`, `lengthInside`), never on its owned region, whose corners go to the wall written first. Lengths
@@ -219,7 +220,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `houseStack` finds a flue built on the house, which owns the sides they share: the two ends of the flue's piece lie on
   one line of house wall, of one wall or two, or on the two faces of an inner corner. Each leg goes on to half the
   flue's thickness past that wall's centreline, or as far as its own brick shows on the other side. The Scene3D holds the
-  line drawn (`Wall.line`) only on a storey with a flat roof that follows no wall, so the outline goes by the brick. A
+  line drawn (`Wall.line`) only on a storey with a flat roof over a wall list or polygon, so the outline goes by the brick. A
   ring more than 1,200 mm wide (`HOUSE_STACK_MAX_UM`, across the shorter side of its outside) is an annexe: a wall like
   any other, with `no_chimney` in its `wall-through-roof` or `roof-flat-height` row. A house opening counts as one into
   the flue where its cut reaches between the two legs, measured along the face. What is found is kept for each

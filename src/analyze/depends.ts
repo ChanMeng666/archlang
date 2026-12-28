@@ -9,11 +9,13 @@
  *   centered`, and of `in <room>` on an `against wall` piece with no `side` (the side is
  *   inferred from it); `swing into <room>`; a pairwise wall's rooms; `dim radius|diameter`'s
  *   element; every room whose datum (`r.top|bottom|left|right|cx|cy`, or a compass alias) one
- *   of its expressions or `from <room>.<edge>` reads; and an AUTHORED host or backing wall
- *   (an opening's host, an `against wall` piece's wall, the ring a `roof … overhang` follows).
+ *   of its expressions or `from <room>.<edge>` reads; and every AUTHORED host or backing wall
+ *   (an opening's host, an `against wall` piece's wall, the walls a `roof overhang` follows).
  * - `axes`: the positioning-axis labels it is placed at (`at axis <label>`, ADR 0028 §5, or `axis.3`),
  *   sorted. Always present, empty when it reads none, like `on` and `params`.
- * - `hostWallId`: the wall it is hosted on or backed onto, authored or derived.
+ * - `hostWallId`: a single host or backing wall, authored or derived, including `wall (ring)`.
+ * - `hostWallIds`: only on a `roof overhang` listing two or more walls. It replaces `hostWallId`
+ *   and keeps the resolved ids in traversal order, while `on` sorts them.
  * - `params`: the bound names its expressions read (a `let`, a module `let`, a component or
  *   function parameter, a `for` variable), and the user functions it calls. Direct reads
  *   only: a `let` that reads another `let` is not followed (shadowing and reassignment make a
@@ -38,9 +40,9 @@
  * is worked out once per statement or per run, and each copy a row takes is charged to a step meter
  * of the fact's own BEFORE it is made, one step per character JSON prints of it (its quotes and
  * comma included). The storeys of a plan share one `MAX_EVAL_STEPS`. A row whose lists do not fit
- * in what is left keeps what identifies it, and its `hostWallId` when that still fits (a roof's always,
- * which the 3D preview reads; card RM9.513), has empty lists and says
- * `omitted: "budget"`, and so does the storey's fact; a later, shorter row may still fit. Rows are
+ * in what is left keeps what identifies it and empties `on`, `params` and `axes`. A roof always keeps
+ * its `hostWallId` or full `hostWallIds` for the 3D preview. Other rows keep `hostWallId` if it fits.
+ * The row and the storey's fact say `omitted: "budget"`. A later, shorter row may still fit. Rows are
  * charged in resolve order, the elements before the derived walls, and the keeps' `constrains`
  * (`keep-facts.ts`) after every storey's rows. A row's contacts are charged with it.
  *
@@ -73,7 +75,7 @@ import { hasStatementRow } from "../cursor.js";
 import { statementBodies } from "../cursor-walk.js";
 import type { Span } from "../diagnostics.js";
 
-import { type Expr, tryChargeSteps, withStepMeter } from "../expr.js";
+import { currentSteps, type Expr, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "../expr.js";
 import type {
   DerivedWallRow,
   RFurniture,
@@ -106,6 +108,8 @@ export interface DependsEntry {
    *  or backed onto (an `against wall` piece, a roof following a ring), authored or derived:
    *  the one place a derived wall's internal name appears in an element's row. */
   hostWallId?: string;
+  /** All supporting walls of a listed roof, in traversal order, even when optional detail is omitted. */
+  hostWallIds?: string[];
   /** The room edges an authored wall or a furniture piece lies on (`./contacts.ts`), less the
    *  rooms in `on`, sorted by room then edge; absent when it lies on none. */
   contacts?: ContactFact[];
@@ -296,6 +300,21 @@ export const listSteps = (xs: Iterable<string>): number => {
   return n;
 };
 
+/** The resolved lists are already paid for and retained whole. Reserve their print
+ * cost before optional detail, even if that detail belongs to an earlier element.
+ * A preceding storey may already have spent the budget. In that case no further
+ * optional list can fit, but the roof still points to the same complete support. */
+export function reserveRoofHosts(ir: ResolvedPlan, index: StatementIndex): void {
+  if (index.plugin("roof")) return;
+  for (const r of ir.elements) {
+    if (r.kind !== "roof" || !r._wallRing) continue;
+    if (!tryChargeSteps(listSteps(r._wallRing.ids))) {
+      tryChargeSteps(MAX_EVAL_STEPS - currentSteps());
+      return;
+    }
+  }
+}
+
 /** What JSON prints of a contact beside its room and edge: `{"room":"","edge":""},`. */
 const CONTACT_CHARS = 22;
 
@@ -404,6 +423,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
     const names = new Set(exprs.flatMap((x) => [...namesOfWidth(x).names]));
     return { names, steps: listSteps(names) };
   };
+  reserveRoofHosts(ir, index);
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls") continue;
     const on = new Set<string>();
@@ -412,7 +432,8 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
     // A plugin's element (AF27) is what its `reads` declares: its resolved shape is its own, so
     // neither its host nor its contacts are read off it as a built-in's would be.
     const core = !index.plugin(e.kind);
-    // The wall it is hosted on or backed onto: always `hostWallId`; in `on` only when authored.
+    // Report a single host or the complete ordered roof list. Only authored walls go in `on`.
+    const hostWallIds = core && e.kind === "roof" ? (e as RRoof)._wallRing?.ids : undefined;
     let hostWallId: string | undefined;
     if (core) {
       if (e.kind === "door" || e.kind === "window" || e.kind === "opening") hostWallId = e.host?.wallId;
@@ -424,6 +445,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
     // An authored host stands in `on` as well: paid for there too, unless the statement's own ids,
     // which are, name it (RM9.513).
     const hostRow = (ids?: ReadonlySet<string>): number => {
+      if (hostWallIds) return listSteps(hostWallIds);
       if (hostWallId === undefined || wallsById.get(hostWallId)?._derived) return hostSteps;
       const own = e._instance ? hostWallId.slice(e._instance.length + 1) : hostWallId;
       return ids?.has(own) && prefix(own) === hostWallId ? hostSteps : 2 * hostSteps;
@@ -432,7 +454,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
      *  its own; the 3D preview places a roof by it, so a roof's is always there. */
     const unlisted = (): void => {
       const named = hostWallId !== undefined && (tryChargeSteps(hostSteps) || e.kind === "roof");
-      const host = named ? { hostWallId } : {};
+      const host = hostWallIds ? { hostWallIds } : named ? { hostWallId } : {};
       elements.push({ id: e.id, kind: e.kind, on: [], params: [], axes: [], ...host, omitted: "budget" });
     };
     const clause = e.kind === "opening" && e._derived ? index.clause(e.span, e._file) : undefined;
@@ -509,6 +531,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
         continue;
       }
     }
+    if (hostWallIds) for (const id of hostWallIds) on.add(id);
     if (hostWallId !== undefined) on.add(hostWallId);
     // A derived wall is never named in `on` (ADR 0028 §3), even where the author could spell
     // it: it is reached through `hostWallId` and its own `derived_walls[]` row.
@@ -529,6 +552,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
       on: sorted(on),
       params: sorted(params),
       axes: sorted(axes),
+      ...(hostWallIds ? { hostWallIds } : {}),
       ...(hostWallId !== undefined ? { hostWallId } : {}),
       ...(touches.length > 0 ? { contacts: touches } : {}),
     });

@@ -485,10 +485,11 @@ export function readStairUnderRoof(
   const section = sectionOf(c, slope);
   // Each carried section has one continuous run above the floor. For a move or a turn it
   // stops at the inside faces even where there is headroom over the wall itself.
-  const lo = Math.max(section.lo, c.box[slope] + c.halfWall);
-  const hi = Math.min(section.hi, c.box[slope + 2]! - c.halfWall);
+  const lo = Math.max(section.lo, c.box[slope] + (c.halves?.[slope] ?? c.halfWall));
+  const hi = Math.min(section.hi, c.box[slope + 2]! - (c.halves?.[slope + 2] ?? c.halfWall));
   const along = 1 - slope;
-  const breadth = c.box[along + 2]! - c.box[along]! - 2 * c.halfWall;
+  const breadth =
+    c.box[along + 2]! - c.box[along]! - (c.halves ? c.halves[along]! + c.halves[along + 2]! : 2 * c.halfWall);
   // The flights and landings move together. A stair can move within a larger opening,
   // so the opening counts for coverage and past lines above, but cannot rule out a move or turn.
   const span: PlanBox = [...head];
@@ -523,7 +524,10 @@ export function readStairUnderRoof(
     beyond({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }, e, deep, a.run.width);
   const headed = deep > 0 ? boxed(span, landingAt(flight, edge)) : span;
   const landed = deep > 0 ? boxed(headed, landingAt(foot.flight, foot.edge)) : span;
-  const inside = [c.box[slope] + c.halfWall, c.box[slope + 2]! - c.halfWall] as const;
+  const inside = [
+    c.box[slope] + (c.halves?.[slope] ?? c.halfWall),
+    c.box[slope + 2]! - (c.halves?.[slope + 2] ?? c.halfWall),
+  ] as const;
   const reachWith = (way: -1 | 1, under: PlanBox, within: PlanBox, of = section): number =>
     within[1 - square + 2]! - within[1 - square]! <= breadth
       ? levelReach(of, way, extent(under), extent(within), inside)
