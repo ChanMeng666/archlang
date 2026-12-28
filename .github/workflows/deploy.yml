@@ -356,11 +356,13 @@ jobs:
           # only. Bound the lookback, and deploy again if the history is uncertain.
           deployed() {
             local runs id result
+            # A re-run can repeat just one job, leaving upload evidence from a different attempt.
+            [ "$GITHUB_RUN_ATTEMPT" = 1 ] || return 1
             runs=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?branch=main&status=completed&per_page=10" \
               | jq -er --arg current "$GITHUB_RUN_ID" '
                 [.workflow_runs[] | select((.id | tostring) != $current)] | sort_by(.updated_at) | reverse
                 | if (unique_by(.updated_at) | length) != length then empty else .[] |
-                  if .conclusion == "success" then .id else "unknown" end end') || return 1
+                  if .conclusion == "success" and .run_attempt == 1 then .id else "unknown" end end') || return 1
             for id in $runs; do
               [[ "$id" =~ ^[0-9]+$ ]] || return 1
               result=$(gh api "repos/$REPO/actions/runs/$id/jobs" | jq -er '
@@ -368,7 +370,8 @@ jobs:
                  | .steps[] | select(.name | startswith("Deploy MCP at "))]
                 | if length != 1 then empty
                   elif .[0].conclusion == "skipped" then "skip"
-                  elif .[0].conclusion == "success" then .[0].name | ltrimstr("Deploy MCP at ")
+                  elif .[0].conclusion == "success" then
+                    .[0].name | ltrimstr("Deploy MCP at ") | select(test("^[0-9a-f]{40}$"))
                   else empty end') || return 1
               if [ "$result" != skip ]; then echo "$result"; return 0; fi
             done

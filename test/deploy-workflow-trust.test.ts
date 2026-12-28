@@ -10,8 +10,12 @@ const deploy = readFileSync(new URL("../.github/workflows/deploy.yml", import.me
 const release = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
 
 describe("Cloudflare deployment trust boundary", () => {
+  const jobs = deploy
+    .slice(deploy.indexOf("\njobs:\n") + "\njobs:\n".length)
+    .split(/\n(?= {2}[a-z0-9-]+:\n)/)
+    .filter((block) => /^ {2}[a-z0-9-]+:\n/.test(block));
+
   it("bounds every job and keeps the existing read-only permissions", () => {
-    const jobs = deploy.slice(deploy.indexOf("\njobs:\n") + "\njobs:\n".length).split(/\n(?= {2}[a-z0-9-]+:\n)/);
     expect(jobs.map((job) => /^ {4}timeout-minutes: (\d+)$/m.exec(job)?.[1])).toEqual(["2", "40", "70"]);
     expect(deploy.match(/^ +[a-z-]+: (?:read|write)\b/gm)).toEqual([
       "  contents: read",
@@ -47,10 +51,6 @@ describe("Cloudflare deployment trust boundary", () => {
   });
 
   it("runs every job that reads the Cloudflare secrets in the main-only `production` environment", () => {
-    const jobs = deploy
-      .slice(deploy.indexOf("\njobs:\n") + "\njobs:\n".length)
-      .split(/\n(?= {2}[a-z0-9-]+:\n)/)
-      .filter((block) => /^ {2}[a-z0-9-]+:\n/.test(block));
     const cloudflare = jobs.filter((job) => /secrets\.CLOUDFLARE_(?:API_TOKEN|ACCOUNT_ID)/.test(job));
     expect(cloudflare.map((job) => job.slice(0, job.indexOf(":")).trim())).toEqual(["deploy", "deploy-mcp"]);
     for (const job of cloudflare) expect(job).toMatch(/^ {4}environment: production$/m);
@@ -108,6 +108,7 @@ describe.skipIf(!hasTools && !process.env.CI)("hosted MCP deployment history", (
   const run = (id: number, conclusion = "success") => ({
     id,
     conclusion,
+    run_attempt: 1,
     head_sha: docs,
     updated_at: `2026-12-28T00:00:0${id}Z`,
   });
@@ -131,6 +132,7 @@ describe.skipIf(!hasTools && !process.env.CI)("hosted MCP deployment history", (
         AFTER: docs,
         REPO: "owner/project",
         GITHUB_RUN_ID: "3",
+        GITHUB_RUN_ATTEMPT: "1",
         GITHUB_OUTPUT: "out",
         RUNS: JSON.stringify({ workflow_runs: history }),
         RECENT: JSON.stringify(recent),
@@ -167,6 +169,8 @@ describe.skipIf(!hasTools && !process.env.CI)("hosted MCP deployment history", (
 
   it("deploys on empty history, missing jobs, API errors and unusable revisions", () => {
     expect(check(jobs(bundled), [])).toBe("run=true");
+    expect(check(jobs(bundled), [{ ...run(2), run_attempt: 2 }])).toBe("run=true");
+    expect(check(jobs(bundled), [run(2), { ...run(1), updated_at: run(2).updated_at }])).toBe("run=true");
     expect(check({ jobs: [] })).toBe("run=true");
     expect(check(jobs(bundled), [run(4)])).toBe("run=true");
     expect(check(jobs(later))).toBe("run=true");
