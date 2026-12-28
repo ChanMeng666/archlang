@@ -1064,7 +1064,7 @@ function spareHalls(
  * The assignment by what the rooms offer ({@link matchRooms}), over rooms and entries in the fixed order, so
  * neither the brief's order nor the source's chooses it. Undefined where the first assignment is the only one
  * possible, or where `allowance` cannot pay for this one and its checks. When the steps run out on the way it
- * is the best assignment found by then.
+ * is the best assignment found by then, and `cut` says so.
  */
 function matchedRooms(
   first: { entries: Entry[]; rooms: RoomSummary[] },
@@ -1072,7 +1072,7 @@ function matchedRooms(
   plan: { pieces?: StoreyPieces; light?: readonly StoreyLight[] },
   count: AssertionResult | undefined,
   allowance: number,
-): { credited: Credited; used: number } | undefined {
+): { credited: Credited; used: number; cut: boolean } | undefined {
   const start = MAX_EVAL_STEPS - allowance;
   let reserve = 0;
   const setup = withStepMeter(start, () => {
@@ -1140,6 +1140,7 @@ function matchedRooms(
   return {
     credited: creditClaims(first.entries, first.rooms, owner),
     used: ("value" in search ? search.used : search.signal.before) - reserve,
+    cut: !("value" in search),
   };
 }
 
@@ -1162,7 +1163,9 @@ function checkRoomExists(
 // Keep the exact assignment beside the assertion, like contact. Two entries with
 // the same concept (or ids repeated upstairs) must not pool their net evidence.
 const creditedRooms = Symbol("creditedRooms");
-type AreaAssertion = AssertionResult & { [creditedRooms]?: readonly RoomSummary[] };
+/** True where fewer of those rooms than the brief asks for meet the band on their net area. */
+const netShort = Symbol("netShort");
+type AreaAssertion = AssertionResult & { [creditedRooms]?: readonly RoomSummary[]; [netShort]?: boolean };
 
 /** What each room offers a `room-area` band, judged on its exact area (RM9.1). */
 function areaOffers(p: Extract<Predicate, { kind: "room-area" }>, rooms: readonly RoomSummary[]): Offers {
@@ -1187,13 +1190,17 @@ function checkRoomArea(
 ): AssertionResult {
   const lo = p.minM2 ?? 0;
   const hi = p.maxM2 ?? INF;
-  const count = tally(assigned, areaOffers(p, assigned));
+  const offers = areaOffers(p, assigned);
+  const count = tally(assigned, offers);
   const pass = missBy(p, count) === 0;
   const detail = pass
     ? `area: concept "${p.concept}" ok (${count.n} within ${band(lo, hi)} m²)`
     : `area: only ${count.n} room(s) matching "${p.concept}" within ${band(lo, hi)} m² (needed ${p.min}) (${p.source})`;
   const result = { predicate: p, pass, detail };
   Object.defineProperty(result, creditedRooms, { value: assigned });
+  const banded = p.minM2 !== undefined || p.maxM2 !== undefined;
+  const short = banded && assigned.filter((r) => offers.get(r)?.net).length < p.min;
+  Object.defineProperty(result, netShort, { value: short });
   return result;
 }
 
@@ -1819,11 +1826,14 @@ function checkWithPlan(
     if (matched) {
       used = matched.used;
       const again = counted(matched.credited);
-      const all = (rs: typeof again, ok: (r: AssertionResult) => boolean): boolean =>
-        rs.every((r, i) => independent[i] || (r !== undefined && ok(r)));
-      // No bounded search finds every passing assignment, so a pass in hand is never taken back.
-      const passes = (rs: typeof again): boolean => all(rs, (r) => r.pass);
-      if (all(again, () => true) && (passes(again) || !passes(checked))) checked = again;
+      const misses = (rs: typeof again): number => rs.filter((r, i) => !independent[i] && !r?.pass).length;
+      // A miss, a pass, or a pass with every area band met on the net area too, as `intentScope` reads it.
+      const rank = (rs: typeof again): number =>
+        misses(rs) > 0 ? 0 : rs.some((r: AreaAssertion | undefined) => r?.[netShort]) ? 1 : 2;
+      // No bounded search finds every best assignment, so what the first one shows is never taken back. One
+      // cut short may not have come as far as the first either.
+      const whole = again.every((r, i) => r || independent[i]);
+      if (whole && rank(again) >= rank(checked) && !(matched.cut && misses(again) > misses(checked))) checked = again;
     }
   }
   return preds.map((p, i) => independent[i] ?? checked[i] ?? unavailable(p));

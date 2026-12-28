@@ -284,9 +284,10 @@ excuses as a surplus (policy B, next paragraph): it can be left out.
 
 The search reads rooms and entries in an order of its own, so the order of `roomsInclude` and of
 the rooms in the source does not choose the result. It is bounded: if a brief passes, the credited
-rooms prove it, but where several rooms have to be combined exactly it can miss a combination that
-would pass. On a very large plan it can stop early and keep the best assignment found by then. Only
-in those two cases can a different order still turn a miss into a pass.
+rooms prove it, but where rooms have to answer an entry together it can miss a combination that
+would pass, or one that would also meet the area bands on the net area. On a very large plan it can
+stop early and keep the best assignment found by then. Only in those cases can a different order
+still change the result.
 
 The room-count check applies **policy B**: an exact count passes; a count over the target by
 up to one room per storey passes *only* when the surplus rooms are pure circulation (a hall,

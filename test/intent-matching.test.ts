@@ -270,6 +270,36 @@ it("finds an assignment that needs three rooms to change places at once", () => 
   expect(judge(src, entries, 6)).toBe("17/17 ok holds");
 });
 
+it("a pass that also holds on the net area is not replaced by one that does not", () => {
+  // Release 1.82.0 finds the assignment that holds in this order of the entries. The search finds another pass.
+  const src = plan(
+    room("q3", 0, 3100, "Master Bedroom"),
+    room("q2", 8900, 2900, "Bedroom"),
+    room("q10", 3100, 3300, "Bedroom"),
+    room("q6", 6400, 2500, "Master Bedroom"),
+    walls,
+    "furniture wc at (4700,600) size 400x700 in q10",
+    lit("q6", "600 from start"),
+    "furniture bed at (6700,1000) size 1200x2000 in q6",
+    "window on q2.bottom at 600 from start width 600",
+    "furniture bed at (9200,1000) size 1200x2000 in q2",
+  );
+  const brief: Intent = {
+    roomsInclude: [
+      { ...bedroom, areaM2: { min: 11.19, source }, ...window1, fixtures: [{ category: "wc", min: 0, max: 0 }] },
+      { ...bedroom, windows: { min: 0, max: 1 } },
+      { ...bedroom, areaM2: { max: 13.2, source }, windows: { min: 0, max: 0 } },
+    ],
+  };
+  const result = validateIntent(src, brief);
+  const scope = intentScope(src, brief, result);
+  expect([result.satisfied, result.total, scope.holds]).toEqual([9, 9, true]);
+  expect(scope.bases.map((b) => b.net!.filter((n) => n.verdict === "within").map((n) => n.room))).toEqual([
+    ["q3"],
+    ["q10"],
+  ]);
+});
+
 suite("no order changes a verdict", () => {
   const storeys = (up: string[], down: string[]) =>
     plan("level 0 {", ...down, walls, "}", "level 1 {", ...up, walls, "}");
@@ -388,6 +418,18 @@ suite("the work is bounded, and running out of it costs no verdict", () => {
         with_(left, src, entries).every((x) => x.pass),
         `${left} steps left`,
       ).toBe(true);
+  });
+
+  it("a search cut short does not meet fewer checks than the previous assignment", () => {
+    // Release 1.82.0 meets four of the seven. The first complete assignment of the search meets three.
+    const src = beds(3, 1);
+    const large = { ...bedroom, areaM2: { min: 13, source } };
+    const entries = [large, { ...large, ...window1 }, { ...bedroom, windows: { min: 0, max: 0 } }];
+    const met = (left: number) => with_(left, src, entries).filter((x) => x.pass).length;
+    const seen = new Set<number>();
+    for (let left = 400; left < 5000; left += 20) seen.add(met(left));
+    // Four where the steps run out, five where they do not.
+    expect([...seen]).toEqual([4, 5]);
   });
 
   it("an ordinary miss stops at the ceiling instead of being searched", () => {
