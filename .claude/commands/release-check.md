@@ -241,7 +241,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
      `https://open-vsx.org/api/ChanMeng/archlang`; it can lag minutes behind "Published", so poll `/latest`.
   3. An auth failure means redo that store's trusted-publisher registration (the workflow header
      names both), never add a PAT.
-  4. Fallback when the Marketplace step cannot publish,
+  4. Fallback when the Marketplace step cannot publish
      (a published version cannot be withdrawn): build a `.vsix` from the tag (a checkout at
      `v<core version>`, root `npm run build`, `npm run package` in `editors/vscode`), check inside it
      as in step 2, and upload the highest un-uploaded `.vsix` only, in the owner's signed-in Chrome
