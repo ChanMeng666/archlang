@@ -15,6 +15,7 @@ import { PLAYGROUND_EDIT_FLAG, toBase64Url } from "archlang/share";
 import { highlightArch } from "../arch-highlight.js";
 import { livePage } from "../live-level.js";
 import { factsText } from "../facts-text.js";
+import { editorTouched, leaveQueue, rehearse, watchSleeper, wokeUp } from "../wake-queue.js";
 
 // Only /examples passes a build-time preview alongside the source. The data belongs
 // to that page's bundle, not this shared component.
@@ -61,6 +62,7 @@ const served = galleryId && typeof document !== "undefined" ? document.getElemen
 const labels = ref(example?.labels ?? served?.querySelector(".archlive-svg span")?.textContent);
 const initial = typeof props.src === "string" ? props.src : props.src?.source ?? "";
 const source = ref((props.b64 ? decodeB64(props.b64) : initial).trim());
+const shipped = source.value;
 // What the drawing is compiled from: the source, 150 ms after the last keystroke (U11), so typing
 // is the textarea's and the highlighter's alone and a compile never sits under a key. Its first
 // value is the source itself, so the server's render is unchanged.
@@ -88,10 +90,35 @@ const widget = ref<HTMLElement | null>(null);
 const plainEl = ref<HTMLElement | null>(null);
 // Gallery previews always show the lowest storey.
 const preview = shallowRef(props.level === undefined ? example : null);
-let observer: IntersectionObserver | undefined;
 function stopObserving(): void {
-  observer?.disconnect();
+  if (widget.value) leaveQueue(widget.value);
   document.removeEventListener("selectionchange", activate);
+}
+// Where a press on the preview's text landed, for the caret of the editor that replaces it.
+let pressedAt: number | undefined;
+function press(event: MouseEvent): void {
+  const { clientX: x, clientY: y } = event;
+  const doc = document as Document & { caretRangeFromPoint?(x: number, y: number): Range | null };
+  const caret = doc.caretPositionFromPoint?.(x, y);
+  const range = caret ? null : doc.caretRangeFromPoint?.(x, y);
+  const node = caret?.offsetNode ?? range?.startContainer;
+  // The preview is one text node, so an offset in it is an offset in the source.
+  pressedAt =
+    node?.nodeType === Node.TEXT_NODE && plainEl.value?.contains(node) ? (caret?.offset ?? range?.startOffset) : undefined;
+}
+// The facts on screen came with the page. Describing the plan only readies the analysis for an edit
+// here, so a plan that woke in idle time has it in idle time too, and an edited one needs none.
+let described = false;
+function describeShipped(): void {
+  if (!described && source.value === shipped) factsOf(shipped);
+  described = true;
+}
+/** One round of what an edit runs. */
+function practiseEdit(round: number): void {
+  // The parser remembers a source it has seen; a trailing line makes it a new one.
+  const again = shipped + "\n".repeat(round);
+  compile(again, { noCache: true });
+  factsOf(again);
 }
 function activate(event?: Event): void {
   const pane = plainEl.value;
@@ -108,12 +135,18 @@ function activate(event?: Event): void {
   stopObserving();
   const focused = document.activeElement === pane;
   const { scrollTop, scrollLeft } = pane;
+  void result.value; // its own step in idle time, and kept by the computed
   preview.value = null;
+  if (widget.value) {
+    wokeUp(widget.value, described ? [] : [describeShipped]);
+    if (source.value === shipped) rehearse(widget.value, shipped.length, practiseEdit);
+  }
   if (!initialHref) void refreshHref();
   void nextTick(() => {
     const editor = taEl.value;
     if (!editor) return;
     if (focused) editor.focus({ preventScroll: true });
+    if (focused && pressedAt !== undefined) editor.setSelectionRange(pressedAt, pressedAt);
     editor.scrollTop = scrollTop;
     editor.scrollLeft = scrollLeft;
     syncScroll();
@@ -134,14 +167,16 @@ onMounted(() => {
   }
   // Tab may have landed before Vue installed the focus listener.
   if (document.activeElement === plainEl.value || typeof IntersectionObserver === "undefined") return activate();
-  observer = new IntersectionObserver(
-    (entries) => {
-      // A fast scroll can queue multiple crossings before delivery.
-      if (entries.at(-1)?.isIntersecting) activate();
+  watchSleeper(widget.value, {
+    chars: shipped.length,
+    // The plan in hand is described at once, as an edit of it may be next.
+    wake() {
+      describeShipped();
+      activate();
     },
-    { rootMargin: "600px" },
-  );
-  observer.observe(widget.value);
+    // Reading a computed keeps its value, so activation finds the compile done.
+    steps: () => [() => void result.value, () => activate()],
+  });
 });
 onBeforeUnmount(stopObserving);
 
@@ -168,10 +203,15 @@ function factsOf(src: string): string | null {
     return null;
   }
 }
+// A gallery preview's facts were computed from this very source at build time.
+const shippedFacts = preview.value ? factsText(preview.value.totals) : null;
+const compiledFacts = computed(() =>
+  shippedFacts !== null && compiled.value === shipped ? shippedFacts : factsOf(compiled.value),
+);
 const good = computed(() =>
   preview.value || result.value.errors.length || !selectedPage.value
     ? null
-    : { svg: selectedPage.value.svg, facts: factsOf(compiled.value), rendered: rendered.value },
+    : { svg: selectedPage.value.svg, facts: compiledFacts.value, rendered: rendered.value },
 );
 // One last good drawing per colour scheme. A drawing of the other scheme is never INLINED in its
 // place (the rendered SVG would redefine `id="poche"` and restyle every other widget); when the
@@ -333,7 +373,7 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
       <!-- One scrollable, searchable text block with no JS. The live editor uses
            the same font, row count and padding when it comes into view. -->
       <div v-if="preview" class="archlive-code">
-        <pre ref="plainEl" class="archlive-plain" tabindex="0" :style="{ '--rows': rows ?? 12 }"><code>{{ source }}</code></pre>
+        <pre ref="plainEl" class="archlive-plain" tabindex="0" @mousedown="press" :style="{ '--rows': rows ?? 12 }"><code>{{ source }}</code></pre>
       </div>
       <div v-else class="archlive-code">
         <!-- The colour layer. aria-hidden because the textarea beside it exposes the
@@ -349,6 +389,9 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
           spellcheck="false"
           aria-label="ArchLang source (editable)"
           @scroll="syncScroll"
+          @focus="editorTouched"
+          @keydown="editorTouched"
+          @input="editorTouched"
         ></textarea>
       </div>
     </div>

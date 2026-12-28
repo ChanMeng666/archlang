@@ -366,6 +366,220 @@ test("in-site navigation keeps distant plans light and editing replaces the prev
   expect(problems.pageErrors).toEqual([]);
 });
 
+// The plan in hand wakes at once and the ones beside it in idle time (theme/wake-queue.ts). These
+// tests hand out the idle time themselves, so no assertion depends on how fast the machine is.
+test.describe("plans beside the one in hand wake in idle time", () => {
+  /**
+   * Hold every idle callback; `idle(page)` then runs the ones waiting, as one idle moment. The 300 ms
+   * head start (HEADSTART_MS) passes at once, and the one-second wait after a key (QUIET_MS) ends
+   * when `__pauseOver()` says so, not by the clock.
+   */
+  async function holdIdle(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+      const native = window.setTimeout;
+      const waits: (() => void)[] = [];
+      window.setTimeout = ((run: () => void, delay?: number, ...rest: unknown[]) =>
+        delay === 1000 ? waits.push(run) : native(run, delay === 300 ? 0 : delay, ...rest)) as typeof window.setTimeout;
+      (window as unknown as { __pauseOver: () => number }).__pauseOver = () => {
+        const now = waits.splice(0);
+        for (const run of now) run();
+        return now.length;
+      };
+      const held = new Map<number, IdleRequestCallback>();
+      let id = 0;
+      window.requestIdleCallback = (callback) => {
+        held.set(++id, callback);
+        return id;
+      };
+      window.cancelIdleCallback = (handle) => void held.delete(handle);
+      (window as unknown as { __idle: () => void }).__idle = () => {
+        const now = [...held.values()];
+        held.clear();
+        for (const callback of now) callback({ didTimeout: false, timeRemaining: () => 10 });
+      };
+    });
+  }
+  /** One idle moment, after the frame in which the queue asks for the next one. */
+  const idle = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              (window as unknown as { __idle: () => void }).__idle();
+              done();
+            }),
+          ),
+        ),
+    );
+  const first = (page: Page) => page.locator("#example-first-room");
+  const beside = (page: Page) => page.locator("#example-riverside-house");
+  async function openFirst(page: Page): Promise<void> {
+    await page.goto("/examples");
+    await hydrated(page);
+    await first(page).evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await expect(first(page).locator("textarea")).toBeVisible();
+    await expect(first(page).locator(".archlive-svg svg")).toBeVisible();
+  }
+  async function idleUntilAwake(page: Page): Promise<void> {
+    await expect(async () => {
+      await idle(page);
+      expect(await beside(page).locator("textarea").count()).toBe(1);
+    }).toPass({ intervals: [100] });
+  }
+
+  test("the plan beside it stays a preview until the page is idle, then wakes in steps", async ({ page }) => {
+    const problems = watchForProblems(page);
+    await holdIdle(page);
+    await openFirst(page);
+    const plain = beside(page).locator(".archlive-plain");
+    await expect(plain).toHaveCount(1);
+    const facts = await beside(page).locator(".archlive-facts").textContent();
+    await idle(page); // First Room has settled, and its head start begins
+    await expect(plain).toHaveCount(1);
+    // Exactly two moments, so a tap between them is answered first. Compiling and drawing merged
+    // into one step would wake the plan in the first of them and turn this red.
+    await idle(page);
+    await expect(plain).toHaveCount(1);
+    await idle(page);
+    await expect(plain).toHaveCount(0);
+    await expect(beside(page).locator("textarea")).toHaveCount(1);
+    await expect(beside(page).locator(".archlive-svg svg")).toBeVisible();
+    await expect(beside(page).locator(".archlive-facts")).toHaveText(facts!);
+    expect(problems.pageErrors).toEqual([]);
+  });
+
+  test("typing holds the queue back, and it goes on once the reader pauses", async ({ page }) => {
+    await holdIdle(page);
+    await openFirst(page);
+    const editor = first(page).locator("textarea");
+    await editor.focus();
+    await page.keyboard.press("ArrowRight");
+    // Three idle moments wake the plan beside it when nothing holds the queue (the test above).
+    // Without editorTouched it is awake after them, and this turns red.
+    for (let i = 0; i < 6; i++) await idle(page);
+    await expect(beside(page).locator(".archlive-plain")).toHaveCount(1);
+    const waits = await page.evaluate(() => (window as unknown as { __pauseOver: () => number }).__pauseOver());
+    expect(waits).toBeGreaterThan(0);
+    await idleUntilAwake(page);
+    await expect(editor).toBeFocused();
+  });
+
+  test("a press on a waiting plan wakes it with the caret where the press landed", async ({ page }) => {
+    await holdIdle(page);
+    await openFirst(page);
+    const plain = beside(page).locator(".archlive-plain");
+    await expect(plain).toHaveCount(1);
+    await beside(page).evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - window.innerHeight + 250));
+    // Still waiting: First Room woke in this same moment and no idle time has passed.
+    await expect(plain).toHaveCount(1);
+    const at = await plain.evaluate((pre) => {
+      const text = pre.querySelector("code")!.firstChild as Text;
+      const start = text.data.indexOf("two-storey") + 4; // between "two-" and "storey"
+      const range = document.createRange();
+      range.setStart(text, start);
+      range.setEnd(text, start + 1);
+      const box = range.getBoundingClientRect();
+      return { start, x: box.left + 1, y: box.top + box.height / 2 };
+    });
+    await page.mouse.click(at.x, at.y);
+    const editor = beside(page).locator("textarea");
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveJSProperty("selectionStart", at.start);
+    await expect(editor).toHaveJSProperty("selectionEnd", at.start);
+  });
+
+  test("scrolling to a waiting plan wakes it without idle time", async ({ page }) => {
+    await holdIdle(page);
+    await openFirst(page);
+    await idle(page); // First Room has settled
+    await expect(beside(page).locator(".archlive-plain")).toHaveCount(1);
+    await beside(page).evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await expect(beside(page).locator("textarea")).toBeVisible();
+    await expect(beside(page).locator(".archlive-svg svg")).toBeVisible();
+  });
+
+  test("a plan scrolled out of reach leaves the queue and wakes on the way back", async ({ page }) => {
+    await holdIdle(page);
+    await openFirst(page);
+    const last = page.locator(".archlive").last();
+    await last.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    // The far end wakes, so the queue has moved on past the plan that was left behind.
+    await expect(async () => {
+      await idle(page);
+      expect(await last.locator("textarea").count()).toBe(1);
+    }).toPass({ intervals: [100] });
+    await expect(beside(page).locator(".archlive-plain")).toHaveCount(1);
+    await first(page).evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await idleUntilAwake(page);
+  });
+
+  test("a crossing measured before a scroll does not put the plan beside it first", async ({ page }) => {
+    // Chromium can deliver one batch in which First Room's box predates the scroll that reached it.
+    // Collect that batch: hold every crossing until the scroll is over, then deliver them at once.
+    await holdIdle(page);
+    await page.addInitScript(() => {
+      const deliver: (() => void)[] = [];
+      let open = false;
+      const Native = window.IntersectionObserver;
+      window.IntersectionObserver = class extends Native {
+        constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+          const held: IntersectionObserverEntry[] = [];
+          super((entries, observer) => {
+            if (open) return callback(entries, observer);
+            if (!held.length) deliver.push(() => callback(held, observer));
+            held.push(...entries);
+          }, options);
+        }
+      };
+      (window as unknown as { __deliver: () => void }).__deliver = () => {
+        open = true;
+        for (const run of deliver) run();
+      };
+    });
+    await page.goto("/examples");
+    await hydrated(page);
+    await first(page).evaluate(async (el) => {
+      const twoFrames = () =>
+        new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))));
+      window.scrollBy({ top: el.getBoundingClientRect().top - window.innerHeight - 300, behavior: "instant" });
+      await twoFrames(); // near, below the window
+      el.scrollIntoView({ block: "start", behavior: "instant" });
+      await twoFrames();
+      (window as unknown as { __deliver: () => void }).__deliver();
+    });
+    await expect(first(page).locator("textarea")).toBeVisible();
+    await expect(beside(page).locator(".archlive-plain")).toHaveCount(1);
+  });
+
+  test("a link to a plan wakes that plan, not the tail of the one above it", async ({ page }) => {
+    await holdIdle(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // Its long introduction leaves 100 px of the plan above in the window and pushes its own editor low.
+    await page.goto("/examples#garden-house");
+    const above = page.locator("#example-hillside-villa");
+    await expect(above).toBeInViewport();
+    // No idle moment has passed, so only the plan that wakes at once can be live.
+    await expect(page.locator("#example-garden-house textarea")).toHaveCount(1);
+    await expect(above.locator(".archlive-plain")).toHaveCount(1);
+    // Here the plan above is alone in the window, so it is reported alone.
+    await page.goto("/start");
+    await page.goto("/examples#materials-the-whole-hatch-palette");
+    await expect(page.locator("#example-materials textarea")).toHaveCount(1);
+    await expect(page.locator("#example-themed .archlive-plain")).toHaveCount(1);
+  });
+
+  test("a browser without requestIdleCallback wakes them too", async ({ page }) => {
+    await page.addInitScript(() => {
+      delete (window as Partial<Window>).requestIdleCallback;
+      delete (window as Partial<Window>).cancelIdleCallback;
+    });
+    await openFirst(page);
+    await expect(beside(page).locator("textarea")).toHaveCount(1);
+    await expect(beside(page).locator(".archlive-svg svg")).toBeVisible();
+  });
+});
+
 test("Forward keeps distant example drawings and style sheets lazy", async ({ page }) => {
   await page.goto("/start");
   await hydrated(page);
