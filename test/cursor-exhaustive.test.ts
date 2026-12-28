@@ -279,6 +279,8 @@ function statementsFromTypes(): { kind: string; paths: Set<string>; built: Built
     strict: true,
     noEmit: true,
     skipLibCheck: true,
+    // Follow the AST imports without loading unrelated ambient types from every installed @types package.
+    types: [],
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
