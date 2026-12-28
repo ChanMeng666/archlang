@@ -16,6 +16,11 @@ are documented here. The format is based on
 
 ## [0.68.0] - 2026-12-28
 
+### Added
+
+- In the Problems panel, a matching lint warning now shows **Expected** and the reason from its
+  `expect` prefix. If the warning no longer applies, `W_EXPECT_UNFULFILLED` points to the prefix.
+
 ### Changed
 
 - **Rebundled the core at `@chanmeng666/archlang@1.82.0`.**

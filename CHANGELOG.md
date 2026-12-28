@@ -11,14 +11,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A roof can follow several open exterior walls in order, for example `roof overhang 400 wall (wn,we,ws,ww)`. Each wall sets its own outer and inner faces, including for the lining. `describe --facts depends` gives the ordered `hostWallIds` (#1370).
-- Write `expect <CODE> reason "…"` before an element to mark one anticipated lint warning. Strict checks and `next` skip the match. Reports, scores and evaluation still count it. When the built-in checks finish without a match, `W_EXPECT_UNFULFILLED` identifies the element. Work on these checks is bounded. Plan JSON v1 reports the loss in `dropped` with `annotation: "expect"`.
-- `zone unit8 "Unit 8" fill "#b9d9fa" { … }` tints the `outdoor` surfaces written in the zone, under their usual pattern, and `legend` gains one row per zone that colours a surface. The innermost written zone decides, and one with no `fill` keeps the usual tint. Two different colours on one zone path are `E_ZONE_FILL_CONFLICT` (new). DXF does not carry the colour. A plan with no `fill` draws exactly as before (#1383, RM9.80b).
+- A roof can follow several open exterior walls. List them in order around a closed loop, as in
+  `roof overhang 400 wall (wn,we,ws,ww)`. The overhang follows each wall's outer face and the lining
+  follows its inner face. For a list of two or more walls, `describe --facts depends` returns
+  `hostWallIds` in that order. A single support keeps `hostWallId` (#1370).
+- Put `expect W_ROOM_TOO_SMALL reason "Store"` before a small room to mark the first matching lint
+  warning as expected. The warning stays in the report and still counts in scores and evaluation.
+  Strict checks and `next` skip the match, including in MCP. If the built-in checks finish without a
+  match, `W_EXPECT_UNFULFILLED` points to the prefix. Plan JSON v1 omits the prefix and reports it
+  in `dropped` with `annotation: "expect"`.
+- The playground and VS Code show **Expected** and the reason beside a matching warning.
+  Custom views can request an excerpt with `lint(source, { includeExpectationReason: true })`.
+  The new `lintForValidation` export runs lint with optional profile and taste checks.
+- Expectation checks have a work limit. If they cannot finish, `validate --json` and the MCP
+  `validate` tool list the unchecked codes in `coverage.families` under `annotation`. An incomplete
+  check alone does not fail strict validation.
+- `zone unit8 "Unit 8" fill "#b9d9fa" { … }` tints the zone's `outdoor` surfaces under their usual
+  pattern. A `legend` gets one row per zone that colours a surface. The innermost written zone
+  decides, so a nested zone without `fill` keeps the usual tint. Two different colours on the same
+  zone path on one storey give `E_ZONE_FILL_CONFLICT`. DXF omits the tint (#1383).
 
 ### Fixed
 
-- `archlang3d roof-plan` now stops lower walls at the slab above, leaves the ridge out of an open chimney flue and shows it through a passage without a lintel. It omits fully covered lower parapet tops and the level of a lower eave hidden by a coincident higher eave (RM9.669).
-- In the repository only: The dataset generator keeps the centre of a piece crossing an exterior wall inside the room so `repair` can move it back inside. Tests check the full footprint after repair (RM9.677).
+- `archlang3d roof-plan` stops lower walls at the slab above, leaves the ridge out of an open
+  chimney flue and shows it through a passage without a lintel. It omits fully covered lower
+  parapet tops and the level of a lower eave hidden by a coincident higher eave.
+- `archlang3d elevation` and `archlang3d section` can draw more views that previously returned
+  `E3D_VIEW_TOO_LARGE`. The work limit stays in place (#2545).
+- On the [examples page](https://archlang.uk/examples), the plan in view becomes editable first.
+  Nearby examples wait while you edit.
+- In the repository only: the dataset generator keeps the centre of a piece crossing an exterior
+  wall inside the room so `repair` can move it back inside. Tests check the full footprint after repair.
+- In the repository only: tests keep the roof support and `keep` naming helpers out of the
+  playground compiler bundle and check which warning codes an element can expect.
 
 ## [1.81.1] - 2026-12-28
 
