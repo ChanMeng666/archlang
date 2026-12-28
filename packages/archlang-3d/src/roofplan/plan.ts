@@ -448,6 +448,8 @@ function hidersOf(
       const height = heightOf(p.ring, z);
       if (!height) return;
       const line = p.datum?.line;
+      // At most two endpoint tests per edge to put a datum on its own eave.
+      if (line && !work.charge(2 * p.ring.length)) return;
       out.push({
         order: out.length,
         roof: k,
@@ -465,7 +467,7 @@ function hidersOf(
   });
   // Mesh preparation has one RoofCuts allowance for the sheet, including indexing its inputs and outputs.
   // The geometry count below then charges the actual pieces, including every new jamb and slab return.
-  if (!work.charge(scene.levels.length)) return;
+  if (work.refused || !work.charge(scene.levels.length)) return;
   const moved = movedTops(scene);
   let built: ReturnType<typeof builtWalls>;
   for (const [i, level] of scene.levels.entries()) {
@@ -509,6 +511,8 @@ function hidersOf(
         for (const f of pieces) {
           if (!work.charge(1 + (f.holes?.length ?? 0))) return;
           const rings = [f.outer, ...(f.holes ?? [])];
+          // Reserve the side and box scans of each new piece before visiting its vertices.
+          for (const ring of rings) if (!work.charge(2 * ring.length)) return;
           const h = { gx: 0, gy: 0, c: level.elevation + band.height };
           tops.push({ rings, h });
           out.push({
@@ -1253,6 +1257,8 @@ function look(
       const both = side !== 0 && solid === side && !(seams && (span[1] - span[0]) * lengthOf(a, b) <= SEAM_UM);
       const { level, won: w } = sharedEdge(self, h, a, b, span, rounded);
       if (both) {
+        // The uphill slope orders faces, but neither datum on a tied edge is lower.
+        if (datum && level) continue;
         if (level && !sameSurface(self, h)) {
           // At a common eave the height on the line alone cannot say which surface is exposed.
           const rise = rounded

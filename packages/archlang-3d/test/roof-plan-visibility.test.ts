@@ -195,6 +195,15 @@ describe("visible roof lines and their levels (RM9.669)", () => {
     expect(sheet.svg).not.toContain("+3.000");
   });
 
+  it("keeps the original datum positions when coincident eaves are level", () => {
+    // Different pitches on a tied edge do not make either datum lower.
+    const rp = plan(sheds(0, 3000).replace("eaves 5200", "eaves 3000"));
+    expect(rp.marks.filter((m) => m.kind === "eaves").map((m) => m.at)).toEqual([
+      [4_000_000, 0],
+      [5_750_000, 0],
+    ]);
+  });
+
   it("keeps both levels at opposite interiors and reads a reversed datum on the south edge", () => {
     const south = sheds(0)
       .replaceAll("rise down", "rise up")
