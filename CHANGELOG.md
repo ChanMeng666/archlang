@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In the repository only: The train and `release:ship` explain how to clear an edited review withdrawal. After tagging, a withdrawal holds ClawHub publication while channel checks and ZIP instructions continue. The local gate reads continued PowerShell commands after block comments containing quotes (RM9.678).
 
+### Changed
+
+- In the repository only: `check:quick` now names offline tool checks affected by a change, runs those that fit the existing budgets and reports any left to CI. It reuses file contents and import lookups within a selection. The stair elevations example runs against source as well as in CI's package check (RM9.680).
+
 ## [1.82.0] - 2026-12-28
 
 ### Added
