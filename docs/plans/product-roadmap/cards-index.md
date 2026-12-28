@@ -671,6 +671,10 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.688 | 一面墙挨着很多房间和门时，`lint` 的工作量要有上限 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-688) |
 | RM9.689 | 按需求核对房间的余项（RM9.684） | `todo` | 依赖 RM9.684 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-689) |
 | RM9.690 | 1.83.0 评审余项 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-690) |
+| RM9.691 | 外墙厚过 400 mm 时，门窗找不到自己的房间（#2608） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-691) |
+| RM9.692 | 演练场里点到墙，图上标出那面墙（#2607） | `todo` | 依赖 RM9.64 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-692) |
+| RM9.693 | 墙的中线端点差几厘米时，`dims auto walls` 漏掉一段（#2607） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-693) |
+| RM9.694 | 让人在看到警告时就知道可以写 `expect`（#2608） | `todo` | 依赖 AF12 | RM-D60 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-694) |
 
 ## Closed cards (tombstones)
 

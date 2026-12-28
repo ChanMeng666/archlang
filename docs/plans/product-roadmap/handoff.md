@@ -21,9 +21,9 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | [RM9.688](cards.md#rm9-688)、[RM9.664](cards.md#rm9-664)、[RM9.685](cards.md#rm9-685)、[RM9.689](cards.md#rm9-689)、[RM9.682](cards.md#rm9-682)、[RM9.683](cards.md#rm9-683)；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
+| 核心 | [RM9.691](cards.md#rm9-691)（外部用户，先做）、[RM9.693](cards.md#rm9-693)、[RM9.688](cards.md#rm9-688)、[RM9.664](cards.md#rm9-664)、[RM9.685](cards.md#rm9-685)、[RM9.689](cards.md#rm9-689)、[RM9.682](cards.md#rm9-682)、[RM9.683](cards.md#rm9-683)；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
 | 3D | [RM9.305](cards.md#rm9-305)（第 1、2、3、5 点）与 [RM9.666](cards.md#rm9-666) 的翼屋屋脊；[RM4.1](cards.md#rm4-1) 最后 | `packages/archlang-3d/`、`src/geometry/` |
-| 演练场、MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后一天量）；[RM4.2](cards.md#rm4-2) 余下；[RM9.690](cards.md#rm9-690) | `playground/`、`packages/mcp-worker/` |
+| 演练场、MCP 与导出 | [RM9.692](cards.md#rm9-692)；[RM9.694](cards.md#rm9-694)；[RM9.180](cards.md#rm9-180)（部署后一天量）；[RM4.2](cards.md#rm4-2) 余下；[RM9.690](cards.md#rm9-690) | `playground/`、`packages/mcp-worker/` |
 | 测试 | [RM9.686](cards.md#rm9-686)（夜间检查变红）；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
