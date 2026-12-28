@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- In the repository only: The embedded drawing loads a smaller compiler. It shares fixture and label drawing helpers and leaves plugin checks to the library (EMBED-SLIM).
+
 ## [1.82.0] - 2026-12-28
 
 ### Added
