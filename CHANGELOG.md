@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Lint coverage lists `walled-courts-budget` under reachability in that case.
 - The duplicate-seat fix now leaves a chair or stool in place if deleting it would
   renumber a later piece that another piece faces.
+- Diagnostic spans from `/svg/` and `/dxf/` now include a leading byte order mark
+  in the source offsets, as they do in the CLI.
 
 ## [1.82.0] - 2026-12-28
 
