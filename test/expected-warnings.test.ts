@@ -3,12 +3,15 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import Ajv2020 from "ajv/dist/2020.js";
 import { scoreArm } from "../eval/l2.js";
 import {
   applyFixes,
   compile,
   describe as facts,
   diagnosticToJson,
+  displayExpectationReason,
+  formatDiagnostic,
   finish,
   format,
   lint,
@@ -51,6 +54,35 @@ const start = small.indexOf(prefix);
 const span = { start, end: start + prefix.length };
 
 describe("expect syntax", () => {
+  it("names the requested code and eligible statements on a wrong kind and a valid miss", () => {
+    const wrong = small.replace(code, "W_OPENING_OVERLAP");
+    const [d] = compile(wrong).diagnostics;
+    expect(d).toMatchObject({
+      code: "E_PARSE",
+      message: expect.stringContaining("W_OPENING_OVERLAP"),
+      hints: ["Use W_OPENING_OVERLAP on door or opening or window."],
+    });
+    expect(wrong.slice(d!.span!.start, d!.span!.end)).toBe("room");
+    expect(lint(wrong)).toEqual([]);
+    const moved = wrong
+      .replace('expect W_OPENING_OVERLAP reason "Store"', "")
+      .replace("door on", 'expect W_OPENING_OVERLAP reason "Store" door on');
+    expect(compile(moved).errors).toEqual([]);
+    expect(misses(moved)).toMatchObject([{ hints: [`${d!.hints![0]} Remove stale prefixes.`] }]);
+    expect(misses(moved.replace('expect W_OPENING_OVERLAP reason "Store" ', ""))).toEqual([]);
+    const [one] = misses(stale);
+    expect(one?.hints).toEqual(["Use W_ROOM_TOO_SMALL on room. Remove stale prefixes."]);
+  });
+
+  it("asks for an eligible target when the prefix ends the plan", () => {
+    const [d] = compile(plan('expect W_STAIR_RISER_TOO_HIGH reason "Garden"')).diagnostics;
+    expect(d).toMatchObject({
+      code: "E_PARSE",
+      message: "Expected a valid target for W_STAIR_RISER_TOO_HIGH",
+      hints: ["Use W_STAIR_RISER_TOO_HIGH on stair or outdoor."],
+    });
+  });
+
   it("names the rejected code and suggests a real spelling only for a typo", () => {
     const bad = (word: string) => compile(small.replace(code, word)).diagnostics[0]!;
     const typo = bad("W_ROOM_TOO_SMAL");
@@ -332,6 +364,7 @@ describe("the primary reporting unit", () => {
       expect(compile(before).errors).toEqual([]);
       expect(matches(before)).toEqual([]);
       const missed = misses(before);
+      expect(missed[0]?.hints?.[0]).toContain(warning);
       expect(missed).toMatchObject([
         {
           message: `No built-in ruleset reported ${warning} on ${target}.`,
@@ -406,17 +439,127 @@ describe("the primary reporting unit", () => {
     ]);
   });
 
-  it("shows the reason in review marks and the legend, leaving the warning text alone", () => {
-    const source = small.replace("Store", "库房 <North> & East");
+  const raw = " 库\u202e房\u2069  <North>\u0000\u001b\u0085\u200b\u2028\u2029 & East ";
+  const shown = "库房 <North> & East";
+  const unsafe = small.replace("Store", raw);
+  const expectedMark = {
+    code,
+    message: "The room is only 3 m² (under 4 m²).",
+    expectation: { span: [start, start + prefix.replace("Store", raw).length], reason: raw },
+  };
+
+  it("keeps original review data and renders a safe, escaped legend", () => {
+    const source = unsafe;
     const review = reviewSheetAndWarnings(source);
     if ("kind" in review) throw new Error(review.kind);
-    expect(review.sheet.marks).toMatchObject([
-      { code, message: expect.stringContaining("Expected (库房 <North> & East)") },
-    ]);
+    expect(review.sheet.marks).toMatchObject([expectedMark]);
+    expect(diagnosticToJson(source, review.warnings[0]!).expectation).toEqual(expectedMark.expectation);
+    expect(review.sheet.svg).not.toContain(raw);
     expect(review.sheet.svg).toContain("Expected (库房 &lt;North&gt; &amp; East)");
     expect(review.warnings[0]!.message).toBe(lint(twin)[0]!.message);
     expect(lint(source)[0]!.expectation).not.toHaveProperty("reason");
-    expect(reviewSheetAndWarnings(twin)).toMatchObject({ sheet: { marks: [{ message: lint(twin)[0]!.message }] } });
+    const ordinary = reviewSheetAndWarnings(twin);
+    if ("kind" in ordinary) throw new Error(ordinary.kind);
+    expect(ordinary.sheet.marks).toMatchObject([{ message: lint(twin)[0]!.message }]);
+    expect(ordinary.sheet.marks[0]).not.toHaveProperty("expectation");
+    expect(ordinary.sheet.svg).not.toContain("Expected");
+  });
+
+  it("validates real review JSON against the mark schema and prints only cleaned text", async () => {
+    const out = join(mkdtempSync(join(tmpdir(), "arch-expect-")), "review.png");
+    const args = ["preview", "-", "--review", "-w", "440", "-o", out];
+    const r = await runArch([...args, "--json"], { input: unsafe });
+    expect(r.status, r.stderr).toBe(0);
+    const { marks } = JSON.parse(r.stdout);
+    expect(marks).toMatchObject([expectedMark]);
+    const valid = new Ajv2020().compile(JSON.parse(readFileSync("schemas/review-mark.schema.json", "utf8")));
+    expect(valid(marks[0])).toBe(true);
+    expect(valid({ ...marks[0], expectation: { span: [1, 2] } })).toBe(false);
+    expect(valid({ ...marks[0], expectation: "Store" })).toBe(false);
+    const human = await runArch(args, { input: unsafe });
+    expect(human.status).toBe(0);
+    expect(human.stderr).toContain(`#1 [${code}] Expected (${shown}) — ${expectedMark.message}`);
+    const quiet = await runArch([...args, "--quiet"], { input: unsafe });
+    expect(quiet.status).toBe(0);
+    expect(quiet.stderr).toBe("");
+    expect(quiet.stdout).toBe("");
+  });
+
+  it("keeps decoded line breaks in review JSON and word boundaries on screen", () => {
+    const review = reviewSheetAndWarnings(small.replace("Store", "First line\\nsecond line"));
+    if ("kind" in review) throw new Error(review.kind);
+    expect(review.sheet.marks[0]!.expectation!.reason).toBe("First line\nsecond line");
+    expect(review.sheet.svg).toContain("Expected (First line second line)");
+    expect(displayExpectationReason("one\ttwo\u2028three\u2029four\x85five\r\nsix")).toBe(
+      "one two three four five six",
+    );
+    expect(displayExpectationReason("left \u202e \u2069 right")).toBe("left right");
+  });
+
+  it("preserves ZWJ and ZWNJ in scripts, emoji families and the England flag tag sequence", () => {
+    const family = "👨\u200d👩\u200d👧";
+    const england = "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}";
+    const words = "می\u200cخواهم क्\u200dष";
+    expect(displayExpectationReason(`${family}\t${words}\u2028${england}`)).toBe(`${family} ${words} ${england}`);
+  });
+
+  it("strips control-only reasons without losing the expected marker or altering data", () => {
+    const controls = "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u007f\ufeff";
+    expect(displayExpectationReason(controls)).toBe("");
+    expect(displayExpectationReason("法语 café 🏠 العربية")).toBe("法语 café 🏠 العربية");
+    const review = reviewSheetAndWarnings(small.replace("Store", controls));
+    if ("kind" in review) throw new Error(review.kind);
+    expect(review.sheet.marks[0]!.expectation!.reason).toBe(controls);
+    expect(review.sheet.svg).toContain(`Expected — ${expectedMark.message}`);
+  });
+
+  it("cleans inline reasons in terminal source frames, even for another warning or a miss", async () => {
+    const inline = unsafe.replace('"\n  room', '" room');
+    const human = await runArch(["lint", "-"], { input: unsafe });
+    expect(human.stderr).toContain(`(expected): ${expectedMark.message}\n  = reason: ${shown}\n`);
+    for (const input of [inline, inline.replace("1500", "5000"), inline.replace(code, "W_OPENING_OVERLAP")]) {
+      const r = await runArch(["lint", "-"], { input });
+      expect(r.stderr).toContain(`reason "${shown}" room`);
+      expect(r.stderr.replaceAll("\n", "")).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+    }
+    const [warning] = lint(inline);
+    const frame = formatDiagnostic(inline, warning!).split("\n");
+    expect(frame[4]!.indexOf("^")).toBe(frame[3]!.indexOf("room id=a"));
+    const cr = inline.replaceAll("\n", "\r");
+    const crFrame = formatDiagnostic(cr, lint(cr)[0]!);
+    expect(crFrame).toBe(frame.join("\n"));
+    const ordinary = `plan "expect" { ${room} } # expect ${code} reason "${raw}"`;
+    expect(formatDiagnostic(ordinary, lint(ordinary)[0]!)).toContain(raw);
+    const huge = inline.replace(raw, "x".repeat(59999) + "\u202e");
+    const large = await runArch(["lint", "-"], { input: huge });
+    expect(large.status).toBe(0);
+    expect(large.stderr).toContain("room id=a");
+    expect(large.stderr).not.toContain("\u202e");
+    expect(large.stderr.length).toBeLessThan(1500);
+    const result = await runArch(["validate", "-", "--strict", "--json"], { input: unsafe });
+    expect(result.status).toBe(0);
+    const data = JSON.parse(result.stdout);
+    expect(data.next).toBeNull();
+    expect(data.diagnostics[0].expectation).toEqual({ span: expectedMark.expectation.span });
+    expect(result.stdout).not.toContain("North");
+  });
+
+  it("keeps MCP diagnostics span-only and skips the matching warning in next", async () => {
+    const { call, connect } = await import("../packages/mcp/test/helpers.js");
+    const client = await connect();
+    try {
+      for (const tool of ["compile", "validate", "lint"]) {
+        const result = await call(client, tool, { source: unsafe, ...(tool === "lint" ? {} : { strict: true }) });
+        expect(result).toMatchObject({
+          ok: true,
+          diagnostics: [{ code, expectation: { span: expectedMark.expectation.span } }],
+        });
+        expect(JSON.stringify(result)).not.toContain("North");
+        if (tool === "validate") expect(result.next).toBeNull();
+      }
+    } finally {
+      await client.close();
+    }
   });
 
   it("bounds the optional reason for displays, including JSON used by code actions", () => {
@@ -424,6 +567,10 @@ describe("the primary reporting unit", () => {
     const [d] = lint(source, { includeExpectationReason: true });
     const reason = "北".repeat(200) + "…";
     expect(d?.expectation?.reason).toBe(reason);
+    expect(displayExpectationReason("x".repeat(199) + "🏠")).toBe("x".repeat(199) + "…");
+    const review = reviewSheetAndWarnings(source);
+    if ("kind" in review) throw new Error(review.kind);
+    expect(review.sheet.marks[0]!.expectation!.reason).toBe(reason);
     expect(diagnosticToJson(source, d!).expectation?.reason).toBe(reason);
     expect(lint(source)[0]!.expectation).not.toHaveProperty("reason");
   });

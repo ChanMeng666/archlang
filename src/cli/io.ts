@@ -8,7 +8,8 @@
 import { readFileSync, existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { resolve as resolvePath, dirname, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { formatDiagnostic, EXPORT_FORMATS, planFromJson, buildManifest, ERROR_CATALOG } from "../index.js";
+import { diagnosticFormatter } from "../diagnostics-format.js";
+import { EXPORT_FORMATS, planFromJson, buildManifest, ERROR_CATALOG } from "../index.js";
 import { diagnosticFix } from "../catalog-fix.js";
 import type { Diagnostic, World, ExportFormat, ManifestCommand, ManifestFlag, ViewName, Theme } from "../index.js";
 import type { WorldRefusal } from "../world.js";
@@ -650,8 +651,9 @@ function catalogFixLine(d: Diagnostic): string {
 /** Print diagnostics as framed snippets to stderr (unless quiet), each followed by
  *  the error catalog's `fix` line when the code has one. */
 export function emitDiagnosticsHuman(io: CliIo, source: string, diags: Diagnostic[], quiet?: boolean): void {
-  if (quiet) return;
-  for (const d of diags) io.stderr.write(`${formatDiagnostic(source, d)}${catalogFixLine(d)}\n\n`);
+  if (quiet || !diags.length) return;
+  const format = diagnosticFormatter(source);
+  for (const d of diags) io.stderr.write(`${format(d)}${catalogFixLine(d)}\n\n`);
 }
 
 export const hasErrors = (diags: Diagnostic[]): boolean => diags.some((d) => d.severity === "error");

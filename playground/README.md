@@ -61,6 +61,8 @@ consumes the built core (`../dist/index.js`). Deployed at
   a **Checks** toggle that rings what compile and lint warn about, as `arch preview --review`
   does (2D only: it leaves with the drawing in the 3D view; in view mode its findings list floats
   over the drawing, in edit mode it is the Checks tab's first section).
+  The Checks lists in plan and 3D views and the Lint panel label matched warnings
+  **Expected** and strip control characters from the displayed reason.
 - **IDE-parity actions:** **Format** (idempotent, comment-preserving source rewrite),
   **Repair furniture** (runs the deterministic `arch repair` corrector and shows the
   change log), and clickable diagnostics.

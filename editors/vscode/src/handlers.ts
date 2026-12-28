@@ -75,6 +75,7 @@ export type CoreLsp = Pick<
   | "codeActions"
   | "refactorActions"
   | "lint"
+  | "displayExpectationReason"
 >;
 /** A core quickfix code action (what the core `codeActions` returns). */
 export type CoreCodeAction = ReturnType<CoreLsp["codeActions"]>[number];
@@ -222,7 +223,7 @@ export interface Handlers {
 
 /** Build the handler set over an injected core. No I/O or connection. */
 export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabilities): Handlers {
-  const support = client?.publishDiagnostics;
+  const support = { ...client?.publishDiagnostics, displayReason: core.displayExpectationReason };
   const edges = new Set<string>([...core.ROOM_EDGES, ...core.COMPASS_DIRECTIONS]);
   // The server updates a document in place. Never trust fixes echoed by the client or
   // reuse a report after a change or a close/reopen, even if the URI is identical.
@@ -378,7 +379,7 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
         }
         // Charge only groups in this selection. A long file must still offer its
         // last fix, even if the diagnostic data allowance ran out on the first page.
-        const fits = publishableFixes(text.length);
+        const fits = publishableFixes(text.length, support.displayReason);
         let omitted = false;
         const lint = findings?.filter((d) => {
           if (d.file !== undefined || !d.fixes?.length || !d.span || d.span.start > span.end || d.span.end < span.start)
@@ -404,7 +405,7 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
                   {
                     range: spanToRange(doc, { start: a.diagnostic.span[0], end: a.diagnostic.span[1] }),
                     // As published (`lspDiagnostics`), so a client tying the fix to its marker by message still can.
-                    message: messageWithHints(a.diagnostic),
+                    message: messageWithHints(a.diagnostic, support.displayReason),
                     code: a.diagnostic.code,
                     codeDescription: codeDescription(a.diagnostic.code, support),
                     severity: a.diagnostic.severity === "error" ? 1 : 2,
