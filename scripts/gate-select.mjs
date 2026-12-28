@@ -950,6 +950,7 @@ function toolData(snapshot, inputs, file, dir, known, gone) {
   for (const path of inputs) {
     if (gone.has(path) || (path !== file && !path.startsWith("tools/"))) continue;
     if (!CODE.test(path) && !/\.(?:py|arch|json)$/.test(path)) continue;
+    if (!snapshot.exists(path)) continue;
     const text = snapshot.text(path);
     for (const m of text.matchAll(QUOTED)) {
       const p = m[1];
@@ -972,7 +973,8 @@ export function offlineChecks(ROOT, files, touched, gone = new Set(), snapshot =
     "@chanmeng666/archlang-3d": "packages/archlang-3d/src/index.ts",
   };
   const graph = { gone, inputs: snapshot, cache: new Map(), entries: new Set(Object.values(aliases)) };
-  const checks = toolChecks(files, gone);
+  // An unstaged deletion stays in the index but is absent from gone if added after the merge base.
+  const checks = toolChecks(files, gone).filter(({ file }) => snapshot.exists(file));
   const known = new Set([...files, ...gone]);
   for (const check of checks) {
     const { file, dir, programs } = check;

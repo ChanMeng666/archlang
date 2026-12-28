@@ -721,6 +721,53 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     }
   }, 60_000);
 
+  it("omits a branch-only tool suite deleted without staging the deletion", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      const suite = "test/tools-楼梯.test.ts";
+      write("tools/楼梯/check.mjs", "");
+      write(suite, 'import "../tools/楼梯/check.mjs";');
+      git("add", "tools", suite);
+      git("commit", "-qm", "new tool");
+      unlinkSync(join(dir, suite));
+
+      const listed = run("--list");
+      expect(listed.status, listed.stderr).toBe(0);
+      expect(listed.stdout).toContain("offline tool checks: 0 selected, 0 skipped (unrelated), 0 left to CI");
+      expect(listed.stdout).not.toContain(suite);
+      expect(listed.stdout).not.toContain("without Python");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 10_000);
+
+  it("keeps following live fixtures after an unstaged deletion of a branch-only example", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      const missing = "tools/remodel/new.arch";
+      const live = "tools/remodel/live.arch";
+      write("test/tools-remodel.test.ts", 'read("new.arch"); read("cases.json");');
+      write("tools/remodel/check.py", "");
+      write("tools/remodel/cases.json", '["live.arch"]');
+      write(live, "before");
+      git("add", "tools", "test");
+      git("commit", "-qm", "tool with nested fixtures");
+      write(missing, "new");
+      git("add", missing);
+      git("commit", "-qm", "new example");
+      unlinkSync(join(dir, missing));
+      write(live, "after");
+
+      const listed = run("--list", "--base", "HEAD~1");
+      expect(listed.status, listed.stderr).toBe(0);
+      expect(listed.stdout).toContain("offline tool checks: 1 selected");
+      expect(listed.stdout).toContain(`test/tools-remodel.test.ts (tools/remodel/check.py for ${live}`);
+      expect(listed.stdout).toContain("skips locally without Python");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 10_000);
+
   it("uses the gate's chosen base for live edits and deletions with two best merge bases", () => {
     const { dir, git, write, run } = repo();
     try {

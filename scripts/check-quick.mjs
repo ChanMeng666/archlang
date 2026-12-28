@@ -506,7 +506,10 @@ if (!flag("--no-tests")) {
   const { run, skipped, cut } = plan.tools;
   guardNotes.push(
     `offline tool checks: ${run.length} selected, ${skipped} skipped (unrelated), ${cut.length} left to CI`,
-    ...run.map((g) => `    + ${g.file} (${g.why ?? g.programs.join(", ")}, ${g.budget})`),
+    ...run.map((g) => {
+      const note = g.file === "test/tools-remodel.test.ts" ? " (skips locally without Python)" : "";
+      return `    + ${g.file} (${g.why ?? g.programs.join(", ")}, ${g.budget})${note}`;
+    }),
   );
   if (cut.length) {
     unrunNotes.push(
