@@ -15,6 +15,7 @@ import { PLAYGROUND_EDIT_FLAG, toBase64Url } from "archlang/share";
 import { highlightArch } from "../arch-highlight.js";
 import { livePage } from "../live-level.js";
 import { factsText } from "../facts-text.js";
+import { editorTouched, leaveQueue, rehearse, watchSleeper, wokeUp } from "../wake-queue.js";
 
 // Only /examples passes a build-time preview alongside the source. The data belongs
 // to that page's bundle, not this shared component.
@@ -61,6 +62,7 @@ const served = galleryId && typeof document !== "undefined" ? document.getElemen
 const labels = ref(example?.labels ?? served?.querySelector(".archlive-svg span")?.textContent);
 const initial = typeof props.src === "string" ? props.src : props.src?.source ?? "";
 const source = ref((props.b64 ? decodeB64(props.b64) : initial).trim());
+const shipped = source.value;
 // What the drawing is compiled from: the source, 150 ms after the last keystroke (U11), so typing
 // is the textarea's and the highlighter's alone and a compile never sits under a key. Its first
 // value is the source itself, so the server's render is unchanged.
@@ -88,10 +90,25 @@ const widget = ref<HTMLElement | null>(null);
 const plainEl = ref<HTMLElement | null>(null);
 // Gallery previews always show the lowest storey.
 const preview = shallowRef(props.level === undefined ? example : null);
-let observer: IntersectionObserver | undefined;
 function stopObserving(): void {
-  observer?.disconnect();
+  if (widget.value) leaveQueue(widget.value);
   document.removeEventListener("selectionchange", activate);
+}
+// Reading a computed keeps its value, so a plan compiled in idle time is not compiled again.
+let compileCost = 0;
+function compileAhead(): void {
+  const from = performance.now();
+  void result.value;
+  compileCost = Math.max(compileCost, performance.now() - from);
+}
+/** Compile and describe this plan again, so the reader's first edit does not run cold code. */
+function rehearseEdit(): void {
+  rehearse((round) => {
+    // The parser remembers a source it has seen; a trailing line makes it a new one.
+    const again = shipped + "\n".repeat(round);
+    compile(again, { noCache: true });
+    factsOf(again);
+  }, compileCost);
 }
 function activate(event?: Event): void {
   const pane = plainEl.value;
@@ -109,6 +126,9 @@ function activate(event?: Event): void {
   const focused = document.activeElement === pane;
   const { scrollTop, scrollLeft } = pane;
   preview.value = null;
+  // The facts on screen came with the page, so describing the plan can wait for idle time too. It
+  // only readies the analysis for an edit here, which an edited plan has already had.
+  if (widget.value) wokeUp(widget.value, [rehearseEdit, () => void (source.value === shipped && factsOf(shipped))]);
   if (!initialHref) void refreshHref();
   void nextTick(() => {
     const editor = taEl.value;
@@ -134,14 +154,14 @@ onMounted(() => {
   }
   // Tab may have landed before Vue installed the focus listener.
   if (document.activeElement === plainEl.value || typeof IntersectionObserver === "undefined") return activate();
-  observer = new IntersectionObserver(
-    (entries) => {
-      // A fast scroll can queue multiple crossings before delivery.
-      if (entries.at(-1)?.isIntersecting) activate();
+  watchSleeper(widget.value, {
+    wake() {
+      compileAhead();
+      activate();
+      rehearseEdit();
     },
-    { rootMargin: "600px" },
-  );
-  observer.observe(widget.value);
+    steps: () => [compileAhead, () => activate()],
+  });
 });
 onBeforeUnmount(stopObserving);
 
@@ -168,10 +188,15 @@ function factsOf(src: string): string | null {
     return null;
   }
 }
+// A gallery preview's facts were computed from this very source at build time.
+const shippedFacts = preview.value ? factsText(preview.value.totals) : null;
+const compiledFacts = computed(() =>
+  shippedFacts !== null && compiled.value === shipped ? shippedFacts : factsOf(compiled.value),
+);
 const good = computed(() =>
   preview.value || result.value.errors.length || !selectedPage.value
     ? null
-    : { svg: selectedPage.value.svg, facts: factsOf(compiled.value), rendered: rendered.value },
+    : { svg: selectedPage.value.svg, facts: compiledFacts.value, rendered: rendered.value },
 );
 // One last good drawing per colour scheme. A drawing of the other scheme is never INLINED in its
 // place (the rendered SVG would redefine `id="poche"` and restyle every other widget); when the
@@ -349,6 +374,9 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
           spellcheck="false"
           aria-label="ArchLang source (editable)"
           @scroll="syncScroll"
+          @focus="editorTouched"
+          @keydown="editorTouched"
+          @input="editorTouched"
         ></textarea>
       </div>
     </div>
