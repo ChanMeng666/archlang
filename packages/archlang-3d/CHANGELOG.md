@@ -2,9 +2,14 @@
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-28
+
 ### Added
 
-- `Roof.walls` keeps the ordered supports of `roof overhang … wall (wn,we,ws,ww)`. A listed flat roof uses the same height and warnings as a `roof polygon` with the same outline. A wing can meet the main roof along any listed wall.
+- `Roof.walls` keeps the ordered supports of `roof overhang … wall (wn,we,ws,ww)`.
+  A listed flat roof uses the same height and warnings as a `roof polygon` with the same
+  outline. A wing can meet the main roof along any listed wall.
+  The schema of 0.19.0 rejects `Roof.walls`.
 
 ### Fixed
 
@@ -14,12 +19,10 @@
   when the roof reaches the inside face.
 - A chimney opening in the roof now clips the ridge, verge and roof window lines, including
   where the house wall closes the flue. A higher coincident eave hides the lower level
-  even when the lower eave consists of two collinear edges (RM9.669).
-- `elevation` and `section` draw many views that they refused with `E3D_VIEW_TOO_LARGE`, such as those of a house
-  with several pitched roofs, slanted picket fences and two stairs (#2545). A view that is over the limit is worked out
-  again only where it changes with the height, and without what stands wholly behind something else. The limit is still
-  2,000,000 looks, and a view that was drawn before is drawn as it was, also one drawn without its roofs. A very heavy
-  view is still refused, and some of those drawn now are without their pitched roofs, which the sheet says.
+  even when the lower eave consists of two collinear edges.
+- `elevation` and `section` can draw more views that previously returned `E3D_VIEW_TOO_LARGE`
+  (#2545). Each attempt still has a work limit. If a drawing omits pitched roofs, the sheet
+  says so.
 
 ## [0.19.0] - 2026-12-27
 
