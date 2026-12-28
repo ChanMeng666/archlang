@@ -277,8 +277,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   roof thickness it assumes in its ledger, and `withRoofs` and `withDetails`, the plan with its pitched roofs and with
   what is round them. The sheet and the visibility checks for stairs, plinths and pitched roofs
   share the excavated intervals below ground. The top level reads the cropped building lines.
-  `adaptWithHeads` records parsed passage spans during the wall-height walk. Matching them
-  to resolved openings by storey and id distinguishes a written head from the wall-height default.
+  `adaptForDrawing` records passage spans during the wall-height walk. The existing storey
+  index matches these to resolved openings without spending any of the visibility allowance.
+  Sections also keep the joined outlines of standing walls. The span of the building includes
+  the extrema on those arcs between chord vertices. Only the reported overruns round to whole mm.
   `lining.ts`: the declared lining where a section cuts it, read from the core's `ceiling` patches
   and never from the mesh, with what opens it (card RM9.315); `draw.ts`: `drawView`, from source to
   SVG or a named refusal: the side or the mark, the count limit (`viewLooks`, before any band is worked

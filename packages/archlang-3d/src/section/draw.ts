@@ -10,8 +10,8 @@
  */
 import { outdoorReach } from "../scene3d/steps.js";
 import * as core from "@chanmeng666/archlang";
-import type { SectionSummary, World } from "@chanmeng666/archlang";
-import { adaptWithHeads, type Refusal, type Warning3D } from "../adapter/adapt.js";
+import type { EdgeLoop, SectionSummary, World } from "@chanmeng666/archlang";
+import { adaptForDrawing, type Refusal, type Warning3D } from "../adapter/adapt.js";
 import {
   type Annotated,
   DEMOLISHED_ROOF_WINDOWS,
@@ -48,7 +48,7 @@ import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES } from "../scene3d/ground.js";
 import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Um } from "../scene3d/types.js";
 import type { Storey } from "../scene3d/build.js";
 import { drawRoofPlan } from "../roofplan/draw.js";
-import { um } from "../units.js";
+import { roundUm, um } from "../units.js";
 import { inRing } from "../walls/ownership.js";
 import { type Look, type PreparedView, toView, type View, type ViewCosts, viewLooks } from "./envelope.js";
 import { FAULT_ZH } from "./foot.js";
@@ -175,6 +175,38 @@ function extent(solids: readonly Solid[], k: 0 | 1): [number, number] {
   return [lo, hi];
 }
 const isBuilding = (s: Solid): boolean => s.kind === "wall" || s.kind === "column" || s.kind === "slab";
+
+/** The solids give the joined corners, columns and slabs. A curved wall can
+ * reach farther between two chord vertices. Only its two possible extrema
+ * along the sheet axis can extend the span. Use the joined face radius. */
+function buildingExtent(solids: readonly Solid[], outlines: readonly (readonly EdgeLoop[])[], view: View): [Um, Um] {
+  const at = toView(view);
+  let lo = Number.POSITIVE_INFINITY;
+  let hi = Number.NEGATIVE_INFINITY;
+  for (const s of solids) {
+    if (!isBuilding(s)) continue;
+    for (const p of s.rings[0] ?? []) {
+      const u = at(p)[0];
+      lo = Math.min(lo, u);
+      hi = Math.max(hi, u);
+    }
+  }
+  // Angles in plan coordinates, where y increases downwards.
+  const right = { up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 }[view.look];
+  const turn = 2 * Math.PI;
+  for (const loops of outlines)
+    for (const loop of loops)
+      for (const edge of loop) {
+        if (edge.t !== "arc") continue;
+        const { center, r, start, sweep } = edge.arc;
+        const from = start + Math.min(0, sweep);
+        const on = (angle: number) => (((angle - from) % turn) + turn) % turn <= Math.abs(sweep);
+        const [u] = at([center.x * MM, center.y * MM]);
+        if (on(right)) hi = Math.max(hi, roundUm(u + r * MM));
+        if (on(right + Math.PI)) lo = Math.min(lo, roundUm(u - r * MM));
+      }
+  return [lo, hi];
+}
 
 /** A mark line the plan could carry: level across the middle of the building, looking up the sheet. */
 function exampleMark(scene: Scene3D, solids: readonly Solid[]): string {
@@ -987,8 +1019,13 @@ function linedStoreys(scene: Scene3D, storeys: readonly Storey[], of: CollectedM
 /** The plan in `source` drawn as `ask` says, or the reason it is not. */
 export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): DrawResult {
   if (ask.kind === "roof-plan") return drawRoofPlan(source, opts);
-  const written = new Set<object>();
-  const plan = adaptWithHeads(source, opts, written);
+  const heads = new Set<string>();
+  const outlines: (readonly EdgeLoop[])[] = [];
+  const plan = adaptForDrawing(source, opts, {
+    written: new Set<object>(),
+    heads,
+    ...(ask.kind === "section" ? { outlines } : {}),
+  });
   if (!plan.ok) return plan;
   const { scene, storeys } = plan;
   // No sheet draws a terrain, so none is missing from it.
@@ -1030,18 +1067,6 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     const found = [...roofed, built].find(fits);
     if (!found) return tooLarge();
     shownOf = found;
-  }
-  // A statement can produce several ids, and an id can recur on a different floor.
-  const heads = new Set<string>();
-  if (written.size) {
-    looks += storeys.length;
-    if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
-    for (const { level, ir } of storeys) {
-      looks += ir.elements.length;
-      if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
-      for (const e of ir.elements)
-        if (e.kind === "opening" && e.span && written.has(e.span)) heads.add(`${level}/${e.id}`);
-    }
   }
   const roofsDrawn = shownOf !== built;
   const zero = zeroOf(scene, storeys);
@@ -1215,30 +1240,24 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     rows.push({ kind: "view", field, value, provenance: "default", rule });
   };
 
-  const building = built.solids.filter(isBuilding);
-  const at = toView(view);
-  let [b0, b1] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
-  for (const s of building)
-    for (const p of s.rings[0] ?? []) {
-      const u = at(p)[0];
-      b0 = Math.min(b0, u);
-      b1 = Math.max(b1, u);
+  if (ends) {
+    const [b0, b1] = buildingExtent(built.solids, outlines, view);
+    // Round the overrun, not the two positions. Left and right are sheet directions.
+    const left = Math.round((ends[0] - b0) / MM);
+    const right = Math.round((b1 - ends[1]) / MM);
+    if (left > 0 || right > 0) {
+      assume(
+        "extent_mm",
+        { mark: ends.map((u) => u / MM), building: [b0 / MM, b1 / MM], drawn: "the whole building" },
+        "section-runs-past-its-mark",
+      );
+      const zh = [left > 0 ? `左端 ${left} mm` : "", right > 0 ? `右端 ${right} mm` : ""];
+      const en = [left > 0 ? `${left} mm past the left end` : "", right > 0 ? `${right} mm past the right end` : ""];
+      notes.push({
+        zh: `建筑超出剖切线${zh.filter(Boolean).join("、")}。本图剖切整栋建筑。`,
+        en: `The building extends ${en.filter(Boolean).join(" and ")} of the section line. The cut spans the whole building.`,
+      });
     }
-  if (ends && (b0 < ends[0] || b1 > ends[1])) {
-    assume(
-      "extent_mm",
-      { mark: ends.map((u) => u / MM), building: [b0 / MM, b1 / MM], drawn: "the whole building" },
-      "section-runs-past-its-mark",
-    );
-    // Both intervals run left to right on the sheet, even for a reversed mark.
-    const left = (ends[0] - b0) / MM;
-    const right = (b1 - ends[1]) / MM;
-    const zh = [left > 0 ? `左端 ${left} mm` : "", right > 0 ? `右端 ${right} mm` : ""];
-    const en = [left > 0 ? `${left} mm past the left end` : "", right > 0 ? `${right} mm past the right end` : ""];
-    notes.push({
-      zh: `建筑超出剖切线${zh.filter(Boolean).join("、")}。本图剖切整栋建筑。`,
-      en: `The building extends ${en.filter(Boolean).join(" and ")} of the section line. The cut spans the whole building.`,
-    });
   }
   if (section && !bands.some((b) => b.cells.some((c) => c.cut && c.cls === "structure"))) {
     assume("cut", "nothing", "section-cuts-nothing");
@@ -1302,6 +1321,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
       : []),
   ].sort((a, b) => a.z - b.z);
   // Seen end on, an axis is a point of the view: the plan's x axes when looking up or down it.
+  const at = toView(view);
   const along = view.look === "up" || view.look === "down" ? "x" : "y";
   const axes: Array<{ u: Um; label: string }> = [];
   for (const a of scene.levels.flatMap((l) => l.axes ?? [])) {

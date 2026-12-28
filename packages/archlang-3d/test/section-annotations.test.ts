@@ -1,15 +1,16 @@
 /** RM9.670. Compare the printed levels and notes with dimensions of the authored plan. */
 import { makeVirtualWorld } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
-import { drawView, type ViewAsk } from "../src/index.js";
+import { type DrawOptions, drawView, type ViewAsk } from "../src/index.js";
 import { levelMarks, readSheet, type Sheet } from "./drawing-oracle.js";
 
-function draw(body: string, ask: ViewAsk) {
+function draw(body: string, ask: ViewAsk, opts: DrawOptions = {}) {
   const result = drawView(
     `plan "图" { units mm
     ${body}
   }`,
     ask,
+    opts,
   );
   if (!result.ok) throw new Error(result.refusal.message);
   return { ...result, page: readSheet(result.svg) };
@@ -125,6 +126,68 @@ describe.each([
     );
     expect(d.notes.some((n) => n.zh.includes(end === "left" ? "左端 1100 mm" : "右端 1100 mm"))).toBe(true);
     expect(d.assumptions.filter((a) => a.rule === "section-runs-past-its-mark")).toHaveLength(1);
+  });
+});
+
+describe("section distances on the outer faces", () => {
+  const note = (d: ReturnType<typeof draw>) => d.notes.filter((n) => n.en.startsWith("The building extends"));
+  const angled = (end: number) =>
+    draw(
+      `wall exterior thickness 200 { (0,0) (6000,1000) (5000,5000) (-1000,4000) close }
+      section S (-1123,2000)->(${end},2000) look north`,
+      section,
+    );
+
+  it("omits a mitred end rounding to zero, including when both ends do", () => {
+    // Intersect x + 0.25 y = 6250 + 100 √(1 + 0.25²) with y = x/6 - 100 √(1 + 1/36).
+    // The outside corners project to -1123.286 and 6123.286 mm.
+    const both = angled(6123);
+    expect(note(both)).toEqual([]);
+    expect(both.assumptions.some((a) => a.rule === "section-runs-past-its-mark")).toBe(false);
+    expect(note(angled(6122))).toEqual([
+      {
+        zh: "建筑超出剖切线右端 1 mm。本图剖切整栋建筑。",
+        en: "The building extends 1 mm past the right end of the section line. The cut spans the whole building.",
+      },
+    ]);
+  });
+
+  it("rounds the difference, including half a millimetre", () => {
+    // Outside x = -100 and 6100. Only the right end falls short by 0.5 mm.
+    const d = draw(`${shell} section S (-99.501,2000)->(6099.5,2000) look north`, section);
+    expect(note(d).map((n) => n.zh)).toEqual(["建筑超出剖切线右端 1 mm。本图剖切整栋建筑。"]);
+  });
+
+  const rounded = `wall id=w exterior thickness 200 {
+    (0,0) (6000,0) arc (6000,4000) radius 2300 cw (0,4000) close
+  }`;
+  it.each([
+    ["", "(-500,2000)->(6000,2000) look north", "right"],
+    ["mirror x", "(500,2000)->(-6000,2000) look north", "left"],
+    ["", "(6000,2000)->(-500,2000) look south", "left"],
+    ["rotate 90", "(-2000,6000)->(-2000,-500) look west", "left"],
+    ["rotate 90", "(-2000,-500)->(-2000,6000) look east", "right"],
+  ])("measures the actual circular face regardless of chord tolerance (%s %s)", (move, line, end) => {
+    // Centre x = 6000 - √(2300² - 2000²). Add the outside radius 2400 to get 7264.218 mm.
+    const body = `component bay() { ${rounded} } place bay() as a at (0,0) ${move}
+      section S ${line}`;
+    for (const tol of [0.1, 2, 100]) {
+      const d = draw(body, section, { curveTolMm: tol });
+      expect(note(d).map((n) => n.en)).toEqual([
+        `The building extends 1264 mm past the ${end} end of the section line. The cut spans the whole building.`,
+      ]);
+      expect(d.assumptions.find((a) => a.rule === "section-runs-past-its-mark")?.value).toMatchObject({
+        building: end === "right" ? [-100, 7264.218] : [-7264.218, 100],
+      });
+    }
+  });
+
+  it("detects a missed extremum beyond the last chord and ignores the rest of the circle", () => {
+    const at = (x: number) => draw(`${rounded} section A (-100,2000)->(${x},2000) look north`, section);
+    expect(note(at(7263)).map((n) => n.zh)).toEqual(["建筑超出剖切线右端 1 mm。本图剖切整栋建筑。"]);
+    expect(note(at(7264))).toEqual([]);
+    // Neither vertical extremum of the full circle lies on the wall's arc.
+    expect(note(draw(`${rounded} section B (3000,-100)->(3000,4100) look east`, section))).toEqual([]);
   });
 });
 

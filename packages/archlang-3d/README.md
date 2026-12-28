@@ -124,8 +124,10 @@ with the ground line, level marks, storey heights, the plan's axes and a scale. 
 
 `section` needs a section line in the plan, such as `section A (-1000,2000)->(7000,2000) look north`;
 on a plan with none it prints one you can paste. `--at` may be left out when there is one line. The cut
-runs through the whole building. If the mark misses either end, the sheet gives the distance
-in millimetres, with left and right as seen in the section.
+runs through the whole building. The sheet reports how far the building extends past each end
+of the mark, with left and right as seen in the section. For a curved wall it uses the farthest
+point on the outer face in that direction. It rounds to the nearest millimetre and omits ends
+that round to zero.
 
 The top level follows the drawn building outline, including a full-height jamb lining.
 A sheet counts doors, windows and passages cut short under a pitched roof or an upper slab.

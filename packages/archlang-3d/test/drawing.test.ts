@@ -474,6 +474,19 @@ describe("what the sheet says", () => {
     expect(lostOf(villa)).toBe(0);
   });
 
+  it("still counts a written passage head when visibility uses its full allowance", () => {
+    const wall = "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
+    const source = `plan "Limit" { units mm
+      level 0 height 3000 { ${wall} opening on w at 2000 width 1000 head 3000 }
+      level 1 height 2800 slab 240 { ${wall} }
+    }`;
+    counted.as = MAX_VIEW_LOOKS;
+    const d = draw(source, elevation("north"));
+    expect(d.notes.map((n) => n.zh)).toContain("坡屋面或上层楼板下截短或未画的门窗洞口：1 个。");
+    counted.as = MAX_VIEW_LOOKS + 1;
+    expect(refusal(source, elevation("north"))?.code).toBe("E3D_VIEW_TOO_LARGE");
+  });
+
   it("a passage named after its rooms is lost with its wall, just like one with an id of its own", () => {
     withoutRoofs();
     const plan = (eaves: number, clause: string) => `plan "Passage" { units mm

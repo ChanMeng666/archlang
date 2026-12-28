@@ -12,7 +12,7 @@
 import * as core from "@chanmeng666/archlang";
 import type { Diagnostic, PlanNode, Point, RDoor, RWall, World } from "@chanmeng666/archlang";
 import { assetFor, isHandedAsset } from "../mesh/t0.js";
-import { assembleScene, isBypass, type StepsFact, type Storey } from "../scene3d/build.js";
+import { assembleScene, isBypass, type SheetFacts, type StepsFact, type Storey } from "../scene3d/build.js";
 import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
 import { writtenPolygons } from "../scene3d/polygon-carry.js";
@@ -305,12 +305,12 @@ export function writtenStoreyHeights(plan: PlanNode, storeys: readonly Storey[])
 }
 
 export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult {
-  return adaptWithHeads(source, opts);
+  return adaptForDrawing(source, opts);
 }
 
-/** A sheet needs to distinguish an explicit passage head from the wall-height default.
- * Collect the written spans on the existing plan walk, without changing Scene3D. */
-export function adaptWithHeads(source: string, opts: AdaptOptions, heads?: Set<object>): AdaptResult {
+/** A drawing can retain the exact wall outline and distinguish an explicit
+ * passage head from the wall-height default without changing Scene3D. */
+export function adaptForDrawing(source: string, opts: AdaptOptions, sheet?: SheetFacts): AdaptResult {
   // Feature-detect the export instead of failing with a TypeError on a published core that
   // predates ADR 0031 (its downstream contract, item 3).
   const resolvePlan = (core as Partial<typeof core>).resolvePlan;
@@ -381,7 +381,8 @@ export function adaptWithHeads(source: string, opts: AdaptOptions, heads?: Set<o
               : storeys.map(() => new Set<string>()),
           }
         : {}),
-      heightAuthored: writtenHeights(res.plan ?? undefined, heads),
+      heightAuthored: writtenHeights(res.plan ?? undefined, sheet?.written),
+      sheet,
       // Only a roof with planes below another storey can reach it (card RM9.420).
       ...(res.plan && storeys.slice(0, -1).some((s) => s.ir.elements.some((e) => e.kind === "roof" && e.surfaces))
         ? { writtenRoofs: { isPolygon: writtenPolygons(res.plan), heights: writtenStoreyHeights(res.plan, storeys) } }

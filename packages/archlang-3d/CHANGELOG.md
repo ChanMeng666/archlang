@@ -24,8 +24,9 @@
   The sheet counts clipped window, door and passage heads even at wall height. A passage
   without a written head still ends with its wall. Stairs and pitched roofs hidden below
   ground no longer get construction notes. A section gives the distance past each end of
-  the marked line. In `roof-plan`, an exposed parapet gap has a solid line even when the
-  roof reaches the inside face (RM9.670).
+  the marked line to the nearest millimetre, including on curved walls. It omits ends
+  that round to zero. In `roof-plan`, an exposed parapet gap has a solid line even when
+  the roof reaches the inside face (RM9.670).
 
 ## [0.19.0] - 2026-12-27
 
