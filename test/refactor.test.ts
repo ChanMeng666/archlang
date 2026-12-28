@@ -76,6 +76,13 @@ describe("refactor — inline-let", () => {
     expect(surface(r.source)).toEqual(surface(PLAN));
   });
 
+  it("reports the original comment line and removes a whole binding line in CR-only text", () => {
+    const source = PLAN.replaceAll("\n", "\r");
+    expect(done(refactor(source, { kind: "inline-let", name: "T" })).mentions).toEqual([6]);
+    const result = done(refactor(source, { kind: "inline-let", name: "H" }));
+    expect(result.source).toContain("# shell thickness\r  room id=a");
+  });
+
   it("parenthesises a value that is more than one word", () => {
     const r = done(refactor(PLAN.replace("size 4000 x H", "size 4000 x H * 1"), { kind: "inline-let", name: "H" }));
     expect(r.source).toContain("size 4000 x (1000 + 2000) * 1");
@@ -189,6 +196,13 @@ describe("refactor — extract-let", () => {
     );
     expect(r.replaced).toBe(2);
     expect(surface(r.source)).toEqual(surface(ROOMS));
+  });
+
+  it("inserts a CR-terminated binding above the attached comment lines", () => {
+    const source = ROOMS.replaceAll("\r\n", "\r");
+    const result = done(refactor(source, { kind: "extract-let", name: "DEPTH", literal: "3000", at: "all" }));
+    expect(result.source).toContain("  grid 100\r  let DEPTH = 3000\r  # two rooms\r  # of one depth\r");
+    expect(result.source).not.toContain("\n");
   });
 
   it("never guesses which equal numbers are one quantity", () => {

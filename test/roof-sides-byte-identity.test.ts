@@ -84,7 +84,8 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   ["inline:gable-own-slope", "718ff32e38b6626ec437483b98c06106325b6b87b4a5453f1657916d2b89e289"],
   ["inline:gable-polygon", "090d7122e1677a4df0d5bb3332b1a234695d0cee84f6e3f4054c445cb8df5e50"],
   // RM1.5b: a printed negative half rounds away from zero (was e584eb99)
-  ["inline:gable-about-origin", "dea954062a68f7300d54f4160d3f312f4239cba33c7c83b4d137633f1d067c93"],
+  // RM9.667: round deducted stamps once (was dea95406).
+  ["inline:gable-about-origin", "b549975102eb358755fca4270b364268644d20f06dfedd75e821a00de1de565b"],
   // RM1.5b: a printed negative half rounds away from zero (was 35f0bbb7)
   ["inline:mono", "73abf01b131cb0a9122215e6cfb1e01deda25b9b88594eb97c2d1831dc38d7d7"],
   // RM1.5b: a printed negative half rounds away from zero (was 17f31151)

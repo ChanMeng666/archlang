@@ -44,6 +44,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wall inside the room so `repair` can move it back inside. Tests check the full footprint after repair.
 - In the repository only: tests keep the roof support and `keep` naming helpers out of the
   playground compiler bundle and check which warning codes an element can expect.
+- The compiler recognizes CR-only line breaks in comments and diagnostic locations. In a file with no LF, an unescaped CR inside a string now reports `Unterminated string literal`. The language server preserves CR line endings for clients that send CR-only documents. Completing a room after `against` or `on` keeps a real edge such as `.top` and drops an unrecognized suffix such as `.old` (RM9.664a).
+- `impact` reports a door, window or cased opening when its wall turns about its centre and moves the jambs. When reversing a wall leaves the jambs in place, `impact` and `--lock` now distinguish a hinge or swing changing sides from a vertical-lift garage door that stays put.
+- `impact` tracks a room named `exterior` separately from the exterior wall that `walls from rooms` derives.
+- `impact` shows a change between hard and soft even when the keep holds on both sides.
+- `keep fixed`, `keep align`, `keep offset`, `keep equal` and `keep stacked` now round a difference of exactly half a grid step away from zero in either direction. For an edge, a difference of 0.0005 mm breaks the keep.
+- In the repository only: projecting access edges for `describe` no longer adds a step per edge to the analysis count.
+- Intent checks use each requirement’s assigned rooms for its net area evidence. Reachability counts rooms across all storeys. Overlapping rooms can meet a total area cap through their shared floor. An unresolved total earns no credit.
+- Intent checks compare centreline sizes before display rounding and ignore floating-point noise from expressions and room placement. Straight room outlines round exact half mm² ties up. A printed net area within 0.005 m² of a minimum is uncertain. A maximum met on centrelines also holds net (RM9.671).
+
+### Changed
+
+- When a door, window or cased opening is off the wall, the warning can now explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs (RM9.675).
+- After a wall deduction, room labels now round the measured area directly to one decimal place. A net area of 9.4473 m² prints as 9.4 m² on the plan and still reads 9.45 in the room schedule and `describe`. If the revised label adds or removes the area note, the sheet may gain or lose a `W_DRAWING_OVERFLOW` warning. `describe()` reflects that change in `sheet.drawing_fits` and `diagnostics`. The `lint()` verdict is unchanged (RM9.667).
 
 ## [1.81.1] - 2026-12-28
 

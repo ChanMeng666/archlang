@@ -23,7 +23,7 @@ import type { AnalyzeOptions } from "./analyze.js";
 import type { LetNode, PlanNode, Statement } from "./ast.js";
 import { compileUncached } from "./compile-uncached.js";
 import { describe as describePlan } from "./describe-full.js";
-import type { Diagnostic } from "./diagnostics.js";
+import { type Diagnostic, offsetToLineCol, sourceLineBreak } from "./diagnostics.js";
 import { chargeSteps } from "./expr.js";
 import { KEYWORDS } from "./grammar/tokens.js";
 import { link } from "./import.js";
@@ -238,27 +238,7 @@ function namesOf(plan: PlanNode): Names {
   return { bound, assigned, called };
 }
 
-const lineOf = (source: string, offset: number): number => {
-  let line = 1;
-  for (let i = 0; i < offset && i < source.length; i++) if (source[i] === "\n") line++;
-  return line;
-};
-
-/** {@link lineOf} for many offsets: one pass over the text, then a binary search each. */
-function lineIndex(source: string): (offset: number) => number {
-  const starts = [0];
-  for (let i = 0; i < source.length; i++) if (source[i] === "\n") starts.push(i + 1);
-  return (offset) => {
-    let lo = 0;
-    let hi = starts.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (starts[mid]! <= offset) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo + 1;
-  };
-}
+const lineOf = (source: string, offset: number): number => offsetToLineCol(source, offset).line;
 
 const isWordChar = (c: string | undefined): boolean => c !== undefined && /[\w.]/.test(c);
 
@@ -279,11 +259,6 @@ function wordsInString(t: Token, name: string): number[] {
   return found;
 }
 
-const lineStartOf = (source: string, offset: number): number => source.lastIndexOf("\n", offset - 1) + 1;
-const lineEndOf = (source: string, offset: number): number => {
-  const i = source.indexOf("\n", offset);
-  return i < 0 ? source.length : i;
-};
 const blank = (s: string): boolean => /^[ \t\r]*$/.test(s);
 
 // ── inline-let ───────────────────────────────────────────────────────────────
@@ -405,8 +380,10 @@ function inlineLet(
   }
 
   // Remove the statement: its whole line when nothing else is on it, and never a comment.
-  const lineStart = lineStartOf(source, span.start);
-  const lineEnd = lineEndOf(source, span.end);
+  const newline = sourceLineBreak(source);
+  const lineStart = source.lastIndexOf(newline, span.start - 1) + 1;
+  const next = source.indexOf(newline, span.end);
+  const lineEnd = next < 0 ? source.length : next;
   const before = source.slice(lineStart, span.start);
   const after = source.slice(span.end, lineEnd);
   let removal: RefactorEdit;
@@ -420,8 +397,7 @@ function inlineLet(
   for (const start of reads) edits.push({ start, end: start + name.length, text: wrapped });
   // Comments are kept as written, so one may still speak of the name: say where.
   const word = new RegExp(`(?<![\\w.])${name}(?![\\w])`);
-  const lineAt = lineIndex(source);
-  const mentions = (plan.comments ?? []).filter((c) => word.test(c.text)).map((c) => lineAt(c.span.start));
+  const mentions = (plan.comments ?? []).filter((c) => word.test(c.text)).map((c) => lineOf(source, c.span.start));
   return { edits, replaced: reads.size, mentions, wrapped: wrapped !== text };
 }
 
@@ -560,8 +536,10 @@ function extractLet(
     holders.push(holder);
   }
   const anchor = holders[0]!;
+  const newline = sourceLineBreak(source);
+  const lineStartOf = (offset: number) => source.lastIndexOf(newline, offset - 1) + 1;
   const start = ("expectation" in anchor ? anchor.expectation?.span.start : undefined) ?? anchor.span!.start;
-  let at = lineStartOf(source, start);
+  let at = lineStartOf(start);
   const indent = source.slice(at, start);
   if (!blank(indent))
     return refuse("no-place", `the statement on line ${lineOf(source, anchor.span!.start)} does not start its line`, {
@@ -569,11 +547,11 @@ function extractLet(
     });
   // Stay above the comment lines that sit directly on the statement: they are about it.
   while (at > 0) {
-    const previous = lineStartOf(source, at - 1);
+    const previous = lineStartOf(at - 1);
     if (!/^[ \t]*#/.test(source.slice(previous, at))) break;
     at = previous;
   }
-  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  const eol = source.includes("\r\n") ? "\r\n" : newline;
   const edits: RefactorEdit[] = [{ start: at, end: at, text: `${indent}let ${name} = ${literal}${eol}` }];
 
   const halves = new Map<Token, Occurrence[]>();

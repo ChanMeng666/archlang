@@ -3,9 +3,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { storeyGroundOf } from "../src/analyze/ground-walk.js";
-import { MAX_ALONG_WORK, MAX_FLOOR_WORK, takeCourtWork } from "../src/analyze/walled-courts.js";
+import { MAX_ALONG_WORK, MAX_FLOOR_WORK, roomRegionSize, takeCourtWork } from "../src/analyze/walled-courts.js";
 import type { RRoom } from "../src/ir.js";
-import { roomRegion, roomRegionSize } from "../src/analyze/net-area.js";
+import { roomRegion } from "../src/analyze/net-area.js";
 import { describe as describePlan, lint, resolvePlan, suggestTopology } from "../src/index.js";
 
 type P = [number, number];

@@ -69,8 +69,8 @@ const PICTURE_WIDTH = 800;
  * - `{ sheet }`: the whole sheet of a plan with `paper` and a `title`;
  * - `{ check, drop, code }`: the plan without the line `drop`, with what `lint()`'s one finding
  *   `code` points at marked, then the plan as written with the dropped element on top;
- * - `{ facts }`: the drawing beside the areas and counts `describe()` reports, each room's area as the
- *   drawing labels it (one decimal), checked against `describe()`; `{rooms}` in its alt is the count;
+ * - `{ facts }`: the drawing beside its room labels and the total and counts from `describe()`;
+ *   `{rooms}` in the alt is the count;
  * - `{ repair, code }`: the plan with `lint()`'s finding `code` marked, then the plan `repair()`
  *   returns with the moved pieces on top, both in one frame (the larger, which holds the other) so
  *   they are drawn at the same scale;
@@ -248,16 +248,6 @@ export const FEATURES = [
  */
 const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-/**
- * An area in m² to one decimal, as the drawing labels a room (`fmtTenthsOf2dp` in src/num-format.ts,
- * which the core does not export; the same integer steps, so a tie rounds the same way).
- * test/docs-features.test.ts holds the two equal on the tile's plan.
- */
-const tenths = (n) => {
-  const t = Math.floor((Math.round(n * 100) + 5) / 10);
-  return `${Math.floor(t / 10)}.${t % 10}`;
-};
-
 /** What a screen reader calls a tile's block of text, by its language. */
 const CODE_LABELS = {
   markdown: "The plan's text inside a note",
@@ -376,7 +366,7 @@ const xmlText = (s) =>
  *
  * @param {string} repo the repository root
  * @param {{
- *   compile: (source: string, opts?: object) => { svg: string, pages?: Array<{ level: number, svg: string }>, diagnostics: Array<{ severity: string, code?: string, message: string }> },
+ *   compile: (source: string, opts?: object) => { svg: string, scene?: import("../src/scene.js").Scene, pages?: Array<{ level: number, svg: string }>, diagnostics: Array<{ severity: string, code?: string, message: string }> },
  *   describe: (source: string) => any,
  *   lint: (source: string) => Array<{ code: string, message: string, span?: { start: number, end: number } }>,
  *   parse: (source: string) => { plan?: { title?: { project?: string } } | null },
@@ -554,9 +544,14 @@ export function featuresPage(repo, core, table = FEATURES) {
       const d = describe(source);
       if (!d.rooms?.length || !d.totals) fail(`${key}: describe() reports no rooms for ${show.facts}`);
       const t = d.totals ?? {};
-      const svg = drawing(source, show.facts, true);
-      // Each room's area as the drawing labels it, so the table and the picture say one number; the
-      // label must be describe()'s net area to one decimal (a room with no net area is refused).
+      const { svg, scene } = compiled(source, show.facts, { noCache: true, drawingOnly: true, annotate: true });
+      // A reported 9.45 m² can label as 9.4 or 9.5. Check the SVG against the scene's actual
+      // stamp, keyed by room id so a repeated name or a name ending in m² cannot supply it.
+      const stamps = new Map();
+      for (const { elementKind, elementId, prim } of scene?.nodes ?? []) {
+        if (elementKind === "room" && prim.t === "text" && !prim.weight && /^\d+\.\d m²$/.test(prim.value))
+          stamps.set(elementId, prim.value);
+      }
       const texts = leavesOf(svg, show.facts).all.filter((l) => l.startsWith("<text"));
       const drawn = (id, ends) =>
         texts
@@ -565,16 +560,18 @@ export function featuresPage(repo, core, table = FEATURES) {
           .filter((x) => x.endsWith(ends));
       card.facts = {
         rooms: (d.rooms ?? []).map((r) => {
-          const [area] = drawn(r.id, " m²");
+          const area = drawn(r.id, " m²").at(-1);
+          const expected = stamps.get(r.id);
           if (r.net_area_m2 === undefined) fail(`${key}: describe() gives ${r.label} no net area`);
-          else if (area !== `${tenths(r.net_area_m2)} m²`)
-            fail(`${key}: the drawing labels ${r.label} ${area ?? "with no area"}, not ${tenths(r.net_area_m2)} m²`);
+          if (!expected) fail(`${key}: no room area for ${r.label} in the scene`);
+          else if (area !== expected)
+            fail(`${key}: the drawing labels ${r.label} ${area ?? "with no area"}, not ${expected}`);
           if (!drawn(r.id, xmlText(r.label)).includes(xmlText(r.label)))
             fail(`${key}: the drawing does not name ${r.label}`);
           return { label: r.label, area: `${area} (net)` };
         }),
-        total: t.net_floor_area_m2 === undefined ? "" : `${tenths(t.net_floor_area_m2)} m² (net)`,
-        // The total is rounded once, so it can differ by a tenth from the rounded areas above it.
+        total: t.net_floor_area_m2 === undefined ? "" : `${t.net_floor_area_m2.toFixed(2)} m² (net)`,
+        // The total keeps the precision of the report and can differ from the sum of the labels.
         totalLabel: "All rooms, added up before rounding",
         counts: [count(t.rooms, "room"), count(t.doors, "door"), count(t.windows, "window")].join(" · "),
       };

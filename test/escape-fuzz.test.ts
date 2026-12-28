@@ -31,6 +31,8 @@ import { runs } from "./setup/fast-check.js";
 // Hostile-string generator
 // ---------------------------------------------------------------------------
 
+const CR_RECORD = "\r0\rEOF";
+
 /** Markup / escaping metacharacters and the classic breakout payloads. */
 const META = [
   "<",
@@ -61,7 +63,7 @@ const META = [
   "%3Cscript%3E",
   "{expr}",
   "0\nSECTION\n2\nENTITIES", // a DXF group-code stream, if newlines survived
-  "\r0\rEOF", // the same, via carriage return
+  CR_RECORD, // the same, via carriage return
 ];
 
 /** C0 control characters — ESC drives a terminal, NUL/LF/CR break a record. */
@@ -101,11 +103,11 @@ const hostile = fc.array(chunk, { minLength: 1, maxLength: 8 }).map((cs) => cs.j
 /**
  * Escape a payload so the LEXER reads it back as one string literal: `"` and `\`
  * take a backslash, a newline becomes the `\n` escape (strings never span lines),
- * and `{` is escaped so the payload cannot open a `{expr}` interpolation. The
+ * and both braces are escaped so the payload is literal in a template. The
  * point is to get the payload INTO the label, not to test the lexer.
  */
 function lit(payload: string): string {
-  return payload.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\{/g, "\\{").replace(/\r?\n/g, "\\n");
+  return payload.replaceAll(/["\\{}]/g, "\\$&").replaceAll("\n", "\\n");
 }
 
 // ---------------------------------------------------------------------------
@@ -317,6 +319,14 @@ const INJECTION_SITES: Record<string, (p: string) => string> = {
 
 const SITE_NAMES = Object.keys(INJECTION_SITES);
 
+function compileInjection(site: string, payload: string, opts: { annotate?: boolean; accessible?: boolean } = {}) {
+  // With no LF, a CR inside a string ends the line before any backend sees it.
+  const source = INJECTION_SITES[site]!(payload) + "\n";
+  const { scene, svg, errors } = compile(source, { noCache: true, ...opts });
+  if (!scene || !svg) throw new Error(`${site} failed to render: ${JSON.stringify(errors)}`);
+  return { scene, svg };
+}
+
 // ---------------------------------------------------------------------------
 // (1) SVG — default, annotate, accessible
 // ---------------------------------------------------------------------------
@@ -326,13 +336,11 @@ describe("escaping fuzz — SVG", () => {
     await fc.assert(
       fc.asyncProperty(fc.constantFrom(...SITE_NAMES), hostile, async (site, payload) => {
         await yieldToEventLoop();
-        const src = INJECTION_SITES[site]!(payload);
         // The FOURTH combination is not redundant: `annotate` + `accessible` together are
         // the only way the per-element `aria-label` is emitted, and that string is COMPOSED
         // from the payload (kind + label + room) before it is escaped.
         for (const opts of [{}, { annotate: true }, { accessible: true }, { annotate: true, accessible: true }]) {
-          const { svg } = compile(src, { noCache: true, ...opts });
-          if (svg === "") continue; // errored plan renders nothing — the default contract
+          const { svg } = compileInjection(site, payload, opts);
           assertSafeSvg(svg);
         }
       }),
@@ -343,8 +351,7 @@ describe("escaping fuzz — SVG", () => {
   it("never lets a payload's markup through verbatim", () => {
     fc.assert(
       fc.property(fc.constantFrom(...SITE_NAMES), hostile, (site, payload) => {
-        const { svg } = compile(INJECTION_SITES[site]!(payload), { noCache: true, accessible: true });
-        if (svg === "") return;
+        const { svg } = compileInjection(site, payload, { accessible: true });
         // Anything the payload contributes is entity-escaped, so a construct the
         // backends never emit cannot appear at all — not even once.
         for (const probe of FORBIDDEN_LITERALS) expect(svg.split(probe).length - 1).toBe(0);
@@ -368,10 +375,9 @@ describe("escaping fuzz — SVG", () => {
   it("is byte-identical across repeated compiles of the same hostile source", () => {
     fc.assert(
       fc.property(fc.constantFrom(...SITE_NAMES), hostile, (site, payload) => {
-        const src = INJECTION_SITES[site]!(payload);
-        expect(compile(src, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
-        expect(compile(src, { noCache: true, annotate: true }).svg).toBe(
-          compile(src, { noCache: true, annotate: true }).svg,
+        expect(compileInjection(site, payload).svg).toBe(compileInjection(site, payload).svg);
+        expect(compileInjection(site, payload, { annotate: true }).svg).toBe(
+          compileInjection(site, payload, { annotate: true }).svg,
         );
       }),
       { numRuns: runs(150) },
@@ -403,9 +409,9 @@ describe("escaping fuzz — error-card SVG", () => {
     fc.assert(
       fc.property(hostile, (payload) => {
         // A deliberately broken plan whose text carries the payload.
-        const src = `plan "${lit(payload)}" { room id=r at (0,0) size ??? }`;
+        const src = `plan "${lit(payload)}" { room id=r at (0,0) size ??? }\n`;
         const { svg } = compile(src, { noCache: true, onError: "svg" });
-        if (svg === "") return;
+        expect(svg).not.toBe("");
         assertSafeSvg(svg);
       }),
       { numRuns: runs(150) },
@@ -425,17 +431,15 @@ describe("escaping fuzz — ASCII plan", () => {
   it("emits no control character and keeps the fixed-width grid intact", () => {
     fc.assert(
       fc.property(fc.constantFrom("roomLabel", "furnitureLabel", "planName"), hostile, (site, payload) => {
-        const src = INJECTION_SITES[site]!(payload);
-        const { scene } = compile(src, { noCache: true, annotate: true });
-        if (!scene) return;
+        const { scene } = compileInjection(site, payload, { annotate: true });
         const txt = renderAscii(scene);
         // (a)+(b): nothing but printable text and the row separators the format
         // itself emits — so a payload cannot drive the terminal this is printed to.
         expect(ASCII_UNSAFE.test(txt), `control char in ASCII plan: ${JSON.stringify(txt.slice(0, 200))}`).toBe(false);
         // The grid stays rectangular: the row count comes from the geometry, so no
         // label text may add a row (a newline plotted into a cell once split one).
-        const baseline = compile(INJECTION_SITES[site]!("Room"), { noCache: true, annotate: true });
-        expect(txt.split("\n").length).toBe(renderAscii(baseline.scene!).split("\n").length);
+        const baseline = compileInjection(site, "Room", { annotate: true });
+        expect(txt.split("\n").length).toBe(renderAscii(baseline.scene).split("\n").length);
         expect(renderAscii(scene)).toBe(txt); // determinism
       }),
       { numRuns: runs(150) },
@@ -445,8 +449,7 @@ describe("escaping fuzz — ASCII plan", () => {
   it("keeps every row within the requested width", () => {
     fc.assert(
       fc.property(hostile, (payload) => {
-        const { scene } = compile(INJECTION_SITES.roomLabel!(payload), { noCache: true, annotate: true });
-        if (!scene) return;
+        const { scene } = compileInjection("roomLabel", payload, { annotate: true });
         for (const row of renderAscii(scene, { cols: 60 }).split("\n")) {
           expect([...row].length).toBeLessThanOrEqual(60);
         }
@@ -483,19 +486,20 @@ function assertDxfPairing(dxf: string): void {
 
 describe("escaping fuzz — DXF export", () => {
   it("keeps the group-code pairing and the entity count independent of the payload", async () => {
-    const baseline = compile(INJECTION_SITES.roomLabel!("Room"), { noCache: true });
-    const baseCount = dxfEntityCount(toDxf(baseline.scene!));
+    const baseline = compileInjection("roomLabel", "Room");
+    const baseCount = dxfEntityCount(toDxf(baseline.scene));
+    let crScenes = 0;
     await fc.assert(
       fc.asyncProperty(fc.constantFrom("roomLabel", "furnitureLabel", "dimText"), hostile, async (site, payload) => {
         await yieldToEventLoop();
-        const { scene } = compile(INJECTION_SITES[site]!(payload), { noCache: true });
-        if (!scene) return;
+        const { scene } = compileInjection(site, payload);
+        if (payload.includes("\r")) crScenes++;
         const dxf = toDxf(scene);
         assertDxfPairing(dxf);
         // No control character survives, so neither LF nor CR can end a record early
         // and no ESC can reach a terminal reading the file.
-        expect(ASCII_UNSAFE.test(dxf.replace(/\n/g, ""))).toBe(false);
         expect(dxf.includes("\r")).toBe(false);
+        expect(ASCII_UNSAFE.test(dxf.replaceAll("\n", ""))).toBe(false);
         if (site === "roomLabel") {
           // Structural injection would show up as extra entities. A name too wide for its room
           // is drawn one TEXT per line, so the lines the SCENE itself wraps it into are the
@@ -506,8 +510,11 @@ describe("escaping fuzz — DXF export", () => {
         }
         expect(toDxf(scene)).toBe(dxf); // determinism
       }),
-      { numRuns: runs(150) },
+      // The first draw is CR_RECORD in a room label, even at the smallest run count.
+      { numRuns: runs(150), seed: 10420 },
     );
+    console.info(`DXF injections with CR compiled to a scene: ${crScenes}`);
+    expect(crScenes).toBeGreaterThan(0);
   }, 30_000);
 });
 
@@ -520,7 +527,7 @@ describe("escaping fuzz — shrunk regressions", () => {
   const NUL = "\u0000";
 
   it("a control character in a label never reaches the SVG (it made the XML ill-formed)", () => {
-    const { svg } = compile(INJECTION_SITES.roomLabel!(`a${NUL}b${ESC}c`), { noCache: true });
+    const { svg } = compileInjection("roomLabel", `a${NUL}b${ESC}c`);
     expect(svg).not.toBe("");
     expect(svg).not.toContain(NUL);
     expect(svg).not.toContain("\u001B");
@@ -528,29 +535,46 @@ describe("escaping fuzz — shrunk regressions", () => {
   });
 
   it("a control character in a THEME value never reaches an SVG attribute", () => {
-    const { svg } = compile(INJECTION_SITES.themeValue!(`#fff${NUL}${ESC}`), { noCache: true });
+    const { svg } = compileInjection("themeValue", `#fff${NUL}${ESC}`);
     assertSafeSvg(svg);
   });
 
   it("an unpaired surrogate never reaches the SVG (it is not encodable as UTF-8)", () => {
-    const { svg } = compile(INJECTION_SITES.roomLabel!("a\uD800b"), { noCache: true });
+    const { svg } = compileInjection("roomLabel", "a\uD800b");
     assertSafeSvg(svg);
     expect(svg).not.toContain("\uD800");
   });
 
   it("a newline in a label no longer splits an ASCII grid row", () => {
-    const hit = compile(INJECTION_SITES.roomLabel!("a\nb"), { noCache: true, annotate: true });
-    const flat = compile(INJECTION_SITES.roomLabel!("axb"), { noCache: true, annotate: true });
-    const txt = renderAscii(hit.scene!);
-    expect(txt.split("\n").length).toBe(renderAscii(flat.scene!).split("\n").length);
+    const hit = compileInjection("roomLabel", "a\nb", { annotate: true });
+    const flat = compileInjection("roomLabel", "axb", { annotate: true });
+    const txt = renderAscii(hit.scene);
+    expect(txt.split("\n").length).toBe(renderAscii(flat.scene).split("\n").length);
     expect(ASCII_UNSAFE.test(txt)).toBe(false);
   });
 
   it("a carriage return in a label never reaches the DXF group-code stream", () => {
-    const { scene } = compile(INJECTION_SITES.roomLabel!("x\u000D0\u000DEOF"), { noCache: true });
-    const dxf = toDxf(scene!);
+    const label = "x" + CR_RECORD;
+    const { scene, svg } = compileInjection("roomLabel", label);
+    expect(scene.nodes.some((n) => n.prim.t === "text" && n.prim.value === label)).toBe(true);
+    assertSafeSvg(svg);
+    expect(ASCII_UNSAFE.test(renderAscii(scene))).toBe(false);
+    const dxf = toDxf(scene);
     expect(dxf).not.toContain("\r");
     assertDxfPairing(dxf);
+  });
+
+  it("reports an unterminated string without throwing when the source has CR but no LF", () => {
+    const source = INJECTION_SITES.roomLabel!("a\rb");
+    expect(source).not.toContain("\n");
+    const result = compile(source, { noCache: true });
+    expect(result.diagnostics[0]).toMatchObject({
+      code: "E_PARSE",
+      severity: "error",
+      message: "Unterminated string literal",
+    });
+    expect(result.scene).toBeUndefined();
+    expect(result.svg).toBe("");
   });
 
   it("a well-formed plan is untouched by all of the above", () => {
