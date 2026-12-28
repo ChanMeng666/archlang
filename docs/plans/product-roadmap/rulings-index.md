@@ -478,3 +478,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D467 | `gzip` 增长门这次取不取（RM0.7b） | 受托（2026-12-27，沿用 RM-D437）： | §6.169 |  |  | [↗](rulings.md#rm-d467) |
 | RM-D468 | 要不要发 1.81.0 | 所有者同意（2026-12-28）： | §6.169 |  |  | [↗](rulings.md#rm-d468) |
 | RM-D469 | 扣掉墙体的房间标注取整几次（ADR 0027、RM-D463 留下的一问） | 所有者同意（2026-12-28）： | §6.169 |  |  | [↗](rulings.md#rm-d469) |
+| RM-D470 | 以后每次发版还要不要单独问所有者 | 所有者同意（2026-12-28）： | §6.169 |  |  | [↗](rulings.md#rm-d470) |

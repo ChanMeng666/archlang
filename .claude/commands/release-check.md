@@ -6,7 +6,7 @@ disable-model-invocation: true
 # Release check
 
 Walk it before pushing a `v*` tag and report each item pass/fail with the evidence. It
-only verifies: push nothing. Only the session that holds the owner's yes for this release walks it and
+only verifies: push nothing. Only the coordinator, on the owner's standing yes (RM-D470), walks it and
 then runs the release steps (`docs/agents/cloud.md` § Releases).
 
 ## Checklist
@@ -112,8 +112,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    release PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is
    neither; the bump commit's never is one (it changes `package.json`).
 
-   The version-bump PR lands directly (up to date, green), never through the train, merged by the session that holds the
-   owner's yes; tag the resulting `main` commit when its push run is full or proven, and green.
+   The version-bump PR lands directly (up to date, green), never through the train, merged by the
+   coordinator; tag the resulting `main` commit when its push run is full or proven, and green.
 
 6. **Built artifacts** (CI's `builds` job; run them if it has not run), in a fresh checkout of the
    release branch with its own `npm ci` (`bash scripts/cloud-setup.sh`;

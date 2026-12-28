@@ -4,7 +4,7 @@
  *
  *   npm run release:ship -- <pr> --sha <reviewed head, 40 hex> --yes "<the owner's words>" [--out <dir>]
  *
- * Only for the session that holds the owner's yes for THIS release (docs/agents/cloud.md § Releases):
+ * Only for the coordinator, on the owner's standing yes (RM-D470, docs/agents/cloud.md § Releases):
  * the PR's body must hold the line `Owner's yes for <version>: "<the owner's words>"`, whole and for this
  * version, and `--yes` the same words. The script cannot know who wrote that line; the session answers for
  * it. It decides nothing the checklist asks a person

@@ -18,7 +18,7 @@ owner-gated releases.
 | Grok Build cloud | Very simple cards only: about three files, no design judgement; anything else goes back to Claude or Codex; never merges | `grok/<card>-<slug>` |
 | Grok Bot | Scheduled, daily and growth work (research and competitor work in the growth repository), syncs and logged-in browser work (directories; the OpenAI directory also by any agent with the owner's browser, § Releases); syncs, logged-in browser work and sends only on the owner's schedule and approved text | none |
 | GitHub Actions | Required checks (`ci.yml`, CodeQL), the merge train (`train.yml`), syncing a PR with `main` (`sync.yml`), deploys, scheduled jobs, publishing | `train/<stamp>` |
-| Owner | Approvals: releases, paid evals, money, secrets, repo settings, sends | none |
+| Owner | Approvals: paid evals, money, secrets, repo settings, sends | none |
 
 The split between these platforms is the owner's decision of 2026-12-23. It replaces RM-D384's sentences
 on what Codex, Grok Build and Grok Bot do; RM-D400 replaces those on the coordinator and on who merges.
@@ -82,7 +82,7 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
 
 - Run no heavy suite in the session (above): it costs usage and proves nothing CI does not. There
   are two exceptions, and no other use of `#allow-local-heavy` is allowed.
-  - Only the session with the owner's yes for a release may run the marked commands in
+  - Only the coordinator, for a release it is shipping, may run the marked commands in
     `.claude/commands/release-check.md`. These are the `#allow-local-heavy release gate` lines and,
     after Deploy finishes, the live demo check
     `E2E_PROD=1 E2E_BASE_URL=https://archlang.uk npx playwright test -c docs-site arch-plan --grep @prod  #allow-local-heavy live release check`.
@@ -109,8 +109,8 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
 
 - Create, push or delete a tag (a `v*` tag publishes through `release.yml`); create a GitHub
   Release; dispatch `release.yml`, `publish-openvsx.yml`, `eval-live.yml` or any publish workflow;
-  approve a pending deployment. The one exception: the owner's yes for one release lets the session
-  that holds it run that release's steps (§ Releases).
+  approve a pending deployment. The one exception: the coordinator runs a release's steps on the
+  owner's standing yes (§ Releases).
 - `npm publish`, and anything on npmjs, the VS Code Marketplace, Open VSX, the OpenAI (except
   RM-D391, § Releases) or Claude directories, Hugging Face, Google Search Console, DigitalOcean or Neon.
 - `eval:live`, `eval:fidelity-live`, `dataset:model-authoring -- submit`.
@@ -154,16 +154,16 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   (the owner's to renew), land them one at a time as above, and tell the owner.
 - Once a PR merges or closes, stop watching it: a watched PR wakes the thread and spends usage.
 
-## Releases: the cloud prepares, the owner decides
+## Releases: the cloud prepares, the coordinator ships
 
 - A cloud session may prepare the release PR: target version from npm and tags (never a doc),
   `npm run release:prepare -- <version>` on a `release/<version>` branch (versions, changelog sections,
   generated files; the `release/` prefix makes the PR run every leg), `check:quick`.
-  The preparing session stops at "ready to release vX.Y.Z"; only the session holding the yes merges it.
-- The owner's yes for that release (one yes, one release, quoted in the release PR) lets one session
-  walk `.claude/commands/release-check.md`, put the line `Owner's yes for <version>: "<the owner's words>"` in the
+  The preparing session stops at "ready to release vX.Y.Z"; only the coordinator merges it.
+- The owner's yes is standing (RM-D470, their words below); only the coordinator uses it, for one release at
+  a time. It lets the coordinator walk `.claude/commands/release-check.md`, put the line `Owner's yes for <version>: "<the owner's words>"` in the
   release PR's body, then run `npm run release:ship -- <pr> --sha <reviewed head>
-  --yes "<the owner's words>"` (`scripts/release-ship.mjs`). It merges the release PR directly (never
+  --yes "<the owner's words>"` (`scripts/release-ship.mjs`). The words: "以后发版不要再问我要同意，我授权一直同意". It merges the release PR directly (never
   through the train), waits until the merge commit's `ci.yml` push run is green (proven, about a minute
   after a `release/` PR, or full), creates the `v<version>` tag on that commit over REST, watches
   `release.yml` and `publish-openvsx.yml`, which the tag starts as the owner, and reads every channel
@@ -178,7 +178,7 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   `v` + `package.json`'s version, on a commit of `main` whose required checks are all green and whose
   `CHANGELOG.md` has that version's heading, so a stray tag publishes nothing new; a ruleset cannot tell
   a session from the owner (same identity); and the one open window (release PR merged, tag not yet
-  pushed) belongs to the one session that holds the owner's yes for that release: no other session
+  pushed) belongs to the coordinator: no other session
   merges a release PR or creates a tag.
 
 ## Coordinator and sessions
