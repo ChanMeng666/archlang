@@ -26,6 +26,7 @@ import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./ana
 import type { PlanNode } from "./ast.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "./ir.js";
 import { expectedWarnings } from "./ir/side-tables.js";
+import { ownerOfSpan } from "./diagnostic-owner.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import {
   type BuildingContext,
@@ -164,7 +165,36 @@ export function lintWithCoverage(
   source: string,
   opts: LintOptions = {},
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
-  return lintRun(source, opts, newLintWork());
+  return lintRun(source, opts, newLintWork(), undefined, true);
+}
+
+/** Reports paired with compile already have its door warnings, including the original fixes. */
+export function lintAfterCompile(source: string, opts: LintOptions = {}): Diagnostic[] {
+  return lintRun(source, opts, newLintWork()).diagnostics;
+}
+
+/** Only forward the resolver's missing hosts. A wall-free sketch raises no warning, and a
+ * distant point can still have a host. Match the plan id, not a shared component or loop span. */
+function missingHosts(ir: ResolvedPlan, levels: ResolvedLevel[], diagnostics: Diagnostic[]): Diagnostic[] {
+  const reports = diagnostics.filter((d) => d.code === "W_DOOR_OFF_WALL");
+  if (!reports.length) return [];
+  const missing = new Map<number | undefined, Set<string>>();
+  for (const storey of levels.length ? levels : [{ ir, level: undefined }]) {
+    const ids = new Set<string>();
+    for (const e of storey.ir.elements) if (e.kind === "door" && !e.host) ids.add(e.id);
+    missing.set(storey.level, ids);
+  }
+  const out: Diagnostic[] = [];
+  for (const d of reports) {
+    const id = ownerOfSpan(d.span)?.id;
+    if (id && missing.get(d.level)?.has(id))
+      out.push({
+        ...d,
+        message: "A door has no host wall.",
+        hints: d.hints ?? ["Name the wall the door stands on with `wall <id>`."],
+      });
+  }
+  return out;
 }
 
 /**
@@ -191,6 +221,7 @@ function lintRun(
   opts: LintOptions,
   work: LintWork,
   additional?: Map<string, Diagnostic[]>,
+  standalone = false,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   // Ruleset cascade: defaults → named profile → explicit per-call overrides.
   // A misspelt profile is refused, never run as the defaults (`E_UNKNOWN_PROFILE`).
@@ -201,7 +232,7 @@ function lintRun(
   // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
   const bad = [...unknown, ...validateRuleset(rules)];
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
-  const { ir, levels, plan } = resolvePlan(source, opts);
+  const { ir, levels, plan, diagnostics } = resolvePlan(source, opts);
   if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
   // A compile with plugins draws with their registry; so does a drafting rule (AF27).
   const runtime = opts.plugins?.length ? { registry: createRegistry(opts.plugins) } : undefined;
@@ -276,6 +307,11 @@ function lintRun(
     out.diagnostics,
     opts.profile !== undefined && Object.hasOwn(LINT_PROFILES, opts.profile) ? opts.profile : null,
   );
+  // Combined reports keep this compile-channel warning in its original position.
+  if (standalone && diagnostics.length) {
+    const hosts = missingHosts(ir, levels, diagnostics);
+    if (hosts.length) out.diagnostics = hosts.concat(out.diagnostics);
+  }
   return out;
 }
 

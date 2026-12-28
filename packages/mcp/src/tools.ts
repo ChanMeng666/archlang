@@ -1631,7 +1631,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         const compiled = compile(src, { noCache: true });
         compiledErrors = errorCount(compiled.diagnostics);
         const linted = lint(src);
-        const ds = [...compiled.diagnostics, ...linted];
+        const ds = [...compiled.diagnostics, ...linted.filter((d) => d.code !== "W_DOOR_OFF_WALL")];
         if (!proveWhileFixes || budget?.untried.length || !ds.some((d) => d.code === "W_WHILE_DEPRECATED")) return ds;
         const proven = proveWhileFixes(src, { budget }, { compile: compiled, lint: linted });
         const fixAt = new Map(proven.map((p) => [`${p.span.start}:${p.span.end}`, p.fix]));

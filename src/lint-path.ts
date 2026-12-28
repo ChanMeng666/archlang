@@ -16,4 +16,5 @@
  * package.json). Nothing changes for a consumer of `dist/index.js`, which exports the same values
  * from the same code.
  */
-export { lint } from "./lint.js";
+// The editor already shows the compile diagnostics.
+export { lintAfterCompile as lint } from "./lint.js";

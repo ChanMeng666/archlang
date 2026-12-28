@@ -182,7 +182,7 @@ export function lspDiagnostics(
   const doc = documentOf(source);
   const text = doc.getText();
   const { diagnostics } = compile(text, { noCache: true });
-  const all = lint ? [...diagnostics, ...lint(text)] : diagnostics;
+  const all = lint ? [...diagnostics, ...lint(text).filter((d) => d.code !== "W_DOOR_OFF_WALL")] : diagnostics;
   const canSend = options?.dataSupport && publishableFixes(text.length);
   return all.map((d) => {
     const out: LspDiagnostic = {
