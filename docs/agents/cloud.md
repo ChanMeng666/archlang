@@ -112,7 +112,7 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   approve a pending deployment. The one exception: the coordinator runs a release's steps on the
   owner's standing yes (§ Releases).
 - `npm publish`, and anything on npmjs, the VS Code Marketplace, Open VSX, the OpenAI (except
-  RM-D391, § Releases) or Claude directories, Hugging Face, Google Search Console, DigitalOcean or Neon.
+  RM-D391 and a release's own steps, § Releases) or Claude directories, Hugging Face, Google Search Console, DigitalOcean or Neon.
 - `eval:live`, `eval:fidelity-live`, `dataset:model-authoring -- submit`.
 - Repo settings, rulesets, branch protection, environments, secrets, webhooks, Actions permissions.
 - Pushing `main`, force-pushing, rewriting history, deleting a branch the session did not create
