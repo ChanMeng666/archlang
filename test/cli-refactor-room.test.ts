@@ -297,12 +297,12 @@ describe("fix --refactor relative-room", () => {
     expect(diff.length).toBeLessThan(300);
   });
 
-  it("allows only the three required changes on shipped examples", () => {
+  describe("allows only the three required changes on shipped examples", () => {
     // Small single-storey plans with both successful edits and ambiguous references.
     const plans = ["accessible", "themed", "two-bed", "studio", "materials", "museum-wing", "sheet-notes"];
     let accepted = 0;
     let ambiguous = 0;
-    for (const example of plans) {
+    it.each(plans)("checks every absolute room in %s", (example) => {
       const source = readFileSync(`examples/${example}.arch`, "utf8");
       const original = compile(source);
       expect(original.errors, example).toEqual([]);
@@ -334,8 +334,11 @@ describe("fix --refactor relative-room", () => {
         expect(JSON.stringify(after), key).toBe(JSON.stringify(before));
         accepted++;
       }
-    }
-    expect(accepted).toBeGreaterThanOrEqual(10);
-    expect(ambiguous).toBeGreaterThanOrEqual(4);
+    });
+
+    it("covers both accepted edits and ambiguous references across the examples", () => {
+      expect(accepted).toBeGreaterThanOrEqual(10);
+      expect(ambiguous).toBeGreaterThanOrEqual(4);
+    });
   });
 });
