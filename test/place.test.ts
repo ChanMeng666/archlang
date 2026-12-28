@@ -350,6 +350,53 @@ describe("place — describe() reports instance identity and freedom", () => {
     expect(d.instances).toEqual([{ name: "west", component: "wing", at: { x: 0, y: 0 }, rotate: 0 }]);
   });
 
+  const openings = `
+    wall id=run exterior thickness 200 { (0,0) (8000,0) }
+    window id=light on run at 1000 width 800
+    opening id=passage on run at 3000 width 900`;
+  const bay = `  component bay() {${openings}
+  }`;
+
+  it("windows and openings report the enclosing placement even when the host belongs to a different scope", () => {
+    const src = `plan "Units" {
+${bay}
+  component wing() {
+    place bay() as inner at (0,0) rotate 90
+  }
+  level 1 "Ground" {
+    place bay() as west at (0,0)
+    window id=light on west.run at 5000 width 800
+    opening id=passage on west.run at 7000 width 900
+  }
+  level 2 "Upper" {
+    place wing() as east at (10000,0) mirror x
+  }
+}`;
+    const s = describePlan(src);
+    expect(s.ok, JSON.stringify(s.diagnostics)).toBe(true);
+    expect(s.windows).toStrictEqual([
+      { id: "west.light", instance: "west", room: null, width: 800, facing: "N" },
+      { id: "light", room: null, width: 800, facing: "N" },
+    ]);
+    expect(s.openings).toStrictEqual([
+      { id: "west.passage", instance: "west", between: ["exterior"], width: 900 },
+      { id: "passage", between: ["exterior"], width: 900 },
+    ]);
+    expect(s.levels?.map((l) => [l.level, l.windows[0]?.instance, l.openings[0]?.instance])).toEqual([
+      [1, "west", "west"],
+      [2, "east.inner", "east.inner"],
+    ]);
+  });
+
+  it("keeps the original window and opening rows for a bare call and an inline plan", () => {
+    for (const body of [`${bay}\n  bay()`, openings]) {
+      const s = describePlan(`plan "Units" {\n${body}\n}`);
+      expect(s.ok, JSON.stringify(s.diagnostics)).toBe(true);
+      expect(s.windows).toStrictEqual([{ id: "light", room: null, width: 800, facing: "N" }]);
+      expect(s.openings).toStrictEqual([{ id: "passage", between: ["exterior"], width: 900 }]);
+    }
+  });
+
   it("the instance placement is authored-absolute; its interior is derived", () => {
     const src = planWith(`  place wing() as west at (3000,0) rotate 90`);
     const f = describePlan(src).freedom;

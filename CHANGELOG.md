@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `describe()` and `describe --json` now report `instance` on windows and cased openings
+  inside a placed component, just as they do on doors. A nested placement gives the full
+  path, such as `east.inner`. Plan-level rows omit the field.
+
 ## [1.82.0] - 2026-12-28
 
 ### Added
