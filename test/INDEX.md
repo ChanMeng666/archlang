@@ -476,7 +476,10 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/intent-clear-span.test.ts` — A brief can require the shorter clear span independently of the drawing's keeps. Imports `src/index.ts`, `test/helpers/cli.ts`, `test/tables/clear-span-plans.ts`.
 - `test/intent-fixtures.test.ts` — Intent `roomsInclude[].fixtures` (RM9.90): fixture counts per room concept — two WCs against "one", families, containment, storeys, the JSON contract. Imports `src/index.ts`.
 - `test/intent-infeasible.test.ts` — RM9.3 — an impossible brief is reported as impossible, with its arithmetic: proveInfeasible's sound rules, E_INTENT_INFEASIBLE first… Imports `src/index.ts`, `src/intent-feasibility.ts`, `test/helpers/cli.ts`, `test/setup/fast-check.ts`.
+- `test/intent-matching-exhaustive.test.ts` — RM9.684b, the larger sample: seeded briefs judged against every assignment of their rooms. Imports `test/helpers/intent-matching.ts`.
+- `test/intent-matching.test.ts` — RM9.684b: the brief's rooms are matched to the drawn rooms by what each room offers, in no one's order. Imports `src/expr.ts`, `src/index.ts`, `src/intent-match.ts`, `test/helpers/intent-matching.ts`.
 - `test/intent-net-total.test.ts` — RM9.605: a `totalAreaM2` band's net verdict reads the plan's net floor before any rounding, never the sum of figures each rounded to 0.01 m². Imports `src/expr.ts`, `src/index.ts`, `src/intent.ts`, `src/resolve-full.ts`, `test/helpers/cli.ts`.
+- `test/intent-rooms.test.ts` — RM9.684a: the order rooms and requirements are read in, and the counts every room check shares. Imports `src/describe.ts`, `src/index.ts`, `src/intent-rooms.ts`.
 - `test/intent-schema-drift.test.ts` — intent.schema.json drift.
 - `test/intent-scope.test.ts` — AF31: `scope` reports what a brief's check covered apart from how it scored: the denominator, what is unmet (advisory too), what was never measured, that the original brief's coverage is unknown, and what each area ba... Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/intent-verdicts.test.ts` — RM9.671: count assigned rooms, judge the building and keep decisions separate from display rounding. Imports `src/expr.ts`, `src/index.ts`.
@@ -1064,6 +1067,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/id-rename-law.ts` — imports `test/helpers/byte-identity-payload.ts`.
 - `test/helpers/impact-coverage.ts` — imports `src/impact-coverage.ts`.
 - `test/helpers/impact-digest.ts` — imports `src/impact.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/impact-coverage.ts`, `test/tables/id-deltas.ts`.
+- `test/helpers/intent-matching.ts` — imports `src/index.ts`.
 - `test/helpers/interiors-meet.ts` — imports `src/ast.ts`.
 - `test/helpers/invert-roof-changes.ts` — imports `src/diff-roofs.ts`.
 - `test/helpers/joinery-before-face-buckets.ts` — imports `src/ast.ts`, `src/compile-work.ts`, `src/draw-meter.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/grid-index.ts`, `src/geometry/intersect.ts`, `src/geometry/joinery-classify.ts`, `src/geometry/joinery-settle.ts`, `src/scene.ts`.

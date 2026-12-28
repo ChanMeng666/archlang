@@ -14,6 +14,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The plan, DXF and the 3D model share the cut. The strip can remain at a turn of more than
   45 degrees, at a smooth joint where a jamb meets the wall at a steep slant, or where the
   opening crosses into a second wall.
+- `validate` and `validateIntent` match the brief's rooms to the drawn rooms by what each room offers
+  (area, windows, furniture), and no longer by concept alone. A brief could fail because an entry was
+  credited with the wrong room, and could pass or fail with the order of `roomsInclude` or of the rooms in
+  the source. These briefs start to pass when the plan has the rooms for them, except in rare cases where
+  rooms have to answer an entry together and the bounded search misses the combination:
+  - several entries for one kind of room, where only some ask for an area, a window or a piece of
+    furniture ("two bedrooms, one of at least 12 m²");
+  - an entry with a `count.max`, or with windows or furniture limited by a `max`, beside another entry that
+    can take the remaining rooms ("at most one bathroom, and a WC" with two WCs drawn);
+  - an entry with a `count.max` for halls, where the second hall is the surplus the room count already
+    excuses.
+
+  A brief that passes today still passes, and one that also holds on the net area still holds. A failing brief can name a different entry
+  or room than before.
 - In the repository only: The train and `release:ship` explain how to clear an edited review withdrawal. After tagging, a withdrawal holds ClawHub publication while channel checks and ZIP instructions continue. The local gate reads continued PowerShell commands after block comments containing quotes (RM9.678).
 - Standalone `lint()` and `archlang lint` now report `W_DOOR_OFF_WALL` for a missing host
   wall. Validation, the review sheet, strict MCP compilation and the MCP viewer
