@@ -89,7 +89,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was c351a53a). RM1.3c: museum-wings' two main leaves are one doorway (was 6ba8e1e8). net room stamps and basis note (was 4acccb8e); re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/import-module-lets.test.ts
   ["4fe3e728d00fea424b36aeac7cd92a2906e5ad5e99388a4bdca8dc0ef3967294", "examples/museum-wings.arch"],
 
-  ["c6dbf64c3a35e4021c173e5a10e875cb9abdc6319bb2d1cd297bdde36a6a3794", "examples/museum-wings.arch (no world)"],
+  // RM9.637b (was c6dbf64c). Without imports the wing walls are missing. Both former hall-end edits lost 900 mm of wall.
+  ["e07c965d2b7cfe0fab3ad70cf3924e88768eb41d8fb4e19bd7d63ded2eab872e", "examples/museum-wings.arch (no world)"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 65efe54e). Net stamp precision (was 65efe54e). net room stamps and basis note (was bf1d425c); PS2.11e, see the header of test/import-module-lets.test.ts; PS2.74 source edit, see the header of test/import-module-lets.test.ts. RM9.45 round 4: half-up net rounding (was 04de0961); PS2.11e, see the header of test/while-byte-identity-baseline.ts; PS2.74 source edit, see the header of test/while-byte-identity-baseline.ts. RM9.45 round 4: half-up net rounding (was 04de0961)
   ["37136f62d53aa7e3c3b8f4160cf39a96a74232abae48b7392f5e8519f4560537", "examples/museum.arch"],
@@ -1609,8 +1610,9 @@ export const WHOLE = digestTable("WHOLE", [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-placed-and-curved]",
   ],
 
+  // RM9.637b (was 6888bdcf). At 50% the window would straddle the (8000,5000) turn. No attachment edit.
   [
-    "6888bdcf69aa234687897aa16ba5a5ef71882e2fc179cb0a55cf21c361135eea",
+    "a5f2818754c5eafe2d1b1a245ecd11a4da9ce9079f9222d13159649cef7776b8",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-refusals]",
   ],
 

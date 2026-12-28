@@ -177,13 +177,17 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
   );
 
   it("rolls back a pass that adds a compile error, also when lint already raises one (RM9.537)", async () => {
-    // The door's fix lands it on the second wall, where the plan no longer compiles. Counting lint's own
-    // error before the pass and not after it, both kept that pass: 1 before, 1 after.
+    // Deleting the chair the table already draws moves the other chair's automatic id, so `facing chair_3`
+    // names nothing and the plan no longer compiles. Counting lint's own error before the pass and not after
+    // it, both kept that pass: 1 before, 1 after.
     const body = [
-      "  wall id=exterior exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }",
-      "  wall exterior thickness 200 { (8000,0) (12000,0) }",
-      '  room id=r1 at (0,0) size 5000x4000 label "Living" uses living',
-      "  door id=d1 at (2000,5200) width 900 hinge left swing in",
+      "  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }",
+      '  room id=a at (0,0) size 6000x4000 label "Living" uses living',
+      "  door id=d1 at (2000,4700) width 900",
+      "  furniture dining_table at (3500,1000) size 2000x2000",
+      "  furniture chair at (4275,1050) size 450x450",
+      "  furniture chair at (975,600) size 450x450",
+      "  furniture tv_unit at (600,2600) size 1200x400 facing chair_3",
     ].join("\n");
     // The second plan is there for an error that `lint` raises and `compile` does not. Without it the two are one case.
     const errorsOf = (src: string) => ({
@@ -194,7 +198,7 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
     expect(errorsOf(plan(`${body}\n${LINT_ERROR}`))).toEqual({ compile: 0, lint: ["E_STEP_LIMIT"] });
     const reason = "pass 1 would raise the error count 0 → 1; rolled back";
     for (const src of [plan(body), plan(`${body}\n${LINT_ERROR}`)]) {
-      const { cli, mcp } = await both(src, false);
+      const { cli, mcp } = await both(src, true);
       expect(mcp).toEqual(cli);
       expect(mcp).toMatchObject({ passes: 0, applied: [] });
       expect((mcp.unfixedWarnings as { reason: string }[]).map((w) => w.reason)).toContain(reason);

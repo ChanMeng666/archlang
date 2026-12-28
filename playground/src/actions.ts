@@ -86,8 +86,8 @@ interface ActionsCtx {
   getSource: () => string;
   loadSource: (src: string, refit?: boolean) => void;
   flash: (msg: string, opts?: FlashOpts) => void;
-  /** The export-clean SVG (annotations stripped); empty when nothing is rendered. */
-  getCleanSvg: () => string;
+  /** Export-clean SVG, empty if there is no drawing, undefined if exports are blocked (notice shown). */
+  getCleanSvg: () => string | undefined;
   getScene: () => Scene | null | undefined;
   /**
    * The storey currently previewed, or `null` for a single-storey plan. Every export
@@ -582,14 +582,13 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
    * plan the 3D package refuses says why, in the status on the stage, as the 3D view does.
    */
   let glbBusy = false;
-  async function downloadGlb() {
+  async function downloadGlb(source: string) {
     glbBusy = true;
     const buttons = els.downloadBtns.filter((b) => b.dataset.download === "glb");
     for (const b of buttons) b.setAttribute("aria-busy", "true");
     try {
       await preparing("GLB", async () => {
         const [plan3d, writer] = await loadGlbExport();
-        const source = getSource();
         await writer.downloadPlanGlb(plan3d, source, worldFor(source).world);
       });
     } finally {
@@ -613,12 +612,12 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     // One GLB at a time: a double click writes one file.
     if (format === "glb" && glbBusy) return;
     const clean = getCleanSvg();
-    // A GLB is built from the source, not from the drawing.
-    if (!clean && format !== "glb") return;
+    // A GLB needs no SVG, but the same export block applies. Take the source before the writer loads.
+    if (clean === undefined || (!clean && format !== "glb")) return;
     const level = getLevel();
     try {
       if (format === "glb") {
-        await downloadGlb();
+        await downloadGlb(getSource());
       } else if (format === "svg") {
         saveBlob(new Blob([clean], { type: "image/svg+xml" }), "svg", level);
       } else if (format === "dxf") {
