@@ -24,11 +24,10 @@ import {
 import { layOutPlan, NORTH_LETTER, NORTH_R, type PlanExtent, type PlanLaid } from "../drawing/plan-sheet.js";
 import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { INK, MARGIN, TEXT, widthOf } from "../drawing/style.js";
-import { movedTops } from "../mesh/build.js";
 import { type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
 import type { Storey } from "../scene3d/build.js";
 import { sheetSide } from "../scene3d/roof.js";
-import type { Assumption, Pt, Scene3D, Um } from "../scene3d/types.js";
+import type { Assumption, Level, Pt, Scene3D, Um } from "../scene3d/types.js";
 import { type DrawOptions, type DrawResult, levelFigure, MAX_VIEW_LOOKS, zeroOf } from "../section/draw.js";
 import { roundUm } from "../units.js";
 import { boxesMeet, boxOf, heightAt, heightOf, sideOf } from "./geometry.js";
@@ -39,6 +38,7 @@ import {
   type LevelMark,
   type RoofPlan,
   type RoofRef,
+  type WallSurface,
   roofPlan,
   crossesPane,
 } from "./plan.js";
@@ -315,7 +315,8 @@ function draw(source: string, opts: DrawOptions, suggest: boolean, count?: Place
   const none = () => (suggest ? noRoof(source, opts, scene, storeys) : refuse("E3D_NO_ROOF", "no roof planes"));
   if (!scene.levels.some((l) => l.roofs.some((r) => (r.planes ?? []).length > 0))) return none();
   const shares: CountShares = { lowerFaces: 0, wallTops: 0 };
-  const rp = roofPlan(scene, MAX_VIEW_LOOKS, shares);
+  const walls = new Map<Level, WallSurface[]>();
+  const rp = roofPlan(scene, MAX_VIEW_LOOKS, shares, walls);
   if ("invalidJoin" in rp) return refuse("E3D_PLAN_ERRORS", rp.message);
   const over = (looks: number, advice: string) => {
     const tips = [advice];
@@ -332,7 +333,7 @@ function draw(source: string, opts: DrawOptions, suggest: boolean, count?: Place
   if (rp.outlineOnly.length === scene.levels.reduce((n, l) => n + l.roofs.length, 0)) return none();
   const budget = new PlacementBudget(rp.looks, count);
   try {
-    return drawSheet(source, plan, rp, budget);
+    return drawSheet(source, plan, rp, budget, walls);
   } catch (err) {
     if (!(err instanceof PlacementLimit)) throw err;
     return over(budget.looks, "Use fewer roof planes or split the plan to reduce the number of labels and lines.");
@@ -344,6 +345,7 @@ function drawSheet(
   plan: Extract<ReturnType<typeof adaptPlan>, { ok: true }>,
   rp: RoofPlan,
   budget: PlacementBudget,
+  walls: Map<Level, WallSurface[]>,
 ): DrawResult {
   const { scene, storeys } = plan;
   // The sheet draws no terrain, so none is missing from it.
@@ -351,7 +353,7 @@ function drawSheet(
   const slots: Slot[] = scene.levels.flatMap((l) =>
     l.roofs.map((roof, i) => ({ ref: { level: l.level, roof: i, id: roof.id }, roof })),
   );
-  const cover = coverOf(scene, budget);
+  const cover = coverOf(scene, budget, walls);
   const zero = zeroOf(scene, storeys);
   const storeyName = (n: number): string => scene.levels.find((l) => l.level === n)?.name ?? `Level ${n}`;
   const named = (ref: RoofRef): Words =>
@@ -800,8 +802,7 @@ function placeLabels(
  * Whether a plan point at height `z` is strictly under a surface of another roof, or a wall's own top, standing more
  * than {@link HIDE_UM} higher there: the rule `roofPlan` hides by (§ 5), for where an eaves figure may stand.
  */
-function coverOf(scene: Scene3D, budget: PlacementBudget) {
-  const moved = movedTops(scene);
+function coverOf(scene: Scene3D, budget: PlacementBudget, walls: Map<Level, WallSurface[]>) {
   const surfaces = scene.levels.flatMap((l) => [
     ...l.roofs.flatMap((r, i) =>
       (r.planes ?? []).flatMap((p) => {
@@ -816,16 +817,7 @@ function coverOf(scene: Scene3D, budget: PlacementBudget) {
         return h ? [{ level: l.level, roof: i, rings: [p.ring], h }] : [];
       }),
     ),
-    ...l.walls
-      .filter((w) => w.heightAuthored)
-      .flatMap((w) =>
-        w.footprint.map((f) => ({
-          level: l.level,
-          roof: -1,
-          rings: [f.outer, ...(f.holes ?? [])],
-          h: { gx: 0, gy: 0, c: l.elevation + (moved.get(w) ?? w.height) },
-        })),
-      ),
+    ...(walls.get(l) ?? []).map(({ rings, h }) => ({ level: l.level, roof: -1, rings, h })),
   ]);
   // A clear label cannot cross drawn edges. Its centre must also be
   // outside solid footprints, including walls (but excluding their holes)
