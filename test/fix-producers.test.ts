@@ -181,7 +181,10 @@ describe("off-wall placements (RM9.637)", () => {
 
   it("uses the placed wall's turn and keeps each storey's own answer (RM9.675)", () => {
     const unit = ["component c() {", bend, "}", "place c() as west at (0,0)"];
-    refused(plan(...unit, "place c() as east at (15000,0) mirror x", "door at (9500,-500) width 900"), corner);
+    const mirrored = [...unit, "place c() as east at (15000,0) mirror x"];
+    refused(plan(...mirrored, "door at (9500,-500) width 900 wall east.w"), corner);
+    // Same source span. The note points at the middle of west.w, but only east.w is eligible.
+    refused(plan(...mirrored, "door at (2500,-500) width 900 wall east.w"));
     refused(plan(...unit, "place c() as east at (15000,0) rotate 90", "door at (15500,5500) width 900"), corner);
     const src = plan("level 1 {", bend, floating, "}", "level 2 {", wall.replace("5000", "11000"), floating, "}");
     const ds = compile(src).diagnostics;

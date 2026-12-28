@@ -283,7 +283,7 @@ export function offWallFix(
   const door = kind === "door";
   const chord = kind !== "window";
   const { walls, rooms, id } = ctx;
-  const note = nearestWallNote(at, walls, ctx.sameFile);
+  const { wall: nearest, note } = nearestWallNote(at, walls, ctx.sameFile);
 
   const detail = (fixes: FixSuggestion[] | null = null) =>
     door
@@ -361,8 +361,8 @@ export function offWallFix(
       const outs = keepOuts(run, all, openBoundaryIds(walls), door, standing, panelOf(o), chord, o);
       const fits = (p: Point) => clearAt(alongHost(run, p) ?? -1, half, outs);
       const foot = segmentPointAlong(host, along);
-      // A reason for one candidate need not explain a tie or the wall in a different note.
-      const singleWall = !tied && (!note || note.span === wall.span);
+      // Only explain the nearest wall. Different instances can share the same source span.
+      const singleWall = !tied && nearest === wall;
       if (!fits(foot)) {
         // At a turn no width can put a jamb on either side of the foot on one run.
         const station = before + along;
