@@ -160,8 +160,10 @@ export function matchRooms(input: MatchInput, found: (owners: Owners) => void): 
       }
     return cost;
   });
-  // How many entries match each room. Of two rooms that cost the same, a seat takes the less contested one.
-  const rivals = rooms.map((_, r) => can.reduce((n, row) => n + (row[r] ? 1 : 0), 0));
+  const spare = (r: number): boolean => input.spares > 0 && halls[r]!;
+  // How many entries match each room, and one more where it may be left out. Of two rooms that cost the same,
+  // a seat takes the less contested one.
+  const rivals = rooms.map((_, r) => can.reduce((n, row) => n + (row[r] ? 1 : 0), spare(r) ? 1 : 0));
   const owner: Owners = new Array<number>(R).fill(NONE);
   const seat = (start: number): boolean => {
     chargeSteps(2 * E + R);
@@ -236,7 +238,7 @@ export function matchRooms(input: MatchInput, found: (owners: Owners) => void): 
     return met >= top.met && (met < top.checks || now.reduce((n, w) => n + w.net, 0) >= top.net);
   };
   const settled = (k: number): boolean =>
-    k < 0 || (now[k]!.miss === 0 && now[k]!.net === asks[k]!.filter((a) => a.ask.kind === "room-area").length);
+    now[k]!.miss === 0 && now[k]!.net === asks[k]!.filter((a) => a.ask.kind === "room-area").length;
   let left = 0;
   const none: Worth = { filled: 0, met: 0, miss: 0, net: 0 };
   let best: Worth = { ...none, filled: -1 };
@@ -247,30 +249,25 @@ export function matchRooms(input: MatchInput, found: (owners: Owners) => void): 
     best = all;
     report(owner);
   };
-  /** Give `r` to `to`, and `q` (when there is one) to the entry `r` leaves. Kept only when it is better. */
-  const trade = (r: number, to: number, q?: number): boolean => {
-    const from = owner[r]!;
-    if (settled(from) && settled(to)) return false;
-    chargeSteps((from < 0 ? 0 : held[from]!.length) + (to < 0 ? 0 : held[to]!.length));
-    const swap = (k: number, out: number | undefined, into: number | undefined): number[] | undefined =>
-      k < 0 ? undefined : [...held[k]!.filter((x) => x !== out), ...(into === undefined ? [] : [into])];
-    const a = swap(from, r, q);
-    const b = swap(to, q, r);
-    const wa = a && worth(from, a);
-    const wb = b && worth(to, b);
-    const before = plus(from < 0 ? none : now[from]!, to < 0 ? none : now[to]!);
-    if (!worse(before, plus(wa ?? none, wb ?? none))) return false;
-    if (a) {
-      held[from] = a;
-      now[from] = wa!;
+  /** Give each room to an entry, all at once. Kept only when it is better. */
+  const move = (...to: readonly [room: number, k: number][]): boolean => {
+    const touched = [...new Set(to.flatMap(([r, k]) => [owner[r]!, k]))].filter((k) => k !== SPARE);
+    if (touched.every(settled)) return false;
+    chargeSteps(touched.reduce((n, k) => n + held[k]!.length + to.length, 0));
+    const sets = touched.map((k) => [
+      ...held[k]!.filter((x) => !to.some(([r]) => r === x)),
+      ...to.flatMap(([r, t]) => (t === k ? [r] : [])),
+    ]);
+    const next = sets.map((set, i) => worth(touched[i]!, set));
+    if (!worse(touched.map((k) => now[k]!).reduce(plus, none), next.reduce(plus, none))) return false;
+    touched.forEach((k, i) => {
+      held[k] = sets[i]!;
+      now[k] = next[i]!;
+    });
+    for (const [r, k] of to) {
+      left += (k === SPARE ? 1 : 0) - (owner[r] === SPARE ? 1 : 0);
+      owner[r] = k;
     }
-    if (b) {
-      held[to] = b;
-      now[to] = wb!;
-    }
-    if (q === undefined) left += (to === SPARE ? 1 : 0) - (from === SPARE ? 1 : 0);
-    owner[r] = to;
-    if (q !== undefined) owner[q] = from;
     note();
     return true;
   };
@@ -284,13 +281,23 @@ export function matchRooms(input: MatchInput, found: (owners: Owners) => void): 
         if (owner[r] === NONE) continue;
         chargeSteps(E + 1 + R);
         for (let k = SPARE; k < E; k++) {
-          if (k === NONE || k === owner[r] || (k === SPARE && left >= input.spares) || !fits(k, r)) continue;
-          if (trade(r, k)) moved = true;
+          if (k === NONE || k === owner[r] || !fits(k, r)) continue;
+          const room = k !== SPARE || left < input.spares;
+          if (room && move([r, k])) moved = true;
+          // A hall that is left out, or no longer is, makes room for another one behind it.
+          else if (k === SPARE ? room : owner[r] === SPARE) {
+            const from = owner[r]!;
+            chargeSteps(R);
+            for (let q = 0; q < R && owner[r] === from; q++) {
+              if (owner[q] === from || owner[q] === NONE || !fits(from, q)) continue;
+              if (move([r, k], [q, from])) moved = true;
+            }
+          }
         }
         for (let q = r + 1; q < R; q++) {
           const [a, b] = [owner[r]!, owner[q]!];
           if (a === b || a === NONE || b === NONE || !fits(b, r) || !fits(a, q)) continue;
-          if (trade(r, b, q)) moved = true;
+          if (move([r, b], [q, a])) moved = true;
         }
         if (done()) return;
       }
@@ -325,7 +332,7 @@ export function matchRooms(input: MatchInput, found: (owners: Owners) => void): 
     entries.forEach((e, k) => {
       const every = e.matches.map((r) => rooms[r]!);
       // Rooms no other entry matches and nothing excuses are the entry's in every assignment.
-      const own = e.matches.filter((r) => rivals[r] === 1 && !(input.spares > 0 && halls[r])).map((r) => rooms[r]!);
+      const own = e.matches.filter((r) => rivals[r] === 1).map((r) => rooms[r]!);
       chargeSteps(3 * e.matches.reduce((n, r) => n + weight[k]![r]!, 1));
       checks += 1 + asks[k]!.length;
       if (missRooms(e.need, every.length, own.length) === 0) {
