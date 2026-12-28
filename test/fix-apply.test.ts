@@ -105,6 +105,15 @@ describe("applyFixes", () => {
     expect(r.skipped).toEqual([]);
   });
 
+  it("renders a committed insertion even when the original has no bytes", () => {
+    const text = 'plan "P" {}';
+    const fix = sug(0, 0, text);
+    expect(applyFixes("", [])).toMatchObject({ output: "", applied: [], skipped: [] });
+    for (const source of ["", "客"]) {
+      expect(applyFixes(source, [fix])).toMatchObject({ output: text + source, applied: [fix], skipped: [] });
+    }
+  });
+
   it("applies a single machine-applicable suggestion", () => {
     const s = sug(4, 7, "lol");
     const r = applyFixes(source, [s]);

@@ -87,7 +87,8 @@ const BASELINE: [string, string][] = WHOLE.digestFirst([
   ["inline:legacy-overhang", "da3f12a272ab2a835dd754e2820db0f81bfeb850d2703d4b3c194fbfaec91a70"],
   ["inline:legacy-overhang-named", "42135acb6e30f2eb249de138fab571f28cba544bc8375def4356ec2cc2d6a230"],
   "inline:legacy-polygon",
-  ["inline:clause-words-as-names", "0fd7a421f22f5924530ccff288a9c43a307e3942878214a3514294a771b7a9fe"],
+  // RM9.637b (was 0fd7a421). The tied 15% edit spanned the Flat/Rise split at x=3000 and made Rise unreachable.
+  ["inline:clause-words-as-names", "9de8c11aaec13cb6c3bab905c17e771decad59f31ba27dce6db5383cb0025fc2"],
   ["inline:malformed-roof", "1aec61976e74a7e19c408abd387fcb6888e5e133fe00bf722f3da55e570ba1e4"],
   ["inline:rise-reassigned-after-roof", "bebd5bdf6e8499138910db77329b799e85a0a9797f6b8b5953b4ec8740c936ff"],
   ["inline:ridge-called-after-roof", "3edb630aa0045e450cd9f747ac6ff2f1e73af6f8be93d846361942c51def8e99"],

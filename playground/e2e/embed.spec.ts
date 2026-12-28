@@ -33,6 +33,31 @@ import {
  * depends on persisted state must never be tagged.
  */
 test.describe("embed page", () => {
+  const survey = SIMPLE_PLAN.replace("grid 100", "site { terrain { tri (0,0,0) (16000,0,0) (0,16000,0) } }");
+  const reader = /\/assets\/site-keeps-core-[\w-]+\.js(?:\?.*)?$/;
+
+  test("a failed terrain load labels the embedded survey as unchecked", async ({ page }) => {
+    await page.route(reader, (route) => route.abort());
+    await page.goto(`/embed.html${await embedHash(survey)}`);
+    await waitForPlan(page);
+    await expect(page.locator(".pz-stage svg")).toContainText("Main");
+    await expect(page.locator("#embedErr")).toBeVisible();
+    await expect(page.locator("#embedErr")).toContainText("Terrain checks did not load");
+  });
+
+  test("a loaded terrain reader checks the embedded survey", async ({ page }) => {
+    const loaded = page.waitForResponse(reader);
+    await page.goto(`/embed.html${await embedHash(survey)}`);
+    await waitForPlan(page);
+    expect((await loaded).ok()).toBe(true);
+    await expect(page.locator(".pz-stage svg")).toContainText("Main");
+    await expect(page.locator("#embedErr")).toBeHidden();
+    // The same reader must reject a survey with no area.
+    const flat = survey.replace("(0,16000,0)", "(32000,0,0)");
+    await page.goto(`/embed.html?editable=1${await embedHash(flat)}`);
+    await expect(page.locator("#embedErr")).toContainText("collinear corners");
+  });
+
   test("embed controls stay readable", async ({ page }) => {
     await page.goto(`/embed.html${await embedHash(SIMPLE_PLAN)}`);
     await waitForPlan(page);

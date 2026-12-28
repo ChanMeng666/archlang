@@ -1,0 +1,11 @@
+plan "Landing" {
+  units mm
+  grid 1
+  let entry_w = 900
+  room id=k at (0,0) size 4000x3200 label "Kitchen" uses kitchen
+  walls from rooms exterior 200 partition 100
+  door id=entry on k.bottom at center width entry_w swing into k
+  window id=side on k.left width 1200
+  furniture id=sink kitchen_sink against k.top offset 600 size 800x600
+  furniture id=burner stove against k.top offset 2000 size 600x600
+}

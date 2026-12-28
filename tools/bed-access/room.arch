@@ -1,0 +1,9 @@
+plan "Guest room" {
+  units mm
+  grid 1
+  wall exterior id=shell thickness 200 { (0,0) (6000,0) (6000,4200) (0,4200) close }
+  room id=guest at (0,0) size 6000x4200 label "Guest"
+  door id=entry at (0,2100) width 960 hinge left swing in
+  furniture bed id=cot at (4000,1100) size 1500x2000 label "床" clear sides 1000
+  # Other furniture
+}
