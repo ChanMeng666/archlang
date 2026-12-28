@@ -1,0 +1,5 @@
+plan "P" { units mm
+  wall exterior thickness 200 { (500,500) (5500,500) (5500,3500) (500,3500) close }
+  roof polygon (0,0) (6000,0) (6000,4000) (0,4000) rise down pitch 30 eaves 3000
+  roof polygon (-500,0) (6500,0) (6500,1000) (-500,1000) rise down pitch 10 eaves 5000
+}

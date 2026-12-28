@@ -1,0 +1,6 @@
+plan "P" { units mm height 3000
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  wall id=t partition thickness 200 height 4800 { (3000,500) (3000,3500) }
+  opening id=o on t at 1500 width 1000
+  roof overhang 400 wall w ridge x pitch 30 eaves 3000
+}

@@ -1,0 +1,7 @@
+plan "P" { units mm
+  level 0 height 3000 {
+    wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    window id=a on w at 2000 width 1000 sill 800 head 3000
+  }
+  level 1 height 2800 slab 240 { wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close } }
+}

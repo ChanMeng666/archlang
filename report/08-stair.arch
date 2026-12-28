@@ -1,0 +1,8 @@
+plan "P" { units mm datum level 0
+  level -1 height 2800 {
+    stair id=s at (9000,200) size 1000x3000 dir up
+  }
+  level 0 height 3000 {
+    wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  }
+}

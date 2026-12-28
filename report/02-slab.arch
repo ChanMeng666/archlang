@@ -1,0 +1,9 @@
+plan "P" { units mm
+  level 0 height 3000 {
+    wall id=t partition thickness 200 height 8000 { (3000,500) (3000,3500) }
+  }
+  level 1 height 3000 {
+    wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    roof overhang 200 wall w ridge x pitch 30 eaves 3000
+  }
+}

@@ -1,0 +1,6 @@
+plan "P" { units mm height 3000
+  wall id=t partition thickness 200 height 4000 { (500,3000) (3500,3000) }
+  opening on t at 1500 width 1001
+  section A (1499,0)->(1499,6000) look west
+  section B (1500,0)->(1500,6000) look west
+}

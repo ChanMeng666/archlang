@@ -1,0 +1,9 @@
+plan "P" { units mm
+  level 0 height 3000 {
+    wall id=lo exterior thickness 200 height 2800 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  }
+  level 1 height 3000 {
+    roof polygon (150,150) (5850,150) (5850,3850) (150,3850) rise up pitch 10 eaves 2200
+    wall id=hi exterior thickness 300 height 3000 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  }
+}
