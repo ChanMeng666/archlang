@@ -17,6 +17,8 @@ server over IPC when an `arch` document opens.
 - `src/problems.ts` publishes diagnostics with the version of the text checked and
   clears them on close. `src/diagnostics.ts` maps compiler diagnostics and optional
   default lint warnings to LSP ranges, including hints and related locations.
+  Problems and quick fixes use the core's `displayExpectationReason` on the same
+  bounded reason excerpt. A reason that displays as empty keeps the Expected label.
   Clients advertising `codeDescriptionSupport` get links to the error catalog.
   With `dataSupport`, `Diagnostic.data.fixes` carries local fix alternatives, including
   applicability and half-open UTF-16 edit offsets into that version of the document.

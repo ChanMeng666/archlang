@@ -6,6 +6,7 @@
  * two reads per storey and element for setup, plus one per selected rule. The
  * rules draw their metered geometry and navigation cells from the same allowance.
  */
+import { expectationTargetHint } from "../../expectation-hint.js";
 import { echoLabel, echoName } from "../../element-name.js";
 import type { SkipNote } from "../coverage.js";
 import type { PlanSteps } from "../plan-steps.js";
@@ -165,7 +166,7 @@ export function checkExpectations(
       if (mark) {
         u.last = findings;
         d.expectation = { span: { ...u.prefix.span } };
-        if (includeReason) d.expectation.reason = echoName(u.prefix.reason).replace(/\s+/gu, " ").trim();
+        if (includeReason) d.expectation.reason = echoName(u.prefix.reason);
       }
     }
   };
@@ -228,7 +229,12 @@ export function checkExpectations(
       ...(level !== undefined ? { level } : {}),
       ...(element._instance !== undefined ? { instance: element._instance } : {}),
       message: `No built-in ruleset reported ${prefix.code} on ${targetName(element, roomNames.get(level)!)}.`,
-      ...(primary !== undefined ? { hints: [pairHint(primary, prefix.code, otherCode)] } : {}),
+      hints: [
+        expectationTargetHint(prefix.code) +
+          (primary !== undefined
+            ? ` ${pairHint(primary, prefix.code, otherCode)}`
+            : " Remove the prefix if the warning no longer applies."),
+      ],
     };
     for (const report of reports.values()) report.push(diagnostic);
   }

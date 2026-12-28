@@ -667,7 +667,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         flag: "--review",
         description:
-          "render the REVIEW SHEET instead of the plain plan: the access graph over the plan, every element a compile or default-lint warning names ringed with its number and code, a legend (number → code → message) and fixed-scale close-ups of the flagged openings and furniture pieces, the first 24 in mark order (default output <name>.review.png; --json adds marks[] with each warning's span and ringed elements, crops[] and cropsOmitted[], boxes in plan mm). One mark per warning; a warning from a repeated statement that does not say which copy it means is listed, not ringed. One storey per sheet (--level); not with --ascii, --view or --overlay",
+          "render a REVIEW SHEET (<name>.review.png) with the access graph, numbered rings for compile and default lint warnings, a legend and fixed-scale close-ups of the first 24 flagged openings and pieces of furniture in mark order. One mark per warning. Ambiguous copies are listed without rings. --json adds marks[] (original message, span, ringed elements and, on a match, expectation.span and the raw excerpt in expectation.reason), crops[] and cropsOmitted[]. Boxes in plan mm. One storey per sheet (--level). Incompatible with --ascii, --view and --overlay",
       },
       {
         ...LEVEL_FLAG,
