@@ -969,6 +969,8 @@ describe("codeAction — gates reroll by CodeActionTriggerKind", () => {
 /** The same two paths through the REAL core: a plan with an arithmetic-progression run. */
 describe("codeAction — quick fixes and the re-roll refactor, real core", () => {
   const uri = "file:///row.arch";
+  // Project d onto the empty north run. From (2500,9000) it would overlap
+  // the first door at x=2000 by 400 mm, so there would be no quick fix.
   const text = archlang.format(`plan "Row" {
   units mm
   grid 50

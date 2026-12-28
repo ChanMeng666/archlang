@@ -80,6 +80,7 @@ const BASELINE: [string, string][] = WHOLE.digestFirst([
   ["inline:polygon", WHOLE.of("inline:legacy-polygon")],
   ["inline:polygon-rise", "94ca7c5a7baff9ee7ce3ade1a6e19a6abbd1bbec566f2ebadac1198da1c699b0"],
   ["inline:polygon-ridge", "4388091732654fb18754765112911c72df6f4f21448e02f0928d37e9719714e1"],
+  // RM9.637b (was d6345bf3). The tied 15% edit spanned the Verge/Edges split at x=3000 and made Edges unreachable.
   ["inline:edge-words-as-names", "5c1596b313c583ec145782c8dd4e3120df7b9d5192dba56046d5935b83617f06"],
   ["inline:malformed-polygon-roof", "0ba7ac9520c0538791f1ada59975a6ffa60a0f56600db556dec8e47617a0967d"],
   ["inline:edges-reassigned-after-roof", "e8c0df8662be99885eecfd517004d11f92da09f79aca00df469af5637acf21dd"],

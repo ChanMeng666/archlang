@@ -52,6 +52,13 @@ const BOX = "  wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000)
  * `code|applicability` it is there for.
  */
 const REACH: Record<string, string> = {
+  "E_DOOR_KIND_CLAUSE|maybe-incorrect": plan(
+    BOX,
+    "  door sliding on exterior at 2000 # keep",
+    "    width 900 hinge left",
+  ),
+  "E_WINDOW_KIND_CLAUSE|maybe-incorrect": plan(BOX, "  window on exterior at 2000 # keep", "    width 900 hinge left"),
+  "E_DOOR_OPEN_RANGE|maybe-incorrect": plan(BOX, "  door sliding on exterior at 2000 # keep", "    width 900 open 2"),
   "E_ATTACH_POS_RANGE|machine-applicable": plan(
     "  wall id=w1 exterior thickness 200 { (0,0) (6000,0) }",
     "  door on w1 at 150% width 900",
@@ -196,16 +203,16 @@ describe("FIX_PRODUCERS agrees with the source in every field (AF8)", () => {
     expect(sourceProblems(REPO)).toEqual([]);
   }, 30_000);
 
-  it("plant: a producer that gains a second tier fails (doorOpenRangeFix gains maybe-incorrect)", () => {
+  it("plant: a producer that gains a second tier fails (roomAlignFix gains maybe-incorrect)", () => {
     const root = plantedTree("src/fix-producers.ts", (t) => {
-      const at = t.indexOf("export function doorOpenRangeFix(");
+      const at = t.indexOf("export function roomAlignFix(");
       const lit = 'applicability: "machine-applicable",';
       const i = t.indexOf(lit, at);
-      return `${t.slice(0, i)}applicability: clamped === 0 ? "maybe-incorrect" : "machine-applicable",${t.slice(i + lit.length)}`;
+      return `${t.slice(0, i)}applicability: bad.word === "top" ? "maybe-incorrect" : "machine-applicable",${t.slice(i + lit.length)}`;
     });
     try {
       expect(sourceProblems(root)).toEqual([
-        "src/fix-producers.ts#doorOpenRangeFix: its source writes applicability machine-applicable/maybe-incorrect, its row says machine-applicable",
+        "src/fix-producers.ts#roomAlignFix: its source writes applicability machine-applicable/maybe-incorrect, its row says machine-applicable",
       ]);
     } finally {
       rmSync(root, { recursive: true, force: true });

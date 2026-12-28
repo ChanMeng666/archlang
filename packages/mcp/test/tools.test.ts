@@ -729,7 +729,16 @@ describe("fix tool (bounded fixpoint)", () => {
     expect(diags.some((d) => d.code === "W_DOOR_OFF_WALL")).toBe(true);
     expect(diags.every((d) => d.severity !== "error")).toBe(true);
 
-    // …and applying it would introduce one, so the guard reverts the whole pass.
+    // The door alone is safe. Only the unsafe pass also deletes the seat.
+    const safe = await call(client, "fix", { source: ROLLBACK });
+    expect(safe).toMatchObject({
+      ok: true,
+      passes: 1,
+      applied: [{ code: "W_DOOR_OFF_WALL", applicability: "machine-applicable" }],
+    });
+    expect(codes(await call(client, "compile", { source: safe.source }))).not.toContain("W_DOOR_OFF_WALL");
+
+    // Adding the deletion would introduce an error, so the guard reverts the whole pass.
     const out = await call(client, "fix", { source: ROLLBACK, unsafe: true });
     expect(out.passes).toBe(0);
     expect(out.applied).toEqual([]);
@@ -748,7 +757,11 @@ describe("fix tool (bounded fixpoint)", () => {
     const out = await call(client, "fix", { source: BLOCKED_OFF_WALL });
     expect(out).toMatchObject({ ok: true, passes: 0, applied: [], source: BLOCKED_OFF_WALL });
     expect(out.unfixedWarnings).toContainEqual(
-      expect.objectContaining({ code: "W_DOOR_OFF_WALL", reason: "no automatic edit; needs an author decision" }),
+      expect.objectContaining({
+        code: "W_DOOR_OFF_WALL",
+        message: 'Door "d1" does not lie on any wall',
+        reason: "hint only: The wall name is ambiguous.",
+      }),
     );
     // The move it does not offer is the one that errs.
     const moved = BLOCKED_OFF_WALL.replace("at (2000,5200)", "on exterior at 66.667%");

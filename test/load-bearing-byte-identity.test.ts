@@ -343,6 +343,7 @@ const BASELINE: [string, string][] = [
 
   ["examples/museum-wing.arch", "736c56d1304b6e30993fae442fa82ca99d9f2709c89701c479395703e24b77a7"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fd6b9dcf)
 
+  // RM9.637b (was 1c231988). No import world supplies the wing walls. The hall ends cannot host the 1800 mm doors.
   ["examples/museum-wings.arch", "6acaf1842debe85c10d69f8c3f813cb4b862ec6b5eea5bd5043dae2e41c1681b"],
 
   ["examples/museum.arch", "a9e527687fc6484235183f886726000ce31a9c3b8926d1c3102339fb9347d6da"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2321118e)

@@ -117,6 +117,150 @@ describe("off-wall placements (RM9.637)", () => {
   const wall = "wall id=w exterior thickness 200 { (0,0) (5000,0) }";
   const other = "wall id=p partition thickness 100 { (0,3000) (5000,3000) }";
 
+  it("uses a meeting wall's face as the jamb of a cased opening only", () => {
+    const meeting = "wall id=p partition thickness 100 { (2000,0) (2000,3000) }";
+    const src = plan(wall, meeting, "opening at (2500,400) width 900");
+    // 2500 - 450 = 2000 + 50. At 2499 we cut the face, at 2501 we leave a 1 mm nib.
+    paste(src, "opening on w at 50% width 900");
+    for (const x of [2499, 2501, 2599]) {
+      const near = src.replace("2500", String(x));
+      expect(diag(near).fixes).toBeUndefined();
+      expect(lint(near.replace(`at (${x},400)`, `on w at ${x}`)).map((d) => d.code)).toContain("W_OPENING_AT_JUNCTION");
+    }
+    paste(src.replace("2500", "2600"), "opening on w at 52% width 900");
+    for (const kind of ["window", "door"]) expect(diag(src.replace("opening", kind)).fixes).toBeUndefined();
+  });
+
+  const left = "door id=a on w at 40% width 900 hinge left";
+  const right = "door id=b at (2900,-800) width 900 hinge right";
+  it("recognises a shared latch but keeps the full mullion between independent doors", () => {
+    // Latch at 2450 from both sides. A hinge there, a gap or an overlap breaks the pair.
+    const src = plan(wall, left, right);
+    paste(src, "door id=b on w at 58% width 900 hinge right");
+    expect(diag(src.replace("hinge right", "hinge left")).fixes).toBeUndefined();
+    for (const x of [2899, 2901, 2999]) expect(diag(src.replace("2900", String(x))).fixes).toBeUndefined();
+    paste(src.replace("2900", "3000"), "door id=b on w at 60% width 900");
+  });
+
+  it("can apply both leaves in one pass in either order", () => {
+    const floating = left.replace("on w at 40%", "at (2000,-800)");
+    for (const pair of [
+      [floating, right],
+      [right, floating],
+    ]) {
+      const src = plan(wall, ...pair);
+      const ds = compile(src).diagnostics;
+      expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "W_DOOR_OFF_WALL"]);
+      const fixes = ds.flatMap((d) => d.fixes ?? []);
+      expect(fixes.map((f) => f.applicability)).toEqual(["machine-applicable", "machine-applicable"]);
+      const { output, applied } = applyFixes(src, fixes);
+      expect(applied).toHaveLength(2);
+      expect(output).toContain(left);
+      expect(output).toContain("door id=b on w at 58% width 900 hinge right");
+      expect(compile(output, { noCache: true }).diagnostics).toEqual([]);
+      expect(lint(output)).toEqual([]);
+    }
+  });
+
+  it("checks the shared latch again after printing the proposed position", () => {
+    // 57.988% of 5001 is 2899.97988. Use millimetres to keep both jambs at 2450.
+    paste(plan(wall.replace("5000", "5001"), left.replace("40%", "2000"), right), "on w at 2900 width 900", true);
+  });
+
+  it("reserves a component's own proposed window before moving an outside door", () => {
+    const src = plan(
+      "component c() {",
+      wall.replace("id=w", "id=shell"),
+      "window at (2500,-800) width 900",
+      "}",
+      "place c() as west at (0,0)",
+      "door at (2500,400) width 900",
+    );
+    const ds = compile(src).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["W_WINDOW_OFF_WALL", "W_DOOR_OFF_WALL"]);
+    expect(ds[1]!.fixes).toBeUndefined();
+    const { applied, output } = applyFixes(
+      src,
+      ds.flatMap((d) => d.fixes ?? []),
+    );
+    expect(applied).toHaveLength(1);
+    expect(output).toContain("window on shell at 50% width 900");
+    expect(diag(output).code).toBe("W_DOOR_OFF_WALL");
+    expect(lint(output)).toEqual([]);
+    const both = output.replace("at (2500,400)", "on west.shell at 50%");
+    expect(lint(both).map((d) => d.code)).toContain("W_OPENING_OVERLAP");
+    paste(output.replace("2500,400", "1000,400"), "door on west.shell at 20% width 900");
+  });
+
+  it("checks the opening of the named instance in the plan's frame", () => {
+    const component = (extra = "") =>
+      plan(
+        "component c() {",
+        wall.replace("id=w", "id=shell"),
+        extra,
+        "}",
+        "place c() as west at (0,0)",
+        "place c() as east at (15000,0) mirror x",
+        "door at (2500,400) width 900",
+      );
+    paste(component(), "door on west.shell at 50% width 900");
+    expect(diag(component("window at (2500,150) width 900")).fixes).toBeUndefined();
+    const pair = component("door id=a on shell at 40% width 900 hinge left").replace(
+      "door at (2500,400) width 900",
+      right,
+    );
+    paste(pair, "door id=b on west.shell at 58% width 900 hinge right");
+    const blocked = component("window on shell at 50% width 900");
+    expect(diag(blocked).fixes).toBeUndefined();
+    const reflected = blocked.replace("2500,400", "12500,400");
+    expect(diag(reflected).fixes).toBeUndefined();
+    expect(lint(reflected.replace("at (12500,400)", "on east.shell at 50%")).map((d) => d.code)).toContain(
+      "W_OPENING_OVERLAP",
+    );
+    paste(reflected.replace("12500,400", "14000,400"), "door on east.shell at 20% width 900");
+    const rotated = blocked.replace("mirror x", "rotate 90").replace("2500,400", "15400,2500");
+    expect(diag(rotated).fixes).toBeUndefined();
+    paste(rotated.replace("15400,2500", "15400,1000"), "door on east.shell at 20% width 900");
+  });
+
+  it("tries the other equally near wall and explains a short straight run", () => {
+    const short = wall.replace("5000", "2600");
+    const floating = "opening at (2500,1500) width 900";
+    const blocked = diag(plan(short, floating));
+    expect(blocked.fixes).toBeUndefined();
+    expect(blocked.hints).toEqual([expect.stringContaining("Too little clear wall")]);
+    paste(plan(short, floating.replace("2500", "1300")), "opening on w at 50% width 900");
+    paste(plan(short, other, floating), "opening on p at 50% width 900", true);
+    paste(plan(wall, other, "window on w at 50% width 900", floating), "opening on p at 50% width 900", true);
+    expect(diag(plan(short, other, floating + " wall w")).fixes).toBeUndefined();
+    expect(diag(plan(short, other, floating.replace("1500", "1499"))).fixes).toBeUndefined();
+  });
+
+  it.each([
+    ["window", "hinge left", "E_WINDOW_KIND_CLAUSE", "window on w at 50% width 900"],
+    ["door sliding", "hinge left", "E_DOOR_KIND_CLAUSE", "door sliding on w at 50% width 900"],
+    ["door sliding", "open 2", "E_DOOR_OPEN_RANGE", "door sliding on w at 50% width 900 open 1"],
+  ])("keeps comments when fixing %s %s by default", (kind, clause, code, corrected) => {
+    for (const placement of ["on w at 50%", "at (2500,0)"]) {
+      for (const gap of [" ", " # keep me\n  ", " # keep me\r\n  ", "\n  "]) {
+        const src = plan(wall, `${kind} ${placement}${gap}width 900 ${clause}`);
+        const ds = compile(src, { noCache: true }).diagnostics;
+        expect(ds.map((d) => d.code)).toEqual([code]);
+        const fixes = ds[0]!.fixes!;
+        const wrapped = gap.includes("\n");
+        expect(fixes.map((f) => f.applicability)).toEqual([wrapped ? "maybe-incorrect" : "machine-applicable"]);
+        if (wrapped) expect(applyFixes(src, fixes).output).toBe(src);
+        const { output, applied } = applyFixes(src, fixes, { maxApplicability: "maybe-incorrect" });
+        expect(applied).toHaveLength(1);
+        expect(output).toBe(
+          plan(wall, placement.startsWith("on") ? corrected : corrected.replace("on w at 50%", "at (2500, 0)")),
+        );
+        expect(compile(output).diagnostics).toEqual([]);
+        expect(lint(output)).toEqual([]);
+      }
+    }
+  });
+
   it("retains the nearer wall's projection in either order and preserves the authored width", () => {
     for (const [first, last, ref] of [
       [wall, other, "exterior"],

@@ -19,6 +19,7 @@ import type { DoorNode, ExprPoint, OpeningNode, Point, WindowNode } from "./ast.
 import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import { type Expr, tryChargeAdvice, DIAGNOSTIC_STEPS } from "./expr.js";
 import type { RDoor, RWindow, ROpening, ResolvedElement, RWall } from "./ir.js";
+import { instanceOpenings } from "./ir/side-tables.js";
 import type { ResolveCtx } from "./registry.js";
 import type { DoorClauseName, DoorHinge } from "./grammar/tokens.js";
 import type { WallLike } from "./geometry.js";
@@ -161,9 +162,10 @@ function rewrite(
 // A whole-statement rewrite cannot safely replace a line break: the
 // parser gives us the tokens on either side, but not an intervening comment.
 // Keep the line information out of the public tree.
-const wrapped = new WeakSet<ExprPoint>();
+// Every placement form has its own written width, also on a shallow copy.
+const wrapped = new WeakSet<Expr>();
 export function noteOpeningLines<T extends OpeningLikeNode>(node: T, last: number): T {
-  if (node.at && node.line !== last) wrapped.add(node.at);
+  if (node.line !== last) wrapped.add(node.width);
   return node;
 }
 
@@ -199,14 +201,23 @@ export function projectPointOntoWall(wall: AttachableWall, at: Point) {
 }
 
 /** Match the point form's id-or-category constraint before comparing distances. */
-export function attachableWall(walls: readonly RWall[], at: Point, ref?: string) {
-  let best: (ReturnType<typeof projectPointOntoWall> & { wall: RWall; tied: boolean }) | undefined;
+function nearestWalls(walls: readonly RWall[], at: Point, ref?: string, ties = false) {
+  const nearest: (ReturnType<typeof projectPointOntoWall> & { wall: RWall })[] = [];
+  let dist = Infinity;
   for (const wall of walls) {
     if (wall.status === "demolish" || (ref && wall.id !== ref && wall.category !== ref)) continue;
     const p = projectPointOntoWall(wall, at);
-    if (!best || p.dist < best.dist - 1e-6) best = { ...p, wall, tied: false };
-    else if (Math.abs(p.dist - best.dist) <= 1e-6) best.tied = true;
+    if (p.dist < dist - 1e-6) {
+      nearest.length = 0;
+      dist = p.dist;
+    }
+    if ((ties || !nearest.length) && Math.abs(p.dist - dist) <= 1e-6) nearest.push({ ...p, wall });
   }
+  return nearest;
+}
+
+export function attachableWall(walls: readonly RWall[], at: Point, ref?: string) {
+  const best = nearestWalls(walls, at, ref)[0];
   return best?.wall.id && !best.wall._derived ? best : null;
 }
 
@@ -237,7 +248,7 @@ const afford = (n: number) => n <= DIAGNOSTIC_STEPS || tryChargeAdvice(n);
 // later openings. Key by the resolved point, never by a shared source node.
 const pending = new WeakMap<Point, (o: Opening, own: readonly ResolvedElement[]) => void>();
 // A proposed edit also reserves its space for subsequent fixes in this group.
-const proposed = new WeakMap<Opening, Standing>();
+const proposed = new WeakMap<ResolvedElement, Standing>();
 export function settleOffWall(el: ResolvedElement, own: readonly ResolvedElement[]): void {
   const o = el as Opening;
   const answer = pending.get(o.at);
@@ -291,85 +302,117 @@ export function offWallFix(
     let cost = 2 * own.length;
     for (const w of walls) cost += 7 * w.points.length;
     if (!afford(cost)) return;
-    const near = attachableWall(walls, at, node.wall);
-    if (!near?.host) return;
-    const { wall, host, before, along, pct, total, segs, tied } = near;
+    const choices = nearestWalls(walls, at, node.wall, true);
+    const tied = choices.length > 1;
     const { width } = o;
-    if (!afford(2 * wall.id.length)) return;
-    if (
-      !(width > 0) ||
-      (o._head ?? defaultHead) > wall.height ||
-      wall._instance ||
-      walls.some((w) => w !== wall && (w.id === wall.id || w.category === wall.id))
-    )
-      return;
-    const centre = host.arc && length(sub(at, host.arc.center)) <= 1e-6;
-    const noFit = () => {
-      if (host.arc)
-        diagnostic.hints = [
-          centre ? "The whole arc is equally near its centre." : "Too little clear arc. Reduce the width or move it.",
-        ];
-    };
-    if (host.arc && o.kind === "door" && o.doorKind && o.doorKind !== "double") return;
-    const half = halfOn(host, width, chord);
-    if (half === undefined || centre) return noFit();
+    if (!(width > 0) || !choices.length) return;
     // Occupancy is read before settleOnLine moves point openings onto their hosts.
     const others: Standing[] = [];
     for (const e of own) {
       if (e !== o && (e.kind === "door" || e.kind === "window" || e.kind === "opening"))
         others.push(proposed.get(e) ?? { ...e, at: standingPoint(e) });
     }
-    const run = continuousHost(host, segs, wall.closed);
-    // An existing review-only choice between walls can be at their junction.
-    // Still check occupancy and ends there. Always check meeting walls for
-    // a new choice, including one constrained by a written wall.
-    const all = tied && !node.wall ? [] : walls.flatMap((w) => (w === wall ? segs : segmentsOfWall(w)));
-    const outs = keepOuts(run, all, openBoundaryIds(walls), door, others, panelOf(o), chord);
-    const fits = (p: Point) => clearAt(alongHost(run, p) ?? -1, half, outs);
-    if (!fits(segmentPointAlong(host, along))) return noFit();
-    // Check the text after rounding, grid snap and settlement on the host.
-    // Falling back to a distance cannot rescue an impossible original foot.
-    for (const mm of [false, true]) {
-      if (mm && tied && !node.wall) break;
-      const text = numStr(mm ? before + along : pct);
-      const pos = (mm ? +text : percentOf(total, +text)) - before;
-      if (pos < 0 || (!pos && before) || pos > segmentLength(host)) continue;
-      const snapped = ctx.snapPt(segmentPointAlong(host, pos));
-      const landed = openingOnLine(snapped, host) ?? snapped;
-      if (!fits(landed)) continue;
-      // New or relocated proposals, and ties between distinct feet on
-      // one wall, need review. Decline a room corner between the jambs.
-      if (!near.unique || mm || (node.wall && note?.span !== wall.span)) {
-        for (const r of rooms) {
-          if (!afford(r.edges?.length ?? r.poly?.length ?? 4)) return;
-          if (roomCorners(r).some((c) => length(sub(c, landed)) < half)) return;
-        }
-        near.unique = false;
+    let why: string | undefined;
+    candidate: for (const near of choices) {
+      // The first candidate was paid for above. Bound every retry independently.
+      const retry = near !== choices[0];
+      if (retry && !tryChargeAdvice(cost + rooms.length)) return;
+      const { wall, host, before, along, pct, total, segs } = near;
+      if (!host || !wall.id || wall._derived) continue;
+      if (!afford(2 * wall.id.length)) return;
+      if (walls.some((w) => w !== wall && (w.id === wall.id || w.category === wall.id))) {
+        why = "The wall name is ambiguous.";
+        continue;
       }
-      if (tied || wrapped.has(node.at!)) near.unique = false;
-      const fixes = reprint(
-        ctx,
-        node,
-        "off",
-        `${at.x},${at.y}`,
-        () =>
-          rewrite(
-            node,
-            { lead: mm ? { wall: wall.id, mm: +text } : { wall: wall.id, pct: +text } },
-            {
-              title: `attach the ${kind} to wall "${wall.id}" at ${text}${mm ? "" : "%"}`,
-              applicability: near.unique ? "machine-applicable" : "maybe-incorrect",
-              fixId: `${kind}-off-wall`,
-              ...(file !== undefined && { file }),
-            },
-          ),
-        walls,
-      );
-      Object.assign(diagnostic, detail(fixes));
-      proposed.set(o, { ...o, host, at: landed });
-      return;
+      if ((o._head ?? defaultHead) > wall.height) {
+        why = "The wall is too low for this opening.";
+        continue;
+      }
+      if (host.arc && length(sub(at, host.arc.center)) <= 1e-6) {
+        why = "The whole arc is equally near its centre.";
+        continue;
+      }
+      if (host.arc && o.kind === "door" && o.doorKind && o.doorKind !== "double") {
+        why = "This door kind needs a straight wall.";
+        continue;
+      }
+      why = host.arc
+        ? "Too little clear arc. Reduce the width or move it."
+        : "Too little clear wall. Reduce the width or move it.";
+      const half = halfOn(host, width, chord);
+      if (half === undefined) continue;
+      let standing = others;
+      if (wall._instance) {
+        const children = instanceOpenings.get(own)?.(proposed);
+        if (!children || !afford(2 * (children.length + others.length))) return;
+        standing = others.concat(children);
+      }
+      const run = continuousHost(host, segs, wall.closed);
+      // Keep an existing review-only choice at a junction. A fallback
+      // is a new position, so check all meeting walls there too.
+      const all = tied && !node.wall && !retry ? [] : walls.flatMap((w) => (w === wall ? segs : segmentsOfWall(w)));
+      const outs = keepOuts(run, all, openBoundaryIds(walls), door, standing, panelOf(o), chord, o);
+      const fits = (p: Point) => clearAt(alongHost(run, p) ?? -1, half, outs);
+      const foot = segmentPointAlong(host, along);
+      if (!fits(foot)) {
+        // At a turn no width can put a jamb on either side of the foot on one run.
+        const station = before + along;
+        if (
+          !host.arc &&
+          (wall.closed || (station > 0 && station < total)) &&
+          (length(sub(foot, run.a)) <= 1e-6 || length(sub(foot, run.b)) <= 1e-6)
+        )
+          why = undefined;
+        continue;
+      }
+      // Check the text after rounding, grid snap and settlement on the host.
+      // Falling back to a distance cannot rescue an impossible original foot.
+      for (const mm of [false, true]) {
+        if (mm && tied && !node.wall && !retry) break;
+        const text = numStr(mm ? before + along : pct);
+        const pos = (mm ? +text : percentOf(total, +text)) - before;
+        if (pos < 0 || (!pos && before) || pos > segmentLength(host)) continue;
+        const snapped = ctx.snapPt(segmentPointAlong(host, pos));
+        const landed = openingOnLine(snapped, host) ?? snapped;
+        if (!fits(landed)) continue;
+        // New or relocated proposals, and ties between distinct feet on
+        // one wall, need review. Decline a room corner between the jambs.
+        if (retry || !near.unique || mm || (node.wall && note?.span !== wall.span)) {
+          for (const r of rooms) {
+            if (!afford(r.edges?.length ?? r.poly?.length ?? 4)) return;
+            if (roomCorners(r).some((c) => length(sub(c, landed)) < half)) {
+              // A room split is not a shortage of clear wall either.
+              why = undefined;
+              continue candidate;
+            }
+          }
+          near.unique = false;
+        }
+        if (tied || wrapped.has(node.width)) near.unique = false;
+        const fixes = reprint(
+          ctx,
+          node,
+          "off",
+          `${at.x},${at.y}`,
+          () =>
+            rewrite(
+              node,
+              { lead: mm ? { wall: wall.id, mm: +text } : { wall: wall.id, pct: +text } },
+              {
+                title: `attach the ${kind} to wall "${wall.id}" at ${text}${mm ? "" : "%"}`,
+                applicability: near.unique ? "machine-applicable" : "maybe-incorrect",
+                fixId: `${kind}-off-wall`,
+                ...(file !== undefined && { file }),
+              },
+            ),
+          walls,
+        );
+        Object.assign(diagnostic, detail(fixes));
+        proposed.set(o, { ...o, host, at: landed });
+        return;
+      }
     }
-    noFit();
+    if (why) diagnostic.hints = [why];
   });
 }
 
@@ -379,7 +422,7 @@ export function offWallFix(
  *
  * The whole statement is re-emitted over the node's own span (the clauses are not
  * contiguous — `wall <ref>` can sit between them), with exactly the offending clause
- * omitted. `machine-applicable`: deletion is the unique answer that keeps the author's
+ * omitted. On one line, `machine-applicable`: deletion is the unique answer that keeps the author's
  * stated kind, and it is what the diagnostic already says to do. The OTHER remedy —
  * change the kind — is a hint, because which kind was meant is a design decision the
  * compiler has no basis to guess (ADR 0005).
@@ -392,7 +435,7 @@ export function doorKindClauseFix(node: DoorNode, clause: DoorClauseName): FixSu
     { drop: [clause] },
     {
       title: `delete the \`${clause}\` clause — a "${node.doorKind ?? "hinged"}" door has none`,
-      applicability: "machine-applicable",
+      applicability: wrapped.has(node.width) ? "maybe-incorrect" : "machine-applicable",
       fixId: "door-kind-clause",
     },
   );
@@ -411,7 +454,7 @@ export function windowKindClauseFix(node: WindowNode): FixSuggestion[] | null {
     { drop: ["hinge"] },
     {
       title: `delete the \`hinge\` clause — ${what} has none`,
-      applicability: "machine-applicable",
+      applicability: wrapped.has(node.width) ? "maybe-incorrect" : "machine-applicable",
       fixId: "window-kind-clause",
     },
   );
@@ -421,7 +464,7 @@ export function windowKindClauseFix(node: WindowNode): FixSuggestion[] | null {
  * The fix for `E_DOOR_OPEN_RANGE`: rewrite `open` to the nearest legal fraction.
  *
  * The same shape as `E_ARC_RADIUS`'s minimum-radius fix — an impossible number
- * replaced by the closest possible one, quoted in the diagnostic. `machine-applicable`
+ * replaced by the closest possible one, quoted in the diagnostic. On one line, `machine-applicable`
  * because the clamp is arithmetic with one answer, and because `open` is a DRAWING
  * fact: nothing measured reads it, so no check can be satisfied by applying this.
  */
@@ -430,7 +473,7 @@ export function doorOpenRangeFix(node: DoorNode, clamped: number): FixSuggestion
   return [
     {
       title: `clamp it to \`open ${numStr(clamped)}\``,
-      applicability: "machine-applicable",
+      applicability: wrapped.has(node.width) ? "maybe-incorrect" : "machine-applicable",
       fixId: "door-open-range",
       edits: [{ span: node.span, newText: emitOpening("door", node, { open: numStr(clamped) }) }],
     },
