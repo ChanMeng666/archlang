@@ -7150,7 +7150,7 @@ zone court fill "#b9d9fa" {
 
 **Cause.** In `zone fill "#b9d9fa"`, `fill` is the required zone id. The quoted text is a valid label. The drawing still compiles.
 
-**Fix.** If you meant to colour the ground, put the id first, as in `zone west fill "#b9d9fa"`. Otherwise keep the label.
+**Fix.** To colour the ground, put an unused id before `fill`.
 
 ```arch static
 zone fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }

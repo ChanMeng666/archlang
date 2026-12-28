@@ -75,7 +75,7 @@ export const LANGUAGE_ENTRIES = defineEntries({
   W_ZONE_FILL_LABEL: w(
     "A zone named `fill` has a colour for its label.",
     'In `zone fill "#b9d9fa"`, `fill` is the required zone id. The quoted text is a valid label. The drawing still compiles.',
-    'If you meant to colour the ground, put the id first, as in `zone west fill "#b9d9fa"`. Otherwise keep the label.',
+    "To colour the ground, put an unused id before `fill`.",
     'zone fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }',
     'zone west fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }',
   ),

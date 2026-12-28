@@ -397,7 +397,9 @@ function zoneFillItem(source: string, tokens: Token[], anchor: number, offset: n
   const id = last?.type === "string" ? anchor - 1 : anchor;
   if (!last || !isIdentTok(tokens[id - 1], "zone") || !isIdentTok(tokens[id])) return;
   const before = tokens[id - 2];
-  if (isIdentTok(before, "zone") || isIdentTok(before, "as") || !idHeader(tokens, id - 1)) return;
+  // A room or variable named zone can precede another word. Only a statement can open a zone.
+  // Comments are trivia, so the token lines also cover a comment before the header.
+  if (before && before.line === tokens[id - 1]!.line && before.type !== "lcurly" && before.type !== "rcurly") return;
   if (tokens[id]!.value.includes(".") || source.slice(last.end, offset).includes(sourceLineBreak(source))) return;
   const next = tokens[anchor + 1];
   const typing = next?.type === "ident" && inTok(next, offset);

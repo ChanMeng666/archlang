@@ -136,6 +136,8 @@ describe("zone fill completion", () => {
     ['zone fill fi| "#A01b23"', "#A01b23"],
     ['zone west "West" fi| "#123456"', "#123456"],
     ["zone schedule |", "#b9d9fa"],
+    ["zone east {} zone west |", "#b9d9fa"],
+    ["let zone = 1000\n  let span = zone # comment\n  zone west |", "#b9d9fa"],
   ])("inserts one usable colour at %s", (header, colour) => {
     const marked = `plan "P" {\n  ${header} { outdoor lawn at (0,0) size 1000x2000 }\n}`;
     const caret = marked.indexOf("|");
@@ -154,6 +156,39 @@ describe("zone fill completion", () => {
     const result = compile(fixed);
     expect(result.diagnostics).toEqual([]);
     expect(result.svg).toContain(`fill="${colour.toLowerCase()}"`);
+  });
+
+  it("offers fill at the first token even without a plan wrapper", () => {
+    const header = "zone west ";
+    expect(completion(header, header.length).map((i) => i.label)).toEqual(["fill"]);
+  });
+
+  const rooms = `plan "P" {
+  wall partition thickness 100 { (3000,0) (3000,3000) }
+  room id=zone at (0,0) size 3000x3000
+  room id=west at (3000,0) size 3000x3000
+  `;
+
+  it("keeps both room ids after door between zone and | and accepts west", () => {
+    const prefix = rooms + "door between zone and ";
+    const rest = " at center width 900\n}";
+    const labels = completion(prefix + rest, prefix.length).map((i) => i.label);
+    expect(labels).toEqual(["zone", "west"]);
+    expect(compile(prefix + labels[1] + rest).diagnostics).toEqual([]);
+  });
+
+  it.each([
+    "door between west and zone width |",
+    "room id=next below zone gap |",
+    "door between west and zone width 900 swing into zone hinge |",
+    "let zone = 900\n  wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\n  door on w1 at 50% width zone hinge |",
+    "set zone west |",
+  ])("keeps ordinary completions at %s", (body) => {
+    const prefix = rooms + body.slice(0, -1);
+    const labels = completion(prefix + "\n}", prefix.length).map((i) => i.label);
+    expect(labels).not.toContain("fill");
+    expect(labels).toContain("units");
+    if (body.startsWith("let ")) expect(labels).toContain("zone");
   });
 
   it.each([

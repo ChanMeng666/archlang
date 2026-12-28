@@ -340,5 +340,5 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   W_WHILE_DEPRECATED: "Rewrite the loop as `for I in A..B { … }`. `compile()` never offers this fix — only `archlang fix` proves it, against THIS file's own expansion: a shape that merely LOOKS canonical, but whose body calls a component that reads or writes `I`, that never actually ran (a library compiled standalone, a dead `if` branch), or that already caps out at `while`'s 10,000-iteration limit, is left as a warning with no fix. A proven fix at plan level is `machine-applicable`; one inside a `component` is `maybe-incorrect` (needs `archlang fix --unsafe`) — the proof only covers how THIS file instantiates it, and an importer may call it differently. Anything the fix declines needs a hand rewrite.",
   W_WINDOW_OFF_WALL: "Move the window onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.",
   W_ZONE_FILL_INSTANCE: "Wrap the placement and any extra surfaces in a filled zone with a fresh id.",
-  W_ZONE_FILL_LABEL: "If you meant to colour the ground, put the id first, as in `zone west fill \"#b9d9fa\"`. Otherwise keep the label.",
+  W_ZONE_FILL_LABEL: "To colour the ground, put an unused id before `fill`.",
 };

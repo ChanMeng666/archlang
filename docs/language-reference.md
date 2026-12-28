@@ -5638,7 +5638,8 @@ plan "Two units" {
   [`E_DUP_CLAUSE`](error-codes.md#e_dup_clause).
 - **The id comes first.** In `zone fill "#b9d9fa"`, `fill` is the id and the colour is the label.
   The drawing still compiles with [`W_ZONE_FILL_LABEL`](error-codes.md#w_zone_fill_label).
-  To colour the ground, write `zone west fill "#b9d9fa"`. The editor offers `fill` after the id or label.
+  To colour the ground, choose a different unused id for each colour, for example
+  `zone west fill "#b9d9fa"` if `west` is free. The editor offers `fill` after the id or label.
 - **What it colours.** Every `outdoor` surface in the zone, named or not, whatever its kind. The
   material's pattern, the edge, the rails and the labels are drawn over it as before. Rooms, floors,
   areas and schedules do not change, and the colour says nothing about use or ownership.

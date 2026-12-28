@@ -221,15 +221,13 @@ export function compileUncachedWithoutErrorCard(
           ...(zone.fill
             ? {
                 code: "W_ZONE_FILL_INSTANCE",
-                message: "This name belongs to a placed instance, so this fill colours nothing",
-                hints: [
-                  "Wrap `place` and any extra surfaces in a new filled zone. Each `outdoor` uses only its innermost written zone. A nested zone without `fill` keeps the usual tint.",
-                ],
+                message: "This fill has no effect where a placed instance used the name first",
+                hints: ["Wrap `place` and any extra `outdoor` surfaces in a new filled zone."],
               }
             : {
                 code: "W_ZONE_FILL_LABEL",
-                message: "`fill` is the zone id and the colour is its label. Did you mean to put an id before `fill`?",
-                hints: [`To colour outdoor surfaces, write \`zone west fill "${zone.label}"\`.`],
+                message: "`fill` is the zone id and the colour is its label.",
+                hints: [`Use a different unused id for each colour, e.g. \`zone west fill "${zone.label}"\`.`],
               }),
         });
       }
