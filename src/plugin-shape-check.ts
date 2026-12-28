@@ -341,7 +341,7 @@ function stampable<T extends ResolvedElement>(el: T, e: Entry, rewalled: boolean
  * `el` marked as a plugin's shape (`_plugin`, RM9.287). Its object is the plugin's: an extensible
  * one is marked in place; a frozen or sealed one is listed beside the IR instead
  * (`frozenPluginElements`). One the core has a field of its own to write on is a writable copy by
- * then (`stampable`, `src/plugin-shape-check.ts`, RM9.311).
+ * then (`stampable`, RM9.311).
  */
 function markedPlugin<T extends ResolvedElement>(el: T): T {
   if (Object.isExtensible(el)) el._plugin = true;
@@ -495,6 +495,9 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
         const gaps = shape ?? (alias && def.settle && !def.yieldsWalls ? null : checkWalls(r, e, source));
         if (gaps !== null) {
           const named = typeof r === "object" && r !== null && typeof r.kind === "string" ? r.kind : def.kind;
+          // A result built from the error value (AF3) already has the evaluator's report.
+          // Avoid a second report for it. A result that read only what another refusal
+          // left out still has a plugin fault of its own to report.
           const own = byRefusal();
           refuseShape(e, named, gaps, !own);
           return { refused: named, own };

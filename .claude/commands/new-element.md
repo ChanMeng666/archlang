@@ -63,11 +63,11 @@ check is a gap: say so in the PR.
 | Place | What the kind must answer | Caught by |
 | --- | --- | --- |
 | `src/elements/facets.ts` `KIND_FACETS` | one row with `cropped`, `shell`, `stacked`, `tracksId`, `unprojected`, `opening`, `vertical`, `styled`, `label` | `tsc` checks every kind and matches `tracksId` to the resolved type's `_idAuthored` field. `test/element-facets.test.ts` checks each facet. |
-| `src/cursor.ts` `STATEMENT_EXPRS` | every expression field, in source order | `tsc` (TS2741) + `test/cursor-exhaustive.test.ts` |
+| `src/cursor.ts` `ELEMENT_EXPRS` | every expression field, in source order | `tsc` (TS2741) + `test/cursor-exhaustive.test.ts` |
 | `src/cursor.ts` `statementBodies` | nested statement lists (none for an element) | `tsc` (`nonElementKind` in the `default`) |
 | `src/statement-print.ts` `statementText` | the canonical printed form | `tsc` (TS2366, return type `Doc` with no `default`) |
 | `src/stages.ts` `ELEMENT_KIND_STAGES` | the authoring stage it is placed at | `tsc` (TS2741) |
-| `src/analyze/statement-reads.ts` `readsOf` | the ids/axes it reads beyond its expressions (`describe --facts depends`, `impact`) | `tsc` (`nonElementKind`) |
+| `src/analyze/statement-reads.ts` `readsFrom` | the ids/axes it reads beyond its expressions (`describe --facts depends`, `impact`) | `tsc` (`nonElementKind`) |
 | `src/analyze/symmetry.ts` `drawnRecs` | its footprint records, or why another record covers it | `tsc` (`const unhandled: never`) |
 | `src/datum.ts` `statementAuthorsHeights` | whether its source authors a height (`_heightsAuthored`) | `tsc` (`nonElementKind`) |
 | `src/ir/groups.ts` `markPlacement` | its `_placement` (`describe().freedom`), or none | `tsc` (`const unhandled: never`) |
