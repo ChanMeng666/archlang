@@ -725,7 +725,9 @@ function boundClean(text) {
         const tuple = /^(?:Promise\.all\()?\[([^\]]*)\]/.exec(value)?.[1]?.split(",");
         for (const [i, name] of names.entries()) {
           const expression = tuple ? (tuple[i] ?? "") : value;
-          results.set(name, whole(expression) ? (tuple ? "all" : "first") : null);
+          const rest = name.startsWith("...");
+          const kind = tuple || rest ? "all" : "first";
+          if (tuple || i === 0) results.set(rest ? name.slice(3) : name, whole(expression) ? kind : null);
         }
       } else results.set(lhs, whole(value) ? "all" : null);
     }
@@ -741,10 +743,9 @@ function boundClean(text) {
   return false;
 }
 
-function publishedSamples(ROOT, touched, files, gone) {
+function sampleChange(ROOT, src, gone) {
   // A type-only edge through describe.ts would pull in the whole public entry. Follow values for
   // behaviour, but also resolve missing paths for a deletion, as for the public type walk.
-  const src = touched.filter((f) => f.startsWith("src/"));
   let by = src.find((f) => f.startsWith("src/lint/") || SAMPLE_CHECKS.includes(f));
   if (!by && src.length) {
     const deps = importClosure(ROOT, SAMPLE_CHECKS);
@@ -757,21 +758,47 @@ function publishedSamples(ROOT, touched, files, gone) {
       }
     }
   }
+  return by;
+}
+
+function publishedSamples(ROOT, touched, files, gone) {
+  const src = touched.filter((f) => f.startsWith("src/"));
+  // A new graph hit must not reprioritise readers already triggered by a
+  // TypeScript change, a recipe or a dataset in the same diff.
+  const by = sampleChange(
+    ROOT,
+    src.filter((f) => f.endsWith(".ts")),
+    gone,
+  );
+  const more = by
+    ? undefined
+    : sampleChange(
+        ROOT,
+        src.filter((f) => !f.endsWith(".ts")),
+        gone,
+      );
   const inputs = SAMPLE_INPUTS.map(({ path, reads }) => ({ reads, file: by ?? touched.find((f) => path.test(f)) }));
-  const lesson = by ?? touched.find((f) => /^docs\/lessons\/.+\.arch$/.test(f));
+  const lesson = by ?? more ?? touched.find((f) => /^docs\/lessons\/.+\.arch$/.test(f));
   const recipes = new Map();
   for (const f of touched) {
     const dir = RECIPE.exec(f)?.[0];
     if (dir && /\.(?:arch|json|mjs)$/.test(f)) recipes.set(dir, f);
   }
-  if (!by && !recipes.size && !inputs.some((s) => s.file)) return [];
+  if (!by && !more && !recipes.size && !inputs.some((s) => s.file)) return [];
   const readsSample = (text) => {
-    for (const { reads, file } of inputs) if (file && reads.test(text)) return { file };
+    let extra;
+    for (const { reads, file } of inputs) {
+      if (!(file || more) || !reads.test(text)) continue;
+      if (file) return { file };
+      extra = more;
+    }
     for (const m of text.matchAll(/["'`][./]*(tools\/[^/"'`\s]+\/)/g)) {
       const file = by ?? recipes.get(m[1]);
       if (file) return { file };
+      extra = more;
     }
-    if (lesson && /["'`][./]*docs\/lessons(?:\/|["'`])/.test(text)) return { file: lesson, extra: true };
+    if (lesson && /["'`][./]*docs\/lessons(?:\/|["'`])/.test(text)) extra = lesson;
+    if (extra) return { file: extra, extra: true };
   };
   const out = [];
   // The gate's own test contains sample checks as fixture strings.
@@ -780,16 +807,18 @@ function publishedSamples(ROOT, touched, files, gone) {
   const wanted = (t, source) => {
     if (t === "test/gate-select.test.ts") return false;
     if (requiredBy(t) || expectsClean(source)) return true;
-    if (!/\blint\s*\(/.test(source)) return false;
+    if (!(more && REQUIRED_SAMPLES.has(t)) && !/\blint\s*\(/.test(source)) return false;
     additional.add(t);
     return true;
   };
   for (const { t, reached, direct, source } of scansViaHelpers(ROOT, files, readsSample, wanted)) {
     const hits = reached.map((f) => direct.get(f)).filter(Boolean);
     const hit = hits.find((h) => !h.extra) ?? hits[0];
-    const input = requiredBy(t) || hit?.file;
-    if (!input || (additional.has(t) && !boundClean(source))) continue;
-    out.push({ file: t, why: `published sample checks depend on ${input}`, extra: additional.has(t) || !!hit?.extra });
+    const required = requiredBy(t) || (REQUIRED_SAMPLES.has(t) && more);
+    const input = required || hit?.file;
+    if (!input || (!required && additional.has(t) && !boundClean(source))) continue;
+    const extra = !requiredBy(t) && (additional.has(t) || !hit || !!hit.extra);
+    out.push({ file: t, why: `published sample checks depend on ${input}`, extra });
   }
   return out;
 }

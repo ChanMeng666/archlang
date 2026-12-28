@@ -4,7 +4,6 @@
  * `no-replace-chain-escapers`) staying selected; the temp-tree cases pin the caps.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   closeSync,
   copyFileSync,
@@ -87,6 +86,7 @@ import { gitPaths, nearestTests } from "../scripts/nearest-tests.mjs";
 import { digestFiles, EXCLUDED, readTree } from "../scripts/digest-preview/select.js";
 import { EXTS as SURFACE_EXTS } from "../scripts/gen-surface.js";
 import { INDEX_PATHSPECS } from "../scripts/gen-test-index.js";
+import { sha256 } from "./helpers/digest.js";
 import { withTmpDir } from "./helpers/tmp.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -2028,12 +2028,11 @@ describe("planTests: what the gate runs for a change set", () => {
         mkdirSync(dirname(join(dir, path)), { recursive: true });
         writeFileSync(join(dir, path), text);
       };
-      const old = 'plan "A" {}';
-      const edit = "// comment only\n" + old;
-      const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+      const old = 'plan "A" { room at (0,0) size 3000x4000 label "卧室" }';
+      const edit = "# comment only\n" + old;
       const refresh = (text: string) => {
-        const imports = [{ path: "lib/part.arch", sha256: hash(text) }];
-        put(manifest, JSON.stringify({ assets: [{ source: { path: file, sha256: hash(text), imports } }] }));
+        const imports = [{ path: "lib/part.arch", sha256: sha256(text) }];
+        put(manifest, JSON.stringify({ assets: [{ source: { path: file, sha256: sha256(text), imports } }] }));
       };
       put("package.json", '{"workspaces":[]}');
       for (const path of [file, library, other]) put(path, old);
@@ -2209,6 +2208,7 @@ describe("planTests: what the gate runs for a change set", () => {
       ["after await", "const found = await lint(s); expect(found).toEqual([]);"],
       ["directly after await", "expect(await lint(s)).toEqual([]);"],
       ["by destructuring", "const [first] = lint(s); expect(first).toBeUndefined();"],
+      ["by rest binding", "const [...all] = lint(s); expect(all).toEqual([]);"],
       ["in a tuple", "const [other, found] = [compile(s), lint(s)]; expect(found).toEqual([]);"],
       ["in a spread", "const found = [...lint(s)]; expect(found).toHaveLength(0);"],
       [
@@ -2305,6 +2305,13 @@ describe("planTests: what the gate runs for a change set", () => {
         // Seven hits are a family and don't wake namedTests. A new sample match
         // must not change the membership seen by the other selectors.
         expect(plan(changed, [], extra).picked).toEqual([...ALWAYS_GUARDS, old, added]);
+        // A newly recognised lint dependency can wake an existing assertion, too.
+        writeFileSync(join(dir, added), 'expect(lint(readFileSync("dataset/new.arch"))).toEqual([]);');
+        expect(plan(["src/lint/other.mjs", ...changed.slice(1)], [], extra).picked).toEqual([
+          ...ALWAYS_GUARDS,
+          old,
+          added,
+        ]);
       });
     });
 
