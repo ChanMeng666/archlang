@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `archlang3d roof-plan` now stops lower walls at the slab above, leaves the ridge out of an open chimney flue and shows it through a passage without a lintel. It omits fully covered lower parapet tops and the level of a lower eave hidden by a coincident higher eave (RM9.669).
 - In the repository only: The dataset generator keeps the centre of a piece crossing an exterior wall inside the room so `repair` can move it back inside. Tests check the full footprint after repair (RM9.677).
+- The compiler recognizes CR-only line breaks in comments and diagnostic locations. In a file with no LF, an unescaped CR inside a string now reports `Unterminated string literal`. The language server preserves CR line endings for clients that send CR-only documents. Completing a room after `against` or `on` keeps a real edge such as `.top` and drops an unrecognized suffix such as `.old` (RM9.664a).
 
 ### Changed
 
