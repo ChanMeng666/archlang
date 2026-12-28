@@ -25,7 +25,8 @@ import { litOtherwise, type OtherLight, otherLight } from "../../analyze/dayligh
 import type { WallSegment } from "../../geometry.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
-import { areaNeedsPrecision, fmt2, fmtWritten, plainDigits, roundArea } from "../../num-format.js";
+import { areaNeedsPrecision } from "../../area-reading.js";
+import { fmt2, fmtWritten, plainDigits, roundArea } from "../../num-format.js";
 import { deficitMm, mm, shortfall } from "../measure.js";
 import { missedDoorHints } from "../missed-doors.js";
 import type { UseKind } from "../../ast.js";
@@ -597,7 +598,10 @@ export const perRoomRules: LintRule = {
       const a = byNet ? roundArea(mm2, 1_000_000) : Math.round(m2 * 100) / 100;
       if (floor !== null && a < floor.m2) {
         const printed = roundArea(mm2);
-        const precise = byNet || m2 >= floor.m2 ? a : m2;
+        // Quote at most whole mm². If that would erase the shortfall, use the
+        // reading that triggered the warning, which is strictly below the limit.
+        const whole = byNet ? a : roundArea(mm2, 1_000_000);
+        const precise = whole < floor.m2 ? whole : a;
         const expand = areaNeedsPrecision(printed, precise, floor.m2);
         const shown = expand ? fmtWritten(precise) : String(printed);
         const limit = expand ? plainDigits(floor.m2) : byNet ? fmtWritten(floor.m2) : fmt2(floor.m2);

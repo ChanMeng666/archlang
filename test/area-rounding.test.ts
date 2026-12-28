@@ -32,6 +32,30 @@ it("prints 2500 × 3630 = 9,075,000 mm² as 9.08 everywhere that reports hundred
   expect(small(9.07)).toBeUndefined();
 });
 
+it("quotes the outline reading when whole mm² would put it exactly on the minimum", () => {
+  const src = plan("grid 0 room at (0,0) size 6250x4458.4");
+  const small = (minRoomAreaM2: number) =>
+    lint(src, { ruleset: { minRoomAreaM2 } }).filter((d) => d.code === "W_ROOM_TOO_SMALL");
+  expect(small(27.865).map((d) => d.message)).toEqual(["The room is only 27.86 m² (under 27.865 m²)."]);
+  expect(small(27.86)).toEqual([]);
+});
+
+it("quotes a circular floor to whole mm² when hundredths would hide the shortfall", () => {
+  const src = plan("grid 0 room circle at (2000,2000) radius 1000");
+  const small = lint(src, { ruleset: { minRoomAreaM2: 3.143 } }).filter((d) => d.code === "W_ROOM_TOO_SMALL");
+  expect(small.map((d) => d.message)).toEqual(["The room is only 3.141593 m² (under 3.143 m²)."]);
+});
+
+it("shows the difference from a total-area limit even when the brief is met", () => {
+  const src = plan("grid 0 room at (0,0) size 1000x40001");
+  const totalAreaM2 = { min: 40, max: 60, source: "brief" };
+  expect(describe(src).totals.floor_area_m2).toBe(40);
+  expect(validateIntent(src, { totalAreaM2 }).assertions[0]).toMatchObject({
+    pass: true,
+    detail: "area: total 40.001 m² within [40, 60]",
+  });
+});
+
 it("uses the measured inside faces in the schedule, gross area, quantities and height bands", () => {
   const src = plan(`schedule rooms
     wall exterior thickness 300 { (0,0) (2800,0) (2800,3930) (0,3930) close }

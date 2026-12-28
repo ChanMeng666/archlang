@@ -9,9 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Equal areas round alike on room and outdoor labels. A room with no wall deduction
-  at exactly 9.45 m² reads 9.5 regardless of its proportions. A 9.075 m² room
-  reads 9.08 in the schedule, `describe`, Plan JSON and quantities.
+- Equal areas round alike on outdoor labels and on room labels with no wall
+  deduction. For example, 9.45 m² reads 9.5. A 9.075 m² room reads 9.08 in
+  the schedule, `describe`, Plan JSON and quantities.
+- `W_ROOM_TOO_SMALL` and total-area requirements show more digits when rounding
+  would hide a difference from the limit. For example, a 5.002 m² bedroom
+  reads 5.002 against a 5.003 m² minimum.
+- `diff` and `impact` round room and roof areas in change descriptions directly
+  from the measured outlines. For example, 8.245 m² reads 8.2 and 9.45 m² reads 9.5.
 
 ## [1.81.0] - 2026-12-27
 
