@@ -12,7 +12,7 @@ import { indexProvenance, provenanceFacts } from "../analyze/placement-written.j
 import { compileUncached } from "../compile-uncached.js";
 import { describe } from "../describe-full.js";
 import type { SceneSummary } from "../describe/types.js";
-import { offsetToLineCol } from "../diagnostics.js";
+import { offsetToLineCol, sourceLineBreak } from "../diagnostics.js";
 import { chargeSteps, withoutStepMeter, withStepMeter } from "../expr.js";
 import { MODULE_CAP_BYTES, utf8ByteLength } from "../input-limit.js";
 import { isLexWord } from "../lex-word.js";
@@ -29,6 +29,7 @@ import {
   refuse,
 } from "../refactor.js";
 import { resolvePlan } from "../resolve-full.js";
+import { unifiedDiff } from "../unified-diff.js";
 
 type RoomDone = Omit<RefactorDone, "kind"> & { kind: "relative-room" };
 
@@ -170,6 +171,9 @@ export function relativeRoom(
  * Scan back at most four line boundaries and print at most seven source lines (1 MiB cap). */
 export function roomDiff(source: string, edit: RefactorEdit, from: string, to: string): string {
   const { start, end, text } = edit;
+  // Unified diff counts LF, so a CR-only plan is one patch line on each side (a 1x1 LCS).
+  if (sourceLineBreak(source) === "\r")
+    return unifiedDiff(source, source.slice(0, start) + text + source.slice(end), from, to);
   const { line } = offsetToLineCol(source, start);
   const first = Math.max(1, line - 3);
   let prev = start;

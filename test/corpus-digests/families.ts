@@ -28,7 +28,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["8cbf508d3251f7f03b7e1122956b2eed086fabd39fcc90b7200492f8ea98cfbe", "examples/classroom-block.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was d21fd4a7). single rounding of room stamps (was d21fd4a7); net room stamps and basis note (was a04cf9ae); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 4cc89ece); RM9.45 round 4: half-up net rounding (was d0f08e52)
-  ["d954708f9d24a0053bfbf9c3820a8f15b34a568931d2e660f4b81d18a07abd7d", "examples/clinic.arch"],
+  // RM9.667: round deducted stamps once (was d954708f).
+  ["d08e83f0af3e42a7fd403af3939077d157a0d6822767ea0a315fbc30a419a136", "examples/clinic.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f2a2911f). RM9.299: fridge redrawn (was 6b2e3a77). net room stamps and basis note (was b2a6c7ac); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was ed3c8eae); CV11-examples (was 85fb5d78): example source edited (hob landings added)
   ["c9c47b92c9f33f0cac71946da64be8709e9684d3a4c0b0624d5487f7e59d6e82", "examples/corner-cafe.arch"],
@@ -44,10 +45,12 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["fb4520d3580e15ff2978d381ae37b06ecea9f8b427e0a81f4271d64752fbd846", "examples/furnished-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ac12265e). Net stamp precision (was 2b463f5b). single rounding of room stamps (was ac12265e); net room stamps and basis note (was 258681d9)
-  ["f6ec7d777293e1fb5faf9f9a2e2af0f4f093f36bebcc98c5f716ba71b2793d77", "examples/gallery-l.arch"],
+  // RM9.667: round deducted stamps once (was f6ec7d77).
+  ["43500879a86e5625d591741c314dea336b299fae2ee1da9be3be8028fcfef9e5", "examples/gallery-l.arch"],
 
   // RM9.299: dryer, fridge redrawn (was fe955cd9); RM9.299: the bicycle redrawn (was 5c54719f); RM9.133: balcony rail written out on its three free sides, none along the door (was 461d89c8); single rounding of room stamps (was 461d89c8); net room stamps and basis note (was 337e2800); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was 4ea6712e); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was addd7232); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 09f8bc99); SR7.73: lounger drawn along its length (was c3371f59); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 51d80d92); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 8b84dfbc); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 6d0ed42b); SR7.1 (was 8f9ac031; chains stand off the building, not the ground); SR7.37 (was 016d1381; label mask); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was f751c9de); CV11-examples (was 5d5e7b26): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was 2e7966b7)
-  ["d8d699bce800ad08e785b43c495740b702fa7dff4513e1b3dcea0a9a0083f5c7", "examples/garden-house.arch"],
+  // RM9.667: round deducted stamps once (was d8d699bc).
+  ["83160af0e697efae5f88e5c615a4f5a408cdba88dc8bd2fceb821ab31c00d4ab", "examples/garden-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f88ac0e8). RM9.438: example source edited (was 9a7d4fe4); RM9.299: fridge redrawn (was f50787f9). net room stamps and basis note (was a6a83806); CV13 (was 4b4d7b00): example source edited (chairs added); CV11-examples (was 55957d57): example source edited (hob landings added)
   ["2edee914869a3eadfb77257308192ce0f9ae513a59520a3f8081ff7e2edaf37f", "examples/garden-loft.arch"],
@@ -92,7 +95,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["6c09de8fba62488df8edab9a559587cc5224cddd142082e94410268ac7412c5c", "examples/parametric.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0073b923). RM9.299: fridge redrawn (was 2c87a225). single rounding of room stamps (was 2c87a225); net room stamps and basis note (was e26378b3); SR7.37 (was 3e8f017a; tag fill); CV11-examples (was de77b7b0): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was a8270a64)
-  ["0fdcf143937b1cb2a703f677842e46c1b324ac88ea2cba79c2b6466958ddc143", "examples/practice-office.arch"],
+  // RM9.667: round deducted stamps once (was 0fdcf143).
+  ["e74737333c257d241d3b4cedba7e927d405e434116ed16238f5eef4f4737d67b", "examples/practice-office.arch"],
 
   // RM9.299: fridge redrawn (was ffbacf13). net room stamps and basis note (was dd1ef77b); CV11-examples (was 438ead3b): example source edited (hob landings added)
   ["484a0bd74ef73529ec655d0d19036ff025a8f481d9ae8cd754cd68d2577ca895", "examples/relational.arch"],
@@ -107,7 +111,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["263188421ddea80325e226e48eff148943237baa75723d8a3b57f14736f124c5", "examples/studio.arch"],
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was be601957); RM9.299: fridge redrawn (was 8018826c); Net stamp precision (was 73415ca9). single rounding of room stamps (was 8018826c); net room stamps and basis note (was 8401b7ca); CV08 (was 7784e0a7): example source edited (sofa turned to face the room); CV11-examples (was c43011c1): example source edited (hob landings added)
-  ["83e0718dd30f6302f7a6b9f383a94e6cc44fcb54ca075b71b6e325b49deb1e95", "examples/terrace-row.arch"],
+  // RM9.667: round deducted stamps once (was 83e0718d).
+  ["dff6d35a1a64ba9c2a0058a765ce77127ea7b2833683d050bea319c709f19ac4", "examples/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 9958d0a5). net room stamps and basis note (was 69248516)
   ["2e80973fa324041d27623c1c47c493abe19d811f3bab2514c1790944be5bbc02", "examples/themed.arch"],

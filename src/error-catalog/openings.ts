@@ -7,6 +7,9 @@
 
 import { defineEntries, e, w } from "./entry.js";
 
+const cornerHint =
+  "A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.";
+
 export const OPENINGS_ENTRIES = defineEntries({
   E_ARC_DOORWAY_WIDTH: e(
     "The doorway is too wide for the curved wall.",
@@ -185,19 +188,19 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   W_DOOR_OFF_WALL: w(
     "Door does not lie on any wall.",
-    "A door's position is not within tolerance of any wall segment, so it has no host.",
+    `A door's position is not within tolerance of any wall segment, so it has no host. ${cornerHint}`,
     "Move the door onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.",
     "door at (9999,9999) width 900   # warning: not on a wall",
   ),
   W_WINDOW_OFF_WALL: w(
     "Window does not lie on any wall.",
-    "A window's position is not within tolerance of any wall segment, so it has no host.",
+    `A window's position is not within tolerance of any wall segment, so it has no host. ${cornerHint}`,
     "Move the window onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.",
     "window at (9999,9999) width 1200   # warning: not on a wall",
   ),
   W_OPENING_OFF_WALL: w(
     "Opening does not lie on any wall.",
-    "A cased opening's position is not within tolerance of any wall segment, so it has no host.",
+    `A cased opening's position is not within tolerance of any wall segment, so it has no host. ${cornerHint}`,
     "Move the opening onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.",
     "opening at (9999,9999) width 1000   # warning: not on a wall",
   ),

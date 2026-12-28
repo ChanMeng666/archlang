@@ -33,7 +33,8 @@ import { wallFaceProbes } from "../geometry.js";
 import { type Edge, type EdgeLoop, loopBBox } from "../geometry/band.js";
 import type { GridBox } from "../geometry/grid-index.js";
 import { crossPoints } from "../geometry/joinery.js";
-import { pointInPolygon } from "../geometry/polygon.js";
+import { pointInPolygon, polygonInsideTest } from "../geometry/polygon.js";
+import { roomExtent, roomRing } from "../geometry/room-ring.js";
 import type { RDoor, ResolvedPlan, ROpening, ROutdoor, RRoom } from "../ir.js";
 import { storeysOfIr } from "../ir/side-tables.js";
 import { boardedFlight, verticalsOf } from "../vertical.js";
@@ -43,12 +44,12 @@ import {
   type Curve,
   curvesOfLoop,
   MAX_NET_CURVES,
+  type NetAreaRoom,
   regionBoundary,
   roomRegion,
   type RoomRegion,
-  roomRegionSize,
 } from "./net-area.js";
-import { DEFAULT_TOL, pointInRoomBox, roomBox, roomRing } from "./rooms.js";
+import { DEFAULT_TOL, pointInRoomBox, roomBox, roomRing as boxRing } from "./rooms.js";
 import { type WallFaces, wallFaces } from "./wall-faces.js";
 
 /** A storey's shut courts. */
@@ -210,6 +211,23 @@ function edgesNear(
     kept: () => cut.reduce((n, l) => n + l.filter(near).length, 0),
     curves: () => loops.flatMap((l) => curvesOfLoop(l.filter(near))),
   };
+}
+
+/** What a room's {@link RoomRegion} will hold, counted without building a curve: how many `curves`, its
+ *  `insideCost` and its `box`, each exactly the region's own. */
+export function roomRegionSize(r: NetAreaRoom): { curves: number; insideCost: number; box: GridBox } {
+  const box = roomExtent(r);
+  if (r.circle) return { curves: 1, insideCost: 1, box };
+  if (r.edges) {
+    const curves = r.edges.reduce((n, e) => n + (e.t === "arc" || e.a.x !== e.b.x || e.a.y !== e.b.y ? 1 : 0), 0);
+    return { curves, insideCost: r.edges.length, box };
+  }
+  const ring = roomRing(r);
+  const curves = ring.reduce((n, p, i) => {
+    const q = ring[(i + 1) % ring.length]!;
+    return n + (p.x !== q.x || p.y !== q.y ? 1 : 0);
+  }, 0);
+  return { curves, insideCost: polygonInsideTest(ring, 0).maxEdgesPerQuery, box };
 }
 
 /** Each room's size, and its region, each made on the first question that needs it. */
@@ -461,7 +479,7 @@ function readStorey({ storeys, budget }: Building, i: number): StoreyRead | unde
 function payReach(ir: ResolvedPlan, wf: WallFaces, below: readonly ResolvedPlan[], budget: Budget): boolean {
   const doors = connectorsOf(ir);
   const boxes = roomsOf(ir).map(roomBox);
-  const corners = (b: ReturnType<typeof roomBox>): number => roomRing(b).length;
+  const corners = (b: ReturnType<typeof roomBox>): number => boxRing(b).length;
   const floor = boxes.reduce((n, b) => n + corners(b), 0);
   const surfaces = ir.elements.reduce((n, e) => n + (e.kind === "outdoor" ? outdoorRing(e as ROutdoor).length : 0), 0);
   const under = below.reduce((n, s) => {

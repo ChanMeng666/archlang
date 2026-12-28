@@ -8,9 +8,8 @@
  * (`doubleSpan`). The two `door`s stay two elements everywhere else: what is drawn, and
  * the rules about one leaf (its swing, its width), do not read this module.
  *
- * The pair is the one `isDoubleDoorPair` (`src/geometry/swing-overlap.ts`) names, read here off the
- * doors' positions along their run: that module is kept out of the compile path, which this one is
- * on (the caption counts the entrances). `test/door-leaf-pairs.test.ts` holds the two together.
+ * The pair is the one `isDoubleDoorPair` (`src/geometry/swing-pair.ts`) names, read here off the
+ * doors' positions along their run. `test/door-leaf-pairs.test.ts` holds the two readings together.
  */
 import type { Point } from "../ast.js";
 import type { AccessEdge } from "../analyze.js";

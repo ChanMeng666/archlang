@@ -156,6 +156,14 @@ for (const width of [2990, 2995, 2999, 3001, 3005, 3010]) {
   }
 }
 
+it("locates the wall and each parameter read in a CR-only file", () => {
+  const source = walled(follows).replaceAll("\n", "\r");
+  const result = edit(source, source, by(3005));
+  refused(result, "unreported-wall");
+  expect(result).toMatchObject({ wall: "w", line: 4 });
+  expect(result.reads?.map((r) => r.line)).toEqual([3, 4, 4]);
+});
+
 it("accepts a wall that follows by more than 10 mm, or that stays", () => {
   for (const [, source, via, wallReads] of followers) {
     for (const width of [2989, 3011]) {

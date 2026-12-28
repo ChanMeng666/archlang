@@ -120,7 +120,8 @@ const sortUnique = (ids: string[]): string[] => [...new Set(ids)].sort();
  * Derive, arithmetically, every way this requirement set contradicts itself. Returns `[]`
  * for a satisfiable set.
  *
- * **Capacity.** Room floor areas do not overlap (an overlap raises `W_ROOM_OVERLAP`), so the
+ * **Capacity.** With `sharedFloor` the total can be a union. Only a single room's
+ * minimum is then a safe lower bound. For distinct floors (the fidelity model), the
  * minima of concepts that no single room can satisfy together add. Fidelity scopes a concept
  * by a plain filter (a room may match several concepts, e.g. bathroom / wet-room / wc), so
  * concepts that {@link conceptsMayOverlap} are grouped and a group demands only its largest
@@ -150,14 +151,16 @@ const sortUnique = (ids: string[]): string[] => [...new Set(ids)].sort();
  * the corpus uses. A corpus entry whose declared conflicts this function cannot derive
  * fails the offline suite rather than being taken on trust.
  */
-export function proveInfeasible(requirements: readonly Requirement[]): InfeasibilityProof[] {
+export function proveInfeasible(requirements: readonly Requirement[], sharedFloor = false): InfeasibilityProof[] {
   const proofs: InfeasibilityProof[] = [];
   const areaFloors = requirements.filter((r) => r.kind === "room-area" && r.op === "at-least");
   const areaCeils = requirements.filter((r) => r.kind === "room-area" && r.op === "at-most");
   const counts = requirements.filter((r) => r.kind === "room-count");
   // The TIGHTEST stated total-area ceiling (ties: first in requirement order).
   let cap: Requirement | undefined;
+  let floor: Extract<Requirement, { kind: "room-area" }> | undefined;
   for (const r of requirements) {
+    if (sharedFloor && r.kind === "room-area" && r.op === "at-least" && (!floor || r.m2 > floor.m2)) floor = r;
     if (
       r.kind === "total-area" &&
       r.op === "at-most" &&
@@ -166,7 +169,18 @@ export function proveInfeasible(requirements: readonly Requirement[]): Infeasibi
       cap = r;
   }
 
-  if (cap !== undefined && cap.kind === "total-area") {
+  if (sharedFloor && cap?.kind === "total-area") {
+    // No count multiplier, even for repeated requirements of the same kind.
+    if (floor && exceeds(floor.m2, 1, cap.m2)) {
+      const term = { ids: [floor.id], concept: floor.concept, rooms: 1, m2: floor.m2 };
+      proofs.push({
+        rule: "capacity",
+        conflicts: sortUnique([floor.id, cap.id]),
+        reason: `one room alone demands ${floor.m2} m² of floor, above the stated ceiling of ${cap.m2} m²`,
+        demand: { terms: [term], m2: floor.m2, ceiling: { id: cap.id, m2: cap.m2 } },
+      });
+    }
+  } else if (cap !== undefined && cap.kind === "total-area") {
     // (a) Concept-scoped demand. Several at-least floors on ONE concept are met by the largest
     // (never summed), and concepts whose room sets can overlap (one room matching both, e.g.
     // bathroom / wet-room / wc) form a component in which a single room serves every concept,

@@ -26,7 +26,8 @@ export const LINING = digestTable("LINING", [
   ["e653ac593895454b1ca74f6f092c0c42bb03246c93cdbcc78c3c8cb2cfa8787b", "examples/classroom-block.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 22b3cccc)
-  ["a515bca8fc57db0588e71963ffc56cb1c8d649b580b84f7f3381cd4bf7d8a18b", "examples/clinic.arch"],
+  // RM9.667: round deducted stamps once (was a515bca8).
+  ["3d4e205a9684f954a0e65026a8cbb5de3b21cc0a4422b4701f0f9f25189d51ba", "examples/clinic.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7d1937ad). RM9.299: fridge redrawn (was dd8e14eb)
   ["02d868813aab589969ca5dc8e9bc33c33ef029a6f6ea0b0dc22c5611d86ed566", "examples/corner-cafe.arch"],
@@ -42,10 +43,12 @@ export const LINING = digestTable("LINING", [
   ["906c22fc8a5d389a3f21860c4526c98af7f5de75eb1cf672cab2438fc59dfd6d", "examples/furnished-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0fbfb78a)
-  ["027e021741dcb71eed525a479ff848a7b6c2473087b868679e75d21def66c956", "examples/gallery-l.arch"],
+  // RM9.667: round deducted stamps once (was 027e0217).
+  ["53bfd057e27bef9a58fd018582ba581c8a73532cdcc03036525811cf4eda9685", "examples/gallery-l.arch"],
 
   // RM9.299: dryer, fridge redrawn (was 99b22d07); RM9.299: the bicycle redrawn (was a8fffe66)
-  ["f3b6080d66c225aa5f1b51f5646ed717d467966d2d402b1854c3a22b64a363c6", "examples/garden-house.arch"],
+  // RM9.667: round deducted stamps once (was f3b6080d).
+  ["0c5e5c66d93cd26de2961fc873c9e881c287004bdcbde4958618415e5273db7b", "examples/garden-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8952df03). RM9.438: example source edited (was bbb8682a); RM9.299: fridge redrawn (was a9d0f332)
   ["39f7f3563a8651f51044f3379d8bd2e362b77e139f39c8c0481048124eef11e8", "examples/garden-loft.arch"],
@@ -87,7 +90,8 @@ export const LINING = digestTable("LINING", [
   ["fea07eb342057fe7f6bcd3cafe956617acf9881c69e2bb9847741614228ae9f1", "examples/parametric.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was eeee7d85). RM9.299: fridge redrawn (was 31b80a3b)
-  ["0acf7bf742438596a571c11f9d85888d9b5085905e00f24c61c9271375740264", "examples/practice-office.arch"],
+  // RM9.667: round deducted stamps once (was 0acf7bf7).
+  ["8575d036df2d4575602897842e32d2540aedbfe6766bf80d5f2c10cfe008b4d4", "examples/practice-office.arch"],
 
   // RM9.299: fridge redrawn (was a238cea9)
   ["a38cea5066ab7f5f94a558b29c824014a1733c79d703fbac8776b0fba8cd7f7c", "examples/relational.arch"],
@@ -102,7 +106,8 @@ export const LINING = digestTable("LINING", [
   ["801ad2e1649925be60fa04c8a80d3c028c4eaaa7d06cd2551726c9916d86d03f", "examples/studio.arch"],
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was c3ce52b7); RM9.299: fridge redrawn (was 40188b78)
-  ["d71f0b08a0d0756d089dcda5d26ab11511f2b8ac167907615a0de77217344839", "examples/terrace-row.arch"],
+  // RM9.667: round deducted stamps once (was d71f0b08).
+  ["7a4150c5a6f45d58f8385f2049a7f8c1cf9a1eea9aab0100a17d7344b22ffaa4", "examples/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 08dad9b0)
   ["db40e2889ad760277e0cd5af7446f1c66bb5a1ceb8c81b99e0cc9273c3ff359b", "examples/themed.arch"],
