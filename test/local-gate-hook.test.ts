@@ -303,6 +303,38 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(verdict("echo C:\\x\\\nnpm test", here, here, 0, "cmd")).toBe("npm test");
   });
 
+  it("ignores quotes and command text in PowerShell block comments before joining continued commands", () => {
+    const read = (text: string) => verdict(text, here, here, 0, "PowerShell");
+    for (const comment of ["<# it's done #>", '<# " #>', "<# '\n@\"\n' #>", "<# npm test #>"]) {
+      expect(read(`${comment}\r\nnpm run \`\r\n check`), comment).toBe("npm run check");
+      expect(read(`${comment} npm run che\`\nck:quick`), comment).toBeNull();
+    }
+    expect(read("npm <# it's fine #> test")).toBe("npm test");
+    expect(read("<# #allow-local-heavy #> npm test")).toBe("npm test");
+    for (const unclear of [
+      "<# it's open\nnp`\nm test",
+      "<# npm test",
+      "Write-Output a<#; npm test; #>",
+      "<# outer <# inner #> ' #> npm run `\n check",
+    ])
+      expect(read(unclear), unclear).toBe("ambiguous or unterminated PowerShell block comment");
+    expect(read("Write-Output '<#'")).toBeNull();
+    expect(read("Write-Output `<#; np`\nm test; Write-Output '#>'")).toBe("npm test");
+    expect(read("pwsh -c '<# #allow-local-heavy #> npm test'")).toBe("npm test");
+    expect(read("<# it's done #> npm test #allow-local-heavy release gate")).toBeNull();
+    expect(read("Write-Output '<#'; np`\nm test; Write-Output '#>'")).toBe("npm test");
+    expect(read('Write-Output "<# npm test #>"')).toBeNull();
+    expect(verdict('pwsh -c "<# it\'s done #> np`\nm test"', here, here, 0, "Bash")).toBe("npm test");
+  });
+
+  it("keeps block delimiters inside a here-string as data and reads a nested script in its own shell", () => {
+    const data = "$msg = @'\n<# it's open\n@\"\nnpm test\n\"@\n'@\n";
+    expect(verdict(`${data}npm run check:quick`, here, here, 0, "PowerShell")).toBeNull();
+    expect(verdict(`${data}npm run che\`\nck`, here, here, 0, "PowerShell")).toBe("npm run check");
+    const script = "iex @'\n$x = @\"\n<#\n\"@\n<# it's done #> np`\nm test\n'@";
+    expect(verdict(script, here, here, 0, "PowerShell")).toBe("npm test");
+  });
+
   it("resumes joining after a PowerShell here-string containing an unmatched quote", () => {
     for (const q of ["'", '"']) {
       const command = `$text = @${q}\r\nit's done\r\n${q}@\r\nnpm run \`\r\n check`;
@@ -584,6 +616,7 @@ describe(".claude/hooks/local-gate.mjs RULES", () => {
     it("reads continued update flags even with the heavy-suite exception", () => {
       expect(ruleOf("Bash", "npx vitest --up\\\ndate -t x #allow-local-heavy test")).toBe("filtered-update");
       expect(ruleOf("PowerShell", "npx vite`\r\nst -u -t x")).toBe("filtered-update");
+      expect(ruleOf("PowerShell", "<# it's done #> npx vite`\nst -u -t x")).toBe("filtered-update");
     }, 5_000);
 
     it("refuses a filtered -u, and -u on fixture-byte-identity, even under #allow-local-heavy", () => {

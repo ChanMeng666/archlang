@@ -14,8 +14,9 @@
  *      `main` is not red; waits for its checks; merges that exact head with a merge commit;
  *   2. waits for the merge commit's `ci.yml` push run and tags the commit the moment it is green;
  *   3. waits for `release.yml` and `publish-openvsx.yml` on the tag (their guards re-check everything);
- *   4. publishes the ClawHub skill from the tag, downloads the OpenAI plugin ZIP `release.yml` built, and
- *      reads every channel back: npm, GitHub Release, MCP registry, Marketplace, Open VSX, jsDelivr.
+ *   4. reads every channel back (npm, GitHub Release, MCP registry, Marketplace, Open VSX, jsDelivr),
+ *      checks approval again before publishing the ClawHub skill, and downloads the OpenAI plugin ZIP.
+ *      A withdrawal after tagging leaves the read-back and instructions available on a rerun too.
  * Every step first looks at whether it is already done, so after a failure run the same command again
  * (rerun a failed workflow's jobs first, as it prints). It never re-tags, force-pushes or publishes to npm
  * itself. Exit 1 on the first refusal, or when a channel does not show the release or a step was left.
@@ -68,7 +69,7 @@ export function ownersYes(body, version) {
 /** REST supplies updated_at, while the train treats an edited withdrawal as
  * newer than any creation time. A collaborator may hold a release but cannot
  * supply the owner's approval or cancel a hold by approving it. */
-function reviewRefusal(comments, sha) {
+function reviewRefusal(comments, sha, pr) {
   const decisions = comments
     .filter((c) => c.author_association === "OWNER" || !/^reviewed /.test(c.body ?? ""))
     .map((c) => ({
@@ -77,21 +78,25 @@ function reviewRefusal(comments, sha) {
       includesCreatedEdit: !!c.updated_at && c.updated_at !== c.created_at,
       body: c.body,
     }));
-  const hold = withdrawalRefusal(decisions, sha, "the release head");
-  if (hold) return hold;
+  const hold = withdrawalRefusal(decisions, sha, "the release head", { kind: "release", pr });
+  if (hold) return { message: hold, withdrawn: true };
   // Check the exact owner line with the train's own parser. Withdrawals
   // above already considered the entire thread, including other heads.
   const approved = decisions.some((c) => c.authorAssociation === "OWNER" && approvedAt([c], sha));
-  return approved ? null : `no owner comment starts with "reviewed ${sha}"`;
+  return approved ? null : { message: `no owner comment starts with "reviewed ${sha}"`, withdrawn: false };
 }
 
 function recheckReview(pr, sha, io) {
-  const refusal = reviewRefusal(commentsOf(pr, io), sha);
-  if (refusal) throw new Error(`PR #${pr} may not ship: ${refusal}`);
+  const refusal = reviewRefusal(commentsOf(pr, io), sha, pr);
+  if (refusal) throw new Error(`PR #${pr} may not ship: ${refusal.message}`);
 }
 
 /** Why this PR may not ship, one line each; empty when it may. `pr` is a REST pull, `comments` its issue comments. */
-export function prRefusals(pr, comments, { sha, yes }) {
+export function prRefusals(pr, comments, args) {
+  return checkPr(pr, comments, args).why;
+}
+
+function checkPr(pr, comments, { sha, yes, pr: number }) {
   const why = [];
   if (!pr.merged && pr.state !== "open") why.push("the PR is closed without a merge");
   if (pr.draft) why.push("the PR is a draft");
@@ -102,9 +107,9 @@ export function prRefusals(pr, comments, { sha, yes }) {
   const version = /(\d+\.\d+\.\d+)$/.exec(pr.head?.ref ?? "")?.[1];
   if (version && ownersYes(pr.body, version) !== yes)
     why.push(`its body has no line \`Owner's yes for ${version}: "<the owner's words, as given to --yes>"\``);
-  const refusal = reviewRefusal(comments, sha);
-  if (refusal) why.push(refusal);
-  return why;
+  const refusal = reviewRefusal(comments, sha, number ?? pr.number);
+  if (refusal) why.push(refusal.message);
+  return { why, hold: refusal?.withdrawn ? refusal.message : null };
 }
 
 /** The verdict on workflow runs of one commit: the newest run of `path`, as `green`, `red` or `waiting`. */
@@ -131,6 +136,12 @@ function gh(args, input) {
 /** What the steps reach outside this file; a test passes its own. */
 const IO = {
   gh,
+  waitRun,
+  verify,
+  clawhub,
+  stageSkill,
+  openaiZip,
+  report: (line) => console.log(line),
   sleep: (ms) => sleep(ms),
   npmLatest: async () => (await npmDoc("@chanmeng666/archlang"))["dist-tags"].latest,
   mainState: () => readMainState(REPO, { timeoutMs: 20_000 }),
@@ -191,14 +202,20 @@ export async function waitRun(sha, path, minutes, io = IO) {
 
 export async function merge({ pr, sha, yes }, io = IO) {
   const pull = api(`repos/${REPO}/pulls/${pr}`, io);
-  const why = prRefusals(pull, commentsOf(pr, io), { sha, yes });
-  if (why.length > 0) throw new Error(`PR #${pr} may not ship:\n  - ${why.join("\n  - ")}`);
+  const { why, hold } = checkPr(pull, commentsOf(pr, io), { pr, sha, yes });
+  // A withdrawal alone may leave read-only work on an already tagged merge.
+  // No other refusal qualifies. The exact tag must point to this merge commit.
+  const refused = () => new Error(`PR #${pr} may not ship:\n  - ${why.join("\n  - ")}`);
+  const canResume = why.length === 1 && hold && pull.merged === true && SHA.test(pull.merge_commit_sha);
+  if (why.length > 0 && !canResume) throw refused();
   const version = JSON.parse(fileAt("package.json", sha, io)).version;
   if (!pull.head.ref.endsWith(version)) throw new Error(`branch ${pull.head.ref} but package.json says ${version}`);
+  if (hold && tagCommit(tagName(version), io) !== pull.merge_commit_sha) throw refused();
   const onNpm = await io.npmLatest();
   if (later(onNpm, version)) throw new Error(`npm already has the later ${onNpm}; ${version} is not released any more`);
   if (pull.merged) {
     say(`#${pr} is already merged as ${pull.merge_commit_sha}`);
+    if (hold) return { version, commit: pull.merge_commit_sha, hold };
     return { version, commit: pull.merge_commit_sha };
   }
   if (!later(version, onNpm)) throw new Error(`${version} is not later than npm's ${onNpm}`);
@@ -269,21 +286,50 @@ async function npmDoc(name) {
 }
 
 /** `clawhub` from PATH (a `.cmd` on Windows, hence the shell; every argument is ours). */
-const clawhub = (args) =>
-  spawnSync(["clawhub", ...args].join(" "), { encoding: "utf8", shell: true, timeout: 120_000 });
+function clawhub(args) {
+  return spawnSync(["clawhub", ...args].join(" "), { encoding: "utf8", shell: true, timeout: 120_000 });
+}
 
-/** ClawHub's skill at the core's version, from the tag's file: `{ ok, note }`. */
-function publishSkill(tag, version) {
-  if (clawhub(["--help"]).status !== 0)
-    return { ok: false, note: "ClawHub: no `clawhub` here; npm i -g clawhub, then run this command again" };
-  if (clawhub(["whoami"]).status !== 0)
-    return { ok: false, note: "ClawHub: not logged in; `clawhub login` is the owner's, then run this command again" };
-  if (`${clawhub(["inspect", "archlang"]).stdout}`.includes(version))
-    return { ok: true, note: `ClawHub: ${version} is live` };
+function stageSkill(tag) {
   const dir = join(mkdtempSync(join(tmpdir(), "archlang-skill-")), "archlang");
   mkdirSync(dir);
   writeFileSync(join(dir, "SKILL.md"), fileAt("skills/archlang/SKILL.md", tag));
-  const r = clawhub(["skill", "publish", `"${dir}"`, "--slug", "archlang", "--name", "ArchLang", "--version", version]);
+  return dir;
+}
+
+const SKILL_HELD = {
+  ok: false,
+  note: "ClawHub publication skipped. Re-run after approval to check or publish the skill.",
+};
+
+/** Read ClawHub even on a held resume. Stage the tag's file before the final review read. */
+function prepareSkill(tag, version, hold, io) {
+  if (io.clawhub(["--help"]).status !== 0)
+    return { ok: false, note: "ClawHub: no `clawhub` here; npm i -g clawhub, then run this command again" };
+  if (io.clawhub(["whoami"]).status !== 0)
+    return { ok: false, note: "ClawHub: not logged in; `clawhub login` is the owner's, then run this command again" };
+  if (`${io.clawhub(["inspect", "archlang"]).stdout}`.includes(version))
+    return { ok: true, note: `ClawHub: ${version} is live` };
+  if (hold) return SKILL_HELD;
+  try {
+    return { dir: io.stageSkill(tag) };
+  } catch (error) {
+    return { ok: false, note: `ClawHub: could not stage the skill from ${tag} (${error.message})` };
+  }
+}
+
+function publishSkill(dir, version, io) {
+  const r = io.clawhub([
+    "skill",
+    "publish",
+    `"${dir}"`,
+    "--slug",
+    "archlang",
+    "--name",
+    "ArchLang",
+    "--version",
+    version,
+  ]);
   const said = (r.stderr || r.stdout || "").trim().split("\n").pop();
   // A second run while ClawHub still scans the first upload: the version is there but not shown yet.
   if (r.status === 0 || /already (exists|published)/i.test(said))
@@ -357,27 +403,43 @@ function openaiZip(commit, version, out) {
 }
 const tagName = (version) => `v${version}`;
 
-async function main(argv) {
+/** A comment read after tagging may fail. Keep the hold and finish the read-only steps. */
+function skillHold({ pr, sha }, io) {
+  try {
+    return reviewRefusal(commentsOf(pr, io), sha, pr)?.message;
+  } catch {
+    return `Could not verify approval of ${sha} on release PR #${pr}`;
+  }
+}
+
+export async function main(argv, io = IO) {
   const args = parseArgs(argv);
-  const { version, commit } = await merge(args);
+  const { version, commit, hold } = await merge(args, io);
   const tag = tagName(version);
-  await waitRun(commit, "ci.yml", 40);
-  tagRelease(tag, commit, IO, args);
+  await io.waitRun(commit, "ci.yml", 40);
+  if (!hold) tagRelease(tag, commit, io, args);
   // Both start from the tag's push. The Marketplace run does not wait for npm, and neither waits for ClawHub.
   const results = await Promise.allSettled([
-    waitRun(commit, "release.yml", 60),
-    waitRun(commit, "publish-openvsx.yml", 30),
+    io.waitRun(commit, "release.yml", 60),
+    io.waitRun(commit, "publish-openvsx.yml", 30),
   ]);
   const failed = results.filter((r) => r.status === "rejected").map((r) => r.reason.message);
   if (failed.length > 0) throw new Error(failed.join("\n"));
-  const all = await verify(tag, version);
-  const notes = [publishSkill(tag, version), openaiZip(commit, version, args.out)];
-  console.log(
-    `\n${tag}: https://github.com/${REPO}/releases/tag/${tag}\n${notes.map((n) => `- ${n.note}`).join("\n")}`,
-  );
-  console.log(
+  const all = await io.verify(tag, version);
+  // The tag has already started the registry workflows. Only the separate
+  // ClawHub publication can still be stopped. A held resume stays read-only.
+  let skill = prepareSkill(tag, version, hold, io);
+  const blocked = hold ?? skillHold(args, io);
+  if (skill.dir) skill = blocked ? SKILL_HELD : publishSkill(skill.dir, version, io);
+  const notes = [skill, io.openaiZip(commit, version, args.out)];
+  io.report(`\n${tag}: https://github.com/${REPO}/releases/tag/${tag}\n${notes.map((n) => `- ${n.note}`).join("\n")}`);
+  io.report(
     "- Then: read inside the published .vsix, and draw https://archlang.uk/arch-plan-demo.html after the Deploy run.",
   );
+  if (blocked) {
+    io.report(`- Review hold after tagging: ${blocked}. The tag and its registry workflows are unaffected.`);
+    throw new Error(`${tag} already exists. No new ClawHub publication was made. See the review hold above.`);
+  }
   if (!all || notes.some((n) => !n.ok)) throw new Error("a channel or step above is not done");
 }
 

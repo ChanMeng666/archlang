@@ -183,17 +183,28 @@ function dropHereStrings(command) {
 
 /** An escaped newline vanishes, including in the middle of a word. Do this
  * before the cheap prefilters and the launcher split, so they see the same
- * command. Leave escaped escapes, single-quoted data and comments alone.
- * A launcher passes its quoted script through this again as a command. */
+ * command. Replace PowerShell block comments with whitespace in the same
+ * pass, so their quotes cannot affect this scan or any later reader.
+ * Null means the boundary is unclear. A launcher reads its script afresh. */
 function joinLines(text, shell) {
-  if (!/[\\`]\r?\n/.test(text)) return text;
+  const blocks = shell === "PowerShell" && text.includes("<#");
+  if (!blocks && !/[\\`]\r?\n/.test(text)) return text;
   let from = 0;
   let out = "";
   let quote = "";
   const hereStringEnd = hereStrings(text);
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (!quote && c === "@" && shell !== "Bash") {
+    if (blocks && !quote && c === "<" && text[i + 1] === "#") {
+      // In a bare argument '<' can be literal. Never hide a command by
+      // guessing where an embedded or nested comment starts or ends.
+      if (i !== from && !/[\s;&|(){}]/.test(text[i - 1])) return null;
+      const end = text.indexOf("#>", i + 2);
+      if (end < 0 || text.slice(i + 2, end).includes("<#")) return null;
+      out += text.slice(from, i) + " ";
+      i = end + 1;
+      from = i + 1;
+    } else if (!quote && c === "@" && shell !== "Bash") {
       const end = hereStringEnd(i);
       if (end >= 0) i = end - 1;
     } else if (!quote && c === "$" && text[i + 1] === "'" && shell === "Bash") {
@@ -208,7 +219,7 @@ function joinLines(text, shell) {
         out += text.slice(from, i);
         i = end;
         from = end + 1;
-      } else if (c === text[i + 1] || /["']/.test(text[i + 1])) i++;
+      } else if (c === text[i + 1] || /["']/.test(text[i + 1]) || (blocks && text[i + 1] === "<")) i++;
     } else if (!quote && (c === "'" || c === '"')) quote = c;
     else if (!quote && c === "#" && (!i || /[\s;&|()]/.test(text[i - 1]))) {
       const end = text.indexOf("\n", i);
@@ -367,7 +378,7 @@ const quotedTexts = (words) => words.filter((w) => w.quoted).map((w) => w.text);
  * (`-Message 'ran npm test'`).
  */
 function startsHeavy(text) {
-  return lineReadings(text).some(startsHeavyCommand);
+  return lineReadings(text).some((line) => line === null || startsHeavyCommand(line));
 }
 
 function startsHeavyCommand(text) {
@@ -535,9 +546,11 @@ export function launched(command) {
 // another command, so never discard that reading when the shell is unknown.
 function lineReadings(text, shell) {
   if (SHELLS.includes(shell)) return [joinLines(text, shell)];
-  if (!/[\\`]\r?\n/.test(text)) return [text];
+  if (!text.includes("<#") && !/[\\`]\r?\n/.test(text)) return [text];
   return [...new Set([text, joinLines(text, "Bash"), joinLines(text, "PowerShell")])];
 }
+
+const UNCLEAR_BLOCK = "ambiguous or unterminated PowerShell block comment";
 
 /**
  * The heavy suite `command` runs in this repository (its `HEAVY` label), or null. A command that
@@ -547,8 +560,12 @@ function lineReadings(text, shell) {
  * executor briefs alone (a blocked call is never routed through a wrapper).
  */
 export function verdict(raw, cwd, hookRepo, depth = 0, shell) {
-  if (!raw || raw.includes("#allow-local-heavy")) return null;
+  if (!raw) return null;
+  const allow = "#allow-local-heavy";
   for (const command of lineReadings(raw, shell)) {
+    if (command === null) return UNCLEAR_BLOCK;
+    // A block in a quoted child script belongs to that child. Its text cannot exempt the parent.
+    if (raw.includes(allow) && (raw.includes("<#") ? bareOf(command) : command).includes(allow)) continue;
     const hit = commandVerdict(command, cwd, hookRepo, depth);
     if (hit) return hit;
   }
@@ -1061,6 +1078,12 @@ async function main() {
   );
   // No heavy call: the red-main gate (`red-main-gate.mjs`) reads the same input in this process.
   if (!reason) process.exit(await redMainExit(input, hookRepo));
+  if (reason === UNCLEAR_BLOCK) {
+    process.stderr.write(
+      `Blocked by .claude/hooks/local-gate.mjs: ${reason}. Start <# on its own, avoid nesting and close with #>.\n`,
+    );
+    process.exit(2);
+  }
   process.stderr.write(
     `Blocked by .claude/hooks/local-gate.mjs: ${reason} is CI's job, not a local gate.\n` +
       "Run `npm run check:quick` (+ `npm run docs:build` for docs), push, and read the PR's CI.\n" +
