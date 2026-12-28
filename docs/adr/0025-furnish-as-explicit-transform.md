@@ -8,8 +8,7 @@
   an explicit command that returns new source and a change log),
   [ADR 0024](0024-finish-as-explicit-transform.md) (`finish` and its stages)
 - **Amended (owner ruling, 2026-12-11):** decision 5, a kitchen's wall run beside walls that have
-  no id. Accepted, not built yet: until the stage implements it, `finish` behaves as decision 5's
-  own text says.
+  no id. Implemented 2026-12-27.
 - **Scope:** the `furnish` stage of `finish()` / `arch finish`. No language syntax, no change to
   `compile()`, `describe()` or `lint()`, no new fixture category and no new symbol.
 
@@ -81,7 +80,7 @@ the stove, on the same wall, and the sink is placed only where the stove can fol
 a run. When a use's required pieces cannot be placed together, that use is left out whole and
 reported; its pieces are never scattered round the other uses.
 
-> *Amended 2026-12-11 (owner ruling). Accepted; not built yet.* Under
+> *Amended 2026-12-11 (owner ruling). Implemented 2026-12-27.* Under
 > `walls from rooms`, the recommended way to write a plan, no derived wall has an id, so the
 > paragraph above gives no kitchen a run there: a room whose only use is a kitchen is left empty,
 > and a room with several uses (`uses kitchen living`) gets its other pieces with the kitchen left
