@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Intent checks leave a surplus hall free when other rooms can meet the brief. Repeated requirements use distinct rooms. Room counts, centreline area, window and fixture checks take priority over net area. Reachability counts rooms across all storeys. Overlapping rooms can meet a total area cap through their shared floor. An unresolved total earns no credit.
+- Intent checks use each requirement’s assigned rooms for its net area evidence. Reachability counts rooms across all storeys. Overlapping rooms can meet a total area cap through their shared floor. An unresolved total earns no credit.
 - Intent checks compare centreline sizes before display rounding and ignore floating-point noise from expressions and room placement. Straight room outlines round exact half mm² ties up. A printed net area within 0.005 m² of a minimum is uncertain. A maximum met on centrelines also holds net (RM9.671).
 
 ## [1.81.1] - 2026-12-28

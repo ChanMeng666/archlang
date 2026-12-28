@@ -21,48 +21,37 @@ const judge = (src: string, intent: Intent) => {
   return { result, scope: intentScope(src, intent, result), codes: result.violations.map((v) => v.code) };
 };
 
-it("2. a hall required by label, id or use cannot excuse an extra bedroom", () => {
-  const hall = `${room("2000x4000")} label "过厅" uses hall`;
-  const bedroom = "room id=b right-of a size 3000x4000 uses bedroom";
-  const extraHall = 'room id=c right-of a size 2000x4000 label "过厅" uses hall';
-  for (const concept of ["过厅", "a", "hall"]) {
-    const brief = { rooms: 1, roomsInclude: [{ concept }] };
-    expect(judge(plan(hall, bedroom), brief).codes).toEqual(["E_INTENT_ROOM_COUNT"]);
-    expect(judge(plan(hall), brief).codes).toEqual([]);
-    // Only one hall is needed. The other can account for the surplus.
-    expect(judge(plan(hall, extraHall), brief).codes).toEqual([]);
-  }
-  expect(judge(plan(hall, bedroom), { rooms: 1, roomsInclude: [{ concept: "bedroom" }] }).codes).toEqual([]);
-});
+it("reports each assigned bedroom and its own window count even when a window is missing", () => {
+  const rooms = [
+    'room id=a at (0,0) size 3000x4000 label "Bedroom"',
+    'room id=b right-of a size 3000x4000 label "Bedroom"',
+    'room id=c right-of b size 3000x4000 label "Bedroom"',
+    walls,
+  ];
+  const entry = { concept: "bedroom", windows: { min: 1 } };
+  const brief = { roomsInclude: [entry, entry, entry] };
+  const found = [true, 'label: concept "bedroom" ok (found 1)'];
+  const lit = [true, 'windows: concept "bedroom" ok (found 1)'];
+  const dark = [false, 'windows: only 0 window(s) in room(s) matching "bedroom" (needed 1)'];
+  const actual = expr.withStepMeter;
+  for (const windows of [["window on a.top at center width 1000", "window on b.top at center width 1000"], []]) {
+    const src = plan(...rooms, ...windows);
+    const expected = windows.length ? [found, lit, found, lit, found, dark] : [found, dark, found, dark, found, dark];
+    const { result } = judge(src, brief);
+    expect(result.assertions.map((a) => [a.pass, a.detail])).toEqual(expected);
+    expect(result.subscores.labels).toBe(windows.length ? 5 / 6 : 0.5);
 
-it("2. reserve a spare hall whenever a full assignment can leave one free", () => {
-  const hall = 'room id=h at (0,0) size 3000x4000 label "Living hall"';
-  const living = 'room id=l at (3000,0) size 3000x4000 label "Living room"';
-  const bed = 'room id=b at (6000,0) size 3000x4000 label "Bedroom"';
-  const roomsInclude = [{ concept: "living-room" }, { concept: "bedroom" }];
-  for (const order of [
-    [hall, living, bed],
-    [living, hall, bed],
-  ]) {
-    const spare = judge(plan(...order), { rooms: 2, roomsInclude });
-    expect(spare.codes).toEqual([]);
-    expect(spare.scope.holds).toBe(true);
-  }
-  // A room held aside as surplus cannot also prove an area requirement.
-  const needsLargeLiving = [{ concept: "living-room", areaM2: { min: 13, source } }, { concept: "bedroom" }];
-  const largeHall = hall.replace("3000x4000", "3000x5000");
-  const largeLiving = living.replace("3000x4000", "3000x5000");
-  const conflict = judge(plan(largeHall, living, bed), { rooms: 2, roomsInclude: needsLargeLiving });
-  expect(conflict.scope.holds).toBe(false);
-  expect(conflict.codes).toEqual(["E_INTENT_ROOM_COUNT"]);
-  expect(judge(plan(largeHall, largeLiving, bed), { rooms: 2, roomsInclude: needsLargeLiving }).scope.holds).toBe(true);
-  // The only spare is obtained by moving living to l, then bedroom to b.
-  const shared = living.replace("Living room", "Living bedroom");
-  for (const entries of [roomsInclude, [...roomsInclude].reverse()]) {
-    expect(judge(plan(hall, shared, bed), { rooms: 2, roomsInclude: entries }).codes).toEqual([]);
-    expect(
-      judge(plan(hall, shared, bed.replace("Bedroom", "Kitchen")), { rooms: 2, roomsInclude: entries }).codes,
-    ).toEqual(["E_INTENT_ROOM_COUNT"]);
+    // A partly spent meter leaves enough work for a single matching and its checks.
+    const summary = describe(src);
+    const meter = vi
+      .spyOn(expr, "withStepMeter")
+      .mockImplementationOnce((used, fn, advice) => actual(expr.MAX_EVAL_STEPS - 600 + used, fn, advice));
+    try {
+      const checks = checkPredicates(compileIntent(brief), summary);
+      expect(checks.map((a) => [a.pass, a.detail])).toEqual(expected);
+    } finally {
+      meter.mockRestore();
+    }
   }
 });
 
@@ -97,39 +86,6 @@ it("3. the same two distinct bedrooms answer the centreline and net questions", 
     [{ room: "a", net_m2: 10.64, verdict: "outside" }],
     [{ room: "a", net_m2: 12.54, verdict: "within" }],
   ]);
-});
-
-it("3. allocate the room that meets the area band in either requirement order", () => {
-  const a = 'room id=a at (0,0) size 3000x4000 label "卧室"';
-  const b = 'room id=b at (3000,0) size 3500x4000 label "卧室"';
-  const plain = { concept: "卧室" };
-  const large = { ...plain, areaM2: { min: 12, source } };
-  for (const src of [plan(a, b, walls), plan(b, a, walls)]) {
-    for (const roomsInclude of [
-      [large, plain],
-      [plain, large],
-    ]) {
-      const { result, scope } = judge(src, { roomsInclude });
-      expect(result.satisfied).toBe(3);
-      expect(scope.holds).toBe(true);
-      expect(scope.bases[0]!.net).toEqual([{ room: "b", net_m2: 12.73, verdict: "within" }]);
-    }
-    const small = { ...plain, areaM2: { max: 12, source } };
-    for (const roomsInclude of [
-      [large, small],
-      [small, large],
-    ]) {
-      const { scope } = judge(src, { roomsInclude });
-      expect(scope.holds).toBe(true);
-      expect(scope.bases.map((v) => v.net![0]!.room)).toEqual(roomsInclude.map((e) => (e === large ? "b" : "a")));
-    }
-    // No room clears this minimum net. The centreline band still has a witness.
-    const tight = { ...plain, areaM2: { min: 14, source } };
-    const miss = judge(src, { roomsInclude: [tight, plain] });
-    expect(miss.result.satisfied).toBe(3);
-    expect(miss.scope.holds).toBe(false);
-    expect(miss.scope.bases[0]!.net).toEqual([{ room: "b", net_m2: 12.73, verdict: "outside" }]);
-  }
 });
 
 it("6. an entrance on either level serves the building, with a live stair", () => {
@@ -297,91 +253,6 @@ it("14. a centreline ceiling met exactly also holds net", () => {
   expect(ceiling(plan(room("3001.5x4000")), 12.006)).toEqual(["within", true]);
 });
 
-const bedA = 'room id=a at (0,0) size 3000x4000 label "Bedroom"';
-const bedB = 'room id=b at (3000,0) size 3500x4000 label "Bedroom"';
-const bedroom = { concept: "bedroom" };
-const bedGate = { fixtures: [{ category: "bed", min: 1 }] };
-const windowGate = { windows: { min: 1 } };
-const windowA = "window on a.top at center width 1000";
-const pieceA = "furniture bed at (400,400) size 1200x2000 in a";
-
-it("keeps main's passing bedroom gates before considering the net area", () => {
-  // Both centreline areas pass. Only a has the requested opening or piece.
-  for (const [item, gate] of [
-    [windowA, windowGate],
-    [pieceA, bedGate],
-  ] as const) {
-    const need = { ...bedroom, areaM2: { min: 12, source }, ...gate };
-    for (const roomsInclude of [
-      [need, bedroom],
-      [bedroom, need],
-    ]) {
-      const { result, scope } = judge(plan(bedA, bedB, walls, item), { roomsInclude });
-      expect([result.ok, result.satisfied, result.total, scope.holds]).toEqual([true, 4, 4, false]);
-      expect(scope.bases[0]!.net).toEqual([{ room: "a", net_m2: 10.83, verdict: "outside" }]);
-    }
-  }
-  const both = { ...bedroom, ...bedGate, ...windowGate, areaM2: { min: 13, source } };
-  const miss = judge(plan(bedB, bedA, walls, windowA, pieceA), { roomsInclude: [both, bedroom] });
-  expect(miss.codes).toEqual(["E_INTENT_ROOM_AREA"]);
-  expect(miss.result.satisfied).toBe(4);
-});
-
-it("keeps main's passing window and wardrobe gates when reserving one of two halls", () => {
-  const h1 = 'room id=h1 at (0,0) size 3000x4000 label "Hall"';
-  const h2 = 'room id=h2 at (3000,0) size 3000x4000 label "Hall"';
-  for (const [item, gate] of [
-    ["window on h2.top at center width 1000", windowGate],
-    ["furniture wardrobe at (3400,400) size 600x1800 in h2", { fixtures: [{ category: "wardrobe", min: 1 }] }],
-  ] as const) {
-    const requirement = "windows" in gate ? gate : { fixtures: [...gate.fixtures] };
-    const brief = { rooms: 1, roomsInclude: [{ concept: "hall", ...requirement }] };
-    for (const order of [
-      [h1, h2],
-      [h2, h1],
-    ]) {
-      const { result, scope } = judge(plan(...order, walls, item), brief);
-      expect([result.ok, result.satisfied, result.total, scope.holds]).toEqual([true, 3, 3, true]);
-    }
-  }
-});
-
-it("preserves main's complete claims when a window and a bed serve different rooms of a group", () => {
-  const third = 'room id=c at (6500,0) size 4000x4000 label "Bedroom"';
-  const group = { ...bedroom, count: { min: 2 }, areaM2: { min: 12, source }, ...windowGate, ...bedGate };
-  const bed = "furniture bed at (3400,400) size 1200x2000 in b";
-  // Main passes the first ordering. The group has to keep a and b even
-  // though switching to b and c would improve its net reading.
-  for (const order of [
-    [bedA, bedB, third],
-    [third, bedB, bedA],
-  ]) {
-    for (const roomsInclude of [
-      [group, bedroom],
-      [bedroom, group],
-    ]) {
-      const { result, scope } = judge(plan(...order, walls, windowA, bed), { roomsInclude });
-      expect([result.ok, result.satisfied, result.total, scope.holds]).toEqual([true, 5, 5, false]);
-      expect(scope.bases[0]!.net!.map((v) => v.room).sort()).toEqual(["a", "b"]);
-    }
-  }
-});
-
-it("does not pool the spare hall's window with the required hall's furniture", () => {
-  const src = plan(
-    'room id=h1 at (0,0) size 3000x4000 label "Hall"',
-    'room id=h2 at (3000,0) size 3000x4000 label "Hall"',
-    walls,
-    "window on h2.top at center width 1000",
-    "furniture wardrobe at (400,400) size 600x1800 in h1",
-  );
-  const { result, scope } = judge(src, {
-    rooms: 1,
-    roomsInclude: [{ concept: "hall", ...windowGate, fixtures: [{ category: "wardrobe", min: 1 }] }],
-  });
-  expect([result.ok, result.satisfied, result.total, scope.holds]).toEqual([false, 3, 4, false]);
-});
-
 function randomInt(seed: number) {
   let state = seed;
   return (n: number) => {
@@ -389,73 +260,6 @@ function randomInt(seed: number) {
     return Math.floor((state / 2 ** 32) * n);
   };
 }
-
-it("ranks complete assignments by gates then net bands against a small permutation oracle", () => {
-  const pick = randomInt(67102);
-  // Three adjacent rooms. End rooms lose 150 mm across, the middle one 100.
-  const areas = [12, 14, 16];
-  const net = [10.83, 12.92, 14.63];
-  const x = [0, 3000, 6500];
-  const orders = [
-    [0, 1, 2],
-    [0, 2, 1],
-    [1, 0, 2],
-    [1, 2, 0],
-    [2, 0, 1],
-    [2, 1, 0],
-  ];
-  let checked = 0;
-  for (let i = 0; i < 12; i++) {
-    const hall = i % 2 === 0;
-    const concept = hall ? "hall" : "bedroom";
-    const n = hall ? 2 : 3;
-    const windows = pick(8);
-    const beds = pick(8);
-    const names = x.map((left, r) => `room id=r${r} at (${left},0) size ${areas[r]! * 250}x4000 label "${concept}"`);
-    const items = x.flatMap((left, r) => [
-      ...(windows & (1 << r) ? [`window on r${r}.top at center width 1000`] : []),
-      ...(beds & (1 << r) ? [`furniture bed at (${left + 300},400) size 1200x2000 in r${r}`] : []),
-    ]);
-    const asks = Array.from({ length: n }, () => ({
-      min: 11 + pick(5),
-      window: pick(3),
-      bed: pick(3),
-    }));
-    const perm = orders[pick(orders.length)]!;
-    const src = plan(...perm.map((r) => names[r]!), walls, ...items);
-    // Every permutation assigns one distinct room per entry. On the hall
-    // plan the last, unassigned room is the circulation surplus.
-    for (const requirements of [asks, [...asks].reverse()]) {
-      const count = (v: number) => (v === 1 ? { min: 1 } : { min: 0, max: 0 });
-      const roomsInclude = requirements.map((a) => ({
-        concept,
-        areaM2: { min: a.min, source },
-        ...(a.window === 2 ? {} : { windows: count(a.window) }),
-        ...(a.bed === 2 ? {} : { fixtures: [{ category: "bed", ...count(a.bed) }] }),
-      }));
-      const scores = orders.map((order) => {
-        let gates = 1 + n;
-        let clear = 0;
-        requirements.forEach((a, k) => {
-          const r = order[k]!;
-          if (areas[r]! >= a.min) gates++;
-          if (net[r]! > a.min) clear++;
-          if (a.window === ((windows >> r) & 1)) gates++;
-          if (a.bed === ((beds >> r) & 1)) gates++;
-        });
-        return [gates, clear] as const;
-      });
-      scores.sort(([a, b], [c, d]) => c - a || d - b);
-      const { result, scope } = judge(src, { rooms: n, roomsInclude });
-      expect([result.satisfied, scope.bases.filter((b) => b.net?.some((v) => v.verdict === "within")).length]).toEqual(
-        scores[0],
-      );
-      expect(result.ok).toBe(scores[0]![0] === result.total);
-      checked++;
-    }
-  }
-  expect(checked).toBe(24);
-});
 
 it("11. dimensions from decimal arithmetic agree with independent scaled integers", () => {
   const pick = randomInt(67111);
@@ -505,7 +309,9 @@ it("bounds matching by actual candidates and refuses an exhausted assignment wit
     reachable: true,
   });
   const dependent = compileIntent({
-    roomsInclude: [{ concept: "a", areaM2: { min: 12, source }, ...windowGate, ...bedGate }],
+    roomsInclude: [
+      { concept: "a", areaM2: { min: 12, source }, windows: { min: 1 }, fixtures: [{ category: "bed", min: 1 }] },
+    ],
   });
   const control = checkPredicates(independent, base);
   const actual = expr.withStepMeter;
@@ -519,26 +325,6 @@ it("bounds matching by actual candidates and refuses an exhausted assignment wit
     expect(results.slice(dependent.length)).toEqual(control);
     expect(results.slice(dependent.length).map((r) => r.pass)).toEqual([true, true, true, false]);
   } finally {
-    meter.mockRestore();
-  }
-});
-
-it("keeps proven gates if an optional net tie break runs out of work", () => {
-  const summary = describe(plan(bedA, bedB, walls));
-  expect(summary.ok).toBe(true);
-  const need = { ...bedroom, areaM2: { min: 12, source } };
-  const brief = compileIntent({ roomsInclude: [need, need] });
-  const actual = expr.withStepMeter;
-  const charges = vi.spyOn(expr, "chargeSteps");
-  const meter = vi
-    .spyOn(expr, "withStepMeter")
-    .mockImplementationOnce((used, fn, advice) => actual(expr.MAX_EVAL_STEPS - 250 + used, fn, advice));
-  try {
-    const results = checkPredicates(brief, summary);
-    expect(charges.mock.results.some((r) => r.type === "throw" && r.value instanceof expr.StepLimitSignal)).toBe(true);
-    expect(results.map((r) => r.pass)).toEqual([true, true, true, true]);
-  } finally {
-    charges.mockRestore();
     meter.mockRestore();
   }
 });
