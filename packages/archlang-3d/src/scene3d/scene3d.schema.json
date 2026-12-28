@@ -528,7 +528,7 @@
           "items": {
             "$ref": "#/$defs/pt"
           },
-          "description": "The wall's centreline as written, an arc in chords, a closed wall's back at its first point. Only on a storey with a flat roof that follows no wall."
+          "description": "The wall's centreline as written, an arc in chords, a closed wall's back at its first point. Only on a storey with a flat roof over a wall list or polygon."
         },
         "thickness": {
           "$ref": "#/$defs/um"
@@ -944,6 +944,9 @@
     "roof": {
       "type": "object",
       "required": ["id", "source", "form", "ring", "provenance"],
+      "dependentSchemas": {
+        "walls": { "properties": { "wall": false } }
+      },
       "additionalProperties": false,
       "properties": {
         "id": {
@@ -962,6 +965,13 @@
         "wall": {
           "$ref": "#/$defs/id",
           "description": "The wall of this level a flat roof overhang follows, as the core's describe() names it (depends). Also the one a wing's follows where that roof meets a main roof in valleys. Absent on a roof polygon and on any other pitched roof."
+        },
+        "walls": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/id" },
+          "minItems": 2,
+          "uniqueItems": true,
+          "description": "The ids of the standing exterior walls a flat or pitched roof overhang follows on this level, in traversal order. Present only for a list of two or more walls."
         },
         "provenance": {
           "$ref": "#/$defs/provenance"

@@ -179,6 +179,8 @@ export interface BuildOptions {
    * the core's `describe()`.
    */
   roofWalls?: ReadonlyArray<ReadonlyMap<string, string>>;
+  /** Ordered support lists from the same depends rows as roofWalls. */
+  roofWallLists?: ReadonlyArray<ReadonlyMap<string, string[]>>;
   /**
    * Per storey (in `storeys` order), what the core says of the height of each surface's `steps`, by the surface's
    * id (card RM9.432). Omitted: not known, and steps are built flat. `adaptPlan` fills it from `describe()`.
@@ -745,6 +747,7 @@ function levelOf(
   heightAuthored: BuildOptions["heightAuthored"],
   valleys: RoofValleys | undefined,
   roofWalls: ReadonlyMap<string, string> | undefined,
+  roofWallLists: ReadonlyMap<string, string[]> | undefined,
   dormered: Dormered | undefined,
   steps: ReadonlyMap<string, StepsFact> | undefined,
   hasAbove: boolean,
@@ -826,9 +829,18 @@ function levelOf(
     const planes: RRoofSurface[] = [];
     retained.set(r.id, planes);
     const wall = roofWalls?.get(r.id);
-    return roofOf(r, source(r), ledger, planes, wall && standingWalls.has(wall) ? wall : undefined, valleys, dormered);
+    const listed = roofWallLists?.get(r.id);
+    return roofOf(
+      r,
+      source(r),
+      ledger,
+      planes,
+      listed ?? (wall && standingWalls.has(wall) ? wall : undefined),
+      valleys,
+      dormered,
+    );
   });
-  // What a flat roof that follows no wall is laid by: the walls' own lengths (`flat-roof.ts`).
+  // Flat polygons and listed roofs need wall lengths for the slab height and gaps (`flat-roof.ts`).
   if (roofs.some((r) => r.form === "flat" && !r.wall))
     walls.forEach((w, i) => {
       const own = ir.walls[i];
@@ -976,6 +988,7 @@ export function assembleScene(
       opts.heightAuthored,
       opts.valleys?.[i],
       opts.roofWalls?.[i],
+      opts.roofWallLists?.[i],
       allowance?.surfaces,
       opts.steps?.[i],
       i + 1 < storeys.length,
@@ -1093,14 +1106,14 @@ export function assembleScene(
       ledger.push(dormersOmitted(r, reason));
       const { valleys, apart } = withoutDormers(r, storeyValleys[i]);
       storeyValleys[i] = valleys;
-      roof.planes = roofOf(r, roof.source, [], undefined, roof.wall, valleys).planes;
+      roof.planes = roofOf(r, roof.source, [], undefined, roof.walls ?? roof.wall, valleys).planes;
       // The roofs joined to one with a dormer under a wing are apart again, and no row says they have a valley.
       for (const o of apart) {
         const beside = lv.roofs[roofs.indexOf(o)];
         if (!beside || o === r) continue;
         // One whose turn is still to come keeps its dormers until it is asked about.
         const dormered = withDormers.has(o) || roofs.indexOf(o) > k ? opts.dormered : undefined;
-        beside.planes = roofOf(o, beside.source, [], undefined, beside.wall, valleys, dormered).planes;
+        beside.planes = roofOf(o, beside.source, [], undefined, beside.walls ?? beside.wall, valleys, dormered).planes;
         for (let n = ledger.length - 1; n >= 0; n--)
           if (ledger[n]?.rule === "roof-valley-from-planes" && ledger[n]?.id === o.id) ledger.splice(n, 1);
       }

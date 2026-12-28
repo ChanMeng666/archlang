@@ -107,9 +107,9 @@ export const WALLS_ENTRIES = defineEntries({
     "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 35 eaves 2400 up eaves 3000   # fixed: the side at the top of the page",
   ),
   E_ROOF_WALL: e(
-    "`roof overhang … wall <id>` names a wall that cannot carry a roof.",
-    "The named wall is not declared in this plan, it is not a closed ring, or it is marked `status demolish`. An overhang is offset from a loop; an open polyline has no inside to be outside of, and a demolished wall holds no roof.",
-    "Check the id, give the wall a `close` so its points form a ring, or name a wall that stays.",
+    "The walls named by `roof overhang` do not form one usable ring.",
+    "A single wall must exist, stand and close. Two or more must be distinct open exterior walls on this storey. They must form one simple loop in list order.",
+    "Check the ids. Use `close` for a single ring. For a list, correct the endpoints or order so the ends match exactly. Keep thickness constant along straight runs.",
     "wall id=w1 exterior thickness 200 { (0,0) (8000,0) }\nroof overhang 600 wall w1   # error: not a closed ring",
     "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nroof overhang 600 wall w1   # fixed: a closed ring",
   ),

@@ -34,7 +34,7 @@ const repeatsOf = (src: string) =>
 /** The statement words of `parsePlan`'s switch, read off the parser source (a slice, no regex over the file). */
 function planSwitchWords(): string[] {
   const src = readFileSync(join(ROOT, "src/parser.ts"), "utf8");
-  const at = src.indexOf("if (this.atDatum()) {");
+  const at = src.indexOf("if (this.#atDatum()) {");
   const from = src.indexOf("switch (t.value) {", at);
   const to = src.indexOf("default:", from);
   expect(at > 0 && from > at && to > from, "the parsePlan switch moved: re-anchor this slice").toBe(true);

@@ -271,7 +271,7 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         type: "id",
         optional: true,
         default: "the plan's one closed `exterior` wall",
-        doc: "Which closed wall ring the overhang is offset from.",
+        doc: "One closed wall or a list of open exterior walls in circuit order, e.g. (wn,we,ws,ww).",
       },
       {
         name: "polygon",

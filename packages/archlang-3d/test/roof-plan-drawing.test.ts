@@ -927,10 +927,19 @@ describe("roof window outlines", () => {
   it("a window whose outline a kerb around it draws is open to the sky, not hidden", () => {
     // northLight's outline is x 2300..3300, y 1500..2300, and the kerb's top stands over the slope there.
     const { src } = drawn("window-gable");
-    const hidden = (thickness: number, out: number): string[] => {
+    const hidden = (thickness: number, out: number, stack = false): string[] => {
       const [x0, y0, x1, y1] = [2300 - out, 1500 - out, 3300 + out, 2300 + out];
       const kerb = `wall id=kerb partition thickness ${thickness} height 10000 { (${x0},${y0}) (${x1},${y0}) (${x1},${y1}) (${x0},${y1}) close }`;
-      const d = drawView(src.replace("  roof polygon", `  ${kerb}\n  roof polygon`), { kind: "roof-plan" });
+      // A closed hollow partition would open the roof for a chimney. A slot below
+      // the slope keeps the kerb's top unchanged and the window in the mesh.
+      const slot = stack ? "" : "opening id=slot on kerb at 500 width 100 head 2100\n";
+      const input = src.replace("  roof polygon", `  ${kerb}\n${slot}  roof polygon`);
+      const result = adaptPlan(input);
+      if (!result.ok) throw new Error(result.refusal.message);
+      const mesh = buildMesh(result.scene);
+      expect(mesh.assumptions.some((a) => a.rule === "roof-opened-for-chimney")).toBe(stack);
+      expect(mesh.nodes.filter((n) => n.id === "northLight")).toHaveLength(stack ? 0 : 2);
+      const d = drawView(input, { kind: "roof-plan" });
       if (!d.ok) throw new Error(d.refusal.message);
       expect(d.svg).toContain("kerb");
       return d.assumptions.filter((a) => a.rule === "roof-plan-window-hidden").map((a) => String(a.id));
@@ -940,6 +949,10 @@ describe("roof window outlines", () => {
     expect(hidden(100, 50)).toEqual([]);
     expect(hidden(200, 0)).toEqual([]);
     expect(hidden(800, 0)).toEqual(["northLight"]);
+    // The two original hollow loops have no slot. The builder opens the roof
+    // and omits the window in both, even though the masonry has a bore.
+    expect(hidden(100, 50, true)).toEqual(["northLight"]);
+    expect(hidden(200, 0, true)).toEqual(["northLight"]);
   });
 
   it("moves an otherwise clear high-side label off a window", () => {
@@ -1215,7 +1228,8 @@ describe("the low cellar walls of #1734", () => {
   });
 
   it("reserves the first proof before skipping a comparison, and keeps uncertain tops", () => {
-    const { scene, rp } = drawSource(cellar(1));
+    // The high and flush controls below need a path through the slab over p1 (x 800..1800, y 900..1100).
+    const { scene, rp } = drawSource(cellar(1, 0, { above: "void id=v at (500,600) size 1600x800" }));
     const base = roofPlanLooks(scene, 1);
     expect(roofPlan(scene, base)).toEqual({ tooLarge: true, looks: base + 29, limit: base });
     const wall = scene.levels[0]?.walls.find((w) => w.id === "p1");

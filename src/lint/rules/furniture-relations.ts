@@ -25,6 +25,7 @@ import {
   measureClear,
 } from "../../furniture-relation.js";
 import type { RFurniture } from "../../ir.js";
+import { prefixedElements } from "../../ir/side-tables.js";
 import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
 import type { Hosted } from "../element-phrases.js";
@@ -345,6 +346,7 @@ export const seatDrawnTwice: LintRule = {
         s._instance === undefined &&
         placed.get(spanKey(s)) === 1 &&
         s._idAuthored !== true &&
+        !prefixedElements.has(s) &&
         !faced.has(s.id);
       const plain = SEATLESS[family];
       out.push({
@@ -353,7 +355,7 @@ export const seatDrawnTwice: LintRule = {
         ...where,
         message: `${/^[aeiou]/i.test(pieceName(s)) ? "An" : "A"} ${pieceName(s)}${inRoomPhrase(s, ctx)} stands on a seat the ${pieceName(host)} already draws: its symbol draws its own seats, so the plan shows two.`,
         hints: [
-          `Delete "${s.id}": a \`${family}\` draws its seats inside its own footprint, which is the whole zone, seats included.`,
+          `Delete "${s.id}"${prefixedElements.has(s) ? " and its expect prefix" : ""}: a \`${family}\` draws its seats inside its own footprint, which is the whole zone, seats included.`,
           ...(plain
             ? [
                 `Or keep the separate seats and write the ${pieceName(host)} as a \`${plain}\`, which draws no seat of its own.`,

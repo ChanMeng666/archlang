@@ -1,6 +1,6 @@
 /** Where a flat roof lies (card RM9.417, #2062): on what carries it, a taller wall going through.
  * Heights below are the plans' own numbers, read back off the mesh. */
-import { describe as describePlan } from "@chanmeng666/archlang";
+import { describe as describePlan, makeVirtualWorld } from "@chanmeng666/archlang";
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type Scene3D, validateScene3D } from "../src/index.js";
 import { checkShells } from "../src/node.js";
@@ -82,6 +82,82 @@ const chimney =
 const plan = (body: string, upper = "") =>
   `plan "Flat" { units mm\n level 1 "Ground floor" height 2600 {\n ${body}\n }\n ${upper} }`;
 const hole = 720 * 720;
+
+describe("listed roof support", () => {
+  const listed = `wall id=n exterior thickness 400 height 2300 { (0,0) (4485,0) }
+    wall id=e exterior thickness 415 height 2300 { (4485,7540) (4485,0) }
+    wall id=s exterior thickness 420 height 2300 { (4485,7540) (0,7540) }
+    wall id=w exterior thickness 400 height 2750 { (0,0) (0,7540) }
+    wall id=other exterior thickness 300 height 4200 { (8000,0) (8000,7540) }
+    roof overhang 400 wall (n,e,s,w)`;
+  const source = (extra = "") => `plan "Listed" { units mm
+    level 1 height 3000 { ${listed}${extra} }
+  }`;
+  it("ignores an unrelated taller wall and validates each listed name on this level", () => {
+    const { mesh, scene } = built(source());
+    const roof = scene.levels[0]!.roofs[0]!;
+    expect(roof.walls).toEqual(["n", "e", "s", "w"]);
+    expect(roof.wall).toBeUndefined();
+    expect(span(mesh, "L1/roof:roof_1")).toEqual([2300, 2450]);
+    expect(rows(mesh, "roof-flat-height")).toMatchObject([{ value: { other_heights: [2750] } }]);
+    expect(span(built(source().replace("height 2750", "height 2100")).mesh, "L1/roof:roof_1")).toEqual([2300, 2450]);
+    for (const bad of ["absent", "s"]) {
+      roof.walls![3] = bad;
+      expect(JSON.stringify(validateScene3D(scene))).toContain("/roofs/0/walls/3");
+    }
+  });
+  it.each([3500, 900])("matches the polygon scene, mesh and ledger with a %i mm west wall", (height) => {
+    const outline = "roof polygon (-600,-600) (5092.5,-600) (5092.5,8150) (-600,8150)";
+    const selector = "roof overhang 400 wall (n,e,s,w)";
+    // Pad inside the clause so the source spans also match.
+    const padded = selector.replace("400", "400".padEnd(3 + outline.length - selector.length));
+    for (const top of ["", " eaves 2750"]) {
+      const s = source(top)
+        .replaceAll("height 2300", "height 2600")
+        .replace("height 2750", `height ${height}`)
+        .replace(/    wall id=other[^\n]*\n/, "");
+      const list = sceneOf(s.replace(selector, padded));
+      const polygon = sceneOf(s.replace(selector, outline));
+      const mesh = buildMesh(list);
+      expect(mesh).toEqual(buildMesh(polygon));
+      // Only the written selector supplies ordered ids. Compare everything else.
+      const roof = list.levels[0]!.roofs[0]!;
+      expect(roof.walls).toEqual(["n", "e", "s", "w"]);
+      delete roof.walls;
+      expect(list).toEqual(polygon);
+      // 4485 + 7540 + 4485 mm at 2600 against 7540 at the other height.
+      expect(span(mesh, "L1/roof:roof_1")).toEqual([2600, 2750]);
+      expect(rows(mesh, "roof-flat-height")).toMatchObject([
+        {
+          value: top
+            ? { bottom: 2600, from: "written top", top: 2750, slab: 150 }
+            : { bottom: 2600, from: "longest walls under the outline", other_heights: [height] },
+        },
+      ]);
+      expect(rows(mesh, "wall-through-roof").map((r) => r.id)).toEqual(height === 3500 ? ["w"] : []);
+      expect(rows(mesh, "roof-flat-gap").map((r) => r.value)).toEqual(
+        top && height === 900 ? [{ gap: 1700, walls: ["w"] }] : [],
+      );
+    }
+  });
+  it("reads a pitched circuit from an imported, reflected module", () => {
+    const world = makeVirtualWorld({ "m.arch": `plan "Module" { units mm\n${listed} ridge x pitch 37 eaves 1250\n}` });
+    const r = adaptPlan(
+      'plan "Placed" { units mm\nimport "m.arch" as m\nplace m() as h at (10000,10000) rotate 90 mirror x\n}',
+      { world },
+    );
+    if (!r.ok) throw new Error(r.refusal.message);
+    expect(validateScene3D(r.scene)).toEqual([]);
+    expect(r.scene.levels[0]!.roofs[0]!.walls).toEqual(["h.n", "h.e", "h.s", "h.w"]);
+  });
+  it("keeps the full circuit and fractional outline beside pitched planes", () => {
+    const { scene } = built(source(" ridge x pitch 37 eaves 1250 ceiling 1340"));
+    const roof = scene.levels[0]!.roofs[0]!;
+    expect(roof.walls).toEqual(["n", "e", "s", "w"]);
+    expect(roof.ring).toContainEqual([5092500, 8150000]);
+    expect(roof.planes).toHaveLength(2);
+  });
+});
 
 describe("a flat roof with a written height (RM9.464)", () => {
   const ring = (id: string, x: number, h = "") =>

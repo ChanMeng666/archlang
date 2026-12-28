@@ -1,5 +1,6 @@
 /** Movement phrases shared by impact and its lock, and the lock-only geometry comparison, which charges
  *  the step meter for the segments and jambs it reads before walking them. */
+import { followsWalls } from "./roof-support.js";
 import type { Point } from "./ast.js";
 import type { WallChange } from "./diff.js";
 import { chargeSteps } from "./expr.js";
@@ -137,12 +138,7 @@ export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
         ...(a.offset === 0 && b.offset === 0 ? mirrorDetail(a, b) : []),
       ];
     if (a.kind === "roof" && b.kind === "roof")
-      return nowDetail(
-        a._follows !== undefined,
-        b._follows !== undefined,
-        "now follows a wall",
-        "no longer follows a wall",
-      );
+      return nowDetail(followsWalls(a), followsWalls(b), "now follows a wall", "no longer follows a wall");
     if (a.kind === "route" && b.kind === "route")
       return nowDetail(!!a._shown, !!b._shown, "now shown", "no longer shown");
     if ((a.kind === "door" && b.kind === "door") || (a.kind === "opening" && b.kind === "opening"))

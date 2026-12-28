@@ -239,7 +239,7 @@ export const swingObstructed: LintRule = {
       const diag: Diagnostic = {
         severity: "warning",
         code: "W_SWING_OBSTRUCTED",
-        ...at(d),
+        ...at(d, undefined, otherDoor?.id),
         message: `${clearanceOnly ? "Door swing clearance" : "Door swing is obstructed"} — ${cause}.`,
         hints: [
           ...(hang.hinge
@@ -312,7 +312,7 @@ export const swingObstructed: LintRule = {
         const clash: Diagnostic = {
           severity: "warning",
           code: "W_SWING_OBSTRUCTED",
-          ...at(d),
+          ...at(d, undefined, pair.door.id),
           message: `Door swing is obstructed — ${pair.cause}.`,
           hints: [`Move one of the two doors. The door whose swing it meets is \`${pair.door.id}\`.`],
         };
@@ -1586,7 +1586,7 @@ export const leafAcrossDoorway: LintRule = {
         const diag: Diagnostic = {
           severity: "warning",
           code: "W_LEAF_ACROSS_DOORWAY",
-          ...at(a),
+          ...at(a, undefined, b.id),
           message:
             `In ${ctx.nameOf(room)}, the open leaf of ${toA} parks ${mm(hit.depth)} mm in front of ${toB} ` +
             `and leaves ${mm(hit.free)} mm of its ${mm(b.width)} mm doorway clear (${mm(need)} mm needed), ` +

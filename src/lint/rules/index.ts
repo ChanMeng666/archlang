@@ -5,6 +5,7 @@
  */
 
 import type { LintRule } from "../context.js";
+import { expectUnfulfilled } from "./expectations.js";
 import { aliasMatch } from "./alias-match.js";
 import { bedHeadAtWindow } from "./bed-head-at-window.js";
 import { annotationOverlap, scaleWithoutPaper, thicknessUnplaced, titleOverflow } from "./annotations.js";
@@ -279,6 +280,7 @@ export const LINT_RULES: readonly LintRule[] = [
   // within the array.
   doorOntoVoid,
   bedHeadAtWindow,
+  expectUnfulfilled,
 ];
 
 export type { LintContext, LintRule } from "../context.js";

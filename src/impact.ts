@@ -783,6 +783,7 @@ function readDepends(side: Side, ir: ResolvedPlan): void {
   for (const r of deps?.elements ?? []) {
     if (r.omitted) {
       side.unknown.push({ id: r.id, kind: r.kind, reason: r.omitted });
+      if (r.hostWallIds) side.rows.set(r.id, r);
       if (r.kind === "wall" || r.kind === "furniture") side.contactsOmitted = true;
     } else side.rows.set(r.id, r);
   }
@@ -1799,7 +1800,11 @@ function buildChanges(
     // an unknown element has no proven edge, so nothing it once read can hold it.
     const row = B.rows.get(key) ?? (unknownAfter.has(key) ? undefined : A.rows.get(key));
     const drow = B.derivedRows.get(key) ?? (unknownAfter.has(key) ? undefined : A.derivedRows.get(key));
-    for (const id of row?.on ?? drow?.on ?? []) if (id !== row?.hostWallId) out.push({ via: "on", key: id });
+    if (row?.hostWallIds) chargeSteps(2 * row.hostWallIds.length);
+    const hosts = row?.hostWallIds && new Set(row.hostWallIds);
+    for (const id of row?.on ?? drow?.on ?? [])
+      if (id !== row?.hostWallId && !hosts?.has(id)) out.push({ via: "on", key: id });
+    if (hosts) for (const id of hosts) out.push({ via: "host", key: id });
     if (row?.hostWallId !== undefined) out.push({ via: "host", key: row.hostWallId });
     for (const a of row?.axes ?? []) out.push({ via: "axis", key: `axis\u0000${a}` });
     // Each name as the element's own scope and instance bind it, and only where its value there changed; and

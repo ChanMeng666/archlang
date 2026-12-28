@@ -10,7 +10,7 @@
 import type { Point } from "./ast.js";
 import { doorSwing, segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
 import type { RDoor, ROpening, RWindow } from "./ir/types.js";
-import { isDoubleDoorPair } from "./geometry/swing-overlap.js";
+import { isDoubleDoorPair } from "./geometry/swing-pair.js";
 import { jambsFit } from "./geometry/arc.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { isCorner } from "./corner-nib.js";

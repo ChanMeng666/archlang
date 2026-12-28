@@ -1184,7 +1184,8 @@ describe("the most a view may take", () => {
   it("a plan past it is refused by name, before the view is worked out; one half way is drawn", () => {
     const worked = vi.mocked(sectionView);
     worked.mockClear();
-    const r = drawView(combed(200), elevation("west"));
+    // 200 teeth, over the first count, are drawn since RM9.668 (`near.ts`); 600 are over both.
+    const r = drawView(combed(600), elevation("west"));
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.refusal.code).toBe("E3D_VIEW_TOO_LARGE");

@@ -50,7 +50,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 
 Each `lint` warning code has one, declared by its rule; `explain` returns it as `category`. A diagnostic does not carry it.
 
-- `correctness` (4 codes): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it
+- `correctness` (5 codes): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it
 - `suspicious` (75 codes): very likely a mistake, though a deliberate plan can look like this
 - `style` (7 codes): a drafting convention that sound plans also break
 - `pedantic` (8 codes): a strict or heuristic reading that is often not a defect
@@ -66,7 +66,7 @@ Each `lint` warning code has one, declared by its rule; `explain` returns it as 
 
 `compile` returns `svg`, `txt`, `json`, `png` on the npm server (`png` only where its optional renderer is installed), and `svg`, `txt`, `json` on the hosted server.
 
-`compile` also accepts `strict`. Fail, with diagnostics and no output, on a compile or lint warning anywhere in the plan or an export warning on a storey it renders.
+`compile` also accepts `strict`. Fail on unexpected warnings (compile or lint anywhere, export on rendered storeys). Return diagnostics without output.
 
 ## What it does not do
 

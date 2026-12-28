@@ -100,12 +100,12 @@ export function dropSections(markdown: string, titles: readonly string[]): strin
 
 /**
  * The skill's CLI wording that a reader with no shell cannot follow, worded for the hosted
- * `archlang://context` (card RM9.162). `cli` is the skill's own text, exactly; the hosted render
- * throws unless it appears exactly once, so an edited step is re-worded here too, never silently
- * left in the hosted file. `llms-full.txt` and SKILL.md keep the CLI wording. The tools and
+ * `archlang://context` (card RM9.162). Match each step in the skill exactly once. While the
+ * published skill is frozen, `source` pins its wording where even the CLI bundle needs a
+ * correction (AF12b). The tools and
  * resources named are the hosted servers' (`packages/mcp/src/tools.ts`).
  */
-export const HOSTED_SKILL_STEPS: readonly { id: string; cli: string; hosted: string }[] = [
+export const HOSTED_SKILL_STEPS: readonly { id: string; source?: string; cli: string; hosted: string }[] = [
   {
     id: "learn",
     cli: "Run `archlang spec` and read it — the entire language in one page.\n   (`archlang context` prints *everything*: spec + this workflow + CLI reference + error catalog; a small model starts with `archlang context --level starter`, one screen.)",
@@ -142,9 +142,11 @@ export const HOSTED_SKILL_STEPS: readonly { id: string; cli: string; hosted: str
   },
   {
     id: "validate",
-    cli: "`archlang validate plan.arch --strict --json`\n   (parse + resolve + lint). `--strict` makes **every advisory warning fail** (exit `2`) — the gate a\n   generation pipeline runs before it ships. Add `--graph g.json` to also assert the intended\n   room-to-room adjacency",
+    source:
+      "`archlang validate plan.arch --strict --json`\n   (parse + resolve + lint). `--strict` makes **every advisory warning fail** (exit `2`) — the gate a\n   generation pipeline runs before it ships. Add `--graph g.json` to also assert the intended\n   room-to-room adjacency",
+    cli: "`archlang validate plan.arch --strict --json`\n   (parse + resolve + lint). `--strict` makes **all unmatched warnings fail** (exit `2`) — the gate a\n   generation pipeline runs before it ships. Add `--graph g.json` to also assert the intended\n   room-to-room adjacency",
     hosted:
-      "The `validate` tool with `strict:true`\n   (parse + resolve + lint). `strict` makes **every advisory warning fail** (`ok:false`) — the gate a\n   generation pipeline runs before it ships. Add `graph` to also assert the intended\n   room-to-room adjacency",
+      "The `validate` tool with `strict:true`\n   (parse + resolve + lint). `strict` makes **all unmatched warnings fail** (`ok:false`) — the gate a\n   generation pipeline runs before it ships. Add `graph` to also assert the intended\n   room-to-room adjacency",
   },
   {
     id: "repair",
@@ -410,16 +412,22 @@ function hostedWorkflow(text: string): string {
   );
 }
 
-/** `markdown` with each {@link HOSTED_SKILL_STEPS} step reworded; throws unless each `cli` text appears exactly once. */
+/** Render a skill step only when its source matches exactly once. */
 export function wordHostedSkill(markdown: string): string {
+  return wordSkill(markdown, true);
+}
+
+function wordSkill(markdown: string, forHosted: boolean): string {
   let out = markdown;
-  for (const { id, cli, hosted } of HOSTED_SKILL_STEPS) {
-    if (out.split(cli).length !== 2) {
+  for (const { id, source, cli, hosted } of HOSTED_SKILL_STEPS) {
+    if (!forHosted && !source) continue;
+    const original = source ?? cli;
+    if (out.split(original).length !== 2) {
       throw new Error(`the skill's "${id}" step changed: word it for the hosted context again in HOSTED_SKILL_STEPS`);
     }
-    out = out.replace(cli, () => hosted);
+    out = out.replace(original, () => (forHosted ? hosted : cli));
   }
-  return hostedWorkflow(out);
+  return forHosted ? hostedWorkflow(out) : out;
 }
 
 /**
@@ -583,11 +591,9 @@ function render(inputs: LlmsFullInputs, hosted: boolean): string {
 
 # ArchLang — full agent context (${file})
 
-This is the complete context for driving **ArchLang**, a tiny declarative language that compiles a
-\`.arch\` floor-plan source file into a professional drawing (SVG/PNG/PDF/DXF). It follows the
-[llms.txt](https://llmstxt.org/) convention: \`llms.txt\` is the concise project map, and this
-\`${file}\` is the whole thing in one document — the language spec, the agent workflow, the CLI
-reference, and every diagnostic code — sized to drop into a system prompt.
+**ArchLang** compiles a declarative \`.arch\` floor plan into SVG, PNG, PDF or DXF.
+Following the [llms.txt](https://llmstxt.org/) convention, \`llms.txt\` maps the project
+and \`${file}\` provides the full context for a system prompt.
 
 ArchLang is built for agents: **deterministic** (same source → byte-identical output), **pure** (no
 runtime, no IO in the compiler), and **self-correcting** (every error carries a machine code and a
@@ -602,7 +608,7 @@ Contents:
     `## 1. Language spec\n\n${stripLeadingComment(spec)}`,
     // The skill's shell sections are left out (SERVED_SKILL_DROPS); the hosted file also words its CLI
     // steps as the hosted tools (HOSTED_SKILL_STEPS). SKILL.md keeps both.
-    `## 2. Agent workflow\n\n${((t) => (hosted ? wordHostedSkill(t) : t))(dropSections(stripFrontmatter(skill), SERVED_SKILL_DROPS))}`,
+    `## 2. Agent workflow\n\n${wordSkill(dropSections(stripFrontmatter(skill), SERVED_SKILL_DROPS), hosted)}`,
     `## 3. CLI reference\n\n${cliReference(manifest)}`,
     `## 4. Diagnostic catalog\n\n${diagnosticCatalog(errorCatalog, errorCodes, hosted)}`,
   ];

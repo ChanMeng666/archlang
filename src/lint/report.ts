@@ -80,7 +80,7 @@ export function lintFindings(
 export interface LintReport {
   /** The count and the codes (PS7.6), first, so output cut short still says how much there is. */
   summary: string;
-  /** No error, and with `strict` no warning either: what the CLI's exit code says. */
+  /** No error, and with `strict` no unexpected warning either: what the CLI's exit code says. */
   ok: boolean;
   strict: boolean;
   /** Each diagnostic as `diagnosticToJson` writes it, with its ruleset number (`rule`, RM1.6b)
@@ -104,8 +104,7 @@ export function lintReport(source: string, opts: LintReportOptions & { strict?: 
   const { diagnostics: diags, coverage } = lintFindings(source, opts);
   const strict = opts.strict ?? false;
   const e = diags.filter((d) => d.severity === "error").length;
-  const w = diags.length - e;
-  const ok = e === 0 && (!strict || w === 0);
+  const ok = e === 0 && (!strict || diags.every((d) => d.expectation));
   return {
     summary: diagnosticsSummary(diags),
     ok,

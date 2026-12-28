@@ -1038,7 +1038,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       .boolean()
       .optional()
       .describe(
-        "Fail, with diagnostics and no output, on a compile or lint warning anywhere in the plan or an export warning on a storey it renders.",
+        "Fail on unexpected warnings (compile or lint anywhere, export on rendered storeys). Return diagnostics without output.",
       ),
     source: z.string().optional().describe('ArchLang source (a `plan "…" { … }`). Provide this OR plan_json.'),
     plan_json: z
@@ -1212,8 +1212,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           diagnostics: diags,
         });
       if (a.strict) {
-        const checked = [...diags, ...toJsonWithRule(r.source, lint(r.source))];
-        if (checked.length) return failed("source", { format, diagnostics: checked });
+        const findings = toJsonWithRule(r.source, lint(r.source));
+        if (diags.length || findings.some((d) => !("expectation" in d)))
+          return failed("source", { format, diagnostics: [...diags, ...findings] });
+        diags.push(...findings);
       }
       // `json` is the plan's model, not a drawing of the Scene: the same projection `plan_json`
       // reads back, one document per storey exactly as the drawing formats have one page each.
@@ -1397,13 +1399,13 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Validate (parse + resolve + lint)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Validate (parse + resolve + lint)" },
       description:
-        'Check a plan in one pass without returning a drawing (parse, resolve and lint). `strict:true` makes advisory warnings fail too. `graph` checks `{ room: [neighbours] }` via doors, cased openings, stairs and lifts. Write `L1/hall` for a repeated id. A mismatch or shared label fails the check. Use an id from `graph.ambiguous_rooms[].write`. Optional `intent` (a brief, such as { "rooms": 2, "roomsInclude": [{ "concept": "bath" }] }; its schema: `archlang://intent-schema`) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score; `intent.measures` gives figures. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a broken `soft` keep, a profile-only warning, then the lowest taste score), or null when nothing is left; its `see`, when present, names the `reference` topics that teach its code. A broken hard `keep` is `W_KEEP_VIOLATED` in `diagnostics`. Returns { ok, diagnostics, graph?, intent?, next }. ' +
+        'Check a plan in one pass without returning a drawing (parse, resolve and lint). `strict:true` fails on unexpected warnings. `graph` checks `{ room: [neighbours] }` via doors, cased openings, stairs and lifts. Write `L1/hall` for a repeated id. A mismatch or shared label fails the check. Use an id from `graph.ambiguous_rooms[].write`. Optional `intent` (a brief, such as { "rooms": 2, "roomsInclude": [{ "concept": "bath" }] }; its schema: `archlang://intent-schema`) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score; `intent.measures` gives figures. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a broken `soft` keep, a profile-only warning, then the lowest taste score), or null when nothing is left; its `see`, when present, names the `reference` topics that teach its code. A broken hard `keep` is `W_KEEP_VIOLATED` in `diagnostics`. Returns { ok, diagnostics, graph?, intent?, next }. ' +
         "Use it as the gate before export; `lint` lists the warnings alone, `describe` the facts, and `score` measures a brief without failing. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "strict": true }. ' +
         '`ok:false` without `error_kind` is the verdict: the plan does not pass, and `next` names what to fix first. `ok:false` with `error_kind` "arguments" means the call was wrong and no verdict is given: a malformed intent (`intentErrors`) or an unknown profile or taste (`error`, with the real names). The same call returns the same result, so change the plan or the call before calling again.',
       inputSchema: {
         source: z.string().describe("ArchLang source."),
-        strict: z.boolean().optional().describe("Advisory warnings fail too."),
+        strict: z.boolean().optional().describe("Fail on unexpected warnings."),
         graph: z.record(z.string(), z.array(z.string())).optional().describe("The intended room graph."),
         intent: z.record(z.string(), z.any()).optional().describe("A brief's intent JSON; gating assertions fail."),
         profile: z
@@ -1432,17 +1434,30 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         });
       const compiled = compile(source, { noCache: true });
       const diagnostics = strictLabel ? strictLabel(compiled.diagnostics, strict) : compiled.diagnostics;
-      const lintDiags = lint(source);
-      // As the CLI does: under `profile` its warnings are the ones reported; the default run still ranks `next`.
-      const profileLint = profile !== undefined ? lint(source, { profile }) : undefined;
+      // Older cores do not have expectations or the shared validation run.
+      const together = (
+        coreNamespace as {
+          lintForValidation?: (
+            s: string,
+            opts: { profile?: string; taste?: string },
+          ) => { lint: Diagnostic[]; profileLint?: Diagnostic[]; taste?: ReturnType<typeof taste>; coverage?: unknown };
+        }
+      ).lintForValidation;
+      const score = errorCount(compiled.diagnostics) === 0 ? tasteProfile : undefined;
+      const {
+        lint: lintDiags,
+        profileLint,
+        taste: tasteReport,
+        coverage,
+      } = together
+        ? together(source, { profile, taste: score })
+        : {
+            lint: lint(source),
+            profileLint: profile !== undefined ? lint(source, { profile }) : undefined,
+            taste: score !== undefined ? taste(source, { profile: score }) : undefined,
+          };
       const all = [...diagnostics, ...(profileLint ?? lintDiags)];
       const errs = errorCount(all);
-      const warns = all.length - errs;
-      // A plan with compile errors is never scored.
-      const tasteReport =
-        tasteProfile !== undefined && errorCount(compiled.diagnostics) === 0
-          ? taste(source, { profile: tasteProfile })
-          : undefined;
       // A broken `hard` keep is a diagnostic already; a broken `soft` one is only in what was measured.
       const keeps = measuredKeeps?.(source);
       const nextInput: NextInput = {
@@ -1495,12 +1510,13 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           };
         }
       }
-      const ok = errs === 0 && (!strict || warns === 0) && graphOk && intentOk;
+      const ok = errs === 0 && (!strict || all.every((d) => "expectation" in d)) && graphOk && intentOk;
       if (intentErrors) return failedCompact("arguments", { strict: strict ?? false, intentErrors, diagnostics: [] });
       return jsonCompact({
         ok,
         strict: strict ?? false,
         diagnostics: toJsonWithRule(source, all),
+        ...(coverage ? { coverage } : {}),
         ...(graph ? { graph: graphReport } : {}),
         ...(intentBlock ? { intent: intentBlock } : {}),
         // Last, as `validate --json` puts it: the item to fix first, or null, with the spec topics

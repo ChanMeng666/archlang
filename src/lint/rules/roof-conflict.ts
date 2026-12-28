@@ -9,6 +9,7 @@
  * a warning per pair grows with the square of the roofs. The count is written only once every earlier roof has
  * been compared, so a warning the meter cut short gives none.
  */
+import { followsWalls } from "../../roof-support.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps } from "../../expr.js";
@@ -140,11 +141,21 @@ const spans = (a: Cover["box"], b: Cover["box"], k: 0 | 1): boolean =>
  * compared, and charged.
  */
 function sameRing(a: Cover, b: Cover, ringOf: (wall: string) => Point[] | undefined): boolean {
+  if (!followsWalls(a.roof) || !followsWalls(b.roof)) return false;
+  if (a.roof._wallRing || b.roof._wallRing) {
+    const centre = (r: RRoof) => {
+      if (!r._wallRing) return ringOf(r._follows!);
+      chargeSteps(2 * r._wallRing.points.length);
+      return effectiveVertices(r._wallRing.points);
+    };
+    const p = centre(a.roof),
+      q = centre(b.roof);
+    return !!p && !!q && sameOutline(p, q);
+  }
   const [v, w] = [a.roof._follows, b.roof._follows];
-  if (v === undefined || w === undefined) return false;
   if (v === w) return true;
   if (!([0, 1] as const).every((k) => spans(a.box, b.box, k) || spans(b.box, a.box, k))) return false;
-  const [p, q] = [ringOf(v), ringOf(w)];
+  const [p, q] = [ringOf(v!), ringOf(w!)];
   return p !== undefined && q !== undefined && sameOutline(p, q);
 }
 

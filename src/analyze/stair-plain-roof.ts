@@ -22,7 +22,7 @@
  */
 
 import type { Point } from "../ast.js";
-import { convexParts, offsetRingOutward } from "../elements/roof.js";
+import { convexParts, offsetRingOutward, offsetSupport } from "../elements/roof.js";
 import { clipHalfPlane, clipToConvex, pointInPolygon } from "../geometry/polygon.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -148,7 +148,25 @@ function runOnsOf(o: Standing, main: Standing, kind: RRoofSurface["kind"], drop:
     });
     if (goesOn) return [];
     // A lining ends at the wall's inner face, up to a wall short of the other roof.
-    const near = [0, 2 * o.half + REACH].flatMap((t) => [at(0, t), at(len / 2, t), at(len, t)]);
+    let width = 2 * o.half;
+    const circuit = o.roof._wallRing;
+    if (circuit) {
+      // Match this patch boundary to its parallel wall over the middle of the run.
+      charge(circuit.points.length);
+      let best = Infinity;
+      for (const [i, a] of circuit.points.entries()) {
+        const b = circuit.points[(i + 1) % circuit.points.length]!;
+        const u = from(a),
+          v = from(b);
+        if (Math.abs(dot(u, e) - dot(v, e)) > REACH || (dot(u, d) - len / 2) * (dot(v, d) - len / 2) > 0) continue;
+        const delta = Math.abs(dot(u, e));
+        if (delta < best) {
+          best = delta;
+          width = circuit.segments[i]!.thickness;
+        }
+      }
+    }
+    const near = [0, width + REACH].flatMap((t) => [at(0, t), at(len / 2, t), at(len, t)]);
     if (!near.some((c) => pointInPolygon(c.x, c.y, outline, REACH))) return [];
     const far = maxOf(tops.map((c) => dot(from(c), e)));
     const over = [at(0, far), at(len, far)].some((c) => zAt(plane, c) > top + LEVEL);
@@ -235,13 +253,13 @@ export function plainRoofs(
           layer,
           wingEnds(
             layer.map((o) => o.roof),
-            layer.flatMap((o) => o.wall ?? []),
+            layer.flatMap((o) => (o.wall && "thickness" in o.wall ? [o.wall] : [])),
           ).alone,
         );
       return ends.get(layer)!;
     });
     if (read) {
-      if (s.wall) floorIn(read, [offsetRingOutward(s.wall.points, -s.half)], drop);
+      if (s.wall) floorIn(read, [offsetSupport(s.wall, 0, true)], drop);
       else {
         floor ??= insideOf(storeys[onto]!);
         floorIn(read, floor.length > 0 ? floor : insideOf(storeys[from]!), drop);

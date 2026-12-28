@@ -76,6 +76,7 @@
  * pitch and no height. A roof without `edges` draws byte for byte as before.
  */
 
+import { listedRing, transformRing, halfWidths, type RoofSupport } from "../roof-ring.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import { wallPhraseOf } from "../wall-phrase.js";
 import { wallClauseAt } from "../attach.js";
@@ -195,7 +196,11 @@ function meet(a: OffsetLine, b: OffsetLine): Point {
  * Exported for `test/roof.test.ts`, which checks the derivation directly rather than
  * through a rendered SVG.
  */
-export function offsetRingOutward(pts: readonly Point[], d: number, keepSegments = false): Point[] {
+export function offsetRingOutward(
+  pts: readonly Point[],
+  distance: number | ((i: number) => number),
+  keepSegments = false,
+): Point[] {
   const sign = polygonSignedArea2(pts) > 0 ? 1 : -1;
   const lines: OffsetLine[] = [];
   for (let i = 0; i < pts.length; i++) {
@@ -207,6 +212,7 @@ export function offsetRingOutward(pts: readonly Point[], d: number, keepSegments
     if (len === 0) continue; // a repeated vertex contributes no face
     const nx = (sign * dy) / len;
     const ny = (-sign * dx) / len;
+    const d = typeof distance === "number" ? distance : distance(i);
     lines.push({ p: { x: a.x + nx * d, y: a.y + ny * d }, dx, dy });
   }
   if (lines.length < 3) return lines.map((l) => ({ ...l.p }));
@@ -219,6 +225,14 @@ export function offsetRingOutward(pts: readonly Point[], d: number, keepSegments
   // point between them was never a corner.
   const merged = effectiveVertices(out);
   return merged.length >= 3 ? merged : out;
+}
+
+/** The single-wall arithmetic stays scalar. A listed edge owns its own offset. */
+export function offsetSupport(w: RoofSupport, projection = 0, inside = false, keep = false): Point[] {
+  const by = (t: number) => (inside ? -t / 2 : t / 2) + projection;
+  if ("thickness" in w) return offsetRingOutward(w.points, by(w.thickness), keep);
+  chargeSteps(3 * w.points.length);
+  return offsetRingOutward(w.points, (i) => by(w.segments[i]!.thickness), keep);
 }
 
 /** Pick the wall ring the `overhang` sugar follows, or report why it cannot. */
@@ -310,7 +324,7 @@ function planesOf(
   id: string,
   ctx: ResolveCtx,
   ring: Point[],
-  wall?: RWall,
+  wall?: RoofSupport,
   overhang = 0,
   verge = overhang,
 ): Partial<RRoof> | undefined {
@@ -379,18 +393,23 @@ function planesOf(
       runs = corners;
       const joined = corners.points.length !== wall.points.length;
       if (joined) {
-        wall = { ...wall, points: corners.points };
+        if ("segments" in wall) {
+          chargeSteps(wall.points.length + corners.points.length);
+          const selected = wall;
+          const byPoint = new Map(selected.points.map((p, i) => [p, selected.segments[i]!]));
+          wall = { ...selected, points: corners.points, segments: corners.points.map((p) => byPoint.get(p)!) };
+        } else wall = { ...wall, points: corners.points };
         words = corners.words;
       }
       // One step a corner for each ring offset here, before it is made: the support ring's, and the outline's
       // again when points in the middle of a straight wall went (card RM9.322).
       chargeSteps((joined ? 2 : 1) * wall.points.length);
-      if (joined) v = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, true);
+      if (joined) v = offsetSupport(wall, overhang, false, true);
     }
     const result = deriveEdgeFaces(
       v,
       words,
-      wall && offsetRingOutward(wall.points, wall.thickness / 2, true),
+      wall && offsetSupport(wall, 0, false, true),
       runs,
       wall ? undefined : ringTurns(v),
     );
@@ -535,12 +554,29 @@ function planesOf(
       pitchOf(bottom),
     );
   if (h0 !== undefined) {
-    const t = wall!.thickness;
-    const I = inset(t);
+    // Use the low eave of a mono-pitch, both eaves of a gable, or each rising edge.
+    const support = wall!;
+    const halves = halfWidths(support);
+    const k0 = ay ? 1 : 0;
+    const low = 2 * halves[k0],
+      high = 2 * halves[k0 + 2]!;
+    const t =
+      "thickness" in support
+        ? support.thickness
+        : faces
+          ? minOf(faces.map((f) => support.segments[f.edge]!.thickness))
+          : gable
+            ? Math.min(low, high)
+            : sg > 0
+              ? low
+              : high;
+    const I = "thickness" in support ? inset(t) : face.map((x, i) => x + (i < 2 ? 2 : -2) * halves[i]!);
+    if (!faces && "segments" in support && (I[0]! >= I[2]! || I[1]! >= I[3]!))
+      return diag("E_ROOF_CEILING", "has no room between the inner wall faces", sl.ceilingSpan);
     let inside: EdgeFace[] | undefined;
     if (faces) {
       chargeSteps(wall!.points.length);
-      const inner = offsetRingOutward(wall!.points, -t / 2, true);
+      const inner = offsetSupport(support, 0, true, true);
       if (
         polygonSelfIntersects(inner) ||
         inner.some((p, i) => {
@@ -934,7 +970,7 @@ function levelOf(ctx: ParseCtx, node: RoofNode): void {
     ctx.fail(
       node.polygon
         ? "a `roof polygon` takes no `wall`: its points already say where it runs"
-        : node.wall !== undefined
+        : node.wall !== undefined || node.walls !== undefined
           ? "`wall <id>` is written once, before `eaves`"
           : "`wall <id>` stands before `eaves`: `roof overhang <mm> wall <id> eaves <mm>`",
       t,
@@ -1140,10 +1176,10 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
     }
   }
 
-  const wall = selectRing(n, id, ctx);
+  const wall = n.walls ? listedRing(n.walls, ctx) : selectRing(n, id, ctx);
   if (!wall) return { kind: "roof", id, ring: [], span: n.span };
 
-  if (wallHasArc(wall)) {
+  if ("thickness" in wall && wallHasArc(wall)) {
     ctx.diag({
       severity: "error",
       message:
@@ -1157,7 +1193,21 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
   }
 
   if (n.edges) chargeSteps(wall.points.length);
-  let ring = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, !!n.edges);
+  const multi = "segments" in wall;
+  let ring = offsetSupport(wall, overhang, false, !!n.edges || multi);
+  let collapsed = false;
+  if (multi) {
+    chargeSteps(2 * ring.length);
+    collapsed = ring.some((p, i) => {
+      const j = (i + 1) % ring.length,
+        q = ring[j]!,
+        a = wall.points[i]!,
+        b = wall.points[j]!;
+      return (q.x - p.x) * (b.x - a.x) + (q.y - p.y) * (b.y - a.y) <= 0;
+    });
+    if (!n.edges) ring = effectiveVertices(ring);
+    collapsed ||= ring.length < 3;
+  }
   if (verge !== overhang && axisRectangle(effectiveVertices(ring))) {
     // The two edges across the ridge move to the verge. The ring has its four corners alone: a point written in the
     // middle of a wall went with the offset.
@@ -1167,25 +1217,25 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
     const by = verge - overhang;
     ring = ring.map((p) => ({ ...p, [c]: p[c] + (p[c] === lo ? -by : p[c] === hi ? by : 0) }));
   }
-  if (polygonSelfIntersects(ring)) {
+  if (collapsed || polygonSelfIntersects(ring)) {
     ctx.diag({
       severity: "error",
       message:
         `Roof "${id}" self-intersects at ${fmtMessage(overhang)} mm of overhang — the projection is wide enough to swallow ` +
-        `a notch in ${wallPhraseOf(wall)}. Reduce the overhang, or state the outline with \`roof polygon …\`.`,
+        `a notch in ${multi ? "the listed walls" : wallPhraseOf(wall)}. Reduce the overhang, or state the outline with \`roof polygon …\`.`,
       code: "E_ROOF_SELF_INTERSECT",
       span: n.span,
     });
     return { kind: "roof", id, ring: [], span: n.span };
   }
-  const r: RRoof = { kind: "roof", id, ring, _follows: wall.id, span: n.span };
+  const r: RRoof = { kind: "roof", id, ring, ...(multi ? { _wallRing: wall } : { _follows: wall.id }), span: n.span };
   return n.edges || n.slope
     ? withDormers(n, ctx, { ...r, ...planesOf(n, id, ctx, ring, wall, overhang, verge) }, wall)
     : r;
 }
 
 /** `r` with the dormers its statement writes; as it is with none, or when its planes were refused. */
-function withDormers(n: RoofNode, ctx: ResolveCtx, r: RRoof, wall?: RWall): RRoof {
+function withDormers(n: RoofNode, ctx: ResolveCtx, r: RRoof, wall?: RoofSupport): RRoof {
   if (!n.dormers || !r.surfaces) return r;
   const dormers = resolveDormers(n, r.id, ctx, r, wall);
   return dormers.length > 0 ? { ...r, dormers } : r;
@@ -1222,9 +1272,23 @@ export const roof: ElementDef = {
     }
     if (wallClauseAt(ctx)) {
       ctx.next();
+      const list = ctx.peek().type === "lparen";
+      if (list) ctx.next();
       const ref = ctx.eatIdent();
-      pendRefSpan("wall", ref);
-      node.wall = ref.value;
+      if (list && ctx.peek().type === "comma") {
+        const member = ({ value: id, start, end }: typeof ref) => ({ id, span: { start, end } });
+        node.walls = [member(ref)];
+        while (ctx.peek().type === "comma") {
+          ctx.next();
+          node.walls.push(member(ctx.eatIdent()));
+        }
+      } else {
+        pendRefSpan("wall", ref);
+        node.wall = ref.value;
+      }
+      if (list) ctx.eat("rparen");
+      if ((list || ctx.peek(1).type === "lparen") && wallClauseAt(ctx))
+        ctx.fail("A roof takes one wall selector. Put the ids in one ordered list.", ctx.peek());
     }
     // Contextual lookahead keeps the expected list of unrelated bad overhang tails stable.
     if (ctx.peek().value === "edges" && edgesOf(ctx, node)) return statusOf(ctx, node);
@@ -1312,6 +1376,7 @@ export const roof: ElementDef = {
       ...el,
       id,
       ring: el.ring.map((p) => t.point(p)),
+      ...(el._wallRing ? { _wallRing: transformRing(el._wallRing, t) } : {}),
       ...(el._follows !== undefined ? { _follows: t.nsId(el._follows) } : {}),
       // The ring keeps its written order, so each `edges` word stays with its edge; the hips ride through
       // and are put back in their canonical order (a turn or a mirror reorders their ends).

@@ -84,6 +84,8 @@ export type ElementKind =
 
 /** Fields every element AST node carries. */
 export interface NodeBase {
+  /** Source prefix outside the element's edit span. Expanded copies share this value. */
+  expectation?: { code: string; reason: string; span: Span };
   id: string;
   line: number;
   /** Byte-offset span from the leading keyword to the last consumed token. */
@@ -926,6 +928,9 @@ export interface EscalatorNode extends NodeBase {
  * Never both: the parser takes whichever word follows `roof`.
  */
 export interface RoofNode extends NodeBase {
+  /** Ordered open paths in a roof selector, with one rename site per id. */
+  walls?: { id: string; span: Span }[];
+
   kind: "roof";
   /** Projection past the wall's OUTER face, in mm (`roof overhang <mm>`). */
   overhang?: Expr;
@@ -1349,7 +1354,8 @@ export interface LevelNode extends NodeBase {
  * It has **zero geometric semantics**. Every statement in the body resolves *exactly* as
  * if the `zone … { }` wrapper were not written — same coordinates, same ids, same
  * auto-id numbering, same `let`/`set` visibility (a zone is deliberately **not** a scope,
- * which is what makes that law total), byte-identical Scene and SVG. The only thing it
+ * which is what makes that law total), byte-identical Scene and SVG unless it writes a
+ * {@link ZoneNode.fill}, which tints ground surfaces. The only other thing it
  * adds is metadata: every element born inside it records the zone's dotted **path**, and
  * `describe().zones` reports the grouping.
  *
@@ -1368,6 +1374,11 @@ export interface ZoneNode extends NodeBase {
   // The zone's own identifier is {@link NodeBase.id} — the last segment of its path.
   /** Optional printed name (`zone west "West wing"`), a fact + a schedule group heading. */
   label?: string;
+  /** `fill "#rrggbb"` (RM9.80b), as written: the tint of the `outdoor` surfaces this zone is the innermost
+   *  written one of. Drawing only. */
+  fill?: string;
+  /** Byte span of the `fill` value (its string literal). */
+  fillSpan?: Span;
   body: Statement[];
 }
 

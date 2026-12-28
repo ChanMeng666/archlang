@@ -17,7 +17,7 @@ import { proseHtml } from "./prose.js";
 
 const CONTROL = new Set(["plan", "component", "let", "theme", "title", "style", "import", "for", "if", "while", "else", "set", "strip", "level", "zone", "place", "axes", "schedule", "legend", "site", "notes", "keep"]);
 const ELEMENT = new Set(["wall", "room", "door", "window", "opening", "furniture", "dim", "column", "stair", "elevator", "escalator", "roof", "void", "outdoor", "fence", "walls", "section", "route", "roof_window"]);
-const ATTR = new Set(["units", "grid", "paper", "scale", "north", "dims", "accTitle", "accDescr", "material", "angle", "at", "size", "polygon", "circle", "arc", "radius", "width", "thickness", "label", "hinge", "swing", "slide", "open", "lift", "offset", "text", "close", "id", "flight", "landing", "winders", "turn", "project", "drawn_by", "date", "number", "revision", "from", "as", "right-of", "left-of", "below", "above", "align", "gap", "uses", "floor", "rotate", "against", "segment", "side", "on", "into", "near", "anchor", "inset", "flush", "mirror", "height", "faces", "clear", "dir", "street", "hemisphere", "overhang", "rail", "boundary", "steps", "risers", "going", "drop", "sill", "head", "except", "between", "and", "axis", "around", "facing", "containing", "equal", "depth", "stacked", "levels", "fixed", "setback", "coverage", "far", "rear", "status", "sheet", "slab", "look", "datum", "ground", "show", "retaining", "load_bearing", "terrain", "tri", "verge", "ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat", "dormer"]);
+const ATTR = new Set(["units", "grid", "paper", "scale", "north", "dims", "accTitle", "accDescr", "material", "angle", "at", "size", "polygon", "circle", "arc", "radius", "width", "thickness", "label", "hinge", "swing", "slide", "open", "lift", "offset", "text", "close", "id", "flight", "landing", "winders", "turn", "project", "drawn_by", "date", "number", "revision", "from", "as", "right-of", "left-of", "below", "above", "align", "gap", "uses", "floor", "rotate", "against", "segment", "side", "on", "into", "near", "anchor", "inset", "flush", "mirror", "height", "faces", "clear", "dir", "street", "hemisphere", "overhang", "rail", "boundary", "steps", "risers", "going", "drop", "sill", "head", "except", "between", "and", "axis", "around", "facing", "containing", "equal", "depth", "stacked", "levels", "fixed", "setback", "coverage", "far", "rear", "status", "sheet", "slab", "look", "expect", "reason", "datum", "ground", "show", "retaining", "load_bearing", "terrain", "tri", "fill", "verge", "ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat", "dormer"]);
 const ENUM = new Set(["up", "down", "left", "right", "in", "out", "both", "standard", "high", "vertical", "inward", "outward", "mm", "true", "false", "top", "middle", "bottom", "center", "corner", "centered", "start", "end", "top-left", "top-right", "bottom-left", "bottom-right", "auto", "overall", "rooms", "openings", "fixtures", "all", "net", "sizes", "cw", "ccw", "major", "hinged", "sliding", "barn", "bifold", "pocket", "double", "glazed_sliding", "casement", "tilt", "tilt_turn", "A4", "A3", "A2", "A1", "A0", "landscape", "portrait", "hidden", "living", "kitchen", "dining", "bedroom", "bath", "wc", "hall", "circulation", "storage", "utility", "office", "entry", "south", "east", "west", "none", "front", "sides", "lawn", "planting", "paving", "deck", "gravel", "water", "driveway", "patio", "balcony", "sand", "soil", "picket", "panel", "post", "garage", "hard", "soft", "advisory", "existing", "demolish", "new", "ped", "veh", "fire", "service"]);
 
 const archStream = StreamLanguage.define({
@@ -26,7 +26,7 @@ const archStream = StreamLanguage.define({
 
   // Where an `id=<name>` binding stands on this line: 1 after `id`, 2 after its `=`. The name that
   // follows is the author's, whatever word it spells (`room id=section`), as in the TextMate grammar.
-  startState: () => ({ id: 0 }),
+  startState: () => ({ id: 0, walls: false }),
 
   token(stream, state) {
     if (stream.sol()) state.id = 0;
@@ -63,13 +63,16 @@ const archStream = StreamLanguage.define({
     }
     if (stream.match(/^(->|==|!=|<=|>=|&&|\|\||\.\.)/)) return "operator";
     if (stream.match(/^[+\-*/%=:,<>!\[\]]/)) return "operator";
+    if (binding === 3 && stream.peek() === "(") state.walls = true;
+    if (state.walls && /[){}]/.test(stream.peek())) state.walls = false;
     if (stream.match(/^[(){}]/)) return "bracket";
 
     // Identifier / keyword.
     const id = stream.match(/^[A-Za-z_][A-Za-z0-9_]*/);
     if (id) {
       const word = id[0];
-      if (binding === 2) return "variableName";
+      if (binding === 2 || state.walls) return "variableName";
+      if (word === "wall") state.id = 3;
       if (word === "id") state.id = 1;
       if (CONTROL.has(word)) return "keyword";
       if (ELEMENT.has(word)) return "typeName";

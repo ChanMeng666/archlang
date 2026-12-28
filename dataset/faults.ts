@@ -25,8 +25,6 @@ import type { Family, FurnitureModel, OpeningModel, PlanModel, Pt, WallModel } f
  *  on-wall tolerance, but close enough that the nearest wall stays unique (so the
  *  `offWallFix` is machine-applicable). */
 const OFF_WALL_MM = 400;
-/** How far to shove furniture into a wall solid — past the 30 mm collision slack. */
-const THROUGH_WALL_MM = 500;
 
 /** A structured-source defect: the perturbed plan and the code(s) it should raise. */
 export interface Injected {
@@ -150,14 +148,64 @@ function injectOffWall(kind: OpeningModel["kind"], code: string): (plan: PlanMod
   };
 }
 
-/** furniture-through-wall: shove the movable piece up through the north exterior wall. */
+/** Cross the nearest exterior edge of the piece's own rectangular room.
+ *  Repair pushes towards the side containing the centre, so keep that centre
+ *  beyond the inside face even after snapping the new position to the grid. */
 function injectThroughWall(base: PlanModel): Injected | null {
   const plan = clonePlan(base);
   const piece = movablePiece(plan);
   if (!piece) return null;
-  // Every family places the movable piece in a room whose top edge is the exterior north
-  // wall (y=0). Move its top edge above the wall centreline so it crosses the solid band.
-  piece.at = { x: piece.at.x, y: snap(-THROUGH_WALL_MM, plan.grid) };
+  const { at, size } = piece;
+  const centre = { x: at.x + size.w / 2, y: at.y + size.h / 2 };
+  const room = plan.rooms.find(
+    (r) => centre.x > r.at.x && centre.x < r.at.x + r.size.w && centre.y > r.at.y && centre.y < r.at.y + r.size.h,
+  );
+  if (!room) return null;
+
+  // The two full-height storage pieces in the template pool.
+  const tall = piece.category === "wardrobe" || piece.category === "bookshelf";
+  let nearest = Infinity;
+  for (const wall of plan.walls) {
+    if (wall.kind !== "exterior") continue;
+    for (const [a, b] of segments(wall)) {
+      const axis = a.y === b.y ? "y" : "x";
+      const along = axis === "y" ? "x" : "y";
+      const line = a[axis];
+      if (
+        line !== b[axis] ||
+        centre[along] < Math.min(a[along], b[along]) ||
+        centre[along] > Math.max(a[along], b[along])
+      )
+        continue;
+      const dim = axis === "y" ? "h" : "w";
+      const low = line === room.at[axis];
+      if (!low && line !== room.at[axis] + room.size[dim]) continue;
+      const distance = Math.abs(centre[axis] - line);
+      if (distance >= nearest) continue;
+
+      // Keep doors clear and tall furniture away from windows. A low
+      // piece may sit under a window, but still needs some solid wall to hit.
+      const span = axis === "y" ? size.w : size.h;
+      const blocked = plan.openings.some((o) => {
+        if (o.at[axis] !== line) return false;
+        const gap = Math.abs(o.at[along] - centre[along]);
+        if (o.kind === "window" && !tall) return gap + span / 2 <= o.width / 2;
+        return gap < (o.width + span) / 2;
+      });
+      if (blocked) continue;
+
+      // Aim for the outer face, capped at half the available travel
+      // from centreline contact to the centre reaching the inside face.
+      const depth = size[dim];
+      const overhang = Math.min(wall.thickness / 2, (depth - wall.thickness) / 4);
+      const pos = snap(low ? line - overhang : line + overhang - depth, plan.grid);
+      const inside = (low ? 1 : -1) * (pos + depth / 2 - line);
+      if (inside <= wall.thickness / 2 || inside >= depth / 2) continue;
+      nearest = distance;
+      piece.at = { ...at, [axis]: pos };
+    }
+  }
+  if (nearest === Infinity) return null;
   return { plan, faultClasses: ["W_FURNITURE_WALL_COLLISION"] };
 }
 

@@ -717,7 +717,14 @@ export function keepFacts(
         const k = keyOf.get(id);
         const conds = k ? conditions.get(k) : undefined;
         const lists = row ?? drow;
-        if (!tryChargeSteps(1 + (conds?.size ?? 0) + (lists ? lists.on.length + lists.params.length : 0)))
+        if (
+          !tryChargeSteps(
+            1 +
+              (row?.hostWallIds?.length ?? 0) +
+              (conds?.size ?? 0) +
+              (lists ? lists.on.length + lists.params.length : 0),
+          )
+        )
           return NOTHING;
         const body = bodyAt(instanceOf.get(id), k);
         const from = body ? [body] : [];
@@ -745,6 +752,7 @@ export function keepFacts(
           for (const n of reads) names.add(n);
         }
         pushAll(queue, row?.on ?? drow?.on ?? []);
+        if (row?.hostWallIds) pushAll(queue, row.hostWallIds);
         if (row?.hostWallId !== undefined) queue.push(row.hostWallId);
       }
       const all = scoped ? outOf(written) : withChains(names);

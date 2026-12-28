@@ -301,7 +301,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   // A PDF or PNG may acquire a font warning during serialization, even on the last storey.
   // Check before any write, including the first sheet of a multi-storey export.
   // (A broken plan's `--error-svg` card is not an export; it is written, and the compile still fails.)
-  const { pages, bytes } = args.strict && r.diagnostics.length && !errored ? {} : r;
+  const { pages, bytes } = args.strict && r.diagnostics.some((d) => !d.expectation) && !errored ? {} : r;
   if (pages) {
     return noted(await writePages(io, pages, r.diagnostics, source, input, format, args, r.dropped));
   }

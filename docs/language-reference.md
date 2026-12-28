@@ -61,7 +61,7 @@ plan "My Home" {
 | `schedule openings` | Tag every door (`D01`…) and window (`W01`…) beside it and draw the **DOOR & WINDOW SCHEDULE** — tag, room(s), width, kind and a hinged door's hand. Derived; composes with `schedule rooms`. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `schedule fixtures` | Draw the **FIXTURE SCHEDULE** of furniture and sanitary fittings by room, family and label. | none |
 | `schedule outdoor` | Draw the **OUTDOOR SCHEDULE** — name, kind and area of every `outdoor` with a written id or a label, grouped by zone with subtotals and a total. Outside the floor area; composes with the other two. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
-| `legend [all]` | Draw the **LEGEND** table beside the schedule — one row per hatch (wall, ground or room `floor`), wall `status` and window kind the drawing actually uses, each with a real swatch. Furniture symbols explain themselves and get no row; `legend all` lists them too. Fully derived. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
+| `legend [all]` | Draw the **LEGEND** table beside the schedule — one row per hatch (wall, ground or room `floor`), wall `status`, window kind and [zone colour](#colouring-a-zones-ground-surfaces) the drawing actually uses, each with a real swatch. Furniture symbols explain themselves and get no row; `legend all` lists them too. Fully derived. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `notes "…" ["…" …]` | The sheet's general **NOTES**, drawn as a numbered table in the same band. Repeated statements append. See [Sheet tables](#sheet-tables--room-schedule--legend). | none |
 | `sheet text { … }` | The sheet's fixed **words** and the **decimal mark** of its drawn numbers, as the plan writes them. See [Sheet text](#sheet-text). | none |
 | `height <mm>` | The building's default **floor-to-floor** storey height. The vertical datum: it draws nothing at all, because a floor plan is a horizontal cut. A `level` may override it and a `wall` may override that. See [Heights (the datum layer)](#heights-the-datum-layer). | `3000` |
@@ -1086,6 +1086,15 @@ written in, so a door in it opens as it does when that file is compiled alone:
   fails is reported even if the component does not use it.
 
 ## Elements
+
+**Expected warnings.** Write `expect <CODE> reason "…"` immediately before one
+element in the same block. The quoted reason must contain a non-whitespace character.
+For example, put `expect W_ROOM_TOO_SMALL reason "Meter cupboard"` before a small
+room. The [warning stays in the report](analysis.md#expected-warnings).
+A second prefix, a group such as `walls from rooms`, a code for a different kind
+of element or a `correctness` warning is a source error. A room inside a `strip` and an
+`open` or `between` clause inside `walls from rooms` cannot take a prefix.
+Write a standalone element to attach an expectation.
 
 **Clause order.** In `room`, `furniture`, `door`, `window`, `opening` and `outdoor` (and a room
 inside a `strip`), the clauses after the placement come in any order, each at most once:
@@ -3320,7 +3329,7 @@ plan "Two-storey" {
 ### Roof — the eaves projection line (v1.29)
 
 ```
-roof overhang <mm> [wall <id>] [eaves <mm>]
+roof overhang <mm> [wall <id> | wall (<id>,<id>,…)] [eaves <mm>]
 roof polygon (x,y) (x,y) (x,y) … [eaves <mm>]
 ```
 
@@ -3339,10 +3348,36 @@ line–line intersection (a mitre). Two consequences worth stating:
 - It **moves when the walls move**. There is no second set of coordinates to keep in step,
   which is the whole reason the sugar exists.
 
-Which ring? The one named by `wall <id>`, or — with no clause — the plan's single closed
+Use `wall ring` or `wall (ring)` for one closed wall. Without a selector the roof follows the storey’s single closed
 wall of category `exterior`. If the plan has none, or more than one, that is
 [`E_ROOF_AMBIGUOUS`](error-codes.md#e_roof_ambiguous) rather than a guess: name the wall, or
 state the outline yourself.
+
+**Several exterior walls can carry one roof.** List whole open walls in circuit order.
+Here the east wall is 415 mm thick, so the eaves on that side lie at x = 4485 + 207.5 + 400 = 5092.5 mm.
+
+```arch
+plan "Separate exterior walls" {
+  units mm
+  wall id=wn exterior thickness 400 { (0,0) (4485,0) }
+  wall id=we exterior thickness 415 { (4485,0) (4485,7540) }
+  wall id=ws exterior thickness 420 { (4485,7540) (0,7540) }
+  wall id=ww exterior thickness 400 { (0,7540) (0,0) }
+  roof overhang 400 wall (wn,we,ws,ww) rise up pitch 37 eaves 1250 ceiling 1340 flat 2240
+}
+```
+
+- Use each wall once, on this storey, without `close` or `status demolish`. Ends must coincide
+  exactly after grid snapping. A path can be read backwards to meet the next one. If either
+  direction works, the first wall keeps its written direction. Doors and windows stay on their walls.
+- The walls must form one simple loop with at least three corners. A branch outside the list
+  has no effect. The roof spans any courtyard inside the loop. Use separate roofs to leave it open.
+- Each edge uses its own wall thickness. In this example the low side bears at y = 7750
+  and the lining starts at y = 7330. The overhang moves neither face. Keep the same thickness
+  along a straight run. For a step without a lining, draw a `roof polygon`.
+- In `describe --facts depends`, `hostWallIds` preserves the order and `on` lists the authored
+  dependencies in sorted order. The single-wall form keeps `hostWallId`. Plan JSON reports
+  the whole roof in `dropped`.
 
 **`roof polygon` takes the ring verbatim**, implicitly closed (no repeated last vertex), for
 the roof whose edge is not the building's — a hip cut back over a terrace, a porch canopy, a
@@ -3365,7 +3400,8 @@ plan "Garage" {
 - It is data. The plan draws the same outline, and `describe()` and `lint()` read the same, but for the
   [headroom](analysis.md#the-headroom-over-a-sectional-door) of a door that writes `lift`. `resolvePlan()`
   gives it as `RRoof.eaves`, `diff` and `impact` report a change of it, and the 3D preview, its sections and
-  its elevations lay the roof there. Without it a flat roof lies on what carries it, as before.
+  its elevations lay the roof there. For a flat roof over listed walls, `eaves` sets the slab top.
+  Without it the 3D preview uses the same height and warnings as `roof polygon` with the same outline.
 - `eaves` says level. For a fall, write a pitch before it: `rise up pitch 1 eaves 3700`. No other roof
   clause but `status` follows it: a level ceiling is the storey's [`clear`](#slab-and-clear-height).
 - Walls and columns keep their own height, where a pitched roof takes those without a written `height`
@@ -3386,7 +3422,7 @@ either.
 | --- | --- |
 | [`E_ROOF_OVERHANG`](error-codes.md#e_roof_overhang) | the projection, or a `verge`, is zero or negative |
 | [`E_ROOF_AMBIGUOUS`](error-codes.md#e_roof_ambiguous) | no closed `exterior` wall to infer from, or several |
-| [`E_ROOF_WALL`](error-codes.md#e_roof_wall) | `wall <id>` is unknown, or is not a closed ring |
+| [`E_ROOF_WALL`](error-codes.md#e_roof_wall) | an invalid host, gap, repeated wall, crossing, wrong order or change of thickness on a straight run |
 | [`E_ROOF_CURVED`](error-codes.md#e_roof_curved) | the ring has an `arc` edge |
 | [`E_ROOF_SELF_INTERSECT`](error-codes.md#e_roof_self_intersect) | the outline crosses itself |
 | [`E_ROOF_POLY_DEGENERATE`](error-codes.md#e_roof_poly_degenerate) | fewer than 3 effective vertices after duplicates and collinear points are dropped |
@@ -3421,7 +3457,7 @@ patch that would reach the room instead gives `roof-not-carried` in both facts a
 `W_HEADROOM_NOT_DRAWN` on the headroom overlay. There is no carried floor line for lint to check.
 
 ```
-roof overhang <mm> [verge <mm>] [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
+roof overhang <mm> [verge <mm>] [wall <id> | wall (<id>,<id>,…)] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
 roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>]
      # after a `ridge`, for a side with values of its own:
      [up|down|left|right [pitch <deg>] [eaves <mm>] [ceiling <mm>]]…
@@ -3572,12 +3608,12 @@ its own, has no form yet.
 rectangle, or alternate `eave` and `verge` for a gable. The gable ridge runs parallel to the eaves.
 
 ```
-roof overhang <mm> [wall <id>] edges eave|verge|wall … pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
+roof overhang <mm> [wall <id> | wall (<id>,<id>,…)] edges eave|verge|wall … pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
 roof polygon (x,y) … edges eave|verge|wall … pitch <deg> [eaves <mm>]
 ```
 
 - Give one word per wall segment for `overhang`, or per polygon point, on the roof's line.
-  Start at the ring's first point and follow its written direction back to the start. A turn or
+  Start at the ring's first point and follow its traversal order, counting each nonzero segment. A turn or
   mirror carries each word with its segment. A straight wall split into two segments takes two words.
   Repeating the first point before `close` takes no extra word. Straightness is decided on the
   wall before offsetting, using the shortest decimal that reproduces each resolved coordinate
@@ -4074,7 +4110,8 @@ a `balcony` given a ring — a railing is derived per named edge, and a ring has
 [`E_OUTDOOR_POLY_SELF_INTERSECT`](error-codes.md#e_outdoor_poly_self_intersect).
 
 With `legend`, each ground material used adds a row with a real swatch, beside the wall
-materials. Inside a `component` both spellings are allowed and transform exactly — a placed
+materials. A [`zone … fill`](#colouring-a-zones-ground-surfaces) gives the surfaces written in it a
+colour of their own in place of their kind's tint. Inside a `component` both spellings are allowed and transform exactly — a placed
 wing may carry its own terrace, and under `mirror` the rail edges and the side of its `steps` move with it.
 
 `examples/garden-house.arch` is the worked example: fifteen surfaces across nine of the eleven
@@ -4576,7 +4613,9 @@ a reader cannot read off the plan unaided:
   `load-bearing (annotation only)` row, its swatch the core band, only when it draws a wall
   annotated `load_bearing`;
 - one row per **window kind** in use and one for a `glazed_sliding` door, each swatch the real
-  symbol. The other door kinds have no row.
+  symbol. The other door kinds have no row;
+- last, one row per **zone** whose `fill` colours a ground surface, its swatch that colour and its
+  name the zone's label ([zone colours](#colouring-a-zones-ground-surfaces)).
 
 Furniture and fixtures get no row: a bed or a basin reads on a plan without a key, and listing
 each one filled half the sheet of a furnished plan. **`legend all`** lists them too: one row per
@@ -4588,7 +4627,7 @@ read as part of the setting (`legend` then `all` on its own line is `legend all`
 or a `=` follows it: `all()` is a component call and `all = …` a reassignment.
 
 Nothing is listed that is not drawn. A `legend` with nothing to list (a plan with no wall,
-ground or floor pattern, status or window kind) draws no table; a `legend all` with nothing to
+ground or floor pattern, status, window kind or zone colour) draws no table; a `legend all` with nothing to
 list draws its caption alone. There is nothing to configure beyond its words
 ([`sheet text`](#sheet-text)) — which is the point: the legend cannot drift from the drawing.
 
@@ -4983,6 +5022,15 @@ drops nothing has no note and no key. A row is `clause`, `count`, and where they
 carries it), `text` (the clause in words) and `level` (the storey that holds it; with `--level`
 only that storey's rows and the plan-wide ones are reported; keeps are plan-wide, so every
 storey's keeps are reported on each `--level` export).
+
+An `expect` prefix is omitted from Plan JSON v1. Its `dropped[]` row has
+`clause: "extension"`, `annotation: "expect"` and `text: "expect"`. The `count` and
+`ids` cover the expanded elements on that storey. For example, a prefix on room `a`
+in a plan without `level` blocks produces this row.
+
+```json
+{"clause":"extension","annotation":"expect","text":"expect","count":1,"ids":["a"]}
+```
 
 A wall's `arc`, the `paper`, the ground (`outdoor[]`), the fences (`fences[]`) and a room's
 `floor` are carried, and a document still says `version: 1`: the format only grows. A core older
@@ -5531,13 +5579,13 @@ Removing a `zone … { }` wrapper preserves the geometry, ids and auto-id number
 It can change the row order in `schedule rooms` and `schedule outdoor`. Each room's
 `no` follows its position in the table, so it can change too. A schedule that loses
 its grouping also loses its group headings and subtotals. The museum above loses
-three subtotals. Without a grouped schedule, the drawing stays byte-identical.
+three subtotals. Without a grouped schedule or a `fill` (below), the drawing stays byte-identical.
 
 Two rules apply to every zone.
 
 - **Scope.** A `let` or `set` inside a zone stays visible after the closing brace.
-- **Drawing.** A zone adds no outline, tint or label to the plan. Its membership
-  appears in `describe()` and in the room and outdoor schedules.
+- **Drawing.** A zone adds no outline, tint or label to the plan unless its header writes a
+  `fill`. Its membership appears in `describe()` and in the room and outdoor schedules.
 
 **Membership is declared, never inferred.** A room is in the west wing because you wrote it
 inside `zone west`, not because the compiler noticed it sits on the west side. ArchLang
@@ -5557,6 +5605,51 @@ zone is still [`E_LEVEL_NEST`](error-codes.md#e_level_nest), and a `zone` sittin
 level blocks of a multi-storey plan is [`E_LEVEL_MIX`](error-codes.md#e_level_mix) like any
 other drawable statement — it belongs to a floor.) Re-declaring the same path merges into
 the zone already declared; the first declaration's label wins.
+
+### Colouring a zone's ground surfaces
+
+`fill "#rrggbb"` in the header, after the label, tints the `outdoor` surfaces written in the zone.
+With `legend`, each zone that colours a surface gets a row of its own:
+
+```arch
+plan "Two units" {
+  units mm
+  legend
+  schedule outdoor
+  zone u8 "Unit 8" fill "#b9d9fa" {
+    outdoor paving id=s12 at (0,0) size 2500x5000 label "S12"
+    outdoor patio id=t8 at (0,5600) size 2500x2000 label "Patio 8"
+  }
+  zone u9 "Unit 9" fill "#ffd5a3" {
+    outdoor paving id=s13 at (3100,0) size 2500x5000 label "S13"
+    outdoor patio id=t9 at (3100,5600) size 2500x2000 label "Patio 9"
+  }
+}
+```
+
+- **The value** is one string: `#` and six hex digits, upper or lower case. Keep the quotes, because
+  an unquoted `#` starts a comment. Anything else is an `E_PARSE`, and a second `fill` in one header is
+  [`E_DUP_CLAUSE`](error-codes.md#e_dup_clause).
+- **What it colours.** Every `outdoor` surface in the zone, named or not, whatever its kind. The
+  material's pattern, the edge, the rails and the labels are drawn over it as before. Rooms, floors,
+  areas and schedules do not change, and the colour says nothing about use or ownership.
+- **Nested zones.** Only the innermost zone you wrote counts. If it has no `fill`, its surfaces keep
+  their usual tint, even inside a filled zone. A `place`d instance is not a written zone, so its
+  surfaces take the colour of the zone round the `place`. If a `place` has already used the name, a
+  later `zone` block of that name adds to the instance, and its `fill` colours nothing.
+- **Reopened zones.** The first `fill` written for a path colours the whole group, earlier blocks
+  included. The same colour again is fine; a different one is
+  [`E_ZONE_FILL_CONFLICT`](error-codes.md#e_zone_fill_conflict). Each storey has its own zones, so the
+  same id can have another colour there.
+- **Themes.** The colour is not a theme key, so it wins over `theme`, `style outdoor` and `--theme`,
+  `mono` included. For a black-and-white copy, leave the fills out. Check that the pattern and the
+  labels still read against it.
+- **The legend row** pairs a plain swatch with the zone's label, or its path when it has none. The
+  materials keep their own rows. A long name is cut to the column and ends in `...`. Two zones never
+  share a row, even with the same colour.
+
+SVG, PNG and PDF draw the colour. DXF lists the zone in the legend but leaves its colour out. The 3D
+view and Plan JSON do not carry it.
 
 **Reading the grouping back.** `describe()` gains a `zones[]` block — see
 [Analysis](analysis.md#zones--the-declared-grouping) — and the CLI can read one wing at a

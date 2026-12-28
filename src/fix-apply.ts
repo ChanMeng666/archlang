@@ -17,6 +17,7 @@
  * uses everywhere else in the core).
  */
 
+import { lex } from "./lexer.js";
 import type { Applicability, FixSuggestion, Span } from "./diagnostics.js";
 
 type PartState = "initial" | "replaced" | "inserted";
@@ -202,6 +203,24 @@ export function applyFixes(source: string, suggestions: FixSuggestion[], opts: A
   const applied: FixSuggestion[] = [];
   const skipped: { suggestion: FixSuggestion; reason: string }[] = [];
 
+  // Whole-statement deletions (currently seat-drawn-twice) can leave an expectation
+  // attached to the next statement, even when the result parses. Index original
+  // token offsets once, including prefixes separated from their target by comments.
+  const predicted = new Set<number>();
+  if (source.includes("expect") && admissible.some(({ suggestion }) => suggestion.edits.some((e) => !e.newText))) {
+    const { tokens } = lex(source);
+    for (let i = 4; i < tokens.length; i++) {
+      if (
+        tokens[i - 4]!.type === "ident" &&
+        tokens[i - 4]!.value === "expect" &&
+        tokens[i - 3]!.type === "ident" &&
+        tokens[i - 2]!.value === "reason" &&
+        tokens[i - 1]!.type === "string"
+      )
+        predicted.add(tokens[i]!.start);
+    }
+  }
+
   for (const { suggestion } of admissible) {
     // NEVER edit the wrong file. A suggestion carrying `file` was produced from a
     // statement written in an `import`ed module: its spans are offsets into THAT source,
@@ -209,6 +228,10 @@ export function applyFixes(source: string, suggestions: FixSuggestion[], opts: A
     // `arch fix` can tell the author where the real edit belongs.
     if (suggestion.file !== undefined) {
       skipped.push({ suggestion, reason: `fix belongs to imported module "${suggestion.file}" — edit that file` });
+      continue;
+    }
+    if (suggestion.edits.some((e) => !e.newText && predicted.has(e.span.start))) {
+      skipped.push({ suggestion, reason: "deleting this element would detach its expect prefix" });
       continue;
     }
     // Edit spans are in ORIGINAL coordinates, so trial-apply this suggestion onto

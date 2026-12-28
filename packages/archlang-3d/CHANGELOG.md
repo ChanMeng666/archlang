@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Added
+
+- `Roof.walls` keeps the ordered supports of `roof overhang … wall (wn,we,ws,ww)`. A listed flat roof uses the same height and warnings as a `roof polygon` with the same outline. A wing can meet the main roof along any listed wall.
+
+### Fixed
+
+- `archlang3d roof-plan` clips wall tops at upper slabs, taller walls and roofs, and places
+  the wall level on a visible edge. A passage without a lintel exposes the ridge, while a
+  high window sill can still hide it. A gap in a parapet no longer implies a missing roof
+  when the roof reaches the inside face.
+- A chimney opening in the roof now clips the ridge, verge and roof window lines, including
+  where the house wall closes the flue. A higher coincident eave hides the lower level
+  even when the lower eave consists of two collinear edges (RM9.669).
+- `elevation` and `section` draw many views that they refused with `E3D_VIEW_TOO_LARGE`, such as those of a house
+  with several pitched roofs, slanted picket fences and two stairs (#2545). A view that is over the limit is worked out
+  again only where it changes with the height, and without what stands wholly behind something else. The limit is still
+  2,000,000 looks, and a view that was drawn before is drawn as it was, also one drawn without its roofs. A very heavy
+  view is still refused, and some of those drawn now are without their pitched roofs, which the sheet says.
+
 ## [0.19.0] - 2026-12-27
 
 ### Changed

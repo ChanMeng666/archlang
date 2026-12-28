@@ -26,6 +26,7 @@
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
+import { withoutExpect } from "./helpers/without-expect.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
@@ -391,6 +392,47 @@ const BASELINE: [string, string][] = WHOLE.rows([
 ]);
 
 suite("`site { … terrain { … } }` — the byte-identity law", () => {
+  it.each([
+    [
+      "table:gaps-plans#GAPS_INLINE_ROWS[inline:hidden-near-miss-2]",
+      "817493ffbe786e673553f91240749e2925069d15247889fdfd920aa23643c6ae",
+    ],
+    [
+      "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-0]",
+      "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee",
+    ],
+    [
+      "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-1]",
+      "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee",
+    ],
+    [
+      "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-2]",
+      "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee",
+    ],
+    [
+      "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-3]",
+      "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee",
+    ],
+    [
+      "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-4]",
+      "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee",
+    ],
+    [
+      "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-in-a-level-0]",
+      "f7523cfea413edd4d4815493eae3d600d86b0d687c443c61f8e0725b8af103a6",
+    ],
+    [
+      "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-in-a-level-1]",
+      "f7523cfea413edd4d4815493eae3d600d86b0d687c443c61f8e0725b8af103a6",
+    ],
+    [
+      "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-in-a-level-2]",
+      "f7523cfea413edd4d4815493eae3d600d86b0d687c443c61f8e0725b8af103a6",
+    ],
+  ])("%s: restores the pre-expect digest", (name, was) => {
+    expect(allStoreysDigestWithDiagnostics(withoutExpect(API), ROWS.get(name)!)).toBe(was);
+  });
+
   it.each(BASELINE)(
     "%s: the payload is the one measured before the field existed",
     (row, digest) => {

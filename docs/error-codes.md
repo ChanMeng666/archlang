@@ -5,12 +5,12 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**197 errors** · **141 warnings**
+**198 errors** · **142 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
 
-- **correctness** (4): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
+- **correctness** (5): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
 - **suspicious** (75): very likely a mistake, though a deliberate plan can look like this.
 - **style** (7): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
@@ -150,7 +150,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`E_ROOF_POLY_DEGENERATE`](#e_roof_poly_degenerate) | error | `roof polygon` outline has fewer than 3 effective vertices. |
 | [`E_ROOF_SELF_INTERSECT`](#e_roof_self_intersect) | error | The roof outline crosses itself. |
 | [`E_ROOF_SIDE`](#e_roof_side) | error | A `roof`'s side words or `verge` do not fit its ridge. |
-| [`E_ROOF_WALL`](#e_roof_wall) | error | `roof overhang … wall <id>` names a wall that cannot carry a roof. |
+| [`E_ROOF_WALL`](#e_roof_wall) | error | The walls named by `roof overhang` do not form one usable ring. |
 | [`E_ROOF_WINDOW_FACE`](#e_roof_window_face) | error | A `roof_window`'s footprint does not lie in one face of its roof. |
 | [`E_ROOF_WINDOW_HOST`](#e_roof_window_host) | error | A `roof_window` has no roof with declared planes to sit in. |
 | [`E_ROOMS_NOT_TILING`](#e_rooms_not_tiling) | error | `walls from rooms`, or a `wall … around`, meets rooms that do not tile one connected floor. |
@@ -214,6 +214,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`E_WINDOW_CORNER`](#e_window_corner) | error | A window placed `at corner` does not stand at a true corner of two walls. |
 | [`E_WINDOW_KIND_CLAUSE`](#e_window_kind_clause) | error | That clause is not available on this kind of window. |
 | [`E_WINDOW_WIDTH`](#e_window_width) | error | Window must have a positive width. |
+| [`E_ZONE_FILL_CONFLICT`](#e_zone_fill_conflict) | error | One zone path is given two different `fill` colours. |
 | [`W_ACCESSIBLE_WC_SIDE_WALL`](#w_accessible_wc_side_wall) | warning | An accessible WC's pan stands too far from every side wall. |
 | [`W_ALIAS_MATCH`](#w_alias_match) | warning | A room's use was inferred from an indirect alias, not stated. |
 | [`W_ANNOTATION_OVERLAP`](#w_annotation_overlap) | warning | A label or a `dims auto` number is printed over a symbol, a wall, a door swing, a section mark or another label, or a label runs off its room. |
@@ -249,6 +250,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_EMPTY_PLAN`](#w_empty_plan) | warning | Empty plan. |
 | [`W_ENTRANCE_INTO_PRIVATE`](#w_entrance_into_private) | warning | The way in from outside opens into a bedroom, bathroom or WC. |
 | [`W_EXIT_APPROACH_BLOCKED`](#w_exit_approach_blocked) | warning | Furniture stands in the clear floor inside an exterior exit. |
+| [`W_EXPECT_UNFULFILLED`](#w_expect_unfulfilled) | warning | An expected warning did not occur. |
 | [`W_EXTERIOR_DOOR_ONTO_ROOF`](#w_exterior_door_onto_roof) | warning | An exterior door opens over a lower storey's footprint while its storey has another way in. |
 | [`W_EXTERIOR_RING_OPEN`](#w_exterior_ring_open) | warning | Exterior walls that stand on a room close nothing: the shell has a gap. |
 | [`W_FIXTURE_BACK_TO_ROOM`](#w_fixture_back_to_room) | warning | A fixture stands against a wall but faces the wrong way. |
@@ -2736,11 +2738,11 @@ roof overhang 500 ridge x pitch 35 eaves 2400 up eaves 3000   # fixed: the side 
 
 ## E_ROOF_WALL
 
-*error* — `roof overhang … wall <id>` names a wall that cannot carry a roof.
+*error* — The walls named by `roof overhang` do not form one usable ring.
 
-**Cause.** The named wall is not declared in this plan, it is not a closed ring, or it is marked `status demolish`. An overhang is offset from a loop; an open polyline has no inside to be outside of, and a demolished wall holds no roof.
+**Cause.** A single wall must exist, stand and close. Two or more must be distinct open exterior walls on this storey. They must form one simple loop in list order.
 
-**Fix.** Check the id, give the wall a `close` so its points form a ring, or name a wall that stays.
+**Fix.** Check the ids. Use `close` for a single ring. For a list, correct the endpoints or order so the ends match exactly. Keep thickness constant along straight runs.
 
 ```arch static
 wall id=w1 exterior thickness 200 { (0,0) (8000,0) }
@@ -3967,6 +3969,26 @@ window at (0,0) width 0   # error
 window at (0,0) width 1200   # fixed: a positive width
 ```
 
+## E_ZONE_FILL_CONFLICT
+
+*error* — One zone path is given two different `fill` colours.
+
+**Cause.** Blocks that open the same zone path are one group, so they share one colour: the first `fill` written on the path tints the whole group, members of an earlier block included. Leaving `fill` out of a later block, or writing the same colour again, is fine. A different colour would leave one of the two unread, so it is refused.
+
+**Fix.** Delete the later `fill`, or give the later block an id of its own. The related span marks the first.
+
+```arch static
+zone u8 "Unit 8" fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }
+zone u8 fill "#ffd5a3" { outdoor lawn at (0,5000) size 2500x1000 }   # error: "u8" is already filled
+```
+
+**Fixed.**
+
+```arch static
+zone u8 "Unit 8" fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }
+zone u8 { outdoor lawn at (0,5000) size 2500x1000 }   # fixed: one colour for the whole zone
+```
+
 ## W_ACCESSIBLE_WC_SIDE_WALL
 
 *warning* — An accessible WC's pan stands too far from every side wall.
@@ -4743,6 +4765,32 @@ wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
 room id=hall at (0,0) size 6000x4000 label "Hall" uses entry
 door at (3000,4000) width 1200 wall w swing outward
 furniture sofa at (1200,500) size 1800x900   # fixed: the exit's approach is clear
+```
+
+## W_EXPECT_UNFULFILLED
+
+*warning* — An expected warning did not occur.
+
+**Category.** correctness
+
+**Cause.** No built-in lint ruleset reported the requested warning on this element or dimension group.
+
+**Fix.** Remove the obsolete expect prefix or check its code and target.
+
+```arch static
+expect W_ROOM_DISCONNECTED reason "Meter cupboard"
+room id=a at (0,0) size 1500x2000
+walls from rooms exterior 100 partition 100
+door on a.bottom at center width 800
+```
+
+**Fixed.**
+
+```arch static
+expect W_ROOM_TOO_SMALL reason "Meter cupboard"
+room id=a at (0,0) size 1500x2000
+walls from rooms exterior 100 partition 100
+door on a.bottom at center width 800
 ```
 
 ## W_EXTERIOR_DOOR_ONTO_ROOF
