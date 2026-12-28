@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- In the repository only: The train and `release:ship` explain how to clear an edited review withdrawal. After tagging, a withdrawal holds ClawHub publication while channel checks and ZIP instructions continue. The local gate reads continued PowerShell commands after block comments containing quotes (RM9.678).
+
 ## [1.82.0] - 2026-12-28
 
 ### Added
