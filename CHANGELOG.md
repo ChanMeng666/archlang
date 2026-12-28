@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.0] - 2026-12-28
+
 ### Added
 
 - A roof can follow several open exterior walls in order, for example `roof overhang 400 wall (wn,we,ws,ww)`. Each wall sets its own outer and inner faces, including for the lining. `describe --facts depends` gives the ordered `hostWallIds` (#1370).
