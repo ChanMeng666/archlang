@@ -89,18 +89,26 @@ it("a row of 80,000 posts of two heights is counted, and one of 2,000 drawn as i
   expect(cells(prepared.draw?.())).toEqual(cells(rawEnvelope(few, VIEW)));
 }, 30_000);
 
+const block = (id: string, z1: number, ring: Array<[number, number]>, foot?: Solid["foot"]): Solid => {
+  return { key: id, id, level: 0, kind: "wall", rings: [ring], z0: 0, z1, ...(foot ? { foot } : {}) };
+};
+const slab = (x0: number, x1: number, y0: number, y1: number, deep: number): Array<[number, number]> => [
+  [x0, y0],
+  [x1, y1],
+  [x1, y1 + deep],
+  [x0, y0 + deep],
+];
+/** Worked out near what changes, `solids` have the bands of the envelope worked out band by band. */
+const sameCells = (solids: Solid[], look: "up" | "down"): void => {
+  const view: View = { kind: "elevation", look };
+  const prepared: PreparedView = { near: true };
+  viewLooks(solids, view, MAX_VIEW_LOOKS, undefined, prepared);
+  expect(prepared.draw?.().bands).toEqual(rawEnvelope(solids, view).bands);
+};
+
 it("a face read at a breakpoint before a sweep, and ending inside it, is asked about for a split height", () => {
   // Marks 2 µm apart are read at the first of their run. `b4` starts at 8 µm among such a run and the sloping foot's
   // sides move by a few µm along the view while they go 180 mm away from it, past the faces of the others.
-  const block = (id: string, z1: number, ring: Array<[number, number]>, foot?: Solid["foot"]): Solid => {
-    return { key: id, id, level: 0, kind: "wall", rings: [ring], z0: 0, z1, ...(foot ? { foot } : {}) };
-  };
-  const slab = (x0: number, x1: number, y0: number, y1: number, deep: number): Array<[number, number]> => [
-    [x0, y0],
-    [x1, y1],
-    [x1, y1 + deep],
-    [x0, y0 + deep],
-  ];
   const solids = [
     block(
       "f0",
@@ -118,10 +126,27 @@ it("a face read at a breakpoint before a sweep, and ending inside it, is asked a
     block("b2", 1_500_000, slab(-11, -5, 34_000, 28_000, 10_000)),
     block("b1", 1_500_000, slab(30_008, 30_046, -51_000, -48_000, 8000)),
   ];
-  const view: View = { kind: "elevation", look: "down" };
-  const prepared: PreparedView = { near: true };
-  viewLooks(solids, view, MAX_VIEW_LOOKS, undefined, prepared);
-  expect(prepared.draw?.().bands).toEqual(rawEnvelope(solids, view).bands);
+  sameCells(solids, "down");
+});
+
+it("a breakpoint nothing uses any more leaves the row of what stands still", () => {
+  // `b5` ends at 500 mm. Its two ends, 4 µm either side of 0, are then no breakpoints of the others.
+  const solids = [
+    block(
+      "f0",
+      2_000_000,
+      [
+        [-11, -100_000],
+        [30_012, -100_000],
+        [29_990, 100_000],
+        [-12, 100_000],
+      ],
+      { kind: "plane", from: [0, -90_000], to: [-2000, 90_000], z0: 0, z1: 1_100_000 },
+    ),
+    block("b7", 1_000_000, slab(-26_993, 7, 17_000, 14_000, 4000)),
+    block("b5", 500_000, slab(-4, 4, 85_000, 79_000, 2000)),
+  ];
+  sameCells(solids, "up");
 });
 
 const SEEDS = 14;
