@@ -577,13 +577,27 @@ const NIB_TWO_WAYS = `plan "nib-two-ways" {
 `;
 
 /**
- * The ROLLBACK fixture. The wall nearest the off-wall door is explicitly `id=exterior`,
- * which collides with the `exterior` *category* of the second wall — so the off-wall
- * fix's `on exterior at …` rewrite resolves to TWO walls and raises `E_ATTACH_WALL_REF`.
- * Applying a machine-applicable fix therefore takes the plan from 0 errors to 1, which
- * is exactly the `errAfter > errBefore` guard the handler exists to enforce.
+ * The ROLLBACK fixture, for `unsafe: true`. The first chair stands on a seat the table draws, and the fix deletes
+ * it. The other chair's automatic id then moves from `chair_3` to `chair_2`, so `facing chair_3` names nothing
+ * and the plan goes from 0 errors to 1, which is exactly the `errAfter > errBefore` guard the handler exists to
+ * enforce. The off-wall door's own fix is sound, and is rolled back with it.
  */
 const ROLLBACK = `plan "Roll" {
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=a at (0,0) size 6000x4000 label "Living" uses living
+  door id=d1 at (2000,4700) width 900
+  furniture dining_table at (3500,1000) size 2000x2000
+  furniture chair at (4275,1050) size 450x450
+  furniture chair at (975,600) size 450x450
+  furniture tv_unit at (600,2600) size 1200x400 facing chair_3
+}
+`;
+
+/**
+ * The wall nearest the off-wall door is `id=exterior`, which is also the category of the second wall, so
+ * `on exterior at …` would match two walls and raise `E_ATTACH_WALL_REF`. No fix is offered (RM9.637).
+ */
+const BLOCKED_OFF_WALL = `plan "Roll" {
   wall id=exterior exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
   wall exterior thickness 200 { (8000,0) (12000,0) }
   room id=r1 at (0,0) size 5000x4000 label "Living" uses living
@@ -708,7 +722,7 @@ describe("fix tool (bounded fixpoint)", () => {
 
   it("(iv) rolls back a pass that would RAISE the error count", async () => {
     const client = await connect();
-    // Precondition: the plan has a machine-applicable fix and zero errors…
+    // Precondition: the plan has fixes and zero errors…
     const before = await call(client, "compile", { source: ROLLBACK });
     expect(before.ok).toBe(true);
     const diags = before.diagnostics as Array<{ code?: string; severity: string; fix?: unknown }>;
@@ -716,20 +730,29 @@ describe("fix tool (bounded fixpoint)", () => {
     expect(diags.every((d) => d.severity !== "error")).toBe(true);
 
     // …and applying it would introduce one, so the guard reverts the whole pass.
-    const out = await call(client, "fix", { source: ROLLBACK });
+    const out = await call(client, "fix", { source: ROLLBACK, unsafe: true });
     expect(out.passes).toBe(0);
     expect(out.applied).toEqual([]);
     expect(out.source).toBe(ROLLBACK); // byte-identical: nothing was written
     expect(out.ok).toBe(true); // the UNCHANGED source is still error-free
 
     // Proof the guard is what saved us: applying that same fix by hand errors.
-    const wouldBe = ROLLBACK.replace(
-      "door id=d1 at (2000,5200) width 900 hinge left swing in",
-      "door id=d1 on exterior at 66.667% width 900 hinge left swing in",
-    );
+    const wouldBe = ROLLBACK.replace("  furniture chair at (4275,1050) size 450x450\n", "");
     const broken = await call(client, "compile", { source: wouldBe });
     expect(broken.ok).toBe(false);
-    expect(codes(broken)).toContain("E_ATTACH_WALL_REF");
+    expect(codes(broken)).toContain("E_FACING_TARGET");
+  });
+
+  it("(iv b) offers no move onto a wall name that would match two walls (RM9.637)", async () => {
+    const client = await connect();
+    const out = await call(client, "fix", { source: BLOCKED_OFF_WALL });
+    expect(out).toMatchObject({ ok: true, passes: 0, applied: [], source: BLOCKED_OFF_WALL });
+    expect(out.unfixedWarnings).toContainEqual(
+      expect.objectContaining({ code: "W_DOOR_OFF_WALL", reason: "no automatic edit; needs an author decision" }),
+    );
+    // The move it does not offer is the one that errs.
+    const moved = BLOCKED_OFF_WALL.replace("at (2000,5200)", "on exterior at 66.667%");
+    expect(codes(await call(client, "compile", { source: moved }))).toContain("E_ATTACH_WALL_REF");
   });
 
   it("(vii) applies a lint warning's machine-applicable fix, as `archlang fix` does (RM9.126 (7))", async () => {
@@ -800,7 +823,7 @@ describe("fix tool (bounded fixpoint)", () => {
     // A run that applies a fix explains nothing, as the CLI's does not.
     expect(await call(client, "fix", { source: AMBIGUOUS, unsafe: true })).not.toHaveProperty("unfixedWarnings");
     // A rolled-back pass is the reason its admissible fix was not applied.
-    expect(await call(client, "fix", { source: ROLLBACK })).toMatchObject({
+    expect(await call(client, "fix", { source: ROLLBACK, unsafe: true })).toMatchObject({
       unfixedWarnings: expect.arrayContaining([
         expect.objectContaining({
           code: "W_DOOR_OFF_WALL",
