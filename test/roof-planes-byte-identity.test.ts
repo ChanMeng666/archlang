@@ -30,6 +30,7 @@
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
+import { withoutExpect } from "./helpers/without-expect.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
@@ -100,7 +101,8 @@ const MOVED: Record<string, { now: string; was: string }> = {
   "inline:malformed-roof": {
     // RM9.146 (was 8800dbc7): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 8800dbc7.
     // roof status (was 5a045efd): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 5a045efd.
-    now: "8802999516f18ee98019a8e338e246241d91fa6766ba398e166b1c223aadfc4e",
+    // AF12b (was 88029995, now 831c58d3): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+    now: "831c58d3e1ae0d09aab042c9481f9ed87c2cc7b4a372f08c52297db9bc2726e8",
     was: "1aec61976e74a7e19c408abd387fcb6888e5e133fe00bf722f3da55e570ba1e4",
   },
 };
@@ -138,6 +140,15 @@ const WITHOUT_NEW_WORDS: CompilerApi = (() => {
 const ROWS = new Map(roofPlanesLawRows(ROOT).map((r) => [r.name, r]));
 
 suite("roof planes — the byte-identity law", () => {
+  it.each([["inline:malformed-roof", "8802999516f18ee98019a8e338e246241d91fa6766ba398e166b1c223aadfc4e"]])(
+    "%s: restores the pre-expect digest",
+    (name, was) => {
+      const row = ROWS.get(name)!;
+      const opts = row.dir ? { world: makeNodeWorld(row.dir) } : {};
+      expect(allStoreysDigestWithDiagnostics(withoutExpect(API), row.src, opts)).toBe(was);
+    },
+  );
+
   it("the table and the rows are the same set", () => {
     expect(BASELINE.map(([, name]) => name)).toEqual([...ROWS.keys()]);
   });
@@ -152,7 +163,7 @@ suite("roof planes — the byte-identity law", () => {
       expect(allStoreysDigestWithDiagnostics(API, row.src, opts)).toBe(moved ? moved.now : digest);
       if (moved) {
         expect(digest).toBe(moved.was);
-        expect(allStoreysDigestWithDiagnostics(WITHOUT_NEW_WORDS, row.src, opts)).toBe(moved.was);
+        expect(allStoreysDigestWithDiagnostics(withoutExpect(WITHOUT_NEW_WORDS), row.src, opts)).toBe(moved.was);
       }
     },
     30_000,

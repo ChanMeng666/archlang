@@ -459,7 +459,7 @@ const COMPILE_FLAGS: ManifestFlag[] = [
 const STRICT_FLAG: ManifestFlag = {
   flag: "--strict",
   alias: "--fail-on-warning",
-  description: "advisory warnings fail too (exit 2)",
+  description: "unexpected warnings fail too (exit 2)",
 };
 const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
   ...COMPILE_FLAGS.map((f) =>
@@ -509,7 +509,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       { cmd: "archlang compile plan.arch", note: "render SVG next to the input (plan.svg)" },
       {
         cmd: "archlang compile plan.arch --strict -o plan.svg",
-        note: "write the drawing only if the plan passes without warnings",
+        note: "write the drawing only if no errors or unexpected warnings remain",
       },
       { cmd: "archlang compile - -o - < plan.arch", note: "compile source from stdin straight to SVG on stdout" },
       {
@@ -779,7 +779,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     examples: [
       {
         cmd: "archlang validate plan.arch --strict --json",
-        note: "the ship gate: errors and advisory warnings both fail",
+        note: "fail on errors and unexpected warnings",
       },
       {
         cmd: "archlang validate plan.arch --intent brief.json --feedback --json",
@@ -921,7 +921,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     summary: "architectural soundness warnings",
     flags: [
       { flag: "--profile", arg: `<${LINT_PROFILE_NAMES.join("|")}>`, description: "advisory ruleset" },
-      { flag: "--strict", alias: "--fail-on-warning", description: "warnings fail (exit 2)" },
+      { flag: "--strict", alias: "--fail-on-warning", description: "unexpected warnings fail (exit 2)" },
       {
         flag: "--rules",
         description: "print the ruleset in force and each number's source; takes no plan",
@@ -939,7 +939,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       { cmd: "archlang lint plan.arch --json", note: "architectural soundness warnings as data, each with a fix" },
       {
         cmd: "archlang lint plan.arch --profile accessibility-advisory --strict",
-        note: "gate on the accessibility ruleset (any warning exits 2)",
+        note: "gate on the accessibility ruleset (unexpected warnings exit 2)",
       },
       {
         cmd: "archlang lint plan.arch --code W_ROOM_UNREACHABLE,W_NO_ENTRANCE --json",

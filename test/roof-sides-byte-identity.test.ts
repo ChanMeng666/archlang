@@ -19,6 +19,7 @@
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
+import { withoutExpect } from "./helpers/without-expect.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
@@ -97,7 +98,8 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   ["inline:up-reassigned-after-roof", "63d1abf459b9126a52b9ffc995cfeadfea79d67743c3a398b70bf17bc9f42625"],
   // RM1.5b: a printed negative half rounds away from zero (was 011252d3)
   ["inline:verge-called-after-roof", "0feb5444c15793dd04133ef4e3b0b8c7149cbeaaf825145c26245f7752644176"],
-  ["inline:malformed-after-gable", "e88453dfee722df2d3922fe0a386885f4f5bab7768e549af3ba707cfa16c6bec"],
+  // AF12b (was e88453df, now a5814a16): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["inline:malformed-after-gable", "a5814a161103620914c460d3c86b849fe72c3715edd5a8b53577d31c89984090"],
 ]);
 
 /** Does any statement of the plan, at any depth, give a side of a roof values of its own, or write `verge`? */
@@ -116,6 +118,15 @@ function writesSides(src: string): boolean {
 const ROWS = new Map(roofSidesLawRows(ROOT).map((r) => [r.name, r]));
 
 suite("roof sides — the byte-identity law", () => {
+  it.each([["inline:malformed-after-gable", "e88453dfee722df2d3922fe0a386885f4f5bab7768e549af3ba707cfa16c6bec"]])(
+    "%s: restores the pre-expect digest",
+    (name, was) => {
+      const row = ROWS.get(name)!;
+      const world = row.dir ? makeNodeWorld(row.dir) : undefined;
+      expect(liningDigest(withoutExpect(API), row.src, world)).toBe(was);
+    },
+  );
+
   it("the table and the rows are the same set", () => {
     expect(BASELINE.map(([, name]) => name)).toEqual([...ROWS.keys()]);
   });

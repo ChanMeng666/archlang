@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: The [host-side replay](tools/host-side/README.md) shows when a door follows a translated partition, how reversing the wall changes the panel side and why a split needs confirmation.
 - In the repository only: The [bedside access example](tools/bed-access/README.md) checks furniture overlap, the entrance door swing, a chosen bedside area and the clear width of a passage to it in one rectangular room.
 
+### Added
+
+- Write `expect <CODE> reason "…"` before an element to mark one anticipated lint warning. Strict checks and `next` skip the match. Reports, scores and evaluation still count it. When the built-in checks finish without a match, `W_EXPECT_UNFULFILLED` identifies the element. Work on these checks is bounded. Plan JSON v1 reports the loss in `dropped` with `annotation: "expect"`.
+
 ## [1.81.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

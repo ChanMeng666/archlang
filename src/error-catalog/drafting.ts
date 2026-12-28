@@ -187,6 +187,13 @@ export const DRAFTING_ENTRIES = defineEntries({
     "dims auto all\nwall id=w1 exterior thickness 200 { (0,0) (6000,0) (6000,4000) (2000,6000) (0,4000) close }\nwindow on w1 at 12000 width 1200   # lint: on the angled wall, no chain can measure it",
     "dims auto all\nwall id=w1 exterior thickness 200 { (0,0) (6000,0) (6000,3000) (2000,6000) (0,4000) close }\nwindow on w1 at 11500 width 1200\ndim (4360,4230)->(3640,5190) offset 0   # fixed: a hand dim, jamb to jamb, on the angled wall",
   ),
+  W_EXPECT_UNFULFILLED: w(
+    "An expected warning did not occur.",
+    "No built-in lint ruleset reported the requested warning on this element or dimension group.",
+    "Remove the obsolete expect prefix or check its code and target.",
+    'expect W_ROOM_DISCONNECTED reason "Meter cupboard"\nroom id=a at (0,0) size 1500x2000\nwalls from rooms exterior 100 partition 100\ndoor on a.bottom at center width 800',
+    'expect W_ROOM_TOO_SMALL reason "Meter cupboard"\nroom id=a at (0,0) size 1500x2000\nwalls from rooms exterior 100 partition 100\ndoor on a.bottom at center width 800',
+  ),
   W_SCALE_WITHOUT_PAPER: w(
     "The declared scale has no paper size.",
     "Without a paper size the page follows the drawing's extent. The title block reads NOT TO SCALE and the scale bar still measures model distances.",
