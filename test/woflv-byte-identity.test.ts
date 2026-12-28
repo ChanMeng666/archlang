@@ -47,7 +47,8 @@ const BASELINE: [string, string][] = [
 
   ["49594b3f6f129868f881a74cb5035e9766185622253447fbd185ac99fe6efa7a", "examples/classroom-block.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fe1f88dc). RM9.510: a free wall end stops on its last point (was da7b5417). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was af666d9a)
 
-  ["4eb92c72ec36a6bc090092d75429d9781e9847854d86f7999ec5f63411579109", "examples/clinic.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was d53c7a97)
+  // RM9.667: round deducted stamps once (was 4eb92c72).
+  ["512acd2e1972877306103a832a22c305fcc79a427b917c1a3fc2bfd5f6f905b2", "examples/clinic.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was d53c7a97)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ad9ff1e8). RM9.299: fridge redrawn (was 743258ab)
   ["a52beba6c7efb5d42d3ca1a4550095956510e69c81b13292d4d737549bbec33b", "examples/corner-cafe.arch"],
@@ -60,9 +61,11 @@ const BASELINE: [string, string][] = [
 
   ["4d3336dec526b2c2f86bf9ad06c9396e69313e155977db2eb0c7c87bd540904b", "examples/furnished-flat.arch"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 26a14ebe). RM9.299: vanity redrawn (was 83a0147d); RM9.299: the bidet redrawn (was 1a11ebbd)
 
-  ["c1eabf92ec9264a41fa0b698bac08f8ad6483c87407bd9f94e27be616b2ad732", "examples/gallery-l.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7acc826a)
+  // RM9.667: round deducted stamps once (was c1eabf92).
+  ["bef9a07f684c808b20d58b88f91da28b290fe50fd9b9b4492dab93e056368ad7", "examples/gallery-l.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7acc826a)
 
-  ["c11b3475bfd2b0d34daf271002cad478b3c23fad42082046e8104a3f28170cdd", "examples/garden-house.arch"], // RM9.299: dryer, fridge redrawn (was 55ed73fe). RM9.299: the bicycle redrawn (was 8b57eed1)
+  // RM9.667: round deducted stamps once (was c11b3475).
+  ["43b016144b6fdc6ca2d0583840b92d1543e79384d4b9a96043efb5c252733be9", "examples/garden-house.arch"], // RM9.299: dryer, fridge redrawn (was 55ed73fe). RM9.299: the bicycle redrawn (was 8b57eed1)
 
   // RM9.299: fridge redrawn (was 8ba6c517)
   ["467126bce8a4336298c1895859429fa643adee8f3a30e2374e8daa70b9e51d1f", "examples/garden-loft.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2da983ea). RM9.438: example source edited (was d7d7c74e)
@@ -99,7 +102,8 @@ const BASELINE: [string, string][] = [
   ["9bd80bfd1638522146b724166968d33aab97165019c0683b3eb9ba2e774663c0", "examples/parametric.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 34b351cc). RM9.299: fridge redrawn (was d6820143)
-  ["fabb8ee2c4476d3167723c8ea510cd7f3b4a7f89d55cfb3f89a72efd0a7e9347", "examples/practice-office.arch"],
+  // RM9.667: round deducted stamps once (was fabb8ee2).
+  ["332accab83b3cd5c0ccc0f9a743447aa9a4b31e6b243b969c2fcd86260f2218b", "examples/practice-office.arch"],
 
   // RM9.299: fridge redrawn (was e1686eb4)
   ["07433e1de36460db4121fbed9d0014016ad34e4e2b6fa360207e7877d0b0345c", "examples/relational.arch"],
@@ -113,7 +117,8 @@ const BASELINE: [string, string][] = [
   ["897b25c22b571cde08e5f8cac320d50b3ee43b853e76956a6bc85f99bd672091", "examples/studio.arch"],
 
   // RM9.299: fridge redrawn (was 4091a3ad)
-  ["b602f686cbd8048cc5f6fe0533cb9f77d1a4fc250bac748d86d52361ffdde392", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 7cbe7e67)
+  // RM9.667: round deducted stamps once (was b602f686).
+  ["5d5b2ba4e049f423d12bf815b3e8a91f3e26649aac4a801215612ca2bebd077f", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 7cbe7e67)
 
   ["71c10ad16d4451d1e38a1c515e62e548e156f39c4e90fdc15d42fec93fc7dc6e", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was c34cba44)
 
@@ -216,7 +221,8 @@ const BASELINE: [string, string][] = [
   ["d68129e9bf7770234330305512cc1a245e44bcd945056893ce37e9fc41aa9414", "inline:woflv-sliver"],
 
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was 3fd8e793)
-  ["e2c1e2d9e082d4dae4046564d86fdfea0c14c138d2319cb74728d41ffd211add", "inline:woflv-l-stair"],
+  // RM9.667: round deducted stamps once (was e2c1e2d9).
+  ["b362317c4eabe0d79fbfc73bcbaf35779131901d37e5461a1b7634b7c70c110c", "inline:woflv-l-stair"],
 
   ["aea26a2d99286251696c6143240ce53f26a0cf66c3dc90b250e3a15293ba1632", "inline:woflv-column-in-wall"],
 

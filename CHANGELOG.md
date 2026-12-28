@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - When a door, window or cased opening is off the wall, the warning can now explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs (RM9.675).
+- After a wall deduction, room labels now round the measured area directly to one decimal place. A net area of 9.4473 m² prints as 9.4 m² on the plan and still reads 9.45 in the room schedule and `describe`. If the revised label adds or removes the area note, the sheet may gain or lose a `W_DRAWING_OVERFLOW` warning. `describe()` reflects that change in `sheet.drawing_fits` and `diagnostics`. The `lint()` verdict is unchanged (RM9.667).
 
 ## [1.81.1] - 2026-12-28
 
