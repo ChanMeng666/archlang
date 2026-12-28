@@ -712,11 +712,12 @@ work with no `zone` declaration. (An explicit `zone` around a `place` still nest
 `zone north` makes the zone `north.west` while the rooms stay `west.*`, because a
 zone is metadata and never renames anything.)
 
-**`describe()` reports the composition:** an `instances[]` block (name,
-component, origin, transform), plus `instance`/`component` on each room and
-fixture, and an `instance` marker in `freedom`. Read it as: the instance's
-placement is the one authored-absolute degree of freedom, and everything inside
-derives from it — so nudging a wing is one edit, not N.
+**`describe()` reports the composition.** Each entry in `instances[]` gives the name,
+component, origin and transform of one placement. Rooms, fixtures, doors, windows
+and cased openings created inside it carry its name in `instance`. Rooms and
+fixtures also carry `component`. A bare call at plan level adds no `instance`.
+In `freedom`, the same `instance` marker tells you which placement to edit
+to move the whole wing.
 
 **Plan JSON.** A placed plan is exported twice over. Every instance row sits in
 `rooms`/`walls`/`openings`/`furniture` under its dotted id, in plan coordinates, marked

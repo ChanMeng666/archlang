@@ -200,6 +200,8 @@ export interface DoorSummary {
 
 export interface WindowSummary {
   id: string;
+  /** The `place`d instance this window was drawn inside; absent at plan level. */
+  instance?: string;
   /** The room this window serves, or `null` if it sits on no room edge. */
   room: string | null;
   width: number;
@@ -262,6 +264,8 @@ export interface WindowSummary {
 
 export interface OpeningSummary {
   id: string;
+  /** The `place`d instance this opening was drawn inside; absent at plan level. */
+  instance?: string;
   /** The one or two spaces this cased opening connects. As for {@link DoorSummary.between},
    *  match its id to `access.edges[].doorId` on this storey. Only index 0 can mean outside,
    *  written `"exterior"` when the edge has `exterior: true`, `onto` or `closedGround`.

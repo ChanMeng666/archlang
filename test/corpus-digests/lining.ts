@@ -80,7 +80,7 @@ export const LINING = digestTable("LINING", [
   ["60249789d0aad38db9667763baa80703e654eaa27ec04cbe7797effdb8edee70", "examples/museum-wing.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 13bb7efc). RM1.3c: museum-wings' two main leaves are one doorway (was 1b2c2360)
-  ["36f7275339aa5858b5dc0deb55116d62d2dcdcce242c9389850eed2e1d942010", "examples/museum-wings.arch"],
+  ["09bcad90041227c3b4976b05d612339400d67d5b87b05cff88f7a6f267888aaa", "examples/museum-wings.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2e078836)
   ["6aac2425b1f06db570d86dba918f6561402c3ada20120e6e384cac475823d1e0", "examples/museum.arch"],
@@ -107,7 +107,7 @@ export const LINING = digestTable("LINING", [
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was c3ce52b7); RM9.299: fridge redrawn (was 40188b78)
   // RM9.667: round deducted stamps once (was d71f0b08).
-  ["7a4150c5a6f45d58f8385f2049a7f8c1cf9a1eea9aab0100a17d7344b22ffaa4", "examples/terrace-row.arch"],
+  ["67c0c67fae76f75f3e45f5640f9c9dd7584815bfff2afff3257a245ebb25fc35", "examples/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 08dad9b0)
   ["db40e2889ad760277e0cd5af7446f1c66bb5a1ceb8c81b99e0cc9273c3ff359b", "examples/themed.arch"],

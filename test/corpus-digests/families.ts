@@ -83,7 +83,7 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["7b8521c5ab6249554f65cdd5b777fe01a5ecc2daa97f0b9aec29a79531638d93", "examples/museum-wing.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was bc8da857). RM1.3c: museum-wings' two main leaves are one doorway (was eeed84d3). net room stamps and basis note (was 25ce0b46)
-  ["82cc3f30773fbc927cd9b87639b1ecbf39a4f07081323163f98cb250fb4ed56d", "examples/museum-wings.arch"],
+  ["151ba50ac67b142cb3e16db1b886e6098e56c287fd751ba965c65048dd0c1c19", "examples/museum-wings.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0d4065a8). Net stamp precision (was 0d4065a8). net room stamps and basis note (was ed71bbdd); RM9.45 round 4: half-up net rounding (was d3cf2d28)
   ["1b334405cf4d37e86e7bbd6a90d012099746d1f75ac21f7cef8fb5b4e03a31d7", "examples/museum.arch"],
@@ -112,7 +112,7 @@ export const FAMILIES = digestTable("FAMILIES", [
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was be601957); RM9.299: fridge redrawn (was 8018826c); Net stamp precision (was 73415ca9). single rounding of room stamps (was 8018826c); net room stamps and basis note (was 8401b7ca); CV08 (was 7784e0a7): example source edited (sofa turned to face the room); CV11-examples (was c43011c1): example source edited (hob landings added)
   // RM9.667: round deducted stamps once (was 83e0718d).
-  ["dff6d35a1a64ba9c2a0058a765ce77127ea7b2833683d050bea319c709f19ac4", "examples/terrace-row.arch"],
+  ["2b3db51cc9249b94791faef3cce855f512b721c4661fbdcabf2ca7aaa731c62c", "examples/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 9958d0a5). net room stamps and basis note (was 69248516)
   ["2e80973fa324041d27623c1c47c493abe19d811f3bab2514c1790944be5bbc02", "examples/themed.arch"],

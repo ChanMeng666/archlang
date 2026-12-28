@@ -107,7 +107,7 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   // AF12b (was 33d0f7d3, now 4621c4f8): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   ["inline:slope-after-flat", "4621c4f8e91fd333bf1e477a80409de25fb7dd0e8c9ec9f472292924a80ea86f"],
   ["inline:malformed-after-ceiling", "3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a"],
-  ["inline:placed-gable-turned", "d09bf4e2242862ca59110899e5c1c61d8154e9bc0041d196ff1185894b5d76a0"],
+  ["inline:placed-gable-turned", "afc948b241d1083d2994be0daac021f6573ea5b1f51e5f5f929af6f3b4a8cd86"],
   ["inline:collar-edge-snap", "ec87603edf0313fb26cf5b02174f1c57af2e21bb29c4ddea5b84b0545f2adcac"],
 ]);
 

@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The editor offers `fill "#b9d9fa"` after a zone id or label and keeps a colour already written.
   Compilation warns when `zone fill "#b9d9fa"` gives the zone a label (`W_ZONE_FILL_LABEL`)
   or a later fill on a placed instance has no effect (`W_ZONE_FILL_INSTANCE`). Both still draw.
+- `describe()` and `describe --json` now report `instance` on windows and cased openings
+  inside a placed component, just as they do on doors. A nested placement gives the full
+  path, such as `east.inner`. Plan-level rows omit the field.
 
 ## [1.82.0] - 2026-12-28
 

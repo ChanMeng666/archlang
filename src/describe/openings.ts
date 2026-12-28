@@ -98,6 +98,7 @@ export function windowSummaries(
     const facingPage = windowFacingPage(w.at, box, w.host, planCenter, roomRects);
     return {
       id: w.id,
+      ...(w._instance !== undefined ? { instance: w._instance } : {}),
       room,
       width: w.width,
       ...(w._relation ? { relation: relationText(w._relation) } : {}),
@@ -121,6 +122,7 @@ export function openingSummaries(
     const { between, straddles } = connectorConnection(o, roomRects, tol);
     return {
       id: o.id,
+      ...(o._instance !== undefined ? { instance: o._instance } : {}),
       between: reportedSpaces(between),
       ...(straddles ? { straddles } : {}),
       width: o.width,

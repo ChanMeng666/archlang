@@ -183,6 +183,10 @@ Save as `window.mjs` and run `node window.mjs`. Expect `light 1200 mm`, then
 A source error prints its diagnostic and exits 1. If the window cannot be attributed
 to the workshop, the check stops with `unknown`.
 
+To tell repeated units apart, read `instance` on the window, door or cased opening
+returned by `describe()`. For example, `place wing() as west at (0,0)` gives the
+wing's windows `instance: "west"`. The plan-level window below has no `instance`.
+
 ```js
 import { compile, describe, formatDiagnostic } from "@chanmeng666/archlang";
 

@@ -79,7 +79,7 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   ["ef04dde01c72dca020af3ce15fca9f3e9506571d15da4634d3fc8e179e916fe5", "examples/museum-wing.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0e4549d1). RM1.3c: museum-wings' two main leaves are one doorway (was 1614aa33). net room stamps and basis note (was a4976a49)
-  ["7e6042db36946101166a5a79e25b4318321d40f552ce2be3507b66a8f44920b7", "examples/museum-wings.arch"],
+  ["43ffefcaa942ec39d28b979079e54f415ac065ec93b6c06e5a978f407a99e6e1", "examples/museum-wings.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 65bb8baa). Net stamp precision (was 65bb8baa). net room stamps and basis note (was e6bbbec9); CO.1: the example writes its 5 snapped `against` sizes out (+65 bytes), so only spans and the steps of the written clauses (+10) moved; see the header of test/rectilinear-rooms-byte-identity.test.ts (was 6e9a779e); RM9.45 round 4: half-up net rounding (was f2a44c8a)
   ["31db3eae53230493417cba5d14049449177d4e984ff5069e388945cac24ea635", "examples/museum.arch"],
@@ -108,7 +108,7 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was d884d4d1); RM9.299: fridge redrawn (was 6da0368d); Net stamp precision (was a946a02d). single rounding of room stamps (was 6da0368d); net room stamps and basis note (was 1b8ee424); CV08 (was 2177671f): example source edited (sofa turned to face the room); CV11-examples (was 0b3070e3): example source edited (hob landings added); RM1.5b: a printed negative half rounds away from zero (was d884d4d1)
   // RM9.667: round deducted stamps once (was 2106ca32).
-  ["c0171387b84a4f1094c38e21efe901ec2ade6f9881f57821564f8161993e50c6", "examples/terrace-row.arch"],
+  ["414f49e2e040ef95600cf55b0c83f7e848da2068043deb54424c2fa7212f530a", "examples/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was f0d7fef0). net room stamps and basis note (was 83cda948)
   ["5651f2b243154dbfba5803e5de7c1f5f43f3dd80dd7c41f792365ac12f69b239", "examples/themed.arch"],

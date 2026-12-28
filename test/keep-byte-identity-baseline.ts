@@ -517,7 +517,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/museum-wings.arch",
-    "4f9383b3580557117d6b378205b6697ee0d10f50eab069852ae985d4291d1aab",
+    "bef6c4e249a5e502a58a93ed52adff273c3f7851bce488a4467135eaaa6f36e5",
     781,
   ],
   [
@@ -562,7 +562,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/terrace-row.arch",
-    "1b21224d3c1664d5ce1d0c7b210a0c03b6dd607532e6d5bb9fb50c00a70ca8b2",
+    "4e945d7cb0481d7b05432fefd1e0c9d4cd68b66f39a7426a4bb29599cf686965",
     5482,
   ],
   [
