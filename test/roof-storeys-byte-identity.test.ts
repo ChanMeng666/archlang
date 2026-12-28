@@ -302,7 +302,8 @@ const CLEAR_HEIGHT_ROWS: [string, string][] = CLEAR_HEIGHT.rows([
   ["inline:woflv-escalator", "df2b57e94615a43defca3b1c6114314286d2133484331f54229eaf25ec7a4102"],
   ["inline:woflv-sliver", "08b474ca7c6c5acfc1213599f4c0942c1adbcff464f6bfb22a6496521d5d1289"],
   // RM9.201: a line broken at a text (was ce2428a9)
-  ["inline:woflv-l-stair", "df4d40a250d48db74f7949177748ad3390b8d20c67fa5f968bbeaa67800cd9a0"],
+  // RM9.667: round deducted stamps once (was df4d40a2).
+  ["inline:woflv-l-stair", "be59f35f8aded736fea60d33bd69aa9daeee114ab93f14b14c008bc1f22d1ba5"],
   ["inline:woflv-column-in-wall", "a1077b2b119b8366364ae0b51b0f51c360ad87dc5b550b5ef5194dcf0b3a8217"],
   ["inline:woflv-column-in-partition", "ba782b6739577caf55b979c71710646f973b48830b78d499d79eb77fcb42890c"],
   ["inline:woflv-stair-in-partition", "393296c375715f8702b6025f5e25269b4f8031185530a157f9b0174288c8ab06"],

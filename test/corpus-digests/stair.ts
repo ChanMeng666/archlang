@@ -29,7 +29,8 @@ export const STAIR = digestTable("STAIR", [
   ["00e467d61c346fd23d78e70ae3f880aca7d4aa84ad0cb49a81c95ad6994aa981", "examples/classroom-block.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was d2f6a630). single rounding of room stamps (was d2f6a630); net room stamps and basis note (was cd9455d9); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was c442a6f4); RM9.45 round 4: half-up net rounding (was 9529f166)
-  ["ba83141a065ad256fd7927326225670235a58d31e46d36739d16cea15e3a65b5", "examples/clinic.arch"],
+  // RM9.667: round deducted stamps once (was ba83141a).
+  ["3311b40838a935c95172de8d168c5b105b8cf674968cfc99f092bb1385e2f065", "examples/clinic.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 756cdbb7). RM9.299: fridge redrawn (was ed1a091a). net room stamps and basis note (was 87674542); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 5b236fa2); #367, see test/byte-identity-baseline.ts; CV11-examples (was eaa167d4): example source edited (hob landings added)
   ["74361f058d80541d78730635ab1d4bc7de98360cb4138bd1c1ff75caf09146ac", "examples/corner-cafe.arch"],
@@ -45,10 +46,12 @@ export const STAIR = digestTable("STAIR", [
   ["77edd61705adda8398af8158667b606ff068dbea02453c52d3f85487342fdc86", "examples/furnished-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 02b150b7). Net stamp precision (was a1fac46e). single rounding of room stamps (was 02b150b7); net room stamps and basis note (was 5ebdd5ec); H10: +21 ring scan, +8 overlap
-  ["d23418fc988f0cc5750793b57e740e5d75c8108dcf8e798649544ad96e08237b", "examples/gallery-l.arch"],
+  // RM9.667: round deducted stamps once (was d23418fc).
+  ["84465b4fd64bf114cf024e92d710774750129d0f712c86ef901fc153e5322f18", "examples/gallery-l.arch"],
 
   // RM9.299: dryer, fridge redrawn (was 7cabd24c); RM9.299: the bicycle redrawn (was cb7a99cc); RM9.133: balcony rail written out on its three free sides, none along the door (was 737576c1); single rounding of room stamps (was 737576c1); net room stamps and basis note (was 6c1dd2dd); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was bb2174f0); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was 79005c03); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was a8957711); SR7.73: lounger drawn along its length (was 045e5c19); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was da281983); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 6478076c); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 8150c03a); SR7.1 (was 821d7a84; chains stand off the building, not the ground); SR7.37 (was 8ac4c45a; label mask); H10: +36 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; RM1.3b, see test/byte-identity-baseline.ts; RM1.3b overlay, see test/byte-identity-baseline.ts; CO.1: the example writes its 2 snapped `against` sizes out (+26 bytes), so only spans and the steps of the written clauses (+8) moved; see the header of test/block-stair-byte-identity.test.ts (was dd673d71); RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 6d595522); CV11-examples (was 6b0d83c3): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was db9b12fd); see the header of test/corner-window-byte-identity.test.ts (was dd673d71); see the header of test/gaps-byte-identity.test.ts (was dd673d71); see the header of test/shared-grid-byte-identity.test.ts (was dd673d71); see the header of test/sheet-text-byte-identity.test.ts (was dd673d71); see the header of test/void-rail-byte-identity.test.ts (was dd673d71); see the header of test/window-kinds-byte-identity.test.ts (was dd673d71); see the header of test/floor-materials-byte-identity.test.ts (was dd673d71); see the header of test/slab-clear-byte-identity.test.ts (was dd673d71)
-  ["bb9354a0f0c2f442e1c33f1aff0d3342808eca7721c933c8280f1fa1ca9feef9", "examples/garden-house.arch"],
+  // RM9.667: round deducted stamps once (was bb9354a0).
+  ["a7a1e4737c4c71c45a35af4ac165606c64ecc685ef2129086640065cdd33e9d3", "examples/garden-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ca2b57f8). RM9.438: example source edited (was 59acc442); RM9.299: fridge redrawn (was 91c7668a). net room stamps and basis note (was d6729d14); CV13 (was e9080ba7): example source edited (chairs added); CV11-examples (was 8be510d3): example source edited (hob landings added)
   ["0895b23a537e6d8670524b63f519b6f42e7254a57cecd9ef9dc0d1d3c27714bc", "examples/garden-loft.arch"],
@@ -93,7 +96,8 @@ export const STAIR = digestTable("STAIR", [
   ["4a28993113570ceaa5e58ff9f684d57bc3d423d83d2a3b4ef137d522870e608c", "examples/parametric.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8cdc953e). RM9.299: fridge redrawn (was f5e68e79). single rounding of room stamps (was f5e68e79); net room stamps and basis note (was b106a039); SR7.37 (was 904fb51c; tag fill); CV11-examples (was a599080f): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was e56a5b1b)
-  ["7e836f0172f18ab8850198c2cd914dc70b3fc3df38b888524ee2e9006f65ae2b", "examples/practice-office.arch"],
+  // RM9.667: round deducted stamps once (was 7e836f01).
+  ["7a710cfd500a12dbfff99eecfde4a7d9d1715c4bee5b384c1ce37ad1430db89c", "examples/practice-office.arch"],
 
   // RM9.551: lint hints name a change that was tried (was 708d0356); RM9.299: fridge redrawn (was d2b4275a). net room stamps and basis note (was 43ac28b2); `centreline_at`, see test/byte-identity-baseline.ts; CV11-examples (was 02918cde): example source edited (hob landings added)
   ["73f27a90f63273f2033bb857e99e193865ad6edca9d48bcc119888a0920d62fe", "examples/relational.arch"],
@@ -108,7 +112,8 @@ export const STAIR = digestTable("STAIR", [
   ["b9f84bf01d0d64f85138becaf24b7835fdb50f24c5612d535edf0652d17e82ab", "examples/studio.arch"],
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 053446cf); RM9.299: fridge redrawn (was 20556d68); Net stamp precision (was 9b357ee5). single rounding of room stamps (was 20556d68); net room stamps and basis note (was 5a6702b7); CV08 (was bd6056a8): example source edited (sofa turned to face the room); CV11-examples (was 4cf26b4a): example source edited (hob landings added)
-  ["2658011991662eec850355970e31835af753364cf23f507c94473107c0bdddfd", "examples/terrace-row.arch"],
+  // RM9.667: round deducted stamps once (was 26580119).
+  ["0ca6667d68c12d5b3ae002338cf58ce689895dab5d4f703d006775037ddb98ba", "examples/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 52ec13a3). net room stamps and basis note (was 267462f9)
   ["1b3933fd924fff81ac68fc2ac114466c6981bc3e967ed387d5c10a0f43e6baf3", "examples/themed.arch"],
@@ -283,7 +288,8 @@ export const STAIR = digestTable("STAIR", [
   ["4581f4eda2b56eee1d8a54e11dccdd2acbf41726ca703b488b2d822b2ffdb54c", "test/fixtures/dense-bays.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 840499cc). RM9.552: door hints offer only what fits (was d418481d); RM9.496: swing gap wording and width at equality (was fa08b517); RM9.299: fridge redrawn (was ad03c1bd); Net stamp precision (was 0f23e119). single rounding of room stamps (was ad03c1bd); net room stamps and basis note (was f7474de3); SR.15 (was de027848); AL6: a new row; E.18 (was d3a5dfbb), see test/byte-identity-baseline.ts
-  ["0972f6533747627dc7d7bd24947f5f4b575edb6cd0c59c3f77cfb45739eb3965", "test/fixtures/dense-office.arch"],
+  // RM9.667: round deducted stamps once (was 0972f653).
+  ["2ec459495743f9dfe17c2ef8a2e488c9b04cc95a9bca9cab04d685f275dc6cc8", "test/fixtures/dense-office.arch"],
 
   // net room stamps and basis note (was b9215930)
   ["972d331e72d6c2d860db4a519d653396f11f52bd134ce013674a36999efed0c2", "test/fixtures/diff-a.arch"],

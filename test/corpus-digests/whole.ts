@@ -32,7 +32,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["1bfabba0576b0929771bfc191f32c35d9837c1e70d9124a534f619869e95e671", "examples/classroom-block.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f1544fcb). single rounding of room stamps (was f1544fcb); net room stamps and basis note (was 2a9eaea4); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6a8b78ce); RM9.45 round 4: half-up net rounding (was 6b6fb44e)
-  ["0bc5042acd68597103778b2fd38785f07e55f58f5963e2758e3661c5e9cb6f50", "examples/clinic.arch"],
+  // RM9.667: round deducted stamps once (was 0bc5042a).
+  ["1761109227910b567b666dd4e0d3bc76b52d6c1889a1cdf8e1a9da95de6c0e47", "examples/clinic.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was c13be8a5). RM9.299: fridge redrawn (was d740f0f9). net room stamps and basis note (was e9cd9492); added with the example, re-measured for net area, see the header of test/import-module-lets.test.ts; #367, see test/byte-identity-baseline.ts; CV11-examples (was d669e11a): example source edited (hob landings added); added with the example, re-measured for net area, see the header of test/while-byte-identity-baseline.ts; #367, see test/byte-identity-baseline.ts; SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was cc77f230); #367, see test/byte-identity-baseline.ts
   ["33d37e97de5cc1ccb0ed807168a94eb47cd008c2f8b20181384d3d7d44d5b8df", "examples/corner-cafe.arch"],
@@ -48,10 +49,12 @@ export const WHOLE = digestTable("WHOLE", [
   ["35fe5e2deee006d09d928ba461ee89ae8d5360b9f2b5c5aabf11b8b7f75be8de", "examples/furnished-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 18a96064). Net stamp precision (was cd26884b). single rounding of room stamps (was 18a96064); net room stamps and basis note (was f3d86da1); PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: partitions written 200
-  ["8b9b1ff021c3d11765debabd6240bcb730600df8f527d5d114264f03ee495a8a", "examples/gallery-l.arch"],
+  // RM9.667: round deducted stamps once (was 8b9b1ff0).
+  ["3e311ec92bfe4e4aa795a6ab0abb9e4006b998a438b2f5990a47ebe499274dd3", "examples/gallery-l.arch"],
 
   // RM9.299: dryer, fridge redrawn (was 0a246a2e); RM9.299: the bicycle redrawn (was b23e8fb4); RM9.133: balcony rail written out on its three free sides, none along the door (was d8193e1c); single rounding of room stamps (was d8193e1c); net room stamps and basis note (was 1314f10e); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was f02c8dfe); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was fcb90ae3); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was e1465884); SR7.73: lounger drawn along its length (was 562281bd); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1af2b2ca); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 25228625); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 7681bbd2); SR7.1 (was 938af5fd; chains stand off the building, not the ground); SR7.37 (was 9ce80944; label mask); re-measured, see the header of test/while-byte-identity-baseline.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was 654b6d96); Re-measured because the EXAMPLE changed (backlog D.1, its doubled chairs removed), and again for the legend's ground swatches (backlog D.3, level 1's SVG only): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; RM1.4: four pieces on the grid
-  ["d2e64d738d6b768b9ffe27dd4ae6546ee1753bc4d97cac71137541683c00f68c", "examples/garden-house.arch"],
+  // RM9.667: round deducted stamps once (was d2e64d73).
+  ["055c15968087d5b8c528327f25f8af619ef09ff30c1774d693f4d94b1d7d81fc", "examples/garden-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was c3ad3303). RM9.438: example source edited (was 30e7c6fd); RM9.299: fridge redrawn (was 0e156cc7). net room stamps and basis note (was 3e3be924); PS2.11e, see the header of test/import-module-lets.test.ts; CV13 (was e0ce8a5f): example source edited (chairs added); CV11-examples (was 2814a292): example source edited (hob landings added); PS2.11e, see the header of test/while-byte-identity-baseline.ts
   ["97ea7cc6b0b27df1837aba7174c327c5dc2c25c126328cc37bc02656daba3034", "examples/garden-loft.arch"],
@@ -102,7 +105,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["1d1e292f3a2a718c845d8ead56c532293645b6ac5fea15506fba3e5ca8fe1cce", "examples/parametric.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7af5a920). RM9.299: fridge redrawn (was 1d151495). single rounding of room stamps (was 1d151495); net room stamps and basis note (was c6d08be2); SR7.37 (was effc9993; tag fill); SR.15 (was f655cd0d); added with the example, re-measured for net area, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; PS2.74 source edit, see the header of test/import-module-lets.test.ts; CV11-examples (was bf127fd8): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was 9152d151); added with the example, re-measured for net area, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; PS2.74 source edit, see the header of test/while-byte-identity-baseline.ts
-  ["f93dbef13b0fedce9f21747c8745988dbef6d7021af7eb9bca185a3882a1f7b7", "examples/practice-office.arch"],
+  // RM9.667: round deducted stamps once (was f93dbef1).
+  ["3f344158d13c318380f1fbd5da28befb358ec3f997faf0e557df71d1e73b7b2f", "examples/practice-office.arch"],
 
   // RM9.299: fridge redrawn (was 10e13b28). net room stamps and basis note (was 28d82677); re-measured for PS2.4, see the header of test/import-module-lets.test.ts; PS3.6 source rewrite, see test/byte-identity-baseline.ts; PS2.11e, see the header of test/import-module-lets.test.ts; `centreline_at`, see test/byte-identity-baseline.ts; CV11-examples (was d99a898c): example source edited (hob landings added); Re-measured 2026-10-18 (PS0.7, the label classifier emits living; `describe()` only): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured for PS2.4, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts
   ["f6dc90078ef71c8d069b5730bd012e18ea23f5f7ba09e368c7fe5557e28dbf19", "examples/relational.arch"],
@@ -117,7 +121,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef", "examples/studio.arch"],
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 590c3bbd); RM9.299: fridge redrawn (was 84613296); Net stamp precision (was 5d42ac0c). single rounding of room stamps (was 84613296); net room stamps and basis note (was fa5792f3); CV08 (was 6667da00): example source edited (sofa turned to face the room); CV11-examples (was 3e8d6696): example source edited (hob landings added); RM1.5b: a printed negative half rounds away from zero (was 590c3bbd)
-  ["bef0c426d1b071eef76833e7e63264383009bd5a018ceeb9e5391ecc5fb9790d", "examples/terrace-row.arch"],
+  // RM9.667: round deducted stamps once (was bef0c426).
+  ["0405e069d97455fa1b9780e5272a15cc7cafa903b9dd918da121e2802e6fb8cc", "examples/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was b560bb35). net room stamps and basis note (was cd70df9b); PS2.11e, see the header of test/import-module-lets.test.ts; Re-measured 2026-10-18 (PS0.7, the label classifier emits living; `describe()` only): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; PS2.11e, see the header of test/while-byte-identity-baseline.ts
   ["37de6948c98db6033c6ab4186d046c7250cbf5d84114f452f95faa4e05fb5ad4", "examples/themed.arch"],
@@ -228,7 +233,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 50de1864). RM9.516: a default sill is marked `sill_default` (was 4c4b7093); RM9.299: dishwasher, fridge redrawn (was d3cf8af6); RM9.133: balcony rail written out on its three free sides, none along the door (was a84c5015); Net stamp precision (was 6799f296). single rounding of room stamps (was a84c5015); net room stamps and basis note (was 043613a0); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree. RM9.45 round 4: half-up net rounding (was f9989af0)
   // RM9.651: the 4.225 m² net floor rounds to 4.23 and the printed rows add to 90.76 (was 47a05aa8).
-  ["4c0cc7f764fa443801467f91a20b1694c6a7ccd95701bb8e308dd4775578bb17", "examples/showcase/kit-of-parts.arch"],
+  // RM9.667: round deducted stamps once (was 4c0cc7f7).
+  ["d1f564467433bba3418d8c1c1ec1d0470656464a72754350e22ae62c5cc7d3d8", "examples/showcase/kit-of-parts.arch"],
 
   // SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 2aabec00)
   [
@@ -238,7 +244,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 50de1864). RM9.516: a default sill is marked `sill_default` (was 4c4b7093); RM9.299: dishwasher, fridge redrawn (was d3cf8af6); RM9.133: balcony rail written out on its three free sides, none along the door (was a84c5015); Net stamp precision (was 6799f296). single rounding of room stamps (was a84c5015); net room stamps and basis note (was 043613a0); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree. RM9.45 round 4: half-up net rounding (was f9989af0)
   // RM9.651: the 4.225 m² net floor rounds to 4.23 and the printed rows add to 90.76 (was 47a05aa8).
-  ["4c0cc7f764fa443801467f91a20b1694c6a7ccd95701bb8e308dd4775578bb17", "examples/showcase/kit-of-parts.inline.arch"],
+  // RM9.667: round deducted stamps once (was 4c0cc7f7).
+  ["d1f564467433bba3418d8c1c1ec1d0470656464a72754350e22ae62c5cc7d3d8", "examples/showcase/kit-of-parts.inline.arch"],
 
   // SR2: new showcase file, measured on this tree
   ["3a82849517b2be87feaacf26f839adb6cc2a4ce37dc5ce0f48b50fc5be1b2dab", "examples/showcase/lib/bathrooms.arch"],
@@ -251,7 +258,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5b1d2ad0). RM9.516: a default sill is marked `sill_default` (was fea2963c); RM9.299: fridge redrawn (was ab9bf8a5); Net stamp precision (was 68dd8974). single rounding of room stamps (was ab9bf8a5); net room stamps and basis note (was bb81252a); SR7.1a: `dims auto all` replaces the hand dims; section A lengthened; three chairs a reading table; the room label placed (was 33ab4ccb); SR7.2: upper storey drops the lot line and its frame (was 02a33d4c); SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree. RM9.45 round 4: half-up net rounding (was b8b0bc48)
   // RM9.630: parallel jambs on curved doorways (was 1065abb2).
-  ["ca825cbfc28988647a04341344c33df89495d7b3fb2707c8b627d633a7a1f9a4", "examples/showcase/library-pavilion.arch"],
+  // RM9.667: round deducted stamps once (was ca825cbf).
+  ["5ca58b98b7c37fe145026bdbdc1bd28bc9d9e4bfe2fd48c2016c16c7ae25ff33", "examples/showcase/library-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2e17a312). RM9.516: a default sill is marked `sill_default` (was 848a7c7d); RM9.438: example source edited (was bb22ad57); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was df63aca9). net room stamps and basis note (was a907341f); SR7.1a: `dims auto all` replaces the hand dims (was 77bcc192); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 1c774ce9)
   ["f7c749324cb74628c95013ad060c7b56d7322fa288246f7e183d70406854eda7", "examples/showcase/renovation.arch"],
@@ -281,7 +289,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["a480ceb01c4bbc11e70294fb23aee21882985e8c1b669c0fae1d814c7f7eae94", "test/fixtures/dense-bays.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was e13a79fe). RM9.299: fridge redrawn (was 25edd3ce); Net stamp precision (was 7691c3fa). single rounding of room stamps (was 25edd3ce); net room stamps and basis note (was 1601b5f0); SR.15 (was 344ce7a8); AL6: a new row; E.18 (was 46d130d3), see test/byte-identity-baseline.ts
-  ["97ec278069bfa5be04f25ca502afa4e3e7d497fc0719ec06fb070b1f70daba34", "test/fixtures/dense-office.arch"],
+  // RM9.667: round deducted stamps once (was 97ec2780).
+  ["36295b108234e3dc986bd34499b1978bf7f887df65b90fe0f12223b0a3edb63d", "test/fixtures/dense-office.arch"],
 
   // net room stamps and basis note (was 33a377ed); re-measured for PS2.4, see the header of test/import-module-lets.test.ts; re-measured, see the header of test/while-byte-identity-baseline.ts
   ["4fe9279ce5da8a45169e71793bfb6c14068dafca84e41bed7d95321cb2f6f702", "test/fixtures/diff-a.arch"],
@@ -397,7 +406,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d", "test/recovery-corpus/attached.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ec668c04). single rounding of room stamps (was ec668c04); net room stamps and basis note (was 1b10115f); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was db090e0b); SR.15 (was 46e1dfe1); PS2.74: the frozen clinic gains W_ACCESSIBLE_WC_SIDE_WALL, see the header of test/import-module-lets.test.ts. RM9.45 round 4: half-up net rounding (was cb8a5f59)
-  ["b2f5e59c158486bc12dd19fb2bfc0a9fd01099d826fa8a018684bfb8a5a28a3f", "test/recovery-corpus/clinic.arch"],
+  // RM9.667: round deducted stamps once (was b2f5e59c).
+  ["6d2b87e33e4e082340342b594a37d0584bc78760e386910fa843bfe292c7141e", "test/recovery-corpus/clinic.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ab47e6b0). net room stamps and basis note (was cd44f311); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was dd084498); RM9.424: the corner of two walls is mitred (was a87f36ff); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 7faad0c0)
   ["f85609baa9ba62c3679e38d9c0d5973dbe85c6507947911e1c8f287683af74ff", "test/recovery-corpus/materials.arch"],
@@ -409,7 +419,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["5e572408630ff6ae2211ebb78f164d8f5aada472a62db50c67490558412e5547", "test/recovery-corpus/studio.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 02ae5307); RM9.299: fridge redrawn (was e675c101); Net stamp precision (was 144ca41c). single rounding of room stamps (was e675c101); net room stamps and basis note (was a6d9d6ac); RM9.6 CV08 (was 776d912f): lint() gains W_SEAT_FACING_WALL x4 (this copy keeps the sofa the example turned); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 2ba32fb8)
-  ["673d162a4313452a0327235e5da48b78cf77f26c2523b07becb10d607b79c7d1", "test/recovery-corpus/terrace-row.arch"],
+  // RM9.667: round deducted stamps once (was 673d162a).
+  ["e1816d0541a469c8504f2332c9dfdc53c5de72447a452b611ae3a2a7e57611dc", "test/recovery-corpus/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero; RM9.551: lint hints name a change that was tried (was 15fd06ad). net room stamps and basis note (was 03129395); PS2.11e, see the header of test/import-module-lets.test.ts; Re-measured 2026-10-18 (PS0.7): a copy of `examples/themed.arch`, the same cause and value.
   ["4e6e014353cf19e2868d42f7854fbdc127632d532245656cf77117941b91711e", "test/recovery-corpus/themed.arch"],
@@ -418,7 +429,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["5038e6316dd2e75e7339af21ff4d3f61a1514a7735931f621ba48aab89b43efb", "test/recovery-corpus/two-storey.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 28ef220e). RM9.516: a default sill is marked `sill_default` (was 472f0eff). single rounding of room stamps (was c3d281ef); net room stamps and basis note (was dfa69983); CV11 (was a0f32331): W_HOB_NO_LANDING registered; CV11 (was eaf13d29): the Kueche hint now says the landed set's check spent the clearance allowance (landing-unverified), not no run here. RM9.45 round 4: half-up net rounding (was e7e473cb); RM9.568: a stair drawn `up` on its last stop is reported, so lint gains W_STAIR_DIR_MISMATCH (was c3d281ef)
-  ["6b1b6ba2cac9c40c70cca55d7abbac88bd49a5372ad5b2371b4aa9cea64fc389", "test/stair-facts-fixtures/haus_winders.arch"],
+  // RM9.667: round deducted stamps once (was 6b1b6ba2).
+  ["7356d79ebae4c2ac3492b161a7a9df2914204c3ef2cef15b92a47eb1b84d5a20", "test/stair-facts-fixtures/haus_winders.arch"],
 
   ["ffd6838397e46cf3c96b41cb00a4fc55f9d3839b9f962646bb3e41b219b5e799", "inline:datum-and-theme-from-once"],
 
@@ -486,7 +498,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // single rounding of room stamps (was 7525664f); net room stamps and basis note (was 6846f91e); Net stamp precision (was 25f8d4e2)
   [
-    "7525664fdfbc475e349688370a01847126943c7d26483d31e7a1c29a9e19ded8",
+    // RM9.667: round deducted stamps once (was 7525664f).
+    "25f8d4e2cfbec02de0e49e12f626d7a4125bfb3eb9f3957ec2bc46eb00acf264",
     "eval/fidelity-plans/four-bed-cap.laundered.arch",
   ],
 
@@ -511,13 +524,15 @@ export const WHOLE = digestTable("WHOLE", [
 
   // Net stamp precision (was f5f8e225). single rounding of room stamps (was fc39790a); net room stamps and basis note (was 5b189415); CV-F1 (was b12281ae): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   [
-    "fc39790ad0866896d9ed268fbe8457374d96851b050197467ffffa494363c75d",
+    // RM9.667: round deducted stamps once (was fc39790a).
+    "f5f8e2257fb62f5b981fb230792243fee6bcb3f3d6d9db0599c27b798616dd2b",
     "eval/fidelity-plans/two-bed-min-area.faithful.arch",
   ],
 
   // single rounding of room stamps (was 72254b54); net room stamps and basis note (was 5d728d9e); Net stamp precision (was eee85c23)
   [
-    "72254b54feb01c6d6db6a523968090e011b30647624b6912476497d1fa019726",
+    // RM9.667: round deducted stamps once (was 72254b54).
+    "eee85c23021b5dd7f436a2277705afb301f6928ba5cfdc97d73fb0ad3f0712af",
     "eval/fidelity-plans/two-bed-min-area.laundered.arch",
   ],
 
@@ -543,7 +558,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["0beb00aa8d53097b094015641cf405ffc51906c0d8e73ffed9ca0d0d53cdb591", "eval/goldens/against-wall-bath.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was d0cdcc64); Net stamp precision (was 1e39bd2b). single rounding of room stamps (was d0cdcc64); net room stamps and basis note (was 3c33e40f); RM9.6 CV13 (was 9be77fd0): W_TABLE_NO_SEAT reports its table (a table in a home's day room with nothing to sit on); with the rule taken out the old digest returns
-  ["862dfa7d543af28ec851022ebc58e4ccbc6051850d99435d5ddbb4b407b23b8a", "eval/goldens/anchor-furniture.arch"],
+  // RM9.667: round deducted stamps once (was 862dfa7d).
+  ["e48998ae5a65351d54d2d59bf1bfb4d2e96488d3482963d900c4058974701e1e", "eval/goldens/anchor-furniture.arch"],
 
   // net room stamps and basis note (was 658dd5a6); PS2.11e, see the header of test/import-module-lets.test.ts
   ["617ce2770236f6bb3cb5f7c17985c8fa7e7491266392a2f407fddd466f7d3864", "eval/goldens/attach-openings.arch"],
@@ -553,7 +569,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["5407d7665c2340ec7fc158c5b991ca9f9b9b03bab2f285b371d1772b9f4f2352", "eval/goldens/bungalow.arch"],
 
   // RM9.551: lint hints name a change that was tried (was a7ccfca0). single rounding of room stamps (was 3724a180); net room stamps and basis note (was 478f5aab); PS2.11e, see the header of test/import-module-lets.test.ts; CV-F1 (was 36b588ea): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns. RM9.45 round 4: half-up net rounding (was ff0a845b)
-  ["5d7e60b1763fd345f349cd2686414b4c6caa3ae553932d066735e48a6e642767", "eval/goldens/compact-studio.arch"],
+  // RM9.667: round deducted stamps once (was 5d7e60b1).
+  ["c4683ffd9b167043af1a6b4cd03ab354a30112f727ab4612210787d5d74a3aed", "eval/goldens/compact-studio.arch"],
 
   // RM9.551: lint hints name a change that was tried (was c8a9da40). net room stamps and basis note (was 03c83efb); SR.15 (was d9b566a0); PS2.11e, see the header of test/import-module-lets.test.ts; RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x2) (was b84aa455); RM1.4: the W_GRID_SNAPPED span points at the written value (was e036e8fc); steps 284 -> 412, +128 = two DIAGNOSTIC_STEPS; CV-F1 (was 5a5529c3): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.651: the 18.705 m² net area rounds to 18.71 (was 1d99d6d0).
@@ -563,7 +580,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["5031c02a3418262d9aecf142995c2b71057ab57a2dcdc8c414127b4635d85476", "eval/goldens/dims-auto-cottage.arch"],
 
   // RM9.551: lint hints name a change that was tried (was dd437cf1); RM9.299: fridge redrawn (was 312847c1); Net stamp precision (was c781142d). single rounding of room stamps (was 312847c1); net room stamps and basis note (was adf155f3); PS2.11e, see the header of test/import-module-lets.test.ts; CV11 (was 34aeb256): W_HOB_NO_LANDING registered
-  ["7a9bb352745980a0a51740e05028102dc6719cd9fa38f684702b4df73e35b558", "eval/goldens/galley-kitchen.arch"],
+  // RM9.667: round deducted stamps once (was 7a9bb352).
+  ["e7459a0f0862aba873f95a49ce9b2bee279998c1795532ce326786f6ad573f3d", "eval/goldens/galley-kitchen.arch"],
 
   // net room stamps and basis note (was f0b3fd0f); #367, see test/byte-identity-baseline.ts; CV11 (was 432dd9f0): W_HOB_NO_LANDING registered
   ["a7b3ecdc3e464a43f00a52bd3e0247e0ed6889e121f3a20e98ce18225daca46e", "eval/goldens/l-shaped-flat.arch"],
@@ -578,16 +596,19 @@ export const WHOLE = digestTable("WHOLE", [
   ["6f0bea0ee8fa5a9fc77bba7c1784f4c80112dc408632e9d91f9bc7c329b1bd1c", "eval/goldens/reception-suite.arch"],
 
   // Net stamp precision (was 2b373eee). single rounding of room stamps (was 77457feb); net room stamps and basis note (was 2533aaeb); CV11 (was e4eec5ae): W_HOB_NO_LANDING registered
-  ["77457febe1ff4821f7899bcbe084b1375699367e66acdb1fea53ff31123dc64a", "eval/goldens/relational-studio.arch"],
+  // RM9.667: round deducted stamps once (was 77457feb).
+  ["2b373eee0b096dbfdae2b6b160816ec9eac12051a7e0fa3dacfcd3edd49f0cfc", "eval/goldens/relational-studio.arch"],
 
   // net room stamps and basis note (was d60c4a28)
   ["9d273c352fca9afad0b8187f8f09899c7cd36451199bbd2be27f94ba01ba7f0e", "eval/goldens/scripting-units.arch"],
 
   // Net stamp precision (was 3ac49247). single rounding of room stamps (was 0d6cb81a); net room stamps and basis note (was 2760820b)
-  ["0d6cb81a6a118b56fdffcad61ecfe06a24a6a8fd8250bf4ff47d528762db1359", "eval/goldens/sized-bedrooms.arch"],
+  // RM9.667: round deducted stamps once (was 0d6cb81a).
+  ["3ac492476ec214b5475670eed42c0a8018879f25513be5c7041fc99c282b3457", "eval/goldens/sized-bedrooms.arch"],
 
   // RM9.299: fridge redrawn (was b9aec50d); Net stamp precision (was 9a3a5caa). single rounding of room stamps (was b9aec50d); net room stamps and basis note (was 2511975d); PS2.11e, see the header of test/import-module-lets.test.ts; RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 701f4a73)
-  ["eaac3d542d4a09e260e24024b40bbfd1cfce631647360e2261c698ec300f110d", "eval/goldens/sized-kitchen-flat.arch"],
+  // RM9.667: round deducted stamps once (was eaac3d54).
+  ["b9aa455413a81660cb8c8ddbbc17c01b0212915815713f4e631e16f161325df0", "eval/goldens/sized-kitchen-flat.arch"],
 
   // RM9.299: fridge redrawn (was 23e512a1). net room stamps and basis note (was 91dc14b9); RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x1; steps 325 -> 389, +64 = one DIAGNOSTIC_STEPS) (was d129cf5e); CV-F1 (was 8991b392): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["387742a2399f2bd52a51874546e89ad08d23a2013eb65efc277feb0c03c88503", "eval/goldens/sized-office-mix.arch"],
@@ -605,7 +626,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["7f08a6b51413a3d062894cd495c67dfe3abbce412f783f269cf7ad7d0f29b9a7", "eval/goldens/three-bed-2bath.arch"],
 
   // Net stamp precision (was bd45306e). single rounding of room stamps (was 931439dd); net room stamps and basis note (was c0d88bc6); CV11 (was f080683e): W_HOB_NO_LANDING registered
-  ["931439dd0c739e954ba79a5723c552119047042b4dcdd794d6a2a1e945147b91", "eval/goldens/two-bath-flat.arch"],
+  // RM9.667: round deducted stamps once (was 931439dd).
+  ["bd45306e6afb7814daeaa935cdd6ed0f7c5c609a2f4a1644d89b0a04324c3d00", "eval/goldens/two-bath-flat.arch"],
 
   // net room stamps and basis note (was 2b1b6de5); CV11 (was fdabacbc): W_HOB_NO_LANDING registered
   ["cd4d436c3d42988f559f77668bb9d5d8062d569c30433d4af9352d1e6de4ea53", "eval/goldens/two-bed-hall.arch"],

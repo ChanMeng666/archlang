@@ -112,7 +112,7 @@ export function makeNumFmt(scale: number, zeroNonFinite = false): (n: number) =>
   };
 }
 
-/** ADR 0027: a deducted stamp rounds the schedule figure to tenths, half up. */
+/** Round an existing two-decimal figure to tenths, half up. Use roundArea for measurements. */
 export function fmtTenthsOf2dp(n: number): string {
   return (roundAway(n * 10) / 10).toFixed(1);
 }

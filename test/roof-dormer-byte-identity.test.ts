@@ -91,7 +91,8 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   // RM1.5b: a printed negative half rounds away from zero (was 80ea0fb3)
   ["inline:dormer-reassigned-after-roof", "b74d2c88fb1e1b78bd8d7d8eba73fcb169c7700851d07175021b33f5b1bb74ba"],
   // RM1.5b: a printed negative half rounds away from zero (was 9bb4d318)
-  ["inline:dormer-called-after-roof", "c385834d982bfba2ed0fd4777ae998c1aabbc4c61d6666dac369eff4c09937e0"],
+  // RM9.667: round deducted stamps once (was c385834d).
+  ["inline:dormer-called-after-roof", "e60131a2ae04beab1d531e95c504726f1dd88d65522557d5ac020b0dde5c8ff8"],
   ["inline:malformed-after-gable", "e916693318a13128918ce9338bd26394309ad920968ebbb8d96be3798d00ad9b"],
   ["inline:malformed-after-side", "c916fb08f3467dbab72bf3fa1c02e20f30681c089b6df1c03a25d1e6bbe55af7"],
 ]);

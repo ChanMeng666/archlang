@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, lint, renderAscii, toDxf as writeDxf } from "../src/index.js";
+import { compile, describe as describePlan, lint, renderAscii, resolvePlan, toDxf as writeDxf } from "../src/index.js";
 import { clearResolveCache } from "../src/ir.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
@@ -25,7 +25,11 @@ import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";
 import { AREA_BASIS_NOTE, type Scene } from "../src/scene.js";
 import { renderSvg } from "../src/backends/svg.js";
-import { fmtTenthsOf2dp } from "../src/num-format.js";
+import { fmtTenthsOf2dp, roundArea } from "../src/num-format.js";
+import { roomAreaMm2 } from "../src/analyze/rooms.js";
+import { storeyStampAreas } from "../src/analyze/stamp-areas.js";
+import { withNetAreaBudget } from "../src/analyze/net-area-memo.js";
+import { measureRoomAreas } from "../src/sheet-tables.js";
 import { SHEET_WORDS } from "../src/sheet-text.js";
 import { type ArcOpeningsLawApi, arcOpeningsLawDigest } from "./helpers/arc-openings-law.js";
 import { sha256 } from "./helpers/digest.js";
@@ -49,6 +53,41 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const toDxf = (scene: Scene): string => beforeCoversAndExtents(scene, writeDxf);
 const OLD_NOTE = "Unmarked room areas follow room outlines";
 
+/** RM9.667. Project only changed deducted figures back through hundredths.
+ * Match the stamp by storey, room id and current text, even for repeated labels.
+ * The export law separately pins the unmodified DXF and PDF. */
+const beforeDeductedRounding: typeof compile = (src, opts) => {
+  const out = compile(src, { ...opts, annotate: true, noCache: true });
+  if (!out.scene) return out;
+  const resolved = resolvePlan(src, opts);
+  const scenes = out.pages?.map((p) => p.scene) ?? [out.scene];
+  for (const [i, scene] of scenes.entries()) {
+    const ir = out.pages ? resolved.levels[i]!.ir : resolved.ir!;
+    const rooms = ir.elements.filter((e) => e.kind === "room");
+    const scheduled = ir.schedule ? withNetAreaBudget(() => measureRoomAreas(rooms, ir.walls)) : undefined;
+    const stamps = scheduled ? undefined : storeyStampAreas(ir)();
+    const changes = new Map<string, { now: string; was: string }>();
+    for (const room of rooms) {
+      const net = scheduled ? scheduled.get(room) : stamps?.get(room.id);
+      if (net === undefined || net === roomAreaMm2(room)) continue;
+      const now = roundArea(net, 10).toFixed(1);
+      const was = fmtTenthsOf2dp(roundArea(net));
+      if (now !== was) changes.set(room.id, { now, was });
+    }
+    if (!changes.size) continue;
+    for (const [j, node] of scene.nodes.entries()) {
+      if (node.elementKind !== "room" || !node.elementId || node.prim.t !== "text" || node.prim.weight) continue;
+      const change = changes.get(node.elementId);
+      if (!change) continue;
+      expect(node.prim.value).toBe(`${change.now} m²`);
+      scene.nodes[j] = { ...node, prim: { ...node.prim, value: `${change.was} m²` } };
+      changes.delete(node.elementId);
+    }
+    expect(changes.size).toBe(0);
+  }
+  return out;
+};
+
 /**
  * RM9.651. Undo only the changed text on these single-page fixtures before
  * applying the earlier DXF projections. Keep today's text pinned separately
@@ -58,9 +97,9 @@ const OLD_NOTE = "Unmarked room areas follow room outlines";
 function beforeAreaRounding(name: string): typeof compile {
   const hall = name === "examples/transit-hall.arch";
   const larger = name === "inline:woflv-pile-720";
-  if (!hall && !larger && name !== "inline:woflv-pile-400") return compile;
+  if (!hall && !larger && name !== "inline:woflv-pile-400") return beforeDeductedRounding;
   return (src, opts) => {
-    const result = compile(src, { ...opts, noCache: true });
+    const result = beforeDeductedRounding(src, opts);
     const nodes = result.scene!.nodes;
     const restore = (index: number, now: string, was: string) => {
       const node = nodes[index]!;
