@@ -92,9 +92,19 @@ function solidsOf(src: string) {
 }
 
 describe("the slanted pickets in #2545", () => {
-  it("names the stair and fences when another slanted fence takes the cut over budget", () => {
-    const extra = "fence id=g picket { (13000,987) (43000,6987) }";
-    const src = CUTS.replace("fence id=f", extra + "\n    fence id=f");
+  it("names the stair and fences when a second stair and more slanted fences take the cut over budget", () => {
+    // One more fence took it over until RM9.668, and is drawn since (`near.ts`); this is over that count too.
+    const fenced = (src: string, n: number, to: string) =>
+      src.replace(
+        "fence id=f",
+        `${Array.from({ length: n }, (_, i) => `fence id=g${i} picket { (13000,${987 - 13 * i}) (${to}) }\n    `).join("")}fence id=f`,
+      );
+    const beside = CUTS.replace(/^ *stair .* dir (up|down)$/gm, (own, dir: string) => {
+      const opening = dir === "down" ? "\n    void id=v2 at (2500,3000) size 1000x3500" : "";
+      return `${own}${opening}\n    stair id=s2 at (2500,3000) size 1000x3500 dir ${dir}`;
+    });
+    expect(beside.match(/id=s2/g)).toHaveLength(2);
+    const src = fenced(beside, 2, "43000,6987");
     const ask = { kind: "section", at: "A" } as const;
     const r = drawView(src, ask);
     if (r.ok) throw new Error("expected an oversized section");
@@ -102,7 +112,8 @@ describe("the slanted pickets in #2545", () => {
     expect(r.refusal.message).toMatch(/Stairs.*along a flight.*Fences.*shorter fence/);
     expect(r.refusal.message).not.toMatch(/walls|roofs/i);
     expect(r.refusal.message.length).toBeLessThan(300);
-    expect(drawView(src.replace("43000,6987", "15000,987"), ask).ok).toBe(true);
+    expect(drawView(fenced(beside, 2, "15000,987"), ask).ok).toBe(true);
+    expect(drawView(fenced(CUTS, 1, "43000,6987"), ask).ok).toBe(true);
     expect(drawView(src, { kind: "section", at: "B" }).ok).toBe(true);
   }, 30_000);
 
