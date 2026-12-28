@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- An opening that runs from an arc onto a straight run of one wall, or back, has no strip of wall
+  across it. On a straight run its scene entry has `jambForm: "parallel"` when its cut follows
+  the curve. A door there has no lining or casing, as on a curved wall.
+
 ## [0.20.0] - 2026-12-28
 
 ### Added

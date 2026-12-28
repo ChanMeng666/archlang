@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A door, window or cased opening that runs from an arc of a wall onto a straight run of the same
+  wall, or from a straight run onto an arc, no longer leaves a thin strip of wall across the hole.
+  The plan, DXF and the 3D model share the cut. At a turn of more than 45 degrees, and into a
+  second wall, the strip can remain.
+
 ## [1.82.0] - 2026-12-28
 
 ### Added

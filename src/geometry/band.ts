@@ -79,6 +79,7 @@ import type { WallLike, WallSegment } from "../geometry.js";
 import { distPointToWallSegment, onWallReach, segBox, segmentLength, segmentsOfWall } from "../geometry.js";
 import type { GridBox } from "./grid-index.js";
 import { MITER_LIMIT } from "../scene.js";
+import { chargeDraw } from "../draw-meter.js";
 import type { Vec2 } from "./intersect.js";
 import {
   arcParamSigned,
@@ -1186,6 +1187,9 @@ function cutFace(span: CutHost, r: number, way: 1 | -1, from: CutFace, to: CutFa
  *  that many wide openings on a wall of tiny arcs cost each a fixed amount. */
 const MAX_SEGMENTS_ACROSS = 32;
 
+/** What laying the faces of one segment a cut runs on over costs, in the joinery's units (`src/draw-meter.ts`). */
+const FOLLOW_WORK = 8;
+
 /**
  * The outer and the inner face of a cut from the opening's centre to its jamb ahead (`step` −1: behind).
  *
@@ -1247,20 +1251,28 @@ function pastEnd(
     if (prev) {
       // At a sharp corner the joint itself can replace a jamb in the reveal.
       // Keep the host cut where the transverse component dominates the forward one.
-      if (dot2(travelAt(prev, prev.b), travelAt(next, next.a)) < Math.SQRT1_2) {
-        if (mixed ? left > 0 : next.arc) return fallback;
+      const [u, v] = [travelAt(prev, prev.b), travelAt(next, next.a)];
+      const c = dot2(u, v);
+      const sharp = c < Math.SQRT1_2;
+      if (sharp && (mixed ? left > 0 : next.arc)) return fallback;
+      mixed ||= !sharp && !prev.arc !== !next.arc;
+      // A segment shorter than the corner takes off its inner face (`hw · tan(θ/2)`) is folded over by the band,
+      // where the joinery loses its place along the cut.
+      if (mixed && Math.min(segmentLength(prev), segmentLength(s)) * (1 + c) < hw * Math.abs(cross2(u, v)))
+        return fallback;
+      if (sharp) {
         // The jamb stands before it: the last segment is cut square, as a wall is beside any corner.
         open = mixed;
         break;
       }
-      mixed ||= !prev.arc !== !next.arc;
       if (run.length < 2 && left <= ON_LINE_MM && !mixed) return fallback;
       more = left > (mixed ? -near : 0);
       left -= segmentLength(s);
     }
     run.push(next);
   }
-  if (straight && !mixed) return fallback;
+  if (mixed) chargeDraw(0, FOLLOW_WORK * run.length);
+  else if (straight) return fallback;
 
   const band: BandFaces = {};
   const points = [run[0]!.a, ...run.map((s) => s.b)];
@@ -1297,6 +1309,7 @@ function pastEnd(
       const at = faceEnd(f);
       let off = arc ? Math.abs(arc.sweep) : dot2(sub2(at, a), way);
       let met: Point | undefined;
+      let away = 0; // how far across the host's line the jamb's own line meets this face
       // Past the end of the wall its last segment is followed on, as the host's own is.
       if (open && k === faces.length - 1) off = arc ? Math.max(Math.PI, off) : Infinity;
       for (const d of arc
@@ -1308,7 +1321,7 @@ function pastEnd(
         const o = arc ? arcAngleOffset(arc, p) : dot2(sub2(p, a), way);
         // A crossing at the face's own start may read as a whole turn on.
         const from = arc && o > FULL_TURN - 1e-9 ? 0 : o;
-        if (from >= 0 && from <= off) [off, met] = [from, p];
+        if (from >= 0 && from <= off) [off, met, away] = [from, p, straight ? d : Math.hypot(d, offset)];
       }
       if (arc && (met ? off : Math.abs(arc.sweep)) > Math.PI / 2) return null;
       tail.push(
@@ -1320,7 +1333,6 @@ function pastEnd(
       last = at;
       if (!met) continue;
       // Never skip a distant first crossing and cut the far side of a tower.
-      const away = straight ? dot2(sub2(met, center), line) : Math.hypot(met.x - center.x, met.y - center.y);
       const far = Math.abs(away - span.r) > 3 * hw;
       if (bent) {
         // At a slant the jamb takes more of the wall than the opening's width: twice at 60°, and a radial one,
