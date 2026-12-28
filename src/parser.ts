@@ -5,7 +5,7 @@ import { EXPECTABLE_CODES, expectationTargets, INELIGIBLE_WARNINGS, NON_ELEMENT_
 import { echoName } from "./element-name.js";
 import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
 import type { LexResult, Token } from "./lexer.js";
-import { IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
+import { describeToken as describe, IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { commitRefSpans, recordIdSpan, recordRoofClause, takeRefSpans } from "./id-spans.js";
 import { LEVEL_MIX_FIX } from "./level-mix-fix.js";
@@ -3523,12 +3523,6 @@ function compareIndent(a: string, b: string): -1 | 0 | 1 | undefined {
   if (b.startsWith(a)) return -1;
   if (a.startsWith(b)) return 1;
   return undefined;
-}
-
-function describe(t: Token): string {
-  if (t.type === "eof") return "end of input";
-  if (t.type === "string") return `string ${JSON.stringify(t.value)}`;
-  return `"${t.value}"`;
 }
 
 /** A `keep` grade word (`KEEP_GRADES`). */

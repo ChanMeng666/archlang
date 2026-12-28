@@ -13,7 +13,7 @@
  */
 
 import type { Token, TokenType } from "./lexer.js";
-import { lex } from "./lexer.js";
+import { describeToken as describe, lex } from "./lexer.js";
 import { TOKEN_TEXT } from "./grammar/tokens.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { decimalOp, writtenDecimal } from "./decimal-reading.js";
@@ -1375,12 +1375,6 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
     default:
       return NUM0; // unreachable: logical/equality ops returned above
   }
-}
-
-function describe(t: Token): string {
-  if (t.type === "eof") return "end of input";
-  if (t.type === "string") return `string ${JSON.stringify(t.value)}`;
-  return `"${t.value}"`;
 }
 
 /** Format a name suggestion only when a candidate fits the site. */
