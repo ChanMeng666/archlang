@@ -7,7 +7,7 @@ import { CHEEK, type LeftOut, type Solid } from "../mesh/solids.js";
 import type { Assumption, Um } from "../scene3d/types.js";
 import { SECTION_WAIST_MM } from "../mesh/stair.js";
 import { isRoofWindow, ROOF_BUILDUP_MM } from "../mesh/roof.js";
-import { type Band, bandsOf, classOf, type RawEnvelope, rawEnvelope, type View } from "./envelope.js";
+import { type Band, bandsOf, classOf, rawEnvelope, type View } from "./envelope.js";
 import type { LeftStair } from "./foot.js";
 import { linesOf, type SameArc, SMOOTH_DEG, type ViewLine } from "./lines.js";
 
