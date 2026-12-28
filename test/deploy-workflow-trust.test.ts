@@ -138,7 +138,9 @@ describe.skipIf(!hasTools && !process.env.CI)("hosted MCP deployment history", (
         RECENT: JSON.stringify(recent),
         EARLIER: JSON.stringify(jobs(earlier)),
       },
-      input: `gh() {
+      // Native jq.exe otherwise sends CRLF into Bash command substitutions on Windows.
+      input: `${process.platform === "win32" ? 'jq() { command jq -b "$@"; }' : ""}
+      gh() {
         case "$2" in
           "repos/owner/project/actions/workflows/deploy.yml/runs?branch=main&status=completed&"*) echo "$RUNS" ;;
           repos/owner/project/actions/runs/2/jobs) echo "$RECENT" ;;
@@ -162,7 +164,7 @@ describe.skipIf(!hasTools && !process.env.CI)("hosted MCP deployment history", (
     expect(check(jobs(bundled), [run(2)], "repository_dispatch")).toBe("run=true");
   });
 
-  it.each(["cancelled", "failure"])("a %s run or upload cannot authorize a skip", (conclusion) => {
+  it.each(["cancelled", "failure"])("cannot skip after a run or upload concluded with %s", (conclusion) => {
     expect(check(jobs(bundled), [run(2, conclusion)])).toBe("run=true");
     expect(check(jobs(bundled, conclusion))).toBe("run=true");
   });
