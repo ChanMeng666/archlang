@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `finish` can now furnish an empty kitchen under `walls from rooms`. When a wall has no writable id, the kitchen fixtures name the room edge and their offsets along it.
 - Equal areas round alike on outdoor labels and on room labels with no wall
   deduction. For example, 9.45 m² reads 9.5. A 9.075 m² room reads 9.08 in
   the schedule, `describe`, Plan JSON and quantities.
