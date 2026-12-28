@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `finish` can now furnish an empty kitchen under `walls from rooms`. When a wall has no writable id, the kitchen fixtures name the room edge and their offsets along it.
 - The playground can draw a plan with terrain or `keep site` before its description loads. It blocks drawing exports when terrain or site checks could not load. If the drawing description also fails to load, the page shows both warnings (RM9.663).
+- `repair` leaves furniture in place when a move would cross a solid run of a folded wall or leave part of its inset footprint over a gap between rooms. Off-wall fixes measure curves along their arcs and no longer suggest putting a sliding door on a curve. `finish --only sheet --reissue` keeps comments inside `paper` and `scale`. `applyFixes` retains insertions into empty source. A straight window near the modelling limit no longer counts its width across the wall (RM9.637).
+- Off-wall fixes respect a named wall or category, flag equally near positions on one wall for review, and check both jambs and nearby openings. A fix can use a distance when a rounded percentage would cross a wall end (RM9.637b).
+- `repair` leaves furniture in place if moving it would increase the area without floor beneath its inset footprint. Off-wall suggestions explain why a wide window cannot fit at a point on an arc or why the arc centre is ambiguous. Off-wall, door and window clause, and door `open` range fixes require review when they would reprint a multiline statement and could remove a comment (RM9.637b).
+- Off-wall fixes can place a cased opening flush with a meeting wall, pair two leaves at one latch and use a placed component's wall. Automatic edits skip positions past a wall end, across a meeting wall or too close to another opening. When two walls tie and only the second fits, the fix suggests it for review (RM9.637b).
 
 ### Added
 

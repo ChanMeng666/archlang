@@ -573,7 +573,15 @@ describe("reroll — LSP refactor action", () => {
     // The historical call shape: an embedder mapping `a.diagnostic.code` must never meet
     // an action without one. The row plus one off-wall door (a warning with a quick fix,
     // so the plan still re-rolls); the whole-document range touches all three runs.
-    const src = FLAT_ROW.replace(/\n\}\s*$/, "\n  door id=stray at (2500,9000) width 900\n}\n");
+    // Project onto the empty north run. On the south run the new leaf
+    // would overlap the existing 900 mm door at x=2000 by 400 mm.
+    const src = FLAT_ROW.replace(/\n\}\s*$/, "\n  door id=stray at (2500,-4000) width 900\n}\n");
+    const blocked = src.replace("2500,-4000", "2500,9000");
+    const warning = compile(blocked).diagnostics.find((d) => d.code === "W_DOOR_OFF_WALL");
+    expect(warning).toBeDefined();
+    expect(warning?.fixes).toBeUndefined();
+    const moved = blocked.replace("at (2500,9000)", "on exterior_1 at 58.333%");
+    expect(lint(moved).map((d) => d.code)).toContain("W_OPENING_OVERLAP");
     expect(reroll(src).length).toBe(3);
     const actions = codeActions(src, { start: 0, end: src.length });
     expect(actions.length).toBeGreaterThan(0);

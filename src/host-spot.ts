@@ -8,11 +8,14 @@
  * opening, a piece of furniture or a column. `lint` may still report either at a place found here.
  */
 import type { Point } from "./ast.js";
-import { segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
+import { doorSwing, segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
+import type { RDoor, ROpening, RWindow } from "./ir/types.js";
+import { isDoubleDoorPair } from "./geometry/swing-overlap.js";
 import { jambsFit } from "./geometry/arc.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { isCorner } from "./corner-nib.js";
 import {
+  FLUSH_MM,
   JUNCTION_EPS,
   JUNCTION_NIB_DEFAULTS,
   MEET_TOL_MM,
@@ -30,6 +33,8 @@ export const OUTSIDE_UNREAD = " The walls outside this component were not checke
 export interface Stretch {
   lo: number;
   hi: number;
+  /** Only for a projected fix. Recheck at each actual centre, including after rounding and snapping. */
+  allows?: (centre: number, half: number) => boolean;
 }
 
 /** A door, window or cased opening that already stands on some wall. */
@@ -39,6 +44,8 @@ export interface Standing {
   width: number;
   host: WallSegment | null;
   doorKind?: string;
+  hinge?: RDoor["hinge"];
+  swing?: RDoor["swing"];
   slide?: string;
 }
 
@@ -144,6 +151,7 @@ export function keepOuts(
   others: readonly Standing[],
   panel: Panel = { a: 0, b: 0 },
   chord = door,
+  moving?: RDoor | RWindow | ROpening,
 ): Stretch[] {
   const len = segmentLength(host);
   const inner = host.arc ? 1 - host.thickness / (2 * host.arc.r) : 1;
@@ -157,7 +165,17 @@ export function keepOuts(
   for (const j of standingJunctionSpans(run, segs, voided))
     if (!owns(j.wall)) {
       const pad = need + ((j.hi - j.lo) * (1 / scale - 1)) / 2;
-      out.push({ lo: j.lo - offset - pad, hi: j.hi - offset + pad });
+      const lo = j.lo - offset;
+      const hi = j.hi - offset;
+      const strip: Stretch = { lo: lo - pad, hi: hi + pad };
+      // A cased opening can use a meeting wall's face as its jamb. It
+      // still cannot cut the face or leave a sliver just beside it.
+      if (moving?.kind === "opening" && !host.arc)
+        strip.allows = (c, half) => {
+          const gap = Math.max(lo - c - half, c - half - hi);
+          return gap >= -JUNCTION_EPS && gap <= FLUSH_MM;
+        };
+      out.push(strip);
     }
   if (door) {
     if (isCorner(run, "a", segs, owns)) out.push({ lo: -Infinity, hi: host.thickness / scale - offset });
@@ -175,14 +193,27 @@ export function keepOuts(
     const own = panelOf(o);
     const along = (o.host.b.x - o.host.a.x) * (host.b.x - host.a.x) + (o.host.b.y - o.host.a.y) * (host.b.y - host.a.y);
     const [toA, toB] = along < 0 ? [own.b, own.a] : [own.a, own.b];
-    out.push({ lo: s - half - Math.max(mullion, toA, panel.b), hi: s + half + Math.max(mullion, toB, panel.a) });
+    const strip: Stretch = {
+      lo: s - half - Math.max(mullion, toA, panel.b),
+      hi: s + half + Math.max(mullion, toB, panel.a),
+    };
+    // As in W_OPENING_OVERLAP, excuse only the shared latch of a pair.
+    const { hinge, swing } = o;
+    if (moving?.kind === "door" && !moving.doorKind && hinge && swing && !o.doorKind)
+      strip.allows = (c, h) => {
+        if (Math.abs(c - s) < h + half - JUNCTION_EPS) return false;
+        const a = doorSwing({ ...moving, host, at: segmentPointAlong(host, c) });
+        const b = doorSwing({ at: o.at, width: o.width, host: o.host, jambs: o.jambs, hinge, swing });
+        return !!a && !!b && isDoubleDoorPair(a, b);
+      };
+    out.push(strip);
   }
   return out;
 }
 
 /** Does the span of half-length `half` centred on `c` keep out of every stretch? */
 export const clearAt = (c: number, half: number, outs: readonly Stretch[]): boolean =>
-  !outs.some((k) => k.lo < c + half - JUNCTION_EPS && k.hi > c - half + JUNCTION_EPS);
+  !outs.some((k) => k.lo < c + half - JUNCTION_EPS && k.hi > c - half + JUNCTION_EPS && !k.allows?.(c, half));
 
 /**
  * The nearest clear centre to `c` going one way (`dir` 1: towards the host's end), on multiples of
