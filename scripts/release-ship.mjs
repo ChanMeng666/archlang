@@ -18,7 +18,7 @@
  *      checks approval again before publishing the ClawHub skill, and downloads the OpenAI plugin ZIP.
  *      A withdrawal after tagging leaves the read-back and instructions available on a rerun too.
  * Every step first looks at whether it is already done, so after a failure run the same command again
- * (rerun a failed workflow's jobs first, as it prints). It never re-tags, force-pushes or publishes to npm
+ * (rerun failed jobs only while approval stands). It never re-tags, force-pushes or publishes to npm
  * itself. Exit 1 on the first refusal, or when a channel does not show the release or a step was left.
  */
 import { spawnSync } from "node:child_process";
@@ -160,6 +160,11 @@ function commentsOf(pr, io) {
   }
 }
 
+/** Keep the failure separate from advice that depends on a current approval. */
+function retryable(problem, advice) {
+  return Object.assign(new Error(problem + advice), { problem });
+}
+
 /** Call `probe` until it returns something, every `everyS` seconds for at most `minutes`. A probe that throws ends it. */
 async function until(what, probe, { everyS = 10, minutes = 60, io = IO } = {}) {
   const end = Date.now() + minutes * 60_000;
@@ -167,7 +172,7 @@ async function until(what, probe, { everyS = 10, minutes = 60, io = IO } = {}) {
     const got = await probe();
     if (got) return got;
     if (Date.now() > end)
-      throw new Error(`${what}: still waiting after ${minutes} minutes; run the same command again`);
+      throw retryable(`${what}: still waiting after ${minutes} minutes`, "; run the same command again");
     await io.sleep(everyS * 1000);
   }
 }
@@ -194,8 +199,9 @@ export async function waitRun(sha, path, minutes, io = IO) {
     { minutes, io },
   );
   if (done.state === "red")
-    throw new Error(
-      `${path} failed: ${done.run.html_url}\n  gh run rerun ${done.run.id} --failed   # then this command`,
+    throw retryable(
+      `${path} failed: ${done.run.html_url}`,
+      `\n  gh run rerun ${done.run.id} --failed   # then this command`,
     );
   say(`${path} is green: ${last.html_url}`);
 }
@@ -375,7 +381,7 @@ function channels(tag, version) {
   ];
 }
 
-export async function verify(tag, version) {
+export async function verify(tag, version, advise = say) {
   const shown = await Promise.all(
     channels(tag, version).map(async ([name, probe]) => {
       const ok = await until(name, async () => probe().catch(() => false), { minutes: 10 }).catch(() => false);
@@ -384,7 +390,7 @@ export async function verify(tag, version) {
     }),
   );
   if (!shown[PACKAGES.length])
-    say("no .mcpb: release.yml stays green without it; rerun its `attach-mcpb` job (gh run rerun --job <id>)");
+    advise("no .mcpb: release.yml stays green without it; rerun its `attach-mcpb` job (gh run rerun --job <id>)");
   return shown.every(Boolean);
 }
 
@@ -395,7 +401,7 @@ function openaiZip(commit, version, out) {
   try {
     gh(["run", "download", String(run.id), "-R", REPO, "-n", "openai-plugin", "-D", dir]);
     const zip = join(dir, `archlang-plugin-${version}.zip`);
-    return { ok: true, note: `OpenAI: upload ${zip} (docs/integrations.md § OpenAI plugin directory)` };
+    return { ok: true, note: `OpenAI ZIP ready at ${zip} (docs/integrations.md § OpenAI plugin directory)` };
   } catch (e) {
     const how = `build it from ${tagName(version)}: npm run build:openai-plugin`;
     return { ok: false, note: `OpenAI: no ZIP (${e.message}); ${how}` };
@@ -404,7 +410,7 @@ function openaiZip(commit, version, out) {
 const tagName = (version) => `v${version}`;
 
 /** A comment read after tagging may fail. Keep the hold and finish the read-only steps. */
-function skillHold({ pr, sha }, io) {
+function reviewHold({ pr, sha }, io) {
   try {
     return reviewRefusal(commentsOf(pr, io), sha, pr)?.message;
   } catch {
@@ -412,26 +418,47 @@ function skillHold({ pr, sha }, io) {
   }
 }
 
+function workflowFailure(errors, hold) {
+  if (!hold) return new Error(errors.map((e) => e.message).join("\n"));
+  const why = errors.map((e) => e.problem ?? e.message);
+  return new Error(`Review hold after tagging: ${hold}. Leave failed jobs stopped.\n${why.join("\n")}`);
+}
+
 export async function main(argv, io = IO) {
   const args = parseArgs(argv);
   const { version, commit, hold } = await merge(args, io);
   const tag = tagName(version);
-  await io.waitRun(commit, "ci.yml", 40);
+  try {
+    await io.waitRun(commit, "ci.yml", 40);
+  } catch (error) {
+    if (hold) throw workflowFailure([error], hold);
+    throw error;
+  }
   if (!hold) tagRelease(tag, commit, io, args);
   // Both start from the tag's push. The Marketplace run does not wait for npm, and neither waits for ClawHub.
   const results = await Promise.allSettled([
     io.waitRun(commit, "release.yml", 60),
     io.waitRun(commit, "publish-openvsx.yml", 30),
   ]);
-  const failed = results.filter((r) => r.status === "rejected").map((r) => r.reason.message);
-  if (failed.length > 0) throw new Error(failed.join("\n"));
-  const all = await io.verify(tag, version);
+  const failed = results.filter((r) => r.status === "rejected").map((r) => r.reason);
+  if (failed.length > 0) throw workflowFailure(failed, hold ?? reviewHold(args, io));
+  let retry;
+  const all = await io.verify(tag, version, (advice) => {
+    retry = advice;
+  });
   // The tag has already started the registry workflows. Only the separate
   // ClawHub publication can still be stopped. A held resume stays read-only.
   let skill = prepareSkill(tag, version, hold, io);
-  const blocked = hold ?? skillHold(args, io);
+  const blocked = hold ?? reviewHold(args, io);
   if (skill.dir) skill = blocked ? SKILL_HELD : publishSkill(skill.dir, version, io);
-  const notes = [skill, io.openaiZip(commit, version, args.out)];
+  if (retry && !blocked) io.report(retry);
+  const zip = io.openaiZip(commit, version, args.out);
+  const upload = blocked
+    ? ". Do not upload until approval is restored."
+    : zip.ok
+      ? ". Upload the ZIP in the portal."
+      : "";
+  const notes = [skill, { ...zip, note: zip.note + upload }];
   io.report(`\n${tag}: https://github.com/${REPO}/releases/tag/${tag}\n${notes.map((n) => `- ${n.note}`).join("\n")}`);
   io.report(
     "- Then: read inside the published .vsix, and draw https://archlang.uk/arch-plan-demo.html after the Deploy run.",

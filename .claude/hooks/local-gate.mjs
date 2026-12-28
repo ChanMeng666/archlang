@@ -186,8 +186,11 @@ function dropHereStrings(command) {
  * command. Replace PowerShell block comments with whitespace in the same
  * pass, so their quotes cannot affect this scan or any later reader.
  * Null means the boundary is unclear. A launcher reads its script afresh. */
-function joinLines(text, shell) {
-  const blocks = shell === "PowerShell" && text.includes("<#");
+function joinLines(text, shell, { onBlock, blocks = shell === "PowerShell" && text.includes("<#") } = {}) {
+  // A continuation preserves the preceding token. Only a confirmed block
+  // supplies a new boundary, even though both advance the slice start.
+  let boundary = true;
+  let canMask = true;
   if (!blocks && !/[\\`]\r?\n/.test(text)) return text;
   let from = 0;
   let out = "";
@@ -195,12 +198,25 @@ function joinLines(text, shell) {
   const hereStringEnd = hereStrings(text);
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
+    const start = boundary;
+    if (blocks) {
+      boundary = /[\s;&|(){}]/.test(c);
+      // A multiline quote can make a line comment look like code.
+      if (quote && c === "\n") canMask = false;
+    }
     if (blocks && !quote && c === "<" && text[i + 1] === "#") {
       // In a bare argument '<' can be literal. Never hide a command by
       // guessing where an embedded or nested comment starts or ends.
-      if (i !== from && !/[\s;&|(){}]/.test(text[i - 1])) return null;
+      if (!start) {
+        // A comma separates array entries but can belong to a native
+        // argument. Read both ways without masking any more commands.
+        if (text[i - 1] !== ",") return null;
+        canMask = false;
+      }
       const end = text.indexOf("#>", i + 2);
       if (end < 0 || text.slice(i + 2, end).includes("<#")) return null;
+      if (canMask) onBlock?.(i, end + 2);
+      boundary = true;
       out += text.slice(from, i) + " ";
       i = end + 1;
       from = i + 1;
@@ -216,14 +232,21 @@ function joinLines(text, shell) {
     else if ((c === "\\" && shell !== "PowerShell") || (c === "`" && shell !== "Bash")) {
       const end = text[i + 1] === "\r" ? i + 2 : i + 1;
       if (text[end] === "\n") {
+        boundary = start;
         out += text.slice(from, i);
         i = end;
         from = end + 1;
-      } else if (c === text[i + 1] || /["']/.test(text[i + 1]) || (blocks && text[i + 1] === "<")) i++;
+      } else if (blocks || c === text[i + 1] || /["']/.test(text[i + 1])) i++;
     } else if (!quote && (c === "'" || c === '"')) quote = c;
-    else if (!quote && c === "#" && (!i || /[\s;&|()]/.test(text[i - 1]))) {
+    else if (
+      !quote &&
+      (blocks ? c === "#" || text.startsWith("--%", i) : c === "#" && (!i || /[\s;&|()]/.test(text[i - 1])))
+    ) {
+      // Preserve the literal line (including --% arguments) for the normal
+      // command checks. No marker here can hide a later physical line.
       const end = text.indexOf("\n", i);
       if (end < 0) break;
+      boundary = true;
       i = end;
     }
   }
@@ -381,6 +404,12 @@ function startsHeavy(text) {
   return lineReadings(text).some((line) => line === null || startsHeavyCommand(line));
 }
 
+// A quoted argument to a shell script may contain a literal issue reference
+// such as 'Fixes <#12>'. Bash has no PowerShell block delimiters.
+function startsBashCommand(text) {
+  return text.includes("<#") ? startsHeavyCommand(joinLines(text, "Bash")) : startsHeavy(text);
+}
+
 function startsHeavyCommand(text) {
   const bare = bareOf(text);
   const at = Math.min(...HEAVY.map(([re]) => bare.search(re)).filter((i) => i >= 0));
@@ -462,8 +491,8 @@ function runs(w, name) {
       else if (/^-[A-Za-z]*c[A-Za-z]*$/.test(a)) c = true;
     }
     const rest = args.slice(i);
-    if (c && rest.length > 0) return [rest[0].text, ...quotedTexts(rest.slice(1)).filter(startsHeavy)];
-    return quotedTexts(rest.slice(1)).filter(startsHeavy);
+    const extra = quotedTexts(rest.slice(1)).filter(startsBashCommand);
+    return c && rest.length > 0 ? [rest[0].text, ...extra] : extra;
   }
   if (PWSH.has(name)) {
     for (let i = 0; i < args.length; i++) {
@@ -510,7 +539,8 @@ function runs(w, name) {
     const at = args.findIndex((x) => /^(?:(?:--import|--require|--loader)=)?tsx(?:\/\w+)?$/.test(x.text));
     return at < 0 ? [] : suiteOf([{ text: "tsx" }, ...args.slice(at + 1)]);
   }
-  if (SCRIPT.test(head.text)) return quotedTexts(args).filter(startsHeavy);
+  if (SCRIPT.test(head.text))
+    return quotedTexts(args).filter(/\.(?:sh|bash)$/i.test(head.text) ? startsBashCommand : startsHeavy);
   return [];
 }
 
@@ -542,12 +572,31 @@ export function launched(command) {
   return out;
 }
 
+// Removing even a real comment can pair two previously unrelated quotes in
+// the later shell split. Keep the pre-block reading too, masking only command
+// names inside confirmed blocks. Quotes, separators and continuations stay put.
+function powerShellReadings(text) {
+  if (!text.includes("<#")) return [joinLines(text, "PowerShell")];
+  let masked = "";
+  let from = 0;
+  const clean = joinLines(text, "PowerShell", {
+    onBlock(start, end) {
+      masked += text.slice(from, start) + text.slice(start, end).replaceAll(/[a-z]/gi, "_");
+      from = end;
+    },
+  });
+  if (clean === null) return [null];
+  const prior = joinLines(masked + text.slice(from), "PowerShell", { blocks: false });
+  return clean === prior ? [clean] : [clean, prior];
+}
+
 // A generic launcher can run either shell. A literal newline can start
 // another command, so never discard that reading when the shell is unknown.
 function lineReadings(text, shell) {
-  if (SHELLS.includes(shell)) return [joinLines(text, shell)];
+  if (shell === "Bash") return [joinLines(text, shell)];
+  if (shell === "PowerShell") return powerShellReadings(text);
   if (!text.includes("<#") && !/[\\`]\r?\n/.test(text)) return [text];
-  return [...new Set([text, joinLines(text, "Bash"), joinLines(text, "PowerShell")])];
+  return [...new Set([text, joinLines(text, "Bash"), ...powerShellReadings(text)])];
 }
 
 const UNCLEAR_BLOCK = "ambiguous or unterminated PowerShell block comment";
@@ -579,10 +628,10 @@ function commandVerdict(command, cwd, hookRepo, depth) {
   if (hit) {
     const heavyAt = Math.min(...HEAVY.map(([re]) => bare.search(re)).filter((i) => i >= 0));
     const dir = targetDir(command, cwd, bare, heavyAt);
-    const here = dir === null ? null : repoId(dir);
+    const here = dir === null ? null : repoIdOf(dir);
     // Another repository runs under its own rules. An ambiguous command, a directory outside any
     // repository, or one that cannot be read is treated as this one: the gate fails closed.
-    if (here === null || here === repoId(hookRepo)) return hit[1];
+    if (here === null || here === repoIdOf(hookRepo)) return hit[1];
   }
   if (depth >= LAUNCH_DEPTH) return null;
   const bodies = launched(command);

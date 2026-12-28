@@ -349,9 +349,10 @@ describe("release:ship, the steps that write", () => {
           waits.push(`${commit} ${path} ${minutes}`);
           return waitRun(commit, path, minutes, io);
         },
-        verify: async (name: string) => {
+        verify: async (name: string, _version: string, advise: (text: string) => void) => {
           steps.push(`verify ${name}`);
-          return true;
+          if (over.missingBundle) advise("gh run rerun --job <id>");
+          return !over.missingBundle;
         },
         clawhub: (args: string[]) => {
           if (args[0] === "inspect") steps.push("inspect");
@@ -410,8 +411,42 @@ describe("release:ship, the steps that write", () => {
       expect(summary).toContain("ClawHub publication skipped");
       expect(summary).toContain("registry workflows are unaffected");
       expect(summary).toContain("OpenAI ZIP ready");
+      expect(summary).toContain("Do not upload");
       expect(summary).toContain(".vsix");
       expect(summary).toContain("arch-plan-demo.html");
+    }
+  }, 5_000);
+
+  it("reports a held tag before failed workflow URLs and gives no retry command", async () => {
+    const runs = [
+      [ciRun(1, "success"), ciRun(2, "failure", "release.yml"), ciRun(3, "failure", "publish-openvsx.yml")],
+    ];
+    for (const comments of [[held], [[review()], held], [[review()], null]]) {
+      const r = release({ comments, tags: [tag], runs });
+      const message = await r.run().then(
+        () => {
+          throw new Error("a failed workflow must stop release:ship");
+        },
+        (e: Error) => e.message,
+      );
+      expect(message.split("\n")[0]).toContain(comments.at(-1) === null ? "Could not verify" : `withdrawn ${SHA}`);
+      expect(message).toContain("release.yml failed: run/2");
+      expect(message).toContain("publish-openvsx.yml failed: run/3");
+      expect([message, ...r.report].join("\n")).not.toMatch(/gh run rerun|--failed|then this command/);
+      expect([r.writes, r.steps]).toEqual([[], []]);
+    }
+    const redCi = release({ comments: [held], tags: [tag], runs: [[ciRun(4, "failure")]] });
+    await expect(redCi.run()).rejects.toThrow(/withdrawn .*\nci\.yml failed: run\/4$/);
+    const approved = release({ tags: [tag], runs });
+    await expect(approved.run()).rejects.toThrow(/gh run rerun 2 --failed/);
+  }, 5_000);
+
+  it("only suggests retrying a missing bundle while approval stands", async () => {
+    for (const comments of [[held], [[review()], held], [[review()]]]) {
+      const r = release({ comments, tags: [tag], missingBundle: true }, "1.76.0");
+      const blocked = comments.at(-1) === held;
+      await expect(r.run()).rejects.toThrow(blocked ? /ClawHub/ : /not done/);
+      expect(r.report.includes("gh run rerun --job <id>")).toBe(!blocked);
     }
   }, 5_000);
 
@@ -444,6 +479,7 @@ describe("release:ship, the steps that write", () => {
       `ZIP ${MERGE}`,
     ]);
     expect(r.report.join("\n")).toContain("ClawHub: 1.76.0 submitted");
+    expect(r.report.join("\n")).toContain("Upload the ZIP");
   }, 5_000);
 
   it("creates the tag on the merge commit, keeps one already there, and refuses one elsewhere", () => {
