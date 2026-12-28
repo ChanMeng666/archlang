@@ -9,8 +9,8 @@
  * was derived from. Four sections:
  *
  * - **changed**: every element that changed between the sides (rooms, openings and walls as
- *   `diffPlans` classifies them; other kinds, and a door that slid along an unchanged wall,
- *   from their resolved position), each with `why`: the dependency chain from it back to a
+ *   `diffPlans` classifies them; other kinds, and openings whose centres or jambs moved on the
+ *   same wall, from their resolved position), each with `why`: the dependency chain from it back to a
  *   root that itself changed. The chain follows `on`, `hostWallId` (`host`), `axes` and
  *   `params`: a name (a `let` anywhere, a `for` variable, a component parameter) whose
  *   value, as the element's own scope and instance bind it, changed (`src/impact-bindings.ts`), plus
@@ -62,7 +62,7 @@
  *   occurrence index), span-blind, so a `for` loop's repeats are told apart by order and a
  *   `--set` never re-keys one. `broke`: broken after, and held before or its residual moved;
  *   `healed`: held after, broken before; `held`: held on both sides while a target it names
- *   changed or its residual moved (a `min clear` margin); a keep on one side only is `added` or
+ *   changed, its grade changed or its residual moved (a `min clear` margin); a keep on one side only is `added` or
  *   `removed` with the one residual it has; everything else counts in `unchanged_count`. A
  *   target's change is read on the keep's own storey (every storey, unlike `changed[]` and
  *   `held[]` below, which are the lowest storey's): its resolved
@@ -250,7 +250,7 @@ import { DEFAULT_RULESET, lint } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
 import { roomAsRewritten } from "./room-rewriting.js";
-import { asideDetail, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
+import { asideDetail, geometryChange, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmt6, fmtHalfLattice, roundArea } from "./num-format.js";
 import {
@@ -786,9 +786,11 @@ function readDepends(side: Side, ir: ResolvedPlan): void {
       if (r.kind === "wall" || r.kind === "furniture") side.contactsOmitted = true;
     } else side.rows.set(r.id, r);
   }
-  for (const r of deps?.derived_walls ?? [])
-    if (r.omitted) side.unknown.push({ id: r.name, kind: "wall", reason: r.omitted, derived: true });
-    else side.derivedRows.set(r.name, r);
+  for (const r of deps?.derived_walls ?? []) {
+    const key = derivedWallKey(r.name);
+    if (r.omitted) side.unknown.push({ id: key, kind: "wall", reason: r.omitted, derived: true });
+    else side.derivedRows.set(key, r);
+  }
   side.contactsTruncated = deps?.contacts_truncated === true;
   for (const a of ir.axes ?? []) side.axes.set(a.label, `${a.axis}:${a.pos}`);
 }
@@ -807,6 +809,10 @@ function storeySide(side: Side, level: number): Side {
   readDepends(out, ir);
   return out;
 }
+
+/** A derived wall's resolved id (in particular `exterior`) can also name a room.
+ * Keep it private on both sides, including when the room exists on just one. */
+const derivedWallKey = (id: string): string => `wall\u0000${id}`;
 
 /** Both lowest storeys share one plugin value budget. A failure discards
  * the partial indexes before pairing, including furniture and roof re-keying.
@@ -828,7 +834,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     side.name.set(e.id, n.name);
     if (n.derived) side.derived.add(e.id);
     if (e._instance !== undefined) side.instance.set(e.id, e._instance);
-    // An opening's host segment is `diffPlans`' business (re-hosted); its own place is `at`.
+    // The diff compares host identity. After pairing, buildChanges compares the jambs on that host.
     // A plugin's element is fingerprinted by its own fields (AF27): a lock on it sees them all.
     const plugin = index?.plugin(e.kind) === true;
     if (plugin || isPluginElement(e)) reservePluginValue(e);
@@ -865,17 +871,18 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
   // repeated id stands for it.
   const rings = derivedRingsOf(ir.walls);
   for (const w of ir.walls) {
-    if (side.kind.has(w.id)) continue;
-    side.kind.set(w.id, "wall");
-    side.traced.set(w.id, w.id);
-    if (!w._derived) side.bodies.set(w.id, w);
-    side.fp.set(w.id, keepReads(w));
+    const key = w._derived ? derivedWallKey(w.id) : w.id;
+    if (side.kind.has(key)) continue;
+    side.kind.set(key, "wall");
+    side.traced.set(key, w.id);
+    if (!w._derived) side.bodies.set(key, w);
+    side.fp.set(key, keepReads(w));
     // A derived wall as `diffPlans` names it (its `DiffWallFact.name`).
-    side.name.set(w.id, w._derived ? diffWallNameOf(w, rings) : w.id);
-    if (w._instance !== undefined) side.instance.set(w.id, w._instance);
-    if (w._derived) side.derived.add(w.id);
+    side.name.set(key, w._derived ? diffWallNameOf(w, rings) : w.id);
+    if (w._instance !== undefined) side.instance.set(key, w._instance);
+    if (w._derived) side.derived.add(key);
     const s = w._derived ? undefined : index?.statement(w.span, w._file);
-    if (s) side.stmt.set(w.id, keyOf(s));
+    if (s) side.stmt.set(key, keyOf(s));
   }
   if (opts.lock) side.lock = lockSideOf(ir, levels, index);
 }
@@ -1436,6 +1443,7 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
     s.fp,
     s.stmt,
     s.rows,
+    s.derivedRows,
     s.bodies,
     s.instance,
     s.traced,
@@ -1536,8 +1544,13 @@ function alignRoofs(
 function alignRenames(A: Side, renames: NonNullable<DiffAreas["renames"]>, displayIds: Map<string, string>): void {
   const moves = new Map<string, string>(renames.openings);
   for (const [from, to] of renames.walls) {
-    moves.set(from, to ?? removedKey(from));
-    if (to === null) displayIds.set(removedKey(from), from);
+    if (A.derived.has(derivedWallKey(from))) {
+      const key = derivedWallKey(from);
+      moves.set(key, to === null ? removedKey(key) : derivedWallKey(to));
+    } else {
+      moves.set(from, to ?? removedKey(from));
+      if (to === null) displayIds.set(removedKey(from), from);
+    }
   }
   rekeySide(A, moves);
   // The rooms it joins were renamed, which their own rows say: a new id alone is no change of the opening.
@@ -1695,13 +1708,11 @@ function buildChanges(
     if (kind === "wall") {
       // A wall changes only as `diffPlans` sees it: its points, arcs, closure or thickness
       // (and appearing or vanishing). The openings cut into it are theirs, never the wall's.
-      const derived = (inB ? B : A).derived.has(id);
-      // A removed wall's row has its own key in the diff, as a derived ring that is gone has here when
-      // its number is another ring's now (PS0.23): that ring's row is then the after one's alone.
-      const gone = derived ? displayIds.get(id) : undefined;
-      const lost = gone !== undefined && id === removedKey(gone) ? gone : !inB ? id : undefined;
-      const row = !derived ? undefined : areas.wallRows.get(lost !== undefined ? removedWallKey(lost) : id);
-      const w = derived ? row : wallByKey.get(id);
+      // The diff uses the resolved id on the reporting side, even for a removed
+      // ring whose number another ring has taken. The trace retains that id.
+      const side = inB ? B : A;
+      const wall = side.traced.get(id)!;
+      const w = side.derived.has(id) ? areas.wallRows.get(inB ? wall : removedWallKey(wall)) : wallByKey.get(id);
       if (w) set(w.change, wallDetail(w), w.change === "moved" ? wallDetail(w) : w.change);
       continue;
     }
@@ -1735,7 +1746,17 @@ function buildChanges(
       );
       continue;
     }
-    if (A.fp.get(id) === B.fp.get(id)) continue;
+    if (A.fp.get(id) === B.fp.get(id)) {
+      // The fingerprint omits the host. Its direction can still move the jambs
+      // about a fixed centre. Use the lock's handedness and lattice rules.
+      if (kind === "door" || kind === "window" || kind === "opening") {
+        const a = A.aside.get(id);
+        const b = B.aside.get(id);
+        const turn = a && b && geometryChange(a, b);
+        if (turn) set("changed", turn.detail);
+      }
+      continue;
+    }
     const pa = A.at.get(id);
     const pb = B.at.get(id);
     const sa = A.size.get(id);
@@ -1800,7 +1821,11 @@ function buildChanges(
     const row = B.rows.get(key) ?? (unknownAfter.has(key) ? undefined : A.rows.get(key));
     const drow = B.derivedRows.get(key) ?? (unknownAfter.has(key) ? undefined : A.derivedRows.get(key));
     for (const id of row?.on ?? drow?.on ?? []) if (id !== row?.hostWallId) out.push({ via: "on", key: id });
-    if (row?.hostWallId !== undefined) out.push({ via: "host", key: row.hostWallId });
+    if (row?.hostWallId !== undefined) {
+      const side = B.rows.has(key) ? B : A;
+      const host = derivedWallKey(row.hostWallId);
+      out.push({ via: "host", key: side.derived.has(host) ? host : row.hostWallId });
+    }
     for (const a of row?.axes ?? []) out.push({ via: "axis", key: `axis\u0000${a}` });
     // Each name as the element's own scope and instance bind it, and only where its value there changed; and
     // what the `place … at` of its instance, and of each round it, reads: that moves every element in it.
@@ -2827,7 +2852,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
     else if (r.holds && !p.holds) out.healed.push(row(x, grade, residual, p, r));
     else if (r.holds && p.holds) {
       const k = row(x, grade, residual, p, r);
-      if (k.changed.length > 0 || k.changed_omitted || moved) out.held.push(k);
+      if (flipped || k.changed.length > 0 || k.changed_omitted || moved) out.held.push(k);
       else out.unchanged_count++;
     } else out.unchanged_count++;
   }

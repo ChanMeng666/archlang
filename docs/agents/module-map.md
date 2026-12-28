@@ -471,7 +471,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `identity.ts` | Process-local stable identity tokens for cache keying. | none |
 | `impact-bindings.ts` | Which bindings changed between two plans, and which of them an element reads (card RM2.3, PS4.7). `impact` used to keep one entry per NAME; here a binding is one variable of one scope (`src/scope-trace.ts`), so a component's `let` is one… | none |
 | `impact-coverage.ts` | Which storeys each part of an `impact` report compared (card RM9.381). `changed` and `held` are the lowest storey's and `other_storeys` holds the others' (RM9.504), only those something changed on. The report states here which it read… | none |
-| `impact-geometry.ts` | Movement phrases shared by impact and its lock, and the lock-only geometry comparison, which charges the step meter for the segments and jambs it reads before walking them. | charges the step meter |
+| `impact-geometry.ts` | Movement phrases and geometry comparisons shared by impact and its lock. The step meter pays for the segments and jambs before the comparison walks them. | charges the step meter |
 | `impact.ts` | `impact(before, after)` (plan-soundness card PS4.2): change one number, see what follows, what stays put, and what breaks. The executable answer to "what changes, what must not". | charges the step meter |
 | `import.ts` | Module linking — the `import` system. | none |
 | `index.ts` | ArchLang — compile declarative floor-plan source to a professional SVG. | none |
