@@ -10,16 +10,7 @@ import { pathLengthInRoom, alongHost, connectorFaces, connectorConnection, isOnH
 import type { AccessConnector } from "./connectors.js";
 import { arcWindowRoom } from "./connector-facts.js";
 
-/**
- * The width a person passes through: a `double` door's one active leaf, half its width (the
- * ADA 2010 Standards 404.2.3: "for a pair of doors, at least one of the active leaves" gives the
- * clear width), or the half a `glazed_sliding` door's one moving panel leaves when it parks over
- * the fixed one, else the whole width. Read by `W_DOOR_CLEARANCE` and by every connector's clear
- * width (`connectorClearWidth`), so `W_PATH_TOO_NARROW` reads the leaf too.
- */
-export function activeLeafWidth(d: { width: number; doorKind?: string }): number {
-  return d.doorKind === "double" || d.doorKind === "glazed_sliding" ? d.width / 2 : d.width;
-}
+export { activeLeafWidth } from "../opening-junctions.js";
 
 /**
  * The length (mm) of `box`'s floor along one face of a connector's host, between the run

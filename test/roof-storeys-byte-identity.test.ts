@@ -308,9 +308,11 @@ const CLEAR_HEIGHT_ROWS: [string, string][] = CLEAR_HEIGHT.rows([
   ["inline:woflv-stair-in-partition", "393296c375715f8702b6025f5e25269b4f8031185530a157f9b0174288c8ab06"],
   ["inline:woflv-column-on-floor", "6b9b22fe1a7dcdf7d17cd488b3405141bc4772cff1c30f96c9d2068ed31da378"],
   // RM9.201: lines and ridge broken at texts, spent reads named (was 91c9eeb6)
-  ["inline:woflv-pile-400", "692c13ae941d6f3ae9ead0be59f80687cb7213f24d6f6619f665fb56ce60b636"],
+  // RM9.651: the 9.15 and 9.45 m² outlines print as 9.2 and 9.5 (was 692c13ae).
+  ["inline:woflv-pile-400", "ff3b36e5a60ae3c28c6ed78e05bb1288c74af95697ccd537d2b14fdcd0a945b6"],
   // RM9.201: lines and ridge broken at texts, spent reads named (was 58d9f07b)
-  ["inline:woflv-pile-720", "9e912f1d8ac0cbc48f72648f13f830fe50bb939dac85b0d01c17cf11dd0131da"],
+  // RM9.651: the 9.15, 9.45, 10.65 and 10.95 m² outlines round up at tenths (was 9e912f1d).
+  ["inline:woflv-pile-720", "8a5488c4d2dcd8f32a37773965e92bb022410b51ce1cdb2a702f880401591d5b"],
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and the height line is no longer broken round a figure (was efb7cfef). RM9.516: a default sill is marked `sill_default` (was 2a8e5e4b). RM9.201: a short 2.00 m line gets its label (was 9e1ef036)
   ["inline:woflv-turning-stair-roof", "64bd65a12a287046979c52ef3d3bc6c3002deac13f5b977931608a698a3394da"],
   "inline:stairs-attic",

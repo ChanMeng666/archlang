@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 814 exports (265 values, 549 types), 488 flagged (66 values).
+Totals: 814 exports (265 values, 549 types), 486 flagged (64 values).
 
 ## `src/algebra/d4.ts`
 
@@ -206,7 +206,7 @@ Totals: 814 exports (265 values, 549 types), 488 flagged (66 values).
 | `AutoDimsMode` | type | none |
 | `AxesNode` | type | none |
 | `CLEAR_ZONES` | value | none |
-| `COMPASS_DIRECTIONS` | value | none |
+| `COMPASS_DIRECTIONS` | value | `editors` |
 | `ChromeHide` | type | none |
 | `ClearZone` | type | none |
 | `ColumnNode` | type | none |
@@ -271,7 +271,7 @@ Totals: 814 exports (265 values, 549 types), 488 flagged (66 values).
 | `REL_ALIGN_CENTERS` | value | none |
 | `REL_DIRS` | value | `docs-site`, `playground`, `test` |
 | `REL_DIR_AXIS` | value | none |
-| `ROOM_EDGES` | value | none |
+| `ROOM_EDGES` | value | `editors` |
 | `ROOM_FACE_CLASSES` | value | none |
 | `ROUTE_KINDS` | value | `test` |
 | `RailEdge` | type | none |

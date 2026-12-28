@@ -15,13 +15,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Off-wall fixes respect a named wall or category, flag equally near positions on one wall for review, and check both jambs and nearby openings. A fix can use a distance when a rounded percentage would cross a wall end (RM9.637b).
 - `repair` leaves furniture in place if moving it would increase the area without floor beneath its inset footprint. Off-wall suggestions explain why a wide window cannot fit at a point on an arc or why the arc centre is ambiguous. Off-wall, door and window clause, and door `open` range fixes require review when they would reprint a multiline statement and could remove a comment (RM9.637b).
 - Off-wall fixes can place a cased opening flush with a meeting wall, pair two leaves at one latch and use a placed component's wall. Automatic edits skip positions past a wall end, across a meeting wall or too close to another opening. When two walls tie and only the second fits, the fix suggests it for review (RM9.637b).
+- In the repository only: `check:quick` points to `npm run gen:3d-assets` for edited example sources with stale 3D hashes and finds more sample and release compatibility tests. The local gate reads continued commands in nested shells. The Playground library generator reuses equivalent payloads up to 10% larger per module and accepts `--force` to re-encode them. `release:ship` checks for withdrawals before merging and before creating a tag. Only the owner can approve a release head.
+- For an opening on a room edge or between rooms, a bare offset such as `at 1500` can now suggest `at 1500 from start` and `at 1500 from end` when both placements fit. If no position on the host fits the width, `E_OPENING_NIB` can suggest a narrower width at the same centre (RM9.657).
+- Equal areas round alike on outdoor labels and on room labels with no wall
+  deduction. For example, 9.45 m² reads 9.5. A 9.075 m² room reads 9.08 in
+  the schedule, `describe`, Plan JSON and quantities.
+- `W_ROOM_TOO_SMALL` and total-area requirements show more digits when rounding
+  would hide a difference from the limit. For example, a 5.002 m² bedroom
+  reads 5.002 against a 5.003 m² minimum.
+- `diff` and `impact` round room and roof areas in change descriptions directly
+  from the measured outlines. For example, 8.245 m² reads 8.2 and 9.45 m² reads 9.5.
+- A room named `exterior` keeps its interior doors and neighbours. A sealed plan with a door between that room and another now fails the reachability check and shows no entrance on the review sheet.
+- `preview --review` follows curved walls when marking warnings. `compile --combine-levels --annotate` preserves room labels starting with `url(#` on every storey.
+- `diff` and `impact` distinguish the outside from a room with the id `exterior`. Renaming that room leaves unrelated front doors alone, and moving an interior door to the outside reports the change in connection.
+- In the repository only: the offline fidelity check for a room's door widths excludes outside doors belonging only to other rooms.
+- The compiler recognizes CR-only line breaks in comments and diagnostic locations. In a file with no LF, an unescaped CR inside a string now reports `Unterminated string literal`. The language server preserves CR line endings for clients that send CR-only documents. Completing a room after `against` or `on` keeps a real edge such as `.top` and drops an unrecognized suffix such as `.old` (RM9.664a).
 
 ### Added
 
 - In the repository only: [receiver examples](tools/receiver/) count and price furniture, check one door width and read Plan JSON and GeoJSON with Python. An offline replay compares the hob warning in npm releases 1.70.0 and 1.81.0.
 - In the repository only: The [host-side replay](tools/host-side/README.md) shows when a door follows a translated partition, how reversing the wall changes the panel side and why a split needs confirmation.
 - In the repository only: The [bedside access example](tools/bed-access/README.md) checks furniture overlap, the entrance door swing, a chosen bedside area and the clear width of a passage to it in one rectangular room.
-- The compiler now recognizes CR-only line breaks in comments and diagnostic locations. VS Code's Format Document keeps those line breaks. Completing a room after `against` or `on` keeps a real edge such as `.top` and drops an unrecognized suffix such as `.old` (RM9.664a).
 
 ## [1.81.0] - 2026-12-27
 

@@ -115,11 +115,12 @@ function titleOf(p: CompilePage): string {
 
 /**
  * Give every id of one storey's markup, and every reference to one, the storey's prefix: two storeys
- * both define `poche`, at different sizes, and a repeated id would paint both with the first. Author
- * text cannot match: it is XML-escaped, so it never holds the quote both forms need.
+ * both define `poche`, at different sizes, and a repeated id would paint both with the first.
+ * Only fill and mask carry local URLs in the SVG backend. An escaped label can start with
+ * url(# too, but cannot contain a literal quote to impersonate an attribute.
  */
 const scopeIds = (inner: string, prefix: string): string =>
-  inner.replace(/( id="|="url\(#)/g, (at) => `${at}${prefix}`);
+  inner.replace(/ (?:id="|(?:fill|mask)="url\(#)/g, (at) => `${at}${prefix}`);
 
 /** Join `pages` (ascending, 1 to {@link COMBINE_MAX_LEVELS} of them) into one SVG. */
 export function combineLevels(pages: readonly CompilePage[], width?: number): CombinedPicture {

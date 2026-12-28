@@ -182,7 +182,8 @@ export const BASELINE: [string, string][] = [
 
   ["townhouse", "cae910b33eb5d41e342ad8a6096abc10eec481abba39306d3c9bc931d8fa8a94"], // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 3744503d). RM9.299: fridge redrawn (was 947fbf99). net room stamps and basis note (was 819bd818); SR7.38 (was 7222530b; thickness figure outside its unchained wall); re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV13 (was 65bb836a): example source edited (chairs added); CV08 (was 374746a1): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was 63c9943b); CV11-examples (was f3904d3f): example source edited (hob landings added)
 
-  ["transit-hall", "19f0c598105109399cf5e990690010e43ddade4c4e4c736b7f4df4d9ee487411"], // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was b6940b02). net room stamps and basis note (was 84d3e195); PS2.11e, see header
+  // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was 19f0c598).
+  ["transit-hall", "79c0d06692f4fa59654cf236c0b71a354ca7c1e250adce30f6567b48514e0d24"], // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was b6940b02). net room stamps and basis note (was 84d3e195); PS2.11e, see header
 
   ["turning-stair", "3160e5caa94b1fb4d746794d3780c975c1c3ccb8f13283c098def6a4877ac064"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was def15973). net room stamps and basis note (was f7ccfef9); SR7.38 (was dd208e66; thickness figure outside its unchained wall); added with the example, see header; `centreline_at`, see header; RM1.3a, see header; RM1.2a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was f14a63c2)
 
@@ -270,7 +271,8 @@ export const SEMANTIC_BASELINE: [string, string][] = [
 
   ["townhouse", "e514a7dfe162419943aafc7acb126e727fbce1eabb5d1096091a41f9d0b434f9"], // re-measured, see header; RM1.3a, see header; RM9.2, see header; CV13 (was 147c8167): example source edited (chairs added); CV08 (was ee07e827): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was d97b1c02); CV11-examples (was 7e355438): example source edited (hob landings added)
 
-  ["transit-hall", "4092fd0a7d88401cc49781d8021f0863300e8cbe65804d5735a9271a0c6c3eff"], // PS2.11e, see header
+  // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was 4092fd0a).
+  ["transit-hall", "f581364c937c7be7a5a9281ac08c78fe22c9407b719a2a9d140ab38e586c8fea"], // PS2.11e, see header
 
   ["turning-stair", "f8bdc06303120e15484b7a570c47f6ae7ce4783e4f93bd8d9e102e1b596f9911"], // added with the example, see header; `centreline_at`, see header; RM1.3a, see header; RM1.2a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 95a95623)
 

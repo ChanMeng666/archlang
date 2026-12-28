@@ -15,7 +15,7 @@ import { edgeIds } from "./edge-ids.js";
 import { edgeConnector } from "./door-pair-spans.js";
 import { wallFaceProbes } from "../geometry.js";
 import type { AccessEdge } from "../analyze.js";
-import { outdoorsOf, openRunsOf } from "./access-graph.js";
+import { edgeNodes, outdoorsOf, openRunsOf } from "./access-graph.js";
 import { type IdSet, storeyWalkEdges, NO_IDS, outdoorSlabs, roofDecks, unions } from "./storey-walk.js";
 
 /**
@@ -114,7 +114,10 @@ export function egressWalk(
 ): EgressWalk {
   // Ground closed off from the street or walled in ({@link AccessEdge.closedGround}) is read here from the faces.
   edges = edges.map((e) => {
-    if (e.closedGround === undefined) return e;
+    if (e.closedGround === undefined) {
+      const between = edgeNodes(e);
+      return between === e.between ? e : { ...e, between };
+    }
     const [a, b] = e.between;
     return { ...e, exterior: true, between: a === "" ? [EXTERIOR_NODE, b] : [a, EXTERIOR_NODE] };
   });

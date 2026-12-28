@@ -8,11 +8,41 @@
  * through `.claude/hooks/local-gate.mjs` (`generatedArtifacts`: the table is TypeScript, which plain Node cannot
  * import). `test/gate-select.test.ts` pins it.
  */
+import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { generatedArtifacts as hookArtifacts } from "../.claude/hooks/local-gate.mjs";
 import { core3dModules, importClosure } from "./import-closure.mjs";
 import { CODE, isTest, QUOTED, resolveSpec, SPEC, TEST_DIRS } from "./nearest-tests.mjs";
+
+// gen:all does not refresh the 3D assets. Their manifest hashes source text
+// (comments included) and each import relative to its plan's directory.
+export function assetNote(ROOT, touched) {
+  const name = "docs-site/public/3d/manifest.json";
+  const manifest = join(ROOT, name);
+  if (!touched.some((f) => f === name || f.startsWith("examples/")) || !existsSync(manifest)) return;
+  let rows;
+  try {
+    rows = JSON.parse(readFileSync(manifest, "utf8")).assets;
+  } catch {
+    throw new Error(`Resolve errors or conflict markers in ${name} before checking 3D asset sources.`);
+  }
+  if (!Array.isArray(rows)) throw new Error(`Restore the assets array in ${name}.`);
+  const paths = new Set(touched);
+  const stale = new Set();
+  const check = (file, expected) => {
+    if (!paths.has(file)) return;
+    const path = join(ROOT, file);
+    if (!existsSync(path) || createHash("sha256").update(readFileSync(path, "utf8")).digest("hex") !== expected)
+      stale.add(file);
+  };
+  for (const { source } of rows) {
+    if (source.external) continue;
+    check(source.path, source.sha256);
+    for (const dep of source.imports ?? []) check(posix.join(posix.dirname(source.path), dep.path), dep.sha256);
+  }
+  if (stale.size) return `3D asset sources changed (${[...stale].join(", ")}). Run npm run gen:3d-assets.`;
+}
 
 // ---- the always-run guards --------------------------------------------------------------------
 /**
@@ -680,10 +710,74 @@ function expectsClean(text) {
   });
 }
 
-function publishedSamples(ROOT, touched, files, gone) {
+// Keep the argument of lint (and a filter inside it) separate from a filter
+// on its return value. Collapse calls to a marker so a tuple can be split at
+// commas and expect's message can be ignored. The gate also runs before npm ci.
+function sampleShape(statement) {
+  const tokens = statement.match(/"([^"\\]|\\.)*"|'([^'\\]|\\.)*'|`([^`\\]|\\.)*`|[\w$]+|\S/g) ?? [];
+  let depth = 0;
+  let shape = "";
+  for (const [i, token] of tokens.entries()) {
+    if (depth) {
+      if (token === "(") depth++;
+      if (token === ")") depth--;
+    } else if (token === "(" && /^(?:lint|compile|filter|map|flatMap)$/.test(tokens[i - 1])) {
+      depth = 1;
+      shape += "@";
+    } else shape += /^["'`]/.test(token) ? "#" : token;
+  }
+  // Normalise only the parentheses around the awaited call. A filter on
+  // that result must remain visible to the full-list check below.
+  return shape.replaceAll(/(?<![\w$])\(awaitlint@\)/g, "lint@");
+}
+
+// Additional forms run only in spare sample slots. Do not replace an existing
+// reader with a newly discovered, cheaper one.
+function boundClean(text) {
+  if (!/\blint\s*\(/.test(text) || !/\.to(?:Be|HaveLength|(?:Strict)?Equal)/.test(text)) return false;
+  const results = new Map();
+  const unfiltered = (expr) => /\blint@/.test(expr) && !expr.includes(".filter@");
+  const whole = (expr) => {
+    if (!expr.startsWith("[")) return unfiltered(expr);
+    // A combined diagnostics array may filter a sibling spread, or filter
+    // the whole array after assembling it. Only the latter drops warnings.
+    const end = expr.lastIndexOf("]");
+    return end > 0 && !expr.slice(end).includes(".filter@") && expr.slice(1, end).split(",").some(unfiltered);
+  };
+  for (const part of text.split(";")) {
+    const binding = /\b(?:const|let|var)\s+(\[[^\]]*\]|[\w$]+)\s*(?::[^=]+)?=/.exec(part);
+    if (binding) {
+      const lhs = binding[1];
+      const value = sampleShape(part.slice(binding.index + binding[0].length)).replace(/^await/, "");
+      if (lhs.startsWith("[")) {
+        const names = lhs
+          .slice(1, -1)
+          .split(",")
+          .map((n) => n.trim());
+        const tuple = /^(?:Promise\.all\()?\[([^\]]*)\]/.exec(value)?.[1]?.split(",");
+        for (const [i, name] of names.entries()) {
+          const expression = tuple ? (tuple[i] ?? "") : value;
+          const rest = name.startsWith("...");
+          const kind = tuple || rest ? "all" : "first";
+          if (tuple || i === 0) results.set(rest ? name.slice(3) : name, whole(expression) ? kind : null);
+        }
+      } else results.set(lhs, whole(value) ? "all" : null);
+    }
+    if (!part.includes("expect")) continue;
+    const s = sampleShape(part);
+    const arg = /\bexpect\((?:await)?(\[[^\]]*\][^,)]*|[^,)]*)/.exec(s)?.[1];
+    if (!arg) continue;
+    const kind = results.get(arg.replace(/\.length$/, ""));
+    if (kind === "first" && /\.toBeUndefined\(\)/.test(s)) return true;
+    if ((kind === "all" || whole(arg)) && /\.to(?:(?:Strict)?Equal\(\[\]|(?:HaveLength|Be)\(0),?\)/.test(s))
+      return true;
+  }
+  return false;
+}
+
+function sampleChange(ROOT, src, gone) {
   // A type-only edge through describe.ts would pull in the whole public entry. Follow values for
   // behaviour, but also resolve missing paths for a deletion, as for the public type walk.
-  const src = touched.filter((f) => f.startsWith("src/") && f.endsWith(".ts"));
   let by = src.find((f) => f.startsWith("src/lint/") || SAMPLE_CHECKS.includes(f));
   if (!by && src.length) {
     const deps = importClosure(ROOT, SAMPLE_CHECKS);
@@ -696,27 +790,67 @@ function publishedSamples(ROOT, touched, files, gone) {
       }
     }
   }
+  return by;
+}
+
+function publishedSamples(ROOT, touched, files, gone) {
+  const src = touched.filter((f) => f.startsWith("src/"));
+  // A new graph hit must not reprioritise readers already triggered by a
+  // TypeScript change, a recipe or a dataset in the same diff.
+  const by = sampleChange(
+    ROOT,
+    src.filter((f) => f.endsWith(".ts")),
+    gone,
+  );
+  const more = by
+    ? undefined
+    : sampleChange(
+        ROOT,
+        src.filter((f) => !f.endsWith(".ts")),
+        gone,
+      );
   const inputs = SAMPLE_INPUTS.map(({ path, reads }) => ({ reads, file: by ?? touched.find((f) => path.test(f)) }));
+  const lesson = by ?? more ?? touched.find((f) => /^docs\/lessons\/.+\.arch$/.test(f));
   const recipes = new Map();
   for (const f of touched) {
     const dir = RECIPE.exec(f)?.[0];
     if (dir && /\.(?:arch|json|mjs)$/.test(f)) recipes.set(dir, f);
   }
-  if (!by && !recipes.size && !inputs.some((s) => s.file)) return [];
+  if (!by && !more && !recipes.size && !inputs.some((s) => s.file)) return [];
   const readsSample = (text) => {
-    for (const { reads, file } of inputs) if (file && reads.test(text)) return file;
+    let extra;
+    for (const { reads, file } of inputs) {
+      if (!(file || more) || !reads.test(text)) continue;
+      if (file) return { file };
+      extra = more;
+    }
     for (const m of text.matchAll(/["'`][./]*(tools\/[^/"'`\s]+\/)/g)) {
       const file = by ?? recipes.get(m[1]);
-      if (file) return file;
+      if (file) return { file };
+      extra = more;
     }
+    if (lesson && /["'`][./]*docs\/lessons(?:\/|["'`])/.test(text)) extra = lesson;
+    if (extra) return { file: extra, extra: true };
   };
   const out = [];
   // The gate's own test contains sample checks as fixture strings.
   const requiredBy = (t) => REQUIRED_SAMPLES.has(t) && by;
-  const wanted = (t, source) => t !== "test/gate-select.test.ts" && (requiredBy(t) || expectsClean(source));
-  for (const { t, reached, direct } of scansViaHelpers(ROOT, files, readsSample, wanted)) {
-    const input = requiredBy(t) || direct.get(reached.find((f) => direct.get(f)));
-    if (input) out.push({ file: t, why: `published sample checks depend on ${input}` });
+  const additional = new Set();
+  const wanted = (t, source) => {
+    if (t === "test/gate-select.test.ts") return false;
+    if (requiredBy(t) || expectsClean(source)) return true;
+    if (!(more && REQUIRED_SAMPLES.has(t)) && !/\blint\s*\(/.test(source)) return false;
+    additional.add(t);
+    return true;
+  };
+  for (const { t, reached, direct, source } of scansViaHelpers(ROOT, files, readsSample, wanted)) {
+    const hits = reached.map((f) => direct.get(f)).filter(Boolean);
+    const hit = hits.find((h) => !h.extra) ?? hits[0];
+    const required = requiredBy(t) || (REQUIRED_SAMPLES.has(t) && more);
+    const input = required || hit?.file;
+    if (!input || (!required && additional.has(t) && !boundClean(source))) continue;
+    const extra = !requiredBy(t) && (additional.has(t) || !hit || !!hit.extra);
+    out.push({ file: t, why: `published sample checks depend on ${input}`, extra });
   }
   return out;
 }
@@ -754,12 +888,15 @@ function pickSamples(samples, surface, durations, budget) {
   const rest = [];
   for (const g of samples) {
     const secs = price(g.file);
-    if (REQUIRED_SAMPLES.has(g.file)) {
+    if (!g.extra && REQUIRED_SAMPLES.has(g.file)) {
       take.push(g);
       left -= Math.round(secs * 10);
     } else rest.push({ ...g, secs });
   }
-  rest.sort((a, b) => a.secs - b.secs || (a.file < b.file ? -1 : 1));
+  // Spend on all original readers first. A required name discovered only
+  // by a new edge has priority within the remaining slots.
+  const rank = (g) => (!g.extra ? 0 : g.surface || REQUIRED_SAMPLES.has(g.file) ? 1 : 2);
+  rest.sort((a, b) => rank(a) - rank(b) || a.secs - b.secs || (a.file < b.file ? -1 : 1));
   const cut = [];
   for (const g of rest) {
     const cost = Math.round(g.secs * 10);
@@ -1320,20 +1457,28 @@ export function planTests({
   const always = alwaysGuards(files, ROOT);
   const touched = [...changed, ...gone];
   const goneSet = gone.length ? new Set(gone) : null;
-  const sources = touched.filter((f) => f.endsWith(".ts") && !TEST_DIRS.test(f));
+  // Resolve against the graph itself. It also contains JS, other TS suffixes
+  // and imported data such as the MCP Playground library.
+  const sources = touched.filter((f) => !TEST_DIRS.test(f));
   const inputOf = (root) => {
     if (!sources.length) return undefined;
     const deps = guardClosure(ROOT, root, goneSet);
-    return sources.find((f) => f === root || deps.has(f));
+    const reaches = (f) => f === root || deps.has(f);
+    return sources.find((f) => f.endsWith(".ts") && reaches(f)) ?? sources.find(reaches);
   };
   const publicInput = inputOf("src/index.ts");
   const surface = "test/public-surface.test.ts";
-  const surfaceInput = publicInput ?? touched.find((f) => f === "docs/agents/public-surface.md");
+  const surfaceInput = touched.find((f) => f === "docs/agents/public-surface.md") ?? publicInput;
   const checkSurface = surfaceInput && files.includes(surface) && !goneSet?.has(surface);
   const readers = publishedSamples(ROOT, touched, files, goneSet);
-  const samples = pickSamples(readers, checkSurface && surface, durations, sampleSecs);
-  const reserved = new Set([...ALWAYS_GUARDS, ...samples.take.map((s) => s.file)]);
-  if (checkSurface) reserved.add(surface);
+  const extraSurface = checkSurface && surfaceInput === publicInput && !publicInput.endsWith(".ts");
+  if (extraSurface)
+    readers.push({ file: surface, why: `public surface reads ${surfaceInput}`, extra: true, surface: true });
+  const samples = pickSamples(readers, checkSurface && !extraSurface && surface, durations, sampleSecs);
+  // Reserve only the original selection. Removing a new reader here can
+  // turn a family into a small named group and evict an unrelated test.
+  const reserved = new Set([...ALWAYS_GUARDS, ...samples.take.filter((s) => !s.extra).map((s) => s.file)]);
+  if (checkSurface && !extraSurface) reserved.add(surface);
   // Keep authored tests in their own step. Even a nearby sample or a directory scanner must
   // leave its slot to the next ordinary test when it will run unconditionally.
   const candidates = files.filter((f) => !reserved.has(f));
@@ -1366,7 +1511,10 @@ export function planTests({
   };
   addExtras("alwaysGuards", always);
   if (reserved.has(surface)) addExtras("wakeRules", [{ file: surface, why: `public surface reads ${surfaceInput}` }]);
-  addExtras("publishedSamples", samples.take);
+  addExtras(
+    "publishedSamples",
+    samples.take.filter((s) => !s.extra),
+  );
   addExtras("textGuards", textGuards(ROOT, changed, files, gone));
   addExtras("namedTests", namedTests(changed, candidates, durations));
   addExtras("wakeRules", wokenTests(changed, candidates));
@@ -1393,6 +1541,7 @@ export function planTests({
     if (fits || g.own) addExtras("handTests", [g]);
     else unrun.push(g);
   }
+  for (const s of samples.take) if (s.extra) addExtras(s.surface ? "wakeRules" : "publishedSamples", [s]);
   // checkPublicTypes opens src/index.ts directly. The test also imports the MCP server and error
   // catalogue. Follow both graphs, including type-only imports and re-exports.
   // Add it after the capped picks so the usual test batch pays for it without displacing another test.

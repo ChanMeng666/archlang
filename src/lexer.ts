@@ -85,6 +85,8 @@ export interface LexError {
 export interface LexResult {
   tokens: Token[];
   errors: LexError[];
+  /** The source uses CR as its line break. Lets metered readers reuse the lexer's scan. */
+  crOnly?: true;
   /** Line comments, in source order — trivia for the formatter / tooling. */
   comments: Comment[];
   /** How many accepted imperial literals (`12ft`, `6in`; each component of a `WxH`) the source
@@ -132,7 +134,7 @@ const LEX_CACHE_MAX = 32;
 
 /** Lex a whole source; `fragment` reads a piece of one (a `{…}` interpolation), where a leading {@link BOM} is no mark. */
 export function lex(src: string, fragment = false): LexResult {
-  const key = fragment && src.startsWith(BOM) ? `${fnv1a(src)}|fragment` : fnv1a(src);
+  const key = fragment ? `${fnv1a(src)}|fragment` : fnv1a(src);
   const hit = lexCache.get(key);
   if (hit && hit.src === src) return hit.out;
   const out = lexImpl(src, fragment);
@@ -155,7 +157,9 @@ export function clearLexCache(): void {
 }
 
 export function lexImpl(src: string, fragment = false): LexResult {
-  const newline = sourceLineBreak(src);
+  // An interpolation may have no LF even in an LF file. Only whole sources
+  // establish CR-only line endings. Fragments retain the original LF rules.
+  const newline = fragment ? "\n" : sourceLineBreak(src);
   const tokens: Token[] = [];
   const errors: LexError[] = [];
   const comments: Comment[] = [];
@@ -635,5 +639,11 @@ export function lexImpl(src: string, fragment = false): LexResult {
   }
 
   push("eof", "", line, col, i);
-  return { tokens, errors, comments, ...(imperialCount > 0 ? { imperial: imperialCount } : {}) };
+  return {
+    tokens,
+    errors,
+    comments,
+    ...(newline === "\r" ? { crOnly: true } : {}),
+    ...(imperialCount > 0 ? { imperial: imperialCount } : {}),
+  };
 }

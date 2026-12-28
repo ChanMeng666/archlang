@@ -9,6 +9,7 @@ import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RWindow } from "../ir.js";
 import { relationText } from "../opening-relation.js";
 import { connectorConnection, roomsAtPoint, type RoomBox } from "../analyze.js";
+import { reportedSpaces } from "../analyze/access-graph.js";
 import { arcWindowRoom } from "../analyze/connector-facts.js";
 import type { WallSegment } from "../geometry.js";
 import { windowFacingPage, toCompass } from "../site.js";
@@ -40,7 +41,7 @@ export function doorSummaries(
     return {
       id: d.id,
       ...(d._instance !== undefined ? { instance: d._instance } : {}),
-      between,
+      between: reportedSpaces(between),
       ...(straddles ? { straddles } : {}),
       width: d.width,
       ...(d._relation ? { relation: relationText(d._relation) } : {}),
@@ -120,7 +121,7 @@ export function openingSummaries(
     const { between, straddles } = connectorConnection(o, roomRects, tol);
     return {
       id: o.id,
-      between,
+      between: reportedSpaces(between),
       ...(straddles ? { straddles } : {}),
       width: o.width,
       ...(o._relation ? { relation: relationText(o._relation) } : {}),

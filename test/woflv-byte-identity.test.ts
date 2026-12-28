@@ -123,7 +123,8 @@ const BASELINE: [string, string][] = [
   ["a90b012e4b0bf665612891c05b897857a7715db5d159c14a409ffeb2f5c81a11", "examples/townhouse.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was fc994ab7). RM9.458: `depends` lists what a room in a `strip` reads (`on`, `params`); owner agreed 2026-12-24 (was 0920f604)
-  ["aae4afe0f8b1585834c884937a4d2853d609cf81377f4ffe0b30101c2a3a9c9a", "examples/transit-hall.arch"],
+  // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was aae4afe0).
+  ["41c693b7fe61489ae5c0799342947b3178913de650096120492f457584ebdc6d", "examples/transit-hall.arch"],
 
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was ae16a064)
   ["fc114e149be685fc65c1954c0e7e43b94f676ceb7f443beed200195bae214517", "examples/turning-stair.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2ac33c33). RM9.516: a default sill is marked `sill_default` (was 81d5ce39)
@@ -222,9 +223,11 @@ const BASELINE: [string, string][] = [
 
   ["7b76ee9b45708bcf466647d4c96ab628a336a9bfc2e344b6635f125f3633dc6f", "inline:woflv-column-on-floor"],
 
-  ["5789068856d319cc8f6f07122a23546ef2233de1a554bca98ea389289668d2f3", "inline:woflv-pile-400"],
+  // RM9.651: the 9.15 and 9.45 m² outlines print as 9.2 and 9.5 (was 57890688).
+  ["81afb61d5069b076ea4228b0c00b4a91470d41411446e6f663f34b92ef6fd473", "inline:woflv-pile-400"],
 
-  ["8f3b32487f5372ec6ee27814f256358fa6b3b3e1effecaffd5da65b2758baddd", "inline:woflv-pile-720"],
+  // RM9.651: the 9.15, 9.45, 10.65 and 10.95 m² outlines round up at tenths (was 8f3b3248).
+  ["3ed23fbd3a2d03db5b3bbb28b0bbb6d20e49684e28e9b6bac2efa24c0eed58ba", "inline:woflv-pile-720"],
 
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was a8437d28)
   // RM9.533: the roof written on level 2 is read over the stair that arrives there: one W_STAIR_HEADROOM_LOW (1500 mm

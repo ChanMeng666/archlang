@@ -238,6 +238,7 @@ function parameterReads(
   binding: LetNode,
   widthStart: number,
   tokens: Token[],
+  newline: "\n" | "\r",
 ): Pick<Location, "reads" | "walls"> | undefined {
   chargeSteps(2 * (ir.elements.length + ir.walls.length));
   const rows = new Map<number, string>();
@@ -398,7 +399,7 @@ function parameterReads(
     start = 0,
     previous = 0;
   for (let i = 0; i < source.length; i++) {
-    if (source[i] === "\n") line++;
+    if (source[i] === newline) line++;
     const use = uses.get(i);
     if (!use) continue;
     start += utf8ByteLength(source.slice(previous, i));
@@ -412,6 +413,7 @@ function parameterReads(
 
 interface Location {
   ok: true;
+  newline: "\n" | "\r";
   declaration: Span;
   span: Span;
   width: number;
@@ -477,7 +479,8 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
   const { start, end } = sizeSpan;
   if (start < span.start || start >= end || end > span.end || span.end > source.length) return fail("expression");
   chargeSteps(3 * source.length + 1); // lex key, source check and at most one token per unit plus EOF
-  const { tokens } = lex(source);
+  const { tokens, crOnly } = lex(source);
+  const newline = crOnly ? "\r" : "\n";
   chargeSteps(tokens.length + 4);
   const i = tokens.findIndex((t) => t.start === start);
   const t = tokens[i];
@@ -505,7 +508,7 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
       if (!number || !binding.span || binding.span.end > span.start) return fail("expression");
       const lost = lostExpression(tokens, diagnostics, via);
       if (lost === "read") return fail("ambiguous-parameter");
-      const found = parameterReads(source, ast, ir, binding, start, tokens);
+      const found = parameterReads(source, ast, ir, binding, start, tokens, newline);
       if (!found?.reads) return fail("ambiguous-parameter");
       if (lost) return fail("diagnostic-limit");
       const { reads, walls } = found;
@@ -517,6 +520,7 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
       if (hidden) return { ...reject("unreported-read"), line: hidden.line };
       return {
         ok: true,
+        newline,
         declaration: span,
         binding: binding.span,
         reads,
@@ -532,7 +536,16 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
   }
   if (size.w.t !== "num" || t.num !== size.w.value) return fail("expression");
   if (via !== undefined) return fail("unexpected-via");
-  return { ok: true, declaration: span, span: { start, end: stop }, width: room.size.w, ir, diagnostics, fail };
+  return {
+    ok: true,
+    newline,
+    declaration: span,
+    span: { start, end: stop },
+    width: room.size.w,
+    ir,
+    diagnostics,
+    fail,
+  };
 }
 
 function sameBinding(before: Location, after: Location, byte: number, delta: number): boolean {
@@ -673,10 +686,10 @@ function unreportedWalls(before: ResolvedPlan, after: ResolvedPlan, report: Impa
   return out;
 }
 
-function lineOf(source: string, at: number): number {
+function lineOf(source: string, at: number, newline: "\n" | "\r"): number {
   chargeSteps(at);
   let line = 1;
-  for (let i = 0; i < at; i++) if (source[i] === "\n") line++;
+  for (let i = 0; i < at; i++) if (source[i] === newline) line++;
   return line;
 }
 
@@ -706,12 +719,10 @@ export function edit(current: string, expectedSource: string, request: EditReque
   });
   if ("signal" in paid) return none(refuse("step-limit"));
 
-  // Outside the meters above, so this is the report `impact` gives on its own. Both drafts are compiled
-  // already, and their drawings kept for its lint: it compiles and draws neither again.
-  const report = impactOf(current, draft.source, ids ? { lock: ids } : {}, {
-    before: before.diagnostics,
-    after: after.diagnostics,
-  });
+  // Like the two compiles, the comparison owns its budgets. Its room index and outline reads
+  // must not charge the caller's meter after the edit's own meters have returned.
+  const diagnostics = { before: before.diagnostics, after: after.diagnostics };
+  const report = withoutStepMeter(() => impactOf(current, draft.source, ids ? { lock: ids } : {}, diagnostics));
   const judged = withStepMeter(0, (): EditResult => {
     const locks = lockColumns(ids, report);
     const silent = unreportedWalls(before.ir, after.ir, report);
@@ -742,7 +753,10 @@ export function edit(current: string, expectedSource: string, request: EditReque
       if (locks.unchecked.length) return reject("lock-unchecked");
     }
     for (const [wall, { span }] of silent) {
-      return reject("unreported-wall", { wall, ...(span ? { line: lineOf(current, span.start) } : {}) });
+      return reject("unreported-wall", {
+        wall,
+        ...(span ? { line: lineOf(current, span.start, before.newline) } : {}),
+      });
     }
     return { ...draft, ...(reads ? { reads } : {}), impact: report, locks };
   });
