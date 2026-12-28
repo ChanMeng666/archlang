@@ -211,10 +211,11 @@ suite("the briefs RM9.671 failed on", () => {
 
   it("a passing window or wardrobe is kept when one of two halls is left out", () => {
     const halls = row(["h1", 3000, "Hall"], ["h2", 3000, "Hall"]);
-    for (const [item, ask] of [
+    const asks: [item: string, ask: Partial<Entries[number]>][] = [
       [lit("h2"), window1],
       ["furniture wardrobe at (3400,400) size 600x1800 in h2", { fixtures: [{ category: "wardrobe", min: 1 }] }],
-    ] as const)
+    ];
+    for (const [item, ask] of asks)
       for (const max of [undefined, 1])
         for (const order of [halls, [...halls].reverse()])
           expect(judge(plan(...order, walls, item), [{ ...hall, count: { max }, ...ask }], 1)).toBe("3/3 ok holds");
