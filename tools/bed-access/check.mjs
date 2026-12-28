@@ -39,18 +39,7 @@ function validate(request) {
   if (!record(request)) throw new TypeError("Expected a request");
   for (const key in request)
     if (!Object.hasOwn(request, key) || !fields.includes(key)) throw new RangeError("Unknown request field");
-  const {
-    level,
-    bed,
-    side,
-    widthMm,
-    depthMm,
-    doorState,
-    clearWidthMm,
-    entry,
-    bodyHeightMm = clearWidthMm,
-    heights = {},
-  } = request;
+  const { level, bed, side, widthMm, depthMm, doorState, clearWidthMm, entry, bodyHeightMm, heights = {} } = request;
   if (
     !Number.isSafeInteger(level) ||
     !validId(bed) ||
@@ -62,7 +51,7 @@ function validate(request) {
     !length(clearWidthMm)
   )
     throw new RangeError("Supply the level, bed, side, zone dimensions, door state, clear width and entry");
-  if (!length(bodyHeightMm)) throw new RangeError("Supply a positive body height in mm");
+  if (bodyHeightMm !== undefined && !length(bodyHeightMm)) throw new RangeError("Supply a positive body height in mm");
   if (!record(heights)) throw new TypeError("Expected height ranges");
   return { level, bed, side, widthMm, depthMm, doorState, clearWidthMm, entry, bodyHeightMm, heights };
 }
@@ -156,18 +145,23 @@ function sweeps({ hinge, farJamb, leafEnd, radius }, b) {
   return Math.hypot(dx, dy) < radius;
 }
 
-// Standing pieces always reach the floor. For hanging pieces, contact with
-// the top of the host's required volume leaves that volume clear.
-function obstacles(pieces, height) {
+// Without a requested height, the width can rule out a low underside.
+// Only a supplied height can establish clearance under a hanging piece.
+function obstacles(pieces, { bodyHeightMm, clearWidthMm }) {
   const standing = [];
   const low = [];
   const uncertain = [];
   for (const p of pieces) {
     if (!p.hanging) standing.push(p);
     else if (!p.z) uncertain.push(p);
-    else if (p.z[0] < height) low.push(p);
+    else if (p.z[0] < (bodyHeightMm ?? clearWidthMm)) low.push(p);
+    else if (bodyHeightMm === undefined) uncertain.push(p);
   }
   return { standing, low, uncertain };
+}
+
+function missingClearance(piece) {
+  return unknown(piece.z ? "missing body height" : "missing height", piece.id);
 }
 
 function operation(zone, floor, { standing, low, uncertain }, parked) {
@@ -177,7 +171,7 @@ function operation(zone, floor, { standing, low, uncertain }, parked) {
   if (hit) return blocked("occupied", hit.id);
   if (parked?.some((b) => overlaps(zone, b))) return blocked("parked leaf");
   const hanging = uncertain.find(covers);
-  if (hanging) return unknown("missing height", hanging.id);
+  if (hanging) return missingClearance(hanging);
   return parked ? clear : unknown("unmeasured leaf");
 }
 
@@ -201,8 +195,8 @@ function passage(floor, crossing, destination, { standing, low, uncertain }, par
     if (walk(mid)) lo = mid;
     else hi = mid;
   }
-  const by = hanging[lo].id;
-  return { ...(lo < low.length ? blocked("no clear passage", by) : unknown("missing height", by)), reached: null };
+  const piece = hanging[lo];
+  return { ...(lo < low.length ? blocked("no clear passage", piece.id) : missingClearance(piece)), reached: null };
 }
 
 function arrival(facts, door, request, floor, furniture, parked, destination) {
@@ -280,7 +274,7 @@ export function checkBedAccess(source, options) {
   const bedBox = footprint(target);
   if (!contains(floor, bedBox)) return missing("outside net floor", bed);
   const pieces = inventory(ir.elements, heights);
-  const furniture = obstacles(pieces, request.bodyHeightMm);
+  const furniture = obstacles(pieces, request);
   const { zone, destination } = bedside(bedBox, bedEdge(target, request.side), request);
   const unverifiedDoors = ir.elements.filter((e) => e.kind === "door" && e.id !== entry).map((e) => e.id);
   const door = ir.elements.find((e) => e.kind === "door" && e.id === entry);
@@ -302,7 +296,7 @@ export function checkBedAccess(source, options) {
     entry,
     doorState,
     side: request.side,
-    bodyHeightMm: request.bodyHeightMm,
+    bodyHeightMm: request.bodyHeightMm ?? null,
     footprint: bedBox,
     declaredSides: facts.furniture.find((f) => f.id === bed)?.clear?.sides ?? null,
     static: collisions(pieces, floor),

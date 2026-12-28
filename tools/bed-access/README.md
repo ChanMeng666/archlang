@@ -86,12 +86,14 @@ Two optional terms control vertical comparisons.
   hanging piece, and ends higher. A wall-mounted `tv` can therefore sit
   above a sideboard. Both intervals are needed to verify the separation.
 - `bodyHeightMm` gives the height to keep free over the square and the
-  reserved area. With only `clearWidthMm`, this host checks a cube of that
-  side length (900 mm here). The report shows the height used. Supply the
-  actual required height to check standing room under a hanging piece.
-  For example, at `bodyHeightMm: 1800` an underside at 1800 just clears
-  the volume. An underside at 1799 obstructs it. Ceiling headroom remains
-  unverified.
+  reserved area. If omitted, the report shows `bodyHeightMm: null`.
+  An underside below the required width still blocks passage. Otherwise,
+  if the area or route relies on fitting under a measured piece, that
+  reading is `unverified` with reason `missing body height` and its id in
+  `by`. For example, a cabinet covering the bedside at [900,1800] leaves
+  both readings unverified for the request above. Adding `bodyHeightMm: 900`
+  clears both at equality. At 901 the cabinet blocks both. Ceiling headroom
+  remains unverified.
 
 ## What the four readings cover
 
@@ -104,11 +106,12 @@ Two optional terms control vertical comparisons.
   wall-mounted TV follow the catalogue's overhead and clear-of-floor
   categories. Rugs and carpets are left out.
 - **`swing`** compares the quarter-discs from `doorLeaves()` against standing
-  furniture in either state. A hanging piece in the sweep leaves vertical
-  clearance unverified. `crossesZone` records travel through the reserved
-  area separately. A double door has two sectors. A pocket door has no
-  measured sector here. `unverifiedDoors` lists each other door id on
-  this level. Only the selected door's sweep and parked position are checked.
+  furniture in either state. This check ignores heights. A hanging piece
+  in the sweep leaves vertical clearance unverified. `crossesZone` records
+  travel through the reserved area separately. A double door has two
+  sectors. A pocket door has no measured sector here. `unverifiedDoors`
+  lists each other door id on this level. Only the selected door's sweep
+  and parked position are checked.
 - **`zone`** checks the entire rectangle against the net floor, furniture
   and the selected leaf in its parked position. A hanging piece below
   the required height blocks the area. When the answer depends on an
@@ -127,12 +130,11 @@ Two optional terms control vertical comparisons.
   reducing the depth to 400 mm still lets the 900 mm square stand at
   (3550,2100), covering the last 400 mm next to the bed.
 
-  The [passage check](passage.mjs) tries a route avoiding all hanging
-  pieces of unknown height. A verified detour counts. If only ignoring
-  unknown heights allows passage, the result is `unverified`. To identify
-  one obstacle, the host considers measured low pieces first, then those
-  with missing heights, in source order within each group. `by` names
-  the piece at which the last route disappears.
+  The [passage check](passage.mjs) first tries to avoid all hanging
+  pieces whose clearance is uncertain. A verified detour counts. To
+  identify one obstacle, the host considers measured low pieces first,
+  then those with missing furniture or body heights, in source order
+  within each group. `by` names the piece at which the last route disappears.
 
 Plan coordinates and the entry margin are rounded to 0.000001 mm for
 comparison so equivalent decimal edges coincide. Touching counts as

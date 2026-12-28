@@ -173,6 +173,10 @@ it("uses the named entrance even when another one is wider, and reports absent s
   expect(inspect(secondLeaf, { clearWidthMm: 400 }).swing).toMatchObject({ status: "blocked", leaves: 2, by: "bar" });
   const overhead = add("furniture upper_cabinet id=hung at (120,1700) size 100x100");
   expect(inspect(overhead).swing).toMatchObject({ status: "unverified", by: "hung" });
+  expect(inspect(overhead, { heights: { hung: [2200, 2500] }, bodyHeightMm: 1800 }).swing).toMatchObject({
+    status: "unverified",
+    by: "hung",
+  });
 });
 
 it("turns the local side once, including a reflected instance and a reflected piece", () => {
@@ -341,11 +345,35 @@ it("covers shallow or narrow zones from the bed edge instead of requiring the ce
   expect(inspect(edge.replace("900x800", "900x801"), { widthMm: 400, depthMm: 400 }).route.status).toBe("blocked");
 });
 
+it("allows just the centred square when the zone and required width are equal", () => {
+  const source = add("furniture nightstand id=stop at (3100,1100) size 900x550");
+  const equal = { widthMm: 900, clearWidthMm: 900 };
+  expect(inspect(source, equal).route.reached).toEqual({ x: 3550, y: 2100 });
+  expect(inspect(source.replace("900x550", "900x551"), equal).route.status).toBe("blocked");
+});
+
+const overheadBedside = add("furniture upper_cabinet id=hung at (3000,1500) size 1000x1200");
+const measured = { heights: { hung: [900, 1800] } };
+
+it("leaves a measured underside unverified without the host's body height", () => {
+  const missing = { status: "unverified", reason: "missing body height", by: "hung" };
+  expect(inspect(overheadBedside, measured)).toMatchObject({ bodyHeightMm: null, zone: missing, route: missing });
+});
+
+it("clears the same underside at an explicit body height of exactly 900 mm", () => {
+  expect(inspect(overheadBedside, { ...measured, bodyHeightMm: 900 })).toMatchObject({
+    bodyHeightMm: 900,
+    zone: { status: "clear" },
+    route: { status: "clear" },
+  });
+});
+
 it("names hanging furniture when the only usable destination depends on its height", () => {
-  const source = add("furniture upper_cabinet id=hung at (3000,1500) size 1000x1200");
-  const missing = { status: "unverified", by: "hung" };
+  const source = overheadBedside;
+  const missing = { status: "unverified", reason: "missing height", by: "hung" };
   expect(inspect(source)).toMatchObject({ zone: missing, route: missing });
   const low = { status: "blocked", by: "hung" };
+  expect(inspect(source, { ...measured, bodyHeightMm: 901 })).toMatchObject({ zone: low, route: low });
   expect(inspect(source, { heights: { hung: [300, 900] } })).toMatchObject({ zone: low, route: low });
   const high = { status: "clear" };
   expect(inspect(source, { bodyHeightMm: 1800, heights: { hung: [1800, 2100] } })).toMatchObject({
@@ -367,7 +395,13 @@ it("uses a verified detour, distinguishes an unavoidable unknown from a known ba
   });
   expect(inspect(source.replace("600x3200", "600x3100")).route.status).toBe("clear");
   expect(inspect(source, { heights: { across: [300, 900] } }).route).toMatchObject({ status: "blocked", by: "across" });
-  expect(inspect(source, { heights: { across: [2200, 2500] } }).route.status).toBe("clear");
+  const high = { heights: { across: [2200, 2500] } };
+  expect(inspect(source, high)).toMatchObject({
+    zone: { status: "clear" },
+    route: { status: "unverified", reason: "missing body height", by: "across" },
+  });
+  expect(inspect(source.replace("600x3200", "600x3100"), high).route.status).toBe("clear");
+  expect(inspect(source, { ...high, bodyHeightMm: 1800 }).route.status).toBe("clear");
   expect(inspect(source, { clearWidthMm: 901 }).route.status).toBe("blocked");
 });
 
@@ -476,7 +510,13 @@ it("keeps an unknown overhead footprint from hiding a measured obstruction at th
     furniture wall_cabinet id=last at (3000,1500) size 1000x1200`);
   expect(inspect(source).route).toMatchObject({ status: "unverified", by: "last" });
   expect(inspect(source, { heights: { last: [300, 900] } }).route).toMatchObject({ status: "blocked", by: "last" });
-  expect(inspect(source, { heights: { last: [900, 1800] } })).toMatchObject({
+  const high = { heights: { last: [900, 1800] } };
+  expect(inspect(source, high).route).toMatchObject({
+    status: "unverified",
+    reason: "missing body height",
+    by: "last",
+  });
+  expect(inspect(source, { ...high, bodyHeightMm: 900 })).toMatchObject({
     bodyHeightMm: 900,
     route: { status: "clear" },
   });
