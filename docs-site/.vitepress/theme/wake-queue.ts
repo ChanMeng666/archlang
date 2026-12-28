@@ -51,8 +51,9 @@ function drop(el: Element): void {
   waiting = waiting.filter((job) => job.el !== el);
 }
 
-/** Pixels of the box inside the window; below zero, how far outside it is. */
-function inWindow({ top, bottom }: DOMRectReadOnly): number {
+/** Pixels of the plan inside the window; below zero, how far outside it is. */
+function inWindow(el: Element): number {
+  const { top, bottom } = el.getBoundingClientRect();
   return Math.min(bottom, window.innerHeight) - Math.max(top, 0);
 }
 
@@ -61,15 +62,17 @@ function arrive(entries: IntersectionObserverEntry[], observer: IntersectionObse
   const last = new Map(entries.map((e) => [e.target, e]));
   // Out of the window is still near; only a plan that is no longer near leaves the queue.
   if (observer === observers?.[0]) for (const e of last.values()) if (!e.isIntersecting) drop(e.target);
+  // Measured now: one batch can hold a crossing from before a scroll beside one from after it.
   const come = [...last.values()]
     .filter((e) => e.isIntersecting && sleepers.has(e.target))
-    .sort((a, b) => inWindow(b.boundingClientRect) - inWindow(a.boundingClientRect));
+    .map(({ target }) => ({ target, inside: inWindow(target) }))
+    .sort((a, b) => b.inside - a.inside);
   const front = come[0];
   if (!front) return;
   // The plan that fills most of the window wakes at once. One that is only near does so while the
   // reader has no live plan in front of them, and otherwise waits like the rest.
-  const idle = () => !waiting.length && !paused && ![...awake].some((el) => inWindow(el.getBoundingClientRect()) > 0);
-  const reached = !settling && (inWindow(front.boundingClientRect) > 0 || idle());
+  const idle = () => !waiting.length && !paused && ![...awake].some((el) => inWindow(el) > 0);
+  const reached = !settling && (front.inside > 0 || idle());
   if (reached) {
     settling = true;
     come.shift();

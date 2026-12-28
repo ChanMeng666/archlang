@@ -471,6 +471,35 @@ test.describe("plans beside the one in hand wake in idle time", () => {
     await idleUntilAwake(page);
   });
 
+  test("a crossing measured before a scroll does not put the plan beside it first", async ({ page }) => {
+    // Chromium can deliver one batch in which First Room's box predates the scroll that reached it.
+    // Build that batch on purpose: every reported box of First Room is far below the window.
+    await holdIdle(page);
+    await page.addInitScript(() => {
+      const Native = window.IntersectionObserver;
+      window.IntersectionObserver = class extends Native {
+        constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+          super((entries, observer) => {
+            const told = entries.map((entry) =>
+              entry.target.id === "example-first-room"
+                ? new Proxy(entry, {
+                    get: (e, key) =>
+                      key === "boundingClientRect" ? new DOMRect(0, 1383, 700, 487) : Reflect.get(e, key, e),
+                  })
+                : entry,
+            );
+            callback(told, observer);
+          }, options);
+        }
+      };
+    });
+    await page.setViewportSize({ width: 1280, height: 800 }); // the plan beside it shows a little
+    // The fragment scrolls before hydration, so both plans are in the first batch.
+    await page.goto("/examples#example-first-room");
+    await expect(first(page).locator("textarea")).toBeVisible();
+    await expect(beside(page).locator(".archlive-plain")).toHaveCount(1);
+  });
+
   test("a browser without requestIdleCallback wakes them too", async ({ page }) => {
     await page.addInitScript(() => {
       delete (window as Partial<Window>).requestIdleCallback;
