@@ -2989,7 +2989,7 @@ class Parser {
     const target = this.#peek();
     const def = target.type === "ident" && this.registry.byKeyword.get(target.value);
     if (!def || !targets.includes(def.kind) || (def.contextual && !def.contextual(this.#ctx)))
-      this.#fail(`Invalid target for ${code.value}`, target, { hint: expectationTargetHint(code.value) });
+      this.#fail(`Expected a valid target for ${code.value}`, target, { hint: expectationTargetHint(code.value) });
     return { code: code.value, reason: reason.value, span: this.#spanFrom(start) };
   }
 

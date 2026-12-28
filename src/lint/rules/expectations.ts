@@ -231,9 +231,7 @@ export function checkExpectations(
       message: `No built-in ruleset reported ${prefix.code} on ${targetName(element, roomNames.get(level)!)}.`,
       hints: [
         expectationTargetHint(prefix.code) +
-          (primary !== undefined
-            ? ` ${pairHint(primary, prefix.code, otherCode)}`
-            : " Remove the prefix if the warning no longer applies."),
+          (primary !== undefined ? ` ${pairHint(primary, prefix.code, otherCode)}` : " Remove stale prefixes."),
       ],
     };
     for (const report of reports.values()) report.push(diagnostic);

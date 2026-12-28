@@ -7,13 +7,13 @@ import type { Diagnostic, Span } from "./diagnostics.js";
 import { ECHO_NAME_MAX, echoName } from "./element-name.js";
 import { lex, type Token } from "./lexer.js";
 
-/** A bounded reason for plain text. Strip controls (including bidi overrides and
- * isolates), format characters and line separators before escaping for a view.
+/** Keep word boundaries, script joiners and emoji tags. Drop non-whitespace
+ * controls and invisible direction/spacing controls before folding whitespace.
  * JSON keeps the decoded excerpt. An empty result still means Expected. */
 export function displayExpectationReason(reason = ""): string {
   return echoName(reason)
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "")
-    .replace(/\s+/gu, " ")
+    .replace(/[^\P{Cc}\s\x85]|[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu, "")
+    .replace(/[\s\x85]+/gu, " ")
     .trim();
 }
 

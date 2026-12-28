@@ -60,7 +60,7 @@ describe("expect syntax", () => {
     expect(d).toMatchObject({
       code: "E_PARSE",
       message: expect.stringContaining("W_OPENING_OVERLAP"),
-      hints: ["For W_OPENING_OVERLAP, put the expect prefix before door or opening or window."],
+      hints: ["Use W_OPENING_OVERLAP on door or opening or window."],
     });
     expect(wrong.slice(d!.span!.start, d!.span!.end)).toBe("room");
     expect(lint(wrong)).toEqual([]);
@@ -68,14 +68,19 @@ describe("expect syntax", () => {
       .replace('expect W_OPENING_OVERLAP reason "Store"', "")
       .replace("door on", 'expect W_OPENING_OVERLAP reason "Store" door on');
     expect(compile(moved).errors).toEqual([]);
-    expect(misses(moved)).toMatchObject([
-      { hints: [`${d!.hints![0]} Remove the prefix if the warning no longer applies.`] },
-    ]);
+    expect(misses(moved)).toMatchObject([{ hints: [`${d!.hints![0]} Remove stale prefixes.`] }]);
     expect(misses(moved.replace('expect W_OPENING_OVERLAP reason "Store" ', ""))).toEqual([]);
     const [one] = misses(stale);
-    expect(one?.hints).toEqual([
-      "For W_ROOM_TOO_SMALL, put the expect prefix before room. Remove the prefix if the warning no longer applies.",
-    ]);
+    expect(one?.hints).toEqual(["Use W_ROOM_TOO_SMALL on room. Remove stale prefixes."]);
+  });
+
+  it("asks for an eligible target when the prefix ends the plan", () => {
+    const [d] = compile(plan('expect W_STAIR_RISER_TOO_HIGH reason "Garden"')).diagnostics;
+    expect(d).toMatchObject({
+      code: "E_PARSE",
+      message: "Expected a valid target for W_STAIR_RISER_TOO_HIGH",
+      hints: ["Use W_STAIR_RISER_TOO_HIGH on stair or outdoor."],
+    });
   });
 
   it("names the rejected code and suggests a real spelling only for a typo", () => {
@@ -480,6 +485,24 @@ describe("the primary reporting unit", () => {
     expect(quiet.stdout).toBe("");
   });
 
+  it("keeps decoded line breaks in review JSON and word boundaries on screen", () => {
+    const review = reviewSheetAndWarnings(small.replace("Store", "First line\\nsecond line"));
+    if ("kind" in review) throw new Error(review.kind);
+    expect(review.sheet.marks[0]!.expectation!.reason).toBe("First line\nsecond line");
+    expect(review.sheet.svg).toContain("Expected (First line second line)");
+    expect(displayExpectationReason("one\ttwo\u2028three\u2029four\x85five\r\nsix")).toBe(
+      "one two three four five six",
+    );
+    expect(displayExpectationReason("left \u202e \u2069 right")).toBe("left right");
+  });
+
+  it("preserves ZWJ and ZWNJ in scripts, emoji families and the England flag tag sequence", () => {
+    const family = "👨\u200d👩\u200d👧";
+    const england = "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}";
+    const words = "می\u200cخواهم क्\u200dष";
+    expect(displayExpectationReason(`${family}\t${words}\u2028${england}`)).toBe(`${family} ${words} ${england}`);
+  });
+
   it("strips control-only reasons without losing the expected marker or altering data", () => {
     const controls = "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u007f\ufeff";
     expect(displayExpectationReason(controls)).toBe("");
@@ -502,6 +525,9 @@ describe("the primary reporting unit", () => {
     const [warning] = lint(inline);
     const frame = formatDiagnostic(inline, warning!).split("\n");
     expect(frame[4]!.indexOf("^")).toBe(frame[3]!.indexOf("room id=a"));
+    const cr = inline.replaceAll("\n", "\r");
+    const crFrame = formatDiagnostic(cr, lint(cr)[0]!);
+    expect(crFrame).toBe(frame.join("\n"));
     const ordinary = `plan "expect" { ${room} } # expect ${code} reason "${raw}"`;
     expect(formatDiagnostic(ordinary, lint(ordinary)[0]!)).toContain(raw);
     const huge = inline.replace(raw, "x".repeat(59999) + "\u202e");

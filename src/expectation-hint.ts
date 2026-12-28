@@ -2,5 +2,5 @@
 import { expectationTargets } from "./expectation-targets.js";
 
 export function expectationTargetHint(code: string): string {
-  return `For ${code}, put the expect prefix before ${expectationTargets(code)!.join(" or ")}.`;
+  return `Use ${code} on ${expectationTargets(code)!.join(" or ")}.`;
 }
