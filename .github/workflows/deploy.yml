@@ -47,6 +47,8 @@ permissions:
   contents: read
 
 jobs:
+  # Longest jobs in the 30 days to 2026-12-28, including cancellations: authorize 9s,
+  # docs 4m23s, playground 28m05s, MCP 57m57s (cancelled during checkout).
   # This job has no production credentials and runs before any repository checkout. Automatic
   # deploys consume the exact successful CI push commit. Requested redeploys consume GitHub's
   # default-branch event SHA, then independently require successful push CI for that exact commit.
@@ -55,6 +57,7 @@ jobs:
     name: Authorize exact green main commit
     if: ${{ github.event_name == 'repository_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     permissions:
       actions: read
       contents: read
@@ -118,6 +121,7 @@ jobs:
     # Holds the Cloudflare credentials: the `production` environment admits only `main`.
     environment: production
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -318,9 +322,10 @@ jobs:
     # Holds the Cloudflare credentials: the `production` environment admits only `main`.
     environment: production
     runs-on: ubuntu-latest
+    timeout-minutes: 70
     permissions:
       contents: read
-      actions: read # find the previous green push run of CI on main, the diff base below
+      actions: read # find the last successful MCP upload in this workflow
     steps:
       - name: Check Cloudflare credentials are set
         env:
@@ -344,31 +349,46 @@ jobs:
           AFTER: ${{ needs.authorize.outputs.sha }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_CREATED: ${{ github.event.workflow_run.created_at }}
-          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
         run: |
+          set -euo pipefail
+          # A Deploy run's head_sha can be newer than the CI commit authorized above.
+          # Read that exact SHA from a successful MCP upload. Walk past explicit skips
+          # only. Bound the lookback, and deploy again if the history is uncertain.
+          deployed() {
+            local runs id result
+            runs=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?branch=main&status=completed&per_page=10" \
+              | jq -er --arg current "$GITHUB_RUN_ID" '
+                [.workflow_runs[] | select((.id | tostring) != $current)] | sort_by(.updated_at) | reverse
+                | if (unique_by(.updated_at) | length) != length then empty else .[] |
+                  if .conclusion == "success" then .id else "unknown" end end') || return 1
+            for id in $runs; do
+              [[ "$id" =~ ^[0-9]+$ ]] || return 1
+              result=$(gh api "repos/$REPO/actions/runs/$id/jobs" | jq -er '
+                [.jobs[] | select(.name == "Deploy mcp (scripted Worker)" and .conclusion == "success")
+                 | .steps[] | select(.name | startswith("Deploy MCP at "))]
+                | if length != 1 then empty
+                  elif .[0].conclusion == "skipped" then "skip"
+                  elif .[0].conclusion == "success" then .[0].name | ltrimstr("Deploy MCP at ")
+                  else empty end') || return 1
+              if [ "$result" != skip ]; then echo "$result"; return 0; fi
+            done
+            return 1
+          }
+
           if [ "$EVENT" = "repository_dispatch" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"; echo "requested redeploy: deploying"; exit 0
           fi
-          # A workflow_run event carries no push `before`. The base is the head of the previous green
-          # push run of CI on main: the last commit whose push CI was green, so a change in a push
-          # whose own CI was red is still seen here. No such run, an API error, or a base that is not
-          # an ancestor of this commit deploys.
-          BEFORE=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?branch=main&event=push&status=success&per_page=50" \
-            | jq -r --argjson id "$RUN_ID" --arg created "$RUN_CREATED" \
-              '[.workflow_runs[] | select(.id != $id and .conclusion == "success" and .created_at < $created)][0].head_sha // empty' \
-            || true)
-          echo "previous green push run of CI on main: ${BEFORE:-none}"
-          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
+          if ! BEFORE=$(deployed) || ! [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] \
             || ! git merge-base --is-ancestor "$BEFORE" "$AFTER"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"; echo "no comparable previous commit: deploying"; exit 0
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "no comparable deployed commit: deploying"; exit 0
           fi
-          if git diff --name-only "$BEFORE" "$AFTER" \
-            | grep -E '^(packages/mcp-worker/|packages/mcp/|src/|spec\.llm\.md$|llms-full(\.mcp)?\.txt$|schemas/|grammars/|package\.json$|package-lock\.json$|tsup\.config\.ts$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
+          echo "last deployed MCP commit: $BEFORE"
+          # Only a successful, empty diff can skip. A rename out of a bundled path is a deletion.
+          if git diff --quiet --no-renames "$BEFORE" "$AFTER" -- packages/mcp-worker/ packages/mcp/ src/ \
+            spec.llm.md llms-full.txt llms-full.mcp.txt schemas/ grammars/ package.json package-lock.json tsup.config.ts; then
             echo "run=false" >> "$GITHUB_OUTPUT"; echo "nothing the hosted MCP server bundles changed: skipping"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -394,7 +414,7 @@ jobs:
         # pinned for reproducibility in a token-bearing job; the same pin as the sites
         run: npm i -g wrangler@4.151.3
 
-      - name: Deploy to Cloudflare
+      - name: Deploy MCP at ${{ needs.authorize.outputs.sha }}
         id: deploy
         if: steps.changed.outputs.run == 'true'
         working-directory: packages/mcp-worker

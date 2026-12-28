@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   path, such as `east.inner`. Plan-level rows omit the field.
 - In the repository only: `check:quick` runs the generated-file ignore check whenever a file
   is added or renamed, even when the usual test slots are full.
+- In the repository only: Deploy jobs have time limits. The hosted MCP server checks for
+  changes since its last successful upload and deploys when that commit is unknown.
 
 ## [1.82.0] - 2026-12-28
 
