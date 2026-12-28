@@ -44,6 +44,77 @@ function scratch(): { dir: string; plan: string } {
 }
 
 suite("v1.21 CLI — compile writes one file per storey", () => {
+  it.each(["pdf", "png"])("attributes %s warnings to just the affected storeys", async (format) => {
+    const room = (label: string) => `room at (0,0) size 4000x3000 label "${label}"`;
+    const plan = (upper: string) => `plan "P" { paper A4 level 7 { ${room(upper)} } level 2 { ${room("🦉")} } }`;
+    const args = ["compile", "-", "-f", format, "-w", "160", "--json=brief"];
+    const warnings = async (input: string, ...flags: string[]) => {
+      const r = await run([...args, ...flags], input);
+      expect(r.status).toBe(0);
+      expect(r.stderr).toBe("");
+      return JSON.parse(r.stdout).diagnostics;
+    };
+    const glyph = { code: "W_GLYPH_UNSUPPORTED" };
+    expect(await warnings(plan("A"))).toMatchObject([{ ...glyph, level: 2 }]);
+    expect(await warnings(plan("🦉"))).toMatchObject([
+      { ...glyph, level: 2 },
+      { ...glyph, level: 7 },
+    ]);
+    expect(await warnings(plan("A"), "--level", "7")).toEqual([]);
+    expect(await warnings(plan("🦉"), "--level", "7")).toMatchObject([{ ...glyph, level: 7 }]);
+    const single = await warnings(`plan "P" { paper A4 ${room("🦉")} }`);
+    expect(single).toMatchObject([glyph]);
+    expect(single[0]).not.toHaveProperty("level");
+  });
+
+  it.each([1, 2])("replays the PNG size hint across both pages with the tall page at level %i", async (tall) => {
+    const level = (n: number) => `level ${n} { room at (0,0) size 1000x${n === tall ? 300000 : 1000} }`;
+    const input = `plan "P" { paper A4 scale 1:10 ${level(1)} ${level(2)} }`;
+    const args = ["compile", "-", "-f", "png", "--json=brief"];
+    const hint = async (...flags: string[]) => {
+      const bad = await run([...args, "--width", "50000", ...flags], input);
+      expect(bad.status).toBe(3);
+      expect(bad.stderr).toBe("");
+      const reply = JSON.parse(bad.stdout);
+      expect(reply.error_kind).toBe("arguments");
+      return /`(--width \d+(?: --scale 1)?)`/.exec(reply.error)![1]!.split(" ");
+    };
+    const advice = await hint(...(tall === 1 ? ["--scale", "2"] : []));
+    if (tall === 1) expect(advice.slice(2)).toEqual(["--scale", "1"]);
+    // Bound the replay even on a regression. The grown sheet is 2970 × 300342 mm.
+    const width = Number(advice[1]);
+    expect(width).toBeGreaterThan(0);
+    expect(width * Math.ceil((width * 300342) / 2970)).toBeLessThan(5_000_000);
+    const good = await run([...args, ...advice], input);
+    expect(good.status).toBe(0);
+    expect(good.stderr).toBe("");
+    expect(JSON.parse(good.stdout).pages).toMatchObject([{ level: 1 }, { level: 2 }]);
+    const selected = await hint("--level", String(3 - tall));
+    expect(Number(selected[1])).toBeGreaterThan(width);
+  });
+
+  it("keeps a very wide second page at least one pixel high, or recommends separate exports", async () => {
+    const plan = (height: number, width: number) => `plan "P" { paper A4 scale 1:10
+      level 1 { room at (0,0) size 1000x${height} }
+      level 2 { room at (0,0) size ${width}x1000 }
+    }`;
+    const args = ["compile", "-", "-f", "png", "--json=brief", "-w"];
+    const input = plan(30000, 2300000);
+    const failure = await run([...args, "50000"], input);
+    expect(failure.status).toBe(3);
+    const width = /--width (\d+)/.exec(JSON.parse(failure.stdout).error)![1]!;
+    expect(Number(width)).toBeLessThan(700); // keep the replay below 5 MP
+    const good = await run([...args, width], input);
+    expect(good.status).toBe(0);
+    expect(good.stderr).toBe("");
+    expect(JSON.parse(good.stdout).pages).toHaveLength(2);
+
+    const apart = await run([...args, "50000"], plan(3000000, 15000000));
+    expect(apart.status).toBe(3);
+    expect(apart.stderr).toBe("");
+    expect(JSON.parse(apart.stdout).error).toContain("--level");
+  });
+
   // `-o` is load-bearing here, not decoration: `--json` with no `-o` names no output
   // file and so writes nothing at all (see `test/cli.test.ts`'s side-effect contract).
   // The fan-out this case is about only happens when a target was asked for.

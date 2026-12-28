@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { sha256 } from "../../../test/helpers/digest.js";
 import { adaptPlan, buildMesh, type Mesh3D, type Pt } from "../src/index.js";
 import { where } from "../src/mesh/extrude.js";
+import { area, facing } from "./probe.js";
 import { BoxIndex, ringReader, SnapPoints } from "../src/mesh/plan-index.js";
 import { RoofCuts } from "../src/mesh/roof.js";
 import {
@@ -585,5 +586,52 @@ describe("a ring longer than an engine's argument limit (RM9.523)", () => {
       [n - 1, 301],
       [0, 301],
     ]);
+  });
+});
+
+describe("positive area of a skipped void cut (RM9.644)", () => {
+  it("reports a through-cut and full coverage, never just a shared side or corner", () => {
+    const ring = [
+      [0, 0],
+      [4000, 0],
+      [4000, 2000],
+      [2000, 2000],
+      [2000, 4000],
+      [0, 4000],
+    ] as const;
+    for (const turn of [false, true]) {
+      const wall = ring.map(([x, y]) => (turn ? `(${4000 - y},${x})` : `(${x},${y})`)).join(" ");
+      for (const [x, y, w, h, skipped] of [
+        [500, -500, 1000, 5000, true],
+        [500, -1100, 1000, 1000, false],
+        [-1100, -1100, 1000, 1000, false],
+        [2100, 2100, 2000, 2000, false], // both sides of the re-entrant corner
+        [-100, -100, 4200, 4200, true],
+      ] as const) {
+        const at = turn ? `(${4000 - y - h},${x}) size ${h}x${w}` : `(${x},${y}) size ${w}x${h}`;
+        const mesh = build(
+          "wall exterior thickness 200 { (0,0) (4000,0) }",
+          `wall exterior thickness 200 { ${wall} close }
+           void id=v at ${at}`,
+        );
+        const slab = mesh.nodes.find((n) => n.key === "L2/slab:slab");
+        const faces = slab?.shells.flatMap((s) => facing(s, true));
+        expect(faces?.reduce((sum, f) => sum + area(f.plan), 0)).toBe(13_640_000 * 1e6);
+        expect(mesh.assumptions.filter((a) => a.rule === "void-not-cut-non-rect")).toEqual(
+          skipped
+            ? [
+                {
+                  kind: "void",
+                  id: "v",
+                  field: "cut",
+                  value: "slab",
+                  provenance: "default",
+                  rule: "void-not-cut-non-rect",
+                },
+              ]
+            : [],
+        );
+      }
+    }
   });
 });

@@ -559,6 +559,7 @@ function shareVolume(a: Solid, b: Solid): boolean {
 
 /** What `leftOutOf` says: the solids it leaves out, the stairs they are of, and the pairs that cross and are kept. */
 export interface LeftOut {
+  hasStair: boolean;
   out: Set<Solid>;
   left: LeftStair[];
   crossed: Array<[Solid, Solid]>;
@@ -586,7 +587,12 @@ export function leftOutOf(solids: readonly Solid[], charge: (n: number) => boole
   let reads = 0;
   // Two planes at a corner, each read where it moves; where they are not parallel, `footFault` reads both as well.
   const readsOf = (s: Solid): number => (s.foot && s.head ? (parallel(s.foot, s.head) ? 3 : 5) : 2);
-  for (const s of solids) if (leans(s)) reads += readsOf(s) * s.rings.reduce((k, r) => k + r.length, 1);
+  let hasStair = false;
+  for (const s of solids) {
+    if (!leans(s)) continue;
+    if (s.kind === "stair") hasStair = true;
+    reads += readsOf(s) * s.rings.reduce((k, r) => k + r.length, 1);
+  }
   if (!charge(reads)) return undefined;
   const partOf = (s: Solid): boolean => s.whole !== undefined && s.whole !== s.key;
   const groupOf = (s: Solid): Solid | string =>
@@ -668,7 +674,7 @@ export function leftOutOf(solids: readonly Solid[], charge: (n: number) => boole
   );
   const order = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);
   left.sort((a, b) => order(a.key, b.key) || order(a.stair ?? "", b.stair ?? ""));
-  return { out, left, crossed: crossed.filter(([a, b]) => !out.has(a) && !out.has(b)) };
+  return { hasStair, out, left, crossed: crossed.filter(([a, b]) => !out.has(a) && !out.has(b)) };
 }
 
 /** A phase's corners at height `z` within it, whole micrometres. */

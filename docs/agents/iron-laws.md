@@ -199,7 +199,7 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   re-take not by that rule, stays the owner's (the embed and path-budget exceptions above aside).
 - **High-tier merges** (owner, in words): the coordinator judges whether a high-tier PR (workflows,
   root config, hooks, owner rules, policy files) can merge and merges it after a fresh-context review
-  and green CI, without asking per PR. Still owner-only: the decision to release, `eval:live`,
+  and green CI, without asking per PR. Still owner-only: `eval:live`,
   `eval:fidelity-live` and `dataset:model-authoring -- submit`, the npmjs account, anything that
   spends money. An executor never merges its own PR.
 - **Merging a PR**: the agent merges by risk tier without asking (`docs/agents/commands.md` § Merging a
@@ -207,10 +207,11 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   green CI, with no `@dependabot rebase`: Dependabot's rebasing is off, and the train or a sync brings in
   the newest `main`. A major bump waits for the owner.
 - **The release chain** (version-bump PR, tag, `release.yml`, proofs, hand publishes, listings) runs
-  end to end by the agent once the owner has decided that release: no decision, no tag, and neither a
-  schedule nor an earlier release's decision is one. The owner pauses it only for OTP/2FA, logins,
+  end to end by the coordinator on the owner's standing yes (RM-D470): it picks the moment and asks
+  nobody. It does not allow a loosened check, a raised budget, a major version or a new package's first
+  publish; the ruling has the whole list and how the yes ends. The owner is needed only for OTP/2FA, logins,
   account/token/secret creation, acceptance of terms and attestations, and native file pickers.
-  *Ratified by the owner in words:* "发布的决定归所有者；决定之后，发布链含 tag 由代理执行。"
+  *Ratified by the owner in words:* "以后发版不要再问我要同意，我授权一直同意"
 - **Listings**: an agent may drive a submission form or a publish step through the owner's logged-in
   browser or CLI when the owner has asked for that listing; the final submit of anything that
   accepts terms, and Cloudflare dashboard edits, are the owner's (`docs/seo.md` section 8).

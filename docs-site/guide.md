@@ -19,8 +19,11 @@ Your AI can write the ArchLang for you: [get a floor plan from your AI](/start).
 in your browser. It is the whole of
 [`examples/one-room.arch`](https://github.com/chanmeng666/archlang/tree/main/examples/one-room.arch):
 a shell, one room that says what it is for, a door and a window pinned to the wall by
-position rather than coordinate, and one dimension chain. Change `5000x4000` and watch
-the dimension follow.
+position rather than coordinate, and one dimension chain.
+
+Replace every `5000` with `4500` to narrow both the room and the shell. The room width
+between wall centrelines goes from 5000 mm to 4500 mm. The overall dimension measures
+between the outside faces of the walls. It goes from 5200 mm to 4700 mm.
 
 <ArchLive :src="hero" :rows="18" />
 
@@ -33,8 +36,8 @@ the dimension follow.
 - **Deterministic** — there is no runtime, no clock, and no randomness; loops and
   conditionals expand while the drawing is built. See
   [ADR 0003](/adr/0003-expand-time-scripting).
-- **Zero-dependency core** — the SVG path needs nothing installed. PNG, PDF, and
-  angled-wall geometry are optional, lazily-loaded add-ons. See
+- **Zero-dependency core** — SVG needs no extra packages, even for angled walls.
+  PNG and PDF exports load optional packages on demand. See
   [ADR 0002](/adr/0002-optional-dep-geometry).
 - **Reads its own plans** — `archlang describe` returns rooms, areas, adjacencies, and a
   modelled access graph; `archlang lint` flags habitability problems. Both are image-free

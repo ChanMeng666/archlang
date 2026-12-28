@@ -271,12 +271,21 @@ async function cmdBuild(p: Parsed): Promise<number> {
   }
   const failed = checks.filter((c) => !c.ok);
   const tool = { name: "archlang3d", version: ARCHLANG_3D_VERSION, archlang: coreVersion() };
-  const diagnostics = b.warnings.map((w) => ({
+  const diagnostics: { code: string; severity: "warning"; level?: number; message: string }[] = b.warnings.map((w) => ({
     code: w.code,
     severity: "warning",
     level: w.level,
     message: w.message,
   }));
+  // The count belongs to the exported GLB, which can span several storeys.
+  const lost = checks.find((c) => c.id === "V-GLTF-02")?.facts?.float32LostFaces;
+  if (typeof lost === "number" && lost > 0) {
+    diagnostics.push({
+      code: "W3D_GLB_PRECISION",
+      severity: "warning",
+      message: `GLB single-precision rounding flattened or reversed ${lost} ${lost === 1 ? "face" : "faces"}.`,
+    });
+  }
   if (failed.length > 0) {
     // Nothing is written from a model that failed a check (plan §8.1).
     if (json) emit({ ok: false, code: "E3D_VERIFY_FAILED", tool, diagnostics, verify: summary(checks) });

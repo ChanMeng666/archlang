@@ -43,7 +43,7 @@ export function buildChatPrompt(shareUrl: string): string {
   const recipe = /[#&]src=/.test(shareUrl)
     ? "s=b64url(.arch): base64.urlsafe_b64decode(s+'==').decode()"
     : "z=b64url(deflate-raw(.arch)): zlib.decompress(base64.urlsafe_b64decode(z+'=='),-15).decode()";
-  return [`ArchLang floor plan: ${shareUrl}`, recipe].join("\n");
+  return `ArchLang floor plan: ${shareUrl}\n${recipe}`;
 }
 
 /**

@@ -40,15 +40,19 @@
  * `DIAGNOSTIC_STEPS` charged.
  */
 
-import type { Point, SiteDatum, SiteTerrain, TerrainPoint, TerrainTri } from "./ast.js";
+import type { Point, SiteTerrain, TerrainPoint, TerrainTri } from "./ast.js";
 import { type Diagnostic, MAX_DIAGNOSTICS } from "./diagnostics.js";
-import { chargeSteps, DIAGNOSTIC_STEPS } from "./expr.js";
+import type { LevelStamp } from "./chrome-layout.js";
+import { dyadic, fractionBits, round3 } from "./terrain-numbers.js";
+import { stepsFoot } from "./elements/outdoor-steps.js";
+import type { ResolvedElement, ROutdoor, RRoom, RWall } from "./ir/types.js";
+import { chargeSteps, currentStepSite, DIAGNOSTIC_STEPS, stepSite } from "./expr.js";
 import { type Arc, arcAngleOffset, arcPointAt, arcSteps } from "./geometry/arc.js";
 import { segmentSolid, wallFaceProbes } from "./geometry.js";
 import { lineCircleParams } from "./geometry/intersect.js";
 import { cross3, pointInPolygon, RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { type RoomShape, roomRing } from "./geometry/room-ring.js";
-import { fmt0, MODEL_RANGE_MM } from "./num-format.js";
+import { MODEL_RANGE_MM } from "./num-format.js";
 import { maxOf, minOf } from "./many.js";
 import { PARALLEL_SIN } from "./opening-junctions.js";
 
@@ -769,35 +773,6 @@ interface Scaled {
   Y: bigint;
 }
 
-/** One double's bits, read without allocating per call. */
-const BITS = new DataView(new ArrayBuffer(8));
-const ctz32 = (x: number): number => 31 - Math.clz32(x & -x);
-
-/**
- * The fewest binary fraction digits of `v`: the least `k` with `v · 2^k` an integer. Read off the
- * bits (the exponent, less the significand's trailing zeros), so it costs the same for `0.5` as for
- * `2⁻¹⁰⁷⁴` and allocates nothing: the charge is sized from it before any BigInt is made.
- */
-function fractionBits(v: number): number {
-  if (Number.isInteger(v)) return 0;
-  BITS.setFloat64(0, v);
-  const hi = BITS.getUint32(0);
-  const lo = BITS.getUint32(4);
-  const biased = (hi >>> 20) & 0x7ff;
-  // The 53-bit significand's top word (the hidden bit unless subnormal); not an integer, so not 0.
-  const top = (hi & 0xfffff) | (biased === 0 ? 0 : 0x100000);
-  const zeros = lo !== 0 ? ctz32(lo) : 32 + ctz32(top);
-  return (biased === 0 ? 1074 : 1075 - biased) - zeros;
-}
-
-/** A double as `m / 2^k`, exactly (every finite double is one): `|m| < 2⁵³`, so scaling by powers
- *  of two is exact, in two factors where `2^k` alone would overflow. */
-export function dyadic(v: number): { m: bigint; k: number } {
-  const k = fractionBits(v);
-  const first = Math.min(k, 1000);
-  return { m: BigInt(v * 2 ** first * 2 ** (k - first)), k };
-}
-
 /** The exponent that makes every given coordinate an integer. */
 function commonExponent(...vs: number[]): bigint {
   let k = 0;
@@ -998,87 +973,6 @@ function arcOnTerrain(mesh: Mesh, arc: Arc): boolean {
   return true;
 }
 
-/** `n / d` to the nearest 0.001, ties to even, in BigInt, then the double nearest that. */
-export function round3(r: Ratio): number {
-  const num = r.n * 1000n;
-  let q = num / r.d;
-  let rem = num % r.d;
-  if (rem < 0n) {
-    q -= 1n;
-    rem += r.d;
-  }
-  const twice = 2n * rem;
-  if (twice > r.d || (twice === r.d && (q & 1n) === 1n)) q += 1n;
-  return Number(q) / 1000;
-}
-
-/**
- * The parse, import and resolve diagnostics of a compile or an analysis, less `W_TERRAIN_MISSES_PLAN`
- * when they hold any error (RM9.112): the resolver already withholds it on a resolve error, but cannot
- * see a parse or import error, which may have dropped the very wall that stands on the terrain. An
- * error only `compile()` adds afterwards, from its options and budgets (a pen, the drawing budget), is
- * not read, so `compile()` and `resolvePlan()` agree. The list itself when there is nothing to drop; otherwise a copy in the same order. Linear in the list, which the
- * stages that built it already bounded.
- */
-export function withoutTerrainMissOnError(ds: Diagnostic[]): Diagnostic[] {
-  if (!ds.some((d) => d.code === "W_TERRAIN_MISSES_PLAN") || !ds.some((d) => d.severity === "error")) return ds;
-  return ds.filter((d) => d.code !== "W_TERRAIN_MISSES_PLAN");
-}
-
-/**
- * The least storey at or above level 0, where the plan has a storey below it: the floor most heights are taken from,
- * and the one `datum level` has to name to be measured from. Undefined where there is no such pair.
- */
-export function storeyOverBasement(levels: readonly number[]): number | undefined {
-  let basement = false;
-  let ground: number | undefined;
-  for (const l of levels) {
-    if (l < 0) basement = true;
-    else if (ground === undefined || l < ground) ground = l;
-  }
-  return basement ? ground : undefined;
-}
-
-/**
- * `W_DATUM_LOWEST_STOREY` (RM9.125): a plan whose `site` writes a `terrain` or a
- * `datum <mm>`, or whose surfaces have `steps` and whose `site` writes a `ground <mm>`, which are measured from ±0, has a storey below level 0 but writes no `datum level`,
- * so ±0 is that lowest storey's floor, not the ground floor's: heights an author took from the ground
- * floor are then silently a storey or more off. Spanned on the `terrain` keyword, else the `datum`'s, else the `ground`'s;
- * the hint names the least storey at or above level 0. Nothing on a plan that writes `datum level`,
- * has no storey below 0, has no storey at or above it (every storey is below ground, so writing
- * `datum level` could only name one of them and the hint would change nothing), or has none of the three.
- * A `ground` with no `steps` measured against it is only echoed by `describe()`, and is not reported.
- * Constant work over the storeys' numbers, charged as a report is, before it is built.
- */
-export function datumLowestStorey(
-  site: { terrain?: SiteTerrain; datum?: SiteDatum; groundSpan?: Diagnostic["span"] } | undefined,
-  levels: readonly number[],
-  datumLevel: unknown,
-  steps: boolean,
-): Diagnostic | undefined {
-  if (datumLevel !== undefined || !site || levels.length === 0) return undefined;
-  const keyword = site.terrain
-    ? { at: site.terrain.span.start, word: "terrain" }
-    : site.datum
-      ? { at: site.datum.span.start, word: "datum" }
-      : steps && site.groundSpan
-        ? { at: site.groundSpan.start, word: "ground" }
-        : undefined;
-  const ground = storeyOverBasement(levels);
-  if (!keyword || ground === undefined) return undefined;
-  const lowest = levels.reduce((a, b) => Math.min(a, b));
-  chargeSteps(DIAGNOSTIC_STEPS);
-  const what = site.terrain ? "this `terrain`'s heights are" : `this \`${keyword.word}\` is`;
-  const from = ground === 0 ? "the ground floor" : `level ${fmt0(ground)}'s floor`;
-  return {
-    severity: "warning",
-    code: "W_DATUM_LOWEST_STOREY",
-    message: `With no \`datum level\`, ±0 is the floor of the lowest storey, level ${fmt0(lowest)}: ${what} measured from it`,
-    span: { start: keyword.at, end: keyword.at + keyword.word.length },
-    hints: [`Write \`datum level ${fmt0(ground)}\` to measure from ${from} instead`],
-  };
-}
-
 /**
  * `W_TERRAIN_MISSES_PLAN` (design § 4): the plan has walls and the terrain was read for every
  * storey, but no point of any wall lies on it, which is most often a survey still in metres or one
@@ -1106,4 +1000,56 @@ export function terrainMissesPlan(
       "No point of any wall lies on this `terrain`: are its coordinates still in metres, or is y not turned to point down the page?",
     span,
   };
+}
+
+/** Resolve one storey's survey under the caller's step meter. Only the lowest storey
+ * checks the triangles. Each storey reads its own walls and the feet of its steps. */
+export function readTerrain(
+  terrain: SiteTerrain,
+  extras: { level?: LevelStamp; terrain?: boolean; terrainSound?: boolean; probe?: boolean },
+  walls: readonly RWall[],
+  elements: readonly ResolvedElement[],
+  diagnostics: Diagnostic[],
+) {
+  // 5c. The terrain (BW15.2): checked once per plan, under the step meter (`checkTerrain` charges
+  //     before it allocates, each report included), its reports in source order. It draws nothing
+  //     and sets nothing. The step site is put back after it, as around the overlap check above,
+  //     so a later crossing is reported where it was without the block.
+  let terrainSound = extras.terrainSound === true;
+  if (extras.level === undefined || extras.terrain) {
+    const siteBeforeTerrain = currentStepSite();
+    stepSite(terrain.span);
+    const found: Diagnostic[] = [];
+    checkTerrain(terrain, (d) => found.push(d));
+    for (const d of found.sort((a, b) => a.span!.start - b.span!.start)) diagnostics.push(d);
+    stepSite(siteBeforeTerrain?.span, siteBeforeTerrain?.file, siteBeforeTerrain?.frame);
+    terrainSound = found.length === 0;
+  }
+  // 5d. The walls' ground (BW15.3, design § 3.3): each wall's height of ground at its points, the
+  //     highest along it, read off a terrain the checks passed (one with a refused point is not whole,
+  //     and is read by nothing), on the drawn pass only, charged as `wallGrounds` documents. Every
+  //     wall as drawn, a demolished one included, as `describe().heights.walls[]` lists them. Nothing
+  //     is drawn and nothing else reads them. A single storey reports a terrain no wall stands on
+  //     here; a building does once every storey has resolved (`resolveLevelsImpl`).
+  let grounds: Map<RWall, WallGround> | undefined;
+  let stepsGrounds: Map<ROutdoor, WallGround> | undefined;
+  if (!terrain.refused && !extras.probe && terrainSound) {
+    const siteBeforeGround = currentStepSite();
+    stepSite(terrain.span);
+    grounds = wallGrounds(terrain, walls);
+    // RM9.125: a wall with a room on both faces stands inside the building, where the terrain (the
+    // ground outside) holds no earth against it: its row keeps only that reason. Every wall is read
+    // first, so `W_TERRAIN_MISSES_PLAN` still asks whether ANY wall point lies on the terrain.
+    const rooms = elements.filter((e): e is RRoom => e.kind === "room");
+    for (const w of interiorWalls(walls, rooms))
+      grounds.set(w, { omitted: "interior", touches: grounds.get(w)!.touches });
+    // The foot of a surface's `steps`, read as a wall along it would be, at the same charge.
+    const feet = elements.flatMap((o) => {
+      const points = o.kind === "outdoor" ? stepsFoot(o as ROutdoor) : undefined;
+      return points ? [{ o: o as ROutdoor, points, closed: false }] : [];
+    });
+    if (feet.length > 0) stepsGrounds = new Map([...wallGrounds(terrain, feet)].map(([f, g]) => [f.o, g]));
+    stepSite(siteBeforeGround?.span, siteBeforeGround?.file, siteBeforeGround?.frame);
+  }
+  return { grounds, stepsGrounds };
 }

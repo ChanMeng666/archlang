@@ -71,7 +71,7 @@ const { publish, clear } = problems(
   documents,
   async () => {
     const h = await getHandlers();
-    return (text, uri) => h.diagnostics(text, uri, { lint: lintEnabled });
+    return (text, uri) => h.diagnostics(documents.get(uri) ?? text, uri, { lint: lintEnabled });
   },
   (params) => void connection.sendDiagnostics(params),
 );
@@ -92,11 +92,11 @@ connection.onDidChangeConfiguration((change) => {
   for (const doc of documents.all()) void publish(doc);
 });
 
-/** Run `fn` against the open document's text, or return `fallback` if it is gone. */
-async function withDoc<T>(uri: string, fallback: T, fn: (h: Handlers, text: string) => T): Promise<T> {
+/** Run `fn` against the open document, or return `fallback` if it is gone. */
+async function withDoc<T>(uri: string, fallback: T, fn: (h: Handlers, doc: TextDocument) => T): Promise<T> {
   const doc = documents.get(uri);
   if (!doc) return fallback;
-  return fn(await getHandlers(), doc.getText());
+  return fn(await getHandlers(), doc);
 }
 
 connection.onHover((p) => withDoc(p.textDocument.uri, null, (h, t) => h.hover(t, p.position)));
@@ -115,7 +115,7 @@ connection.onDocumentFormatting((p) => withDoc(p.textDocument.uri, [], (h, t) =>
 
 connection.onCodeAction((p) =>
   withDoc(p.textDocument.uri, [], (h, t) =>
-    h.codeAction(t, p.textDocument.uri, p.range, p.context.only, p.context.triggerKind),
+    h.codeAction(t, p.textDocument.uri, p.range, p.context.only, p.context.triggerKind, { lint: lintEnabled }),
   ),
 );
 

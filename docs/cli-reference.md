@@ -65,7 +65,13 @@ stderr have no JSON envelope.
 
 ## Output formats
 
-`-f <format>` on `compile`, `batch`, `md` and `preview`.
+| Command | Output format flag |
+| --- | --- |
+| `compile` | `--format, -f <svg\|dxf\|txt\|json\|pdf\|png>` |
+| `batch` | `--format, -f <svg\|dxf\|txt\|json\|pdf\|png>` |
+| `md` | `--format, -f <svg\|png>` |
+| `watch` | `--format, -f <svg\|dxf\|txt\|json\|pdf\|png>` |
+| `takeoff` | `--format, -f <csv\|md>` |
 
 | Format | Dependency |
 | --- | --- |
@@ -170,7 +176,7 @@ render many .arch files in one call, concurrently
 | Flag | Does |
 | --- | --- |
 | `--out, -o <dir>` | output DIRECTORY for every rendered file, created if missing; two inputs that would write one file (same name) are refused (default: alongside each input) |
-| `--format, -f <svg\|dxf\|txt\|json\|pdf\|png>` | output format (default: the -o extension, else svg); json writes the Plan JSON that --from-json reads |
+| `--format, -f <svg\|dxf\|txt\|json\|pdf\|png>` | output format (default svg regardless of the -o directory name). json writes the Plan JSON that --from-json reads |
 | `--jobs, -j <n>` | max concurrent renders (default: CPU count) |
 | `--width, -w <px>` | page width hint in pixels |
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
@@ -767,7 +773,7 @@ $ archlang transform plan.arch --scale 0.9 --expected-hash <sha256> --json
 
 change one number: what moved and why, what held, what broke
 
-**Input:** `<file.arch|->` · **Output:** { ok, set?, lets, changed[] (each with its `why` dependency chain and `root`; a room also with area_m2 and net_area_m2 { before?, after?, delta } in m² as `describe` gives them, `before` absent when added and `after` when removed, net only when `describe` gives it on each side it is on; the figures follow the row's id, so on a plan whose assigned ids shifted they need not sum to totals.delta), held[], contacts_truncated?, contacts_omitted? (either: held may be incomplete), unknown?, diagnostics: { broke, healed, unchanged_count, unchanged_errors? (the errors both sides have) } (each with `element`, or, when its statement made several elements and nothing says which one, `among` and `among_count`), keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, unit? (`ratio` on a `keep site coverage` or `far`, whose residual is no length), and for a `keep site`: unknown?, omitted?, outside_lot? (each { before?, after? }; a side with unknown and no residual was not measured) and sides? (a setback's every side, each with residual_mm { before?, after? }), at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, lowest_only?: string[], violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), totals? (when both sides resolve: the lowest storey's area_m2 and net_area_m2? { before, after, delta }, as changed[] reads that storey), other_storeys? (one entry for each other storey with a changed, held or unknown row, or truncated or omitted contacts: { level, changed[], held[], contacts_truncated?, contacts_omitted?, unknown?, totals }), roofs?, roof_windows?, roofs_omitted? (every storey), coverage (per part, the storeys compared on each side, those that were not, and `not_read`), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics, error_kind }`), a refused --set, or a lock that changed, was refused or could not be checked)
+**Input:** `<file.arch|->` · **Output:** { ok, set?, lets, changed[] (each with its `why` dependency chain and `root`; a room also with area_m2 and net_area_m2 { before?, after?, delta } in m² as `describe` gives them, `before` absent when added and `after` when removed, net only when `describe` gives it on each side it is on; the figures follow the row's id, so on a plan whose assigned ids shifted they need not sum to totals.delta), held[], contacts_truncated?, contacts_omitted? (either: held may be incomplete), unknown?, diagnostics: { broke, healed, unchanged_count, unchanged_errors? (the errors both sides have) } (each with `element`, or, when its statement made several elements and nothing says which one, `among` and `among_count`, plus optional `clause` for a grid snap on `walls from rooms`), keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, unit? (`ratio` on a `keep site coverage` or `far`, whose residual is no length), and for a `keep site`: unknown?, omitted?, outside_lot? (each { before?, after? }; a side with unknown and no residual was not measured) and sides? (a setback's every side, each with residual_mm { before?, after? }), at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, lowest_only?: string[], violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), totals? (when both sides resolve: the lowest storey's area_m2 and net_area_m2? { before, after, delta }, as changed[] reads that storey), other_storeys? (one entry for each other storey with a changed, held or unknown row, or truncated or omitted contacts: { level, changed[], held[], contacts_truncated?, contacts_omitted?, unknown?, totals }), roofs?, roof_windows?, roofs_omitted? (every storey), coverage (per part, the storeys compared on each side, those that were not, and `not_read`), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics, error_kind }`), a refused --set, or a lock that changed, was refused or could not be checked)
 
 | Flag | Does |
 | --- | --- |

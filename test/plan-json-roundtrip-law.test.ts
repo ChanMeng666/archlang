@@ -686,3 +686,106 @@ describe("the scope table and the code agree", () => {
     expect(Object.keys(DROPPED_WORDS)).not.toContain("floor");
   });
 });
+
+describe("written turns and catalogued sizes (RM9.648)", () => {
+  const room = "room id=r at (0,0) size 4000x4000";
+  const wc = `walls from rooms exterior 200 partition 100\n${room}\nfurniture id=f wc in r anchor`;
+  const twice = (body: string) =>
+    `component c() {\n${body}\n}\nplace c() as x at (0,0)\nplace c() as y at (10000,0) rotate 90 mirror x`;
+  const wall = "wall id=w exterior thickness 200 { (0,0) (4000,0) }";
+  const mirror = "furniture id=m mirror against wall w offset 2000 side left";
+
+  function roundTrip(body: string) {
+    const src = `plan "p" {\n${body}\n}`;
+    const out = planToJson(src);
+    expect(out.json, JSON.stringify(out.diagnostics)).toBeDefined();
+    const conv = sourceFromJson(JSON.stringify(out.json));
+    if ("error" in conv) throw new Error(JSON.stringify(conv.error));
+    expect(conv.notes).toEqual([]);
+    const run = (s: string): Run => {
+      const drawing = compile(s);
+      expect(drawing.svg, JSON.stringify(drawing.diagnostics)).toBeTruthy();
+      const facts = describePlan(s);
+      expect(facts.ok).toBe(true);
+      return { svg: drawing.svg, facts, lint: lint(s) };
+    };
+    const original = run(src);
+    const back = run(conv.source);
+    expect(differs(original, back)).toEqual([]);
+    return { out, original, back, source: conv.source };
+  }
+
+  it.each([0, 90, 180, 270])("keeps a written anchor turn of %i degrees", (turn) => {
+    const { out, back } = roundTrip(`${wc} bottom rotate ${turn}`);
+    expect(out.dropped).toBeUndefined();
+    expect(out.json!.furniture[0]!.rotate).toBe(turn);
+    expect(back.facts.furniture![0]!.rotate ?? 0).toBe(turn);
+    if (turn === 0) expect(back.lint.map((d) => d.code)).toContain("W_FIXTURE_BACK_TO_ROOM");
+  });
+
+  it("leaves an implicit zero out and lets the opposite anchor derive a half turn", () => {
+    expect(roundTrip(`${wc} top`).out.json!.furniture[0]).not.toHaveProperty("rotate");
+    const { back } = roundTrip(`${wc} bottom`);
+    expect(back.facts.furniture![0]!.rotate).toBe(180);
+    expect(back.lint.map((d) => d.code)).not.toContain("W_FIXTURE_BACK_TO_ROOM");
+  });
+
+  it("keeps the local zero and both warnings under a second rotated, mirrored placement", () => {
+    const { out, back } = roundTrip(twice(`${wc} bottom rotate 0`));
+    expect(out.json!.components![0]!.body.furniture[0]!.rotate).toBe(0);
+    expect(back.facts.furniture!.map((f) => f.rotate ?? 0)).toEqual([0, 90]);
+    expect(back.lint.filter((d) => d.code === "W_FIXTURE_BACK_TO_ROOM")).toHaveLength(2);
+  });
+
+  it("keeps written turns in the component while a placement can cancel them on the plan", () => {
+    const { out } = roundTrip(`component part() {
+  furniture id=a wc at (0,0) size 400x700 rotate 180
+  furniture id=b wc at (1000,0) size 400x700 rotate 0
+}
+place part() as south at (0,5000) mirror y
+place part() as turned at (5000,5000) rotate 180`);
+    const { components, furniture } = out.json!;
+    expect(components![0]!.body.furniture.map((f) => f.rotate)).toEqual([180, 0]);
+    expect(furniture.map((f) => [f.id, f.rotate, f.mirror])).toEqual([
+      ["south.a", undefined, true],
+      ["south.b", 180, true],
+      ["turned.a", undefined, undefined],
+      ["turned.b", 180, undefined],
+    ]);
+  });
+
+  it.each([50, 100, 200])("replays a default that snaps to zero on grid %i", (grid) => {
+    for (const piece of [mirror, "furniture id=m mirror against r.right offset 2000"]) {
+      const { out, source } = roundTrip(`grid ${grid}\n${wall}\n${room}\n${piece}`);
+      expect(out.diagnostics.map((d) => d.code)).toEqual(grid === 50 ? [] : ["W_GRID_SNAPPED"]);
+      expect(out.dropped).toEqual(grid === 100 ? [{ clause: "snap warnings", count: 1 }] : undefined);
+      const line = source.split("\n").find((s) => s.includes("furniture id=m"))!;
+      expect(line.includes(" size ")).toBe(grid !== 200);
+      const expected = grid === 200 ? ["W_GRID_SNAPPED"] : [];
+      expect(compile(source).diagnostics.map((d) => d.code)).toEqual(expected);
+      if (grid === 200) {
+        for (const key of ["width", "height", "rotate"]) expect(out.json!.furniture[0]).not.toHaveProperty(key);
+      }
+    }
+  });
+
+  it("counts just the lost warning beside two repeated defaults", () => {
+    const { out, source } = roundTrip(
+      `grid 200\n${twice(`${wall}\n${mirror}`)}\nfurniture id=t dining_table at (5000,0) size 1010x800`,
+    );
+    const snaps = (ds: Diagnostic[]) => ds.filter((d) => d.code === "W_GRID_SNAPPED").map((d) => d.instance);
+    expect(snaps(out.diagnostics)).toEqual(["x", "y", undefined]);
+    expect(snaps(compile(source).diagnostics)).toEqual(["x", "y"]);
+    expect(out.dropped).toEqual([{ clause: "snap warnings", count: 1 }]);
+  });
+
+  it("keeps refusing a written zero, including an explicit JSON dimension", () => {
+    const src = `plan "p" { grid 200 ${wall} ${mirror} }`;
+    const json = planToJson(src).json!;
+    const row = { ...json.furniture[0], width: 1000, height: 0 };
+    const conv = sourceFromJson(JSON.stringify({ ...json, furniture: [row] }));
+    if ("error" in conv) throw new Error(JSON.stringify(conv.error));
+    for (const s of [`plan "p" { grid 200 ${wall} ${mirror} size 1000x0 }`, conv.source])
+      expect(compile(s).diagnostics.map((d) => d.code)).toContain("E_FURN_SIZE");
+  });
+});

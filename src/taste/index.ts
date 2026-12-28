@@ -24,6 +24,7 @@
  * are integer permyriads, and the validity cap reads each rule's `layer`.
  */
 
+import { closedGroundNote } from "../../site-shared/closed-ground-note.js";
 import { resolvePlan } from "../resolve-full.js";
 import { DEFAULT_TOL } from "../analyze.js";
 import { buildingGround } from "../analyze/storey-walk.js";
@@ -174,6 +175,11 @@ function scoreFromReports(
   }
   const pass = validityWarnings === 0;
 
+  // R3 and R14 read entrance depths on the lowest storey. R38 looks for a front door
+  // across the building. Interior-only connections (R11, R15, R39) use neither assumption.
+  const lowest = summary.levels?.[0];
+  const depthNote = closedGroundNote(lowest ?? summary);
+  const entranceNote = lowest ? closedGroundNote(summary) : depthNote;
   let left = budget;
   const skipped: TasteSkip[] = [];
   const criteria: TasteCriterion[] = [];
@@ -199,6 +205,9 @@ function scoreFromReports(
     } else {
       left -= cost;
       result = def.judge(storeys, profile, { n: 0 });
+      const note = def.entrances === "building" ? entranceNote : def.entrances === "lowest" ? depthNote : "";
+      if (note && result.reason !== "open-runs-unread" && result.reason !== "non-dwelling")
+        result.message += ` ${note}`;
     }
     pushAll(skipped, result.skips);
     if (result.reason) skipped.push({ criterion: def.id, reason: result.reason });

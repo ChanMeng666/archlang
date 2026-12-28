@@ -132,3 +132,46 @@ describe("namespacing touches attributes only", () => {
     expect(html).toMatch(/\sid="arch\w*-poche"/);
   });
 });
+
+describe("storeys in the Markdown preview", () => {
+  const two = `plan "Two" {
+    level -1 { room at (0,0) size 3000x3000 label "下层" }
+    level 2 { room at (0,0) size 5000x4000 label "上层" }
+  }`;
+
+  it("selects the first real flag, ignores titles and scopes the chosen drawing", () => {
+    const doc = [
+      '~~~arch [Floor level=-1] title="see level=-1 here" level="2" level=-1',
+      two,
+      "~~~",
+      "~~~archlang level='-1'",
+      two,
+      "~~~",
+    ].join("\n");
+    const html = createExtendMarkdownIt(compile)(new MarkdownIt()).render(doc);
+    const drawings = html.split("</svg>");
+    expect(drawings).toHaveLength(3);
+    expect(drawings[0]).toContain("上层");
+    expect(drawings[0]).not.toContain("下层");
+    expect(drawings[0]).toContain('id="arch0-');
+    expect(drawings[1]).toContain("下层");
+    expect(drawings[1]).not.toContain("上层");
+    expect(render('arch title="a level=2 plan"', two)).toBe(render("arch level=-1", two));
+  });
+
+  it("explains missing and malformed requests without drawing the default page or echoing an arbitrary flag", () => {
+    for (const [source, value, reason] of [
+      [two, "3", "not a storey"],
+      [studio, "0", "no level blocks"],
+      [two, "02", "whole storey number"],
+      [two, "", "whole storey number"],
+      [two, "<bad>".repeat(12000), "whole storey number"],
+      ['plan "x" { <bogus> }', "3", "E_PARSE"],
+    ] as const) {
+      const html = render("arch level=" + value, source);
+      expect(html).toContain(reason);
+      expect(html).not.toContain("<svg");
+      expect(html.length).toBeLessThan(source.length + 600);
+    }
+  });
+});

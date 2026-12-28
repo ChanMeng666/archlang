@@ -29,6 +29,7 @@ import type {
   ResolvedElement,
 } from "../ir.js";
 import { drawnView } from "../ir.js";
+import { hasZoneBlock } from "../ir/expand.js";
 import { instanceBodiesOf, keepResultsOf } from "../ir/side-table-reads.js";
 import { expectedWarnings, yieldedWalls } from "../ir/side-tables.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "../registry.js";
@@ -166,9 +167,17 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
   const check = (list: readonly ResolvedElement[], among: RWall[], prefix = ""): void => {
     let grid: WallGrid | undefined;
     for (const e of list) {
-      if (!isOpening(e) || !e.host || e._instance !== undefined || relationTravels(e)) continue;
+      if (!isOpening(e) || e._instance !== undefined || relationTravels(e)) continue;
       if (e.kind === "opening" && e._derived) continue;
       const id = prefix + e.id;
+      grid ??= new WallGrid(among);
+      const point = e._written ?? e.at;
+      if (!e.host) {
+        // An unsatisfied pin leaves no category to emit. Even an off-wall point
+        // can gain a nearest segment while keeping its warning.
+        if (grid.hostInfo(point).host) out.push(id);
+        continue;
+      }
       const standing = after.get(id);
       const category = standing?.category ?? e.host.category;
       const says = prefix ? e.host.category : category;
@@ -178,8 +187,7 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
         standing !== undefined &&
         standing.wallId !== prefix + e.host.wallId &&
         (says === e.host.wallId || e.host.wallId.endsWith(`.${says}`));
-      grid ??= new WallGrid(among);
-      const back = grid.hostInfo(e._written ?? e.at, says).host;
+      const back = grid.hostInfo(point, says).host;
       if (namesDemolished || says !== category || back?.wallId !== e.host.wallId || back?.index !== e.host.index)
         out.push(id);
     }
@@ -206,7 +214,7 @@ const derivedOpening = (e: ResolvedElement): boolean =>
  */
 function openingsBefore(frame: ResolvedPlan, stmt: RWallsFromRooms): number {
   // The statement's own list, since a component's body holds the statement and not yet what it derives.
-  if ((frame.instances?.length ?? 0) > 0 || stmt._derivedOpenings.length === 0) return 0;
+  if (stmt._derivedOpenings.length === 0 || instanceBodiesOf(frame).size > 0) return 0;
   let n = 0;
   for (const e of frame.elements) {
     if (e === stmt) return n;
@@ -394,14 +402,21 @@ export function resolvedToJson(
   // byte-identical, key order included.
   const furniture: FurnitureJson[] = furnEls.map((f) => {
     const a = f._authored;
+    // Only a default footprint against a wall or edge may resolve to zero.
+    // Let that clause derive both the footprint and the turn again. An explicit
+    // zero size is invalid, and a turn without dimensions cannot unswap a size.
+    const defaulted = (a?.mode === "against" || a?.mode === "against-edge") && zeroSide(f);
+    // A written zero can override an anchor in the root or a local component body.
+    // A flattened instance has plan coordinates. Its local turn can cancel against
+    // the frame, so its source span says nothing about a zero in plan coordinates.
+    const turned = f._instance === undefined && f._rotateSpan && f._rotateSpan.start !== f._rotateSpan.end;
     return {
       category: f.category,
       id: f.id,
       x: f.at.x,
       y: f.at.y,
-      width: f.size.w,
-      height: f.size.h,
-      ...(f.rotate ? { rotate: f.rotate } : {}),
+      ...(defaulted ? {} : { width: f.size.w, height: f.size.h }),
+      ...(!defaulted && (f.rotate || turned) ? { rotate: f.rotate ?? 0 } : {}),
       // The reflecting `place` frame this piece crossed (`_mirror`, set by the furniture
       // element's `transform` on every piece in the instance, symmetric or not); the
       // quarter-turn above cannot say so.
@@ -501,12 +516,14 @@ export function resolvedToJson(
     storeyGroundOf(ir),
   );
 
+  // ir.scale is the rounded title-block stamp. A sheet must read back at its exact scale.
+  const scale = ir.sheet ? `1:${num(ir.sheet.denom)}` : ir.scale;
   const out: PlanJson = {
     version: 1,
     plan: ir.name,
     units: "mm",
     ...(ir.grid > 0 ? { grid: ir.grid } : {}),
-    ...(ir.scale !== undefined ? { scale: ir.scale } : {}),
+    ...(scale !== undefined ? { scale } : {}),
     ...(ir.sheet ? { paper: paperJson(ir.sheet) } : {}),
     ...(northIsDefault(ir.north) ? {} : { north: ir.north }),
     // Emitted only when declared, so every payload a pre-site plan produced is unchanged.
@@ -647,12 +664,19 @@ export interface PlanJsonDropped {
   level?: number;
 }
 
+const zeroSide = (f: RFurniture): boolean => f.size.w === 0 || f.size.h === 0;
+
+// The warning for a default size spans the furniture statement. A component
+// can repeat that statement in several storeys with different export records.
+const snapSite = (level: number | undefined, start: number, file?: string): string => `${level}:${start}:${file ?? ""}`;
+
 /** What one storey holds and its document cannot carry. `level` is absent on a single-storey plan. */
 function droppedFromStorey(
   storey: ResolvedPlan,
   level: number | undefined,
   record: CarriedInstances | undefined,
   registry: Registry,
+  replayedSnaps: Set<string>,
   ordered = true,
 ): PlanJsonDropped[] {
   const carried = record !== undefined;
@@ -714,7 +738,11 @@ function droppedFromStorey(
   // stands between is the `place order` row's to say. A flattened storey is one frame.
   const frames = new Map<string, ResolvedElement[]>();
   for (const e of elements) {
+    // Each such default raised one warning. A carried body repeats its local
+    // clause once per placement, even though its transformed row has no clause.
     const frame = carried ? (e._instance ?? "") : "";
+    if (e.kind === "furniture" && zeroSide(e) && e.span && (frame || e._authored))
+      replayedSnaps.add(snapSite(level, e.span.start, e._file));
     const list = frames.get(frame);
     if (list) list.push(e);
     else frames.set(frame, [e]);
@@ -725,7 +753,7 @@ function droppedFromStorey(
   const earlyOpenings = new Set<ResolvedElement>();
   // A frame whose document says where its `walls from rooms` stands among its openings
   // (`openingsBefore`): the body of a carried instance, and the root of a storey that places none.
-  const placesNone = (storey.instances?.length ?? 0) === 0;
+  const placesNone = instanceBodiesOf(storey).size === 0;
   for (const [frame, list] of frames) {
     const kinds = list.map((e) => e.kind);
     // Round a `place` the way back writes the root's `walls from rooms` before its openings, and the
@@ -798,9 +826,11 @@ function droppedFromStorey(
   // A `place` the document does not carry as `components`/`instances` (a nested one, an imported
   // component) is exported flattened, its rows under dotted ids that no source can declare, so the
   // composition does not come back.
-  const placed = (storey.instances ?? []).map((p) => p.name);
+  // Plan JSON lists geometry in the order of each frame's first direct element.
+  // The source-ordered summary also has wrappers and empty placements.
+  const placed = [...instanceBodiesOf(storey).keys()];
   // A `place` whose component drew nothing (an empty body, an `if` that was false) leaves no
-  // instance and no row, only its implicit zone, so the document cannot say it was written.
+  // geometry row, only its implicit zone, so the document cannot say it was written.
   // An instance's name is its zone's path less the author's own `zone` blocks round it; an outer
   // instance that holds only a nested one drew through that one.
   const drew = new Set(placed.flatMap((name) => name.split(".").map((_, i, segs) => segs.slice(0, i + 1).join("."))));
@@ -827,7 +857,7 @@ function droppedFromStorey(
   const varied = new Set((record?.components ?? []).filter((c) => c.variants).map((c) => c.name));
   const split = (record?.instances ?? []).filter((p) => varied.has(p.component)).map((p) => p.name);
   add("component arguments", split.length, split);
-  const zones = (storey.zones ?? []).filter((z) => !z.instance).map((z) => z.path);
+  const zones = (storey.zones ?? []).filter(hasZoneBlock).map((z) => z.path);
   add("zone", zones.length, zones);
   return rows;
 }
@@ -851,7 +881,7 @@ function ceilingText(c: ResolvedPlan["_ceiling"]): string {
  * none, so the document has none. A row per code and storey, counting the warnings themselves: one may be of a
  * catalogued size nobody wrote, or of two numbers, and past `MAX_DIAGNOSTICS` a compile lists no more of them.
  */
-function droppedWithWarning(diagnostics: readonly Diagnostic[]): PlanJsonDropped[] {
+function droppedWithWarning(diagnostics: readonly Diagnostic[], replayedSnaps: ReadonlySet<string>): PlanJsonDropped[] {
   return (
     [
       ["snap warnings", "W_GRID_SNAPPED"],
@@ -859,7 +889,11 @@ function droppedWithWarning(diagnostics: readonly Diagnostic[]): PlanJsonDropped
     ] as const
   ).flatMap(([clause, code]) => {
     const byLevel = new Map<number | undefined, number>();
-    for (const d of diagnostics) if (d.code === code) byLevel.set(d.level, (byLevel.get(d.level) ?? 0) + 1);
+    for (const d of diagnostics) {
+      if (d.code !== code) continue;
+      if (code === "W_GRID_SNAPPED" && d.span && replayedSnaps.has(snapSite(d.level, d.span.start, d.file))) continue;
+      byLevel.set(d.level, (byLevel.get(d.level) ?? 0) + 1);
+    }
     return [...byLevel].map(([level, count]) => ({ clause, count, ...(level !== undefined ? { level } : {}) }));
   });
 }
@@ -1055,6 +1089,7 @@ export function planToJson(
   };
   // Every document first: what each one holds of the keeps is what the report leaves out.
   for (const s of levels.length > 0 ? levels.map((l) => l.ir) : [ir]) project(s);
+  const replayedSnaps = new Set<string>();
   const lostKeeps = (keepResultsOf(ir, levels)?.length ?? 0) - carriedKeeps;
   const rows: PlanJsonDropped[] = [
     ...(lostKeeps > 0 ? [{ clause: "keep" as const, count: lostKeeps }] : []),
@@ -1066,9 +1101,9 @@ export function planToJson(
             text: `level ${num(l.level)}${l.name !== undefined ? ` ${q(l.name)}` : ""}${ceilingText(l.ir._ceiling)}`,
             level: l.level,
           },
-          ...droppedFromStorey(l.ir, l.level, carriedOf.get(l.ir), registry, ordered(l.ir)),
+          ...droppedFromStorey(l.ir, l.level, carriedOf.get(l.ir), registry, replayedSnaps, ordered(l.ir)),
         ])
-      : droppedFromStorey(ir, undefined, carriedOf.get(ir), registry, ordered(ir))),
+      : droppedFromStorey(ir, undefined, carriedOf.get(ir), registry, replayedSnaps, ordered(ir))),
     // A single-storey plan's `height … clear <mm>` (RM-D17): no field carries it yet (RM3.1).
     ...(levels.length === 0 && ir._ceiling?.source === "authored"
       ? [{ clause: "clear height" as const, count: 1, text: `clear ${num(ir._ceiling.clearHeight!)}` }]
@@ -1083,7 +1118,7 @@ export function planToJson(
       ? [{ clause: "show route" as const, count: plan.showRoutes.length, ids: [...plan.showRoutes] }]
       : []),
     ...droppedFromPlan(ir),
-    ...droppedWithWarning(diagnostics),
+    ...droppedWithWarning(diagnostics, replayedSnaps),
   ];
   const dropped = {
     ...(lostKeeps > 0 ? { droppedKeeps: lostKeeps } : {}),
@@ -1115,8 +1150,8 @@ export interface CarriedInstances {
  * projected by the very code that projects the root.
  */
 function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnostic } | undefined {
-  const placed = ir.instances ?? [];
-  if (placed.length === 0) return undefined;
+  const bodies = instanceBodiesOf(ir);
+  if (bodies.size === 0) return undefined;
   const statements = ir.elements.filter((e) => e.kind === "walls" && e._instance !== undefined);
   const deriving = [...new Set(statements.map((e) => e._instance!))];
   // Spanned on the first deriving statement itself (inside the component body, and in the
@@ -1136,12 +1171,11 @@ function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnos
         ...(first._file !== undefined ? { file: first._file } : {}),
       },
     };
-  const nested = placed.find((p) => p.name.includes("."));
+  const nested = [...bodies.keys()].find((name) => name.includes("."));
   if (nested)
     return refuse(
-      `the plan nests a \`place\` ("${nested.name}"), and Plan JSON's component record holds one level of instances`,
+      `the plan nests a \`place\` ("${nested}"), and Plan JSON's component record holds one level of instances`,
     );
-  const bodies = instanceBodiesOf(ir);
   // The keeps a component's body wrote, as each instance measured them (PS4.8).
   const keepsIn = new Map<string, KeepJson[]>();
   let kept = 0;
@@ -1158,9 +1192,10 @@ function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnos
   const components: ComponentJson[] = [];
   const keysOf = new Map<string, { record: ComponentJson; keys: Map<string, number> }>();
   const instances: InstanceJson[] = [];
-  for (const p of placed) {
+  // With nesting ruled out, the placements with a body are in geometry order.
+  for (const p of ir.instances ?? []) {
     const own = bodies.get(p.name);
-    if (!own) return refuse(`instance "${p.name}" was not resolved`);
+    if (!own) continue;
     if (own.imported)
       return refuse(
         `component "${p.component}" comes in through an \`import\`, and Plan JSON carries only a component written in the compiled file`,
