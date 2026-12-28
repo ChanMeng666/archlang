@@ -35,7 +35,14 @@
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary, Statement } from "archlang";
 import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
 import { KEEP_MEASURES } from "./keep-measures-core.js";
-import { SITE_KEEPS_WAIT_MS, SITE_KEEPS_KEY, type SiteKeepReader, siteKeepsNow, soon } from "./site-keeps.js";
+import {
+  SITE_KEEPS_WAIT_MS,
+  SITE_KEEPS_KEY,
+  type SiteKeepReader,
+  siteKeepsNow,
+  soon,
+  terrainUnchecked,
+} from "./site-keeps.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
 // it is neither in the compiler chunk (card EB.2, src/compile-path.ts) nor on the first use's path
@@ -141,7 +148,7 @@ const waitsFor = (req: Needs) => ({
 });
 /**
  * Whether `runCompileJob` can run `req` now, whole: a render in view mode (its facts may follow) once a
- * source that writes `keep site` has its reader, one from the editor once `lint` and, where the request
+ * source that writes `keep site` or a terrain has its reader, one from the editor once `lint` and, where the request
  * says where it is, `describe()` are in too, and so is an accessible one, whose caption is in that chunk.
  */
 export const jobReady = (req: Needs): boolean => !Object.values(waitsFor(req)).includes(true);
@@ -274,6 +281,8 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
    * and they must not say it holds.
    */
   siteKeepsUnread?: true;
+  /** The drawing is provisional until its survey has been checked. */
+  terrainUnchecked?: true;
 }
 
 /**
@@ -407,8 +416,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   if (req.lintProfile !== null && !lintDoor.value)
     throw new Error("runCompileJob: lint has not loaded; await loadLint() first");
   const opts = compileOptionsFor(req);
-  // The reader of `keep site …`, once loaded (site-keeps.ts); a source with none compiles the same
-  // with or without it.
+  // The reader checks both site keeps and terrain, once loaded (site-keeps.ts).
   const site = siteKeepsNow();
   const { svg, errors, diagnostics, pages, ast, scene } = compile(
     req.source,
@@ -436,6 +444,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   if (scene?.sheet) result.onPaper = true;
   if (ok && scene && ast?.imports.length) result.localSpans = localSpans(req.source, ast, scene, pages);
   if (!whole && !site) result.siteKeepsUnread = true;
+  if (terrainUnchecked(ast, site)) result.terrainUnchecked = true;
   // After lint, which reads the Scene the first compile drew.
   if (ok && req.paths && describes) result.paths = drawPaths(req, describes, site);
   // The render's options change no diagnostic but a theme's (a theme's line weight is named in

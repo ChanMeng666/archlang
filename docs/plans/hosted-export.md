@@ -18,7 +18,7 @@ no tool, no schema, no manifest, no site copy and no behaviour.** Numbers are fr
   owner's, and the owner can overrule either in one sentence. The owner has not ruled on them.
 - **Not decided.** ADR 0036's decisions 1 to 3 (no local bridge, the three agent surfaces stay, copying a
   reference is parked) remain proposals the owner has not ruled on. HX.3 stays parked. Nothing here
-  starts a release: releases, paid evaluation, the npm account, DNS and the Workers plan stay with the
+  starts a release: that is the coordinator's (RM-D470); paid evaluation, the npm account, DNS and the Workers plan stay with the
   owner (`docs/agents/iron-laws.md`).
 - **Known, inferred, not determined** are kept apart in each section below. "Inferred" is the author's
   reading, not a recorded fact.
@@ -209,8 +209,7 @@ The card is done when all of these hold, each shown by a test or a recorded meas
   `wrangler.jsonc`, `src/env.d.ts` and `src/limits.ts` of the Worker.
 - [x] **The shim version.** The change touches `packages/mcp`, so the shim's version moves only through
   `npm run release:pin` at release, as `.claude/rules/mcp.md` requires. The hosted Worker deploys on a
-  push to `main` when something it bundles changed (ADR 0026); the release itself stays the owner's
-  decision.
+  push to `main` when something it bundles changed (ADR 0026); the coordinator decides the release (RM-D470).
 
 ### 3.1 Measurements of the build (RM9.39, 2026-12-25)
 
@@ -379,7 +378,7 @@ hosted server. Row 5 does not change. None of them says the local server returns
   characters (`packages/mcp/test/lockstep.test.ts:58-59`, `server.test.ts:36`), and a change to any
   `server.json` field needs the shim version bump in `packages/mcp/package.json` and in both `version`
   fields of `server.json` (`.claude/commands/release-check.md`, `.claude/rules/mcp.md`). The bump is made
-  by `npm run release:pin` at release, never by hand on a feature PR; a release is the owner's decision.
+  by `npm run release:pin` at release, never by hand on a feature PR; the coordinator decides a release (RM-D470).
   The `.mcpb` manifest `description` is copied from it at build time and checked by
   `mcpb-manifest.test.ts`; the MCP registry receives it only on publish. The same string therefore
   describes the npm package, the hosted remote that `server.json` also lists (`remotes`) and the `.mcpb`
@@ -400,7 +399,7 @@ hosted server. Row 5 does not change. None of them says the local server returns
   `llms-install.md`, and the optional tightenings 5 and 6. The high-tier `.claude-plugin/marketplace.json`
   goes in its own small PR the same day. All use the "true today" wording. No code, no manifest that is
   version-pinned, no release.
-- **(b) The pinned manifests at the next release** through `release:pin` (owner-only): `server.json`
+- **(b) The pinned manifests at the next release** through `release:pin` (coordinator): `server.json`
   and, through it, the `.mcpb` manifest. The wording is ready in 4.2, row 1: one wording that is true
   today and after HX.1, so it does not depend on whether HX.1 is in that release.
 - **What is pushed to an external store and so changes only on a publish or a resubmission:** the MCP
@@ -421,7 +420,7 @@ hosted server. Row 5 does not change. None of them says the local server returns
    reason that PDF stays CLI and playground only.
 4. **HX.3 stays parked** (no request is recorded). It wakes only on a request a text reference would not
    answer (ADR 0036, decision 3).
-5. **HX.4 step (b)** rides the next release the owner decides on; it does not gate any of the above.
+5. **HX.4 step (b)** rides the next release; it does not gate any of the above.
 
 ## 6. HX.2 as a time-boxed test
 

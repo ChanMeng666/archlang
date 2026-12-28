@@ -214,6 +214,8 @@ function reportMarksLeftOut(
 
 /** One loaded module: the components it exports, plus the whole-file body it *is*. */
 interface Module {
+  /** The source actually parsed, for legacy diagnostic positions without another World read. */
+  src: string;
   comps: CompMap;
   /** The module's own top-level statements — the body of its implicit whole-file component. */
   body: Statement[];
@@ -268,7 +270,7 @@ function loadModule(
   world: World,
   registry: Registry,
   diagnostics: Diagnostic[],
-  site: Pick<Diagnostic, "span" | "file">,
+  diag: (code: string, message: string) => void,
   stack: Set<string>,
   cache: Map<string, Module | null>,
   parseModule: typeof parse,
@@ -276,12 +278,7 @@ function loadModule(
   const cached = cache.get(path);
   if (cached !== undefined) return cached;
   if (stack.has(path)) {
-    diagnostics.push({
-      severity: "error",
-      code: "E_IMPORT_CYCLE",
-      message: `Cyclic import of module "${path}"`,
-      ...site,
-    });
+    diag("E_IMPORT_CYCLE", `Cyclic import of module "${path}"`);
     return null;
   }
   const src = world.read(path);
@@ -289,16 +286,8 @@ function loadModule(
     // A World that REFUSED the module (outside its root, not `.arch`, too large) says so with
     // its own catalogued code; every other miss is "not found".
     const refused = world.refusal?.(path);
-    diagnostics.push(
-      refused
-        ? { severity: "error", code: refused.code, message: refused.message, ...site }
-        : {
-            severity: "error",
-            code: "E_IMPORT_NOT_FOUND",
-            message: `Cannot resolve imported module "${path}"`,
-            ...site,
-          },
-    );
+    if (refused) diag(refused.code, refused.message);
+    else diag("E_IMPORT_NOT_FOUND", `Cannot resolve imported module "${path}"`);
     cache.set(path, null);
     return null;
   }
@@ -314,12 +303,7 @@ function loadModule(
       const at = d.span ? offsetToLineCol(src, d.span.start) : undefined;
       const where = at ? `${path}:${plainDigits(at.line)}:${plainDigits(at.col)}` : path;
       const code = d.code ?? "E_PARSE";
-      diagnostics.push({
-        severity: "error",
-        code: "E_IMPORT_PARSE",
-        message: `In module "${path}": ${code} at ${where} (run \`archlang explain ${code}\`)`,
-        ...site,
-      });
+      diag("E_IMPORT_PARSE", `In module "${path}": ${code} at ${where} (run \`archlang explain ${code}\`)`);
     } else if (d.code === "W_WHILE_DEPRECATED" || d.code === "W_REASSIGN_DEPRECATED") {
       // W7: forwarded (unlike every other module warning) because the deprecation is
       // about the LANGUAGE FORM, not this plan's own content — an importer should still
@@ -350,12 +334,15 @@ function loadModule(
     bindingsByDef.set(linked, bindings);
     comps.set(k, linked);
   }
-  if (plan) {
-    for (const imp of plan.imports)
-      mergeImport(comps, imp, path, world, registry, diagnostics, stack, cache, parseModule);
-  }
+  for (const imp of plan?.imports ?? [])
+    mergeImport(comps, imp, path, world, registry, diagnostics, stack, cache, parseModule);
   stack.delete(path);
-  const mod: Module = { comps, body: plan ? plan.body : [], ...(plan?.imperial ? { imperial: plan.imperial } : {}) };
+  const mod: Module = {
+    src,
+    comps,
+    body: plan?.body ?? [],
+    imperial: plan?.imperial,
+  };
   cache.set(path, mod);
   return mod;
 }
@@ -375,26 +362,21 @@ function mergeImport(
 ): boolean {
   // These offsets identify the statement in its importer, even if the target cannot be read.
   const site = { span: imp.span, ...(importer !== undefined ? { file: importer } : {}) };
-  const r = resolveSpec(imp.spec, importer === undefined ? "" : dirOf(importer));
-  if ("error" in r) {
-    diagnostics.push({ severity: "error", code: "E_IMPORT_BAD_SPEC", message: r.error, ...site });
+  const diag = (code: string, message: string) => {
+    diagnostics.push({ severity: "error", code, message, ...site });
     return false;
-  }
-  const mod = loadModule(r.path, world, registry, diagnostics, site, stack, cache, parseModule);
+  };
+  const conflict = (name: string) =>
+    diag("E_IMPORT_CONFLICT", `Imported name "${name}" conflicts with an existing component`);
+  const r = resolveSpec(imp.spec, importer === undefined ? "" : dirOf(importer));
+  if ("error" in r) return diag("E_IMPORT_BAD_SPEC", r.error);
+  const mod = loadModule(r.path, world, registry, diagnostics, diag, stack, cache, parseModule);
   if (!mod) return false;
 
   // `import "<path>" as <name>` — the whole file becomes one component (see
   // `wholeFileComponent`). A name clash is the same conflict error as a named import.
   if (imp.wholeAs !== undefined) {
-    if (target.has(imp.wholeAs)) {
-      diagnostics.push({
-        severity: "error",
-        code: "E_IMPORT_CONFLICT",
-        message: `Imported name "${imp.wholeAs}" conflicts with an existing component`,
-        ...site,
-      });
-      return false;
-    }
+    if (target.has(imp.wholeAs)) return conflict(imp.wholeAs);
     const component = wholeFileComponent(imp.wholeAs, r.path, mod.body, mod.comps, registry);
     mod.drawable ??= component.body.some(canDraw);
     if (!mod.drawable) {
@@ -412,25 +394,9 @@ function mergeImport(
 
   const bind = (name: string, as: string): void => {
     const def = mod.comps.get(name);
-    if (!def) {
-      diagnostics.push({
-        severity: "error",
-        code: "E_IMPORT_NOT_EXPORTED",
-        message: `Module "${r.path}" has no exported component "${name}"`,
-        ...site,
-      });
-      return;
-    }
-    if (target.has(as)) {
-      diagnostics.push({
-        severity: "error",
-        code: "E_IMPORT_CONFLICT",
-        message: `Imported name "${as}" conflicts with an existing component`,
-        ...site,
-      });
-      return;
-    }
-    target.set(as, def);
+    if (!def) diag("E_IMPORT_NOT_EXPORTED", `Module "${r.path}" has no exported component "${name}"`);
+    else if (target.has(as)) conflict(as);
+    else target.set(as, def);
   };
 
   if (imp.star) {
@@ -451,7 +417,7 @@ export function link(
   world: World,
   registry: Registry,
   parseModule = parse,
-): { plan: PlanNode; diagnostics: Diagnostic[] } {
+): { plan: PlanNode; diagnostics: Diagnostic[]; modules?: ReadonlyMap<string, Module | null> } {
   const diagnostics: Diagnostic[] = [];
   if (plan.imports.length === 0) return { plan, diagnostics };
 
@@ -467,5 +433,5 @@ export function link(
   // The imperial literals of every module loaded count with the plan's own (UF.13).
   let imperial = plan.imperial ?? 0;
   for (const m of cache.values()) imperial += m?.imperial ?? 0;
-  return { plan: { ...plan, components: merged, ...(imperial ? { imperial } : {}) }, diagnostics };
+  return { plan: { ...plan, components: merged, ...(imperial ? { imperial } : {}) }, diagnostics, modules: cache };
 }

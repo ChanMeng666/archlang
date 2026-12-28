@@ -50,7 +50,7 @@ import type { Storey } from "../scene3d/build.js";
 import { drawRoofPlan } from "../roofplan/draw.js";
 import { um } from "../units.js";
 import { inRing } from "../walls/ownership.js";
-import { type Band, type Look, toView, type View, viewLooks } from "./envelope.js";
+import { type Band, type Look, type PreparedView, toView, type View, type ViewCosts, viewLooks } from "./envelope.js";
 import { FAULT_ZH } from "./foot.js";
 import type { LineKind, SameArc, ViewLine } from "./lines.js";
 import { cutLining, type Lined } from "./lining.js";
@@ -118,6 +118,23 @@ export interface DrawOptions {
  * time. The shipped examples and `haus_winders` stay far below it (`docs/plans/drawing-set/design/section.md`).
  */
 export const MAX_VIEW_LOOKS = 2_000_000;
+
+/** Name up to two substantial contributors. Never echo a plan's names or list its parts. */
+export function sizeAdvice(costs: ViewCosts, count: number): string {
+  const tips = {
+    stair: "Stairs split the view into height bands. Try looking along a flight.",
+    fence: "Fences can add many overlapping faces. Try a shorter fence or align it with the view.",
+    wall: "Walls add face and height changes. Try fewer walls or fewer different wall heights.",
+    roof: "Roofs add faces. Try fewer roofs or simpler outlines.",
+  };
+  const largest = (Object.keys(tips) as Array<keyof typeof tips>)
+    .filter((k) => (costs[k] ?? 0) * 10 >= count)
+    .sort((a, b) => (costs[b] ?? 0) - (costs[a] ?? 0))
+    .slice(0, 2);
+  return largest.length
+    ? largest.map((k) => tips[k]).join(" ")
+    : "Fewer walls, or fewer different heights, make it smaller";
+}
 
 const MM = 1000;
 const refuse = (code: DrawRefusalCode, message: string): { ok: false; refusal: DrawRefusal } => ({
@@ -999,20 +1016,23 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   // (card RM9.452): a plan is refused only where that is over the limit too.
   // What is built round the roofs comes first of all to go (card RM9.453): with it no roof is lost that is drawn without.
   let looks = 0;
+  const prepared: PreparedView = {};
   const fits = (of: CollectedMesh | undefined): of is CollectedMesh => {
     if (!of) return false;
-    looks = viewLooks(of.solids, view, MAX_VIEW_LOOKS);
+    looks = viewLooks(of.solids, view, MAX_VIEW_LOOKS, undefined, prepared);
     return looks <= MAX_VIEW_LOOKS;
   };
   const whole = withRoofs(built);
   const pitched = whole && [withDetails(built), whole].find(fits);
   const roofsDrawn = pitched !== undefined;
   const shownOf = pitched ?? built;
-  if (!roofsDrawn) looks = viewLooks(built.solids, view, MAX_VIEW_LOOKS);
+  // Only the last attempt can refuse. A discarded roof or an invisible stair cannot be its cause.
+  const costs: ViewCosts = {};
+  if (!roofsDrawn) looks = viewLooks(built.solids, view, MAX_VIEW_LOOKS, costs, prepared);
   const tooLarge = (count: number) =>
     refuse(
       "E3D_VIEW_TOO_LARGE",
-      `this view takes ${count} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. Fewer walls, or fewer different heights, make it smaller`,
+      `this view takes ${count} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. ${sizeAdvice(costs, count)}`,
     );
   if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
   const zero = zeroOf(scene, storeys);
@@ -1030,7 +1050,8 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
         return looks + seams <= MAX_VIEW_LOOKS;
       })
     : undefined;
-  let drawing = sectionView(shownOf, view, sameArc);
+  const raw = prepared.draw?.();
+  let drawing = sectionView(shownOf, view, sameArc, raw);
   let rows: Assumption[] = [...groundRows, ...drawing.assumptions];
   let notes: Words[] | number =
     looks + seams > MAX_VIEW_LOOKS
@@ -1039,7 +1060,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   // Drawn again without the seams, the view has spent nothing on them.
   const resorted = typeof notes === "number" && seams > 0;
   if (resorted) {
-    drawing = sectionView(shownOf, view);
+    drawing = sectionView(shownOf, view, undefined, raw);
     rows = [...groundRows, ...drawing.assumptions];
     notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks, terrain);
     rows.push({

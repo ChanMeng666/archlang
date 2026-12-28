@@ -72,9 +72,10 @@ export const LAYOUT_ENTRIES = defineEntries({
   ),
   E_STRIP_SIZE: e(
     "Room in a `strip` is missing a size.",
-    "A room inside a `strip { … }` gives no main-axis extent, or gives none while the strip supplies no cross-axis `height`/`width` for it to inherit — so its rectangle is undetermined.",
+    "The room gives only its size along the strip. The strip supplies no `height` or `width` for the other direction.",
     "Give the room a `size <main>` (main-axis extent) plus either a strip `height`/`width` or its own `size <main>x<cross>`.",
-    "strip right at (0,0) gap 100 { room size }   # error: no extent",
+    "strip right at (0,0) gap 100 { room size 1000 }   # error: missing height",
+    "strip right at (0,0) gap 100 { room size 1000x3000 }   # fixed: the room supplies its height",
   ),
   E_STRIP_NEST: e(
     "Illegal `strip` nesting.",

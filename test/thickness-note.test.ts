@@ -35,7 +35,7 @@ suite("the wall-thickness line (RM9.621)", () => {
     );
   });
 
-  it("starts a new row before a group that does not fit, never inside one", () => {
+  it("starts a new row before a group and leaves an impossible heading intact", () => {
     const walls = [wall("exterior", 300), wall("partition", 100), wall("partition", 200), wall("parapet", 120)];
     expect(thicknessRows(walls, PLAIN, chars, 40)).toEqual([
       "Wall thickness: exterior 300",
@@ -46,6 +46,13 @@ suite("the wall-thickness line (RM9.621)", () => {
       "interior 100, 200",
       "parapet 120",
     ]);
+  });
+
+  it("breaks only between figures when even a fresh row is too short (RM9.658)", () => {
+    const walls = [wall("interior", 120), wall("partition", 100), wall("partition", 120.001), wall("brick", 90)];
+    const first = "Wall thickness: interior 100";
+    expect(thicknessRows(walls, PLAIN, chars, first.length)).toEqual([first, "120 · brick 90"]);
+    expect(thicknessRows(walls, PLAIN, chars, first.length + 5)).toEqual([first + ", 120", "brick 90"]);
   });
 
   it("takes the plan's own words and decimal mark, never for an author's category", () => {
@@ -61,6 +68,8 @@ suite("the wall-thickness line (RM9.621)", () => {
       line([wall("exterior", 300.5), wall("exterior", 200), wall("partition", 100), wall("window", 80)], text),
     ).toBe("墙厚: 外墙 200; 300,5 · 内墙 100 · window 80");
     expect(line([wall("interior", 240.5)], text)).toBe("墙厚: 内墙 240,5");
+    const many = [100.5, 120.5, 140.5, 160.5, 180.5].map((n) => wall("partition", n));
+    expect(thicknessRows(many, text, chars, 12)).toEqual(["墙厚: 内墙 100,5", "120,5; 140,5", "160,5; 180,5"]);
     const walls = [wall("Interior", 90), wall("window", 80), wall("interior", 240.5), wall("exterior", 300)];
     expect(line(walls, text)).toBe("墙厚: 外墙 300 · 内墙 240,5 · Interior 90 · window 80");
     expect(line([...walls, wall("partition", 120.5)], text)).toBe(
@@ -83,6 +92,24 @@ suite("the wall-thickness line (RM9.621)", () => {
     const whole = "Wall thickness: exterior 300 · interior 100";
     expect(thicknessRows(walls, PLAIN, chars, whole.length)).toEqual([whole]);
     expect(thicknessRows(walls, PLAIN, chars, whole.length - 1)).toHaveLength(2);
+  });
+
+  it("measures a long group in linear work even across many rows", () => {
+    const walls = Array.from({ length: 4999 }, (_, i) => wall("partition", 1000 + i));
+    let read = 0;
+    const rows = thicknessRows(
+      walls,
+      PLAIN,
+      (words) => {
+        read += words.length;
+        return words.length;
+      },
+      6000,
+    );
+    expect(rows).toHaveLength(6);
+    expect(rows.join(", ")).toBe("Wall thickness: interior " + walls.map((w) => w.thickness).join(", "));
+    expect(rows.every((row) => row.length <= 6000)).toBe(true);
+    expect(read).toBeLessThan(4 * rows.join(", ").length);
   });
 
   it("measures each group twice at most, however long the row grows", () => {

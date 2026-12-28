@@ -119,8 +119,8 @@ function hidden(files, parts) {
 /**
  * Compare the parts of one plan with their rooms. `files` maps each path to its text and `entry` names the plan.
  * `sameWetWall` lists pairs of placed names meant to share one wet wall.
- * Each finding has a `code` and a `text`. `compared` names the placed parts, and `others` the placed
- * components that are none of these parts: nothing here looked at them.
+ * Each finding has a `code` and a `text`. `compared` names the placed parts. `others` names
+ * other placements that contributed elements of their own, which the check did not inspect.
  */
 export function checkParts(files, entry, { sameWetWall = [], parts = PARTS } = {}) {
   const { ir, levels, diagnostics } = resolvePlan(files[entry], { world: makeVirtualWorld(files) });
@@ -140,10 +140,17 @@ export function checkParts(files, entry, { sameWetWall = [], parts = PARTS } = {
     const wet = new Map();
     storeys.push(wet);
     const walls = runs(storey.walls);
-    const rooms = storey.elements.filter((e) => e.kind === "room");
+    // The instance list also includes empty placements and wrappers. Attribute
+    // each element to its direct owner while collecting the rooms on this storey.
+    const rooms = [];
+    const owners = new Set();
+    for (const e of storey.elements) {
+      if (e.kind === "room") rooms.push(e);
+      if (e._instance !== undefined) owners.add(e._instance);
+    }
     for (const placed of storey.instances ?? []) {
       if (!Object.hasOwn(parts, placed.component)) {
-        others.push(placed.name);
+        if (owners.has(placed.name)) others.push(placed.name);
         if (unseen.some(({ alias }) => alias === placed.component)) unmeasured.add(placed.name);
         continue;
       }

@@ -112,8 +112,11 @@ from the entrance.
 
 ### How are the room areas calculated?
 
-From each room's shape, in square metres: `area_m2` on the wall centrelines and `net_area_m2` inside
-the walls. The plan's totals add them up.
+Each room has two areas in square metres. `area_m2` measures to the wall centrelines and
+`net_area_m2` to the inside faces. On each storey the totals add up the areas of rooms that
+do not overlap. Where rooms overlap, the shared area counts once. See the
+[measurement limits](/analysis#describe-—-the-semantic-summary) for cases where the outline
+total falls back to adding the room areas.
 
 ### Does lint mean the plan meets building regulations?
 

@@ -1,10 +1,13 @@
 /** manifest — no drift vs the CLI dispatch; package.json bins; manifest — content; manifest — examples; manifest — fixture categories match the glyph renderer. */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildManifest, FINISH_STAGES, FINISH_STAGES_AVAILABLE, MANIFEST_COMMAND_NAMES } from "../src/index.js";
 import { FIXTURE_CATEGORIES, hasFixtureGlyph } from "../src/elements/fixtures-glyphs.js";
 import { CLI_NAME } from "../src/manifest.js";
+import { runArch } from "./helpers/cli.js";
+import { withTmpDir } from "./helpers/tmp.js";
 
 /**
  * The capability manifest (`archlang manifest`) is the agent's API-discovery channel,
@@ -78,6 +81,48 @@ describe("manifest — content", () => {
     const fmt = m.commands.find((c) => c.name === "compile")!.flags.find((f) => f.flag === "--format")!;
     expect(fmt.arg).toBe(`<${m.formats.map((f) => f.id).join("|")}>`);
     expect(m.formats.find((f) => f.id === "png")?.optionalDep).toBe("@resvg/resvg-js");
+  });
+
+  it("the output format overview lists every -f command and its own choices", () => {
+    const page = readFileSync("docs/cli-reference.md", "utf8").replaceAll("\r\n", "\n");
+    const table = page.split("## Output formats\n\n")[1]!.split("\n\n")[0]!;
+    const rows = table
+      .split("\n")
+      .slice(2)
+      .map((line) => line.replaceAll("\\|", "|"));
+    const expected: string[] = [];
+    for (const command of m.commands) {
+      for (const flag of command.flags) {
+        if (flag.alias === "-f") expected.push(`| \`${command.name}\` | \`${flag.flag}, -f ${flag.arg}\` |`);
+      }
+    }
+    expect(rows).toEqual(expected);
+  });
+
+  it("preview rejects -f before rendering", async () => {
+    const result = await runArch(["preview", "examples/one-room.arch", "-f", "png", "--json"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain('unknown flag "-f"');
+    expect(result.stdout).toBe("");
+  });
+
+  it("batch defaults to SVG even in a directory named drawings.dxf", async () => {
+    const batch = m.commands.find((c) => c.name === "batch")!;
+    const format = batch.flags.find((f) => f.alias === "-f")!;
+    expect(format.description).toContain("default svg");
+    expect(format.description).not.toContain("-o extension");
+    await withTmpDir(async (root) => {
+      const dir = join(root, "drawings.dxf");
+      const args = ["batch", "examples/one-room.arch", "-o", dir, "--json"];
+      const implicit = await runArch(args);
+      expect(implicit.status).toBe(0);
+      expect(JSON.parse(implicit.stdout).results[0].format).toBe("svg");
+      expect(readdirSync(dir)).toEqual(["one-room.svg"]);
+      const explicit = await runArch([...args, "-f", "dxf"]);
+      expect(explicit.status).toBe(0);
+      expect(JSON.parse(explicit.stdout).results[0].format).toBe("dxf");
+      expect(readdirSync(dir).sort()).toEqual(["one-room.dxf", "one-room.svg"]);
+    });
   });
 
   it("documents `finish` with its write flags and the stages `--only` takes", () => {

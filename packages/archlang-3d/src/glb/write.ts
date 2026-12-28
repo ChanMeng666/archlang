@@ -4,7 +4,7 @@
  * node per Mesh3D node, named `<kind>:<id>[:<part>]` (its Mesh3D key without the `L<n>/` prefix, so
  * the global key `L<n>/<name>` IS the Mesh3D key), carrying the node's facts in
  * `extras.archlang`. Each primitive has corner normals and float32 positions in metres
- * (µm ÷ 10⁶, furniture relative to a node translation), already in glTF axes (X plan x, Y up,
+ * (µm ÷ 10⁶, relative to a shared origin when needed, or a piece's own for furniture), in glTF axes (X plan x, Y up,
  * Z plan y). One material per kind, a floor's per
  * finish and a window's frame and glass apart (`bodyMaterialName`, visual-assets V9), an outdoor
  * surface's per kind and a fence's per style in the colour its node carries (card RM8.3); a T0 piece's
@@ -102,8 +102,8 @@ function bodyMaterial(name: string, n: MeshNode): SlotMaterial {
 /** The glTF node name of a Mesh3D node: its key without the storey prefix (plan §3.6). */
 export const glbNodeName = (n: MeshNode): string => n.key.slice(n.key.indexOf("/") + 1);
 
-/** The storey group node's name. */
-export const levelNodeName = (level: number): string => `level:L${level}`;
+/** BigInt's decimal formatting matches the mesh prefix even past 10²¹. */
+export const levelNodeName = (level: number): string => `level:L${BigInt(level)}`;
 
 /** `extras.archlang` of a Mesh3D node: identity first, then the node's own facts, in a fixed key order. */
 export function nodeExtras(n: MeshNode): Record<string, string | number | boolean> {
@@ -121,6 +121,104 @@ export function nodeExtras(n: MeshNode): Record<string, string | number | boolea
     ...(n.hidden ? { hidden: true } : {}),
     ...Object.fromEntries(own),
   };
+}
+
+/** Products of long edges in integer µm can round to the same double
+ * despite a nonzero determinant. Metre products stay below this range. */
+function determinant(a: number, b: number, c: number, d: number): number {
+  const left = a * d;
+  const right = b * c;
+  if (Math.abs(left) > Number.MAX_SAFE_INTEGER && Math.abs(left - right) <= 4 * Number.EPSILON * Math.abs(left))
+    return Number(BigInt(a) * BigInt(d) - BigInt(b) * BigInt(c));
+  return left - right;
+}
+
+/** Twice the oriented area. Compare faces before shading: corner normals can
+ * be averaged across an edge, and splitting vertices never changes a position. */
+function face(p: ArrayLike<number>, a: number, b: number, c: number): [number, number, number] {
+  const ux = p[b]! - p[a]!;
+  const uy = p[b + 1]! - p[a + 1]!;
+  const uz = p[b + 2]! - p[a + 2]!;
+  const vx = p[c]! - p[a]!;
+  const vy = p[c + 1]! - p[a + 1]!;
+  const vz = p[c + 2]! - p[a + 2]!;
+  return [determinant(uy, uz, vy, vz), determinant(uz, ux, vz, vx), determinant(ux, uy, vx, vy)];
+}
+
+/** Score the whole assembly in the same Float32 metres as the POSITION
+ * accessor. A node can have several shells and material slots. */
+function assess(nodes: MeshNode[], origin?: number[], stopAt = Infinity) {
+  const losses = new Map<MeshNode, number>();
+  let count = 0;
+  let first: { anchor: number[]; positions: number[] } | undefined;
+  for (const n of nodes) {
+    for (const { positions, indices } of n.shells) {
+      const rounded = Float32Array.from(positions, (v, i) => (v - (origin?.[i % 3] ?? 0)) / 1e6);
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = 3 * indices[i]!;
+        const b = 3 * indices[i + 1]!;
+        const c = 3 * indices[i + 2]!;
+        const [x, y, z] = face(positions, a, b, c);
+        if (x === 0 && y === 0 && z === 0) continue;
+        const [u, v, w] = face(rounded, a, b, c);
+        if (x * u + y * v + z * w > 0) continue;
+        // If two corners merged, anchor at one of those. The third may be kilometres away.
+        if (!first) {
+          const bc =
+            rounded[b] === rounded[c] && rounded[b + 1] === rounded[c + 1] && rounded[b + 2] === rounded[c + 2];
+          const at = bc ? b : a;
+          first = { anchor: positions.slice(at, at + 3), positions };
+        }
+        losses.set(n, (losses.get(n) ?? 0) + 1);
+        if (++count >= stopAt) return { origin, count, losses, first };
+      }
+    }
+  }
+  return { origin, count, losses, first };
+}
+
+/** At most 18 retries, in integer µm. The first anchor often suffices. The
+ * centre limits the largest coordinate, the corners and eight evenly spaced
+ * vertices of the affected shell give different rounding on long thin faces. */
+function* alternatives(nodes: MeshNode[], first: { anchor: number[]; positions: number[] }) {
+  yield first.anchor;
+  const lo = first.anchor.slice();
+  const hi = first.anchor.slice();
+  for (const n of nodes) {
+    for (const { positions } of n.shells) {
+      for (let i = 0; i < positions.length; i++) {
+        const k = i % 3;
+        lo[k] = Math.min(lo[k]!, positions[i]!);
+        hi[k] = Math.max(hi[k]!, positions[i]!);
+      }
+    }
+  }
+  yield lo.map((v, k) => Math.round((v + hi[k]!) / 2));
+  for (let mask = 0; mask < 8; mask++) yield lo.map((v, k) => (mask & (1 << k) ? hi[k]! : v));
+  const vertices = first.positions.length / 3;
+  const samples = Math.min(vertices, 8);
+  for (let i = 0; i < samples; i++) {
+    const at = 3 * Math.floor((i * vertices) / samples);
+    yield first.positions.slice(at, at + 3);
+  }
+}
+
+/** Score the whole building together. Walls, roofs and slabs can share
+ * corners even across storeys. Different origins round them differently.
+ * Keep the first minimum and record any residual loss per affected node. */
+function placement(nodes: MeshNode[]) {
+  const piece = nodes[0];
+  const origin =
+    piece?.kind === "furniture" ? piece.shells.find((s) => s.positions.length >= 3)?.positions.slice(0, 3) : undefined;
+  let best = assess(nodes, origin);
+  if (best.first) {
+    for (const candidate of alternatives(nodes, best.first)) {
+      const trial = assess(nodes, candidate, best.count);
+      if (trial.count < best.count) best = trial;
+      if (best.count === 0) break;
+    }
+  }
+  return { origin: best.origin, losses: best.losses };
 }
 
 /** The GLB of `mesh`: same Mesh3D and `generator`, same bytes. */
@@ -188,6 +286,7 @@ export async function writeGlb(mesh: Mesh3D, opts: { generator?: string } = {}):
     return a;
   }
 
+  const building = placement(mesh.nodes.filter((n) => n.kind !== "furniture"));
   const levels = new Map<number, ReturnType<Document["createNode"]>>();
   for (const n of mesh.nodes) {
     let group = levels.get(n.level);
@@ -198,10 +297,8 @@ export async function writeGlb(mesh: Mesh3D, opts: { generator?: string } = {}):
     }
     const name = glbNodeName(n);
     const gmesh = doc.createMesh(name);
-    // One anchor for the whole piece, including all its slots. Subtract in integer µm
-    // before converting to metres so translated copies have identical local coordinates.
-    const origin =
-      n.kind === "furniture" ? n.shells.find((s) => s.positions.length >= 3)?.positions.slice(0, 3) : undefined;
+    const { origin, losses } = n.kind === "furniture" ? placement([n]) : building;
+    const lost = losses.get(n);
     // One primitive per material slot, `body` (the kind's material) first; a node without slotted
     // shells (everything but a T0 piece) is one primitive, as before.
     for (const g of slotGroups(n.shells)) {
@@ -226,10 +323,9 @@ export async function writeGlb(mesh: Mesh3D, opts: { generator?: string } = {}):
           .setMaterial(mat),
       );
     }
-    const node = doc
-      .createNode(name)
-      .setMesh(gmesh)
-      .setExtras({ archlang: nodeExtras(n) });
+    const archlang = nodeExtras(n);
+    if (lost) archlang.float32LostFaces = lost;
+    const node = doc.createNode(name).setMesh(gmesh).setExtras({ archlang });
     if (origin) node.setTranslation([origin[0]! / 1e6, origin[1]! / 1e6, origin[2]! / 1e6]);
     group.addChild(node);
   }

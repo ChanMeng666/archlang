@@ -327,9 +327,9 @@ suite("describe --facts provenance: how a position was written", () => {
 
   it("a nested instance: its origin is written in the outer component, under that loop", () => {
     const n = provenance(NESTED);
-    // In the order and with the frame `describe().instances` gives: the inner one first, and its
-    // frame is the composed one (the outer `mirror x` carries it).
+    // The outer placement comes first and its mirror carries the inner frame.
     expect(n.instances).toEqual([
+      { name: "big", component: "outer", how: "literal", rotate: 0, mirror: "x" },
       {
         name: "big.core",
         component: "inner",
@@ -339,7 +339,6 @@ suite("describe --facts provenance: how a position was written", () => {
         mirror: "x",
         loops: ["k"],
       },
-      { name: "big", component: "outer", how: "literal", rotate: 0, mirror: "x" },
     ]);
     expect(row(n, "big.core.r")).toEqual({
       id: "big.core.r",
@@ -542,8 +541,9 @@ suite("describe --facts provenance: review round 1 (778db8c3)", () => {
     };
     const few = steps(2);
     const many = steps(8);
-    expect(few.instances).toBe(4);
-    expect(many.instances).toBe(256);
+    // All nodes of the binary tree, including the placements above the leaves.
+    expect(few.instances).toBe(7);
+    expect(many.instances).toBe(511);
     // Paid for: the expression's nodes are in the count at all.
     expect(few.steps).toBeGreaterThanOrEqual(ITEMS);
     // Once: 128 instances come from the statement that carries it, and the count grows by what
@@ -879,12 +879,21 @@ suite("describe --facts provenance: bounded", () => {
 const PINS: Readonly<Record<string, string>> = {
   FORMS: "0da74f12e46923fd035aace304e0806655af61bf6a4905dc994f8412f8b35ba5",
   STOREYS: "b975fa949346c0568e12267dc524ef3080a0b0c26bfad12a3c65d62992905ba8",
-  NESTED: "e9e46aba6b5a5e5a83f8452563330c56e22363da1b0a54174fd4abc75bad795f",
+  // RM9.648 puts the outer placement first. The old digest is checked below.
+  NESTED: "17b6a36d93a5b581373ca9672264b6ae990c9426508081edb71a1e0603dcadd5",
 };
 
 suite("describe --facts provenance: the default surface is byte-identical", () => {
   it.each(Object.keys(OWN))("%s", (name) => {
     expect(sha256(allStoreysDiagnosticsPayload(API, OWN[name]!))).toBe(PINS[name]);
+  });
+
+  it("reversing only the two nested instances recovers every byte of the previous payload", () => {
+    const summary = describe(NESTED);
+    expect(summary.instances?.map((i) => i.name)).toEqual(["big", "big.core"]);
+    const oldOrder = { ...summary, instances: [...summary.instances!].reverse() };
+    const payload = allStoreysDiagnosticsPayload({ ...API, describe: () => oldOrder }, NESTED);
+    expect(sha256(payload)).toBe("e9e46aba6b5a5e5a83f8452563330c56e22363da1b0a54174fd4abc75bad795f");
   });
 
   it("asking for the fact only adds its key, on every storey", () => {

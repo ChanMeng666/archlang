@@ -263,10 +263,22 @@ suite("what check.mjs measures", () => {
     expect(codes(thin, "cabin.arch")).toEqual(["size"]);
   });
 
+  it("lists only other components with elements, even when two placements share a definition", () => {
+    const files = plan(`  component extra(flag) { if flag { column id=c at (0,0) size 200x200 } }
+  place extra(false) as off at (0,0)
+  place extra(true) as on_col at (800,0)`);
+    const { ir } = resolvePlan(files["p.arch"]!, { world: makeVirtualWorld(files) });
+    expect(ir?.instances?.map((p) => p.name)).toEqual(["off", "on_col"]);
+    expect(ir?.elements.map((e) => e.id)).toEqual(["on_col.c"]);
+    const result = checkParts(files, "p.arch");
+    expect(result.others).toEqual(["on_col"]);
+    expect(result.findings).toEqual([{ code: "no-parts", text: "the plan places none of these parts" }]);
+  });
+
   it("reports a part that was imported under another name or drawn by a bare call", () => {
     const named = 'import "parts/wet-room.arch": wet_room';
     const size = "wet_room(W - X - p - e, Y - B - P, true)";
-    // The second takes the whole file. It draws nothing, so nothing is placed.
+    // The whole-file alias places two empty instances. Neither contributes elements to inspect.
     for (const [other, call, others] of [
       [`${named} as wr`, "wr(W - X - p - e, 1800, true)", ["bath_a", "bath_b"]],
       ['import "parts/wet-room.arch" as wr', "wr()", []],

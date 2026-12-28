@@ -13,7 +13,7 @@
 import { type Mesh3D, nameOf, type Shell } from "../mesh/types.js";
 import { validateScene3D } from "../scene3d/validate.js";
 import type { Scene3D } from "../scene3d/types.js";
-import { type GlbNode, readGlbNodes } from "../glb/write.js";
+import { type GlbNode, levelNodeName, readGlbNodes } from "../glb/write.js";
 import { pushAll } from "../many.js";
 
 export type CheckId = "V-SCH-01" | "V-GEO-02" | "V-GLTF-01" | "V-GLTF-02";
@@ -114,14 +114,21 @@ export function checkNaming(nodes: readonly GlbNode[], levels: readonly string[]
   const bad: string[] = [];
   // A level may be below ground (`level -1 "Keller"`): the writer names it `level:L-1`. Only the
   // writer's own spellings pass: no `L-0`, no leading zero.
-  for (const lv of levels) if (!/^level:L(?:0|-?[1-9]\d*)$/.test(lv)) bad.push(`group "${lv}" is not level:L<n>`);
+  for (const lv of levels) {
+    const level = Number(lv.slice("level:L".length));
+    if (!Number.isInteger(level) || lv !== levelNodeName(level)) bad.push(`group "${lv}" is not level:L<n>`);
+  }
   const seen = new Set<string>();
+  let float32LostFaces = 0;
   for (const n of nodes) {
     if (!NAME.test(n.name)) bad.push(`node "${n.name}" is not <kind>:<id>[:<part>]`);
     if (seen.has(n.key)) bad.push(`node "${n.key}" twice`);
     seen.add(n.key);
     const [kind, id, part] = n.name.split(":");
     const x = n.extras;
+    // Keep residual precision losses visible in build/check --json, even without the source mesh.
+    if (typeof x.float32LostFaces === "number" && Number.isSafeInteger(x.float32LostFaces) && x.float32LostFaces > 0)
+      float32LostFaces += x.float32LostFaces;
     if (x.key !== n.key || x.kind !== kind || nameOf(String(x.id)) !== id || (x.part ?? undefined) !== part) {
       bad.push(`node "${n.key}": extras.archlang does not name it (key ${String(x.key)})`);
     }
@@ -131,7 +138,12 @@ export function checkNaming(nodes: readonly GlbNode[], levels: readonly string[]
     for (const k of want) if (!seen.has(k)) bad.push(`Mesh3D node "${k}" missing from the GLB`);
     for (const k of seen) if (!want.has(k)) bad.push(`GLB node "${k}" is not a Mesh3D node`);
   }
-  return { id: "V-GLTF-02", ok: bad.length === 0, failures: capped(bad), facts: { nodes: nodes.length } };
+  return {
+    id: "V-GLTF-02",
+    ok: bad.length === 0,
+    failures: capped(bad),
+    facts: { nodes: nodes.length, ...(float32LostFaces ? { float32LostFaces } : {}) },
+  };
 }
 
 /** The JSON chunk of a GLB, as text. */

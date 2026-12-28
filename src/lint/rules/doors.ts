@@ -1232,18 +1232,24 @@ export const pocketRun: LintRule = {
         if (have >= need) continue;
         // Only offer the reverse when it is PROVED to work — never as a guess.
         const reversed = side === "left" ? "right" : "left";
-        const reverseFits = !pair && pocketRunMm(d, seg, openings, reversed) >= need;
+        const reverse = pair ? 0 : pocketRunMm(d, seg, openings, reversed);
+        const reverseFits = !pair && reverse >= need;
+        const run = deficitMm(need, have);
         const move = "Or move the door along its wall (`on <wall> at <pos>`) so the pocket lands on solid wall.";
         const lengthen = "Or lengthen the wall past the jamb by the shortfall.";
         const diag: Diagnostic = {
           severity: "warning",
           code: "W_POCKET_RUN",
           ...at(d),
-          message: `Pocket door has nowhere to slide${pair ? ` its ${side} leaf` : ""} — it needs ${mm(need)} mm of clear wall past the ${side} jamb but only ${mm(have)} mm is available on ${wallNamed(ctx, seg)} (${mm(shortfall(need, have))} mm short).`,
+          message: `Pocket door has nowhere to slide${pair ? ` its ${side} leaf` : ""} — it needs ${run.required} mm of clear wall past the ${side} jamb but only ${run.available} mm is available on ${wallNamed(ctx, seg)} (${run.short} mm short).`,
           hints: pair
             ? [move, lengthen, "Or use one leaf: `slide left` or `slide right`."]
             : [
-                `Slide it the other way — \`slide ${reversed}\`${reverseFits ? " (that run is long enough)" : " — though that run is no longer"}.`,
+                reverseFits
+                  ? `Slide it the other way — \`slide ${reversed}\` (that run is long enough).`
+                  : reverse === have
+                    ? `Both runs are ${run.short} mm short. The ${reversed} side cannot help because that run is no longer than the ${side} run.`
+                    : `The ${side} run is ${run.short} mm short and the ${reversed} run is ${deficitMm(need, reverse).short} mm short.`,
                 move,
                 lengthen,
                 "Narrowing the door is not offered as a fix: it rewrites the width you asked for to satisfy the check, and would head toward `W_DOOR_CLEARANCE`.",
