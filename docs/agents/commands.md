@@ -165,7 +165,7 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
      `ci-push-range.mjs`, `docs-leg.mjs`, `release-ci-run.mjs`, `release-guard.sh`, `gitleaks-selftest.sh`,
      `playwright-flaky.mjs` and `playwright-flaky-issues.mjs`.
 
-   Executors never merge their PRs. Release decisions, paid eval and the npmjs account stay owner-only.
+   Executors never merge their PRs and never release. Paid eval and the npmjs account stay owner-only.
    Green Dependabot patches and minors ride the train by tier. Check workflow pins (high)
    against upstream tags. Majors await the owner. After two red runs, close with a card.
 1. Review the diff as soon as the PR opens, never after CI; post `reviewed <full sha>` on the PR.
@@ -220,8 +220,8 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
 `.claude/commands/release-check.md` is the checklist, the gate order (its items 5 and 6) and the human
 steps. `release.yml` publishes the MCP shim (npm and registry), `@chanmeng666/arch-plan`, archlang-3d, archlang-markdown and
 the MCPB bundle in their own jobs after the core, so a failure in one never blocks another; a step that fails after npm has
-published is finished by re-running the run (idempotent). The owner says "release" for each release;
-the agent then runs the whole path (release PR, tag, publish, Marketplace, Open VSX) and reports. A PR
+published is finished by re-running the run (idempotent). The owner's yes is standing (RM-D470);
+the coordinator runs the whole path (release PR, tag, publish, Marketplace, Open VSX) and reports. A PR
 merged after a release reaches the npm and Marketplace pages only at the next one.
 
 ## CLI contract
