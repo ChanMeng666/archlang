@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `archlang3d roof-plan` now stops lower walls at the slab above, leaves the ridge out of an open chimney flue and shows it through a passage without a lintel. It omits fully covered lower parapet tops and the level of a lower eave hidden by a coincident higher eave (RM9.669).
 - In the repository only: The dataset generator keeps the centre of a piece crossing an exterior wall inside the room so `repair` can move it back inside. Tests check the full footprint after repair (RM9.677).
+- When `roof overhang` cannot pick a wall, `E_ROOF_AMBIGUOUS` now shows how to list open exterior walls in order. For a short, unambiguous loop it can suggest the line with your wall ids (RM9.676).
 
 ## [1.81.1] - 2026-12-28
 
