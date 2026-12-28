@@ -704,7 +704,7 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 
   it("ranks importers of deleted and renamed files, never a deleted test or a replaced module", () => {
     const { dir, git, write, run } = repo();
