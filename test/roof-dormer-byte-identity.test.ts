@@ -92,7 +92,8 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   // RM1.5b: a printed negative half rounds away from zero (was 80ea0fb3)
   ["inline:dormer-reassigned-after-roof", "b74d2c88fb1e1b78bd8d7d8eba73fcb169c7700851d07175021b33f5b1bb74ba"],
   // RM1.5b: a printed negative half rounds away from zero (was 9bb4d318)
-  ["inline:dormer-called-after-roof", "c385834d982bfba2ed0fd4777ae998c1aabbc4c61d6666dac369eff4c09937e0"],
+  // RM9.667: round deducted stamps once (was c385834d).
+  ["inline:dormer-called-after-roof", "e60131a2ae04beab1d531e95c504726f1dd88d65522557d5ac020b0dde5c8ff8"],
   // AF12b (was e9166933, now 0dd3690b): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   ["inline:malformed-after-gable", "0dd3690b2197a1401135b798c8ba60d48fd55ef876fa4b14cd05c51cb5ec5139"],
   // AF12b (was c916fb08, now e013ad87): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.

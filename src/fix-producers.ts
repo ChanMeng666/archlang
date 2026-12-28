@@ -38,7 +38,8 @@ import { arcParamAt } from "./geometry/arc.js";
 import { roomCorners } from "./geometry/room-ring.js";
 import { openingOnLine, standingPoint } from "./geometry/band.js";
 import { openBoundaryIds } from "./opening-junctions.js";
-import { alongHost, halfOn, keepOuts, clearAt, panelOf, type Standing } from "./host-spot.js";
+import { alongHost, halfOn, keepOuts, clearAt, nearestClear, panelOf, type Standing } from "./host-spot.js";
+import { sortSteps } from "./room-tiling.js";
 import { fmt3 as numStr } from "./num-format.js";
 import { openingText } from "./statement-print-placed.js";
 
@@ -241,6 +242,13 @@ function continuousHost(host: WallSegment, segs: readonly WallSegment[], closed:
   return { ...host, a: end(-1).a, b: end(1).b };
 }
 
+/** A straight-sided wall or room can have an extra vertex on a straight run. */
+function turnsAt(points: readonly Point[], index: number): boolean {
+  const n = points.length;
+  const p = points[index % n]!;
+  return !parallel(sub(points[(index + n - 1) % n]!, p), sub(points[(index + 1) % n]!, p));
+}
+
 type Opening = RDoor | RWindow | ROpening;
 // Small scans fit the diagnostic allowance. Charge larger ones up front.
 const afford = (n: number) => n <= DIAGNOSTIC_STEPS || tryChargeAdvice(n);
@@ -276,7 +284,7 @@ export function offWallFix(
   const door = kind === "door";
   const chord = kind !== "window";
   const { walls, rooms, id } = ctx;
-  const note = nearestWallNote(at, walls, ctx.sameFile);
+  const { wall: nearest, note } = nearestWallNote(at, walls, ctx.sameFile);
 
   const detail = (fixes: FixSuggestion[] | null = null) =>
     door
@@ -354,6 +362,8 @@ export function offWallFix(
       const outs = keepOuts(run, all, openBoundaryIds(walls), door, standing, panelOf(o), chord, o);
       const fits = (p: Point) => clearAt(alongHost(run, p) ?? -1, half, outs);
       const foot = segmentPointAlong(host, along);
+      // Only explain the nearest wall. Different instances can share the same source span.
+      const singleWall = !tied && nearest === wall;
       if (!fits(foot)) {
         // At a turn no width can put a jamb on either side of the foot on one run.
         const station = before + along;
@@ -361,8 +371,20 @@ export function offWallFix(
           !host.arc &&
           (wall.closed || (station > 0 && station < total)) &&
           (length(sub(foot, run.a)) <= 1e-6 || length(sub(foot, run.b)) <= 1e-6)
-        )
-          why = undefined;
+        ) {
+          why =
+            singleWall &&
+            near.unique &&
+            !host.arcWall &&
+            (along === 0 || along === segmentLength(host)) &&
+            turnsAt(wall.points, host.index + (along === 0 ? 0 : 1)) &&
+            // Both ends are blocked in outs. One sweep from zero covers the run from either corner.
+            // Pay for the mapped stretches, sort and scan before nearestClear allocates.
+            afford(2 * outs.length + sortSteps(outs.length)) &&
+            nearestClear(0, half, outs, 1, 1, 0) !== undefined
+              ? "The nearest point is a wall corner. Move along one wall segment."
+              : undefined;
+        }
         continue;
       }
       // Check the text after rounding, grid snap and settlement on the host.
@@ -380,9 +402,18 @@ export function offWallFix(
         if (retry || !near.unique || mm || (node.wall && note?.span !== wall.span)) {
           for (const r of rooms) {
             if (!afford(r.edges?.length ?? r.poly?.length ?? 4)) return;
-            if (roomCorners(r).some((c) => length(sub(c, landed)) < half)) {
-              // A room split is not a shortage of clear wall either.
-              why = undefined;
+            const corners = roomCorners(r);
+            const i = corners.findIndex((c) => length(sub(c, landed)) < half);
+            if (i >= 0) {
+              // The refusal also covers nearby vertices off the wall. Only explain a proven turn on it.
+              why =
+                singleWall &&
+                !host.arc &&
+                !r.edges &&
+                alongHost(run, corners[i]!, 1e-6) !== undefined &&
+                turnsAt(corners, i)
+                  ? "A room corner would fall between the jambs."
+                  : undefined;
               continue candidate;
             }
           }

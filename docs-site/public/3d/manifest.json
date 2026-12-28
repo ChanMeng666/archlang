@@ -1732,8 +1732,8 @@
         "level": 3,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "977269762fc94fab707b6de24f7207c8efe5b741e29c0e6b77f20c66e18aaca6",
-        "pixelsSha256": "a9df3de67a327131f315ff35ca8416150c0d3e70afb3dfd8c96181137ca60036"
+        "sha256": "99ef419edae384fb217a7f0b7ed4638e0aa405040de9cc113815a6c98684c242",
+        "pixelsSha256": "7171469ab793a2607dd577169a87220d6e449aa6028f382c7538398f8cde0628"
       },
       "files": [
         {
@@ -1756,9 +1756,9 @@
         },
         {
           "path": "kit-of-parts.plan.png",
-          "bytes": 1249194,
-          "archlang": "1.79.0",
-          "archlang3d": "0.17.0"
+          "bytes": 1249298,
+          "archlang": "1.81.1",
+          "archlang3d": "0.19.0"
         }
       ]
     },
@@ -1885,8 +1885,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "2d70dab855d54d2fd8433dd59870d3fec25cda88b0928d2b82f4868cd550a506",
-        "pixelsSha256": "fcd80a2b662fbb16d03d95890d2576258846440914a13b36f1eabdf3c93a90bc"
+        "sha256": "98ffe14ac55e96fc921e8ea4a89c03799256ef644f0f1a012cde9050b999b7d9",
+        "pixelsSha256": "4c2d142328922cae0abfd0422718e186f0308141c37cfbc3c49795083b473152"
       },
       "files": [
         {
@@ -1921,9 +1921,9 @@
         },
         {
           "path": "library-pavilion.plan.png",
-          "bytes": 755909,
-          "archlang": "1.80.0",
-          "archlang3d": "0.18.0"
+          "bytes": 755888,
+          "archlang": "1.81.1",
+          "archlang3d": "0.19.0"
         }
       ]
     }
