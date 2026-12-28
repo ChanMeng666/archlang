@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wall. Validation and the review sheet keep one warning per affected door.
 - Access reports flag an unchecked courtyard only where a door could open onto one.
   Lint coverage lists `walled-courts-budget` under reachability in that case.
+- The duplicate-seat fix now leaves a chair or stool in place if deleting it would
+  renumber a later piece that another piece faces.
 
 ## [1.82.0] - 2026-12-28
 
