@@ -355,26 +355,37 @@ jobs:
           # Read that exact SHA from a successful MCP upload. Walk past explicit skips
           # only. Bound the lookback, and deploy again if the history is uncertain.
           deployed() {
-            local runs id result
+            local since runs id retry result
             # A re-run can repeat just one job, leaving upload evidence from a different attempt.
             [ "$GITHUB_RUN_ATTEMPT" = 1 ] || return 1
-            runs=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?branch=main&status=completed&per_page=10" \
-              | jq -er --arg current "$GITHUB_RUN_ID" '
-                [.workflow_runs[] | select((.id | tostring) != $current)] | sort_by(.updated_at) | reverse
-                | if (unique_by(.updated_at) | length) != length then empty else .[] |
-                  if .conclusion == "success" and .run_attempt == 1 then .id else "unknown" end end') || return 1
-            for id in $runs; do
+            # GitHub allows re-runs for 30 days and lists them by original creation time.
+            # Read a day extra. Reject incomplete pages, overlapping ids and the search cap.
+            since=$(date -u -d '31 days ago' +%FT%TZ) || return 1
+            runs=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?branch=main&created=%3E%3D$since&per_page=100" \
+              --paginate --slurp | jq -er --arg current "$GITHUB_RUN_ID" '
+                [.[].workflow_runs[]] as $all | ($all | length) as $n
+                | select($n < 1000 and all(.[]; .total_count == $n) and ($all | unique_by(.id) | length) == $n)
+                | $all | map(select((.id | tostring) != $current) | .updated_at |= fromdateiso8601)
+                | select(all(.[]; (.id | type) == "number" and (.run_attempt | type) == "number" and .run_attempt >= 1))
+                | select((unique_by(.updated_at) | length) == length)
+                | (map(select(.run_attempt > 1) | .updated_at) | max // 0) as $retry
+                | sort_by(.updated_at) | reverse | .[:10][]
+                | if .conclusion == "success" and .run_attempt == 1 then "\(.id) \($retry)" else "unknown" end') || return 1
+            # Bound job lookups as before. Every candidate still sees the latest retry on ANY page.
+            while read -r id retry; do
               [[ "$id" =~ ^[0-9]+$ ]] || return 1
-              result=$(gh api "repos/$REPO/actions/runs/$id/jobs" | jq -er '
-                [.jobs[] | select(.name == "Deploy mcp (scripted Worker)" and .conclusion == "success")
+              result=$(gh api "repos/$REPO/actions/runs/$id/jobs" | jq -er --argjson retry "$retry" '
+                select(.total_count == (.jobs | length))
+                | [.jobs[] | select(.name == "Deploy mcp (scripted Worker)" and .conclusion == "success")
                  | .steps[] | select(.name | startswith("Deploy MCP at "))]
                 | if length != 1 then empty
                   elif .[0].conclusion == "skipped" then "skip"
                   elif .[0].conclusion == "success" then
-                    .[0].name | ltrimstr("Deploy MCP at ") | select(test("^[0-9a-f]{40}$"))
+                    .[0] | select((.completed_at | fromdateiso8601) > $retry)
+                    | .name | ltrimstr("Deploy MCP at ") | select(test("^[0-9a-f]{40}$"))
                   else empty end') || return 1
               if [ "$result" != skip ]; then echo "$result"; return 0; fi
-            done
+            done <<< "$runs"
             return 1
           }
 

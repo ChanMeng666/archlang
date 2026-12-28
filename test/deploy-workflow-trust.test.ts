@@ -105,23 +105,33 @@ describe.skipIf(!hasTools && !process.env.CI)("hosted MCP deployment history", {
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   // The Deploy run's head_sha points at the newer docs commit even when it deployed the older base.
+  const at = (seconds: number) => new Date(Date.UTC(2026, 11, 28, 0, 0, seconds)).toISOString().replace(".000Z", "Z");
   const run = (id: number, conclusion = "success") => ({
     id,
     conclusion,
     run_attempt: 1,
     head_sha: docs,
-    updated_at: `2026-12-28T00:00:0${id}Z`,
+    updated_at: at(id),
   });
   const jobs = (sha: string, conclusion = "success") => ({
+    total_count: 1,
     jobs: [
       {
         name: "Deploy mcp (scripted Worker)",
         conclusion: "success",
-        steps: [{ name: `Deploy MCP at ${sha}`, conclusion }],
+        steps: [{ name: `Deploy MCP at ${sha}`, conclusion, completed_at: at(0) }],
       },
     ],
   });
-  const check = (recent: object, history = [run(2)], event = "workflow_run", earlier = base) => {
+  const check = (
+    recent: object,
+    history = [run(2)],
+    event = "workflow_run",
+    earlier = base,
+    total = history.length,
+  ) => {
+    const pages = [{ total_count: total, workflow_runs: history.slice(0, 100) }];
+    if (history.length > 100) pages.push({ total_count: total, workflow_runs: history.slice(100) });
     writeFileSync(join(dir, "out"), "");
     const result = spawnSync("bash", ["-s"], {
       cwd: dir,
@@ -134,15 +144,17 @@ describe.skipIf(!hasTools && !process.env.CI)("hosted MCP deployment history", {
         GITHUB_RUN_ID: "3",
         GITHUB_RUN_ATTEMPT: "1",
         GITHUB_OUTPUT: "out",
-        RUNS: JSON.stringify({ workflow_runs: history }),
+        RUNS: JSON.stringify(pages),
         RECENT: JSON.stringify(recent),
         EARLIER: JSON.stringify(jobs(earlier)),
       },
-      // Native jq.exe otherwise sends CRLF into Bash command substitutions on Windows.
+      // Native jq on Windows would leave a carriage return on each id or SHA read by Bash.
       input: `${process.platform === "win32" ? 'jq() { command jq -b "$@"; }' : ""}
       gh() {
         case "$2" in
-          "repos/owner/project/actions/workflows/deploy.yml/runs?branch=main&status=completed&"*) echo "$RUNS" ;;
+          "repos/owner/project/actions/workflows/deploy.yml/runs?branch=main&created=%3E%3D"*"&per_page=100")
+            [ "$3 $4" = "--paginate --slurp" ] || return 1
+            echo "$RUNS" ;;
           repos/owner/project/actions/runs/2/jobs) echo "$RECENT" ;;
           repos/owner/project/actions/runs/1/jobs) echo "$EARLIER" ;;
           *) return 1 ;;
@@ -167,6 +179,22 @@ describe.skipIf(!hasTools && !process.env.CI)("hosted MCP deployment history", {
   it.each(["cancelled", "failure"])("cannot skip after a run or upload concluded with %s", (conclusion) => {
     expect(check(jobs(bundled), [run(2, conclusion)])).toBe("run=true");
     expect(check(jobs(bundled, conclusion))).toBe("run=true");
+  });
+
+  it("checks old runs on later pages against the upload time, even before the Deploy run finished", () => {
+    expect(script).toContain("31 days ago");
+    const first = [run(2), ...Array.from({ length: 99 }, (_, i) => ({ ...run(i + 4), updated_at: at(-i - 4) }))];
+    const retry = (seconds: number) => ({ ...run(1), run_attempt: 2, updated_at: at(seconds) });
+    expect(check(jobs(bundled), [...first, retry(-1)])).toBe("run=false");
+    expect(check(jobs(bundled), [...first, retry(0)])).toBe("run=true");
+    expect(check(jobs(bundled), [...first, retry(1)])).toBe("run=true");
+    expect(check(jobs(bundled), [...first, retry(4)])).toBe("run=true");
+    expect(check(jobs(bundled), first, "workflow_run", base, 101)).toBe("run=true");
+  });
+
+  it("deploys on incomplete jobs or an overlapping history even when an upload looks usable", () => {
+    expect(check({ ...jobs(bundled), total_count: 2 })).toBe("run=true");
+    expect(check(jobs(bundled), [run(2), { ...run(2), updated_at: at(-1) }])).toBe("run=true");
   });
 
   it("deploys on empty history, missing jobs, API errors and unusable revisions", () => {
