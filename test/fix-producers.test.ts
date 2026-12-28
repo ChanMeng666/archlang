@@ -142,6 +142,44 @@ describe("off-wall placements (RM9.637)", () => {
       expect(compile(plan(bend, `door at (2500,0) width ${width}`)).diagnostics).toEqual([]);
   });
 
+  it.each([
+    [
+      "the pocket panel needs more wall",
+      plan(
+        "wall id=w exterior thickness 200 { (0,0) (1500,0) (1500,1500) }",
+        "door pocket at (2000,-500) width 900 slide left",
+      ),
+    ],
+    [
+      "windows occupy both runs",
+      plan(
+        "wall id=w exterior thickness 200 { (0,0) (2000,0) (2000,2000) }",
+        "window at (1000,0) width 1200",
+        "window at (2000,1000) width 1200",
+        "door at (2500,-500) width 900",
+      ),
+    ],
+    [
+      "the corner clearances leave too little wall",
+      plan(
+        "wall id=w exterior thickness 200 { (0,0) (1000,0) (1000,1000) (0,1000) close }",
+        "door at (1400,-500) width 900",
+      ),
+    ],
+  ])("withholds the corner move when %s (RM9.675)", (_, src) => refused(src));
+
+  it("finds the only clear centre from either end of a run (RM9.675)", () => {
+    // Two 200 mm corner clearances leave exactly 900 mm between x=200 and x=1100.
+    const square = "wall id=w exterior thickness 200 { (0,0) (1300,0) (1300,1300) (0,1300) close }";
+    for (const x of [-500, 1800]) {
+      refused(plan(square, `door at (${x},-500) width 900`), corner);
+      refused(plan(square, `door at (${x},-500) width 901`));
+    }
+    const moved = plan(square, "door at (650,0) width 900");
+    expect(compile(moved).diagnostics).toEqual([]);
+    expect(lint(moved)).toEqual([]);
+  });
+
   it("explains a room corner strictly inside the printed jambs on one wall (RM9.675)", () => {
     // Top and bottom tie. 15% of the 20000 mm ring lands at (3000,0), with jambs at 2550 and 3450.
     const rooms = (x: number, y = 0) =>

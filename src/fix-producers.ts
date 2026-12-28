@@ -38,7 +38,8 @@ import { arcParamAt } from "./geometry/arc.js";
 import { roomCorners } from "./geometry/room-ring.js";
 import { openingOnLine, standingPoint } from "./geometry/band.js";
 import { openBoundaryIds } from "./opening-junctions.js";
-import { alongHost, halfOn, keepOuts, clearAt, panelOf, type Standing } from "./host-spot.js";
+import { alongHost, halfOn, keepOuts, clearAt, nearestClear, panelOf, type Standing } from "./host-spot.js";
+import { sortSteps } from "./room-tiling.js";
 import { fmt3 as numStr } from "./num-format.js";
 import { openingText } from "./statement-print-placed.js";
 
@@ -375,9 +376,12 @@ export function offWallFix(
             singleWall &&
             near.unique &&
             !host.arcWall &&
-            width <= segmentLength(run) &&
             (along === 0 || along === segmentLength(host)) &&
-            turnsAt(wall.points, host.index + (along === 0 ? 0 : 1))
+            turnsAt(wall.points, host.index + (along === 0 ? 0 : 1)) &&
+            // Both ends are blocked in outs. One sweep from zero covers the run from either corner.
+            // Pay for the mapped stretches, sort and scan before nearestClear allocates.
+            afford(2 * outs.length + sortSteps(outs.length)) &&
+            nearestClear(0, half, outs, 1, 1, 0) !== undefined
               ? "The nearest point is a wall corner. Move along one wall segment."
               : undefined;
         }
