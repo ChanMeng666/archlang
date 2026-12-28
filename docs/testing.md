@@ -10,7 +10,7 @@ say what it enforces; this file does not inventory them.
 
 | Command | Notes |
 |---|---|
-| `npm run check:quick` | the local pre-push check: Biome, the typecheck the changes need, `check:drift` and the nearest tests (by import distance, `--max` 20) for the files the branch changed, plus extras outside `--max`: the five cheap whole-tree guards every change runs (`ALWAYS_GUARDS`, at most 10 recorded seconds), the source-tree scanners a change wakes, the tests named after a changed module and the reachable corpus pins (`--pins`, representatives of distinct checks first, cheapest first within each group), each under its own cap, the tests that `src/manifest.ts`, the catalogue, a lint rule, a stair's reading, a `describe` fact, a browser test file, the package root, the error value's files or the MCP servers' text has reddened in CI (`WAKE_RULES`, uncapped), and the text guards `lint-fix-texts`, `opaque-literal-guard` and `docs-flags`, uncapped, each only on its own inputs: the guard-read and fix-text triggers derived from the files' text, the catalogue, fix-producers, IndexNow and `.gitleaksignore` triggers named paths (`docs/agents/commands.md` § Non-obvious scripts); and the tests with hand-written expectations the change reaches (`handTests`: each changed module's nearest named test always, then at most 60 recorded seconds of the others; the rest are named at the end as not run). It also names each added line the nightly secret scan is likely to report, a name with `access`, `key` or `token` beside 64 hex digits, and fails nothing on it (`scripts/digest-rows.mjs`). A change under `src/` also runs the offline golden gate, `eval:ci` (about 3 s; it writes nothing here). A test file the branch changed fails it when one of its tests takes over 1.5 s under the default limit, or half or more of a limit it was given (`scripts/slow-tests-reporter.mjs`). A change to the core's geometry or to `packages/archlang-3d/src/` runs the 3D package's pins it can move (`pins3d`, at most 100 recorded seconds, the rest named at the end). Where a typecheck reads `dist/`, one built from another `src/` is refused at once: run `npm run build`. Every step runs even when an earlier one failed, and the failures are listed together. `-- --only <test file>...` runs just those files, to show a new test red without its fix; it is not the gate. Usually a few minutes (`lint-fix-texts` alone takes about a minute); not merge evidence |
+| `npm run check:quick` | the local pre-push check: Biome, the typecheck the changes need, `check:drift` and the nearest tests (by import distance, `--max` 20) for the files the branch changed, plus extras outside `--max`: the five cheap whole-tree guards every change runs (`ALWAYS_GUARDS`, at most 10 recorded seconds), the source-tree scanners a change wakes, the tests named after a changed module and the reachable corpus pins (`--pins`, representatives of distinct checks first, cheapest first within each group), each under its own cap, the tests that `src/manifest.ts`, the catalogue, a lint rule, a stair's reading, a `describe` fact, a browser test file, the package root, the error value's files or the MCP servers' text has reddened in CI (`WAKE_RULES`, uncapped), and the text guards `lint-fix-texts`, `opaque-literal-guard` and `docs-flags`, uncapped, each only on its own inputs: the guard-read and fix-text triggers derived from the files' text, the catalogue, fix-producers, IndexNow and `.gitleaksignore` triggers named paths (`docs/agents/commands.md` § Non-obvious scripts); and the tests with hand-written expectations the change reaches (`handTests`: each changed module's nearest named test always, then at most 60 recorded seconds of the others; the rest are named at the end as not run). It selects [offline tool checks](#offline-tool-checks) from their inputs. It also names each added line the nightly secret scan is likely to report, a name with `access`, `key` or `token` beside 64 hex digits, and fails nothing on it (`scripts/digest-rows.mjs`). A change under `src/` also runs the offline golden gate, `eval:ci` (about 3 s; it writes nothing here). A test file the branch changed fails it when one of its tests takes over 1.5 s under the default limit, or half or more of a limit it was given (`scripts/slow-tests-reporter.mjs`). A change to the core's geometry or to `packages/archlang-3d/src/` runs the 3D package's pins it can move (`pins3d`, at most 100 recorded seconds, the rest named at the end). Where a typecheck reads `dist/`, one built from another `src/` is refused at once: run `npm run build`. Every step runs even when an earlier one failed, and the failures are listed together. `-- --only <test file>...` runs just those files, to show a new test red without its fix; it is not the gate. Usually a few minutes (`lint-fix-texts` alone takes about a minute); not merge evidence |
 | `npm run check` | typecheck (`src/` only) + Biome + `check:test-wiring` + `npm test`. CI's floor; not run locally |
 | `npm run check:drift` | every generator re-run and byte-compared. Separate from `check`; its own CI gate |
 | `npm run typecheck:all` | the only typecheck of `test/`, `eval/`, `dataset/`, `scripts/`, `bench/` and the workspaces. `npm run build` first |
@@ -133,6 +133,37 @@ the only merge evidence.
 **PR** (`ci.yml`, `codeql.yml`) and **nightly** (`nightly.yml`): the job map is the workflow file
 itself (`.github/workflows/ci.yml`, its header and each job's comment). Red in nightly's `e2e-prod` means production is
 broken or stale, not that a PR is bad.
+
+### Offline tool checks
+
+The test shards in `.github/workflows/ci.yml` run these suites. The 3D pack test also runs
+the stair script against both built packages. `check:quick` runs the source check without either
+build. The table gives one Linux run per suite on Node 24 with no `dist/`, using
+`npm run check:quick -- --only test/tools-<directory>.test.ts` (for the extension, use
+`test/author-check.test.ts`). Seconds include Vitest collection. They vary by machine.
+
+| Under `tools/` | Source and data read by the check | Seconds |
+|---|---|---:|
+| `bed-access/check.mjs` | Core plan resolution, description and door leaves, `passage.mjs`, turning-space categories, `room.arch` | 7.07 |
+| `dishwasher-door/check.mjs` | Core geometry, placement, impact, lint and description, turning-space categories, `example.arch` and inline plans. The exit tests bundle the core entry. | 15.68 |
+| `reusable-parts/check.mjs` | Parser, resolution and virtual files, `replay.mjs` and CLI, `parts.json`, `cases.json`, `task.json`, `results.txt`, cabin, guest pair and both plans in `parts/` | 10.66 |
+| `stair-elevations/check.mjs` | Core compilation, overrides, description, lint and resolution, 3D adaptation, mesh and sections, `stair.arch` | 3.76 |
+| `extend-without-fork/author_check.mjs` | Public core API, installed host, survey marker, symbol cases and inline examples | 7.88 |
+| `mask-to-plan/check_areas.mjs` | CI checks the area calculation via plan conversion, compilation and description on `example/{areas.json,plan.json,plan.arch}`. It does not run the converter or the standalone command. | 7.16 |
+| `remodel/check.py` and `check_status.py` | One CLI bundle, Python reconciliation, line and status helpers, `before.arch`, `examples/remodel.arch` and inline plans. Python is optional locally. | 40.72 |
+
+`npm run check:quick -- --list` shows each selected suite, its triggering input or earlier pick,
+the unrelated count and any checks left to CI. The gate follows value imports from the
+programs and suites, including literal bundle entries, named public re-exports and quoted
+fixture paths. Namespace imports can bring in a whole package entry. A newly computed path
+can escape this scan. Give a new tool directory a `test/tools-<directory>.test.ts` reader
+and import its `check.mjs` there or bundle it as an entry. The wiring test scans the index.
+
+Already selected tests run once. Extra suites use the remaining named-test allowance
+(5 files, 50 recorded seconds) and sample allowance (80 recorded seconds), cheapest first.
+Each goes into the smaller remainder it fits. For example, the remodel suite costs 72.9
+recorded seconds, so a change that already triggers the required sample readers can leave
+it to CI. The CI shards and pack test keep their full coverage.
 
 ## 2. Goldens and snapshots
 

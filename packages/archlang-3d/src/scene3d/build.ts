@@ -524,9 +524,10 @@ function wallsAndOpenings(
   mirroredDoors: ReadonlySet<string> | null,
   sample: ((p: Point) => void) | undefined,
   most: number | undefined,
-): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } & Pick<Beside, "gone" | "outlineOf"> {
+): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } & Pick<Beside, "gone" | "outlineOf" | "exactOutline"> {
   const {
     standing: own,
+    exactOutline,
     gone,
     outlineOf,
   } = ownershipBeside(
@@ -606,7 +607,7 @@ function wallsAndOpenings(
     thickness: um(o.wall.thickness),
     cuts: cutsOf.get(o.index) ?? [],
   }));
-  return { walls, openings, footprint: own.outline.map((r) => r.map(wallPoint)), gone, outlineOf };
+  return { walls, openings, footprint: own.outline.map((r) => r.map(wallPoint)), gone, outlineOf, exactOutline };
 }
 
 /**
@@ -754,10 +755,18 @@ function levelOf(
   roofed: boolean,
   outlines: Beside["outlineOf"][],
   most: number | undefined,
+  sheet?: SheetFacts,
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
-  const byId = new Map(els.map((e) => [e.id, e] as const));
+  // Resolve written passage heads while indexing this storey's elements. The
+  // same statement can produce several ids and an id can recur upstairs.
+  const byId = new Map(
+    els.map((e) => {
+      if (sheet && e.kind === "opening" && e.span && sheet.written.has(e.span)) sheet.heads.add(`${level}/${e.id}`);
+      return [e.id, e] as const;
+    }),
+  );
   const of = <K extends ResolvedElement["kind"]>(k: K): Extract<ResolvedElement, { kind: K }>[] =>
     els.filter((e): e is Extract<ResolvedElement, { kind: K }> => e.kind === k);
   const ownHeight = heightAuthored ?? ((w: RWall, storey: number) => w.height !== storey);
@@ -777,7 +786,7 @@ function levelOf(
           samples.push(q);
         }
       : undefined;
-  const { walls, openings, footprint, gone, outlineOf } = wallsAndOpenings(
+  const { walls, openings, footprint, gone, outlineOf, exactOutline } = wallsAndOpenings(
     ir,
     byId,
     tol,
@@ -787,6 +796,7 @@ function levelOf(
     most,
   );
   outlines.push(outlineOf);
+  sheet?.outlines?.push(exactOutline);
   const demolished = demolishedOf(gone, walls, ledger, authored);
   for (const w of demolished) {
     ledger.push({
@@ -952,10 +962,17 @@ export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Sc
   return assembleScene(storeys, opts);
 }
 
+/** Drawing facts read during assembly only. None enters the serialized scene. */
+export interface SheetFacts {
+  written: Set<object>;
+  heads: Set<string>;
+  outlines?: (readonly EdgeLoop[])[];
+}
+
 /** Collect adapter warnings during assembly so they use the same roof cuts as the walls. */
 export function assembleScene(
   storeys: readonly Storey[],
-  opts: BuildOptions & { readHeadroom?: () => BuildOptions["headroom"] },
+  opts: BuildOptions & { readHeadroom?: () => BuildOptions["headroom"]; sheet?: SheetFacts },
   joints?: Array<MixedHeightJoint & { level: number }>,
 ): Scene3D {
   const first = storeys[0];
@@ -995,6 +1012,7 @@ export function assembleScene(
       standing.some((roofs) => roofs.length > 0),
       outlines,
       written ? 0 : undefined,
+      opts.sheet,
     ),
   );
   // How far each stair climbs is the core's reading (card RM9.576), by the first stair of an id on a storey. Written
