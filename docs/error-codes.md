@@ -4779,7 +4779,7 @@ furniture sofa at (1200,500) size 1800x900   # fixed: the exit's approach is cle
 
 **Category.** correctness
 
-**Cause.** No built-in lint ruleset reported the requested warning on this element or dimension group.
+**Cause.** No built-in lint ruleset reported the requested warning on this element or dimension group. The hint names the code and the kinds of element that can receive it.
 
 **Fix.** Remove the obsolete expect prefix or check its code and target.
 

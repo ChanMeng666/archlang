@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - When a door, window or cased opening is off the wall, the warning can now explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs (RM9.675).
 - After a wall deduction, room labels now round the measured area directly to one decimal place. A net area of 9.4473 m² prints as 9.4 m² on the plan and still reads 9.45 in the room schedule and `describe`. If the revised label adds or removes the area note, the sheet may gain or lose a `W_DRAWING_OVERFLOW` warning. `describe()` reflects that change in `sheet.drawing_fits` and `diagnostics`. The `lint()` verdict is unchanged (RM9.667).
+- `preview --review --json` keeps the warning in `marks[].message` and the reason excerpt in `marks[].expectation.reason` for matching `expect` prefixes. The review mark schema is a v0 draft. Displayed reasons omit control characters. A wrong target or an unfulfilled expectation now names the code and lists the eligible element kinds in its hint.
 - When several closed walls qualify, `E_ROOF_AMBIGUOUS` lists the first few so you can choose one. For a short loop of open exterior walls it can suggest a `wall (…)` clause to insert after `overhang` and any `verge`. The messages for repeated selectors, invalid wall lists, curved walls and self-intersecting overhangs also changed (RM9.676).
 
 ## [1.81.1] - 2026-12-28

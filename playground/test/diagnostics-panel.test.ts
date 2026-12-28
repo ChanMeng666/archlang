@@ -22,10 +22,12 @@ const OVERLAP = `plan "E2E" {\n  units mm\n  wall exterior thickness 150 { (0,0)
 
 const rowsOf = (src: string) => diagnosticRows(compile(src, { noCache: true }).diagnostics);
 it("carries an expected warning through the compile job and renders the reason as text", async () => {
-  const source = 'plan "P" { expect W_ROOM_TOO_SMALL reason "Storage <i>only</i>" room at (0,0) size 1500x2000 }';
+  const reason = "Stor\u202eage\u2069 \u001b<i>only</i>";
+  const source = `plan "P" { expect W_ROOM_TOO_SMALL reason "${reason}" room at (0,0) size 1500x2000 }`;
   await loadLint(new URL("../src/lint-core.ts", import.meta.url).href);
   const { lint } = runCompileJob({ source, seq: 1, theme: "", accessible: false, paths: false, lintProfile: "" });
   const el = new JSDOM().window.document.createElement("div");
+  expect(lint!.find((d) => d.expectation)?.expectation?.reason).toBe(reason);
   renderLint(el, structuredClone(lint!), true);
   expect(el.querySelectorAll(".lintrow").length).toBeGreaterThan(1);
   expect(el.querySelectorAll("strong")).toHaveLength(1);

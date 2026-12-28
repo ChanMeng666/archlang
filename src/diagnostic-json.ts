@@ -93,7 +93,8 @@ export interface DiagnosticJson {
    * `<name>`). Present only on an `E_PARSE` whose alternatives the parser knows; after `cause`.
    */
   expected?: string[];
-  /** The matching prefix's half-open range in the warning's file. */
+  /** The matching prefix's half-open range in the warning's file. When requested,
+   * reason is a bounded excerpt with the original characters, including controls. */
   expectation?: { span: [number, number]; reason?: string };
   /** The offset (UTF-16 code units) of that token, when the diagnostic is spanned elsewhere (a
    *  missing clause); after `expected`. */
