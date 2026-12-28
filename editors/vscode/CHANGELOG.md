@@ -19,6 +19,12 @@ are documented here. The format is based on
 - Completing a room in `door on bax.old` or `against bax.old` removes the stale suffix. A real edge such as `.top` or `.north` stays in place.
 - The language server preserves CR line endings for clients that send CR-only documents. In those documents, line comments stop at the line break and the server reports errors on the correct lines.
 
+## [0.67.1] - 2026-12-28
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.81.1`.**
+
 ## [0.67.0] - 2026-12-27
 
 ### Added
