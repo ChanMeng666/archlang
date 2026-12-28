@@ -798,6 +798,8 @@ export const STATEMENT_STARTS: readonly string[] = [
   "notes",
   // `keep <form> [grade]` (ADR 0033): a body statement, legal wherever a statement is.
   "keep",
+  // A prefix in any statement body. In a value or target list the parser checks the following words.
+  "expect",
 ];
 
 /**

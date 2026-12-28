@@ -400,7 +400,7 @@ class Parser {
       eatString: () => this.eatString(),
       isKeyword: (kw, o) => this.isKeyword(kw, o),
       isType: (type) => this.isType(type),
-      isStatementStart: (v) => this.statementStarts.has(v),
+      isStatementStart: (v) => this.startsStatement(v),
       parsePoint: () => this.parsePoint(),
       parseExpr: (opts) => parseExprPratt(this.ctx, opts),
       exprEnd: (noModulo) => {
@@ -581,6 +581,7 @@ class Parser {
     // At plan level a contextual element (`section A (…`) begins a statement too, where its context holds.
     if (!scope.block) return [...new Set([...this.statementStarts, ...this.registry.byKeyword.keys()])];
     return [...this.statementStarts].filter((w) => {
+      if (w === "expect") return true;
       const form = this.bodyForms.get(w);
       if (form) return form.opens(scope);
       const def = this.registry.byKeyword.get(w);
@@ -816,6 +817,14 @@ class Parser {
   /** Token `i` is the first on its line. */
   private startsLine(i: number): boolean {
     return i === 0 || this.toks[i - 1]!.line < this.toks[i]!.line;
+  }
+
+  /** At a value or list boundary, `expect` can still be a board width or a
+   * keep target. Only a prefix starts another statement there. */
+  private startsStatement(word: string): boolean {
+    return word === "expect"
+      ? this.peek(1).type === "ident" && this.isKeyword("reason", 2) && this.peek(3).type === "string"
+      : this.statementStarts.has(word);
   }
 
   private isStatementKeyword(t: Token): boolean {
@@ -2500,7 +2509,7 @@ class Parser {
   /** Whether the next token can be one more target of a keep's list (see {@link parseKeep}). */
   private keepRefFollows(): boolean {
     const t = this.peek();
-    if (t.type !== "ident" || isKeepGrade(t.value) || this.statementStarts.has(t.value)) return false;
+    if (t.type !== "ident" || isKeepGrade(t.value) || this.startsStatement(t.value)) return false;
     if (this.isTrailer(this.peek(1)) || this.atSheetText() || this.atDatum()) return false;
     // `show route` alone can be two targets. Only a real route kind completes the setting.
     if (
@@ -2585,7 +2594,7 @@ class Parser {
         return { t: "axis", label: l.value, span: { start: t.start, end: l.end } };
       }
     }
-    if (t.type !== "ident" || this.statementStarts.has(t.value) || isKeepGrade(t.value)) {
+    if (t.type !== "ident" || this.startsStatement(t.value) || isKeepGrade(t.value)) {
       this.fail(
         `Expected a keep target (a room datum such as \`a.left\`, \`axis <label>\`, or an authored id) but found ${describe(t)}`,
         t,
