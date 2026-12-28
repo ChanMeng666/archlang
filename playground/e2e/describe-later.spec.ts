@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import {
+  downloadFromShare,
   gotoEdit,
   JOINT_ON_BOTH,
   openMore,
@@ -18,6 +19,13 @@ import {
 } from "./fixtures.js";
 
 const CHUNK = /\/assets\/describe-[\w-]+\.js(?:\?.*)?$/;
+
+const SITE_CHUNK = /\/assets\/site-keeps-core-[\w-]+\.js(?:\?.*)?$/;
+const SURVEY = SIMPLE_PLAN.replace("grid 100", "site { terrain { tri (0,0,0) (16000,0,0) (0,16000,0) } }");
+const LOT = SIMPLE_PLAN.replace(
+  "grid 100",
+  "site { boundary (-500,-500) (8000,-500) (8000,6000) (-500,6000) }\n  keep site coverage max 90%",
+);
 
 /** Hold the describe chunk until `release()`. */
 async function hold(page: Page): Promise<() => void> {
@@ -336,6 +344,55 @@ test.describe("the first drawing does not wait for describe()", () => {
   });
 });
 
+test("a provisional survey blocks every drawing export until checked", async ({ page }) => {
+  const downloads: string[] = [];
+  page.on("download", (d) => downloads.push(d.suggestedFilename()));
+  await page.route(SITE_CHUNK, (route) => route.abort());
+  await page.goto(`/${await shareHash(SURVEY)}`);
+  await waitForPlan(page);
+  await expect(page.locator(".pz-stage svg")).toContainText("Main");
+  await expect(page.locator("#statusText")).toContainText("Terrain checks did not load");
+  // Each press must bring back a dismissed warning synchronously, before any writer or clipboard work.
+  const blocked = await page
+    .locator("#share :is([data-download], #copySvg, #copyPng, #imageToShare)")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => {
+        document.getElementById("statusDismiss")!.click();
+        (button as HTMLButtonElement).click();
+        return [button.getAttribute("data-download") ?? button.id, document.getElementById("statusText")!.textContent];
+      }),
+    );
+  expect(blocked.map(([name]) => name).sort()).toEqual([
+    "copyPng",
+    "copySvg",
+    "dxf",
+    "glb",
+    "imageToShare",
+    "pdf",
+    "png",
+    "svg",
+    "txt",
+  ]);
+  for (const [name, message] of blocked)
+    expect(message, name!).toContain("Export blocked. Terrain checks did not load");
+  expect(downloads).toEqual([]);
+  await page.unroute(SITE_CHUNK);
+  await page.reload();
+  await waitForPlan(page);
+  await expect(page.locator("#statusText")).not.toContainText("Terrain checks did not load");
+  expect((await downloadFromShare(page, "svg")).suggestedFilename()).toMatch(/\.svg$/);
+});
+
+test("a missing site reader blocks an advisory keep even when the facts arrive", async ({ page }) => {
+  await page.route(SITE_CHUNK, (route) => route.abort());
+  await page.goto(`/${await shareHash(LOT)}`);
+  await waitForPlan(page);
+  await expect(page.locator("#facts")).toContainText("1 room");
+  await expect(page.locator("#statusText")).toContainText("Site keeps were not checked");
+  await page.locator('#share [data-download="glb"]').evaluate((button: HTMLButtonElement) => button.click());
+  await expect(page.locator("#statusText")).toContainText("Export blocked. Site keeps were not checked");
+});
+
 /** More's a11y switch loads the spoken `<desc>` with the describe chunk (RM9.510). */
 test.describe("an accessible drawing asked for before describe() is in", () => {
   const desc = (page: Page) => page.locator(".pz-stage svg desc");
@@ -408,6 +465,22 @@ test.describe("an accessible drawing asked for before describe() is in", () => {
     await expect(page.locator("#facts")).toContainText("1 room ·");
     expect(asked).toBeGreaterThan(2);
     expect(await copied(page)).toMatch(/<desc[^>]*>[^<]*1-room/);
+  });
+
+  test("a failed caption keeps the survey warning visible and spoken", async ({ page }) => {
+    await page.route(SITE_CHUNK, (route) => route.abort());
+    await refusing(page, () => true);
+    await page.goto(`/${await shareHash(SURVEY)}`);
+    await waitForPlan(page);
+    await speak(page);
+    await expect(desc(page)).toHaveCount(1, { timeout: 15_000 });
+    await waitForPlan(page);
+    await expect(desc(page)).toBeEmpty();
+    await expect(says(page)).toBeVisible();
+    for (const notice of [says(page), page.locator("#statusLive")]) {
+      await expect(notice).toContainText("The description did not load");
+      await expect(notice).toContainText("Terrain checks did not load");
+    }
   });
 
   test("it never loads: the drawing is there, and the page says it has no description", async ({ page }) => {

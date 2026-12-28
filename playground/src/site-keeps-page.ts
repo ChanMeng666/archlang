@@ -5,6 +5,9 @@
  * path, so it imports nothing the worker does: site-keeps.ts says why.
  */
 
+import type { SceneSummary } from "archlang";
+import type { CompileResult } from "./compile-worker.js";
+
 /**
  * Whether `source` may hold a site keep: the words `keep` and `site`, anywhere. Every such
  * statement has both (the first may have a number written against it), whatever stands between them (a comment and a line break may), and neither
@@ -18,6 +21,18 @@ export const writesSiteKeep = (source: string): boolean => /(?:\b|\d)keep\b/.tes
 const writesTerrain = (source: string): boolean => /(?:\b|\d)terrain\b/.test(source);
 
 export const TERRAIN_NOT_CHECKED = "Terrain checks did not load. Reload the page to try again.";
+
+export type SiteChecks = Pick<CompileResult, "terrainUnchecked" | "siteKeepsUnchecked">;
+
+/** The warning belongs to the drawing, even if the reader has since loaded on the page.
+ * Until the facts arrive, treat a site keep in a conditional as potentially active. */
+export function siteNotice(checks: SiteChecks, facts: SceneSummary | null, failed = false): string | undefined {
+  const lot = checks.siteKeepsUnchecked && (!facts?.ok || facts.keeps?.some((k) => k.unknown?.includes("not-loaded")));
+  if (!lot && !checks.terrainUnchecked) return undefined;
+  const description = failed ? "The description did not load. " : "";
+  const keep = lot ? "Site keeps were not checked. " : "";
+  return description + keep + (checks.terrainUnchecked ? TERRAIN_NOT_CHECKED : "Reload the page to try again.");
+}
 
 let url: string | undefined;
 let loading: Promise<string> | undefined;

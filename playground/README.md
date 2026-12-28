@@ -83,7 +83,9 @@ consumes the built core (`../dist/index.js`). Deployed at
 - **Export (Share ▾):** **copy** SVG/PNG to the clipboard, or **download** SVG / PNG / PDF / DXF /
   TXT / GLB. Exports strip the `data-span` annotations, so downloaded files stay clean. **Image to
   share** previews a PNG with one "Drawn with ArchLang" line added under the drawing, which the
-  user can turn off before saving; no other export carries a credit (RM-D201).
+  user can turn off before saving. No other export carries a credit (RM-D201). If terrain or
+  `keep site` checks fail to load, the drawing stays visible but these exports are blocked.
+  Reload the page to retry the checks.
 - **Layout:** draggable resizable split, Default plus five named render themes, every lint profile `LINT_PROFILES` lists (`src/lint/ruleset.ts`); responsive —
   at ≤900px view mode is the drawing full screen, and edit mode shows one of
   **Code / Plan / 3D / Facts / Checks** at a time under a sticky switcher, its one view control

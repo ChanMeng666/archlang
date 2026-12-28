@@ -2241,6 +2241,11 @@ test.describe("startup chunks", () => {
     expect(viewDynamic, "the view path imports the site keeps' reader dynamically").toContain(siteKeeps);
     expect(firstUsePath, "the site keeps' reader is not on the first use's path").not.toContain(siteKeeps);
     expect(booted, "the site keeps' reader is loaded by no boot import").not.toContain(siteKeeps);
+    // On a plan with a survey or site keep, these extra files also precede its first drawing.
+    for (const file of reach([siteKeeps])) {
+      const text = readFileSync(join(DIST, file), "utf8");
+      for (const marker of LAZY.editor) expect(text, `${file} carries editor code`).not.toContain(marker);
+    }
     // Every chunk the worker runs, whether it imports it by name or by URL, reaches none of the view
     // path's: one that does needs a document, the worker fails and the page compiles in its place.
     for (const chunk of [compiler, describes, lintChunk, siteKeeps])

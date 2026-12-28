@@ -54,7 +54,7 @@ import { isNarrow, mountMobileViews, VIEW_TAB } from "./mobile-views.js";
 import { LINK_TOO_LARGE_NOTICE, readHash } from "./share.js";
 import { has3dFlag, hasEditFlag, set3dFlag, setEditFlag, updateHash } from "./share-write.js";
 import { createSharedNotice, shouldShowSharedNotice } from "./shared-notice.js";
-import { siteKeepsUrlFor, TERRAIN_NOT_CHECKED } from "./site-keeps-page.js";
+import { type SiteChecks, siteKeepsUrlFor, siteNotice } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
@@ -356,7 +356,7 @@ let lastSvg = "";
  * The request of the last good render and the storey it drew: a DXF or TXT download compiles the
  * Scene of that drawing on demand (`sceneFor`), the one output no render sends from the worker.
  */
-let lastGood: { req: CompileRequest; level: number | null } | null = null;
+let lastGood: { req: CompileRequest; level: number | null; siteChecks: SiteChecks; siteWarning?: string } | null = null;
 /** The plan and storey reported by the facts line. */
 let factsOf: { source: string; level: number | null; all: boolean } | undefined;
 /** describe() of the storey on screen, at the last good compile (the room facts card reads it). */
@@ -970,14 +970,19 @@ function factsLanded(seq: number, facts: PlanFacts | null) {
   else onScreen = undefined; // asked for again, it compiles again
   updateAnalysis();
   if (!lastGood || lastGood.req.seq !== seq) return;
-  if (lastGood.req.accessible) {
-    if (facts) {
-      onScreen = undefined; // the drawing on screen is not what its request asked for
-      void render(analysis.source); // with the walks, the rooms' facts and the knobs' figures
-      return;
-    }
-    setStatus("err", "The description did not load, so the drawing and its exports are without it. Reload the page");
+  if (lastGood.req.accessible && facts) {
+    onScreen = undefined; // the drawing on screen is not what its request asked for
+    void render(analysis.source); // with the walks, the rooms' facts and the knobs' figures
+    return;
   }
+  if (lastGood.siteWarning) {
+    // A conditional site keep may have been skipped. Only the same drawing's facts can clear it.
+    lastGood.siteWarning = siteNotice(lastGood.siteChecks, facts?.whole ?? null, !facts);
+    if (!facts) statusDismissed = false; // a new failure, even if the first notice was dismissed
+    if (lastGood.siteWarning) setStatus("err", lastGood.siteWarning);
+    else setStatus("ok", "ready");
+  } else if (!facts && lastGood.req.accessible)
+    setStatus("err", "The description did not load, so the drawing and its exports are without it. Reload the page");
   knobsPanel.facts(analysis.source, facts?.whole);
   if (!facts && lastGood.req.paths)
     flash("Paths did not load. The drawing is shown without it. Reload the page to try again");
@@ -1301,8 +1306,9 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // Something it depends on changed on the way (the Checks tab left): it lands as things are now, so
   // it is not what the request, asked again, would show.
   const asAsked = key === renderKey(source, knobMoving);
-  onScreen =
-    knobMoving || unread.length > 0 || result.terrainUnchecked || !asAsked ? undefined : { key, seq: req.seq, ok };
+  const siteChecks = { terrainUnchecked: result.terrainUnchecked, siteKeepsUnchecked: result.siteKeepsUnchecked };
+  const siteWarning = siteNotice(siteChecks, result.whole);
+  onScreen = knobMoving || unread.length > 0 || siteWarning || !asAsked ? undefined : { key, seq: req.seq, ok };
   // In the order they were made, so what each does next happens in that order too.
   while (renderWaiters.length > 0 && renderWaiters[0]!.seq <= req.seq)
     renderWaiters.shift()!.resolve({ ok, seq: req.seq });
@@ -1375,9 +1381,9 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     return false; // keep last good preview
   }
   delete root.dataset.stale;
-  // A good drawing needs no notice unless its caption is still to come or Paths has no walk.
+  // Missing checks take precedence over a pending caption or an empty Paths overlay.
   const reason = result.paths && core?.emptyPathsReason(lastSummary);
-  if (result.terrainUnchecked) setStatus("err", TERRAIN_NOT_CHECKED);
+  if (siteWarning) setStatus("err", siteWarning);
   else if (req.accessible && !result.whole) setStatus("busy", "The drawing's description is still loading…");
   else if (reason) setStatus("paths", reason);
   else setStatus("ok", okStatus(diagnostics.filter((d) => d.severity === "warning").length));
@@ -1416,7 +1422,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   framing = refit && result.onPaper ? { seq: req.seq, source } : undefined;
   if (checksOn) checks?.shown();
   lastSvg = pageSvg;
-  lastGood = { req, level: activeLevel };
+  lastGood = { req, level: activeLevel, siteChecks, siteWarning };
   // The knobs read the parse's top-level statements and grid, which is all `knobPlan` carries.
   // The facts of the one-storey plan built into the page are there already.
   const builtIn = planData?.source === source && !planData.pages ? planData.summary : undefined;
@@ -1983,7 +1989,12 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     getSource: currentSource,
     loadSource,
     flash,
-    getCleanSvg: cleanSvg,
+    // A later reader load cannot certify a drawing already made without the checks.
+    getCleanSvg: () => {
+      if (!lastGood?.siteWarning) return cleanSvg();
+      flash(`Export blocked. ${lastGood.siteWarning}`);
+      return undefined;
+    },
     // The Scene of the drawing on screen, compiled on the page on demand (a DXF or TXT download):
     // the one compile output a render does not send from the worker.
     getScene: () => (lastGood && jobs ? jobs.sceneFor(lastGood.req, lastGood.level) : null),

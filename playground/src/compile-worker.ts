@@ -283,6 +283,18 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
   siteKeepsUnread?: true;
   /** The drawing is provisional until its survey has been checked. */
   terrainUnchecked?: true;
+  /** A site keep was written but its reader was absent. The facts can rule out an inactive branch. */
+  siteKeepsUnchecked?: true;
+}
+
+/** Only inspect a parsed lot when the reader is missing. A loop body is read once,
+ * irrespective of its iteration count. A component cannot declare a site keep. */
+function hasSiteKeep(body: Statement[]): boolean {
+  return body.some((s) => {
+    if (s.kind === "keep") return s.form.startsWith("site-");
+    if (s.kind === "if") return hasSiteKeep(s.then) || (s.else !== undefined && hasSiteKeep(s.else));
+    return "body" in s && hasSiteKeep(s.body);
+  });
 }
 
 /**
@@ -445,6 +457,8 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   if (ok && scene && ast?.imports.length) result.localSpans = localSpans(req.source, ast, scene, pages);
   if (!whole && !site) result.siteKeepsUnread = true;
   if (terrainUnchecked(ast, site)) result.terrainUnchecked = true;
+  if (ok && !site && ast && (ast.site ?? ast.siteWithoutStreet)?.boundary && hasSiteKeep(ast.body))
+    result.siteKeepsUnchecked = true;
   // After lint, which reads the Scene the first compile drew.
   if (ok && req.paths && describes) result.paths = drawPaths(req, describes, site);
   // The render's options change no diagnostic but a theme's (a theme's line weight is named in

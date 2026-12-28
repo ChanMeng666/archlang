@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The playground blocks drawing exports when terrain or site checks could not load. If the drawing description also fails to load, the page shows both warnings (RM9.663).
+
 ## [1.81.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
