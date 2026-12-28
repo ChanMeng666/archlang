@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `archlang3d roof-plan` clips wall tops at upper slabs, taller walls and roofs, and places
+  the wall level on a visible edge. A passage without a lintel exposes the ridge, while a
+  high window sill can still hide it. A gap in a parapet no longer implies a missing roof
+  when the roof reaches the inside face.
+- A chimney opening in the roof now clips the ridge, verge and roof window lines, including
+  where the house wall closes the flue. A higher coincident eave hides the lower level
+  even when the lower eave consists of two collinear edges (RM9.669).
+
 ## [0.19.0] - 2026-12-27
 
 ### Changed

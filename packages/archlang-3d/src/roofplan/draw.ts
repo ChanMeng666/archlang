@@ -375,6 +375,9 @@ function drawSheet(
   };
   const notes: Words[] = [];
 
+  for (const wall of rp.unresolved ?? [])
+    assume("roof-plan-wall-cut-unresolved", `wall(L${wall.level})`, { kept: "whole wall" }, wall.id);
+
   // ±0 (§ 4.4, § 6).
   const datum = scene.levels.find((l) => l.elevation === zero);
   if (datum && (datum.name !== undefined || scene.levels.length > 1)) {

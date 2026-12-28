@@ -1,5 +1,7 @@
 /** RM9.669. Measurements in mm from the authored centrelines, independent of the mesh. */
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { RoofCuts } from "../src/mesh/roof.js";
 import { adaptPlan, drawView } from "../src/index.js";
 import { type RoofPlan, roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
 
@@ -169,17 +171,16 @@ describe("visible roof lines and their levels (RM9.669)", () => {
     ]);
   });
 
-  it("keeps a lower parapet exposed by one millimetre or an opening upstairs", () => {
+  it("keeps a 1 mm exposure but hides the lower wall under the slab across an opening upstairs", () => {
     expect(tops(plan(parapets(51)))).toEqual([
       ["low", 2800],
       ["high", 6300],
     ]);
     expect(tops(plan(parapets(50)))).toEqual([["high", 6300]]);
     const gap = parapets(0).replace("roof polygon", "opening id=gap on high at 4000 width 1000\nroof polygon");
-    expect(tops(plan(gap))).toEqual([
-      ["low", 2800],
-      ["high", 6300],
-    ]);
+    // The opening leaves the slab at 3000..3200 over the 2800 top.
+    expect(tops(plan(gap))).toEqual([["high", 6300]]);
+    expect(plan(gap).wallTops.some((line) => line.wall.id === "low")).toBe(false);
   });
 
   it("gives a level only to the exposed part of each eave", () => {
@@ -211,6 +212,174 @@ describe("visible roof lines and their levels (RM9.669)", () => {
     expect(eaves(plan(south))).toEqual([5200]);
     const apart = sheds(0).replaceAll(",1200)", ",-1200)").replace("rise down pitch 10", "rise up pitch 10");
     expect(eaves(plan(apart))).toEqual([3000, 5200]);
+  });
+
+  it("keeps a high window sill below a cut that has no lintel", () => {
+    const screen = (sill: number) =>
+      plan(`${gable}
+      ${partition(5200)}
+      window id=w on screen at 2000 width 1200 sill ${sill} head 5200`);
+    // Ridge z = 3000 + 2600 tan(30°) = 4501.111. Sill spans x = 4000 ± 100.
+    const high = screen(4700);
+    expect(ridge(high)).toEqual([
+      [-400, 3900],
+      [4100, 8400],
+    ]);
+    expect(tops(high)).toContainEqual(["screen", 4700]);
+    expect(
+      high.wallTops
+        .filter((l) => l.z === 4_700_000)
+        .map((l) => l.a[0])
+        .sort(),
+    ).toEqual([3_900_000, 4_100_000]);
+    expect(ridge(screen(4501))).toEqual(whole);
+    expect(ridge(screen(4502))).toEqual([
+      [-400, 3900],
+      [4100, 8400],
+    ]);
+  });
+
+  it("a landing door starting upstairs leaves the entire lower wall", () => {
+    const scene = sceneOf(passage());
+    const door = scene.levels[0]?.openings[0];
+    if (!door) throw new Error("missing passage");
+    door.kind = "door";
+    door.on = { stair: "flight", landing: 1, from: 1 };
+    const rp = roofPlan(scene);
+    if (!("lines" in rp)) throw new Error("missing roof");
+    expect(ridge(rp)).toEqual([
+      [-400, 3900],
+      [4100, 8400],
+    ]);
+    expect(rp.wallTops).toHaveLength(4);
+  });
+
+  it("clips a house stack against its full outside, including the shared side", () => {
+    const ch =
+      "wall id=ch partition thickness 120 height 6000 { (8000,2200) (8600,2200) (8600,2800) (8000,2800) close }";
+    // Outside x = 8000 - 60 to 8600 + 60. Verge at x = 8400 loses y = 2140..2860.
+    for (const body of [`${gable}\n${ch}`, `${ch}\n${gable}`]) {
+      const rp = plan(body);
+      expect(ridge(rp)).toEqual([[-400, 7940]]);
+      const ends = rp.lines
+        .filter((l) => l.a[0] === 8_400_000 && l.b[0] === 8_400_000)
+        .flatMap((l) => [l.a[1] / 1000, l.b[1] / 1000])
+        .sort((a, b) => a - b);
+      expect(ends).toEqual([-400, 2140, 2860, 5400]);
+    }
+    const mirror = plan(`${gable}\n${ch}`.replaceAll(/\((\d+),/g, "(-$1,"));
+    expect(ridge(mirror)).toEqual([[-7940, 400]]);
+    const turn = plan(`${gable}\n${ch}`.replaceAll(/\((\d+),(\d+)\)/g, "(-$2,$1)").replace("ridge x", "ridge y"));
+    const line = turn.lines.filter((l) => l.kind === "ridge");
+    expect(line.flatMap((l) => [l.a[1], l.b[1]]).sort((a, b) => a - b)).toEqual([-400_000, 7_940_000]);
+  });
+
+  it("uses the same roof opening for a window inside the flue", () => {
+    // x = 3900..4100, y = 2300 ± 50 cos(30°), entirely in the 700 mm bore.
+    const rp = plan(`${stack(0)}
+      roof_window id=light at (4000,2300) width 200 length 100 roof roof_1`);
+    expect(rp.windows).toEqual([]);
+    expect(rp.panes).toEqual([]);
+    expect(rp.hiddenWindows.map((w) => w.id)).toEqual(["light"]);
+  });
+
+  it("uses the whole roof opening when a slab stops only part of the chimney", () => {
+    // The upper slab begins at x = 4100 - 100. Its bottom at 4500 is
+    // 1.111 mm below the ridge. Only the exposed west half reaches 8500.
+    const rp = plan(`level 0 height 4700 { ${stack(0, 8500)} }
+      level 1 height 3000 { wall exterior thickness 200 { ${shell.replaceAll("(0,", "(4100,")} } }`);
+    expect(ridge(rp)).toEqual([
+      [-400, 3550],
+      [4450, 8400],
+    ]);
+    expect(tops(rp)).toEqual([["stack", 8500]]);
+    expect(rp.wallTops.every((l) => l.z === 8_500_000 && Math.max(l.a[0], l.b[0]) <= 4_000_000)).toBe(true);
+  });
+
+  it.each([51, 650])("clips the lower parapet to the exposed west strip at a %i mm setback", (dx) => {
+    const rp = plan(parapets(dx));
+    // The slab starts at dx - 150. At dx=51 only 1 mm of the outer face returns.
+    const low = rp.wallTops.filter((l) => l.wall.id === "low");
+    const limit = (dx - 150) * 1000;
+    expect(low.length).toBe(dx === 51 ? 3 : 6);
+    expect(Math.max(...low.flatMap((l) => [l.a[0], l.b[0]]))).toBe(limit);
+    expect(rp.marks.find((m) => m.wall?.id === "low")?.at).toEqual([-100_000, 2_500_000]);
+  });
+
+  it("clips a visible top against a wall on its storey and a roof together", () => {
+    // The upper wall spans y=2500..3700 and the plane y=3500..5000.
+    // Only y=500..2500 of the screen remains. Its long edge midpoint is at y=1500.
+    const a = sceneOf(`${partition(5200)}
+      roof polygon (0,3500) (8000,3500) (8000,5000) (0,5000) rise down pitch 10 eaves 5600`);
+    const other = sceneOf(`${gable}
+      wall id=higher partition thickness 1200 height 6000 { (3000,3100) (5000,3100) }`);
+    const high = other.levels[0]?.walls.find((w) => w.id === "higher");
+    if (!a.levels[0] || !high) throw new Error("missing walls");
+    a.levels[0].walls.push(high);
+    const rp = roofPlan(a);
+    if (!("lines" in rp)) throw new Error("missing roof");
+    const low = rp.wallTops.filter((l) => l.wall.id === "screen");
+    expect(low).toHaveLength(3);
+    expect(Math.max(...low.flatMap((l) => [l.a[1], l.b[1]]))).toBe(2_500_000);
+    expect(rp.marks.find((m) => m.wall?.id === "screen")?.at).toEqual([3_900_000, 1_500_000]);
+  });
+
+  it("keeps the inside roof coverage of a parapet across an open passage", () => {
+    const original = readFileSync(new URL("./fixtures/roofs/parapet.arch", import.meta.url), "utf8");
+    const body = original.replace("  roof polygon", "  opening id=gap on shell at 4000 width 1000\n  roof polygon");
+    const result = adaptPlan(body);
+    if (!result.ok) throw new Error(result.refusal.message);
+    const rp = roofPlan(result.scene);
+    if (!("lines" in rp)) throw new Error("missing roof");
+    expect(rp.noRoofWritten).toBe(false);
+    expect(rp.wallFaces).toEqual([{ a: [3_500_000, -100_000], b: [4_500_000, -100_000], under: true }]);
+    // Moving the roof 1 mm off the inner face really does leave a strip open.
+    const away = adaptPlan(body.replace("(100,100) (7900,100)", "(100,101) (7900,101)"));
+    if (!away.ok) throw new Error(away.refusal.message);
+    expect(roofPlan(away.scene)).toMatchObject({ noRoofWritten: true });
+  });
+
+  it("keeps only the high level over an eave made of two collinear edges", () => {
+    const body = sheds(0)
+      .replace("polygon (0,0) (8000,0)", "polygon (0,0) (4000,0) (8000,0)")
+      .replace("rise down pitch 30", "edges eave eave verge verge verge pitch 30");
+    expect(eaves(plan(body))).toEqual([5200]);
+    expect(eaves(plan(body.replace("(-500,0) (8500,0)", "(-500,200) (8500,200)")))).toEqual([3000, 5200]);
+  });
+
+  const mixed = `${passage()}
+    opening id=lintel on screen at 500 width 400 head 2400`;
+
+  it("keeps and records an unresolvable wall without losing the sheet", () => {
+    const fault = vi.spyOn(RoofCuts.prototype, "split").mockReturnValue(null);
+    try {
+      const rp = plan(mixed);
+      expect(ridge(rp)).toEqual([
+        [-400, 3900],
+        [4100, 8400],
+      ]);
+      expect(rp.wallTops).toHaveLength(4);
+      const sheet = drawView(source(mixed), { kind: "roof-plan" });
+      if (!sheet.ok) throw new Error(sheet.refusal.message);
+      expect(sheet.assumptions).toContainEqual(
+        expect.objectContaining({ rule: "roof-plan-wall-cut-unresolved", id: "screen" }),
+      );
+    } finally {
+      fault.mockRestore();
+    }
+  });
+
+  it("refuses an exhausted wall cut budget", () => {
+    const fault = vi.spyOn(RoofCuts.prototype, "split").mockImplementation(function (this: RoofCuts) {
+      this.charge(this.left + 1);
+      return null;
+    });
+    try {
+      const sheet = drawView(source(mixed), { kind: "roof-plan" });
+      expect(sheet).toMatchObject({ ok: false, refusal: { code: "E3D_VIEW_TOO_LARGE" } });
+    } finally {
+      fault.mockRestore();
+    }
   });
 
   it("reserves the visibility work before drawing", () => {
