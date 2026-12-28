@@ -9,11 +9,13 @@
  *   centered`, and of `in <room>` on an `against wall` piece with no `side` (the side is
  *   inferred from it); `swing into <room>`; a pairwise wall's rooms; `dim radius|diameter`'s
  *   element; every room whose datum (`r.top|bottom|left|right|cx|cy`, or a compass alias) one
- *   of its expressions or `from <room>.<edge>` reads; and an AUTHORED host or backing wall
- *   (an opening's host, an `against wall` piece's wall, the ring a `roof … overhang` follows).
+ *   of its expressions or `from <room>.<edge>` reads; and every AUTHORED host or backing wall
+ *   (an opening's host, an `against wall` piece's wall, the walls a `roof overhang` follows).
  * - `axes`: the positioning-axis labels it is placed at (`at axis <label>`, ADR 0028 §5, or `axis.3`),
  *   sorted. Always present, empty when it reads none, like `on` and `params`.
- * - `hostWallId`: the wall it is hosted on or backed onto, authored or derived.
+ * - `hostWallId`: a single host or backing wall, authored or derived, including `wall (ring)`.
+ * - `hostWallIds`: only on a `roof overhang` listing two or more walls. It replaces `hostWallId`
+ *   and keeps the resolved ids in traversal order, while `on` sorts them.
  * - `params`: the bound names its expressions read (a `let`, a module `let`, a component or
  *   function parameter, a `for` variable), and the user functions it calls. Direct reads
  *   only: a `let` that reads another `let` is not followed (shadowing and reassignment make a
@@ -38,9 +40,9 @@
  * is worked out once per statement or per run, and each copy a row takes is charged to a step meter
  * of the fact's own BEFORE it is made, one step per character JSON prints of it (its quotes and
  * comma included). The storeys of a plan share one `MAX_EVAL_STEPS`. A row whose lists do not fit
- * in what is left keeps what identifies it, and its `hostWallId` when that still fits (a roof's always,
- * which the 3D preview reads; card RM9.513), has empty lists and says
- * `omitted: "budget"`, and so does the storey's fact; a later, shorter row may still fit. Rows are
+ * in what is left keeps what identifies it and empties `on`, `params` and `axes`. A roof always keeps
+ * its `hostWallId` or full `hostWallIds` for the 3D preview. Other rows keep `hostWallId` if it fits.
+ * The row and the storey's fact say `omitted: "budget"`. A later, shorter row may still fit. Rows are
  * charged in resolve order, the elements before the derived walls, and the keeps' `constrains`
  * (`keep-facts.ts`) after every storey's rows. A row's contacts are charged with it.
  *
@@ -430,7 +432,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
     // A plugin's element (AF27) is what its `reads` declares: its resolved shape is its own, so
     // neither its host nor its contacts are read off it as a built-in's would be.
     const core = !index.plugin(e.kind);
-    // The wall it is hosted on or backed onto: always `hostWallId`; in `on` only when authored.
+    // Report a single host or the complete ordered roof list. Only authored walls go in `on`.
     const hostWallIds = core && e.kind === "roof" ? (e as RRoof)._wallRing?.ids : undefined;
     let hostWallId: string | undefined;
     if (core) {

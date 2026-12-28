@@ -10,6 +10,7 @@ import {
   lint,
   makeVirtualWorld,
   planToJson,
+  registerElement,
   rename,
   resolvePlan,
   roofValleys,
@@ -25,6 +26,7 @@ import { wingEnds } from "../src/analyze/roof-valleys.js";
 import { dependsFacts, indexStatements, listSteps } from "../src/analyze/depends.js";
 import { provenanceFacts, indexProvenance } from "../src/analyze/placement-written.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { wall } from "../src/elements/wall.js";
 import { offsetSupport } from "../src/elements/roof.js";
 
 const digest = (s: string) => allStoreysDigestWithDiagnostics({ compile, describe, lint }, s);
@@ -246,7 +248,10 @@ it("keeps the last host in analysis, placement, editing and loss reporting", () 
   expect(dep.on).toEqual([...ids].sort());
   expect(dep.hostWallIds).toEqual(ids);
   expect(dep.hostWallId).toBeUndefined();
-  expect(facts.provenance!.elements.find((e) => e.kind === "roof")?.to).toEqual(ids);
+  const placement = facts.provenance!.elements.find((e) => e.kind === "roof")!;
+  expect(placement.to).toEqual(ids);
+  expect(placement.hostWallIds).toEqual(ids);
+  expect(placement.hostWallId).toBeUndefined();
   expect(
     impact(s, s.replace("ww exterior thickness 400", "ww exterior thickness 430")).changed.find(
       (e) => e.kind === "roof",
@@ -270,6 +275,35 @@ it("offers only wall ids at the scalar selector and throughout a wrapped roof li
     const s = plan(`${mixed} roof overhang 400 ${tail}`);
     expect(completion(s, s.lastIndexOf("\n")).map((o) => o.label)).toEqual(ids);
   }
+});
+
+it("keeps a parenthesised singleton in the single host field of both reports", () => {
+  const s = source("", single).replace(select, "wall (ring)");
+  const facts = describe(s, { facts: ["depends", "provenance"] });
+  expect(facts.ok).toBe(true);
+  for (const rows of [facts.depends!.elements, facts.provenance!.elements]) {
+    const host = rows.find((e) => e.kind === "roof")!;
+    expect(host.hostWallId).toBe("ring");
+    expect(host.hostWallIds).toBeUndefined();
+  }
+});
+
+it("reports the refused last wall once and still reports an unrelated missing host", () => {
+  const plugin = registerElement({
+    ...wall,
+    resolve(node, ctx) {
+      const result = wall.resolve(node, ctx);
+      if (ctx.id === "ww") Reflect.deleteProperty(result, "points");
+      return result;
+    },
+  });
+  const errors = (s: string) => compile(s, { plugins: [plugin] }).diagnostics.filter((d) => d.severity === "error");
+  const s = source("");
+  expect(code(s)).toEqual([]);
+  expect(errors(s).map((d) => d.code)).toEqual(["E_PLUGIN_SHAPE"]);
+  const unrelated = errors(s.replace("ws,ww)", "ws,ghost)"));
+  expect(unrelated.map((d) => d.code)).toEqual(["E_PLUGIN_SHAPE", "E_ROOF_WALL"]);
+  expect(unrelated[1]!.message).toContain('Wall "ghost"');
 });
 
 it("reserves every host before optional dependency and placement detail", () => {
