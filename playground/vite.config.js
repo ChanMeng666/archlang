@@ -65,15 +65,16 @@ const FIRST_USE_FILES = firstUseFiles(
 const FIX_TEXT_DOOR = resolve(__dirname, "src/fix-text.ts").replace(/\\/g, "/");
 const isFixText = (id) =>
   id === FIX_TEXT_DOOR || (id.startsWith(CORE_DIST) && FIRST_USE_FILES.has(id.slice(CORE_DIST.length)));
-// What measures a plan's `keep site …` (src/site-keeps-path.ts, ADR 0038) and the playground's door
-// to it (src/site-keeps-core.ts), in one `site-keeps-core` chunk: no compile or describe carries the
-// reader, so the page loads this chunk with the first source that writes such a keep, and the
+// Walk the site reader back to the compiler and keep measures. Stopping at describe instead
+// would let it take the shared geometry helpers and make every survey wait for all of describe.
+// Group the intersection first, leaving the reader and its door together in site-keeps-core.
+// The page loads this chunk with the first source that writes a site keep or terrain, and the
 // compile worker imports it by its own URL (`SITE_KEEPS_URL`), as it does `lint`. The door must be
 // the chunk's own module for that URL. `lint` hands the reader in itself, so its chunk imports this one.
 const SITE_KEEPS_FILES = siteKeepsFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
-  new Set([...CORE_FILES, ...KEEP_MEASURES_FILES, ...DESCRIBE_FILES, ...FIRST_USE_FILES]),
+  new Set([...CORE_FILES, ...KEEP_MEASURES_FILES]),
 );
 const SITE_KEEPS_DOOR = resolve(__dirname, "src/site-keeps-core.ts").replace(/\\/g, "/");
 const isSiteKeeps = (id) =>
@@ -239,6 +240,14 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    modulePreload: {
+      // Both pages already have the compiler and its runtime when they request the site reader.
+      // Keep the parallel preload of the shared geometry, without listing the compiler twice.
+      resolveDependencies: (file, deps) =>
+        file.startsWith("assets/site-keeps-core-")
+          ? deps.filter((dep) => !/^assets\/(compiler|rolldown-runtime)-/.test(dep))
+          : deps,
+    },
     rolldownOptions: {
       // Two pages: the full playground (index.html) and the chrome-less embed
       // renderer (embed.html) that third-party pages iframe in.
@@ -281,6 +290,14 @@ export default defineConfig({
             { name: "pdfkit", test: (id) => PDF_MODULES.test(id) },
             { name: "compiler", test: (id) => isCompiler(id.replace(/\\/g, "/")) },
             { name: "keep-measures", test: (id) => isKeepMeasures(id.replace(/\\/g, "/")) },
+            // Neither lazy entry should fetch the other just to use their common helpers.
+            {
+              name: "site-shared",
+              test: (id) => {
+                const path = id.replaceAll("\\", "/");
+                return isSiteKeeps(path) && isDescribe(path);
+              },
+            },
             { name: "describe", test: (id) => isDescribe(id.replace(/\\/g, "/")) },
             { name: "fix-text", test: (id) => isFixText(id.replace(/\\/g, "/")) },
             { name: "site-keeps-core", test: (id) => isSiteKeeps(id.replace(/\\/g, "/")) },

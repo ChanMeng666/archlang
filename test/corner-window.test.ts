@@ -938,14 +938,18 @@ describe("an L-shaped room's corners", () => {
 describe("the refusal of a plain length on a room's edge", () => {
   it("reads as English on an edge and on a shared edge", () => {
     const edge = plan(ROOM, DERIVED, `  window id=w on a.top at 1500 width 900`);
-    expect(compile(edge).diagnostics[0]!.message).toContain("along an edge write");
+    expect(compile(edge).diagnostics[0]!.message).toBe(`Window "w"'s offset needs an end of the edge.`);
+    expect(compile(edge.replace("1500 width", "50% width")).diagnostics[0]!.message).toContain("along an edge write");
     const shared = plan(
       ROOM,
       `  room id=b right-of a size 3000x5000`,
       DERIVED,
       `  opening id=o between a and b at 1500 width 900`,
     );
-    expect(compile(shared).diagnostics[0]!.message).toContain("along a shared edge write");
+    expect(compile(shared).diagnostics[0]!.message).toBe(`Opening "o"'s offset needs an end of the shared edge.`);
+    expect(compile(shared.replace("1500 width", "50% width")).diagnostics[0]!.message).toContain(
+      "along a shared edge write",
+    );
   });
 });
 

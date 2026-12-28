@@ -2,6 +2,7 @@
  * for standing walls. A horizontal sweep integrates straight and circular edges.
  * The step meter charges boundaries, intersections and strip sorts before the work. */
 import type { Point } from "../ast.js";
+import { roundArea } from "../num-format.js";
 import { r2 } from "../describe/shared.js";
 import { tryChargeSteps } from "../expr.js";
 import { type Arc, arcPointAt } from "../geometry/arc.js";
@@ -222,12 +223,12 @@ export function roomUnion(
   }
   const gross = sweep(floors, [], tryChargeSteps);
   if (gross === undefined) return undefined;
-  const outline = r2(gross / 1_000_000);
+  const outline = roundArea(gross);
   const walls = bands();
   if (!walls || !admitNet(floors.length * walls.length)) return { outline };
   const near = walls.filter((w) => floors.some((f) => boxesMeet(w.box, f.box, 0)));
   const net = near.length ? sweep(floors, near, admitNet) : gross;
-  return net === undefined ? { outline } : { outline, net: r2(net / 1_000_000), netMm2: net };
+  return net === undefined ? { outline } : { outline, net: roundArea(net), netMm2: net };
 }
 
 /** Lazily shared across every measured room set on one storey. */

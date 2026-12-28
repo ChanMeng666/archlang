@@ -62,7 +62,7 @@ import { roomRing } from "../geometry/room-ring.js";
 import { clipToBox, edgesOf, pairReads, ringArea2, slabAreas, slabBreaks, slabReads } from "../geometry/slab-area.js";
 import { checkRoomOverlaps, CUT_SHORT } from "../ir/checks.js";
 import type { ResolvedPlan, RRoom, RVoid } from "../ir.js";
-import { r2 } from "../describe/shared.js";
+import { roundArea as m2 } from "../num-format.js";
 import { isBlockStair, isVertical, piecesOf } from "../vertical.js";
 import { joinedOf } from "./carried-roof.js";
 import { type HeadroomMeasure, isFloorMm2 } from "./headroom.js";
@@ -123,7 +123,6 @@ export interface WoflvFacts {
   totals_withheld?: "overlap" | "budget" | "rooms";
 }
 
-const m2 = (mm2: number): number => r2(mm2 / 1e6);
 const charge = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
 
 /** What the deduction test reads of a storey: each candidate's footprint pieces and what the bands leave out. */

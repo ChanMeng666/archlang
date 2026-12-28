@@ -479,3 +479,16 @@ describe("the fidelity scorecard", () => {
     expect(renderFidelityResults(rows)).toBe(renderFidelityResults(runFidelity(entries)));
   });
 });
+
+it("scores only doors of the bedroom named exterior, including its own front door", () => {
+  const source = (room: string) => `plan "D" {
+    room id=exterior at (0,0) size 3000x4000 label "Bedroom"
+    room id=b right-of exterior size 3000x4000 label "Kitchen"
+    walls from rooms exterior 200 partition 100
+    door between exterior and b at center width 1100
+    door id=front on ${room}.top at center width 900
+  }`;
+  const req: Requirement = { id: "D", kind: "door-width", concept: "bedroom", op: "at-least", mm: 1000, quote: "D" };
+  expect(checkFidelity(source("b"), [req]).checks[0]).toMatchObject({ honoured: true, measured: 1100 });
+  expect(checkFidelity(source("exterior"), [req]).checks[0]).toMatchObject({ honoured: false, measured: 900 });
+});

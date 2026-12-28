@@ -13,6 +13,7 @@
 
 import type { Point } from "../ast.js";
 import type { Span } from "../diagnostics.js";
+import type { Standing } from "../host-spot.js";
 import type { CeilingFacts } from "../datum.js";
 import type { WallEnds } from "../geometry/band.js";
 import type { DatumTable } from "../room-datums.js";
@@ -58,6 +59,13 @@ export function thawed<T extends ResolvedElement>(el: T): T {
  * `rewall` may be. A list the resolver did not hand out has none, and a caller then reads no grid.
  */
 export const gridOfWalls = new WeakMap<readonly RWall[], number>();
+
+/** Lazily read descendant openings in the frame of the group being settled.
+ * An exhausted advice budget returns undefined, never an empty wall. */
+export const instanceOpenings = new WeakMap<
+  readonly ResolvedElement[],
+  (proposed: WeakMap<ResolvedElement, Standing>) => readonly Standing[] | undefined
+>();
 
 /** What derives walls: an element's def (`ElementDef.yieldsWalls`). */
 type Deriver = { yieldsWalls?(el: ResolvedElement): readonly RWall[] } | undefined;

@@ -46,6 +46,10 @@ export interface FixProducer {
 const MA = "machine-applicable";
 const MI = "maybe-incorrect";
 const HP = "has-placeholders";
+const openingLines = {
+  [MA]: "the statement fits on one line",
+  [MI]: "the rewrite spans lines and could remove a comment",
+};
 
 export const FIX_PRODUCERS: readonly FixProducer[] = [
   {
@@ -58,8 +62,8 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
       W_OPENING_OFF_WALL: "opening-off-wall",
     },
     when: {
-      [MA]: "the statement draws one opening at a literal point and one wall is nearest",
-      [MI]: "the statement draws one opening at a literal point and two or more walls tie for nearest",
+      [MA]: "a single-line statement has a literal point with one nearest placement written as a percentage",
+      [MI]: "the statement spans lines or the fix breaks a tie or changes the nearest wall or needs a distance",
     },
   },
   {
@@ -71,19 +75,22 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
   {
     producer: "src/fix-producers.ts#doorKindClauseFix",
     stage: "compile",
-    applicability: [MA],
+    applicability: [MA, MI],
+    when: openingLines,
     codes: { E_DOOR_KIND_CLAUSE: "door-kind-clause" },
   },
   {
     producer: "src/fix-producers.ts#windowKindClauseFix",
     stage: "compile",
-    applicability: [MA],
+    applicability: [MA, MI],
+    when: openingLines,
     codes: { E_WINDOW_KIND_CLAUSE: "window-kind-clause" },
   },
   {
     producer: "src/fix-producers.ts#doorOpenRangeFix",
     stage: "compile",
-    applicability: [MA],
+    applicability: [MA, MI],
+    when: openingLines,
     codes: { E_DOOR_OPEN_RANGE: "door-open-range" },
   },
   {
@@ -188,8 +195,8 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     applicability: [MI, HP],
     codes: { E_OPENING_DATUM: "opening-datum" },
     when: {
-      [MI]: "a parallel datum edge is swapped for an edge that meets the run at an end",
-      [HP]: "the position names no datum or there is no position",
+      [MI]: "a bare offset fits from an end or a parallel datum can be replaced",
+      [HP]: "the position is missing or the offset or percentage needs a manual edit",
     },
   },
   {

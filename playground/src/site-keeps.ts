@@ -42,6 +42,9 @@ export const soon = <T>(load: Promise<T>, ms = SITE_KEEPS_WAIT_MS): Promise<T | 
     load.then(done, () => done());
   });
 
+export const RETRY_SITE_CHECKS = "Reload the page to try again.";
+export const TERRAIN_NOT_CHECKED = "Terrain checks did not load. " + RETRY_SITE_CHECKS;
+
 /** Only a parsed survey needs a warning when the site chunk failed or timed out. */
 export const terrainUnchecked = (ast: PlanNode | null | undefined, reader: SiteKeepReader | undefined): boolean =>
   !reader && !!(ast?.site ?? ast?.siteWithoutStreet)?.terrain;

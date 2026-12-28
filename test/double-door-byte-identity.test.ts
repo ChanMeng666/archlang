@@ -12,8 +12,8 @@
  *
  * The set is every plan of `examples/` and `test/fixtures/` that writes no `double` door and whose
  * payload the same PR left byte-identical: 23 of the 40 (28 examples and 12 fixtures) that write
- * none. The other 17 moved for the PR's lint rules, not for the kind, each named in
- * `archlang-lab/plans/plan-soundness/research/2026-10-26-ps211e-as-built.md`: 15 examples were edited to
+ * none. The other 17 moved for the PR's lint rules, not for the kind. See “Corpus movement” in
+ * `f32afcb66:docs/plans/plan-soundness/research/2026-10-26-ps211e-as-built.md`. Of those, 15 examples were edited to
  * clear `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP` (`garden-house` and `terrace-row` at exactly
  * 300 mm, inside the cited 305), `W_LEAF_TOO_WIDE` (`transit-hall` by becoming a `sliding` door)
  * or `W_DOORWAY_BLOCKED` read from the wall's face (PS2.54); `examples/relational.arch` was too,
@@ -491,7 +491,8 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
   ],
   [
     "examples/transit-hall.arch",
-    "e826ac6b1d75c80f8f5d1d979604da7d392be31ae705f957ce23a33defc4b0db", // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 68cfbc56). net room stamps and basis note (was 14ed0b47)
+    // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was e826ac6b).
+    "81200e0ac08e73cece8fea225fedc437e9e0f98b6a21061a6c751729fbe161dd", // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 68cfbc56). net room stamps and basis note (was 14ed0b47)
     "523c0f5bac7ee09915107b0595039e1c4d8b3378b4269636527e638ed6efdb16",
     [
       [

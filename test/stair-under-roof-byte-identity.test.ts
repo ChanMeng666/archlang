@@ -164,7 +164,8 @@ const BASELINE: [string, string][] = [
   ["examples/townhouse.arch", "6235600625e7b073922c757e6a152b0bafbc4fd1037f99d17600b1c4cd40bb90"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was d7f9d081). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5789 to 7800, for the index's columns (was 61aab48d)
-  ["examples/transit-hall.arch", "bea39d4bfdba64966006f5f77b115536540fdf7418fa3bee61216b2483bbe07b"],
+  // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was bea39d4b).
+  ["examples/transit-hall.arch", "eb5c3da273eaf284928a677cd9c64c3cd325dd2f1398b8ca7940bb64d31bcc2c"],
 
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was 74ece5db)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 481 to 740, for the index's columns (was 1e1fe712)

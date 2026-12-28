@@ -360,3 +360,37 @@ describe("the commands", () => {
     expect(readdirSync(d)).toEqual(["bad.arch"]);
   });
 });
+
+it("scopes paint and accessibility references while preserving literal url(#…) text and source labels", async () => {
+  const room =
+    'room id=a at (0,0) size 3000x4000 label "url(#卧室)" floor timber\nwalls from rooms exterior 200 partition 100';
+  const plan = (body: string) => `plan "url(#P)" {
+    accTitle "url(#标题)"
+    accDescr "url(#说明)"
+    ${body}
+  }`;
+  const draw = async (body: string, combine: boolean) => {
+    const args = ["compile", "-", "--annotate", "--accessible", "-o", "-"];
+    const r = await runArch(combine ? [...args, "--combine-levels"] : args, { input: plan(body) });
+    expect(r.status, r.stderr).toBe(0);
+    return r.stdout;
+  };
+  const single = await draw(room, false);
+  expect(await draw(room, true)).toBe(single);
+  expect(single).toContain('data-arch-label="url(#卧室)"');
+  const svg = await draw(`level 0 { ${room} }\nlevel 1 { ${room} }`, true);
+  const labels = [...svg.matchAll(/data-arch-label="([^"]+)"/g)].map((m) => m[1]);
+  expect(labels.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(labels)).toEqual(new Set(["url(#卧室)"]));
+  const masks = [...svg.matchAll(/ mask="url\(#([^)]+)\)"/g)].map((m) => m[1]!);
+  expect(masks).toHaveLength(2);
+  for (const n of [0, 1]) {
+    expect(svg).toContain(`<title id="L${n}-arch-title">url(#标题)</title>`);
+    expect(svg).toContain(`<desc id="L${n}-arch-desc">url(#说明)</desc>`);
+    expect(svg).toContain(`aria-labelledby="L${n}-arch-title L${n}-arch-desc"`);
+    expect(svg).toContain(` id="L${n}-poche"`);
+    expect(svg).toContain(` fill="url(#L${n}-poche)"`);
+    expect(masks[n]).toContain(`L${n}-arch-knockout-`);
+    expect(svg).toContain(`<mask id="${masks[n]}"`);
+  }
+});

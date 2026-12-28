@@ -137,7 +137,8 @@ const WRITER_DXF = new Map<string, string>([
 
   [
     "examples/showcase/drafting-sheets.materials.arch",
-    "ba87400658a23ddc45d5172f2d3ba48f8ec6aec3ec737437b36a02f565c68da9",
+    // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was ba874006).
+    "d9ab66b6d21ead222d804d319a6cbdeb2d48317933f4b7773f555852535533ae",
   ],
 
   ["examples/showcase/drafting-sheets.mono.arch", "d35be4754f6ad272c56f95195b732d20c4ba1f616857e5997c81b45786e1df07"],
@@ -173,7 +174,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/showcase/health-centre.arch", "564423784b355c79527e92f70ee69f643b9676139a3f66cc3350e36b1affa5ee"],
 
-  ["examples/showcase/kit-of-parts.inline.arch", "5c6af3165fd1373fced94e04ea1a0426e5482888ed0036f7f5e0e2d946b7a32a"],
+  // RM9.651: the 4.225 m² net floor rounds to 4.23 and the printed rows add to 90.76 (was 5c6af316).
+  ["examples/showcase/kit-of-parts.inline.arch", "7088f5ff3e687e5cbf20fae64234b255c517ea9ff8fd4f5667fa6402d265b815"],
 
   // RM9.641 DXF with RM9.630 parallel jambs (was 6d267b84).
   ["examples/showcase/library-pavilion.arch", "6d47aed024dfb7ff58f5a4ab55d6342554c6f1b30aa38b20bdb253e3f0c369dd"],
@@ -197,7 +199,8 @@ const WRITER_DXF = new Map<string, string>([
   // RM9.641: live automatic wall thickness (was 889ac50a) — DXF
   ["examples/townhouse.arch", "e94c661b084601e343bf5f70cfb1e1d0c02528c783f1a847656a501815a9d973"],
 
-  ["examples/transit-hall.arch", "d4619c11415c87f5031af655da0d1edace1ccb0382c919702997185a3f94c994"],
+  // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was d4619c11).
+  ["examples/transit-hall.arch", "b1509d85ba349003dde2694e74283ccc023a2ab068899a5a37be45deff472aaa"],
 
   // RM9.641: live automatic wall thickness (was e60cdf2c) — DXF
   ["examples/turning-stair.arch", "c80bf8a1979e69f16f11daf5100a246dc07817518bf4645f6153fd68112f8b83"],
@@ -343,7 +346,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/museum-wing.arch", "736c56d1304b6e30993fae442fa82ca99d9f2709c89701c479395703e24b77a7"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fd6b9dcf)
 
-  ["examples/museum-wings.arch", "1c23198850668a56984e595ab76cd23fee33895572b49ce8ee23c7d9f8d0e8cd"],
+  // RM9.637b (was 1c231988). No import world supplies the wing walls. The hall ends cannot host the 1800 mm doors.
+  ["examples/museum-wings.arch", "6acaf1842debe85c10d69f8c3f813cb4b862ec6b5eea5bd5043dae2e41c1681b"],
 
   ["examples/museum.arch", "a9e527687fc6484235183f886726000ce31a9c3b8926d1c3102339fb9347d6da"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2321118e)
 
@@ -366,40 +370,49 @@ const BASELINE: [string, string][] = [
   // RM9.630: parallel jambs on curved doorways (was 871f5362).
   ["examples/showcase/courtyard-home.arch", "7a6fe088979b7ffa4db85e475f76e9475ddb52bcfb6856142bc89c67a41db751"], // RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
 
-  ["examples/showcase/drafting-sheets.arch", "8e2c61fb0127a8472575973c2628ed0e42931488970544ea2297348f44b50f3b"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0089e632). RM9.516: a default sill is marked `sill_default` (was 7a4a5c1b)
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 8e2c61fb).
+  ["examples/showcase/drafting-sheets.arch", "22a812517056530efb6d644f42076c9527d9af82cfbc6e8d511debc01393c2fa"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0089e632). RM9.516: a default sill is marked `sill_default` (was 7a4a5c1b)
 
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
-    "b918ca760acf51d508975235fc10f701cb98eb767cc75e7a3670847099e4162b", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 23a9f5d6). RM9.516: a default sill is marked `sill_default` (was a73aa26f)
+    // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was b918ca76).
+    "7720b8a347a8bfa49b2ed4327b32b5a741e64d4223f0a0b53a2077c23586921f", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 23a9f5d6). RM9.516: a default sill is marked `sill_default` (was a73aa26f)
   ],
 
-  ["examples/showcase/drafting-sheets.dark.arch", "591d4cf0b9875f65072b4c648c24bda692d598a8b117604838c4612bcafdb932"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 69194615). RM9.516: a default sill is marked `sill_default` (was 88f8c5a1)
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 591d4cf0).
+  ["examples/showcase/drafting-sheets.dark.arch", "c09210f8f885fba37d709087748b1b0750ccd8e8932265eb4b7e84fc6bb28413"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 69194615). RM9.516: a default sill is marked `sill_default` (was 88f8c5a1)
 
   [
     "examples/showcase/drafting-sheets.materials.arch",
-    "c733a1c7a93154f04178ea3fa93f91490bbcafd37c864295755d70231b9d1a5e", // RM9.621: the wall-thickness figures leave the floor for one line of words, and door tag D09 stands where it does with no figure (was 22dea6bb). RM9.516: a default sill is marked `sill_default` (was 8b41fb06)
+    // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was c733a1c7).
+    "eb3f447a3096622054708885f2cc59710edf665c335705287ad1602e975ce717", // RM9.621: the wall-thickness figures leave the floor for one line of words, and door tag D09 stands where it does with no figure (was 22dea6bb). RM9.516: a default sill is marked `sill_default` (was 8b41fb06)
   ],
 
-  ["examples/showcase/drafting-sheets.mono.arch", "df286a09a5ca9f52a6382f494d0ddc3c0589049c63916cbc105f6d1b0e24165c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 50490a87). RM9.516: a default sill is marked `sill_default` (was 0ac333d9)
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was df286a09).
+  ["examples/showcase/drafting-sheets.mono.arch", "04570af1a10aab3bfe2d16b76e5242577deaccc4ef39a99b1b563e02ede6170d"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 50490a87). RM9.516: a default sill is marked `sill_default` (was 0ac333d9)
 
   [
     "examples/showcase/drafting-sheets.presentation.arch",
-    "7f6dfece9bb76395a6c106d8afea722121d90ef5c1b59f12d53c10211b25bcc4", // RM9.621: the wall-thickness figures leave the floor for one line of words (was db2f26cf). RM9.516: a default sill is marked `sill_default` (was 37112b7f)
+    // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 7f6dfece).
+    "5a04c216ea68ed9a26ade57ae3d1b10495b71c9d5b25cff7d76bf051f058751a", // RM9.621: the wall-thickness figures leave the floor for one line of words (was db2f26cf). RM9.516: a default sill is marked `sill_default` (was 37112b7f)
   ],
 
   [
     "examples/showcase/drafting-sheets.rendered.arch",
-    "24998266add37e071abea238456f36bba2deb4968088661cbf10ab7878beb3cf", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 39c7f572). RM9.516: a default sill is marked `sill_default` (was 3ca008ff)
+    // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 24998266).
+    "0987c2211f6b83962ea7fda0a5c4016036e9cb72409b716a23399813f2716be0", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 39c7f572). RM9.516: a default sill is marked `sill_default` (was 3ca008ff)
   ],
 
   [
     "examples/showcase/drafting-sheets.theme-from.arch",
-    "9ade66c74f1a0229636fecf4ac603c1485a7de4f82abad65bdfd271b286540fb", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 029ecfb2). RM9.516: a default sill is marked `sill_default` (was 35442655)
+    // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 9ade66c7).
+    "ba76b55a5b75b17606a7606d1c09a61d232cab0747361978b4d786f316a8cc88", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 029ecfb2). RM9.516: a default sill is marked `sill_default` (was 35442655)
   ],
 
   [
     "examples/showcase/drafting-sheets.theme-override.arch",
-    "1050f2c2e2dd7a7ac4e08430d6e253cdcc9c3e130cd6a04e27969e39be92767d", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 599bbc7c). RM9.516: a default sill is marked `sill_default` (was 2ff4a35e)
+    // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 1050f2c2).
+    "5a261a0ddd9b9faf2355a2d2fd171b283b0ac3cce30a7f5283bc82bc3f28cb2c", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 599bbc7c). RM9.516: a default sill is marked `sill_default` (was 2ff4a35e)
   ],
 
   ["examples/showcase/ferry-terminal.arch", "fe3a1983a9d56e81e3c7909a1b85da99e33a4c50738a91ef601f026c678b459b"], // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 6a6f6edc). RM9.516: a default sill is marked `sill_default` (was 7aa41043)
@@ -414,7 +427,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/kit-of-parts.arch", "54291adad4b53663fd5c4a323b93f48ac4400b7521b4a1523700bb8891a8f31e"],
 
-  ["examples/showcase/kit-of-parts.inline.arch", "1c3048c1ca051a94dac78a2b740270c2f9feb0722edddd024a49136cf55314af"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 60ce3577). RM9.516: a default sill is marked `sill_default` (was d9b8850a)
+  // RM9.651: the 4.225 m² net floor rounds to 4.23 and the printed rows add to 90.76 (was 1c3048c1).
+  ["examples/showcase/kit-of-parts.inline.arch", "efe435c79a6c99648b86f8868aa4a055ceccc56b3a98f398bb7865a00850440a"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 60ce3577). RM9.516: a default sill is marked `sill_default` (was d9b8850a)
 
   ["examples/showcase/lib/bathrooms.arch", "05856f83a8f93873fd8e112087617444b130bdb8d1c4648aff5134000caec9ee"],
 
@@ -445,7 +459,8 @@ const BASELINE: [string, string][] = [
   ["examples/townhouse.arch", "4ef69391ce067e83f7e4a6359fcb7003907beeeee9e757cc200f7b00c1859716"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 367ae211)
-  ["examples/transit-hall.arch", "067ce5ff3e11439c415e12db9d57757ec8a5e33ea3190f27afef3b50877ee688"],
+  // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was 067ce5ff).
+  ["examples/transit-hall.arch", "1773822c6df7f5f5846cdf84b137ea4d430d32bf800c3f7b1aac7446dd4c1bfb"],
 
   ["examples/turning-stair.arch", "7fff1e6108909b0c5112c64c85a6667bc5ebfcf4af052451796d2b9ee57d1529"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4595fd16). RM9.516: a default sill is marked `sill_default` (was 6df3d306)
 

@@ -22,7 +22,7 @@ import { closedGroundNote } from "../../site-shared/closed-ground-note.js";
 import { resolvePlan } from "../resolve-full.js";
 import { compile, describe, describeLevel, diagnosticToJson, lint } from "../index.js";
 import type { Diagnostic, Scene, SceneNode, World } from "../index.js";
-import { EXTERIOR_NODE } from "../analyze.js";
+import { arcExtremes, arcPieces } from "../geometry/arc.js";
 import { edgeConnector } from "../analyze/door-pair-spans.js";
 import { roomLabelAnchor } from "../elements/room.js";
 import type { Point } from "../ast.js";
@@ -140,7 +140,7 @@ const box = (b: ReviewBox): ReviewBox => ({ x: num(b.x), y: num(b.y), w: num(b.w
 
 /** The ring geometry of one element; `ext` is the drawn ring's outer box. */
 type Ring =
-  | { t: "outline"; pts: Point[]; closed: boolean; widthMm: number; ext: ReviewBox }
+  | { t: "outline"; pts: Point[]; arcs?: RWall["arcs"]; closed: boolean; widthMm: number; ext: ReviewBox }
   | { t: "circle"; c: Point; r: number; ext: ReviewBox }
   | { t: "rect"; ext: ReviewBox };
 
@@ -169,18 +169,20 @@ function primPoints(n: SceneNode): Point[] {
   }
 }
 
-function extentOf(pts: readonly Point[]): ReviewBox | null {
+function extentOf(pts: readonly Point[], arcs?: RWall["arcs"]): ReviewBox | null {
   if (pts.length === 0) return null;
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  for (const q of pts) {
+  function take(q: Point) {
     if (q.x < minX) minX = q.x;
     if (q.y < minY) minY = q.y;
     if (q.x > maxX) maxX = q.x;
     if (q.y > maxY) maxY = q.y;
   }
+  for (const q of pts) take(q);
+  if (arcs) for (const arc of arcs) if (arc) for (const p of arcExtremes(arc)) take(p);
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
@@ -221,12 +223,13 @@ function ringOf(e: ResolvedElement, drawn: ReadonlyMap<string, Point[]>, padMm: 
   }
   if (e.kind === "wall") {
     const w = e as RWall;
-    const ext = extentOf(w.points);
+    const ext = extentOf(w.points, w.arcs);
     if (!ext) return null;
     // The band is the wall's thickness plus a pad each side; the box is the band's outer edge.
     return {
       t: "outline",
       pts: w.points,
+      arcs: w.arcs,
       closed: w.closed,
       widthMm: w.thickness + 2 * padMm,
       ext: grow(ext, w.thickness / 2 + padMm),
@@ -298,7 +301,15 @@ function ringSvg(ring: Ring, k: number): string {
     const b = ring.ext;
     return `<rect x="${fmt(b.x)}" y="${fmt(b.y)}" width="${fmt(b.w)}" height="${fmt(b.h)}" rx="${fmt(6 / k)}" fill="none" stroke="${RING}" stroke-width="${sw}"/>`;
   }
-  const d = ring.pts.map((p, i) => `${i === 0 ? "M" : "L"}${fmt(p.x)} ${fmt(p.y)}`).join("") + (ring.closed ? "Z" : "");
+  const path = ring.pts.map((p, i) => {
+    const arc = ring.arcs?.[i - 1];
+    if (!arc) return `${i === 0 ? "M" : "L"}${fmt(p.x)} ${fmt(p.y)}`;
+    // Use the wall renderer's minor pieces, including for major and semicircular sweeps.
+    return arcPieces(arc)
+      .map((a) => `A${fmt(a.r)} ${fmt(a.r)} 0 0 ${a.sweep} ${fmt(a.end.x)} ${fmt(a.end.y)}`)
+      .join("");
+  });
+  const d = path.join("") + (ring.closed ? "Z" : "");
   // A room or wall: its own outline, drawn as a broad translucent band over a thin line.
   return (
     `<path d="${d}" fill="none" stroke="${RING}" stroke-opacity="0.28" stroke-width="${fmt(Math.max(ring.widthMm, 10 / k))}" stroke-linejoin="round"/>` +
@@ -524,7 +535,7 @@ export function reviewSheetAndWarnings(
   for (const edge of access.edges) {
     const at = connAt.get(edge.doorId);
     if (!at) continue;
-    const ends = edge.between.map((id) => (id === EXTERIOR_NODE ? undefined : nodeAt.get(id)));
+    const ends = edge.between.map((id, i) => (edge.exterior && i === 0 ? undefined : nodeAt.get(id)));
     const dash = edge.ambiguous ? ` stroke-dasharray="${fmt(6 / k)} ${fmt(5 / k)}"` : "";
     const colour = edge.ambiguous ? MUTED : GRAPH;
     for (const end of ends) {

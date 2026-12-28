@@ -1,0 +1,12 @@
+plan "Partition" {
+  units mm
+  let split = 4500
+  level 1 "Ground" {
+    wall id=shell exterior thickness 240 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+    wall id=mid partition thickness 120 { (split,0) (split,8000) }
+    room id=west at (0,0) size split x 8000 label "West" uses hall
+    room id=east at (split,0) size (12000 - split) x 8000 label "East" uses hall
+    door id=link barn on mid at 4000 width 900 swing in slide right open 0
+    window id=sun on shell at 16000 width 1200
+  }
+}

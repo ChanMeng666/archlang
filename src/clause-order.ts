@@ -20,6 +20,7 @@
  * and read past, never thrown.
  */
 
+import { pendRefSpan } from "./id-spans.js";
 import type { Span } from "./diagnostics.js";
 import type { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "./clause-order-lists.js";
 import type { Token } from "./lexer.js";
@@ -111,7 +112,12 @@ export function readClauses(ctx: ParseCtx, what: OrderFreeStatement, clauses: re
         relatedSpans: [{ span: first.get(c)!, message: `\`${c.word}\` first written here` }],
         hints: ["delete one of the two"],
       });
-    } else if (!first.has(c)) first.set(c, span);
+    } else if (!first.has(c)) {
+      first.set(c, span);
+      // An opening's width can be an expression with no span of its own. Keep the
+      // clause alongside the statement so a nib fix need not reprint the opening.
+      if (c.word === "width") pendRefSpan("width", span);
+    }
     if (c.rank > rank) rank = c.rank;
   }
 }

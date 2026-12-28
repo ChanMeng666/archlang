@@ -19,7 +19,8 @@
  * messages by label; ids go only in `evidence[].ids`.
  */
 
-import type { AccessEdge } from "../analyze.js";
+import { outsideConnectors } from "../../site-shared/outside-connectors.js";
+import { type AccessEdge, EXTERIOR_NODE } from "../analyze.js";
 import { accessDigraph } from "../analyze/access-graph.js";
 import { doorFacesBalcony } from "../analyze/storey-walk.js";
 import { dwellingReading } from "../analyze/dwelling.js";
@@ -508,7 +509,7 @@ function totalDepths(s: TasteStorey, work: Work): Map<string, number> {
         queue.push(m);
       }
     }
-    if (closed && !dist.has("exterior")) continue;
+    if (closed && !dist.has(EXTERIOR_NODE)) continue;
     let t = 0;
     for (const d of dist.values()) t += d;
     out.set(id, t);
@@ -1049,7 +1050,7 @@ const R11: TasteCriterionDef = {
         let via: { edge: string; room: string } | null = null;
         for (const e of s.summary.access.edges) {
           work.n++;
-          if (via || e.ambiguous) continue;
+          if (via || e.ambiguous || e.exterior) continue;
           const [a, b] = e.between;
           const other = a === r.id ? b : b === r.id ? a : null;
           if (other !== null && isCommon(uses.get(other) ?? [])) via = { edge: e.doorId, room: other };
@@ -1258,7 +1259,7 @@ const R15: TasteCriterionDef = {
       // far end is no node at all: ground closed off from the street, water, no floor).
       const nbrs = new Map<string, string[]>();
       for (const e of s.summary.access.edges) {
-        if (e.ambiguous || e.between.includes("exterior") || e.between.includes("")) continue;
+        if (e.ambiguous || e.exterior || e.between.includes("")) continue;
         const [a, b] = e.between;
         work.n += 2;
         for (const [x, y] of [
@@ -1355,14 +1356,15 @@ const R16: TasteCriterionDef = {
   id: "R16",
   weight: 1,
   // names (V) + the IR elements (E) + the corner rings (2 · Σ ring vertices) + the door index
-  // (D) + per door, two sides each scanning its room's corners.
+  // (D) + the edge index only for a room named exterior + two corner scans per door.
   cost: (storeys) =>
     storeys.reduce((n, s) => {
       const rooms = irRoomsOf(s);
       const verts = rooms.reduce((k, r) => k + ringSize(r), 0);
       const maxRing = rooms.reduce((k, r) => Math.max(k, ringSize(r)), 0);
       const d = s.summary.doors.length;
-      return n + s.summary.rooms.length + s.ir.elements.length + 2 * verts + d * (3 + 2 * maxRing);
+      const edges = Object.hasOwn(s.summary.input_graph, "exterior") ? s.summary.access.edges.length : 0;
+      return n + s.summary.rooms.length + s.ir.elements.length + 2 * verts + edges + d * (3 + 2 * maxRing);
     }, 1),
   judge(storeys, _profile, work) {
     let items = 0;
@@ -1399,11 +1401,15 @@ const R16: TasteCriterionDef = {
           isCirculationRoom(r.uses) ? R16_SMALL_ROOM_CM2 : BigInt(Math.round(r.area_m2 * 100)),
         ]),
       );
+      const collision = Object.hasOwn(s.summary.input_graph, "exterior");
+      if (collision) work.n += s.summary.access.edges.length;
+      const outside = collision ? outsideConnectors(s.summary.access.edges) : undefined;
       for (let i = 0; i < s.summary.doors.length; i++) {
         work.n++;
         const sd = s.summary.doors[i]!;
         const d = irDoors[i];
-        if (d === undefined || d.id !== sd.id || sd.between.length !== 2 || sd.between.includes("exterior")) continue;
+        if (d === undefined || d.id !== sd.id || sd.between.length !== 2) continue;
+        if (outside ? outside.has(sd.id) : sd.between[0] === "exterior") continue;
         const t = d.host ? lattice(d.host.thickness) : 0n;
         const limit = t > R16_CORNER ? t : R16_CORNER;
         const half = t / 2n;
@@ -2196,7 +2202,7 @@ const R38: TasteCriterionDef = {
       for (const e of s.summary.access.edges) {
         work.n++;
         if (e.ambiguous || !e.exterior || !want.has(e.doorId)) continue;
-        const room = e.between[0] === "exterior" ? e.between[1] : e.between[0];
+        const room = e.between[1];
         const u = uses.get(room);
         if (u === undefined) continue;
         const day = isPublic(u);
@@ -2373,12 +2379,7 @@ interface R39Home {
 }
 
 /** An edge `r39Homes` walks: between two rooms, not to the outside, not ambiguous. */
-const isInsideEdge = (e: AccessEdge): boolean =>
-  !e.ambiguous &&
-  !e.exterior &&
-  e.between[0] !== "exterior" &&
-  e.between[1] !== "exterior" &&
-  e.between[0] !== e.between[1];
+const isInsideEdge = (e: AccessEdge): boolean => !e.ambiguous && !e.exterior && e.between[0] !== e.between[1];
 
 /**
  * The bedrooms of one storey grouped into homes: the components of the storey's access graph with
