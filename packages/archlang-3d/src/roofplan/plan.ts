@@ -2175,8 +2175,9 @@ function wallFacesOf(
           );
         });
         if (!under && !roofedInside && !roofedGap && (t1 - t0) * len >= MIN_PIECE_UM) noRoofWritten = true;
+        // An uninterrupted overhang keeps one dash run, even at a hidden jamb.
         for (const [s0, s1] of parts)
-          if (open && open.under === under && open.roofedGap === roofedGap && open.t1 === s0) open.t1 = s1;
+          if (open && open.under === under && (under || open.roofedGap === roofedGap) && open.t1 === s0) open.t1 = s1;
           else {
             close();
             open = { t0: s0, t1: s1, under, roofedGap };

@@ -116,6 +116,27 @@ describe("visible roof lines and their levels (RM9.669)", () => {
     expect(rp.marks.find((m) => m.wall?.id === "screen")?.at).toEqual([3_900_000, 2_500_000]);
   });
 
+  it("shows two 1 mm sides through a slit without inventing cut ends", () => {
+    const rp = plan(
+      below(2800).replace(
+        "roof overhang 300 wall box ridge x pitch 30 eaves 3000",
+        `void id=v at (3500,1700) size 1000x1
+        roof polygon (0,0) (8000,0) (8000,1000) (0,1000) rise down pitch 5 eaves 3000`,
+      ),
+    );
+    // The slab still covers both ends of the physical wall at y=500 and 4500.
+    expect(rp.wallTops.map(({ a, b }) => [a, b])).toEqual([
+      [
+        [3_900_000, 1_701_000],
+        [3_900_000, 1_700_000],
+      ],
+      [
+        [4_100_000, 1_700_000],
+        [4_100_000, 1_701_000],
+      ],
+    ]);
+  });
+
   it("keeps a wall passing through a real void in the upper floor", () => {
     const rp = plan(below(8500).replace("slab 250 {", "slab 250 { void id=v at (3600,400) size 800x4200\n"));
     expect(ridge(rp)).toEqual([
@@ -255,6 +276,12 @@ describe("visible roof lines and their levels (RM9.669)", () => {
         .map((l) => l.a[0])
         .sort(),
     ).toEqual([3_900_000, 4_100_000]);
+    // Each 200 mm return belongs to the taller jamb. A second sill seam would double the ink.
+    const returns = high.wallTops.filter(({ a, b }) => a[1] === b[1] && (a[1] === 1_900_000 || a[1] === 3_100_000));
+    expect(returns.map(({ a, b, z }) => [a[1], Math.abs(b[0] - a[0]), z])).toEqual([
+      [1_900_000, 200_000, 5_200_000],
+      [3_100_000, 200_000, 5_200_000],
+    ]);
     expect(ridge(screen(4501))).toEqual(whole);
     expect(ridge(screen(4502))).toEqual([
       [-400, 3900],
@@ -303,6 +330,12 @@ describe("visible roof lines and their levels (RM9.669)", () => {
         .filter((l) => l.a[0] === 8_400_000 && l.b[0] === 8_400_000)
         .flatMap((l) => [l.a[1] / 1000, l.b[1] / 1000])
         .sort((a, b) => a - b);
+      // Two 120 mm returns at the house face, with no stroke bridging the 480 mm bore.
+      const sides = rp.wallTops.filter(({ a, b }) => a[0] === 8_100_000 && b[0] === 8_100_000);
+      expect(sides.flatMap(({ a, b }) => [a[1] / 1000, b[1] / 1000]).sort((a, b) => a - b)).toEqual([
+        2140, 2260, 2740, 2860,
+      ]);
+      expect(sides.map(({ a, b }) => Math.abs(b[1] - a[1]))).toEqual([120_000, 120_000]);
       expect(ends).toEqual([-400, 2140, 2860, 5400]);
     }
     const mirror = plan(`${gable}\n${ch}`.replaceAll(/\((\d+),/g, "(-$1,"));
@@ -340,6 +373,17 @@ describe("visible roof lines and their levels (RM9.669)", () => {
     const low = rp.wallTops.filter((l) => l.wall.id === "low");
     const limit = (dx - 150) * 1000;
     expect(low.length).toBe(dx === 51 ? 3 : 6);
+    // The corner turns at x=-100. Keep both 1 mm returns, with no new vertical at x=-99.
+    if (dx === 51)
+      expect(
+        low
+          .filter(({ a, b }) => a[1] === b[1])
+          .map(({ a, b }) => [a[1] / 1000, Math.abs(b[0] - a[0]) / 1000])
+          .sort(([a], [b]) => Number(a) - Number(b)),
+      ).toEqual([
+        [-100, 1],
+        [5100, 1],
+      ]);
     expect(Math.max(...low.flatMap((l) => [l.a[0], l.b[0]]))).toBe(limit);
     expect(rp.marks.find((m) => m.wall?.id === "low")?.at).toEqual([-100_000, 2_500_000]);
   });
@@ -405,6 +449,31 @@ describe("visible roof lines and their levels (RM9.669)", () => {
     expect(faces.map((l) => Math.round(page.denom * Math.hypot(l.x1 - l.x0, l.y1 - l.y0)))).toEqual([1000]);
     expect(faces.map((l) => l.dash !== "")).toEqual([under]);
     expect(sheet.notes.some((n) => n.en.includes("writes no roof"))).toBe(missing);
+  });
+
+  it.each([-100, -300])("keeps a single dash run across a fully covered passage at y=%i", (y) => {
+    // Low wall under a roof reaching both outer corners. No visible jamb restarts the dashes.
+    const rp = plan(`wall id=w exterior thickness 200 height 2000 { ${shell} }
+      opening on w at 4000 width 1000
+      roof polygon (-300,${y}) (8300,${y}) (8300,5400) (-300,5400) rise left pitch 3 eaves 3000`);
+    expect(rp.noRoofWritten).toBe(false);
+    expect(rp.wallFaces.filter(({ a, b }) => a[1] === -100_000 && b[1] === -100_000)).toEqual([
+      { a: [-100_000, -100_000], b: [8_100_000, -100_000], under: true },
+    ]);
+  });
+
+  it.each([3501, 4499])("splits the parapet line where a canopy ends at x=%i", (x) => {
+    // Gap x=3500..4500 on the outside face. The main roof stops at the inside face.
+    // One 1 mm fragment is dashed or solid according to which side the canopy covers.
+    const rp = plan(`wall id=w exterior thickness 200 height 3600 { ${shell} }
+      opening on w at 4000 width 1000
+      roof polygon (100,100) (7900,100) (7900,4900) (100,4900) rise left pitch 3 eaves 3000
+      roof polygon (2100,-300) (${x},-300) (${x},100) (2100,100) rise down pitch 5 eaves 2900`);
+    expect(rp.noRoofWritten).toBe(false);
+    expect(rp.wallFaces).toEqual([
+      { a: [3_500_000, -100_000], b: [x * 1000, -100_000], under: true },
+      { a: [x * 1000, -100_000], b: [4_500_000, -100_000], under: false },
+    ]);
   });
 
   it("keeps only the high level over an eave made of two collinear edges", () => {
