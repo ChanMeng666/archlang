@@ -73,7 +73,7 @@ describe("Cloudflare deployment trust boundary", () => {
 // Exercise the workflow's own script with recorded API shapes and real Git comparisons.
 // No credentials, checkout action, network or Worker are involved.
 const hasTools = ["bash", "jq"].every((tool) => spawnSync(tool, ["--version"]).status === 0);
-describe.skipIf(!hasTools && !process.env.CI)("hosted MCP deployment history", () => {
+describe.skipIf(!hasTools && !process.env.CI)("hosted MCP deployment history", { timeout: 5_000 }, () => {
   const mcp = deploy.slice(deploy.indexOf("\n  deploy-mcp:"));
   const step = mcp.split(/\n(?= {6}- )/).find((s) => s.includes("id: changed"))!;
   const script = step.slice(step.indexOf("run: |") + "run: |".length).replace(/^ {10}/gm, "");
