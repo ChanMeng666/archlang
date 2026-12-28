@@ -15,7 +15,7 @@
  *
  * What it runs, all on the files this branch changed (against the merge base with origin/main,
  * plus uncommitted and untracked files), the cheap checks first:
- *   1. Biome on the changed files it can read.
+ *   1. Flag stale 3D source hashes (including edits to comments). Biome on the changed files it can read.
  *   2. `check:drift`, unless every change is a test-folder file no generator reads or writes
  *      (`driftWanted`: gen:test-index and gen:surface scan test code, and gen:workspace-seams
  *      reads test/workspace-seams.allow.ts).
@@ -102,6 +102,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   alwaysGuards,
+  assetNote,
   digestTableNote,
   driftWanted,
   generatedArtifacts,
@@ -123,6 +124,7 @@ import { checkQuickWorkspaces } from "./workspaces.mjs";
 // Keep refusals through a later exception (for example, an invalid workspace or tool manifest).
 // Print them once on exit, even if the rest of preflight could not finish.
 const problems = [];
+let assets;
 
 // The last line of every run, written synchronously so it follows everything a step printed. A thrown error
 // prints its trace first (Node's own report would come after the exit handlers).
@@ -134,6 +136,7 @@ process.on("uncaughtException", (e) => {
 const ONLY = process.argv.includes("--only");
 process.on("exit", (code) => {
   if (problems.length > 0) writeSync(2, `${problems.join("\n")}\n`);
+  if (assets) writeSync(1, `check:quick: ${assets}\n`);
   writeSync(1, `check:quick${ONLY ? " --only" : ""} EXIT=${code}\n`);
 });
 
@@ -349,6 +352,13 @@ try {
 if (problems.length === 0 && changed.length === 0 && gone.length === 0) {
   console.log(`check:quick: nothing changed against ${BASE}.`);
   process.exit(0);
+}
+
+try {
+  assets = assetNote(ROOT, [...changed, ...gone]);
+  if (assets) console.log(`check:quick: ${assets}`);
+} catch (error) {
+  problems.push(`check:quick: ${error.message}`);
 }
 
 // A page over its size cap fails CI minutes from now, and nothing below changes its size: say it first.

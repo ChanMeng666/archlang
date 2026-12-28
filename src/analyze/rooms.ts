@@ -88,8 +88,11 @@ export function roomsAtPoint(p: Point, roomRects: Map<string, RoomBox>, tol: num
   return out;
 }
 
+/** Outside is always first. No authored, numbered or instance-qualified room id contains a #. */
+export const EXTERIOR_NODE = "#exterior";
+
 /**
- * The one or two spaces a door connects: room ids, and/or the literal `"exterior"`
+ * The one or two spaces a door connects: room ids, and/or {@link EXTERIOR_NODE}
  * when the door sits on an outer wall with open space on one side. This is the
  * adjacency-via-doors edge that both {@link import("../describe-full.js").describe} (for its
  * `between` field) and the connectivity lint rules build their room graph from.
@@ -101,5 +104,5 @@ export function doorConnections(
 ): string[] {
   const touching = roomsAtPoint(d.at, roomRects, tol);
   const onExterior = d.host?.category === "exterior";
-  return touching.length >= 2 ? touching.slice(0, 2) : onExterior ? ["exterior", ...touching] : touching;
+  return touching.length >= 2 ? touching.slice(0, 2) : onExterior ? [EXTERIOR_NODE, ...touching] : touching;
 }

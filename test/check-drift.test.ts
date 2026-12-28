@@ -8,9 +8,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcessModule, regenerate } from "../scripts/check-drift.js";
 import { isDirectRun } from "../scripts/direct-run.js";
+import { PLAYGROUND_LIBRARY_REFRESH, playgroundLibraryJson } from "../scripts/gen-mcp-playground-libs.js";
+import * as link from "../src/cli/link.js";
+import { playgroundLibs } from "../src/cli/link.js";
 
 let root = "";
 beforeEach(() => {
@@ -147,6 +151,77 @@ describe("regenerate (scripts/check-drift.ts)", () => {
     expect(inProcessModule("tsx --tsconfig p.json packages/mcp/scripts/gen-capabilities.ts")).toBeNull();
     expect(inProcessModule("tsx scripts/gen-a.ts && echo")).toBeNull();
     expect(inProcessModule(undefined)).toBeNull();
+  });
+});
+
+describe("the Playground library drift row", () => {
+  // Add a non-final empty stored block. It changes the bytes by exactly
+  // five on every zlib, and leaves the decoded source untouched.
+  function equivalentArchive() {
+    const rows = Object.entries(playgroundLibs()!).map(([path, text]) => {
+      const bytes = deflateRawSync(text, { level: 9 });
+      return [path, Buffer.concat([Buffer.of(0, 0, 0, 255, 255), bytes]).toString("base64url")];
+    });
+    return JSON.stringify(Object.fromEntries(rows), null, 2) + "\n";
+  }
+
+  it("forces a fresh encoding when the pinned CI archive differs", () => {
+    const alternate = equivalentArchive();
+    expect(alternate).not.toBe(playgroundLibraryJson());
+    expect(playgroundLibraryJson(alternate)).toBe(alternate);
+    expect(playgroundLibraryJson(alternate, ["--force"])).toBe(playgroundLibraryJson());
+    expect(() => playgroundLibraryJson(alternate, ["--force", "--unknown"])).toThrow(/--unknown/);
+  });
+
+  it("names the CI Node distribution and the command that bypasses reuse", () => {
+    expect(PLAYGROUND_LIBRARY_REFRESH).toContain("Node.js 22");
+    expect(PLAYGROUND_LIBRARY_REFRESH).toContain("nodejs.org");
+    expect(PLAYGROUND_LIBRARY_REFRESH).toContain("npm run gen:mcp-playground-libs -- --force");
+  });
+
+  it("regenerates old streams the current share decoder no longer accepts", () => {
+    const alternate = equivalentArchive();
+    const fresh = playgroundLibraryJson();
+    const decoder = vi.spyOn(link, "decodePlanHash").mockImplementation(() => {
+      throw new Error("obsolete share payload");
+    });
+    try {
+      expect(playgroundLibraryJson(alternate)).toBe(fresh);
+      expect(decoder).toHaveBeenCalled();
+    } finally {
+      decoder.mockRestore();
+    }
+  });
+
+  it("replaces an oversized archive even when every module inflates correctly", () => {
+    const packed = Object.entries(playgroundLibs()!).map(([key, text]) => [
+      key,
+      deflateRawSync(text, { level: 0 }).toString("base64url"),
+    ]);
+    const large = JSON.stringify(Object.fromEntries(packed), null, 2) + "\n";
+    expect(playgroundLibraryJson(large)).toBe(playgroundLibraryJson());
+  });
+
+  it("keeps equivalent raw deflate streams and replaces stale, invalid or incomplete archives", () => {
+    const originals = playgroundLibs()!;
+    const encode = (text: string) => deflateRawSync(text, { level: 9 }).toString("base64url");
+    const packed = Object.fromEntries(Object.entries(originals).map(([key, text]) => [key, encode(text)]));
+    const key = Object.keys(packed)[0]!;
+    const alternate = equivalentArchive();
+    const fresh = playgroundLibraryJson();
+    const entries = Object.entries(JSON.parse(fresh) as Record<string, string>);
+    expect(
+      Object.fromEntries(entries.map(([k, z]) => [k, inflateRawSync(Buffer.from(z, "base64url")).toString()])),
+    ).toEqual(originals);
+    expect(alternate).not.toBe(fresh);
+    expect(playgroundLibraryJson(alternate)).toBe(alternate);
+    const trailing = Buffer.concat([Buffer.from(packed[key]!, "base64url"), Buffer.of(0)]).toString("base64url");
+    for (const bad of [encode(originals[key] + "// edit"), "invalid", packed[key] + "!", trailing, 0]) {
+      expect(playgroundLibraryJson(JSON.stringify({ ...packed, [key]: bad }, null, 2) + "\n")).toBe(fresh);
+    }
+    expect(playgroundLibraryJson("{}")).toBe(fresh);
+    expect(playgroundLibraryJson("{")).toBe(fresh);
+    expect(playgroundLibraryJson(JSON.stringify({ ...packed, extra: packed[key] }, null, 2) + "\n")).toBe(fresh);
   });
 });
 

@@ -10,7 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: INT-4 on 56546c60a with 65fe2c6c1. The bed-head warning and the stair void fix (six townhouses) or window warning span (one house) combine with unchanged step counts.
+ * Taken: RM9.651 on 1474ba151, original 357 plans: half-up rounding from measured mm² changes net room figures in five inputs and their printed sums. No evaluation steps change.
+ * Before that: INT-4 on 56546c60a with 65fe2c6c1. The bed-head warning and the stair void fix (six townhouses) or window warning span (one house) combine with unchanged step counts.
  * Before that: RM9.347 on 602a73bee with the second review changes. Only test/plans/plan-soundness/repro/family-apartment.arch moves (was a75b03d2de52e5bd2cef2780a76b9fa15992595e19ad721fc1dc4054ad3d2893).
  * The Bedroom 3 hint puts the bed clear of the window. Restoring the old placement in both copies of the hint recovers the full payload byte for byte. The step count stays at 769.
  * Before that: RM9.347 at cc4c431f0, including main 6a41b3b2f. The bed-head warning changes 26 rows. Two bedroom windows moved in courtyard-family and knob-flat. Only courtyard-family gains one step.
@@ -580,7 +581,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/transit-hall.arch",
-    "ef057d82184ef59ca555d01ce0423884df943ec623a42ac94039c6ada81ba40f",
+    "1ac94dfe1f805f8290e145143de169739a09f6d81271c44af9813dd92091e288",
     2678,
   ],
   [
@@ -635,7 +636,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/core-and-shell.arch",
-    "6faee31dcc1f1396935ccecf8ae50b39d751c00fb9b11112add336ddc9a109c8",
+    "9e8a0d580a0cbc1b89a9eb6f68a7af7bbeb2e9f33e2e5a8de1ddd84d3507849b",
     412,
   ],
   [
@@ -2006,7 +2007,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/1-apartment.arch",
-    "20605a532a3408f0619079d9ec7d989d7b5edcaaaacb2e1f55431eddc1a0be1b",
+    "64be9cd0fc938f50095c60dc6641c3d0dd17da58d265fa31d0141044ddd25bca",
     1901,
   ],
   [
@@ -2058,7 +2059,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/5-townhouse.arch",
     // RM9.347 bed-head warning and RM9.631 stair void guidance (was 837c10e6 and 294f4612).
-    "3cd1b783d664b7e43e30070194a46b870a520c17a861975fe5bea06a54c5efff",
+    "4da813aa3a762d412456c459905d6dd7b743484f0cb500aa4ecf29fe6adce9ca",
     5512,
   ],
   [
@@ -2074,7 +2075,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/2-house.arch",
     // RM9.347 bed-head warning and RM1.4c window coordinate span (was b206c3ae and dbcb9a0b).
-    "685b1b2bd0053d1b3053b1e8e5f5977eeaefe2c35cab81d939813b941f0cc9dc",
+    "83d9008559c53ca51fccd557d7671a05551179c861c502e2a6ff00265dfa4c40",
     982,
   ],
   [

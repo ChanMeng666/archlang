@@ -7,7 +7,6 @@ import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { describe as describePlan, lint, planToJson } from "../src/index.js";
-import { EXTERIOR_NODE } from "../src/analyze.js";
 import { doorSwing } from "../src/geometry.js";
 import { isDoubleDoorPair } from "../src/geometry/swing-overlap.js";
 import type { RDoor } from "../src/ir.js";
@@ -197,7 +196,7 @@ suite("a hand-written pair of leaves is one door to the analysis (RM1.3c)", () =
       ["a", undefined],
       ["b", undefined],
     ]);
-    expect(new Set(edges.flatMap((e) => e.between))).toEqual(new Set([EXTERIOR_NODE, "l", "r"]));
+    expect(new Set(edges.flatMap((e) => e.between))).toEqual(new Set(["exterior", "l", "r"]));
   });
 });
 

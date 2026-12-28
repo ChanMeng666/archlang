@@ -343,3 +343,59 @@ describe("preview --review: the CLI", () => {
     expect(JSON.parse(r.stdout).diagnostics[0].code).toBe("E_ROOM_SIZE");
   }, 60000);
 });
+
+describe("review wall rings (RM9.673)", () => {
+  const wall = (points: string) => {
+    const s = sheetOf(`plan "P" { grid 100
+      wall id=p exterior thickness 210 { ${points} }
+    }`);
+    const mark = s.marks.find((m) => m.code === "W_GRID_SNAPPED")!;
+    const start = s.svg.indexOf('<g id="rv-rings">');
+    const rings = s.svg.slice(start, s.svg.indexOf("</g>", start));
+    return { box: mark.ringed[0]!.box, paths: [...rings.matchAll(/<path d="([^"]+)"/g)].map((m) => m[1]) };
+  };
+
+  it.each(["cw", "ccw"])("follows the %s arc on both strokes and includes its bulge in the mark", (dir) => {
+    const { box, paths } = wall(`(0,0) arc (4000,0) radius 2500 ${dir}`);
+    const path = `M0 0A2500 2500 0 0 ${dir === "cw" ? 1 : 0} 4000 0`;
+    expect(paths).toEqual([path, path]);
+    // Half-chord 2000, centre offset 1500, sagitta 1000. The pad is the same on both axes.
+    expect(box.h - (box.w - 4000)).toBeCloseTo(1000, 1);
+    expect(box.y - box.x).toBeCloseTo(dir === "cw" ? -1000 : 0, 1);
+  });
+
+  it("marks each placed copy in its own frame and reverses the sweep on reflection", () => {
+    const s = sheetOf(`plan "Copies" { grid 100
+      component wing() { wall id=p exterior thickness 210 { (0,0) arc (4000,0) radius 2500 cw } }
+      place wing() as left at (0,0) rotate 90
+      place wing() as right at (9000,0) mirror x
+    }`);
+    expect(s.marks.flatMap((m) => m.ringed.map((r) => r.id))).toEqual(["left.p", "right.p"]);
+    expect(s.svg).toContain('d="M0 0A2500 2500 0 0 1 0 4000"');
+    expect(s.svg).toContain('d="M9000 0A2500 2500 0 0 0 5000 0"');
+  });
+
+  it("covers the long sweep on the selected upper storey", () => {
+    const s = sheetOf(
+      `plan "Upper" { grid 100
+      level 0 { room id=a at (0,0) size 4000x4000 }
+      level 1 { wall id=p exterior thickness 210 { (0,0) arc (4000,0) radius 2500 cw major } }
+    }`,
+      1,
+    );
+    const box = s.marks[0]!.ringed[0]!.box;
+    // Both horizontal extremes, and 1500 + 2500 above the chord, plus the same pad.
+    expect(box.w - box.h).toBeCloseTo(1000, 1);
+    expect(box.y).toBeLessThan(-4000);
+    expect(s.svg).toContain(
+      'd="M0 0A2500 2500 0 0 1 317.79 -3349.37A2500 2500 0 0 1 3682.21 -3349.37A2500 2500 0 0 1 4000 0"',
+    );
+  });
+
+  it("keeps a straight wall's chord and a mixed wall's straight legs and closure", () => {
+    expect(wall("(0,0) (4000,0)").paths).toEqual(["M0 0L4000 0", "M0 0L4000 0"]);
+    const { paths } = wall("(0,0) (4000,0) arc (4000,4000) radius 2000 cw (0,4000) close");
+    const path = "M0 0L4000 0A2000 2000 0 0 1 6000 2000A2000 2000 0 0 1 4000 4000L0 4000Z";
+    expect(paths).toEqual([path, path]);
+  });
+});

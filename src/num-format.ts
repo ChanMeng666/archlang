@@ -63,6 +63,15 @@ export function outOfRangeDiagnostic(message: string, span: Span | undefined, fi
  */
 export const roundAway = (v: number): number => (v < 0 ? -Math.round(-v) : Math.round(v));
 
+/**
+ * A measured area in m² at the requested scale (10 for a stamp, 100 for a row,
+ * 1,000,000 for a whole-mm² limit). Divide raw mm² directly by the display unit:
+ * 9,075,000 / 10,000 is exactly 907.5, while 9.075 * 100 falls just below it.
+ */
+export function roundArea(mm2: number, scale: 10 | 100 | 1_000_000 = 100): number {
+  return roundAway(mm2 / (1_000_000 / scale)) / scale;
+}
+
 /** Two finite, non-negative numbers in the same decimal units. Only the round-tripping
  * digits of two doubles enter the integers, even for a much longer source literal. */
 export function decimalPair(a: number, b: number): [bigint, bigint] {
@@ -103,13 +112,9 @@ export function makeNumFmt(scale: number, zeroNonFinite = false): (n: number) =>
   };
 }
 
-/**
- * A figure given to two decimals, to ONE decimal, a tie rounding up: 9.45 → "9.5", 9.95 → "10.0". Done in
- * integer hundredths, so the binary value of the double (`(9.45).toFixed(1)` is "9.4") cannot decide it.
- */
+/** ADR 0027: a deducted stamp rounds the schedule figure to tenths, half up. */
 export function fmtTenthsOf2dp(n: number): string {
-  const tenths = Math.floor((Math.round(n * 100) + 5) / 10);
-  return `${Math.floor(tenths / 10)}.${tenths % 10}`;
+  return (roundAway(n * 10) / 10).toFixed(1);
 }
 
 /** A positive opening width in mm, printed in cm to two decimals. The hundredths
