@@ -74,7 +74,7 @@ import {
 } from "./expr.js";
 import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
-import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
+import { BUILTIN_REGISTRY } from "./registry.js";
 import type { indexedRooms, StoreyRooms } from "./keep-naming.js";
 import type { KeepMeasures } from "./keep-measure.js";
 import type { PluginChecks } from "./plugin-shape-check.js";
@@ -2501,8 +2501,7 @@ function resolveBody(
     if (poisoned.size > 0 || refusedIds.size > 0) {
       const goneIds = new Set<string>(refusedIds.keys());
       const readsOf = new Map<Entry, readonly string[]>();
-      const present = new Set([...resolvedElements, ...walls].map((x) => x.id));
-      for (const id of refusedIds.keys()) present.add(id);
+      const declaredReads = plugins?.declaredReads(resolvedElements, walls);
       // The wall-deriving statements (`walls from rooms`) of each group, by instance: an opening
       // placed by rooms (`between`, `on <room>.<edge>`) stands in the walls one of them derives.
       const derivers = new Map<string, string[]>();
@@ -2517,66 +2516,42 @@ function resolveBody(
         let ids = readsOf.get(e);
         if (ids === undefined) {
           const inst = el._instance;
-          // A plugin's statement (a new kind, or a built-in kind's replacement with its own
-          // `resolve`: `pluginDefOf`) is opaque: only the ids its `reads` declares are read, none
-          // when it declares none (AF27). A wrapper keeping the built-in `resolve` is read here.
-          const plugin = pluginDefOf(registry, e.node.kind);
-          const reads = plugin ? plugins!.statementReads(e.node, plugin) : readRow(ELEMENT_EXPRS, e.node);
-          const own = [...(readsFrom(e.node, reads, plugin)?.ids ?? [])];
+          const declared = declaredReads?.(e, inst);
+          if (declared !== undefined) {
+            readsOf.set(e, declared);
+            return declared;
+          }
+          const own = [...(readsFrom(e.node, readRow(ELEMENT_EXPRS, e.node))?.ids ?? [])];
           const n = e.node as {
             attach?: { wall?: string };
             wall?: string;
             against?: { wall?: string };
-            curve?: { ref: string };
-            roof?: string;
-            facing?: { target: string };
           };
-          const listed = !plugin && e.node.kind === "roof" ? e.node.walls : undefined;
+          const listed = e.node.kind === "roof" ? e.node.walls : undefined;
           const listedStart = own.length;
           if (listed) {
             chargeSteps(listed.length * (2 + (inst?.length ?? 0)));
             for (const w of listed) own.push(w.id);
           }
-          if (!plugin) {
-            // `in <room>` on a piece at fixed coordinates only says whose it is: still its room's.
-            if (e.node.kind === "furniture" && e.node.room !== undefined) own.push(e.node.room);
-            // A wall named by id (an opening's host, `wall <id>`, a piece's back, a roof's ring).
-            for (const w of [n.attach?.wall, n.wall, n.against?.wall]) if (typeof w === "string") own.push(w);
-          }
+          // `in <room>` on a piece at fixed coordinates only says whose it is: still its room's.
+          if (e.node.kind === "furniture" && e.node.room !== undefined) own.push(e.node.room);
+          // A wall named by id (an opening's host, `wall <id>`, a piece's back, a roof's ring).
+          for (const w of [n.attach?.wall, n.wall, n.against?.wall]) if (typeof w === "string") own.push(w);
           let out = own.map((id) => (inst ? `${inst}.${id}` : id));
-          // A refused element named where its kind cannot stand (a bed `in` a lift) was never what
-          // the statement read: what is wrong there is reported.
-          if (!plugin && refusedIds.size > 0)
-            out = out.filter((_, i) => {
-              const kind = refusedIds.get(out[i]!);
-              if (kind === "wall" && listed && i >= listedStart && i < listedStart + listed.length) return true;
-              const slots =
-                kind === "wall"
-                  ? [n.attach?.wall, n.wall, n.against?.wall, n.curve?.ref]
-                  : kind === "roof"
-                    ? [n.roof]
-                    : [];
-              return kind === undefined || kind === "room" || [...slots, n.facing?.target].includes(own[i]);
-            });
-          // A declared id that names no element or wall of the storey: the declaration is
-          // invalid, so it proves nothing and takes none (AF27, as `depends.unknown` lists it).
-          if (plugin) {
-            if (out.some((id) => !present.has(id))) out = [];
-          } else {
-            const k = e.node.kind;
-            const byRooms =
-              ((k === "door" || k === "window" || k === "opening") &&
-                (("between" in e.node && e.node.between !== undefined) ||
-                  (n.attach?.wall !== undefined && splitDatum(n.attach.wall) !== undefined))) ||
-              (k === "furniture" && e.node.againstEdge !== undefined);
-            if (byRooms) pushAll(out, derivers.get(inst ?? "") ?? []);
-            const r = el as { _againstWall?: string; _follows?: string };
-            if (r._againstWall !== undefined) out.push(r._againstWall);
-            if (r._follows !== undefined) out.push(r._follows);
-            if (el.kind === "roof" && el._wallRing) {
-              chargeSteps(el._wallRing.ids.length);
-              pushAll(out, el._wallRing.ids);
-            }
+          if (refusedIds.size > 0) out = plugins!.filterReads(e, out, own, listedStart, listed?.length ?? 0);
+          const k = e.node.kind;
+          const byRooms =
+            ((k === "door" || k === "window" || k === "opening") &&
+              (("between" in e.node && e.node.between !== undefined) ||
+                (n.attach?.wall !== undefined && splitDatum(n.attach.wall) !== undefined))) ||
+            (k === "furniture" && e.node.againstEdge !== undefined);
+          if (byRooms) pushAll(out, derivers.get(inst ?? "") ?? []);
+          const r = el as { _againstWall?: string; _follows?: string };
+          if (r._againstWall !== undefined) out.push(r._againstWall);
+          if (r._follows !== undefined) out.push(r._follows);
+          if (el.kind === "roof" && el._wallRing) {
+            chargeSteps(el._wallRing.ids.length);
+            pushAll(out, el._wallRing.ids);
           }
           readsOf.set(e, out);
           ids = out;

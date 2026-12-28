@@ -37,6 +37,7 @@ import { KNOWN_MATERIALS } from "./hatches.js";
 import { type Entry, stampProvenance } from "./ir/expand.js";
 import { checkedWalls, frozenPluginElements, isPluginElement, stampDerived, thawed } from "./ir/side-tables.js";
 import type { ResolvedElement } from "./ir/types.js";
+import { readsFrom } from "./analyze/statement-reads.js";
 import { statementReads } from "./cursor-reads.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { chargeSteps, currentStepSite, stepSite } from "./expr.js";
@@ -546,13 +547,50 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
     return true;
   }
 
+  /** A plugin owns its whole statement (AF27). Only a wrapper retaining the built-in
+   * resolve can fall through to the ordinary element reader. */
+  function declaredReads(elements: readonly ResolvedElement[], walls: readonly ResolvedElement[]) {
+    const present = new Set([...elements, ...walls].map((x) => x.id));
+    for (const id of refusedIds.keys()) present.add(id);
+    return (e: Entry, inst: string | undefined): string[] | undefined => {
+      const plugin = pluginDefOf(registry, e.node.kind);
+      if (!plugin) return undefined;
+      const reads = readsFrom(e.node, statementReads(e.node, plugin), plugin);
+      const ids = [...(reads?.ids ?? [])].map((id) => (inst ? `${inst}.${id}` : id));
+      // A declaration naming even one missing element or wall proves nothing.
+      return ids.some((id) => !present.has(id)) ? [] : ids;
+    };
+  }
+
+  /** Filter the built-in reads after namespacing. Listed roof walls occupy a
+   * contiguous range in both lists, before any other host. */
+  function filterReads(e: Entry, out: string[], own: string[], listedStart: number, listedCount: number): string[] {
+    const n = e.node as {
+      attach?: { wall?: string };
+      wall?: string;
+      against?: { wall?: string };
+      curve?: { ref: string };
+      roof?: string;
+      facing?: { target: string };
+    };
+    // A refused element named where its kind cannot stand (a bed `in` a lift) was never what
+    // the statement read: what is wrong there is reported.
+    return out.filter((id, i) => {
+      const kind = refusedIds.get(id);
+      if (kind === "wall" && i >= listedStart && i < listedStart + listedCount) return true;
+      const slots =
+        kind === "wall" ? [n.attach?.wall, n.wall, n.against?.wall, n.curve?.ref] : kind === "roof" ? [n.roof] : [];
+      return kind === undefined || kind === "room" || [...slots, n.facing?.target].includes(own[i]);
+    });
+  }
+
   function finish() {
     // One report per statement and fault (RM9.311) says how many more elements it stands for.
     for (const { d, more } of shapeReports.values())
       if (more > 0)
         d.message += `. The same goes for ${more} more ${more === 1 ? "element" : "elements"} of this statement`;
   }
-  return { forKind, carry, carried, children, settled, finish, transformRefusal, statementReads };
+  return { forKind, carry, carried, children, settled, finish, transformRefusal, declaredReads, filterReads };
 }
 
 /** Handed in at all entry points that accept plugins (`ResolveExtras.pluginChecks`, `src/ir.ts`). */
