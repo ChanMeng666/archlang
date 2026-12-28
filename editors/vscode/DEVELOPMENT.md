@@ -16,9 +16,11 @@ server over IPC when an `arch` document opens.
   request that allows `refactor.rewrite` can also turn repeated statements into a `for` loop.
   For room completions after `against` and `on`, the handler reads the core's identifier
   span and keeps only suffixes in `ROOM_EDGES` or `COMPASS_DIRECTIONS`. The core prints
-  canonical LF text. Format Document restores CRLF or CR before comparing the edit
-  with the original document. A source with CR and no LF uses CR for line comments
-  and diagnostic positions. These cases run in `test/handlers.test.ts`.
+  canonical LF text. The server restores the client's line endings before comparing
+  the edit with the original document. For CR-only input it skips the edit if the
+  printed text contains a literal CR that would become a line break. A source with
+  CR and no LF uses CR for line comments and diagnostic positions. These cases run
+  in `test/handlers.test.ts`.
 - `src/problems.ts` publishes diagnostics with the version of the text checked and
   clears them on close. `src/diagnostics.ts` maps compiler diagnostics and optional
   default lint warnings to LSP ranges, including hints and related locations.

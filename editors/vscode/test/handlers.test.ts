@@ -118,6 +118,15 @@ describe("formatting", () => {
     expect(h.formatting(archlang.format(SRC).split("\n").join(eol))).toEqual([]);
   });
 
+  it("leaves a CR-only document alone when the printer puts a literal CR inside a name", () => {
+    const text = ['plan "A\\\rB" {', "room at (0,0) size 3000x3000", "}"].join("\r");
+    expect(archlang.compile(text).errors).toEqual([]);
+    const { formatted } = archlang.formatChecked(text);
+    expect(formatted).toContain('"A\rB"');
+    expect(archlang.compile(formatted).errors).toEqual([]);
+    expect(h.formatting(text)).toEqual([]);
+  });
+
   it.each(["\n", "\r\n", "\r"])("keeps comments and blank lines with %j and diagnoses the next line", (eol) => {
     const lines = [
       'plan "房" {',

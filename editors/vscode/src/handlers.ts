@@ -332,6 +332,9 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
       if (refusal === "readback") throw new ResponseError(LSPErrorCodes.RequestFailed, diagnostics[0]!.message);
       if (formatted === text) return [];
       const eol = text.includes("\r\n") ? "\r\n" : !text.includes("\n") && text.includes("\r") ? "\r" : "\n";
+      // The printer can unescape a CR inside a string. Removing the last LF would
+      // turn that literal CR into a line break after the core's readback check.
+      if (eol === "\r" && formatted.includes("\r")) return [];
       const newText = eol === "\n" ? formatted : formatted.replaceAll("\n", eol);
       if (newText === text) return [];
       const end = doc.positionAt(text.length);

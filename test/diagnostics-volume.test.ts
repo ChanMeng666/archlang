@@ -78,6 +78,23 @@ describe("offsetToLineCol — line-start table agrees with the scan", () => {
     ]);
   });
 
+  it.each(["\n", "\r\n"])("keeps a CR inside an interpolation comment in a %j file", (eol) => {
+    const row = '  room at (0,0) size 3000x3000 label "x{1 # c\r + 2}y"';
+    const result = compile(['plan "P" {', row, "}"].join(eol));
+    expect(result.errors).toEqual([]);
+    expect(result.svg).toContain("x1y");
+    expect(result.svg).not.toContain("x3y");
+  });
+
+  it("separates cached CR-only sources from fragments in either order", () => {
+    for (const first of [true, false]) {
+      const text = first ? "1 # first\r + 2" : "1 # second\r + 2";
+      for (const fragment of [first, !first]) {
+        expect(lex(text, fragment).tokens.map((t) => t.value)).toEqual(fragment ? ["1", ""] : ["1", "+", "2", ""]);
+      }
+    }
+  });
+
   it("keeps the end-of-line semicolon hint before a CR break", () => {
     const errors = lex('plan "P" {\runits mm;\r}').errors;
     expect(errors).toMatchObject([{ hints: ["statements end at the line break; delete the `;`"] }]);
