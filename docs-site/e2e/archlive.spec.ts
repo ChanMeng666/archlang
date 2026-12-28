@@ -473,29 +473,38 @@ test.describe("plans beside the one in hand wake in idle time", () => {
 
   test("a crossing measured before a scroll does not put the plan beside it first", async ({ page }) => {
     // Chromium can deliver one batch in which First Room's box predates the scroll that reached it.
-    // Build that batch on purpose: every reported box of First Room is far below the window.
+    // Collect that batch: hold every crossing until the scroll is over, then deliver them at once.
     await holdIdle(page);
     await page.addInitScript(() => {
+      const deliver: (() => void)[] = [];
+      let open = false;
       const Native = window.IntersectionObserver;
       window.IntersectionObserver = class extends Native {
         constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+          const held: IntersectionObserverEntry[] = [];
           super((entries, observer) => {
-            const told = entries.map((entry) =>
-              entry.target.id === "example-first-room"
-                ? new Proxy(entry, {
-                    get: (e, key) =>
-                      key === "boundingClientRect" ? new DOMRect(0, 1383, 700, 487) : Reflect.get(e, key, e),
-                  })
-                : entry,
-            );
-            callback(told, observer);
+            if (open) return callback(entries, observer);
+            if (!held.length) deliver.push(() => callback(held, observer));
+            held.push(...entries);
           }, options);
         }
       };
+      (window as unknown as { __deliver: () => void }).__deliver = () => {
+        open = true;
+        for (const run of deliver) run();
+      };
     });
-    await page.setViewportSize({ width: 1280, height: 800 }); // the plan beside it shows a little
-    // The fragment scrolls before hydration, so both plans are in the first batch.
-    await page.goto("/examples#example-first-room");
+    await page.goto("/examples");
+    await hydrated(page);
+    await first(page).evaluate(async (el) => {
+      const twoFrames = () =>
+        new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))));
+      window.scrollBy({ top: el.getBoundingClientRect().top - window.innerHeight - 300, behavior: "instant" });
+      await twoFrames(); // near, below the window
+      el.scrollIntoView({ block: "start", behavior: "instant" });
+      await twoFrames();
+      (window as unknown as { __deliver: () => void }).__deliver();
+    });
     await expect(first(page).locator("textarea")).toBeVisible();
     await expect(beside(page).locator(".archlive-plain")).toHaveCount(1);
   });
