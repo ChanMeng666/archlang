@@ -48,7 +48,12 @@ function read(inputs, f, scan) {
 }
 
 /** The repository files `roots` reach, themselves included. Reuse `cache` only within one graph. */
-export function importClosure(ROOT, roots, aliases = {}, { gone, cache, entries, inputs = selectionInputs(ROOT) } = {}) {
+export function importClosure(
+  ROOT,
+  roots,
+  aliases = {},
+  { gone, cache, entries, inputs = selectionInputs(ROOT) } = {},
+) {
   const seen = new Set();
   const queue = [...roots];
   const barrels = new Set();

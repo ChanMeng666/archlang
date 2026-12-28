@@ -125,9 +125,22 @@ export function* scansViaHelpers(ROOT, files, scan, wanted = () => true, inputs 
  * recorded (`test/.durations.json`, cheapest first, so the cap buys the most guards), then by name.
  * Each is `{ file, why }`. `files` is the tracked and untracked file list.
  */
-export function scanningGuards(ROOT, dirs, files, scanned = SCANNED_DIRS, durations = readDurations(ROOT), inputs = selectionInputs(ROOT)) {
+export function scanningGuards(
+  ROOT,
+  dirs,
+  files,
+  scanned = SCANNED_DIRS,
+  durations = readDurations(ROOT),
+  inputs = selectionInputs(ROOT),
+) {
   const guards = [];
-  for (const { t, source, reached, direct } of scansViaHelpers(ROOT, files, (text) => listedDirs(text, scanned), undefined, inputs)) {
+  for (const { t, source, reached, direct } of scansViaHelpers(
+    ROOT,
+    files,
+    (text) => listedDirs(text, scanned),
+    undefined,
+    inputs,
+  )) {
     const hit = reached.find((f) => dirs.some((d) => direct.get(f).has(d)));
     if (!hit) continue;
     const listed = dirs.filter((d) => reached.some((f) => direct.get(f).has(d)));
@@ -1090,7 +1103,14 @@ const NAMES_PROFILE = /\bprofile\b\s*[:,}]/;
  * Each is `{ file, why, secs }`. `own`: it runs whatever the budget is (`OWN_SECS`). `pinned`: it holds a 64-hex pin
  * or reads one from a shared table, and its name does not start with the module's, so `digest:preview` runs it and the gate only names it.
  */
-export function handTests(ROOT, changed, files, related, durations = readDurations(ROOT), inputs = selectionInputs(ROOT)) {
+export function handTests(
+  ROOT,
+  changed,
+  files,
+  related,
+  durations = readDurations(ROOT),
+  inputs = selectionInputs(ROOT),
+) {
   const modules = changed.filter((f) => CODE.test(f) && !isTest(f) && !TEST_DIRS.test(f));
   if (modules.length === 0) return [];
   const reach = new Set(related);
@@ -1268,7 +1288,16 @@ const SRC_3D = "packages/archlang-3d/src/";
  * Cheapest first while `budgetSecs` lasts. `held` are the files another rule runs already: they cost nothing here.
  * Returns `{ take, cut }`, each a list of `{ file, why, secs }`.
  */
-export function pins3d(ROOT, changed, files, durations, held = new Set(), budgetSecs = PINS_3D_SECS, related = [], inputs = selectionInputs(ROOT)) {
+export function pins3d(
+  ROOT,
+  changed,
+  files,
+  durations,
+  held = new Set(),
+  budgetSecs = PINS_3D_SECS,
+  related = [],
+  inputs = selectionInputs(ROOT),
+) {
   const code = changed.filter((f) => f.startsWith("src/") && CODE.test(f));
   const core = code.length === 0 ? new Set() : core3dModules(ROOT, files, inputs);
   const byCore = code.find((f) => core.has(f));
@@ -1451,7 +1480,8 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards, r
   });
   // All eligible paths together can displace a scan earlier than the five-tree change.
   // This extra trigger has no requirements and never changes the check's exit status.
-  if (info) scans.push({ name: "all-paths", candidates: treeCandidates(ROOT, files, files, inputs), losses: new Map() });
+  if (info)
+    scans.push({ name: "all-paths", candidates: treeCandidates(ROOT, files, files, inputs), losses: new Map() });
   const misses = [];
   for (const k of SCANNER_SCALES) {
     const d = scaleTable(durations, k);
@@ -1640,7 +1670,12 @@ export function planTests({
   if (nearest.length && changed.some((f) => f.startsWith("src/") && CODE.test(f))) {
     addExtras(
       "corpusPins",
-      corpusPins(scanningGuards(ROOT, ["examples"], candidates, SCANNED_DIRS, durations, inputs), nearest, pinSecs, durations),
+      corpusPins(
+        scanningGuards(ROOT, ["examples"], candidates, SCANNED_DIRS, durations, inputs),
+        nearest,
+        pinSecs,
+        durations,
+      ),
     );
   }
   const held = new Set([...capped, ...extras.map((e) => e.file)]);

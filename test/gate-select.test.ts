@@ -2848,7 +2848,7 @@ describe("planTests: what the gate runs for a change set", () => {
         const tree: Record<string, string> = {
           ...Object.fromEntries(ALWAYS_GUARDS.map((f: string) => [f, ""])),
           [module]: 'export const result = { message: "room" };',
-          [helper]: 'import "../src/message.js";',
+          [helper]: 'import "../src/message.js"; import "../src/old.js";',
           [FIX_TEXTS]: 'import "./helper.js";',
           [suite]: 'import "./helper.js";',
           "tools/room/check.mjs": 'import "../../src/message.js";',
@@ -2867,16 +2867,19 @@ describe("planTests: what the gate runs for a change set", () => {
         const changed = [module];
         const related = nearestTests(dir, changed, [], snapshot);
         const imports = snapshot.specs(helper);
-        expect(imports).toEqual(["../src/message.js"]);
+        expect(imports).toEqual(["../src/message.js", "../src/old.js"]);
         expect(related).toEqual([FIX_TEXTS, suite]);
         const p = planTests({ ROOT: dir, files: inventory, related, changed, inputs: snapshot });
         expect(p.picked).toEqual(expect.arrayContaining([FIX_TEXTS, suite]));
         expect(p.tools.run[0].why).toContain(module);
         expect(snapshot.specs(helper)).toBe(imports);
+        // The deleted path counts only in the walk that was given the deletion.
+        expect(nearestTests(dir, [], ["src/old.ts"], snapshot)).toEqual([FIX_TEXTS, suite]);
+        expect(nearestTests(dir, ["src/old.ts"], [], snapshot)).toEqual([]);
         expect(composesFixText(dir, module, snapshot)).toContain("message:");
         for (const f of inventory) expect(reads.get(join(dir, f)), f).toBe(1);
       });
-    });
+    }, 5_000);
 
     it("sees rewritten helper imports on the next selection in the same tree", async () => {
       await withTmpDir((dir) => {

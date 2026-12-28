@@ -33,7 +33,10 @@ export const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/
  * still count: an import is read as naming one only when no file that exists answers it.
  */
 export function resolveSpec(ROOT, fromFile, spec, gone = null) {
-  return withDeletions(onDisk(fromFile, spec, (p) => existsSync(join(ROOT, p))), gone);
+  return withDeletions(
+    onDisk(fromFile, spec, (p) => existsSync(join(ROOT, p))),
+    gone,
+  );
 }
 
 // Keep the unresolved candidates in priority order for walks that also see deletions.
@@ -46,7 +49,7 @@ function onDisk(fromFile, spec, exists) {
   return paths.find(exists) ?? paths;
 }
 
-const withDeletions = (hit, gone) => Array.isArray(hit) ? hit.find((p) => gone?.has(p)) ?? null : hit;
+const withDeletions = (hit, gone) => (Array.isArray(hit) ? (hit.find((p) => gone?.has(p)) ?? null) : hit);
 
 const specifiers = (text) => [...text.matchAll(SPEC)].map((m) => m[1]);
 
@@ -90,10 +93,11 @@ export function selectionInputs(ROOT, files, read = readFileSync) {
   };
   const specs = (file) => derive(file, specifiers);
   // Resolve test-folder helpers once. Each scanner still restricts them to its own inventory.
-  const helperImports = (_, file) => specs(file)
-    .filter((s) => s.startsWith(".") && TEST_DIRS.test(posix.join(posix.dirname(file), s)))
-    .map((s) => resolve(file, s))
-    .filter((dep) => dep && !isTest(dep));
+  const helperImports = (_, file) =>
+    specs(file)
+      .filter((s) => s.startsWith(".") && TEST_DIRS.test(posix.join(posix.dirname(file), s)))
+      .map((s) => resolve(file, s))
+      .filter((dep) => dep && !isTest(dep));
   const helpers = (file) => derive(file, helperImports);
   return { files, exists, text, derive, specs, resolve, helpers, closures: new Map() };
 }
@@ -135,10 +139,9 @@ function readsGeneric(ROOT, t, text, f, name) {
 }
 
 function importGraph(ROOT, gone, inputs) {
+  if (!gone.size && inputs.graph) return inputs.graph;
   const inventory = inputs.files ?? gitPaths(ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard");
-  const tracked = inventory.filter(
-    (f) => CODE.test(f) && !f.includes("node_modules/") && !f.startsWith(".claude/"),
-  );
+  const tracked = inventory.filter((f) => CODE.test(f) && !f.includes("node_modules/") && !f.startsWith(".claude/"));
   const importers = new Map(); // file -> files that import it
   const testTexts = [];
   for (const f of tracked) {
@@ -158,14 +161,15 @@ function importGraph(ROOT, gone, inputs) {
       importers.get(target).add(f);
     }
   }
-  return { importers, testTexts };
+  const graph = { importers, testTexts };
+  if (!gone.size) inputs.graph = graph;
+  return graph;
 }
 
 export function nearestTests(ROOT, changed, deleted = [], inputs = selectionInputs(ROOT)) {
   const gone = new Set(deleted);
   const touched = [...changed, ...gone];
-  const graph = gone.size ? importGraph(ROOT, gone, inputs) : (inputs.graph ??= importGraph(ROOT, gone, inputs));
-  const { importers, testTexts } = graph;
+  const { importers, testTexts } = importGraph(ROOT, gone, inputs);
   // Keep literal reads specific to this change, outside the cached import graph.
   const readers = new Map();
   // A test that reads a changed non-code file (a doc, an example, AGENTS.md) names it rather than
