@@ -117,7 +117,7 @@ export function matchRooms(input: MatchInput, found: (owners: Owners) => void): 
   report(plain);
 
   // `can[k][r]`: entry k matches room r. `weight`: what tallying the room for the entry reads.
-  chargeSteps(2 * R * E);
+  chargeSteps(3 * R * E);
   const can = entries.map((e) => {
     const row = new Array<boolean>(R).fill(false);
     for (const r of e.matches) row[r] = true;
@@ -160,6 +160,8 @@ export function matchRooms(input: MatchInput, found: (owners: Owners) => void): 
       }
     return cost;
   });
+  // How many entries match each room. Of two rooms that cost the same, a seat takes the less contested one.
+  const rivals = rooms.map((_, r) => can.reduce((n, row) => n + (row[r] ? 1 : 0), 0));
   const owner: Owners = new Array<number>(R).fill(NONE);
   const seat = (start: number): boolean => {
     chargeSteps(2 * E + R);
@@ -189,9 +191,11 @@ export function matchRooms(input: MatchInput, found: (owners: Owners) => void): 
     for (let k = 0; k < E; k++) {
       if (dist[k] === Number.POSITIVE_INFINITY) continue;
       chargeSteps(entries[k]!.matches.length);
-      for (const r of entries[k]!.matches)
-        if (owner[r] === NONE && dist[k]! + alone[k]![r]! < end.cost)
-          end = { cost: dist[k]! + alone[k]![r]!, room: r, to: k };
+      for (const r of entries[k]!.matches) {
+        if (owner[r] !== NONE) continue;
+        const cost = dist[k]! + alone[k]![r]!;
+        if (cost < end.cost || (cost === end.cost && rivals[r]! < rivals[end.room]!)) end = { cost, room: r, to: k };
+      }
     }
     if (end.room === NONE) return false;
     let { room, to } = end;
@@ -308,8 +312,6 @@ export function matchRooms(input: MatchInput, found: (owners: Owners) => void): 
 
   /** The most checks any assignment can meet: each kind of check alone, over distinct rooms. */
   function ceiling(): { met: number; net: number; checks: number } {
-    chargeSteps(2 * R * E);
-    const times = rooms.map((_, r) => can.reduce((n, row) => n + (row[r] ? 1 : 0), 0));
     let met = 0;
     let net = 0;
     let checks = 0;
@@ -323,7 +325,7 @@ export function matchRooms(input: MatchInput, found: (owners: Owners) => void): 
     entries.forEach((e, k) => {
       const every = e.matches.map((r) => rooms[r]!);
       // Rooms no other entry matches and nothing excuses are the entry's in every assignment.
-      const own = e.matches.filter((r) => times[r] === 1 && !(input.spares > 0 && halls[r])).map((r) => rooms[r]!);
+      const own = e.matches.filter((r) => rivals[r] === 1 && !(input.spares > 0 && halls[r])).map((r) => rooms[r]!);
       chargeSteps(3 * e.matches.reduce((n, r) => n + weight[k]![r]!, 1));
       checks += 1 + asks[k]!.length;
       if (missRooms(e.need, every.length, own.length) === 0) {
