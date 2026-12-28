@@ -1,0 +1,540 @@
+{
+  "origin": "npm",
+  "package": "@chanmeng666/archlang",
+  "version": "1.70.0",
+  "integrity": "sha512-DXzPAjv41zQnHWjtnOyb/kgEeQxrMpBpQCUIGxWKJ+fHYcEazSLSCN5nMvsP3RTFqSTIjyqxDp15+hob7HGdTg==",
+  "hobCodes": ["W_HOB_FRIDGE_GAP", "W_HOB_UNDER_WINDOW"],
+  "without": {
+    "source": "plan \"Landing\" {\n  units mm\n  grid 1\n  let entry_w = 900\n  room id=k at (0,0) size 4000x3200 label \"Kitchen\" uses kitchen\n  walls from rooms exterior 200 partition 100\n  door id=entry on k.bottom at center width entry_w swing into k\n  window id=side on k.left width 1200\n  furniture id=sink kitchen_sink against k.top offset 600 size 800x600\n  furniture id=burner stove against k.top offset 2000 size 600x600\n}\n",
+    "compile": {
+      "ran": true,
+      "diagnostics": []
+    },
+    "drawn": true,
+    "check": {
+      "ran": true,
+      "reason": null,
+      "diagnostics": [
+        {
+          "stage": "lint",
+          "severity": "warning",
+          "code": "W_ROOM_MISSING_DEFINING",
+          "span": {
+            "start": 59,
+            "end": 121
+          },
+          "message": "\"Kitchen\" is furnished (kitchen sink, stove) but has no counter or worktop: the piece that makes it a kitchen.",
+          "hints": [
+            "Add it (nothing to import), e.g. `furniture counter in k anchor left flush size 600x600`.",
+            "If `k` is not a kitchen, say what it is with `uses …`: a room's use is read from its `uses`, or from its label when it has none."
+          ]
+        }
+      ]
+    },
+    "furniture": {
+      "family": "furniture",
+      "status": "ran"
+    },
+    "hob": {
+      "status": "no-check",
+      "action": "manual-review"
+    },
+    "plan": {
+      "version": 1,
+      "plan": "Landing",
+      "units": "mm",
+      "grid": 1,
+      "room_count": 1,
+      "total_area": 12.8,
+      "room_types": ["Kitchen"],
+      "rooms": [
+        {
+          "id": "k",
+          "label": "Kitchen",
+          "room_type": "Kitchen",
+          "uses": ["kitchen"],
+          "x": 0,
+          "y": 0,
+          "width": 4000,
+          "height": 3200,
+          "area": 12.8,
+          "floor_polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 4000,
+              "y": 0
+            },
+            {
+              "x": 4000,
+              "y": 3200
+            },
+            {
+              "x": 0,
+              "y": 3200
+            }
+          ]
+        }
+      ],
+      "walls": [],
+      "walls_from_rooms": {
+        "exterior": 200,
+        "partition": 100
+      },
+      "openings": [
+        {
+          "kind": "door",
+          "id": "entry",
+          "x": 2000,
+          "y": 3200,
+          "width": 900,
+          "relation": {
+            "edge": "k.bottom",
+            "at": "center"
+          },
+          "hinge": "left",
+          "swing": "in"
+        },
+        {
+          "kind": "window",
+          "id": "side",
+          "x": 0,
+          "y": 1600,
+          "width": 1200,
+          "relation": {
+            "edge": "k.left"
+          }
+        }
+      ],
+      "furniture": [
+        {
+          "category": "kitchen_sink",
+          "id": "sink",
+          "x": 200,
+          "y": 100,
+          "width": 800,
+          "height": 600,
+          "room": "k",
+          "against_edge": "k.top",
+          "offset": 600
+        },
+        {
+          "category": "stove",
+          "id": "burner",
+          "x": 1700,
+          "y": 100,
+          "width": 600,
+          "height": 600,
+          "room": "k",
+          "against_edge": "k.top",
+          "offset": 2000
+        }
+      ],
+      "edges": [
+        {
+          "from": "exterior",
+          "to": "k",
+          "via": "door",
+          "type": "front"
+        }
+      ],
+      "input_graph": {
+        "k": []
+      }
+    },
+    "geo": {
+      "type": "FeatureCollection",
+      "name": "Landing",
+      "units": "m",
+      "walls_derived": true,
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [[[0, 0], [0, -3.2], [4, -3.2], [4, 0], [0, 0]]]
+          },
+          "properties": {
+            "layer": "room",
+            "id": "k",
+            "label": "Kitchen",
+            "room_type": "Kitchen",
+            "uses": ["kitchen"],
+            "area_m2": 12.8
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [2, -3.2]
+          },
+          "properties": {
+            "layer": "opening",
+            "id": "entry",
+            "kind": "door",
+            "width_mm": 900
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [0, -1.6]
+          },
+          "properties": {
+            "layer": "opening",
+            "id": "side",
+            "kind": "window",
+            "width_mm": 1200
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [[[0.2, -0.1], [0.2, -0.7], [1, -0.7], [1, -0.1], [0.2, -0.1]]]
+          },
+          "properties": {
+            "layer": "furniture",
+            "id": "sink",
+            "category": "kitchen_sink",
+            "room": "k"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [[[1.7, -0.1], [1.7, -0.7], [2.3, -0.7], [2.3, -0.1], [1.7, -0.1]]]
+          },
+          "properties": {
+            "layer": "furniture",
+            "id": "burner",
+            "category": "stove",
+            "room": "k"
+          }
+        }
+      ]
+    },
+    "estimate": {
+      "currency": "USD",
+      "lines": [
+        {
+          "category": "kitchen_sink",
+          "ids": ["sink"],
+          "quantity": 1,
+          "unit": "piece",
+          "unitCents": null,
+          "amountCents": null
+        },
+        {
+          "category": "stove",
+          "ids": ["burner"],
+          "quantity": 1,
+          "unit": "piece",
+          "unitCents": 42000,
+          "amountCents": 42000
+        }
+      ],
+      "missing": ["kitchen_sink"],
+      "subtotalCents": 42000,
+      "totalCents": null
+    },
+    "entry": {
+      "id": "entry",
+      "minimumMm": 1000,
+      "widthMm": 900,
+      "status": "too-narrow"
+    }
+  },
+  "with": {
+    "source": "plan \"Landing\" {\n  units mm\n  grid 1\n  let entry_w = 900\n  room id=k at (0,0) size 4000x3200 label \"Kitchen\" uses kitchen\n  walls from rooms exterior 200 partition 100\n  door id=entry on k.bottom at center width entry_w swing into k\n  window id=side on k.left width 1200\n  furniture id=sink kitchen_sink against k.top offset 600 size 800x600\n  furniture id=burner stove against k.top offset 2000 size 600x600\n  furniture id=west counter against k.top offset 1450 size 500x600\n  furniture id=east counter against k.top offset 2550 size 500x600\n}\n",
+    "compile": {
+      "ran": true,
+      "diagnostics": []
+    },
+    "drawn": true,
+    "check": {
+      "ran": true,
+      "reason": null,
+      "diagnostics": []
+    },
+    "furniture": {
+      "family": "furniture",
+      "status": "ran"
+    },
+    "hob": {
+      "status": "no-check",
+      "action": "manual-review"
+    },
+    "plan": {
+      "version": 1,
+      "plan": "Landing",
+      "units": "mm",
+      "grid": 1,
+      "room_count": 1,
+      "total_area": 12.8,
+      "room_types": ["Kitchen"],
+      "rooms": [
+        {
+          "id": "k",
+          "label": "Kitchen",
+          "room_type": "Kitchen",
+          "uses": ["kitchen"],
+          "x": 0,
+          "y": 0,
+          "width": 4000,
+          "height": 3200,
+          "area": 12.8,
+          "floor_polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 4000,
+              "y": 0
+            },
+            {
+              "x": 4000,
+              "y": 3200
+            },
+            {
+              "x": 0,
+              "y": 3200
+            }
+          ]
+        }
+      ],
+      "walls": [],
+      "walls_from_rooms": {
+        "exterior": 200,
+        "partition": 100
+      },
+      "openings": [
+        {
+          "kind": "door",
+          "id": "entry",
+          "x": 2000,
+          "y": 3200,
+          "width": 900,
+          "relation": {
+            "edge": "k.bottom",
+            "at": "center"
+          },
+          "hinge": "left",
+          "swing": "in"
+        },
+        {
+          "kind": "window",
+          "id": "side",
+          "x": 0,
+          "y": 1600,
+          "width": 1200,
+          "relation": {
+            "edge": "k.left"
+          }
+        }
+      ],
+      "furniture": [
+        {
+          "category": "kitchen_sink",
+          "id": "sink",
+          "x": 200,
+          "y": 100,
+          "width": 800,
+          "height": 600,
+          "room": "k",
+          "against_edge": "k.top",
+          "offset": 600
+        },
+        {
+          "category": "stove",
+          "id": "burner",
+          "x": 1700,
+          "y": 100,
+          "width": 600,
+          "height": 600,
+          "room": "k",
+          "against_edge": "k.top",
+          "offset": 2000
+        },
+        {
+          "category": "counter",
+          "id": "west",
+          "x": 1200,
+          "y": 100,
+          "width": 500,
+          "height": 600,
+          "room": "k",
+          "against_edge": "k.top",
+          "offset": 1450
+        },
+        {
+          "category": "counter",
+          "id": "east",
+          "x": 2300,
+          "y": 100,
+          "width": 500,
+          "height": 600,
+          "room": "k",
+          "against_edge": "k.top",
+          "offset": 2550
+        }
+      ],
+      "edges": [
+        {
+          "from": "exterior",
+          "to": "k",
+          "via": "door",
+          "type": "front"
+        }
+      ],
+      "input_graph": {
+        "k": []
+      }
+    },
+    "geo": {
+      "type": "FeatureCollection",
+      "name": "Landing",
+      "units": "m",
+      "walls_derived": true,
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [[[0, 0], [0, -3.2], [4, -3.2], [4, 0], [0, 0]]]
+          },
+          "properties": {
+            "layer": "room",
+            "id": "k",
+            "label": "Kitchen",
+            "room_type": "Kitchen",
+            "uses": ["kitchen"],
+            "area_m2": 12.8
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [2, -3.2]
+          },
+          "properties": {
+            "layer": "opening",
+            "id": "entry",
+            "kind": "door",
+            "width_mm": 900
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [0, -1.6]
+          },
+          "properties": {
+            "layer": "opening",
+            "id": "side",
+            "kind": "window",
+            "width_mm": 1200
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [[[0.2, -0.1], [0.2, -0.7], [1, -0.7], [1, -0.1], [0.2, -0.1]]]
+          },
+          "properties": {
+            "layer": "furniture",
+            "id": "sink",
+            "category": "kitchen_sink",
+            "room": "k"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [[[1.7, -0.1], [1.7, -0.7], [2.3, -0.7], [2.3, -0.1], [1.7, -0.1]]]
+          },
+          "properties": {
+            "layer": "furniture",
+            "id": "burner",
+            "category": "stove",
+            "room": "k"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [[[1.2, -0.1], [1.2, -0.7], [1.7, -0.7], [1.7, -0.1], [1.2, -0.1]]]
+          },
+          "properties": {
+            "layer": "furniture",
+            "id": "west",
+            "category": "counter",
+            "room": "k"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [[[2.3, -0.1], [2.3, -0.7], [2.8, -0.7], [2.8, -0.1], [2.3, -0.1]]]
+          },
+          "properties": {
+            "layer": "furniture",
+            "id": "east",
+            "category": "counter",
+            "room": "k"
+          }
+        }
+      ]
+    },
+    "estimate": {
+      "currency": "USD",
+      "lines": [
+        {
+          "category": "kitchen_sink",
+          "ids": ["sink"],
+          "quantity": 1,
+          "unit": "piece",
+          "unitCents": null,
+          "amountCents": null
+        },
+        {
+          "category": "stove",
+          "ids": ["burner"],
+          "quantity": 1,
+          "unit": "piece",
+          "unitCents": 42000,
+          "amountCents": 42000
+        },
+        {
+          "category": "counter",
+          "ids": ["west", "east"],
+          "quantity": 2,
+          "unit": "piece",
+          "unitCents": 8500,
+          "amountCents": 17000
+        }
+      ],
+      "missing": ["kitchen_sink"],
+      "subtotalCents": 59000,
+      "totalCents": null
+    },
+    "entry": {
+      "id": "entry",
+      "minimumMm": 1000,
+      "widthMm": 900,
+      "status": "too-narrow"
+    }
+  }
+}
