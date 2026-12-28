@@ -1779,8 +1779,8 @@ export function roofPlan(
           const [p, q] = h.datum.line;
           // An edges roof may preserve several collinear eaves for one datum.
           if (
-            (onSegment(...p, ...a, ...b) && onSegment(...q, ...a, ...b)) ||
-            (onSegment(...a, ...p, ...q) && onSegment(...b, ...p, ...q))
+            (onSegment(p[0], p[1], a[0], a[1], b[0], b[1]) && onSegment(q[0], q[1], a[0], a[1], b[0], b[1])) ||
+            (onSegment(a[0], a[1], p[0], p[1], q[0], q[1]) && onSegment(b[0], b[1], p[0], p[1], q[0], q[1]))
           )
             datumSide = (q[0] - p[0]) * (b[0] - a[0]) + (q[1] - p[1]) * (b[1] - a[1]) > 0 ? side : side === 1 ? -1 : 1;
         }
