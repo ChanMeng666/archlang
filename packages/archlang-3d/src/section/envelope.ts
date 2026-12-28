@@ -25,6 +25,7 @@ import type { NodeKind } from "../mesh/types.js";
 import type { Pt, Um } from "../scene3d/types.js";
 import { type LeftStair, leans } from "./foot.js";
 import { footedBands, footedEnvelope, footedLooks } from "./sloped.js";
+import { nearView } from "./near.js";
 
 /** A plan direction, as the sheet shows it: `up` is -y. Never a compass word (the plan has its own north). */
 export type Look = "up" | "down" | "left" | "right";
@@ -328,6 +329,11 @@ export type ViewCosts = Partial<Record<NodeKind, number>>;
 /** The exact plan that fit, including the choice of cached stretches in each band. */
 export interface PreparedView {
   draw?: () => RawEnvelope;
+  /**
+   * Asks for the count of `near.ts`, for a view whose first count is over the limit: the same cells, worked out only
+   * where and over what they can differ (card RM9.668). Infinite where that is over the limit too.
+   */
+  near?: boolean;
 }
 
 export function account(costs: ViewCosts | undefined, kind: NodeKind | undefined, looks: number): void {
@@ -347,6 +353,7 @@ export function viewLooks(
   prepared?: PreparedView,
 ): number {
   if (prepared) prepared.draw = undefined;
+  if (prepared?.near) return nearView(solids, view, limit, prepared) ?? Number.POSITIVE_INFINITY;
   if (solids.some(leans)) return footedLooks(solids, view, limit, undefined, costs, prepared);
   const { all, faces, cuts, grid, zs } = prepare(solids, view);
   let looks = Math.max(0, zs.length - 1) * grid.length;

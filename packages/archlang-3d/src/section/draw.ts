@@ -114,8 +114,9 @@ export interface DrawOptions {
 }
 
 /**
- * The most looks (`viewLooks`) a view may take; past it the view is refused before any work. A count, never a
- * time. The shipped examples and `haus_winders` stay far below it (`docs/plans/drawing-set/design/section.md`).
+ * The most looks (`viewLooks`) one way of working a view out may take; each stops there. A view is counted with its
+ * roofs and without, then, over it each time, worked out near what changes (`near.ts`), and refused where that is over
+ * it too. A count, never a time. The shipped examples and `haus_winders` stay far below it (`docs/plans/drawing-set/design/section.md`).
  */
 export const MAX_VIEW_LOOKS = 2_000_000;
 
@@ -1023,18 +1024,27 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     return looks <= MAX_VIEW_LOOKS;
   };
   const whole = withRoofs(built);
-  const pitched = whole && [withDetails(built), whole].find(fits);
-  const roofsDrawn = pitched !== undefined;
-  const shownOf = pitched ?? built;
+  const roofed = whole ? [withDetails(built), whole] : [];
   // Only the last attempt can refuse. A discarded roof or an invisible stair cannot be its cause.
   const costs: ViewCosts = {};
-  if (!roofsDrawn) looks = viewLooks(built.solids, view, MAX_VIEW_LOOKS, costs, prepared);
-  const tooLarge = (count: number) =>
+  let shownOf = roofed.find(fits) ?? built;
+  if (shownOf === built) looks = viewLooks(built.solids, view, MAX_VIEW_LOOKS, costs, prepared);
+  // The costs are the first count's, and so is what they are a share of. That count refuses nothing, and is not said.
+  const counted = looks;
+  const tooLarge = (count?: number) =>
     refuse(
       "E3D_VIEW_TOO_LARGE",
-      `this view takes ${count} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. ${sizeAdvice(costs, count)}`,
+      `this view takes ${count === undefined ? "more looks than" : `${count} looks, over`} the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. ${sizeAdvice(costs, prepared.near || count === undefined ? counted : count)}`,
     );
-  if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
+  // Over it all three ways, the view is worked out near what changes, in the same order (`near.ts`, card RM9.668): never
+  // where one of them fits, so what a view drew before it still draws.
+  if (counted > MAX_VIEW_LOOKS) {
+    prepared.near = true;
+    const found = [...roofed, built].find(fits);
+    if (!found) return tooLarge();
+    shownOf = found;
+  }
+  const roofsDrawn = shownOf !== built;
   const zero = zeroOf(scene, storeys);
   const site = storeys[0]?.ir.site ?? storeys[0]?.ir.siteWithoutStreet;
   const terrain = (site?.terrain?.tris.length ?? 0) > 0;
@@ -1195,7 +1205,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     });
   }
   // What is round the roofs is named by the notes, one kind at a time; the reason is the same for all of it.
-  if (built.detailed && pitched === whole && whole)
+  if (built.detailed && shownOf === whole)
     rows.push({
       kind: "view",
       field: "round_roofs",

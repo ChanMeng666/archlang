@@ -76,7 +76,7 @@ Absolute sums are derived. Field paths below are relative to the matching `descr
 
 **Unknown** belongs to a particular field. In **missing**, the up stop gives
 `level_mm = −2800` directly. The down stop still says `dir-down`. Neither omission is
-a budget result. **Budget-omitted** is exercised separately by adding 400 partitions of
+a budget result. **Budget-omitted** is exercised separately by adding 800 partitions of
 different heights west of section A. `drawView` refuses it with `E3D_VIEW_TOO_LARGE`.
 There is no SVG and the section readings stay absent.
 

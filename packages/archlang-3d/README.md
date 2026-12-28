@@ -156,7 +156,9 @@ the lining the roof declares (`ceiling`), where it is cut, as one thin line with
 it with sides assumed square to the slope, and a void in the floor above with plumb ones. Not drawn yet: the
 boards that close the sides of a wing's eaves; the sheet says so. Two pitched roofs that cross with no valley
 between them are not drawn, and the sheet names both. A view with too many sloping parts is drawn without those three,
-which the sheet then names (`section-roof-details-over-limit` in the ledger), and one with too many still is drawn without its pitched roofs, and says so. Where the lining alone is too much, the sheet leaves it out and says so
+which the sheet then names (`section-roof-details-over-limit` in the ledger), and one with too many still is drawn without its pitched roofs, and says so.
+A view over the limit even then is worked out a second way, which skips what is hidden and what has not changed
+with the height, and takes far fewer steps; it is refused if that is over the limit too. Where the lining alone is too much, the sheet leaves it out and says so
 (`section-roof-lining-over-limit`). If telling the seams of a curved wall from its edges is, every line is drawn
 (`section-curved-seams-over-limit`). Under a roof that is not drawn for that reason
 the walls, posts, doors and windows stop at one height, the lowest the roof comes over the outer walls,

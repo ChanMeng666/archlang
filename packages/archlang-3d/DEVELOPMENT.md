@@ -277,7 +277,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   what is round them; `lining.ts`: the declared lining where a section cuts it, read from the core's `ceiling` patches
   and never from the mesh, with what opens it (card RM9.315); `draw.ts`: `drawView`, from source to
   SVG or a named refusal: the side or the mark, the count limit (`viewLooks`, before any band is worked
-  out; over it the view is counted and drawn without what is round the roofs, then without the roofs), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
+  out; over it the view is counted and drawn without what is round the roofs, then without the roofs; over it all three ways, `near.ts` works them out in the same order, the cells of `sloped.ts` with hidden stairs left out, only where a band differs from the last and over faces that can show, each step charged before it is taken), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
   cells with rays through the mesh's triangles, and through closed stairs of its own built from the
   Scene3D's flights, and shares no code with them.
 - `src/roofplan/`: what is seen from above of the roofs a plan declares (card DS23;

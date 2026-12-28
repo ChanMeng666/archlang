@@ -189,6 +189,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `hidden.ts` | A sufficient test for a stair that cannot contribute a cell to this view (RM9.655). | none |
 | `lines.ts` | A band envelope's lines (card DS13): one wherever two neighbouring cells differ, left and right of each other in a band or above each other in two. Two solids of one class that meet flush draw no line between them, so a wall and the sill… | none |
 | `lining.ts` | The finished lining under a pitched roof, where a section cuts it (card RM9.315): one thin line, as the plan declares it (`roof … ceiling`), opened at each roof window and at each floor void over it, with the sides of those openings. The… | none |
+| `near.ts` | The envelope of `sloped.ts`, cell for cell, for a view whose count there is over the limit (card RM9.668). That count reads every face over every breakpoint of the view, again for each piece of a band. Here a band is worked out only where… | none |
 | `sloped.ts` | The band envelope where some solids have a sloping foot (card DS15; `docs/plans/drawing-set/design/section.md` § 9). `envelope.ts` hands a view here when any solid has a `foot`; a view with none never comes here. | none |
 | `view.ts` | One section or elevation of a plan as data (card DS13): its bands and lines, and what it leaves out or assumes (ADR 0030 decision 5). No style, no annotation and no drawing: `draw.ts` reads this. | none |
 
