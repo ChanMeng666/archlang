@@ -17,7 +17,7 @@
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63、AF97–103](v3.md#agent-design) · [空间复查分工 RM-D444](design/spatial-review.md) · [GR5 验收](design/gr5-replay.md) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
-**第四阶段（2026-12-27，只派 Codex 云端）的卡除下表外都已合入，并随 1.81.0 发布。** 下一阶段 Claude 与 Codex 云端同时派：先续做表中第一行（六张停在半路的卡，回到原 Codex 会话），3D 车道从 RM9.668 起，两者不碰同一批文件。平台用量以当场读到的为准，不写进本页。余项在 [RM9.664](cards.md#rm9-664)、[RM9.665](cards.md#rm9-665)、[RM9.666](cards.md#rm9-666)。协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 与 `codex/` 分支排重。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
+**第四阶段（2026-12-27，只派 Codex 云端）的卡除下表外都已合入，并随 1.81.0 发布。** 下一阶段 Claude 与 Codex 云端同时派：先续做表中第一行，3D 车道同时从 RM9.668 起。余项在 [RM9.664](cards.md#rm9-664)、[RM9.665](cards.md#rm9-665)、[RM9.666](cards.md#rm9-666)。协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 与 `codex/` 分支排重。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
