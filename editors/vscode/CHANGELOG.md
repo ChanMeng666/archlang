@@ -14,10 +14,17 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-28
+
 ### Added
 
-- Complete `fill` after a zone id or label to insert a quoted colour. The Problems panel
-  explains when a colour is a label or a fill on a placed instance has no effect.
+- Complete `fill` after a zone id or label to insert a quoted colour or keep one already written.
+  The Problems panel warns when a colour becomes a zone label or a fill has no effect
+  because a placed component already uses the name.
+
+### Changed
+
+- The extension bundles ArchLang 1.83.0.
 
 ## [0.68.0] - 2026-12-28
 

@@ -2,26 +2,27 @@
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-28
+
 ### Fixed
 
-- A door, window or cased opening can now cut through both an arc and a straight run of the
-  same wall. On a straight run its scene entry has `jambForm: "parallel"` when its cut follows
-  the curve. A door there has no lining or casing, as on a curved wall.
-- In `section` and `elevation`, the top level now includes the lining of a full-height passage.
-  The sheet counts clipped window, door and passage heads even at wall height. A passage
-  without a written head still ends with its wall. Stairs and pitched roofs hidden below
-  ground no longer get construction notes. A section gives the distance past each end of
-  the marked line to the nearest millimetre, including on curved walls. It omits ends
-  that round to zero. In `roof-plan`, an exposed parapet gap has a solid line even when
-  the roof reaches the inside face (RM9.670).
-- The wall under a landing door whose sill is at or over the next storey's floor stops at the
-  underside of that storey's slab. It ran on through the slab, 0.054 m³ under a 900 mm doorway
-  in a 300 mm wall.
-- Sections and elevations of shallow roofs (0.1 to 1.5 degrees) now omit stray sloping marks
-  that rise at most 0.002 mm and span at most 1 mm horizontally (0.02 mm at 1:50).
-- More `elevation` and `section` sheets keep their pitched roofs. A view with roofs that is over the
-  limit is now counted the second way before its roofs are left out. Each attempt is still bounded
-  work under the same limit. A sheet without its roofs still says so (#2545, RM9.687).
+- With ArchLang 1.83.0, a door, window or cased opening across a smooth join between an arc
+  and a straight run of one wall now cuts through both runs in the 3D preview.
+  On the straight run, the scene records `jambForm: "parallel"` for this cut.
+  A door there omits the lining and casing, and a cased opening omits the casing.
+- In sections and elevations, the top level now includes the lining of a full-height
+  passage. Both drawings count clipped door, window and passage heads even when set to wall
+  height. Leave the head off a passage to let it end with the wall.
+- A stair or pitched roof hidden below ground no longer adds a construction note to the view.
+- A section now gives the distance the building extends past each end of the marked line,
+  rounded to the nearest millimetre, including on curved walls. Ends that round to zero are omitted.
+- In `roof-plan`, an exposed parapet gap now has a solid line even when the roof reaches
+  the inside face of the wall.
+- When a landing door starts at or above the next floor, the wall beneath it now stops at the
+  underside of that floor's slab. It used to extend into the slab.
+- Sections and elevations of shallow dormer roofs no longer show stray dots from very short
+  sloping lines.
+- Some sections and elevations that previously omitted pitched roofs now show them.
 
 ## [0.20.0] - 2026-12-28
 
