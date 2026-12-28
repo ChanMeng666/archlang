@@ -94,21 +94,24 @@ function stopObserving(): void {
   if (widget.value) leaveQueue(widget.value);
   document.removeEventListener("selectionchange", activate);
 }
-// Reading a computed keeps its value, so a plan compiled in idle time is not compiled again.
-let compileCost = 0;
-function compileAhead(): void {
-  const from = performance.now();
-  void result.value;
-  compileCost = Math.max(compileCost, performance.now() - from);
+// Where a press on the preview's text landed, for the caret of the editor that replaces it.
+let pressedAt: number | undefined;
+function press(event: MouseEvent): void {
+  const { clientX: x, clientY: y } = event;
+  const doc = document as Document & { caretRangeFromPoint?(x: number, y: number): Range | null };
+  const caret = doc.caretPositionFromPoint?.(x, y);
+  const range = caret ? null : doc.caretRangeFromPoint?.(x, y);
+  const node = caret?.offsetNode ?? range?.startContainer;
+  // The preview is one text node, so an offset in it is an offset in the source.
+  pressedAt =
+    node?.nodeType === Node.TEXT_NODE && plainEl.value?.contains(node) ? (caret?.offset ?? range?.startOffset) : undefined;
 }
-/** Compile and describe this plan again, so the reader's first edit does not run cold code. */
-function rehearseEdit(): void {
-  rehearse((round) => {
-    // The parser remembers a source it has seen; a trailing line makes it a new one.
-    const again = shipped + "\n".repeat(round);
-    compile(again, { noCache: true });
-    factsOf(again);
-  }, compileCost);
+// The facts on screen came with the page. Describing the plan only readies the analysis for an edit
+// here, so a plan that woke in idle time has it in idle time too, and an edited one needs none.
+let described = false;
+function describeShipped(): void {
+  if (!described && source.value === shipped) factsOf(shipped);
+  described = true;
 }
 function activate(event?: Event): void {
   const pane = plainEl.value;
@@ -125,16 +128,23 @@ function activate(event?: Event): void {
   stopObserving();
   const focused = document.activeElement === pane;
   const { scrollTop, scrollLeft } = pane;
-  compileAhead();
+  void result.value; // its own step in idle time, and kept by the computed
   preview.value = null;
-  // The facts on screen came with the page, so describing the plan can wait for idle time too. It
-  // only readies the analysis for an edit here, which an edited plan has already had.
-  if (widget.value) wokeUp(widget.value, [rehearseEdit, () => void (source.value === shipped && factsOf(shipped))]);
+  if (widget.value) {
+    wokeUp(widget.value, described ? [] : [describeShipped]);
+    if (source.value === shipped) rehearse(widget.value, shipped.length, (round) => {
+      // The parser remembers a source it has seen; a trailing line makes it a new one.
+      const again = shipped + "\n".repeat(round);
+      compile(again, { noCache: true });
+      factsOf(again);
+    });
+  }
   if (!initialHref) void refreshHref();
   void nextTick(() => {
     const editor = taEl.value;
     if (!editor) return;
     if (focused) editor.focus({ preventScroll: true });
+    if (focused && pressedAt !== undefined) editor.setSelectionRange(pressedAt, pressedAt);
     editor.scrollTop = scrollTop;
     editor.scrollLeft = scrollLeft;
     syncScroll();
@@ -156,11 +166,14 @@ onMounted(() => {
   // Tab may have landed before Vue installed the focus listener.
   if (document.activeElement === plainEl.value || typeof IntersectionObserver === "undefined") return activate();
   watchSleeper(widget.value, {
+    chars: shipped.length,
+    // The plan in hand is described at once, as an edit of it may be next.
     wake() {
+      describeShipped();
       activate();
-      rehearseEdit();
     },
-    steps: () => [compileAhead, () => activate()],
+    // Reading a computed keeps its value, so activation finds the compile done.
+    steps: () => [() => void result.value, () => activate()],
   });
 });
 onBeforeUnmount(stopObserving);
@@ -358,7 +371,7 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
       <!-- One scrollable, searchable text block with no JS. The live editor uses
            the same font, row count and padding when it comes into view. -->
       <div v-if="preview" class="archlive-code">
-        <pre ref="plainEl" class="archlive-plain" tabindex="0" :style="{ '--rows': rows ?? 12 }"><code>{{ source }}</code></pre>
+        <pre ref="plainEl" class="archlive-plain" tabindex="0" @mousedown="press" :style="{ '--rows': rows ?? 12 }"><code>{{ source }}</code></pre>
       </div>
       <div v-else class="archlive-code">
         <!-- The colour layer. aria-hidden because the textarea beside it exposes the
