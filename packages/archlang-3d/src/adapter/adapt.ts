@@ -12,7 +12,7 @@
 import * as core from "@chanmeng666/archlang";
 import type { Diagnostic, PlanNode, Point, RDoor, RWall, World } from "@chanmeng666/archlang";
 import { assetFor, isHandedAsset } from "../mesh/t0.js";
-import { assembleScene, isBypass, type StepsFact, type Storey } from "../scene3d/build.js";
+import { assembleScene, isBypass, type SheetFacts, type StepsFact, type Storey } from "../scene3d/build.js";
 import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
 import { writtenPolygons } from "../scene3d/polygon-carry.js";
@@ -258,7 +258,10 @@ const wallKey = (w: { span?: { start: number; end: number }; category: string })
  * statements take the same span and category, one written with a height equal to the storey's; that
  * wall is read as the storey's.
  */
-export function writtenHeights(plan: PlanNode | undefined): (w: RWall, storeyHeight: number) => boolean {
+export function writtenHeights(
+  plan: PlanNode | undefined,
+  heads?: Set<object>,
+): (w: RWall, storeyHeight: number) => boolean {
   const written = new Set<string>();
   const plain = new Set<string>();
   const seen = new Set<object>();
@@ -271,7 +274,16 @@ export function writtenHeights(plan: PlanNode | undefined): (w: RWall, storeyHei
       for (const x of v.values()) work.push(x);
       continue;
     }
-    const n = v as { kind?: unknown; category?: unknown; height?: unknown; span?: { start: number; end: number } };
+    const n = v as {
+      kind?: unknown;
+      category?: unknown;
+      height?: unknown;
+      head?: unknown;
+      span?: { start: number; end: number };
+    };
+    // A resolved passage keeps its statement's span, including in a loop or a placed component.
+    // Compare the span objects so equal offsets in different imported files stay distinct.
+    if (heads && n.kind === "opening" && n.head !== undefined && n.span) heads.add(n.span);
     if (n.kind === "wall" && typeof n.category === "string") {
       const key = wallKey({ ...(n.span ? { span: n.span } : {}), category: n.category });
       if (key) (n.height !== undefined ? written : plain).add(key);
@@ -293,6 +305,12 @@ export function writtenStoreyHeights(plan: PlanNode, storeys: readonly Storey[])
 }
 
 export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult {
+  return adaptForDrawing(source, opts);
+}
+
+/** A drawing can retain the exact wall outline and distinguish an explicit
+ * passage head from the wall-height default without changing Scene3D. */
+export function adaptForDrawing(source: string, opts: AdaptOptions, sheet?: SheetFacts): AdaptResult {
   // Feature-detect the export instead of failing with a TypeError on a published core that
   // predates ADR 0031 (its downstream contract, item 3).
   const resolvePlan = (core as Partial<typeof core>).resolvePlan;
@@ -363,7 +381,8 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
               : storeys.map(() => new Set<string>()),
           }
         : {}),
-      heightAuthored: writtenHeights(res.plan ?? undefined),
+      heightAuthored: writtenHeights(res.plan ?? undefined, sheet?.written),
+      sheet,
       // Only a roof with planes below another storey can reach it (card RM9.420).
       ...(res.plan && storeys.slice(0, -1).some((s) => s.ir.elements.some((e) => e.kind === "roof" && e.surfaces))
         ? { writtenRoofs: { isPolygon: writtenPolygons(res.plan), heights: writtenStoreyHeights(res.plan, storeys) } }

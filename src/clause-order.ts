@@ -23,7 +23,7 @@
 import { pendRefSpan } from "./id-spans.js";
 import type { Span } from "./diagnostics.js";
 import type { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "./clause-order-lists.js";
-import type { Token } from "./lexer.js";
+import { describeToken, type Token } from "./lexer.js";
 import type { ParseCtx } from "./registry.js";
 
 /** A group child is a clause. Recover past a well-formed prefix so the rest of the
@@ -158,12 +158,6 @@ export function missingClause(
   });
 }
 
-/** A token as a parse message names it (the parser's own wording). */
-function describeToken(t: { type: string; value: string }): string {
-  if (t.type === "eof") return "end of input";
-  if (t.type === "string") return `string ${JSON.stringify(t.value)}`;
-  return `"${t.value}"`;
-}
 export type IdAfterKindStatement = (typeof ID_AFTER_KIND_STATEMENTS)[number];
 
 /**

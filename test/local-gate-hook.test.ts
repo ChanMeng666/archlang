@@ -4,11 +4,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs hook with no type declarations.
 import { decide, generatedArtifacts, RULES, verdict } from "../.claude/hooks/local-gate.mjs";
 import { renderGeneratedArtifacts } from "../scripts/gen-generated-artifacts.js";
 import { GENERATED_ARTIFACTS_JSON, GENERATORS } from "../scripts/generators.js";
+import { runs } from "./setup/fast-check.js";
 
 const here = resolve(__dirname, "..");
 const check = (command: string, cwd = here): string | null => verdict(command, cwd, here);
@@ -303,6 +305,100 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(verdict("echo C:\\x\\\nnpm test", here, here, 0, "cmd")).toBe("npm test");
   });
 
+  it("ignores quotes and command text in PowerShell block comments before joining continued commands", () => {
+    const read = (text: string) => verdict(text, here, here, 0, "PowerShell");
+    for (const comment of ["<# it's done #>", '<# " #>', "<# '\n@\"\n' #>", "<# npm test #>"]) {
+      expect(read(`${comment}\r\nnpm run \`\r\n check`), comment).toBe("npm run check");
+      expect(read(`${comment} npm run che\`\nck:quick`), comment).toBeNull();
+    }
+    expect(read("npm <# it's fine #> test")).toBe("npm test");
+    expect(read("<# #allow-local-heavy #> npm test")).toBe("npm test");
+    for (const unclear of [
+      "<# it's open\nnp`\nm test",
+      "<# npm test",
+      "Write-Output a<#; npm test; #>",
+      "<# outer <# inner #> ' #> npm run `\n check",
+    ])
+      expect(read(unclear), unclear).toBe("ambiguous or unterminated PowerShell block comment");
+    expect(read("Write-Output '<#'")).toBeNull();
+    expect(read("Write-Output `<#; np`\nm test; Write-Output '#>'")).toBe("npm test");
+    expect(read("pwsh -c '<# #allow-local-heavy #> npm test'")).toBe("npm test");
+    expect(read("<# it's done #> npm test #allow-local-heavy release gate")).toBeNull();
+    expect(read("Write-Output '<#'; np`\nm test; Write-Output '#>'")).toBe("npm test");
+    expect(read('Write-Output "<# npm test #>"')).toBeNull();
+    expect(verdict('pwsh -c "<# it\'s done #> np`\nm test"', here, here, 0, "Bash")).toBe("npm test");
+  });
+
+  it("keeps real commands after apparent openers in PowerShell comments, continued words and literal arguments", () => {
+    const read = (s: string) => verdict(s, here, here, 0, "PowerShell");
+    for (const prefix of [
+      "$a=@{x=1}# it <#",
+      "Get-Item 'a'# see <#",
+      'Get-Item "a"# see <#',
+      "<# a #># see <#",
+      "git log --% <#",
+    ])
+      expect(read(`${prefix}\nnpm test\n#>`), prefix).toBe("npm test");
+    const update = "if (1) {# a <#\nnpx vitest -u -t x\n# b #>\n}";
+    expect(read(update)).toBe("vitest");
+    expect(ruleOf("PowerShell", update)).toBe("filtered-update");
+    expect(read("echo a`\n<#; npm test; #>")).not.toBeNull();
+    expect(read("$a = @(1,<# it's #>2)")).toBeNull();
+    expect(read("git log 1,<#; npm test; #>")).not.toBeNull();
+    expect(read("echo a'abc'<#; npm test; #>")).not.toBeNull();
+    for (const script of ["./post.sh", "bash post.sh"]) {
+      expect(verdict(`${script} 'Fixes <#12>'`, here, here, 0, "Bash")).toBeNull();
+      expect(verdict(`${script} 'npm test'`, here, here, 0, "Bash")).toBe("npm test");
+    }
+    expect(read("pwsh -File x.ps1 -Cmd '<# unfinished'")).not.toBeNull();
+    expect(read("<# it's #>\n# '\nget 'a'# <#\nnpm test\n#>\necho 'x'")).toBe("npm test");
+    expect(read('echo \'"a""\n# a \' <#\nnpm test\n#>')).toBe("npm test");
+  }, 5_000);
+
+  it("only drops a previously visible invocation inside a known PowerShell block", () => {
+    // Balanced fragments leave the call on its own unquoted line in the pre-block
+    // reading. The generator knows which opener owns it without parsing the output.
+    const fragment = fc.constantFrom("echo 'x'", 'echo "y"', "echo a`\nb", "<# ok #>", "# note", "echo '<#'");
+    const side = fc.array(fragment, { maxLength: 6 });
+    const fake = fc.constantFrom(
+      "}# note <#",
+      "{# <#",
+      "'a'# <#",
+      '"b"# <#',
+      "<# x #># <#",
+      "git --% <#",
+      "a`\n<#",
+      "a` <#",
+      "$a=1# x <#",
+      "git log 1,<#",
+      "echo a'abc'<#",
+    );
+    const call = fc.constantFrom("npm test", "npm run check", "npx vitest run", "np`\nm test");
+    fc.assert(
+      fc.property(side, fake, call, side, fc.constantFrom("\n", "\r\n"), (head, prefix, cmd, tail, eol) => {
+        const script = (start: string) => [...head, start, cmd, "#>", ...tail].join(eol);
+        const read = (text: string) => verdict(text, here, here, 0, "PowerShell");
+        // A neutral word character in place of '<' keeps the old quote,
+        // hash and continuation positions but disables block handling.
+        const withoutBlocks = (start: string) => read(script(start).replaceAll("<#", "x#"));
+        const expected = cmd.startsWith("npx") ? "vitest" : cmd === "npm run check" ? cmd : "npm test";
+        expect(withoutBlocks(prefix)).toBe(expected);
+        expect(read(script(prefix))).not.toBeNull();
+        expect(withoutBlocks("<#")).toBe(expected);
+        expect(read(script("<#"))).toBeNull();
+      }),
+      { seed: 9678, numRuns: runs(200) },
+    );
+  }, 5_000);
+
+  it("keeps block delimiters inside a here-string as data and reads a nested script in its own shell", () => {
+    const data = "$msg = @'\n<# it's open\n@\"\nnpm test\n\"@\n'@\n";
+    expect(verdict(`${data}npm run check:quick`, here, here, 0, "PowerShell")).toBeNull();
+    expect(verdict(`${data}npm run che\`\nck`, here, here, 0, "PowerShell")).toBe("npm run check");
+    const script = "iex @'\n$x = @\"\n<#\n\"@\n<# it's done #> np`\nm test\n'@";
+    expect(verdict(script, here, here, 0, "PowerShell")).toBe("npm test");
+  });
+
   it("resumes joining after a PowerShell here-string containing an unmatched quote", () => {
     for (const q of ["'", '"']) {
       const command = `$text = @${q}\r\nit's done\r\n${q}@\r\nnpm run \`\r\n check`;
@@ -584,6 +680,7 @@ describe(".claude/hooks/local-gate.mjs RULES", () => {
     it("reads continued update flags even with the heavy-suite exception", () => {
       expect(ruleOf("Bash", "npx vitest --up\\\ndate -t x #allow-local-heavy test")).toBe("filtered-update");
       expect(ruleOf("PowerShell", "npx vite`\r\nst -u -t x")).toBe("filtered-update");
+      expect(ruleOf("PowerShell", "<# it's done #> npx vite`\nst -u -t x")).toBe("filtered-update");
     }, 5_000);
 
     it("refuses a filtered -u, and -u on fixture-byte-identity, even under #allow-local-heavy", () => {

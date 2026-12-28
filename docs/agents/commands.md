@@ -9,7 +9,7 @@ index of what the names and headers don't say.
   It refuses unfinished merges, unstaged new files, tools off lock, concurrent `docs:build` or stale `dist/`
   (run `npm run build`). For a merged train head, pass the printed `--base`. Beyond `--max` it checks
   release compatibility, public types and samples (80 s shared by types and samples, `docs/testing.md` § 1),
-  playground startup via `size:embed`, and 3D pins for geometry and 3D `src/`. CI alone runs `typecheck:all`,
+  offline tool checks, `size:embed` and 3D pins for geometry and 3D `src/`. CI alone runs `typecheck:all`,
   other scans and slow pins like `rendered-theme` and (except for catalogue edits)
   `keep-byte-identity`. A quick pass is never merge evidence.
   Read `check:quick EXIT=0` on the exact tree before committing and pushing. Chaining commands with
