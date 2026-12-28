@@ -190,11 +190,12 @@ suite("facts", () => {
     const src = plan(`  paper A3 landscape\n  scale 1:100\n  legend\n${zones}`);
     expect(names(draw(src)[0]!)).toHaveLength(41);
     const verdict = (s: string) => describe(s).sheet!;
-    expect([verdict(src).fits, verdict(blank(src)).fits]).toEqual([false, true]);
-    const { fits: _f, drawing_fits: _d, ...rest } = verdict(src);
-    expect(verdict(blank(src))).toMatchObject(rest);
+    // The room the drawing has beside its tables; `fits`, the drawing's own size, stays.
+    expect([verdict(src).drawing_fits, verdict(blank(src)).drawing_fits]).toEqual([false, undefined]);
+    const { drawing_fits: _d, ...rest } = verdict(src);
+    expect(verdict(blank(src))).toEqual(rest);
     const codes = (s: string): (string | undefined)[] => compile(s, { noCache: true }).diagnostics.map((d) => d.code);
-    expect(codes(src)).toEqual(["W_SCALE_OVERFLOW"]);
+    expect(codes(src)).toEqual(["W_DRAWING_OVERFLOW"]);
     expect(codes(blank(src))).toEqual([]);
   });
 
@@ -229,7 +230,7 @@ suite("paths", () => {
       ),
     );
     expect(legendOf(s!)!.entries.map((e) => [e.kind, e.key])).toEqual([
-      ["material", "paving"],
+      ["material", "hatch-paving"],
       ["zone", "a.u"],
       ["zone", "b.u"],
     ]);
@@ -260,7 +261,7 @@ suite("paths", () => {
         `  legend\n  zone u "First" { ${BAY} }\n  for i in 1..3 { zone u "Later" fill "#B9D9FA" { outdoor lawn at (i*1000,0) size 1000x2000 } }`,
       ),
     );
-    expect(Object.values(tints(s!))).toEqual([BLUE, BLUE, BLUE, BLUE]);
+    expect(Object.values(tints(s!))).toEqual([BLUE, BLUE, BLUE]);
     expect(swatches(s!)).toEqual([["First", BLUE]]);
   });
 
@@ -297,7 +298,8 @@ suite("the header", () => {
     for (const bad of ["#abc", "#b9d9fa80", "url(#x)", "blue", "", "#b9d9f\u{ff41}", " #b9d9fa"]) {
       const src = plan(`  zone u fill "${bad}" { room id=r at (0,0) size 0x3000 }`);
       const got = errors(src);
-      expect(got.map((d) => d.code)).toEqual(["E_PARSE"]);
+      // The zone's own statements are still read and checked.
+      expect(got.map((d) => d.code)).toEqual(["E_PARSE", "E_ROOM_SIZE"]);
       expect(at(src, got[0]!)).toBe(`"${bad}"`);
       expect(parse(src).plan!.body[0]).toMatchObject({ kind: "zone", id: "u", body: [{ kind: "room" }] });
     }
@@ -453,9 +455,9 @@ suite("work", () => {
     const got = "value" in run ? run.value : undefined;
     expect(got!.rows).toHaveLength(N);
     expect(got).toEqual(ir._zoneFills);
-    // 2 per zone indexed, 1 + its path + 2 per surface, 2 + its name per row: 9N and each path twice.
+    // 2 per zone indexed, 3 and its path per surface, 2 and its name per row: 7N and each path twice.
     const paths = ir.zones!.reduce((n, z) => n + z.path.length, 0);
-    expect(run.used).toBe(9 * N - N + 2 * paths);
+    expect(run.used).toBe(7 * N + 2 * paths);
 
     const units = ir.elements.reduce((n, e) => n + drawUnits(e, BUILTIN_REGISTRY), 0);
     expect(units + storeyPassUnits(ir, BUILTIN_REGISTRY)).toBe(70_009);

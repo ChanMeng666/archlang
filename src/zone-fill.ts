@@ -8,6 +8,9 @@
  * before the sheet is fitted, and carried on the IR ({@link ResolvedPlan._zoneFills}): the paint, the
  * legend, the sheet fit and the drawing budget all read this one answer. A storey whose zones write no
  * `fill` has none.
+ *
+ * Every zone, element, path and name character this reads, and every entry and row it makes, is charged to
+ * the step meter first (`chargeSteps`, `src/expr.ts`).
  */
 import { writtenLabel } from "./element-name.js";
 import { chargeSteps } from "./expr.js";
