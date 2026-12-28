@@ -14,11 +14,14 @@ node tools/host-side/replay.mjs 16
 ```
 
 The single argument is the caller's nonnegative decimal tolerance in mm (up to 32 characters) for movement
-**along the wall**. Equality passes. The command prints JSON for the fixed edits below.
+**along the wall**. Equality passes. Comparisons allow for floating-point roundoff
+at the scale of the run and its coordinates. The report retains the measured delta.
+The command prints JSON for the fixed edits below.
 Exit 0 includes expected changes and requests for confirmation. An incomplete reading
 exits 1 and bad arguments exit 2. The [tests](../../test/tools-host-side.test.ts)
-exercise the command's `main` and call `compare(beforeSource, afterSource, toleranceMm)`
-on other small variations.
+run the 15 mm command against the built package. Without `dist/index.js` only that
+process test skips. The other tests exercise `main` and call
+`compare(beforeSource, afterSource, toleranceMm)` on small variations.
 
 ## Work it out by hand
 
@@ -51,7 +54,22 @@ At **16 mm**, the +16 rows pass and still show the full displacement. The tolera
 does not excuse a different face, thickness, width or identity. For the single panel
 here, `leaf.projectedCentre` projects its centre onto the wall axis. Signed travel is
 width × open towards the end for `slide right`, towards the start for `slide left`.
-The opening always comes from the resolved door's `at`.
+The opening always comes from the resolved door's `at`. `delta.slideChanged` compares
+the panel's wall-relative slide direction independently of `delta.openChanged`.
+
+The tests also check these edits to the original drawing.
+
+| Edit | Hand check | Expected result |
+| --- | --- | --- |
+| Change only `swing in` to `swing out` | West x=4440 becomes east x=4560 with the wall still pointing down | changed, side changed without reversal |
+| Reduce thickness to 100 | x=4500 ± 50 gives 4450 and 4550 | changed, same centre |
+| Draw from (500, 4000) to (8500, 4000) | Same length 8000 and centre (4500, 4000), horizontal axis | confirm |
+| Change only `slide right` to `slide left` at `open 0.5` | Projected y goes from 4000 + 450 to 4000 − 450 | tracked, slide changed |
+| Move x by +500 and reverse while keeping the west face | 3000 from the old start becomes 5000 from the new start, face x=4940 | tracked |
+| Move from 4090.1 to 4106.1 with tolerance 16 | +16 | tracked, another 0.001 changes the result |
+| Reverse while keeping the face, from 3000.1 to 4999.9 with tolerance 0 | 8000 − 4999.9 = 3000.1 | tracked |
+| Move `link` and `next` from 4000 and 6000 to 6001 and 3999 | Each is 1 from the other's old station and 2001 from its own | confirm both at tolerance 1, 15 or 8000 |
+| Exchange ids of `mid` and a parallel wall `aux` with no doors | The two 8000 runs trade x=4500 and x=8000 | confirm, `otherWall` is `aux` |
 
 ## What identifies the same place?
 
@@ -70,18 +88,26 @@ The opening always comes from the resolved door's `at`.
   shift +6 and +26.
 - `tracked` and `changed` both have a mapping. `confirm` leaves correspondence
   unresolved. Even a resolved segment or an exact position match cannot restore a
-  missing key. An exact match to the old station of an equal-width neighbour on the
-  same host also needs confirmation, as do two doors sharing a station in one draft.
+  missing key. Check single straight walls on that storey, including those without
+  doors. A reciprocal exchange of endpoint pairs in the same instance needs
+  confirmation. Translating both partitions together can preserve the mapping.
+- A new station within tolerance of an equal-width neighbour's old station on
+  the same host needs confirmation when closer to that station than to its own
+  old station. `neighbour` names the competing door. Also check for an exact
+  substitution in reverse and for two doors sharing a station in either draft.
   A jamb may touch the end of a run (centre 7550 + 450 = 8000). One millimetre
   farther needs confirmation. The replay never chooses a nearest segment.
 
-This example assumes the named objects in the table. It cannot detect deleting
-and recreating an identical object under the same key. It checks single-panel barn
-doors on explicit, open, axis-aligned walls. It does not check stairs or roofs.
+The existing public readings suffice for these examples, including identifying
+when the correspondence needs confirmation. They cannot distinguish an identical
+object deleted and recreated under the same key. The replay checks single-panel
+barn doors on explicit, open, axis-aligned walls. For this fixture the compiler
+fills in omitted `swing`, `slide` and `open` as `in`, `left` and `0.5`. A hinged
+door or an oblique run gives `unknown`. The replay does not check stairs or roofs.
 `unknown` covers missing readings, unsupported inputs and omitted tolerance in
 `compare`. Door names like `door_1` and wall names ending in an underscore and
 a number (also with trailing underscores) are treated as potentially positional.
 
 Each source is limited to 8192 UTF-16 code units, two numbered storeys, 16 elements
 and 16 provenance entries per storey, two doors per storey and
-64 code units per door or host id. Larger inventories are left unknown as a whole.
+64 code units per door or compared wall id. Larger inventories are left unknown as a whole.

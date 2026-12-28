@@ -74,6 +74,7 @@ function read(source) {
   if (!bounded(plan.levels, 2) || !plan.levels.length) return unknown("expected one or two numbered storeys");
   if (plan.levels.some(({ ir }) => !bounded(ir?.elements, 16))) return unknown("missing or oversized inventory");
   const doors = new Map();
+  const walls = new Map();
   const facts = describe(source, { facts: ["provenance"] });
   if (!facts.ok || facts.levels?.length !== plan.levels.length) return unknown("incomplete plan");
   for (const { level, ir } of plan.levels) {
@@ -85,6 +86,15 @@ function read(source) {
     const provenance = new Map(origins.map((o) => [o.id, o]));
     if (elements.size !== ir.elements.length || provenance.size !== origins.length)
       return confirm("ambiguous inventory");
+    // A run without an opening can still trade identities with the host.
+    const runs = new Map();
+    for (const wall of ir.elements) {
+      if (wall.kind !== "wall" || wall.closed || wall.arcs || wall.points?.length !== 2) continue;
+      const origin = provenance.get(wall.id);
+      if (!named(wall.id) || origin?.kind !== "wall" || origin.omitted) return unknown("missing wall evidence");
+      runs.set(wall.id, { instance: origin.instance ?? null, points: wall.points });
+    }
+    walls.set(level, runs);
     for (const { id, instance } of floor.doors) {
       const door = elements.get(id);
       const origin = provenance.get(id);
@@ -116,7 +126,7 @@ function read(source) {
       doors.set(key, { ...record, ...geometry });
     }
   }
-  return { doors };
+  return { doors, walls };
 }
 
 const equal = ([x, y], [u, v]) => x === u && y === v;
@@ -125,15 +135,44 @@ const sameHost = (a, b) => a.level === b.level && a.hostInstance === b.hostInsta
 // authored id if its spelling could be the compiler's positional name.
 const positional = (d) => /(?:^|\.)door_\d+_*$/.test(d.id) || /_\d+_*$/.test(d.host);
 
-const fits = (d) => d.along >= d.width / 2 && d.along + d.width / 2 <= d.length;
+const samePoint = (p, q) => p.x === q.x && p.y === q.y;
+function sameRun(a, b) {
+  if (!a || !b || a.instance !== b.instance) return false;
+  const [p, q] = a.points;
+  const [r, s] = b.points;
+  return (samePoint(p, r) && samePoint(q, s)) || (samePoint(p, s) && samePoint(q, r));
+}
 
-// Check both inventories for a shared station or an equal-width substitution.
-// Even an exact hit is only a reason to stop, never a replacement key.
-function conflict(doors, here, there, reversed) {
+// Both ids must exchange endpoint pairs. A translated partition may legitimately
+// arrive where another wall used to stand. Neither run is selected by distance.
+function exchangedWall(host, before, after) {
+  const from = before.get(host);
+  const to = after.get(host);
+  if (sameRun(from, to)) return;
+  for (const [id, run] of before) {
+    if (id !== host && sameRun(run, to) && sameRun(after.get(id), from)) return id;
+  }
+}
+
+// Subtracting coordinates, reflecting a station and taking the difference
+// can accumulate a few ULPs even at zero caller tolerance.
+function roundoff(d) {
+  const axis = d.direction[0] === 0 ? 1 : 0;
+  return 4 * Number.EPSILON * Math.max(d.length, Math.abs(d.start[axis]), Math.abs(d.centre[axis]));
+}
+const fits = (d, slack) => d.along + slack >= d.width / 2 && d.along + d.width / 2 <= d.length + slack;
+
+// A competing cut at the same station in either inventory always needs review.
+// A wide tolerance alone cannot turn a door nearer its own station into a swap.
+function conflict(doors, here, there, reversed, toleranceMm, slack) {
   const station = reversed ? there.length - there.along : there.along;
+  const ownDistance = Math.abs(station - here.along);
   for (const other of doors.values()) {
     if (other.id === here.id || !sameHost(here, other)) continue;
-    if (other.along === here.along || (other.along === station && other.width === there.width)) return other.id;
+    if (Math.abs(other.along - here.along) <= slack) return other.id;
+    const distance = Math.abs(other.along - station);
+    if (other.width === there.width && distance <= toleranceMm + slack && distance + slack < ownDistance)
+      return other.id;
   }
 }
 
@@ -142,8 +181,11 @@ function match(a, b, old, next, coverage, toleranceMm) {
   if (!a || !b) return confirm("no counterpart on this storey and instance path");
   if (!sameHost(a, b)) return confirm("different host");
   if (a.segments !== 1 || b.segments !== 1) return confirm("multiple host segments");
-  if (!fits(a) || !fits(b)) return confirm("jamb beyond host");
-  if (a.length !== b.length || Math.abs(a.direction[0]) !== Math.abs(b.direction[0])) {
+  const slack = Math.max(roundoff(a), roundoff(b));
+  if (!fits(a, slack) || !fits(b, slack)) return confirm("jamb beyond host");
+  const otherWall = exchangedWall(a.host, old.walls.get(a.level), next.walls.get(b.level));
+  if (otherWall) return { ...confirm("wall ids exchanged"), otherWall };
+  if (Math.abs(a.length - b.length) > slack || Math.abs(a.direction[0]) !== Math.abs(b.direction[0])) {
     return confirm("different host extent or axis");
   }
   const covered = [coverage?.elements, coverage?.other_storeys].some(
@@ -165,9 +207,13 @@ function match(a, b, old, next, coverage, toleranceMm) {
     centre: [b.centre[0] - a.centre[0], b.centre[1] - a.centre[1]],
     sideChanged: !equal(a.normal, b.normal),
     openChanged: a.leaf.open !== b.leaf.open,
-    withinTolerance: Math.abs(along) <= toleranceMm,
+    slideChanged: a.leaf.slide !== b.leaf.slide,
+    withinTolerance: Math.abs(along) <= toleranceMm + slack,
   };
-  const neighbour = conflict(old, a, b, reversed) ?? conflict(next, b, a, reversed);
+  // Compare new stations to old ones with the caller's tolerance. In the
+  // reverse direction retain the exact check for a newly occupied old cut.
+  const neighbour =
+    conflict(old.doors, a, b, reversed, toleranceMm, slack) ?? conflict(next.doors, b, a, reversed, 0, slack);
   if (neighbour) return { ...confirm("another door at this station"), neighbour, delta };
   const changed = delta.sideChanged || !delta.withinTolerance || width !== 0 || a.thickness !== b.thickness;
   return { status: changed ? "changed" : "tracked", reason: "same storey, instance, door and single wall run", delta };
@@ -188,7 +234,7 @@ export function compare(before, after, toleranceMm) {
   for (const id of new Set([...old.doors.keys(), ...next.doors.keys()])) {
     const a = old.doors.get(id) ?? null;
     const b = next.doors.get(id) ?? null;
-    rows.push({ before: a, after: b, ...match(a, b, old.doors, next.doors, change.coverage, toleranceMm) });
+    rows.push({ before: a, after: b, ...match(a, b, old, next, change.coverage, toleranceMm) });
   }
   return rows.length ? { toleranceMm, rows } : unknown("no doors");
 }

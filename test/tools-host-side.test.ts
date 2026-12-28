@@ -1,4 +1,6 @@
 /** The offline host-side replay checks a door's directed wall, opening and panel against hand measurements. */
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { describe, resolvePlan } from "../src/index.js";
 // @ts-expect-error Plain JavaScript checkout example. Vitest resolves the package to the public source entry.
@@ -367,3 +369,157 @@ it("reads at most two whole storeys of two doors, including eight unmatched rows
   });
   expect(compare(full + " ", full, 0).status).toBe("unknown");
 });
+
+const reverse = (s: string) => s.replace(line, "(split,8000) (split,0)").replaceAll("swing in", "swing out");
+const neighbours = (link: number, next: number) =>
+  at(link).replace("    window", door.replace("id=link", "id=next").replace("4000", String(next)) + "\n    window");
+
+it("asks about a nearer old neighbour inside the supplied tolerance, even after reversal", () => {
+  const pair = neighbours(4000, 6000);
+  const swap = neighbours(6001, 3999);
+  const questions = [
+    { status: "confirm", neighbour: "next" },
+    { status: "confirm", neighbour: "link" },
+  ];
+  for (const tolerance of [1, 15, 8000]) expect(compare(pair, swap, tolerance).rows).toMatchObject(questions);
+  expect(compare(pair, swap, 0.99).rows).toMatchObject([{ status: "changed" }, { status: "changed" }]);
+  // In the old direction the new stations are 6001.1 and 2999.1, one mm past each neighbour.
+  expect(compare(neighbours(3000.1, 6000.1), reverse(neighbours(1998.9, 5000.9)), 1).rows).toMatchObject(questions);
+  expect(compare(pair, neighbours(4100, 6100), 8000).rows).toMatchObject([
+    { status: "tracked" },
+    { status: "tracked" },
+  ]);
+  expect(
+    compare(pair, swap.replace("next barn on mid at 3999 width 900", "next barn on mid at 3999 width 920"), 15).rows[1]
+      .status,
+  ).toBe("changed");
+});
+
+it("names a wall with no door when its id trades places with the host", () => {
+  const aux = "wall id=aux partition thickness 120 { (8000,0) (8000,8000) }";
+  const both = source.replace("    room id=west", aux + "\n    room id=west");
+  const swap = both.replace("id=mid", "id=temp").replace("id=aux", "id=mid").replace("id=temp", "id=aux");
+  expect(resolvePlan(both).ir?.walls.find((w) => w.id === "aux")?.openings).toHaveLength(0);
+  for (const edit of [swap, swap.replace("(8000,0) (8000,8000)", "(8000,8000) (8000,0)")]) {
+    expect(compare(both, edit, 15).rows).toMatchObject([
+      {
+        status: "confirm",
+        otherWall: "aux",
+        before: west,
+        after: { host: "mid", centre: [8000, 4000] },
+      },
+    ]);
+  }
+  // Translating both partitions leaves the old host location empty.
+  const moved = both.replace("4500", "8000").replace("(8000,0) (8000,8000)", "(11500,0) (11500,8000)");
+  expect(compare(both, moved, 0).rows).toMatchObject([{ status: "tracked", delta: { centre: [3500, 0] } }]);
+});
+
+it("changes face on a swing edit alone", () => {
+  expect(compare(source, source.replace("swing in", "swing out"), 0).rows).toMatchObject([
+    {
+      status: "changed",
+      after: { ...cut, face: [4560, 4000] },
+      delta: { reversed: false, sideChanged: true },
+    },
+  ]);
+});
+
+it("tracks the two new faces as a thickness change with a fixed centre", () => {
+  expect(compare(source, source.replace("thickness 120", "thickness 100"), 0).rows).toMatchObject([
+    {
+      status: "changed",
+      after: { ...cut, thickness: 100, face: [4450, 4000], oppositeFace: [4550, 4000] },
+    },
+  ]);
+});
+
+it("requires confirmation on a different axis even with the same length and centre", () => {
+  expect(compare(source, source.replace(line, "(500,4000) (8500,4000)"), 0).rows).toMatchObject([
+    {
+      status: "confirm",
+      after: { centre: [4500, 4000], direction: [1, 0], length: 8000 },
+    },
+  ]);
+});
+
+it("admits decimal equality at 16 mm and zero without hiding a real 0.001 mm overrun", () => {
+  expect(compare(at(4090.1), at(4106.1), 16).rows).toMatchObject([
+    {
+      status: "tracked",
+      delta: { withinTolerance: true, along: expect.closeTo(16, 9) },
+    },
+  ]);
+  expect(compare(at(4090.1), at(4106.101), 16).rows).toMatchObject([
+    { status: "changed", delta: { withinTolerance: false } },
+  ]);
+  expect(compare(at(3000.1), reverse(at(4999.9)), 0).rows).toMatchObject([
+    {
+      status: "tracked",
+      delta: { reversed: true, withinTolerance: true, along: expect.closeTo(0, 9) },
+    },
+  ]);
+  expect(compare(at(3000.1), reverse(at(4999.899)), 0).rows).toMatchObject([{ status: "changed" }]);
+});
+
+it("distinguishes a slide edit from a change in opening fraction and reads compiler defaults", () => {
+  const open = source.replace("open 0", "open 0.5");
+  expect(compare(open, open.replace("slide right", "slide left"), 0).rows).toMatchObject([
+    {
+      status: "tracked",
+      before: { leaf: { projectedCentre: [4500, 4450] } },
+      after: { ...cut, leaf: { projectedCentre: [4500, 3550] } },
+      delta: { slideChanged: true, openChanged: false },
+    },
+  ]);
+  const defaults = source.replace(" swing in slide right open 0", "");
+  expect(compare(source, defaults, 0).rows).toMatchObject([
+    {
+      status: "tracked",
+      after: { side: "right", leaf: { slide: "left", open: 0.5 } },
+      delta: { slideChanged: true, openChanged: true },
+    },
+  ]);
+  expect(compare(source, open, 0).rows).toMatchObject([{ delta: { slideChanged: false, openChanged: true } }]);
+});
+
+it("tracks a translation combined with a face-preserving reversal", () => {
+  expect(compare(at(3000), reverse(at(5000)).replace("4500", "5000"), 0).rows).toMatchObject([
+    {
+      status: "tracked",
+      after: { centre: [5000, 3000], face: [4940, 3000], along: 5000 },
+      delta: { centre: [500, 0], reversed: true, sideChanged: false, along: 0 },
+    },
+  ]);
+});
+
+it("reports unknown for a hinged door or an oblique wall on otherwise valid plans", () => {
+  const hinged = source.replace(" barn", "").replace(" slide right open 0", "");
+  const oblique = source.replace(line, "(split,0) (5500,8000)");
+  for (const plan of [hinged, oblique]) {
+    expect(describe(plan).ok).toBe(true);
+    expect(compare(source, plan, 15)).toEqual({
+      status: "unknown",
+      reason: "expected a single barn panel on a straight axis-aligned run",
+    });
+  }
+});
+
+it.skipIf(!existsSync("dist/index.js"))(
+  "runs the documented replay command against the built package",
+  () => {
+    const result = spawnSync(process.execPath, ["tools/host-side/replay.mjs", "15"], {
+      encoding: "utf8",
+      timeout: 4500,
+      maxBuffer: 20_000,
+    });
+    expect(result.error, result.stderr).toBeUndefined();
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      translated: { rows: [{ status: "tracked", after: { centre: [5000, 4000] } }] },
+      offset: { toleranceMm: 15, rows: [{ status: "changed", delta: { along: 16 } }] },
+      split: { rows: [{ status: "confirm" }] },
+    });
+  },
+  5000,
+);
