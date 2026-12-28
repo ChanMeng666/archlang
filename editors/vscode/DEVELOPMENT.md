@@ -14,6 +14,11 @@ server over IPC when an `arch` document opens.
   requests to `src/handlers.ts`. The handlers provide hover, completion, go to definition,
   rename, document formatting, signature help and quick fixes for compiler and lint diagnostics. An explicit code action
   request that allows `refactor.rewrite` can also turn repeated statements into a `for` loop.
+  For room completions after `against` and `on`, the handler reads the core's identifier
+  span and keeps only suffixes in `ROOM_EDGES` or `COMPASS_DIRECTIONS`. The core prints
+  canonical LF text. Format Document restores CRLF or CR before comparing the edit
+  with the original document. A source with CR and no LF uses CR for line comments
+  and diagnostic positions. These cases run in `test/handlers.test.ts`.
 - `src/problems.ts` publishes diagnostics with the version of the text checked and
   clears them on close. `src/diagnostics.ts` maps compiler diagnostics and optional
   default lint warnings to LSP ranges, including hints and related locations.

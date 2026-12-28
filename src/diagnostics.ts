@@ -268,22 +268,29 @@ function withoutCause(d: Diagnostic, c: Cause): Diagnostic {
   return kept?.length ? { ...rest, relatedSpans: kept } : rest;
 }
 
+/** In a CR-only file, CR ends a line. With any LF, keep the existing reading of CR
+ * (including literal CRs in strings and comments) and count a CRLF only at the LF. */
+export function sourceLineBreak(source: string): "\n" | "\r" {
+  return !source.includes("\n") && source.includes("\r") ? "\r" : "\n";
+}
+
 /**
  * The line-start table of a source: `starts[i]` is the offset of the first character of line
- * `i + 1`, so `starts[0]` is `0` and every `\n` at offset `k` adds `k + 1`. Only `\n` ends a
- * line (a `\r` is an ordinary column, as it always was). Built once per source and kept in
- * a small count-bounded FIFO, newest first, so the many `offsetToLineCol` calls one compile
+ * `i + 1`, so `starts[0]` is `0` and each line break at offset `k` adds `k + 1`.
+ * Built once per source and kept in a small count-bounded FIFO, newest first,
+ * so the many `offsetToLineCol` calls one compile
  * makes for its diagnostics share one O(n) scan.
  */
 const lineTables: { src: string; starts: Uint32Array }[] = [];
 const LINE_TABLE_MAX = 8;
 
-function lineStartsOf(source: string): Uint32Array {
+export function lineStartsOf(source: string): Readonly<Uint32Array> {
   for (const t of lineTables) if (t.src === source) return t.starts;
+  const newline = sourceLineBreak(source);
   // Count, then fill an exactly sized table for the module or entry file.
   const scan = (table?: Uint32Array) => {
     let n = 1;
-    for (let k = source.indexOf("\n"); k !== -1; k = source.indexOf("\n", k + 1)) {
+    for (let k = source.indexOf(newline); k !== -1; k = source.indexOf(newline, k + 1)) {
       if (table) table[n] = k + 1;
       n++;
     }
@@ -303,7 +310,7 @@ export function clearLineTableCache(): void {
 
 /**
  * Convert an offset in UTF-16 code units (a {@link Span}'s `start` or `end`) into a 1-based
- * `{line, col}`. Offsets are clamped. `line` is one more than the `\n`s before the offset; `col`
+ * `{line, col}`. Offsets are clamped. `line` is one more than the line breaks before the offset; `col`
  * one more than the UTF-16 code units since the last of them. O(log lines) per call after the source's first (see {@link lineStartsOf}). A byte-order
  * mark the source opens with is no column (an editor shows none; the lexer skips it, `BOM` in
  * `src/lexer.ts`), so an offset on line 1 reads the same `col` as in the source without it.

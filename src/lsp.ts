@@ -17,7 +17,7 @@
 
 import { resolvePlan } from "./resolve-full.js";
 import { AUTO_DIMS_MODES, SCHEDULE_SUBJECTS, type PlanNode, type Statement } from "./ast.js";
-import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
+import { type Diagnostic, type FixEdit, sourceLineBreak, type Span } from "./diagnostics.js";
 import { type Expr, exprContinuations, exprSpan } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
@@ -755,7 +755,7 @@ function referenceSlot(
  */
 function referenceItems(source: string, tokens: Token[], anchor: number, offset: number): CompletionItem[] | null {
   const t = tokens[anchor];
-  if (t?.type !== "ident" || source.slice(t.end, offset).includes("\n")) return null;
+  if (t?.type !== "ident" || source.slice(t.end, offset).includes(sourceLineBreak(source))) return null;
   const head = referenceHead(tokens, anchor);
   const slot = referenceSlot(tokens, anchor, head);
   if (slot === null) return null;
@@ -862,7 +862,7 @@ export function completion(
     dims(anchor - 2) &&
     isIdentTok(tokens[anchor - 1], "auto") &&
     isIdentTok(tokens[anchor], "rooms") &&
-    !source.slice(tokens[anchor]!.end, offset).includes("\n")
+    !source.slice(tokens[anchor]!.end, offset).includes(sourceLineBreak(source))
   )
     items.push({ label: "clear", kind: "keyword", doc: "Add face-to-face sizes to rectangular room labels." });
   if (isSchedule(anchor - 1)) {

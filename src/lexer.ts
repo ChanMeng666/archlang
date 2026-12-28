@@ -2,7 +2,7 @@
 
 import { fnv1a } from "./hash.js";
 import { imperialToMm } from "./num-format.js";
-import { MAX_DIAGNOSTICS } from "./diagnostics.js";
+import { MAX_DIAGNOSTICS, sourceLineBreak } from "./diagnostics.js";
 
 /** `E_NUMBER_EXPONENT`'s message: what was written and how to write it. */
 export const EXPONENT_MESSAGE =
@@ -155,6 +155,7 @@ export function clearLexCache(): void {
 }
 
 export function lexImpl(src: string, fragment = false): LexResult {
+  const newline = sourceLineBreak(src);
   const tokens: Token[] = [];
   const errors: LexError[] = [];
   const comments: Comment[] = [];
@@ -172,7 +173,7 @@ export function lexImpl(src: string, fragment = false): LexResult {
   const peek = (o = 0) => src[i + o] ?? "";
   const advance = () => {
     const c = src[i++];
-    if (c === "\n") {
+    if (c === newline) {
       line++;
       col = 1;
     } else {
@@ -348,7 +349,7 @@ export function lexImpl(src: string, fragment = false): LexResult {
     // trailing CR so CRLF (or CR CR LF) sources leave no stray `\r` in the
     // comment text: `fmt` would print it, then drop it on the next pass.
     if (c === "#") {
-      while (i < src.length && peek() !== "\n") advance();
+      while (i < src.length && peek() !== newline) advance();
       let end = i;
       while (src[end - 1] === "\r") end--;
       comments.push({ span: { start: startIdx, end }, text: src.slice(startIdx, end) });
@@ -371,7 +372,7 @@ export function lexImpl(src: string, fragment = false): LexResult {
           continue;
         }
         if (ch === '"') break; // closing quote — don't consume yet
-        if (ch === "\n") break; // strings don't span lines
+        if (ch === newline) break; // strings don't span lines
         value += advance();
       }
       const raw = src.slice(rawStart, i);
@@ -626,7 +627,7 @@ export function lexImpl(src: string, fragment = false): LexResult {
     };
     // A `;` that ends its line (only blanks, a `#` comment or EOF follow) is the habit of
     // terminating a statement; say so. A `;` mid-line gets no hint.
-    if (c === ";" && /^[ \t]*(#[^\n]*)?(\r?\n|$)/.test(src.slice(startIdx + 1))) {
+    if (c === ";" && (newline === "\r" ? /^[ \t]*(#|\r|$)/ : /^[ \t]*(#|\r?\n|$)/).test(src.slice(startIdx + 1))) {
       unexpected.hints = ["statements end at the line break; delete the `;`"];
     }
     report(unexpected);
