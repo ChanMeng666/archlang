@@ -3299,7 +3299,8 @@ class Parser {
         });
         continue;
       }
-      if (this.isKeyword("expect"))
+      // A refusal, not a grammar alternative. isKeyword would add it to E_PARSE.expected.
+      if (this.peek().type === "ident" && this.peek().value === "expect")
         refuseClauseExpectation(
           this.ctx,
           'A room inside a strip cannot take an "expect" prefix. Write it as a standalone room.',

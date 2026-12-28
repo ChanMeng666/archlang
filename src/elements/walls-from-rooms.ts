@@ -92,13 +92,14 @@ export const wallsFromRooms: ElementDef = {
             ctx.fail("`except` needs at least one room id", ex);
           }
           while (ctx.isType("ident") && !(BODY_CLAUSES as readonly string[]).includes(ctx.peek().value)) {
-            if (ctx.isKeyword("expect") && ctx.isKeyword("reason", 2) && ctx.peek(3).type === "string") break;
+            if (ctx.peek().value === "expect" && ctx.isKeyword("reason", 2) && ctx.peek(3).type === "string") break;
             const t = ctx.next();
             except.push({ id: t.value, span: { start: t.start, end: t.end } });
           }
           continue;
         }
-        if (ctx.isKeyword("expect"))
+        // Do not probe a forbidden prefix as a candidate for E_PARSE.expected.
+        if (ctx.peek().type === "ident" && ctx.peek().value === "expect")
           refuseClauseExpectation(
             ctx,
             'An "open" or "between" clause in "walls from rooms" cannot take an "expect" prefix. Use a standalone element.',

@@ -385,7 +385,8 @@ export const STAIR = digestTable("STAIR", [
   ["331dfaa171e1d333393f6be74240dbe9b9423a14d0ed04f317ceb6cc385ccc88", "inline:hidden-near-miss-1"],
 
   // AF4 (was 6bbdf23e): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 6bbdf23e; RM9.79 (was 1f44eaef): its `E_PARSE.expected` gains `route`, a new statement keyword; SVG, describe(), lint() and every other key are unchanged, and taking `route` back out of `expected` gives 1f44eaef; RM9.146 (was f9b1b03f): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives f9b1b03f
-  ["fde0df6d089aec339b4608049b620956138c1e5047c1a21c7bfa16b6d85431e9", "inline:hidden-near-miss-2"],
+  // AF12b (was fde0df6d, now fe3e6335): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["fe3e6335827157427ca8b8e10727ae0a0a4f5f74840d37270d023fb84aa5bcc1", "inline:hidden-near-miss-2"],
 
   // AF4 (was 1f8afe52): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 1f8afe52
   ["1ff1bb21132c148762f588969326814d2b10940d19a723c19b210b450f09e3b2", "inline:hidden-near-miss-3"],
@@ -429,28 +430,36 @@ export const STAIR = digestTable("STAIR", [
   ["761b33233d4e50ffa85e65f8626a87b9dfa4b540a7517ab2b53c8bb505a25d42", "inline:sheet-macro"],
 
   // AF4 (was 1f92cd16): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 1f92cd16; RM9.79 (was 0b8eca73): its `E_PARSE.expected` gains `route`, a new statement keyword; SVG, describe(), lint() and every other key are unchanged, and taking `route` back out of `expected` gives 0b8eca73; RM9.146 (was 420e714e): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 420e714e
-  ["b9337519648798bb2ea3538af82fb8769be60c3460b0191850f08a60856e3573", "inline:sheet-near-miss-0"],
+  // AF12b (was b9337519, now 4b3b17e1): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["4b3b17e1cdf0bce494bb463f19f27a6ca55eeb340e666a736fa3dfac11092ea7", "inline:sheet-near-miss-0"],
 
   // AF4 (was 1f92cd16): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 1f92cd16; RM9.79 (was 0b8eca73): its `E_PARSE.expected` gains `route`, a new statement keyword; SVG, describe(), lint() and every other key are unchanged, and taking `route` back out of `expected` gives 0b8eca73; RM9.146 (was 420e714e): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 420e714e
-  ["b9337519648798bb2ea3538af82fb8769be60c3460b0191850f08a60856e3573", "inline:sheet-near-miss-1"],
+  // AF12b (was b9337519, now 4b3b17e1): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["4b3b17e1cdf0bce494bb463f19f27a6ca55eeb340e666a736fa3dfac11092ea7", "inline:sheet-near-miss-1"],
 
   // AF4 (was 1f92cd16): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 1f92cd16; RM9.79 (was 0b8eca73): its `E_PARSE.expected` gains `route`, a new statement keyword; SVG, describe(), lint() and every other key are unchanged, and taking `route` back out of `expected` gives 0b8eca73; RM9.146 (was 420e714e): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 420e714e
-  ["b9337519648798bb2ea3538af82fb8769be60c3460b0191850f08a60856e3573", "inline:sheet-near-miss-2"],
+  // AF12b (was b9337519, now 4b3b17e1): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["4b3b17e1cdf0bce494bb463f19f27a6ca55eeb340e666a736fa3dfac11092ea7", "inline:sheet-near-miss-2"],
 
   // AF4 (was 1f92cd16): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 1f92cd16; RM9.79 (was 0b8eca73): its `E_PARSE.expected` gains `route`, a new statement keyword; SVG, describe(), lint() and every other key are unchanged, and taking `route` back out of `expected` gives 0b8eca73; RM9.146 (was 420e714e): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 420e714e
-  ["b9337519648798bb2ea3538af82fb8769be60c3460b0191850f08a60856e3573", "inline:sheet-near-miss-3"],
+  // AF12b (was b9337519, now 4b3b17e1): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["4b3b17e1cdf0bce494bb463f19f27a6ca55eeb340e666a736fa3dfac11092ea7", "inline:sheet-near-miss-3"],
 
   // AF4 (was 1f92cd16): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 1f92cd16; RM9.79 (was 0b8eca73): its `E_PARSE.expected` gains `route`, a new statement keyword; SVG, describe(), lint() and every other key are unchanged, and taking `route` back out of `expected` gives 0b8eca73; RM9.146 (was 420e714e): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 420e714e
-  ["b9337519648798bb2ea3538af82fb8769be60c3460b0191850f08a60856e3573", "inline:sheet-near-miss-4"],
+  // AF12b (was b9337519, now 4b3b17e1): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["4b3b17e1cdf0bce494bb463f19f27a6ca55eeb340e666a736fa3dfac11092ea7", "inline:sheet-near-miss-4"],
 
   // AF4 (was 03f61da7): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 03f61da7
-  ["93c71098bef6e6816ebe9bbc8d464f1ff60b3e7af7c58e675feb08935babc6db", "inline:sheet-near-miss-in-a-level-0"],
+  // AF12b (was 93c71098, now 9f07eb7a): `expect` can start a level statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["9f07eb7a427c5317d4ff3ff87632b831b28324bfca9f095626dc5e6a3620c987", "inline:sheet-near-miss-in-a-level-0"],
 
   // AF4 (was 03f61da7): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 03f61da7
-  ["93c71098bef6e6816ebe9bbc8d464f1ff60b3e7af7c58e675feb08935babc6db", "inline:sheet-near-miss-in-a-level-1"],
+  // AF12b (was 93c71098, now 9f07eb7a): `expect` can start a level statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["9f07eb7a427c5317d4ff3ff87632b831b28324bfca9f095626dc5e6a3620c987", "inline:sheet-near-miss-in-a-level-1"],
 
   // AF4 (was 03f61da7): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 03f61da7
-  ["93c71098bef6e6816ebe9bbc8d464f1ff60b3e7af7c58e675feb08935babc6db", "inline:sheet-near-miss-in-a-level-2"],
+  // AF12b (was 93c71098, now 9f07eb7a): `expect` can start a level statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["9f07eb7a427c5317d4ff3ff87632b831b28324bfca9f095626dc5e6a3620c987", "inline:sheet-near-miss-in-a-level-2"],
 
   // RM1.5b: a printed negative half rounds away from zero (was c7c00c1c). net room stamps and basis note (was b26bc512); AF7 (RM-D69): only added related notes (was 4ee5b0cc, AF7_MAIN); RM9.67: overlapping rooms counted once in totals (was 28c7d3bc)
   ["c0be632f320b381b620e4455947aa6a5b99f8897413ba8da250ebeae9fb58a4f", "inline:sheet-word-as-names"],
