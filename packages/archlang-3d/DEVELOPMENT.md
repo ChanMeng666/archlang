@@ -275,7 +275,13 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `lines.ts`: a line where two cells differ; `view.ts`: `sectionView`, with what it leaves out (a
   stair whose parts break `Foot`'s conditions, two roofs that cross, furniture) and the stair waist and
   roof thickness it assumes in its ledger, and `withRoofs` and `withDetails`, the plan with its pitched roofs and with
-  what is round them; `lining.ts`: the declared lining where a section cuts it, read from the core's `ceiling` patches
+  what is round them. The sheet and the visibility checks for stairs, plinths and pitched roofs
+  share the excavated intervals below ground. The top level reads the cropped building lines.
+  `adaptForDrawing` records passage spans during the wall-height walk. The existing storey
+  index matches these to resolved openings without spending any of the visibility allowance.
+  Sections also keep the joined outlines of standing walls. The span of the building includes
+  the extrema on those arcs between chord vertices. Only the reported overruns round to whole mm.
+  `lining.ts`: the declared lining where a section cuts it, read from the core's `ceiling` patches
   and never from the mesh, with what opens it (card RM9.315); `draw.ts`: `drawView`, from source to
   SVG or a named refusal: the side or the mark, the count limit (`viewLooks`, before any band is worked
   out; over it the view is counted and drawn without what is round the roofs, then without the roofs; over it all three ways, `near.ts` works them out in the same order, the cells of `sloped.ts` with hidden stairs left out, only where a band differs from the last and over faces that can show, each step charged before it is taken), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
@@ -297,7 +303,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   A through cut leaves the jambs and any sill. A door starting upstairs leaves its lower wall intact.
   The view clips the original edges against slabs and taller walls, then combines those intervals
   with roof coverage before locating a level on a remaining stretch. At an exterior passage the
-  inner face still has to meet the roof.
+  inner face still has to meet the roof. The roof outline at the outer face alone decides
+  whether to dash the passage line.
   A separate `RoofCuts` allowance of 8,000,000 steps pays for the view's indexing, wall cuts,
   slab and wall edge comparisons and eave endpoint tests. The mesh retains its own limits.
   A wall difference that cannot be resolved keeps the wall whole and records

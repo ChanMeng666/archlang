@@ -13,7 +13,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "nod
 import { dirname, join, posix } from "node:path";
 import { generatedArtifacts as hookArtifacts } from "../.claude/hooks/local-gate.mjs";
 import { core3dModules, importClosure } from "./import-closure.mjs";
-import { CODE, isTest, QUOTED, resolveSpec, SPEC, TEST_DIRS } from "./nearest-tests.mjs";
+import { CODE, isTest, QUOTED, selectionInputs, SPEC, TEST_DIRS } from "./nearest-tests.mjs";
 
 // gen:all does not refresh the 3D assets. Their manifest hashes source text
 // (comments included) and each import relative to its plan's directory.
@@ -95,22 +95,18 @@ export function listedDirs(text, scanned = SCANNED_DIRS) {
 }
 
 /** A test (each that `wanted` keeps) and the test-folder helpers it imports, breadth first. Scan each source once per pass. */
-export function* scansViaHelpers(ROOT, files, scan, wanted = () => true) {
-  const modules = files.filter((f) => TEST_DIRS.test(f) && CODE.test(f) && existsSync(join(ROOT, f)));
-  const text = new Map(modules.map((f) => [f, readFileSync(join(ROOT, f), "utf8")]));
-  const direct = new Map(modules.map((f) => [f, scan(text.get(f), f)]));
-  for (const t of modules.filter((f) => isTest(f) && wanted(f, text.get(f)))) {
+export function* scansViaHelpers(ROOT, files, scan, wanted = () => true, inputs = selectionInputs(ROOT)) {
+  const modules = files.filter((f) => TEST_DIRS.test(f) && CODE.test(f) && inputs.exists(f));
+  const direct = new Map(modules.map((f) => [f, scan(inputs.text(f), f)]));
+  for (const t of modules.filter((f) => isTest(f) && wanted(f, inputs.text(f)))) {
     // Breadth-first over the helpers it imports; a test file is never a helper.
     const reached = new Set([t]);
     let frontier = [t];
     while (frontier.length > 0) {
       const next = [];
       for (const f of frontier) {
-        for (const m of text.get(f).matchAll(SPEC)) {
-          // Only a test-folder helper can contribute a scan. Skip core and package imports before stat.
-          if (!m[1].startsWith(".") || !TEST_DIRS.test(posix.join(posix.dirname(f), m[1]))) continue;
-          const dep = resolveSpec(ROOT, f, m[1]);
-          if (dep && direct.has(dep) && !isTest(dep) && !reached.has(dep)) {
+        for (const dep of inputs.helpers(f)) {
+          if (direct.has(dep) && !reached.has(dep)) {
             reached.add(dep);
             next.push(dep);
           }
@@ -118,7 +114,7 @@ export function* scansViaHelpers(ROOT, files, scan, wanted = () => true) {
       }
       frontier = next;
     }
-    yield { t, source: text.get(t), reached: [...reached], direct };
+    yield { t, source: inputs.text(t), reached: [...reached], direct };
   }
 }
 
@@ -129,9 +125,22 @@ export function* scansViaHelpers(ROOT, files, scan, wanted = () => true) {
  * recorded (`test/.durations.json`, cheapest first, so the cap buys the most guards), then by name.
  * Each is `{ file, why }`. `files` is the tracked and untracked file list.
  */
-export function scanningGuards(ROOT, dirs, files, scanned = SCANNED_DIRS, durations = readDurations(ROOT)) {
+export function scanningGuards(
+  ROOT,
+  dirs,
+  files,
+  scanned = SCANNED_DIRS,
+  durations = readDurations(ROOT),
+  inputs = selectionInputs(ROOT),
+) {
   const guards = [];
-  for (const { t, source, reached, direct } of scansViaHelpers(ROOT, files, (text) => listedDirs(text, scanned))) {
+  for (const { t, source, reached, direct } of scansViaHelpers(
+    ROOT,
+    files,
+    (text) => listedDirs(text, scanned),
+    undefined,
+    inputs,
+  )) {
     const hit = reached.find((f) => dirs.some((d) => direct.get(f).has(d)));
     if (!hit) continue;
     const listed = dirs.filter((d) => reached.some((f) => direct.get(f).has(d)));
@@ -239,13 +248,13 @@ function capByCost(ordered, maxFiles, maxSecs) {
 }
 
 // Discovery depends on the paths, never their prices. A table refresh can try all scales on one scan.
-function treeCandidates(ROOT, changed, files) {
+function treeCandidates(ROOT, changed, files, inputs) {
   const woken = TREE_ROOTS.filter((r) => changed.some((f) => touchesTree(r, f)));
   if (woken.length === 0) return [];
   const found = [];
   const tests = files.filter((f) => f.startsWith("test/") && !ALWAYS_GUARDS.includes(f));
   const scan = (text, file) => scannedTrees(text, file, changed);
-  for (const { t, reached, direct } of scansViaHelpers(ROOT, tests, scan)) {
+  for (const { t, reached, direct } of scansViaHelpers(ROOT, tests, scan, undefined, inputs)) {
     const scanned = new Set(reached.flatMap((f) => [...direct.get(f)]));
     const roots = [...scanned].filter((r) => woken.includes(r));
     if (roots.length > 0) {
@@ -298,8 +307,9 @@ export function treeGuards(
   maxFiles = TREE_MAX_FILES,
   maxSecs = TREE_MAX_SECS,
   durations = readDurations(ROOT),
+  inputs,
 ) {
-  return pickScanners(treeCandidates(ROOT, changed, files), maxFiles, maxSecs, durations);
+  return pickScanners(treeCandidates(ROOT, changed, files, inputs), maxFiles, maxSecs, durations);
 }
 
 // ---- tests named after a changed module ------------------------------------------------------
@@ -382,10 +392,10 @@ export function fingerprintPaths(text) {
 }
 
 /** The paths `.gitleaksignore` names, with `/` separators; empty when the file cannot be read. */
-export function gitleaksExcluded(ROOT) {
+export function gitleaksExcluded(ROOT, inputs = selectionInputs(ROOT)) {
   let text = "";
   try {
-    text = readFileSync(join(ROOT, ".gitleaksignore"), "utf8");
+    text = inputs.text(".gitleaksignore");
   } catch {
     return new Set();
   }
@@ -397,10 +407,10 @@ export function gitleaksExcluded(ROOT) {
  * that is a tracked file or one of `gone` (a page deleted or renamed away, which the test may still name),
  * and each `skills/<name>/SKILL.md` when it lists `skills`.
  */
-export function docsFlagsReads(ROOT, files, gone = []) {
+export function docsFlagsReads(ROOT, files, gone = [], inputs = selectionInputs(ROOT)) {
   let text = "";
   try {
-    text = readFileSync(join(ROOT, DOCS_FLAGS), "utf8");
+    text = inputs.text(DOCS_FLAGS);
   } catch {
     return new Set();
   }
@@ -417,16 +427,16 @@ export function docsFlagsReads(ROOT, files, gone = []) {
  * read out of its text. The import graph ranks a guard by distance, so the capped list can cut it even
  * for a change to the very module it imports (#867). Empty when the guard cannot be read.
  */
-export function guardImports(ROOT, guard, gone = null) {
-  let text = "";
+export function guardImports(ROOT, guard, gone = null, inputs = selectionInputs(ROOT)) {
+  let specs;
   try {
-    text = readFileSync(join(ROOT, guard), "utf8");
+    specs = inputs.specs(guard);
   } catch {
     return new Set();
   }
   const out = new Set();
-  for (const m of text.matchAll(SPEC)) {
-    const dep = resolveSpec(ROOT, guard, m[1], gone);
+  for (const spec of specs) {
+    const dep = inputs.resolve(guard, spec, gone);
     if (dep && !isTest(dep)) out.add(dep);
   }
   return out;
@@ -444,21 +454,19 @@ const TEXT_PROP = /(?:^|[\s{,(])(message|fix|hint|hints)\??\s*:/m;
 /** A comment line (`//`, `/*`, or a doc comment's ` * ` line): prose, never a property. */
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
 
-const closures = new Map();
 /** Every non-test module `guard` reaches through its imports, transitively (`guardImports` per step); memoised. */
-export function guardClosure(ROOT, guard, gone = null) {
-  const key = `${ROOT}\0${guard}`;
-  const hit = !gone && closures.get(key);
+export function guardClosure(ROOT, guard, gone = null, inputs = selectionInputs(ROOT)) {
+  const hit = !gone && inputs.closures.get(guard);
   if (hit) return hit;
   const seen = new Set();
-  const queue = [...guardImports(ROOT, guard, gone)];
+  const queue = [...guardImports(ROOT, guard, gone, inputs)];
   while (queue.length > 0) {
     const f = queue.pop();
     if (seen.has(f)) continue;
     seen.add(f);
-    for (const dep of guardImports(ROOT, f, gone)) if (!seen.has(dep)) queue.push(dep);
+    for (const dep of guardImports(ROOT, f, gone, inputs)) if (!seen.has(dep)) queue.push(dep);
   }
-  if (!gone) closures.set(key, seen);
+  if (!gone) inputs.closures.set(guard, seen);
   return seen;
 }
 
@@ -468,12 +476,12 @@ export function guardClosure(ROOT, guard, gone = null) {
  * outside a comment line, or a leading doc comment that mentions "message" or "hint". Only `src/` code
  * inside the guard's transitive import closure (`guardClosure`); a deleted or unreadable module composes nothing.
  */
-export function composesFixText(ROOT, f) {
+export function composesFixText(ROOT, f, inputs = selectionInputs(ROOT)) {
   if (!f.startsWith("src/") || !CODE.test(f)) return undefined;
-  if (!guardClosure(ROOT, FIX_TEXTS).has(f)) return undefined;
+  if (!guardClosure(ROOT, FIX_TEXTS, null, inputs).has(f)) return undefined;
   let text = "";
   try {
-    text = readFileSync(join(ROOT, f), "utf8");
+    text = inputs.text(f);
   } catch {
     return undefined;
   }
@@ -502,7 +510,7 @@ export function textGuardTrigger(guard, f, ctx) {
   if (guard === FIX_TEXTS) {
     if (isErrorCatalogue(f)) return "the error catalogue";
     if (f === "src/fix-producers.ts" || f === "src/lint-fix-producers.ts") return "the fix producers";
-    const composes = ctx.root === undefined ? undefined : composesFixText(ctx.root, f);
+    const composes = ctx.root === undefined ? undefined : composesFixText(ctx.root, f, ctx.inputs);
     if (composes) return composes;
     // Its imports are the whole core (`src/index.ts`, `src/lint.ts`): not a trigger of their own.
     return undefined;
@@ -526,11 +534,12 @@ export function textGuardTrigger(guard, f, ctx) {
  * a deleted or renamed-away one too (`gone`); those two also by a module they import directly. Each is
  * `{ file, why }`, the why naming the trigger.
  */
-export function textGuards(ROOT, changed, files, gone = []) {
+export function textGuards(ROOT, changed, files, gone = [], inputs = selectionInputs(ROOT)) {
   const ctx = {
-    excluded: gitleaksExcluded(ROOT),
-    docs: docsFlagsReads(ROOT, files, gone),
-    imports: new Map(TEXT_GUARDS.map((g) => [g, guardImports(ROOT, g)])),
+    inputs,
+    excluded: gitleaksExcluded(ROOT, inputs),
+    docs: docsFlagsReads(ROOT, files, gone, inputs),
+    imports: new Map(TEXT_GUARDS.map((g) => [g, guardImports(ROOT, g, null, inputs)])),
     root: ROOT,
   };
   const out = [];
@@ -775,16 +784,16 @@ function boundClean(text) {
   return false;
 }
 
-function sampleChange(ROOT, src, gone) {
+function sampleChange(ROOT, src, gone, inputs) {
   // A type-only edge through describe.ts would pull in the whole public entry. Follow values for
   // behaviour, but also resolve missing paths for a deletion, as for the public type walk.
   let by = src.find((f) => f.startsWith("src/lint/") || SAMPLE_CHECKS.includes(f));
   if (!by && src.length) {
-    const deps = importClosure(ROOT, SAMPLE_CHECKS);
+    const deps = importClosure(ROOT, SAMPLE_CHECKS, {}, { inputs });
     by = src.find((f) => deps.has(f));
     if (!by && gone) {
       for (const c of SAMPLE_CHECKS) {
-        const all = guardClosure(ROOT, c, gone);
+        const all = guardClosure(ROOT, c, gone, inputs);
         by = src.find((f) => gone.has(f) && all.has(f));
         if (by) break;
       }
@@ -793,7 +802,7 @@ function sampleChange(ROOT, src, gone) {
   return by;
 }
 
-function publishedSamples(ROOT, touched, files, gone) {
+function publishedSamples(ROOT, touched, files, gone, snapshot) {
   const src = touched.filter((f) => f.startsWith("src/"));
   // A new graph hit must not reprioritise readers already triggered by a
   // TypeScript change, a recipe or a dataset in the same diff.
@@ -801,6 +810,7 @@ function publishedSamples(ROOT, touched, files, gone) {
     ROOT,
     src.filter((f) => f.endsWith(".ts")),
     gone,
+    snapshot,
   );
   const more = by
     ? undefined
@@ -808,6 +818,7 @@ function publishedSamples(ROOT, touched, files, gone) {
         ROOT,
         src.filter((f) => !f.endsWith(".ts")),
         gone,
+        snapshot,
       );
   const inputs = SAMPLE_INPUTS.map(({ path, reads }) => ({ reads, file: by ?? touched.find((f) => path.test(f)) }));
   const lesson = by ?? more ?? touched.find((f) => /^docs\/lessons\/.+\.arch$/.test(f));
@@ -838,17 +849,17 @@ function publishedSamples(ROOT, touched, files, gone) {
   const additional = new Set();
   const wanted = (t, source) => {
     if (t === "test/gate-select.test.ts") return false;
-    if (requiredBy(t) || expectsClean(source)) return true;
+    if (requiredBy(t) || snapshot.derive(t, expectsClean)) return true;
     if (!(more && REQUIRED_SAMPLES.has(t)) && !/\blint\s*\(/.test(source)) return false;
     additional.add(t);
     return true;
   };
-  for (const { t, reached, direct, source } of scansViaHelpers(ROOT, files, readsSample, wanted)) {
+  for (const { t, reached, direct } of scansViaHelpers(ROOT, files, readsSample, wanted, snapshot)) {
     const hits = reached.map((f) => direct.get(f)).filter(Boolean);
     const hit = hits.find((h) => !h.extra) ?? hits[0];
     const required = requiredBy(t) || (REQUIRED_SAMPLES.has(t) && more);
     const input = required || hit?.file;
-    if (!input || (!required && additional.has(t) && !boundClean(source))) continue;
+    if (!input || (!required && additional.has(t) && !snapshot.derive(t, boundClean))) continue;
     const extra = !requiredBy(t) && (additional.has(t) || !hit || !!hit.extra);
     out.push({ file: t, why: `published sample checks depend on ${input}`, extra });
   }
@@ -865,9 +876,9 @@ const REQUIRED_SAMPLES = new Set([
   "test/tools-reusable-parts.test.ts",
 ]);
 // Local check:quick --only measurements (RM9.656), the slower of two runs rounded
-// up to a tenth. Six have no quick table row. Extend-without-fork took 37.9 s
+// up to a tenth. Extend-without-fork took 37.9 s
 // here against 7.3 s in the table, so use the local measurement as a floor.
-// Keep these estimates local to this budget, never reprice the other rules.
+// Offline checks reuse these prices only when no other rule has selected the test.
 const SAMPLE_TIMES = {
   "test/cli-new-template.test.ts": 8.3,
   "test/cli-transform.test.ts": 12.6,
@@ -875,14 +886,19 @@ const SAMPLE_TIMES = {
   "test/tools-candidate-comparison.test.ts": 13.7,
   "test/tools-dishwasher-door.test.ts": 36.5,
   "test/tools-reusable-parts.test.ts": 13.5,
+  // Standalone check:quick --only times for missing offline checks (RM9.680).
+  "test/tools-bed-access.test.ts": 7.1,
+  "test/tools-stair-elevations.test.ts": 3.8,
 };
+
+function samplePrice(f, durations) {
+  const secs = durations[f] ?? SAMPLE_TIMES[f] ?? UNKNOWN_SECS;
+  return f === "test/tools-extend-without-fork.test.ts" ? Math.max(secs, 37.9) : secs;
+}
 
 function pickSamples(samples, surface, durations, budget) {
   // Work in tenths so e.g. 1.1 + 2.2 fits exactly 3.3 recorded seconds.
-  const price = (f) => {
-    const secs = durations[f] ?? SAMPLE_TIMES[f] ?? UNKNOWN_SECS;
-    return f === "test/tools-extend-without-fork.test.ts" ? Math.max(secs, 37.9) : secs;
-  };
+  const price = (f) => samplePrice(f, durations);
   let left = Math.round(budget * 10) - (surface ? Math.round(price(surface) * 10) : 0);
   const take = [];
   const rest = [];
@@ -906,7 +922,110 @@ function pickSamples(samples, surface, durations, budget) {
       take.push(g);
     }
   }
-  return { take, cut };
+  return { take, cut, left };
+}
+
+// ---- offline checks in tools/ -----------------------------------------------------------------
+// The same suite can exercise several commands (the remodel checks share one CLI bundle).
+// Discover the programs in the index, including a path deleted or renamed away. A suite is
+// named for the tool or the command. The wiring test checks the convention against the tree.
+export function toolChecks(files, gone = new Set()) {
+  const tracked = new Set(files);
+  const checks = new Map();
+  for (const path of new Set([...files, ...gone])) {
+    const m = /^tools\/([^/]+)\/((?:[\w-]+_)?check(?:_[\w-]+)?)\.(?:mjs|py)$/.exec(path);
+    if (!m) continue;
+    const command = `test/${m[2].replaceAll("_", "-")}.test.ts`;
+    const file = m[2] !== "check" && tracked.has(command) ? command : `test/tools-${m[1]}.test.ts`;
+    if (!tracked.has(file) || gone.has(file)) continue;
+    if (!checks.has(file)) checks.set(file, { file, dir: `tools/${m[1]}/`, programs: [] });
+    checks.get(file).programs.push(path);
+  }
+  return [...checks.values()];
+}
+
+// Include paths opened at runtime, including plans named by JSON cases, relative
+// imports inside those plans and paths from the repo root in Python helpers.
+function toolData(snapshot, inputs, file, dir, known, gone) {
+  for (const path of inputs) {
+    if (gone.has(path) || (path !== file && !path.startsWith("tools/"))) continue;
+    if (!CODE.test(path) && !/\.(?:py|arch|json)$/.test(path)) continue;
+    if (!snapshot.exists(path)) continue;
+    const text = snapshot.text(path);
+    for (const m of text.matchAll(QUOTED)) {
+      const p = m[1];
+      if (!/\.(?:arch|json|txt)$/.test(p)) continue;
+      for (const f of [p, posix.join(posix.dirname(path), p), posix.join(dir, p)]) {
+        if (known.has(f)) inputs.add(f);
+      }
+      // A suite may join a separate example directory and file name.
+      if (path === file && !p.includes("/")) {
+        for (const f of known) if (f.startsWith(dir) && f.endsWith(`/${p}`)) inputs.add(f);
+      }
+    }
+  }
+}
+
+/** Follow the suite and program imports in one value graph, including esbuild entry points. */
+export function offlineChecks(ROOT, files, touched, gone = new Set(), snapshot = selectionInputs(ROOT)) {
+  const aliases = {
+    "@chanmeng666/archlang": "src/index.ts",
+    "@chanmeng666/archlang-3d": "packages/archlang-3d/src/index.ts",
+  };
+  const graph = { gone, inputs: snapshot, cache: new Map(), entries: new Set(Object.values(aliases)) };
+  // An unstaged deletion stays in the index but is absent from gone if added after the merge base.
+  const checks = toolChecks(files, gone).filter(({ file }) => snapshot.exists(file));
+  const known = new Set([...files, ...gone]);
+  for (const check of checks) {
+    const { file, dir, programs } = check;
+    const text = snapshot.text(file);
+    const roots = [file, ...programs];
+    for (const m of text.matchAll(/\bentryPoints:\s*\[([^\]]*)\]/g)) {
+      for (const q of m[1].matchAll(QUOTED)) roots.push(q[1]);
+    }
+    if (programs.some((p) => p.endsWith(".py"))) {
+      for (const f of known) if (f.startsWith(dir) && f.endsWith(".py")) roots.push(f);
+    }
+    const inputs = importClosure(ROOT, roots, aliases, graph);
+    if (touched.some((f) => !CODE.test(f))) toolData(snapshot, inputs, file, dir, known, gone);
+    const by = touched.find((f) => inputs.has(f));
+    if (by) check.why = `${programs.join(", ")} for ${by}`;
+  }
+  return checks;
+}
+
+// Keep all prior picks. Buy only missing checks, cheapest first, in the unused part
+// of the named-test and published-sample budgets. Both charge tenths of a second.
+function pickTools(checks, held, named, sampleLeft, durations) {
+  const run = [];
+  const extra = [];
+  const cut = [];
+  const pending = [];
+  for (const check of checks) {
+    if (held.has(check.file)) run.push({ ...check, budget: "already selected" });
+    else if (check.why) pending.push({ ...check, secs: samplePrice(check.file, durations) });
+  }
+  let slots = NAMED_MAX_FILES - named.length;
+  let left = NAMED_MAX_SECS * 10 - named.reduce((n, g) => n + Math.round(g.secs * 10), 0);
+  pending.sort((a, b) => a.secs - b.secs || (a.file < b.file ? -1 : 1));
+  for (const check of pending) {
+    const cost = Math.round(check.secs * 10);
+    // Use the smaller remainder that fits, keeping the larger one for a dearer check.
+    if (cost <= sampleLeft && (slots === 0 || sampleLeft <= left || cost > left)) {
+      sampleLeft -= cost;
+      check.budget = "published samples";
+    } else if (slots > 0 && cost <= left) {
+      slots--;
+      left -= cost;
+      check.budget = "named tests";
+    } else {
+      cut.push(check);
+      continue;
+    }
+    run.push(check);
+    extra.push(check);
+  }
+  return { run, extra, cut, skipped: checks.length - run.length - cut.length };
 }
 
 // ---- hand-written expectations ----------------------------------------------------------------
@@ -986,16 +1105,22 @@ const NAMES_PROFILE = /\bprofile\b\s*[:,}]/;
  * Each is `{ file, why, secs }`. `own`: it runs whatever the budget is (`OWN_SECS`). `pinned`: it holds a 64-hex pin
  * or reads one from a shared table, and its name does not start with the module's, so `digest:preview` runs it and the gate only names it.
  */
-export function handTests(ROOT, changed, files, related, durations = readDurations(ROOT)) {
+export function handTests(
+  ROOT,
+  changed,
+  files,
+  related,
+  durations = readDurations(ROOT),
+  inputs = selectionInputs(ROOT),
+) {
   const modules = changed.filter((f) => CODE.test(f) && !isTest(f) && !TEST_DIRS.test(f));
   if (modules.length === 0) return [];
   const reach = new Set(related);
   const median = medianSecs(durations);
   const tests = [];
   for (const file of files) {
-    if (!isTest(file) || !existsSync(join(ROOT, file))) continue;
-    const text = readFileSync(join(ROOT, file), "utf8");
-    tests.push({ file, text, secs: durations[file] ?? median, hex: pinsDigest(text), opens: openedPaths(file, text) });
+    if (!isTest(file) || !inputs.exists(file)) continue;
+    tests.push({ ...inputs.derive(file, handFacts), secs: durations[file] ?? median });
   }
   const queueOf = (list, why) =>
     list
@@ -1053,7 +1178,7 @@ export function handTests(ROOT, changed, files, related, durations = readDuratio
   }
   for (let i = 0; queues.some((q) => i < q.length); i++) for (const q of queues) if (i < q.length) add(q[i]);
   for (const c of callers(
-    ROOT,
+    inputs,
     modules,
     tests.filter((t) => reach.has(t.file)),
   ))
@@ -1079,18 +1204,26 @@ function exportedNames(text) {
   return out;
 }
 const NAMED_IMPORT = /\bimport\s+(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["'](?:\.|archlang|@chanmeng666\/)/g;
-/** Of `tests` (`{ file, text }`), those that import each export of `modules` by its name: `{ file, name, tests }`. */
-function callers(ROOT, modules, tests) {
+function handFacts(text, file) {
+  return { file, text, hex: pinsDigest(text), opens: openedPaths(file, text) };
+}
+
+function importedNames(text) {
+  const names = new Set();
+  for (const m of text.matchAll(NAMED_IMPORT))
+    for (const p of m[1].split(",")) names.add(p.trim().split(/\s+as\s+/)[0]);
+  return names;
+}
+
+/** Of `tests`, those that import each export of `modules` by its name: `{ file, name, tests }`. */
+function callers(inputs, modules, tests) {
   const users = new Map();
   for (const t of tests) {
-    const names = new Set();
-    for (const m of t.text.matchAll(NAMED_IMPORT))
-      for (const p of m[1].split(",")) names.add(p.trim().split(/\s+as\s+/)[0]);
-    for (const n of names) users.set(n, [...(users.get(n) ?? []), t]);
+    for (const n of inputs.derive(t.file, importedNames)) users.set(n, [...(users.get(n) ?? []), t]);
   }
   return modules.flatMap((file) => {
-    if (!existsSync(join(ROOT, file))) return [];
-    return [...exportedNames(readFileSync(join(ROOT, file), "utf8"))]
+    if (!inputs.exists(file)) return [];
+    return [...inputs.derive(file, exportedNames)]
       .filter((name) => users.has(name))
       .map((name) => ({
         file,
@@ -1157,9 +1290,18 @@ const SRC_3D = "packages/archlang-3d/src/";
  * Cheapest first while `budgetSecs` lasts. `held` are the files another rule runs already: they cost nothing here.
  * Returns `{ take, cut }`, each a list of `{ file, why, secs }`.
  */
-export function pins3d(ROOT, changed, files, durations, held = new Set(), budgetSecs = PINS_3D_SECS, related = []) {
+export function pins3d(
+  ROOT,
+  changed,
+  files,
+  durations,
+  held = new Set(),
+  budgetSecs = PINS_3D_SECS,
+  related = [],
+  inputs = selectionInputs(ROOT),
+) {
   const code = changed.filter((f) => f.startsWith("src/") && CODE.test(f));
-  const core = code.length === 0 ? new Set() : core3dModules(ROOT, files);
+  const core = code.length === 0 ? new Set() : core3dModules(ROOT, files, inputs);
   const byCore = code.find((f) => core.has(f));
   const by = byCore ?? changed.find((f) => f.startsWith(SRC_3D) && CODE.test(f));
   if (by === undefined) return { take: [], cut: [] };
@@ -1167,7 +1309,7 @@ export function pins3d(ROOT, changed, files, durations, held = new Set(), budget
   const pins = [];
   const tree = files.filter((f) => TEST_DIRS.test(f));
   const holds = (text) => HEX64.test(text) || SNAPSHOT_MATCHER.test(text);
-  for (const { t, reached, direct } of scansViaHelpers(ROOT, tree, holds, (f) => f.startsWith(TESTS_3D))) {
+  for (const { t, reached, direct } of scansViaHelpers(ROOT, tree, holds, (f) => f.startsWith(TESTS_3D), inputs)) {
     const at = reached.find((f) => direct.get(f));
     if (at === undefined || held.has(t) || (byCore === undefined && !reach.has(t))) continue;
     const why = `pins 3D geometry${at === t ? "" : ` via ${posix.basename(at)}`} (${by})`;
@@ -1178,9 +1320,10 @@ export function pins3d(ROOT, changed, files, durations, held = new Set(), budget
   return { take, cut: pins.slice(take.length) };
 }
 
-export function readDurations(ROOT) {
+const parseDurations = (text) => JSON.parse(text);
+export function readDurations(ROOT, inputs = selectionInputs(ROOT)) {
   try {
-    return JSON.parse(readFileSync(join(ROOT, "test", ".durations.json"), "utf8"));
+    return inputs.derive("test/.durations.json", parseDurations);
   } catch {
     return {};
   }
@@ -1325,12 +1468,13 @@ export function scannerExemptions() {
  * `info` receives losses among uncalibrated scanners picked at 1x, including an all-paths sweep.
  */
 export function budgetMisses({ ROOT, files, durations, related, exampleGuards, report, info }) {
-  const guards = exampleGuards ?? scanningGuards(ROOT, ["examples"], files, SCANNED_DIRS, durations);
+  const inputs = selectionInputs(ROOT);
+  const guards = exampleGuards ?? scanningGuards(ROOT, ["examples"], files, SCANNED_DIRS, durations, inputs);
   const reach = new Set(related);
   const pinCandidates = new Set(guards.filter((g) => g.pins && reach.has(g.file)).map((g) => g.file));
   const fileOf = (l) => l.map((g) => g.file);
   const scans = BUDGET_PICKS.scanners.map(([name, changed, required, through = {}]) => {
-    const candidates = treeCandidates(ROOT, changed, files);
+    const candidates = treeCandidates(ROOT, changed, files, inputs);
     const offered = new Set(fileOf(candidates));
     const picks = new Map();
     for (const n of required) if (offered.has(pickPath(n))) picks.set(pickPath(n), through[n] ?? Infinity);
@@ -1338,7 +1482,8 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards, r
   });
   // All eligible paths together can displace a scan earlier than the five-tree change.
   // This extra trigger has no requirements and never changes the check's exit status.
-  if (info) scans.push({ name: "all-paths", candidates: treeCandidates(ROOT, files, files), losses: new Map() });
+  if (info)
+    scans.push({ name: "all-paths", candidates: treeCandidates(ROOT, files, files, inputs), losses: new Map() });
   const misses = [];
   for (const k of SCANNER_SCALES) {
     const d = scaleTable(durations, k);
@@ -1382,7 +1527,7 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards, r
           `x${k}: ${f}, named after ${mod}, no longer fits NAMED_MAX_SECS (${NAMED_MAX_SECS} s) within NAMED_MAX_FILES (${NAMED_MAX_FILES})`,
         );
     }
-    const three = pins3d(ROOT, [BUDGET_PICKS.pins3dFrom], files, d);
+    const three = pins3d(ROOT, [BUDGET_PICKS.pins3dFrom], files, d, new Set(), PINS_3D_SECS, [], inputs);
     const taken = new Set(fileOf(three.take));
     const cut = new Set(fileOf(three.cut));
     for (const f of BUDGET_PICKS.pins3d) {
@@ -1436,8 +1581,8 @@ export const FIRST_SECS = 1.5;
  * Public surface and published sample checks share sampleSecs outside the ordinary slots.
  * unrunSamples names the ones no rule runs. Release compatibility runs for
  * changes to the core type entry graph or the test's imports, beyond all caps.
- * Returns `{ own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d, unrunSamples }`; each extra is
- * `{ file, why, rule }`; `first` is the cheap whole-tree and text guards, which `check:quick` runs before the rest.
+ * Offline checks use spare named and sample budgets last. `tools` reports the selected, skipped and cut suites.
+ * Each extra is `{ file, why, rule }`. The cheap guards in `first` run before the rest.
  */
 export function planTests({
   ROOT,
@@ -1451,7 +1596,8 @@ export function planTests({
   handSecs = HAND_SECS,
   sampleSecs = SAMPLE_SECS,
   pins3dSecs = PINS_3D_SECS,
-  durations = readDurations(ROOT),
+  inputs = selectionInputs(ROOT),
+  durations = readDurations(ROOT, inputs),
 }) {
   // Charge these once, to their own budget, before any other rule spends a slot on them.
   const always = alwaysGuards(files, ROOT);
@@ -1462,7 +1608,7 @@ export function planTests({
   const sources = touched.filter((f) => !TEST_DIRS.test(f));
   const inputOf = (root) => {
     if (!sources.length) return undefined;
-    const deps = guardClosure(ROOT, root, goneSet);
+    const deps = guardClosure(ROOT, root, goneSet, inputs);
     const reaches = (f) => f === root || deps.has(f);
     return sources.find((f) => f.endsWith(".ts") && reaches(f)) ?? sources.find(reaches);
   };
@@ -1470,7 +1616,7 @@ export function planTests({
   const surface = "test/public-surface.test.ts";
   const surfaceInput = touched.find((f) => f === "docs/agents/public-surface.md") ?? publicInput;
   const checkSurface = surfaceInput && files.includes(surface) && !goneSet?.has(surface);
-  const readers = publishedSamples(ROOT, touched, files, goneSet);
+  const readers = publishedSamples(ROOT, touched, files, goneSet, inputs);
   const extraSurface = checkSurface && surfaceInput === publicInput && !publicInput.endsWith(".ts");
   if (extraSurface)
     readers.push({ file: surface, why: `public surface reads ${surfaceInput}`, extra: true, surface: true });
@@ -1494,6 +1640,7 @@ export function planTests({
           candidates,
           SCANNED_DIRS,
           durations,
+          inputs,
         ).filter((g) => !own.includes(g.file))
       : [];
   const guardPick = guards.slice(0, Math.max(0, max - own.length));
@@ -1515,25 +1662,31 @@ export function planTests({
     "publishedSamples",
     samples.take.filter((s) => !s.extra),
   );
-  addExtras("textGuards", textGuards(ROOT, changed, files, gone));
-  addExtras("namedTests", namedTests(changed, candidates, durations));
+  addExtras("textGuards", textGuards(ROOT, changed, files, gone, inputs));
+  const named = namedTests(changed, candidates, durations);
+  addExtras("namedTests", named);
   addExtras("wakeRules", wokenTests(changed, candidates));
-  addExtras("treeGuards", treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, durations));
+  addExtras("treeGuards", treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, durations, inputs));
   // With no remaining import hits, corpusPins' intersection is empty. Avoid a second
   // scan of the same test folders after discovering the published samples.
   if (nearest.length && changed.some((f) => f.startsWith("src/") && CODE.test(f))) {
     addExtras(
       "corpusPins",
-      corpusPins(scanningGuards(ROOT, ["examples"], candidates, SCANNED_DIRS, durations), nearest, pinSecs, durations),
+      corpusPins(
+        scanningGuards(ROOT, ["examples"], candidates, SCANNED_DIRS, durations, inputs),
+        nearest,
+        pinSecs,
+        durations,
+      ),
     );
   }
   const held = new Set([...capped, ...extras.map((e) => e.file)]);
-  const threeD = pins3d(ROOT, changed, candidates, durations, held, pins3dSecs, nearest);
+  const threeD = pins3d(ROOT, changed, candidates, durations, held, pins3dSecs, nearest, inputs);
   addExtras("pins3d", threeD.take);
   for (const g of threeD.take) held.add(g.file);
   const unrun = [];
   let handSpent = 0;
-  for (const g of handTests(ROOT, changed, candidates, nearest, durations)) {
+  for (const g of handTests(ROOT, changed, candidates, nearest, durations, inputs)) {
     if (held.has(g.file)) continue;
     // A module's own test pays while there is budget, so running it never lets a dearer test in before a later one.
     const fits = handSpent + g.secs <= handSecs && (g.own || !g.pinned);
@@ -1550,19 +1703,42 @@ export function planTests({
     const by = publicInput ?? inputOf(compat);
     if (by) addExtras("wakeRules", [{ file: compat, why: `release compatibility reads ${by}` }]);
   }
+  const tools = pickTools(
+    offlineChecks(ROOT, files, touched, goneSet ?? new Set(), inputs),
+    new Set([...capped, ...extras.map((e) => e.file)]),
+    named,
+    samples.left,
+    durations,
+  );
+  addExtras("offlineChecks", tools.extra);
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||
     ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);
   const first = extras.filter(cheap).map((e) => e.file);
   const picked = [...extras.map((e) => e.file), ...capped];
-  const total = new Set([...related, ...guards.map((g) => g.file), ...picked, ...samples.cut.map((g) => g.file)]).size;
+  const cuts = [...samples.cut, ...tools.cut].map((g) => g.file);
+  const total = new Set([...related, ...guards.map((g) => g.file), ...picked, ...cuts]).size;
   // The hand-written rule may still run one the 3D budget cut, and never names one the 3D rule names.
   const unrun3d = threeD.cut.filter((g) => !picked.includes(g.file));
-  const reported = new Set([...picked, ...unrun3d.map((g) => g.file)]);
+  const reported = new Set([...picked, ...unrun3d.map((g) => g.file), ...tools.cut.map((g) => g.file)]);
   const unrunSamples = samples.cut.filter((g) => !reported.has(g.file));
   for (const g of unrunSamples) reported.add(g.file);
   const left = unrun.filter((g) => !reported.has(g.file));
-  return { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun: left, unrun3d, unrunSamples };
+  return {
+    own,
+    authored,
+    woken,
+    guards,
+    guardPick,
+    extras,
+    picked,
+    first,
+    total,
+    unrun: left,
+    unrun3d,
+    unrunSamples,
+    tools,
+  };
 }
 
 // ---- which deterministic CI steps a change set needs -----------------------------------------

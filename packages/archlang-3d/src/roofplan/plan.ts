@@ -2113,10 +2113,10 @@ function wallFacesOf(
         ]),
       ].sort((x, y) => x - y);
       const len = lengthOf(p, q);
-      let open: { t0: number; t1: number; under: boolean } | undefined;
+      let open: { t0: number; t1: number; under: boolean; roofedGap: boolean } | undefined;
       const close = (): void => {
         if (open && (open.t1 - open.t0) * len >= MIN_PIECE_UM) {
-          if (!open.under) noRoofWritten = true;
+          if (!open.under && !open.roofedGap) noRoofWritten = true;
           out.push({ a: pointAt(p, q, open.t0), b: pointAt(p, q, open.t1), under: open.under });
         }
         open = undefined;
@@ -2144,8 +2144,8 @@ function wallFacesOf(
         c.tops.forEach((w, n) => {
           (tops[n] as Hider).rings.forEach((r, ri) => {
             if (sideOf(r, m[0], m[1]) !== 0) return;
-            // The jambs bound a passage, not a missing roof. The inner face still
-            // has to meet a roof across the full width before this line is dashed.
+            // Meeting the inner face closes the building. Only the roof outline at
+            // the outer face determines whether the line through the gap is dashed.
             if (tops[n]?.gap && enclosed.has(w)) roofedGap = true;
             const at = r.findIndex((u, x) => {
               const v = r[(x + 1) % r.length] as Pt;
@@ -2167,21 +2167,20 @@ function wallFacesOf(
           from = Math.max(from, s1);
         }
         if (t1 > from) parts.push([from, t1]);
-        const under =
-          roofedGap ||
-          c.roofs.some((k2) => {
-            const r = (slots[k2] as RoofSlot).roof.ring;
-            const side = sideOf(r, m[0], m[1]);
-            return (
-              side === 1 || (side === 0 && sharedSide(p, q, inside, r, counted.roofInside[k2] as 1 | -1, m) === "same")
-            );
-          });
-        if (!under && !roofedInside && (t1 - t0) * len >= MIN_PIECE_UM) noRoofWritten = true;
+        const under = c.roofs.some((k2) => {
+          const r = (slots[k2] as RoofSlot).roof.ring;
+          const side = sideOf(r, m[0], m[1]);
+          return (
+            side === 1 || (side === 0 && sharedSide(p, q, inside, r, counted.roofInside[k2] as 1 | -1, m) === "same")
+          );
+        });
+        if (!under && !roofedInside && !roofedGap && (t1 - t0) * len >= MIN_PIECE_UM) noRoofWritten = true;
+        // An uninterrupted overhang keeps one dash run, even at a hidden jamb.
         for (const [s0, s1] of parts)
-          if (open && open.under === under && open.t1 === s0) open.t1 = s1;
+          if (open && open.under === under && (under || open.roofedGap === roofedGap) && open.t1 === s0) open.t1 = s1;
           else {
             close();
-            open = { t0: s0, t1: s1, under };
+            open = { t0: s0, t1: s1, under, roofedGap };
           }
         if (parts[parts.length - 1]?.[1] !== t1) close();
       }

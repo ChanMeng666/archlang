@@ -743,6 +743,27 @@ describe("pure cores", () => {
     expect(unlinked.pending.join()).toContain("CI run 14 (success) names no pull request");
   });
 
+  it("directs a fresh approval to the PR for each full pin without treating an edited withdrawal as cleared", () => {
+    const f = facts();
+    const edited = { ...owner(`withdrawn ${A.slice(0, 7)}`), includesCreatedEdit: true };
+    Object.assign(f.train, { number: 99 });
+    f.members[1]!.comments = [edited, owner(`reviewed ${A}`)];
+    const why = msgs(landVerdict(f));
+    expect(why).toContain("edited withdrawal");
+    expect(why).toContain("author prefix the comment with `Resolved: `");
+    expect(why).toContain("the owner or a collaborator");
+    expect(why).toContain("member PR #1");
+    expect(why).toContain(`first line \`reviewed ${A}\``);
+    f.members[1]!.comments = [owner(`Resolved: ${edited.body}`), owner(`reviewed ${A}`, "COLLABORATOR")];
+    expect(landVerdict(f).ok).toBe(true);
+    f.train.comments.push(owner(`withdrawn ${H}`, "OWNER", "2026-01-01T00:00:02Z"));
+    const train = msgs(landVerdict(f));
+    expect(train).toContain("train PR #99");
+    expect(train).toContain(`first line \`reviewed ${H}\``);
+    expect(train).toContain(`first line \`reviewed ${C}\``);
+    expect(train).toContain("member PR #2");
+  });
+
   it("a missing comment list leaves withdrawals unknown", () => {
     expect(refusedBy((f) => delete f.members[2]?.comments).ok).toBe(false);
     expect(
