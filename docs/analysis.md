@@ -3015,8 +3015,9 @@ Put the prefix on the element that receives the warning. For two pieces of furni
 (`W_FURNITURE_OVERLAP`), two openings (`W_OPENING_OVERLAP`), two hand-written
 dimensions (`W_DIM_OVERLAP`) or two rooms sharing an unwalled boundary
 (`W_BOUNDARY_NO_WALL`), the later element in declaration order receives the warning.
-A prefix on the earlier one cannot match that pair. A miss names its target by id
-and points out the later id when the pair was reported. For a piece of furniture
+A prefix on the earlier one cannot match that pair. A miss points to the prefix
+and names its target by label or description. If the pair was reported, the hint
+gives the id of the element that received the warning. For a piece of furniture
 overlapping a column, the furniture receives the warning.
 For two colliding door swings, `W_SWING_OBSTRUCTED` belongs to the **first**
 door in declaration order. For `W_LEAF_ACROSS_DOORWAY`, put the prefix on the

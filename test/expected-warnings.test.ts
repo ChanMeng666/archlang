@@ -138,9 +138,48 @@ describe("the primary reporting unit", () => {
       expectation: { span: [start, span.end] },
     });
     expect(lint(stale)).toMatchObject([{ code: miss, span }]);
-    expect(lint(stale)[0]!.message).toContain('room "a"');
+    expect(lint(stale)[0]!.message).toBe("No built-in ruleset reported W_ROOM_TOO_SMALL on the room.");
     expect(lint(stale)[0]).not.toHaveProperty("expectation");
     expect(lint(stale.replace(prefix, ""))).toEqual([]);
+  });
+
+  it.each([
+    ['room id=private_17 at (0,0) size 5000x2000 label "书房"', 'room "书房"'],
+    ['room id=private_17 at (0,0) size 5000x2000 label "" uses kitchen', "the kitchen"],
+    ["room id=private_17 at (0,0) size 5000x2000 uses bedroom", "the bedroom"],
+  ])("names the room without its id: %s", (target, name) => {
+    const src = plan(`${prefix} ${target}`);
+    expect(compile(src).errors).toEqual([]);
+    expect(misses(src)).toMatchObject([
+      {
+        message: `No built-in ruleset reported ${code} on ${name}.`,
+        span: { start: src.indexOf(prefix), end: src.indexOf(target) - 1 },
+      },
+    ]);
+  });
+
+  it.each([
+    ["W_FURNITURE_OVERLAP", 'furniture id=piece_37 sofa at (0,0) size 2000x800 label "Reading"', 'furniture "Reading"'],
+    ["W_OUTDOOR_OVERLAPS_ROOM", 'outdoor id=yard_37 patio at (0,0) size 2000x2000 label "Court"', 'patio "Court"'],
+    ["W_OUTDOOR_OVERLAPS_ROOM", 'outdoor id=yard_37 patio at (0,0) size 2000x2000 label ""', "the patio"],
+  ])("uses the visible name of %s on %s", (warning, target, name) => {
+    const src = plan(`expect ${warning} reason "test" ${target}`);
+    expect(compile(src).errors).toEqual([]);
+    expect(misses(src)).toMatchObject([{ message: `No built-in ruleset reported ${warning} on ${name}.` }]);
+  });
+
+  it("keeps the storey's own room name when ids repeat across levels", () => {
+    const source = plan(`level 1 { ${prefix} room id=r_37 at (0,0) size 5000x2000 uses kitchen }
+      level 2 { ${prefix} room id=r_37 at (0,0) size 5000x2000 uses bedroom }`);
+    expect(compile(source).errors).toEqual([]);
+    expect(misses(source)).toMatchObject([
+      { level: 1, message: expect.stringContaining("the kitchen on level 1"), span: { start: source.indexOf(prefix) } },
+      {
+        level: 2,
+        message: expect.stringContaining("the bedroom on level 2"),
+        span: { start: source.lastIndexOf(prefix) },
+      },
+    ]);
   });
 
   it("never uses a label, shared span or another iteration as an answer", () => {
@@ -150,7 +189,10 @@ describe("the primary reporting unit", () => {
       );
       expect(compile(source).errors).toEqual([]);
       expect(matches(source).map((d) => d.code)).toEqual([code, code]);
-      expect(misses(source)).toMatchObject([{ message: expect.stringContaining("expectation 2") }]);
+      const target = label ? 'room "同名"' : "the room in the middle of the plan";
+      expect(misses(source)).toMatchObject([
+        { message: `No built-in ruleset reported ${code} on ${target}.`, span: { start: source.indexOf(prefix) } },
+      ]);
     }
     const same = plan(`${prefix} room at (0,0) size 5000x2000 label "同名" ${room} label "同名"`);
     expect(matches(same)).toEqual([]);
@@ -236,34 +278,52 @@ describe("the primary reporting unit", () => {
   });
 
   it.each([
-    ["W_BOUNDARY_NO_WALL", "", "room id=a at (0,0) size 4000x3000", "room id=b at (4000,0) size 4000x3000"],
+    [
+      "W_BOUNDARY_NO_WALL",
+      "",
+      "room id=a at (0,0) size 4000x3000",
+      "room id=b at (4000,0) size 4000x3000",
+      "the room on the left of the plan",
+    ],
     [
       "W_FURNITURE_OVERLAP",
       "",
       "furniture id=a sofa at (0,0) size 2000x800",
       "furniture id=b sofa at (200,0) size 2000x800",
+      "the sofa",
     ],
     [
       "W_OPENING_OVERLAP",
       "wall id=w exterior thickness 200 {(0,0) (4000,0)}",
       "door id=a on w at 900 width 1000",
       "door id=b on w at 1200 width 900",
+      "the door",
     ],
-    ["W_DIM_OVERLAP", "", "dim (0,0)->(3000,0) offset 500", "dim (0,0)->(3000,0) offset 500"],
-  ])("names both ids and matches %s after moving the prefix to the later element", (warning, head, first, second) => {
-    const note = `expect ${warning} reason "Pair"`;
-    const before = plan(`${head} ${note} ${first} ${second}`);
-    const after = plan(`${head} ${first} ${note} ${second}`);
-    const [a, b] = warning === "W_DIM_OVERLAP" ? ["dim_1", "dim_2"] : ["a", "b"];
-    expect(compile(before).errors).toEqual([]);
-    expect(matches(before)).toEqual([]);
-    expect(misses(before)).toMatchObject([
-      { message: expect.stringContaining(`"${a}"`), hints: [expect.stringContaining(`"${b}"`)] },
-    ]);
-    expect(compile(after).errors).toEqual([]);
-    expect(matches(after)).toMatchObject([{ code: warning }]);
-    expect(misses(after)).toEqual([]);
-  });
+    ["W_DIM_OVERLAP", "", "dim (0,0)->(3000,0) offset 500", "dim (0,0)->(3000,0) offset 500", "the dimension"],
+  ])(
+    "keeps ids out of the message and points to the owner of %s in the hint",
+    (warning, head, first, second, target) => {
+      const note = `expect ${warning} reason "Pair"`;
+      const before = plan(`${head} ${note} ${first} ${second}`);
+      const after = plan(`${head} ${first} ${note} ${second}`);
+      const [a, b] = warning === "W_DIM_OVERLAP" ? ["dim_1", "dim_2"] : ["a", "b"];
+      expect(compile(before).errors).toEqual([]);
+      expect(matches(before)).toEqual([]);
+      const missed = misses(before);
+      expect(missed).toMatchObject([
+        {
+          message: `No built-in ruleset reported ${warning} on ${target}.`,
+          span: { start: before.indexOf(note), end: before.indexOf(first) - 1 },
+          hints: [expect.stringContaining(`"${b}"`)],
+        },
+      ]);
+      expect(missed[0]!.message).not.toContain(`"${a}"`);
+      expect(missed[0]!.message).not.toContain(`"${b}"`);
+      expect(compile(after).errors).toEqual([]);
+      expect(matches(after)).toMatchObject([{ code: warning }]);
+      expect(misses(after)).toEqual([]);
+    },
+  );
 
   it("points a swing collision to the first door, even when it predicts a different warning", () => {
     const wall = "wall id=t partition thickness 100 { (0,2000) (6000,2000) }";
@@ -314,6 +374,13 @@ describe("the primary reporting unit", () => {
     expect(result.diagnostics.map((d) => [d.code, !!d.expectation])).toEqual([
       ["W_POCKET_RUN", true],
       ["W_POCKET_RUN", false],
+    ]);
+  });
+
+  it("bounds a long label on a missed expectation", () => {
+    const src = plan(`${prefix} room at (0,0) size 5000x2000 label "${"x".repeat(60000)}"`);
+    expect(misses(src)).toMatchObject([
+      { message: `No built-in ruleset reported ${code} on room "${"x".repeat(200)}…".` },
     ]);
   });
 

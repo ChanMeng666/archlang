@@ -6,7 +6,7 @@
  * two reads per storey and element for setup, plus one per selected rule. The
  * rules draw their metered geometry and navigation cells from the same allowance.
  */
-import { echoName } from "../../element-name.js";
+import { echoLabel, echoName } from "../../element-name.js";
 import type { SkipNote } from "../coverage.js";
 import type { PlanSteps } from "../plan-steps.js";
 import { noteAnalysisSteps } from "../../analysis-steps.js";
@@ -19,7 +19,32 @@ import { type ExpectedWarning, expectedWarnings } from "../../ir/side-tables.js"
 import { ONCE_PER_PLACEMENT_CODES, reportKey } from "./dims.js";
 import { LINT_PROFILE_NAMES } from "../ruleset.js";
 
-import type { LintRule } from "../context.js";
+import type { LintContext, LintRule } from "../context.js";
+
+export type RoomNames = Map<number | undefined, LintContext["nameOf"]>;
+
+/** Use the same reader-facing names as the rules. The prefix span locates
+ * the declaration, so naming a miss needs no further geometry searches. */
+function targetName(element: ExpectedWarning["element"], nameOf: LintContext["nameOf"]): string {
+  switch (element.kind) {
+    case "room":
+      return nameOf(element, "room");
+    case "furniture": {
+      const label = echoLabel(element);
+      return label ? `furniture "${label}"` : `the ${echoName(element.category)}`;
+    }
+    case "outdoor": {
+      const label = echoLabel(element);
+      return label ? `${element.surface} "${label}"` : `the ${element.surface}`;
+    }
+    case "dim":
+      return "the dimension";
+    case "wall":
+      return `the ${echoName(element.category)} wall`;
+    default:
+      return `the ${element.kind}`;
+  }
+}
 
 // A plan-wide postcondition. No single storey can report a miss before the other
 // storeys and profiles have spoken (checkExpectations below).
@@ -35,7 +60,6 @@ export const expectUnfulfilled: LintRule = {
 
 interface Unit extends ExpectedWarning {
   level?: number;
-  ordinal: number;
   matched: boolean;
   last?: Diagnostic[];
   primary?: string;
@@ -56,6 +80,7 @@ export function checkExpectations(
   reports: ReadonlyMap<string | undefined, Diagnostic[]>,
   rules: readonly LintRule[],
   notes: readonly SkipNote[],
+  roomNames: RoomNames,
   probe: (
     profile: string | undefined,
     checksFor: (level?: number) => readonly LintRule[],
@@ -82,7 +107,7 @@ export function checkExpectations(
         element.kind === "dim" && ONCE_PER_PLACEMENT_CODES.has(prefix.code) ? reportKey(element as RDim) : undefined;
       let unit = key === undefined ? undefined : groups.get(key);
       if (!unit) {
-        unit = { ...declaration, level, ordinal: units.length + 1, matched: false };
+        unit = { ...declaration, level, matched: false };
         units.push(unit);
         const floors = pending.get(prefix.code) ?? new Map<number | undefined, number>();
         floors.set(level, (floors.get(level) ?? 0) + 1);
@@ -153,7 +178,7 @@ export function checkExpectations(
       else floors.delete(n.level);
     }
   }
-  for (const { element, prefix, matched, level, ordinal, primary } of units) {
+  for (const { element, prefix, matched, level, primary } of units) {
     if (matched) continue;
     if (!pending.get(prefix.code)?.has(level)) {
       incomplete.add(prefix.code);
@@ -168,7 +193,7 @@ export function checkExpectations(
       ...(element._file !== undefined ? { file: element._file } : {}),
       ...(level !== undefined ? { level } : {}),
       ...(element._instance !== undefined ? { instance: element._instance } : {}),
-      message: `Expected ${prefix.code} on ${element.kind} "${echoName(element.id)}" (expectation ${ordinal}), but no built-in ruleset reported it on this element.`,
+      message: `No built-in ruleset reported ${prefix.code} on ${targetName(element, roomNames.get(level)!)}.`,
       ...(primary !== undefined ? { hints: [pairHint(primary, prefix.code, otherCode)] } : {}),
     };
     for (const report of reports.values()) report.push(diagnostic);
