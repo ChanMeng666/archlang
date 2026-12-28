@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Standalone `lint()` and `archlang lint` now report `W_DOOR_OFF_WALL` for a missing host
+  wall. Validation and the review sheet keep one warning per affected door.
+
 ## [1.82.0] - 2026-12-28
 
 ### Added

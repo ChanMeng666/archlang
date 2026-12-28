@@ -246,7 +246,7 @@ import { mmNumber } from "./keep-mm.js";
 import { keepResidualNumber } from "./keep-rows.js";
 import { keepHalfOf } from "./keep-summary.js";
 import { keepRefsOf } from "./keep-refs.js";
-import { DEFAULT_RULESET, lint } from "./lint.js";
+import { DEFAULT_RULESET, lintAfterCompile } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
 import { roomAsRewritten } from "./room-rewriting.js";
@@ -672,7 +672,10 @@ function sideDiagnostics(
 ): Side["diagnostics"] {
   return [
     ...compiled.map((d) => ({ d, channel: "compile" as const })),
-    ...lint(source, { world: opts.world, plugins: opts.plugins }).map((d) => ({ d, channel: "lint" as const })),
+    ...lintAfterCompile(source, { world: opts.world, plugins: opts.plugins }).map((d) => ({
+      d,
+      channel: "lint" as const,
+    })),
   ];
 }
 

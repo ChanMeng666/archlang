@@ -9,9 +9,9 @@
 import { existsSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { spawnSync } from "node:child_process";
+import { lintAfterCompile } from "../lint.js";
 import {
   compile,
-  lint,
   renderErrorSvg,
   renderPng,
   renderPngFromSvg,
@@ -619,7 +619,7 @@ export async function renderArtifact(
   // Gate the whole plan before projecting Plan JSON or loading a renderer.
   // A broken plan is not gated here: it fails below, with the `--error-svg` card when asked.
   if (args.strict && !errored) {
-    diagnostics = [...diagnostics, ...lint(source, { world })];
+    diagnostics = [...diagnostics, ...lintAfterCompile(source, { world })];
     if (diagnostics.some((d) => !d.expectation)) return { diagnostics, levels };
   }
   if (errored || !scene) {
