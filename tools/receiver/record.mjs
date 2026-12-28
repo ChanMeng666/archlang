@@ -1,12 +1,12 @@
 // Manual only. Install each exact npm release outside the checkout. The copied editor host
 // and the API below load the same package, even when this checkout has a build of its own.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { planToGeoJson } from "../plan-to-geojson/plan_to_geojson.mjs";
-import { compare, entryRule, estimate, hobGate, versions } from "./receive.mjs";
+import { compare, entryRule, estimate, hobGate, integrity, versions } from "./receive.mjs";
 
 const pkg = "@chanmeng666/archlang";
 
@@ -31,7 +31,7 @@ export function observe(api, runRevision, source) {
       drawn: drawing.drawn,
       check,
       furniture,
-      hob: hobGate(hobCodes, check, furniture),
+      hob: hobGate(hobCodes, check, furniture, plan),
       plan,
       geo: planToGeoJson(plan),
       estimate: estimate(plan),
@@ -42,6 +42,14 @@ export function observe(api, runRevision, source) {
 
 async function install(version) {
   const cwd = mkdtempSync(join(tmpdir(), "archlang-receiver-"));
+  try {
+    return await captureRelease(version, cwd);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
+async function captureRelease(version, cwd) {
   writeFileSync(join(cwd, "package.json"), '{"private":true}\n');
   execFileSync(
     "npm",
@@ -66,7 +74,7 @@ async function install(version) {
     meta.version !== version ||
     lock.version !== version ||
     new URL(lock.resolved).origin !== "https://registry.npmjs.org" ||
-    !lock.integrity
+    lock.integrity !== integrity[version]
   )
     throw new Error(`Wrong install for ${pkg}@${version}`);
   const api = await import(pathToFileURL(join(folder, meta.exports["."].import)).href);

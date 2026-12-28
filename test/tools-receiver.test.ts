@@ -44,7 +44,7 @@ it("reads the two published runs offline, including the other warning and the ol
   expect(old.hobCodes).not.toContain(code);
   expect(current.hobCodes).toContain(code);
   for (const record of [old, current]) {
-    expect(record.integrity).toMatch(/^sha512-/);
+    expect(record.integrity).toBe(receiver.integrity[record.version]);
     expect(record.without.plan.furniture).toEqual(record.with.plan.furniture.slice(0, 2));
     // Hand measurement, top wall's inside face at 100. The stove spans 1700..2300.
     expect(record.with.plan.units).toBe("mm");
@@ -57,12 +57,37 @@ it("reads the two published runs offline, including the other warning and the ol
   }
 }, 5_000);
 
+// Read only the fields the receiver uses. Later exports may add metadata to any row.
+const pieces = (plan: core.PlanJson) =>
+  plan.furniture.map(({ id, category, room, x, y, width, height, rotate = 0 }) => ({
+    id,
+    category,
+    room,
+    x,
+    y,
+    width,
+    height,
+    rotate,
+  }));
+const openings = (plan: core.PlanJson) => plan.openings.map(({ id, kind, x, y, width }) => ({ id, kind, x, y, width }));
+type Feature = { properties: Record<string, unknown>; geometry: { type: string; coordinates: unknown } };
+function receivedFeature({ properties, geometry }: Feature) {
+  const { layer, id, category, room, kind, width_mm } = properties;
+  const { type, coordinates } = geometry;
+  if (layer === "furniture") return { layer, id, category, room, type, coordinates };
+  if (layer === "opening" && id === "entry") return { layer, id, kind, width_mm, type, coordinates };
+  return { layer, id };
+}
+
 it("exercises the recorder on source separately from the npm runs and pastes the actual hint", () => {
   for (const fixed of [bare, kitchen]) {
     const { row } = observe(core, runRevision, fixed.source);
     expect(row.compile).toEqual({ ran: true, diagnostics: [] });
-    expect(row.plan).toEqual(fixed.plan);
-    expect(row.geo).toEqual(fixed.geo);
+    expect(row.plan).toMatchObject({ version: fixed.plan.version, units: fixed.plan.units });
+    expect(pieces(row.plan)).toEqual(pieces(fixed.plan));
+    expect(openings(row.plan)).toEqual(openings(fixed.plan));
+    expect(row.geo).toMatchObject({ type: fixed.geo.type, units: fixed.geo.units });
+    expect(row.geo.features.map(receivedFeature)).toEqual(fixed.geo.features.map(receivedFeature));
     expect(row.hob).toEqual(fixed.hob);
     expect(row.check.ran).toBe(true);
   }
@@ -129,17 +154,83 @@ it("catches both stale host decisions and distinguishes a missing run from unrel
     cached: { ...problem, hostAction: "block" },
   });
   expect(auditPolicy(old.hobCodes, current.hobCodes, "W_HOB_FRIDGE_GAP", "allow")).toBeNull();
+  expect(auditPolicy(old.hobCodes, current.hobCodes, "W_HOB_TYPO", "allow")).toEqual({
+    problem: "unknown-key",
+    key: "W_HOB_TYPO",
+    hostAction: "allow",
+    action: "manual-review",
+  });
   const skipped = { status: "not-run", action: "manual-review" };
-  expect(hobGate(current.hobCodes, { ran: false, diagnostics: null }, kitchen.furniture)).toEqual(skipped);
-  expect(hobGate(current.hobCodes, kitchen.check, { status: "skipped" })).toEqual(skipped);
+  expect(hobGate(current.hobCodes, { ran: false, diagnostics: null }, kitchen.furniture, kitchen.plan)).toEqual(
+    skipped,
+  );
+  expect(hobGate(current.hobCodes, kitchen.check, { status: "skipped" }, kitchen.plan)).toEqual(skipped);
   const diagnostics = [{ code: "W_HOB_FRIDGE_GAP" }, { code: "W_HOB_NO_LANDING_EXTRA" }];
-  expect(hobGate(current.hobCodes, { ran: true, diagnostics }, kitchen.furniture).status).toBe("no-finding");
+  expect(hobGate(current.hobCodes, { ran: true, diagnostics }, kitchen.furniture, kitchen.plan).status).toBe(
+    "no-finding",
+  );
   const unavailable = observe({ ...core, lintWithCoverage: undefined }, runRevision, kitchen.source);
   expect(unavailable.row.check.ran).toBe(false);
   expect(unavailable.row.hob).toEqual(skipped);
   const silent = readRecord("1.81.0");
   silent.without.check.diagnostics = [];
   expect(() => compare(old, silent)).toThrow("Bare hob");
+});
+
+const manual = { status: "not-judged", action: "manual-review" };
+
+it("withholds approval at a side wall even when the furniture family ran", () => {
+  const source = bare.source.replace("offset 2000", "offset 400").replace("offset 600", "offset 2000");
+  const { row } = observe(core, runRevision, source);
+  expect(row.plan.furniture).toMatchObject([
+    { id: "sink", x: 1600 },
+    { id: "burner", x: 100 },
+  ]);
+  expect(row.furniture.status).toBe("ran");
+  expect(row.check.ran).toBe(true);
+  expect(row.check.diagnostics).not.toContainEqual(expect.objectContaining({ code }));
+  expect(row.hob).toEqual(manual);
+});
+
+it("withholds approval when the plan has no hob", () => {
+  const source = bare.source.replace("  furniture id=burner stove against k.top offset 2000 size 600x600\n", "");
+  const { row } = observe(core, runRevision, source);
+  expect(row.plan.furniture).toMatchObject([{ id: "sink" }]);
+  expect(row.furniture.status).toBe("ran");
+  expect(row.check.ran).toBe(true);
+  expect(row.hob).toEqual(manual);
+});
+
+it("blocks a real landing warning even with partial family coverage", () => {
+  const family = { ...bare.furniture, status: "partial" };
+  expect(hobGate(current.hobCodes, bare.check, family, bare.plan)).toEqual({ status: "warning", action: "block" });
+  expect(hobGate(current.hobCodes, kitchen.check, family, kitchen.plan).action).toBe("manual-review");
+});
+
+it("requires exactly one hob with touching runs of at least 305 and 381 mm, in either order", () => {
+  const [, stove, west, east] = kitchen.plan.furniture;
+  const quiet = (...furniture: unknown[]) =>
+    hobGate(current.hobCodes, kitchen.check, kitchen.furniture, { ...kitchen.plan, furniture });
+  const allow = { status: "no-finding", action: "allow" };
+  const left = { ...west, x: 1395, width: 305 };
+  const right = { ...east, width: 381 };
+  expect(quiet(stove, left, right)).toEqual(allow);
+  expect(quiet(stove, { ...left, x: 1319, width: 381 }, { ...right, width: 305 })).toEqual(allow);
+  expect(quiet(stove, { ...left, x: 1396, width: 304 }, right)).toEqual(manual);
+  expect(quiet(stove, left, { ...right, width: 380 })).toEqual(manual);
+  expect(quiet(stove, left, { ...right, x: 2301 })).toEqual(manual);
+  expect(quiet(stove, left, { ...right, y: 700 })).toEqual(manual);
+  expect(quiet(stove, left, right, { ...stove, id: "second", category: "cooktop" })).toEqual(manual);
+  expect(quiet(stove, left, { ...right, category: "bar_counter" })).toEqual(manual);
+  expect(quiet(stove, left, { ...right, x: 2500, width: 181 }, { ...right, id: "extra", width: 200 })).toEqual(allow);
+  const turned = { ...stove, rotate: 90, x: 100, y: 1700 };
+  expect(
+    quiet(
+      turned,
+      { ...west, x: 100, y: 1395, width: 600, height: 305 },
+      { ...east, x: 100, y: 2300, width: 600, height: 381 },
+    ),
+  ).toEqual(allow);
 });
 
 it("applies the local order to the right door, including either side of 1000 mm", () => {
@@ -151,7 +242,7 @@ it("applies the local order to the right door, including either side of 1000 mm"
       minimumMm: 1000,
       status: width === 999 ? "too-narrow" : "meets-order",
     });
-    expect(row.plan.furniture).toEqual(kitchen.plan.furniture);
+    expect(pieces(row.plan)).toEqual(pieces(kitchen.plan));
   }
   const door = kitchen.plan.openings[0];
   for (const openings of [
@@ -195,35 +286,55 @@ it.skipIf(!available)(
       const { row } = observe(core, runRevision, received.draft);
       expect(row.entry.status).toBe("meets-order");
       expect(row.check.diagnostics).toEqual([]);
-      expect(row.plan.furniture).toEqual(record.with.plan.furniture);
-      expect(row.plan.openings[1]).toEqual(record.with.plan.openings[1]);
+      expect(pieces(row.plan)).toEqual(pieces(record.with.plan));
+      expect(openings(row.plan)[1]).toEqual(openings(record.with.plan)[1]);
     }
   },
   5_000,
 );
 
+function expectRefusal(record: unknown, reason: string) {
+  const result = read(record);
+  expect(result.status).toBe(1);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toContain(reason);
+}
+
 it.skipIf(!available)(
   "Python rejects the wrong units, count, object, and y direction",
   () => {
     const wrong = readRecord("1.81.0");
-    const reject = (reason: string) => {
-      const result = read(wrong);
-      expect(result.status).toBe(1);
-      expect(result.stdout).toBe("");
-      expect(result.stderr).toContain(reason);
-    };
     const geo = wrong.with.geo;
     geo.units = "mm";
-    reject("local metres");
+    expectRefusal(wrong, "local metres");
     geo.units = "m";
     const last = geo.features.pop();
-    reject("feature count");
+    expectRefusal(wrong, "feature count");
     geo.features.push(last);
     last.properties.id = "west";
-    reject("repeated feature");
+    expectRefusal(wrong, "repeated feature");
     last.properties.id = "east";
     geo.features[1].geometry.coordinates[1] = 3.2;
-    reject("wrong entry point");
+    expectRefusal(wrong, "wrong entry point");
+  },
+  5_000,
+);
+
+it.skipIf(!available)(
+  "Python rejects a changed category, a shifted furniture ring and a changed door width",
+  () => {
+    const wrong = readRecord("1.81.0");
+    const features = wrong.with.geo.features;
+    const counter = features.find((f: Feature) => f.properties.id === "west");
+    const door = features.find((f: Feature) => f.properties.id === "entry");
+    door.properties.width_mm = 1000;
+    expectRefusal(wrong, "wrong width");
+    door.properties.width_mm = 900;
+    counter.properties.category = "stove";
+    expectRefusal(wrong, "wrong piece");
+    counter.properties.category = "counter";
+    for (const point of counter.geometry.coordinates[0]) point[0] += 0.1;
+    expectRefusal(wrong, "wrong footprint");
   },
   5_000,
 );

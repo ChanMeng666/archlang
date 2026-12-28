@@ -4,7 +4,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
-export const versions = ["1.70.0", "1.81.0"];
+// npm view @chanmeng666/archlang@<version> dist.integrity
+export const integrity = {
+  "1.70.0": "sha512-DXzPAjv41zQnHWjtnOyb/kgEeQxrMpBpQCUIGxWKJ+fHYcEazSLSCN5nMvsP3RTFqSTIjyqxDp15+hob7HGdTg==",
+  "1.81.0": "sha512-ShntoNKnYiLIc0dxDx2AdaBQIuLE4eJZDQaveAUlHPJXzQovIkAYKx/w1eg/5eQzqZLO1j2yXifmVR/OCqKvLQ==",
+};
+export const versions = Object.keys(integrity);
 export const landing = "W_HOB_NO_LANDING";
 const cents = new Map([
   ["counter", 8500],
@@ -60,19 +65,56 @@ export function entryRule(plan) {
   return { ...wanted, widthMm: door.width, status: door.width < wanted.minimumMm ? "too-narrow" : "meets-order" };
 }
 
-export function hobGate(hobCodes, check, furniture) {
+// A family can run while the hob rule declines an end-of-run stove. Require
+// independent evidence in the exported rectangles before accepting a quiet run.
+function hasLandings(plan) {
+  const pieces = plan?.furniture;
+  if (plan?.version !== 1 || plan.units !== "mm" || !Array.isArray(pieces) || pieces.length > 4) return false;
+  const hobs = pieces.filter((p) => ["stove", "hob", "cooktop"].includes(p.category));
+  if (hobs.length !== 1) return false;
+  const [hob] = hobs;
+  const turn = hob.rotate ?? 0;
+  if (![0, 90, 180, 270].includes(turn)) return false;
+  // Plan JSON already gives the turned footprint. Only the direction of the run changes.
+  const [along, length, across, depth] = turn % 180 ? ["y", "height", "x", "width"] : ["x", "width", "y", "height"];
+  const rectangle = (p) => [p.x, p.y, p.width, p.height].every(Number.isFinite) && p.width > 0 && p.height > 0;
+  if (!rectangle(hob)) return false;
+  const overlaps = (p, q) => p[across] < q[across] + q[depth] && p[across] + p[depth] > q[across];
+  const counters = pieces.filter(
+    (p) =>
+      (p.category === "counter" || p.category === "worktop") && p.room === hob.room && rectangle(p) && overlaps(p, hob),
+  );
+  // Follow touching faces outwards. A gap or a corner-only contact ends the run.
+  function run(low) {
+    const start = low ? hob[along] : hob[along] + hob[length];
+    let edge = start;
+    let previous = hob;
+    for (let i = 0; i < counters.length; i++) {
+      const next = counters.find((c) => (low ? c[along] + c[length] : c[along]) === edge && overlaps(c, previous));
+      if (!next) break;
+      previous = next;
+      edge = low ? next[along] : next[along] + next[length];
+    }
+    return Math.abs(edge - start);
+  }
+  const a = run(true);
+  const b = run(false);
+  return Math.min(a, b) >= 305 && Math.max(a, b) >= 381;
+}
+
+export function hobGate(hobCodes, check, furniture, plan) {
+  if (check.ran && check.diagnostics.some((d) => d.code === landing)) return { status: "warning", action: "block" };
   if (!hobCodes.includes(landing)) return { status: "no-check", action: "manual-review" };
   if (!check.ran || furniture?.status !== "ran") return { status: "not-run", action: "manual-review" };
-  return check.diagnostics.some((d) => d.code === landing)
-    ? { status: "warning", action: "block" }
-    : { status: "no-finding", action: "allow" };
+  if (!hasLandings(plan)) return { status: "not-judged", action: "manual-review" };
+  return { status: "no-finding", action: "allow" };
 }
 
 // Compare the advertised keys, never just the warnings raised by a particular drawing.
 export function auditPolicy(before, after, key, hostAction) {
-  if (before.includes(key) && !after.includes(key))
-    return { problem: "removed-key", key, hostAction, action: "manual-review" };
-  return null;
+  if (after.includes(key)) return null;
+  const problem = before.includes(key) ? "removed-key" : "unknown-key";
+  return { problem, key, hostAction, action: "manual-review" };
 }
 
 // Synthetic upgrade, kept outside the two real npm records. Two host mistakes on the same bare hob:
@@ -97,6 +139,7 @@ export function readRecord(version) {
   const record = JSON.parse(raw.toString("utf8"));
   if (record.package !== "@chanmeng666/archlang" || record.version !== version || record.origin !== "npm")
     throw new Error("Wrong package");
+  if (record.integrity !== integrity[version]) throw new Error("Wrong package integrity");
   return record;
 }
 
@@ -115,9 +158,15 @@ export function compare(old, current) {
       const expected = {
         estimate: estimate(row.plan),
         entry: entryRule(row.plan),
-        hob: hobGate(record.hobCodes, row.check, row.furniture),
+        hob: hobGate(record.hobCodes, row.check, row.furniture, row.plan),
       };
-      if (name === "without" && expected.hob.status === "no-finding")
+      if (
+        name === "without" &&
+        record.hobCodes.includes(landing) &&
+        row.check.ran &&
+        row.furniture?.status === "ran" &&
+        expected.hob.status !== "warning"
+      )
         throw new Error("Bare hob did not trigger the advertised check");
       for (const [field, value] of Object.entries(expected)) {
         if (!isDeepStrictEqual(row[field], value)) throw new Error(`${name}: wrong ${field}`);

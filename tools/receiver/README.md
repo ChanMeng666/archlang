@@ -23,8 +23,10 @@ Each example uses the same two **published** builds of `@chanmeng666/archlang`,
 [1.70.0](records/npm-1.70.0.json) and [1.81.0](records/npm-1.81.0.json). Each record
 keeps the installed version, npm lock integrity, original text, compile and lint runs,
 Plan JSON, the [local GeoJSON conversion](../plan-to-geojson/) and receiver results.
-The [editor host](../editor-host/) runs each revision. These records describe neither
-a tag build nor an unpublished candidate with the same version number.
+The [editor host](../editor-host/) runs each revision against the installed release.
+These records omit the derived wall outlines and the rendered drawing. The replay
+cannot detect changes visible only in those outlines or on the sheet. A tag build or
+an unpublished candidate with the same version number would need its own run.
 
 | Receiver | Facts on [the selected draft](with.arch) in both releases | What is lost or left to the receiver |
 |---|---|---|
@@ -50,42 +52,50 @@ Compare those lengths by hand with the 305 and 381 mm limits.
 | Without | `W_ROOM_MISSING_DEFINING`. No hob landing check. Review by hand. | Same room warning plus `W_HOB_NO_LANDING`. Block on the latter. |
 | With | Empty lint list. No hob landing check. Review by hand. | No findings. Allow at the hob check only. |
 
-The host keeps all diagnostics. Only the exact landing key controls this decision.
-It checks the package's advertised hob codes, whether lint ran and the furniture family's
-coverage. The bare stove is a positive control for the advertised rule. Family coverage
-alone cannot prove that one rule ran. An unavailable run goes to manual review.
-No warnings disappeared between these releases.
+The host keeps all diagnostics. A reported `W_HOB_NO_LANDING` blocks the hob even
+when coverage of the furniture family is partial. A missing rule or incomplete run
+requires manual review. Even when the family ran, the rule can say nothing because
+there is no hob or because a side wall leaves no space for a landing.
+
+Before allowing a quiet run, the host measures the Plan JSON rectangles independently.
+It needs exactly one stove, hob or cooktop. In the same room it follows touching
+counters or worktops out from each side, allowing no gaps. The shorter run must
+reach 305 mm and the longer 381 mm. Without that evidence the result is
+`not-judged` and goes to manual review. The bare stove away from the side walls
+is the positive control for the advertised rule. On these two inputs, no warning
+disappeared between the releases.
 
 The last output is **synthetic**. Rename the landing key in the catalogue and findings.
 An old deny list lets the bare hob through. A cached warning still blocks it under the old
 name. Comparing the configured key against both catalogues flags both as `removed-key`
-and requests review, even if the host happened to make the right decision.
+and requests review. A key absent from both catalogues also needs review
+(`unknown-key`).
 
 ## Continue, roll back or leave
 
 1. Start with the bare plan. Add the two counters as in `with.arch`. Keep that source
-   for the next edit. Upgrading removes the need for the manual landing check on this
-   pair when the check runs. Keep the price lookup, door order and stale-key check.
+   for the next edit. Keep the landing measurement, price lookup, door order and
+   warning key check when upgrading.
 2. The Python command takes the selected row, checks its source against `with.arch`
    and returns a draft with only `entry_w` changed to 1000. It writes nothing.
    [The test](../../test/tools-receiver.test.ts) recompiles that draft with the checkout's
-   source and checks the order, furniture and window. The three deliberately damaged
-   bills each need one rejection and a return to the original receipt. No plan repair
-   is needed for those mix-ups.
-3. A direct script can count the four pieces and compare 900 with 1000. Both packaging
-   smoke runs can succeed with the wrong price unit or wrong piece on the bill. The
-   replay adds two installs at recording time and four compiler runs to check the
-   upgrade. A person still has to verify the order, the prices and any missing check.
-   To roll back, use the 1.70.0 record and restore manual review. To leave, retain the
-   source, dimensions, order and price list, and redo the two landing measurements.
-   A pinned release and these local checks suffice here. No service is needed.
+   source and checks the order, furniture and window. It also changes a bill's count,
+   unit and piece ids separately. The replay rejects each change.
+3. For a direct check, count the pieces, compare the entry width against the order
+   and measure the two landings by hand. We did not measure the relative cost of
+   this approach, recovery from a bad receipt or switching tools.
+   To roll back, use 1.70.0 and restore manual review. To leave, keep the source,
+   dimensions, order and price list and redo the two landing measurements.
+   A pinned release and these local checks suffice for this example.
 
 ## Refresh the records by hand
 
 On Linux with Node, npm and the checkout's dev tools installed, run this one command.
 It executes code from the two pinned npm packages in separate temporary installations
-with install scripts and optional dependencies disabled. It replaces the two records.
-Review the diff, including integrity and any changes in what the host permits.
+with install scripts and optional dependencies disabled. It checks the installed
+packages against the pinned npm integrity values before loading them and removes
+each temporary installation on exit. It replaces the two records. Review any changes
+in the facts and what the host permits.
 
 ```sh
 node tools/receiver/record.mjs --from-npm && node_modules/.bin/biome format --write tools/receiver/records
