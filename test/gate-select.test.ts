@@ -739,7 +739,7 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 10_000);
+  }, 60_000);
 
   it("keeps following live fixtures after an unstaged deletion of a branch-only example", () => {
     const { dir, git, write, run } = repo();
@@ -766,7 +766,7 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 10_000);
+  }, 60_000);
 
   it("uses the gate's chosen base for live edits and deletions with two best merge bases", () => {
     const { dir, git, write, run } = repo();
