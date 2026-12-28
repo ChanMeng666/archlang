@@ -647,11 +647,11 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.665 | 流程与测试脚本的余项（第四阶段） | `done` | 依赖无 | RM-D470 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-665) |
 | RM9.665a | 派生墙旁的厨房家具说明（#2569 评审余项） | `todo` | 依赖 RM9.82 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-665a) |
 | RM9.666 | 3D 的余项（第四阶段） | `todo` | 依赖 RM9.630 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-666) |
-| RM9.667 | 扣掉墙体的房间标注只取整一次 | `todo` | 依赖 RM9.651 | RM-D469 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-667) |
+| RM9.667 | 扣掉墙体的房间标注只取整一次 | `done` | 依赖 RM9.651 | RM-D469 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-667) |
 | RM9.668 | 3D 立面与剖面：坡屋顶和斜放的栅栏让真实的房子超限（#2545，SunboX） | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-668) |
 | RM9.669 | 屋顶平面图有五处画错或标错 | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-669) |
 | RM9.670 | 3D 立面、剖面与平面对照发现四处不一致 | `todo` | 依赖 RM9.668（随本次集成，可以开始） |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-670) |
-| RM9.671 | 按要求核对（`intent`）有八处判断与规则不符 | `todo` | 依赖 RM9.651 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-671) |
+| RM9.671 | 按要求核对（`intent`）有八处判断与规则不符 | `done` | 依赖 RM9.651 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-671) |
 | RM9.672 | 改前改后对比（`impact`、`keep`）有四处漏报或误报 | `done` | 依赖 RM9.651 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-672) |
 | RM9.673 | 名叫 `exterior` 的房间、弧墙的审图圈注和带注释的 SVG | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-673) |
 | RM9.674 | 文档站示例页先让第一张图能改，再在空闲时唤醒旁边的图 | `doing` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-674) |
