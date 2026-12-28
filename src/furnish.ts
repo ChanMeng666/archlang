@@ -981,7 +981,13 @@ export function furnishStage(
         const count = (pieces: Placed[]): number => pieces.reduce((n, p) => n + Number(hasRun(p.use)), 0);
         const was = count(previous.pieces);
         const now = count(result.pieces);
-        if (now < was || (was > 0 && previous.landless === false && result.landless !== false)) result = previous;
+        // A larger kitchen can take space from the other uses. At equal capacity
+        // preserve each shared use's defining piece, even if another piece was added.
+        const loses = (word: string): boolean =>
+          previous.pieces.some((p) => wordOf(p) === word) && !result.pieces.some((p) => wordOf(p) === word);
+        const lostSeatOrTable = now === was && (loses("sofa") || loses("dining_table"));
+        const lostLanding = was > 0 && previous.landless === false && result.landless !== false;
+        if (now < was || lostLanding || lostSeatOrTable) result = previous;
       }
       const { pieces, dropped, blocking } = result;
       if (pieces.length > 0) {

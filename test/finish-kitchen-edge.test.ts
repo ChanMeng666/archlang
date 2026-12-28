@@ -61,6 +61,81 @@ describe("the backing is measured across each piece", () => {
     expect(codesOf(r.source, {}, new Map()).codes.has("W_HOB_NO_LANDING")).toBe(false);
   });
 
+  it("keeps the sofa at equal kitchen capacity (flip-1081)", async () => {
+    const src = `plan "h" {
+  units mm
+  room id=k at (0,0) size 2100x3530 uses kitchen living
+  wall partition thickness 100 { (0,0) (2100,0) }
+  wall exterior thickness 300 { (0,0) (0,300) }
+  wall id=w0 partition thickness 300 { (0,300) (0,2550) }
+  wall partition thickness 100 { (0,3530) (0,2550) }
+  wall id=w1 partition thickness 150 { (2100,3530) (1800,3530) }
+  wall partition thickness 150 { (950,3530) (1800,3530) }
+  wall exterior thickness 150 { (950,3530) (0,3530) }
+  wall partition thickness 100 { (2100,0) (2100,770) }
+  wall partition thickness 100 { (2100,3200) (2100,770) }
+  wall id=w2 exterior thickness 100 { (2100,3530) (2100,3200) }
+}`;
+    const r = await checkedKitchen(src);
+    const words = r.changes.map((c) => c.text.split(" ")[1]);
+    expect(words).toContain("sofa");
+    expect(words).toContain("kitchen_sink");
+    expect(words).toContain("stove");
+    expect(words.filter((word) => word === "counter")).toHaveLength(2);
+    expect(words).toContain("fridge");
+    expect(codesOf(r.source, {}, new Map()).codes.has("W_HOB_NO_LANDING")).toBe(false);
+  });
+
+  it("keeps the dining table at equal kitchen capacity (on-3135)", async () => {
+    const src = `plan "h" {
+  units mm
+  room id=k at (0,0) size 3700x4587 uses kitchen dining
+  wall id=w0 partition thickness 150 { (0,0) (3500,0) }
+  wall partition thickness 150 { (3700,0) (3500,0) }
+  wall partition thickness 150 { (3700,4587) (3700,0) }
+  wall exterior thickness 150 { (1250,4587) (0,4587) }
+  wall exterior thickness 150 { (1250,4587) (2720,4587) }
+  wall exterior thickness 150 { (2720,4587) (3700,4587) }
+  wall exterior thickness 300 status demolish { (0,0) (0,2330) }
+  wall partition thickness 150 { (0,2330) (0,4587) }
+}`;
+    const r = await checkedKitchen(src);
+    const words = r.changes.map((c) => c.text.split(" ")[1]);
+    expect(words).toContain("dining_table");
+    expect(words).toContain("kitchen_sink");
+    expect(words).toContain("stove");
+    expect(words.filter((word) => word === "counter")).toHaveLength(2);
+    expect(words).toContain("fridge");
+    expect(codesOf(r.source, {}, new Map()).codes.has("W_HOB_NO_LANDING")).toBe(false);
+  });
+
+  it("keeps the dining table beside a placed wall (comp-5176)", async () => {
+    const src = `plan "h" {
+  units mm
+  component c() {
+    wall exterior thickness 200 { (2080,0) (2080,2900) }
+  }
+  room id=k at (0,0) size 2100x3700 uses kitchen living dining
+  wall exterior thickness 100 { (300,-20) (2100,-20) }
+  wall partition thickness 200 { (2120,2900) (2120,3280) }
+  wall exterior thickness 300 { (2100,3700) (2100,3280) }
+  wall exterior thickness 150 status demolish { (790,3700) (0,3700) }
+  wall partition thickness 200 { (2100,3700) (790,3700) }
+  wall id=w0 exterior thickness 200 { (0,1600) (0,0) }
+  wall id=w1 exterior thickness 200 { (0,1600) (0,2600) }
+  wall partition thickness 100 { (0,2600) (0,3000) }
+  wall id=w2 partition thickness 200 { (0,3700) (0,3000) }
+  place c() as c1 at (0,0)
+}`;
+    const r = await checkedKitchen(src);
+    const words = r.changes.map((c) => c.text.split(" ")[1]);
+    expect(words).toContain("dining_table");
+    expect(words).toContain("kitchen_sink");
+    expect(words).toContain("stove");
+    expect(words.filter((word) => word === "counter")).toHaveLength(2);
+    expect(codesOf(r.source, {}, new Map()).codes.has("W_HOB_NO_LANDING")).toBe(false);
+  });
+
   // Keep the sample repeatable. Each seed fixes the room offset, wall directions, ids and seam.
   const sample = (seed: number): string => {
     let state = seed;
