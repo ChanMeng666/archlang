@@ -909,9 +909,13 @@ function measureFixed(
   const a = wayOf(l);
   const out: Measured = { holds: h === 0, h, axis: a };
   if (h !== 0) {
-    out.message = `This keep holds ${l.phrase} at ${a} ${mmText(want)}; it is at ${a} ${mmText(l.h)}, ${mmText(Math.abs(h))} mm ${sideWord(l.vertical, h)} that.${KEEP_LAYOUT_NOTE}`;
+    // A nonzero residual can put the two separately printed positions on
+    // the same tick (999.9995 against 1000). Show the actual values then.
+    const target = l.h === want ? plainDigits(mm) : mmText(want);
+    const actual = l.h === want ? plainDigits(l.raw) : mmText(l.h);
+    out.message = `This keep holds ${l.phrase} at ${a} ${target}; it is at ${a} ${actual}, ${mmText(Math.abs(h))} mm ${sideWord(l.vertical, h)} that.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names \`${l.text}\`; residual ${mmText(h)} mm on ${a} (${signWord(l.vertical)}): \`${l.text}\` at ${mmText(l.h)}, the keep says ${mmText(want)}.`,
+      `The keep names \`${l.text}\`; residual ${mmText(h)} mm on ${a} (${signWord(l.vertical)}): \`${l.text}\` at ${actual}, the keep says ${target}.`,
       NOTHING_MOVED(l.text),
     ];
   }

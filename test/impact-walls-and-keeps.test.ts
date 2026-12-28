@@ -167,6 +167,13 @@ suite("keep comparisons", () => {
     expect(r.diagnostics.broke.some((d) => d.code === "W_KEEP_VIOLATED")).toBe(false);
   });
 
+  it("distinguishes the actual edge from the target when both print on the same lattice point", () => {
+    const warning = compile(fixed("999.9995")).diagnostics.find((d) => d.code === "W_KEEP_VIOLATED");
+    expect(warning?.message).toContain("at x 1000; it is at x 999.9995");
+    expect(warning?.hints?.[0]).toContain("`a.right` at 999.9995, the keep says 1000");
+    expect(compile(fixed("1000")).diagnostics.some((d) => d.code === "W_KEEP_VIOLATED")).toBe(false);
+  });
+
   it("retains the double scale of centres and subtracts the offset before rounding", () => {
     const src = plan(`room id=a at (0,0) size 2000.0005x4000
       room id=b at (1000.0001,5000) size 1000x3000
