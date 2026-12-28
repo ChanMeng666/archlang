@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 815 exports (266 values, 549 types), 488 flagged (66 values).
+Totals: 816 exports (267 values, 549 types), 488 flagged (66 values).
 
 ## `src/algebra/d4.ts`
 
@@ -492,7 +492,7 @@ Totals: 815 exports (266 values, 549 types), 488 flagged (66 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `DiagnosticJson` | type | `dataset`, `playground` |
+| `DiagnosticJson` | type | `dataset`, `playground`, `src/cli` |
 | `DiagnosticJsonOptions` | type | none |
 | `DiagnosticOverprintJson` | type | `test` |
 | `DiagnosticRuleJson` | type | none |
@@ -508,7 +508,8 @@ Totals: 815 exports (266 values, 549 types), 488 flagged (66 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `formatDiagnostic` | value | `src/cli`, `test`, `tools` |
+| `displayExpectationReason` | value | `editors`, `playground`, `test` |
+| `formatDiagnostic` | value | `test`, `tools` |
 | `strictDiagnostics` | value | `packages/mcp`, `src/cli`, `test`, `tools` |
 
 ## `src/diagnostics.ts`

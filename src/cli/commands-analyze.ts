@@ -1309,7 +1309,11 @@ export function cmdLint(args: Args, io: CliIo): number {
     const world = makeNodeWorld(baseDirOf(io, input));
     // The resolve errors alone, or the compile's furniture and theme words then lint()'s warnings,
     // with the coverage report of the same run: the one list `POST /check` reports too (CR10).
-    const { diagnostics: diags, coverage } = lintFindings(source, { world, profile: args.profile });
+    const { diagnostics: diags, coverage } = lintFindings(source, {
+      world,
+      profile: args.profile,
+      includeExpectationReason: !args.json && !args.quiet,
+    });
     return report(io, source, diags, args, filter, coverage);
   });
 }

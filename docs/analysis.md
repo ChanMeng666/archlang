@@ -3041,12 +3041,26 @@ door whose open leaf blocks the other doorway, whichever door was written first.
 
 The first matching warning stays in the report. Its `expectation.span` points back to the
 prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
-`preview --review`, the playground's Lint panel and VS Code mark a match as
-**Expected** and show its reason. To include the same bounded excerpt in a
-custom view, use `lint(source, { includeExpectationReason: true })` and read
-`expectation.reason`. The default result keeps only the span.
-If the checks finish without finding the warning on that target, `W_EXPECT_UNFULFILLED`
-points to the prefix. A work limit that prevents a conclusion is reported in
+
+`archlang preview --review --json` keeps the warning text in `marks[].message`.
+Only a match adds `expectation` to the mark. Its `span` locates the prefix in the
+warning's file and its `reason` preserves the decoded characters, including controls.
+Reasons longer than 200 UTF-16 units are cut at a character boundary and end in
+`…`. Use the span to read the full reason. The
+[review mark schema](https://github.com/ChanMeng666/archlang/blob/main/schemas/review-mark.schema.json)
+describes one mark.
+
+The review legend, the playground's Checks lists and Lint panel, and VS Code label
+the warning **Expected**. They and the terminal strip control characters, including
+bidirectional controls, from displayed reasons. If no text remains, the label stays.
+For a custom view, request `lint(source, { includeExpectationReason: true })` and call
+`displayExpectationReason(d.expectation?.reason)` before escaping the text for the view.
+The default result, `lint --json` and MCP lint diagnostics keep only the prefix span.
+
+A code on the wrong kind of element gives a parse error. If the kind is eligible
+but the checks finish without finding that warning, `W_EXPECT_UNFULFILLED` points
+to the prefix. Both hints name the code and list the eligible kinds.
+A work limit that prevents a conclusion is reported in
 `coverage` under `annotation` with `reason: "plan-budget"` and the affected codes.
 `validate` also shows these skips on stderr. Its JSON result and the MCP `validate`
 result include the corresponding `coverage.families` entry only when expectations

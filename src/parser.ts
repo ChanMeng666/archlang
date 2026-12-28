@@ -1,5 +1,6 @@
 /** Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. */
 
+import { expectationTargetHint } from "./expectation-hint.js";
 import { EXPECTABLE_CODES, expectationTargets, INELIGIBLE_WARNINGS, NON_ELEMENT_CODES } from "./expectation-targets.js";
 import { echoName } from "./element-name.js";
 import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
@@ -2988,7 +2989,7 @@ class Parser {
     const target = this.#peek();
     const def = target.type === "ident" && this.registry.byKeyword.get(target.value);
     if (!def || !targets.includes(def.kind) || (def.contextual && !def.contextual(this.#ctx)))
-      this.#fail("Expected one " + targets.join(" or ") + " element after the warning reason", target);
+      this.#fail(`Invalid target for ${code.value}`, target, { hint: expectationTargetHint(code.value) });
     return { code: code.value, reason: reason.value, span: this.#spanFrom(start) };
   }
 

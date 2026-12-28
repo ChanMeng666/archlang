@@ -21,7 +21,7 @@
 import { closedGroundNote } from "../../site-shared/closed-ground-note.js";
 import { resolvePlan } from "../resolve-full.js";
 import { compile, describe, describeLevel, diagnosticToJson, lint } from "../index.js";
-import type { Diagnostic, Scene, SceneNode, World } from "../index.js";
+import type { Diagnostic, DiagnosticJson, Scene, SceneNode, World } from "../index.js";
 import { arcExtremes, arcPieces } from "../geometry/arc.js";
 import { edgeConnector } from "../analyze/door-pair-spans.js";
 import { roomLabelAnchor } from "../elements/room.js";
@@ -33,6 +33,7 @@ import { roomRing } from "../geometry/room-ring.js";
 import { echoLabel, isCut } from "../element-name.js";
 import { fmt2 } from "../num-format.js";
 import { textWidth } from "../text-metrics.js";
+import { displayExpectationReason } from "../diagnostics-format.js";
 import { xmlText } from "../text-safe.js";
 import { kindsWith } from "../elements/facets.js";
 import { maxOf } from "../many.js";
@@ -89,7 +90,10 @@ export interface ReviewUnringed {
 export interface ReviewMark {
   n: number;
   code: string;
+  /** Original warning text, including for expected warnings. */
   message: string;
+  /** Prefix span and bounded, unfiltered reason, present only on a match. */
+  expectation?: Required<NonNullable<DiagnosticJson["expectation"]>>;
   /** Which pass raised it: a `compile()` warning or a default-ruleset `lint()` one. */
   channel: "compile" | "lint";
   span?: [number, number];
@@ -100,6 +104,13 @@ export interface ReviewMark {
   ringed: ReviewRinged[];
   /** Present when `ringed` is empty, or (a room overlap) when a named room could not be ringed. */
   unringed?: ReviewUnringed;
+}
+
+/** Plain text for the legend and both playground Checks lists. Escape for the container afterwards. */
+export function reviewMessage(mark: ReviewMark): string {
+  if (!mark.expectation) return mark.message;
+  const reason = displayExpectationReason(mark.expectation.reason);
+  return `Expected${reason ? ` (${reason})` : ""} — ${mark.message}`;
 }
 
 /** One close-up of a flagged opening or furniture piece. */
@@ -460,7 +471,8 @@ export function reviewSheetAndWarnings(
     const mark: ReviewMark = {
       n: i + 1,
       code: d.code ?? "",
-      message: d.expectation ? `Expected (${d.expectation.reason}) — ${d.message}` : d.message,
+      message: d.message,
+      ...(j.expectation ? { expectation: { span: j.expectation.span, reason: j.expectation.reason! } } : {}),
       channel,
       ...(j.span ? { span: j.span } : {}),
       ...(j.line !== undefined ? { line: j.line, col: j.col } : {}),
@@ -651,7 +663,7 @@ export function reviewSheetAndWarnings(
       `<text x="${textX}" y="${fmt(y + 9)}" font-size="${LEGEND_FONT}" font-weight="700" fill="${INK}" dominant-baseline="central">${xmlText(m.code)}${where}</text>`,
     );
     y += LEGEND_LINE;
-    for (const line of wrap(m.message, LEGEND_FONT, textW)) {
+    for (const line of wrap(reviewMessage(m), LEGEND_FONT, textW)) {
       legend.push(
         `<text x="${textX}" y="${fmt(y + 9)}" font-size="${LEGEND_FONT}" fill="${INK}" dominant-baseline="central">${xmlText(line)}</text>`,
       );
