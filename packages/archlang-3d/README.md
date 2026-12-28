@@ -124,7 +124,13 @@ with the ground line, level marks, storey heights, the plan's axes and a scale. 
 
 `section` needs a section line in the plan, such as `section A (-1000,2000)->(7000,2000) look north`;
 on a plan with none it prints one you can paste. `--at` may be left out when there is one line. The cut
-runs through the whole building, even when the line is shorter.
+runs through the whole building. If the mark misses either end, the sheet gives the distance
+in millimetres, with left and right as seen in the section.
+
+The top level follows the drawn building outline, including a full-height jamb lining.
+A sheet counts doors, windows and passages cut short under a pitched roof or an upper slab.
+A passage without a written `head` ends with its wall. Writing `head` at wall height requests
+that specific height.
 
 `--side` takes `north`, `south`, `east` or `west` when the plan's north is a whole quarter turn, and the
 plan sheet's own `top`, `bottom`, `left` or `right` on every plan.
@@ -134,7 +140,9 @@ elevation's file takes the compass name when the plan has one, even when you ask
 section lines named `A` and `a`, the later one's file is `plan.section-a-2.svg`.
 
 Stairs are drawn solid, their steps over an assumed 150 mm waist, upright under each step's inner corner,
-and a landing as thick; handrails and balusters are not drawn, and the sheet says so. A stair with a sloping
+and a landing as thick. The sheet explains this and the omission of handrails and balusters
+where the stair shows. An elevation hides the part below ground. A section can expose it
+where the cut reaches below ground. A stair with a sloping
 part that breaks that part's conditions, or two stairs that overlap in plan where they slope, are not drawn,
 and the sheet names each and why. Where the plan gives a ground lower than the floor an outside stair climbs from,
 the preview and these drawings put a plain plinth under the stair's foot, down to that ground. The plan does not
@@ -150,7 +158,7 @@ exceeds its work limit, the message can suggest which parts to simplify. For exa
 picket fence can help when many pickets overlap in the view.
 
 Pitched roofs are drawn at an assumed thickness of 150 mm, taken upright, and the walls and posts under one go up
-to it; the sheet says so. Drawn with them are the boards that close a dormer's sides, the sloping edge of a floor
+to it. The sheet gives the thickness where a pitched roof shows. Drawn with them are the boards that close a dormer's sides, the sloping edge of a floor
 slab under a roof, and the frame and glass of a roof window, cut or seen as a wall's window is. A section also draws
 the lining the roof declares (`ceiling`), where it is cut, as one thin line without a thickness. A roof window opens
 it with sides assumed square to the slope, and a void in the floor above with plumb ones. Not drawn yet: the
@@ -306,7 +314,8 @@ building. The section, elevation and roof plan do not draw a terrain.
 
 Eaves levels are taken at the outer wall face for
 `roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
-roof and solid elsewhere. A visible `north` setting adds a north point. The sheet always says
+roof and solid elsewhere. Where the roof meets the inside of a parapet, a gap in the parapet
+can expose the outer face without leaving the building unroofed. A visible `north` setting adds a north point. The sheet always says
 示意，非施工图 / Schematic, not for construction.
 
 Where roofs overlap without meeting at valleys, the higher one at each point hides the other. The sheet explains when the

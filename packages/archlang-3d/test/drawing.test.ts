@@ -196,7 +196,7 @@ describe("which section", () => {
       expect(draw(marked(src), { kind: "section" }).view).toEqual({ kind: "section", mark: "A", look: "up" });
     },
   );
-  it("a line shorter than the building cuts all of it, and says so", () => {
+  it("a short line cuts the whole building and gives both missing lengths", () => {
     const short = bare.replace("grid 50", "grid 50\n  section S (1000,3000)->(5000,3000) look north");
     const [a, b] = [draw(short, { kind: "section" }), draw(HAND, { kind: "section", at: "A" })];
     const drawn = (d: DrawnView) => readSheet(d.svg).boxes.length;
@@ -204,7 +204,10 @@ describe("which section", () => {
     const rows = (d: DrawnView) => d.assumptions.filter((r) => r.rule === "section-runs-past-its-mark");
     expect(rows(a)).toHaveLength(1);
     expect(rows(b)).toEqual([]);
-    expect(a.notes.some((n) => n.en.includes("shorter than the building"))).toBe(true);
+    // The outside faces are at -100 and 10100, the mark at 1000 and 5000.
+    expect(a.notes.map((n) => n.en)).toContain(
+      "The building extends 1100 mm past the left end and 5100 mm past the right end of the section line. The cut spans the whole building.",
+    );
   });
   it("a line with nothing on or beyond it is refused", () => {
     const off = bare.replace("grid 50", "grid 50\n  section S (-1000,-3000)->(11000,-3000) look north");
