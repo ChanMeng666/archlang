@@ -1,0 +1,19 @@
+plan "House with a stair and a garden fence" {
+  units mm
+  north up
+  level 0 "Ground floor" height 2600 slab 200 {
+    wall id=e0 exterior thickness 400 { (0,0) (10000,0) (10000,8000) (0,8000) close }
+    room id=living at (0,0) size 10000x8000 label "Living" uses living
+    door id=d on e0 at 5000 width 1000
+    window id=w on e0 at 14000 width 1500 sill 800 head 2100
+    stair id=st at (1000,3000) size 1000x3750 dir up
+    fence id=f picket { (12000,1000) (42000,7000) }
+  }
+  level 1 "Upper floor" height 2600 slab 200 {
+    wall id=e1 exterior thickness 400 { (0,0) (10000,0) (10000,8000) (0,8000) close }
+    room id=landing at (0,0) size 10000x8000 label "Landing" uses circulation
+    void id=v at (1000,3000) size 1000x3750
+    stair id=st at (1000,3000) size 1000x3750 dir down
+    roof overhang 400 wall e1 ridge x pitch 37 eaves 2500
+  }
+}

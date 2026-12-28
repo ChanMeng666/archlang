@@ -172,8 +172,12 @@ const plinthsShown = (raw: RawEnvelope): number =>
  * What `view` shows of the plan whose mesh and solids were collected (`collectMesh`). Of a plan with a pitched roof it
  * is the view without it, everything under it stopped at one height; `withRoofs` gives the plan the roof is drawn of.
  */
-export function sectionView(of: CollectedMesh, view: View, sameArc?: SameArc): SectionView {
-  const raw = rawEnvelope(of.solids, view);
+export function sectionView(
+  of: CollectedMesh,
+  view: View,
+  sameArc?: SameArc,
+  raw = rawEnvelope(of.solids, view),
+): SectionView {
   const bands = bandsOf(raw);
   // A stair is drawn in a view where a cell of it shows; one hidden behind a wall is neither drawn nor left out.
   const shows = (of: (s: Solid) => boolean): boolean => {

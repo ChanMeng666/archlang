@@ -3,7 +3,7 @@
  * the raw describe JSON tucked into a <details>. Zero-dep — pure DOM/CSS strings,
  * no graph library.
  */
-import { closedGroundNote } from "../../site-shared/closed-ground-note.js";
+import { closedGroundNote } from "./describe-core.js";
 import { adjacencyOmittedNote } from "../../site-shared/adjacency-note.js";
 import { escapeHtml } from "./escape.js";
 import type { SceneSummary } from "archlang";

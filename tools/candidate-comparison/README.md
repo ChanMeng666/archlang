@@ -1,17 +1,20 @@
 # Comparing a finite set of edits
 
 Which north window can move clear of a wardrobe? How much bathroom floor would a larger
-entry cost? Run the two examples and an independent width scan from the checkout.
+entry cost? Which strip of floor does each room gain or lose when the wall moves?
+Run the window, entry, width and net area examples from the checkout.
 
 ```sh
 npm run build
 node tools/candidate-comparison/replay.mjs
 ```
 
-The script takes no arguments. It reads the three files in [example](example), uses the
+The script takes no arguments. It reads the five files in [example](example), uses the
 public package root and prints JSON to stdout. It makes no network requests and writes
-nothing. Exit 1 means the two paths disagree about an eligible candidate or a fixture
-could not be read. An unexpected argument gives exit 2.
+nothing. Exit 1 means the two paths disagree about an eligible candidate, a fixture
+could not be read, or an area comparison or coverage report has a nonempty `unknown`
+list. For an area gap the script still prints the JSON with the reason. An unexpected
+argument gives exit 2.
 
 ## Reading the replay
 
@@ -146,3 +149,50 @@ the wall east. Each violates the fixed position, even when the width is sufficie
 | 350 | −25 | 3625 | +25 |
 | 450 | +25 | 3575 | −25 |
 | 450 | +50 | 3600 | 0 |
+
+## Net area on both sides of a partition
+
+Read `area` in the replay output. In [transfer.arch](example/transfer.arch) the outside
+wall axes enclose 12000 × 8000 mm. The outside walls are 240 mm thick, so the shared
+wall runs 7760 mm between their inside faces. The partition is 120 mm thick. Its door
+moves with it. The net area calculation deducts the entire wall band across the doorway.
+It does not deduct columns or stairs. A column in the 300 × 5000 mm strip below
+still leaves a reported transfer of 1.50 m².
+
+| Run | Partition x (mm) | West net (m²) | East net (m²) | West change (m²) |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 4500 | 33.5232 | 56.8032 | |
+| `gr5` | 5000 | 37.4032 | 52.9232 | +3.88 |
+| `restored` | 4500 | 33.5232 | 56.8032 | −3.88 |
+
+The west room gains the strip from x = 4440 to 4940. The east room loses the strip
+from x = 4560 to 5060. Both run from y = 120 to 7880. The net total stays at
+90.3264 m². Rounding each original row to two decimals first gives a sum of 90.32 m².
+Rounding the total once gives 90.33 m².
+
+For `forward`, the depth changes to 5240 mm **before** comparing the two layouts.
+Moving the partition from 4500 to 4800 transfers 300 × 5000 mm², or 1.50 m².
+`reverse` swaps the gains and losses. In [overlap.arch](example/overlap.arch) both
+rooms claim the whole floor and there is no partition. See `overlap.rowSumM2`
+(182.5152) and `overlap.coveredM2` (91.2576).
+
+To compare other drafts in this example, pass two source strings to
+[`compareAreas(before, after)`](area.mjs). Each changed row identifies the room by
+explicit id and level. The two `span` ranges locate the room in the respective sources
+with `source.slice(span.start, span.end)`. Every `rectMm` gives the left, top, right and
+bottom coordinates in millimetres. `added` and `removed` follow the exact net floor edges
+from `describe` with `facts: ["quantities"]` and `netFloorRings: true`. The `check` fields
+give the independent wall-axis displacement and clear length from `resolvePlan`.
+Their product sets the magnitude of `deltaM2` after both strip dimensions agree.
+
+The comparison requires two rectangular rooms on one storey, a closed rectangular
+shell and one full straight partition, all axis-aligned. Room ids must stay on their
+original sides. The contour and both thicknesses must stay fixed. The example reads
+up to 16 resolved elements per draft. An unchanged pair has empty `rows`. Check
+`unknown` first. An unsupported pair also has empty rows and carries no delta.
+
+For coverage alone, `netCoverage(source)` accepts up to two storeys with one or two
+rectangular net floors each. Only the intersection on the same storey is deducted.
+Both readers limit room ids to 128 UTF-16 code units. A missing measurement, a budget
+omission or a floor with holes or several pieces leaves the exact totals `null` and
+gives a reason in `unknown`.

@@ -201,10 +201,11 @@ export function noteThickness(
   written: number,
   drawn: number,
   span: Span | undefined,
-  clause = "thickness",
+  clause?: "exterior" | "partition",
 ): void {
-  if (thicknessLooksMetric(written) && noteMetres(ctx, subject, clause, [written], span)) return;
-  noteSnap(ctx, subject, clause, [written], [drawn], span);
+  const what = clause ?? "thickness";
+  if (thicknessLooksMetric(written) && noteMetres(ctx, subject, what, [written], span)) return;
+  noteSnap(ctx, subject, what, [written], [drawn], span, clause ? { snapClause: clause } : undefined);
 }
 
 /** Keep the entire width or radius expression, including a bare literal, beside the parse. */

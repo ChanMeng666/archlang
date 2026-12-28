@@ -134,7 +134,7 @@ export const wallsFromRooms: ElementDef = {
     const thin: Diagnostic[] = [];
     const thick = (
       e: WallsFromRoomsNode["exterior"],
-      what: string,
+      what: "exterior" | "partition",
       valueSpan: Span | undefined,
       span = n.span,
     ): number => {

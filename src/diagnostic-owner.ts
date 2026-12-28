@@ -15,7 +15,7 @@ export interface DiagnosticOwner {
   /** The plan's id of the element it was raised on. */
   id?: string;
   /** The snapped clause, or the zero-based index in the written polygon, for impact. */
-  snapClause?: "at" | "width" | "radius" | "vertices" | number;
+  snapClause?: "at" | "width" | "radius" | "vertices" | "exterior" | "partition" | number;
   /** The id of the other element it names, for one about two (`W_ROOM_OVERLAP`). */
   other?: string;
   /** For a finding about a piece of floor, which only sits on an element beside it: that floor. */

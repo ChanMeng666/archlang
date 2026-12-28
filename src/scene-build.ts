@@ -904,7 +904,7 @@ const NOTE_ROWS = 6;
  * whole drawing (a garden); where those are taken, or would make the page outgrow its paper, on the
  * overall dimension's own row, one row left of its number. It starts at the building's corner, else
  * just past the first axis line there; a row runs no further than the next axis line or the
- * drawing's edge, and a line too wide for that is broken between groups.
+ * drawing's edge. Prefer every placement with whole groups to breaking between figures.
  * `holds` answers for a place: clear of what is drawn, and for the first four on the paper.
  *
  * Work: at most six places, each read once against the walls, the axes and everything drawn.
@@ -927,13 +927,17 @@ function thicknessBand(
   /** The first axis line right of `x`, else the drawing's right edge. */
   const after = (x: number): number =>
     (ir.axes ?? []).reduce((m, a) => (a.axis === "x" && a.pos > x ? Math.min(m, a.pos) : m), Math.max(hi, b.maxX));
+  let fallback: SceneNode | undefined;
   for (const y of [under, Math.max(under, b.maxY + 1.6 * f), chain + 0.7 * f]) {
     for (const start of [lo, after(lo - f)]) {
       const own = y < under;
       const x = start + 0.6 * f; // clear of the overall row's tick, or of the axis line
       const room = after(x - 0.4 * f) - 0.2 * f - x;
-      const rows = thicknessRows(walls, text, wide, room);
-      if (rows.length > (own ? 1 : NOTE_ROWS)) continue;
+      let wrapped = false;
+      const rows = thicknessRows(walls, text, wide, room, () => {
+        wrapped = true;
+      });
+      if ((wrapped && fallback) || rows.length > (own ? 1 : NOTE_ROWS)) continue;
       const pitch = f * LABEL_LINE_PITCH;
       const w = maxOf(rows.map(wide));
       const prim: Extract<ScenePrim, { t: "text" }> = {
@@ -947,10 +951,13 @@ function thicknessBand(
       };
       const box = bboxOf(textBox(prim, w).box);
       const line: SceneNode = { layer: "dims", prim, paint: { fill }, marginInk: true };
-      if (w <= room && holds(line, box, own)) return line;
+      if (w <= room && holds(line, box, own)) {
+        if (!wrapped) return line;
+        fallback ??= line;
+      }
     }
   }
-  return undefined;
+  return fallback;
 }
 
 /** An edge of the closed `ring` runs through `box`. */

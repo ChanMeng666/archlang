@@ -977,7 +977,7 @@ async function main() {
     `Blocked by .claude/hooks/local-gate.mjs: ${reason} is CI's job, not a local gate.\n` +
       "Run `npm run check:quick` (+ `npm run docs:build` for docs), push, and read the PR's CI.\n" +
       "Use `#allow-local-heavy <reason>` only for the marked release gates and live @prod check for " +
-      "a release the owner has approved, or for one scoped golden update with a decision link in the brief " +
+      "a release the coordinator is shipping, or for one scoped golden update with a decision link in the brief " +
       "(docs/agents/cloud.md).\n",
   );
   process.exit(2);

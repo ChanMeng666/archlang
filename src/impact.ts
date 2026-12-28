@@ -443,6 +443,8 @@ export interface ImpactDiagnostic {
   level?: number;
   /** Which pass raised it: `compile` (parse, resolve, render; a broken hard keep's `W_KEEP_VIOLATED` is raised here and reported under `keeps` instead) or `lint`. */
   channel: "compile" | "lint";
+  /** Which thickness on a `walls from rooms` statement the grid moved. */
+  clause?: "exterior" | "partition";
 }
 
 /** One keep in the `keeps` section (PS4.3 design §6). */
@@ -2535,6 +2537,7 @@ function diagnosticDelta(
           message: d.message,
           ...(d.level !== undefined ? { level: d.level } : {}),
           channel,
+          ...(snapClause === "exterior" || snapClause === "partition" ? { clause: snapClause } : {}),
         };
         const finding: Finding = {
           out,

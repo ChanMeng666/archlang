@@ -45,6 +45,7 @@
  * outside-lot reading and the union are made once, however many site keeps the plan writes.
  */
 
+import { readTerrain, terrainMissesPlan } from "./terrain.js";
 import { COMPASS_DIRECTIONS, type CompassWord, type NorthDir, type Point } from "./ast.js";
 import { northQuarterTurns } from "./algebra/d4.js";
 import { type ExteriorBuilding, exteriorBuildings } from "./analyze/exterior-tree.js";
@@ -73,6 +74,7 @@ import {
   halfOf as keepHalfOf,
   KEEP_LAYOUT_NOTE,
   type KeepResult,
+  type MeasureSiteKeeps,
   type SiteKeepReader,
 } from "./keep.js";
 import { fmt3, fmt6, fmtHalfLattice } from "./num-format.js";
@@ -167,7 +169,7 @@ const UNKNOWN_TEXT: Record<string, string> = {
  * lot. `storeys` are every storey of the plan, lowest first; `ring` is the lot. What it returns
  * measures one keep. Under the caller's step meter.
  */
-export const siteKeepReader: SiteKeepReader = (storeys, frame, ring) => {
+const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
   const many = storeys.length > 1;
   const meter = { charge: chargeSteps, cap: MAX_KEEP_SITE_TESTS };
 
@@ -496,3 +498,6 @@ export const siteKeepReader: SiteKeepReader = (storeys, frame, ring) => {
     return res;
   };
 };
+
+/** One site reader for the package and the playground's on-demand site chunk. */
+export const siteKeepReader: SiteKeepReader = Object.assign(measureSiteKeeps, { readTerrain, terrainMissesPlan });
