@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [receiver examples](tools/receiver/) count and price furniture, check one door width and read Plan JSON and GeoJSON with Python. An offline replay compares the hob warning in npm releases 1.70.0 and 1.81.0.
 - In the repository only: The [host-side replay](tools/host-side/README.md) shows when a door follows a translated partition, how reversing the wall changes the panel side and why a split needs confirmation.
 - In the repository only: The [bedside access example](tools/bed-access/README.md) checks furniture overlap, the entrance door swing, a chosen bedside area and the clear width of a passage to it in one rectangular room.
+- In the repository only: The dataset generator keeps the centre of a piece crossing an exterior wall inside the room so `repair` can move it back inside. Tests check the full footprint after repair (RM9.677).
 
 ## [1.81.0] - 2026-12-27
 
