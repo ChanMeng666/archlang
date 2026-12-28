@@ -1,6 +1,6 @@
 /** Storey access in review sheets, intent and taste, including the no-street fallback (RM9.659). */
 import { expect, it } from "vitest";
-import { describe as facts, taste, validateIntent } from "../src/index.js";
+import { describe as facts, lintWithCoverage, taste, validateIntent } from "../src/index.js";
 import { buildReviewSheet } from "../src/cli/review.js";
 
 const house = `
@@ -85,6 +85,24 @@ it("keeps the old entrance on a refused wall reading but discloses the limit", (
   expect(claim.detail).not.toContain(inferred);
 });
 
+it("only qualifies an entrance whose outward probe could be in an unchecked court", () => {
+  const source = plan(grid);
+  const summary = facts(source);
+  expect(summary.ok).toBe(true);
+  expect(summary.access.entrances).toEqual(["back"]);
+  expect(summary.access).not.toHaveProperty("walled_courts_omitted");
+  expect(validateIntent(source, { reachable: true }).assertions[0]!.detail).not.toContain("courtyard check");
+  const coverage = (s: string) => lintWithCoverage(s).coverage!.families.find((f) => f.family === "reachability")!;
+  expect(coverage(source)).toEqual({ family: "reachability", status: "ran" });
+  const court = plan(wall + "\n" + grid);
+  expect(coverage(court)).toMatchObject({ status: "partial", skipped: [{ reason: "walled-courts-budget" }] });
+  expect(coverage(plan(wall)).skipped?.map((s) => s.reason)).toEqual(["no-entrance"]);
+  // This door opens onto a balcony, never a courtyard, even when the walls cannot be read.
+  expect(facts(plan(wall + "\n" + grid + "\n" + patio.replace("patio", "balcony"))).access).not.toHaveProperty(
+    "walled_courts_omitted",
+  );
+});
+
 it("discloses a street budget fallback without calling it a walled court", () => {
   const source = plan(`${wall} ${patio} ${street}
     for i in 0..199 { outdoor lawn at (100+i*20,5200) size 200x150 }`);
@@ -121,6 +139,12 @@ it("reports the lower wall limit only upstairs when only the upper storey needs 
   expect(summary.ok).toBe(true);
   expect(summary.access).not.toHaveProperty("walled_courts_omitted");
   expect(summary.levels![1]!.access).toMatchObject({ entrances: ["back"], walled_courts_omitted: "budget" });
+  const reach = lintWithCoverage(source).coverage!.families.find((f) => f.family === "reachability")!;
+  expect(reach.skipped).toContainEqual(expect.objectContaining({ reason: "walled-courts-budget", levels: [1] }));
+  // The other side of this house opens onto the street. The same unread storey is irrelevant there.
+  const outside = facts(source.replace("at 15000", "at 2000"));
+  expect(outside.ok).toBe(true);
+  expect(outside.levels![1]!.access).not.toHaveProperty("walled_courts_omitted");
 });
 
 it("identifies the court check that depends on an unread storey at the other end of a stair", () => {

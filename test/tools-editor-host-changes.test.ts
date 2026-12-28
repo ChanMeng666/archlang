@@ -323,6 +323,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       "way-around-budget",
       "closed-ground-budget",
       "oblique-window-host",
+      "walled-courts-budget",
     ]);
     const withSkip = (reason: string) => ({
       rules: "default",

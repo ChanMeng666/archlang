@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Standalone `lint()` and `archlang lint` now report `W_DOOR_OFF_WALL` for a missing host
   wall. Validation and the review sheet keep one warning per affected door.
+- Access reports flag an unchecked courtyard only where a door could open onto one.
+  Lint coverage lists `walled-courts-budget` under reachability in that case.
 
 ## [1.82.0] - 2026-12-28
 
