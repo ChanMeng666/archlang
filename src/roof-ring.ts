@@ -74,25 +74,8 @@ export function suggestedRing(all: readonly RWall[]): RoofWallRing | null {
   const paths = all.filter((w) => w.category === "exterior" && w.status !== "demolish");
   const n = paths.length;
   if (n < 2) return null;
-  chargeSteps(n * n + n); // searches and swaps below, plus the id and endpoint checks
-  let length = n - 1;
-  for (const w of paths) {
-    length += w.id.length;
-    if (!w._idAuthored || w.points.length < 2 || length > 256) return null;
-    // A compound keyword like right-of lexes on its own but not after an instance prefix.
-    chargeSteps(w.id.length);
-    if (w.id.includes(".") && w.id.includes("-")) return null;
-  }
-  let p = end(paths[0]!, true);
-  for (let i = 1; i < n; i++) {
-    let j = i;
-    while (j < n && !same(p, end(paths[j]!, false)) && !same(p, end(paths[j]!, true))) j++;
-    if (j === n) return null;
-    const w = paths[j]!;
-    paths[j] = paths[i]!;
-    paths[i] = w;
-    p = end(w, same(p, end(w, false)));
-  }
+  // Prepay up to n-1 searches of n entries and two items per swap.
+  chargeSteps(n * n + n);
   return listedRing(paths);
 }
 
@@ -108,21 +91,28 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]> | RWall[], ctx?:
   };
   // A proposed list has no source references, diagnostics or effect on the wall index.
   if (ctx) for (const { id, span } of refs) noteIdUse("wall", id, span);
+  let length = refs.length - 1; // commas in a proposed list
   for (const [i, ref] of refs.entries()) {
     const { id } = ref;
     chargeSteps(id.length + 1);
     const w = "points" in ref ? ref : byId?.get(id);
+    // A compound keyword like right-of lexes on its own but not after an instance prefix.
+    if (!ctx) {
+      length += id.length;
+      chargeSteps(id.length);
+      if (!w?._idAuthored || length > 256 || (id.includes(".") && id.includes("-"))) return null;
+    }
     const name = `Wall "${shortWallId(id)}"`;
-    if (seen.has(id)) return fail(i, `${name} repeats member ${seen.get(id)! + 1}. List each wall once.`);
-    if (!w) return fail(i, `${name} is missing on this storey.`);
+    if (seen.has(id)) return fail(i, `${name} repeats member ${seen.get(id)! + 1}.`);
+    if (!w) return fail(i, `${name} is missing.`);
     if (
       w.status === "demolish" ||
       w.category !== "exterior" ||
       w.closed ||
       w.points.length < 2 ||
-      same(w.points[0]!, w.points[w.points.length - 1]!)
+      same(end(w, false), end(w, true))
     )
-      return fail(i, `${name} must be an open exterior wall without \`close\` or \`status demolish\`.`);
+      return fail(i, `${name} must be a standing open exterior wall.`);
     chargeSteps(w.points.length);
     if (wallHasArc(w)) return fail(i, `${name} has an arc. Use \`roof polygon …\`.`, "E_ROOF_CURVED");
     seen.set(id, i);
@@ -134,6 +124,11 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]> | RWall[], ctx?:
     const first = end(walls[0]!, reverse);
     let p = end(walls[0]!, !reverse);
     for (let i = 1; i < walls.length; i++) {
+      // Only a trial can reorder the private copy. A written list must join as given.
+      if (!ctx) {
+        const j = walls.findIndex((w, j) => j >= i && (same(p, end(w, false)) || same(p, end(w, true))));
+        if (j > i) [walls[i], walls[j]] = [walls[j]!, walls[i]!];
+      }
       const w = walls[i]!;
       const back = !same(p, end(w, false));
       if (back && !same(p, end(w, true))) return { i, p, q: end(w, false) };
@@ -144,6 +139,7 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]> | RWall[], ctx?:
   };
   let path = walk(false);
   if (!path.reversed) {
+    if (!ctx) return null;
     const other = walk(true);
     if (other.reversed || other.i > path.i) path = other;
   }
@@ -186,10 +182,8 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]> | RWall[], ctx?:
     const a = points[j]!,
       b = points[i]!,
       c = points[(i + 1) % n]!;
-    if ((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) < 0)
-      return pair(j, i, "double back. Check endpoints and order.");
-    if (segments[j]!.thickness !== segments[i]!.thickness)
-      return pair(j, i, "must keep the same thickness on a straight run.");
+    if ((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) < 0) return pair(j, i, "double back.");
+    if (segments[j]!.thickness !== segments[i]!.thickness) return pair(j, i, "need equal thickness on a straight run.");
   }
   let a = 0,
     b = n - 1;
@@ -200,8 +194,8 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]> | RWall[], ctx?:
       b = j;
     })
   )
-    return pair(a, b, "do not form a simple loop. Check endpoints and order.");
-  return { ids: [...seen.keys()], points, segments };
+    return pair(a, b, "do not form a simple loop.");
+  return { ids: walls.map((w) => w.id), points, segments };
 }
 
 export function indexRoofWalls(walls: readonly RWall[]): Map<string, RWall> {

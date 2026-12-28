@@ -1,6 +1,6 @@
 /** A roof hint must name a circuit the author can actually paste (RM9.676). */
 import { expect, it } from "vitest";
-import { compile, ERROR_CATALOG } from "../src/index.js";
+import { compile, ERROR_CATALOG, makeVirtualWorld, resolvePlan } from "../src/index.js";
 
 const plan = (body: string) => `plan "屋顶" { units mm\n${body}\n}`;
 const north = "wall id=n exterior thickness 200 { (0,0) (6000,0) }";
@@ -12,32 +12,117 @@ const line = "roof overhang 400";
 const over = (body: string) => plan(`${body}\n${line}`);
 const errors = (src: string) => compile(src).diagnostics.filter((d) => d.severity === "error");
 
-function hint(src: string) {
+function ambiguous(src: string) {
   const ds = errors(src);
   expect(ds.map((d) => d.code)).toEqual(["E_ROOF_AMBIGUOUS"]);
-  const message = ds[0]!.message;
+  return ds[0]!.message;
+}
+
+function hint(src: string) {
+  const message = ambiguous(src);
   expect(message).toContain("List open exterior walls in order");
-  const quote = message.split("`").find((s) => s.startsWith("roof overhang ") && s.includes(" wall ("));
+  expect(message).toContain("after `overhang` and any `verge`");
+  expect(message).not.toContain("`roof overhang");
+  const quote = message.split("`").find((s) => s.startsWith("wall ("));
   expect(quote).toBeDefined();
   return quote!;
 }
 
-function paste(src: string, ids: string, before = line, mm = "400") {
+function paste(src: string, ids: string, after = line) {
   const quote = hint(src);
-  expect(quote).toBe(`roof overhang ${mm} wall (${ids})`);
-  expect(errors(src.replace(before, quote))).toEqual([]);
+  expect(quote).toBe(`wall (${ids})`);
+  const fixed = src.replace(after, `${after} ${quote}`);
+  expect(errors(fixed)).toEqual([]);
+  return fixed;
 }
 
 it("pastes the catalogue example and keeps the actual projection and wall ids", () => {
   const entry = ERROR_CATALOG.E_ROOF_AMBIGUOUS!;
   paste(entry.example, "wn,we,ws,ww");
-  expect(entry.fix).toContain("roof overhang 400 wall (wn,we,ws,ww)");
+  expect(entry.fix).toContain("After `overhang <mm>` and any `verge <mm>`");
+  expect(entry.fix).toContain("`wall (wn,we,ws,ww)`");
   expect(entry.fixed).toContain("roof overhang 400 wall (wn,we,ws,ww)");
   paste(over(walls), "n,e,s,w");
   paste(over(walls).replace(line, "roof overhang 400 ridge x pitch 37"), "n,e,s,w");
   paste(over(walls.replace("id=n ", "id=right-of ")), "right-of,e,s,w");
-  paste(over(walls).replace(line, "roof overhang 725.25"), "n,e,s,w", "roof overhang 725.25", "725.25");
-  paste(over(walls).replace(line, "roof overhang 2 * 250"), "n,e,s,w", "roof overhang 2 * 250", "500");
+  paste(over(walls).replace(line, "roof overhang 725.25"), "n,e,s,w", "roof overhang 725.25");
+  paste(over(walls).replace(line, "roof overhang 2 * 250"), "n,e,s,w", "roof overhang 2 * 250");
+});
+
+it("inserts only the selector after the verge and preserves the gable and its heights", () => {
+  for (const verge of [600, 325]) {
+    const prefix = `${line} verge ${verge}`;
+    const src = plan(`${walls}\n${prefix} ridge x pitch 35 eaves 2400`);
+    const fixed = paste(src, "n,e,s,w", prefix);
+    const result = resolvePlan(fixed, { world: makeVirtualWorld({}) });
+    const roof = result.ir!.elements.find((e) => e.kind === "roof")!;
+    // Half widths are 100 mm except for the east wall (150). The ridge is
+    // halfway between the outer faces at y = -100 and 5100.
+    const x0 = -100 - verge;
+    const x1 = 6150 + verge;
+    expect(roof.ring).toEqual([
+      { x: x0, y: -500 },
+      { x: x1, y: -500 },
+      { x: x1, y: 5500 },
+      { x: x0, y: 5500 },
+    ]);
+    expect(roof.surfaces).toHaveLength(2);
+    for (const face of roof.surfaces!) {
+      expect(face.ridge).toEqual([
+        { x: x0, y: 2500 },
+        { x: x1, y: 2500 },
+      ]);
+      expect(face.datum.z).toBe(2400);
+      expect(Math.max(...face.z)).toBeCloseTo(2400 + 2600 * Math.tan((35 * Math.PI) / 180), 6);
+    }
+  }
+  const scalar = ambiguous(plan(`${north}\n${line} verge 600 ridge y pitch 35`));
+  expect(scalar).toContain("`wall <id>` after `overhang` and any `verge`");
+  expect(scalar).not.toContain("`roof overhang");
+  const huge = plan(`${walls}\n${line} verge 33554432 ridge x pitch 35`);
+  expect(hint(huge)).toContain("<id>");
+  expect(errors(huge.replace("ridge", "wall (n,e,s,w) ridge")).map((d) => d.code)).toContain("E_OUT_OF_RANGE");
+});
+
+const closed = "wall id=main exterior thickness 200 { (0,0) (5000,0) (5000,5000) (0,5000) close }";
+const shed = "wall id=shed exterior thickness 200 { (8000,0) (10000,0) (10000,3000) (8000,3000) close }";
+
+it("names closed candidates for a single selector and bounds the preview", () => {
+  const old = closed.replace("main", "old").replace("200 {", "200 status demolish {");
+  const body = [old, closed, north, shed].join("\n");
+  const message = ambiguous(over(body));
+  expect(message).toContain("2 closed `exterior` walls");
+  expect(message).toContain('"main", "shed"');
+  expect(message).toContain("`wall <id>` after `overhang` and any `verge`");
+  expect(message).not.toContain("wall (");
+  for (const id of ["main", "shed"]) {
+    const selector = message
+      .split("`")
+      .find((s) => s === "wall <id>")!
+      .replace("<id>", id);
+    expect(errors(plan(`${body}\n${line} ${selector}`))).toEqual([]);
+    const withVerge = plan(`${body}\n${line} verge 600 ridge x pitch 35 eaves 2400`);
+    expect(ambiguous(withVerge)).toBe(message);
+    expect(errors(withVerge.replace("verge 600", `verge 600 ${selector}`))).toEqual([]);
+  }
+  const more = [closed, shed, closed.replace("main", "barn"), closed.replace("main", "extra")].join("\n");
+  expect(ambiguous(over(more))).toContain('"main", "shed", "barn"');
+  expect(ambiguous(over(more))).not.toContain("extra");
+  const sameOutline = ambiguous(over(`${closed}\n${closed.replace("id=main", "id=other")}`));
+  expect(sameOutline).toContain('"main", "other"');
+  expect(sameOutline).not.toContain("wall (");
+  const long = ambiguous(over(more.replace("main", "w".repeat(60_000))));
+  expect(long).toContain(`"${"w".repeat(69)}…", "shed", "barn"`);
+  expect(long.length).toBeLessThan(320);
+});
+
+it("names the closed wall whose offset swallows a notch", () => {
+  const dent =
+    "wall id=dent exterior thickness 100 { (0,0) (8000,0) (8000,5000) (4300,5000) (4300,600) (3700,600) (3700,5000) (0,5000) close }";
+  const ds = errors(over(dent));
+  expect(ds.map((d) => d.code)).toEqual(["E_ROOF_SELF_INTERSECT"]);
+  expect(ds[0]!.message).toContain('"dent"');
+  expect(errors(over(dent).replace(line, "roof overhang 100"))).toEqual([]);
 });
 
 it("walks shuffled, reversed and split walls, including two whole paths", () => {
@@ -70,7 +155,6 @@ it("uses only this storey's standing walls and names a placed instance in its ow
 it("takes endpoints after grid snapping and gives no invented or invalid list", () => {
   const gap = walls.replace("(0,5000) (0,0)", "(0,5000) (0,1)");
   paste(over(`grid 5\n${gap}`), "n,e,s,w");
-  const closed = "wall id=box exterior thickness 200 { (0,0) (5000,0) (5000,5000) (0,5000) close }";
   const notch = "wall id=dent exterior thickness 400 { (0,0) (1000,0) (1000,3000) (2000,3000) (2000,0) (6000,0) }";
   const bow =
     "wall id=a exterior thickness 200 { (0,0) (6000,5000) (6000,0) }\nwall id=b exterior thickness 200 { (6000,0) (0,5000) (0,0) }";
@@ -81,10 +165,9 @@ it("takes endpoints after grid snapping and gives no invented or invalid list", 
     walls.replace("(6000,0) }", "arc (6000,0) radius 5000 }"),
     walls.replace(north, notch),
     `${walls}\nwall id=branch exterior thickness 200 { (0,0) (2000,2000) }`,
-    `${closed}\n${closed.replace("id=box", "id=other")}`,
     bow,
   ]) {
-    expect(hint(over(body))).toBe("roof overhang 400 wall (<id>,<id>,…)");
+    expect(hint(over(body))).toBe("wall (<id>,<id>,…)");
   }
   expect(errors(plan(`${walls.replace(north, notch)}\n${line} wall (dent,e,s,w)`)).map((d) => d.code)).toEqual([
     "E_ROOF_SELF_INTERSECT",
@@ -96,7 +179,7 @@ it("takes endpoints after grid snapping and gives no invented or invalid list", 
 it("never prints a partial list or hides a duplicate id", () => {
   const named = (size: number) => over(walls.replace("id=n ", `id=${"n".repeat(size)} `));
   paste(named(250), `${"n".repeat(250)},e,s,w`);
-  for (const size of [251, 60_000]) expect(hint(named(size))).toBe("roof overhang 400 wall (<id>,<id>,…)");
+  for (const size of [251, 60_000]) expect(hint(named(size))).toBe("wall (<id>,<id>,…)");
   const ds = errors(over(walls.replace("id=e ", "id=n ")));
   expect(ds.map((d) => d.code)).toEqual(["E_DUP_ID", "E_ROOF_AMBIGUOUS"]);
   expect(ds[1]!.message).toContain("wall (<id>,<id>,…)");
@@ -116,7 +199,8 @@ walls from rooms exterior 200 partition 100`;
 }
 place box() as one at (0,0)
 place box() as two at (8000,0)`);
-  expect(hint(derived)).toBe("roof overhang 400 wall (<id>,<id>,…)");
+  expect(ambiguous(derived)).toContain("the exterior wall derived from the rooms");
+  expect(ambiguous(derived)).not.toContain("wall (");
   expect(errors(derived)[0]!.message).not.toMatch(/one\.|two\.|exterior#/);
 });
 

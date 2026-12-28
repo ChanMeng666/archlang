@@ -3351,9 +3351,11 @@ line–line intersection (a mitre). Two consequences worth stating:
 Use `wall ring` or `wall (ring)` for one closed wall. Without a selector the roof follows the storey’s single closed
 wall of category `exterior` that stays after demolition, excluding any courtyard ring derived
 by `walls from rooms`. With none or several, [`E_ROOF_AMBIGUOUS`](error-codes.md#e_roof_ambiguous)
-asks you to name a closed wall, list open exterior walls in order or draw a `roof polygon`.
-For a short loop of named walls the message can give you the whole `roof overhang` line.
-If it shows placeholders, give each wall an `id=` and list those ids as below.
+asks you to choose a wall or draw a `roof polygon`. If several closed walls qualify, choose
+one with `wall <id>`. For a short loop of open exterior walls the message can suggest a
+clause such as `wall (wn,we,ws,ww)`. Insert it after `overhang <mm>` and any `verge <mm>`,
+keeping the rest of the roof statement. If it shows placeholders, give each open wall
+an `id=` and list the ids in order as below.
 
 **Several exterior walls can carry one roof.** List whole open walls in circuit order.
 Here the east wall is 415 mm thick, so the eaves on that side lie at x = 4485 + 207.5 + 400 = 5092.5 mm.
