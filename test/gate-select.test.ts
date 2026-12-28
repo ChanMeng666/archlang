@@ -4,6 +4,7 @@
  * `no-replace-chain-escapers`) staying selected; the temp-tree cases pin the caps.
  */
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   closeSync,
   copyFileSync,
@@ -2014,6 +2015,47 @@ describe("planTests: what the gate runs for a change set", () => {
       total: number;
     };
 
+  it("names the 3D refresh for comment-only source and library edits until the hashes match", async () => {
+    await withTmpDir((dir) => {
+      copyGate(dir);
+      const git = gitIn(dir);
+      git("init", "-q");
+      const file = "examples/showcase/卧室.arch";
+      const library = "examples/showcase/lib/part.arch";
+      const other = "examples/other.arch";
+      const manifest = "docs-site/public/3d/manifest.json";
+      const put = (path: string, text: string) => {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        writeFileSync(join(dir, path), text);
+      };
+      const old = 'plan "A" {}';
+      const edit = "// comment only\n" + old;
+      const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+      const refresh = (text: string) => {
+        const imports = [{ path: "lib/part.arch", sha256: hash(text) }];
+        put(manifest, JSON.stringify({ assets: [{ source: { path: file, sha256: hash(text), imports } }] }));
+      };
+      put("package.json", '{"workspaces":[]}');
+      for (const path of [file, library, other]) put(path, old);
+      refresh(old);
+      git("add", "-A");
+      git("commit", "-qm", "base");
+      const list = () =>
+        execFileSync(process.execPath, ["scripts/check-quick.mjs", "--list", "--base", "HEAD"], {
+          cwd: dir,
+          encoding: "utf8",
+        });
+      put(other, edit);
+      expect(list()).not.toContain("gen:3d-assets");
+      put(file, edit);
+      expect(list()).toContain("npm run gen:3d-assets");
+      put(library, edit);
+      expect(list()).toContain(library);
+      refresh(edit);
+      expect(list()).not.toContain("gen:3d-assets");
+    });
+  }, 5_000);
+
   it("wakes release-compat beyond the cap for a widened public output through type re-exports", () => {
     const dir = mkdtempSync(join(tmpdir(), "gate-public-"));
     const compat = "test/release-compat.test.ts";
@@ -2049,6 +2091,45 @@ describe("planTests: what the gate runs for a change set", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
+
+  it.each(["js", "mjs", "cjs", "tsx", "mts", "cts", "json"])(
+    "follows .%s inputs of both public guards and lint",
+    async (ext) => {
+      await withTmpDir((dir) => {
+        copyGate(dir);
+        mkdirSync(join(dir, "src"));
+        const input = `src/data.${ext}`;
+        const compat = "test/release-compat.test.ts";
+        const surface = "test/public-surface.test.ts";
+        const reader = "test/read.test.ts";
+        const read = `import "./data.${ext}";`;
+        writeFileSync(join(dir, "src/index.ts"), read);
+        writeFileSync(join(dir, "src/lint.ts"), read);
+        writeFileSync(join(dir, input), "{}");
+        writeFileSync(join(dir, reader), 'expect(lint(readFileSync("dataset/p.arch"))).toEqual([]);');
+        for (const test of [compat, surface]) writeFileSync(join(dir, test), "");
+        const files = [...ALWAYS_GUARDS, compat, surface, reader];
+        const extra = { ROOT: dir, files, max: 0 };
+        expect(plan([input], [], extra).picked).toEqual(expect.arrayContaining(files));
+        expect(plan([`src/other.${ext}`], [], extra).picked).toEqual(ALWAYS_GUARDS);
+        rmSync(join(dir, input));
+        expect(plan([], [], { ...extra, gone: [input] }).picked).toEqual(expect.arrayContaining(files));
+      });
+    },
+  );
+
+  it("follows an MCP-only non-TS import from release-compat", async () => {
+    await withTmpDir((dir) => {
+      copyGate(dir);
+      const compat = "test/release-compat.test.ts";
+      const api = "server.mjs";
+      writeFileSync(join(dir, compat), 'import "../server.mjs";');
+      writeFileSync(join(dir, api), "");
+      const near = "test/near.test.ts";
+      const p = plan([api], [near, compat], { ROOT: dir, files: [...ALWAYS_GUARDS, compat], max: 1 });
+      expect(p.picked).toEqual(expect.arrayContaining([near, compat]));
+    });
+  });
 
   it("keeps release-compat when the MCP compile format changes and the nearest 20 slots are full", () => {
     const compat = "test/release-compat.test.ts";
@@ -2124,6 +2205,23 @@ describe("planTests: what the gate runs for a change set", () => {
 
     it.each([
       ["through a variable", "const found = lint(s); expect(found).toEqual([]);"],
+      ["through a typed variable", "const found: readonly Diagnostic[] = lint(s); expect(found.length).toBe(0);"],
+      ["after await", "const found = await lint(s); expect(found).toEqual([]);"],
+      ["directly after await", "expect(await lint(s)).toEqual([]);"],
+      ["by destructuring", "const [first] = lint(s); expect(first).toBeUndefined();"],
+      ["in a tuple", "const [other, found] = [compile(s), lint(s)]; expect(found).toEqual([]);"],
+      ["in a spread", "const found = [...lint(s)]; expect(found).toHaveLength(0);"],
+      [
+        "beside filtered diagnostics",
+        `const found = [
+        ...compile(s, { noCache: true }).diagnostics.filter(isError),
+        ...lint(s)
+      ].map((d) => d.code); expect(found).toEqual([]);`,
+      ],
+      ["before filtered diagnostics", "expect([...lint(s), ...other.filter(isError)]).toEqual([]);"],
+      ["in an awaited tuple", "const [found] = await Promise.all([lint(s)]); expect(found).toEqual([]);"],
+      ["beside a filter", "expect(lint(s), names.filter(ok).join()).toEqual([]);"],
+      ["before a filter", "if (plans.filter(ok).length) expect(lint(s)).toEqual([]);"],
       ["across lines", "expect(\n  lint(s),\n  'fixed plan',\n).toHaveLength(\n  0,\n);"],
     ])("recognises a complete clean result %s without accepting a filtered list", async (_, check) => {
       await withTmpDir((dir) => {
@@ -2136,6 +2234,77 @@ describe("planTests: what the gate runs for a change set", () => {
         writeFileSync(join(dir, filtered), read + check.replace("lint(s)", "lint(s).filter(isError)"));
         const extra = { ROOT: dir, files: [...ALWAYS_GUARDS, reader, filtered], max: 0 };
         expect(plan([input], [], extra).picked).toEqual([...ALWAYS_GUARDS, reader]);
+      });
+    });
+
+    it("finds the placement lesson's combined diagnostics beyond the nearest slots", () => {
+      const sample = "docs/lessons/pages/placement.arch";
+      const reader = "test/docs-page-pictures.test.ts";
+      const p = plan([sample], [], { files: [...ALWAYS_GUARDS, reader], max: 0 });
+      expect(p.extras).toContainEqual({
+        file: reader,
+        rule: "publishedSamples",
+        why: `published sample checks depend on ${sample}`,
+      });
+    });
+
+    it("matches lesson sources and a filter inside the call but leaves filtered warnings out", async () => {
+      await withTmpDir((dir) => {
+        copyGate(dir);
+        const path = "docs/lessons/repair.arch";
+        const reader = "test/read.test.ts";
+        const subset = "test/subset.test.ts";
+        const read = `const s = readFileSync("${path}");`;
+        writeFileSync(join(dir, reader), read + "expect(lint(s, { rules: all.filter(ok) })).toEqual([]);");
+        writeFileSync(join(dir, subset), read + "expect(lint(s).map(code).filter(ok)).toEqual([]);");
+        const extra = { ROOT: dir, files: [...ALWAYS_GUARDS, reader, subset], max: 0 };
+        expect(plan([path], [], extra).picked).toEqual([...ALWAYS_GUARDS, reader]);
+        expect(plan(["docs/lessons/other.md"], [], extra).picked).toEqual(ALWAYS_GUARDS);
+      });
+    });
+
+    it("adds new readers only in spare sample budget, even if a new reader is cheaper", async () => {
+      await withTmpDir((dir) => {
+        copyGate(dir);
+        const path = "dataset/plan.arch";
+        const old = "test/old.test.ts";
+        const added = "test/added.test.ts";
+        const read = `const s = readFileSync("${path}");`;
+        writeFileSync(join(dir, old), read + "expect(lint(s)).toEqual([]);");
+        writeFileSync(join(dir, added), read + "expect(await lint(s)).toEqual([]);");
+        const opts = {
+          ROOT: dir,
+          files: [...ALWAYS_GUARDS, old, added],
+          changed: [path],
+          related: [],
+          max: 0,
+          durations: { [old]: 2, [added]: 1 },
+        };
+        const tight = planTests({ ...opts, sampleSecs: 2 });
+        expect(tight.picked).toEqual([...ALWAYS_GUARDS, old]);
+        expect(files_(tight.unrunSamples)).toEqual([added]);
+        expect(planTests({ ...opts, sampleSecs: 3 }).picked).toEqual([...ALWAYS_GUARDS, old, added]);
+      });
+    });
+
+    it("keeps an existing named pick when a new reader also has a matching name", async () => {
+      await withTmpDir((dir) => {
+        copyGate(dir);
+        const named = Array.from({ length: 6 }, (_, i) => `test/reader-${i}.test.ts`);
+        const added = "test/reader-new.test.ts";
+        const old = "test/record-check.test.ts";
+        const changed = ["dataset/new.arch", "scripts/reader.mjs", "scripts/record.mjs"];
+        for (const file of [...named, old]) writeFileSync(join(dir, file), "");
+        writeFileSync(join(dir, added), 'expect(await lint(readFileSync("dataset/new.arch"))).toEqual([]);');
+        const extra = {
+          ROOT: dir,
+          files: [...ALWAYS_GUARDS, ...named, added, old],
+          durations: { [old]: 3, [added]: 1, [named[0]!]: 1 },
+          max: 0,
+        };
+        // Seven hits are a family and don't wake namedTests. A new sample match
+        // must not change the membership seen by the other selectors.
+        expect(plan(changed, [], extra).picked).toEqual([...ALWAYS_GUARDS, old, added]);
       });
     });
 

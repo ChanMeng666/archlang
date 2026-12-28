@@ -15,7 +15,7 @@
  *
  * What it runs, all on the files this branch changed (against the merge base with origin/main,
  * plus uncommitted and untracked files), the cheap checks first:
- *   1. Biome on the changed files it can read.
+ *   1. Flag stale 3D source hashes (including edits to comments). Biome on the changed files it can read.
  *   2. `check:drift`, unless every change is a test-folder file no generator reads or writes
  *      (`driftWanted`: gen:test-index and gen:surface scan test code, and gen:workspace-seams
  *      reads test/workspace-seams.allow.ts).
@@ -90,6 +90,7 @@
  * such line: read that as a failed run.
  */
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { biomeSteps } from "./biome-steps.mjs";
 import { capLine, capsOf } from "./byte-caps.mjs";
 import { branchDigestRows, digestRowReport } from "./digest-rows.mjs";
@@ -98,7 +99,7 @@ import { distNote, distState } from "./dist-fresh.mjs";
 import { holdDist } from "./dist-lock.mjs";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   alwaysGuards,
@@ -350,6 +351,29 @@ if (problems.length === 0 && changed.length === 0 && gone.length === 0) {
   console.log(`check:quick: nothing changed against ${BASE}.`);
   process.exit(0);
 }
+
+// gen:all does not refresh the 3D assets. Their manifest hashes source text
+// (comments included) and each import relative to its plan's directory.
+function assetNote(touched) {
+  const manifest = join(ROOT, "docs-site/public/3d/manifest.json");
+  if (!touched.some((f) => f.startsWith("examples/")) || !existsSync(manifest)) return;
+  const paths = new Set(touched);
+  const stale = new Set();
+  const check = (file, expected) => {
+    if (!paths.has(file)) return;
+    const path = join(ROOT, file);
+    if (!existsSync(path) || createHash("sha256").update(readFileSync(path, "utf8")).digest("hex") !== expected)
+      stale.add(file);
+  };
+  for (const { source } of JSON.parse(readFileSync(manifest, "utf8")).assets) {
+    if (source.external) continue;
+    check(source.path, source.sha256);
+    for (const dep of source.imports ?? []) check(posix.join(posix.dirname(source.path), dep.path), dep.sha256);
+  }
+  if (stale.size) return `3D asset sources changed (${[...stale].join(", ")}). Run npm run gen:3d-assets.`;
+}
+const assets = assetNote([...changed, ...gone]);
+if (assets) console.log(`check:quick: ${assets}`);
 
 // A page over its size cap fails CI minutes from now, and nothing below changes its size: say it first.
 const caps = capsOf(ROOT, changed);

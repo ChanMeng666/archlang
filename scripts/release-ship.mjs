@@ -10,7 +10,7 @@
  * the consent, not who runs this: a session that is not the coordinator stops here. It decides nothing the checklist asks a person
  * or an agent to judge; walk `.claude/commands/release-check.md` first. Then it:
  *   1. checks the PR (open, a `release/` branch of this repository into `main`, at that head, whose
- *      package.json version is newer than npm's, with a `reviewed <sha>` comment by the owner) and that
+ *      package.json version is newer than npm's, with a current `reviewed <sha>` comment by the owner) and that
  *      `main` is not red; waits for its checks; merges that exact head with a merge commit;
  *   2. waits for the merge commit's `ci.yml` push run and tags the commit the moment it is green;
  *   3. waits for `release.yml` and `publish-openvsx.yml` on the tag (their guards re-check everything);
@@ -64,6 +64,23 @@ export function ownersYes(body, version) {
   return undefined;
 }
 
+/** The last owner decision on this exact head. REST lists comments in creation
+ * order, which also breaks ties when timestamps have only second precision. */
+function reviewRefusal(comments, sha) {
+  let latest = -Infinity;
+  let refusal = `no owner comment starts with "reviewed ${sha}"`;
+  for (const c of comments) {
+    if (c.author_association !== "OWNER") continue;
+    const line = (c.body ?? "").split(/\r?\n/, 1)[0].trim();
+    if (line !== `reviewed ${sha}` && line !== `withdrawn ${sha}`) continue;
+    const at = Date.parse(c.created_at ?? "") || 0;
+    if (at < latest) continue;
+    latest = at;
+    refusal = line === `reviewed ${sha}` ? null : `owner approval withdrawn for ${sha}`;
+  }
+  return refusal;
+}
+
 /** Why this PR may not ship, one line each; empty when it may. `pr` is a REST pull, `comments` its issue comments. */
 export function prRefusals(pr, comments, { sha, yes }) {
   const why = [];
@@ -76,10 +93,8 @@ export function prRefusals(pr, comments, { sha, yes }) {
   const version = /(\d+\.\d+\.\d+)$/.exec(pr.head?.ref ?? "")?.[1];
   if (version && ownersYes(pr.body, version) !== yes)
     why.push(`its body has no line \`Owner's yes for ${version}: "<the owner's words, as given to --yes>"\``);
-  const reviewed = comments.some(
-    (c) => c.author_association === "OWNER" && (c.body ?? "").split(/\r?\n/, 1)[0].trim() === `reviewed ${sha}`,
-  );
-  if (!reviewed) why.push(`no owner comment starts with "reviewed ${sha}"`);
+  const refusal = reviewRefusal(comments, sha);
+  if (refusal) why.push(refusal);
   return why;
 }
 
@@ -210,6 +225,9 @@ export async function merge({ pr, sha, yes }, io = IO) {
     throw new Error(
       main.red ? redMessage(main, "a fix PR, not a release") : `cannot tell whether main is red: ${main.why}`,
     );
+  // Approval can be withdrawn while CI runs, even if the head never moves.
+  const refusal = reviewRefusal(commentsOf(pr, io), sha);
+  if (refusal) throw new Error(`PR #${pr} may not ship: ${refusal}`);
   const body = JSON.stringify({ sha, merge_method: "merge" });
   const done = JSON.parse(io.gh(["api", "-X", "PUT", `repos/${REPO}/pulls/${pr}/merge`, "--input", "-"], body));
   say(`merged as ${done.sha}`);

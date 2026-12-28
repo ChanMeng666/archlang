@@ -8,9 +8,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { inProcessModule, regenerate } from "../scripts/check-drift.js";
 import { isDirectRun } from "../scripts/direct-run.js";
+import { playgroundLibraryJson } from "../scripts/gen-mcp-playground-libs.js";
+import { playgroundLibs } from "../src/cli/link.js";
 
 let root = "";
 beforeEach(() => {
@@ -147,6 +150,30 @@ describe("regenerate (scripts/check-drift.ts)", () => {
     expect(inProcessModule("tsx --tsconfig p.json packages/mcp/scripts/gen-capabilities.ts")).toBeNull();
     expect(inProcessModule("tsx scripts/gen-a.ts && echo")).toBeNull();
     expect(inProcessModule(undefined)).toBeNull();
+  });
+});
+
+describe("the Playground library drift row", () => {
+  it("keeps equivalent raw deflate streams and replaces stale, invalid or incomplete archives", () => {
+    const originals = playgroundLibs()!;
+    const encode = (text: string) => deflateRawSync(text, { level: 0 }).toString("base64url");
+    const packed = Object.fromEntries(Object.entries(originals).map(([key, text]) => [key, encode(text)]));
+    const key = Object.keys(packed)[0]!;
+    const alternate = JSON.stringify(packed, null, 2) + "\n";
+    const fresh = playgroundLibraryJson();
+    const entries = Object.entries(JSON.parse(fresh) as Record<string, string>);
+    expect(
+      Object.fromEntries(entries.map(([k, z]) => [k, inflateRawSync(Buffer.from(z, "base64url")).toString()])),
+    ).toEqual(originals);
+    expect(alternate).not.toBe(fresh);
+    expect(playgroundLibraryJson(alternate)).toBe(alternate);
+    const trailing = Buffer.concat([Buffer.from(packed[key]!, "base64url"), Buffer.of(0)]).toString("base64url");
+    for (const bad of [encode(originals[key] + "// edit"), "invalid", packed[key] + "!", trailing, 0]) {
+      expect(playgroundLibraryJson(JSON.stringify({ ...packed, [key]: bad }, null, 2) + "\n")).toBe(fresh);
+    }
+    expect(playgroundLibraryJson("{}")).toBe(fresh);
+    expect(playgroundLibraryJson("{")).toBe(fresh);
+    expect(playgroundLibraryJson(JSON.stringify({ ...packed, extra: packed[key] }, null, 2) + "\n")).toBe(fresh);
   });
 });
 

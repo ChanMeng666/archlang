@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- In the repository only: `check:quick` points to `npm run gen:3d-assets` for edited example sources with stale 3D hashes and finds more sample and release compatibility tests. The local gate reads continued commands, the Playground library generator keeps equivalent compressed modules, and `release:ship` checks for a withdrawn owner review again after CI.
+
 ## [1.81.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

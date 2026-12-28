@@ -28,6 +28,36 @@ describe("release:ship", () => {
     expect(refusals(pull({ state: "closed", merged: true }))).toEqual([]);
   });
 
+  const withdrawn = review({ body: `withdrawn ${SHA}\r\nReason` });
+  it("refuses a withdrawal after approval for the same head", () => {
+    expect(refusals(pull(), [review(), withdrawn])).toEqual([expect.stringContaining("withdrawn")]);
+    expect(refusals(pull(), [withdrawn])).toEqual([expect.stringContaining("withdrawn")]);
+  });
+
+  it("accepts review after withdrawal, including a renewed review", () => {
+    expect(refusals(pull(), [withdrawn, review()])).toEqual([]);
+    expect(refusals(pull(), [review(), withdrawn, review()])).toEqual([]);
+  });
+
+  it("uses the owner's creation times across pages, then comment order for ties", () => {
+    const early = { created_at: "2026-12-01T00:00:00Z" };
+    const late = { created_at: "2026-12-01T00:01:00Z" };
+    expect(refusals(pull(), [{ ...withdrawn, ...late }, review(early)])).toEqual([
+      expect.stringContaining("withdrawn"),
+    ]);
+    expect(refusals(pull(), [review(late), { ...withdrawn, ...early }])).toEqual([]);
+    expect(refusals(pull(), [review(early), { ...withdrawn, ...early }])).toEqual([
+      expect.stringContaining("withdrawn"),
+    ]);
+    const noise = [
+      { ...withdrawn, author_association: "NONE" },
+      review({ body: `withdrawn ${"b".repeat(40)}` }),
+      review({ body: `FYI\nwithdrawn ${SHA}` }),
+    ];
+    expect(refusals(pull(), [review(), ...noise])).toEqual([]);
+    expect(refusals(pull(), [review(), withdrawn, review({ author_association: "NONE" })])).toHaveLength(1);
+  });
+
   it.each([
     ["no quote of the owner", pull({ body: "Release" }), [review()], /yes for 1\.76\.0/],
     ["an empty body", pull({ body: null }), [review()], /yes for/],
@@ -119,6 +149,7 @@ function fakeGitHub(over: Record<string, unknown> = {}) {
     pulls: [pull({ mergeable_state: "clean" })] as Record<string, unknown>[],
     runs: [[ciRun(1, "success")]] as object[][],
     tags: [] as object[],
+    comments: [[review()]] as object[][],
     npm: "1.75.0",
     main: { red: false } as object,
     ...over,
@@ -132,7 +163,7 @@ function fakeGitHub(over: Record<string, unknown> = {}) {
       return JSON.stringify({ sha: MERGE });
     }
     if (path.startsWith("contents/package.json")) return '{"version":"1.76.0"}';
-    if (path.startsWith("issues/7/comments")) return JSON.stringify([review()]);
+    if (path.startsWith("issues/7/comments")) return JSON.stringify(next(state.comments));
     if (path === "pulls/7") return JSON.stringify(next(state.pulls));
     if (path.startsWith("actions/runs")) return JSON.stringify({ workflow_runs: next(state.runs) });
     if (path.startsWith("git/matching-refs")) return JSON.stringify(state.tags);
@@ -154,6 +185,16 @@ describe("release:ship, the steps that write", () => {
     });
     expect(await merge(args, io)).toEqual({ version: "1.76.0", commit: MERGE });
     expect(writes).toEqual([{ path: "pulls/7/merge", body: { sha: SHA, merge_method: "merge" } }]);
+  });
+
+  it("refuses a withdrawal on the next page during the CI wait before writing anything", async () => {
+    const page = [review(), ...Array.from({ length: 99 }, () => review({ body: "status" }))];
+    const { io, writes } = fakeGitHub({
+      comments: [[review()], page, [review({ body: `withdrawn ${SHA}` })]],
+      runs: [[ciRun(1, null)], [ciRun(1, "success")]],
+    });
+    await expect(merge(args, io)).rejects.toThrow(/withdrawn/);
+    expect(writes).toEqual([]);
   });
 
   it("waits for CI even when GitHub already calls the PR clean", async () => {

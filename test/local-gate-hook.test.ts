@@ -268,6 +268,28 @@ describe(".claude/hooks/local-gate.mjs", () => {
   }, 30_000);
 
   // Review of SR7.78: the shapes the incidents and their near variants take around a launcher.
+  it.each(["\\\n", "`\r\n"])(
+    "joins %j within a word and across launcher arguments",
+    (line) => {
+      expect(check(`np${line}m run che${line}ck`)).toBe("npm run check");
+      expect(check(`npx --yes ${line}  tsx scripts/e2e.ts`)).toBe("e2e / bench");
+      expect(check(`bash ${line}  -c 'npm test'`)).toBe("npm test");
+      expect(check(`bash -c 'npm run ch${line}eck'`)).toBe("npm run check");
+      expect(check(`npm run che${line}ck:quick`)).toBeNull();
+      expect(check(`git commit -m "npm run ch${line}eck"`)).toBeNull();
+      expect(check(`cd "${other}" && np${line}m test`)).toBeNull();
+      expect(check("npm run\ncheck")).toBeNull();
+    },
+    5_000,
+  );
+
+  it("keeps a new command after an escaped escape or a comment, and leaves quoted data alone", () => {
+    expect(check("echo text # comment\\\nnpm test")).toBe("npm test");
+    expect(check("echo text\\\\\nnpm test")).toBe("npm test");
+    expect(check("echo 'npm run che\\\nck'")).toBeNull();
+    expect(check("cat <<EOF\nnp\\\nm test\nEOF")).toBeNull();
+  }, 5_000);
+
   it("reads a launcher behind an assignment, a prefix command or a valued option", () => {
     const blocked: Array<[string, string]> = [
       // A PowerShell assignment, a block, a pipeline or a parenthesis around the launcher.
@@ -527,6 +549,11 @@ describe(".claude/hooks/local-gate.mjs RULES", () => {
   });
 
   describe("filtered-update", () => {
+    it("reads continued update flags even with the heavy-suite exception", () => {
+      expect(ruleOf("Bash", "npx vitest --up\\\ndate -t x #allow-local-heavy test")).toBe("filtered-update");
+      expect(ruleOf("PowerShell", "npx vite`\r\nst -u -t x")).toBe("filtered-update");
+    }, 5_000);
+
     it("refuses a filtered -u, and -u on fixture-byte-identity, even under #allow-local-heavy", () => {
       for (const command of [
         'npx vitest run -u -t "multi-level" test/snapshot.test.ts #allow-local-heavy owner',

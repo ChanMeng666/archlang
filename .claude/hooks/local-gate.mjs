@@ -26,7 +26,7 @@ import { homedir } from "node:os";
 import { basename, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Words of one command: no pattern below crosses a newline or a separator (`bareOf` joins continued lines).
+// Words of one command: no pattern below crosses a newline or a separator (join continued lines first).
 const GAP = String.raw`[^\S\n]+`;
 const WORD = String.raw`[^\s;&|]`;
 /** npm's options that take the next word as their value, those a command here is likely to carry. */
@@ -172,11 +172,38 @@ function dropHereStrings(command) {
   return out + command.slice(from);
 }
 
-/** Invocations, not mentions: heredoc bodies dropped, every quoted string emptied, a continued line joined. */
-const bareOf = (command) =>
-  dropHereStrings(dropHeredocs(command))
-    .replace(QUOTED, '""')
-    .replace(/[\\`]\r?\n/g, "  ");
+/** An escaped newline vanishes, including in the middle of a word. Do this
+ * before the cheap prefilters and the launcher split, so they see the same
+ * command. Leave escaped escapes, single-quoted data and comments alone.
+ * A launcher passes its quoted script through this again as a command. */
+function joinLines(text, shell) {
+  if (!/[\\`]\r?\n/.test(text)) return text;
+  let from = 0;
+  let out = "";
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === quote) quote = "";
+    else if (quote === "'") continue;
+    else if ((c === "\\" && shell !== "PowerShell") || (c === "`" && shell !== "Bash")) {
+      const end = text[i + 1] === "\r" ? i + 2 : i + 1;
+      if (text[end] === "\n") {
+        out += text.slice(from, i);
+        i = end;
+        from = end + 1;
+      } else if (c === text[i + 1] || /["']/.test(text[i + 1])) i++;
+    } else if (!quote && (c === "'" || c === '"')) quote = c;
+    else if (!quote && c === "#" && (!i || /[\s;&|()]/.test(text[i - 1]))) {
+      const end = text.indexOf("\n", i);
+      if (end < 0) break;
+      i = end;
+    }
+  }
+  return out + text.slice(from);
+}
+
+/** Invocations, not mentions: heredoc bodies dropped, every quoted string emptied. */
+const bareOf = (command) => dropHereStrings(dropHeredocs(command)).replace(QUOTED, '""');
 
 /**
  * The simple commands of `text`, best effort, each `{ at, words, orBefore }`: `at` is where its
@@ -323,7 +350,7 @@ const quotedTexts = (words) => words.filter((w) => w.quoted).map((w) => w.text);
  * (`-Message 'ran npm test'`).
  */
 function startsHeavy(text) {
-  const bare = bareOf(text);
+  const bare = bareOf(joinLines(text));
   const at = Math.min(...HEAVY.map(([re]) => bare.search(re)).filter((i) => i >= 0));
   if (!Number.isFinite(at)) return false;
   const before = bare.slice(0, at).trimEnd();
@@ -479,8 +506,9 @@ export function launched(command) {
  * from the directory the launcher runs in. What `launched` does not read is guarded by the
  * executor briefs alone (a blocked call is never routed through a wrapper).
  */
-export function verdict(command, cwd, hookRepo, depth = 0) {
-  if (!command || command.includes("#allow-local-heavy")) return null;
+export function verdict(raw, cwd, hookRepo, depth = 0, shell) {
+  if (!raw || raw.includes("#allow-local-heavy")) return null;
+  const command = joinLines(raw, shell);
   // Match invocations, not mentions: drop heredoc bodies and quoted strings first.
   const bare = bareOf(command);
   const hit = HEAVY.find(([re]) => re.test(bare));
@@ -918,11 +946,17 @@ export const RULES = [
   },
 ];
 
+function continuedInput(input) {
+  const raw = input?.tool_input?.command;
+  if (!SHELLS.includes(input?.tool_name) || typeof raw !== "string") return input;
+  return { ...input, tool_input: { ...input.tool_input, command: joinLines(raw, input.tool_name) } };
+}
+
 /** The first rule that refuses this hook input (`{ tool_name, tool_input, cwd }`), or null. */
 export function decide(input, hookRepo, env = process.env) {
   const call = {
     tool: String(input?.tool_name ?? ""),
-    input: input?.tool_input ?? {},
+    input: continuedInput(input)?.tool_input ?? {},
     cwd: input?.cwd || process.cwd(),
     hookRepo,
     env,
@@ -940,7 +974,8 @@ export function decide(input, hookRepo, env = process.env) {
  * loaded only then, and guarded: one that cannot load (a syntax error or a conflict marker mid-merge)
  * warns and lets the call run, and never costs the rules above. `load` replaces the import in tests.
  */
-export async function redMainExit(input, hookRepo, load = () => import("./red-main-gate.mjs")) {
+export async function redMainExit(raw, hookRepo, load = () => import("./red-main-gate.mjs")) {
+  const input = continuedInput(raw);
   const command = String(input?.tool_input?.command ?? "");
   if (!SHELLS.includes(input?.tool_name) || !/\bgh\b/i.test(command) || !/\bmerge\b/.test(command)) return 0;
   try {
@@ -970,7 +1005,13 @@ async function main() {
     process.stderr.write(`Blocked by .claude/hooks/local-gate.mjs [${hit.rule}]: ${hit.reason}.\nWhy: ${hit.why}\n`);
     process.exit(2);
   }
-  const reason = verdict(String(input?.tool_input?.command ?? ""), input?.cwd || process.cwd(), hookRepo);
+  const reason = verdict(
+    String(input?.tool_input?.command ?? ""),
+    input?.cwd || process.cwd(),
+    hookRepo,
+    0,
+    input?.tool_name,
+  );
   // No heavy call: the red-main gate (`red-main-gate.mjs`) reads the same input in this process.
   if (!reason) process.exit(await redMainExit(input, hookRepo));
   process.stderr.write(
