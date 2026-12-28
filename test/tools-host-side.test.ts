@@ -221,8 +221,7 @@ it("does not inherit the old wall even if its id survives on the nearer of two n
   ]);
 });
 
-it("reads the placed paths and resolved sides of two copies, mirrored and rotated", () => {
-  const placed = `plan "Pair" {
+const placedPair = `plan "Pair" {
     units mm
     component pair() {
       wall id=mid partition thickness 120 { (0,0) (0,8000) }
@@ -230,9 +229,33 @@ it("reads the placed paths and resolved sides of two copies, mirrored and rotate
     }
     level 1 {
       place pair() as first at (4500,0)
-      place pair() as second at (9500,0) rotate 90
+      place pair() as second at (9500,0)
     }
   }`;
+
+it("identifies both competing walls when two placements exchange names", () => {
+  const swapped = placedPair
+    .replace("as first", "as temp")
+    .replace("as second", "as first")
+    .replace("as temp", "as second");
+  expect(compare(placedPair, swapped, 15).rows).toMatchObject([
+    {
+      status: "confirm",
+      otherWall: "second.mid",
+      before: { id: "first.link" },
+      after: { host: "first.mid", centre: [9500, 4000] },
+    },
+    {
+      status: "confirm",
+      otherWall: "first.mid",
+      before: { id: "second.link" },
+      after: { host: "second.mid", centre: [4500, 4000] },
+    },
+  ]);
+});
+
+it("reads the placed paths and resolved sides of two copies, mirrored and rotated", () => {
+  const placed = placedPair.replace("at (9500,0)", "at (9500,0) rotate 90");
   const mirror = placed.replace("4500,0)", "4500,8000) mirror y");
   expect(compare(placed, mirror, 0).rows).toMatchObject([
     {
@@ -395,13 +418,29 @@ it("asks about a nearer old neighbour inside the supplied tolerance, even after 
   ).toBe("changed");
 });
 
+it("checks the old cut against a new neighbour using the caller's tolerance", () => {
+  const added = neighbours(6000, 4001);
+  expect(compare(source, added, 15).rows).toMatchObject([
+    { status: "confirm", neighbour: "next", before: { id: "link", along: 4000 }, after: { id: "link", along: 6000 } },
+    { status: "confirm", before: null, after: { id: "next", along: 4001 } },
+  ]);
+  expect(compare(source, added, 0.99).rows[0].status).toBe("changed");
+});
+
+const aux = "wall id=aux partition thickness 120 { (8000,0) (8000,8000) }";
+const withAux = source.replace("    room id=west", aux + "\n    room id=west");
+
+it("names a lost wall when the surviving host takes its exact place", () => {
+  expect(compare(withAux, source.replace("4500", "8000"), 15).rows).toMatchObject([
+    { status: "confirm", otherWall: "aux", before: west, after: { host: "mid", centre: [8000, 4000] } },
+  ]);
+});
+
 it("names a wall with no door when its id trades places with the host", () => {
-  const aux = "wall id=aux partition thickness 120 { (8000,0) (8000,8000) }";
-  const both = source.replace("    room id=west", aux + "\n    room id=west");
-  const swap = both.replace("id=mid", "id=temp").replace("id=aux", "id=mid").replace("id=temp", "id=aux");
-  expect(resolvePlan(both).ir?.walls.find((w) => w.id === "aux")?.openings).toHaveLength(0);
+  const swap = withAux.replace("id=mid", "id=temp").replace("id=aux", "id=mid").replace("id=temp", "id=aux");
+  expect(resolvePlan(withAux).ir?.walls.find((w) => w.id === "aux")?.openings).toHaveLength(0);
   for (const edit of [swap, swap.replace("(8000,0) (8000,8000)", "(8000,8000) (8000,0)")]) {
-    expect(compare(both, edit, 15).rows).toMatchObject([
+    expect(compare(withAux, edit, 15).rows).toMatchObject([
       {
         status: "confirm",
         otherWall: "aux",
@@ -411,8 +450,8 @@ it("names a wall with no door when its id trades places with the host", () => {
     ]);
   }
   // Translating both partitions leaves the old host location empty.
-  const moved = both.replace("4500", "8000").replace("(8000,0) (8000,8000)", "(11500,0) (11500,8000)");
-  expect(compare(both, moved, 0).rows).toMatchObject([{ status: "tracked", delta: { centre: [3500, 0] } }]);
+  const moved = withAux.replace("4500", "8000").replace("(8000,0) (8000,8000)", "(11500,0) (11500,8000)");
+  expect(compare(withAux, moved, 0).rows).toMatchObject([{ status: "tracked", delta: { centre: [3500, 0] } }]);
 });
 
 it("changes face on a swing edit alone", () => {

@@ -89,12 +89,17 @@ The tests also check these edits to the original drawing.
 - `tracked` and `changed` both have a mapping. `confirm` leaves correspondence
   unresolved. Even a resolved segment or an exact position match cannot restore a
   missing key. Check single straight walls on that storey, including those without
-  doors. A reciprocal exchange of endpoint pairs in the same instance needs
-  confirmation. Translating both partitions together can preserve the mapping.
+  doors. If the host occupies another wall's old run and that wall disappeared
+  or took the host's place, `otherWall` names it even across placements. Translating
+  both partitions together can preserve the mapping. If two walls exchange ids
+  and both move off the original runs, only the names remain and the replay
+  cannot detect the exchange.
 - A new station within tolerance of an equal-width neighbour's old station on
   the same host needs confirmation when closer to that station than to its own
-  old station. `neighbour` names the competing door. Also check for an exact
-  substitution in reverse and for two doors sharing a station in either draft.
+  old station. `neighbour` names the competing door. Apply the same tolerance
+  in reverse for an unchanged width. For example, if `link` moves from 4000
+  to 6000 and a new door opens at 4001, a tolerance of 15 requires confirmation.
+  Also check for two doors sharing a station in either draft.
   A jamb may touch the end of a run (centre 7550 + 450 = 8000). One millimetre
   farther needs confirmation. The replay never chooses a nearest segment.
 

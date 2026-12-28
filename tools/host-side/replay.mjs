@@ -92,7 +92,7 @@ function read(source) {
       if (wall.kind !== "wall" || wall.closed || wall.arcs || wall.points?.length !== 2) continue;
       const origin = provenance.get(wall.id);
       if (!named(wall.id) || origin?.kind !== "wall" || origin.omitted) return unknown("missing wall evidence");
-      runs.set(wall.id, { instance: origin.instance ?? null, points: wall.points });
+      runs.set(wall.id, wall.points);
     }
     walls.set(level, runs);
     for (const { id, instance } of floor.doors) {
@@ -137,20 +137,20 @@ const positional = (d) => /(?:^|\.)door_\d+_*$/.test(d.id) || /_\d+_*$/.test(d.h
 
 const samePoint = (p, q) => p.x === q.x && p.y === q.y;
 function sameRun(a, b) {
-  if (!a || !b || a.instance !== b.instance) return false;
-  const [p, q] = a.points;
-  const [r, s] = b.points;
+  if (!a || !b) return false;
+  const [p, q] = a;
+  const [r, s] = b;
   return (samePoint(p, r) && samePoint(q, s)) || (samePoint(p, s) && samePoint(q, r));
 }
 
-// Both ids must exchange endpoint pairs. A translated partition may legitimately
-// arrive where another wall used to stand. Neither run is selected by distance.
-function exchangedWall(host, before, after) {
+// Wall ids already include instance paths. If another run occupied the new
+// location, check whether it disappeared or took the old host's place.
+function competingWall(host, before, after) {
   const from = before.get(host);
   const to = after.get(host);
   if (sameRun(from, to)) return;
   for (const [id, run] of before) {
-    if (id !== host && sameRun(run, to) && sameRun(after.get(id), from)) return id;
+    if (id !== host && sameRun(run, to) && (!after.has(id) || sameRun(after.get(id), from))) return id;
   }
 }
 
@@ -183,8 +183,8 @@ function match(a, b, old, next, coverage, toleranceMm) {
   if (a.segments !== 1 || b.segments !== 1) return confirm("multiple host segments");
   const slack = Math.max(roundoff(a), roundoff(b));
   if (!fits(a, slack) || !fits(b, slack)) return confirm("jamb beyond host");
-  const otherWall = exchangedWall(a.host, old.walls.get(a.level), next.walls.get(b.level));
-  if (otherWall) return { ...confirm("wall ids exchanged"), otherWall };
+  const otherWall = competingWall(a.host, old.walls.get(a.level), next.walls.get(b.level));
+  if (otherWall) return { ...confirm("another wall occupied this run"), otherWall };
   if (Math.abs(a.length - b.length) > slack || Math.abs(a.direction[0]) !== Math.abs(b.direction[0])) {
     return confirm("different host extent or axis");
   }
@@ -210,10 +210,12 @@ function match(a, b, old, next, coverage, toleranceMm) {
     slideChanged: a.leaf.slide !== b.leaf.slide,
     withinTolerance: Math.abs(along) <= toleranceMm + slack,
   };
-  // Compare new stations to old ones with the caller's tolerance. In the
-  // reverse direction retain the exact check for a newly occupied old cut.
+  // A new neighbour can take the old cut too. After a resize only an exact
+  // hit still identifies a competing door of the old width.
+  const reverseTolerance = a.width === b.width ? toleranceMm : 0;
   const neighbour =
-    conflict(old.doors, a, b, reversed, toleranceMm, slack) ?? conflict(next.doors, b, a, reversed, 0, slack);
+    conflict(old.doors, a, b, reversed, toleranceMm, slack) ??
+    conflict(next.doors, b, a, reversed, reverseTolerance, slack);
   if (neighbour) return { ...confirm("another door at this station"), neighbour, delta };
   const changed = delta.sideChanged || !delta.withinTolerance || width !== 0 || a.thickness !== b.thickness;
   return { status: changed ? "changed" : "tracked", reason: "same storey, instance, door and single wall run", delta };
