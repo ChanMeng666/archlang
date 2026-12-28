@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import {
   compile,
   lint,
+  renderErrorSvg,
   renderPng,
   renderPngFromSvg,
   renderAscii,
@@ -19,11 +20,13 @@ import {
   toPdf,
   diagnosticToJson,
   ERROR_CATALOG,
+  PNG_PREVIEW_WIDTH,
   isOptionalDepError,
   planToJson,
   THEMES,
 } from "../index.js";
 import type {
+  CompileOptions,
   CompilePage,
   Diagnostic,
   PlanJson,
@@ -54,6 +57,7 @@ import {
   writeOutput,
 } from "./io.js";
 import { isPngTooLarge } from "../backends/png.js";
+import { splitSvg } from "./review.js";
 
 /** Pick the package manager from what runs this process (its `npm_config_user_agent`), then the lockfile in `dir`. */
 export function detectPackageManager(userAgent: string, dir: string): "npm" | "pnpm" | "yarn" {
@@ -68,17 +72,16 @@ export function detectPackageManager(userAgent: string, dir: string): "npm" | "p
  * Auto-install an optional render dependency into the current working directory
  * (opt-in via `--install`; the other networked action is `doctor --check-updates`). Best-effort:
  * Node resolves the dep from the package's own location, so this works when `arch`
- * runs as a project dependency; an `npx`-ephemeral install may not be found. The installer inherits
- * the REAL process stdio, so its output cannot be captured; the banner goes to `process.stderr` to
- * stay beside it (allow-listed in `test/cli-io-seam.test.ts`). Environment and directory come from
- * `io`.
+ * runs as a project dependency; an `npx`-ephemeral install may not be found. Both installer
+ * streams go to the real stderr beside the banner (`test/cli-io-seam.test.ts`), leaving stdout
+ * to the artifact or JSON. Environment and directory come from `io`.
  */
 function autoInstall(io: CliIo, pkg: string, quiet?: boolean): void {
   const pm = detectPackageManager(io.env.npm_config_user_agent ?? "", io.cwd());
   const cmdArgs = pm === "yarn" ? ["add", pkg] : ["install", pkg];
   if (!quiet) process.stderr.write(`installing ${pkg} via ${pm} … (use SVG/DXF to avoid this)\n`);
   const r = spawnSync(pm, cmdArgs, {
-    stdio: quiet ? "ignore" : "inherit",
+    stdio: quiet ? "ignore" : ["inherit", 2, 2],
     cwd: io.cwd(),
     env: { ...io.env },
     shell: process.platform === "win32",
@@ -100,14 +103,19 @@ export async function runWithInstall<T>(io: CliIo, fn: () => Promise<T>, pkg: st
 }
 
 /**
- * Render-time warnings (a glyph no embedded font can draw) are collected into `warnings`,
- * deduplicated, so a multi-storey render names each problem once.
+ * Render-time diagnostics (a missing glyph or an unrepresentable PDF page) are collected here,
+ * one collector per drawing, shared across install retries. Scope deduplication to this
+ * page so two storeys can report the same missing glyph without scanning earlier pages.
  */
-const collectInto =
-  (warnings: Diagnostic[]) =>
-  (d: Diagnostic): void => {
-    if (!warnings.some((w) => w.code === d.code && w.message === d.message)) warnings.push(d);
+export function collectInto(warnings: Diagnostic[], level?: number): (d: Diagnostic) => void {
+  const seen = new Set<string>();
+  return (d) => {
+    const key = `${d.code}:${d.message}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    warnings.push(level === undefined ? d : { ...d, level, message: `Level ${level}: ${d.message}` });
   };
+}
 
 /**
  * Serialize a built Scene to the requested format (auto-installing optional deps if
@@ -122,9 +130,10 @@ async function serialize(
   svg: string,
   format: Format,
   args: Args,
-  warnings: Diagnostic[] = [],
+  warnings: Diagnostic[],
+  level?: number,
 ): Promise<string | Uint8Array> {
-  const onDiagnostic = collectInto(warnings);
+  const onDiagnostic = collectInto(warnings, level);
   switch (format) {
     case "svg":
       return svg;
@@ -400,9 +409,10 @@ async function combinedArtifact(
   // The native size of a drawing is one pixel per millimetre; several of them need a sane default.
   const px = asked ?? combineLevels(pages).pngWidth;
   const { svg, layout } = combineLevels(pages, px);
+  const onDiagnostic = collectInto(warnings);
   const bytes = await runWithInstall(
     io,
-    () => renderPngFromSvg(svg, { scale: args.scale, onDiagnostic: collectInto(warnings) }),
+    () => renderPngFromSvg(svg, { scale: args.scale, onDiagnostic }),
     "@resvg/resvg-js",
     args,
   );
@@ -472,6 +482,49 @@ function overlayOption(value: string | undefined): { overlays?: OverlayName[] } 
   const parsed = value === undefined ? undefined : parseOverlays(value);
   return parsed !== undefined && "overlays" in parsed ? { overlays: parsed.overlays } : {};
 }
+
+/** A broken source or Plan JSON can still produce one card. Keep the error verdict and
+ * append any glyph warnings from rasterizing the card itself. */
+async function errorCardArtifact(
+  io: CliIo,
+  svg: string,
+  format: "svg" | "png",
+  args: Args,
+  diagnostics: Diagnostic[],
+  levels: number[],
+): Promise<Rendered> {
+  if (format === "svg") return { bytes: svg, diagnostics, levels };
+  const warnings: Diagnostic[] = [];
+  const onDiagnostic = collectInto(warnings);
+  try {
+    const bytes = await runWithInstall(
+      io,
+      () => renderPngFromSvg(svg, { width: args.width, scale: args.scale, onDiagnostic }),
+      "@resvg/resvg-js",
+      args,
+    );
+    return { bytes, diagnostics: warnings.length ? [...diagnostics, ...warnings] : diagnostics, levels };
+  } catch (e) {
+    return undrawn(e, diagnostics, levels);
+  }
+}
+
+/** On failure only, read the actual frames (including grown sheets). Aim for a
+ * preview's pixel area on the tallest page at scale 1. The widest page must still
+ * round to at least one pixel high. Opposite extremes can rule out a shared width. */
+function storeyPngWidth(pages: readonly CompilePage[]): number | undefined {
+  let tallest = 0;
+  let minWidth = 1;
+  for (const p of pages) {
+    const [, , w, h] = splitSvg(p.svg).viewBox;
+    tallest = Math.max(tallest, h / w);
+    minWidth = Math.max(minWidth, Math.ceil(w / (2 * h)));
+  }
+  const width = Math.max(minWidth, Math.floor(PNG_PREVIEW_WIDTH / Math.sqrt(Math.max(1, tallest))));
+  // Only withhold advice: the renderer enforces the documented billion-pixel limit.
+  return width * Math.ceil(width * tallest) <= 1_000_000_000 ? width : undefined;
+}
+
 /**
  * Compile + serialize one source to bytes (no file IO). Compile errors → no bytes. `io` is what
  * `--install` reads the environment from; a caller that never passes `--install` (a test asking
@@ -485,9 +538,10 @@ export async function renderArtifact(
   page: PageSelect = "first",
   view?: ViewName,
   io: CliIo = nodeIo(),
+  jsonErrors?: Diagnostic[],
 ): Promise<Rendered> {
   const world = makeNodeWorld(baseDir);
-  const { svg, diagnostics, scene, pages } = compile(source, {
+  const options: CompileOptions = {
     width: args.width,
     noCache: true,
     world,
@@ -521,7 +575,18 @@ export async function renderArtifact(
     // `theme` key by key (`planTheme`, `src/scene-build.ts`). The commands validated the name
     // (`resolveTheme`); absent, no option is passed and the bytes are what they were.
     ...(args.theme !== undefined && Object.hasOwn(THEMES, args.theme) ? { theme: THEMES[args.theme]! } : {}),
-  });
+  };
+  // Failed conversion has no compilable source. Its card follows the same target checks,
+  // serialization and output rules as a compiler error.
+  const { svg, diagnostics, scene, pages, ast } = jsonErrors
+    ? {
+        svg: renderErrorSvg(source, jsonErrors),
+        diagnostics: jsonErrors,
+        scene: undefined,
+        pages: undefined,
+        ast: undefined,
+      }
+    : compile(source, options);
   const levels = pages?.map((p) => p.level) ?? [];
   const errored = hasErrors(diagnostics);
   if (!errored && scene && typeof page === "object" && "level" in page && !levels.includes(page.level))
@@ -547,22 +612,7 @@ export async function renderArtifact(
     // (as SVG, or rasterized to PNG) so the caller still gets an image; the
     // diagnostics ride along, so the exit code stays a user-source error. Only SVG
     // and PNG cards are meaningful (DXF/PDF error cards are not).
-    if (errorCard) {
-      try {
-        const bytes =
-          format === "png"
-            ? await runWithInstall(
-                io,
-                () => renderPngFromSvg(svg, { width: args.width, scale: args.scale }),
-                "@resvg/resvg-js",
-                args,
-              )
-            : svg;
-        return { bytes, diagnostics, levels };
-      } catch (e) {
-        return undrawn(e, diagnostics, levels);
-      }
-    }
+    if (errorCard) return errorCardArtifact(io, svg, format, args, diagnostics, levels);
     return { diagnostics, levels };
   }
   // The commands refuse `--combine-levels -f json` (`refuseCombineLevels`) before this.
@@ -571,10 +621,15 @@ export async function renderArtifact(
   try {
     // Multi-storey: serialize the requested page(s). A single-storey plan has no `pages`,
     // so it takes the one-artifact path below exactly as before.
-    // Render-time warnings ride after the compile diagnostics; with none, the list is
-    // the same array it always was.
-    const warnings: Diagnostic[] = [];
-    const withWarnings = (): Diagnostic[] => (warnings.length > 0 ? [...diagnostics, ...warnings] : diagnostics);
+    // Discard the entire artifact if even one page cannot be drawn. The PDF
+    // exporter knows the page size and the caller knows where scale was written.
+    const reports: Diagnostic[] = [];
+    const rendered = (artifact: Omit<Rendered, "levels" | "diagnostics">): Rendered => {
+      const failure = reports.at(-1);
+      if (failure?.severity === "error")
+        return { levels, diagnostics: [...diagnostics, { ...failure, span: ast?.scaleSpan }] };
+      return { ...artifact, levels, diagnostics: reports.length ? [...diagnostics, ...reports] : diagnostics };
+    };
     if (pages && pages.length > 0) {
       if (page === "all") {
         const out: RenderedPage[] = [];
@@ -583,26 +638,36 @@ export async function renderArtifact(
             level: p.level,
             ...(p.name !== undefined ? { name: p.name } : {}),
             caption: p.scene.caption,
-            bytes: await serialize(io, p.scene, p.svg, format, args, warnings),
+            bytes: await serialize(io, p.scene, p.svg, format, args, reports, p.level),
           });
+          if (reports.at(-1)?.severity === "error") break;
         }
-        return { pages: out, levels, diagnostics: withWarnings() };
+        return rendered({ pages: out });
       }
       if (typeof page === "object" && "combine" in page) {
-        const joined = await combinedArtifact(io, pages, format, args, page.width, warnings);
-        return { ...joined, levels, diagnostics: withWarnings() };
+        const joined = await combinedArtifact(io, pages, format, args, page.width, reports);
+        return rendered(joined);
       }
       const want = page === "first" ? pages[0]! : pages.find((p) => p.level === page.level);
       if (!want) return { diagnostics, levels, badLevel: true };
-      const bytes = await serialize(io, want.scene, want.svg, format, args, warnings);
-      return { bytes, caption: want.scene.caption, levels, diagnostics: withWarnings() };
+      const bytes = await serialize(io, want.scene, want.svg, format, args, reports, want.level);
+      return rendered({ bytes, caption: want.scene.caption });
     }
     // A `--level` on a single-storey plan is a usage error, not a silently ignored flag.
     if (typeof page === "object" && "level" in page) return { diagnostics, levels, badLevel: true };
-    const bytes = await serialize(io, scene, svg, format, args, warnings);
-    return { bytes, caption: scene.caption, levels, diagnostics: withWarnings() };
+    const bytes = await serialize(io, scene, svg, format, args, reports);
+    return rendered({ bytes, caption: scene.caption });
   } catch (e) {
-    return undrawn(e, diagnostics, levels);
+    const failure = undrawn(e, diagnostics, levels);
+    if (page === "all" && pages && pages.length > 1 && failure.tooLarge && failure.error) {
+      const width = storeyPngWidth(pages);
+      // Preserve the failing page's dimensions, the pixel limit and any scale reset.
+      failure.error =
+        width === undefined
+          ? "These PNG pages need different widths. Export each storey separately with `--level <n>` and its own `--width`."
+          : failure.error.replace(/--width \d+/, `--width ${width}`);
+    }
+    return failure;
   }
 }
 
@@ -679,7 +744,7 @@ export async function compileToFile(
   const bytes = typeof r.bytes === "string" ? Buffer.byteLength(r.bytes) : r.bytes.length;
   return {
     input,
-    ok: true,
+    ok: !hasErrors(r.diagnostics),
     format,
     output: resolvePath(targetPath),
     bytes,

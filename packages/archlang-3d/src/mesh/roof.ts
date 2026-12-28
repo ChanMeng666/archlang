@@ -568,6 +568,27 @@ export class RoofCuts {
     return s && t && this.charge(cornersOf(p) * cornersOf(q)) ? trianglesOverlap(s, t) : undefined;
   }
 
+  /** Roof windows are convex quadrilaterals. Test their separating axes
+   * directly: a long seam can have a substantial spurious area. Each corner
+   * rounds by at most 0.5 µm per coordinate, so the gap along (nx, ny) can
+   * shrink by at most |nx| + |ny|. Axis-aligned contacts are exact. */
+  lightsOverlap(p: Polygon, q: Polygon): boolean {
+    const [a, b] = [this.bounds(p), this.bounds(q)];
+    if (!a || !b || !this.charge(1)) return false;
+    if (a.x0 >= b.x1 || a.x1 <= b.x0 || a.y0 >= b.y1 || a.y1 <= b.y0) return false;
+    if (!this.charge(2 * p.outer.length * q.outer.length)) return false;
+    // roofLight orders both rings counterclockwise in plan coordinates.
+    const separated = (s: Pt[], t: Pt[]) =>
+      s.some(([x, y], i) => {
+        const [u, v] = s[(i + 1) % s.length]!;
+        const nx = y - v;
+        const ny = u - x;
+        const rounding = nx && ny ? Math.abs(nx) + Math.abs(ny) : 0;
+        return t.every(([tx, ty]) => nx * (tx - x) + ny * (ty - y) <= rounding);
+      });
+    return !separated(p.outer, q.outer) && !separated(q.outer, p.outer);
+  }
+
   /** Broad phase after shared() has already paid for both boxes. */
   touches(p: Polygon, q: Polygon, seam: number): boolean {
     const a = this.boxes.get(p);

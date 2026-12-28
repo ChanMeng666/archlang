@@ -55,6 +55,8 @@ import { type WallFaces, wallFaces } from "./wall-faces.js";
 export interface WalledCourts {
   /** Is there one at all? */
   any: boolean;
+  /** A counted limit prevented a complete reading of access through the courts. */
+  omitted?: "budget";
   /**
    * The key of the shut court `p` stands in. As `egress` names a courtyard: the `outdoor` surface the first
    * connector into it opens onto, when no other court is named so, else `@<that connector>`. A court no
@@ -67,6 +69,8 @@ export interface WalledCourts {
 }
 
 const NONE: WalledCourts = { any: false, at: () => undefined, along: () => [] };
+
+const UNREAD: WalledCourts = { ...NONE, omitted: "budget" };
 
 /** The most work (curves looked at, and pairs of curves, times what one look at each side of a piece reads) spent on one
  *  building's reading of which region holds which room's floor, and of what lies under it, counted before any of it is
@@ -338,18 +342,18 @@ function floorsIn(ir: ResolvedPlan, wf: WallFaces, budget: Budget): Floors | nul
 }
 
 /** The regions of `wf`, of those `asked`, that lie over a room's floor or a walled-in region of a storey below, off the
- *  bodies of its walls; all, past the cap. */
+ *  bodies of its walls; null past a cap, when the caller must assume all. */
 function overStoreyBelow(
   wf: WallFaces,
   asked: readonly number[],
   below: readonly ResolvedPlan[],
   budget: Budget,
-): readonly number[] {
+): readonly number[] | null {
   if (below.length === 0 || asked.length === 0) return [];
   const over = new Set<number>();
   for (const ir of below) {
     const read = facesOf(ir);
-    if (read && "refused" in read) return asked;
+    if (read && "refused" in read) return null;
     const walls: WallFaces | null = read;
     const rooms = roomsOf(ir);
     const { size, region } = lazyRegions(rooms);
@@ -387,7 +391,7 @@ function overStoreyBelow(
       }
     }
     const got = charged(asks(), budget)?.map(hasArea);
-    if (!got) return asked;
+    if (!got) return null;
     got.forEach((yes, i) => {
       if (yes) over.add(asked[i]!);
     });
@@ -400,7 +404,7 @@ function overStoreyBelow(
 interface StoreyRead {
   floors: Floors | null;
   bare: readonly number[];
-  over: readonly number[];
+  over: readonly number[] | null;
   /** Did the cap pay for reading which rooms the storey's doors lead to, should a court ask? */
   reach: boolean;
 }
@@ -447,7 +451,8 @@ function readStorey({ storeys, budget }: Building, i: number): StoreyRead | unde
   const bare = floors ? floors.roomsIn.flatMap((q, k) => (q.size === 0 ? [k] : [])) : [];
   const over = overStoreyBelow(wf, bare, storeys.slice(0, i), budget);
   // Charged here, in the storeys' order, wherever a court may ask, so that no answer depends on who asked first.
-  const may = floors !== null && over.length < bare.length && (floors.open.size > 0 || storeys.length > 1);
+  const may =
+    floors !== null && over !== null && over.length < bare.length && (floors.open.size > 0 || storeys.length > 1);
   return { floors, bare, over, reach: may && payReach(ir, wf, storeys.slice(0, i), budget) };
 }
 
@@ -481,16 +486,20 @@ function payReach(ir: ResolvedPlan, wf: WallFaces, below: readonly ResolvedPlan[
 }
 
 /** Does storey `i` have a room people may walk into where no door is drawn, or is that not known? */
-function liesOpen(b: Building, i: number): boolean {
+function liesOpen(b: Building, i: number): boolean | "unread" {
   if (roomsOf(b.storeys[i]!).length === 0) return false;
   readTo(b, b.storeys.length - 1);
   const read = b.reads[i];
-  if (read) return (read.floors?.open.size ?? 1) > 0;
+  if (read) return read.floors ? read.floors.open.size > 0 : "unread";
   for (let j = b.late.length; j <= i; j++) {
     const wf = b.reads[j] ? null : regionsOf(b.storeys[j]!);
     b.late.push(wf && floorsIn(b.storeys[j]!, wf, b.budget));
   }
-  return (b.late[i]?.open.size ?? 1) > 0;
+  const floors = b.late[i];
+  if (floors) return floors.open.size > 0;
+  // With no enclosed faces a room is open. With faces but no floor reading we only assume it is.
+  const wf = facesOf(b.storeys[i]!);
+  return wf && ("refused" in wf || wf.faces.length > 0) ? "unread" : true;
 }
 
 /** Union-find over `n` items. */
@@ -517,7 +526,12 @@ export function walledCourts(
   const building = buildingOf(ir);
   const storey = building.storeys.indexOf(ir);
   const read = readTo(building, storey);
-  if (!read?.floors || read.bare.length === 0) return NONE;
+  if (!read) {
+    const faces = facesOf(ir);
+    return faces && "refused" in faces ? UNREAD : NONE;
+  }
+  if (!read.floors || read.over === null) return UNREAD;
+  if (read.bare.length === 0) return NONE;
   const { bare, over } = read;
   const { wf, roomsIn, open, outdoor, links } = read.floors;
   // The regions, and one more for the outside.
@@ -578,7 +592,16 @@ export function walledCourts(
   for (const l of links)
     chain([...l.bare.filter((k): k is number => k !== undefined && k >= 0), ...l.rooms.map((q) => OUTSIDE + q)]);
   const loose = new Set([...open].map((q) => linked.find(OUTSIDE + q)));
-  if (climbs.size > 0 && building.storeys.some((_, i) => i !== storey && liesOpen(building, i)))
+  let climbUnread = false;
+  if (
+    climbs.size > 0 &&
+    building.storeys.some((_, i) => {
+      if (i === storey) return false;
+      const open = liesOpen(building, i);
+      climbUnread = open === "unread";
+      return open;
+    })
+  )
     for (const q of climbs) loose.add(linked.find(OUTSIDE + q));
   const shut = (region: number): boolean => find(region) !== find(OUTSIDE);
   /**
@@ -643,7 +666,8 @@ export function walledCourts(
     });
     for (const k of doubtful) if (byGate(k) || missed.has(linked.find(k))) join(k, OUTSIDE);
   }
-  if (!wf.faces.some((_, k) => shut(k))) return NONE;
+  const incomplete = doubtful.length > 0 && (!read.reach || climbUnread);
+  if (!wf.faces.some((_, k) => shut(k))) return incomplete ? UNREAD : NONE;
 
   /** Per shut court a connector opens into, in connector order: the surface there, and that connector. */
   const first = new Map<number, { surface: string | undefined; via: string }>();
@@ -667,6 +691,7 @@ export function walledCourts(
   const known = new Map<string, ReturnType<WalledCourts["along"]>>();
   return {
     any: true,
+    ...(incomplete ? { omitted: "budget" } : {}),
     at: (p) => keyOf(regionAt(p)),
     along: (a, b) => {
       const name = `${a.x},${a.y},${b.x},${b.y}`;

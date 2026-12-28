@@ -31,7 +31,7 @@ export { chunkOptions, clearCompileCache, memoised, unspoken } from "./compile-d
  * playground's compiler chunk serves `compileDrawing`, which it wraps, so that chunk does not carry the
  * card's renderer and the catalogue's fix column, and the playground's embed, the one caller that
  * shows the card, draws it with `renderErrorSvg`, which a broken plan loads (`playground/src/embed.ts`).
- * `site`, when given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038):
+ * `site`, when given, measures the plan's site keeps and terrain (`siteKeepReader`, `src/keep-site.ts`; ADR 0038):
  * the playground hands it in once it has loaded it. Without it a site keep is read by nothing: its
  * row says `not-loaded`, and written `hard` it is reported as not checked, never as holding.
  * It shares `compile()`'s memo: its key always reads `onError` as unset, the key under which

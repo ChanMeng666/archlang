@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- `Roof.walls` keeps the ordered supports of `roof overhang … wall (wn,we,ws,ww)`. A listed flat roof uses the same height and warnings as a `roof polygon` with the same outline. A wing can meet the main roof along any listed wall.
+
+## [0.19.0] - 2026-12-27
+
 ### Changed
 
 - `WalkFloor.outdoorFaces()` reuses its first clipping result. The optional `outdoorOmission()` returns the bounds of all candidate dry tops in µm when the locator could not draw them all.
@@ -9,6 +15,7 @@
   and a wall meeting just one face can leave room for the jamb lining. Scene3D openings
   may carry `jambForm` (parallel or radial) and `hostCircle` (the centre and radius for
   a radial opening crossing arcs).
+  The schema of 0.18.0 refuses these two fields.
 
 ### Fixed
 
@@ -16,10 +23,20 @@
   they contain just a hidden roof, including when the number is out of range.
   Both commands still count levels with visible nodes from the lowest, even with `view --roof`.
   The combined GLB keeps those roofs.
-
-### Added
-
-- `Roof.walls` keeps the ordered supports of `roof overhang … wall (wn,we,ws,ww)`. A listed flat roof uses the same height and warnings as a `roof polygon` with the same outline. A wing can meet the main roof along any listed wall.
+- GLB export tries up to 18 local origins if rounding to single precision would flatten or reverse a face.
+  All nodes except furniture share one origin across storeys so adjoining walls, windows and roofs stay together.
+  If all candidates lose faces, export keeps the one with the fewest losses. Each affected node records
+  `extras.archlang.float32LostFaces`. The `V-GLTF-02` result in `build --json` and `check --json`
+  reports their sum in `facts.float32LostFaces`. `build` warns with `W3D_GLB_PRECISION` and the number of faces.
+  With `--strict` it exits 2 with `E3D_STRICT` and writes nothing. Large integer storey numbers use decimal digits in node names.
+- A void flush with a nonrectangular slab or finish leaves it in place and records the missed cut.
+  A crossing void is reported and contact from outside is ignored. Short window rails leave room for glass.
+  Overlapping roof windows keep the first opening, allowing for rounding along rotated seams.
+  Rectangular floors lift only above 100 mm² of overlap. Each warning gives the pair's height difference (RM9.644).
+- The house with a stair behind the walls and an angled picket fence in [#2545](https://github.com/ChanMeng666/archlang/issues/2545)
+  now draws from both east and west. Sections through the flight can also fit within the same drawing limit
+  by reusing the parts outside the stair's sweep. When a view still exceeds the limit, the message can
+  point to the largest contributors and suggest what to simplify. Where a hidden stair is left out, the false marks it left on slanted fences go too. Thanks to @SunboX for reporting #2545.
 
 ## [0.18.0] - 2026-12-27
 

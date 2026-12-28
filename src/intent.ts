@@ -23,6 +23,7 @@
  * returned as violations/diagnostics, never thrown.
  */
 
+import { closedGroundNote } from "../site-shared/closed-ground-note.js";
 import { resolvePlan, resolveAllUnmemoised } from "./resolve-full.js";
 import { diag as catalogDiag } from "./diag.js";
 import type { Diagnostic } from "./diagnostics.js";
@@ -969,9 +970,13 @@ function checkOne(
       const found =
         summary.access.hasEntrance && unreachable.length === 0 && upstairs.length === 0 && cutOff.length === 0;
       // Nothing was found cut off, but not everything was read: neither a pass nor a room to blame.
+      // A missing ground check keeps the graph's fallback edges. Unlike unread demolished
+      // walls it does not erase the room nodes. Qualify that result, including a pass.
+      const note = closedGroundNote(summary);
+      const suffix = note ? ` ${note}` : "";
       const unread = found ? unreadStoreys(summary) : [];
       if (unread.length > 0)
-        return { predicate: p, pass: false, detail: `reachable: ${unreadPhrase(unread)}`, unread: true };
+        return { predicate: p, pass: false, detail: `reachable: ${unreadPhrase(unread)}${suffix}`, unread: true };
       const pass = found;
       // Each cause that holds, in a fixed order; with no storey cut off this is exactly the
       // single-storey wording.
@@ -991,7 +996,7 @@ function checkOne(
       const detail = pass
         ? `reachable: all ${summary.access.rooms.length} room(s) reachable`
         : `reachable: ${causes.join("; ")}`;
-      return { predicate: p, pass, detail };
+      return { predicate: p, pass, detail: detail + suffix };
     }
   }
 }

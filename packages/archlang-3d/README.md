@@ -74,6 +74,15 @@ a part as `door:<id>:casing`) under a `level:L<n>` node, with its facts in `extr
 of the id is `%3A` and so on in the name, and as written in the facts. The shells are closed, and Khronos
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
 
+GLB positions use single precision. If rounding would flatten or reverse a face, the exporter tries
+local origins. All storeys, including their roofs, share one origin so common corners stay together.
+Each piece of furniture keeps its own origin. If every candidate loses faces, the exporter keeps the
+placement with the fewest losses. Each affected node stores its count of flattened or reversed
+faces in `extras.archlang.float32LostFaces`. The `V-GLTF-02` result in `build --json` and
+`check --json` gives the total in `facts.float32LostFaces` when positive. `build` reports that total
+on stderr as `W3D_GLB_PRECISION` and includes the warning in JSON diagnostics. With `--strict` it
+exits 2 with `E3D_STRICT` before writing the GLB.
+
 For `build` and `view`, count levels with visible nodes from the lowest, starting at 1.
 A level with a hidden roof and nothing else gets no number, even with `view --roof`.
 The roof stays in the combined GLB. With a numeric `--storey`, both commands name such
@@ -85,9 +94,10 @@ use `--storey all` for the whole building. A number outside the range exits 3 wi
 Without `-o` the file is `plan.storey-1.glb`, beside the whole building's `plan.glb`. A stair is
 in the storey it climbs from, and a roof in the storey that declares it. The `--json` report names
 the storey under `view` and gives counts and bounds for the exported nodes: walls, floors, doors, windows, furniture,
-columns, stairs, ground surfaces the plan writes (`outdoor`, not the bare ground of a terrain) and fences, a railing among the fences. Input levels, warnings
-and assumptions still describe the whole build, so `--strict` also refuses for a warning on another
-storey. `-f scene3d` needs all storeys because a roof can extend from one storey into another.
+columns, stairs, ground surfaces the plan writes (`outdoor`, not the bare ground of a terrain) and fences, a railing among the fences. Input levels, scene and mesh warnings,
+and assumptions still describe the whole build, so `--strict` also refuses for those warnings on another
+storey. The GLB precision warning counts faces in the exported nodes. `-f scene3d` needs all storeys
+because a roof can extend from one storey into another.
 
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
 closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double
@@ -133,6 +143,11 @@ what stands there and draws none. A sheet that shows a plinth says so (`section-
 show it where the plan writes `ground <mm>`: they do not draw a `terrain`, and with a `terrain` alone they show
 level ground at the ground floor. Where the foot stands over the steps of a deck there is no plinth and no row: draw
 the stair's foot clear of the steps, or on the deck.
+
+A section or elevation can skip a stair fully hidden behind walls, slab edges or window glass.
+These drawings show glass as opaque. A cut through the stair still shows the steps. If the drawing
+exceeds its work limit, the message can suggest which parts to simplify. For example, a shorter
+picket fence can help when many pickets overlap in the view.
 
 Pitched roofs are drawn at an assumed thickness of 150 mm, taken upright, and the walls and posts under one go up
 to it; the sheet says so. Drawn with them are the boards that close a dormer's sides, the sloping edge of a floor

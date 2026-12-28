@@ -212,7 +212,7 @@ import {
 import { LEAF_MM } from "./door-leaf.js";
 import { type LiftSection, liftSections } from "./door-lift.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
-import { storeyTrim, type TrimInput } from "./openings.js";
+import { insideOf, OPENING_DETAIL, storeyTrim, type TrimInput } from "./openings.js";
 import { plinthValue, STAIR_PLINTH_RULE, stairPlinth } from "./stair-plinth.js";
 import { climbFrom, climbsFromLower, stopAbove } from "./stair-climb.js";
 import { slabOver } from "./stair-rail-slab.js";
@@ -296,6 +296,14 @@ const RAIL_CLEAR_UM = 500;
 export const GLASS_MM = 16;
 export const FRAME_WIDTH_MM = 40;
 export const FRAME_DEPTH_MM = 60;
+
+/** Leave at least 1 mm of visible pane, or a third of a sub-3 mm aperture.
+ * In a cut of just one or two µm only the jambs fit. */
+function railHeight(height: number): number {
+  const pane = Math.min(MM, Math.ceil(height / 3));
+  return Math.max(0, Math.min(FRAME_WIDTH_MM * MM, Math.floor((height - pane) / 2)));
+}
+
 /** A `glazed_sliding` door's frame member, face width (mm): the window frame's 40 (card SR0b). Its
  *  depth is the leaf's (`LEAF_MM`), so the frame sits in the lining's slot; ledgered
  *  `door-glazed-frame-default` with `GLASS_MM`'s pane. */
@@ -1150,7 +1158,7 @@ function openRoofs(
       const before = chimneys.lights.refused;
       if (lost)
         for (const w of windows) {
-          const first = standing.find((l) => (chimneys.lights.shared(l.opening, w.opening) ?? 0) > OVERLAP_MIN_UM2);
+          const first = standing.find((l) => chimneys.lights.lightsOverlap(l.opening, w.opening));
           const reason = first ? `overlaps roof window ${first.id}` : struck.get(w);
           if (reason) why.set(w, reason);
           else standing.push(w);
@@ -1634,7 +1642,7 @@ function levelNodes(
     }
     if (ok.length === 0) return;
     const made: MeshNode = {
-      key: `L${lv.level}/${kind}:${nameOf(id)}${part ? `:${part}` : ""}`,
+      key: `L${BigInt(lv.level)}/${kind}:${nameOf(id)}${part ? `:${part}` : ""}`,
       level: lv.level,
       kind,
       id,
@@ -3099,6 +3107,25 @@ function levelNodes(
     // A trim is built in its wall as written, and goes to the ground with the opening.
     const down = downOf(o);
     const head = Math.min(o.head, (hostTop(o) ?? Infinity) - down);
+    // A projecting sill or board above the lower rail would cover the glass.
+    // Keep the cut as an obstacle for neighbours, but plan no trim that cannot fit.
+    if (o.kind === "window") {
+      const t = host.thickness / MM;
+      const rail = railHeight(head - o.sill);
+      const side = rail < OPENING_DETAIL.sillThickness(t) * MM ? insideOf(o, host.thickness, lv) : null;
+      const required = o.sill > 0 && side !== "both" ? OPENING_DETAIL.sillThickness(t) : OPENING_DETAIL.reveal(t);
+      if (side !== null && required * MM > rail) {
+        ledger.push({
+          kind: "window",
+          id: o.id,
+          field: `trim(L${lv.level})`,
+          value: "not enough height between sill and head",
+          provenance: "derived",
+          rule: "window-trim-omitted",
+        });
+        return [];
+      }
+    }
     const to = following.get(o.host);
     // The lining is inside the cut. Legs, bars and sill pieces each have their own footprint.
     const top = (hostTop(o) ?? builtTop(host)) - down;
@@ -3455,6 +3482,16 @@ function levelNodes(
       const z0 = e + o.sill;
       const z1 = e + head;
       const fw = FRAME_WIDTH_MM * MM;
+      const rail = railHeight(z1 - z0);
+      if (rail < fw)
+        ledger.push({
+          kind: "window",
+          id: o.id,
+          field: `rail_height_mm(L${lv.level})`,
+          value: rail / MM,
+          provenance: "derived",
+          rule: "window-rails-reduced",
+        });
       const fd = FRAME_DEPTH_MM * MM;
       const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm, o.hostCircle);
       if (sector) {
@@ -3474,8 +3511,7 @@ function levelNodes(
           [
             prism(band(fd, 0, f), z0, z1),
             prism(band(fd, 1 - f, 1), z0, z1),
-            prism(band(fd), z0, z0 + fw),
-            prism(band(fd), z1 - fw, z1),
+            ...(rail ? [prism(band(fd), z0, z0 + rail), prism(band(fd), z1 - rail, z1)] : []),
           ],
           extras,
           "frame",
@@ -3495,8 +3531,7 @@ function levelNodes(
         [
           fit(slab2d(j0, along(j0, j1, fw), fd), z0, z1),
           fit(slab2d(along(j1, j0, fw), j1, fd), z0, z1),
-          fit(slab2d(j0, j1, fd), z0, z0 + fw),
-          fit(slab2d(j0, j1, fd), z1 - fw, z1),
+          ...(rail ? [fit(slab2d(j0, j1, fd), z0, z0 + rail), fit(slab2d(j0, j1, fd), z1 - rail, z1)] : []),
         ],
         extras,
         "frame",
@@ -3945,7 +3980,7 @@ function levelNodes(
     /** The nodes of a window that is not built while another stands in its place (`openRoofs`). */
     const spare = (id: string, light: RoofLight): MeshNode[] =>
       (["frame", "glass"] as const).map((part) => ({
-        key: `L${lv.level}/roof:${id}:${part}`,
+        key: `L${BigInt(lv.level)}/roof:${id}:${part}`,
         level: lv.level,
         kind: "roof",
         id,
@@ -3964,8 +3999,7 @@ function levelNodes(
       if (!plane) continue;
       const light = roofLight(plane, w.footprint, e, FRAME_WIDTH_MM * MM, GLASS_MM * MM);
       // Two windows cannot stand in one place: the one the plan writes first is built.
-      const first =
-        light && lights.find((l) => (chimneys.lights.shared(l.opening, light.opening) ?? 0) > OVERLAP_MIN_UM2);
+      const first = light && lights.find((l) => chimneys.lights.lightsOverlap(l.opening, light.opening));
       if (light) sink?.drawn(light.drawn);
       if (!light) {
         unlit(w.id, "no glass between the frame's members");
@@ -4964,8 +4998,10 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
     return made;
   });
   if (land?.node) {
-    nodes.push(land.node);
-    sink?.node(land.node);
+    const { level, key } = land.node;
+    const terrain = { ...land.node, key: `L${BigInt(level)}${key.slice(key.indexOf("/"))}` };
+    nodes.push(terrain);
+    sink?.node(terrain);
   }
   if (chimneys.size) openRoofs(scene, nodes, chimneys, ledger, sink);
   nodes.sort(

@@ -128,6 +128,29 @@ describe("roof windows in the built roof", () => {
     }
   });
 
+  it("omits the later pane for any real corner overlap, in either order (RM9.644)", () => {
+    for (const d of [0, 0.001, 1, 10, 10.001]) {
+      for (const reverse of [false, true]) {
+        const windows = [
+          "roof_window id=a at (1000,1000) width 1000 length 1600",
+          `roof_window id=b at (${2000 - d},${1800 - d}) width 1000 length 1600`,
+        ];
+        if (reverse) windows.reverse();
+        const { mesh } = built(`plan "R" {
+          wall exterior thickness 200 { (1000,3000) (3000,3000) }
+          roof polygon (0,0) (4000,0) (4000,4000) (0,4000) rise up pitch 60 eaves 2800
+          ${windows.join("\n")}
+        }`);
+        const [first, later] = reverse ? ["b", "a"] : ["a", "b"];
+        for (const part of ["frame", "glass"])
+          expect(nodesOf(mesh, part).map((n) => n.id)).toEqual(d ? [first] : ["a", "b"]);
+        const roof = { ...mesh, nodes: mesh.nodes.filter((n) => !n.extras.element) };
+        expect(measureRoof(roof).area).toBeCloseTo(4000 ** 2 - 1000 * 800 * (d ? 1 : 2), 1);
+        expect(omitted(mesh)).toEqual(d ? [[later, { omitted: `overlaps roof window ${first}` }]] : []);
+      }
+    }
+  });
+
   it("hides with the roof, and says what is a default", () => {
     const { mesh } = built(fixture("gable"));
     const parts = mesh.nodes.filter((n) => n.extras.element === "roof_window");
@@ -323,6 +346,37 @@ describe("roof windows in the built roof", () => {
       expect(omitted(both).map(([id]) => id)).toEqual(["b", "northLight"]);
       expect(omitted(both)[0]?.[1]).toEqual(omitted(both)[1]?.[1]);
     }
+  });
+
+  it("separates a rotated shared edge from a 0.01 mm overlap", () => {
+    for (const [centre, length, overlap] of [
+      ["2860,4520", 1600, false],
+      // Centres differ by exactly 1000 mm along (0.8, 0.6). With unequal
+      // lengths the rounded seam endpoints project 0.6 µm into the neighbour.
+      ["2860,4520", 1400.003, false],
+      ["2859.992,4519.994", 1400.003, true],
+      ["2859.992,4519.994", 1600, true],
+    ] as const) {
+      const { mesh } = built(
+        more(fixture("rotated"), `roof_window id=b at (${centre}) width 1000 length ${length} roof roof_1\n`),
+      );
+      for (const part of ["frame", "glass"])
+        expect(nodesOf(mesh, part).map((n) => n.id)).toEqual(overlap ? ["light"] : ["b", "light"]);
+      expect(omitted(mesh)).toEqual(overlap ? [["b", { omitted: "overlaps roof window light" }]] : []);
+    }
+  });
+
+  it("applies the same 1 mm corner test when a chimney displaces the first window", () => {
+    const source = more(
+      fixture("gable"),
+      `roof_window id=b at (3500,1900) width 1000 length 1600 roof roof_1
+       roof_window id=c at (4499,2699) width 1000 length 1600 roof roof_1
+       ${stack(2600, 1900, 9000)}`,
+    );
+    const { mesh } = built(source);
+    expect(nodesOf(mesh, "glass").map((n) => n.id)).toEqual(["b", "southLight"]);
+    expect(omitted(mesh)).toContainEqual(["c", { omitted: "overlaps roof window b" }]);
+    expect(roofs(mesh)).toEqual(roofs(built(lessWindow(source, "northLight")).mesh));
   });
 
   it("leaves the roof whole and names every window where the cut is past its limit", () => {

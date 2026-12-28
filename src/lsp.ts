@@ -1137,14 +1137,26 @@ const spansTouch = (a: Span, b: Span): boolean => a.start <= b.end && a.end >= b
  * suggestion's edits (already in original-source byte coordinates) to
  * {@link TextEdit}s. `isPreferred` is set only when exactly one machine-applicable
  * action is produced, so the editor never auto-elevates an ambiguous choice.
+ * Editors can include trusted lint diagnostics for this exact source. Both sets
+ * then participate in the same range, file, and preferred-action decisions.
  */
-export function codeActions(source: string, range: Span): CodeAction[] {
+export function codeActions(source: string, range: Span, lintDiagnostics: readonly Diagnostic[] = []): CodeAction[] {
   const { diagnostics } = resolvePlan(source);
   // Build each action, remembering its applicability so a lone machine-applicable
   // one can be marked preferred afterward.
   const built: Array<{ action: CodeAction; machine: boolean }> = [];
-  for (const d of diagnostics) {
-    if (!d.span || !d.fixes?.length || !spansTouch(d.span, range)) continue;
+  function project(d: Diagnostic): void {
+    if (d.file !== undefined || !d.span || !d.fixes?.length || !spansTouch(d.span, range)) return;
+    // A partial set of alternatives could make an ambiguous choice look preferred.
+    if (
+      d.fixes.some(
+        (f) =>
+          f.file !== undefined ||
+          !f.edits.length ||
+          f.edits.some(({ span }) => !(span.start >= 0 && span.start <= span.end && span.end <= source.length)),
+      )
+    )
+      return;
     const dj = diagnosticToJson(source, d);
     // Present a diagnostic's mutually-exclusive alternatives in one canonical
     // order (identity on today's singleton arrays).
@@ -1161,6 +1173,8 @@ export function codeActions(source: string, range: Span): CodeAction[] {
       });
     }
   }
+  for (const d of diagnostics) project(d);
+  for (const d of lintDiagnostics) project(d);
   // A lone machine-applicable fix is the preferred action; otherwise none is, so
   // the editor never elevates an ambiguous/placeholder choice to a one-key apply.
   const machine = built.filter((b) => b.machine);

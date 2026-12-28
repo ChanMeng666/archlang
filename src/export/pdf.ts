@@ -69,7 +69,7 @@ import type { Diagnostic } from "../diagnostics.js";
 import { tintUnderPattern } from "../sheet-tables.js";
 import { isGroundSurfacePattern } from "./ground-pattern.js";
 import { hatchId, hatchPattern, type HatchSpec } from "../hatches.js";
-import { fmt2, fmt4 } from "../num-format.js";
+import { fmt2, fmt4, outOfRangeDiagnostic } from "../num-format.js";
 import { effDash, knockoutMasks } from "../backends/svg.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
 import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
@@ -527,6 +527,7 @@ export interface PdfOptions {
    * optional `@chanmeng666/archlang-font-cjk` package and it is absent, and
    * `W_GLYPH_UNSUPPORTED` for characters no embedded face can draw. Rendering still
    * succeeds either way; those characters come out as empty boxes.
+   * An unrepresentable page or scale reports E_OUT_OF_RANGE and returns zero bytes.
    */
   onDiagnostic?: (d: Diagnostic) => void;
   /**
@@ -700,8 +701,32 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
   }
 }
 
-/** Convert a {@link Scene} to a vector PDF (Uint8Array). Requires optional `pdfkit`. */
+/** Convert a {@link Scene} to a vector PDF. An out-of-range sheet returns an empty
+ *  Uint8Array and reports the reason through {@link PdfOptions.onDiagnostic}. */
 export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8Array> {
+  const { width: W, height: H } = scene;
+  // Page size + the plan→page mapping.
+  //
+  //  • No sheet (the historical path): 1 mm is treated as 1 pt, so the page is the
+  //    drawing's own padded extent, shrunk whole only where a side would pass the
+  //    longest page PDF readers open (`MAX_PAGE_PT`).
+  //  • With a sheet: the page is the TRUE paper size in PostScript points and user
+  //    space is scaled by (pt/mm ÷ denominator), so the drawing prints at exactly its
+  //    declared scale — a 1:200 A1 sheet measures 841 × 594 mm in the PDF. Stroke
+  //    widths and font sizes ride the CTM, so they land at their sheet-mm values.
+  // pdfkit writes only numbers strictly between -1e21 and 1e21. A finite
+  // millimetre page may exceed that in points, as may the transform itself.
+  const k = scene.sheet?.page ? PT_PER_MM / scene.sheet.denom : Math.min(1, MAX_PAGE_PT / Math.max(W, H));
+  if (!(Math.max(1, W, H) * k < 1e21)) {
+    opts.onDiagnostic?.(
+      outOfRangeDiagnostic(
+        "The paper scale puts the PDF page or its scale outside the PDF number range. Use a coarser scale.",
+        undefined,
+      ),
+    );
+    return new Uint8Array();
+  }
+
   const host = opts.host;
   let PDFDocument: any = host?.PDFDocument;
   if (!host) {
@@ -731,19 +756,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   const page = scene.sheet?.page;
   const vbX = page ? page.x : b.minX - m.left;
   const vbY = page ? page.y : b.minY - m.top;
-  const W = scene.width;
-  const H = scene.height;
 
-  // Page size + the plan→page mapping.
-  //
-  //  • No sheet (the historical path): 1 mm is treated as 1 pt, so the page is the
-  //    drawing's own padded extent, shrunk whole only where a side would pass the
-  //    longest page PDF readers open (`MAX_PAGE_PT`).
-  //  • With a sheet: the page is the TRUE paper size in PostScript points and user
-  //    space is scaled by (pt/mm ÷ denominator), so the drawing prints at exactly its
-  //    declared scale — a 1:200 A1 sheet measures 841 × 594 mm in the PDF. Stroke
-  //    widths and font sizes ride the CTM, so they land at their sheet-mm values.
-  const k = page && scene.sheet ? PT_PER_MM / scene.sheet.denom : Math.min(1, MAX_PAGE_PT / Math.max(W, H));
   // `info.CreationDate` is the ONLY variable input pdfkit has (see the header): it
   // defaults to `new Date()` and the trailer `/ID` is an MD5 over the info dict, so
   // pinning it to the sentinel epoch makes the whole file a pure function of the Scene.

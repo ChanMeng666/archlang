@@ -75,6 +75,37 @@ suite("a compile job without the reader of the site keeps", () => {
     expect(after.size - before.size).toBe(1);
   });
 
+  it("draws a provisional survey on a failed load, then checks it on the next request", async () => {
+    const src =
+      'plan "地形" { site { terrain # survey\n { tri (0,0,0) (1000,0,0) (2000,0,0) } }\n' +
+      "  wall exterior thickness 100 { (0,0) (1000,0) }\n}";
+    expect(siteKeepsUrlFor(PLAN(""))).toBeUndefined();
+    expect(siteKeepsNow()).toBeUndefined();
+    expect(
+      runCompileJob(req('plan "terrain" { room at (0,0) size 3000x3000 label "" }')).terrainUnchecked,
+    ).toBeUndefined();
+    const original = (globalThis as { Worker?: unknown }).Worker;
+    (globalThis as { Worker?: unknown }).Worker = undefined;
+    try {
+      let offline = true;
+      const client = createCompileClient(undefined, {
+        siteKeepsFor: (source) => (offline ? Promise.reject(new Error("offline")) : siteKeepsUrlFor(source)),
+      });
+      const preview = await client.run(req(src));
+      expect(preview?.svg).toContain("<svg");
+      expect(preview?.errors).toEqual([]);
+      expect(preview?.terrainUnchecked).toBe(true);
+      offline = false;
+      const checked = await client.run(req(src, { seq: 2 }));
+      expect(checked?.terrainUnchecked).toBeUndefined();
+      expect(checked?.diagnostics.map((d) => d.code)).toEqual(["E_TERRAIN_DEGENERATE"]);
+      expect(checked?.diagnostics).toEqual(core.compile(src).diagnostics);
+      expect(siteKeepsUrlFor(src.replace("terrain", "ground 0terrain"))).toBe(SITE_KEEPS_URL);
+    } finally {
+      (globalThis as { Worker?: unknown }).Worker = original;
+    }
+  });
+
   it("with the reader loaded, the job's facts are describe()'s", async () => {
     // The page's own load: the chunk publishes the reader when it runs.
     await siteKeepsUrlFor(PLAN("keep site coverage max 40% hard"));

@@ -14,6 +14,8 @@
  * chunk, which needs a document, and the worker would import that chunk and fail
  * (e2e/preview3d.spec.ts, "startup chunks"). What the view path needs is in site-keeps-page.ts.
  */
+import type { PlanNode } from "archlang";
+
 export type SiteKeepReader = typeof import("./site-keeps-core.js").siteKeepReader;
 
 /**
@@ -39,6 +41,10 @@ export const soon = <T>(load: Promise<T>, ms = SITE_KEEPS_WAIT_MS): Promise<T | 
     };
     load.then(done, () => done());
   });
+
+/** Only a parsed survey needs a warning when the site chunk failed or timed out. */
+export const terrainUnchecked = (ast: PlanNode | null | undefined, reader: SiteKeepReader | undefined): boolean =>
+  !reader && !!(ast?.site ?? ast?.siteWithoutStreet)?.terrain;
 
 /** The reader, if its chunk has run here; undefined until then. */
 export const siteKeepsNow = (): SiteKeepReader | undefined => {

@@ -131,7 +131,7 @@ const PAGE_META = [
   [
     "/examples",
     "Examples: live floor plans",
-    "Every plan in the ArchLang repository, live and editable in the browser: houses, large public buildings, and the drawings that each prove one language feature.",
+    "Edit example plans from the ArchLang repository in your browser. Try houses, large public buildings and drawings that show one language feature at a time.",
   ],
   [
     "/agents",

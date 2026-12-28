@@ -110,6 +110,7 @@ import {
   evaluateSiteKeeps,
   isSiteKeep,
   memoisedBySiteKeeps,
+  terrainReader,
   type SiteKeepReader,
   type KeepResult,
   unreadKeeps,
@@ -120,7 +121,6 @@ import {
   indexedRooms,
   storeyRooms,
   type WallScan,
-  wallScan,
   type StackedStorey,
   violationOf,
 } from "./keep.js";
@@ -155,7 +155,6 @@ import {
   stepsGroundOfIr,
   lowerLandingsOfIr,
   instanceBodiesOfIr,
-  type InstancePlace,
   instancePlacesOfIr,
   isPluginElement,
   lotLineOffIr,
@@ -217,16 +216,8 @@ import {
   settleOnLine,
 } from "./ir/groups.js";
 import { siteBlock } from "./site-block.js";
-import {
-  checkTerrain,
-  datumLowestStorey,
-  interiorWalls,
-  terrainMissesPlan,
-  type WallGround,
-  wallGrounds,
-} from "./terrain.js";
+import { datumLowestStorey } from "./terrain-diagnostics.js";
 import { landingsOnClimb } from "./elements/door-landing.js";
-import { stepsFoot } from "./elements/outdoor-steps.js";
 import { lowerLandings } from "./lower-landings.js";
 import { pushAll, spliceAll } from "./many.js";
 
@@ -326,7 +317,7 @@ export function clearResolveCache(): void {
  * cannot be allowed to pick a finer scale for the smaller floor).
  */
 interface ResolveExtras {
-  /** The reader of a single-storey plan's site keeps ({@link resolveAllWith}); a storey has none. */
+  /** The reader of the site keeps and of each storey's terrain ({@link resolveAllWith}). */
   siteReader?: SiteKeepReader;
   /**
    * What measures every other keep (`KEEP_MEASURES`, `src/keep-measure.ts`; RM9.627), handed in as the
@@ -487,13 +478,14 @@ const unmeasuredKey = (keeps: KeepMeasures | undefined): string => (keeps ? "" :
  *
  * Its diagnostics are the resolver's own: it cannot see the caller's parse or import errors, so
  * `W_TERRAIN_MISSES_PLAN` is withheld only for a resolve error. A caller holding parse errors
- * (`compile()`, `resolvePlan()`) drops it itself, by `withoutTerrainMissOnError` (`src/terrain.ts`).
+ * (`compile()`, `resolvePlan()`) drops it itself, by `withoutTerrainMissOnError` (`src/terrain-diagnostics.ts`).
  *
- * `site` is the reader of the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038),
+ * `site` reads the plan's site keeps and terrain (`siteKeepReader`, `src/keep-site.ts`; ADR 0038),
  * handed in so that a build entry which never names it does not carry it. Every entry of the
  * package passes it (`resolveAll`, `src/resolve-full.ts`); with `undefined` a site keep is read by
  * nothing and its row says so (`evaluateSiteKeeps`, `src/keep.ts`). It is part of the memo's key only
- * for a plan whose site keeps were read (`memoisedBySiteKeeps`): any other plan has one resolution, the same object.
+ * for a plan whose site keeps or terrain were read (`memoisedBySiteKeeps`). Without it the playground
+ * draws a provisional preview and flags any unchecked terrain.
  *
  * `keeps` is `KEEP_MEASURES` (`src/keep-measure.ts`), what measures every other keep, handed in for the same
  * reason: with none, each keep's row says it was not measured, and the memo's key says so too.
@@ -804,6 +796,7 @@ export function resolveLevelsImpl(
       ...keepsBeforeOf(keeps),
       ...(rootStacked.length > 0 ? { keepAuthored: true } : {}),
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
+      ...(site ? { siteReader: site } : {}),
       ...(i === 0 && siteBlock(ast)?.terrain ? { terrain: true } : {}),
       ...(i > 0 && terrainSound ? { terrainSound: true } : {}),
       ...wallsBelowOf(under),
@@ -954,7 +947,7 @@ export function resolveLevelsImpl(
     // BW15.3: a terrain that no storey's wall stands on, reported once for the building, and not
     // when the building already has an error (its knock-on; see `resolveBody`). A parse or import
     // error, which the resolver cannot see, withholds it where the stages meet
-    // (`withoutTerrainMissOnError`, `src/terrain.ts`).
+    // (`withoutTerrainMissOnError`, `src/terrain-diagnostics.ts`).
     const terrain = siteBlock(ast)?.terrain;
     const erred = (ds: readonly Diagnostic[]): boolean => ds.some((d) => d.severity === "error");
     const clean = !erred(shared) && !levels.some((l) => erred(l.diagnostics)) && !erred(planKeeps) && !erred(planWide);
@@ -964,13 +957,13 @@ export function resolveLevelsImpl(
     const misses =
       terrain &&
       clean &&
-      terrainMissesPlan(
+      site?.terrainMissesPlan(
         terrain.span,
         levels.map((l) => groundOfIr.get(l.ir)),
       );
     if (misses) planWide.push(misses);
     // RM9.125: a terrain, an absolute datum or (with outside steps, RM9.432) a ground measured from a basement's floor, because no `datum
-    // level` names another storey (`datumLowestStorey`, `src/terrain.ts`).
+    // level` names another storey (`datumLowestStorey`, `src/terrain-diagnostics.ts`).
     const lowest = datumLowestStorey(
       siteBlock(ast),
       levels.map((l) => l.level),
@@ -1383,6 +1376,7 @@ function resolveBody(
   // up holding every `zone` the plan declares — and every `place`d instance, which is
   // implicitly one — in first-declaration order.
   const zoneFrame = rootZoneFrame();
+  const placements = new Map<string, Frame>();
   const executedWhiles = new Set<string>();
   const budget: ElementBudget = { count: 0, capped: false };
   const errorValue = { skipped: false };
@@ -1398,7 +1392,8 @@ function resolveBody(
     0,
     {
       snap,
-      seenInstances: new Set<string>(),
+      placements,
+      grouped: new WeakSet(),
       executedWhiles,
       roofCalls: new Set(),
       budget,
@@ -1431,13 +1426,10 @@ function resolveBody(
    * AF7: where a conflict notes an element of instance `path` (dotted, from this plan's root): the
    * `place` statement that made the instance, or, when that one is in a module, the nearest
    * enclosing `place` that is in the compiled source (AF1's same-file rule), never `stop`'s or
-   * above it (the group a pass resolves, whose `place` its diagnostics already carry). Only a plan
-   * that raised a conflict reads it; the prefix map is built at the first read.
+   * above it (the group a pass resolves, whose `place` its diagnostics already carry).
    */
-  let frameOfPrefix: Map<string, Frame> | undefined;
   const placeOfInstance = (path: string, stop?: Frame): { span: Span; instance: string } | undefined => {
-    frameOfPrefix ??= new Map(groups.flatMap((g) => (g.frame ? [[g.frame.prefix, g.frame] as const] : [])));
-    for (let f = frameOfPrefix.get(path); f !== undefined && f !== stop; f = f.parent) {
+    for (let f = placements.get(path); f !== undefined && f !== stop; f = f.parent) {
       if (f.span && f.file === undefined) return { span: f.span, instance: f.prefix };
     }
     return undefined;
@@ -1472,7 +1464,6 @@ function resolveBody(
   //    elements, so a component cannot reference anything outside itself (ADR 0016 §3).
   const walls: RWall[] = [];
   const rooms2: RRoom[] = [];
-  const instances: RInstance[] = [];
   /** Entries a `place` could not carry into plan coordinates — excluded from `elements`. */
   const dropped = new Set<Entry>();
   let activeEnv: Env = new Map();
@@ -1529,7 +1520,7 @@ function resolveBody(
   const evalNum = markNativeEvaluator((e: Expr): number => {
     const before = refusalHits;
     const causes = rootCauses.size;
-    const v = evalExpr(e, activeEnv, evalDiag);
+    const v = evalExpr(e, activeEnv, evalDiag, 0, "num");
     // error value: E_TYPE, E_NON_FINITE, passed on
     if (isBad(v) || v.t !== "num" || !Number.isFinite(v.v)) countPoison(before, rootCauses.size > causes);
     // The proven dimension of what `e` just made, for the slot that reads it (`ctx.dimOf`). An
@@ -2316,7 +2307,7 @@ function resolveBody(
 
   // 3(i). The instance groups, DEEPEST FIRST, so every descendant of a group has resolved
   //      before the group does. Each group's effects are held in `placed` and committed
-  //      below in the original group order, so the plan-wide wall/room arrays, `instances`
+  //      below in the original group order, so the plan-wide wall/room arrays, instance bodies
   //      and the diagnostic order are exactly what one pass in that order produces.
   const placed = new Map<ResolveGroup, PlacedGroup>();
   /** The ids of the instances' refused pairwise walls, as the root names them (`west.p`). */
@@ -2432,26 +2423,27 @@ function resolveBody(
 
   // 3(ii). Commit the instance groups in the original order, then resolve the root plan
   //        against the plan-wide arrays, which by then carry every instance.
+  // A wrapper can draw only through a child, or draw its own first element later.
+  // Expansion charges for the additional rows. The frames already carry
+  // the source locations used by provenance.
+  const instances: RInstance[] = [];
+  for (const [name, frame] of placements) {
+    instances.push({
+      name,
+      component: frame.component,
+      at: { x: frame.tx, y: frame.ty },
+      rotate: frame.rotate,
+      ...(frame.mirror ? { mirror: frame.mirror } : {}),
+    });
+  }
   const instanceBodies = new Map<string, InstanceBody>();
-  const instancePlaces = new Map<string, InstancePlace>();
   for (const grp of groups) {
     const done = placed.get(grp);
     if (!done) continue;
     for (const d of done.diagnostics) diagnostics.push(d);
-    instancePlaces.set(grp.frame!.prefix, {
-      ...(grp.frame!.span ? { span: grp.frame!.span } : {}),
-      ...(grp.frame!.file !== undefined ? { file: grp.frame!.file } : {}),
-    });
     instanceBodies.set(grp.frame!.prefix, {
       local: grp.entries.flatMap((e, i) => (dropped.has(e) ? [] : [done.local[i]!])),
       imported: grp.entries.some((e) => e.file !== undefined),
-    });
-    instances.push({
-      name: grp.frame!.prefix,
-      component: grp.frame!.component,
-      at: { x: grp.frame!.tx, y: grp.frame!.ty },
-      rotate: grp.frame!.rotate,
-      ...(grp.frame!.mirror ? { mirror: grp.frame!.mirror } : {}),
     });
     const derived: RWall[] = [];
     for (const t of done.carried) {
@@ -2914,47 +2906,11 @@ function resolveBody(
     }
   }
 
-  // 5c. The terrain (BW15.2): checked once per plan, under the step meter (`checkTerrain` charges
-  //     before it allocates, each report included), its reports in source order. It draws nothing
-  //     and sets nothing. The step site is put back after it, as around the overlap check above,
-  //     so a later crossing is reported where it was without the block.
+  // 5c–d. A survey draws nothing. The playground loads its checks with the site reader.
   const terrain = siteNode?.terrain;
-  let terrainSound = extras.terrainSound === true;
-  if (terrain && (extras.level === undefined || extras.terrain)) {
-    const siteBeforeTerrain = currentStepSite();
-    stepSite(terrain.span);
-    const found: Diagnostic[] = [];
-    checkTerrain(terrain, (d) => found.push(d));
-    for (const d of found.sort((a, b) => a.span!.start - b.span!.start)) diagnostics.push(d);
-    stepSite(siteBeforeTerrain?.span, siteBeforeTerrain?.file, siteBeforeTerrain?.frame);
-    terrainSound = found.length === 0;
-  }
-  // 5d. The walls' ground (BW15.3, design § 3.3): each wall's height of ground at its points, the
-  //     highest along it, read off a terrain the checks passed (one with a refused point is not whole,
-  //     and is read by nothing), on the drawn pass only, charged as `wallGrounds` documents. Every
-  //     wall as drawn, a demolished one included, as `describe().heights.walls[]` lists them. Nothing
-  //     is drawn and nothing else reads them. A single storey reports a terrain no wall stands on
-  //     here; a building does once every storey has resolved (`resolveLevelsImpl`).
-  let grounds: Map<RWall, WallGround> | undefined;
-  let stepsGrounds: Map<ROutdoor, WallGround> | undefined;
-  if (terrain && !terrain.refused && !extras.probe && terrainSound) {
-    const siteBeforeGround = currentStepSite();
-    stepSite(terrain.span);
-    grounds = wallGrounds(terrain, walls);
-    // RM9.125: a wall with a room on both faces stands inside the building, where the terrain (the
-    // ground outside) holds no earth against it: its row keeps only that reason. Every wall is read
-    // first, so `W_TERRAIN_MISSES_PLAN` still asks whether ANY wall point lies on the terrain.
-    const rooms = elements.filter((e): e is RRoom => e.kind === "room");
-    for (const w of interiorWalls(walls, rooms))
-      grounds.set(w, { omitted: "interior", touches: grounds.get(w)!.touches });
-    // The foot of a surface's `steps`, read as a wall along it would be, at the same charge.
-    const feet = elements.flatMap((o) => {
-      const points = o.kind === "outdoor" ? stepsFoot(o as ROutdoor) : undefined;
-      return points ? [{ o: o as ROutdoor, points, closed: false }] : [];
-    });
-    if (feet.length > 0) stepsGrounds = new Map([...wallGrounds(terrain, feet)].map(([f, g]) => [f.o, g]));
-    stepSite(siteBeforeGround?.span, siteBeforeGround?.file, siteBeforeGround?.frame);
-  }
+  const reader = terrain && terrainReader(extras.siteReader);
+  const { grounds, stepsGrounds } =
+    terrain && reader ? reader.readTerrain(terrain, extras, walls, elements, diagnostics) : {};
 
   // 5e. The surfaces another flight of steps ends on, on the drawn pass, for the height facts (RM9.432).
   const landings = extras.probe ? undefined : lowerLandings(elements, ast.grid);
@@ -3001,9 +2957,9 @@ function resolveBody(
   // A single storey's terrain that no wall stands on (BW15.3), once the storey has resolved: not on a
   // storey that already has an error, which may have dropped or misplaced the walls it would judge,
   // so the warning would be that error's knock-on (as `axesMeasured` does for the sheet). A parse or
-  // import error withholds it where the stages meet (`withoutTerrainMissOnError`, `src/terrain.ts`).
+  // import error withholds it where the stages meet (`withoutTerrainMissOnError`, `src/terrain-diagnostics.ts`).
   if (grounds && terrain && extras.level === undefined && !diagnostics.some((d) => d.severity === "error")) {
-    const misses = terrainMissesPlan(terrain.span, [grounds]);
+    const misses = reader?.terrainMissesPlan(terrain.span, [grounds]);
     if (misses) diagnostics.push(misses);
   }
 
@@ -3091,7 +3047,7 @@ function resolveBody(
   if (stepsGrounds) stepsGroundOfIr.set(ir, stepsGrounds);
   if (landings && landings.size > 0) lowerLandingsOfIr.set(ir, landings);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);
-  if (instancePlaces.size > 0) instancePlacesOfIr.set(ir, instancePlaces);
+  if (placements.size > 0) instancePlacesOfIr.set(ir, placements);
   // Only on a storey the AF3 sweep dropped something from, so every other IR is the one it was.
   if (poisoned.size > 0 || quietIds.length > 0) {
     droppedForErrorValueOfIr.set(ir, [...[...poisoned].map((e) => e.id), ...quietIds]);
@@ -3127,7 +3083,7 @@ function resolveBody(
     let walls: WallScan | undefined;
     const common = {
       snap,
-      scan: () => (walls ??= wallScan(ir)),
+      scan: (read: (plan: ResolvedPlan) => WallScan) => (walls ??= read(ir)),
       ...(extras.level ? { level: extras.level.level } : {}),
       ...((extras.storeyCount ?? 1) > 1 && extras.level ? { namingLevel: extras.level.level } : {}),
       diag: (d: Diagnostic, rec: KeepRecord) => {

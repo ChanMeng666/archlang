@@ -15,6 +15,78 @@ function run(args: string[]): Promise<{ status: number | null; stdout: string; s
 }
 
 describe("CLI — batch", () => {
+  it.each([false, true])("writes error cards without passing a broken batch (mixed: %s)", async (mixed) => {
+    const cwd = mkdtempSync(join(tmpdir(), "arch-batch-"));
+    writeFileSync(join(cwd, "bad.arch"), "?");
+    writeFileSync(join(cwd, "ok.arch"), 'plan "P" { room at (0,0) size 4000x3000 }');
+    const files = mixed ? ["ok.arch", "bad.arch"] : ["bad.arch"];
+    const r = await runArch(["batch", ...files, "--error-svg", "--json"], { cwd });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toBe("");
+    const reply = JSON.parse(r.stdout);
+    expect(reply).toMatchObject({ ok: false, error_kind: "source" });
+    expect(reply.results).toHaveLength(files.length);
+    const card = readFileSync(join(cwd, "bad.svg"));
+    expect(card.toString()).toContain("E_PARSE");
+    expect(reply.results.at(-1)).toMatchObject({
+      input: "bad.arch",
+      ok: false,
+      error_kind: "source",
+      bytes: card.length,
+      diagnostics: expect.arrayContaining([expect.objectContaining({ code: "E_PARSE", severity: "error" })]),
+    });
+    if (mixed) {
+      expect(reply.results[0]).toMatchObject({ input: "ok.arch", ok: true });
+      expect(reply.results[0]).not.toHaveProperty("error_kind");
+      expect(readFileSync(join(cwd, "ok.svg"), "utf8")).toMatch(/^<svg /);
+    }
+
+    const human = await runArch(["batch", ...files, "--error-svg"], { cwd });
+    expect(human.status).toBe(2);
+    expect(human.stderr).toBe(`✗ bad.arch: compilation failed; wrote error card → ${join(cwd, "bad.svg")}\n`);
+    expect(human.stdout).not.toContain("bad.arch");
+    expect(human.stdout.includes("✓ ok.arch")).toBe(mixed);
+    expect(await runArch(["batch", ...files, "--error-svg", "-q"], { cwd })).toEqual({
+      status: 2,
+      stdout: "",
+      stderr: "",
+    });
+  });
+
+  it("does not announce an error card when its write fails", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "arch-batch-"));
+    writeFileSync(join(cwd, "bad.arch"), "?");
+    writeFileSync(join(cwd, "taken"), "file");
+    const r = await runArch(["batch", "bad.arch", "--error-svg", "-o", "taken"], { cwd });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("cannot create the output directory");
+    expect(r.stderr).not.toContain("wrote error card");
+  });
+
+  it.each(["png", "pdf"])("reports each %s glyph loss once, on the requested channel", async (format) => {
+    const cwd = mkdtempSync(join(tmpdir(), "arch-batch-"));
+    for (const file of ["a.arch", "b.arch"]) {
+      writeFileSync(join(cwd, file), 'plan "P" { paper A4 room at (0,0) size 4000x3000 label "🦉" }');
+    }
+    const args = ["batch", "a.arch", "b.arch", "-f", format, "-w", "160"];
+    const r = await runArch(args, { cwd });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/^✓ a\.arch/);
+    expect(r.stdout).not.toContain("warning");
+    expect(r.stderr.match(/warning\[W_GLYPH_UNSUPPORTED\]/g)).toHaveLength(2);
+    expect(r.stderr).toContain("a.arch: warning[W_GLYPH_UNSUPPORTED]");
+    expect(r.stderr).toContain("b.arch: warning[W_GLYPH_UNSUPPORTED]");
+    expect(r.stderr).toContain("U+1F989");
+    expect(await runArch([...args, "-q"], { cwd })).toEqual({ status: 0, stdout: "", stderr: "" });
+    const json = await runArch([...args, "--json"], { cwd });
+    expect(json.status).toBe(0);
+    expect(json.stderr).toBe("");
+    expect(JSON.parse(json.stdout).results).toMatchObject(
+      ["a.arch", "b.arch"].map((input) => ({ input, ok: true, diagnostics: [{ code: "W_GLYPH_UNSUPPORTED" }] })),
+    );
+  });
+
   it("-o creates a directory that does not exist, however deep", async () => {
     const root = mkdtempSync(join(tmpdir(), "arch-batch-"));
     const dir = join(root, "not", "yet", "here");

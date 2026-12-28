@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ERROR_CATALOG } from "../src/index.js";
+import { nodeIo } from "../src/cli/io.js";
+import { runCli } from "../src/cli/run.js";
 import { runArch } from "./helpers/cli.js";
 
 function run(args: string[], input?: string): Promise<{ status: number | null; stdout: string; stderr: string }> {
@@ -12,6 +14,45 @@ function run(args: string[], input?: string): Promise<{ status: number | null; s
 }
 
 describe("CLI — preview (PNG you can look at)", () => {
+  it("rejects --ascii --json -o - before dispatch and keeps JSON without -o", async () => {
+    const input = 'plan "P" { room at (0,0) size 4000x3000 }';
+    const args = ["preview", "-", "--ascii", "--json"];
+    const bad = await run([...args, "-o", "-"], input);
+    expect(bad.status).toBe(3);
+    expect(bad.stdout).toBe("");
+    expect(bad.stderr).toContain("usage: archlang preview ");
+    const ok = await run(args, input);
+    expect(ok.status).toBe(0);
+    expect(ok.stderr).toBe("");
+    expect(JSON.parse(ok.stdout).ascii.length).toBeGreaterThan(0);
+  });
+
+  it.each([false, true])("streams a clean PNG and warns on stderr (review: %s)", async (review) => {
+    const input = 'plan "P" { paper A4 room at (0,0) size 4000x3000 label "🦉" }';
+    const args = ["preview", "-", "-w", "320", "-o", "-", ...(review ? ["--review"] : [])];
+    for (const quiet of [false, true]) {
+      // Capture bytes before the test helper's UTF-8 decoding replaces the signature's 0x89.
+      const out: Buffer[] = [];
+      const err: Buffer[] = [];
+      const status = await runCli([...args, ...(quiet ? ["--quiet"] : [])], {
+        ...nodeIo(),
+        readStdin: () => Buffer.from(input),
+        stdout: { write: (s) => out.push(typeof s === "string" ? Buffer.from(s, "utf8") : Buffer.from(s)) },
+        stderr: { write: (s) => err.push(typeof s === "string" ? Buffer.from(s, "utf8") : Buffer.from(s)) },
+      });
+      expect(status).toBe(0);
+      const bytes = Buffer.concat(out);
+      expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+      expect(bytes.subarray(-8).toString("hex")).toBe("49454e44ae426082");
+      const warning = Buffer.concat(err).toString();
+      if (quiet) expect(warning).toBe("");
+      else {
+        expect(warning.match(/warning\[W_GLYPH_UNSUPPORTED\]/g)).toHaveLength(1);
+        expect(warning).toContain("U+1F989");
+      }
+    }
+  });
+
   it("renders a PNG at the default scale, exit 0", async () => {
     const dir = mkdtempSync(join(tmpdir(), "arch-preview-"));
     const out = join(dir, "studio.png");

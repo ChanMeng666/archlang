@@ -45,10 +45,10 @@ import {
   FORM_WORDS,
   KEEP_LAYOUT_NOTE,
   keepGradeOf,
-  clearSpan,
   type StackedStorey,
   type KeepAt,
 } from "./keep.js";
+import { clearSpan, wallScan } from "./keep-clear.js";
 
 /** A centre line in half-lattice units: twice its value, on the lattice, so it is never rounded. */
 const halfOfCentre = (v: number): number => lattice(2 * v);
@@ -120,7 +120,7 @@ export interface KeepStoreyCtx {
    *  coordinates, where the walls that cut it may be the plan's or another instance's. */
   instance?: { frame: Frame; storey(): StoreyRooms };
   /** The walls a clear span is cut by: the whole storey's, scanned once. */
-  scan(): WallScan;
+  scan(read: typeof wallScan): WallScan;
   snap(v: number): number;
   /** Whether `id` is an element id the author wrote (never an auto id). */
   authored(id: string): boolean;
@@ -749,7 +749,7 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
         r = measureOffset(ix, ctx, node, rec.mm!, text);
         break;
       case "min-clear":
-        r = measureMinClear(ix, ctx, node, rec.mm!, text, ctx.scan);
+        r = measureMinClear(ix, ctx, node, rec.mm!, text);
         break;
       case "stacked":
         // Never reaches a storey: refused at expansion everywhere but the root.
@@ -1004,7 +1004,6 @@ function measureMinClear(
   node: Extract<KeepNode, { form: "min-clear" }>,
   mm: number,
   text: string,
-  scan: () => WallScan,
 ): Measured | Refusal {
   const ref = node.room;
   if (ref.t !== "el" || ref.segment !== undefined) {
@@ -1033,7 +1032,7 @@ function measureMinClear(
   }
   const { across, down, clear, skipped, reasons, why } = clearSpan(
     ctx.instance ? (roomInPlan(ctx.instance, ref.id) ?? r) : r,
-    scan(),
+    ctx.scan(wallScan),
   );
   // The room was read on the page; a copy turned a quarter has its own x running down it.
   const [alongX, alongY] = ctx.instance && ctx.instance.frame.a === 0 ? [down, across] : [across, down];
