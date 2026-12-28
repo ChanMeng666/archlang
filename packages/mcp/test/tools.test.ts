@@ -576,13 +576,9 @@ const NIB_TWO_WAYS = `plan "nib-two-ways" {
 }
 `;
 
-/**
- * The ROLLBACK fixture, for `unsafe: true`. The first chair stands on a seat the table draws, and the fix deletes
- * it. The other chair's automatic id then moves from `chair_3` to `chair_2`, so `facing chair_3` names nothing
- * and the plan goes from 0 errors to 1, which is exactly the `errAfter > errBefore` guard the handler exists to
- * enforce. The off-wall door's own fix is sound, and is rolled back with it.
- */
-const ROLLBACK = `plan "Roll" {
+/** With the original regression input the door fix is safe, but deleting the first chair
+ * would invalidate `facing chair_3`. Even unsafe mode should never propose that deletion. */
+const NUMBERED_CHAIRS = `plan "Roll" {
   wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
   room id=a at (0,0) size 6000x4000 label "Living" uses living
   door id=d1 at (2000,4700) width 900
@@ -590,6 +586,18 @@ const ROLLBACK = `plan "Roll" {
   furniture chair at (4275,1050) size 450x450
   furniture chair at (975,600) size 450x450
   furniture tv_unit at (600,2600) size 1200x400 facing chair_3
+}
+`;
+
+/** Swapping the bed to its catalogue footprint moves its right edge from x=2500 to
+ * x=2000, left of the TV's centre at x=2250. The unsafe pass must roll back both
+ * that swap and the off-wall door's otherwise safe move. */
+const ROLLBACK = `plan "Roll" {
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=a at (0,0) size 6000x4000 label "Living" uses living
+  door id=d1 at (2000,4700) width 900
+  furniture id=b bed at (500,600) size 2000x1500
+  furniture tv_unit at (1650,3000) size 1200x400 facing b
 }
 `;
 
@@ -720,6 +728,23 @@ describe("fix tool (bounded fixpoint)", () => {
     }
   }, 30000);
 
+  it("keeps a later facing target while fixing the door, even with unsafe enabled", async () => {
+    const client = await connect();
+    const out = await call(client, "fix", { source: NUMBERED_CHAIRS, unsafe: true });
+    expect(out).toMatchObject({
+      ok: true,
+      passes: 1,
+      applied: [{ code: "W_DOOR_OFF_WALL", applicability: "machine-applicable" }],
+    });
+    expect(out.source).toContain("furniture chair at (4275,1050)");
+    expect(out.source).toContain("facing chair_3");
+    const fixed = await call(client, "compile", { source: out.source });
+    expect(fixed.ok).toBe(true);
+    expect(codes(fixed)).not.toContain("W_DOOR_OFF_WALL");
+    const broken = NUMBERED_CHAIRS.replace("  furniture chair at (4275,1050) size 450x450\n", "");
+    expect(codes(await call(client, "compile", { source: broken }))).toContain("E_FACING_TARGET");
+  });
+
   it("(iv) rolls back a pass that would RAISE the error count", async () => {
     const client = await connect();
     // Precondition: the plan has fixes and zero errors…
@@ -729,7 +754,7 @@ describe("fix tool (bounded fixpoint)", () => {
     expect(diags.some((d) => d.code === "W_DOOR_OFF_WALL")).toBe(true);
     expect(diags.every((d) => d.severity !== "error")).toBe(true);
 
-    // The door alone is safe. Only the unsafe pass also deletes the seat.
+    // The door alone is safe. Only the unsafe pass also swaps the bed dimensions.
     const safe = await call(client, "fix", { source: ROLLBACK });
     expect(safe).toMatchObject({
       ok: true,
@@ -738,7 +763,7 @@ describe("fix tool (bounded fixpoint)", () => {
     });
     expect(codes(await call(client, "compile", { source: safe.source }))).not.toContain("W_DOOR_OFF_WALL");
 
-    // Adding the deletion would introduce an error, so the guard reverts the whole pass.
+    // Adding the size swap would introduce an error, so the guard reverts the whole pass.
     const out = await call(client, "fix", { source: ROLLBACK, unsafe: true });
     expect(out.passes).toBe(0);
     expect(out.applied).toEqual([]);
@@ -746,10 +771,10 @@ describe("fix tool (bounded fixpoint)", () => {
     expect(out.ok).toBe(true); // the UNCHANGED source is still error-free
 
     // Proof the guard is what saved us: applying that same fix by hand errors.
-    const wouldBe = ROLLBACK.replace("  furniture chair at (4275,1050) size 450x450\n", "");
+    const wouldBe = ROLLBACK.replace("2000x1500", "1500x2000");
     const broken = await call(client, "compile", { source: wouldBe });
     expect(broken.ok).toBe(false);
-    expect(codes(broken)).toContain("E_FACING_TARGET");
+    expect(codes(broken)).toContain("E_FACING_MISS");
   });
 
   it("(iv b) offers no move onto a wall name that would match two walls (RM9.637)", async () => {
@@ -860,6 +885,23 @@ describe("compile tool", () => {
     expect(payload(result)).toMatchObject({ ok: false, error_kind: "source" });
     expect(codes(payload(result))).toEqual(["W_GLYPH_UNSUPPORTED"]);
   });
+  it("strict keeps the compiler's warning once per unhosted door and the independent lint findings", async () => {
+    const client = await connect();
+    const source = `plan "Door" {
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000 label "Living" uses living
+  door id=d at (3000,4000) width 900 wall nosuch
+}`;
+    const code = "W_DOOR_OFF_WALL";
+    const plain = await call(client, "compile", { source });
+    expect(codes(plain)).toEqual([code]);
+    expect(codes(await call(client, "lint", { source }))).toContain(code);
+    const strict = await call(client, "compile", { source, strict: true });
+    expect(strict).toMatchObject({ ok: false, error_kind: "source" });
+    expect(codes(strict)).toContain("W_NO_ENTRANCE");
+    expect((strict.diagnostics as { code: string }[]).filter((d) => d.code === code)).toEqual(plain.diagnostics);
+  });
+
   it("strict refuses new output on compile and lint warnings, while clean output is identical", async () => {
     const client = await connect();
     for (const [source, code] of [

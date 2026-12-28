@@ -47,6 +47,8 @@ and `lint()`.
 - **`lint()` returns `[]` for a plan that does not resolve.** It checked nothing, so that empty
   list is not a pass. The host does not run the check on a revision that cannot be drawn, and
   records `check.ran: false`, `diagnostics: null`, never `[]`.
+- **A door without a host wall can appear in both reports.** The host keeps both reports intact.
+  Its list of what to handle takes `W_DOOR_OFF_WALL` from the compiler so each door appears once.
 - **An empty plan draws.** `plan "x" {}` compiles with `W_EMPTY_PLAN` and `lint()` returns `[]`.
   The compile warning stays in the list of what to handle; the check's empty list does not erase
   it. An empty file cannot be drawn (`E_PARSE`), and it keeps its `W_EMPTY_PLAN` too.

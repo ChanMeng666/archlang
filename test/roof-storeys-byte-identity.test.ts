@@ -226,7 +226,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // roof status (was 6600d7fe): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 6600d7fe
   // AF12b (was e7179989, now 4a412f48): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   ["inline:malformed-after-ceiling", "4a412f4873733a657980a55c2540476616141d356651f2666172136ca37bb5da"],
-  ["inline:placed-gable-turned", "6c5015c500c4b801c1426bc1b796618329941c0e9e7573effe8512a98ac0146a"],
+  ["inline:placed-gable-turned", "1c0367cca055ee0809dffc86fb3db4f30a96f1b8c7696e4230aaee0528a2fdb2"],
   ["inline:collar-edge-snap", "279d0bef3c0fff1ef0a561e5cff29f528c69fcecab6683fe40114ae8ff9e5186"],
   ["inline:attic-before", "bfd36afc58af85d4f182540a28ec674956000752ab619d069792c67a447c0a22"],
   ["inline:attic-flat-2000", "bfd36afc58af85d4f182540a28ec674956000752ab619d069792c67a447c0a22"],
@@ -275,7 +275,7 @@ const CLEAR_HEIGHT_ROWS: [string, string][] = CLEAR_HEIGHT.rows([
   // roof status (was f397ed28): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives f397ed28
   // AF12b (was 4b3d2561, now fe1d7079): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   ["inline:malformed-after-ceiling", "fe1d70797dde4913282cde5033f4d2d7c29b9f902960d4c21ec06ea4b13951ea"],
-  ["inline:placed-gable-turned", "ccee6c2519012f1dc9d6721a9717f9781770b6a31fa95be511ada337e1202c2b"],
+  ["inline:placed-gable-turned", "b8a03213438822627cd26ec6751632c4df980e36458037c67ef1ca174ac1ed1d"],
   ["inline:collar-edge-snap", "64e0cf0a06f47710add1dcc33dbc56dd469bfdefff8d4f3911cf8ee4ffede702"],
   ["inline:attic-before", "289376508fbb058bcae479f9dc85cb4b03457249f3810a46d0f299cc32bc1c41"],
   ["inline:attic-flat-2000", "2425329125fbfe2d4fe87e0e59cf7a0c3517a04f60fb6521988b351567ffd137"],

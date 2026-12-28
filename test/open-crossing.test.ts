@@ -93,7 +93,7 @@ const FOUR_OPEN_SEMANTIC = "43f40eeebe799810d044349d13f124db9bb886c24dacc07e1cc5
 // was 6680e7767ccf03d14e31beeafec0c9eb502f2234f71ca9b524acfbbfb6d109fa. RM1.4: snapping is now reported: the plan writes
 // `partition 120` under `grid 50` (drawn 100), so describe() carries two W_GRID_SNAPPED; with them removed the old digest returns.
 // Then bb3dce0d; RM1.4: the W_GRID_SNAPPED span points at the written value (`120`, not the whole statement).
-const PLACED_SEMANTIC = "a9d6f14e255ccec46ed45fc755e2eb14162bc0b58753efff99571f9ffcff465f"; // CV-F1 (was 90a48e9e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+const PLACED_SEMANTIC = "2e20a67cb26bfbf8c749ef05cb6f0e46b97233a7303c0b945c658c757edab7d4"; // CV-F1 (was 90a48e9e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
 
 /** Measured at `2649b9dd` (see the header), the first three at `dff02717`. */
 const UNMOVED_DIGESTS: [string, string][] = WHOLE.rows([
@@ -206,7 +206,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
 // was c8fb85b921a2bd06e974356a3e1b065b052d33ca53978a4035b1c4fee609001a. RM1.4: snapping is now reported, as for
 // PLACED_SEMANTIC above (two W_GRID_SNAPPED for `partition 120` under `grid 50`); with them removed the old digest returns.
 // Then 565dff9d; RM1.4: the W_GRID_SNAPPED span points at the written value.
-const THREE_PLACED_SEMANTIC = "aebfffeb0fbacbab685cc5180250ad4cbd70884b6a4882bd519dfc6d0fa48162"; // CV-F1 (was cf41d127): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+const THREE_PLACED_SEMANTIC = "ab6bdc207a742381851558f45fc32a1ff47131a5291cb5c892a255dc7e596261"; // CV-F1 (was cf41d127): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
 
 /** Measured at `2649b9dd` (see the header): every plan of `examples/` and `test/fixtures/`. */
 const CORPUS: [string, string][] = WHOLE.rows([

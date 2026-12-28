@@ -1587,6 +1587,7 @@ export const FIRST_SECS = 1.5;
 export function planTests({
   ROOT,
   changed,
+  added = undefined,
   mine = changed,
   files,
   related,
@@ -1657,6 +1658,9 @@ export function planTests({
     }
   };
   addExtras("alwaysGuards", always);
+  const ignore = "test/ignore-generators.test.ts";
+  if (added && files.includes(ignore) && !goneSet?.has(ignore))
+    addExtras("wakeRules", [{ file: ignore, why: `new path ${added} may match a generated-artifact pattern` }]);
   if (reserved.has(surface)) addExtras("wakeRules", [{ file: surface, why: `public surface reads ${surfaceInput}` }]);
   addExtras(
     "publishedSamples",

@@ -101,6 +101,21 @@ function honest(r: Rec): boolean {
   );
 }
 
+it("lists a missing host once while keeping the compiler and lint results intact", () => {
+  const src = valid.replace(
+    "on hall.bottom at center width 900 swing into hall",
+    "id=d at (1500,3000) width 900 wall nosuch",
+  );
+  const r = run(1, src);
+  const code = "W_DOOR_OFF_WALL";
+  expect(r.compile.diagnostics.map((d) => d.code)).toEqual([code]);
+  expect(r.check.diagnostics!.map((d) => d.code)).toContain(code);
+  expect(r.verdict.toHandle.map((d) => [d.stage, d.code])).toEqual([
+    ["compile", code],
+    ["lint", "W_NO_ENTRANCE"],
+  ]);
+});
+
 suite("one document, four revisions", () => {
   const records: Rec[] = [];
   const views = REVISIONS.map((f, i) => {

@@ -76,9 +76,10 @@ import {
   polarPoint,
 } from "./arc.js";
 import type { WallLike, WallSegment } from "../geometry.js";
-import { distPointToWallSegment, onWallReach, segBox, segmentsOfWall } from "../geometry.js";
+import { distPointToWallSegment, onWallReach, segBox, segmentLength, segmentsOfWall } from "../geometry.js";
 import type { GridBox } from "./grid-index.js";
 import { MITER_LIMIT } from "../scene.js";
+import { chargeDraw } from "../draw-meter.js";
 import type { Vec2 } from "./intersect.js";
 import {
   arcParamSigned,
@@ -109,6 +110,9 @@ export type Edge = { t: "line"; a: Point; b: Point } | { t: "arc"; arc: Arc };
  * legal single-edge loop, with `a === b`.
  */
 export type EdgeLoop = Edge[];
+
+/** What an opening removes; `straight` when it follows an arc's wall onto a straight run, whose faces are lines beside the jambs. */
+export type CutLoop = EdgeLoop & { straight?: true };
 
 /** The point an edge starts at. */
 export const edgeStart = (e: Edge): Point => (e.t === "line" ? e.a : e.arc.a);
@@ -1067,7 +1071,7 @@ export function openingCut(
   op: CutOpening,
   intern: PointInterner,
   breadth: number = w.thickness,
-): EdgeLoop | null {
+): CutLoop | null {
   return cutAt(w, op, intern, breadth, onWallReach(w.thickness));
 }
 
@@ -1077,7 +1081,7 @@ export const blockCut = (w: BandWall, block: CutOpening, intern: PointInterner):
   cutAt(w, block, intern, w.thickness, 0);
 
 /** The volume; on a straight host its centre is brought onto the wall's line from up to `reach` away. */
-function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: number, reach: number): EdgeLoop | null {
+function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: number, reach: number): CutLoop | null {
   const h = breadth / 2;
   if (!(h > 0) || !(op.width > 0)) return null;
   const segs = segmentsOfWall(asWallLike(w));
@@ -1108,17 +1112,17 @@ function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: numb
     // A point put on an oblique wall is off it by its own rounding, and moving that would change
     // bytes and nothing drawn. The rest moves: see `ON_LINE_MM`.
     const off = (op.at.x - host.a.x) * n.x + (op.at.y - host.a.y) * n.y;
-    const v0 = best <= reach && Math.abs(off) > ON_LINE_MM ? -off : 0;
-    const corner = (u: number, v: number): Point => ({
-      x: op.at.x + dir.x * u + n.x * (v0 + v),
-      y: op.at.y + dir.y * u + n.y * (v0 + v),
-    });
-    const pts = [corner(-hw, -h), corner(hw, -h), corner(hw, h), corner(-hw, h)];
-    return positive(
-      internLoop(
-        pts.map((p, i) => ({ t: "line", a: p, b: pts[(i + 1) % pts.length]! }) as Edge),
-        intern,
-      ),
+    const r = best <= reach && Math.abs(off) > ON_LINE_MM ? off : 0;
+    // A hole off the wall is no part of it, and follows no other segment of it.
+    const path = best <= reach ? segs : [host];
+    return cutThrough(
+      path,
+      host,
+      { center: op.at, r, dir: 1, thc: 0, half: hw, d: dir },
+      h,
+      w.thickness / 2,
+      hw,
+      intern,
     );
   }
 
@@ -1130,33 +1134,58 @@ function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: numb
   // The span every drawing of the opening reads too (`arcOpeningSpan`), so its jambs stand here.
   if (!jambsFit(arc, op.width, w.thickness, op.jambs)) return null;
   const span = arcOpeningSpan(arc, op.at, op.width);
-  const i = op.seg !== undefined && segs[op.seg] === host ? op.seg : segs.indexOf(host);
-  const offset = op.jambs === "parallel" ? hw : 0;
-  const [outer1, inner1] = pastEnd(segs, i, 1, span, h, w.thickness / 2, offset);
-  const [outer0, inner0] = pastEnd(segs, i, -1, span, h, w.thickness / 2, offset);
-  const out = cutFace(span, arc.r + h, 1, outer0, outer1);
-  const back = cutFace(span, arc.r - h, -1, inner1, inner0);
-  const jamb = (a: Edge[], b: Edge[]): Edge => ({ t: "line", a: edgeEnd(a[a.length - 1]!), b: edgeStart(b[0]!) });
-  return positive(internLoop([...out, jamb(out, back), ...back, jamb(back, out)], intern));
+  return cutThrough(segs, host, span, h, w.thickness / 2, op.jambs === "parallel" ? hw : 0, intern);
 }
 
-/** One face of a cut on a curve, from the opening's centre out to a jamb: `turn` radians round the host's
- *  own circle, then along the faces of the arcs after it. */
+/** The host a cut is measured from: a curve's span, or on a straight run (`d`, its unit direction) the
+ *  opening's centre, a `turn` being a length along the run and a radius a distance to the left of it. */
+type CutHost = Pick<ArcOpeningSpan, "center" | "r" | "dir" | "thc" | "half"> & { d?: Vec2 };
+
+/** The point `turn` ahead of the opening's centre on the host's face at `r`. */
+const onFace = ({ center, thc, d }: CutHost, turn: number, r: number): Point =>
+  d ? { x: center.x + d.x * turn + d.y * r, y: center.y + d.y * turn - d.x * r } : polarPoint(center, thc + turn, r);
+
+/** The volume from jamb to jamb between the wall's own faces. */
+function cutThrough(
+  segs: readonly WallSegment[],
+  host: WallSegment,
+  span: CutHost,
+  h: number,
+  hw: number,
+  offset: number,
+  intern: PointInterner,
+): CutLoop {
+  const i = segs.indexOf(host);
+  const [outer1, inner1] = pastEnd(segs, i, 1, span, h, hw, offset);
+  const [outer0, inner0] = pastEnd(segs, i, -1, span, h, hw, offset);
+  const out = cutFace(span, span.r + h, 1, outer0, outer1);
+  const back = cutFace(span, span.r - h, -1, inner1, inner0);
+  const jamb = (a: Edge[], b: Edge[]): Edge => ({ t: "line", a: edgeEnd(a[a.length - 1]!), b: edgeStart(b[0]!) });
+  const loop: CutLoop = positive(internLoop([...out, jamb(out, back), ...back, jamb(back, out)], intern));
+  if ([outer0, inner0, outer1, inner1].some((f) => f.bent)) loop.straight = true;
+  return loop;
+}
+
+/** One face of a cut, from the opening's centre out to a jamb: `turn` along the host's own face
+ *  (radians on a curve), then along the faces of the segments after it. */
 interface CutFace {
   turn: number;
   tail: Edge[];
+  /** The jamb stands on or past a straight run. */
+  bent?: boolean;
 }
 
 /** The face at radius `r` from the jamb `from` ends at to the one `to` does, with the run (`way` 1) or against it. */
-function cutFace(span: ArcOpeningSpan, r: number, way: 1 | -1, from: CutFace, to: CutFace): Edge[] {
+function cutFace(span: CutHost, r: number, way: 1 | -1, from: CutFace, to: CutFace): Edge[] {
   const { center, thc } = span;
   const dir = span.dir * way;
   const start = thc - dir * from.turn;
   const sweep = dir * (from.turn + to.turn);
-  const b = polarPoint(center, thc + dir * to.turn, r);
+  const a = onFace(span, -dir * from.turn, r);
+  const b = onFace(span, dir * to.turn, r);
   return [
     ...reverseLoop(from.tail),
-    { t: "arc", arc: { center, r, a: polarPoint(center, start, r), b, sweep, start } },
+    span.d ? { t: "line", a, b } : { t: "arc", arc: { center, r, a, b, sweep, start } },
     ...to.tail,
   ];
 }
@@ -1165,129 +1194,170 @@ function cutFace(span: ArcOpeningSpan, r: number, way: 1 | -1, from: CutFace, to
  *  that many wide openings on a wall of tiny arcs cost each a fixed amount. */
 const MAX_SEGMENTS_ACROSS = 32;
 
+/** Joinery work charged per segment of a mixed cut (`src/draw-meter.ts`). */
+const FOLLOW_WORK = 8;
+
 /**
  * The outer and the inner face of a cut from the opening's centre to its jamb ahead (`step` −1: behind).
  *
- * The jamb direction comes from the host. Where the opening runs past its arc's end onto an arc of
- * another circle, the cut follows the faces the wall has there, so none of the wall stays across the hole
- * (card RM9.628). It stays the host's own sector on a straight run, where the jamb's line does not cross both
- * faces of the arcs after the host (they turn away too sharply), and past {@link MAX_SEGMENTS_ACROSS}.
+ * The jamb direction comes from the host. Where the opening runs past its arc's end onto an arc of another
+ * circle (card RM9.628) or a straight run, or from a straight run onto an arc (card RM9.666a), the cut follows
+ * the faces the wall has there, so none of the wall stays across the hole. It stays the host's own where no
+ * curve meets the opening, at a corner of over 45°, where the jamb's line does not cross both faces of the
+ * segments after the host, and past {@link MAX_SEGMENTS_ACROSS}.
  */
 function pastEnd(
   segs: readonly WallSegment[],
   i: number,
   step: 1 | -1,
-  span: ArcOpeningSpan,
+  span: CutHost,
   h: number,
   hw: number,
   offset: number,
 ): readonly [CutFace, CutFace] {
-  const { center, thc } = span;
+  const { center, thc, d: straight } = span;
   const own = (r: number): CutFace => ({
-    turn: offset ? jambHalf(segs[i]!.arc!, 2 * offset, "parallel", r) : span.half,
+    turn: offset && !straight ? jambHalf(segs[i]!.arc!, 2 * offset, "parallel", r) : span.half,
     tail: [],
   });
   const fallback = [own(span.r + h), own(span.r - h)] as const;
   const half = fallback[1].turn;
   const dir = span.dir * step;
-  const arcs: Arc[] = [];
-  /** How far round the host's circle `p` is past the opening's centre, taken nearest to `about`. */
+  const run: WallSegment[] = [];
+  /** How far along the host `p` is past the opening's centre, on a curve taken nearest to `about`. */
   const past = (p: Point, about: number): number => {
+    if (straight) return dot2(sub2(p, center), straight) * dir;
     const d = (Math.atan2(p.y - center.y, p.x - center.x) - thc) * dir - about;
     return about + d - FULL_TURN * Math.round(d / FULL_TURN);
   };
   const n = segs.length;
   const ring = pointKey(segs[n - 1]!.b) === pointKey(segs[0]!.a);
-  const host = segs[i]!.arc!;
-  const end = past(step > 0 ? host.b : host.a, Math.abs(host.sweep) / 2);
-  // What is left of the opening past the host's end. The arcs it runs over are read, and the one after them.
-  let left = (half - end) * span.r;
-  if (left <= ON_LINE_MM) return fallback;
+  const host = segs[i]!;
+  const end = past(step > 0 ? host.b : host.a, host.arc ? Math.abs(host.arc.sweep) / 2 : 0);
+  /** Millimetres along the wall's line in one turn along the host. */
+  const mm = straight ? 1 : span.r;
+  // What is left of the opening past the host's end. The segments it runs over are read, and the one after them.
+  let left = (half - end) * mm;
+  // At the sharpest corner a cut follows (45°) the inner face stops `tan 22.5°` of half the thickness short of the
+  // joint, so a jamb that near to it has the next segment's wall in front of it already.
+  const near = hw * (Math.SQRT2 - 1);
+  if (left + near <= ON_LINE_MM) return fallback;
   // A thinner volume (the glass in the hole) goes the way the hole does, which the wall's own faces decide.
   if (h !== hw && pastEnd(segs, i, step, span, hw, hw, offset).every((f) => f.tail.length === 0)) return fallback;
-  let open = false; // does the wall end past the last arc read?
+  let open = false; // does the wall end past the last segment read?
+  let mixed = false; // has a straight run met a curve?
   for (let k = i, count = 0, more = true; more; k += step, count++) {
     if (count >= MAX_SEGMENTS_ACROSS) return fallback;
     if (ring) k = (k + n) % n;
     const s = segs[k];
     if (!s) open = true;
-    if (!s || (k === i && arcs.length > 0)) break;
-    if (!s.arc) {
-      if (pointKey(s.a) === pointKey(s.b)) continue; // the closing segment of a ring drawn back to its start
-      break;
-    }
-    const next = step > 0 ? s.arc : reverseArc(s.arc);
-    const prev = arcs.at(-1);
+    if (!s || (k === i && run.length > 0)) break;
+    if (!s.arc && pointKey(s.a) === pointKey(s.b)) continue; // the closing segment of a ring drawn back to its start
+    const next = step > 0 ? s : { ...s, a: s.b, b: s.a, arc: s.arc && reverseArc(s.arc) };
+    const prev = run.at(-1);
     if (prev) {
       // At a sharp corner the joint itself can replace a jamb in the reveal.
       // Keep the host cut where the transverse component dominates the forward one.
-      const a = arcTangentAt(prev, prev.b);
-      const b = arcTangentAt(next, next.a);
-      if (a.x * b.x + a.y * b.y < Math.SQRT1_2) return fallback;
+      const [u, v] = [travelAt(prev, prev.b), travelAt(next, next.a)];
+      const c = dot2(u, v);
+      const sharp = c < Math.SQRT1_2;
+      if (sharp && (mixed ? left > 0 : next.arc)) return fallback;
+      mixed ||= !sharp && !prev.arc !== !next.arc;
+      // A segment shorter than the corner takes off its inner face (`hw · tan(θ/2)`) is folded over by the band,
+      // where the joinery loses its place along the cut.
+      if (mixed && Math.min(segmentLength(prev), segmentLength(s)) * (1 + c) < hw * Math.abs(cross2(u, v)))
+        return fallback;
+      if (sharp) {
+        // The jamb stands before it: the last segment is cut square, as a wall is beside any corner.
+        open = mixed;
+        break;
+      }
+      if (run.length < 2 && left <= ON_LINE_MM && !mixed) return fallback;
+      more = left > (mixed ? -near : 0);
+      left -= segmentLength(s);
     }
-    arcs.push(next);
-    more = left > 0;
-    if (k !== i) left -= s.arc.r * Math.abs(s.arc.sweep);
+    run.push(next);
   }
+  if (mixed) chargeDraw(0, FOLLOW_WORK * run.length);
+  else if (straight) return fallback;
 
   const band: BandFaces = {};
-  const points = [arcs[0]!.a, ...arcs.map((a) => a.b)];
+  const points = [run[0]!.a, ...run.map((s) => s.b)];
+  const arcs = run.map((s) => s.arc);
   wallBand({ thickness: 2 * h, points, arcs, closed: false }, new PointInterner(), band, null);
   if (!band.plus?.length || !band.minus?.length) return fallback;
   // Parallel jambs translate the centre normal along the tangent. Radial ones rotate it.
-  const angle = offset ? thc : thc + dir * half;
-  const line = polarPoint({ x: 0, y: 0 }, angle, 1);
+  const line = straight
+    ? { x: straight.y, y: -straight.x }
+    : polarPoint({ x: 0, y: 0 }, offset ? thc : thc + dir * half, 1);
   const origin = { x: center.x - dir * offset * line.y, y: center.y + dir * offset * line.x };
-  let other = false; // does a jamb stand past an arc of another circle?
+  let other = false; // does a jamb stand past a joint with a straight run, or an arc of another circle?
   const follow = (faces: readonly Face[]): CutFace | null => {
-    let at = faceEnd(faces[0]!);
-    const turn = past(at, end);
-    const local = own((faces[0] as { arc: Arc }).arc.r);
-    if (turn >= local.turn) return local;
+    let last = faceEnd(faces[0]!);
+    const turn = past(last, end);
+    const local = own(straight ? 0 : (faces[0] as { arc: Arc }).arc.r);
+    // A jamb on the joint itself leaves nothing to follow.
+    if (turn >= local.turn - (mixed ? ON_LINE_MM / mm : 0)) return local;
     const tail: Edge[] = [];
+    let bent = !!straight; // is a straight run among the segments so far?
+    let joined = true;
     for (let k = 1; k < faces.length; k++) {
-      const { arc } = faces[k] as { arc: Arc };
-      other ||= Math.hypot(arc.center.x - center.x, arc.center.y - center.y) > ON_LINE_MM;
-      tail.push({ t: "line", a: at, b: arc.a });
-      let off = Math.abs(arc.sweep);
+      const f = faces[k]!;
+      const a = faceStart(f);
+      const arc = f.t === "arc" && f.arc;
+      const way = (f as { d: Vec2 }).d;
+      /** How squarely the wall runs through the jamb at `p`, 1 being straight through it. */
+      const ahead = (p: Point): number => dir * cross2(line, arc ? arcTangentAt(arc, p) : way);
+      bent ||= !arc;
+      other ||= straight ? !!arc : !arc || Math.hypot(arc.center.x - center.x, arc.center.y - center.y) > ON_LINE_MM;
+      joined &&= pointKey(last) === pointKey(a);
+      // Turned back, or a corner the band keeps both faces whole at: they cross there, and so would the cut.
+      if (bent && (ahead(a) <= 0 || !joined)) return null;
+      const at = faceEnd(f);
+      let off = arc ? Math.abs(arc.sweep) : dot2(sub2(at, a), way);
       let met: Point | undefined;
-      // Past the end of the wall its last arc is followed on round its circle, as the host's own is. Where the
-      // wall goes on, on a straight run, its faces are not on that circle.
-      if (open && k === faces.length - 1) off = Math.max(Math.PI, off);
-      for (const d of lineCircleParams(origin, line, arc.center, arc.r)) {
+      let away = 0; // how far across the host's line the jamb's own line meets this face
+      // Past the end of the wall its last segment is followed on, as the host's own is.
+      if (open && k === faces.length - 1) off = arc ? Math.max(Math.PI, off) : Infinity;
+      for (const d of arc
+        ? lineCircleParams(origin, line, arc.center, arc.r)
+        : [cross2(sub2(a, origin), way) / cross2(line, way)]) {
         // Take the first crossing in the direction of travel.
-        if (d <= 0) continue;
-        const p = polarPoint(origin, angle, d);
-        const o = arcAngleOffset(arc, p);
+        if (!straight && d <= 0) continue;
+        const p = along(origin, line, d);
+        const o = arc ? arcAngleOffset(arc, p) : dot2(sub2(p, a), way);
         // A crossing at the face's own start may read as a whole turn on.
-        const from = o > FULL_TURN - 1e-9 ? 0 : o;
-        if (from <= off) [off, met] = [from, p];
+        const from = arc && o > FULL_TURN - 1e-9 ? 0 : o;
+        if (from >= 0 && from <= off) [off, met, away] = [from, p, straight ? d : Math.hypot(d, offset)];
       }
-      if (met) {
-        // Never skip a distant first crossing and cut the far side of a tower.
-        if (Math.abs(Math.hypot(met.x - center.x, met.y - center.y) - span.r) > 3 * hw) {
-          // A tangent S can leave the host annulus well before reaching the
-          // jamb. Follow its near side while it still advances across the cut.
-          const prev = arcs[k - 1]!;
-          const next = arcs[k]!;
-          const a = arcTangentAt(prev, prev.b),
-            b = arcTangentAt(next, next.a);
-          const u = arcTangentAt(arc, met);
-          if (a.x * b.x + a.y * b.y < 1 - 1e-8 || dir * (line.x * u.y - line.y * u.x) <= 0) return null;
-        }
-        if (off > Math.PI / 2) return null;
-        tail.push({ t: "arc", arc: { ...arc, b: met, sweep: Math.sign(arc.sweep) * off } });
-        return { turn, tail };
+      if (arc && (met ? off : Math.abs(arc.sweep)) > Math.PI / 2) return null;
+      tail.push(
+        { t: "line", a: last, b: a },
+        arc
+          ? { t: "arc", arc: met ? { ...arc, b: met, sweep: Math.sign(arc.sweep) * off } : arc }
+          : { t: "line", a, b: met ?? at },
+      );
+      last = at;
+      if (!met) continue;
+      // Never skip a distant first crossing and cut the far side of a tower.
+      const far = Math.abs(away - span.r) > 3 * hw;
+      if (bent) {
+        // At a slant the jamb takes more of the wall than the opening's width: twice at 60°, and a radial one,
+        // which leans the other way as well, no further than 45°.
+        if (offset ? far && ahead(met) < 0.5 : ahead(met) < Math.SQRT1_2) return null;
+      } else if (far) {
+        // A tangent S can leave the host annulus well before reaching the
+        // jamb. Follow its near side while it still advances across the cut.
+        const [prev, next] = [run[k - 1]!, run[k]!];
+        if (dot2(travelAt(prev, prev.b), travelAt(next, next.a)) < 1 - 1e-8 || ahead(met) <= 0) return null;
       }
-      if (Math.abs(arc.sweep) > Math.PI / 2) return null;
-      tail.push({ t: "arc", arc });
-      at = arc.b;
+      return { turn, tail, bent };
     }
     return null;
   };
   const [plus, minus] = [follow(band.plus), follow(band.minus)];
   if (!plus || !minus || !other) return fallback;
-  return arcs[0]!.sweep < 0 ? [plus, minus] : [minus, plus];
+  return dir < 0 ? [plus, minus] : [minus, plus];
 }
 
 /**

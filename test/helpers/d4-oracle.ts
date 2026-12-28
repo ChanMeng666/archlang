@@ -1781,6 +1781,12 @@ function t0Normalise(summary: SceneSummary, lint: Observation["lint"], side: T0S
     delete r.component;
   }
   for (const d of s.doors) delete d.instance;
+  // Expect the wrapper's stamp on every formerly top-level window and opening.
+  // For a nested placement, unprefix already maps g.west back to west.
+  if (!side.unprefix) {
+    for (const w of s.windows) w.instance ??= INSTANCE;
+    for (const o of s.openings) o.instance ??= INSTANCE;
+  }
   for (const x of s.furniture) {
     delete x.instance;
     delete x.component;

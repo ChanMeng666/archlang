@@ -753,17 +753,26 @@ describe("the most a view may take", () => {
     }
   }, 30_000);
 
-  it("a row of 8 is drawn without them and says so, and is not refused", () => {
-    for (const look of ["top", "right"] as const) {
-      const d = draw(row(8), { kind: "elevation", side: look });
-      const { of } = roofed(row(8));
-      const v = elevation(look === "top" ? "down" : "left");
-      expect(viewLooks(of.solids, v, MAX_VIEW_LOOKS)).toBeGreaterThan(MAX_VIEW_LOOKS);
-      expect(english(d)[0]).toBe(TOO_MANY);
-      expect(english(d)[1]).toMatch(/^Not drawn: pitched roofs \(8\)\./);
-      expect(d.assumptions.filter((a) => a.rule === "section-roofs-over-limit")).toHaveLength(1);
-      expect(d.assumptions.map((a) => a.rule)).not.toContain("section-roof-buildup-default");
-    }
+  // Over the limit band by band, and within it near what changes (card RM9.687).
+  it("a row of 8 draws its roofs too", () => {
+    const { of } = roofed(row(8));
+    expect(viewLooks(of.solids, elevation("left"), MAX_VIEW_LOOKS)).toBeGreaterThan(MAX_VIEW_LOOKS);
+    const d = draw(row(8), { kind: "elevation", side: "right" });
+    expect(english(d)).not.toContain(TOO_MANY);
+    expect(d.assumptions.map((a) => a.rule)).toContain("section-roof-buildup-default");
+  }, 30_000);
+
+  it("a row of 20 seen along it is drawn without them and says so, and is not refused", () => {
+    const d = draw(row(20), { kind: "elevation", side: "right" });
+    const { of } = roofed(row(20));
+    for (const near of [false, true])
+      expect(viewLooks(of.solids, elevation("left"), MAX_VIEW_LOOKS, undefined, { near })).toBeGreaterThan(
+        MAX_VIEW_LOOKS,
+      );
+    expect(english(d)[0]).toBe(TOO_MANY);
+    expect(english(d)[1]).toMatch(/^Not drawn: pitched roofs \(20\)\./);
+    expect(d.assumptions.filter((a) => a.rule === "section-roofs-over-limit")).toHaveLength(1);
+    expect(d.assumptions.map((a) => a.rule)).not.toContain("section-roof-buildup-default");
   }, 30_000);
 
   it("the count is never below the work done, band by band", () => {

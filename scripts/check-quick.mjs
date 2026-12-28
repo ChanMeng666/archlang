@@ -39,7 +39,8 @@
  *      graph cannot reach it (five PRs went red that way on 2026-10-28). See `scanningGuards`.
  *      `--max` caps exactly that list: the branch's own changed test files, the directory-scanning
  *      guards and the import-distance tests, together and in that order. The five `ALWAYS_GUARDS`
- *      run for every change. The other extras run beyond `--max`, each group under its own budget:
+ *      run for every change. Adding a path also runs ignore-generators beyond the cap: a generated-file
+ *      wildcard can hide a new hand-written file anywhere. The other extras run beyond `--max`, each group under its own budget:
  *      scanners a changed `src/`, `scripts/`, `eval/`, `test/`, `packages/`, `.claude/`, `playground/` or `editors/` file wakes (`treeGuards`;
  *      up to 36 files, calibrated scanners first by charged cost, then the others in tree rank order.
  *      Scans under 1 recorded second cost a slot only. The paid prefix stops at 55 seconds), the tests named after a
@@ -489,11 +490,17 @@ const EXTRA_LABELS = {
 const snapshot = selectionInputs(ROOT, files);
 if (!flag("--no-tests")) {
   const related = nearestTestsOf(ROOT, changed, gone, snapshot);
+  // A rename can move an existing file under a generated-artifact wildcard. One new path wakes the whole guard.
+  const added =
+    gitPaths(ROOT, "diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", mergeBase, "--").find(
+      (f) => !f.startsWith(".claude/worktrees/"),
+    ) ?? untracked[0];
   // `planTests` (`scripts/gate-select.mjs`): the capped list (the branch's own changed test files, the
   // directory-scanning guards, the nearest tests), then the extras the import graph ranks too far away.
   const plan = planTests({
     ROOT,
     inputs: snapshot,
+    added,
     changed,
     mine,
     files,

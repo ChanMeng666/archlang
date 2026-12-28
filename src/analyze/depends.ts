@@ -71,7 +71,7 @@
 
 import { noteAnalysisSteps } from "../analysis-steps.js";
 import type { PlanNode, Statement, StripNode, StripRoomChild, WallsFromRoomsNode, WallsPairClause } from "../ast.js";
-import { hasStatementRow } from "../cursor.js";
+import { hasStatementRow, statementReads } from "../cursor-reads.js";
 import { statementBodies } from "../cursor-walk.js";
 import type { Span } from "../diagnostics.js";
 
@@ -91,8 +91,7 @@ import { isPluginElement } from "../ir/side-tables.js";
 import { clearInputOf } from "../room-clear.js";
 import { type ContactFact, contactIndex } from "./contacts.js";
 import type { KeepFact } from "./keep-facts.js";
-import { type Reads, readsOf, walkExprs } from "./statement-reads.js";
-export { statementReadIds } from "./statement-reads.js";
+import { type Reads, readsFrom, walkExprs } from "./statement-reads.js";
 
 /** One element's dependencies. */
 export interface DependsEntry {
@@ -264,7 +263,10 @@ export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[])
     clause: (span, file) => (span ? clauses.get(key(span, file)) : undefined),
     stripRoom: (span, file) => (span ? stripRooms.get(key(span, file)) : undefined),
     reads(s) {
-      if (!memo.has(s)) memo.set(s, readsOf(s, pluginOf(s.kind)));
+      if (!memo.has(s)) {
+        const plugin = pluginOf(s.kind);
+        memo.set(s, readsFrom(s, statementReads(s, plugin), plugin));
+      }
       return memo.get(s);
     },
     readable: (kind) => !pluginOf(kind) && hasStatementRow(kind),

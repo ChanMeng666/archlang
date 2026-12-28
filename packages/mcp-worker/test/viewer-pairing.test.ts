@@ -204,6 +204,25 @@ describe("pairing a result with its call", () => {
     expect(r.el("note").hidden).toBe(true);
   });
 
+  it("shows each unhosted door once by name alongside independent lint findings", async () => {
+    const source = `plan "Door" {
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000 label "Living" uses living
+  door id=d at (3000,4000) width 900 wall nosuch
+  door id=e at (1000,0) width 900 wall nosuch
+}`;
+    const r = rig();
+    r.page.input({ source });
+    await r.page.result(await compileCall({ source }));
+    expect(r.linted).toEqual([source]);
+    const findings = Array.from(r.el("findings-list").querySelectorAll("li"), (li) => li.textContent!);
+    expect(findings.filter((s) => s.startsWith("W_DOOR_OFF_WALL"))).toEqual([
+      expect.stringContaining('Door "d"'),
+      expect.stringContaining('Door "e"'),
+    ]);
+    expect(findings.some((s) => s.startsWith("W_NO_ENTRANCE"))).toBe(true);
+  });
+
   it("two results in reverse order: the later call's result stays, the late one changes nothing", async () => {
     // The host sends A's input, then B's, then B's result, then A's late one.
     const r = rig();

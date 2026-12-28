@@ -24,7 +24,8 @@ import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
 import { parse } from "./parser.js";
-import { exprChildren, statementReads } from "./cursor.js";
+import { exprChildren } from "./cursor.js";
+import { statementReads } from "./cursor-reads.js";
 import { eachStatement, nodeAt, statementBodies, statementExprs } from "./cursor-walk.js";
 import {
   type Binding,
@@ -114,6 +115,8 @@ export type CompletionKind = (typeof COMPLETION_KINDS)[number];
 export interface CompletionItem {
   label: string;
   kind: CompletionKind;
+  /** Literal replacement when accepting the label alone would leave a required argument missing. */
+  insertText?: string;
   detail?: string;
   doc?: string;
 }
@@ -383,6 +386,36 @@ function completionAnchor(tokens: Token[], offset: number): number {
     anchor = i;
   }
   return anchor;
+}
+
+/** The optional colour follows the id or label on its line. A string already after the
+ * word under the caret supplies the colour. Never insert a second clause or overwrite a label. */
+function zoneFillItem(source: string, tokens: Token[], anchor: number, offset: number): CompletionItem | undefined {
+  // At a closing quote the label is complete, unlike an identifier touching the caret.
+  const touching = tokens[anchor + 1];
+  if (touching?.type === "string" && touching.end === offset) anchor++;
+  const last = tokens[anchor];
+  const id = last?.type === "string" ? anchor - 1 : anchor;
+  if (!last || !isIdentTok(tokens[id - 1], "zone") || !isIdentTok(tokens[id])) return;
+  const before = tokens[id - 2];
+  // A room or variable named zone can precede another word. Only a statement can open a zone.
+  // Comments are trivia, so the token lines also cover a comment before the header.
+  if (before && before.line === tokens[id - 1]!.line && before.type !== "lcurly" && before.type !== "rcurly") return;
+  if (tokens[id]!.value.includes(".") || source.slice(last.end, offset).includes(sourceLineBreak(source))) return;
+  const next = tokens[anchor + 1];
+  const typing = next?.type === "ident" && inTok(next, offset);
+  if (!typing && next && next.start < offset) return;
+  const after = typing ? tokens[anchor + 2] : next;
+  if (isIdentTok(after, "fill") || after?.type === "equals" || after?.type === "lparen") return;
+  if (after?.type === "string" && !/^#[0-9a-f]{6}$/i.test(after.value)) return;
+  const clause = 'fill "#b9d9fa"';
+  return {
+    label: "fill",
+    kind: "keyword",
+    detail: clause,
+    doc: 'Quote # and six hex digits, as in `fill "#b9d9fa"`. Only the innermost written zone controls an `outdoor` surface. Wrap `place` in the zone to include its surfaces outside nested zones.',
+    insertText: (last.end === offset ? " " : "") + (after?.type === "string" ? "fill" : clause),
+  };
 }
 
 /** `1700 × 700 mm`, or null when the family has no conventional footprint. */
@@ -828,6 +861,7 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
  * `furniture … in ▸`, `against wall ▸`, …) it returns this file's ids and nothing else (see
  * {@link referenceItems}).
  *
+ * A zone header offers `fill` with a quoted colour after the id or label.
  * A schedule subject offers its optional modifier alongside the next statement. In a `furniture` category slot it
  * returns the fixture vocabulary and nothing else (see {@link closesFurniturePrefix}), and in a
  * block `stair` its two pieces, or inside a piece the words of an expression, and no statement
@@ -850,7 +884,7 @@ export function completion(
   const caret = offset;
   // `s1.` with nothing after its dot is still the word `s1.landing` begins.
   if (source[offset - 1] === "." && tokens.some((t) => t.type === "ident" && t.end === offset - 1)) offset--;
-  // Fixture and stair slots replace the general list. A schedule modifier is optional, so it adds one item.
+  // Zone, fixture and stair slots replace the general list. A schedule modifier is optional, so it adds one item.
   const anchor = completionAnchor(tokens, offset);
   if (onWord) {
     const token = tokens[anchor + 1];
@@ -860,6 +894,8 @@ export function completion(
   const place = text ? "clause" : completionPlace(tokens, offset);
   const isSchedule = (i: number) => isIdentTok(tokens[i], "schedule") && tokens[i - 1]?.type !== "equals";
   if (!text) {
+    const fill = zoneFillItem(source, tokens, anchor, offset);
+    if (fill) return [fill];
     if (isSchedule(anchor)) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
     if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
     if (place === "piece") return [...STAIR_PIECE_ITEMS];

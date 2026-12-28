@@ -122,7 +122,7 @@ const BASELINE: [string, string][] = [
   ["examples/museum-wing.arch", "9814ce2882c0391fdef4fb3afd89658d47095eff7c27dcc285383801fa7ece8e"],
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 1695 to 2500, for the index's columns (was d684dc60)
-  ["examples/museum-wings.arch", "ab8db1adfbc5bae3dcb4cf6c561da9cd28ce022cadbfe3e6a86fa93447722b40"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was e23a2a8d). RM1.3c: museum-wings' two main leaves are one doorway (was 39843440)
+  ["examples/museum-wings.arch", "889646f59f073ea6a6031d568c0167a872fbc405cbda53f85b6421214341b37e"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was e23a2a8d). RM1.3c: museum-wings' two main leaves are one doorway (was 39843440)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f0eae19c). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5033 to 6524, for the index's columns (was 570fba94)
   ["examples/museum.arch", "d230c71321188f72d82e0ddc2fc48889f4c4c71ed465c70d73b606b3f523ed41"],
@@ -155,7 +155,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 856a3970) — lint work on the new marks 6394 → 6385
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 6385 to 8190, for the index's columns (was 756ab4e1)
   // RM9.667: round deducted stamps once (was 99b969ed).
-  ["examples/terrace-row.arch", "4fc6613975f695d232a463520eea0a9753d1cb1a6ca395c0b074ee9bc7510eff"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 737cc7d8)
+  ["examples/terrace-row.arch", "e2aeb9845bd7a378b3012585091195b62a63c4635c9045c441ea282a7e0f4d2f"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 737cc7d8)
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 884 to 1108, for the index's columns (was de96a131)
   ["examples/themed.arch", "59c294183ce8c335be3e3cbebaad598b21bb1ee2d99e06b12fb376703bc66dc3"], // RM1.5b: a printed negative half rounds away from zero (was d6001213)

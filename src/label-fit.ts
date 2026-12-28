@@ -128,7 +128,7 @@
 
 import type { Point } from "./ast.js";
 import { type DoorSwing, tangentDoorLeaves } from "./geometry.js";
-import { CELL_WALK_READS, GridIndex, type GridBox } from "./geometry/grid-index.js";
+import { CELL_WALK_READS, GridIndex } from "./geometry/grid-index.js";
 import { chargeDraw } from "./draw-meter.js";
 import {
   clippedArea,
@@ -150,13 +150,17 @@ import {
   CLEARANCE,
   COLLIDE_MIN,
   FRACTIONS,
+  gridBox,
+  inflate,
   labelBox,
+  labelTextIndices,
   type LabelGroup,
   meanExtent,
   overlapArea,
   obstacleBox,
   primBBox,
   underLabels,
+  unionBBox,
   W_DISTANCE,
   WRAP_TRIES,
   wallBands,
@@ -357,12 +361,54 @@ interface Reading {
   total: number;
 }
 
+function clearanceTier(n: Reading, a: Reading): number {
+  if (Math.max(n.roomy, n.text, a.roomy, a.text) <= COLLIDE_MIN) return 0;
+  return Math.max(n.fabric, n.text, a.fabric, a.text) <= COLLIDE_MIN ? 1 : 2;
+}
+
 /** A way of drawing a label: its two texts, sized, broken and placed. */
 interface Form {
   name: TextPrim;
   area: TextPrim;
   /** The lattice place it stands at (the room's anchor or a lattice point). */
   p?: Point;
+}
+
+/** Wrapping candidates in increasing line count. Each search chooses when to try a single line. */
+function labelForms(name: TextPrim) {
+  const { block: _lines, ...oneLine } = name;
+  const wrapped: string[][] = [];
+  for (let n = 2; n < 2 + WRAP_TRIES; n++) {
+    const lines = balancedLines(name.value, n);
+    if (!lines) break;
+    wrapped.push(lines);
+  }
+  return { oneLine, wrapped };
+}
+
+/** The offsets and boxes of the two texts, relative to a candidate anchor. */
+function labelGeometry(name: TextPrim, area: TextPrim) {
+  const size = name.size;
+  const pitch = name.block?.pitch ?? 0;
+  const mid = name.block ? (name.block.lines.length - 1) / 2 : 0;
+  const nameAt = (p: Point): Point => ({ x: p.x, y: p.y - size * LABEL_NAME_RISE });
+  const areaAt = (p: Point): Point => ({
+    x: p.x,
+    y: p.y + size * LABEL_AREA_DROP + mid * pitch + stampDrop(area),
+  });
+  const nameBoxes = boxesOf(name, { x: 0, y: 0 });
+  const areaBoxes = boxesOf(area, { x: 0, y: 0 });
+  return { namePrim: name, areaPrim: area, nameAt, areaAt, nameBoxes, areaBoxes };
+}
+
+function labelAtHeight(oneLine: TextPrim, area: TextPrim, h: { name: number; area: number }, lines: string[] | null) {
+  const namePrim: TextPrim = {
+    ...oneLine,
+    size: h.name,
+    ...(lines ? { block: { lines, pitch: h.name * LABEL_LINE_PITCH } } : {}),
+  };
+  const areaPrim = resizedStamp(area, h.area);
+  return labelGeometry(namePrim, areaPrim);
 }
 
 /** A text's box twice, as the rule reads it: {@link inkExtent} for the walls, swings and floor,
@@ -374,8 +420,6 @@ interface TextBoxes {
    *  estimate itself except where the ink is wider (the field keeps its name from before AL3w). */
   estimate: BBox;
 }
-
-const boxOf = (b: BBox): GridBox => ({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h });
 
 const centred = ({ w, h }: { w: number; h: number }, at: Point): BBox => ({
   x: at.x - w / 2,
@@ -531,7 +575,7 @@ export function fitLabels(
   if (!groups.some((g) => g.wrap && !g.fixed)) return 0;
   const marks = marksOf(nodes, groups, drawn, plan);
   const grid = new GridIndex<Mark>(meanExtent(marks.map((m) => m.box)));
-  for (const m of marks) grid.insert(boxOf(m.box), m);
+  for (const m of marks) grid.insert(gridBox(m.box), m);
 
   let budget = fitWork(plan);
   let work = 0;
@@ -556,13 +600,13 @@ export function fitLabels(
     const inkRing = rectRing(t.ink);
     const estimateRing = rectRing(t.estimate);
     const seen = ++stamp;
-    const roomy = grown(t.ink, clearance);
+    const roomy = inflate(t.ink, clearance);
     let walls = 0;
     let nearWalls = 0;
     let text = 0;
     let worst = off;
     let total = off;
-    grid.forEach(boxOf(unionOf(roomy, t.estimate)), (m) => {
+    grid.forEach(gridBox(unionBBox(roomy, t.estimate)), (m) => {
       if (m.seen === seen) return;
       m.seen = seen;
       work++;
@@ -601,6 +645,30 @@ export function fitLabels(
     };
   };
 
+  function markText(prim: TextPrim, owner: number): Mark {
+    const box = primBBox(prim)!;
+    const m: Mark = { kind: "text", box, shapes: [], owner, stale: false, seen: 0 };
+    marks.push(m);
+    grid.insert(gridBox(box), m);
+    return m;
+  }
+
+  /** Each pass reads the pieces as drawn then, charging its own counter for each grid hit. */
+  function pieceLabels(pieces: readonly BBox[]) {
+    const pieceGrid = new GridIndex<BBox>(meanExtent(pieces));
+    for (const b of pieces) pieceGrid.insert(gridBox(b), b);
+    const onPiece = (t: TextBoxes): number => {
+      const area = t.estimate.w * t.estimate.h;
+      let worst = 0;
+      pieceGrid.forEach(gridBox(t.estimate), (b) => {
+        work++;
+        worst = Math.max(worst, overlapArea(t.estimate, b) / area);
+      });
+      return worst;
+    };
+    return { pieceGrid, onPiece };
+  }
+
   const heights = labelHeights(sizes);
   const clearanceNow = sizes.roomFont * CLEARANCE;
 
@@ -610,11 +678,7 @@ export function fitLabels(
   for (let gi = 0; gi < groups.length && work <= budget; gi++) {
     const g = groups[gi]!;
     if (!g.wrap || g.fixed) continue;
-    const texts: number[] = [];
-    for (let i = g.from; i < g.to; i++) {
-      const n = nodes[i]!;
-      if (n.layer === "labels" && n.prim.t === "text") texts.push(i);
-    }
+    const texts = labelTextIndices(nodes, g);
     if (texts.length !== 2) continue;
     const name = nodes[texts[0]!]!.prim;
     const area = nodes[texts[1]!]!.prim;
@@ -649,13 +713,7 @@ export function fitLabels(
     const bb = polygonBounds(g.ring);
     const here = { x: name.at.x, y: name.at.y + sizes.roomFont * LABEL_NAME_RISE };
     const places = placesFor(g);
-    const { block: _drawnLines, ...oneLine } = name;
-    const wrapped: string[][] = [];
-    for (let n = 2; n < 2 + WRAP_TRIES; n++) {
-      const lines = balancedLines(name.value, n);
-      if (!lines) break;
-      wrapped.push(lines);
-    }
+    const { oneLine, wrapped } = labelForms(name);
 
     // The first form that keeps its clearance from the walls wins outright. Failing that, the
     // first that is merely clear, then whichever leaves the least of the label buried.
@@ -665,23 +723,9 @@ export function fitLabels(
     let least = misfit.buried;
     search: for (let hi = 0; hi < heights.length; hi++) {
       const h = heights[hi]!;
-      const pitch = h.name * LABEL_LINE_PITCH;
       for (const lines of hi > 0 ? [...wrapped, null] : wrapped) {
         work += name.value.length;
-        const mid = lines ? (lines.length - 1) / 2 : 0;
-        const namePrim: TextPrim = {
-          ...oneLine,
-          size: h.name,
-          ...(lines ? { block: { lines, pitch } } : {}),
-        };
-        const areaPrim = resizedStamp(area, h.area);
-        const nameAt = (p: Point): Point => ({ x: p.x, y: p.y - h.name * LABEL_NAME_RISE });
-        const areaAt = (p: Point): Point => ({
-          x: p.x,
-          y: p.y + h.name * LABEL_AREA_DROP + mid * pitch + stampDrop(areaPrim),
-        });
-        const nameBoxes = boxesOf(namePrim, { x: 0, y: 0 });
-        const areaBoxes = boxesOf(areaPrim, { x: 0, y: 0 });
+        const { namePrim, areaPrim, nameAt, areaAt, nameBoxes, areaBoxes } = labelAtHeight(oneLine, area, h, lines);
         // Wider or taller than the room's whole extent: it can stand clear nowhere. Only the
         // smallest height is worth drawing then, and only where the label stands.
         const tooBig = [nameBoxes.ink, areaBoxes.ink].some((b) => b.w > bb.w || b.h > bb.h);
@@ -710,12 +754,7 @@ export function fitLabels(
           const a = read(areaHere, areaOff, gi, clearance);
           if (!n || !a) break search;
           const total = n.total + a.total;
-          const tier =
-            Math.max(n.roomy, n.text, a.roomy, a.text) <= COLLIDE_MIN
-              ? 0
-              : Math.max(n.fabric, n.text, a.fabric, a.text) <= COLLIDE_MIN
-                ? 1
-                : 2;
+          const tier = clearanceTier(n, a);
           // Rounded, so two places a mirror apart tie exactly and the order settles them.
           const score = tier * W_TIER + (Math.round(total * BURIED_STEPS) / BURIED_STEPS) * W_BURIED + distance;
           if (score < bestScore) {
@@ -751,11 +790,7 @@ export function fitLabels(
     // nothing here reads `marks` again, only the grid.
     const own: Mark[] = [];
     for (const prim of chosen ? [chosen.name, chosen.area] : [name, area]) {
-      const box = primBBox(prim)!;
-      const m: Mark = { kind: "text", box, shapes: [], owner: gi, stale: false, seen: 0 };
-      marks.push(m);
-      grid.insert(boxOf(box), m);
-      own.push(m);
+      own.push(markText(prim, gi));
     }
     if (work > budget) return work;
     if (chosen?.p) landed.push({ misfit, form: chosen as Required<Form>, own });
@@ -769,31 +804,12 @@ export function fitLabels(
   // is never shrunk, unwrapped or put over anything for it. The rule reports what is left.
   const pieces = pieceLabelBoxes(nodes, drawn);
   if (pieces.length === 0) return leaderStep();
-  const pieceGrid = new GridIndex<BBox>(meanExtent(pieces));
-  for (const b of pieces) pieceGrid.insert(boxOf(b), b);
-  /** The largest share of a text's box (as the rule boxes it, {@link symbolExtent}) any piece's label covers. */
-  const onPieceLabel = (t: TextBoxes): number => {
-    const area = t.estimate.w * t.estimate.h;
-    let worst = 0;
-    pieceGrid.forEach(boxOf(t.estimate), (b) => {
-      work++;
-      worst = Math.max(worst, overlapArea(t.estimate, b) / area);
-    });
-    return worst;
-  };
+  const { onPiece: onPieceLabel } = pieceLabels(pieces);
   for (const { misfit, form, own } of landed) {
     const { gi } = misfit;
     const g = groups[gi]!;
     const size = form.name.size;
-    const pitch = form.name.block?.pitch ?? 0;
-    const mid = form.name.block ? (form.name.block.lines.length - 1) / 2 : 0;
-    const nameAt = (p: Point): Point => ({ x: p.x, y: p.y - size * LABEL_NAME_RISE });
-    const areaAt = (p: Point): Point => ({
-      x: p.x,
-      y: p.y + size * LABEL_AREA_DROP + mid * pitch + stampDrop(form.area),
-    });
-    const nameBoxes = boxesOf(form.name, { x: 0, y: 0 });
-    const areaBoxes = boxesOf(form.area, { x: 0, y: 0 });
+    const { nameAt, areaAt, nameBoxes, areaBoxes } = labelGeometry(form.name, form.area);
     const clearance = size * CLEARANCE;
     /** The form at `p`: its tier, total, hits and how far it stands on a piece's label; null past the count. */
     const at = (p: Point) => {
@@ -806,12 +822,7 @@ export function fitLabels(
       const n = read(nameHere, nameOff, gi, clearance, hits);
       const a = read(areaHere, areaOff, gi, clearance, hits);
       if (!n || !a) return null;
-      const tier =
-        Math.max(n.roomy, n.text, a.roomy, a.text) <= COLLIDE_MIN
-          ? 0
-          : Math.max(n.fabric, n.text, a.fabric, a.text) <= COLLIDE_MIN
-            ? 1
-            : 2;
+      const tier = clearanceTier(n, a);
       const total = Math.round((n.total + a.total) * BURIED_STEPS);
       const piece = Math.max(onPieceLabel(nameHere), onPieceLabel(areaHere));
       if (work > budget) return null;
@@ -839,10 +850,7 @@ export function fitLabels(
     nodes[misfit.areaAt] = { ...nodes[misfit.areaAt]!, prim: area };
     for (const m of own) m.stale = true;
     for (const prim of [name, area]) {
-      const box = primBBox(prim)!;
-      const m: Mark = { kind: "text", box, shapes: [], owner: gi, stale: false, seen: 0 };
-      marks.push(m);
-      grid.insert(boxOf(box), m);
+      markText(prim, gi);
     }
   }
   return leaderStep();
@@ -891,7 +899,7 @@ export function fitLabels(
     }
     if (hosts.length === 0) return;
     const hostGrid = new GridIndex<Host>(meanExtent(hosts.map((h) => h.box)));
-    for (const h of hosts) hostGrid.insert(boxOf(h.box), h);
+    for (const h of hosts) hostGrid.insert(gridBox(h.box), h);
     /** More of `t` than the trigger stands outside the host's extent, so off its floor. */
     const offExtent = (t: TextBoxes, host: Host): boolean =>
       t.ink.w * t.ink.h - overlapArea(t.ink, host.box) > COLLIDE_MIN * t.ink.w * t.ink.h;
@@ -924,20 +932,7 @@ export function fitLabels(
       return found;
     };
     work += nodes.length;
-    const pieceBoxes = pieceLabelBoxes(nodes, drawn);
-    const pieceGrid = new GridIndex<BBox>(
-      meanExtent(pieceBoxes.length > 0 ? pieceBoxes : [{ x: 0, y: 0, w: 1, h: 1 }]),
-    );
-    for (const b of pieceBoxes) pieceGrid.insert(boxOf(b), b);
-    const onPiece = (t: TextBoxes): number => {
-      const area = t.estimate.w * t.estimate.h;
-      let worst = 0;
-      pieceGrid.forEach(boxOf(t.estimate), (b) => {
-        work++;
-        worst = Math.max(worst, overlapArea(t.estimate, b) / area);
-      });
-      return worst;
-    };
+    const { pieceGrid, onPiece } = pieceLabels(pieceLabelBoxes(nodes, drawn));
 
     // Every text the Scene draws, boxed at the width it prints ({@link labelBox}: the wider of the
     // estimate and the ink), as the labels now stand: a room's label is its group's, any other text
@@ -965,11 +960,11 @@ export function fitLabels(
     const textGrid = new GridIndex<DrawnText>(
       meanExtent(drawnTexts.length > 0 ? drawnTexts.map((d) => d.box) : [{ x: 0, y: 0, w: 1, h: 1 }]),
     );
-    for (const d of drawnTexts) textGrid.insert(boxOf(d.box), d);
+    for (const d of drawnTexts) textGrid.insert(gridBox(d.box), d);
     /** `b` overlaps a drawn text of any group but `own`'s, or a leader drawn so far. */
     const overDrawn = (b: BBox, own: number): boolean => {
       let hit = false;
-      textGrid.forEach(boxOf(b), (d) => {
+      textGrid.forEach(gridBox(b), (d) => {
         work++;
         if (!hit && !d.stale && d.owner !== own && overlapArea(b, d.box) > 0) hit = true;
       });
@@ -1065,7 +1060,7 @@ export function fitLabels(
         const meets = (b: BBox): boolean => overlapArea(discHere, { ...b, x: b.x - p.x, y: b.y - p.y }) > slack;
         if (rectAreaOutside(discHere, here(g.ring)) > slack) continue;
         let clear = true;
-        grid.forEach(boxOf(disc), (m) => {
+        grid.forEach(gridBox(disc), (m) => {
           work++;
           if (!clear || m.stale || !meets(m.box)) return;
           if (m.kind === "symbol") {
@@ -1077,7 +1072,7 @@ export function fitLabels(
         });
         // And every text as it prints, but the label's own (it is leaving).
         if (clear)
-          textGrid.forEach(boxOf(disc), (d) => {
+          textGrid.forEach(gridBox(disc), (d) => {
             work++;
             if (clear && !d.stale && d.owner !== gi && meets(d.box)) clear = false;
           });
@@ -1087,32 +1082,17 @@ export function fitLabels(
         }
       }
 
-      const { block: _lines, ...oneLine } = nameNow;
-      const wrapped: string[][] = [];
-      for (let n = 2; n < 2 + WRAP_TRIES; n++) {
-        const lines = balancedLines(nameNow.value, n);
-        if (!lines) break;
-        wrapped.push(lines);
-      }
+      const { oneLine, wrapped } = labelForms(nameNow);
       type Choice = { name: TextPrim; area: TextPrim; host: Host; a: Point; tier: number };
       let best: Choice | undefined;
       search: for (const h of heights) {
-        const linePitch = h.name * LABEL_LINE_PITCH;
         for (const lines of [null, ...wrapped]) {
-          const mid = lines ? (lines.length - 1) / 2 : 0;
-          const namePrim: TextPrim = {
-            ...oneLine,
-            size: h.name,
-            ...(lines ? { block: { lines, pitch: linePitch } } : {}),
-          };
-          const areaPrim = resizedStamp(areaNow, h.area);
-          const nameAt = (p: Point): Point => ({ x: p.x, y: p.y - h.name * LABEL_NAME_RISE });
-          const areaAt = (p: Point): Point => ({
-            x: p.x,
-            y: p.y + h.name * LABEL_AREA_DROP + mid * linePitch + stampDrop(areaPrim),
-          });
-          const nameBoxes = boxesOf(namePrim, { x: 0, y: 0 });
-          const areaBoxes = boxesOf(areaPrim, { x: 0, y: 0 });
+          const { namePrim, areaPrim, nameAt, areaAt, nameBoxes, areaBoxes } = labelAtHeight(
+            oneLine,
+            areaNow,
+            h,
+            lines,
+          );
           const clearance = h.name * CLEARANCE;
           for (const { p, host } of places) {
             if (capped()) break search;
@@ -1134,7 +1114,7 @@ export function fitLabels(
             let tier = Math.max(n.roomy, a.roomy) <= COLLIDE_MIN ? 0 : 1;
             let from = dot;
             if (host.gi !== gi) {
-              const edge = exitPoint(grown(unionOf(nh.ink, ah.ink), h.name * 0.25), dot);
+              const edge = exitPoint(inflate(unionBBox(nh.ink, ah.ink), h.name * 0.25), dot);
               if (!edge || !leaderClear(edge, dot, gi, host.gi)) continue;
               if (leaderOver(edge, dot)) tier += 2;
               from = edge;
@@ -1160,10 +1140,7 @@ export function fitLabels(
       nodes[misfit.nameAt] = { ...nameNode, prim: best.name };
       nodes[misfit.areaAt] = { ...areaNode, prim: best.area };
       for (const prim of [best.name, best.area]) {
-        const box = primBBox(prim)!;
-        const m: Mark = { kind: "text", box, shapes: [], owner: gi, stale: false, seen: 0 };
-        marks.push(m);
-        grid.insert(boxOf(box), m);
+        markText(prim, gi);
       }
       // The drawn texts: the label's own as it now stands, at the width it prints.
       work += drawnTexts.length;
@@ -1171,7 +1148,7 @@ export function fitLabels(
       for (const prim of [best.name, best.area]) {
         const d: DrawnText = { box: labelBox(prim)!, owner: gi, stale: false };
         drawnTexts.push(d);
-        textGrid.insert(boxOf(d.box), d);
+        textGrid.insert(gridBox(d.box), d);
       }
       if (best.host.gi === gi) continue;
       const hostRoom = roomOf.get(groups[best.host.gi]!.from);
@@ -1237,7 +1214,7 @@ export function fitLabels(
       grid.forEach(box, (m) => {
         work++;
         if (!ok || m.kind !== "wall" || !segmentMeetsRect(a, b, m.box)) return;
-        const band = rectRing(grown(m.box, 1));
+        const band = rectRing(inflate(m.box, 1));
         const t = Math.min(m.box.w, m.box.h);
         work += ownRing.length + hostRing.length;
         if (clippedArea(band, ownRing) > t * t && clippedArea(band, hostRing) > t * t) between.push(m.box);
@@ -1300,18 +1277,6 @@ function placeOrder(a: Misfit, b: Misfit, groups: readonly LabelGroup[]): number
 }
 
 const text = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-/** The rect grown by `d` on every side. */
-function grown(b: BBox, d: number): BBox {
-  return { x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d };
-}
-
-/** The smallest rect containing both. */
-function unionOf(a: BBox, b: BBox): BBox {
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
-  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
-}
 
 /** Where the ray from the centre of `r` toward `t` leaves `r`; null when `t` is inside `r`. */
 function exitPoint(r: BBox, t: Point): Point | null {

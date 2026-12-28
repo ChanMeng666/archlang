@@ -92,6 +92,20 @@ function storeOf(text: string) {
 }
 
 suite("a warning that moves from one room to another", () => {
+  it("keeps both raw channels without reporting a spurious same-span conflict", () => {
+    const src = independent.replace(
+      "on hall.bottom at center width front_w swing into hall",
+      "at (1500,3000) width front_w wall nosuch",
+    );
+    const list: List = diagnosticList(src, src);
+    const code = "W_DOOR_OFF_WALL";
+    expect(list.raw.original.compile.map((d) => d.code)).toEqual([code]);
+    expect(list.raw.original.check.diagnostics!.map((d) => d.code)).toContain(code);
+    expect(list.notes).toEqual([]);
+    expect(list.compared).toBe(true);
+    expect(list.unchanged!.count).toBe(2); // One door and W_NO_ENTRANCE.
+  });
+
   it("lists one new and one fixed, though the codes and their counts are the same", () => {
     const p: Preview = previewEdit(twoBedrooms, MOVE);
     const after = p.candidate!;
@@ -323,6 +337,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       "way-around-budget",
       "closed-ground-budget",
       "oblique-window-host",
+      "walled-courts-budget",
     ]);
     const withSkip = (reason: string) => ({
       rules: "default",

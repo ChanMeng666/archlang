@@ -38,7 +38,7 @@ import type { HatchSpec } from "./hatches.js";
 import { hatchKey, hatchOf, isNewWork, NEW_WORK_FILL, patternId } from "./hatches.js";
 import { PointInterner, SNAP_MM, blockCut, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
 import { costedOverlapIndex, overlapIndex } from "./geometry/grid-index.js";
-import type { EdgeLoop, WallEndFace, WallEnds } from "./geometry/band.js";
+import type { CutLoop, EdgeLoop, WallEndFace, WallEnds } from "./geometry/band.js";
 import { wallEndFaces } from "./geometry/free-ends.js";
 import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
@@ -722,12 +722,13 @@ export function lowerWallSet(
   );
   if (!joined) return [];
   // A compound reveal follows more than one circle. Share the exact joined
-  // cut with the unpainted cover rather than reconstructing it from one arc.
+  // cut with the unpainted cover rather than reconstructing it from one arc. A cut that runs on along a
+  // straight run has more lines than its two jambs, which the ASCII backend reads a cover by: it keeps the host's.
   if (covers?.size)
     for (const { opening, loop } of joined.cuts) {
       if (loop.length <= 4 || opening.jambs !== "parallel" || !opening.ownerId) continue;
       const cover = covers.get(opening.ownerId);
-      if (cover) cover.prim = emitLoops([loop]);
+      if (cover && !(loop as CutLoop).straight) cover.prim = emitLoops([loop]);
     }
   const result = joined.result;
   const nodes: SceneNode[] = [];

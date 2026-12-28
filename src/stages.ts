@@ -134,6 +134,8 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_UNKNOWN_STYLE_KEY: "drafting",
   W_UNKNOWN_THEME_KEY: "drafting",
   W_UNKNOWN_THEME: "drafting",
+  W_ZONE_FILL_LABEL: "drafting",
+  W_ZONE_FILL_INSTANCE: "drafting",
   W_ROOM_LABEL_OUTSIDE: "drafting",
   W_DIM_NO_WALL: "drafting",
   W_DIM_ROOM_CLEAR: "drafting",

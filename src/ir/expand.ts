@@ -25,11 +25,11 @@ import { moduleBindings } from "../import.js";
 import { type Registry, setReads } from "../registry.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";
-import { roofClauseOf } from "../id-spans.js";
+import { roofClauseOf, wordSpanOf } from "../id-spans.js";
 import { scopeTrace } from "../scope-trace.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeFrame } from "../frame.js";
-import type { Diagnostic, Span } from "../diagnostics.js";
+import { type Diagnostic, MAX_DIAGNOSTICS, type Span } from "../diagnostics.js";
 import type { Env, EnvFallback, EvalReport, Expr, Value } from "../expr.js";
 import { idSpanOf, noteReached, recordIdSpan } from "../id-spans.js";
 import {
@@ -327,8 +327,10 @@ export function whileSpanKey(stmt: { span?: Span }, file: string | undefined): s
  * an implicit frame onto the elements it expands (see the `instance` case below).
  */
 interface ZoneFrame {
-  /** Open zones, outermost first. Empty at plan level. */
-  readonly path: readonly string[];
+  /** The first declaration at the current path. Absent at plan level. */
+  readonly current?: RZone;
+  /** Header and source file, once per written site on this storey, for compile-only advice. */
+  readonly hints: Map<ZoneNode, string | undefined>;
   /** Every zone declared so far, keyed by dotted path; first declaration wins. */
   readonly declared: Map<string, RZone>;
   /** Where each path's `fill` was first written (RM9.80b). Empty on a plan that writes none. */
@@ -344,10 +346,10 @@ interface ZoneFillSite {
 }
 
 /** A fresh, empty zone frame (plan level, nothing declared). */
-export const rootZoneFrame = (): ZoneFrame => ({ path: [], declared: new Map(), fills: new Map() });
+export const rootZoneFrame = (): ZoneFrame => ({ hints: new Map(), declared: new Map(), fills: new Map() });
 
 /** `{ zone: "a.b" }`, or `{}` at plan level — spread onto an {@link Entry}. */
-const zoneOf = (z: ZoneFrame): { zone?: string } => (z.path.length > 0 ? { zone: z.path.join(".") } : {});
+const zoneOf = (z: ZoneFrame): { zone?: string } => (z.current ? { zone: z.current.path } : {});
 
 // Keep the first declaration's label and schedule grouping even if a later block
 // adds members. Only the export needs to know that the implicit zone was reopened.
@@ -362,23 +364,23 @@ export const hasZoneBlock = (zone: RZone): boolean => !zone.instance || reopened
  * and `describe().zones` print.
  */
 function declareZone(frame: ZoneFrame, id: string, label?: string, instance = false): ZoneFrame {
-  const path = [...frame.path, id];
-  const key = path.join(".");
+  const key = frame.current ? `${frame.current.path}.${id}` : id;
   // First declaration wins — a zone re-opened (by a loop, or written twice) merges its
   // members rather than declaring a second, identically-named group.
-  const first = frame.declared.get(key);
+  let first = frame.declared.get(key);
   if (first) {
     if (first.instance && !instance) reopened.add(first);
   } else {
-    frame.declared.set(key, {
+    first = {
       id,
       path: key,
       ...(label !== undefined ? { label } : {}),
       // Spread, so a written `zone` carries no key at all and its IR is byte-identical.
       ...(instance ? { instance: true } : {}),
-    });
+    };
+    frame.declared.set(key, first);
   }
-  return { path, declared: frame.declared, fills: frame.fills };
+  return { ...frame, current: first };
 }
 
 /**
@@ -387,10 +389,15 @@ function declareZone(frame: ZoneFrame, id: string, label?: string, instance = fa
  * different one is `E_ZONE_FILL_CONFLICT` at the later value.
  */
 function recordZoneFill(frame: ZoneFrame, stmt: ZoneNode, ectx: ExpandCtx, diagnostics: Diagnostic[]): void {
+  const zone = frame.current!;
+  // The statement step pays for this index of existing references. Count before retaining one,
+  // including one extra for capDiagnostics. A loop or a second placement shares the written header.
+  const hints = frame.hints;
+  if (hints.size <= MAX_DIAGNOSTICS && (stmt.fill ? zone.instance : wordSpanOf(stmt)) && !hints.has(stmt))
+    hints.set(stmt, ectx.file);
   if (stmt.fill === undefined) return;
   chargeSteps(1);
-  const key = frame.path.join(".");
-  const zone = frame.declared.get(key)!;
+  const key = zone.path;
   const fill = stmt.fill.toLowerCase();
   const first = frame.fills.get(key);
   if (!first) {

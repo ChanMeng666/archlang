@@ -34,9 +34,15 @@
 import { COMPASS_DIRECTIONS, FENCE_STYLES, OUTDOOR_KINDS, ROUTE_KINDS, VERTICAL_DIRS } from "./ast.js";
 import { DOOR_ENUMS } from "./grammar/tokens.js";
 import { KNOWN_MATERIALS } from "./hatches.js";
-import type { Entry } from "./ir/expand.js";
-import { thawed } from "./ir/side-tables.js";
+import { type Entry, stampProvenance } from "./ir/expand.js";
+import { checkedWalls, frozenPluginElements, isPluginElement, stampDerived, thawed } from "./ir/side-tables.js";
 import type { ResolvedElement } from "./ir/types.js";
+import { readsFrom } from "./analyze/statement-reads.js";
+import { statementReads } from "./cursor-reads.js";
+import type { Diagnostic } from "./diagnostics.js";
+import { chargeSteps, currentStepSite, stepSite } from "./expr.js";
+import { type Frame, type TransformRefusal, tryTransformElement } from "./frame.js";
+import { BUILTIN_REGISTRY, pluginDefOf, type ElementDef, type Registry } from "./registry.js";
 import { isObject, isPoint, isSize } from "./plugin-shape.js";
 
 type FieldType =
@@ -331,6 +337,265 @@ function stampable<T extends ResolvedElement>(el: T, e: Entry, rewalled: boolean
   return written ? thawed(el) : el;
 }
 
-/** What the resolver is handed to hold a plugin's results to their shape and to write on them (`ResolveExtras.pluginChecks`, `src/ir.ts`). */
-export const PLUGIN_CHECKS = { hookGaps, pluginShapeGaps, pluginShapeMessage, stampable };
+/**
+ * `el` marked as a plugin's shape (`_plugin`, RM9.287). Its object is the plugin's: an extensible
+ * one is marked in place; a frozen or sealed one is listed beside the IR instead
+ * (`frozenPluginElements`). One the core has a field of its own to write on is a writable copy by
+ * then (`stampable`, RM9.311).
+ */
+function markedPlugin<T extends ResolvedElement>(el: T): T {
+  if (Object.isExtensible(el)) el._plugin = true;
+  else frozenPluginElements.add(el);
+  return el;
+}
+
+/** Only a plugin can omit its transform or inherit one that cannot read its shape. */
+function transformRefusal(f: Frame, kind: string, t: TransformRefusal): Diagnostic {
+  const message = `Element kind "${kind}" in component "${f.component}" cannot be placed: its plugin ElementDef has no transform()`;
+  const refusal = stampProvenance(
+    {
+      severity: "error",
+      message:
+        t === "none"
+          ? message
+          : `${message}, and the built-in "${kind}" transform() it inherits could not read the plugin's resolved shape — the plugin must define its own transform()`,
+      code: "E_INSTANCE_NO_TRANSFORM",
+      span: f.span,
+    },
+    f,
+    f.file,
+  );
+  // The primary span IS the `place` statement, so the "placed here" related span
+  // `stampProvenance` appends would only repeat it. Dropped for this code alone:
+  // every other placed diagnostic points INTO the instance and keeps its pointer out.
+  const extra = refusal.relatedSpans?.filter((r) => r.span.start !== f.span?.start || r.span.end !== f.span?.end);
+  if (extra?.length) refusal.relatedSpans = extra;
+  else delete refusal.relatedSpans;
+  return refusal;
+}
+
+interface Resolution {
+  registry: Registry;
+  dropped: Set<Entry>;
+  refusedIds: Map<string, string>;
+  quietIds: string[];
+  planId(e: Entry): string;
+  report(d: Diagnostic): Diagnostic;
+  activate(e: Entry | undefined): void;
+}
+
+/** The plugin hooks of one resolution. All storeys and calls keep separate reports. */
+function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, activate }: Resolution) {
+  /** Each plugin result refused, by statement and fault (RM9.311): the one report it has, and how
+   *  many more elements of that statement it stands for. */
+  const shapeReports = new Map<string, { d: Diagnostic; more: number }>();
+  /** Refuse the plugin result of `e` (RM9.287, RM-D331): report it, once per statement and fault, and
+   *  leave the element out of the plan, as a `place` leaves out what it cannot carry. `follows`: it
+   *  read the error value (AF3), whose report is the root cause, so there is no second one. */
+  const refuseShape = (e: Entry, kind: string, gaps: readonly ShapeGap[], follows: boolean): void => {
+    dropped.add(e);
+    refusedIds.set(planId(e), e.node.kind === "room" ? "room" : kind);
+    if (follows) {
+      quietIds.push(planId(e));
+      return;
+    }
+    const span = e.node.span;
+    const message = pluginShapeMessage(kind, gaps);
+    const key = JSON.stringify([e.file, span, message]);
+    const held = shapeReports.get(key);
+    if (held) held.more++;
+    else {
+      const d = report({ severity: "error", code: "E_PLUGIN_SHAPE", message, span });
+      shapeReports.set(key, { d, more: 0 });
+    }
+  };
+  /** Does the def that measures `kind` keep the built-in `bounds`, which reads the built-in's fields? */
+  const keepsBuiltinBounds = (kind: string): boolean =>
+    registry.byKind.get(kind)?.bounds === BUILTIN_REGISTRY.byKind.get(kind)?.bounds;
+
+  const registered = (kind: string) => registry.byKind.has(kind);
+  // Hosts need walls during resolution. Keep precisely the list checked here.
+  // Other children are derived only once their parent is in its final position.
+  const checkWalls = (el: ResolvedElement, e: Entry, source = el): ShapeGap[] | null => {
+    const owner = registry.byKind.get(e.node.kind);
+    const deriver = owner?.yieldsWalls ? owner : registry.byKind.get(el.kind);
+    if (deriver?.yieldsWalls && deriver.yieldsWalls !== BUILTIN_REGISTRY.byKind.get(deriver.kind)?.yieldsWalls) {
+      const list = deriver.yieldsWalls(source) ?? [];
+      const gaps = hookGaps("yieldsWalls", list, chargeSteps, keepsBuiltinBounds, registered);
+      if (gaps) return gaps;
+      checkedWalls.set(el, list);
+    }
+    return null;
+  };
+
+  const carry = (f: Frame, local: ResolvedElement, e: Entry) => {
+    // A nearer ancestor may already have refused this descendant in its frame.
+    if (dropped.has(e)) return "none" as const;
+    const def = registry.byKind.get(local.kind);
+    const plugin = def?.transform && def.transform !== BUILTIN_REGISTRY.byKind.get(local.kind)?.transform;
+    const reject = (gaps: ShapeGap[]) => {
+      activate(e);
+      stepSite(e.node.span, e.file, e.frame);
+      refuseShape(e, local.kind, gaps, !!e.poisoned);
+      activate(undefined);
+      return false;
+    };
+    const out = tryTransformElement(
+      f,
+      local,
+      def,
+      plugin
+        ? (v) => {
+            const gaps = hookGaps("transform", v, chargeSteps, keepsBuiltinBounds, registered);
+            return !gaps || reject(gaps);
+          }
+        : undefined,
+    );
+    if (typeof out !== "string" && registry !== BUILTIN_REGISTRY) {
+      const gaps = checkWalls(out, e);
+      if (gaps) {
+        reject(gaps);
+        return "none" as const;
+      }
+    }
+    return out;
+  };
+
+  /** One lazy wall list per kind and group, shared by aliases that settle before hosting. */
+  const forKind = (def: ElementDef, early: () => boolean, group: () => readonly ResolvedElement[]) => {
+    let wallInputs: readonly ResolvedElement[] | undefined;
+    return (
+      r: ResolvedElement,
+      e: Entry,
+      byRefusal: () => boolean,
+    ): { element: ResolvedElement } | { refused: string; own: boolean } => {
+      const plugin = pluginDefOf(registry, def.kind);
+      if (plugin || def !== BUILTIN_REGISTRY.byKind.get(def.kind)) {
+        // A plugin result that names a built-in kind must carry the fields the core reads for
+        // it (RM9.287, RM-D331): one missing is refused here, at the statement, and the element
+        // is left out of the plan. `ctx.group()` never sees it. A refused wall or room is
+        // recorded as one, so what names it or stands on it follows its report (RM9.311).
+        const shape = plugin ? pluginShapeGaps(r, def.kind, chargeSteps, keepsBuiltinBounds) : null;
+        if (!shape && plugin) {
+          const rewalled = early() && def.rewall === BUILTIN_REGISTRY.byKind.get("outdoor")!.rewall;
+          r = markedPlugin(stampable(r, e, rewalled));
+        }
+        // Openings need a declared provider's walls now. Prepare only those
+        // walls on a copy, using one prepaid dependency list for this pass.
+        // The original still settles, with diagnostics, against the whole group.
+        const alias = !shape && r.kind !== def.kind;
+        let source = r;
+        if (alias && def.yieldsWalls && def.settle) {
+          wallInputs ??= group();
+          source = { ...r };
+          def.settle(source, wallInputs, () => undefined);
+        }
+        // A hook supplied only by the returned kind is not a host dependency.
+        // It can wait for the ordinary, whole-group settle pass.
+        const gaps = shape ?? (alias && def.settle && !def.yieldsWalls ? null : checkWalls(r, e, source));
+        if (gaps !== null) {
+          const named = typeof r === "object" && r !== null && typeof r.kind === "string" ? r.kind : def.kind;
+          // A result built from the error value (AF3) already has the evaluator's report.
+          // Avoid a second report for it. A result that read only what another refusal
+          // left out still has a plugin fault of its own to report.
+          const own = byRefusal();
+          refuseShape(e, named, gaps, !own);
+          return { refused: named, own };
+        }
+      }
+      return { element: r };
+    };
+  };
+
+  function settled(el: ResolvedElement, e: Entry): void {
+    const gaps = checkWalls(el, e);
+    if (gaps) refuseShape(e, el.kind, gaps, !!e.poisoned);
+  }
+
+  function carried(t: ResolvedElement, local: ResolvedElement, e: Entry): ResolvedElement {
+    // A plugin's own `transform` may build a new object rather than spread `el`: what it
+    // returns is still the plugin's shape, so it keeps the mark (RM9.287).
+    const carriedEl = t !== local && isPluginElement(local) ? markedPlugin(t) : t;
+
+    // The walls it derives carry their stamps through a built-in `transform`; a plugin's hook may
+    // have handed back the frozen ones it holds, unstamped (RM9.311).
+    const own = registry.byKind.get(e.node.kind);
+    if (own?.yieldsWalls && isPluginElement(local)) stampDerived(own, carriedEl, e);
+    return carriedEl;
+  }
+
+  function children(
+    def: ElementDef | undefined,
+    el: ResolvedElement,
+    e: Entry,
+    kids: readonly ResolvedElement[],
+    poisoned: Set<ResolvedElement>,
+  ): boolean {
+    if (def?.yieldsElements && def.yieldsElements !== BUILTIN_REGISTRY.byKind.get(el.kind)?.yieldsElements) {
+      const saved = currentStepSite();
+      stepSite(e.node.span, e.file, e.frame);
+      const gaps = hookGaps("yieldsElements", kids, chargeSteps, keepsBuiltinBounds, registered);
+      if (gaps) {
+        activate(e);
+        refuseShape(e, el.kind, gaps, !!e.poisoned);
+        activate(undefined);
+        // The parent may already have supplied walls. Drop them and hosted openings in 3b.
+        poisoned.add(el);
+      }
+      stepSite(saved?.span, saved?.file, saved?.frame);
+      if (gaps) return false;
+    }
+    // What a plugin def yields is the plugin's shape too (RM9.287).
+    if (kids.length > 0 && pluginDefOf(registry, el.kind) !== undefined) for (const k of kids) markedPlugin(k);
+    return true;
+  }
+
+  /** A plugin owns its whole statement (AF27). Only a wrapper retaining the built-in
+   * resolve can fall through to the ordinary element reader. */
+  function declaredReads(elements: readonly ResolvedElement[], walls: readonly ResolvedElement[]) {
+    const present = new Set([...elements, ...walls].map((x) => x.id));
+    for (const id of refusedIds.keys()) present.add(id);
+    return (e: Entry, inst: string | undefined): string[] | undefined => {
+      const plugin = pluginDefOf(registry, e.node.kind);
+      if (!plugin) return undefined;
+      const reads = readsFrom(e.node, statementReads(e.node, plugin), plugin);
+      const ids = [...(reads?.ids ?? [])].map((id) => (inst ? `${inst}.${id}` : id));
+      // A declaration naming even one missing element or wall proves nothing.
+      return ids.some((id) => !present.has(id)) ? [] : ids;
+    };
+  }
+
+  /** Filter the built-in reads after namespacing. Listed roof walls occupy a
+   * contiguous range in both lists, before any other host. */
+  function filterReads(e: Entry, out: string[], own: string[], listedStart: number, listedCount: number): string[] {
+    const n = e.node as {
+      attach?: { wall?: string };
+      wall?: string;
+      against?: { wall?: string };
+      curve?: { ref: string };
+      roof?: string;
+      facing?: { target: string };
+    };
+    // A refused element named where its kind cannot stand (a bed `in` a lift) was never what
+    // the statement read: what is wrong there is reported.
+    return out.filter((id, i) => {
+      const kind = refusedIds.get(id);
+      if (kind === "wall" && i >= listedStart && i < listedStart + listedCount) return true;
+      const slots =
+        kind === "wall" ? [n.attach?.wall, n.wall, n.against?.wall, n.curve?.ref] : kind === "roof" ? [n.roof] : [];
+      return kind === undefined || kind === "room" || [...slots, n.facing?.target].includes(own[i]);
+    });
+  }
+
+  function finish() {
+    // One report per statement and fault (RM9.311) says how many more elements it stands for.
+    for (const { d, more } of shapeReports.values())
+      if (more > 0)
+        d.message += `. The same goes for ${more} more ${more === 1 ? "element" : "elements"} of this statement`;
+  }
+  return { forKind, carry, carried, children, settled, finish, transformRefusal, declaredReads, filterReads };
+}
+
+/** Handed in at all entry points that accept plugins (`ResolveExtras.pluginChecks`, `src/ir.ts`). */
+export const PLUGIN_CHECKS = { forPlan };
 export type PluginChecks = typeof PLUGIN_CHECKS;

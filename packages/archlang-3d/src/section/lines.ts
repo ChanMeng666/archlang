@@ -291,6 +291,13 @@ const JOG_UM = 10;
  * boundary (card RM9.608). It was a dot. 2 µm at 1:50.
  */
 const DOT_UM = 100;
+/**
+ * After joining the sloping pieces, drop a run on a pieced view if it rises at most 2 µm and spans at most
+ * 1000 µm along the view (0.02 mm at 1:50). At a fall of 0.2 degrees one micrometre of height spans 286 µm
+ * along the view (card RM9.666). A real eave that runs nearly level is metres long.
+ */
+const FLAT_UM = 2;
+const FLAT_DOT_UM = 1000;
 
 /**
  * Reads how much of `[a, b]` a slit's closing passed over at a height (`RawBand.shut`): the cells of the band start there
@@ -467,11 +474,11 @@ export function footedLines(raw: RawEnvelope, sameArc?: SameArc): ViewLine[] {
       leave(n);
     }
   }
-  // What stands alone goes back to the upright ones, and one no longer than a dot is no line.
+  // Short runs with equal end coordinates along the view go back to the uprights. Test the rest by horizontal span.
   const kept = slopes.filter((l) => {
     if (!pieced || l.z1 - l.z0 > JOG_UM) return true;
     if (l.u0 === l.u1) upright.push(l);
-    return l.u0 !== l.u1 && Math.abs(l.u1 - l.u0) > DOT_UM;
+    return l.u0 !== l.u1 && Math.abs(l.u1 - l.u0) > (l.z1 - l.z0 <= FLAT_UM ? FLAT_DOT_UM : DOT_UM);
   });
   upright.sort((a, b) => a.u0 - b.u0 || what(a, b) || a.z0 - b.z0);
   // One left alone that is no higher than a jog is a dot too.

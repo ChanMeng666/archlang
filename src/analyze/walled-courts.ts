@@ -56,8 +56,8 @@ import { type WallFaces, wallFaces } from "./wall-faces.js";
 export interface WalledCourts {
   /** Is there one at all? */
   any: boolean;
-  /** A counted limit prevented a complete reading of access through the courts. */
-  omitted?: "budget";
+  /** Only probes that could still be in an unread court qualify the entrance list. */
+  uncertainAt?(p: Point): boolean;
   /**
    * The key of the shut court `p` stands in. As `egress` names a courtyard: the `outdoor` surface the first
    * connector into it opens onto, when no other court is named so, else `@<that connector>`. A court no
@@ -71,7 +71,46 @@ export interface WalledCourts {
 
 const NONE: WalledCourts = { any: false, at: () => undefined, along: () => [] };
 
-const UNREAD: WalledCourts = { ...NONE, omitted: "budget" };
+/** With no face reading, a clear ray still proves a probe is outside. For square corners
+ * expand each run's box by the largest half thickness, so even a mitre cannot cross the
+ * ray unseen. Keep the uncertainty on oblique or curved walls and beyond the allowance.
+ * Each connector has one probe and at most its equal share of the storey allowance. */
+function mayBeEnclosed(ir: ResolvedPlan, { x, y }: Point, allowance: number): boolean {
+  let left = allowance / ir.elements.length;
+  let h = 0;
+  for (const w of ir.walls) {
+    if (--left < 0 || w.arcs) return true;
+    h = Math.max(h, w.thickness / 2);
+  }
+  let east = false;
+  let west = false;
+  let north = false;
+  let south = false;
+  for (const w of ir.walls) {
+    const pts = w.points;
+    const end = w.closed ? pts.length : pts.length - 1;
+    for (let i = 0; i < end; i++) {
+      if (--left < 0) return true;
+      const a = pts[i]!;
+      const b = pts[i + 1] ?? pts[0]!;
+      if (a.x !== b.x && a.y !== b.y) return true;
+      const l = Math.min(a.x, b.x) - h;
+      const r = Math.max(a.x, b.x) + h;
+      const t = Math.min(a.y, b.y) - h;
+      const u = Math.max(a.y, b.y) + h;
+      if (t <= y && y <= u) {
+        west ||= l <= x;
+        east ||= r >= x;
+      }
+      if (l <= x && x <= r) {
+        north ||= t <= y;
+        south ||= u >= y;
+      }
+      if (east && west && north && south) return true;
+    }
+  }
+  return false;
+}
 
 /** The most work (curves looked at, and pairs of curves, times what one look at each side of a piece reads) spent on one
  *  building's reading of which region holds which room's floor, and of what lies under it, counted before any of it is
@@ -540,15 +579,25 @@ export function walledCourts(
   ir: ResolvedPlan,
   outdoors: readonly ROutdoor[],
   onFloor: (p: Point) => boolean,
+  groundWork: number,
 ): WalledCourts {
   const building = buildingOf(ir);
   const storey = building.storeys.indexOf(ir);
   const read = readTo(building, storey);
   if (!read) {
     const faces = facesOf(ir);
-    return faces && "refused" in faces ? UNREAD : NONE;
+    return faces && "refused" in faces ? { ...NONE, uncertainAt: (p) => mayBeEnclosed(ir, p, groundWork) } : NONE;
   }
-  if (!read.floors || read.over === null) return UNREAD;
+  if (!read.floors || read.over === null) {
+    const wf = regionsOf(ir)!; // readStorey only returns a record for known faces.
+    return {
+      ...NONE,
+      uncertainAt: (p) => {
+        const k = wf.faceAt(p);
+        return k >= 0 && (!read.floors || read.floors.roomsIn[k]!.size === 0);
+      },
+    };
+  }
   if (read.bare.length === 0) return NONE;
   const { bare, over } = read;
   const { wf, roomsIn, open, outdoor, links } = read.floors;
@@ -684,8 +733,9 @@ export function walledCourts(
     });
     for (const k of doubtful) if (byGate(k) || missed.has(linked.find(k))) join(k, OUTSIDE);
   }
-  const incomplete = doubtful.length > 0 && (!read.reach || climbUnread);
-  if (!wf.faces.some((_, k) => shut(k))) return incomplete ? UNREAD : NONE;
+  const uncertainAt =
+    doubtful.length > 0 && (!read.reach || climbUnread) ? (p: Point) => doubtful.includes(wf.faceAt(p)) : undefined;
+  if (!wf.faces.some((_, k) => shut(k))) return uncertainAt ? { ...NONE, uncertainAt } : NONE;
 
   /** Per shut court a connector opens into, in connector order: the surface there, and that connector. */
   const first = new Map<number, { surface: string | undefined; via: string }>();
@@ -709,7 +759,7 @@ export function walledCourts(
   const known = new Map<string, ReturnType<WalledCourts["along"]>>();
   return {
     any: true,
-    ...(incomplete ? { omitted: "budget" } : {}),
+    uncertainAt,
     at: (p) => keyOf(regionAt(p)),
     along: (a, b) => {
       const name = `${a.x},${a.y},${b.x},${b.y}`;

@@ -502,7 +502,13 @@ describe("a slit closed under a very low roof leaves no dot (card RM9.623)", () 
     for (const [name, turn] of TURNS) {
       const { of } = collected(moved(src, turn));
       for (const look of ["up", "down", "left", "right"] as const) {
-        const lines = sectionView(of, { kind: "elevation", look }).lines.filter((l) => l.z0 === l.z1);
+        const { lines: all } = sectionView(of, { kind: "elevation", look });
+        // Nor is a sloping line a micrometre high left of the two roundings (card RM9.666): there were eight.
+        expect(
+          all.filter((l) => l.z0 !== l.z1 && l.u0 !== l.u1 && l.z1 - l.z0 <= 2 && Math.abs(l.u1 - l.u0) < 1000),
+          `${name}, ${look}`,
+        ).toEqual([]);
+        const lines = all.filter((l) => l.z0 === l.z1);
         // Under 1 mm in the house: 0.02 mm on the sheet at 1:50.
         expect(
           lines.filter((l) => l.u1 - l.u0 < 1000),

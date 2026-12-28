@@ -1,5 +1,5 @@
 /**
- * `cursor.ts`'s `statementExprs` is a compiler-enforced mapped type (`STATEMENT_EXPRS`):
+ * The cursor's `statementExprs` is a compiler-enforced mapped type (`STATEMENT_EXPRS`):
  * adding a `Statement` kind now fails typecheck until it is handled. That guarantees
  * every KIND has a handler; it says nothing about whether a handler lists every FIELD
  * the AST actually holds for that kind — which is exactly how `opening` went unhandled
@@ -27,7 +27,7 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import ts from "typescript";
 import { parse } from "../src/parser.js";
-import { hasStatementRow } from "../src/cursor.js";
+import { hasStatementRow } from "../src/cursor-reads.js";
 import { eachExpr, eachStatement, statementExprs } from "../src/cursor-walk.js";
 import { describe as describePlan } from "../src/describe-full.js";
 import { impact } from "../src/impact.js";
@@ -279,6 +279,8 @@ function statementsFromTypes(): { kind: string; paths: Set<string>; built: Built
     strict: true,
     noEmit: true,
     skipLibCheck: true,
+    // Follow the AST imports without loading unrelated ambient types from every installed @types package.
+    types: [],
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
