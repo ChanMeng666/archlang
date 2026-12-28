@@ -7,7 +7,7 @@
 ## 1. 位置
 
 - **RM-D27（所有者）：** 阶段日期不挡任何卡的开工或合并，卡在真实依赖满足时开工。仍成立：铁律；发布由协调者定，不再问（[RM-D470](rulings.md#rm-d470)）；动铁律或 ADR 的设计裁定与主版本的依赖升级归所有者；CI 绿是合并证据。
-- 1.81.0 已发布（2026-12-27），第四阶段已合的卡都在里面；下次按 RM-D386 的流程走（`npm run release:ship`）。 eval 暂不复测（RM-D185）；ArchCanvas 已升级到 1.80.0。
+- 第四阶段和混合阶段（2026-12-28）已合的卡都已发布；下次按 RM-D386 的流程走（`npm run release:ship`）。 eval 暂不复测（RM-D185）。
 
 ## 2. 下一步
 
@@ -17,16 +17,14 @@
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63、AF97–103](v3.md#agent-design) · [空间复查分工 RM-D444](design/spatial-review.md) · [GR5 验收](design/gr5-replay.md) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
-**第四阶段（2026-12-27，只派 Codex 云端）的卡除下表外都已合入，并随 1.81.0 发布。** 下一阶段 Claude 与 Codex 云端同时派：先续做表中第一行，3D 车道同时从 RM9.668 起。余项在 [RM9.664](cards.md#rm9-664)、[RM9.665](cards.md#rm9-665)、[RM9.666](cards.md#rm9-666)。协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 与 `codex/` 分支排重。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
+**混合阶段（2026-12-28，Claude 与 Codex 云端一起派）的卡都已合入并发布。** 下一阶段从下表取，余项在 [RM9.664](cards.md#rm9-664)、[RM9.666](cards.md#rm9-666)、[RM9.690](cards.md#rm9-690)。协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 与 `codex/` 分支排重。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 先收尾（续做原会话） | [RM9.637](cards.md#rm9-637)、[AF12](cards.md#af12)、[RM9.651](cards.md#rm9-651)、[RM9.202a](cards.md#rm9-202a)、[RM9.657](cards.md#rm9-657)；[RM9.82](cards.md#rm9-82) | `src/ir/`、`src/fix-producers.ts`、`src/finish/` |
-| 核心 | [RM9.667](cards.md#rm9-667)（RM9.651 之后）、[RM9.652](cards.md#rm9-652)、[RM9.664](cards.md#rm9-664)、[RM9.80b](cards.md#rm9-80b)；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
-| 3D | [RM9.668](cards.md#rm9-668)（外部用户在等）、[RM9.666](cards.md#rm9-666)、[RM9.305](cards.md#rm9-305)、[RM4.1](cards.md#rm4-1) | `packages/archlang-3d/`、`src/geometry/` |
-| 演练场、MCP 与导出 | [RM9.663](cards.md#rm9-663)；[RM9.180](cards.md#rm9-180)（部署后量）；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
-| 代理与扩展 | [AF103](cards.md#af103)、[AF41](cards.md#af41)（前置已合） | 见各卡 |
-| 测试 | [RM9.665](cards.md#rm9-665)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
+| 核心 | [RM9.688](cards.md#rm9-688)、[RM9.664](cards.md#rm9-664)、[RM9.685](cards.md#rm9-685)、[RM9.689](cards.md#rm9-689)、[RM9.682](cards.md#rm9-682)、[RM9.683](cards.md#rm9-683)；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
+| 3D | [RM9.305](cards.md#rm9-305)（第 1、2、3、5 点）与 [RM9.666](cards.md#rm9-666) 的翼屋屋脊；[RM4.1](cards.md#rm4-1) 最后 | `packages/archlang-3d/`、`src/geometry/` |
+| 演练场、MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后一天量）；[RM4.2](cards.md#rm4-2) 余下；[RM9.690](cards.md#rm9-690) | `playground/`、`packages/mcp-worker/` |
+| 测试 | [RM9.686](cards.md#rm9-686)（夜间检查变红）；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
