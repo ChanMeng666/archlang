@@ -1,0 +1,322 @@
+/** The offline host-side replay checks a door's directed wall, opening and panel against hand measurements. */
+import { expect, it, vi } from "vitest";
+import { describe, resolvePlan } from "../src/index.js";
+// @ts-expect-error Plain JavaScript checkout example. Vitest resolves the package to the public source entry.
+import { compare, main, original } from "../tools/host-side/replay.mjs";
+
+const source: string = original;
+const line = "(split,0) (split,8000)";
+const door = "door id=link barn on mid at 4000 width 900 swing in slide right open 0";
+const at = (y: number) => source.replace("at 4000", "at " + y);
+const cut = {
+  centre: [4500, 4000],
+  width: 900,
+  along: 4000,
+  jambs: [
+    [4500, 3550],
+    [4500, 4450],
+  ],
+};
+const west = {
+  ...cut,
+  level: 1,
+  instance: null,
+  id: "link",
+  host: "mid",
+  hostInstance: null,
+  start: [4500, 0],
+  direction: [0, 1],
+  length: 8000,
+  thickness: 120,
+  side: "right",
+  normal: [-1, 0],
+  face: [4440, 4000],
+  oppositeFace: [4560, 4000],
+  leaf: { open: 0, travel: 0, projectedCentre: [4500, 4000] },
+};
+
+it("reports the hand table at 15 mm, including every unpaired key and both swapped doors", () => {
+  const out = vi.fn();
+  const err = vi.fn();
+  expect(main(["15"], out, err)).toBe(0);
+  expect(err).not.toHaveBeenCalled();
+  expect(out).toHaveBeenCalledTimes(1);
+  const json = out.mock.calls[0]![0];
+  expect(Buffer.byteLength(json)).toBeLessThan(20_000);
+  const table = JSON.parse(json);
+  expect(table.translated).toMatchObject({
+    toleranceMm: 15,
+    rows: [
+      {
+        status: "tracked",
+        before: west,
+        after: {
+          host: "mid",
+          along: 4000,
+          face: [4940, 4000],
+          oppositeFace: [5060, 4000],
+          centre: [5000, 4000],
+          jambs: [
+            [5000, 3550],
+            [5000, 4450],
+          ],
+        },
+        delta: { centre: [500, 0], along: 0, jambs: [0, 0], sideChanged: false, withinTolerance: true },
+      },
+    ],
+  });
+  const reverse = {
+    direction: [0, -1],
+    start: [4500, 8000],
+    along: 4000,
+    jambs: [
+      [4500, 4450],
+      [4500, 3550],
+    ],
+  };
+  expect(table.reversed.rows).toMatchObject([
+    {
+      status: "changed",
+      after: { ...reverse, side: "right", normal: [1, 0], face: [4560, 4000] },
+      delta: { reversed: true, sideChanged: true, centre: [0, 0], along: 0, jambs: [0, 0] },
+    },
+  ]);
+  expect(table.sameFace.rows).toMatchObject([
+    {
+      status: "tracked",
+      after: { ...reverse, side: "left", normal: [-1, 0], face: [4440, 4000] },
+      delta: { reversed: true, sideChanged: false },
+    },
+  ]);
+  expect(table.split.rows).toMatchObject([
+    {
+      status: "confirm",
+      reason: "multiple host segments",
+      after: {
+        ...cut,
+        host: "mid",
+        segments: 2,
+        segment: 0,
+        length: 6000,
+        candidates: [
+          [
+            { x: 4500, y: 0 },
+            { x: 4500, y: 6000 },
+          ],
+          [
+            { x: 4500, y: 6000 },
+            { x: 4500, y: 8000 },
+          ],
+        ],
+      },
+    },
+  ]);
+  expect(table.replaced.rows).toMatchObject([
+    {
+      status: "confirm",
+      reason: "different host",
+      before: west,
+      after: { ...cut, host: "newWall" },
+    },
+  ]);
+  const shifted = {
+    status: "changed",
+    before: west,
+    after: {
+      along: 4016,
+      centre: [4500, 4016],
+      jambs: [
+        [4500, 3566],
+        [4500, 4466],
+      ],
+    },
+    delta: { centre: [0, 16], along: 16, jambs: [16, 16], openChanged: false, withinTolerance: false },
+  };
+  expect(table.offset.rows).toMatchObject([shifted]);
+  const upstairs = { status: "tracked", before: { ...west, level: 2 }, after: { ...west, level: 2 } };
+  expect(table.storeys.rows).toMatchObject([shifted, upstairs]);
+  expect(table.lost.rows).toMatchObject([
+    { status: "confirm", before: west, after: null },
+    upstairs,
+    { status: "confirm", before: null, after: { level: 1, id: "other" } },
+  ]);
+  expect(table.leaf.rows).toMatchObject([
+    {
+      status: "tracked",
+      before: west,
+      after: { ...cut, leaf: { open: 1, travel: 900, projectedCentre: [4500, 4900] } },
+      delta: { openChanged: true, along: 0, centre: [0, 0], jambs: [0, 0] },
+    },
+  ]);
+  expect(table.swapped.rows).toMatchObject([
+    { status: "confirm", neighbour: "next", before: west, after: { id: "link", along: 6000 }, delta: { along: 2000 } },
+    {
+      status: "confirm",
+      neighbour: "link",
+      before: { id: "next", along: 6000 },
+      after: { id: "next", along: 4000 },
+      delta: { along: -2000 },
+    },
+  ]);
+});
+
+it("uses the caller's inclusive centre tolerance in both directions, never to remap a door", () => {
+  expect(compare(source, at(4016), 16).rows).toMatchObject([
+    { status: "tracked", delta: { along: 16, withinTolerance: true } },
+  ]);
+  expect(compare(source, at(3984), 15.99).rows).toMatchObject([
+    { status: "changed", delta: { along: -16, withinTolerance: false } },
+  ]);
+  const pair = source.replace(door, door + "\n" + door.replace("link", "next").replace("4000", "6000"));
+  const swapped = pair.replace("id=link", "id=temp").replace("id=next", "id=link").replace("id=temp", "id=next");
+  expect(compare(pair, swapped, 8000).rows).toMatchObject([
+    { status: "confirm", neighbour: "next" },
+    { status: "confirm", neighbour: "link" },
+  ]);
+  expect(compare(pair, pair.replace(door, ""), 8000).rows).toMatchObject([
+    { status: "confirm", before: { id: "link" }, after: null },
+    { status: "tracked", after: { id: "next" } },
+  ]);
+});
+
+it("normalises an off-centre reversal and measures both jambs independently of centre tolerance", () => {
+  const back = at(5000).replace(line, "(split,8000) (split,0)").replace("swing in", "swing out");
+  expect(compare(at(3000), back, 0).rows).toMatchObject([
+    {
+      status: "tracked",
+      after: {
+        along: 5000,
+        centre: [4500, 3000],
+        jambs: [
+          [4500, 3450],
+          [4500, 2550],
+        ],
+      },
+      delta: { reversed: true, along: 0, jambs: [0, 0] },
+    },
+  ]);
+  expect(compare(at(3000), back.replace("5000 width 900", "4984 width 920"), 16).rows).toMatchObject([
+    {
+      status: "changed",
+      after: { centre: [4500, 3016] },
+      delta: { along: 16, width: 20, jambs: [6, 26], withinTolerance: true },
+    },
+  ]);
+});
+
+it("does not inherit the old wall even if its id survives on the nearer of two new runs", () => {
+  const split = source.replace(
+    line,
+    "(split,0) (split,6000) }\n wall id=tail partition thickness 120 { (split,6000) (split,8000)",
+  );
+  for (const plan of [split, split.replaceAll("mid", "part")]) {
+    expect(compare(source, plan, 8000).rows).toMatchObject([{ status: "confirm", after: { ...cut, length: 6000 } }]);
+  }
+  const upstairs = source.replace("level 1", "level 2");
+  expect(compare(source, upstairs, 0).rows).toMatchObject([
+    { status: "confirm", before: west, after: null },
+    { status: "confirm", before: null, after: { level: 2 } },
+  ]);
+});
+
+it("reads the placed paths and resolved sides of two copies, mirrored and rotated", () => {
+  const placed = `plan "Pair" {
+    units mm
+    component pair() {
+      wall id=mid partition thickness 120 { (0,0) (0,8000) }
+      ${door}
+    }
+    level 1 {
+      place pair() as first at (4500,0)
+      place pair() as second at (9500,0) rotate 90
+    }
+  }`;
+  const mirror = placed.replace("4500,0)", "4500,8000) mirror y");
+  expect(compare(placed, mirror, 0).rows).toMatchObject([
+    {
+      status: "tracked",
+      after: {
+        instance: "first",
+        hostInstance: "first",
+        id: "first.link",
+        host: "first.mid",
+        side: "left",
+        direction: [0, -1],
+        normal: [-1, 0],
+        face: [4440, 4000],
+      },
+      delta: { reversed: true, sideChanged: false },
+    },
+    {
+      status: "tracked",
+      after: {
+        instance: "second",
+        hostInstance: "second",
+        id: "second.link",
+        host: "second.mid",
+        direction: [-1, 0],
+        normal: [0, -1],
+        face: [5500, -60],
+        jambs: [
+          [5950, 0],
+          [5050, 0],
+        ],
+      },
+    },
+  ]);
+  expect(compare(placed, placed.replace("as first", "as third"), 0).rows).toMatchObject([
+    { status: "confirm", after: null },
+    { status: "tracked", after: { instance: "second" } },
+    { status: "confirm", before: null, after: { instance: "third" } },
+  ]);
+});
+
+it("uses the unchanged east window as a control and ignores labels and an extra shell vertex", () => {
+  const moved = source.replace("4500", "5000").replace("12000,0", "6000,0) (12000,0");
+  for (const label of ["", "茶室"]) {
+    const plan = moved.replace("West", label).replace("East", label);
+    expect(resolvePlan(plan).ir?.elements.find((e) => e.kind === "window")).toMatchObject({
+      id: "sun",
+      width: 1200,
+      host: { wallId: "shell" },
+      at: { x: 12000, y: 4000 },
+    });
+    expect(compare(plan, source, 0).rows).toMatchObject([
+      { status: "tracked", after: west, delta: { centre: [-500, 0] } },
+    ]);
+  }
+});
+
+it("returns unknown for missing readings, positional names or a cut inventory", () => {
+  for (const tolerance of [undefined, null, -1, Infinity, Number.NaN, "0"]) {
+    expect(compare(source, source, tolerance).status).toBe("unknown");
+  }
+  expect(compare(source, undefined, 0).status).toBe("unknown");
+  expect(compare(source, "plan {", 0).status).toBe("unknown");
+  const absolute = source.replace("on mid at 4000 width 900", "at (4500,4000) width 900 wall mid");
+  expect(describe(absolute).ok).toBe(true);
+  expect(compare(source, absolute, 0)).toMatchObject({ status: "unknown", reason: "missing door or host evidence" });
+  const loop = source.replace(
+    door,
+    "for i in 0..2 {\n" + door.replace("id=link ", "").replace("4000", "(2000 + 2000*i)") + "\n}",
+  );
+  expect(compare(loop, loop, 0).rows).toMatchObject([{ status: "unknown" }, { status: "unknown" }]);
+  const many = source.replace(
+    door,
+    "for i in 0..3 {\n" + door.replace("id=link ", "").replace("4000", "(1500 + 2000*i)") + "\n}",
+  );
+  expect(describe(many).doors).toHaveLength(3);
+  expect(compare(source, many, 0)).toMatchObject({ status: "unknown", reason: "missing or oversized inventory" });
+  const huge = source.replace("West", "茶".repeat(60_000));
+  expect(compare(huge, source, 0)).toEqual({ status: "unknown", reason: "missing or oversized source" });
+});
+
+it("rejects omitted or extra arguments without echoing them", () => {
+  for (const args of [[], ["-1"], ["15", "--ignore"], ["1".repeat(60_000)]]) {
+    const out = vi.fn();
+    const err = vi.fn();
+    expect(main(args, out, err)).toBe(2);
+    expect(out).not.toHaveBeenCalled();
+    expect(err).toHaveBeenCalledWith("Usage: node tools/host-side/replay.mjs <tolerance-mm>");
+  }
+});

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- In the repository only: The [host-side replay](tools/host-side/README.md) shows when a door follows a translated partition, how reversing the wall changes the panel side and why a split needs confirmation.
+
 ## [1.81.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
