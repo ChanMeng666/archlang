@@ -7,11 +7,12 @@
  * wall's own centreline, steps across its thickness, and asks the joined outline whether there is wall.
  */
 import { describe as suite, expect, it } from "vitest";
-import { compile, renderAscii } from "../src/index.js";
+import { compile, describe as describePlan, lint, renderAscii } from "../src/index.js";
 import { joinWallSet } from "../src/wall-join.js";
 import { arcOpeningSpan, polarPoint } from "../src/geometry/arc.js";
 import { edgeStart, loopsContain, openingCut, PointInterner } from "../src/geometry/band.js";
 import { segmentsOfWall } from "../src/geometry.js";
+import { sha256 } from "./helpers/digest.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import type { RDoor, ROpening, RWall, RWindow } from "../src/ir.js";
 
@@ -506,9 +507,61 @@ ${Array.from({ length: 1200 }, (_, i) => `opening at (${4900 + i / 10},0) width 
     expect(compile(many, { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_DRAWING_LIMIT");
   });
 
+  // SHA-256 of the SVG, `describe()` and `lint()` of a door, a window and a cased opening, measured on the
+  // tree before this card: the walls for which the cut was first kept to the host's own (#2518, RM9.630).
+  it.each([
+    [
+      "a sharp corner",
+      "arc (1000,-1900) radius 1000 ccw",
+      4550,
+      900,
+      "51ef5b21876c62834d3aafc8ed8d049cadff28a527dbf45c418c2b85e09f92c8",
+    ],
+    [
+      "the long way round a tower",
+      "arc (1200,-1300) radius 1000 ccw arc (0,-2900) radius 1000 ccw",
+      4255,
+      900,
+      "63e2f0066882542fd3095e28e12cfcee28e9ba9afa7bf2ac50f9f7cb4d64b9ff",
+    ],
+    [
+      "a joint at 50 degrees",
+      "arc (1012,-1175) radius 6000 cw",
+      4255,
+      900,
+      "07335c551dddd47b52c74c742be3ca176091f581a1a84e19c98397ce895e2c84",
+    ],
+    [
+      "glass decided once",
+      "arc (700,-2200) radius 700 cw",
+      4550,
+      1600,
+      "fa218388894f7a7b820adca5b4007621ea59fdf96c1a7756dd3af40ca73d8f1e",
+    ],
+    [
+      "a tight inside corner",
+      "arc (51.96,-2870) radius 400 cw arc (2000,-1500) radius 3000 cw",
+      4400,
+      900,
+      "c78dd27495474b1d8fcfcf1043b06399522f1d1887835d0fba3cef30e182de66",
+    ],
+  ] as const)("a wall of arcs is drawn as before the card: %s", (_, run, at, width, digest) => {
+    const drawn = ["door", "window", "opening"].map((kind) => {
+      const src = wallOf(after(run), `${kind} id=o on w at ${at} width ${width}`);
+      return compile(src, { noCache: true }).svg + JSON.stringify(describePlan(src)) + JSON.stringify(lint(src));
+    });
+    expect(sha256(drawn.join(""))).toBe(digest);
+  });
+
   it("the ASCII plan still shows the opening", () => {
-    for (const run of [TANGENT, EASED]) {
-      const c = compile(wallOf(run, "opening id=o on w at 4500 width 900"));
+    for (const [run, at] of [
+      [TANGENT, 4500],
+      [EASED, 4500],
+      // Past the wall's own end, and where a corner takes the inner face of the straight run.
+      ["(-2900,0) arc (0,-2900) radius 2900 cw (100,-2900)", 4450],
+      ["(0,0) arc (1124.230,-496.633) radius 700 ccw (3018.512,-2822.939)", 919],
+    ] as const) {
+      const c = compile(wallOf(run, `opening id=o on w at ${at} width 900`));
       expect(renderAscii(c.scene!, { cols: 160 }).match(/·/g)?.length).toBeGreaterThan(8);
     }
   });

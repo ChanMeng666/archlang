@@ -111,6 +111,9 @@ export type Edge = { t: "line"; a: Point; b: Point } | { t: "arc"; arc: Arc };
  */
 export type EdgeLoop = Edge[];
 
+/** What an opening removes; `straight` when it follows an arc's wall onto a straight run, whose faces are lines beside the jambs. */
+export type CutLoop = EdgeLoop & { straight?: true };
+
 /** The point an edge starts at. */
 export const edgeStart = (e: Edge): Point => (e.t === "line" ? e.a : e.arc.a);
 /** The point an edge ends at. */
@@ -1068,7 +1071,7 @@ export function openingCut(
   op: CutOpening,
   intern: PointInterner,
   breadth: number = w.thickness,
-): EdgeLoop | null {
+): CutLoop | null {
   return cutAt(w, op, intern, breadth, onWallReach(w.thickness));
 }
 
@@ -1078,7 +1081,7 @@ export const blockCut = (w: BandWall, block: CutOpening, intern: PointInterner):
   cutAt(w, block, intern, w.thickness, 0);
 
 /** The volume; on a straight host its centre is brought onto the wall's line from up to `reach` away. */
-function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: number, reach: number): EdgeLoop | null {
+function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: number, reach: number): CutLoop | null {
   const h = breadth / 2;
   if (!(h > 0) || !(op.width > 0)) return null;
   const segs = segmentsOfWall(asWallLike(w));
@@ -1151,14 +1154,16 @@ function cutThrough(
   hw: number,
   offset: number,
   intern: PointInterner,
-): EdgeLoop {
+): CutLoop {
   const i = segs.indexOf(host);
   const [outer1, inner1] = pastEnd(segs, i, 1, span, h, hw, offset);
   const [outer0, inner0] = pastEnd(segs, i, -1, span, h, hw, offset);
   const out = cutFace(span, span.r + h, 1, outer0, outer1);
   const back = cutFace(span, span.r - h, -1, inner1, inner0);
   const jamb = (a: Edge[], b: Edge[]): Edge => ({ t: "line", a: edgeEnd(a[a.length - 1]!), b: edgeStart(b[0]!) });
-  return positive(internLoop([...out, jamb(out, back), ...back, jamb(back, out)], intern));
+  const loop: CutLoop = positive(internLoop([...out, jamb(out, back), ...back, jamb(back, out)], intern));
+  if ([outer0, inner0, outer1, inner1].some((f) => f.bent)) loop.straight = true;
+  return loop;
 }
 
 /** One face of a cut, from the opening's centre out to a jamb: `turn` along the host's own face
@@ -1166,6 +1171,8 @@ function cutThrough(
 interface CutFace {
   turn: number;
   tail: Edge[];
+  /** The jamb stands on or past a straight run. */
+  bent?: boolean;
 }
 
 /** The face at radius `r` from the jamb `from` ends at to the one `to` does, with the run (`way` 1) or against it. */
@@ -1344,7 +1351,7 @@ function pastEnd(
         const [prev, next] = [run[k - 1]!, run[k]!];
         if (dot2(travelAt(prev, prev.b), travelAt(next, next.a)) < 1 - 1e-8 || ahead(met) <= 0) return null;
       }
-      return { turn, tail };
+      return { turn, tail, bent };
     }
     return null;
   };

@@ -38,7 +38,7 @@ import type { HatchSpec } from "./hatches.js";
 import { hatchKey, hatchOf, isNewWork, NEW_WORK_FILL, patternId } from "./hatches.js";
 import { PointInterner, SNAP_MM, blockCut, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
 import { costedOverlapIndex, overlapIndex } from "./geometry/grid-index.js";
-import type { EdgeLoop, WallEndFace, WallEnds } from "./geometry/band.js";
+import type { CutLoop, EdgeLoop, WallEndFace, WallEnds } from "./geometry/band.js";
 import { wallEndFaces } from "./geometry/free-ends.js";
 import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
@@ -139,7 +139,7 @@ export interface JoinedCut {
   /** The resolved opening, so a consumer can read its `kind`/`sill`/`head`. */
   opening: Opening;
   /** The plan footprint the opening removes — `openingCut`'s loop. */
-  loop: EdgeLoop;
+  loop: CutLoop;
 }
 
 /** What `joinWallSet` produces: the joinery result, plus the cuts that made it. */
@@ -727,8 +727,8 @@ export function lowerWallSet(
   if (covers?.size)
     for (const { opening, loop } of joined.cuts) {
       if (loop.length <= 4 || opening.jambs !== "parallel" || !opening.ownerId) continue;
-      const cover = loop.filter((e) => e.t === "line").length === 2 && covers.get(opening.ownerId);
-      if (cover) cover.prim = emitLoops([loop]);
+      const cover = covers.get(opening.ownerId);
+      if (cover && !loop.straight) cover.prim = emitLoops([loop]);
     }
   const result = joined.result;
   const nodes: SceneNode[] = [];
