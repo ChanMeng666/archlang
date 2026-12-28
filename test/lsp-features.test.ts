@@ -141,7 +141,7 @@ describe("zone fill completion", () => {
   ])("inserts one usable colour at %s", (header, colour) => {
     const marked = `plan "P" {\n  ${header} { outdoor lawn at (0,0) size 1000x2000 }\n}`;
     const caret = marked.indexOf("|");
-    const src = marked.replace("|", "");
+    const src = marked.slice(0, caret) + marked.slice(caret + 1);
     let from = caret;
     let to = caret;
     const items = completion(src, caret, undefined, (start, end) => {
@@ -212,7 +212,8 @@ describe("zone fill completion", () => {
     'room at (0,0) size 1000x2000 label "zone west |"',
   ])("does not offer a fill clause at %s", (body) => {
     const src = `plan "P" {\n  ${body}\n}`.replaceAll("\n", body.includes("\r") ? "\r" : "\n");
-    expect(completion(src.replace("|", ""), src.indexOf("|")).map((i) => i.label)).not.toContain("fill");
+    const caret = src.indexOf("|");
+    expect(completion(src.slice(0, caret) + src.slice(caret + 1), caret).map((i) => i.label)).not.toContain("fill");
   });
 });
 
