@@ -1,16 +1,18 @@
 /**
- * An opening that stands across two arcs of one wall goes right through it (card RM9.628).
+ * An opening that stands across two arcs of one wall goes right through it (card RM9.628), and so does one
+ * that stands across an arc and a straight run, from either of them (card RM9.666a).
  *
  * The cut was the annular sector of the host arc alone. Past the host's end the wall's faces run on another
  * circle, so a skin of wall stayed across part of the hole. The oracle here never reads the cut: it walks the
  * wall's own centreline, steps across its thickness, and asks the joined outline whether there is wall.
  */
 import { describe as suite, expect, it } from "vitest";
-import { compile, renderAscii } from "../src/index.js";
+import { compile, describe as describePlan, lint, renderAscii } from "../src/index.js";
 import { joinWallSet } from "../src/wall-join.js";
 import { arcOpeningSpan, polarPoint } from "../src/geometry/arc.js";
 import { edgeStart, loopsContain, openingCut, PointInterner } from "../src/geometry/band.js";
 import { segmentsOfWall } from "../src/geometry.js";
+import { sha256 } from "./helpers/digest.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import type { RDoor, ROpening, RWall, RWindow } from "../src/ir.js";
 
@@ -121,29 +123,40 @@ const read = (src: string) => {
 /** Wall left inside the hole, and wall gone outside it, over points up to one and a half widths from its centre. */
 const probe = (src: string) => {
   const { wall, opening, outline } = read(src);
-  const host = opening.host!.arc!;
-  const span = arcOpeningSpan(host, opening.at, opening.width);
+  const host = opening.host!;
+  const { at, width } = opening;
+  const span = host.arc && arcOpeningSpan(host.arc, at, width);
+  // The wall's direction at the opening's centre, which parallel jambs stand square to.
+  const run = Math.hypot(host.b.x - host.a.x, host.b.y - host.a.y);
+  const dir = span
+    ? { x: -Math.sin(span.thc), y: Math.cos(span.thc) }
+    : { x: (host.b.x - host.a.x) / run, y: (host.b.y - host.a.y) / run };
   let [inside, outside, skin, lost, beyond] = [0, 0, 0, 0, 0];
   for (const s of segmentsOfWall(wall)) {
-    const { arc } = s;
-    if (!arc) continue; // a straight run is past the jamb in every plan probed here
-    const steps = Math.ceil((arc.r * Math.abs(arc.sweep)) / 7);
+    const { arc, a, b } = s;
+    const long = arc ? arc.r * Math.abs(arc.sweep) : Math.hypot(b.x - a.x, b.y - a.y);
+    const steps = Math.ceil(long / 7);
     for (let k = 0; k < steps; k++)
       for (const f of [-0.96, -0.6, 0, 0.6, 0.96]) {
-        const p = polarPoint(arc.center, arc.start + (arc.sweep * (k + 0.5)) / steps, arc.r + (f * wall.thickness) / 2);
-        if (Math.hypot(p.x - opening.at.x, p.y - opening.at.y) > 1.5 * opening.width) continue;
-        const d = Math.atan2(p.y - span.center.y, p.x - span.center.x) - span.thc;
-        const past =
-          opening.jambs === "parallel"
-            ? (Math.abs((p.x - span.center.x) * Math.sin(span.thc) - (p.y - span.center.y) * Math.cos(span.thc)) -
-                opening.width / 2) /
-              span.r
-            : Math.abs(d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) - span.half;
-        if (Math.abs(past) * span.r < 5) continue; // on a jamb
+        const off = (f * wall.thickness) / 2;
+        const t = (k + 0.5) / steps;
+        const p = arc
+          ? polarPoint(arc.center, arc.start + arc.sweep * t, arc.r + off)
+          : {
+              x: a.x + (b.x - a.x) * t - ((b.y - a.y) / long) * off,
+              y: a.y + (b.y - a.y) * t + ((b.x - a.x) / long) * off,
+            };
+        if (Math.hypot(p.x - at.x, p.y - at.y) > 1.5 * width) continue;
+        let past: number;
+        if (span && opening.jambs !== "parallel") {
+          const d = Math.atan2(p.y - span.center.y, p.x - span.center.x) - span.thc;
+          past = (Math.abs(d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) - span.half) * span.r;
+        } else past = Math.abs((p.x - at.x) * dir.x + (p.y - at.y) * dir.y) - width / 2;
+        if (Math.abs(past) < 5) continue; // on a jamb
         const solid = loopsContain(outline, p);
         if (past < 0) {
           inside++;
-          if (arc.center.x !== host.center.x || arc.center.y !== host.center.y) beyond++;
+          if (s.index !== host.index) beyond++;
           if (solid) skin++;
         } else {
           outside++;
@@ -262,16 +275,6 @@ suite("where the cut would go wrong past the joint it stays the host's own secto
       after("arc (1000,-1900) radius 1000 ccw"),
       "opening id=o on w at 4300 width 1500",
     ),
-    "an easing arc, then straight": wallOf(EASED, "door id=o on w at 4550 width 900"),
-    "an easing arc, then straight, a millimetre on": wallOf(EASED, "door id=o on w at 4551 width 900"),
-    "an easing arc, then straight, the opening on the joint": wallOf(EASED, "door id=o at (0,-2900) width 900 wall w"),
-    "straight, then an easing arc": wallOf(EASED_BACK, "door id=o on w at 4075.3 width 900"),
-    "an easing arc, then straight, mirrored": wallOf(MIRRORED, "door id=o on w at 4550 width 900"),
-    "an easing arc, then straight, turned": wallOf(TURNED, "door id=o on w at 4550 width 900"),
-    "two easing arcs, then straight": wallOf(
-      after("arc (69.883,-2896.503) radius 700 cw arc (139.42,-2888.47) radius 900 cw (4049.9,-2397.169)"),
-      "door id=o on w at 4550 width 900",
-    ),
   };
   kept["round tower"] = wallOf(
     after("arc (1200,-1300) radius 1000 ccw arc (0,-2900) radius 1000 ccw"),
@@ -320,12 +323,6 @@ suite("every other opening on a curve is cut as before", () => {
       0,
       false,
     ),
-    "an arc that runs on straight": `plan "P" {
-  units mm
-  grid 0
-  wall id=w exterior thickness 300 { (-2900,0) arc (0,-2900) radius 2900 cw (4000,-2900) }
-  door id=o on w at 4500 width 900
-}`,
     "a jamb exactly where the two arcs meet": source(
       { ...CASES["small radius, then large"]!, at: atRun(2900 * Math.asin(450 / 2750)) },
       "door",
@@ -362,3 +359,210 @@ function atRun(back: number): XY {
   const th = -Math.PI / 2 - back / 2900;
   return [2900 * Math.cos(th), 2900 * Math.sin(th)];
 }
+
+const spun = ([x, y]: XY, q: number, mirror: boolean): string => {
+  let p: XY = [mirror ? -x : x, y];
+  for (let i = 0; i < q; i++) p = [-p[1], p[0]];
+  return `(${p[0]},${p[1]})`;
+};
+/** A wall's path as it is written, turned `q` quarters and mirrored. */
+const spin = (run: string, q: number, mirror: boolean): string =>
+  run
+    .replace(/\((-?[\d.]+),(-?[\d.]+)\)/g, (_, x, y) => spun([+x, +y], q, mirror))
+    .replace(/\bc?cw\b/g, (way) => (mirror ? (way === "cw" ? "ccw" : "cw") : way));
+
+suite("an opening across an arc and a straight run (card RM9.666a)", () => {
+  const TANGENT = after("(4000,-2900)");
+  const TANGENT_BACK = "(-4000,-2900) (0,-2900) arc (2900,0) radius 2900 cw";
+  /** Each wall, where its opening stands along it, and the least wall of another segment the hole takes. */
+  const RUNS: Record<string, readonly [run: string, at: number]> = {
+    "an arc, then straight": [TANGENT, 4500],
+    "an arc, then straight, the opening on the joint": [TANGENT, 2900 * (Math.PI / 2)],
+    "straight, then an arc": [TANGENT_BACK, 3800],
+    "straight, then an arc, the opening on the joint": [TANGENT_BACK, 4000],
+    "an easing arc, then straight": [EASED, 4550],
+    "an easing arc, then straight, a millimetre on": [EASED, 4551],
+    "straight, then an easing arc": [EASED_BACK, 4075.3],
+    "an easing arc, then straight, from the straight run": [EASED, 4800],
+    "an easing arc, then straight, mirrored": [MIRRORED, 4550],
+    "an easing arc, then straight, turned": [TURNED, 4550],
+    "two easing arcs, then straight": [
+      after("arc (69.883,-2896.503) radius 700 cw arc (139.42,-2888.47) radius 900 cw (4049.9,-2397.169)"),
+      4550,
+    ],
+    "a short straight between two arcs, both jambs past it": [
+      `${after("(300,-2900)")} arc (3200,0) radius 2900 cw`,
+      2900 * (Math.PI / 2) + 150,
+    ],
+    "a corner of 35 degrees": [after("(3276.6,-5194.3)"), 4400],
+    "a corner of 35 degrees the other way": [after("(3276.6,-605.7)"), 4400],
+    "a right angle further on, past the jamb": [after("(900,-2900) (900,-6000)"), 4500],
+  };
+  for (const [name, [run, at]] of Object.entries(RUNS))
+    for (const [kind, width] of [
+      ["door", 900],
+      ["window", 900],
+      ["opening", 1200],
+    ] as const)
+      it(`${name}: a ${kind} leaves no wall in its hole and takes none beside it, turned and mirrored`, () => {
+        for (const { q, mirror } of TURNS)
+          for (const t of [100, 300, 420]) {
+            const seen = probe(wallOf(spin(run, q, mirror), `${kind} id=o on w at ${at} width ${width}`, t));
+            expect({ q, mirror, t, skin: seen.skin, lost: seen.lost }).toEqual({ q, mirror, t, skin: 0, lost: 0 });
+            expect(Math.min(seen.beyond, seen.inside - seen.beyond, seen.outside)).toBeGreaterThan(20);
+          }
+      });
+
+  it("a jamb just before a corner takes the next segment's wall that stands in front of it", () => {
+    // The inner faces meet 47 mm before the joint, and the jamb stands 20 mm before it.
+    const src = wallOf(after("(3276.6,-605.7)"), `opening id=o on w at ${2900 * (Math.PI / 2) - 470} width 900`);
+    expect(probe(src)).toMatchObject({ skin: 0, lost: 0 });
+    const { wall, opening } = read(src);
+    expect(openingCut(wall, opening, new PointInterner())!.length).toBeGreaterThan(4);
+  });
+
+  it("the glass stands in the hole", () => {
+    for (const [run, at] of Object.values(RUNS)) {
+      const { wall, opening } = read(wallOf(run, `window id=o on w at ${at} width 900`));
+      const cut = openingCut(wall, opening, new PointInterner())!;
+      const glass = openingCut(wall, opening, new PointInterner(), 60)!;
+      // Every corner a hair in from the jamb, on both faces of the pane.
+      const mid = { x: 0, y: 0 };
+      for (const e of glass) {
+        mid.x += edgeStart(e).x / glass.length;
+        mid.y += edgeStart(e).y / glass.length;
+      }
+      for (const e of glass) {
+        const p = edgeStart(e);
+        expect(loopsContain([cut], { x: p.x + (mid.x - p.x) * 0.01, y: p.y + (mid.y - p.y) * 0.01 })).toBe(true);
+      }
+    }
+  });
+
+  it("the cut stays the straight host's rectangle where no curve meets it, or the corner is over 45 degrees", () => {
+    const same: Record<string, string> = {
+      "a jamb exactly on the joint": wallOf(TANGENT_BACK, "door id=o on w at 3550 width 900"),
+      "a jamb short of the joint": wallOf(TANGENT_BACK, "door id=o on w at 3400 width 900"),
+      "a corner of two straight runs, an arc further on": wallOf(
+        "(0,0) (3000,0) (6000,1000) arc (8000,3000) radius 4000 cw",
+        "door id=o on w at 3000 width 900",
+      ),
+      "a corner of 90 degrees": wallOf(
+        "(-4000,-2900) (0,-2900) arc (2900,0) radius 2900 ccw",
+        "door id=o on w at 3900 width 900",
+      ),
+      "a point off the wall": wallOf(TANGENT_BACK, "door id=o at (-100,-2300) width 900"),
+    };
+    for (const [name, src] of Object.entries(same)) {
+      const { wall, opening } = read(src);
+      const cut = openingCut(wall, opening, new PointInterner())!;
+      expect({ name, edges: cut.map((e) => e.t) }).toEqual({ name, edges: ["line", "line", "line", "line"] });
+    }
+  });
+
+  it("a segment shorter than the next corner takes off its inner face is not followed", () => {
+    // 200 mm of a 450 thick wall, whose corner takes 225 mm: the joinery left wall in the hole and took some beside it.
+    for (const [short, followed] of [
+      [200, false],
+      [240, true],
+    ] as const) {
+      const src = wallOf(
+        `(${-short},-1400) (${-short},-2900) (0,-2900) arc (2900,0) radius 2900 cw`,
+        "door id=o on w at 90% width 900",
+        450,
+      ).replace("on w at 90%", `on w at ${1500 + short + 270}`);
+      const { wall, opening, outline } = read(src);
+      const cut = openingCut(wall, opening, new PointInterner())!;
+      expect(cut.length > 4).toBe(followed);
+      const whole = joinWallSet([{ ...wall, openings: [] }], [])!.result.outline;
+      let seen = 0;
+      for (let x = -600; x < 900; x += 13)
+        for (let y = -3200; y < -2300; y += 13) {
+          if (!loopsContain(whole, { x, y })) continue;
+          seen++;
+          expect({ short, x, y, solid: loopsContain(outline, { x, y }) }).toEqual({
+            short,
+            x,
+            y,
+            solid: !loopsContain([cut], { x, y }),
+          });
+        }
+      expect(seen).toBeGreaterThan(1000);
+    }
+  });
+
+  it("an opening over more tiny segments than the cut follows stays its host's, and the work is charged", {
+    timeout: 60_000,
+  }, () => {
+    const run = (n: number): string =>
+      Array.from({ length: n }, (_, i) =>
+        i % 2 ? `arc (${(i + 1) * 100},0) radius 4000 cw` : `(${(i + 1) * 100},0)`,
+      ).join(" ");
+    const { wall, opening } = read(wallOf(`(0,0) ${run(80)}`, "opening id=o at (4050,0) width 7000 wall w", 200));
+    expect(openingCut(wall, opening, new PointInterner())!).toHaveLength(4);
+    const near = read(wallOf(`(0,0) ${run(80)}`, "opening id=o at (4050,0) width 2000 wall w", 200));
+    expect(openingCut(near.wall, near.opening, new PointInterner())!.length).toBeGreaterThan(30);
+    const many = `plan "P" { units mm grid 0 wall id=w exterior thickness 200 { (0,0) ${run(100)} }
+${Array.from({ length: 1200 }, (_, i) => `opening at (${4900 + i / 10},0) width 2000 wall w`).join("\n")} }`;
+    expect(compile(many, { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_DRAWING_LIMIT");
+  });
+
+  // SHA-256 of the SVG, `describe()` and `lint()` of a door, a window and a cased opening, measured on the
+  // tree before this card: the walls for which the cut was first kept to the host's own (#2518, RM9.630).
+  it.each([
+    [
+      "a sharp corner",
+      "arc (1000,-1900) radius 1000 ccw",
+      4550,
+      900,
+      "51ef5b21876c62834d3aafc8ed8d049cadff28a527dbf45c418c2b85e09f92c8",
+    ],
+    [
+      "the long way round a tower",
+      "arc (1200,-1300) radius 1000 ccw arc (0,-2900) radius 1000 ccw",
+      4255,
+      900,
+      "63e2f0066882542fd3095e28e12cfcee28e9ba9afa7bf2ac50f9f7cb4d64b9ff",
+    ],
+    [
+      "a joint at 50 degrees",
+      "arc (1012,-1175) radius 6000 cw",
+      4255,
+      900,
+      "07335c551dddd47b52c74c742be3ca176091f581a1a84e19c98397ce895e2c84",
+    ],
+    [
+      "glass decided once",
+      "arc (700,-2200) radius 700 cw",
+      4550,
+      1600,
+      "fa218388894f7a7b820adca5b4007621ea59fdf96c1a7756dd3af40ca73d8f1e",
+    ],
+    [
+      "a tight inside corner",
+      "arc (51.96,-2870) radius 400 cw arc (2000,-1500) radius 3000 cw",
+      4400,
+      900,
+      "c78dd27495474b1d8fcfcf1043b06399522f1d1887835d0fba3cef30e182de66",
+    ],
+  ] as const)("a wall of arcs is drawn as before the card: %s", (_, run, at, width, digest) => {
+    const drawn = ["door", "window", "opening"].map((kind) => {
+      const src = wallOf(after(run), `${kind} id=o on w at ${at} width ${width}`);
+      return compile(src, { noCache: true }).svg + JSON.stringify(describePlan(src)) + JSON.stringify(lint(src));
+    });
+    expect(sha256(drawn.join(""))).toBe(digest);
+  });
+
+  it("the ASCII plan still shows the opening", () => {
+    for (const [run, at] of [
+      [TANGENT, 4500],
+      [EASED, 4500],
+      // Past the wall's own end, and where a corner takes the inner face of the straight run.
+      ["(-2900,0) arc (0,-2900) radius 2900 cw (100,-2900)", 4450],
+      ["(0,0) arc (1124.230,-496.633) radius 700 ccw (3018.512,-2822.939)", 919],
+    ] as const) {
+      const c = compile(wallOf(run, `opening id=o on w at ${at} width 900`));
+      expect(renderAscii(c.scene!, { cols: 160 }).match(/·/g)?.length).toBeGreaterThan(8);
+    }
+  });
+});

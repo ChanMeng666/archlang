@@ -2144,11 +2144,13 @@ form, so an arc plan's output does not depend on anything being installed. A doo
 curve is a **real hole**: a hinged or double door or a cased opening has parallel jambs
 square to the wall at its centre, exactly `width` apart on both faces. The width must be less
 than twice the radius minus the wall thickness (`E_ARC_DOORWAY_WIDTH`).
-Windows on a single arc retain their radial cut. Across a smooth join between two arcs,
-the cut follows the adjoining faces up to the jambs, including for a window.
-The host circle remains the fallback at sharp turns, where a jamb misses a face,
-and beyond the 32-segment search. At a turn greater than 45 degrees the cut
-can leave a strip of the adjoining wall across the opening.
+Windows on a single arc retain their radial cut. Where an opening runs past its arc onto
+another arc or a straight run of the same wall, or from a straight run onto an arc, the cut
+follows the adjoining faces up to the jambs, including for a window.
+The opening's own segment decides the cut at a turn greater than 45 degrees, where a jamb misses
+a face or meets the wall at too sharp a slant, where a corner takes the whole inner face of a
+short segment, and beyond the 32-segment search. The cut can then leave a strip of the adjoining
+wall across the opening.
 
 **What declines rather than guesses.** `furniture … against wall <id>` on an arc segment
 raises [`E_FURN_AGAINST`](error-codes.md): a curve has no single back direction, so place
