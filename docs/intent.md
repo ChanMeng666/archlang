@@ -264,13 +264,29 @@ a concept that has a room kind, or label the room in English. With labels in ano
 write `uses` on every room.
 
 Matching is a **one-room-one-concept assignment**: a room is credited to at most one
-concept. The assignment first gives every concept the number of distinct rooms its `count`
-asks for (a bipartite matching), wherever the plan's rooms allow it, then hands each spare
-room to the first concept in the brief that matches it. So the order of `roomsInclude` does
-not decide which concept passes: a `storage` room and a `utility` room that share a
-`room_type` satisfy both concepts, whichever the brief names first. A single "WC" room
-still cannot clear both a `bathroom` and a separate `wc` expectation, and a concept's
-area/window checks score over exactly the rooms it was credited with.
+concept, and an entry's area, window and fixture checks count over exactly the rooms it was
+credited with. A single "WC" room still cannot clear both a `bathroom` and a separate `wc`
+expectation. The assignment looks for the rooms that suit the brief best, in this order:
+
+1. as many of the rooms each `count` asks for as the plan can give;
+2. as many of the brief's checks met as possible;
+3. for the checks it cannot meet, the smallest shortfall or excess;
+4. the area bands met on the net area too, where there is a choice.
+
+So of two bedrooms, the larger goes to the entry that asks for the area and the one with the
+window to the entry that asks for a window, whichever the brief or the plan names first. Entries
+that ask for exactly the same are interchangeable: the first of them in the brief gets the first
+rooms.
+
+A room that some entry names is always credited to one of the entries that name it, so an extra
+bedroom counts against a bedroom entry's `max`. The one exception is a hall that the room count
+excuses as a surplus (policy B, next paragraph): it can be left out.
+
+The search reads rooms and entries in an order of its own, so the order of `roomsInclude` and of
+the rooms in the source does not choose the result. It is bounded: if a brief passes, the credited
+rooms prove it, but where several rooms have to be combined exactly it can miss a combination that
+would pass. On a very large plan it can stop early and keep the best assignment found by then. Only
+in those two cases can a different order still turn a miss into a pass.
 
 The room-count check applies **policy B**: an exact count passes; a count over the target by
 up to one room per storey passes *only* when the surplus rooms are pure circulation (a hall,

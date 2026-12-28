@@ -174,19 +174,22 @@ export function claimByConcept(
   return roomSlot.map((slot, ri) => (slot !== -1 ? (slotOwner[slot] as number) : (firstOwner[ri] as number)));
 }
 
-const byText = (a: string, b: string): number => {
-  chargeSteps(Math.min(a.length, b.length));
-  return a < b ? -1 : a > b ? 1 : 0;
-};
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The comparisons a sort of `n` items makes, charged ahead. */
-const chargeSort = (n: number): void => chargeSteps(n * Math.ceil(Math.log2(n + 1)));
+/** What sorting `n` items by `text` characters in all can compare. It does not depend on their order, so
+ *  neither does the point where the steps run out. */
+const chargeSort = (n: number, text: number): void => chargeSteps((n + text) * Math.ceil(Math.log2(n + 1)));
 
 /** Indices of `rooms` in an order the source cannot choose: storey, extent, then what the room is. The
  *  extent only orders the rooms, it places nothing. The id comes last, so a rename changes nothing unless
  *  two rooms agree in all the rest. */
 export function roomOrder(rooms: readonly { room: RoomSummary; storey: number }[]): number[] {
-  chargeSort(rooms.length);
+  chargeSteps(rooms.length);
+  const usesText = rooms.map(({ room }) => room.uses.join());
+  chargeSort(
+    rooms.length,
+    rooms.reduce((n, { room: r }, i) => n + (r.label ?? "").length + r.id.length + usesText[i]!.length, 0),
+  );
   return rooms
     .map((_, i) => i)
     .sort((i, j) => {
@@ -201,7 +204,7 @@ export function roomOrder(rooms: readonly { room: RoomSummary; storey: number }[
         a.area_m2 - b.area_m2 ||
         byText(a.label ?? "", b.label ?? "") ||
         byText(a.room_type, b.room_type) ||
-        byText(a.uses.join(), b.uses.join()) ||
+        byText(usesText[i]!, usesText[j]!) ||
         byText(a.id, b.id)
       );
     });
@@ -229,6 +232,9 @@ function askText({ need, asks }: Entry): string {
 /** Indices of `entries` in an order the brief cannot choose, and each entry's text. */
 export function askOrder(entries: readonly Entry[]): { order: number[]; text: string[] } {
   const text = entries.map(askText);
-  chargeSort(entries.length);
+  chargeSort(
+    entries.length,
+    text.reduce((n, t) => n + t.length, 0),
+  );
   return { order: entries.map((_, i) => i).sort((i, j) => byText(text[i]!, text[j]!)), text };
 }

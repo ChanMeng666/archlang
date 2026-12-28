@@ -39,18 +39,23 @@ import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
 import { areaNeedsPrecision } from "./area-reading.js";
 import { fmt2, MODEL_RANGE_MM, plainDigits, roundAway, roundArea } from "./num-format.js";
-import { chargeSteps, tryChargeSteps, withStepMeter } from "./expr.js";
+import { chargeSteps, currentSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import { storeyClearSpans } from "./clear-spans.js";
 import {
   claimByConcept,
+  type Entry,
   isRoomAsk,
   missBy,
   missRooms,
   type Offer,
   type Offers,
+  askOrder,
   readEntries,
+  type RoomAsk,
+  roomOrder,
   tally,
 } from "./intent-rooms.js";
+import { type MatchInput, matchRooms } from "./intent-match.js";
 import { pure } from "./pure.js";
 import { parse, parseUnmemoised } from "./parser.js";
 import { resolveParsed } from "./resolve-plan.js";
@@ -1015,22 +1020,127 @@ function checkOne(
   }
 }
 
-/** The rooms credited to each predicate that reads some, by its place in `preds`: the claim of its
- *  `room-exists` ({@link claimByConcept}). Every room is claimed by at most one entry. */
-function assignRooms(preds: Predicate[], summary: SceneSummary): Map<number, RoomSummary[]> {
-  const storeys = storeysOf(summary);
-  chargeSteps(2 * preds.length + storeys.length);
-  for (const s of storeys) chargeSteps(6 * s.rooms.length);
-  const rooms = allRooms(summary);
-  const entries = readEntries(preds, rooms);
-  const owner = claimByConcept(entries, rooms.length);
-  const credited = new Map<number, RoomSummary[]>();
+/** The rooms credited to each predicate that reads some, by its place in the list. Every room is claimed by
+ *  at most one entry. */
+type Credited = Map<number, RoomSummary[]>;
+
+const creditClaims = (entries: readonly Entry[], rooms: readonly RoomSummary[], owner: readonly number[]): Credited => {
+  const credited: Credited = new Map();
   entries.forEach((e, k) => {
     const claim = e.matches.filter((ri) => owner[ri] === k).map((ri) => rooms[ri] as RoomSummary);
     credited.set(e.at, claim);
     for (const { at } of e.asks) credited.set(at, claim);
   });
   return credited;
+};
+
+/** The first assignment: by concept alone, in the brief's order ({@link claimByConcept}). It costs little,
+ *  and its verdicts stand where the steps left cannot pay for {@link matchedRooms}. */
+function assignRooms(
+  preds: Predicate[],
+  summary: SceneSummary,
+): { entries: Entry[]; rooms: RoomSummary[]; credited: Credited } {
+  const storeys = storeysOf(summary);
+  chargeSteps(2 * preds.length + storeys.length);
+  for (const s of storeys) chargeSteps(6 * s.rooms.length);
+  const rooms = allRooms(summary);
+  const entries = readEntries(preds, rooms);
+  return { entries, rooms, credited: creditClaims(entries, rooms, claimByConcept(entries, rooms.length)) };
+}
+
+/** How many more halls the room count excuses (policy B) than the plan has standing free of every entry. */
+function spareHalls(
+  count: AssertionResult | undefined,
+  summary: SceneSummary,
+  halls: readonly boolean[],
+  matched: readonly boolean[],
+): number {
+  if (count?.predicate.kind !== "room-count" || !count.pass) return 0;
+  const surplus = storeysOf(summary).reduce((n, s) => n + s.totals.rooms, 0) - count.predicate.exact;
+  return Math.max(0, surplus - halls.filter((hall, r) => hall && !matched[r]).length);
+}
+
+/**
+ * The assignment by what the rooms offer ({@link matchRooms}), over rooms and entries in the fixed order, so
+ * neither the brief's order nor the source's chooses it. Undefined where the first assignment is the only one
+ * possible, or where `allowance` cannot pay for this one and its checks. When the steps run out on the way it
+ * is the best assignment found by then.
+ */
+function matchedRooms(
+  first: { entries: Entry[]; rooms: RoomSummary[] },
+  summary: SceneSummary,
+  plan: { pieces?: StoreyPieces; light?: readonly StoreyLight[] },
+  count: AssertionResult | undefined,
+  allowance: number,
+): { credited: Credited; used: number } | undefined {
+  const start = MAX_EVAL_STEPS - allowance;
+  let reserve = 0;
+  const setup = withStepMeter(start, () => {
+    const total = first.rooms.length;
+    chargeSteps(storeysOf(summary).length + 4 * total + first.entries.reduce((n, e) => n + e.matches.length, 0));
+    const claims = new Array<number>(total).fill(0);
+    for (const e of first.entries) for (const r of e.matches) claims[r]!++;
+    chargeSteps(first.rooms.reduce((n, r) => n + (r.label?.length ?? 0), 0));
+    const hall = first.rooms.map(isCirculationRoom);
+    const spares = spareHalls(
+      count,
+      summary,
+      hall,
+      claims.map((n) => n > 0),
+    );
+    if (spares === 0 && claims.every((n) => n < 2)) return undefined;
+
+    const roomAt = roomOrder(storeysOf(summary).flatMap((s, storey) => s.rooms.map((room) => ({ room, storey }))));
+    const { order: entryAt, text } = askOrder(first.entries);
+    const place = new Array<number>(total);
+    roomAt.forEach((r, i) => {
+      place[r] = i;
+    });
+    const rooms = roomAt.map((r) => first.rooms[r]!);
+    // What the checks charge to read these offers again is at most what reading them costs here.
+    const before = currentSteps();
+    const entries = entryAt.map((at) => {
+      const e = first.entries[at]!;
+      const every = e.matches.map((r) => first.rooms[r]!);
+      const asks = e.asks.flatMap(({ ask }) => {
+        const offers = readOffers(ask, every, summary, plan);
+        return offers ? [{ ask, offers }] : [];
+      });
+      return { need: e.need, matches: e.matches, every, asks };
+    });
+    reserve = currentSteps() - before;
+    chargeSteps(entries.reduce((n, e) => n + e.matches.length * (2 + 2 * Math.ceil(Math.log2(total + 1))), 0));
+    const input: MatchInput = {
+      rooms,
+      entries: entries.map(({ need, matches, every, asks }) => ({
+        need,
+        matches: matches.map((r) => place[r]!).sort((a, b) => a - b),
+        every,
+        asks,
+      })),
+      text: entryAt.map((at) => text[at]!),
+      halls: roomAt.map((r) => hall[r]! && claims[r]! > 0),
+      spares,
+    };
+    return { input, roomAt, entryAt };
+  });
+  if (!("value" in setup) || !setup.value) return undefined;
+  const { input, roomAt, entryAt } = setup.value;
+  let best: readonly number[] | undefined;
+  const search = withStepMeter(setup.used + reserve, () =>
+    matchRooms(input, (owners) => {
+      best = owners;
+    }),
+  );
+  if (!best) return undefined;
+  const owner = new Array<number>(roomAt.length).fill(-1);
+  best.forEach((k, i) => {
+    owner[roomAt[i]!] = k < 0 ? -1 : entryAt[k]!;
+  });
+  return {
+    credited: creditClaims(first.entries, first.rooms, owner),
+    used: ("value" in search ? search.used : search.signal.before) - reserve,
+  };
 }
 
 /** A `room-exists` check over the rooms {@link assignRooms} credited to this predicate
@@ -1259,6 +1369,20 @@ function pieceOffers(
     }
   });
   return offers;
+}
+
+/** What each of `rooms` offers one ask, or undefined where no room could answer it: a direction the plan
+ *  gives no value, or pieces nobody gave. */
+function readOffers(
+  p: RoomAsk,
+  rooms: readonly RoomSummary[],
+  summary: SceneSummary,
+  plan: { pieces?: StoreyPieces; light?: readonly StoreyLight[] },
+): Offers | undefined {
+  if (p.kind === "room-area") return areaOffers(p, rooms);
+  if (p.kind === "room-fixtures") return plan.pieces && pieceOffers(p, rooms, summary, plan.pieces);
+  const letter = p.facing === undefined ? undefined : facingLetter(p.facing, summary.site);
+  return letter === null ? undefined : windowOffers(rooms, summary, letter, plan.light);
 }
 
 /** A `room-fixtures` check over a concept's ASSIGNED rooms (same claim pool as `room-windows`):
@@ -1598,8 +1722,9 @@ function checkRoomSize(
 /**
  * Check every predicate against a plan summary. `room-exists`/`room-area`/`room-windows`
  * are resolved over a one-room-one-concept assignment (rubric §2) computed by
- * {@link assignRooms}: a matching that lets every concept reach its `min` wherever the
- * plan's rooms allow it, then each spare room to the first concept that matches it.
+ * {@link assignRooms} and then, by what each room offers, by {@link matchedRooms}. Neither the brief's
+ * order nor the source's chooses it. (With a summary alone the room a shared window counts for is the first
+ * one it touches in source order.) Without `pieces` no `room-fixtures` check can pass, so none steers it.
  * `adjacent` deliberately matches over ALL rooms (rubric §4 — required-edge subset
  * semantics); `total-area`/`room-count` are plan-wide. On a plan with `level` blocks all of
  * these read every storey ({@link storeysOf}), so a summary's `levels[]` outranks its
@@ -1666,25 +1791,42 @@ function checkWithPlan(
       }) ?? unavailable(p)
     );
   });
-  const assignment = needsRooms ? read(() => assignRooms(preds, summary)) : new Map<number, RoomSummary[]>();
-  return preds.map((p, i) => {
-    const ready = independent[i];
-    if (ready) return ready;
-    if (!assignment) return unavailable(p);
-    return (
-      read(() => {
-        if (p.kind === "room-exists") return checkRoomExists(p, assignment.get(i) ?? []);
+  /** The checks counted over credited rooms. */
+  const counted = (credited: Credited): (AssertionResult | undefined)[] =>
+    preds.map((p, i) => {
+      if (independent[i]) return undefined;
+      return read(() => {
+        if (p.kind === "room-exists") return checkRoomExists(p, credited.get(i) ?? []);
         if (!isRoomAsk(p)) return unavailable(p);
         // An ask with no `room-exists` before it reads every room of its concept (defensive:
         // compileIntent always emits one).
-        const assigned = assignment.get(i) ?? roomsMatchingConcept(p.concept, allRooms(summary));
+        const assigned = credited.get(i) ?? roomsMatchingConcept(p.concept, allRooms(summary));
         if (p.kind === "room-area") return checkRoomArea(p, assigned);
         if (p.kind === "room-windows")
           return checkRoomWindows(p, summary, assigned, plan.siteWithoutStreet === true, plan.light);
         return checkRoomFixtures(p, summary, assigned, plan.pieces);
-      }) ?? unavailable(p)
-    );
-  });
+      });
+    });
+  const left = MAX_EVAL_STEPS - used;
+  const first = needsRooms ? read(() => assignRooms(preds, summary)) : undefined;
+  let checked = first || !needsRooms ? counted(first?.credited ?? new Map()) : [];
+  // The first assignment's verdicts are in hand. Where they took at most half of the steps left, the other
+  // half goes to the better matching: a fixed share, so where that stops does not depend on the brief's order.
+  const share = Math.floor(left / 2);
+  if (first && MAX_EVAL_STEPS - used >= left - share) {
+    const count = independent.find((r) => r?.predicate.kind === "room-count");
+    const matched = matchedRooms(first, summary, plan, count, share);
+    if (matched) {
+      used = matched.used;
+      const again = counted(matched.credited);
+      const all = (rs: typeof again, ok: (r: AssertionResult) => boolean): boolean =>
+        rs.every((r, i) => independent[i] || (r !== undefined && ok(r)));
+      // No bounded search finds every passing assignment, so a pass in hand is never taken back.
+      const passes = (rs: typeof again): boolean => all(rs, (r) => r.pass);
+      if (all(again, () => true) && (passes(again) || !passes(checked))) checked = again;
+    }
+  }
+  return preds.map((p, i) => independent[i] ?? checked[i] ?? unavailable(p));
 }
 
 /** Fraction of a group of results that passed, or `null` when the group is empty. */

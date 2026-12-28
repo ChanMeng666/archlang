@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `validate` and `validateIntent` match the brief's rooms to the drawn rooms by what each room offers
+  (area, windows, furniture), and no longer by concept alone. A brief could fail because an entry was
+  credited with the wrong room, and could pass or fail with the order of `roomsInclude` or of the rooms in
+  the source. These briefs start to pass when the plan has the rooms for them:
+  - several entries for one kind of room, where only some ask for an area, a window or a piece of
+    furniture ("two bedrooms, one of at least 12 m²");
+  - an entry with a `count.max`, or with windows or furniture limited by a `max`, beside another entry that
+    can take the remaining rooms ("at most one bathroom, and a WC" with two WCs drawn);
+  - an entry with a `count.max` for halls, where the second hall is the surplus the room count already
+    excuses.
+
+  A room assignment that passes a brief today still passes it. A failing brief can name a different entry
+  or room than before.
+
 ## [1.82.0] - 2026-12-28
 
 ### Added
