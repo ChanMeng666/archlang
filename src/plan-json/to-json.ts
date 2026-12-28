@@ -125,7 +125,7 @@ function buildEdges(access: AccessGraph): EdgeJson[] {
   for (const e of access.edges) {
     if (e.ambiguous || e.between[0] === "" || e.between[1] === "") continue;
     edges.push({
-      from: e.between[0],
+      from: e.exterior ? "exterior" : e.between[0],
       to: e.between[1],
       via: e.kind,
       type: e.exterior ? "front" : "interior",

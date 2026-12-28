@@ -36,7 +36,8 @@ export interface AccessEdge {
   doorId: string;
   /** Whether this edge is a `door` (has a leaf) or a leaf-less `opening`. */
   kind: "door" | "opening";
-  /** The two spaces it connects (room ids and/or `"exterior"`). */
+  /** Room ids or the outside, always first when present. Internally the latter is EXTERIOR_NODE.
+   *  On a reported edge only `exterior: true` marks the first "exterior" as the outside. */
   between: [string, string];
   nominalWidth: number;
   /** Clear opening width: a door loses the leaf/stop allowance from its active leaf (half a
@@ -259,6 +260,20 @@ export const CLOSED_NODE = `${EXTERIOR_NODE}#ground#`;
 export const outdoorsOf = (ir: ResolvedPlan): ROutdoor[] =>
   ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor");
 
+/** The door, opening and access lists all report the same spelling, including a lone outside end. */
+export function reportedSpaces(between: [string, string]): [string, string];
+export function reportedSpaces(between: string[]): string[];
+export function reportedSpaces(between: string[]): string[] {
+  if (between[0] !== EXTERIOR_NODE) return between;
+  return between.length === 1 ? ["exterior"] : ["exterior", between[1]!];
+}
+
+/** Read either an internal edge or describe().access. A walk may already have substituted a slab
+ *  or a private door node for the outside. Never translate a room, even on ["exterior", "exterior"]. */
+export function edgeNodes(e: AccessEdge): [string, string] {
+  return e.exterior && e.between[0] === "exterior" ? [EXTERIOR_NODE, e.between[1]] : e.between;
+}
+
 /** Does the edge join two spaces: two endpoints, and not ambiguous? */
 const joins = (e: AccessEdge): boolean => !e.ambiguous && e.between[0] !== "" && e.between[1] !== "";
 
@@ -276,7 +291,7 @@ export function accessDigraph(roomIds: readonly string[], edges: readonly Access
   for (const e of edges) {
     // A closed ground is a node of its own: two doors onto it join over it, and nothing starts there.
     const [a, b] =
-      e.closedGround === undefined ? e.between : e.between.map((n) => n || `${CLOSED_NODE}${e.closedGround}`);
+      e.closedGround === undefined ? edgeNodes(e) : e.between.map((n) => n || `${CLOSED_NODE}${e.closedGround}`);
     if (e.ambiguous || !a || !b) continue;
     link(a, b, e);
     link(b, a, e);
@@ -364,7 +379,7 @@ export function accessGraphOf(
   const g = accessDigraph(roomIds, edges);
   const entrances: string[] = [];
   for (const e of edges) {
-    const [a, b] = e.between;
+    const [a, b] = edgeNodes(e);
     if (joins(e) && e.exterior && (a === EXTERIOR_NODE) !== (b === EXTERIOR_NODE)) entrances.push(e.doorId);
   }
 

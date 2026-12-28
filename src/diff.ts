@@ -22,6 +22,9 @@
  * consumes `PlanDiff` verbatim.
  */
 
+import { outsideConnectors } from "../site-shared/outside-connectors.js";
+import { reportedSpaces } from "./analyze/access-graph.js";
+import { EXTERIOR_NODE } from "./analyze/rooms.js";
 import { roomAreaMm2, roomCurveCount } from "./geometry/room-ring.js";
 import { chargeSteps } from "./expr.js";
 import { roundArea, roundAway } from "./num-format.js";
@@ -349,8 +352,12 @@ function wallLength(w: DiffWallFact): number {
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** `a and b`, `exterior and a`, or `nothing`: the spaces as `describe()` names them. */
-const spacesPhrase = (s: readonly string[]) => (s.length === 0 ? "nothing" : s.join(" and "));
+/** @internal Both diff and impact spell the outside as usual and qualify a room of the same name. */
+export function spacesPhrase(s: readonly string[] | undefined): string {
+  if (!s?.length) return "nothing";
+  const name = (id: string) => (id === EXTERIOR_NODE ? "exterior" : id === "exterior" ? 'room "exterior"' : id);
+  return s.map(name).join(" and ");
+}
 
 /** `A`, `A and B`, `A, B and C`. */
 const listPhrase = (s: readonly string[]) =>
@@ -538,7 +545,7 @@ const goneWall = (key: string): string => `${key} (removed)`;
 function renamedOpenings(
   before: readonly OpeningLike[],
   after: readonly OpeningLike[],
-  hosts: Pick<HostSides, "before" | "after" | "roomAfter">,
+  hosts: HostSides,
 ): Map<string, string> {
   const out = new Map<string, string>();
   const alone = (
@@ -568,8 +575,8 @@ function renamedOpenings(
   };
   const joins = (ids: readonly string[]): string => JSON.stringify([...ids].sort());
   pair(
-    (o) => joins(spacesOf(o).map(hosts.roomAfter)),
-    (o) => joins(spacesOf(o)),
+    (o) => joins(pairedSpaces(hosts.spaces.before(o), hosts)),
+    (o) => joins(hosts.spaces.after(o)),
   );
   pair(
     (o) => hosts.before.get(o.id)?.place,
@@ -638,8 +645,20 @@ function diffWalls(
   return out;
 }
 
-/** The spaces an opening joins: a door's or cased opening's `between`, a window's room. */
-const spacesOf = (o: OpeningLike): string[] => o.between ?? (o.room ? [o.room] : []);
+/** Read the outside as a private node on each side, before pairing rooms or opening ids.
+ * A window names only its room. Only a storey with a room named exterior needs the edge index. */
+function spacesOf(s: StoreySide["summary"]): (o: OpeningLike) => string[] {
+  const outside = Object.hasOwn(s.input_graph, "exterior") ? outsideConnectors(s.access.edges) : undefined;
+  return (o) => {
+    if (!o.between) return o.room ? [o.room] : [];
+    if (o.between[0] !== "exterior" || (outside && !outside.has(o.id))) return o.between;
+    return o.between.length === 1 ? [EXTERIOR_NODE] : [EXTERIOR_NODE, o.between[1]!];
+  };
+}
+
+const pairedSpaces = (spaces: string[], hosts: HostSides) =>
+  spaces.map((id) => (id === EXTERIOR_NODE ? id : hosts.roomAfter(id)));
+
 const sameSpaces = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
@@ -654,6 +673,7 @@ interface OpeningLike {
 
 /** Both sides' opening hosts, and how each side names a wall key. */
 interface HostSides {
+  spaces: { before: (o: OpeningLike) => string[]; after: (o: OpeningLike) => string[] };
   before: ReadonlyMap<string, DiffHostFact>;
   after: ReadonlyMap<string, DiffHostFact>;
   wallName: { before: (key: string | null) => string; after: (key: string | null) => string };
@@ -693,14 +713,11 @@ function diffOpenings(
     const hostMoved =
       renamed === undefined &&
       ((wallA === null ? null : hosts.wallAfter(wallA)) !== wallB || ha?.relation !== hb?.relation);
-    const sa = spacesOf(a);
-    const sb = spacesOf(b);
+    const sa = hosts.spaces.before(a);
+    const sb = hosts.spaces.after(b);
     // Compared through the room pairing: under a shifted auto-id the same id names another
     // room, so a before-side room id is read as its after-side partner's.
-    const spacesMoved = !sameSpaces(
-      sa.map((id) => hosts.roomAfter(id)),
-      sb,
-    );
+    const spacesMoved = !sameSpaces(pairedSpaces(sa, hosts), sb);
     const extra: Partial<OpeningChange> = {
       ...(hostMoved
         ? {
@@ -719,7 +736,7 @@ function diffOpenings(
         change: "resized",
         widthBeforeMm: a.width,
         widthAfterMm: b.width,
-        between: b.between,
+        between: b.between ? sb : undefined,
         ...extra,
       });
     else if (hostMoved || spacesMoved)
@@ -824,7 +841,7 @@ export const areaDelta = (before: number, after: number): number => r2(after - b
 
 /** What {@link diffStorey} reads of one storey of one side. */
 interface StoreySide {
-  summary: Pick<SceneSummary, "rooms" | "doors" | "windows" | "openings" | "totals">;
+  summary: Pick<SceneSummary, "rooms" | "doors" | "windows" | "openings" | "totals" | "input_graph" | "access">;
   rooms: ReturnType<typeof diffRoomsOf>;
   fabric: DiffFabric;
 }
@@ -909,6 +926,7 @@ function diffStorey(
   const renames = renamedWalls(fabricBefore.walls, fabricAfter.walls);
   for (const [from, to] of renumbered) renames.set(from, to ?? goneWall(from));
   const hosts: HostSides = {
+    spaces: { before: spacesOf(before), after: spacesOf(after) },
     wallAfter: (key) => renames.get(key) ?? key,
     roomAfter: (id) => pairedAfter.get(id) ?? id,
     before: fabricBefore.hosts,
@@ -969,7 +987,8 @@ function storeyDiffs(
 /**
  * @internal {@link diffPlans} with each side read under its own options: `arch impact --against`
  * resolves each file's `import`s against its own directory. With `areas`, also fills in the
- * areas behind the diff ({@link DiffAreas}) when both sides resolve. Not public API.
+ * areas behind the diff ({@link DiffAreas}) when both sides resolve and retains EXTERIOR_NODE
+ * on paired openings for impact's dependency walk. Not public API.
  */
 export function diffSides(
   sourceA: string,
@@ -1110,7 +1129,12 @@ export function diffSides(
         base.summary.push(`${who} re-hosted: ${host}`);
       }
       if (o.betweenBefore !== undefined)
-        base.summary.push(`${who} joins ${spacesPhrase(o.betweenBefore)} → ${spacesPhrase(o.between ?? [])}`);
+        base.summary.push(`${who} joins ${spacesPhrase(o.betweenBefore)} → ${spacesPhrase(o.between)}`);
+      // Only diffPlans publishes these arrays. Added and removed rows already have the wire spelling.
+      if (!areas) {
+        if (o.betweenBefore) o.betweenBefore = reportedSpaces(o.betweenBefore);
+        if (o.between) o.between = reportedSpaces(o.between);
+      }
     }
   }
   const numbered = numberedNote(base.openings);

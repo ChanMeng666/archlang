@@ -107,9 +107,11 @@ export interface DoorSummary {
   /** The `place`d instance this door was drawn inside; absent at plan level. */
   instance?: string;
   /**
-   * The one or two spaces this door connects: room ids, and/or the literal
-   * `"exterior"` when the door sits on an outer wall with open space on one side.
-   * Read off the host wall: the space one wall thickness either side of its centreline.
+   * The one or two spaces this door connects, probed one wall thickness either side of
+   * the host centreline. Find the edge in this storey's `access.edges` by `doorId` or
+   * either id in `leaves`. At index 0, `"exterior"` denotes outside if the edge
+   * has `exterior: true`, `onto` (water) or `closedGround`. The last two have a blank
+   * outside end on the edge itself. Every other `"exterior"` is a room id.
    */
   between: string[];
   /** Every room the door's clear span covers on one face of its host wall, when that is
@@ -260,7 +262,10 @@ export interface WindowSummary {
 
 export interface OpeningSummary {
   id: string;
-  /** The one or two spaces this cased opening connects (room ids and/or `"exterior"`). */
+  /** The one or two spaces this cased opening connects. As for {@link DoorSummary.between},
+   *  match its id to `access.edges[].doorId` on this storey. Only index 0 can mean outside,
+   *  written `"exterior"` when the edge has `exterior: true`, `onto` or `closedGround`.
+   *  Otherwise `"exterior"` names a room. */
   between: string[];
   /** As {@link DoorSummary.straddles}: rooms one face of the opening spans, when more than one. */
   straddles?: string[];
