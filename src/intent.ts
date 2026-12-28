@@ -38,8 +38,8 @@ import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./intent-feasibility.js";
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
 import { areaNeedsPrecision } from "./area-reading.js";
-import { fmt2, plainDigits, roundAway, roundArea } from "./num-format.js";
-import { chargeSteps, tryChargeSteps, withStepMeter } from "./expr.js";
+import { fmt2, MODEL_RANGE_MM, plainDigits, roundAway, roundArea } from "./num-format.js";
+import { chargeSteps, StepLimitSignal, tryChargeSteps, withStepMeter } from "./expr.js";
 import { storeyClearSpans } from "./clear-spans.js";
 import { pure } from "./pure.js";
 import { parse, parseUnmemoised } from "./parser.js";
@@ -1055,11 +1055,89 @@ function matchRooms(
   return { owner, spare: true };
 }
 
-/** Match the required counts first, then hand each leftover to the first
- * matching concept. Prefer a complete assignment meeting the area bands on
- * both bases, then on centrelines alone. A missed band must not turn an
- * existing room into a missing one. All passes share the intent meter. */
-function assignRooms(preds: Predicate[], summary: SceneSummary, policy?: ReturnType<typeof roomCount>) {
+type RoomAssignment = {
+  claims: Map<number, RoomSummary[]>;
+  otherRequiredCirc: number;
+  checked?: Map<number, AssertionResult>;
+};
+
+type Claim = Extract<Predicate, { kind: "room-exists" | "room-area" | "room-windows" | "room-fixtures" }>;
+const isClaim = (p: Predicate): p is Claim =>
+  p.kind === "room-exists" || p.kind === "room-area" || p.kind === "room-windows" || p.kind === "room-fixtures";
+
+type RoomEvidence = {
+  siteWithoutStreet?: boolean;
+  pieces?: StoreyPieces;
+  light?: readonly StoreyLight[];
+};
+
+/** An aggregate window or fixture band belongs to the whole claim, not to
+ * each candidate separately. If a gate is missed, ask the same matcher for
+ * alternatives. At the first differing owner at least one chosen room must
+ * be absent. Fix earlier owners and exclude each such edge in turn. The last
+ * owner is the spare circulation. All retries spend the same step budget. */
+function rankClaims<T extends { misses: number; netMisses: number }>(
+  prefs: number[][],
+  slots: number[],
+  circulation: number[],
+  surplus: number,
+  initial: number[],
+  evaluate: (owner: number[]) => T,
+): T {
+  let best = evaluate(initial);
+  if (!best.misses && !best.netMisses) return best;
+
+  try {
+    chargeSteps(prefs.length + 2);
+    const pending = [{ lists: [...prefs, circulation], first: 0 }];
+    while (pending.length) {
+      chargeSteps(1);
+      const { lists, first } = pending.pop()!;
+      const spare = lists.pop()!;
+      const match = matchRooms(lists, slots, initial.length, spare, surplus, false);
+      // Excluding a spare after fixing all real claims cannot turn it back
+      // into a real claim. An incomplete reservation here is not an alternative.
+      if (!match || (first === prefs.length && !match.spare)) continue;
+      const trial = evaluate(match.owner);
+      if (trial.misses < best.misses || (trial.misses === best.misses && trial.netMisses < best.netMisses)) {
+        best = trial;
+        if (!best.misses && !best.netMisses) break;
+      }
+
+      lists.push(spare);
+      chargeSteps(lists.length - first);
+      for (let k = first; k < lists.length; k++) {
+        const options = lists[k]!;
+        chargeSteps(options.length);
+        const picked = options.filter((ri) => match.owner[ri] === k);
+        if (picked.length === options.length) continue;
+        chargeSteps(picked.length);
+        for (const ri of picked) {
+          chargeSteps(lists.length + options.length + 1);
+          const next = lists.slice();
+          next[k] = options.filter((candidate) => candidate !== ri);
+          pending.push({ lists: next, first: k });
+        }
+        lists[k] = picked;
+      }
+    }
+  } catch (signal) {
+    // A completed proof of every gate survives an unfinished tie break.
+    // A partial search cannot establish a miss.
+    if (!(signal instanceof StepLimitSignal) || best.misses) throw signal;
+  }
+  return best;
+}
+
+/** Keep the count matching and its original tie breaking. Area-qualified
+ * passes supply an initial witness. Rank competing claims by their actual
+ * gates before using net evidence to break ties. */
+function assignRooms(
+  preds: Predicate[],
+  summary: SceneSummary,
+  plan: RoomEvidence,
+  policy?: ReturnType<typeof roomCount>,
+): RoomAssignment {
   const storeys = storeysOf(summary);
   chargeSteps(2 * preds.length + storeys.length);
   for (const s of storeys) chargeSteps(6 * s.rooms.length);
@@ -1139,24 +1217,101 @@ function assignRooms(preds: Predicate[], summary: SceneSummary, policy?: ReturnT
   }
 
   // The unrestricted pass always returns an assignment, even for a shortfall.
-  const required = (owner: number) => owner !== -1 && owner !== exists.length;
-  let otherRequiredCirc = 0;
-  chargeSteps(circulation.length);
-  for (const ri of circulation) {
-    const owner = best![ri]!;
-    if (!required(owner)) continue;
-    const p = preds[exists[owner]!.pi]!;
-    if (p.kind === "room-exists" && !CIRCULATION_CONCEPTS.has(p.concept)) otherRequiredCirc++;
+  const materialize = (owners: number[]) => {
+    chargeSteps(circulation.length + owners.length + exists.length);
+    let otherRequiredCirc = 0;
+    for (const ri of circulation) {
+      const owner = owners[ri]!;
+      if (owner === -1 || owner === exists.length) continue;
+      const p = preds[exists[owner]!.pi]!;
+      if (p.kind === "room-exists" && !CIRCULATION_CONCEPTS.has(p.concept)) otherRequiredCirc++;
+    }
+    const claimant = owners.map((owner, ri) => (owner === -1 ? firstOwner[ri]! : owner));
+    const claims = new Map<number, RoomSummary[]>();
+    exists.forEach((e, k) => {
+      chargeSteps(2 * e.matches.length);
+      claims.set(
+        e.pi,
+        e.matches.filter((ri) => claimant[ri] === k).map((ri) => rooms[ri]!),
+      );
+    });
+    return { claims, otherRequiredCirc };
+  };
+
+  // With no competing claimant every leftover goes to its sole owner.
+  chargeSteps(exists.length + preds.length);
+  const contested =
+    surplus > 0 ||
+    exists.some((e, k) => {
+      chargeSteps(e.matches.length);
+      return e.matches.some((ri) => firstOwner[ri] !== k);
+    });
+  if (
+    !contested ||
+    !preds.some(
+      (p) =>
+        p.kind === "room-windows" ||
+        p.kind === "room-fixtures" ||
+        p.kind === "room-area" ||
+        (p.kind === "room-exists" && p.max !== undefined),
+    )
+  )
+    return materialize(best!);
+
+  // A band that cannot be met even with all its candidates cannot break
+  // a tie. Do not try permutations to improve a constant score.
+  const possibleNet = new Set<RoomArea>();
+  chargeSteps(2 * exists.length);
+  for (const { area, matches } of exists) {
+    if (!area) continue;
+    chargeSteps(matches.length);
+    if (
+      matches.filter((ri) => netVerdict(rooms[ri]!.net_area_m2, area.minM2, area.maxM2) === "within").length >= area.min
+    )
+      possibleNet.add(area);
   }
-  const claimant = best!.map((owner, ri) => (owner === -1 ? firstOwner[ri]! : owner));
-  const claims = new Map<number, RoomSummary[]>();
-  exists.forEach((e, k) => {
-    claims.set(
-      e.pi,
-      e.matches.filter((ri) => claimant[ri] === k).map((ri) => rooms[ri] as RoomSummary),
-    );
-  });
-  return { claims, otherRequiredCirc };
+  const evaluate = (owners: number[]) => {
+    const choice = materialize(owners);
+    let misses = policy && !policy.verdict(choice.otherRequiredCirc).pass ? 1 : 0;
+    let netMisses = 0;
+    const claims = new Map<string, RoomSummary[]>();
+    const checked = new Map<number, AssertionResult>();
+    chargeSteps(3 * preds.length);
+    preds.forEach((p, i) => {
+      if (!isClaim(p)) return;
+      chargeSteps(
+        p.concept.length +
+          ("source" in p ? (p.source?.length ?? 0) : 0) +
+          (p.kind === "room-fixtures" ? p.category.length : 0),
+      );
+      const result = checkClaim(p, choice.claims.get(i), summary, claims, plan);
+      checked.set(i, result);
+      if (!result.pass) misses++;
+      if (p.kind === "room-area" && possibleNet.has(p)) {
+        const assigned = claims.get(p.concept) ?? [];
+        chargeSteps(assigned.length);
+        if (assigned.filter((r) => netVerdict(r.net_area_m2, p.minM2, p.maxM2) === "within").length < p.min)
+          netMisses++;
+      }
+    });
+    return { ...choice, misses, netMisses, checked };
+  };
+  return rankClaims(prefs, slotOwner, circulation, surplus, best!, evaluate);
+}
+
+/** Score a candidate and report the final assignment through the same checks. */
+function checkClaim(
+  p: Claim,
+  assigned: RoomSummary[] | undefined,
+  summary: SceneSummary,
+  claims: Map<string, RoomSummary[]>,
+  plan: RoomEvidence,
+): AssertionResult {
+  if (p.kind === "room-exists") return checkRoomExists(p, assigned ?? [], claims);
+  if (p.kind === "room-area") return checkRoomArea(p, summary, claims);
+  if (p.kind === "room-windows")
+    return checkRoomWindows(p, summary, claims, plan.siteWithoutStreet === true, plan.light);
+  return checkRoomFixtures(p, summary, claims, plan.pieces);
 }
 
 /** A `room-exists` check over the rooms {@link assignRooms} credited to this predicate
@@ -1235,7 +1390,9 @@ function checkRoomWindows(
   siteWithoutStreet: boolean,
   light: readonly StoreyLight[] | undefined,
 ): AssertionResult {
-  const assigned = new Set(claims.get(p.concept) ?? roomsMatchingConcept(p.concept, allRooms(summary)));
+  const credited = claims.get(p.concept) ?? roomsMatchingConcept(p.concept, allRooms(summary));
+  chargeSteps(credited.length + storeysOf(summary).length);
+  const assigned = new Set(credited);
   const letter = p.facing === undefined ? undefined : facingLetter(p.facing, summary.site);
   // A `site` with no `street` (RM-D144) is declared but names no direction: said so, not "none".
   if (letter === null && siteWithoutStreet) {
@@ -1260,6 +1417,7 @@ function checkRoomWindows(
   const looks = (f: CompassLetter): boolean => letter === undefined || f === letter;
   const count =
     storeysOf(summary).reduce((n, storey, k) => {
+      chargeSteps(3 * storey.rooms.length + storey.windows.length);
       const ids = new Set(storey.rooms.filter((r) => assigned.has(r)).map((r) => r.id));
       const l = light?.[k];
       // No resolved plan: `describe()`'s windows, each in the first room it touches.
@@ -1267,10 +1425,17 @@ function checkRoomWindows(
         return (
           n + storey.windows.filter((w: WindowSummary) => w.room !== null && ids.has(w.room) && looks(w.facing)).length
         );
-      for (const { el, rooms } of l.windows) if (rooms.some((o) => ids.has(o.room) && looks(o.facing))) wins.add(el);
+      chargeSteps(l.windows.length + ids.size);
+      for (const { el, rooms } of l.windows) {
+        chargeSteps(rooms.length);
+        if (rooms.some((o) => ids.has(o.room) && looks(o.facing))) wins.add(el);
+      }
       for (const id of ids) {
-        for (const d of l.other.get(id)?.doors ?? []) if (looks(d.facing)) doors.add(d.el);
-        if (letter === undefined) for (const w of l.other.get(id)?.roof ?? []) roof.add(w);
+        const other = l.other.get(id);
+        if (!other) continue;
+        chargeSteps(other.doors.length + other.roof.length);
+        for (const d of other.doors) if (looks(d.facing)) doors.add(d.el);
+        if (letter === undefined) for (const w of other.roof) roof.add(w);
       }
       return n;
     }, 0) + wins.size;
@@ -1351,9 +1516,12 @@ function checkRoomFixtures(
       pass: false,
       detail: `fixtures: "${p.category}" in room(s) matching "${p.concept}" not counted: no pieces were given`,
     };
-  const assigned = new Set(claims.get(p.concept) ?? roomsMatchingConcept(p.concept, allRooms(summary)));
+  const credited = claims.get(p.concept) ?? roomsMatchingConcept(p.concept, allRooms(summary));
+  chargeSteps(credited.length + storeysOf(summary).length);
+  const assigned = new Set(credited);
   const family = familyOf(p.category);
   const count = storeysOf(summary).reduce((n, storey, k) => {
+    chargeSteps(3 * storey.rooms.length + (pieces[k]?.length ?? 0));
     const ids = new Set(storey.rooms.filter((r) => assigned.has(r)).map((r) => r.id));
     return n + (pieces[k] ?? []).filter((x) => x.family === family && x.room !== null && ids.has(x.room)).length;
   }, 0);
@@ -1409,14 +1577,14 @@ function rectOfRoom(r: RoomSummary): { w: number; h: number } | null {
   }
   const xs = ring.map((p) => p.x);
   const ys = ring.map((p) => p.y);
-  // Translated endpoints may carry a few units of last-place noise. Recover
-  // short decimals only inside that error, before either band or size checks.
+  // A short side can be the difference of much larger model coordinates.
+  // Remove only arithmetic noise near a short decimal, before both checks.
   const extent = (values: number[]) => {
     const hi = maxOf(values);
     const lo = minOf(values);
     const length = decimalDifference(hi, lo);
     const short = roundAway(length * 1e6) / 1e6;
-    const noise = 2 * Number.EPSILON * Math.max(Math.abs(lo), Math.abs(hi), length);
+    const noise = 2 * Number.EPSILON * MODEL_RANGE_MM;
     return Math.abs(short - length) <= noise ? short : length;
   };
   const w = extent(xs);
@@ -1702,12 +1870,7 @@ const INTENT_BUDGET = "not measured: the intent check reached its step budget";
 function checkWithPlan(
   preds: Predicate[],
   summary: SceneSummary,
-  plan: {
-    siteWithoutStreet?: boolean;
-    pieces?: StoreyPieces;
-    light?: readonly StoreyLight[];
-    readSpan?: ReturnType<typeof spanReader>;
-  },
+  plan: RoomEvidence & { readSpan?: ReturnType<typeof spanReader> },
 ): AssertionResult[] {
   let used = 0;
   const read = <T>(fn: () => T): T | undefined => {
@@ -1737,8 +1900,7 @@ function checkWithPlan(
   if (!read(() => tryChargeSteps(2 * preds.length))) return preds.map(unavailable);
   const independent = preds.map((p) => {
     if (p.kind === "room-exists") needsRooms = true;
-    if (p.kind === "room-exists" || p.kind === "room-area" || p.kind === "room-windows" || p.kind === "room-fixtures")
-      return undefined;
+    if (isClaim(p)) return undefined;
     if (p.kind === "room-count") {
       const count = read(() => roomCount(p, summary));
       if (!count) return unavailable(p);
@@ -1755,24 +1917,17 @@ function checkWithPlan(
       }) ?? unavailable(p)
     );
   });
-  const assignment = needsRooms
-    ? read(() => assignRooms(preds, summary, policy))
+  const assignment: RoomAssignment | undefined = needsRooms
+    ? read(() => assignRooms(preds, summary, plan, policy))
     : { claims: new Map<number, RoomSummary[]>(), otherRequiredCirc: 0 };
   return preds.map((p, i) => {
     const ready = independent[i];
     if (ready && typeof ready !== "function") return ready;
     if (!assignment) return unavailable(p);
     if (ready) return ready(assignment.otherRequiredCirc);
-    return (
-      read(() => {
-        if (p.kind === "room-exists") return checkRoomExists(p, assignment.claims.get(i) ?? [], claims);
-        if (p.kind === "room-area") return checkRoomArea(p, summary, claims);
-        if (p.kind === "room-windows")
-          return checkRoomWindows(p, summary, claims, plan.siteWithoutStreet === true, plan.light);
-        if (p.kind === "room-fixtures") return checkRoomFixtures(p, summary, claims, plan.pieces);
-        return unavailable(p);
-      }) ?? unavailable(p)
-    );
+    if (assignment.checked) return assignment.checked.get(i)!;
+    if (isClaim(p)) return read(() => checkClaim(p, assignment.claims.get(i), summary, claims, plan)) ?? unavailable(p);
+    return unavailable(p);
   });
 }
 

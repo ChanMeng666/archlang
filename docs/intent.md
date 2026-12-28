@@ -114,8 +114,8 @@ verdict `unmeasured` with no number. A measured total outside the band instead g
 `E_INTENT_TOTAL_AREA`.
 
 Centreline widths, depths and sizes are compared before display rounding. The
-checker removes floating-point noise from translated endpoints, so moving a
-rectangle to a fractional origin preserves its stated size. The size tolerance
+checker removes floating-point noise from expressions and translated endpoints.
+For example, a width of `26787.74 - 24510.26` mm meets an exact 2277.48 mm band. The size tolerance
 defaults to zero and includes both endpoints on each axis. A width of 2999.999 mm
 misses a minimum of 3000 mm by 0.001 mm and meets a target of 3000 mm with a
 tolerance of 0.001 mm. The reading and residual keep extra digits when displaying
@@ -274,10 +274,12 @@ still cannot clear both a `bathroom` and a separate `wc` expectation, and a conc
 area/window checks score over exactly the rooms it was credited with. Repeating an
 entry requires distinct rooms. Its net area evidence in `scope` follows the same
 assignment, even when two rooms have the same name or repeat an id on different storeys.
-When several assignments meet the required counts and leave the allowed surplus,
-the checker looks for one that meets the room area bands on both centrelines and
-net floor. If none does, it tries the centreline bands alone, then the room counts
-alone. A room can still be present when its area falls short.
+When several complete assignments are possible, the checker prefers one that
+passes the most gating checks for room counts, centreline areas, windows and
+fixtures. Net area breaks ties. For example, if two bedrooms meet the stated
+centreline minimum but only one has the required window, that bedroom gets
+the requirement even if the other has more net floor. The checks can then
+pass with `ok: true` while the net minimum leaves `scope.holds` false.
 
 The room-count check applies **policy B**: an exact count passes; a count over the target by
 up to one room per storey passes *only* when the surplus rooms are pure circulation (a hall,
@@ -290,9 +292,11 @@ a bedroom can leave "Living hall" as the spare in either drawing order. If only
 the hall meets the living room's centreline area requirement, the brief needs
 that hall and it cannot also explain a surplus.
 
-The work is bounded. If matching stops early, the checks that need the
-assignment are unmeasured. Independent results such as an exact room count,
-a dimension or a total area keep their own verdicts.
+The work is bounded. If matching stops early, checks that still need an
+assignment are unmeasured. An assignment already proven to meet every gate
+keeps its verdicts if the search for a better net reading stops. Independent
+checks such as an exact room count, a dimension or a total area keep their
+own results.
 
 ## Gating vs. advisory
 
