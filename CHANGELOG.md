@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: The [host-side replay](tools/host-side/README.md) shows when a door follows a translated partition, how reversing the wall changes the panel side and why a split needs confirmation.
 - In the repository only: The [bedside access example](tools/bed-access/README.md) checks furniture overlap, the entrance door swing, a chosen bedside area and the clear width of a passage to it in one rectangular room.
 
+### Changed
+
+- After a wall deduction, room labels now round the measured area directly to one decimal. A net area of 9.4473 m² prints as 9.4 m² on the plan and still reads 9.45 in the room schedule and `describe`.
+
 ## [1.81.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
