@@ -226,7 +226,9 @@ draw("plain.svg", workshop);
 
 The package omits the longer examples, sample files and installed-host check in
 [`tools/extend-without-fork`](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork).
-That link needs a connection and follows the development branch.
+The [receiver examples](https://github.com/ChanMeng666/archlang/tree/main/tools/receiver)
+count furniture, check a door order and read Plan JSON and GeoJSON in Python. They compare
+the hob warning in two npm releases. Both links need a connection and follow the development branch.
 <!-- extension:end -->
 
 #### Preview a local edit

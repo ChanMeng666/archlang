@@ -17,8 +17,6 @@ export const writesSiteKeep = (source: string): boolean => /(?:\b|\d)keep\b/.tes
  * A comment or string can trigger a load, but only a parsed survey gets a notice. */
 const writesTerrain = (source: string): boolean => /(?:\b|\d)terrain\b/.test(source);
 
-export const TERRAIN_NOT_CHECKED = "Terrain checks did not load. Reload the page to try again.";
-
 let url: string | undefined;
 let loading: Promise<string> | undefined;
 

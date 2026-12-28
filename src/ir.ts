@@ -150,6 +150,7 @@ import {
   droppedForErrorValueOfIr,
   frozenPluginElements,
   gridOfWalls,
+  instanceOpenings,
   groundOfIr,
   stepsGroundOfIr,
   lowerLandingsOfIr,
@@ -2164,6 +2165,16 @@ function resolveBody(
             if (def.yieldsWalls && e.resolved.kind !== def.kind) chargeSteps(grp.entries.length + 1);
             own = [];
             for (const x of grp.entries) if (x.resolved !== undefined) own.push(x.resolved);
+            if (placed.size) {
+              let children: ReturnType<typeof descendantOpenings> | undefined;
+              instanceOpenings.set(
+                own,
+                (proposed) =>
+                  (children ??= tryChargeAdvice(entries.length)
+                    ? descendantOpenings(grp, groups, placed, registry, proposed)
+                    : undefined),
+              );
+            }
           }
           diagSink = byKind[i]!;
           activeEntry = e;

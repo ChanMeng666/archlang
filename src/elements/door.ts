@@ -23,7 +23,6 @@ import {
   add,
   doorLeaves,
   mul,
-  nearestWallNote,
   normal,
   segmentDirAt,
   sub,
@@ -47,6 +46,7 @@ import {
 } from "../grammar/tokens.js";
 import {
   eatEnumValue,
+  percentOf,
   leadOf,
   parseAttachTarget,
   placedBy,
@@ -59,7 +59,9 @@ import {
   doorOpenRangeFix,
   emitOpening,
   fixesFrom,
+  noteOpeningLines,
   offWallFix,
+  settleOffWall,
   openingWidthFix,
   ownStatement,
 } from "../fix-producers.js";
@@ -645,7 +647,7 @@ export const door: ElementDef = {
     // A `double` door slides nothing, so it records no insertion point for one.
     else if (doorKind !== undefined && doorKind !== "double") node.slideSpan = { start: slideAt, end: slideAt };
     Object.assign(node, open, lift, heightsInOrder(heights));
-    return node;
+    return noteOpeningLines(node, ctx.peek(-1).line);
   },
 
   idPrefix: () => "door",
@@ -665,7 +667,7 @@ export const door: ElementDef = {
         message: `Door "${id}" must have a positive width`,
         code: "E_DOOR_WIDTH",
         span: n.span,
-        ...fixesFrom(reprint(ctx, n, "width", "width", () => openingWidthFix("door", n))),
+        ...fixesFrom(reprint(ctx, n, "width", "width", () => openingWidthFix(n))),
       });
     }
     // Position + host: either walk the attached wall, or the classic point + nearest
@@ -681,22 +683,7 @@ export const door: ElementDef = {
       at = ctx.snapPt(written);
       notePointSnap(ctx, "Door", "at", written, at, n.atSpan ?? n.span);
       host = ctx.hostSegment(at, n.wall);
-      if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
-        const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
-        ctx.diag({
-          severity: "warning",
-          message: `Door "${id}" does not lie on any wall`,
-          code: "W_DOOR_OFF_WALL",
-          span: n.span,
-          relatedSpans: note ? [note] : undefined,
-          ...fixesFrom(
-            canAttach(ctx, n)
-              ? reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("door", n, at, ctx.walls), ctx.walls)
-              : null,
-          ),
-          ...offWallHint("door", ctx, n, at),
-        });
-      }
+      offWallFix(ctx, n, at, percentOf, reprint, canAttach, offWallHint, DOOR_HEAD);
     }
     // —— Kind, and the clauses it does and does not accept ——
     // `hinged` is dropped: an omitted kind word and an explicit `door hinged …` must be
@@ -876,7 +863,10 @@ export const door: ElementDef = {
     return door;
   },
 
-  settle: settleLanding,
+  settle(el, own, diag) {
+    settleLanding(el, own, diag);
+    settleOffWall(el, own);
+  },
 
   /** Nothing, but for the overhead panel of a door that writes `lift`: as deep as its `head`, so it can pass the wall opposite. */
   bounds(resolved): Point[] {

@@ -37,8 +37,13 @@
  *
  * **The result is never worse than the input**: it holds no hard conflict (an overlap, a
  * piece through a wall, in a door's landing or in its swing, or on a stair) the input did not,
- * and no piece goes onto floor no room covers or through a wall. A piece whose move would do
+ * and no piece loses floor support or crosses a solid wall. A piece whose move would do
  * either is left where it stands and reported — see `checkedRun`.
+ *
+ * Each trial shares one step meter (`MAX_EVAL_STEPS`) across its moved pieces.
+ * `leftHomeOf` charges room boundaries, floor strips, wall segments and the
+ * openings on crossed walls before reading them. If the allowance runs out,
+ * a move that still needs checking is left in place and reported.
  *
  * That pass is run to a **cycle** and the cycle's canonical member is what ships, so
  * `repair(repair(s))` equals `repair(s)` byte for byte. See {@link repair} for why one
@@ -106,10 +111,17 @@ import { intoColumn, wholeColumns } from "./analyze/column-inside.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
 import { verticalsOf } from "./vertical.js";
 import { type ArrivingRun, arrivalRuns } from "./vertical-links.js";
-import { rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
+import { mergedLength, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
 import { wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
-import { segmentsOfWall, doorLeaves, type DoorSwing, type WallSegment } from "./geometry.js";
+import {
+  distPointToWallSegment,
+  onWallReach,
+  segmentsOfWall,
+  doorLeaves,
+  type DoorSwing,
+  type WallSegment,
+} from "./geometry.js";
 import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { pointInPolygon } from "./geometry/polygon.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
@@ -139,7 +151,11 @@ import type {
   Statement,
 } from "./ast.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import type { Expr } from "./expr.js";
+import { chargeSteps, type Expr, tryChargeSteps, withStepMeter } from "./expr.js";
+import { roomUnion } from "./analyze/room-union.js";
+import { roomCurveCount, roomEdges, roomExtent, roomRing } from "./geometry/room-ring.js";
+import { edgesOf, sideCover } from "./geometry/slab-area.js";
+import { dot2, parallel, sub2, unit2 } from "./geometry/intersect.js";
 import { openRunsOf } from "./analyze/access-graph.js";
 import { voidPieces } from "./elements/void.js";
 import { maxOf, pushAll } from "./many.js";
@@ -1599,7 +1615,10 @@ interface Homes {
   /** `_instance` is the path of the `place` that draws the piece. The path and not a view: these are
    *  kept from one trial to the next, and a view holds a copy of the storey's walls. */
   pieces: Map<string, { rect: BBox; level: string; room?: string; _instance?: string }>;
-  storeys: Map<string, { rooms: RRoom[]; walls: RWall[]; instances?: ResolvedPlan["instances"] }>;
+  storeys: Map<
+    string,
+    { rooms: RRoom[]; walls: RWall[]; cuts: Map<string, number>; instances?: ResolvedPlan["instances"] }
+  >;
 }
 
 /** Exported for its test. */
@@ -1610,12 +1629,23 @@ export function homesOf(source: string): Homes {
     levels.length > 0 ? levels.map((l) => ({ level: l.level, ir: l.ir })) : ir ? [{ ir }] : [];
   for (const st of storeys) {
     const level = `${st.level ?? ""}`;
+    const cuts = new Map<string, number>();
     out.storeys.set(level, {
+      cuts,
       rooms: st.ir.elements.filter((e): e is RRoom => e.kind === "room"),
       walls: st.ir.walls,
       ...(st.ir.instances ? { instances: st.ir.instances } : {}),
     });
     for (const e of st.ir.elements) {
+      // The wall's opening list normally omits the segment. Keep the actual host,
+      // excluding floating openings, before reading the wall in a piece's frame.
+      if (
+        (e.kind === "door" || e.kind === "opening") &&
+        e.host &&
+        ((e._placement !== "absolute" && e._placement !== undefined) ||
+          distPointToWallSegment(e.at, e.host) <= onWallReach(e.host.thickness))
+      )
+        cuts.set(e.id, e.host.index);
       if (e.kind !== "furniture") continue;
       const f = e as RFurniture;
       out.pieces.set(`${level}|${f.id}`, {
@@ -1629,34 +1659,93 @@ export function homesOf(source: string): Homes {
   return out;
 }
 
-/** Is the footprint on floor some room covers: its centre and its four corners (each taken in by
- *  100 mm, the overhang a piece pushed flush to a wall face legitimately has), each on the
- *  floor of a room, not necessarily the same one (an open-plan pair, an L-shaped room's nook)? */
-function onSomeFloor(r: BBox, rooms: readonly RRoom[]): boolean {
-  const m = Math.min(100, r.w / 2, r.h / 2);
-  const pts: Point[] = [
-    { x: r.x + r.w / 2, y: r.y + r.h / 2 },
-    { x: r.x + m, y: r.y + m },
-    { x: r.x + r.w - m, y: r.y + m },
-    { x: r.x + m, y: r.y + r.h - m },
-    { x: r.x + r.w - m, y: r.y + r.h - m },
-  ];
-  const on = (p: Point): boolean =>
-    rooms.some((room) =>
+/** A narrow piece can shrink to a line. Read the closed floor on it from both sides. */
+function missingLength(r: BBox, rooms: readonly RRoom[]): number {
+  const swap = r.w > 0;
+  const c = swap ? r.y : r.x;
+  const lo = swap ? r.x : r.y;
+  const size = swap ? r.w : r.h;
+  if (!size)
+    return rooms.some((room) =>
       room.circle
-        ? (p.x - room.circle.c.x) ** 2 + (p.y - room.circle.c.y) ** 2 <= room.circle.r ** 2
-        : pointInRoomBox(p, roomBox(room)),
-    );
-  return pts.every(on);
+        ? (r.x - room.circle.c.x) ** 2 + (r.y - room.circle.c.y) ** 2 <= room.circle.r ** 2
+        : pointInRoomBox(r, roomBox(room)),
+    )
+      ? 0
+      : 1;
+  const spans: [number, number][] = [];
+  const cover = (a: number, b: number) => {
+    if (b > lo && a < lo + size) spans.push([Math.max(a, lo), Math.min(b, lo + size)]);
+  };
+  for (const room of rooms) {
+    if (room.circle) {
+      const { c: p, r: radius } = room.circle;
+      const half = Math.sqrt(radius ** 2 - (c - (swap ? p.y : p.x)) ** 2);
+      const mid = swap ? p.x : p.y;
+      cover(mid - half, mid + half);
+    } else {
+      chargeSteps(8 * (room.poly?.length ?? 4));
+      const edges = edgesOf(roomRing(room), [], swap);
+      for (const side of [-1, 1] as const) for (const [a, b] of sideCover(edges, 1, c, side)) cover(a, b);
+    }
+  }
+  return Math.max(0, size - mergedLength(spans));
+}
+
+const FLOOR_INSET_MM = 100;
+
+/** Subtract the union of the rooms from the inset footprint. The same strip sweep as
+ * area measurement handles notches, overlapping floors, shared edges and courtyards.
+ * Read unrounded mm²: even a sliver can disappear in the schedule's rounded m². */
+function missingFloor(r: BBox, rooms: readonly RRoom[]): number | undefined {
+  // Without rooms the plan declares no floor boundary.
+  if (!rooms.length) return 0;
+  const m = Math.min(FLOOR_INSET_MM, r.w / 2, r.h / 2);
+  const at = { x: r.x + m, y: r.y + m };
+  const size = { w: r.w - 2 * m, h: r.h - 2 * m };
+  chargeSteps(rooms.length);
+  // Compare like dimensions on both sides of a move: length for a
+  // collapsed inset, or a single uncovered point for a square one.
+  if (!size.w || !size.h) return missingLength({ ...at, ...size }, rooms);
+  const piece: RRoom = { kind: "room", id: "", at, size };
+  return roomUnion(
+    [piece],
+    () =>
+      rooms.map((room) => {
+        chargeSteps(1 + 3 * roomCurveCount(room));
+        return { loops: [roomEdges(room)], box: roomExtent(room) };
+      }),
+    tryChargeSteps,
+  )?.netMm2;
+}
+
+/** One run id per segment. A closing seam can be inside a run too. */
+function straightRuns(segs: readonly WallSegment[], closed: boolean): number[] {
+  const continues = (a: WallSegment, b: WallSegment) => {
+    const u = sub2(a.b, a.a);
+    const v = sub2(b.b, b.a);
+    return !a.arc && !b.arc && parallel(u, v) && dot2(u, v) > 0;
+  };
+  let run = 0;
+  const runs = segs.map((s, i) => {
+    if (i && !continues(segs[i - 1]!, s)) run++;
+    return run;
+  });
+  if (closed && run && continues(segs[segs.length - 1]!, segs[0]!)) for (let i = 0; runs[i] === 0; i++) runs[i] = run;
+  return runs;
 }
 
 /** The wall a move from `p` to `q` (the piece's centre before and after) crosses, outside every
  *  door and cased opening in it, or null. A curved run is not read: its chord is not the wall. */
-function wallCrossed(p: Point, q: Point, walls: readonly RWall[]): RWall | null {
+function wallCrossed(p: Point, q: Point, walls: readonly RWall[], cuts: ReadonlyMap<string, number>): RWall | null {
   const dx = q.x - p.x;
   const dy = q.y - p.y;
-  for (const w of walls)
-    for (const s of segmentsOfWall(w)) {
+  chargeSteps(walls.length);
+  for (const w of walls) {
+    chargeSteps(4 * w.points.length);
+    const segs = segmentsOfWall(w);
+    let runs: number[] | undefined;
+    for (const s of segs) {
       if (s.arc) continue;
       const ex = s.b.x - s.a.x;
       const ey = s.b.y - s.a.y;
@@ -1665,18 +1754,26 @@ function wallCrossed(p: Point, q: Point, walls: readonly RWall[]): RWall | null 
       const t = ((s.a.x - p.x) * ey - (s.a.y - p.y) * ex) / den;
       const u = ((s.a.x - p.x) * dy - (s.a.y - p.y) * dx) / den;
       if (t <= 0 || t >= 1 || u < 0 || u > 1) continue;
-      const x = { x: p.x + t * dx, y: p.y + t * dy };
-      const through = w.openings.some(
-        (o) => o.kind !== "window" && Math.hypot(x.x - o.at.x, x.y - o.at.y) <= o.width / 2,
-      );
+      runs ??= straightRuns(segs, w.closed);
+      const ids = runs;
+      const run = ids[s.index];
+      const dir = unit2({ x: ex, y: ey });
+      const along = u * Math.hypot(ex, ey);
+      chargeSteps(w.openings.length);
+      const through = w.openings.some((o) => {
+        const host = o.ownerId === undefined ? undefined : cuts.get(o.ownerId);
+        if (host === undefined || ids[o.seg ?? host] !== run) return false;
+        return Math.abs(along - dot2(sub2(o.at, s.a), dir)) <= o.width / 2 + SAME_MM;
+      });
       if (!through) return w;
     }
+  }
   return null;
 }
 
 /**
- * The pieces to pin for leaving the building's floor: each one that MOVED from floor a room
- * covers ({@link onSomeFloor}) onto floor none covers, or whose centre crossed a wall on the way
+ * Pin each moved piece whose uncovered footprint grew ({@link missingFloor}),
+ * even if it already straddled a gap, or whose centre crossed a wall on the way
  * ({@link wallCrossed}; through a doorway is not through a wall, nor is a move back onto the floor
  * of the room the piece declares). Moving into the next room with
  * no wall between (an open-plan pair, an L-shaped room's nook, a zone line) is not leaving. No
@@ -1687,6 +1784,9 @@ export function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
   const out = new Map<string, string>();
   // One storey's views at a time, let go with the call.
   let read: { level: string; viewOf: ReturnType<typeof viewsOf> } | undefined;
+  // Share one evaluation allowance across the moves in this trial. An unfinished
+  // coverage proof pins the piece just as an uncovered patch does.
+  let used = 0;
   for (const [k, a] of after.pieces) {
     const b = before.pieces.get(k);
     const st = before.storeys.get(a.level);
@@ -1696,18 +1796,37 @@ export function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
     if (read?.level !== a.level) read = { level: a.level, viewOf: viewsOf(st) };
     const view = read.viewOf(b);
     const [was, is] = [view.rect(b.rect), view.rect(a.rect)];
-    const rooms = st.rooms.map(view.room);
-    if (onSomeFloor(was, rooms) && !onSomeFloor(is, rooms)) {
-      out.set(k, `${to} put it on floor no room covers — left in place; adjust manually`);
-      continue;
-    }
-    // The one move meant to cross a wall: a piece standing outside the room it declares, put
-    // back on that room's floor ("moved into its declared room").
-    const declared = a.room !== undefined ? rooms.find((r) => r.id === a.room && !r.circle) : undefined;
-    if (declared && !rectInRoomBox(was, roomBox(declared)) && rectInRoomBox(is, roomBox(declared))) continue;
-    const centre = (r: BBox): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-    const w = wallCrossed(centre(was), centre(is), view.walls(st.walls));
-    if (w) out.set(k, `${to} carry it through ${wallPhraseOf(w)} — left in place; adjust manually`);
+    const result = withStepMeter(used, () => {
+      chargeSteps(3 * st.rooms.length);
+      const rooms = st.rooms.map((r) => {
+        chargeSteps(r.poly?.length ?? 0);
+        return view.room(r);
+      });
+      // OriginView translates the discretised ring but not its exact arcs.
+      const absolute = rooms.some((r) => r.edges);
+      const missing = (local: BBox, plan: BBox) =>
+        absolute ? missingFloor(plan, st.rooms) : missingFloor(local, rooms);
+      const fromGap = missing(was, b.rect);
+      if (fromGap === undefined) return undefined;
+      const toGap = missing(is, a.rect);
+      if (toGap === undefined) return undefined;
+      const tolerance = Math.min(was.w, was.h) <= 2 * FLOOR_INSET_MM ? SAME_MM : SAME_MM ** 2;
+      if (toGap > fromGap + tolerance) return "put it on floor no room covers";
+      // Moving back into a declared room is the one intended wall crossing.
+      const declared = a.room !== undefined ? rooms.find((r) => r.id === a.room && !r.circle) : undefined;
+      if (declared && !rectInRoomBox(was, roomBox(declared)) && rectInRoomBox(is, roomBox(declared))) return null;
+      const centre = (r: BBox): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+      if (b._instance !== undefined) {
+        chargeSteps(st.walls.length);
+        for (const w of st.walls) chargeSteps(2 * w.points.length + w.openings.length);
+      }
+      const w = wallCrossed(centre(was), centre(is), view.walls(st.walls), st.cuts);
+      return w ? `carry it through ${wallPhraseOf(w)}` : null;
+    });
+    used = result.used;
+    const reason = "value" in result ? result.value : undefined;
+    if (reason !== null)
+      out.set(k, `${to} ${reason ?? "exceed the floor and wall check budget"} — left in place; adjust manually`);
   }
   return out;
 }
@@ -1855,7 +1974,7 @@ function noteDependentPlacements(result: RepairResult, book: SpanBook): void {
  * One run of the passes, held to **THE NO-WORSE LAW**: the source it returns has no hard
  * conflict its input did not ({@link hardConflictsOf} — no new `W_FURNITURE_OVERLAP`,
  * `W_FURNITURE_WALL_COLLISION`, `W_DOORWAY_BLOCKED`, `W_SWING_OBSTRUCTED` or
- * `W_FURNITURE_ON_STAIR` instance), and no piece it moved went onto floor no room covers or
+ * `W_FURNITURE_ON_STAIR` instance), and no piece it moved lost floor support or
  * through a wall ({@link leftHomeOf}); a piece whose move off a stair a later push undid is
  * pinned too, so the pieces it pushed are back where the input has them.
  *

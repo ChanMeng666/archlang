@@ -10,9 +10,17 @@ import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry
 import type { CadPart, SceneNode } from "../scene.js";
 import { cadTurnOf } from "../scene.js";
 import type { ROpening } from "../ir.js";
-import { add, mul, nearestWallNote, normal, segmentDirAt } from "../geometry.js";
-import { leadOf, parseAttachTarget, placedBy, resolveOpeningLead, strayWallClause, wallClause } from "../attach.js";
-import { fixesFrom, offWallFix, openingWidthFix } from "../fix-producers.js";
+import { add, mul, normal, segmentDirAt } from "../geometry.js";
+import {
+  leadOf,
+  parseAttachTarget,
+  percentOf,
+  placedBy,
+  resolveOpeningLead,
+  strayWallClause,
+  wallClause,
+} from "../attach.js";
+import { fixesFrom, noteOpeningLines, offWallFix, settleOffWall, openingWidthFix } from "../fix-producers.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { openingCover } from "./glyph-lib.js";
 import { noteSquare } from "../ir/silent-accepts.js";
@@ -113,7 +121,7 @@ export const opening: ElementDef = {
       ...(between ? { between } : {}),
     };
     Object.assign(node, wall, heightsInOrder(heights));
-    return node;
+    return noteOpeningLines(node, ctx.peek(-1).line);
   },
 
   idPrefix: () => "opening",
@@ -131,7 +139,7 @@ export const opening: ElementDef = {
         message: `Opening "${id}" must have a positive width`,
         code: "E_OPENING_WIDTH",
         span: n.span,
-        ...fixesFrom(reprint(ctx, n, "width", "width", () => openingWidthFix("opening", n))),
+        ...fixesFrom(reprint(ctx, n, "width", "width", () => openingWidthFix(n))),
       });
     }
     // A cased opening is drawn FULL HEIGHT unless the author says otherwise, so its `head`
@@ -169,22 +177,7 @@ export const opening: ElementDef = {
       };
     }
     const at = ctx.snapPt(ctx.evalPt(n.at!));
-    if (ctx.walls.length > 0 && !ctx.isOnWall(at, n.wall)) {
-      const note = nearestWallNote(at, ctx.walls, ctx.sameFile);
-      ctx.diag({
-        severity: "warning",
-        message: `Opening "${id}" does not lie on any wall`,
-        code: "W_OPENING_OFF_WALL",
-        span: n.span,
-        relatedSpans: note ? [note] : undefined,
-        ...fixesFrom(
-          canAttach(ctx, n)
-            ? reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("opening", n, at, ctx.walls), ctx.walls)
-            : null,
-        ),
-        ...offWallHint("opening", ctx, n, at),
-      });
-    }
+    offWallFix(ctx, n, at, percentOf, reprint, canAttach, offWallHint);
     const host = ctx.hostSegment(at, n.wall);
     return {
       kind: "opening",
@@ -198,6 +191,7 @@ export const opening: ElementDef = {
     };
   },
 
+  settle: settleOffWall,
   bounds: () => [],
   /** Its centre and width (see `door.measures`). */
   measures(resolved): number[] {

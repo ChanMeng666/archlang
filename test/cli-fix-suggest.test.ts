@@ -85,10 +85,20 @@ describe("arch fix", () => {
     }
   });
   it("identifies the warning edit that needs --unsafe review", async () => {
-    const source = `plan "Tie" {
+    // At 60% of 1000 the right jamb would be at 1050. A tie alone
+    // cannot make a door extending past the wall a reviewable edit.
+    const short = `plan "Tie" {
       wall id=a partition thickness 100 { (0,0) (1000,0) }
       wall id=b partition thickness 100 { (1000,0) (1000,800) }
       door id=d at (600,400) width 900
+    }`;
+    const warning = core.compile(short).diagnostics.find((d) => d.code === "W_DOOR_OFF_WALL");
+    expect(warning).toBeDefined();
+    expect(warning?.fixes).toBeUndefined();
+    const source = `plan "Tie" {
+      wall id=a partition thickness 100 { (0,0) (3000,0) }
+      wall id=b partition thickness 100 { (3000,0) (3000,3000) }
+      door id=d at (1500,1500) width 900
     }`;
     const report = JSON.parse((await run(["fix", "-", "--json"], source)).stdout);
     expect(report.applied).toEqual([]);

@@ -195,6 +195,7 @@ export function descendantOpenings(
   groups: readonly ResolveGroup[],
   placed: ReadonlyMap<ResolveGroup, PlacedGroup>,
   registry: Registry,
+  proposed?: WeakMap<ResolvedElement, Standing>,
 ): Standing[] {
   const out: Standing[] = [];
   for (const d of groups) {
@@ -205,14 +206,20 @@ export function descendantOpenings(
     const t = makeTransformCtx(rel, "");
     for (const local of done.local) {
       if (local === undefined) continue;
-      for (const o of openingsOf(local, registry))
+      // A child settles first. Its off-wall edits can land on the same
+      // wall as a later edit in the parent, in a different frame.
+      const reserved = proposed?.get(local);
+      for (const o of reserved ? [reserved] : openingsOf(local, registry))
         out.push({
-          at: t.point(o.at),
+          at: t.point(proposed ? standingPoint(o) : o.at),
           width: o.width,
           host: o.host && t.segment(o.host),
           ...(o.jambs ? { jambs: o.jambs } : {}),
           // A slide is read along the wall, whose direction the frame carries with it.
           ...(o.doorKind ? { doorKind: o.doorKind } : {}),
+          ...(o.hinge && o.swing
+            ? { hinge: o.hinge, swing: t.reflected ? (o.swing === "in" ? "out" : "in") : o.swing }
+            : {}),
           ...(o.slide ? { slide: o.slide } : {}),
         });
     }

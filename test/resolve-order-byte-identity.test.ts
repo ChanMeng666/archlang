@@ -115,7 +115,8 @@ const BASELINE: [string, string, string[]][] = [
     // dropped and its follow-on `E_ROOM_SIZE@411` goes; `E_UNKNOWN_REF@441` is its one report. Only
     // that diagnostic left `compile().diagnostics` and describe() (SVG and lint() are unchanged,
     // steps too: it was charged when raised), and splicing it back into the new payload gives 1d95c22f.
-    "38dc7f61b1e82b86399e4b6e2accb856abdf696fc52d6f4f2fb528b0b582fb3e", // RM1.4: snapping is now reported (door_1 at (99999, 99999) under grid 50 raises W_GRID_SNAPPED) (was 07d6157f); RM1.4: the W_GRID_SNAPPED span points at the written value `(99999, 99999)`, 714-727 (was e5f50b01, 706-737); steps 1149 -> 1213, +64 = one DIAGNOSTIC_STEPS
+    // RM9.637b (was 38dc7f61). The 50% foot on w3 is a turn at (6000,6000). Neither run carries both jambs.
+    "60e41c0098cf2e5ebf1e788dcc0bae360d5deeac7a39c3a9f037db9bb5372ac7", // RM1.4: snapping is now reported (door_1 at (99999, 99999) under grid 50 raises W_GRID_SNAPPED) (was 07d6157f); RM1.4: the W_GRID_SNAPPED span points at the written value `(99999, 99999)`, 714-727 (was e5f50b01, 706-737); steps 1149 -> 1213, +64 = one DIAGNOSTIC_STEPS
     [
       "E_WALL_THICKNESS@363",
       "W_UNKNOWN_MATERIAL@474",
