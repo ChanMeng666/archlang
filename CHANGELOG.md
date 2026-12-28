@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   renumber a later piece that another piece faces.
 - Diagnostic spans from `/svg/` and `/dxf/` now include a leading byte order mark
   in the source offsets, as they do in the CLI.
+- A pocket door less than a millimetre short of its run now says so. When a stair
+  opening extends beyond the cells checked for other roofs, the headroom warning
+  speaks only for the roof it measured.
 
 ## [1.82.0] - 2026-12-28
 
