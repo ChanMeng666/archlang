@@ -972,13 +972,14 @@ export function furnishStage(
           landless: codes ? landless(upgraded ? measured : codes) : undefined,
         };
       };
-      let result = propose(site);
-      const missing = result.dropped.some((d) => hasRun(d.use));
-      if (site.hasNamed && site.hasUnnamed && budget > 0 && (missing || result.landless)) {
-        const previous = propose(siteOf(null, true));
-        // Keep the edge order on a tie. Only a measured, landed kitchen can replace
-        // one that already fits, and leaving the kitchen out never counts as landing it.
-        if (previous.pieces.some((p) => hasRun(p.use)) && (missing || previous.landless === false)) result = previous;
+      // On a mixed wall the edge search can spend the whole budget on rejected
+      // placements. Secure the previous layout first, then use only the checks left.
+      const mixed = site.hasNamed && site.hasUnnamed && uses.some(hasRun);
+      const previous = mixed ? propose(siteOf(null, true)) : null;
+      let result = previous && budget === 0 ? previous : propose(site);
+      if (previous && previous.pieces.some((p) => hasRun(p.use))) {
+        const missing = result.dropped.some((d) => hasRun(d.use));
+        if (missing || (result.landless && previous.landless === false)) result = previous;
       }
       const { pieces, dropped, blocking } = result;
       if (pieces.length > 0) {
@@ -1715,10 +1716,11 @@ class Site {
               if (item.place !== "wall" || (!e.ref && !run)) {
                 const anchor = this.anchored(item, category, e, slot, along, depth, 0);
                 if (anchor && this.original && item.place === "wall" && hasRun(use)) {
-                  // The old search could not extend an anchor. Keep that ordering, but write
-                  // its centre in edge coordinates and require the same continuous backing.
+                  // Prefer an edge offset for the old anchor. Without continuous backing
+                  // only the anchor is legal, and neither form may extend the old row.
                   const piece = this.against(item, category, e, true, anchor.lo + along / 2, along, depth);
                   if (piece) offer({ ...piece, endsRun: true }, true);
+                  else offer(anchor, true);
                 } else offer(anchor, true);
                 return;
               }

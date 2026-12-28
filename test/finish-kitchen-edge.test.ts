@@ -14,6 +14,53 @@ const kitchen = (w: number, walls: string, h = 1800) => `plan "Run" {
 const wall = (a: number, b: number, t = 100, y = 0) => `wall partition thickness ${t} { (${a},${y}) (${b},${y}) }`;
 
 describe("the backing is measured across each piece", () => {
+  it("keeps the original sink anchor when the offset walls cannot back an edge (LOST-110)", async () => {
+    const src = `plan "h" {
+  units mm
+  room id=k at (0,0) size 3174x4200 uses kitchen
+  wall id=w0 partition thickness 150 { (1250,-75) (-75,-75) }
+  wall id=w1 partition thickness 100 { (1250,-50) (3000,-50) }
+  wall exterior thickness 150 { (3174,-75) (3000,-75) }
+  wall partition thickness 100 { (3174,4250) (-50,4250) }
+  wall partition thickness 100 { (-50,-50) (-50,3066) }
+  wall partition thickness 100 { (-50,3066) (-50,4200) }
+}`;
+    const r = await checkedKitchen(src);
+    expect(r.changes.map((c) => c.text)).toEqual([
+      "furniture kitchen_sink in k anchor top-left flush size 600x800 rotate 270",
+      "furniture counter against wall w1 offset 300 side left in k",
+      "furniture stove against wall w1 offset 900 side left in k",
+      "furniture counter against wall w1 offset 1400 side left size 400x600 in k",
+    ]);
+    expect(r.unresolved).toEqual([]);
+    expect(codesOf(r.source, {}, new Map()).codes.has("W_HOB_NO_LANDING")).toBe(false);
+  });
+
+  it("keeps both hob landings even when edge candidates exhaust the budget (HOBWORSE-1110)", async () => {
+    const src = `plan "h" {
+  units mm
+  room id=k at (0,0) size 5800x2000 uses kitchen living
+  wall id=w0 partition thickness 100 { (0,0) (5400,0) }
+  wall partition thickness 100 { (5400,0) (5800,0) }
+  wall partition thickness 100 { (5800,0) (5800,784) }
+  wall exterior thickness 100 { (5800,784) (5800,974) }
+  wall partition thickness 100 { (2100,2000) (0,2000) }
+  wall exterior thickness 100 { (2100,2000) (3500,2000) }
+  wall id=w1 partition thickness 100 { (5800,2000) (3500,2000) }
+}`;
+    const r = await checkedKitchen(src);
+    expect(r.changes.map((c) => c.text)).toEqual([
+      "furniture counter against wall w0 offset 300 side left in k",
+      "furniture stove against wall w0 offset 900 side left in k",
+      "furniture counter against wall w0 offset 1500 side left in k",
+      "furniture kitchen_sink against wall w0 offset 5000 side left in k",
+      "furniture fridge against wall w0 offset 4300 side left in k",
+      "furniture sofa in k anchor top flush size 2000x900 rotate 0",
+    ]);
+    expect(r.unresolved).toEqual([]);
+    expect(codesOf(r.source, {}, new Map()).codes.has("W_HOB_NO_LANDING")).toBe(false);
+  });
+
   // These are the five placements from the named-wall search before room edges were offered.
   for (const [start, end, y, other] of [
     [0, 3400, -50, "(3400,-50) (4000,-50)"],
