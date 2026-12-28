@@ -11,8 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A door, window or cased opening that runs from an arc of a wall onto a straight run of the same
   wall, or from a straight run onto an arc, no longer leaves a thin strip of wall across the hole.
-  The plan, DXF and the 3D model share the cut. At a turn of more than 45 degrees, and into a
-  second wall, the strip can remain.
+  The plan, DXF and the 3D model share the cut. The strip can remain at a turn of more than
+  45 degrees, at a smooth joint where a jamb meets the wall at a steep slant, or where the
+  opening crosses into a second wall.
 - In the repository only: The train and `release:ship` explain how to clear an edited review withdrawal. After tagging, a withdrawal holds ClawHub publication while channel checks and ZIP instructions continue. The local gate reads continued PowerShell commands after block comments containing quotes (RM9.678).
 
 ### Changed

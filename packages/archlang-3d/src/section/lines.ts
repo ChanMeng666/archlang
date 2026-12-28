@@ -292,9 +292,9 @@ const JOG_UM = 10;
  */
 const DOT_UM = 100;
 /**
- * And for a sloping line that stands alone and rises no more than two roundings (`SLIT_UM` in `sloped.ts`), under this
- * length: where a plane falls 0.2 degrees one micrometre of height is 286 µm along the view (card RM9.666). 0.02 mm at
- * 1:50. A real eave that runs nearly level is metres long.
+ * After joining the sloping pieces, drop a run on a pieced view if it rises at most 2 µm and spans at most
+ * 1000 µm along the view (0.02 mm at 1:50). At a fall of 0.2 degrees one micrometre of height spans 286 µm
+ * along the view (card RM9.666). A real eave that runs nearly level is metres long.
  */
 const FLAT_UM = 2;
 const FLAT_DOT_UM = 1000;
@@ -474,7 +474,7 @@ export function footedLines(raw: RawEnvelope, sameArc?: SameArc): ViewLine[] {
       leave(n);
     }
   }
-  // What stands alone goes back to the upright ones, and one no longer than a dot is no line.
+  // Short runs with equal end coordinates along the view go back to the uprights. Test the rest by horizontal span.
   const kept = slopes.filter((l) => {
     if (!pieced || l.z1 - l.z0 > JOG_UM) return true;
     if (l.u0 === l.u1) upright.push(l);

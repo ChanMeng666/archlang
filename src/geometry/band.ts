@@ -1194,7 +1194,7 @@ function cutFace(span: CutHost, r: number, way: 1 | -1, from: CutFace, to: CutFa
  *  that many wide openings on a wall of tiny arcs cost each a fixed amount. */
 const MAX_SEGMENTS_ACROSS = 32;
 
-/** What laying the faces of one segment a cut runs on over costs, in the joinery's units (`src/draw-meter.ts`). */
+/** Joinery work charged per segment of a mixed cut (`src/draw-meter.ts`). */
 const FOLLOW_WORK = 8;
 
 /**
