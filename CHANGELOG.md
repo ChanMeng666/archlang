@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `impact` reports a door, window or cased opening when its wall turns about its centre and moves the jambs. It tracks a room named `exterior` separately from the exterior wall that `walls from rooms` derives.
+- `impact` shows a change between hard and soft even when the keep holds on both sides. A fixed edge exactly 0.0005 mm from its target now breaks its keep in either direction.
+- In the repository only: projecting access edges for `describe` no longer adds a step per edge to the analysis count.
+
 ## [1.81.1] - 2026-12-28
 
 ### Added

@@ -21,7 +21,7 @@ import {
   type WallRun,
   wallRunPhrase,
 } from "./naming.js";
-import { fmt3, fmtHalfLattice } from "./num-format.js";
+import { fmt3, fmtHalfLattice, plainDigits } from "./num-format.js";
 import { axisRead, COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.js";
 import { keepFormText, keepRefText } from "./statement-print-placed.js";
 import { boardedFlight, isVertical } from "./vertical.js";
@@ -61,8 +61,31 @@ const halfOfCentre = (v: number): number => lattice(2 * v);
  * the difference, so a half-lattice centre is never rounded.
  */
 function diffH(a: { raw: number; centre: boolean }, b: { raw: number; centre: boolean }, c = 0): number {
+  const centre = a.centre || b.centre;
   const d = a.raw - b.raw - c;
-  return a.centre || b.centre ? lattice(2 * d) : 2 * lattice(d);
+  const scale = centre ? 2000 : 1000;
+  // Conversion, two subtractions and scaling can put a decimal half on either
+  // side of the tie. Use the error bound only to select the exact comparison.
+  const error = 4 * Number.EPSILON * scale * (Math.abs(a.raw) + Math.abs(b.raw) + Math.abs(c));
+  if (Math.abs((Math.abs(d * scale) % 1) - 0.5) <= error) {
+    const ticks = decimalDifference(a.raw, b.raw, c, scale);
+    return centre ? ticks : 2 * ticks;
+  }
+  return centre ? lattice(2 * d) : 2 * lattice(d);
+}
+
+/** Subtract the three resolved values in common decimal units before rounding.
+ * Only the round-tripping digits of three doubles enter this calculation. */
+function decimalDifference(a: number, b: number, c: number, scale: number): number {
+  const [ai, af = ""] = plainDigits(a).split(".");
+  const [bi, bf = ""] = plainDigits(b).split(".");
+  const [ci, cf = ""] = plainDigits(c).split(".");
+  const places = Math.max(af.length, bf.length, cf.length);
+  const units = (i: string, f: string) => BigInt(i + f.padEnd(places, "0"));
+  const n = (units(ai!, af) - units(bi!, bf) - units(ci!, cf)) * BigInt(scale);
+  const base = 10n ** BigInt(places);
+  // BigInt division truncates towards zero.
+  return Number((2n * n + (n < 0n ? -base : base)) / (2n * base));
 }
 /** A half-lattice count in mm, exact. */
 const mmText = (h: number): string => fmtHalfLattice(h);
@@ -886,9 +909,13 @@ function measureFixed(
   const a = wayOf(l);
   const out: Measured = { holds: h === 0, h, axis: a };
   if (h !== 0) {
-    out.message = `This keep holds ${l.phrase} at ${a} ${mmText(want)}; it is at ${a} ${mmText(l.h)}, ${mmText(Math.abs(h))} mm ${sideWord(l.vertical, h)} that.${KEEP_LAYOUT_NOTE}`;
+    // A nonzero residual can put the two separately printed positions on
+    // the same tick (999.9995 against 1000). Show the actual values then.
+    const target = l.h === want ? plainDigits(mm) : mmText(want);
+    const actual = l.h === want ? plainDigits(l.raw) : mmText(l.h);
+    out.message = `This keep holds ${l.phrase} at ${a} ${target}; it is at ${a} ${actual}, ${mmText(Math.abs(h))} mm ${sideWord(l.vertical, h)} that.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names \`${l.text}\`; residual ${mmText(h)} mm on ${a} (${signWord(l.vertical)}): \`${l.text}\` at ${mmText(l.h)}, the keep says ${mmText(want)}.`,
+      `The keep names \`${l.text}\`; residual ${mmText(h)} mm on ${a} (${signWord(l.vertical)}): \`${l.text}\` at ${actual}, the keep says ${target}.`,
       NOTHING_MOVED(l.text),
     ];
   }
