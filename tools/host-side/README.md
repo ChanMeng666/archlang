@@ -13,7 +13,7 @@ node tools/host-side/replay.mjs 15
 node tools/host-side/replay.mjs 16
 ```
 
-The single argument is the caller's nonnegative decimal tolerance in mm for movement
+The single argument is the caller's nonnegative decimal tolerance in mm (up to 32 characters) for movement
 **along the wall**. Equality passes. The command prints JSON for the fixed edits below.
 Exit 0 includes expected changes and requests for confirmation. An incomplete reading
 exits 1 and bad arguments exit 2. The [tests](../../test/tools-host-side.test.ts)
@@ -71,7 +71,9 @@ The opening always comes from the resolved door's `at`.
 - `tracked` and `changed` both have a mapping. `confirm` leaves correspondence
   unresolved. Even a resolved segment or an exact position match cannot restore a
   missing key. An exact match to the old station of an equal-width neighbour on the
-  same host also needs confirmation. The replay never chooses a nearest segment.
+  same host also needs confirmation, as do two doors sharing a station in one draft.
+  A jamb may touch the end of a run (centre 7550 + 450 = 8000). One millimetre
+  farther needs confirmation. The replay never chooses a nearest segment.
 
 This example assumes the named objects in the table. It cannot detect deleting
 and recreating an identical object under the same key. It checks single-panel barn
@@ -81,5 +83,5 @@ doors on explicit, open, axis-aligned walls. It does not check stairs or roofs.
 a number (also with trailing underscores) are treated as potentially positional.
 
 Each source is limited to 8192 UTF-16 code units, two numbered storeys, 16 elements
-and 16 provenance entries per storey, two doors per storey, three host points and
+and 16 provenance entries per storey, two doors per storey and
 64 code units per door or host id. Larger inventories are left unknown as a whole.

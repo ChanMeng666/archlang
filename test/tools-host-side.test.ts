@@ -320,3 +320,50 @@ it("rejects omitted or extra arguments without echoing them", () => {
     expect(err).toHaveBeenCalledWith("Usage: node tools/host-side/replay.mjs <tolerance-mm>");
   }
 });
+
+it("needs both jambs on the run and rejects a second cut claiming the same station in either draft", () => {
+  const extra = source.replace(door, door + "\n" + door.replace("link", "next"));
+  expect(compare(source, extra, 0).rows).toMatchObject([
+    { status: "confirm", neighbour: "next" },
+    { status: "confirm", before: null },
+  ]);
+  expect(compare(extra, at(4016), 16).rows).toMatchObject([
+    { status: "confirm", neighbour: "next" },
+    { status: "confirm", after: null },
+  ]);
+  expect(compare(source, at(7550), 3550).rows).toMatchObject([
+    {
+      status: "tracked",
+      after: {
+        jambs: [
+          [4500, 7100],
+          [4500, 8000],
+        ],
+      },
+    },
+  ]);
+  expect(compare(source, at(7551), 3551).rows).toMatchObject([{ status: "confirm", reason: "jamb beyond host" }]);
+});
+
+it("reads at most two whole storeys of two doors, including eight unmatched rows at capacity", () => {
+  const pair = source.replace(
+    door,
+    door +
+      "\n" +
+      door.replace("link", "next").replace("4000", "6000") +
+      "\nfor i in 0..9 {\n furniture desk at (i*1000,7000) size 400x300\n}",
+  );
+  const both =
+    pair.slice(0, pair.lastIndexOf("}")) + pair.slice(pair.indexOf("  level 1")).replace("level 1", "level 2");
+  const full = both.padEnd(8192);
+  expect(resolvePlan(full).levels.map((floor) => floor.ir?.elements.length)).toEqual([16, 16]);
+  const disjoint = full.replaceAll("id=next", "id=away").replaceAll("id=link", "id=gone");
+  const statuses = (result: { rows: { status: string }[] }) => result.rows.map((row) => row.status);
+  expect(statuses(compare(full, full.replace("4500", "5000"), 0))).toEqual(Array(4).fill("tracked"));
+  expect(statuses(compare(full, disjoint, 0))).toEqual(Array(8).fill("confirm"));
+  expect(compare(full, both.replaceAll("0..9", "0..10"), 0)).toMatchObject({
+    status: "unknown",
+    reason: "missing or oversized inventory",
+  });
+  expect(compare(full + " ", full, 0).status).toBe("unknown");
+});

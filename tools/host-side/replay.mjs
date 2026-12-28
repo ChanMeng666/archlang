@@ -24,7 +24,7 @@ function measure(door, wall) {
     !Number.isFinite(thickness) ||
     thickness <= 0 ||
     !Number.isInteger(index) ||
-    !bounded(wall.points, 3) ||
+    !Array.isArray(wall.points) ||
     wall.points.length < 2 ||
     wall.closed !== false ||
     wall.arcs ||
@@ -125,11 +125,24 @@ const sameHost = (a, b) => a.level === b.level && a.hostInstance === b.hostInsta
 // authored id if its spelling could be the compiler's positional name.
 const positional = (d) => /(?:^|\.)door_\d+_*$/.test(d.id) || /_\d+_*$/.test(d.host);
 
-function match(a, b, old, coverage, toleranceMm) {
+const fits = (d) => d.along >= d.width / 2 && d.along + d.width / 2 <= d.length;
+
+// Check both inventories for a shared station or an equal-width substitution.
+// Even an exact hit is only a reason to stop, never a replacement key.
+function conflict(doors, here, there, reversed) {
+  const station = reversed ? there.length - there.along : there.along;
+  for (const other of doors.values()) {
+    if (other.id === here.id || !sameHost(here, other)) continue;
+    if (other.along === here.along || (other.along === station && other.width === there.width)) return other.id;
+  }
+}
+
+function match(a, b, old, next, coverage, toleranceMm) {
   if ((a && positional(a)) || (b && positional(b))) return unknown("possible positional id");
   if (!a || !b) return confirm("no counterpart on this storey and instance path");
   if (!sameHost(a, b)) return confirm("different host");
   if (a.segments !== 1 || b.segments !== 1) return confirm("multiple host segments");
+  if (!fits(a) || !fits(b)) return confirm("jamb beyond host");
   if (a.length !== b.length || Math.abs(a.direction[0]) !== Math.abs(b.direction[0])) {
     return confirm("different host extent or axis");
   }
@@ -154,13 +167,8 @@ function match(a, b, old, coverage, toleranceMm) {
     openChanged: a.leaf.open !== b.leaf.open,
     withinTolerance: Math.abs(along) <= toleranceMm,
   };
-  // A different door at exactly this local station is contrary evidence,
-  // even with a tolerance large enough to cover both doors. Never remap to it.
-  for (const other of old.values()) {
-    if (other.id !== a.id && sameHost(a, other) && other.along === station && other.width === b.width) {
-      return { ...confirm("equal-width neighbour at this station"), neighbour: other.id, delta };
-    }
-  }
+  const neighbour = conflict(old, a, b, reversed) ?? conflict(next, b, a, reversed);
+  if (neighbour) return { ...confirm("another door at this station"), neighbour, delta };
   const changed = delta.sideChanged || !delta.withinTolerance || width !== 0 || a.thickness !== b.thickness;
   return { status: changed ? "changed" : "tracked", reason: "same storey, instance, door and single wall run", delta };
 }
@@ -180,7 +188,7 @@ export function compare(before, after, toleranceMm) {
   for (const id of new Set([...old.doors.keys(), ...next.doors.keys()])) {
     const a = old.doors.get(id) ?? null;
     const b = next.doors.get(id) ?? null;
-    rows.push({ before: a, after: b, ...match(a, b, old.doors, change.coverage, toleranceMm) });
+    rows.push({ before: a, after: b, ...match(a, b, old.doors, next.doors, change.coverage, toleranceMm) });
   }
   return rows.length ? { toleranceMm, rows } : unknown("no doors");
 }
