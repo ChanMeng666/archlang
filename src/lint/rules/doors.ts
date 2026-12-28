@@ -39,7 +39,7 @@ import { entranceInputs, entranceWays } from "../../analyze/entrance.js";
 import { solidFurniture } from "../../fixture-layers.js";
 import { clearWorldOf, measureClear } from "../../furniture-relation.js";
 import { approachGapMm, deficitMm, distPointToRect, mm, shortfall } from "../measure.js";
-import { fmt2, fmt3, fmtMessage } from "../../num-format.js";
+import { fmt2, fmt3, fmtMessage, fmtWritten } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
 import { tightestCorner } from "../door-nib.js";
 import { inLineRunOf } from "../in-line-run.js";
@@ -1176,6 +1176,18 @@ function pocketFits(ctx: LintContext, d: RDoor): boolean {
   );
 }
 
+/** A run just shy of fitting must not read as a whole millimetre short, or as a fit. */
+function pocketDeficit(need: number, have: number) {
+  const gap = need - have;
+  if (gap >= 1) return deficitMm(need, have);
+  const short = fmt3(gap);
+  return {
+    required: fmtWritten(need),
+    available: fmtWritten(have),
+    short: short === "0" || short === "1" ? "less than 1" : short,
+  };
+}
+
 /**
  * A `pocket` door with nowhere for its panel to go.
  *
@@ -1234,7 +1246,7 @@ export const pocketRun: LintRule = {
         const reversed = side === "left" ? "right" : "left";
         const reverse = pair ? 0 : pocketRunMm(d, seg, openings, reversed);
         const reverseFits = !pair && reverse >= need;
-        const run = deficitMm(need, have);
+        const run = pocketDeficit(need, have);
         const move = "Or move the door along its wall (`on <wall> at <pos>`) so the pocket lands on solid wall.";
         const lengthen = "Or lengthen the wall past the jamb by the shortfall.";
         const diag: Diagnostic = {
@@ -1249,7 +1261,7 @@ export const pocketRun: LintRule = {
                   ? `Slide it the other way — \`slide ${reversed}\` (that run is long enough).`
                   : reverse === have
                     ? `Both runs are ${run.short} mm short. The ${reversed} side cannot help because that run is no longer than the ${side} run.`
-                    : `The ${side} run is ${run.short} mm short and the ${reversed} run is ${deficitMm(need, reverse).short} mm short.`,
+                    : `The ${side} run is ${run.short} mm short and the ${reversed} run is ${pocketDeficit(need, reverse).short} mm short.`,
                 move,
                 lengthen,
                 "Narrowing the door is not offered as a fix: it rewrites the width you asked for to satisfy the check, and would head toward `W_DOOR_CLEARANCE`.",

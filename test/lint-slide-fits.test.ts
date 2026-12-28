@@ -66,9 +66,30 @@ door pocket on w at 800 width 900 slide left`);
       expect(d!.hints?.[0]).toContain(`The ${side} run is ${short} mm short`);
       expect(d!.hints?.[0]).toContain(`run is ${other} mm short.`);
     }
-    const [almost] = runs(pocket(2199.9));
-    expect(almost!.hints?.[0]).toContain("the right run is 1 mm short");
+  });
+
+  it.each([
+    [2199.9, "0.1"],
+    [2199.9999, "less than 1"],
+    [2199.0001, "less than 1"],
+  ] as const)("keeps a submillimetre deficit on either slide at %s mm", (length, short) => {
+    const src = pocket(length);
+    const [almost] = runs(src);
+    expect(almost!.hints?.[0]).toBe(`The left run is 600 mm short and the right run is ${short} mm short.`);
     expect(almost!.fixes).toBeUndefined();
+    const [right] = runs(src.replace("slide left", "slide right"));
+    expect(right!.message).toContain(`(${short} mm short)`);
+    expect(right!.message).not.toContain("only 950 mm");
+    expect(right!.hints?.[0]).toBe(`The right run is ${short} mm short and the left run is 600 mm short.`);
+    expect(right!.fixes).toBeUndefined();
+  });
+
+  it("quotes the available run and clears after adding the stated fraction", () => {
+    const src = pocket(2199.9).replace("slide left", "slide right");
+    const [d] = runs(src);
+    expect(d!.message).toContain("only 949.9 mm");
+    const delta = Number(/\(([\d.]+) mm short\)/.exec(d!.message)![1]);
+    expect(runs(src.replace("2199.9", String(2199.9 + delta)))).toEqual([]);
   });
 
   it.each([2200, 2201])("the quoted reversal and the edit both clear the warning at %i mm", (length) => {
