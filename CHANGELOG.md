@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `impact` shows a change between hard and soft even when the keep holds on both sides.
 - `keep fixed`, `keep align`, `keep offset`, `keep equal` and `keep stacked` now round a difference of exactly half a grid step away from zero in either direction. For an edge, a difference of 0.0005 mm breaks the keep.
 - In the repository only: projecting access edges for `describe` no longer adds a step per edge to the analysis count.
+- Intent checks use each requirement’s assigned rooms for its net area evidence. Reachability counts rooms across all storeys. Overlapping rooms can meet a total area cap through their shared floor. An unresolved total earns no credit.
+- Intent checks compare centreline sizes before display rounding and ignore floating-point noise from expressions and room placement. Straight room outlines round exact half mm² ties up. A printed net area within 0.005 m² of a minimum is uncertain. A maximum met on centrelines also holds net (RM9.671).
 
 ### Changed
 
