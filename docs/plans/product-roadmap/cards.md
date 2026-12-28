@@ -1203,7 +1203,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af12"></a>
 
-### AF12 · 源内的 `expect <CODE> reason "…"`（RM-D60） — `doing`（ADR 0041 已合；`codex/af12b`，合到一起后 CI 查出还没做完，2027-01-02 后续做；[RM-D457](rulings.md#rm-d457)） · ADR 1 日、代码 3 日 · opus · 代码依赖 AF11 与 ADR · `[语法]`
+### AF12 · 源内的 `expect <CODE> reason "…"`（RM-D60） — `doing`（ADR 0041 已合；`codex/af12b`，合到一起后 CI 查出还没做完，待续做；[RM-D457](rulings.md#rm-d457)） · ADR 1 日、代码 3 日 · opus · 代码依赖 AF11 与 ADR · `[语法]`
 
 规则全按 RM-D60。不许：不带理由的 `allow`；删除被期望的诊断；让评测或评分少算一条被期望的警告。
 
@@ -7146,13 +7146,13 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-202a"></a>
 
-### RM9.202a · 一圈屋檐可由多道外墙围成：`wall (wn,we,ws,ww)`（#1370 第 5 点 a） — `doing`（`codex/rm9.202a`；返修未推送，2027-01-02 后续做） · P2 · 2 日 · opus · 依赖 RM9.202
+### RM9.202a · 一圈屋檐可由多道外墙围成：`wall (wn,we,ws,ww)`（#1370 第 5 点 a） — `doing`（`codex/rm9.202a`；返修未推送，待续做） · P2 · 2 日 · opus · 依赖 RM9.202
 
 按[设计稿](design/roof-wall-ring.md)的 A 案（[RM-D456](rulings.md#rm-d456)）。第一轮评审已过，返修后还要一轮独立评审。平屋顶的高度跟 `roof polygon` 同一条规则。
 
 <a id="rm9-657"></a>
 
-### RM9.657 · 门窗报错时给出能直接用的写法 — `doing`（`codex/rm9.657`；返修中断，2027-01-02 后续做） · P2 · 1 日 · opus · 依赖无
+### RM9.657 · 门窗报错时给出能直接用的写法 — `doing`（`codex/rm9.657`；返修中断，待续做） · P2 · 1 日 · opus · 依赖无
 
 `E_OPENING_DATUM`、`E_OPENING_NIB` 等给出可替换的准确文字。返修还差：一句不真的提示；窗宽建议不能小到没用。
 
@@ -7160,13 +7160,13 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-637"></a>
 
-### RM9.637 · 自动修复、`repair` 与 `finish`：会弄坏方案的改动 — `doing`（`codex/rm9.637b`；合到一起后 CI 查出还没做完，2027-01-02 后续做） · P1 · 1 日 · opus · 依赖无
+### RM9.637 · 自动修复、`repair` 与 `finish`：会弄坏方案的改动 — `doing`（`codex/rm9.637b`；合到一起后 CI 查出还没做完，待续做） · P1 · 1 日 · opus · 依赖无
 
 会造成新报错的「把门挪到墙上」不再建议。还差：有几处原来能挪的门现在也不给修法了，逐处分清是真会弄坏，还是收得过紧。
 
 <a id="rm9-651"></a>
 
-### RM9.651 · 所有印出的面积用同一条取整规则 — `doing`（`codex/rm9.651`；合到一起后 CI 查出还没做完，2027-01-02 后续做） · P2 · 0.5 日 · opus · 依赖无
+### RM9.651 · 所有印出的面积用同一条取整规则 — `doing`（`codex/rm9.651`；合到一起后 CI 查出还没做完，待续做） · P2 · 0.5 日 · opus · 依赖无
 
 规则见 [RM-D463](rulings.md#rm-d463)。还差：房间差一点不够大时，提示要保留能看出差别的位数（5.002 对 5.003，现在印成 5）。
 
