@@ -15,10 +15,9 @@ import { polygonEdges } from "../geometry/polygon.js";
 import { arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
 import type { RoomBox } from "./rooms.js";
 import { edgeRoomPoints, edgeRoomProbes } from "../vertical.js";
-import { doorConnections, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
+import { doorConnections, EXTERIOR_NODE, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
 
-/** The synthetic graph node standing for the world outside the building. */
-export const EXTERIOR_NODE = "exterior";
+export { EXTERIOR_NODE };
 
 /**
  * Default mm subtracted from a door's *nominal* width to estimate its *clear*
@@ -35,7 +34,7 @@ export const DEFAULT_CLEAR_ALLOWANCE_MM = 60;
  *
  *  - `"probe"` asks the connector's HOST WALL: one wall thickness either side of its
  *    centreline ({@link wallFaceProbes}), which room's floor holds the probe point
- *    ({@link pointInRoomBox}, shape-aware)? A probe on no floor is the `exterior` side
+ *    ({@link pointInRoomBox}, shape-aware)? A probe on no floor gives {@link EXTERIOR_NODE}
  *    when the host is an exterior wall. When both faces resolve, to two different
  *    spaces, the connector joins exactly those. When either face cannot be decided —
  *    the probe lies on a room boundary (in two floors at once), or in no floor behind a
@@ -212,7 +211,7 @@ export function connectorFaces(
   return [read("minus"), read("plus")];
 }
 
-/** The pair `a`/`b` in `roomRects` order with `exterior` first — the order
+/** The pair `a`/`b` in `roomRects` order with {@link EXTERIOR_NODE} first — the order
  *  {@link doorConnections} uses — so it depends on no page direction. */
 export function orderedPair(a: string, b: string, roomRects: Map<string, RoomBox>): [string, string] {
   const order = [EXTERIOR_NODE, ...roomRects.keys()];
@@ -222,7 +221,8 @@ export function orderedPair(a: string, b: string, roomRects: Map<string, RoomBox
 /**
  * The two spaces a connector touching 3+ rooms joins under the `"probe"`
  * {@link AmbiguityPolicy}, or `null` when the probe cannot decide: a centre probe on a
- * room boundary, or on no floor behind a non-exterior host, decides nothing.
+ * room boundary, or on no floor behind a non-exterior host, decides nothing. Off the
+ * floor behind an exterior host the result is {@link EXTERIOR_NODE}, distinct from every room.
  */
 function probeConnection(
   faces: [FaceReading, FaceReading],
@@ -243,12 +243,12 @@ function probeConnection(
 /**
  * The two spaces a hosted connector touching ≤2 rooms joins, read off its host wall's
  * faces, or `null` when they do not name two different spaces. A face whose centre probe
- * is on one floor is that room; on no floor, `exterior` behind an exterior host (else
- * undecided); on a boundary two floors share, the room covering more of that face's
- * clear span — a measured length, ties to `roomRects` order.
+ * is on one floor names that room. Off the floor it gives {@link EXTERIOR_NODE} behind an
+ * exterior host, otherwise no answer. On a shared boundary it gives the room covering
+ * more of that face's clear span — a measured length, ties to `roomRects` order.
  *
  * A face's room counts only when the connector's point `touches` it
- * (`exterior` always counts). The probe stands half a thickness past the face, so behind a
+ * ({@link EXTERIOR_NODE} always counts). The probe stands half a thickness past the face, so behind a
  * thick wall and a room shallower than that it lands in the room beyond, which the
  * connector does not open into; such a face decides nothing. A run a demolished wall leaves open is read here too
  * (`src/analyze/demolished-runs.ts`), which asks more of it first: one room alone on each face.

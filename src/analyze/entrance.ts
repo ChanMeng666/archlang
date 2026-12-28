@@ -61,7 +61,8 @@ import {
   type RoomBox,
   roomBox,
 } from "../analyze.js";
-import { accessDigraph, buildDoorAccessGraph } from "./access-graph.js";
+import { noteAnalysisSteps } from "../analysis-steps.js";
+import { accessDigraph, buildDoorAccessGraph, edgeNodes, reportedSpaces } from "./access-graph.js";
 import { storeyGroundOf } from "./ground-walk.js";
 import { isOutsideNode } from "./outside-node.js";
 import { roomUses } from "./room-uses.js";
@@ -224,7 +225,7 @@ export function mainEntranceOf(graph: AccessGraph, inp: EntranceInputs): MainEnt
 /** Door hops from the entrance `door` (its room is 1) without going outside, per room. */
 export function depthFromDoor(graph: AccessGraph, door: string): ReadonlyMap<string, number> {
   const e = graph.edges.find((x) => x.doorId === door);
-  const room = e ? (e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0]) : undefined;
+  const room = e ? (edgeNodes(e)[0] === EXTERIOR_NODE ? e.between[1] : e.between[0]) : undefined;
   if (room === undefined || room === "") return new Map();
   const g = accessDigraph(
     graph.rooms.map((r) => r.id),
@@ -241,14 +242,19 @@ export function depthFromDoor(graph: AccessGraph, door: string): ReadonlyMap<str
 
 /**
  * `describe().access` with the main-entrance facts appended: `mainEntrance`, and, when it names
- * a door, `depthFromMainEntrance` on every room. `graph` itself (the same object, so the same
- * bytes) on a storey with one entrance or none.
+ * a door, `depthFromMainEntrance` on every room. This is the last step before reporting the
+ * graph. Leave the working edges intact for circulation and spell the outside as "exterior".
  */
 export function withMainEntrance(graph: AccessGraph, inp: EntranceInputs): AccessGraph {
   const fact = mainEntranceOf(graph, inp);
-  if (fact === null) return graph;
-  if (fact.door === null) return { ...graph, mainEntrance: fact };
+  // Prepay one analysis step per reported edge. With levels, the lowest storey's
+  // edges are projected both here and in its own level summary. Only metered proofs
+  // (reroll and while fixes) can run out here. Ordinary describe has no such tally.
+  noteAnalysisSteps(graph.edges.length);
+  const edges = graph.edges.map((e) => (e.exterior ? { ...e, between: reportedSpaces(e.between) } : e));
+  if (fact === null) return { ...graph, edges };
+  if (fact.door === null) return { ...graph, edges, mainEntrance: fact };
   const depth = depthFromDoor(graph, fact.door);
   const rooms: AccessRoomNode[] = graph.rooms.map((r) => ({ ...r, depthFromMainEntrance: depth.get(r.id) ?? null }));
-  return { ...graph, rooms, mainEntrance: fact };
+  return { ...graph, edges, rooms, mainEntrance: fact };
 }

@@ -238,9 +238,44 @@ describe("the relational fixes that name an edge or a datum", () => {
     expect(texts(plan(unitOf, X, Y), code)).toEqual([]);
   });
 
+  const bare = "window on a.top at 1500 width 800";
+  it.each([
+    ["loop", plan(U(`for i in 0..2 { ${bare} }`, ""), X)],
+    ["two placements", plan(U(bare, ""), X, Y)],
+    ["two storeys", plan(U(bare, ""), `level 1 { ${X} }`, `level 2 { ${Y} }`)],
+  ])("keeps the offset without choosing one end for a shared statement: %s", (_, src) => {
+    const ds = raised(src, "E_OPENING_DATUM");
+    expect(ds).toHaveLength(2);
+    const end = src.indexOf(" width 800");
+    for (const d of ds) {
+      expect(d.hints?.join(" ")).toContain("at 1500 from start|end");
+      expect(d.fixes).toHaveLength(1);
+      const f = d.fixes![0]!;
+      expect(f.applicability).toBe("has-placeholders");
+      expect(f.title).not.toContain("write it in mm");
+      expect(f.edits).toEqual([{ span: { start: end, end }, newText: " from <start or end>" }]);
+      const suffix = f.edits[0]!.newText.replace("<start or end>", "end");
+      expect(
+        compile(src.slice(0, end) + suffix + src.slice(end)).diagnostics.filter((x) => x.severity === "error"),
+      ).toEqual([]);
+    }
+  });
+
+  it("also gives the spelling when both copies come from an imported file", () => {
+    const world = makeVirtualWorld({ "lib.arch": plan(U(bare, "")) });
+    const src = plan('import "lib.arch": U', X, Y);
+    const ds = compile(src, { world }).diagnostics.filter((d) => d.code === "E_OPENING_DATUM");
+    expect(ds).toHaveLength(2);
+    for (const d of ds) {
+      expect(d.hints?.join(" ")).toContain("at 1500 from start|end");
+      expect(d.fixes).toBeUndefined();
+    }
+  });
+
   it("the placeholder forms stay: they name nothing of one instance", () => {
     const src = plan(U("door on a.right at 600 width 800"), X, Y);
     const ds = raised(src, "E_OPENING_DATUM");
+    for (const d of ds) expect(d.hints?.join(" ")).toContain("at 600 from start|end");
     expect(ds.map((d) => d.fixes?.[0]?.applicability)).toEqual(["has-placeholders", "has-placeholders"]);
   });
 });

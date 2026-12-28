@@ -27,6 +27,20 @@ describeSuite("sourceLines", () => {
   });
 });
 
+it("counts only doors and openings touching the room named exterior", () => {
+  const d = describe(`plan "P" {
+    room id=exterior at (0,0) size 3000x4000 label "甲"
+    room id=b right-of exterior size 3000x4000 label "乙"
+    walls from rooms exterior 200 partition 100
+    door between exterior and b at center width 800
+    door on b.top at center width 900
+    opening on b.bottom at center width 900
+  }`);
+  expect(d.ok).toBe(true);
+  expect(roomCardFacts(d.rooms[0]!, d)).toMatchObject({ doors: 1, openings: 0 });
+  expect(roomCardFacts(d.rooms[1]!, d)).toMatchObject({ doors: 2, openings: 1 });
+});
+
 describeSuite("openingsText", () => {
   it("says only the kinds a room has, in plain words", () => {
     expect(openingsText({ doors: 2, windows: 1, openings: 6 })).toBe("2 doors · 1 window · 6 openings");

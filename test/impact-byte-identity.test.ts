@@ -83,7 +83,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/drafting-sheets.dark.arch", "d31ef472173b01ab47f8f5d1062360aa5e1a929e28c70056be52d6ce47a186ed"],
 
-  ["examples/showcase/drafting-sheets.materials.arch", "f94fc121181f69861c05af423b0e05ae93047a61c046e41f134aae5878e4c745"],
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was f94fc121).
+  ["examples/showcase/drafting-sheets.materials.arch", "6d8cf3caedaf4a191dd0c9dcfb4e240a48592947f367d722070a9b1dfd3422b4"],
 
   ["examples/showcase/drafting-sheets.mono.arch", "d31ef472173b01ab47f8f5d1062360aa5e1a929e28c70056be52d6ce47a186ed"],
 
@@ -105,9 +106,11 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/health-centre.arch", "08e7ec04002a2a44a724e90e2327c48ed6cf54951586c651b3562645d705531e"],
 
-  ["examples/showcase/kit-of-parts.arch", "b7ee4e5f5e8de78dabbd708277423c6508d4840707c58a1ca542765cd0c6127e"],
+  // RM9.651: the 4.225 m² net floor rounds to 4.23 and the printed rows add to 90.76 (was b7ee4e5f).
+  ["examples/showcase/kit-of-parts.arch", "a62d14d73f525f97f8dc9b536ff4f123937c60559db3fd37a22a6196ae1fa874"],
 
-  ["examples/showcase/kit-of-parts.inline.arch", "b7ee4e5f5e8de78dabbd708277423c6508d4840707c58a1ca542765cd0c6127e"],
+  // RM9.651: the 4.225 m² net floor rounds to 4.23 and the printed rows add to 90.76 (was b7ee4e5f).
+  ["examples/showcase/kit-of-parts.inline.arch", "a62d14d73f525f97f8dc9b536ff4f123937c60559db3fd37a22a6196ae1fa874"],
 
   ["examples/showcase/lib/bathrooms.arch", "cd4eefde52b6bc1405818ae860a4683ed69c65beef9c6700d77d8d654780c5b2"],
 
@@ -135,7 +138,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/townhouse.arch", "c04f07e01fffa828355c4b6679a0c808f0936c1a355d2dc613c73de02037df56"],
 
-  ["examples/transit-hall.arch", "d897b3da99bf180212ea49fb4a057949a8d65bbacae3aed51a1898b49d34ef75"],
+  // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was d897b3da).
+  ["examples/transit-hall.arch", "948969aaf4e1ea4c1952138cc2559a5e202dce39ab205aea113a668e89c205ef"],
 
   ["examples/turning-stair.arch", "81d65bbac193aaa5e74c3afe8397b5838e2442f74e4455c34d5bdffa5d320fcd"],
 

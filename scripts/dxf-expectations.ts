@@ -9,7 +9,7 @@ import { sheetText, type SheetText } from "../src/sheet-text.js";
 import { fmt4 } from "../src/num-format.js";
 import { textLines } from "../src/text-layout.js";
 import { plainText } from "../src/text-safe.js";
-import { outlineStamp, roomStamp } from "../src/room-stamp.js";
+import { roomStamp } from "../src/room-stamp.js";
 import { storeyStampAreas } from "../src/analyze/stamp-areas.js";
 import { withNetAreaBudget } from "../src/analyze/net-area-memo.js";
 import { measureRoomAreas } from "../src/sheet-tables.js";
@@ -160,8 +160,8 @@ export function expectedPage(scene: Scene, ir: ResolvedPlan, rooms: ReturnType<t
       // Reserve the reader's vertex, segment and comparison passes before sending the manifest.
       chargeSteps(3 * (room.floor_circle ? 2 : room.floor_polygon.length) + (room.floor_arcs?.length ?? 0));
       const net = scheduled ? scheduled.get(shape) : unscheduled?.get(shape.id);
-      const figure = roomStamp(shape, net === undefined ? undefined : net / 1e6);
-      needsNote ||= net === undefined || figure !== outlineStamp(shape);
+      const figure = roomStamp(shape, net);
+      needsNote ||= net === undefined || figure !== roomStamp(shape);
       const suffix =
         net === undefined ? "*" : ir.scheduleNet && room.net_area_m2 !== room.area_m2 ? ` ${words.word("net")}` : "";
       return { id: room.id, at: cad(anchor), text: `${words.num(figure)} m²${suffix}` };

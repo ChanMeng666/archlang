@@ -2,7 +2,7 @@
 
 import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { connectorConnection, DEFAULT_TOL, pointInRoomBox, roomBox } from "../src/analyze.js";
+import { connectorConnection, DEFAULT_TOL, EXTERIOR_NODE, pointInRoomBox, roomBox } from "../src/analyze.js";
 import { pointInRect } from "../src/geometry/rect.js";
 import { describe as describePlan, lint } from "../src/index.js";
 import type { RDoor, RRoom } from "../src/ir.js";
@@ -111,7 +111,7 @@ describe("between is read off the host wall's faces", () => {
     expect(pointInRoomBox(probe, roomRects.get("l")!)).toBe(false);
     const d = ir!.elements.find((e): e is RDoor => e.kind === "door" && e.id === "d")!;
     expect(connectorConnection(d, roomRects, DEFAULT_TOL)).toEqual({
-      between: ["exterior", "n"],
+      between: [EXTERIOR_NODE, "n"],
       ambiguous: false,
       straddles: ["l", "n"],
     });
