@@ -82,6 +82,12 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   },
   { form: "zone", status: "dropped", dropped: ["zone"], note: "its rooms travel" },
   {
+    form: 'expect <CODE> reason "…"',
+    status: "dropped",
+    dropped: ["extension"],
+    note: 'The prefix stays in the source. Its loss carries `annotation: "expect"`.',
+  },
+  {
     form: "keep",
     status: "partial",
     dropped: ["keep"],

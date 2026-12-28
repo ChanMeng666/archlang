@@ -1,5 +1,7 @@
 /** Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. */
 
+import { EXPECTABLE_CODES, expectationTargets, INELIGIBLE_WARNINGS, NON_ELEMENT_CODES } from "./expectation-targets.js";
+import { echoName } from "./element-name.js";
 import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
 import type { LexResult, Token } from "./lexer.js";
 import { IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
@@ -84,7 +86,13 @@ import { idToken } from "./identity.js";
 import type { ElementDef, ParseCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
 import { floorClause, roomUsesExpected, roomUsesOutdoorHint } from "./elements/room.js";
-import { missingClause, readClauses, ROOF_CLAUSE_EXAMPLES, type TailClause } from "./clause-order.js";
+import {
+  missingClause,
+  readClauses,
+  refuseClauseExpectation,
+  ROOF_CLAUSE_EXAMPLES,
+  type TailClause,
+} from "./clause-order.js";
 import {
   ATTRIBUTE_KEYWORDS,
   OUTDOOR_STEPS_WORDS,
@@ -393,7 +401,7 @@ class Parser {
       eatString: () => this.eatString(),
       isKeyword: (kw, o) => this.isKeyword(kw, o),
       isType: (type) => this.isType(type),
-      isStatementStart: (v) => this.statementStarts.has(v),
+      isStatementStart: (v) => this.startsStatement(v),
       parsePoint: () => this.parsePoint(),
       parseExpr: (opts) => parseExprPratt(this.ctx, opts),
       exprEnd: (noModulo) => {
@@ -574,6 +582,7 @@ class Parser {
     // At plan level a contextual element (`section A (…`) begins a statement too, where its context holds.
     if (!scope.block) return [...new Set([...this.statementStarts, ...this.registry.byKeyword.keys()])];
     return [...this.statementStarts].filter((w) => {
+      if (w === "expect") return true;
       const form = this.bodyForms.get(w);
       if (form) return form.opens(scope);
       const def = this.registry.byKeyword.get(w);
@@ -809,6 +818,14 @@ class Parser {
   /** Token `i` is the first on its line. */
   private startsLine(i: number): boolean {
     return i === 0 || this.toks[i - 1]!.line < this.toks[i]!.line;
+  }
+
+  /** At a value or list boundary, `expect` can still be a board width or a
+   * keep target. Only a prefix starts another statement there. */
+  private startsStatement(word: string): boolean {
+    return word === "expect"
+      ? this.peek(1).type === "ident" && this.isKeyword("reason", 2) && this.peek(3).type === "string"
+      : this.statementStarts.has(word);
   }
 
   private isStatementKeyword(t: Token): boolean {
@@ -2493,7 +2510,7 @@ class Parser {
   /** Whether the next token can be one more target of a keep's list (see {@link parseKeep}). */
   private keepRefFollows(): boolean {
     const t = this.peek();
-    if (t.type !== "ident" || isKeepGrade(t.value) || this.statementStarts.has(t.value)) return false;
+    if (t.type !== "ident" || isKeepGrade(t.value) || this.startsStatement(t.value)) return false;
     if (this.isTrailer(this.peek(1)) || this.atSheetText() || this.atDatum()) return false;
     // `show route` alone can be two targets. Only a real route kind completes the setting.
     if (
@@ -2578,7 +2595,7 @@ class Parser {
         return { t: "axis", label: l.value, span: { start: t.start, end: l.end } };
       }
     }
-    if (t.type !== "ident" || this.statementStarts.has(t.value) || isKeepGrade(t.value)) {
+    if (t.type !== "ident" || this.startsStatement(t.value) || isKeepGrade(t.value)) {
       this.fail(
         `Expected a keep target (a room datum such as \`a.left\`, \`axis <label>\`, or an authored id) but found ${describe(t)}`,
         t,
@@ -2879,14 +2896,50 @@ class Parser {
     return { kind: "error", id: "", line: t.line, message: msg };
   }
 
+  private parseExpectation() {
+    const start = this.next().start;
+    const code = this.eatIdent();
+    const targets = expectationTargets(code.value);
+    if (!targets) {
+      const name = `"${echoName(code.value)}"`;
+      if (NON_ELEMENT_CODES.has(code.value)) {
+        const scope = code.value === "W_NO_ENTRANCE" ? "the whole plan or storey" : "a feature of the plan or sheet";
+        this.fail(`${name} concerns ${scope} and does not target a single element`, code);
+      }
+      if (INELIGIBLE_WARNINGS.has(code.value) || code.value.startsWith("E_"))
+        this.fail(
+          `Cannot expect ${name}. Only element lint warnings outside the correctness category are allowed`,
+          code,
+        );
+      this.fail(`Unknown warning code ${name}`, code, { near: EXPECTABLE_CODES });
+    }
+    this.eatKeyword("reason");
+    const reason = this.eat("string");
+    if (!reason.value.trim()) this.fail("An expected warning needs a non-blank reason", reason);
+    const target = this.peek();
+    const def = target.type === "ident" && this.registry.byKeyword.get(target.value);
+    if (!def || !targets.includes(def.kind) || (def.contextual && !def.contextual(this.ctx)))
+      this.fail("Expected one " + targets.join(" or ") + " element after the warning reason", target);
+    return { code: code.value, reason: reason.value, span: this.spanFrom(start) };
+  }
+
   /**
    * Parse one body statement: an element, `let`, instance, `for`/`if`/`while`,
    * or assignment. Shared by the plan body, component bodies, and control-flow
    * blocks. `selfName` permits a component body to call itself recursively.
    */
   private parseOneBodyStatement(components: Map<string, ComponentDef>, selfName?: string): Statement {
+    // Never recurse on another prefix or carry a pending prefix across recovery.
+    const prefix =
+      this.peek().type === "ident" &&
+      this.peek().value === "expect" &&
+      this.peek(1).type !== "lparen" &&
+      this.peek(1).type !== "equals"
+        ? this.parseExpectation()
+        : undefined;
     const t = this.peek();
     const node = this.readBodyStatement(t, components, selfName);
+    if (prefix && node.kind !== "error") node.expectation = prefix;
     node.span = this.spanFrom(t.start);
     return node;
   }
@@ -3259,6 +3312,12 @@ class Parser {
         });
         continue;
       }
+      // A refusal, not a grammar alternative. isKeyword would add it to E_PARSE.expected.
+      if (this.peek().type === "ident" && this.peek().value === "expect")
+        refuseClauseExpectation(
+          this.ctx,
+          'A room inside a strip cannot take an "expect" prefix. Write it as a standalone room.',
+        );
       rooms.push(this.parseStripRoom());
     }
     this.eat("rcurly");

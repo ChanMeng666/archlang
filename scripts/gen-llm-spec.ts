@@ -228,7 +228,7 @@ export const STATEMENT_GRAMMAR: Record<string, string> = {
   strip: `strip <${STRIP_DIRS.join("|")}> at (x,y) gap <mm> [height|width <mm>] { room [id=…] size <main>[x<cross>] [label "…"] [uses …] … }   # a row/column of rooms laid end to end, \`gap\` apart; the shared cross dimension is the strip's height (right/left) or width (down/up). Expands to absolute rooms. Plan-level block only`,
   zone: 'zone <id> ["Label"] { … }   # a WING/DEPARTMENT grouping: every statement inside resolves as if the wrapper were deleted. Nests (`zone west { zone galleries { … } }` → path `west.galleries`, innermost wins) and is legal wherever a statement is, incl. inside `level`. Adds `zones[]` (path/rooms/floor_area_m2; nested rooms roll UP, so summing zones double-counts) + `describe --zone <path>` to read one wing',
   schedule: `schedule ${SCHEDULE_SUBJECTS.join("|")}   # Derived, any mix. \`rooms [${SCHEDULE_MODIFIERS.rooms}]\`: NAME (label or id), AREA, NET AREA, TOTALs, \`zone\` SUBTOTALs = \`schedule[]\`. \`net\` names the default net stamp. \`outdoor\`: NAME/KIND/AREA by zone for \`id=\`/label surfaces = \`schedule_outdoor[]\`. \`openings [${SCHEDULE_MODIFIERS.openings}]\`: D01…/W01… tags (sizes adds cm width) + door/window table. \`fixtures\`: family/label counts by room, no \`floor_lamp\``,
-  legend: "legend [all]   # LEGEND: hatches, status, window kinds (`all`: + fixtures)",
+  legend: "legend [all]   # hatches, status, window kinds (`all`: + fixtures)",
   notes:
     'notes "…" ["…" …]   # a numbered NOTES table; repeats append. Drawing-only, like `legend` and title `number`/`revision`',
   site: `site { [street ${COMPASS_DIRECTIONS.join("|")}] [hemisphere ${HEMISPHERES.join("|")}] [boundary (x,y) (x,y) (x,y) …] [ground <mm>] [datum <mm> "<system>"] [terrain { tri (x,y,z) (x,y,z) (x,y,z) … }] }   # ONLY \`boundary\`, the LOT LINE, draws and grows the page, adding \`site.lot_area_m2\` + \`site.lot_bbox\`; \`ground\`: outdoor level vs ±0, up + (\`heights.ground\`); \`datum\`: ±0 above sea level (\`heights.datum_*\`); \`terrain\`: surveyed faces, whole mm, z vs ±0 (walls' ground: \`heights.walls[]\`). \`street\` is a TRUE compass direction (read WITH \`north\`) naming on \`site\`: \`back\`, \`equator_side\` (S north of the equator, else N), \`sunrise_side\` (E), \`sunset_side\` (W). An intent's \`windows.facing\` may assert those NAMES (no \`street\` = E_INTENT_NO_SITE). HEURISTIC: no sun model. ≥1 field (E_SITE_NO_STREET); no \`street\`: no \`site\` key (lot in \`lot\`), \`hemisphere\` feeds lint+taste only, one block (E_SITE_DUP), plan-level only`,
@@ -314,6 +314,8 @@ export const SETTING_GRAMMAR: Record<string, string> = {
  * line — do not bring the bullet back.
  */
 export const CLAUSE_ATTRIBUTES: readonly string[] = [
+  "expect",
+  "reason",
   "material",
   "angle",
   "at",
@@ -1011,13 +1013,12 @@ export function renderLlmSpec(examples: Record<string, string>): string {
 
 # ArchLang in one prompt
 
-ArchLang compiles a declarative \`.arch\` source file into a floor-plan drawing: deterministic and
-self-correcting (every error carries a machine code and a \`fix\`).
+ArchLang compiles declarative \`.arch\` files to floor plans deterministically. Every error has a machine code and a \`fix\`.
 
 ## The 7 rules that matter
 
 1. **Units are millimetres.** A 4-metre wall is \`4000\`, not \`4\`. Suffixes fold to mm: \`3.5m\`=3500, \`40cm\`=400, \`20mm\`=20, \`12ft6in\`=3810, \`1in\`=25 (25.4 rounded half away from 0).
-2. **Origin is top-left; +x goes right, +y goes DOWN** (screen/SVG convention — *not* math y-up).
+2. **Top-left origin, +x right, +y DOWN** (SVG).
 3. **Coordinates are \`(x, y)\` tuples; sizes are \`WxH\`** or \`<expr> x <expr>\` with spaces.
 4. **Doors and windows must lie ON a wall segment** (on its centerline), or
    \`W_DOOR_OFF_WALL\` / \`W_WINDOW_OFF_WALL\`.
@@ -1027,14 +1028,14 @@ self-correcting (every error carries a machine code and a \`fix\`).
 
 ## Start here: rooms first
 
-Write the rooms (a corridor is a room), derive every wall, and host each
-opening by the rooms it joins. This plan compiles and lints clean:
+Write rooms (including corridors), derive walls and host openings by the rooms they join.
+This plan compiles and lints clean:
 
 \`\`\`arch
 ${LEAD_EXAMPLE}
 \`\`\`
 
-To type some walls and derive others, name one by its rooms: \`wall … between <A> and <B>\`.
+Mix explicit and derived walls.
 An L is one \`room polygon\` with only horizontal and vertical edges, and \`walls from rooms\` keeps it one room. Wrapped round a room it shares several edges, so a door must pick one by an edge meeting that run at an end: \`door between liv and bed at 1500 from bed.top\`. \`at center\` there is \`E_OPENING_HOST_AMBIGUOUS\`. Its sides are its outermost runs: \`right-of liv\`, \`liv.left\`, \`anchor left\` read that run, never the box; a corner anchor needs a ring vertex; two runs on a side, \`.cx\`, \`centered\` refuse.
 
 ## Structure
@@ -1062,6 +1063,7 @@ ${elementLines}
 
 ## Scripting
 
+- \`expect <CODE> reason "…"\` before an element marks one matching lint warning (except \`correctness\`). Misses warn. \`next\` skips matches. Score and eval count them.
 - \`let NAME = expr\` — bind a constant. \`NAME = expr\` — reassign an existing binding
   (**deprecated**: \`W_REASSIGN_DEPRECATED\`; bind a new name).
 - \`let f(a, b) = expr\` — a pure value-function; only yours and the built-ins are callable: \`${BUILTIN_NAMES.join(" ")}\`.
@@ -1079,9 +1081,8 @@ ${CONTROL_MARK}${ENUMS_MARK}
 
 ## CLI loop
 
-Every command takes \`--json\` (structured result on **stdout**, human messages on **stderr**) and
-reads a file or stdin (\`-\`; not \`edit\`/\`watch\`). Exit codes: ${exitLines}.
-Every \`arch\` in this spec means the \`archlang\` CLI: coreutils owns \`arch\` on Linux, macOS and Git Bash.
+Commands take \`--json\` (result on **stdout**, messages on **stderr**) and read a file or stdin (\`-\`; not \`edit\`/\`watch\`). Exit codes: ${exitLines}.
+Here \`arch\` means \`archlang\`. Coreutils owns \`arch\` on Linux, macOS and Git Bash.
 
 ${cliLines}
 
@@ -1089,7 +1090,7 @@ Flags:
 
 \`\`\`text
 arch compile plan.arch -o out.svg --json  # JSON: { ok, diagnostics, summary }. -f txt = zero-dep ASCII plan, dxf = blocks
-arch validate plan.arch --strict --json  # ship-gate: fails on warnings too
+arch validate plan.arch --strict --json  # fails on unexpected warnings
 arch fix plan.arch --dry-run --json  # preview
 arch validate plan.arch --intent brief.json --feedback --json  # gate on a brief's intent contract (miss → exit 2)
 arch score plan.arch --brief brief.json --json  # or --taste generic (0–1); measures, never gates

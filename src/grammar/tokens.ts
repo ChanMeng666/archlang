@@ -197,6 +197,9 @@ export const ATTRIBUTE_KEYWORDS = [
   // `section … look <compass>` (RM6.1): read only after a section mark's second point, so
   // contextual like `slab`: `let look = 1` keeps parsing.
   "look",
+  // Contextual statement prefix, so expect() and expect = ... remain legal.
+  "expect",
+  "reason",
   // `datum level <n>` (BW11): a plan setting read only when `level` and a number follow it, so
   // contextual like `sheet`, never a `STATEMENT_STARTS` word: `room id=datum` and `let datum = 1`
   // keep parsing.
@@ -795,6 +798,8 @@ export const STATEMENT_STARTS: readonly string[] = [
   "notes",
   // `keep <form> [grade]` (ADR 0033): a body statement, legal wherever a statement is.
   "keep",
+  // A prefix in any statement body. In a value or target list the parser checks the following words.
+  "expect",
 ];
 
 /**

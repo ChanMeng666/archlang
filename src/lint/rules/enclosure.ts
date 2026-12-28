@@ -783,7 +783,7 @@ export function boundaryNoWallPairs(
         cite(ctx.rules, "maxBoundaryGapMm", {
           severity: "warning",
           code: "W_BOUNDARY_NO_WALL",
-          ...ctx.at(b),
+          ...ctx.at(b, undefined, a.id),
           message,
           hints: [
             closingHint(worst, wallsById(), stmt),

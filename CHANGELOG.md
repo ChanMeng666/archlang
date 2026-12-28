@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - A roof can follow several open exterior walls in order, for example `roof overhang 400 wall (wn,we,ws,ww)`. Each wall sets its own outer and inner faces, including for the lining. `describe --facts depends` gives the ordered `hostWallIds` (#1370).
+- Write `expect <CODE> reason "…"` before an element to mark one anticipated lint warning. Strict checks and `next` skip the match. Reports, scores and evaluation still count it. When the built-in checks finish without a match, `W_EXPECT_UNFULFILLED` identifies the element. Work on these checks is bounded. Plan JSON v1 reports the loss in `dropped` with `annotation: "expect"`.
 
 ### Fixed
 

@@ -57,6 +57,7 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { withoutExpect } from "./helpers/without-expect.js";
 import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -287,6 +288,21 @@ const AF7_MAIN: [string, string, string?][] = [
 ];
 
 suite("hidden, mirror and floor: the byte-identity law", () => {
+  it.each([
+    ["inline:hidden-near-miss-2", "fde0df6d089aec339b4608049b620956138c1e5047c1a21c7bfa16b6d85431e9"],
+    ["inline:sheet-near-miss-0", "b9337519648798bb2ea3538af82fb8769be60c3460b0191850f08a60856e3573"],
+    ["inline:sheet-near-miss-1", "b9337519648798bb2ea3538af82fb8769be60c3460b0191850f08a60856e3573"],
+    ["inline:sheet-near-miss-2", "b9337519648798bb2ea3538af82fb8769be60c3460b0191850f08a60856e3573"],
+    ["inline:sheet-near-miss-3", "b9337519648798bb2ea3538af82fb8769be60c3460b0191850f08a60856e3573"],
+    ["inline:sheet-near-miss-4", "b9337519648798bb2ea3538af82fb8769be60c3460b0191850f08a60856e3573"],
+    ["inline:sheet-near-miss-in-a-level-0", "93c71098bef6e6816ebe9bbc8d464f1ff60b3e7af7c58e675feb08935babc6db"],
+    ["inline:sheet-near-miss-in-a-level-1", "93c71098bef6e6816ebe9bbc8d464f1ff60b3e7af7c58e675feb08935babc6db"],
+    ["inline:sheet-near-miss-in-a-level-2", "93c71098bef6e6816ebe9bbc8d464f1ff60b3e7af7c58e675feb08935babc6db"],
+  ])("%s: restores the pre-expect digest", (name, was) => {
+    const row = ROWS.find((r) => r.name === name)!;
+    expect(stairLawDigest(withoutExpect(API), row.src, worldOf(row.dir))).toBe(was);
+  });
+
   it("the table pins every row, and no row reaches a form", () => {
     expect(BASELINE.map((b) => b[1])).toEqual(ROWS.map((r) => r.name));
     expect(ROWS.filter((r) => writesAForm(r.src)).map((r) => r.name)).toEqual([]);

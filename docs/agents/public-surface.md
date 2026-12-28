@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 814 exports (265 values, 549 types), 488 flagged (66 values).
+Totals: 815 exports (266 values, 549 types), 488 flagged (66 values).
 
 ## `src/algebra/d4.ts`
 
@@ -1410,6 +1410,7 @@ Totals: 814 exports (265 values, 549 types), 488 flagged (66 values).
 | --- | --- | --- |
 | `TASTE_BUDGET` | value | `test` |
 | `TasteOptions` | type | none |
+| `lintForValidation` | value | `packages/mcp`, `src/cli`, `test` |
 | `taste` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/taste/profiles.ts`

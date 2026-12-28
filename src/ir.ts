@@ -142,7 +142,7 @@ import { edgeRoomProbes } from "./vertical.js";
 import { barriersOf, wallAtEdge } from "./wall-band.js";
 import { MAX_ELEMENTS, rootZoneFrame, Scope, expandScope, keepValueOf, stampProvenance } from "./ir/expand.js";
 import { instanceKeepPlan } from "./ir/instance-keeps.js";
-import type { InstanceBody, KeepState } from "./ir/side-tables.js";
+import type { ExpectedWarning, InstanceBody, KeepState } from "./ir/side-tables.js";
 import {
   ceilingOfIr,
   droppedForErrorValue,
@@ -160,6 +160,8 @@ import {
   isPluginElement,
   lotLineOffIr,
   openingTagsOfIr,
+  expectedWarnings,
+  prefixedElements,
   stepsSpent,
   storeysOfIr,
   keepStateOfIr,
@@ -2552,11 +2554,17 @@ function resolveBody(
   //    inside each group's resolution (3a, ADR 0004), so every room here is final. The
   //    elements a statement derives (`ElementDef.yieldsElements`) follow it.
   const poisoned = new Set<ResolvedElement>();
+  let expected: ExpectedWarning[] | undefined;
   const resolvedElements = entries
     .filter((e) => !dropped.has(e))
     .flatMap((e) => {
       const el = e.resolved!;
       const def = registry.byKind.get(el.kind);
+      if (e.node.expectation) {
+        expected ??= [];
+        expected.push({ element: el, prefix: e.node.expectation });
+        prefixedElements.add(el);
+      }
       const kids = def?.yieldsElements?.(el) ?? [];
       if (def?.yieldsElements && def.yieldsElements !== BUILTIN_REGISTRY.byKind.get(el.kind)?.yieldsElements) {
         const saved = currentStepSite();
@@ -3053,6 +3061,7 @@ function resolveBody(
   if (paper && "stampAreas" in paper && paper.stampAreas) stampAreasOf.set(ir, paper.stampAreas);
   if (paper?.openingTags) openingTagsOfIr.set(ir, paper.openingTags);
   datumTablesOfIr.set(ir, datumTables);
+  if (expected) expectedWarnings.set(ir, expected);
   scopeTrace()?.finish(ir, [...ir.elements, ...ir.walls], (e) => entryOf.get(e));
   if (grounds) groundOfIr.set(ir, grounds);
   if (stepsGrounds) stepsGroundOfIr.set(ir, stepsGrounds);

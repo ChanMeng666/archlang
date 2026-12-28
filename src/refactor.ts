@@ -560,8 +560,9 @@ function extractLet(
     holders.push(holder);
   }
   const anchor = holders[0]!;
-  let at = lineStartOf(source, anchor.span!.start);
-  const indent = source.slice(at, anchor.span!.start);
+  const start = ("expectation" in anchor ? anchor.expectation?.span.start : undefined) ?? anchor.span!.start;
+  let at = lineStartOf(source, start);
+  const indent = source.slice(at, start);
   if (!blank(indent))
     return refuse("no-place", `the statement on line ${lineOf(source, anchor.span!.start)} does not start its line`, {
       line: lineOf(source, anchor.span!.start),

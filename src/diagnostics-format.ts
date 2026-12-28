@@ -54,7 +54,7 @@ export function strictDiagnostics(diags: Diagnostic[], strict?: boolean): Diagno
  */
 export function formatDiagnostic(source: string, d: Diagnostic): string {
   const codeTag = d.code ? `[${d.code}]` : "";
-  const header = `${d.severity}${codeTag}: ${d.message}`;
+  const header = `${d.severity}${codeTag}${d.expectation ? " (expected)" : ""}: ${d.message}`;
   const lines: string[] = [header];
 
   if (d.span && d.file !== undefined) {

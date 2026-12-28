@@ -2634,7 +2634,7 @@ plan. It has `hints` and a `fix` but no position or edits. Warnings never block 
 | Circulation quality | `W_ROOM_NO_CLEAR_PATH`, `W_PATH_TOO_NARROW`, `W_CIRCUITOUS_PATH` |
 | Circulation and privacy | `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR`, `W_ENTRANCE_INTO_PRIVATE`, `W_CORRIDOR_DRAWN_INSIDE` |
 | Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOF_CONFLICT`, `W_ROOM_OUTSIDE_SHELL`, `W_ROOM_PAST_ROOF`, `W_WALL_OUTSIDE_SHELL` |
-| Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED`, `W_SCALE_WITHOUT_PAPER` |
+| Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED`, `W_SCALE_WITHOUT_PAPER`, `W_EXPECT_UNFULFILLED` |
 
 Every code is documented — with cause, fix, and example — in the
 [error catalog](error-codes.md), or run `archlang explain W_SWING_OBSTRUCTED`. (In human
@@ -3005,6 +3005,55 @@ alphabetically. When `validate --graph` or `--intent` fails with no diagnostics 
 alone, of the whole set like `ok` (a display filter does not narrow it), and it lives in the CLI:
 `lint()` returns what it always did. Read it first: output cut short (`head -c 200`) still tells you
 how many warnings stand, in how many distinct codes, and the leading codes.
+
+### Expected warnings
+
+A deliberate exception belongs directly before the element that triggers the warning.
+For example, this store is smaller than the default minimum.
+
+```arch
+plan "Store" {
+  expect W_ROOM_TOO_SMALL reason "Only the meter and fuse box go here"
+  room id=store at (0,0) size 1500x2000
+  walls from rooms exterior 100 partition 100
+  door on store.bottom at center width 800
+}
+```
+
+Use one prefix per element and a quoted, nonblank reason. Errors, compile warnings,
+`correctness` findings and warnings about the whole plan cannot be expected.
+The prefix belongs on a standalone element. A `room` inside a `strip` and an `open`
+or `between` clause inside `walls from rooms` cannot take one.
+Each loop iteration and component instance answers separately. `W_DIM_INSIDE` and
+`W_DIM_OVERLAP` answer once per dimension statement, storey and named placement.
+
+Put the prefix on the element that receives the warning. For two pieces of furniture
+(`W_FURNITURE_OVERLAP`), two openings (`W_OPENING_OVERLAP`), two hand-written
+dimensions (`W_DIM_OVERLAP`) or two rooms sharing an unwalled boundary
+(`W_BOUNDARY_NO_WALL`), the later element in declaration order receives the warning.
+A prefix on the earlier one cannot match that pair. A miss points to the prefix
+and names its target by label or description. If the pair was reported, the hint
+gives the id of the element that received the warning. For a piece of furniture
+overlapping a column, the furniture receives the warning.
+For two colliding door swings, `W_SWING_OBSTRUCTED` belongs to the **first**
+door in declaration order. For `W_LEAF_ACROSS_DOORWAY`, put the prefix on the
+door whose open leaf blocks the other doorway, whichever door was written first.
+
+The first matching warning stays in the report. Its `expectation.span` points back to the
+prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
+`preview --review`, the playground's Lint panel and VS Code mark a match as
+**Expected** and show its reason. To include the same bounded excerpt in a
+custom view, use `lint(source, { includeExpectationReason: true })` and read
+`expectation.reason`. The default result keeps only the span.
+If the checks finish without finding the warning on that target, `W_EXPECT_UNFULFILLED`
+points to the prefix. A work limit that prevents a conclusion is reported in
+`coverage` under `annotation` with `reason: "plan-budget"` and the affected codes.
+`validate` also shows these skips on stderr. Its JSON result and the MCP `validate`
+result include the corresponding `coverage.families` entry only when expectations
+could not be judged. A skip alone does not fail strict validation.
+Delete a stale prefix after changing the design, including after `finish`.
+Plan JSON v1 omits these prefixes and reports them in
+[`dropped[]`](language-reference.md) with `annotation: "expect"`.
 
 ### Coverage: what lint did not check
 
@@ -3445,6 +3494,9 @@ emission order wins:
 | `info` | the north hint: the plan writes no `north` (code `null`, see Stages below); it ranks after `profile`, above `taste` and the `info` warning below | `--stage drafting` |
 | `taste` | the lowest-scoring assessable taste criterion below 1 | `--taste <profile>` |
 | `info` | an informational compile-channel warning (`W_GRID_SNAPPED`: the drawing already is what it draws) | always |
+
+A warning marked by [an expectation](#expected-warnings) is skipped before ranking.
+A missed expectation enters the `drafting` tier.
 
 One exception holds inside the `validity` tier: a door-swing shortfall that comes first yields to the first stair-safety warning or to a finding of an earlier authoring stage (`validate --stage`), so a WC door 85 mm short is not named before a stair with no landing.
 

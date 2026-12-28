@@ -11,6 +11,7 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { diagnosticRows, diagnosticsHtml, renderDiagnostics, UNDO_LABEL } from "../src/diagnostics-panel.js";
 import { renderIntent } from "../src/intent-panel.js";
+import { loadLint, runCompileJob } from "../src/compile-worker.js";
 import { renderLint } from "../src/lint-panel.js";
 import { proseHtml, prosePlain } from "../src/prose.js";
 
@@ -20,6 +21,18 @@ const ARC = `plan "E2E" {\n  units mm\n  wall exterior thickness 150 { (0,0) arc
 const OVERLAP = `plan "E2E" {\n  units mm\n  wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }\n  room id=a at (0,0) size 3000x3000 label "A"\n  room id=b at (0,0) size 3000x3000 label "B"\n}`;
 
 const rowsOf = (src: string) => diagnosticRows(compile(src, { noCache: true }).diagnostics);
+it("carries an expected warning through the compile job and renders the reason as text", async () => {
+  const source = 'plan "P" { expect W_ROOM_TOO_SMALL reason "Storage <i>only</i>" room at (0,0) size 1500x2000 }';
+  await loadLint(new URL("../src/lint-core.ts", import.meta.url).href);
+  const { lint } = runCompileJob({ source, seq: 1, theme: "", accessible: false, paths: false, lintProfile: "" });
+  const el = new JSDOM().window.document.createElement("div");
+  renderLint(el, structuredClone(lint!), true);
+  expect(el.querySelectorAll(".lintrow").length).toBeGreaterThan(1);
+  expect(el.querySelectorAll("strong")).toHaveLength(1);
+  expect(el.textContent).toContain("Expected (Storage <i>only</i>)");
+  expect(el.querySelector("i")).toBeNull();
+});
+
 const ROW = '<div class="diagrow';
 /** The markup of row `i` (split at the rows' own start tag, never a lazy match over the markup). */
 const rowAt = (html: string, i: number): string => ROW + (html.split(ROW)[i + 1] ?? "");
